@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import type { Kokler } from "../src/yollar.js";
 import { GecersizGirdi } from "../src/hatalar.js";
+import { fifoYap, fifoYazicisi, MKFIFO_VAR } from "./yardimci/fifo.js";
 import { ADIMLAR, type Adim, type AdimDurumu, type IsKaydi, type Kesif } from "../src/tipler.js";
 import {
   gecis,
@@ -373,5 +374,25 @@ describe("keşif deposu ve taslak", () => {
     expect(() => taslakOku(k, "is1", "bag.json")).toThrow(/düz dosya/);
     expect(() => taslakOku(k, "is1", "dizin.json")).toThrow(/düz dosya/);
     expect(taslakOku(k, "is1", "yok.json")).toBeNull();
+  });
+
+  // lstat'ın "düz dosya" dediği yolun açılışta FIFO çıkması (lstat ile okuma arasında değiştirilmiş taslak): okuyucu
+  // yazıcı beklemeden vazgeçmelidir. Yazıcı çocuk süreç, gerileme olsa bile okumanın en çok birkaç sn takılmasını sağlar.
+  it.skipIf(!MKFIFO_VAR)("lstat ile okuma arasında FIFO'ya çevrilen taslak okunmaz; okuma beklemez", () => {
+    const taslak = path.join(k.isler, "is1", "taslak");
+    fs.mkdirSync(taslak, { recursive: true });
+    const gercek = path.join(taslak, "gercek.json");
+    fs.writeFileSync(gercek, "{}");
+    const fifo = path.join(taslak, "x.json");
+    fifoYap(fifo);
+    const yazici = fifoYazicisi(fifo, 3);
+    try {
+      const yalanci = { ...fs, lstatSync: ((p: fs.PathLike, ...a: unknown[]) => (String(p) === fifo ? fs.lstatSync(gercek) : (fs.lstatSync as (...x: unknown[]) => unknown)(p, ...a))) as typeof fs.lstatSync };
+      const t0 = Date.now();
+      expect(() => taslakOku(k, "is1", "x.json", yalanci)).toThrow(/düz dosya/);
+      expect(Date.now() - t0).toBeLessThan(1500);
+    } finally {
+      yazici.kill("SIGKILL");
+    }
   });
 });

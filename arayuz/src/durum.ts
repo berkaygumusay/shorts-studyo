@@ -1,6 +1,7 @@
 import nodeFs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
+import { duzDosyaOku } from "./duz-dosya.js";
 import { GecersizGirdi } from "./hatalar.js";
 import {
   ADIMLAR,
@@ -281,16 +282,11 @@ function taslakYolu(k: Kokler, ad: string, dosya: string): string {
 
 export function taslakOku(k: Kokler, ad: string, dosya: string, fs: Dosyalar = nodeFs): string | null {
   const yol = taslakYolu(k, ad, dosya);
-  let st: nodeFs.Stats;
-  try {
-    st = fs.lstatSync(yol);
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw e;
-  }
-  // Ajanın bıraktığı sembolik bağ (ya da dizin/aygıt) izlenmez.
-  if (!st.isFile()) throw new Error(`taslak dosyası düz dosya değil: ${dosya}`);
-  return fs.readFileSync(yol, "utf8");
+  // Ajanın bıraktığı sembolik bağ, dizin, FIFO ya da sert bağlı dosya okunmaz (FIFO okuması sunucuyu dondururdu).
+  const r = duzDosyaOku(yol, fs.lstatSync);
+  if (r.tur === "yok") return null;
+  if (r.tur === "baska") throw new Error(`taslak dosyası düz dosya değil: ${dosya}`);
+  return r.bytes.toString("utf8");
 }
 
 export function taslakYaz(k: Kokler, ad: string, dosya: string, icerik: string, fs: Dosyalar = nodeFs): void {

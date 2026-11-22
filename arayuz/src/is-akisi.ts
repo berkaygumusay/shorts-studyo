@@ -8,9 +8,10 @@ import { cekimleriDogrula, cekimleriKur, metniDondur, onayliMetniDogrula, paketi
 import { gecis, isListele, isOku, isYaz, sifirla, taslakOku as taslakDosyasiOku, taslakYaz } from "./durum.js";
 import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, KapiIhlali, Kilitli, MotorHatasi, Reddedildi } from "./hatalar.js";
 import { kaynaklariSil, type Motor } from "./motor.js";
-import { KurguCiktisiSemasi, MetinCiktisiSemasi, MetinDenetimiSemasi, type KurguCiktisi, type MetinCiktisi } from "./semalar.js";
+import { gizliKarakterVar, KurguCiktisiSemasi, MetinCiktisiSemasi, MetinDenetimiSemasi, type KurguCiktisi, type MetinCiktisi } from "./semalar.js";
 import { kaydetVeYayinla, type OlayYayini, type Rezervasyon, type Sira } from "./sira.js";
 import { ADIMLAR, type Adim, type IsKaydi, type Kesif, type Olay } from "./tipler.js";
+import { duzDosyaOku } from "./duz-dosya.js";
 import { ihlaliSinifla, kurbanKaydi, KURBAN_ILETISI } from "./ihlal.js";
 import { adGecerli, gercekYol, isYolu, type Kokler } from "./yollar.js";
 
@@ -35,6 +36,7 @@ const AZAMI_NOT = 500;
 const AZAMI_METIN = 3000;
 const AZAMI_DISK_GB = 2;
 const OLAY_AZAMI = 200;
+const OLAY_ARALIK_MS = 5000;
 const NEDEN_AZAMI = 300;
 const AZAMI_KONTROL_TURU = 3;
 const RAPOR_AZAMI = 20_000;
@@ -233,6 +235,7 @@ export class IsAkisi {
     this.bosta();
     const duzgun = normalles(metin);
     if (duzgun === "" || duzgun.length > AZAMI_METIN) throw new GecersizGirdi(`metin 1-${AZAMI_METIN} karakter olmalı`);
+    if (gizliKarakterVar(duzgun)) throw new GecersizGirdi("metin denetim ya da görünmez biçim karakteri içeremez");
     const kayit = this.varOlan(ad);
     this.kurcalandiDenetle(kayit);
     if (kayit.asama !== "metin_onayi" || kayit.durum !== "bekliyor") throw new Cakisma("iş metin onayı beklemiyor");
@@ -612,6 +615,8 @@ export class IsAkisi {
     const dizin = isYolu(this.b.k, ad);
     const yazilabilir = yazilabilirYollar(asama, dizin);
     const izinli: Izin[] = [{ dosya: path.join(dizin, "olaylar.jsonl") }, ...yazilabilir];
+    // Ajanın olay metni (gerçek ajanda model çıktısı) hiçbir yere yazılmaz; yalnız sabit bir canlılık satırı.
+    let sonOlay = Number.NEGATIVE_INFINITY;
     // Taslak dizini kapı anlık görüntüsünden önce var olmalı (izinli kök dizin olmak zorunda).
     for (const y of yazilabilir) fs.mkdirSync(y, { recursive: true });
     return this.b.butunluk.korumali(izinli, () =>
@@ -623,7 +628,12 @@ export class IsAkisi {
         yazilabilir,
         oturum,
         sinyal,
-        olay: (ileti) => this.olay(ad, "ajan", kisalt(ileti)),
+        olay: () => {
+          const t = (this.b.saat ?? (() => new Date()))().getTime();
+          if (t - sonOlay < OLAY_ARALIK_MS) return;
+          sonOlay = t;
+          this.olay(ad, "ajan", "ajan çalışıyor");
+        },
       }),
     );
   }
@@ -900,32 +910,6 @@ export class IsAkisi {
     return sha;
   }
 
-  /**
-   * Önce lstat: yalnız tek bağlı düz dosya okunur (engellemeyen açılışla); dizin, bağ, FIFO vb. `baska` sayılır
-   * ve asla okunmaz (FIFO okuması sunucuyu dondururdu).
-   */
-  private taslakGoruntusu(yol: string): { tur: "yok" } | { tur: "dosya"; bytes: Buffer } | { tur: "baska" } {
-    let st: fs.Stats;
-    try {
-      st = fs.lstatSync(yol);
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === "ENOENT") return { tur: "yok" };
-      return { tur: "baska" };
-    }
-    if (!st.isFile() || st.nlink !== 1) return { tur: "baska" };
-    let fd: number | null = null;
-    try {
-      fd = fs.openSync(yol, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK | fs.constants.O_NOFOLLOW);
-      const st2 = fs.fstatSync(fd);
-      if (!st2.isFile() || st2.nlink !== 1) return { tur: "baska" };
-      return { tur: "dosya", bytes: fs.readFileSync(fd) };
-    } catch {
-      return { tur: "baska" };
-    } finally {
-      if (fd !== null) fs.closeSync(fd);
-    }
-  }
-
   /** Kurgu ajanı bir tur çalışır: oturum ve (temizlenmiş) kare uyarıları kayda yazılır. */
   private async kurguAjani(ad: string, asama: "kurgu" | "kurgu_duzelt", girdi: unknown, sinyal: AbortSignal, takip: Takip): Promise<KurguCiktisi> {
     const onceki = takip.asama;
@@ -933,7 +917,7 @@ export class IsAkisi {
     this.olay(ad, "ajan", `${asama} için ajan başlıyor`);
     // Taslak ağacı ajana açık, ama insanın yeniden onaylayacağı metin taslağı değil: baytları önceden alınır.
     const metinYolu = path.join(isYolu(this.b.k, ad), "taslak", "metin.json");
-    const metinOnce = this.taslakGoruntusu(metinYolu);
+    const metinOnce = duzDosyaOku(metinYolu);
     let sonuc: Awaited<ReturnType<typeof this.ajanCalistir<KurguCiktisi>>> | undefined;
     let ajanHatasi: unknown;
     try {
@@ -941,7 +925,7 @@ export class IsAkisi {
     } catch (h) {
       ajanHatasi = h;
     }
-    const metinSonra = this.taslakGoruntusu(metinYolu);
+    const metinSonra = duzDosyaOku(metinYolu);
     const ayni =
       (metinOnce.tur === "yok" && metinSonra.tur === "yok") ||
       (metinOnce.tur === "dosya" && metinSonra.tur === "dosya" && metinOnce.bytes.equals(metinSonra.bytes));

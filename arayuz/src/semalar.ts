@@ -27,19 +27,30 @@ export const KonuCiktisiSemasi = z.object({
 });
 export type KonuCiktisi = z.infer<typeof KonuCiktisiSemasi>;
 
+// Denetim (Cc), biçim (Cf), yetim vekil (Cs) ve satır/paragraf ayırıcıları görünmez ya da yanıltıcıdır (ör. U+202E).
+// Satır sonu (\n) serbesttir. Durumsuz olmalı: `g` bayrağı yok.
+const GIZLI_KARAKTER = /[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029]/u;
+
+/** Metin, satır sonu dışında bir denetim/biçim/vekil/ayırıcı karakter içeriyor mu? */
+export function gizliKarakterVar(metin: string): boolean {
+  return GIZLI_KARAKTER.test(metin.replaceAll("\n", ""));
+}
+
+const TemizMetin = z.string().refine((m) => !gizliKarakterVar(m), { message: "metin denetim ya da görünmez biçim karakteri içeremez" });
+
 export const MetinCiktisiSemasi = z
   .object({
     goruntu_yetersiz: z.object({ neden: z.string() }).nullable(),
-    metin: z.string(),
+    metin: TemizMetin,
     iddialar: z.array(
       z.object({
-        iddia: z.string(),
+        iddia: TemizMetin,
         kaynak: z.string().nullable(),
         zaman: z.number().min(0).nullable(),
         durum: z.enum(["kanit", "bilinmiyor"]),
       }),
     ),
-    kanca_varyantlari: z.array(z.string()),
+    kanca_varyantlari: z.array(TemizMetin),
   })
   .superRefine((m, ctx) => {
     if (m.goruntu_yetersiz !== null) return;

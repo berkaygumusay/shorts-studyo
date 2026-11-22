@@ -169,10 +169,10 @@ const AJAN_METIN: Senaryo = {
 
 type Kurulum = { akis: IsAkisi; ajan: SahteAjan };
 
-function kur(senaryo: Senaryo = AJAN_METIN, uretim?: (ad: string) => Promise<void>, ajanOnce?: (asama: string) => void): Kurulum {
+function kur(senaryo: Senaryo = AJAN_METIN, uretim?: (ad: string) => Promise<void>, ajanOnce?: (asama: string, olay: (ileti: string) => void) => void): Kurulum {
   uretimKancasi = uretim;
   const ajan = new SahteAjan(senaryo);
-  const ajanSarmal = ajanOnce === undefined ? ajan : { calistir: async (i: Parameters<SahteAjan["calistir"]>[0]) => { ajanOnce(i.asama); return ajan.calistir(i); } };
+  const ajanSarmal = ajanOnce === undefined ? ajan : { calistir: async (i: Parameters<SahteAjan["calistir"]>[0]) => { ajanOnce(i.asama, i.olay); return ajan.calistir(i); } };
   const akis = new IsAkisi({
     k,
     motor,
@@ -561,6 +561,44 @@ describe("metniOnayla", () => {
     await akis.metniOnayla(AD, "a".repeat(3000), true, taslakSha(akis));
     await sira.bosalt();
     expect(uretimCagrilari).toEqual([AD]);
+  });
+
+  it("denetim, biçim, vekil ve ayırıcı karakterli metin GecersizGirdi (\\n serbest); rezervasyon tutulmaz", async () => {
+    const { akis } = await metinOnayinda();
+    const sha = taslakSha(akis);
+    for (const kotu of ["a\u0007b", "a\tb", "a\u202eb", "a\u200db", "a\ud800b", "a\u2028b", "a\u2029b"]) {
+      expect(await dene(() => akis.metniOnayla(AD, `Metin ${kotu} sonu`, true, sha)), JSON.stringify(kotu)).toBeInstanceOf(GecersizGirdi);
+    }
+    expect(uretimCagrilari).toEqual([]);
+    await akis.metniOnayla(AD, "Birinci satır.\nİkinci satır.", true, sha); // rezervasyon bırakılmış, \n serbest
+    await sira.bosalt();
+    expect(uretimCagrilari).toEqual([AD]);
+  });
+
+  it("metin_duzelt çıktısında gizli karakter varsa ajan çıktısı geçersiz: taslak değişmez", async () => {
+    const { akis } = await metinOnayinda({ ...AJAN_METIN, metin_duzelt: { cikti: { ...METIN, metin: "Düzeltilmiş\u202e metin" } } });
+    const once = taslakSha(akis);
+    akis.metniDuzelt(AD, "kısalt");
+    await sira.bosalt();
+    expect(isOku(k, AD)).toMatchObject({ durum: "bekliyor" });
+    expect(isOku(k, AD)?.hata?.ileti).toContain("ajan çıktısı geçersiz");
+    expect(taslakSha(akis)).toBe(once);
+  });
+
+  it("ajanın olay metni iş günlüğüne ve yayına geçmez; sabit satır koşu başına 5 sn'de en çok bir kez", async () => {
+    const yayinlanan: string[] = [];
+    yayin.abone("is:" + AD, (o) => yayinlanan.push(o.ileti));
+    const { akis } = kur(AJAN_METIN, undefined, (_asama, olay) => {
+      for (let n = 0; n < 5; n++) olay("GIZLI-MODEL-METNI");
+    });
+    await akis.konuSec(KESIF, ADAY);
+    await sira.bosalt();
+    const iletiler = olaylariOku(k, AD).map((o) => o.ileti);
+    expect(JSON.stringify(iletiler)).not.toContain("GIZLI");
+    expect(iletiler.some((i) => i.includes("sahte ajan"))).toBe(false);
+    expect(iletiler.filter((i) => i === "ajan çalışıyor")).toHaveLength(1);
+    expect(yayinlanan).toContain("ajan çalışıyor");
+    expect(yayinlanan.join("|")).not.toContain("GIZLI");
   });
 
   it("metin_onayi dışında Cakisma; bilinmeyen iş Bulunamadi", async () => {
