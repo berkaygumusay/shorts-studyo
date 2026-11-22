@@ -92,6 +92,10 @@ Varsayılan oyun GTA 6'dır. Başka bir oyun için oyun adı ve içerik türüyl
 
 Tam liste için `./motor.sh`'ı argümansız çalıştır. Her komut, kural ve stil anahtarı [başvuru belgesinde](docs/REFERANS.md) anlatılıyor.
 
+## Yerel web sunucusu (önizleme)
+
+`./motor.sh arayuz` yalnız `127.0.0.1` üzerinde yerel bir HTTP sunucusu başlatır (varsayılan port 4317, değiştirmek için `ARAYUZ_PORT`). Aynı hattı iki insan kapısıyla sürer: önce konuyu seçersin (bu tıklama motorun onayıdır), sonra metni onaylarsın (bu tıklama ücretli ses ve render'ı başlatır). Bu sürümde ajan kayıtlı bir sahtedir (`ARAYUZ_AJAN=sahte ARAYUZ_SENARYO=<dizin>`); gerçek ajan sonraki planda gelir. Hiçbir şey yüklenmez ya da gönderilmez. Kurulum, giriş ve güvenlik modeli: [arayuz/README.md](arayuz/README.md).
+
 ## Zamanlayıcı (varsayılan kapalı)
 
 Bir systemd zamanlayıcı şablonu günde üç kez tarama yapar. Video üretimine yalnız sen bir ajan seçersen geçer:

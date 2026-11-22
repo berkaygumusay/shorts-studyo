@@ -39,7 +39,7 @@ Kareleri ayrıca gözle kontrol et.
 ./motor.sh izin <iş>            # klip sahiplerine izin metni; GÖNDERMEZ
 ./motor.sh durum                # onay kuyruğu + inceleme klasörleri
 ./motor.sh sunucu <iş> [dil]    # sunucu kipi tek komut
-./motor.sh arayuz [--port N]    # yerel web arayüzü (npm --prefix arayuz run basla; yalnız 127.0.0.1)
+./motor.sh arayuz             # yerel web sunucusu (yalnız 127.0.0.1; port ARAYUZ_PORT, varsayılan 4317); ARAYUZ_AJAN=sahte ARAYUZ_SENARYO=<dizin> gerekir; ayrıntı arayuz/README.md
 ./motor.sh kimlik --oyun "<ad>" [--konu "<metin>"]   # tek satır JSON: oyun_slug, varsayilan, kuyruk_dizini, aday (motorun slug/kimlik kuralı)
 ./motor.sh oto                  # zamanlayıcı koşusunun aynısı, elle
 ```
