@@ -174,3 +174,31 @@ def kuyruk_dizini(aday_ya_da_oyun, kok):
             raise ValueError(f"geçersiz oyun öneki: {onek!r}")
         return kok / onek
     return kok
+
+
+def _kimlik_komutu(argv):
+    """`oyun.py kimlik --oyun AD [--konu METIN]`: motorun slug/kimlik kuralları tek satır JSON (sunucu bunu çağırır)."""
+    import argparse
+    import sys
+    ap = argparse.ArgumentParser(prog="oyun.py kimlik")
+    ap.add_argument("--oyun", required=True)
+    ap.add_argument("--konu")
+    a = ap.parse_args(argv)
+    try:
+        o = oyun_bilgisi({"oyun": {"ad": a.oyun}})
+        cikti = {"oyun_slug": kisa(o["ad"]) if not varsayilan_mi(o) else kisa(VARSAYILAN["ad"]),
+                 "varsayilan": varsayilan_mi(o),
+                 "kuyruk_dizini": str(kuyruk_dizini(o, kuyruk_koku()))}
+        if a.konu is not None:
+            cikti["aday"] = aday_kimligi(o, kisa(a.konu))
+    except ValueError as e:
+        sys.exit(f"hata: {e}")
+    print(json.dumps(cikti, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    import sys
+    if len(sys.argv) > 1 and sys.argv[1] == "kimlik":
+        _kimlik_komutu(sys.argv[2:])
+    else:
+        sys.exit("kullanım: oyun.py kimlik --oyun AD [--konu METIN]")

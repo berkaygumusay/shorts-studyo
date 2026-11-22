@@ -39,6 +39,8 @@ Kareleri ayrıca gözle kontrol et.
 ./motor.sh izin <iş>            # klip sahiplerine izin metni; GÖNDERMEZ
 ./motor.sh durum                # onay kuyruğu + inceleme klasörleri
 ./motor.sh sunucu <iş> [dil]    # sunucu kipi tek komut
+./motor.sh arayuz [--port N]    # yerel web arayüzü (npm --prefix arayuz run basla; yalnız 127.0.0.1)
+./motor.sh kimlik --oyun "<ad>" [--konu "<metin>"]   # tek satır JSON: oyun_slug, varsayilan, kuyruk_dizini, aday (motorun slug/kimlik kuralı)
 ./motor.sh oto                  # zamanlayıcı koşusunun aynısı, elle
 ```
 `tara`, `topla` ve `oto` ağ kullanır (yt-dlp); `./motor.sh` argümansız yalnız kullanımı basar.
@@ -104,7 +106,9 @@ kart {x0, y0, x1, y1, genislik, orta_y, karart}, katman [{tur: panel|pin|ok, ...
 | `zamanlayici/` | systemd şablonları + `calistir.sh` (KAPALI) |
 | `isler/`, `inceleme/`, `islenen.jsonl` | çalışırken oluşur |
 
-Kök dizinleri ortam değişkenleriyle taşınabilir (boş değer = tanımsız): `MOTOR_KUYRUK`, `MOTOR_ISLER`, `MOTOR_INCELEME`, `MOTOR_ISLENEN` (`islenen.jsonl` dosya yolu). Çözücüler `bin/oyun.py` içinde.
+Kök dizinleri ortam değişkenleriyle taşınabilir (boş değer = tanımsız): `MOTOR_KUYRUK`, `MOTOR_ISLER` (`motor.sh` de bu kökü kullanır), `MOTOR_INCELEME`, `MOTOR_ISLENEN` (`islenen.jsonl` dosya yolu). Çözücüler `bin/oyun.py` içinde.
+
+Tarama çıktıları saniyelidir (`tarama-YYYYMMDD-HHMMSS.jsonl`); her videoda `kanal_kimligi` (YouTube `channel_id`, yoksa `null`) bulunur. `video_kaynak` farklı kanal kimliklerini sayar (kimliksiz eski taramalarda kanal adlarını); `topla` da aynı kaynaktan ikinci videoyu kimlikle eler.
 
 `isler/<iş>/is.json` (`topla --aday` yazar; işin oyunu için tek yetkili kayıt, `ayar.oyun`'dan üstündür): `{"aday": <id>, "oyun": {ad, kisa_ad, takma_adlar, yayinci}, "tur": <anahtar|null>}`.
 

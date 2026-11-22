@@ -215,3 +215,75 @@ def test_tarama_videosunda_eksik_kanal_temiz_hata(tmp_path):
     (tmp_path / "tarama-1.jsonl").write_text(json.dumps(s) + "\n")
     r = calistir("dogrula.py", tmp_path)
     assert r.returncode == 1 and "Traceback" not in r.stderr and "'kanal'" in r.stderr and "bigfoot" in r.stderr
+
+
+def kimlikli(i, kanal, kimlik):
+    return {**video(i, kanal), "kanal_kimligi": kimlik}
+
+
+def kaynak_say(tmp_path, videolar):
+    s = {"id": "bigfoot", "ornek_baslik": "B", "videolar": videolar, "makine_puani": 5}
+    (tmp_path / "tarama-1.jsonl").write_text(json.dumps(s) + "\n")
+    r = calistir("dogrula.py", tmp_path)
+    assert r.returncode == 0, r.stderr
+    return json.loads((tmp_path / "dogrulama.json").read_text())["bigfoot"]
+
+
+def test_kaynak_ayni_ad_farkli_kimlik(tmp_path):
+    assert kaynak_say(tmp_path, [kimlikli("a", "X", "UC1"), kimlikli("b", "X", "UC2")])["video_kaynak"] == 2
+
+
+def test_kaynak_farkli_ad_ayni_kimlik(tmp_path):
+    d = kaynak_say(tmp_path, [kimlikli("a", "X", "UC1"), kimlikli("b", "Y", "UC1")])
+    assert d["video_kaynak"] == 1 and d["tiklanabilir"] is False
+
+
+def test_kaynak_kimliksiz_video_kimlikli_varken_sayilmaz(tmp_path):
+    assert kaynak_say(tmp_path, [kimlikli("a", "X", "UC1"), kimlikli("b", "Y", None)])["video_kaynak"] == 1
+
+
+def test_kaynak_hic_kimlik_yoksa_ada_gore(tmp_path):
+    assert kaynak_say(tmp_path, [video("a", "X"), video("b", "Y"), video("c", "Y")])["video_kaynak"] == 2
+
+
+def test_onaylanan_kayitta_tiklanabilir(tmp_path):
+    tarama_yaz(tmp_path / "red-dead-redemption-2", RID, ["A", "B"])
+    assert calistir("dogrula.py", tmp_path, "--oyun", RDR).returncode == 0
+    assert calistir("dogrula.py", tmp_path, "--onayla", RID).returncode == 0
+    K = tmp_path / "red-dead-redemption-2"
+    d = json.loads((K / "dogrulama.json").read_text())[RID]
+    k = json.loads((K / "onaylanan.jsonl").read_text().splitlines()[0])
+    assert d["durum"] == "onaylandi" and d["tiklanabilir"] is True
+    assert k["durum"] == "hazir" and k["tiklanabilir"] is True   # kayıt onay anındaki değeri taşır
+
+
+def test_topla_kanal_kimligiyle_eler(tmp_path):
+    sahte = tmp_path / "sahte"
+    sahte.mkdir()
+    yt = sahte / "yt-dlp"
+    yt.write_text("""#!/bin/sh
+case "$*" in
+  *--skip-download*)
+    for a in "$@"; do u="$a"; done
+    id="${u##*/}"
+    printf '{"id":"%s","channel":"Ad %s","channel_id":"UCAYNI","uploader_id":"@u","webpage_url":"%s","upload_date":"20260101","duration":30,"title":"t"}\\n' "$id" "$id" "$u"
+    ;;
+  *)
+    for a in "$@"; do u="$a"; done
+    while [ $# -gt 0 ]; do
+      if [ "$1" = "-o" ]; then o="$2"; fi
+      shift
+    done
+    d="$(dirname "$o")"; id="${u##*/}"
+    echo "$id" >> "$d/indirilen.txt"
+    : > "$d/$id.mp4"
+    ;;
+esac
+""")
+    yt.chmod(0o755)
+    isler = tmp_path / "isler"
+    r = calistir("topla.py", tmp_path / "kuyruk", "is1", "https://y/vid1", "https://y/vid2", "--whisper-yok",
+                 path=sahte, env_ek={"MOTOR_ISLER": str(isler)})
+    assert r.returncode == 0, r.stderr
+    indirilen = (isler / "is1" / "kaynak" / "ham" / "indirilen.txt").read_text().splitlines()
+    assert indirilen == ["vid1"]

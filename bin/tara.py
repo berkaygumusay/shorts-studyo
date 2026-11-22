@@ -11,7 +11,7 @@ Yapılan:
   4) --gun günden eski ya da --azami-sure'den uzun videolar atılır
   5) başlıklar konu anahtarına indirgenip kümelenir (her küme = bir aday; bağımsız kanal sayısı = kaynak sayısı)
   6) kaba makine puanı: kaynak sayısı, izlenme/gün, tazelik, görsel tuhaflık sözcükleri
-Çıktı: kuyruk/tarama-<zaman>.jsonl ve kuyruk/TARAMA-<zaman>.md (en iyi --n aday).
+Çıktı: kuyruk/tarama-<zaman, saniyeli>.jsonl ve kuyruk/TARAMA-<zaman>.md (en iyi --n aday).
 Makine puanı kabadır; ADAYLAR.md ölçütleriyle (G/M/K/B/T) son puanı Ajan adımı verir (istemler/tara.md).
 
 Kullanım: tara.py [--n 8] [--gun N] [--detay 60] [--oyun AD --kisa-ad X --takma X --yayinci X] [--tur ANAHTAR]
@@ -35,6 +35,18 @@ shorts short video 100 trophy achievement leonida vice city jason lucia every mo
 """.split())
 TUHAF = set("""ufo alien aliens ghost ghosts haunted bigfoot sasquatch monster kraken whale shark zombie
 cult body portal skeleton demon crab""".split())  # yalnız somut nesneler: "mystery/creepy" kümelemeyi gevşetiyordu (20 Kas testi)
+
+
+def video_kaydi(v, d):
+    """Düz arama satırı `v` + ayrıntı JSON'ı `d` -> taramadaki video kaydı. Kanal kimliği yalnız `d`'de olur."""
+    return {"id": v["id"], "url": d.get("webpage_url"), "baslik": v["baslik"], "kanal": v["kanal"],
+            "kanal_kimligi": d.get("channel_id"), "etiket": "@" + (d.get("uploader_id") or "").lstrip("@"),
+            "tarih": d.get("upload_date"), "izlenme": v["izlenme"], "sure": v["sure"], "supheli": v.get("supheli")}
+
+
+def cikti_zamani(simdi=None):
+    """Çıktı dosyası adı için zaman damgası (saniyeli: aynı dakikadaki iki tarama birbirini ezmez)."""
+    return (simdi or dt.datetime.now()).strftime("%Y%m%d-%H%M%S")
 
 
 def calis(cmd, zaman=180):
@@ -175,7 +187,7 @@ def main():
                                if re.search(rf"\b{re.escape(e)}\b", metin)})
         v.update({"tarih": tarih, "gun": max(gun, 0), "etiket": "@" + (d.get("uploader_id") or "").lstrip("@"),
                   "kanal_url": d.get("channel_url"), "aciklama": (d.get("description") or "")[:600],
-                  "url": d.get("webpage_url")})
+                  "url": d.get("webpage_url"), "ayrinti": d})
         detayli.append(v)
 
     # kümele: anahtar sözcük kümesi Jaccard >= 0,34 ya da ortak tuhaf sözcük
@@ -196,7 +208,7 @@ def main():
     for c in kumeler:
         if any(len(c["anahtar"] & e) / max(len(c["anahtar"] | e), 1) >= 0.5 for e in konular_eski if e):
             continue
-        kanallar = {v["kanal"] for v in c["videolar"]}
+        kanallar = {v["ayrinti"].get("channel_id") or v["kanal"] for v in c["videolar"]}
         ipd = sum(v["izlenme"] / max(v["gun"], 0.5) for v in c["videolar"])
         tuhaf = len(c["anahtar"] & TUHAF)
         puan = kume_puani(len(kanallar), ipd, tuhaf, min(v["gun"] for v in c["videolar"]))
@@ -207,10 +219,9 @@ def main():
                       "kanal_sayisi": len(kanallar), "izlenme_gun": round(ipd), "makine_puani": round(puan, 1),
                       "dogrulama": "aday (>=2 kanal)" if len(kanallar) >= 2 else "tek kaynak - bekler",
                       "kara_liste_isareti": sorted({w for v in c["videolar"] for w in v.get("supheli", [])}),
-                      "videolar": [{k: v.get(k) for k in ("id", "url", "baslik", "kanal", "etiket", "tarih", "izlenme", "sure", "supheli")}
-                                   for v in sorted(c["videolar"], key=lambda v: -v["izlenme"])]})
+                      "videolar": [video_kaydi(v, v["ayrinti"]) for v in sorted(c["videolar"], key=lambda v: -v["izlenme"])]})
     sonuc.sort(key=lambda s: -s["makine_puani"])
-    zaman = dt.datetime.now().strftime("%Y%m%d-%H%M")
+    zaman = cikti_zamani()
     kuyruk = oyunmod.kuyruk_dizini(oyun, oyunmod.kuyruk_koku())
     kuyruk.mkdir(parents=True, exist_ok=True)
     (kuyruk / f"tarama-{zaman}.jsonl").write_text("".join(json.dumps(s, ensure_ascii=False) + "\n" for s in sonuc))

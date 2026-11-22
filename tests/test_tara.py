@@ -96,3 +96,28 @@ def test_islenen_gta_yazimlari_ayni_oyun(tmp_path, monkeypatch):
 def test_tur_zorunlulugu_kisa_ada_gore():
     gta = oyun.oyun_bilgisi({"oyun": {"ad": "GTA VI"}})
     assert tara.sorgulari_uret(AYAR, gta, None)        # varsayılan: --tur şart değil
+
+
+def test_video_kanal_kimligi():
+    v = {"id": "a", "baslik": "B", "kanal": "K", "sure": 30.0, "izlenme": 5}
+    d = {"channel_id": "UC123", "upload_date": "20260101", "uploader_id": "@k", "webpage_url": "https://y/a"}
+    assert tara.video_kaydi({**v, "supheli": []}, d)["kanal_kimligi"] == "UC123"
+    assert tara.video_kaydi({**v, "supheli": []}, {"upload_date": "20260101"})["kanal_kimligi"] is None
+    k = tara.video_kaydi({**v, "supheli": []}, d)
+    assert k["kanal"] == "K" and k["etiket"] == "@k" and k["url"] == "https://y/a" and k["tarih"] == "20260101"
+
+
+def test_cikti_adi_saniyeli():
+    import re
+    ad = tara.cikti_zamani(dt.datetime(2026, 11, 22, 9, 5, 7))
+    assert ad == "20261122-090507"
+    assert re.fullmatch(r"\d{8}-\d{6}", tara.cikti_zamani())
+
+
+def test_dakikalik_eski_dosya_saniyelinin_onunde_siralanmaz(tmp_path):
+    import dogrula
+    (tmp_path / "tarama-20261122-0905.jsonl").write_text("")
+    (tmp_path / "tarama-20261122-090507.jsonl").write_text("")
+    assert dogrula.son_tarama(tmp_path).name == "tarama-20261122-090507.jsonl"
+    (tmp_path / "tarama-20261122-0906.jsonl").write_text("")   # daha geç dakikalık dosya
+    assert dogrula.son_tarama(tmp_path).name == "tarama-20261122-0906.jsonl"

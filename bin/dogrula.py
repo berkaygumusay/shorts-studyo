@@ -9,7 +9,7 @@ zekâ sahtesi olmadığı ve haber kaynakları Ajan adımında (istemler/dogrula
 kontrol edilip `--ek-kaynak` ile eklenir. Onayı yalnız insan verir: `motor.sh onayla <aday_id>`.
 
 Kuyruk oyun başına ayrılır: varsayılan oyun (GTA 6) kuyruk/ köküne, diğerleri kuyruk/<oyun-kisa-adi>/ altına yazar.
-Her kayda "video_kaynak" (farklı kanal sayısı; ek kaynaklar girmez) ve "tiklanabilir"
+Her kayda "video_kaynak" (farklı kanal kimliği sayısı; kimlik yoksa kanal adı; ek kaynaklar girmez) ve "tiklanabilir"
 (`durum == "hazir" and video_kaynak >= 2`) eklenir; arayüz kararı buradan okur, kendi hesaplamaz.
 
 Tarama satırı biçimi (tara.py yazar; her satır bir aday, JSON Lines):
@@ -35,6 +35,13 @@ def son_tarama(K):
     if not t:
         sys.exit("tarama yok: önce motor.sh tara")
     return t[-1]
+
+
+def kanal_sayisi(videolar):
+    """Bağımsız kanal sayısı: kanal kimliği varsa farklı kimlikler (kimliksiz video sayılmaz);
+    kayıttaki hiçbir videoda kimlik yoksa (eski taramalar) farklı kanal adları."""
+    kimlikler = {v["kanal_kimligi"] for v in videolar if v.get("kanal_kimligi")}
+    return len(kimlikler) if kimlikler else len({v["kanal"] for v in videolar})
 
 
 def goster(yol, kok):
@@ -84,7 +91,9 @@ def main():
     if a.onayla:
         if a.onayla not in durum or durum[a.onayla]["durum"] != "hazir":
             sys.exit(f"{a.onayla} 'hazir' değil; tek kaynaklı aday onaylanamaz")
-        kayit = dict(durum[a.onayla], onay_zamani=dt.datetime.now().isoformat(timespec="minutes"), onay_notu=a.onay_notu)
+        o = durum[a.onayla]
+        o["tiklanabilir"] = o["durum"] == "hazir" and o.get("video_kaynak", 0) >= 2   # onay anındaki değer; sonra korunur
+        kayit = dict(o, onay_zamani=dt.datetime.now().isoformat(timespec="minutes"), onay_notu=a.onay_notu)
         with open(K / "onaylanan.jsonl", "a") as f:
             f.write(json.dumps(kayit, ensure_ascii=False) + "\n")
         durum[a.onayla]["durum"] = "onaylandi"
@@ -124,9 +133,9 @@ def main():
     for d in durum.values():
         if d["durum"] == "onaylandi":
             continue
-        kanallar = {v["kanal"] for v in d.get("videolar", [])}
-        d["video_kaynak"] = len(kanallar)
-        d["bagimsiz_kaynak"] = len(kanallar) + len(d["ek_kaynak"])
+        kanallar = kanal_sayisi(d.get("videolar", []))
+        d["video_kaynak"] = kanallar
+        d["bagimsiz_kaynak"] = kanallar + len(d["ek_kaynak"])
         if d.get("kara_liste_isareti"):
             d["durum"] = "kara liste - elle bak"   # spoiler/çıplaklık/şüphe sözcüğü: otomatik hazır olamaz
         else:

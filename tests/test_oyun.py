@@ -127,3 +127,27 @@ def test_kok_cozumleyicileri(monkeypatch, tmp_path):
         assert f() == varsayilan                           # boş değer = tanımsız
         monkeypatch.setenv(ad, str(tmp_path / "x"))
         assert f() == tmp_path / "x"
+
+
+def _kimlik(*args):
+    import subprocess, sys
+    betik = Path(__file__).resolve().parent.parent / "bin" / "oyun.py"
+    return subprocess.run([sys.executable, str(betik), "kimlik", *args], capture_output=True, text=True)
+
+
+def test_kimlik_komutu():
+    import json
+    r = _kimlik("--oyun", "Red Dead Redemption 2", "--konu", "The Ghost Train")
+    assert r.returncode == 0, r.stderr
+    d = json.loads(r.stdout)
+    assert d["oyun_slug"] == "red-dead-redemption-2" and d["varsayilan"] is False
+    assert d["aday"] == "red-dead-redemption-2--the-ghost-train"
+    assert d["kuyruk_dizini"].endswith("/red-dead-redemption-2")
+    r = _kimlik("--oyun", "Grand Theft Auto VI", "--konu", "Bigfoot")
+    d = json.loads(r.stdout)
+    assert d["aday"] == "bigfoot" and d["varsayilan"] is True and d["oyun_slug"] == "gta-6"
+    r = _kimlik("--oyun", "Grand Theft Auto VI")
+    assert "aday" not in json.loads(r.stdout)
+    for args in (("--oyun", "!!!"), ("--oyun", "GTA 6", "--konu", "!!!")):
+        r = _kimlik(*args)
+        assert r.returncode == 1 and "Traceback" not in r.stderr and r.stderr.strip()

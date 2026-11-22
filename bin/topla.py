@@ -94,7 +94,8 @@ def main():
             print(f"meta veri alınamadı: {url}", file=sys.stderr)
             continue
         m = json.loads(r.stdout.splitlines()[0])
-        if m.get("channel") in kanallar:
+        kaynak_anahtari = m.get("channel_id") or m.get("channel")   # kimlik yoksa kanal adı
+        if kaynak_anahtari in kanallar:
             continue
         vid = m["id"]
         hedef = ham / f"{vid}.mp4"
@@ -109,7 +110,7 @@ def main():
         if bag.is_symlink() or bag.exists():
             bag.unlink()
         bag.symlink_to(hedef)
-        kanallar.add(m.get("channel"))
+        kanallar.add(kaynak_anahtari)
         kaynaklar[h] = {"dosya": f"kaynak/{h}.mp4", "kanal": m.get("channel"),
                         "etiket": "@" + (m.get("uploader_id") or m.get("channel", "")).lstrip("@"),
                         "url": m.get("webpage_url"), "tarih": m.get("upload_date"), "sure": m.get("duration"),
