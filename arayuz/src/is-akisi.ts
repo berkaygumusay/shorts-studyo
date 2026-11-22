@@ -11,7 +11,8 @@ import { kaynaklariSil, type Motor } from "./motor.js";
 import { KurguCiktisiSemasi, MetinCiktisiSemasi, MetinDenetimiSemasi, type KurguCiktisi, type MetinCiktisi } from "./semalar.js";
 import { kaydetVeYayinla, type OlayYayini, type Rezervasyon, type Sira } from "./sira.js";
 import { ADIMLAR, type Adim, type IsKaydi, type Kesif, type Olay } from "./tipler.js";
-import { adGecerli, gercekYol, icinde, isYolu, type Kokler } from "./yollar.js";
+import { ihlaliSinifla, kurbanKaydi, KURBAN_ILETISI } from "./ihlal.js";
+import { adGecerli, gercekYol, isYolu, type Kokler } from "./yollar.js";
 
 export type IsAkisiBagimliliklari = {
   k: Kokler;
@@ -480,30 +481,34 @@ export class IsAkisi {
     this.girisYaz(ad, yeni);
   }
 
-  /** KapiIhlali yolları: göreli olanlar (onayliMetniDogrula) iş kökü `isler/` altında çözülür. */
-  private ihlalYollari(h: KapiIhlali, kok: string): string[] {
-    return h.ihlaller.map((i) => (path.isAbsolute(i.yol) ? i.yol : path.resolve(kok, i.yol)));
-  }
-
   /**
-   * true: ihlal iş dizininin DIŞINDA (ya da sınıflandırılamadı) -> sunucu kilitlenir. `isler/` kökü başlangıçta
-   * sabitlenir; iş dizini `<gerçek isler>/<ad>` olarak kurulur ve izlenmez. İş dizini gerçek bir dizin
-   * değilse (bağ, dosya, yok) ya da bir ihlal yolu iş dizininin kendisiyse de dışarıda sayılır.
+   * Başka bir işin dosyalarına dokunulduysa o işler kurcalanmış sayılır (hata + kurcalandi). Sıranın içinden
+   * (kapı döndükten sonra) çağrılır; hem bellekteki hem diskteki kayıt güncellenir. Okunamayan kayıt atlanır
+   * (sunucu zaten kilitlidir).
    */
-  private ihlalDisarida(ad: string, h: KapiIhlali): boolean {
-    try {
-      const kok = this.#islerGercek;
-      // Kök (ya da üst dizinlerinden biri) taşındıysa hiçbir yola güvenilmez.
-      if (gercekYol(this.b.k.isler) !== kok) return true;
-      const kendi = path.join(kok, ad);
-      if (!fs.lstatSync(kendi).isDirectory()) return true;
-      // Yollar sözcüksel karşılaştırılır (bağ çözümü yok): iş dizininin altında değilse dışarıdadır.
-      return this.ihlalYollari(h, kok).some((y) => {
-        const c = path.resolve(y);
-        return c === kendi || !icinde(c, kendi);
-      });
-    } catch {
-      return true;
+  kurbanlariIsaretle(adlar: string[], haric: string | null = null): void {
+    for (const x of adlar) {
+      if (x === haric || !adGecerli(x)) continue;
+      let kayit = this.bellek.get(x);
+      if (kayit === undefined) {
+        try {
+          kayit = isOku(this.b.k, x) ?? undefined;
+        } catch {
+          kayit = undefined;
+        }
+      }
+      if (kayit === undefined) continue;
+      try {
+        this.yaz(x, kurbanKaydi(kayit));
+      } catch {
+        /* kayıt bellekte kalır (yaz bunu zaten yaptı) */
+      }
+      try {
+        this.olay(x, "hata", KURBAN_ILETISI);
+      } catch {
+        /* olay günlüğü yazılamıyorsa kayıt yine de güncellenir */
+      }
+      this.bellekTemizle(x);
     }
   }
 
@@ -511,8 +516,10 @@ export class IsAkisi {
     // Kilit kararı, kayıt bulunamasa bile ilk iş olarak verilir.
     let disarida = false;
     if (h instanceof KapiIhlali) {
-      disarida = this.ihlalDisarida(ad, h);
+      const sinif = ihlaliSinifla({ islerGercek: this.#islerGercek, isler: this.b.k.isler, ad, ihlal: h });
+      disarida = sinif.disarida;
       if (disarida) this.b.butunluk.kilitle(`ajan başka işin ya da kök kayıtların dosyalarına dokundu (${ad})`);
+      this.kurbanlariIsaretle(sinif.kurbanlar, ad);
     }
     let kayit = this.bellek.get(ad);
     if (kayit === undefined) {
@@ -541,7 +548,8 @@ export class IsAkisi {
       olayIletisi = `kapı ihlali (${takip.asama}): ajan izinli alanın dışına dokundu`;
     } else if (h instanceof Kilitli) {
       const ileti = "sunucu kilitli: korunan dosyalar değişti; düzeltip sunucuyu yeniden başlat";
-      yeni = { ...adimiYap(kayit, "hata"), durum: "hata", hata: { adim, ileti } };
+      // Başka bir ajanın kurbanı olarak işaretlenmiş iş kendi (daha açıklayıcı) kaydını korur.
+      yeni = kayit.kurcalandi === true ? kayit : { ...adimiYap(kayit, "hata"), durum: "hata", hata: { adim, ileti } };
       olayIletisi = `sunucu kilitli (${takip.asama})`;
     } else {
       let ileti: string;

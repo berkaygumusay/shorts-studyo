@@ -5,13 +5,14 @@ import { z } from "zod";
 import { yazilabilirYollar, type Ajan } from "./ajan.js";
 import { adaylariKur, kartlariKur, type VideoKaynagi } from "./adaylar.js";
 import type { Butunluk, Izin } from "./butunluk.js";
-import { kesifListele, kesifOku, kesifYaz } from "./durum.js";
+import { isOku, isYaz, kesifListele, kesifOku, kesifYaz } from "./durum.js";
 import { Bulunamadi, Cakisma, GecersizGirdi, KapiIhlali, Kilitli, Reddedildi } from "./hatalar.js";
+import { ihlaliSinifla, kurbanKaydi } from "./ihlal.js";
 import type { Motor } from "./motor.js";
 import { KonuCiktisiSemasi, TurCiktisiSemasi } from "./semalar.js";
 import { kesifKaydetVeYayinla, type OlayYayini, type Rezervasyon, type Sira } from "./sira.js";
 import { OyunSemasi, TaramaSatiriSemasi, type Kesif, type Olay, type Oyun, type TaramaSatiri, type Video } from "./tipler.js";
-import { adGecerli, type Kokler } from "./yollar.js";
+import { adGecerli, gercekYol, type Kokler } from "./yollar.js";
 
 export type TurTanimi = {
   ad: string;
@@ -36,6 +37,11 @@ export type KesifBagimliliklari = {
   yayin: OlayYayini;
   kaynakUret: (taramaVideolari: Record<string, Video>) => VideoKaynagi;
   ayar: KesifAyari;
+  /**
+   * Keşif ajanı başka işlerin dosyalarına dokununca o işleri kurcalanmış işaretler (sıranın içinden çağrılır).
+   * Varsayılan: yalnız diskteki kayıt. Gerçek kurulumda `IsAkisi.kurbanlariIsaretle` verilir (bellekteki kayıt da).
+   */
+  kurbanlariIsaretle?: (adlar: string[]) => void;
   /** Test için: keşif kimliği üreteci (varsayılan: "k-" + 10 küçük harf/rakam). */
   kimlikUret?: () => string;
   /** Test için: saat. */
@@ -100,7 +106,12 @@ export class KesifAkisi {
   /** Sırada bekleyen ya da çalışan iş sayısı (keşif başına). */
   private readonly kuyrukta = new Map<string, number>();
 
-  constructor(private readonly b: KesifBagimliliklari) {}
+  /** `isler/` kökünün gerçek yolu: başlangıçta bir kez çözülür; ajan çalıştıktan sonra yeniden çözülmez. */
+  readonly #islerGercek: string;
+
+  constructor(private readonly b: KesifBagimliliklari) {
+    this.#islerGercek = gercekYol(b.k.isler);
+  }
 
   /** Güncel kayıt: bellekteki (henüz yazılmamış olabilir) ya da diskteki; yoksa null. */
   oku(kimlik: string): Kesif | null {
@@ -295,6 +306,8 @@ export class KesifAkisi {
     let ileti: string;
     let olayIletisi: string;
     if (h instanceof KapiIhlali) {
+      // Keşif ajanının izinli yolu yalnız kendi olay günlüğüdür: ANY ihlal güvenilmezliktir, sunucu kilitlenir.
+      this.ihlalSonrasi(kimlik, h);
       ileti = `kapı ihlali: ${h.ihlaller.map((i) => i.yol).join(", ")}`;
       olayIletisi = `kapı ihlali (${asama}): ajan izinli alanın dışına dokundu`;
     } else if (h instanceof Kilitli) {
@@ -321,6 +334,24 @@ export class KesifAkisi {
       if (kayit !== null) this.yaz({ ...kayit, durum: "hata", hata: ileti });
     } catch {
       /* yazılamayan kayıt "yazılmamış" olarak bellekte kalır (yaz bunu önceden işaretler) */
+    }
+  }
+
+  private ihlalSonrasi(kimlik: string, h: KapiIhlali): void {
+    const sinif = ihlaliSinifla({ islerGercek: this.#islerGercek, isler: this.b.k.isler, ad: null, ihlal: h });
+    this.b.butunluk.kilitle(`keşif ajanı korunan dosyalara dokundu (${kimlik})`);
+    if (sinif.kurbanlar.length === 0) return;
+    if (this.b.kurbanlariIsaretle !== undefined) {
+      this.b.kurbanlariIsaretle(sinif.kurbanlar);
+      return;
+    }
+    for (const x of sinif.kurbanlar) {
+      try {
+        const kayit = isOku(this.b.k, x);
+        if (kayit !== null) isYaz(this.b.k, x, kurbanKaydi(kayit));
+      } catch {
+        /* okunamayan kayıt: sunucu zaten kilitli */
+      }
     }
   }
 

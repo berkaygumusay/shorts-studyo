@@ -209,11 +209,17 @@ export function karsilastir(once: Goruntu, sonra: Goruntu, izinli: Izin[]): Ihla
   return karsilastirCozulmus(once, sonra, cozIzinler(izinli)).ihlaller;
 }
 
+/** Kalıcı kilit işareti: `<isler>/.arayuz.kilitli`. `uygulamaKur` bu dosya varken başlamaz. */
+export const KILIT_ISARETI_ADI = ".arayuz.kilitli";
+
 export class Butunluk {
   #kilitli = false;
+  #isaretYazildi = false;
+  #bekleyenNeden: string | null = null;
   #calisiyor = false;
   readonly #depoKokleri: string[];
   readonly #yollar: string[];
+  readonly #isaretYolu: string;
 
   constructor(k: Kokler) {
     // Var olan kök sembolik bağ olamaz: altı yürünmez ve kapı sessizce açılırdı.
@@ -244,6 +250,35 @@ export class Butunluk {
     // Yollar bir kez çözülür; her çağrıda aynı sabit dizgeler kullanılır.
     this.#depoKokleri = depoAdaylari(k).map(koklu);
     this.#yollar = [...this.#depoKokleri, ...kokKorunanlari(k).map(koklu)];
+    this.#isaretYolu = path.join(path.resolve(k.isler), KILIT_ISARETI_ADI);
+  }
+
+  /**
+   * Kilidi bellekte koyar ve kalıcı işareti (`{ neden, zaman }`) atomik yazar. Kapı çalışırken (anlık görüntüler
+   * arasında) işaret yazılmaz: koruma altındaki `isler/` içinde belirip yanlış ihlal üretirdi; kapı bitince yazılır.
+   * İşaret yazılamazsa bellek kilidi yine de kalır ve çağıranın fırlatacağı hata bozulmaz.
+   */
+  #kilitle(neden: string): void {
+    this.#kilitli = true;
+    this.#bekleyenNeden ??= neden;
+    if (!this.#calisiyor) this.#isaretiYaz();
+  }
+
+  #isaretiYaz(): void {
+    if (this.#isaretYazildi || this.#bekleyenNeden === null) return;
+    const gecici = `${this.#isaretYolu}.${process.pid}.${Date.now()}.tmp`;
+    try {
+      fs.mkdirSync(path.dirname(this.#isaretYolu), { recursive: true });
+      fs.writeFileSync(gecici, JSON.stringify({ neden: this.#bekleyenNeden, zaman: new Date().toISOString() }) + "\n", { flag: "wx" });
+      fs.renameSync(gecici, this.#isaretYolu);
+      this.#isaretYazildi = true;
+    } catch {
+      try {
+        fs.rmSync(gecici, { force: true });
+      } catch {
+        /* geçici dosya zaten yok */
+      }
+    }
   }
 
   /** Yalnız sunucu yeniden başlatılınca temizlenir; dışarıdan atanamaz. */
@@ -251,10 +286,10 @@ export class Butunluk {
     return this.#kilitli;
   }
 
-  /** Kalıcı kilit (depo düzeyi ihlalle aynı): yalnız sunucu yeniden başlatılınca temizlenir. */
+  /** Kalıcı kilit (depo düzeyi ihlalle aynı): bellekte ve `<isler>/.arayuz.kilitli` dosyasında; işaret elle silinmeden sunucu açılmaz. */
   kilitle(neden: string): void {
     if (neden.trim() === "") throw new Error("kilit nedeni boş olamaz");
-    this.#kilitli = true;
+    this.#kilitle(neden);
   }
 
   async korumali<T>(izinli: Izin[], is: () => Promise<T>): Promise<T> {
@@ -278,18 +313,19 @@ export class Butunluk {
       try {
         sonuc = karsilastirCozulmus(once, anlikGoruntu(this.#yollar), izinKoklari);
       } catch (e) {
-        this.#kilitli = true; // doğrulanamayan bütünlük bozuk sayılır
+        this.#kilitle("bütünlük denetimi tamamlanamadı"); // doğrulanamayan bütünlük bozuk sayılır
         throw new Error(`bütünlük denetimi tamamlanamadı: ${(e as Error).message}`, { cause: e });
       }
       if (sonuc.ihlaller.length > 0) {
         const depoDuzeyi = sonuc.kokBozuk || sonuc.ihlaller.some((i) => this.#depoKokleri.some((d) => icinde(i.yol, d)));
-        if (depoDuzeyi) this.#kilitli = true;
+        if (depoDuzeyi) this.#kilitle(`ajan korunan depo dosyalarına dokundu: ${sonuc.ihlaller.slice(0, 3).map((i) => path.basename(i.yol)).join(", ")}`);
         throw new KapiIhlali(sonuc.ihlaller, depoDuzeyi);
       }
       if (basarisiz) throw hata;
       return deger;
     } finally {
       this.#calisiyor = false;
+      if (this.#kilitli) this.#isaretiYaz();
     }
   }
 }

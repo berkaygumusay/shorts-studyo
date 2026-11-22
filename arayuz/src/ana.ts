@@ -7,7 +7,7 @@ import type { Hono } from "hono";
 import { z } from "zod";
 import { ytDlpKaynagi } from "./adaylar.js";
 import type { Ajan } from "./ajan.js";
-import { Butunluk } from "./butunluk.js";
+import { Butunluk, KILIT_ISARETI_ADI } from "./butunluk.js";
 import type { SureOlcer } from "./dondur.js";
 import { yaridaKalanlariIsaretle } from "./durum.js";
 import { IsAkisi } from "./is-akisi.js";
@@ -222,6 +222,22 @@ export function kilitAl(k: Kokler, ara?: () => void): () => void {
   throw new Error(`kilit değiştiriliyor; tekrar dene: ${yol}`);
 }
 
+/** Önceki çalışmada bütünlük kapısı kilitlendiyse (`<isler>/.arayuz.kilitli`) sunucu, işaret elle silinene kadar açılmaz. */
+function kaliciKilitDenetle(k: Kokler): void {
+  const yol = path.join(k.isler, KILIT_ISARETI_ADI);
+  if (!fs.existsSync(yol)) return;
+  let neden = "neden okunamadı";
+  try {
+    const j: unknown = JSON.parse(fs.readFileSync(yol, "utf8"));
+    const n = typeof j === "object" && j !== null ? (j as { neden?: unknown }).neden : undefined;
+    // Dosya ajanın eline geçmiş olabilir: denetim karakterleri atılır, uzunluk sınırlanır.
+    if (typeof n === "string") neden = n.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, " ").replace(/\s+/gu, " ").trim().slice(0, 200) || neden;
+  } catch {
+    /* okunamayan işaret yine de başlamayı engeller */
+  }
+  throw new Error(`sunucu kilitliydi: ${neden} — korunan dosyaları denetle, sonra bu dosyayı sil: ${yol}`);
+}
+
 function portCoz(env: Ortam): number {
   const ham = env.ARAYUZ_PORT;
   if (ham === undefined || ham === "") return 4317;
@@ -242,6 +258,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
   // Yarıda işaretleme diske yazar: önce tek örnek olduğumuz kesinleşmeli.
   const birak = kilitAl(k);
   try {
+    kaliciKilitDenetle(k);
     const yarida = yaridaKalanlariIsaretle(k);
     const ozet = { isler: yarida.isler.length, kesifler: yarida.kesifler.length, okunamayan: yarida.okunamayan.length };
 
@@ -261,6 +278,8 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       yayin,
       kaynakUret: (taramaVideolari) => ytDlpKaynagi(calistirici, motorOrtami(k, env), taramaVideolari),
       ayar,
+      // `is` aşağıda kurulur; çağrı anında hazırdır.
+      kurbanlariIsaretle: (adlar) => is.kurbanlariIsaretle(adlar),
       ...(o.saat !== undefined ? { saat: o.saat } : {}),
     });
     const diskBosGb = o.diskBosGb ?? varsayilanDisk(k);

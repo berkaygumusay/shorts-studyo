@@ -768,6 +768,22 @@ describe("uygulamaKur", () => {
     });
   });
 
+  it("bütünlük kilidi kalıcıdır: işaret yazılır, yeni uygulamaKur yolu söyleyerek reddeder; işaret silinince açılır", () => {
+    const t = kokKur();
+    const u = uygulamaKur({ env: ortam(t), diskBosGb: () => 9 });
+    u.butunluk.kilitle("ajan bin/kontrol.py'ye dokundu");
+    u.birak();
+    const isaret = path.join(t, "isler", ".arayuz.kilitli");
+    expect(JSON.parse(fs.readFileSync(isaret, "utf8"))).toMatchObject({ neden: "ajan bin/kontrol.py'ye dokundu" });
+    expect(() => uygulamaKur({ env: ortam(t), diskBosGb: () => 9 })).toThrow(
+      `sunucu kilitliydi: ajan bin/kontrol.py'ye dokundu — korunan dosyaları denetle, sonra bu dosyayı sil: ${isaret}`,
+    );
+    expect(fs.existsSync(path.join(t, "isler", ".arayuz.kilit"))).toBe(false); // reddeden başlangıç tek örnek kilidini bırakır
+    fs.rmSync(isaret);
+    const v = uygulamaKur({ env: ortam(t), diskBosGb: () => 9 });
+    v.birak();
+  });
+
   it("kurulum hatasında kilit bırakılır", () => {
     const t = kokKur();
     fs.rmSync(path.join(t, "kuyruk"), { recursive: true });

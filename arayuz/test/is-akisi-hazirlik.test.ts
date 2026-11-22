@@ -606,6 +606,34 @@ describe("kapı ihlali sonrası güven (inceleme 1)", () => {
     expect(await dene(() => akis.konuSec(KESIF, ADAY2))).toBeInstanceOf(Kilitli);
   });
 
+  it("ajan BAŞKA işin dosyasını değiştirirse o iş de kurcalandi + hata işaretlenir (kilit + kurban)", async () => {
+    const { akis } = kur({ ...AJAN_METIN, metin: [{ cikti: METIN }, { cikti: METIN, dosyalar: { [path.join(ac(AD2), "notlar.txt")]: "ajan yazdı" } }] });
+    await akis.konuSec(KESIF, ADAY2);
+    await sira.bosalt();
+    await akis.konuSec(KESIF, ADAY);
+    await sira.bosalt();
+    expect(butunluk.kilitli).toBe(true);
+    expect(isOku(k, AD)).toMatchObject({ durum: "hata", kurcalandi: true });
+    expect(isOku(k, AD2)).toMatchObject({ durum: "hata", kurcalandi: true, hata: { adim: null, ileti: "başka bir ajan bu işi değiştirdi" } });
+  });
+
+  it("kurban iş ihlalli koşunun ARKASINDA sıradaysa da işareti Kilitli dalı ezmez", async () => {
+    const { akis } = kur({
+      ...AJAN_METIN,
+      metin: [{ cikti: METIN }, { cikti: METIN, gecikmeMs: 80, dosyalar: { [path.join(ac(AD2), "notlar.txt")]: "ajan yazdı" } }],
+    });
+    await akis.konuSec(KESIF, ADAY2);
+    await sira.bosalt();
+    kaydiDegistir(AD2, (o) => ({ ...o, asama: "hazirlik", durum: "durduruldu", adimlar: { ...o.adimlar, metin: "bekliyor" } }));
+    await akis.konuSec(KESIF, ADAY);
+    await beklePencere(() => sira.calisan() === "is:" + AD);
+    akis.surdur(AD2); // AD'nin (ihlal edecek) koşusunun arkasına girer
+    await sira.bosalt();
+    expect(butunluk.kilitli).toBe(true);
+    expect(akis.oku(AD2)).toMatchObject({ durum: "hata", kurcalandi: true, hata: { adim: null, ileti: "başka bir ajan bu işi değiştirdi" } });
+    expect(isOku(k, AD2)).toMatchObject({ durum: "hata", kurcalandi: true, hata: { ileti: "başka bir ajan bu işi değiştirdi" } });
+  });
+
   it("ajan kendi taslak/metin.json'ını yazarsa: iş hata + kurcalandi; metniOnayla/metniDuzelt/surdur Reddedildi; kilit yok", async () => {
     const { akis } = await metinOnayinda({ ...AJAN_METIN, metin_duzelt: { cikti: METIN, dosyalar: { "taslak/metin.json": "{}" } } });
     akis.metniDuzelt(AD, "not");

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { anlikGoruntu, Butunluk, depoKorunanlari, karsilastir, kokKorunanlari } from "../src/butunluk.js";
+import { anlikGoruntu, Butunluk, depoKorunanlari, karsilastir, KILIT_ISARETI_ADI, kokKorunanlari } from "../src/butunluk.js";
 import { KapiIhlali, Kilitli } from "../src/hatalar.js";
 import type { Kokler } from "../src/yollar.js";
 
@@ -573,5 +573,46 @@ describe("Butunluk.kilitle", () => {
     await expect(b.korumali([], async () => void (calisti = true))).rejects.toBeInstanceOf(Kilitli);
     expect(calisti).toBe(false);
     expect(() => b.kilitle("  ")).toThrow();
+  });
+
+  it("kalıcı işaret: <isler>/.arayuz.kilitli { neden, zaman } yazılır; ikinci kilitleme ilkini korur", () => {
+    const b = new Butunluk(k);
+    b.kilitle("ilk neden");
+    const yol = join(k.isler, KILIT_ISARETI_ADI);
+    const j = JSON.parse(readFileSync(yol, "utf8")) as { neden: string; zaman: string };
+    expect(j.neden).toBe("ilk neden");
+    expect(Number.isNaN(Date.parse(j.zaman))).toBe(false);
+    b.kilitle("ikinci neden");
+    expect((JSON.parse(readFileSync(yol, "utf8")) as { neden: string }).neden).toBe("ilk neden");
+  });
+
+  it("depo düzeyi ihlal de işareti yazar; işaret ihlal listesine girmez; işaretli kökte yeni kapı yanlış alarm vermez", async () => {
+    const b = new Butunluk(k);
+    const h = await b.korumali([], async () => appendFileSync(join(k.depo, "bin/kontrol.py"), "#")).catch((e: unknown) => e);
+    expect(h).toBeInstanceOf(KapiIhlali);
+    expect((h as KapiIhlali).ihlaller.map((i) => i.yol)).toEqual([join(gercekTmp, "depo/bin/kontrol.py")]);
+    expect(existsSync(join(k.isler, KILIT_ISARETI_ADI))).toBe(true);
+    // işaret yerindeyken (sunucu yeniden başlatılmış gibi) yeni bir kapı işaret yüzünden ihlal görmez
+    const b2 = new Butunluk(k);
+    await expect(b2.korumali([], async () => 7)).resolves.toBe(7);
+  });
+
+  it("kapı çalışırken kilitle(): işaret kapı bitince yazılır, ihlal sayılmaz", async () => {
+    const b = new Butunluk(k);
+    const sonuc = await b.korumali([], async () => {
+      b.kilitle("kapı sürerken kilit");
+      expect(existsSync(join(k.isler, KILIT_ISARETI_ADI))).toBe(false);
+      return 5;
+    });
+    expect(sonuc).toBe(5);
+    expect(JSON.parse(readFileSync(join(k.isler, KILIT_ISARETI_ADI), "utf8"))).toMatchObject({ neden: "kapı sürerken kilit" });
+  });
+
+  it("işaret yazılamazsa bellek kilidi kalır ve fırlatılan KapiIhlali bozulmaz", async () => {
+    yaz(join(tmp, "dosya"), "x");
+    const b = new Butunluk({ ...k, isler: join(tmp, "dosya", "isler") });
+    const h = await b.korumali([], async () => appendFileSync(join(k.depo, "bin/kontrol.py"), "#")).catch((e: unknown) => e);
+    expect(h).toBeInstanceOf(KapiIhlali);
+    expect(b.kilitli).toBe(true);
   });
 });

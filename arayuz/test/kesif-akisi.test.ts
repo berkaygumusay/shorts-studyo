@@ -402,6 +402,28 @@ describe("baslat ve tür aşaması", () => {
   });
 });
 
+describe("keşif ajanı başka işe dokunursa", () => {
+  it("sunucu kilitlenir ve kurban iş kurcalandi + hata olarak işaretlenir", async () => {
+    const hedef = path.join(k.isler, "x", "is.json");
+    const kayit = {
+      aday: "a--x", oyun: OYUN, tur: "gizem", baslik: "X", kesif: "k-abcdefghij", asama: "metin_onayi", durum: "bekliyor",
+      adimlar: Object.fromEntries(["onay", "topla", "metin", "seslendir", "sik", "zaman", "muzik", "kurgu", "kur", "kontrol", "paket", "temizlik"].map((a) => [a, "bekliyor"])),
+      onayli_metin_sha: null, cekimler_sha: null, metin_uyarilari: [], geri_donus_nedeni: null, kare_uyarilari: [], oturum: null, kontrol_turu: 0,
+      hata: null, olusturma: "2026-01-01T00:00:00.000Z", guncelleme: "2026-01-01T00:00:00.000Z", paket: null,
+    };
+    fs.mkdirSync(path.dirname(hedef), { recursive: true });
+    fs.writeFileSync(hedef, JSON.stringify(kayit));
+    const kotu: SahteAdim = { ...adim("tur"), dosyalar: { [path.join(k.isler, "x", "notlar.txt")]: "ajan yazdı" } };
+    const { akis } = kur({ tur: kotu });
+    const { kimlik } = akis.baslat("rdr2");
+    await sira.bosalt();
+    expect(kesifOku(k, kimlik)!.hata).toMatch(/^kapı ihlali: /);
+    expect(butunluk.kilitli).toBe(true);
+    const x = JSON.parse(fs.readFileSync(hedef, "utf8")) as { kurcalandi?: boolean; durum: string; hata: { ileti: string } | null };
+    expect(x).toMatchObject({ kurcalandi: true, durum: "hata", hata: { adim: null, ileti: "başka bir ajan bu işi değiştirdi" } });
+  });
+});
+
 describe("turSec ve konu aşaması", () => {
   it("tarama, ajan, aday kurma, doğrulama; tarama dışı video kimlikli konu da karta girer", async () => {
     const { akis, ajan, kimlik } = await turBekliyor();
@@ -498,7 +520,8 @@ describe("turSec ve konu aşaması", () => {
     expect(son.durum).toBe("hata");
     expect(son.hata).toBe(`kapı ihlali: ${path.join(kuyrukDizini, "ajan-yazdi.txt")}`);
     expect(argvler.filter((a) => a[0] === "dogrula")).toHaveLength(0);
-    expect(butunluk.kilitli).toBe(false);
+    expect(butunluk.kilitli).toBe(true); // keşif ajanının izinli tek yolu kendi olay günlüğüdür: her ihlal kilitler
+    expect(fs.existsSync(path.join(k.isler, ".arayuz.kilitli"))).toBe(true);
     expect(rezervasyon.al("kesif-tur:" + kimlik)).toBe(true);
     expect(kesifOlaylariOku(k, kimlik).some((o) => o.tur === "hata" && o.ileti.includes("ajan (konu)"))).toBe(true);
   });
