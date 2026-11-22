@@ -90,14 +90,13 @@
 
 **Files:**
 - Create: `arayuz/src/is-ekleri.ts`
-- Modify: `arayuz/src/sunucu.ts:264-276`
+- Modify: `arayuz/src/sunucu.ts:264-276`, `arayuz/src/tipler.ts` (yalnız iki tür)
 - Test: `arayuz/test/is-ekleri.test.ts`, `arayuz/test/sunucu.test.ts` (`GET /api/is/:ad` testine yeni alanlar)
 
 **Interfaces:**
 - Consumes: `duzDosyaOku(yol): DuzOkuma` (`arayuz/src/duz-dosya.ts:11`; bağ/sert bağ/FIFO → `baska`); `isYolu`; `IsKaydi.adimlar.kontrol`, `IsKaydi.cekimler_sha` (`tipler.ts:76-104`); çekim tablosu biçimi `{ ayar, cekimler, kaynaklar }`, panel katmanı `{ tur: "panel", satirlar: [metin, boyut, renk][] }`, `ayar.sayac[].metin: string | null` (`arayuz/src/dondur.ts:206-235`, `:396-412`, `:500-520`); `isler/<ad>/paket.json` alanları `basliklar`, `aciklama`, `sabit_yorum` (`dondur.ts:545-574`).
 - Produces:
-  - `type Yayin = { basliklar: string[]; aciklama: string; sabit_yorum: string }`
-  - `type IsEkleri = { kontrol_raporu: string | null; ekran_yazilari: string[]; yayin: Yayin | null }`
+  - `tipler.ts`'te (istemci `node:fs` çeken dosyayı içe almasın diye): `export type Yayin = { basliklar: string[]; aciklama: string; sabit_yorum: string }`, `export type IsEkleri = { kontrol_raporu: string | null; ekran_yazilari: string[]; yayin: Yayin | null }`
   - `isEkleriOku(k: Kokler, ad: string, kayit: IsKaydi): IsEkleri` — `kontrol_raporu`: yalnız `adimlar.kontrol` `bitti`/`hata` iken `isler/<ad>/KONTROL.md`; yok/okunamaz → null. `ekran_yazilari`: yalnız `cekimler_sha !== null` ve `isler/<ad>/cekimler.json` baytlarının sha256'sı ona eşitse; sıra: çekim sırasıyla panel satırlarının `[0]`'ı, sonra null olmayan `ayar.sayac[].metin`; aksi halde `[]`. `yayin`: `isler/<ad>/paket.json` zod ile (fazla alanlar yok sayılır) ayrıştırılırsa o üç alan, yoksa null. Hiçbir okuma hatası fırlatmaz. Sınır `EK_AZAMI = 64 * 1024`: metin alanları ilk 64 KB'ta kesilir; `ekran_yazilari` toplam uzunluk 64 KB'ı aşacaksa liste orada biter.
   - `GET /api/is/:ad` yanıtı: `{ kayit, taslak, taslak_okunamadi?, onayli_metin, ...isEkleriOku(...) }`.
 
@@ -121,7 +120,7 @@
 - Consumes: `Motor` yapıcısının 4. parametresi `satir?: (ad: string | null, akis: "out" | "err", metin: string) => void` (`arayuz/src/motor.ts:160-170`; metin zaten `maske`lenmiş; `ad` yalnız `{ is }` verilen komutlarda dolu: topla, seslendir, sik, zaman, muzik-gecici, kur, kontrol, paket); `kaydetVeYayinla(k, yayin, ad, { tur, ileti })` (`arayuz/src/sira.ts:161`).
 - Produces: `motorSatirlari(yaz: (ad: string, ileti: string) => void, saat: () => number = Date.now): (ad: string | null, akis: "out" | "err", metin: string) => void`. Kurallar: `ad === null` → atılır; denetim/biçim karakterleri (`\p{Cc}\p{Cf}`) boşluk olur, kırpılır, boş satır atılır (sayılmaz); 500 karakterden uzunsa ilk 499 + `…`; pencere `Math.floor(saat()/1000)`, iş başına pencere başına ilk 20 satır yazılır, gerisi sayılır; yeni penceredeki ilk satırdan **önce** `… N satır atlandı` yazılır. Zamanlayıcı yok (bilinçli: geç yazım başka bir ajan koşusunun kapısında ihlal olurdu); bir patlamanın son sayımı yalnız o işin sonraki satırıyla yazılır. `yaz` hatası yutulur. `ana.ts`: `new Motor(k, calistirici, env, motorSatirlari((ad, ileti) => kaydetVeYayinla(k, yayin, ad, { tur: "motor", ileti })))`; `Uygulama`'ya `motor: Motor` eklenir (bağlantı testi için).
 
-- [ ] **Step 1: Düşen testler:** `null_ad_atilir`; `uzun_satir_500`: 800 karakter → tek olay, `length === 500`, `…` ile biter; `denetim_karakteri_bosluk`; `saniyede_20`: aynı saatte 25 satır → 20 yazılır; saat +1000 sonra 1 satır → önce `… 5 satır atlandı`, sonra satır; `isler_ayri_sayilir`; `yaz_hatasi_yutulur`. `sunucu.test.ts` (`describe("uygulamaKur")`, `kokKur()`/`ortam()` ile): `calistirici` iki kez `s.satir?.("out", ...)` çağırıp `{kod:0}` döner; `isler/x` oluşturulur; `await u.motor.muzikGecici("x")` → `olaylariOku(u.k, "x")` içinde `tur: "motor"` iki olay; `u.motor.onayla(<aday>)` satırları olay üretmez.
+- [ ] **Step 1: Düşen testler:** `null_ad_atilir`; `uzun_satir_500`: 800 karakter → tek olay, `length === 500`, `…` ile biter; `denetim_karakteri_bosluk`; `saniyede_20`: aynı saatte 25 satır → 20 yazılır; saat +1000 sonra 1 satır → önce `… 5 satır atlandı`, sonra satır; `isler_ayri_sayilir`; `yaz_hatasi_yutulur`. `sunucu.test.ts` (`describe("uygulamaKur")`, `kokKur()`/`ortam()` ile): `calistirici` iki kez `s.satir?.("out", ...)` çağırıp `{kod:0}` döner; `isler/x` oluşturulur; `await u.motor.muzikGecici("x")` → `olaylariOku(u.k, "x")` içinde `tur: "motor"` iki olay; `u.motor.onayla(<aday>)` satırları olay üretmez. (Doğrulandı: `is-akisi-*.test.ts` kendi `Motor`'unu satır geri çağrısız kurar; `uctan-uca.test.ts`'te olay listesinin tamamını bekleyen bir assertion yok — etkilenmezler.)
 - [ ] **Step 2:** FAIL. **Step 3:** uygula. **Step 4:** PASS.
 - [ ] **Step 5: Commit** `feat(arayuz): motor çıktısı satır satır olay günlüğüne (sınırlı)`.
 
@@ -172,12 +171,12 @@
 - Create: `arayuz/istemci/index.html`, `arayuz/istemci/vite.config.ts`, `arayuz/istemci/tsconfig.json`, `arayuz/istemci/guncel-mi.mjs`, `arayuz/istemci/src/ana.tsx`, `arayuz/istemci/src/uygulama.tsx`, `arayuz/istemci/src/api.ts`, `arayuz/istemci/src/tipler.ts`, `arayuz/istemci/src/stil.css`, `arayuz/istemci/test/kurulum.ts`, `arayuz/istemci/test/yardimci.tsx`, `arayuz/istemci/test/api.test.tsx`, `arayuz/istemci/test/kaynak.test.ts`
 
 **Interfaces:**
-- Consumes: Görev 3 `IsEkleri`, `Yayin` (`arayuz/src/is-ekleri.ts`); `Kesif`, `IsKaydi`, `Olay`, `Adim`, `AdimDurumu` (`arayuz/src/tipler.ts`); `MetinCiktisi` (`arayuz/src/semalar.ts:46`) — hepsi yalnız `import type` (zod istemci paketine girmez).
+- Consumes: Görev 3 `IsEkleri`, `Yayin` (`arayuz/src/tipler.ts`); `Kesif`, `IsKaydi`, `Olay`, `Adim`, `AdimDurumu` (`arayuz/src/tipler.ts`); `MetinCiktisi` (`arayuz/src/semalar.ts:46`) — hepsi yalnız `import type` (zod istemci paketine girmez).
 - Produces:
   - Paketler (bugün `node_modules`'ta yalnız `vite` 8.3.8 dolaylı olarak var): `dependencies`: `react`, `react-dom` (19.x); `devDependencies`: `vite`, `@vitejs/plugin-react` (Vite 8 ile eş bağımlılığı çözülen sürüm), `@types/react`, `@types/react-dom`, `@testing-library/react`, `@testing-library/dom`, `@testing-library/user-event`, `jsdom` — hepsi `--save-exact`.
   - Betikler: `istemci:derle` = `vite build --config istemci/vite.config.ts && node istemci/guncel-mi.mjs --yaz`; `denetle` = `tsc --noEmit && tsc --noEmit -p istemci/tsconfig.json`; `test` değişmez (`vitest run`).
   - `vite.config.ts`: `root: "istemci"`, `build.outDir: "dist"`, `emptyOutDir: true`, `publicDir: false`, `base: "/"`, `plugins: [react()]`. `index.html` dış kaynak ve satır içi betik/stil içermez.
-  - `istemci/tsconfig.json`: `jsx: "react-jsx"`, `lib: ["ES2022","DOM","DOM.Iterable"]`, `moduleResolution: "bundler"`, `strict`, `noUncheckedIndexedAccess`, `include: ["src","test","vite.config.ts"]`.
+  - `istemci/tsconfig.json`: `jsx: "react-jsx"`, `lib: ["ES2022","DOM","DOM.Iterable"]`, `moduleResolution: "bundler"`, `module: "ESNext"`, `types: ["node"]` (`vite.config.ts` ve `kaynak.test.ts` Node API'si kullanır), `strict`, `noUncheckedIndexedAccess`, `noEmit`, `include: ["src","test","vite.config.ts"]`; `src/` `../../src/` altından yalnız `tipler.ts` ve `semalar.ts`'i `import type` ile alır.
   - `vitest.config.ts`: `test.projects` iki satır içi proje — `sunucu` (bugünkü `include`/`env`, `environment: "node"`) ve `istemci` (`plugins: [react()]`, `include: ["istemci/test/**/*.test.{ts,tsx}"]`, `environment: "jsdom"`, `setupFiles: ["istemci/test/kurulum.ts"]`). Mekanizma vitest 5.1.1 türlerinde var (`test.projects`, `node_modules/vitest/dist/chunks/plugin.d.*.d.ts`).
   - `guncel-mi.mjs`: `istemci/src/**`, `istemci/index.html`, `istemci/vite.config.ts`, `istemci/tsconfig.json`, `package-lock.json` yol+içeriklerinin sıralı sha256'sı; `--yaz` ile `dist/.kaynak-ozeti`'ne yazar; argümansız: `dist/index.html` var ve özet eşitse çıkış 0, değilse 1.
   - `motor.sh arayuz`: (Görev 5'teki kilit denetimi) → `node "$M/arayuz/istemci/guncel-mi.mjs" || npm --prefix "$M/arayuz" run istemci:derle` → `exec npm ... run basla`.
@@ -194,9 +193,9 @@
 ### Task 8: Kabuk — yönlendirme, durum yoklaması, olay akışı, kenar listesi, üst şerit, kilit perdesi
 
 **Files:**
-- Create: `arayuz/istemci/src/yonlendirme.ts`, `arayuz/istemci/src/durum.ts`, `arayuz/istemci/src/olaylar.ts`, `arayuz/istemci/src/metinler.ts`, `arayuz/istemci/src/bilesenler/KenarListe.tsx`, `UstSerit.tsx`, `KilitPerdesi.tsx`, `HataKutusu.tsx`
-- Modify: `arayuz/istemci/src/uygulama.tsx`, `stil.css`
-- Test: `arayuz/istemci/test/kabuk.test.tsx`, `arayuz/istemci/test/olaylar.test.ts`
+- Create: `arayuz/istemci/src/yonlendirme.ts`, `arayuz/istemci/src/durum.ts`, `arayuz/istemci/src/olaylar.ts`, `arayuz/istemci/src/kayitlar.ts`, `arayuz/istemci/src/ekran-sec.ts`, `arayuz/istemci/src/metinler.ts`, `arayuz/istemci/src/bilesenler/KenarListe.tsx`, `UstSerit.tsx`, `KilitPerdesi.tsx`, `HataKutusu.tsx`, `KayitEkrani.tsx`
+- Modify: `arayuz/istemci/src/uygulama.tsx`, `stil.css`, `arayuz/istemci/test/yardimci.tsx`
+- Test: `arayuz/istemci/test/kabuk.test.tsx`, `arayuz/istemci/test/olaylar.test.ts`, `arayuz/istemci/test/kayitlar.test.tsx`, `arayuz/istemci/test/ekran-sec.test.ts`
 
 **Interfaces:**
 - Consumes: Görev 7 `apiGet`, `DurumYaniti`, test yardımcıları.
@@ -205,16 +204,21 @@
   - `useDurum(aralikMs = 3000): { durum: DurumYaniti | null; ulasilamiyor: boolean; yenile: () => void }`.
   - `useOlaylar(yol: string | null, gorulen?: (o: Olay) => void): { olaylar: Olay[]; bagli: boolean }` — `EventSource`, `addEventListener("olay", ...)` (sunucu `event: olay` gönderir), en çok son 500 olay tutulur, `sira` ile tekrar ayıklanır; hata → kapat, geri çekilme 1, 2, 4 … en çok 30 sn, yeniden açılış `?sonra=<son sira>`; açılınca geri çekilme sıfırlanır. Modül sınırı `AZAMI_AKIS = 2`: üçüncü akış açılırsa en eskisi kapanır.
   - `metinler.ts`: `ADIM_SIRASI: readonly Adim[]`, `ADIM_ADLARI: Record<Adim, string>` (Global Constraints), `DISK_ESIGI_GB = 2`, `KILIT_PERDESI_ILETISI = "isler/.arayuz.kilitli dosyasını incele, sil, sonra aç"`, `kesifEtiketi(k)`, `isEtiketi(i)` (ör. `bitti` → "paketlendi", `bekliyor`+`metin_onayi` → "metin onayı", `calisiyor`+`uretim` → "üretimde", `sirada` → "sırada"), `tarihBicimi(iso: string): string` (`tr-TR`, yerel saat).
-  - `useUygulama(): { durum; kilitli: boolean; diskAz: boolean; yenile }` (bağlam); POST düğmeleri `kilitli` iken `disabled`.
+  - `UygulamaSaglayici` + `useUygulama(): { durum: DurumYaniti | null; kilitli: boolean; diskAz: boolean; yenile: () => void }` (bağlam); her ekranın POST düğmeleri `kilitli` iken `disabled`.
+  - `kayitlar.ts`: `useKesif(kimlik: string | null): { veri: Kesif | null; hata: string | null; olaylar: Olay[]; yenile: () => void }` ve `useIs(ad: string | null): { veri: IsYaniti | null; hata; olaylar; yenile }` — ilk `GET /api/kesif/:kimlik` / `GET /api/is/:ad`; seçili kaydın SSE akışını (`/olaylar`) açar; olay gelince yeniden okur (en çok 500 ms'de bir); kenar listesindeki aynı öğenin `durum`/`asama`/`guncelleme`'si değişince yeniden okur; hata (404 dahil) `hata` metni olur.
+  - `ekranSec(r: Rota, kesif: Kesif | null, is: IsYaniti | null): "yeni" | "kesif" | "konu" | "metin" | "uretim" | "bitti"` — keşif `konu_bekliyor` → `konu`, diğer keşif → `kesif`; iş `asama === "metin_onayi" && durum === "bekliyor"` → `metin`; `durum === "bitti"` → `bitti`; diğer iş → `uretim`.
+  - `KayitEkrani({ rota })`: kancaları çağırır, `ekranSec`'e göre ekranı seçer; bu görevde ekranlar yer tutucudur (`<p>yakında: <ad></p>`), Görev 9–12 kendi bileşenini buraya bağlar. Ekran bileşenlerinin ortak prop'ları: keşif ekranları `{ kesif: Kesif; olaylar: Olay[]; yenile: () => void }`, iş ekranları `{ is: IsYaniti; olaylar: Olay[]; yenile: () => void }`; her başarılı POST'tan sonra `yenile()`.
+  - `test/yardimci.tsx`'e: `ekranCiz(oge: ReactNode, s?: { durum?: Partial<DurumYaniti>; hash?: string })` — `UygulamaSaglayici` ile sarar (Görev 9–12 testleri bunu kullanır).
   - Kenar listesi: "＋ Yeni keşif", "Sürenler" başlığı altında `durum.kesifler` ve `durum.isler` (yeniden eskiye), seçili öğe vurgulu; `durum: "hata"` kırmızı nokta, `durduruldu`/`yarida` sarı nokta; altta soluk, tıklanamaz "Galeri" ve "Todolar · Plan 3". Kayıt ekranları kendi kaydını SSE olayı gelince (en çok 500 ms'de bir) ve kenar listesindeki `durum/asama/guncelleme` değişince yeniden okur.
 
 - [ ] **Step 1: Düşen testler** (`kabuk.test.tsx`, sahte zamanlayıcılarla):
   - `durum_3sn_yoklanir` (0, 3000, 6000 ms'de `/api/durum`); `liste_kesif_ve_isler` (etiketler, seçili vurgu, `#/is/<ad>`'e tıklama); `galeri_todolar_soluk`.
-  - `kilit_perdesi` (satır **sunucu `kilitli`**): `kilitli: true, kilit_nedeni: "ajan ayar.json'a dokundu"` → `role="alertdialog"` perde, neden metni, `KILIT_PERDESI_ILETISI`; "yeniden başlat" metni yok; arkadaki "Ara" `disabled`.
+  - `kilit_perdesi` (satır **sunucu `kilitli`**): `kilitli: true, kilit_nedeni: "ajan ayar.json'a dokundu"` → `role="alertdialog"` perde, neden metni, `KILIT_PERDESI_ILETISI`; "yeniden başlat" metni yok; `useUygulama().kilitli === true`. (Düğmelerin kapalı olduğu Görev 9–12'de sınanır.)
   - `disk_uyarisi` (satır **disk < 2 GB**): `disk_bos_gb: 1.5` → üst şeritte uyarı; `1.9`/`2.0` sınırı (`2.0` uyarısız).
   - `sahte_ajan_rozeti` (satır **ajan `sahte`**): rozet "sahte ajan"; `gercek` → rozet yok.
   - `ulasilamiyor_seridi`: fetch reddedilince "sunucuya ulaşılamıyor", sonraki başarılı yoklamada kalkar.
   - `rota_cozumu`: `#/is/../x` → `yeni`; `#/yeni?oyun=Red%20Dead` → `oyun: "Red Dead"`.
+  - `kayitlar.test.tsx`: `ilk_okuma_ve_sse_ile_yenileme` (olay gelince GET yinelenir; 10 olay/100 ms → en çok 1 ek GET); `liste_degisince_yenileme`; `bulunamadi_gorunur` (404 `{hata:"iş bulunamadı: x"}` ekranda); `ekran-sec.test.ts`: altı dönüşün her biri + `metin_onayi`+`calisiyor` → `uretim`.
   - `olaylar.test.ts`: `olay_adli_olay_dinlenir`; `yeniden_baglanir_sonra_ile` (`kopar()` → 1 sn sonra URL `?sonra=7`; ikinci kopuş 2 sn); `yinelenen_sira_ayiklanir`; `ucuncu_akis_eskisini_kapatir` (aynı anda açık `SahteEventSource` sayısı ≤ 2).
 - [ ] **Step 2:** FAIL. **Step 3:** uygula. **Step 4:** PASS (+ `denetle`).
 - [ ] **Step 5: Commit** `feat(istemci): kabuk, kenar listesi, yoklama, canlı olaylar, kilit perdesi`.
@@ -222,15 +226,15 @@
 ### Task 9: Yeni keşif ve tür ekranı
 
 **Files:**
-- Create: `arayuz/istemci/src/ekranlar/YeniKesif.tsx`, `arayuz/istemci/src/ekran-sec.ts`
-- Modify: `arayuz/istemci/src/uygulama.tsx`
-- Test: `arayuz/istemci/test/yeni-kesif.test.tsx`, `arayuz/istemci/test/ekran-sec.test.ts`
+- Create: `arayuz/istemci/src/ekranlar/YeniKesif.tsx`
+- Modify: `arayuz/istemci/src/bilesenler/KayitEkrani.tsx`, `arayuz/istemci/src/uygulama.tsx` (`yeni` rotası)
+- Test: `arayuz/istemci/test/yeni-kesif.test.tsx`
 
 **Interfaces:**
 - Consumes: Görev 2 `POST /api/kesif/:kimlik/iptal`; mevcut `POST /api/kesif` (202, `Kesif`), `POST /api/kesif/:kimlik/oyun` `{ad}`, `POST /api/kesif/:kimlik/tur` `{anahtar}`, `GET /api/kesif/:kimlik`, `GET /api/kesif/:kimlik/olaylar` (`arayuz/src/sunucu.ts:223-254`); `Kesif.belirsiz`, `Kesif.turler[].kilitli`, `Kesif.secilen_tur`, `Kesif.hata` (`tipler.ts:130-144`).
+- Consumes (Görev 8): `useKesif`, `KayitEkrani`, `ekranCiz`, ortak prop'lar.
 - Produces:
-  - `ekranSec(r: Rota, kesif: Kesif | null, is: IsYaniti | null): "yeni" | "kesif" | "konu" | "metin" | "uretim" | "bitti"` — keşif `konu_bekliyor` → `konu`, diğer keşif → `kesif`; iş `asama === "metin_onayi" && durum === "bekliyor"` → `metin`; `durum === "bitti"` → `bitti`; diğer iş → `uretim`.
-  - `YeniKesif({ kesif?: Kesif; onekOyun?: string })`: sekmeler "Oyun" (açık), "🔒 Film", "🔒 Dizi" (kilitli, tıklanamaz); metin kutusu + "Ara" (boşken ve disk azken kapalı) → `POST /api/kesif` → `#/kesif/<kimlik>`.
+  - `YeniKesif({ kesif?: Kesif; olaylar?: Olay[]; yenile?: () => void; onekOyun?: string })` (`yeni` ve `kesif` ekranı): sekmeler "Oyun" (açık), "🔒 Film", "🔒 Dizi" (kilitli, tıklanamaz); metin kutusu + "Ara" (boşken ve disk azken kapalı) → `POST /api/kesif` → `#/kesif/<kimlik>`.
 
 - [ ] **Step 1: Düşen testler** (`yeni-kesif.test.tsx`; her biri bir tablo satırı):
   - `kesif_calisiyor_sirada`: `durum: "calisiyor"`, `sira.bekleyenler` `kesif:<kimlik>` içerir → "sırada — üretim bitince başlar" + "İptal" → `POST /api/kesif/<kimlik>/iptal`.
@@ -241,7 +245,9 @@
   - `kesif_hata`: kırmızı kutu + `hata` metni + "Yeni keşif"; `hata: "tarama aşaması iptal edildi"` → gri "iptal edildi" kutusu, kırmızı yok.
   - `ara_hata_gorunur`: `/api/kesif` 400 `{hata:"oyun adı boş"}` → ileti ekranda, yönlenme yok.
   - `onek_oyun_dolu`: `onekOyun: "Red Dead Redemption 2"` → kutu dolu.
-  - `ekran-sec.test.ts`: altı dönüşün her biri.
+  - `disk_az_ara_kapali` (disk satırı): `disk_bos_gb: 1` → "Ara" `disabled`, metin dolu olsa da POST yok.
+  - `kilitliyken_dugmeler_kapali` (kilitli satırı): "Ara", tür kartları, "İptal" `disabled`.
+  - `kayit_ekrani_baglar`: `#/kesif/<kimlik>` + `tur_bekliyor` kaydı → `KayitEkrani` `YeniKesif`'i gösterir.
 - [ ] **Step 2:** FAIL. **Step 3:** uygula. **Step 4:** PASS.
 - [ ] **Step 5: Commit** `feat(istemci): yeni keşif ve tür ekranı`.
 
@@ -249,20 +255,21 @@
 
 **Files:**
 - Create: `arayuz/istemci/src/ekranlar/KonuKartlari.tsx`, `arayuz/istemci/src/guvenli.ts`
+- Modify: `arayuz/istemci/src/bilesenler/KayitEkrani.tsx`
 - Test: `arayuz/istemci/test/konu-kartlari.test.tsx`, `arayuz/istemci/test/guvenli.test.ts`
 
 **Interfaces:**
 - Consumes: `Konu` (`tipler.ts:116-128`: `baslik`, `aciklama`, `videolar[].id/url/baslik/kanal`, `ek_kaynaklar`, `video_kaynak`, `tiklanabilir`, `neden_tiklanamaz`, `surprizbozan`, `onerilen`); `Kesif.reddedilen`; `POST /api/kesif/:kimlik/konu` `{aday}` → 202 `IsKaydi` (**iş adı içermez**, `arayuz/src/is-akisi.ts:142-211`).
 - Produces:
   - `guvenli.ts`: `guvenliBaglanti(url: string): string | null` (yalnız `https:` ve `new URL` ayrıştırılabilen), `kucukResim(id: string): string | null`.
-  - `KonuKartlari({ kesif: Kesif })`: başlık `<kisa_ad> · <tür adı> — bir konu seç`; kart: küçük resim (ilk geçerli video kimliği), başlık, açıklama, rozetler `N kanal` (`video_kaynak`), `+N kaynak` (`ek_kaynaklar`), "önerilen", "sürprizbozan"; rozete tıklayınca video başlık/kanal listesi (bağlantılar `guvenliBaglanti`'dan). Tıklanabilir kartta ayrı "Bu konuyla devam" düğmesi (kartın kendisine tıklamak hiçbir şey göndermez); tıklanamaz kart soluk + `neden_tiklanamaz`, düğmesiz. `reddedilen` katlanır listede (`<details>`). 202 sonrası `/api/durum`'da `kesif === kimlik && aday === aday` olan, `guncelleme`'si en yeni iş bulunur → `#/is/<ad>`.
+  - `KonuKartlari({ kesif, olaylar, yenile })` (Görev 8 ortak prop'ları): başlık `<kisa_ad> · <tür adı> — bir konu seç`; kart: küçük resim (ilk geçerli video kimliği), başlık, açıklama, rozetler `N kanal` (`video_kaynak`), `+N kaynak` (`ek_kaynaklar`), "önerilen", "sürprizbozan"; rozete tıklayınca video başlık/kanal listesi (bağlantılar `guvenliBaglanti`'dan). Tıklanabilir kartta ayrı "Bu konuyla devam" düğmesi (kartın kendisine tıklamak hiçbir şey göndermez); tıklanamaz kart soluk + `neden_tiklanamaz`, düğmesiz. `reddedilen` katlanır listede (`<details>`). 202 sonrası `/api/durum`'da `kesif === kimlik && aday === aday` olan, `guncelleme`'si en yeni iş bulunur → `#/is/<ad>`.
 
 - [ ] **Step 1: Düşen testler:**
   - `konu_bekliyor` (satır): iki tıklanabilir + bir tıklanamaz kart; tıklanamazda neden metni ve düğme yok; `reddedilen` `<details>` içinde.
   - `kart_tiklamasi_onaylamaz`: kart gövdesine tıklama → POST yok; "Bu konuyla devam" → `/konu` `{aday}`, sonra `#/is/<ad>`.
   - `cift_tik_tek_istek`: iki hızlı tıklama → bir POST; istek sürerken düğme `disabled`.
   - `tiklanabilir_konu_yok` (satır): "İki kaynaklı konu bulunamadı" + soluk kartlar + "Aynı oyunla yeni keşif" → `#/yeni?oyun=<oyun.ad>`; hiçbir "Bu konuyla devam" yok.
-  - `disk_az_devam_kapali` (disk satırının bu ekrandaki etkisi); `konu_hatasi_gorunur` (422 `{hata:"tek kanal"}` → ileti, yönlenme yok).
+  - `disk_az_devam_kapali` (disk satırının bu ekrandaki etkisi); `kilitliyken_dugmeler_kapali`; `kayit_ekrani_baglar` (`konu_bekliyor` kaydı → `KonuKartlari`); `konu_hatasi_gorunur` (422 `{hata:"tek kanal"}` → ileti, yönlenme yok).
   - `guvenilmez_baglanti_duz_metin`: `url: "javascript:alert(1)"`, `ek_kaynaklar: ["http://x"]`, `id: "kötü"` → `<a>` yok, `<img>` yok, metin görünür.
   - `guvenli.test.ts`: `https://www.youtube.com/watch?v=KdiQCp0mqqk` ✓; `javascript:`, `data:`, `http:`, `//x`, bozuk → null; `kucukResim("KdiQCp0mqqk")` → `https://i.ytimg.com/vi/KdiQCp0mqqk/mqdefault.jpg`, `"../x"` → null.
 - [ ] **Step 2:** FAIL. **Step 3:** uygula. **Step 4:** PASS.
@@ -272,6 +279,7 @@
 
 **Files:**
 - Create: `arayuz/istemci/src/ekranlar/MetinOnayi.tsx`, `arayuz/istemci/src/metin-araclari.ts`, `arayuz/istemci/src/taslak-deposu.ts`
+- Modify: `arayuz/istemci/src/bilesenler/KayitEkrani.tsx`
 - Test: `arayuz/istemci/test/metin-onayi.test.tsx`, `arayuz/istemci/test/metin-araclari.test.ts`
 
 **Interfaces:**
@@ -279,7 +287,7 @@
 - Produces:
   - `metin-araclari.ts`: `ilkCumle(metin: string): string` (baştaki boşluk atılır; ilk `.`, `!`, `?`, `…` + boşluk/son'a kadar, işaret dahil; yoksa tüm metin); `ilkCumleyiDegistir(metin: string, yeni: string): string`; `vurgula(metin: string, cumleler: string[]): { metin: string; uyari: boolean }[]` (her cümlenin ilk geçtiği yer, çakışmasız, sıralı); `kelimeSayisi(m)`, `tahminiSaniye(m) = Math.round(kelimeSayisi(m) / 2.8)` (taslaktaki 132 kelime → 47 sn).
   - `taslak-deposu.ts`: `duzenlemeAl(ad: string, sha: string): string | null`, `duzenlemeYaz(ad, sha, metin)`, `duzenlemeSil(ad)` — bellekte `Map` + `sessionStorage` (her erişim `try/catch`); ekran bileşeni yeniden kurulsa da (iş `sirada` → `bekliyor`) düzenleme kalır.
-  - `MetinOnayi({ is: IsYaniti })`: başlık `<baslik> · <kisa_ad> · <tür>`, `N sn tahmini · M kelime`; solda düzenlenebilir `<textarea>` ve altında `vurgula` önizlemesi (uyarı cümleleri sarı altı çizili, `#f2b84b`); sağda iddia → kanıt (kanıt yeşil rozet `<kaynak> · m:ss`, `bilinmiyor` sarı rozet); kanca seçenekleri (✓ şu anki `ilkCumle`'ye eşit varyantta; "Bunu kullan" yalnız istemcide değiştirir); düzeltme notu kutusu + "Yeniden yaz" (not boşken kapalı); "Onayla ve üret". `metin_uyarilari` doluysa ilk tıklama POST göndermez, "Uyarılara rağmen onayla" onay kutusunu açar → `uyarilari_kabul: true`. `geri_donus_nedeni` doluysa metnin üstünde sarı şerit `Üretim metni geri gönderdi: <neden>`. 409 → iş yeniden okunur; `taslak.sha` gönderilenden farklıysa "metin bu arada değişti" + yan yana "Senin düzenlemen" (textarea, korunur) / "Yeni taslak" (salt okuma) + "Yeni taslağı al"; sonraki onay yeni `sha` ile gider. sha aynıysa yalnız sunucu iletisi gösterilir.
+  - `MetinOnayi({ is, olaylar, yenile })`: başlık `<baslik> · <kisa_ad> · <tür>`, `N sn tahmini · M kelime`; solda düzenlenebilir `<textarea>` ve altında `vurgula` önizlemesi (uyarı cümleleri sarı altı çizili, `#f2b84b`); sağda iddia → kanıt (kanıt yeşil rozet `<kaynak> · m:ss`, `bilinmiyor` sarı rozet); kanca seçenekleri (✓ şu anki `ilkCumle`'ye eşit varyantta; "Bunu kullan" yalnız istemcide değiştirir); düzeltme notu kutusu + "Yeniden yaz" (not boşken kapalı); "Onayla ve üret". `metin_uyarilari` doluysa ilk tıklama POST göndermez, "Uyarılara rağmen onayla" onay kutusunu açar → `uyarilari_kabul: true`. `geri_donus_nedeni` doluysa metnin üstünde sarı şerit `Üretim metni geri gönderdi: <neden>`. 409 → iş yeniden okunur; `taslak.sha` gönderilenden farklıysa "metin bu arada değişti" + yan yana "Senin düzenlemen" (textarea, korunur) / "Yeni taslak" (salt okuma) + "Yeni taslağı al"; sonraki onay yeni `sha` ile gider. sha aynıysa yalnız sunucu iletisi gösterilir.
 
 - [ ] **Step 1: Düşen testler:**
   - `metin_onayi_bekliyor` (satır): textarea'da `taslak.cikti.metin`; iddialar (biri `bilinmiyor` sarı rozetli); "Onayla ve üret" → gövde `{ metin, taslak_sha: <sha> }`, `uyarilari_kabul` yok; 202 sonrası düğme kapalı + iş yeniden okunur.
@@ -290,7 +298,7 @@
   - `cakisma_yan_yana`: 409 + yeni GET'te farklı sha → "metin bu arada değişti", iki sütun, düzenleme korunur; "Yeni taslağı al" sonrası onay yeni sha ile. `cakisma_ayni_sha`: 409 `{hata:"bu iş için metin onayı zaten sürüyor"}` → ileti görünür, yan yana yok.
   - `kanca_isareti_ve_kullan`: ✓ ilk cümleyle eşleşen varyantta; ikinci varyantta "Bunu kullan" → textarea'nın ilk cümlesi değişir, kalan metin aynı; POST yok.
   - `yeniden_yaz`: not boşken kapalı; not ile → `/metin-duzelt` `{not}`.
-  - `cift_tik_tek_istek`; `ajan_metni_duz_metin` (metinde `<img src=x onerror=1>` → DOM'da `img` yok).
+  - `cift_tik_tek_istek`; `kilitliyken_dugmeler_kapali` ("Onayla ve üret", "Yeniden yaz"); `kayit_ekrani_baglar`; `ajan_metni_duz_metin` (metinde `<img src=x onerror=1>` → DOM'da `img` yok).
   - `metin-araclari.test.ts`: `ilkCumle("Bu tren. Kimse bilmiyor.")` → `"Bu tren."`; `"Ne? Evet."` → `"Ne?"`; nokta yok → tüm metin; `ilkCumleyiDegistir` kalanı korur; `vurgula` çakışmayan iki cümle, bulunmayan cümle yok sayılır; `tahminiSaniye` 132 kelime → 47.
 - [ ] **Step 2:** FAIL. **Step 3:** uygula. **Step 4:** PASS.
 - [ ] **Step 5: Commit** `feat(istemci): metin onayı ekranı`.
@@ -299,14 +307,15 @@
 
 **Files:**
 - Create: `arayuz/istemci/src/ekranlar/Uretim.tsx`, `arayuz/istemci/src/ekranlar/Bitti.tsx`, `arayuz/istemci/src/uretim-durumu.ts`
+- Modify: `arayuz/istemci/src/bilesenler/KayitEkrani.tsx`
 - Test: `arayuz/istemci/test/uretim.test.tsx`, `arayuz/istemci/test/bitti.test.tsx`, `arayuz/istemci/test/uretim-durumu.test.ts`
 
 **Interfaces:**
 - Consumes: `IsKaydi` (`adimlar`, `asama`, `durum`, `hata: {adim, ileti} | null`, `tukendi`, `son_red`, `kurcalandi`, `paket`; `goruntu_yetersiz`'de neden `hata.ileti`'dedir, `is-akisi.ts:606-612,776,802`); `POST /api/is/:ad/durdur`, `/surdur` (`sunucu.ts:300-301`); Görev 1 medya yolları; Görev 3 `kontrol_raporu`, `ekran_yazilari`, `yayin`; Görev 4 `tur: "motor"` olayları.
 - Produces:
   - `uretim-durumu.ts`: `gorunenAdimlar(k: IsKaydi): readonly Adim[]` (`asama` `hazirlik`/`metin_onayi` → `onay, topla, metin`; aksi 12 adım); `type Serit = { renk: "kirmizi" | "sari" | "gri"; metin: string; eylem: "surdur" | "yeni_kesif" | null; rapor: boolean }`; `uretimSeridi(k: IsKaydi): Serit | null` — öncelik sırası: (1) `kurcalandi` → kırmızı "Ajan bu işin dosyalarına dokundu; konu yeniden seçilmeli", `yeni_kesif`; (2) `goruntu_yetersiz` → gri + `hata.ileti`, `yeni_kesif`; (3) `tukendi && adimlar.kontrol === "hata"` → kırmızı "Kontrol 3 turda geçmedi", `surdur`, `rapor: true`; (4) `tukendi` → kırmızı `Kurgu taslağı 3 kez reddedildi` + `: <son_red>` (varsa), `surdur`; (5) `durduruldu`/`yarida` → sarı ("Durduruldu" / "Yarıda kaldı"), `surdur`; (6) `hata` → kırmızı `hata.ileti`, `surdur`; değilse null. `durdurulabilir(k) = durum ∈ {sirada, calisiyor}`.
-  - `Uretim({ is: IsYaniti })`: başlık, adım listesi (✓ bitti / ● sürüyor / ○ bekliyor / kırmızı hata adımı + `hata.ileti`), "Şu an:" son olayın iletisi (yalnız `calisiyor` iken), günlük (`HH:MM:SS ileti`, tüm türler, motor satırları dahil), "⏸ Durdur" (`durdurulabilir`), şerit + eylem düğmesi ("Sürdür" → `/surdur`; "Yeni keşif" → `#/yeni`); `rapor` ise "Raporu aç" (`kontrol_raporu` `<pre>` içinde metin) + kare sayfası `<img src="/api/is/<ad>/medya/kareler">`.
-  - `Bitti({ is: IsYaniti })`: `<video controls src="/api/is/<ad>/medya/video">`, kanca karesi (`medya/kanca`), kare sayfası (`medya/kareler`), "Ajanın yazdığı, onaydan geçmeyen metinler" kutusu (`ekran_yazilari` + `yayin.basliklar`, `aciklama`, `sabit_yorum`), paket yolu `<code>` + "Kopyala" (`navigator.clipboard.writeText`).
+  - `Uretim({ is, olaylar, yenile })`: başlık, adım listesi (✓ bitti / ● sürüyor / ○ bekliyor / kırmızı hata adımı + `hata.ileti`), "Şu an:" son olayın iletisi (yalnız `calisiyor` iken), günlük (`HH:MM:SS ileti`, tüm türler, motor satırları dahil), "⏸ Durdur" (`durdurulabilir`), şerit + eylem düğmesi ("Sürdür" → `/surdur`; "Yeni keşif" → `#/yeni`); `rapor` ise "Raporu aç" (`kontrol_raporu` `<pre>` içinde metin) + kare sayfası `<img src="/api/is/<ad>/medya/kareler">`.
+  - `Bitti({ is, olaylar, yenile })`: `<video controls src="/api/is/<ad>/medya/video">`, kanca karesi (`medya/kanca`), kare sayfası (`medya/kareler`), "Ajanın yazdığı, onaydan geçmeyen metinler" kutusu (`ekran_yazilari` + `yayin.basliklar`, `aciklama`, `sabit_yorum`), paket yolu `<code>` + "Kopyala" (`navigator.clipboard.writeText`).
 
 - [ ] **Step 1: Düşen testler** (`uretim.test.tsx`, `bitti.test.tsx`; her biri bir tablo satırı):
   - `hazirlik_uc_adim` (satır **`sirada`/`calisiyor`, `hazirlik`**): yalnız "Konu onayı", "İndirme ve döküm", "Metin"; "⏸ Durdur" → `/durdur`.
@@ -317,7 +326,7 @@
   - `tukendi_kontrol`: "Kontrol 3 turda geçmedi", "Raporu aç" → rapor metni (`<script>` düz metin), kare sayfası `img` `src` `/api/is/<ad>/medya/kareler`, "Sürdür".
   - `tukendi_kurgu` (kontrole gelmeden): `adimlar.kontrol: "bekliyor"`, `son_red: "kesim 2 kısa"` → "Kurgu taslağı 3 kez reddedildi: kesim 2 kısa".
   - `goruntu_yetersiz`: gri şerit + neden + "Yeni keşif"; "Sürdür" yok.
-  - `surdur_hatasi_gorunur` (409 → ileti); `cift_tik_tek_istek`.
+  - `surdur_hatasi_gorunur` (409 → ileti); `cift_tik_tek_istek`; `kilitliyken_dugmeler_kapali` ("Durdur", "Sürdür"); `kayit_ekrani_baglar` (`uretim` ve `bitti` kayıtları doğru bileşene).
   - `bitti_gorunumu` (`bitti.test.tsx`): `video` `src` `/api/is/<ad>/medya/video`; kanca ve kare `img`'leri; kutu başlığı "Ajanın yazdığı, onaydan geçmeyen metinler", ekran yazıları ve üç başlık/açıklama/sabit yorum düz metin; paket yolu görünür, "Kopyala" `writeText(<paket>)`.
   - `uretim-durumu.test.ts`: öncelik — `kurcalandi` + `tukendi` + `hata` birlikteyken kurcalandı; `tukendi` + kontrol hata, kurgudan önce; her kolun `eylem`'i.
 - [ ] **Step 2:** FAIL. **Step 3:** uygula. **Step 4:** PASS; `npm --prefix arayuz run istemci:derle` çıkış 0.
@@ -367,8 +376,8 @@
 | `tukendi`, kurgu | 12 | `tukendi_kurgu` |
 | `goruntu_yetersiz` | 12 | `goruntu_yetersiz` |
 | iş `bitti` | 12 | `bitti_gorunumu` |
-| sunucu `kilitli` | 8 | `kilit_perdesi` |
-| disk < 2 GB | 8, 10 | `disk_uyarisi`, `disk_az_devam_kapali` |
+| sunucu `kilitli` | 8, 9–12 | `kilit_perdesi`, her ekranda `kilitliyken_dugmeler_kapali` |
+| disk < 2 GB | 8, 9, 10 | `disk_uyarisi`, `disk_az_ara_kapali`, `disk_az_devam_kapali` |
 | ajan `sahte` | 8 | `sahte_ajan_rozeti` |
 
 Test adları görevlerdeki satır testlerinin `it(...)` adlarıdır; uygulayıcı bu adları aynen kullanır.
