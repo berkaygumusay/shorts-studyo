@@ -46,6 +46,9 @@ const AZAMI_GIRDI = 80;
 const AZAMI_SURE = 900;
 const OLAY_AZAMI = 200;
 const KONTROL_KARAKTERI = /[\u0000-\u001f\u007f]/u;
+const YASAKLI_KARAKTER = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
+const OLAY_ARALIK_MS = 5000;
+const DINLENME_DURUMLARI: ReadonlySet<Kesif["durum"]> = new Set(["oyun_bekliyor", "tur_bekliyor", "konu_bekliyor", "hata"]);
 const BASE36 = "0123456789abcdefghijklmnopqrstuvwxyz";
 
 function varsayilanKimlik(): string {
@@ -70,6 +73,17 @@ function zamanDamgasi(d: Date): string {
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 }
 
+function oyunuSinirla(o: Oyun): void {
+  const gecersiz = (alan: string): never => {
+    throw new Error(`ajanın verdiği oyun bilgisi geçersiz: ${alan}`);
+  };
+  const temiz = (m: string, azami: number): boolean => m.length >= 1 && m.length <= azami && !YASAKLI_KARAKTER.test(m);
+  if (!temiz(o.ad, 80)) gecersiz("ad");
+  if (!temiz(o.kisa_ad, 20)) gecersiz("kisa_ad");
+  if (o.takma_adlar.length > 8 || !o.takma_adlar.every((t) => temiz(t, 40))) gecersiz("takma_adlar");
+  if (o.yayinci !== null && !temiz(o.yayinci, 60)) gecersiz("yayinci");
+}
+
 type Takip = { asama: string };
 
 /**
@@ -81,16 +95,30 @@ export class KesifAkisi {
   // Sıra meşgulken kapı sunucunun kendi yazımını da ihlal sayar (keşif kökü korunur); bu yüzden sıraya
   // giren isteğin kaydı bellekte tutulur ve dosyaya işin kendisi başlayınca yazılır.
   private readonly bellek = new Map<string, Kesif>();
+  /** Diske henüz yazılamamış kayıtlar (bellekteki kayıt kazanır). */
+  private readonly yazilmamis = new Set<string>();
+  /** Sırada bekleyen ya da çalışan iş sayısı (keşif başına). */
+  private readonly kuyrukta = new Map<string, number>();
 
   constructor(private readonly b: KesifBagimliliklari) {}
 
   /** Güncel kayıt: bellekteki (henüz yazılmamış olabilir) ya da diskteki; yoksa null. */
   oku(kimlik: string): Kesif | null {
     if (!adGecerli(kimlik)) throw new GecersizGirdi(`geçersiz keşif kimliği: ${kimlik}`);
+    this.bosta();
+    return this.kopya(this.al(kimlik));
+  }
+
+  private al(kimlik: string): Kesif | null {
     return this.bellek.get(kimlik) ?? kesifOku(this.b.k, kimlik);
   }
 
+  private kopya(kayit: Kesif | null): Kesif | null {
+    return kayit === null ? null : structuredClone(kayit);
+  }
+
   baslat(girdi: string): Kesif {
+    this.bosta();
     const ad = girdi.trim();
     if (ad === "") throw new GecersizGirdi("oyun adı boş olamaz");
     if (ad.length > AZAMI_GIRDI) throw new GecersizGirdi(`oyun adı en çok ${AZAMI_GIRDI} karakter olabilir`);
@@ -98,8 +126,8 @@ export class KesifAkisi {
 
     const uret = this.b.kimlikUret ?? varsayilanKimlik;
     let kimlik = uret();
-    for (let n = 0; n < 20 && this.oku(kimlik) !== null; n++) kimlik = uret();
-    if (!adGecerli(kimlik) || this.oku(kimlik) !== null) throw new Error("keşif kimliği üretilemedi");
+    for (let n = 0; n < 20 && adGecerli(kimlik) && this.al(kimlik) !== null; n++) kimlik = uret();
+    if (!adGecerli(kimlik) || this.al(kimlik) !== null) throw new Error("keşif kimliği üretilemedi");
 
     const kayit: Kesif = {
       kimlik,
@@ -117,20 +145,22 @@ export class KesifAkisi {
     };
     this.girisYaz(kayit);
     this.kuyrugaAl(kimlik, (sinyal, takip) => this.turAsamasi(kimlik, ad, sinyal, takip));
-    return kayit;
+    return structuredClone(kayit);
   }
 
   oyunSec(kimlik: string, ad: string): Kesif {
+    this.bosta();
     const kayit = this.varOlan(kimlik);
     if (kayit.durum !== "oyun_bekliyor") throw new Cakisma("keşif oyun seçimi beklemiyor");
     if (!kayit.belirsiz.some((x) => x.ad === ad)) throw new Reddedildi("seçilen oyun önerilen adaylar arasında değil");
     const yeni: Kesif = { ...kayit, durum: "calisiyor", hata: null };
     this.girisYaz(yeni);
     this.kuyrugaAl(kimlik, (sinyal, takip) => this.turAsamasi(kimlik, ad, sinyal, takip));
-    return yeni;
+    return structuredClone(yeni);
   }
 
   turSec(kimlik: string, anahtar: string): Kesif {
+    this.bosta();
     const kayit = this.varOlan(kimlik);
     if (kayit.durum !== "tur_bekliyor") throw new Cakisma("keşif tür seçimi beklemiyor");
     const secim = kayit.turler.find((t) => t.anahtar === anahtar);
@@ -154,13 +184,14 @@ export class KesifAkisi {
       this.b.rezervasyon.birak(rezervasyon);
       throw h;
     }
-    return yeni;
+    return structuredClone(yeni);
   }
 
   // ---- iç ----
 
   private varOlan(kimlik: string): Kesif {
-    const kayit = this.oku(kimlik);
+    if (!adGecerli(kimlik)) throw new GecersizGirdi(`geçersiz keşif kimliği: ${kimlik}`);
+    const kayit = this.al(kimlik);
     if (kayit === null) throw new Bulunamadi(`keşif bulunamadı: ${kimlik}`);
     return kayit;
   }
@@ -168,13 +199,44 @@ export class KesifAkisi {
   /** Eşzamanlı giriş yazımı: sıra boşsa diske de yazılır, değilse iş başlayınca yazılır. */
   private girisYaz(kayit: Kesif): void {
     this.bellek.set(kayit.kimlik, kayit);
-    if (this.b.sira.calisan() === null) kesifYaz(this.b.k, kayit.kimlik, kayit);
+    this.yazilmamis.add(kayit.kimlik);
+    this.bosta();
   }
 
-  /** Sıranın içinden: bellek ve disk birlikte. */
+  /** Sıranın içinden: bellek ve disk birlikte; yazım başarısızsa kayıt "yazılmamış" kalır ve hata fırlar. */
   private yaz(kayit: Kesif): void {
     this.bellek.set(kayit.kimlik, kayit);
+    this.yazilmamis.add(kayit.kimlik);
     kesifYaz(this.b.k, kayit.kimlik, kayit);
+    this.yazilmamis.delete(kayit.kimlik);
+  }
+
+  /** Yazılmamış kayıtları diske boşaltır (yalnız sıra boşken ya da sıranın içinden çağrılır). */
+  private bosalt(): void {
+    for (const kimlik of [...this.yazilmamis]) {
+      const kayit = this.bellek.get(kimlik);
+      if (kayit === undefined) {
+        this.yazilmamis.delete(kimlik);
+        continue;
+      }
+      try {
+        this.yaz(kayit);
+      } catch {
+        /* bellekte kalır; sonraki fırsatta yeniden denenir */
+      }
+    }
+    for (const kimlik of [...this.bellek.keys()]) this.temizle(kimlik);
+  }
+
+  private bosta(): void {
+    if (this.b.sira.calisan() === null) this.bosalt();
+  }
+
+  /** Diskte olan, dinlenme durumundaki ve sırada işi kalmayan keşif bellekten çıkar. */
+  private temizle(kimlik: string): void {
+    const kayit = this.bellek.get(kimlik);
+    if (kayit === undefined || this.yazilmamis.has(kimlik) || (this.kuyrukta.get(kimlik) ?? 0) > 0) return;
+    if (DINLENME_DURUMLARI.has(kayit.durum)) this.bellek.delete(kimlik);
   }
 
   private olay(kimlik: string, tur: Olay["tur"], ileti: string): void {
@@ -187,31 +249,39 @@ export class KesifAkisi {
 
   private kuyrugaAl(kimlik: string, govde: (sinyal: AbortSignal, takip: Takip) => Promise<void>, birak?: () => void): void {
     const takip: Takip = { asama: "başlangıç" };
+    this.kuyrukta.set(kimlik, (this.kuyrukta.get(kimlik) ?? 0) + 1);
+    let sayildi = false;
+    const dus = (): void => {
+      if (sayildi) return;
+      sayildi = true;
+      const n = (this.kuyrukta.get(kimlik) ?? 1) - 1;
+      if (n <= 0) this.kuyrukta.delete(kimlik);
+      else this.kuyrukta.set(kimlik, n);
+    };
     this.b.sira
       .ekle("kesif:" + kimlik, async (sinyal) => {
         try {
           if (sinyal.aborted) throw iptalHatasi();
+          this.bosalt(); // sıranın içinde: önceki işlerden kalan kayıtlar da yazılır
           this.yaz(this.varOlan(kimlik));
           await govde(sinyal, takip);
         } catch (h) {
           this.basarisiz(kimlik, takip.asama, h);
         } finally {
           birak?.();
-          this.bellek.delete(kimlik);
+          dus();
+          this.temizle(kimlik); // yazılamayan kayıt bellekte kalır
         }
       })
       .catch((h: unknown) => {
-        // İş hiç çalışmadı (sıradan düşürüldü) ya da hata kaydı yazılamadı.
+        // İş hiç çalışmadı (sıradan düşürüldü).
         birak?.();
+        dus();
         const kayit = this.bellek.get(kimlik);
         if (kayit === undefined) return;
-        const hata: Kesif = { ...kayit, durum: "hata", hata: h instanceof Error ? h.message : "keşif işi sıradan düştü" };
-        this.bellek.set(kimlik, hata);
-        try {
-          if (this.b.sira.calisan() === null) kesifYaz(this.b.k, kimlik, hata);
-        } catch {
-          /* kayıt bellekte kalır */
-        }
+        this.bellek.set(kimlik, { ...kayit, durum: "hata", hata: h instanceof Error ? h.message : "keşif işi sıradan düştü" });
+        this.yazilmamis.add(kimlik);
+        this.bosta();
       });
   }
 
@@ -240,12 +310,19 @@ export class KesifAkisi {
     } catch {
       /* olay günlüğü yazılamıyorsa kayıt yine de hata olur */
     }
-    const kayit = this.bellek.get(kimlik) ?? kesifOku(this.b.k, kimlik);
-    if (kayit !== null) this.yaz({ ...kayit, durum: "hata", hata: ileti });
+    try {
+      const kayit = this.al(kimlik);
+      if (kayit !== null) this.yaz({ ...kayit, durum: "hata", hata: ileti });
+    } catch {
+      /* yazılamayan kayıt "yazılmamış" olarak bellekte kalır (yaz bunu önceden işaretler) */
+    }
   }
 
   /** Ajanı bütünlük kapısı içinde çalıştırır; sunucunun yazdığı tek dosya canlı olay günlüğüdür. */
   private async ajanCalistir<T>(kimlik: string, asama: "tur" | "konu", girdi: unknown, sema: z.ZodType<T>, oturum: string | null, sinyal: AbortSignal) {
+    // Ajanın olay metni (gerçek ajanda model çıktısı) hiçbir yere yazılmaz; yalnız sabit bir canlılık satırı.
+    const saat = this.b.saat ?? (() => new Date());
+    let son = Number.NEGATIVE_INFINITY;
     return this.b.butunluk.korumali([this.olayDosyasi(kimlik)], () =>
       this.b.ajan.calistir({
         asama,
@@ -255,7 +332,12 @@ export class KesifAkisi {
         yazilabilir: yazilabilirYollar(asama, null),
         oturum,
         sinyal,
-        olay: (ileti) => this.olay(kimlik, "ajan", kisalt(ileti)),
+        olay: () => {
+          const t = saat().getTime();
+          if (t - son < OLAY_ARALIK_MS) return;
+          son = t;
+          this.olay(kimlik, "ajan", "ajan çalışıyor");
+        },
       }),
     );
   }
@@ -277,6 +359,7 @@ export class KesifAkisi {
       return;
     }
     const oyun = OyunSemasi.parse(cikti.oyun);
+    oyunuSinirla(oyun);
     const turler: Kesif["turler"] = [];
     const goruldu = new Set<string>();
     for (const t of cikti.turler) {
@@ -315,7 +398,13 @@ export class KesifAkisi {
     kontrol();
     const tarama: TaramaSatiri[] = [];
     let atlanan = 0;
-    for (const satir of fs.readFileSync(taramaYolu, "utf8").split("\n")) {
+    let taramaMetni: string;
+    try {
+      taramaMetni = fs.readFileSync(taramaYolu, "utf8");
+    } catch {
+      throw new Error("tarama dosyası okunamadı");
+    }
+    for (const satir of taramaMetni.split("\n")) {
       if (satir.trim() === "") continue;
       try {
         const r = TaramaSatiriSemasi.safeParse(JSON.parse(satir));
@@ -388,10 +477,15 @@ export class KesifAkisi {
       ham = fs.readFileSync(yol, "utf8");
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code === "ENOENT") return {};
-      throw e;
+      throw new Error("dogrulama.json okunamadı");
     }
     // Okunamayan kayıt sessizce {} sayılmaz: daha önce kullanılmış bir konu yeniden önerilebilirdi.
-    const j = z.record(z.string(), z.unknown()).parse(JSON.parse(ham));
+    let j: Record<string, unknown>;
+    try {
+      j = z.record(z.string(), z.unknown()).parse(JSON.parse(ham));
+    } catch {
+      throw new Error("dogrulama.json okunamadı"); // dosya parçası iletiye sızmasın
+    }
     const sonuc: Record<string, { durum: string }> = {};
     for (const [id, kayit] of Object.entries(j)) {
       const durum = typeof kayit === "object" && kayit !== null ? (kayit as { durum?: unknown }).durum : undefined;

@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it } from "vitest";
+import type { Ajan, AjanIstegi } from "../src/ajan.js";
 import { Butunluk } from "../src/butunluk.js";
 import { kesifOku, kesifOlaylariOku } from "../src/durum.js";
 import { Cakisma, GecersizGirdi, Bulunamadi, Reddedildi } from "../src/hatalar.js";
@@ -36,6 +37,7 @@ let rezervasyon: Rezervasyon;
 let yayin: OlayYayini;
 let butunluk: Butunluk;
 let motor: Motor;
+let simdi: number;
 
 const slug = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
@@ -99,12 +101,36 @@ function adim(dosya: string): SahteAdim {
 
 type Kurulum = { akis: KesifAkisi; ajan: SahteAjan };
 
-function kur(senaryo: Senaryo): Kurulum {
+// SahteAjan'ı sarar: başlayınca haber verir, isteğe bağlı kapıda bekler, i.olay'a istenen metni gönderir.
+class Sarmal implements Ajan {
+  private basla!: () => void;
+  private serbest: () => void = () => {};
+  readonly basladi = new Promise<void>((r) => (this.basla = r));
+  private readonly kapi: Promise<void>;
+  constructor(
+    private readonly ic: SahteAjan,
+    private readonly ek?: (i: AjanIstegi<unknown>) => void,
+    kapali = false,
+  ) {
+    this.kapi = kapali ? new Promise<void>((r) => (this.serbest = r)) : Promise.resolve();
+  }
+  birak(): void {
+    this.serbest();
+  }
+  async calistir<T>(i: AjanIstegi<T>) {
+    this.basla();
+    this.ek?.(i as AjanIstegi<unknown>);
+    await this.kapi;
+    return this.ic.calistir(i);
+  }
+}
+
+function kur(senaryo: Senaryo, sarmal?: (a: SahteAjan) => Ajan): Kurulum {
   const ajan = new SahteAjan(senaryo);
   const akis = new KesifAkisi({
     k,
     motor,
-    ajan,
+    ajan: sarmal ? sarmal(ajan) : ajan,
     butunluk,
     sira,
     rezervasyon,
@@ -116,7 +142,7 @@ function kur(senaryo: Senaryo): Kurulum {
       );
     },
     ayar: AYAR,
-    saat: () => new Date(2026, 0, 2, 3, 4, 5),
+    saat: () => new Date(simdi),
   });
   return { akis, ajan };
 }
@@ -151,6 +177,7 @@ beforeEach(() => {
   kuyrukDizini = path.join(k.kuyruk, "rdr2");
   argvler = [];
   kaynakIstekleri = [];
+  simdi = new Date(2026, 0, 2, 3, 4, 5).getTime();
   sira = new Sira();
   rezervasyon = new Rezervasyon();
   yayin = new OlayYayini();
@@ -242,22 +269,122 @@ describe("baslat ve tür aşaması", () => {
     await sira.bosalt();
     expect(kesifOku(k, kimlik)!.durum).toBe("tur_bekliyor");
     const iletiler = kesifOlaylariOku(k, kimlik).map((o) => o.ileti);
-    expect(iletiler).toContain("sahte ajan çalıştı: tur"); // ajan çalışırken eklendi
+    expect(iletiler).toContain("ajan çalışıyor"); // ajan çalışırken eklendi, sabit metin
+    expect(iletiler.some((i) => i.includes("sahte ajan"))).toBe(false);
+    expect(yayinlanan).toContain("ajan çalışıyor");
     expect(iletiler.length).toBeGreaterThanOrEqual(3);
     expect(butunluk.kilitli).toBe(false);
   });
 
   it("sıra meşgulken başlayan keşfin kaydı bellekte tutulur; çalışan ajanın kapısı bozulmaz", async () => {
-    const yavas: SahteAdim = { ...adim("tur"), gecikmeMs: 40 };
-    const { akis } = kur({ tur: yavas });
+    let sarmal!: Sarmal;
+    const { akis } = kur({ tur: adim("tur") }, (a) => (sarmal = new Sarmal(a, undefined, true)));
     const a = akis.baslat("rdr2");
-    await new Promise((r) => setTimeout(r, 10)); // A'nın ajanı çalışıyor
+    await sarmal.basladi; // A'nın ajanı çalışıyor (kapıda bekliyor)
     const b = akis.baslat("rdr2 ikinci");
     expect(fs.existsSync(path.join(k.kesif, `${b.kimlik}.json`))).toBe(false);
     expect(akis.oku(b.kimlik)?.durum).toBe("calisiyor");
+    sarmal.birak();
     await sira.bosalt();
     expect(kesifOku(k, a.kimlik)!.durum).toBe("tur_bekliyor");
     expect(kesifOku(k, b.kimlik)!.durum).toBe("tur_bekliyor");
+    expect(butunluk.kilitli).toBe(false);
+  });
+
+  it("ajanın olay metni olaya ve yayına geçmez; sabit satır 5 sn'de en çok bir kez", async () => {
+    const yayinlanan: string[] = [];
+    const { akis } = kur({ tur: adim("tur") }, (a) =>
+      new Sarmal(a, (i) => {
+        for (let n = 0; n < 5; n++) i.olay("GIZLI-MODEL-METNI");
+        simdi += 6000;
+        i.olay("GIZLI-MODEL-METNI-2");
+        i.olay("GIZLI-MODEL-METNI-3");
+      }),
+    );
+    const { kimlik } = akis.baslat("rdr2");
+    yayin.abone(`kesif:${kimlik}`, (o) => yayinlanan.push(o.ileti));
+    await sira.bosalt();
+    const iletiler = kesifOlaylariOku(k, kimlik).map((o) => o.ileti);
+    expect(iletiler.filter((i) => i === "ajan çalışıyor")).toHaveLength(2);
+    expect(iletiler.join("\n") + yayinlanan.join("\n")).not.toContain("GIZLI");
+    expect(fs.readFileSync(path.join(k.kesif, `${kimlik}.olaylar.jsonl`), "utf8")).not.toContain("GIZLI");
+  });
+
+  it("sıradan düşen keşfin hata kaydı bellekte kalır; sıra boşalınca diske yazılır ve bellekten çıkar", async () => {
+    let sarmal!: Sarmal;
+    const { akis } = kur({ tur: adim("tur") }, (a) => (sarmal = new Sarmal(a, undefined, true)));
+    const a = akis.baslat("rdr2");
+    await sarmal.basladi;
+    const b = akis.baslat("rdr2 ikinci");
+    expect(sira.iptal(`kesif:${b.kimlik}`)).toBe(true);
+    await new Promise((r) => setImmediate(r));
+    expect(akis.oku(b.kimlik)?.durum).toBe("hata"); // bellekte
+    expect(fs.existsSync(path.join(k.kesif, `${b.kimlik}.json`))).toBe(false); // A çalışırken yazılmaz
+    sarmal.birak();
+    await sira.bosalt();
+    expect(akis.oku(b.kimlik)?.durum).toBe("hata"); // sıra boşta: boşaltılır
+    expect(kesifOku(k, b.kimlik)!.durum).toBe("hata");
+    expect(kesifOku(k, a.kimlik)!.durum).toBe("tur_bekliyor");
+    expect(butunluk.kilitli).toBe(false);
+  });
+
+  it("hata kaydı yazılamazsa bellekteki kayıt kalır; yazım sonra denenir", async () => {
+    if (process.getuid?.() === 0) return;
+    const { akis, kimlik } = await turBekliyor();
+    fs.chmodSync(k.kesif, 0o500);
+    try {
+      akis.turSec(kimlik, "gizem");
+      await sira.bosalt();
+      expect(akis.oku(kimlik)?.durum).toBe("hata"); // diske yazılamadı, bellekte duruyor
+      expect(kesifOku(k, kimlik)!.durum).toBe("tur_bekliyor");
+    } finally {
+      fs.chmodSync(k.kesif, 0o700);
+    }
+    expect(akis.oku(kimlik)?.durum).toBe("hata");
+    expect(kesifOku(k, kimlik)!.durum).toBe("hata"); // boşta çağrıda boşaltıldı
+  });
+
+  it("dönen kayıt saklanan nesne değil, kopyadır", async () => {
+    const { akis } = kur({ tur: adim("tur") });
+    const donen = akis.baslat("rdr2");
+    donen.girdi = "KURCALANDI";
+    donen.turler.push({ anahtar: "x", ad: "x", aciklama: "x", kilitli: false });
+    expect(akis.oku(donen.kimlik)!.girdi).toBe("rdr2");
+    await sira.bosalt();
+    const okunan = akis.oku(donen.kimlik)!;
+    okunan.turler.length = 0;
+    expect(akis.oku(donen.kimlik)!.turler.length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ["ad satır sonu", { ...OYUN, ad: "Red\nDead" }, "ad"],
+    ["ad çok uzun", { ...OYUN, ad: "a".repeat(81) }, "ad"],
+    ["takma_adlar çok", { ...OYUN, takma_adlar: Array.from({ length: 9 }, (_, i) => `t${i}`) }, "takma_adlar"],
+    ["takma ad uzun", { ...OYUN, takma_adlar: ["a".repeat(41)] }, "takma_adlar"],
+    ["takma ad boş", { ...OYUN, takma_adlar: [""] }, "takma_adlar"],
+    ["yayinci uzun", { ...OYUN, yayinci: "y".repeat(61) }, "yayinci"],
+    ["yayinci biçim karakteri", { ...OYUN, yayinci: "Rock\u202Estar" }, "yayinci"],
+  ])("ajanın oyunu sınırlanır: %s", async (_ad, oyun, alan) => {
+    const { akis } = kur({ tur: { cikti: { oyun, belirsiz: [], turler: [{ anahtar: "gizem", aciklama: "x" }] } } });
+    const { kimlik } = akis.baslat("rdr2");
+    await sira.bosalt();
+    const son = kesifOku(k, kimlik)!;
+    expect(son.durum).toBe("hata");
+    expect(son.oyun).toBeNull();
+    expect(son.hata).toContain(alan);
+  });
+
+  it("bozuk dogrulama.json: hata sabit iletidir, dosya parçası sızmaz", async () => {
+    fs.mkdirSync(kuyrukDizini, { recursive: true });
+    fs.writeFileSync(path.join(kuyrukDizini, "dogrulama.json"), '{"GIZLI-DOSYA-ICERIGI": ');
+    const { akis, kimlik } = await turBekliyor();
+    akis.turSec(kimlik, "gizem");
+    await sira.bosalt();
+    const son = kesifOku(k, kimlik)!;
+    expect(son.durum).toBe("hata");
+    expect(son.hata).toContain("dogrulama.json okunamadı");
+    expect(son.hata).not.toContain("GIZLI");
+    expect(JSON.stringify(kesifOlaylariOku(k, kimlik))).not.toContain("GIZLI");
   });
 
   it("depo içine yazan ajan kapıyı kilitler; sonraki istek sunucu kilitli hatası alır", async () => {
@@ -327,7 +454,8 @@ describe("turSec ve konu aşaması", () => {
     expect(rezervasyon.al("kesif-tur:" + kimlik)).toBe(true); // iş bitince bırakıldı
   });
 
-  it("Promise.all ile iki turSec: biri Cakisma, tara argv'si bir kez", async () => {
+  it("iki turSec: biri Cakisma (durum denetiminden), tara bir kez", async () => {
+    // Durum değişimi eşzamanlıdır: ikinci çağrı rezervasyona varmadan durum denetiminde düşer.
     const { akis, kimlik } = await turBekliyor();
     const sonuclar = [0, 1].map(() => dene(() => akis.turSec(kimlik, "gizem")));
     expect(sonuclar.filter((s) => s instanceof Cakisma)).toHaveLength(1);
@@ -335,8 +463,19 @@ describe("turSec ve konu aşaması", () => {
     await sira.bosalt();
     expect(argvler.filter((a) => a[0] === "tara")).toHaveLength(1);
     expect(kesifOku(k, kimlik)!.durum).toBe("konu_bekliyor");
-    // aynı anda gerçekten Promise.all ile de: ikinci çağrı Cakisma
+  });
+
+  it("kesif-tur: rezervasyonu tutuluysa turSec Cakisma; durum ve sıra değişmez; bırakılınca çalışır", async () => {
+    const { akis, kimlik } = await turBekliyor();
+    expect(rezervasyon.al("kesif-tur:" + kimlik)).toBe(true);
     expect(dene(() => akis.turSec(kimlik, "gizem"))).toBeInstanceOf(Cakisma);
+    expect(akis.oku(kimlik)!.durum).toBe("tur_bekliyor");
+    expect(sira.calisan()).toBeNull();
+    expect(argvler.filter((a) => a[0] === "tara")).toHaveLength(0);
+    rezervasyon.birak("kesif-tur:" + kimlik);
+    akis.turSec(kimlik, "gizem");
+    await sira.bosalt();
+    expect(kesifOku(k, kimlik)!.durum).toBe("konu_bekliyor");
   });
 
   it("kilitli, katalog dışı ve bilinmeyen tür Reddedildi; tara çağrılmaz", async () => {
