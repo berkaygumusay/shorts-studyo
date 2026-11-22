@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""Oyun kimliği: motorun tek yerden okuduğu oyun adı, kısa ad, takma adlar ve yayıncı.
+
+`ayar.json` içinde `oyun` yoksa her şey bugünkü gibi GTA 6'dır. Yalnız stdlib.
+"""
+import os
+import re
+import unicodedata
+from pathlib import Path
+
+VARSAYILAN = {"ad": "GTA 6", "kisa_ad": "GTA 6", "takma_adlar": ["GTA VI"], "yayinci": "Rockstar Games"}
+
+_CUMLE_AYIRICI = re.compile(r"(?<=[.!?])\s+")
+_KESME = "'’"
+
+
+def oyun_bilgisi(ayar):
+    """ayar['oyun'] yoksa VARSAYILAN; varsa eksik alanları doldurur. Boş ad ValueError."""
+    ham = (ayar or {}).get("oyun")
+    if ham is None:
+        return {**VARSAYILAN, "takma_adlar": list(VARSAYILAN["takma_adlar"])}
+    ad = (ham.get("ad") or "").strip()
+    if not ad:
+        raise ValueError("ayar.oyun.ad boş olamaz")
+    return {
+        "ad": ad,
+        "kisa_ad": (ham.get("kisa_ad") or "").strip() or ad,
+        "takma_adlar": list(ham.get("takma_adlar") or []),
+        "yayinci": ham.get("yayinci") or None,
+    }
+
+
+def kisa(metin):
+    """Küçük harf, ASCII'ye indirgenmiş, [a-z0-9] dışı '-' (dosya/dizin adı için)."""
+    ascii_ = unicodedata.normalize("NFKD", metin).encode("ascii", "ignore").decode()
+    s = re.sub(r"[^a-z0-9]+", "-", ascii_.lower()).strip("-")
+    if not s:
+        raise ValueError(f"kısa ad üretilemedi: {metin!r}")
+    return s
+
+
+def _ad_kalibi(ad):
+    kelimeler = ad.split()
+    parcalar = []
+    for k in kelimeler:
+        p = "".join(f"[{_KESME}]" if c in _KESME else re.escape(c) for c in k)
+        parcalar.append(p)
+    return r"\s?".join(parcalar)
+
+
+def ad_deseni(oyun):
+    """ad, kisa_ad ve takma adları kabul eden desen; büyük/küçük harf duyarlı."""
+    adlar = [oyun["ad"], oyun.get("kisa_ad") or oyun["ad"], *oyun.get("takma_adlar", [])]
+    kaliplar = []
+    for a in dict.fromkeys(x.strip() for x in adlar if x and x.strip()):
+        kaliplar.append(_ad_kalibi(a))
+    return re.compile(r"(?<!\w)(?:" + "|".join(kaliplar) + r")(?!\w)")
+
+
+def ilk_cumle_gecer(metin, oyun):
+    """(ad ilk cümlede geçiyor mu, ilk cümle). Ad içindeki noktalar cümleyi bölmez."""
+    metin = metin.strip()
+    desen = ad_deseni(oyun)
+    aralik = [m.span() for m in desen.finditer(metin)]
+    ilk = metin
+    for ayirici in _CUMLE_AYIRICI.finditer(metin):
+        if not any(b < ayirici.start() < s for b, s in aralik):
+            ilk = metin[:ayirici.start()]
+            break
+    return bool(desen.search(ilk)), ilk
+
+
+def _kisa_ad(oyun):
+    return oyun.get("kisa_ad") or oyun["ad"]
+
+
+def ust_baslik(konu, oyun):
+    return f"{konu.upper()} IN {_kisa_ad(oyun).upper()}?"
+
+
+def bant_gecer(bant, oyun):
+    if not bant:
+        return False
+    b = bant.upper()
+    return _kisa_ad(oyun).upper() in b or oyun["ad"].upper() in b
+
+
+def uyari_notu(oyun):
+    kime = oyun.get("yayinci") or "the game's developer or publisher"
+    return (f"Not affiliated with {kime}. "
+            "Gameplay clips belong to their creators and are used in short excerpts with credit.")
+
+
+def _varsayilan_mi(oyun):
+    return oyun["ad"] == VARSAYILAN["ad"]
+
+
+def aday_kimligi(oyun, konu_anahtari):
+    if _varsayilan_mi(oyun):
+        return konu_anahtari
+    return f"{kisa(oyun['ad'])}--{konu_anahtari}"
+
+
+def kuyruk_koku():
+    env = os.environ.get("MOTOR_KUYRUK")
+    return Path(env) if env else Path(__file__).resolve().parent.parent / "kuyruk"
+
+
+def kuyruk_dizini(aday_ya_da_oyun, kok):
+    if isinstance(aday_ya_da_oyun, dict):
+        return kok if _varsayilan_mi(aday_ya_da_oyun) else kok / kisa(aday_ya_da_oyun["ad"])
+    if "--" in aday_ya_da_oyun:
+        return kok / aday_ya_da_oyun.split("--", 1)[0]
+    return kok
