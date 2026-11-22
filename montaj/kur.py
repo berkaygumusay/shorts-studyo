@@ -21,6 +21,7 @@ Yollar tablo dosyasının dizinine göredir.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import math
 import re
@@ -33,6 +34,17 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 BETIK = Path(__file__).resolve().parent
+
+
+def _oyun_yukle():
+    """bin/oyun.py dosya yolundan yüklenir (sys.path'e dayanmaz)."""
+    spec = importlib.util.spec_from_file_location("oyun", BETIK.parent / "bin" / "oyun.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+oyun = _oyun_yukle()
 SR = 48000
 NOKTA_SONU = (".", "!", "?", ",", ";", ":")
 KOK = Path(".")
@@ -421,16 +433,18 @@ def metin_rgba(parcalar, f, kontur, golge=None, pad=None, atla=None):
 
 
 class UstBaslik:
-    """Üst başlık bandı (stil.ust_baslik): '<KONU> IN GTA 6?', 'GTA 6' vurgu renginde; yarı saydam koyu şerit;
-    ilk 'giris_sn' içinde aşağı kayarak + belirerek girer."""
+    """Üst başlık bandı (stil.ust_baslik): '<KONU> IN <KISA AD>?', kısa ad vurgu renginde; yarı saydam koyu şerit;
+    ilk 'giris_sn' içinde aşağı kayarak + belirerek girer. Metin azami_genislik'i aşarsa yazı küçülür (alt sınır 48 px)."""
 
-    def __init__(self, cfg, Wo):
+    BOY_TABAN = 48
+
+    def __init__(self, cfg, Wo, vurgu=None):
         self.arr = None
         if not cfg or not cfg.get("metin"):
             return
         S = STIL.get("ust_baslik", {})
         metin = cfg["metin"].upper()
-        vk = S.get("vurgu_kelime", "GTA 6")
+        vk = vurgu or S.get("vurgu_kelime", "GTA 6")
         parca = []
         if vk in metin:
             on, son = metin.split(vk, 1)
@@ -445,8 +459,12 @@ class UstBaslik:
         while True:
             f = stil_font(S.get("agirlik", "Black"), boy)
             arr, _, _ = metin_rgba(parca, f, int(S.get("kontur", 8)), S.get("golge"))
-            if arr.shape[1] <= int(S.get("azami_genislik", 1000)) or boy < 40:
+            azami = int(S.get("azami_genislik", 1000))
+            if arr.shape[1] <= azami:
                 break
+            if boy - 4 < self.BOY_TABAN:
+                sys.exit(f"üst başlık {self.BOY_TABAN} px'te bile sığmıyor ({arr.shape[1]} > {azami}): "
+                         f"'{metin}' — ayar.oyun.kisa_ad'ı kısalt ya da ust_baslik.metin ver")
             boy -= 4
         h, w = arr.shape[:2]
         serit_h = h + int(S.get("serit_ek", 0))
@@ -947,14 +965,16 @@ def main():
     if abs(cekimler[-1].son - sure) > 1e-6:
         sys.exit(f"son çekim {cekimler[-1].son} != sure {sure}")
     stil_yukle(A)
+    oyun_kimligi = oyun.oyun_bilgisi(A)
     alt = Altyazi({**A.get("altyazi", {}), **STIL.get("altyazi", {})}, yol(A["kelimeler"]), sure, Wo,
                   float(A.get("anlatim_t", 0.0))) \
         if A.get("altyazi") and A.get("kelimeler") else None
     kunye = Kunye({**(A.get("kunye") or {}), **STIL.get("kunye", {})} if A.get("kunye") else None)
     ub = dict(A.get("ust_baslik") or {})
     if ub is not None and not ub.get("metin") and A.get("konu"):
-        ub["metin"] = f"{A['konu'].upper()} IN GTA 6?"
-    ust = UstBaslik(ub if (A.get("ust_baslik") is not None or A.get("konu")) else None, Wo)
+        ub["metin"] = oyun.ust_baslik(A["konu"], oyun_kimligi)
+    ust = UstBaslik(ub if (A.get("ust_baslik") is not None or A.get("konu")) else None, Wo,
+                    oyun_kimligi["kisa_ad"].upper() if A.get("oyun") else None)
     sayac = Sayac(A.get("sayac"), Wo, A.get("sayac_y"))
     flaslar = A.get("flas", [])
 

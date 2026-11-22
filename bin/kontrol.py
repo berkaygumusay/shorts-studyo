@@ -33,6 +33,13 @@ def kur_modul():
     return m
 
 
+def oyun_modul():
+    spec = importlib.util.spec_from_file_location("oyun", MOTOR / "bin" / "oyun.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
 def calis(cmd):
     return subprocess.run(cmd, capture_output=True, text=True)
 
@@ -123,17 +130,19 @@ def main():
          True if analiz / toplam >= hedef_oz else "UYARI",
          f"katmanlı süre %{analiz / toplam * 100:.0f} (bunun %{kod_tam / toplam * 100:.0f}'i bulanık zeminli tam kart); "
          "üst başlık, künye ve altyazı tüm videoda ayrıca var")
-    # kanca kuralı: ilk cümlede GTA 6 (B kalıbı)
+    # kanca kuralı: ilk cümlede oyun adı (B kalıbı); oyun ayar.oyun'dan, yoksa GTA 6
+    oyun = oyun_modul()
+    O = oyun.oyun_bilgisi(A)
+    kanca_ad = f"Kanca kuralı: ilk cümlede '{O['ad']}' (B kalıbı)"
     mt = J / A.get("metin_dosyasi", "metin.txt")
     if mt.exists():
-        ilk = re.split(r"(?<=[.!?])\s+", mt.read_text().strip())[0]
-        gta = bool(re.search(r"\bGTA\s?(6|VI)\b", ilk))
-        ekle("Kanca kuralı: ilk cümlede 'GTA 6' (B kalıbı)", gta, f"ilk cümle: \"{ilk}\"")
+        gecer, ilk = oyun.ilk_cumle_gecer(mt.read_text(), O)
+        ekle(kanca_ad, gecer, f"ilk cümle: \"{ilk}\"")
         ekle("Kanca kalıbı 'There's a/an ...' (düşürmez)", True if re.match(r"There('s| is) (a|an) ", ilk) else "UYARI", ilk[:60])
     else:
-        ekle("Kanca kuralı: ilk cümlede 'GTA 6' (B kalıbı)", False, f"metin dosyası yok: {mt.name}")
-    ub = (A.get("ust_baslik") or {}).get("metin") or (f"{A['konu'].upper()} IN GTA 6?" if A.get("konu") else None)
-    ekle("Üst başlık bandı '<KONU> IN GTA 6?'", bool(ub) and "GTA 6" in ub, f"\"{ub}\"")
+        ekle(kanca_ad, False, f"metin dosyası yok: {mt.name}")
+    ub = (A.get("ust_baslik") or {}).get("metin") or (oyun.ust_baslik(A["konu"], O) if A.get("konu") else None)
+    ekle(f"Üst başlık bandı '<KONU> IN {O['kisa_ad'].upper()}?'", oyun.bant_gecer(ub, O), f"\"{ub}\"")
     # kara liste: kaynak başlık/açıklama ve oyun içi döküm
     kl = ayar.get("kara_liste", {})
     bulunan = set()
