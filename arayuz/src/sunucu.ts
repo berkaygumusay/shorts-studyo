@@ -9,6 +9,7 @@ import type { IsAkisi } from "./is-akisi.js";
 import type { KesifAkisi, TurTanimi } from "./kesif-akisi.js";
 import type { Oturum } from "./oturum.js";
 import { isKanali, kesifKanali, type OlayYayini, type Sira } from "./sira.js";
+import { statikYanit } from "./statik.js";
 import type { Olay } from "./tipler.js";
 import { adGecerli, type Kokler } from "./yollar.js";
 
@@ -32,6 +33,8 @@ export type SunucuBagimliliklari = {
   kalpAtisiMs?: number;
   /** Test için: eşzamanlı SSE akışı sınırı (varsayılan 20). */
   azamiAkis?: number;
+  /** Derlenmiş istemci dizini (`index.html` + `assets/`); yoksa `/` 503 verir. */
+  istemciDizini?: string;
 };
 
 const CEREZ_ADI = "arayuz_oturum";
@@ -47,10 +50,7 @@ const KonuGirdisi = z.strictObject({ aday: z.string() });
 const DuzeltGirdisi = z.strictObject({ not: z.string() });
 const OnayGirdisi = z.strictObject({ metin: z.string(), uyarilari_kabul: z.boolean().optional(), taslak_sha: z.string().regex(SHA_DESENI) });
 
-const YER_TUTUCU = `<!doctype html>
-<html lang="tr"><head><meta charset="utf-8"><title>Arayüz</title></head>
-<body><h1>Arayüz çalışıyor</h1><p>Ekranlar sonraki planda gelecek.</p></body></html>
-`;
+const CSP = "default-src 'self'; img-src 'self' https://i.ytimg.com; media-src 'self'; frame-ancestors 'none'";
 
 function yanit(durum: number, govde: unknown): Response {
   return new Response(JSON.stringify(govde), { status: durum, headers: { "Content-Type": "application/json; charset=utf-8" } });
@@ -93,7 +93,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
       x.headers.set("X-Content-Type-Options", "nosniff");
       x.headers.set("Referrer-Policy", "no-referrer");
       x.headers.set("X-Frame-Options", "DENY");
-      x.headers.set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'");
+      x.headers.set("Content-Security-Policy", CSP);
       if (c.req.path === "/api" || c.req.path.startsWith("/api/") || c.req.query("b") !== undefined) x.headers.set("Cache-Control", "no-store");
     };
     try {
@@ -115,7 +115,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     await next();
   });
 
-  // ---- belirteç değişimi ve yer tutucu sayfa: kimliksiz tek yer ----
+  // ---- belirteç değişimi ve istemci sayfası: kimliksiz tek yer ----
   app.get("/", (c) => {
     const belirtec = c.req.query("b");
     if (belirtec !== undefined) {
@@ -126,8 +126,11 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
         headers: { Location: "/", "Set-Cookie": `${CEREZ_ADI}=${cerez}; HttpOnly; SameSite=Strict; Path=/` },
       });
     }
-    return new Response(YER_TUTUCU, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } });
+    return statikYanit(b.istemciDizini, "index.html");
   });
+
+  // ---- derlenmiş istemci varlıkları: kimliksiz, yalnız düz dosya ----
+  app.get("/assets/:dosya", (c) => statikYanit(b.istemciDizini, `assets/${c.req.param("dosya")}`));
 
   // ---- /api/*: çerez şart (GET dahil) ----
   app.use("/api/*", async (c, next) => {

@@ -11,6 +11,7 @@ import { gercekCalistirici, Motor, type Calistirici } from "../src/motor.js";
 import { Oturum } from "../src/oturum.js";
 import { Butunluk, KILIT_ILETISI } from "../src/butunluk.js";
 import { OlayYayini, Rezervasyon, Sira, isKanali, kesifKanali } from "../src/sira.js";
+import { istemciDenetle } from "../src/statik.js";
 import { sunucuyuKur, type IsArayuzu, type KesifArayuzu } from "../src/sunucu.js";
 import { ADIMLAR, type IsKaydi, type Kesif } from "../src/tipler.js";
 import type { Kokler } from "../src/yollar.js";
@@ -20,6 +21,7 @@ const PORT = 4317;
 const TOKEN = "a1".repeat(32);
 const CEREZ = "b2".repeat(32);
 const SHA = "c3".repeat(32);
+const CSP = "default-src 'self'; img-src 'self' https://i.ytimg.com; media-src 'self'; frame-ancestors 'none'";
 
 const OYUN = { ad: "Red Dead Redemption 2", kisa_ad: "RDR2", takma_adlar: [], yayinci: null };
 const kesifKaydi = (kimlik = "k-abcdefghij"): Kesif => ({
@@ -51,7 +53,7 @@ let oturum: Oturum;
 let app: ReturnType<typeof sunucuyuKur>;
 let acik: ReadableStreamDefaultReader<Uint8Array>[];
 
-function sunucu(ek: { kalpAtisiMs?: number; azamiAkis?: number } = {}): void {
+function sunucu(ek: { kalpAtisiMs?: number; azamiAkis?: number; istemciDizini?: string } = {}): void {
   app = sunucuyuKur({
     k,
     kesif: kesif as unknown as KesifArayuzu,
@@ -232,9 +234,9 @@ describe("başlıklar ve oturum", () => {
     expect((await ist(`/?b=${"e5".repeat(32)}`, { cerez: null })).status).toBe(302);
   });
 
-  it("/ yer tutucu sayfa (çerezsiz); diğer yollar çerezsiz 404/403 sızdırmaz", async () => {
+  it("/ istemci dizini yokken 503; diğer yollar çerezsiz 404/403 sızdırmaz", async () => {
     const r = await ist("/", { cerez: null });
-    expect(r.status).toBe(200);
+    expect(r.status).toBe(503);
     expect(r.headers.get("content-type")).toMatch(/^text\/html/);
     expect((await ist("/baska", { cerez: null })).status).toBe(404);
   });
@@ -247,7 +249,7 @@ describe("yanıt başlıkları", () => {
       expect(r.headers.get("x-content-type-options")).toBe("nosniff");
       expect(r.headers.get("referrer-policy")).toBe("no-referrer");
       expect(r.headers.get("x-frame-options")).toBe("DENY");
-      expect(r.headers.get("content-security-policy")).toBe("default-src 'self'; frame-ancestors 'none'");
+      expect(r.headers.get("content-security-policy")).toBe(CSP);
     }
     for (const r of [ornekler[0]!, ornekler[1]!, ornekler[4]!, ornekler[5]!, ornekler[6]!]) {
       expect(r.headers.get("cache-control")).toBe("no-store");
@@ -1087,5 +1089,95 @@ describe("uygulamaKur", () => {
     expect(d).toMatchObject({ ajan: "sahte", disk_bos_gb: 9 });
     const tur = (await (await u.app.request("/api/turler", { headers: baslik })).json()) as { anahtar: string }[];
     expect(tur.map((x) => x.anahtar)).toEqual(["gizem", "easter-egg"]);
+  });
+});
+
+describe("istemci statik", () => {
+  let dist: string;
+  beforeEach(() => {
+    dist = path.join(path.dirname(k.depo), "dist");
+    fs.mkdirSync(path.join(dist, "assets"), { recursive: true });
+    fs.writeFileSync(path.join(dist, "index.html"), "<!doctype html><title>x</title>");
+    fs.writeFileSync(path.join(dist, "assets", "a-1.js"), "console.log(1)");
+    oturum = new Oturum(() => TOKEN);
+  });
+
+  it("kok_index_html_cerezsiz_200", async () => {
+    sunucu({ istemciDizini: dist });
+    const r = await ist("/", { cerez: null });
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toBe("text/html; charset=utf-8");
+    expect(await r.text()).toContain("<title>x</title>");
+    expect(r.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("assets_js_200_turu_dogru", async () => {
+    fs.writeFileSync(path.join(dist, "assets", "s.css"), "a{}");
+    fs.writeFileSync(path.join(dist, "assets", "f.woff2"), "w");
+    sunucu({ istemciDizini: dist });
+    const r = await ist("/assets/a-1.js", { cerez: null });
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toBe("text/javascript");
+    expect(await r.text()).toBe("console.log(1)");
+    expect((await ist("/assets/s.css", { cerez: null })).headers.get("content-type")).toBe("text/css");
+    expect((await ist("/assets/f.woff2", { cerez: null })).headers.get("content-type")).toBe("font/woff2");
+  });
+
+  it("assets_kacis_404", async () => {
+    fs.writeFileSync(path.join(dist, "assets", ".gizli"), "x");
+    fs.writeFileSync(path.join(dist, "assets", "a.map"), "x");
+    sunucu({ istemciDizini: dist });
+    for (const yol of ["/assets/..%2Findex.html", "/assets/.gizli", "/assets/a.map", "/assets/alt/b.js", "/assets/%2e%2e%2findex.html", "/assets/yok.js"]) {
+      expect((await ist(yol, { cerez: null })).status, yol).toBe(404);
+    }
+  });
+
+  it("assets_bag_404 (sembolik ve sert bağ; dizin bağı)", async () => {
+    const dis = path.join(path.dirname(k.depo), "dis");
+    fs.mkdirSync(dis);
+    fs.writeFileSync(path.join(dis, "sir.js"), "gizli");
+    fs.symlinkSync(path.join(dis, "sir.js"), path.join(dist, "assets", "sembol.js"));
+    fs.linkSync(path.join(dis, "sir.js"), path.join(dist, "assets", "sert.js"));
+    sunucu({ istemciDizini: dist });
+    expect((await ist("/assets/sembol.js", { cerez: null })).status).toBe(404);
+    expect((await ist("/assets/sert.js", { cerez: null })).status).toBe(404);
+    // assets dizininin kendisi dışarıya bağ
+    fs.rmSync(path.join(dist, "assets"), { recursive: true });
+    fs.mkdirSync(path.join(dis, "assets"));
+    fs.writeFileSync(path.join(dis, "assets", "a-1.js"), "gizli");
+    fs.symlinkSync(path.join(dis, "assets"), path.join(dist, "assets"));
+    expect((await ist("/assets/a-1.js", { cerez: null })).status).toBe(404);
+  });
+
+  it("dist_yoksa_503_once_derle", async () => {
+    for (const ek of [{}, { istemciDizini: path.join(path.dirname(k.depo), "yok") }]) {
+      sunucu(ek);
+      const r = await ist("/", { cerez: null });
+      expect(r.status).toBe(503);
+      expect(r.headers.get("content-type")).toMatch(/^text\/html/);
+      expect(await r.text()).toContain("önce derle");
+    }
+  });
+
+  it("belirtec_akisi_degismedi", async () => {
+    sunucu({ istemciDizini: dist });
+    const r = await ist(`/?b=${TOKEN}`, { cerez: null });
+    expect(r.status).toBe(302);
+    expect(r.headers.get("location")).toBe("/");
+    expect(r.headers.get("set-cookie")).toMatch(/^arayuz_oturum=/);
+  });
+
+  it("her_yanitta_csp", async () => {
+    sunucu({ istemciDizini: dist });
+    for (const r of [await ist("/", { cerez: null }), await ist("/assets/a-1.js", { cerez: null }), await ist("/api/durum"), await ist("/api/durum", { cerez: null }), await ist("/yok", { cerez: null })]) {
+      expect(r.headers.get("content-security-policy")).toBe(CSP);
+    }
+  });
+
+  it("istemciDenetle_mesaji", () => {
+    expect(() => istemciDenetle(dist)).not.toThrow();
+    expect(() => istemciDenetle(path.join(dist, "yok"))).toThrow("istemci derlenmemiş: önce derle — npm --prefix arayuz run istemci:derle");
+    fs.mkdirSync(path.join(dist, "alt", "index.html"), { recursive: true });
+    expect(() => istemciDenetle(path.join(dist, "alt"))).toThrow(/istemci derlenmemiş/);
   });
 });
