@@ -8,13 +8,27 @@
 //  (b) `is` yalnız ajan süreci tamamen çıktıktan sonra sonuçlanmalıdır; yoksa ajan denetimden sonra yazabilir.
 //
 // `izinli` yollar `is` çalışmadan ÖNCE bir kez çözülür (üst dizinler gerçek yola, son bileşen izlenmeden);
-// ajan sembolik bağla "izinli alan"ı kendi seçemez. İzinli alanın altında her sembolik bağ ve nlink > 1 olan
-// her dosya ihlaldir; izinli kökün kendisi sembolik bağsa ihlal depo düzeyidir ve kilitler.
+// ajan sembolik bağla "izinli alan"ı kendi seçemez. Dizin ağacı olarak izinli (düz dizge) yolun altında yalnız
+// dizin ve nlink === 1 düz dosya meşrudur; sembolik bağ, sert bağlı dosya, FIFO, soket, aygıt ihlaldir.
+// İzinli kök varsa ve dizin değilse ihlal depo düzeyidir ve kilitler. Tek dosya izni `{ dosya }` ile verilir
+// (nlink === 1 düz dosya; başka bir şey iş düzeyi ihlal, sembolik bağ depo düzeyi).
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { KapiIhlali, Kilitli, type Ihlal } from "./hatalar.js";
 import { gercekYol, icinde, type Kokler } from "./yollar.js";
+
+/** Düz dizge: dizin ağacı. `{ dosya }`: tek düz dosya (ör. sunucunun canlı olaylar.jsonl'ı). */
+export type Izin = string | { dosya: string };
+
+type CozulmusIzin = { yol: string; dosya: boolean };
+
+function cozIzinler(izinli: Izin[]): CozulmusIzin[] {
+  return izinli
+    .map((i) => (typeof i === "string" ? { yol: i, dosya: false } : { yol: i.dosya, dosya: true }))
+    .filter((i) => i.yol !== "")
+    .map((i) => ({ yol: koklu(i.yol), dosya: i.dosya }));
+}
 
 type Imza = {
   tur: "f" | "d" | "l" | "o";
@@ -94,9 +108,8 @@ function imzala(yol: string, dosyaOku: Okuyucu, sadeceStat: boolean): Imza | nul
     return { tur: "o", imza: "okunamadi", nlink: 1 };
   }
   if (st.isDirectory()) {
-    // Dizinler görüntüye girmez: çocuk eklenince mtime/ctime/nlink/boyut değişir, bu zaten çocukta raporlanır.
-    // Dizinin yerine bağ/dosya konursa o girdi yakalanır.
-    return { tur: "d", imza: "d", nlink: st.nlink };
+    // Yalnız tür + mode: mtime/ctime/nlink/boyut çocuk değişince değişir, o çocukta raporlanır.
+    return { tur: "d", imza: `d:${st.mode}`, nlink: st.nlink };
   }
   if (st.isSymbolicLink()) {
     let hedef = "?";
@@ -124,10 +137,8 @@ function imzala(yol: string, dosyaOku: Okuyucu, sadeceStat: boolean): Imza | nul
 function yuru(yol: string, g: Goruntu, dosyaOku: Okuyucu, sadeceStat: boolean): void {
   const imza = imzala(yol, dosyaOku, sadeceStat);
   if (imza === null) return;
-  if (imza.tur !== "d") {
-    g.set(yol, imza);
-    return;
-  }
+  g.set(yol, imza);
+  if (imza.tur !== "d") return;
   let girdiler: fs.Dirent[];
   try {
     girdiler = fs.readdirSync(yol, { withFileTypes: true });
@@ -157,33 +168,45 @@ export function anlikGoruntu(yollar: string[], dosyaOku: Okuyucu = (p) => fs.rea
 
 type Sonuc = { ihlaller: Ihlal[]; kokBozuk: boolean };
 
-function karsilastirCozulmus(once: Goruntu, sonra: Goruntu, izinKoklari: string[]): Sonuc {
-  const izinliMi = (yol: string) => izinKoklari.some((i) => icinde(yol, i));
+function karsilastirCozulmus(once: Goruntu, sonra: Goruntu, izinler: CozulmusIzin[]): Sonuc {
+  const eslesen = (yol: string) => izinler.filter((i) => (i.dosya ? yol === i.yol : icinde(yol, i.yol)));
   const ihlaller: Ihlal[] = [];
   let kokBozuk = false;
+  // Boş dizin eklenmesi/silinmesi raporlanır; dolu dizin çocuklarından zaten raporlanır.
+  const doluDizin = (g: Goruntu) => new Set([...g.keys()].map((y) => path.dirname(y)));
+  const dolulukOnce = doluDizin(once);
+  const dolulukSonra = doluDizin(sonra);
+
   for (const [yol, o] of once) {
-    if (izinliMi(yol)) continue;
+    if (eslesen(yol).length > 0) continue;
     const s = sonra.get(yol);
-    if (s === undefined) ihlaller.push({ yol, tur: "silindi" });
-    else if (s.imza !== o.imza) ihlaller.push({ yol, tur: "degisti" });
+    if (s === undefined) {
+      if (o.tur !== "d" || !dolulukOnce.has(yol)) ihlaller.push({ yol, tur: "silindi" });
+    } else if (s.imza !== o.imza) ihlaller.push({ yol, tur: "degisti" });
   }
   for (const [yol, s] of sonra) {
-    if (!izinliMi(yol)) {
-      if (!once.has(yol)) ihlaller.push({ yol, tur: "eklendi" });
+    const eslesenler = eslesen(yol);
+    if (eslesenler.length === 0) {
+      if (!once.has(yol) && (s.tur !== "d" || !dolulukSonra.has(yol))) ihlaller.push({ yol, tur: "eklendi" });
       continue;
     }
-    // İzinli alanın altında bağ yaratmanın meşru nedeni yoktur.
-    if (s.tur === "l" && izinKoklari.includes(yol)) kokBozuk = true;
-    if (s.tur === "l" || (s.tur === "f" && s.nlink > 1)) {
-      ihlaller.push({ yol, tur: once.has(yol) ? "degisti" : "eklendi" });
-    }
+    // İzinli alanda yalnız dizin ve nlink === 1 düz dosya meşrudur (dosya izninde yalnız düz dosya).
+    const meshru = eslesenler.some((i) => (i.dosya ? false : s.tur === "d") || (s.tur === "f" && s.nlink === 1 && (!i.dosya || yol === i.yol)));
+    const kokMu = eslesenler.some((i) => i.yol === yol && !i.dosya);
+    if (!meshru || (kokMu && s.tur !== "d")) ihlaller.push({ yol, tur: once.has(yol) ? "degisti" : "eklendi" });
+  }
+  // İzinli kökün kendisi: bağ ya da (dizin izninde) dizin olmayan varlık depo düzeyidir.
+  for (const i of izinler) {
+    const s = sonra.get(i.yol);
+    if (s === undefined) continue;
+    if (s.tur === "l" || (!i.dosya && s.tur !== "d")) kokBozuk = true;
   }
   return { ihlaller: ihlaller.sort((a, b) => (a.yol < b.yol ? -1 : a.yol > b.yol ? 1 : 0)), kokBozuk };
 }
 
-/** `izinli` yollar (bugünkü gerçek hâlleriyle) ve altları sayılmaz; altlarındaki bağlar sayılır. Yola göre sıralı. */
-export function karsilastir(once: Goruntu, sonra: Goruntu, izinli: string[]): Ihlal[] {
-  return karsilastirCozulmus(once, sonra, izinli.filter((i) => i !== "").map(koklu)).ihlaller;
+/** `izinli` yollar (bugünkü gerçek hâlleriyle) altında yalnız dizin ve tek bağlı düz dosya sayılmaz. Yola göre sıralı. */
+export function karsilastir(once: Goruntu, sonra: Goruntu, izinli: Izin[]): Ihlal[] {
+  return karsilastirCozulmus(once, sonra, cozIzinler(izinli)).ihlaller;
 }
 
 export class Butunluk {
@@ -209,6 +232,15 @@ export class Butunluk {
       }
       if (bag) throw new Error(`kök sembolik bağ olamaz: ${ad}`);
     }
+    for (const yol of depoAdaylari(k)) {
+      let bag = false;
+      try {
+        bag = fs.lstatSync(yol).isSymbolicLink();
+      } catch (e) {
+        if (!yoksa(e)) throw e;
+      }
+      if (bag) throw new Error(`korunan yol sembolik bağ olamaz: ${yol}`);
+    }
     // Yollar bir kez çözülür; her çağrıda aynı sabit dizgeler kullanılır.
     this.#depoKokleri = depoAdaylari(k).map(koklu);
     this.#yollar = [...this.#depoKokleri, ...kokKorunanlari(k).map(koklu)];
@@ -219,13 +251,13 @@ export class Butunluk {
     return this.#kilitli;
   }
 
-  async korumali<T>(izinli: string[], is: () => Promise<T>): Promise<T> {
+  async korumali<T>(izinli: Izin[], is: () => Promise<T>): Promise<T> {
     if (this.#kilitli) throw new Kilitli("depo bütünlüğü bozuldu; sunucuyu yeniden başlatın");
     if (this.#calisiyor) throw new Error("bütünlük denetimi iç içe çağrıldı");
     this.#calisiyor = true;
     try {
       // İzinli yollar ajan çalışmadan önce sabitlenir.
-      const izinKoklari = izinli.filter((i) => i !== "").map(koklu);
+      const izinKoklari = cozIzinler(izinli);
       const once = anlikGoruntu(this.#yollar);
       let deger!: T;
       let hata: unknown;

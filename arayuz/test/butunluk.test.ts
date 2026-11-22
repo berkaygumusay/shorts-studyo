@@ -71,7 +71,7 @@ describe("anlikGoruntu / karsilastir", () => {
 
   it("yollar gerçek (realpath) mutlak yollardır", () => {
     const g = anlikGoruntu([k.kuyruk]);
-    expect([...g.keys()]).toEqual([join(gercekTmp, "kuyruk/x/onaylanan.jsonl")]);
+    expect([...g.keys()]).toEqual([join(gercekTmp, "kuyruk"), join(gercekTmp, "kuyruk/x"), join(gercekTmp, "kuyruk/x/onaylanan.jsonl")]);
   });
 
   it("yalnız .DS_Store atlanır; __pycache__ ve node_modules atlanmaz", () => {
@@ -79,7 +79,7 @@ describe("anlikGoruntu / karsilastir", () => {
     yaz(join(k.depo, "bin/node_modules/m/i.js"));
     yaz(join(k.depo, "bin/.DS_Store"));
     yaz(join(k.depo, "bin/.gizli"));
-    const adlar = [...anlikGoruntu([join(k.depo, "bin")]).keys()].map((p) => p.slice(gercekTmp.length + 9)).sort();
+    const adlar = [...anlikGoruntu([join(k.depo, "bin")]).entries()].filter(([, i]) => i.tur !== "d").map(([p]) => p).map((p) => p.slice(gercekTmp.length + 9)).sort();
     expect(adlar).toEqual(["/.gizli", "/__pycache__/a.pyc", "/kontrol.py", "/node_modules/m/i.js"]);
   });
 
@@ -392,10 +392,131 @@ describe("Butunluk.korumali", () => {
       expect(h.ihlaller.map((i: { yol: string }) => i.yol)).toContain(join(gercekTmp, "isler/is1/taslak/h"));
     });
 
+    const mkfifo = (yol: string) => {
+      try {
+        execFileSync("mkfifo", [yol]);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
+    it("taslak içinde FIFO ihlal (iş düzeyi)", async () => {
+      const b = new Butunluk(k);
+      let var_ = true;
+      const h = await b
+        .korumali(izin(), async () => {
+          var_ = mkfifo(join(k.isler, "is1/taslak/x.json"));
+        })
+        .catch((e) => e);
+      if (!var_) return; // mkfifo yok
+      expect(h).toBeInstanceOf(KapiIhlali);
+      expect(h.depoDuzeyi).toBe(false);
+      expect(h.ihlaller).toEqual([{ yol: join(gercekTmp, "isler/is1/taslak/x.json"), tur: "eklendi" }]);
+    });
+
+    it("taslak düz dosyayla değiştirilirse depo düzeyi ve kilit", async () => {
+      const b = new Butunluk(k);
+      const h = await b
+        .korumali(izin(), async () => {
+          rmSync(join(k.isler, "is1/taslak"), { recursive: true });
+          writeFileSync(join(k.isler, "is1/taslak"), "dosya");
+        })
+        .catch((e) => e);
+      expect(h).toBeInstanceOf(KapiIhlali);
+      expect(h.depoDuzeyi).toBe(true);
+      expect(b.kilitli).toBe(true);
+    });
+
+    it("taslak FIFO ile değiştirilirse depo düzeyi ve kilit", async () => {
+      const b = new Butunluk(k);
+      let var_ = true;
+      const h = await b
+        .korumali(izin(), async () => {
+          rmSync(join(k.isler, "is1/taslak"), { recursive: true });
+          var_ = mkfifo(join(k.isler, "is1/taslak"));
+        })
+        .catch((e) => e);
+      if (!var_) return;
+      expect(h.depoDuzeyi).toBe(true);
+      expect(b.kilitli).toBe(true);
+    });
+
+    it("{dosya}: ekleme serbest; sert bağla değiştirme ihlal; sembolik bağ depo düzeyi", async () => {
+      const olay = join(k.isler, "is1/olaylar.jsonl");
+      yaz(olay, "{}\n");
+      const b = new Butunluk(k);
+      await expect(b.korumali([{ dosya: olay }], async () => appendFileSync(olay, "{}\n"))).resolves.toBeUndefined();
+      const h = await b
+        .korumali([{ dosya: olay }], async () => {
+          rmSync(olay);
+          linkSync(join(k.depo, "bin/kontrol.py"), olay);
+        })
+        .catch((e) => e);
+      expect(h).toBeInstanceOf(KapiIhlali);
+      expect(h.ihlaller.map((i: { yol: string }) => i.yol)).toContain(join(gercekTmp, "isler/is1/olaylar.jsonl"));
+      const b2 = new Butunluk(k);
+      rmSync(olay);
+      yaz(olay, "{}\n");
+      const h2 = await b2
+        .korumali([{ dosya: olay }], async () => {
+          rmSync(olay);
+          symlinkSync(join(k.depo, "bin/kontrol.py"), olay);
+        })
+        .catch((e) => e);
+      expect(h2.depoDuzeyi).toBe(true);
+      expect(b2.kilitli).toBe(true);
+    });
+
+    it("{dosya} yolunda dizin/FIFO oluşursa ihlal (iş düzeyi)", async () => {
+      const olay = join(k.isler, "is1/olaylar.jsonl");
+      const b = new Butunluk(k);
+      const h = await b.korumali([{ dosya: olay }], async () => mkdirSync(olay)).catch((e) => e);
+      expect(h).toBeInstanceOf(KapiIhlali);
+      expect(h.depoDuzeyi).toBe(false);
+    });
+
     it("izinli dosya (olaylar.jsonl) olarak var olmayıp sonradan oluşması ihlal değil", async () => {
       const b = new Butunluk(k);
-      await expect(b.korumali([join(k.isler, "is1/olaylar.jsonl")], async () => yaz(join(k.isler, "is1/olaylar.jsonl"), "{}\n"))).resolves.toBeUndefined();
+      await expect(b.korumali([{ dosya: join(k.isler, "is1/olaylar.jsonl") }], async () => yaz(join(k.isler, "is1/olaylar.jsonl"), "{}\n"))).resolves.toBeUndefined();
     });
+  });
+
+  it("korunan dizinin kipi (chmod 777) ihlal ve depo düzeyi", async () => {
+    const b = new Butunluk(k);
+    const h = await b.korumali([], async () => chmodSync(join(k.depo, "bin"), 0o777)).catch((e) => e);
+    expect(h).toBeInstanceOf(KapiIhlali);
+    expect(h.depoDuzeyi).toBe(true);
+    expect(h.ihlaller).toEqual([{ yol: join(gercekTmp, "depo/bin"), tur: "degisti" }]);
+  });
+
+  it("korunan kökün altına boş dizin eklenmesi: depo düzeyi; işte boş kanca/ iş düzeyi; boş dizin silinmesi", async () => {
+    const b = new Butunluk(k);
+    const h = await b.korumali([], async () => mkdirSync(join(k.depo, "bin/bos"))).catch((e) => e);
+    expect(h.depoDuzeyi).toBe(true);
+    expect(h.ihlaller).toEqual([{ yol: join(gercekTmp, "depo/bin/bos"), tur: "eklendi" }]);
+    const b2 = new Butunluk(k);
+    const h2 = await b2.korumali([join(k.isler, "is1/taslak")], async () => mkdirSync(join(k.isler, "is1/kanca"))).catch((e) => e);
+    expect(h2.depoDuzeyi).toBe(false);
+    expect(h2.ihlaller).toEqual([{ yol: join(gercekTmp, "isler/is1/kanca"), tur: "eklendi" }]);
+    mkdirSync(join(k.isler, "is2/bos"));
+    const b3 = new Butunluk(k);
+    const h3 = await b3.korumali([], async () => rmSync(join(k.isler, "is2/bos"), { recursive: true })).catch((e) => e);
+    expect(h3.ihlaller).toEqual([{ yol: join(gercekTmp, "isler/is2/bos"), tur: "silindi" }]);
+  });
+
+  it("taslak altında dizin eklemek serbest", async () => {
+    const b = new Butunluk(k);
+    await expect(b.korumali([join(k.isler, "is1/taslak")], async () => mkdirSync(join(k.isler, "is1/taslak/alt")))).resolves.toBeUndefined();
+  });
+
+  it("korunan depo yolu sembolik bağsa kurucu hata fırlatır", () => {
+    symlinkSync(join(tmp, "isler"), join(k.depo, "montaj"));
+    expect(() => new Butunluk(k)).toThrow(/korunan yol sembolik bağ olamaz: .*montaj/);
+    rmSync(join(k.depo, "montaj"));
+    rmSync(join(k.depo, "bin"), { recursive: true });
+    symlinkSync(join(tmp, "isler"), join(k.depo, "bin"));
+    expect(() => new Butunluk(k)).toThrow(/korunan yol sembolik bağ olamaz: .*bin/);
   });
 
   it("iç içe çağrı Error fırlatır ve dıştaki çağrıyı bozmaz", async () => {
