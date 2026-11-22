@@ -2,10 +2,11 @@ import { act, fireEvent, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { KayitEkrani } from "../src/bilesenler/KayitEkrani";
 import { MetinOnayi } from "../src/ekranlar/MetinOnayi";
-import { duzenlemeSil } from "../src/taslak-deposu";
+import { duzenlemeSil, duzenlemeYaz } from "../src/taslak-deposu";
 import type { IsYaniti, MetinCiktisi } from "../src/tipler";
 import { rotaCoz } from "../src/yonlendirme";
-import { SahteEventSource, ekranCiz, isOrnegi, isYanitiOrnegi, sahteFetch } from "./yardimci";
+import { UygulamaSaglayici } from "../src/durum";
+import { SahteEventSource, durumOrnegi, ekranCiz, isOrnegi, isYanitiOrnegi, sahteFetch } from "./yardimci";
 
 const AD = "gta6-ghost";
 const SHA_A = "a".repeat(64);
@@ -154,12 +155,88 @@ describe("metin onayı", () => {
     expect(metinKutusu().value).toBe("Düzenlenmiş metin. Evet.");
   });
 
-  it("farklı sha'daki düzenleme yeni taslağa uygulanmaz", () => {
+  it("farklı sha'da kalan düzenleme kaybolmaz: çakışma paneli açılır", async () => {
     const ilk = ciz(isYaniti(bilinmiyorsuz()));
     fireEvent.change(metinKutusu(), { target: { value: "Eski düzenleme." } });
     ilk.unmount();
-    ciz(isYaniti(bilinmiyorsuz(), {}, SHA_B));
-    expect(metinKutusu().value).toBe(METIN);
+    const yeni = bilinmiyorsuz();
+    yeni.metin = "Sunucunun yeni taslağı.";
+    const f = sahteFetch({ [ONAY]: () => KAYIT_202 });
+    ciz(isYaniti(yeni, {}, SHA_B));
+    expect(screen.getByText(/metin bu arada değişti/)).toBeTruthy();
+    expect((screen.getByLabelText("Senin düzenlemen") as HTMLTextAreaElement).value).toBe("Eski düzenleme.");
+    expect((screen.getByLabelText("Yeni taslak") as HTMLTextAreaElement).value).toBe("Sunucunun yeni taslağı.");
+    expect(onayDugmesi().disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Yeni taslağı al" }));
+    fireEvent.click(onayDugmesi());
+    await bekle();
+    expect(postlar(f)[0]!.govde).toEqual({ metin: "Sunucunun yeni taslağı.", taslak_sha: SHA_B });
+  });
+
+  it("çakışma: sha yenilenince düzenleme varken onay kapalı, eski sha gönderilmez", async () => {
+    const f = sahteFetch({ [ONAY]: () => KAYIT_202 });
+    const yeni = bilinmiyorsuz();
+    yeni.metin = "Yeni taslak.";
+    const ilk = ekranCiz(<MetinOnayi ad={AD} is={isYaniti(bilinmiyorsuz())} olaylar={[]} yenile={() => {}} />);
+    fireEvent.change(metinKutusu(), { target: { value: "Benim düzenlemem." } });
+    ilk.unmount();
+    // Aynı ağaçta sha değişimi: önce eski sha ile kur, sonra yeni taslakla yeniden çiz.
+    const sar = ekranCiz(<MetinOnayi ad={AD} is={isYaniti(bilinmiyorsuz())} olaylar={[]} yenile={() => {}} />);
+    sar.rerender(
+      <UygulamaSaglayici durum={durumOrnegi()} yenile={() => {}}>
+        <MetinOnayi ad={AD} is={isYaniti(yeni, {}, SHA_B)} olaylar={[]} yenile={() => {}} />
+      </UygulamaSaglayici>,
+    );
+    expect(screen.getByText(/metin bu arada değişti/)).toBeTruthy();
+    expect(onayDugmesi().disabled).toBe(true);
+    fireEvent.click(onayDugmesi());
+    await bekle();
+    expect(postlar(f)).toHaveLength(0);
+  });
+
+  it("uyarilari_kabul yalnız uyarıların üretildiği metinle gider", async () => {
+    const f = sahteFetch({ [ONAY]: () => KAYIT_202 });
+    const uy = [{ cumle: "Kimse bilmiyor.", neden: "kaynakta yok" }];
+    ciz(isYaniti(bilinmiyorsuz(), { metin_uyarilari: uy }));
+    fireEvent.change(metinKutusu(), { target: { value: "Yeni cümle eklendi. Kimse bilmiyor." } });
+    fireEvent.click(onayDugmesi());
+    await bekle();
+    expect(postlar(f)).toHaveLength(1);
+    expect(postlar(f)[0]!.govde).toEqual({ metin: "Yeni cümle eklendi. Kimse bilmiyor.", taslak_sha: SHA_A });
+  });
+
+  it("yeniden kurulumda uyarılar son gönderilen metne aittir", async () => {
+    const f = sahteFetch({ [ONAY]: () => KAYIT_202 });
+    const uy = [{ cumle: "Kimse bilmiyor.", neden: "kaynakta yok" }];
+    duzenlemeYaz(AD, SHA_A, "Gönderilen. Kimse bilmiyor.", "Gönderilen. Kimse bilmiyor.");
+    const ilk = ciz(isYaniti(bilinmiyorsuz(), { metin_uyarilari: uy }));
+    fireEvent.click(onayDugmesi());
+    fireEvent.click(screen.getByRole("button", { name: "Uyarılara rağmen onayla" }));
+    await bekle();
+    expect(postlar(f)[0]!.govde).toEqual({ metin: "Gönderilen. Kimse bilmiyor.", taslak_sha: SHA_A, uyarilari_kabul: true });
+    ilk.unmount();
+    ciz(isYaniti(bilinmiyorsuz(), { metin_uyarilari: uy }));
+    fireEvent.change(metinKutusu(), { target: { value: "Değişti. Kimse bilmiyor." } });
+    fireEvent.click(onayDugmesi());
+    await bekle();
+    expect(postlar(f)[1]!.govde).toEqual({ metin: "Değişti. Kimse bilmiyor.", taslak_sha: SHA_A });
+  });
+
+  it("yenileme onay kutusunu kapatır: yeni bilinmiyor iddiası kapıyı atlatmaz", () => {
+    const ilk = ciz(isYaniti(bilinmiyorsuz()));
+    fireEvent.click(onayDugmesi());
+    expect(screen.queryByRole("group")).toBeNull();
+    // bilinmiyor yok -> gönderir; kutu senaryosu için bilinmiyorlu taslakta aç, sonra guncelleme değiştir
+    ilk.unmount();
+    const sar = ciz(isYaniti());
+    fireEvent.click(onayDugmesi());
+    expect(screen.getByText(/kanıtsız/)).toBeTruthy();
+    sar.rerender(
+      <UygulamaSaglayici durum={durumOrnegi()} yenile={() => {}}>
+        <MetinOnayi ad={AD} is={isYaniti(cikti(), { guncelleme: "2026-11-23T11:00:00.000Z" })} olaylar={[]} yenile={() => {}} />
+      </UygulamaSaglayici>,
+    );
+    expect(screen.queryByText(/kanıtsız/)).toBeNull();
   });
 
   it("kanca_isareti_ve_kullan", async () => {
@@ -251,7 +328,7 @@ describe("metin onayı: çakışma ve bağlama", () => {
     const yeni = bilinmiyorsuz();
     yeni.metin = "Tamamen yeni taslak metni.";
     let okuma = 0;
-    sahteFetch({
+    const f = sahteFetch({
       [`/api/is/${AD}`]: () => ({ durum: 200, govde: okuma++ === 0 ? isYaniti(bilinmiyorsuz(), {}, SHA_A) : isYaniti(yeni, {}, SHA_B) }),
       [ONAY]: () => ({ durum: 409, govde: { hata: "taslak değişti; yeniden oku" } }),
     });
@@ -267,6 +344,11 @@ describe("metin onayı: çakışma ve bağlama", () => {
     expect(yeniKutu.value).toBe("Tamamen yeni taslak metni.");
     expect(yeniKutu.readOnly).toBe(true);
     expect(screen.getByText("taslak değişti; yeniden oku")).toBeTruthy();
+    expect(onayDugmesi().disabled).toBe(true);
+    const onceki = postlar(f).length;
+    fireEvent.click(onayDugmesi());
+    await bekle();
+    expect(postlar(f)).toHaveLength(onceki);
     fireEvent.click(screen.getByRole("button", { name: "Yeni taslağı al" }));
     expect(screen.queryByText(/metin bu arada değişti/)).toBeNull();
     expect(metinKutusu().value).toBe("Tamamen yeni taslak metni.");

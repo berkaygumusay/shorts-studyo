@@ -47,14 +47,16 @@ describe("taslak deposu", () => {
     duzenlemeSil("is-a");
     duzenlemeSil("is-b");
   });
-  it("sha eşleşirse döner, farklıysa null; silinir", () => {
-    expect(duzenlemeAl("is-a", "s1")).toBeNull();
+  it("kayıt sha ile birlikte döner; silinir", () => {
+    expect(duzenlemeAl("is-a")).toBeNull();
     duzenlemeYaz("is-a", "s1", "düzenlenmiş");
-    expect(duzenlemeAl("is-a", "s1")).toBe("düzenlenmiş");
-    expect(duzenlemeAl("is-a", "s2")).toBeNull();
-    expect(duzenlemeAl("is-b", "s1")).toBeNull();
+    expect(duzenlemeAl("is-a")).toEqual({ sha: "s1", metin: "düzenlenmiş", gonderilen: null });
+    duzenlemeYaz("is-a", "s1", "daha", "gönderilen");
+    duzenlemeYaz("is-a", "s1", "daha çok");
+    expect(duzenlemeAl("is-a")).toEqual({ sha: "s1", metin: "daha çok", gonderilen: "gönderilen" });
+    expect(duzenlemeAl("is-b")).toBeNull();
     duzenlemeSil("is-a");
-    expect(duzenlemeAl("is-a", "s1")).toBeNull();
+    expect(duzenlemeAl("is-a")).toBeNull();
   });
   it("bellek boşken sessionStorage'dan okur; depolama atarsa bellek çalışır", () => {
     duzenlemeYaz("is-a", "s1", "kalıcı");
@@ -65,7 +67,7 @@ describe("taslak deposu", () => {
     };
     try {
       duzenlemeYaz("is-b", "s9", "bellekte");
-      expect(duzenlemeAl("is-b", "s9")).toBe("bellekte");
+      expect(duzenlemeAl("is-b")?.metin).toBe("bellekte");
     } finally {
       Storage.prototype.setItem = orijinal;
     }

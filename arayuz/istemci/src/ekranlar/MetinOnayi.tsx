@@ -15,8 +15,12 @@ export function MetinOnayi({ ad, is, yenile }: Props) {
   const { kayit, taslak } = is;
   const sha = taslak?.sha ?? "";
   // Düzenleme hangi taslağa göre yapılıyor: sunucudaki taslak değişirse (çakışma) bununla karşılaştırılır.
-  const [temel, setTemel] = useState(sha);
-  const [metin, setMetin] = useState(() => duzenlemeAl(ad, sha) ?? taslak?.cikti.metin ?? "");
+  // Kayıtlı düzenleme başka bir sha'ya aitse temel o olur: çakışma paneli açılır, düzenleme kaybolmaz.
+  const [kayitli] = useState(() => duzenlemeAl(ad));
+  const [temel, setTemel] = useState(kayitli?.sha ?? sha);
+  const [metin, setMetin] = useState(kayitli?.metin ?? taslak?.cikti.metin ?? "");
+  // Mevcut metin_uyarilari hangi metin için üretildi (son gönderilen; yoksa taslağın kendisi).
+  const [uyariMetni, setUyariMetni] = useState(kayitli?.gonderilen ?? taslak?.cikti.metin ?? "");
   const [not, setNot] = useState("");
   const [kutu, setKutu] = useState<"bil" | "uyari" | null>(null);
 
@@ -38,11 +42,16 @@ export function MetinOnayi({ ad, is, yenile }: Props) {
     if (onay.hataDurumu === 409 || duzelt.hataDurumu === 409) yenile?.();
   }, [onay.hataDurumu, duzelt.hataDurumu, onay.hata, duzelt.hata]);
 
+  // Yenileme sonrası açık onay kutusu eski verilere göre kalmasın.
+  useEffect(() => setKutu(null), [sha, kayit.guncelleme]);
+
   if (taslak === null) return <HataKutusu ileti="Taslak okunamadı; işi yeniden oku." />;
   const cikti = taslak.cikti;
   const uyarilar = kayit.metin_uyarilari;
   const bilinmiyorSayisi = cikti.iddialar.filter((i) => i.durum === "bilinmiyor").length;
   const cakisma = taslak.sha !== temel;
+  // Uyarı kabulü yalnız uyarıların üretildiği metin için geçerli; düzenlenmişse sunucu yeniden denetlesin.
+  const uyariKabulGecerli = uyarilar.length > 0 && metin === uyariMetni;
   const mevcutIlk = ilkCumle(metin);
 
   const yaz = (v: string): void => {
@@ -55,21 +64,24 @@ export function MetinOnayi({ ad, is, yenile }: Props) {
       setKutu("bil");
       return;
     }
-    if (uyarilar.length > 0 && !uy) {
+    if (uyariKabulGecerli && !uy) {
       setKutu("uyari");
       return;
     }
     setKutu(null);
+    duzenlemeYaz(ad, temel, metin, metin);
+    setUyariMetni(metin);
     onay.gonder(`/api/is/${encodeURIComponent(ad)}/metin-onayla`, {
       metin,
-      taslak_sha: taslak.sha,
-      ...(uyarilar.length > 0 ? { uyarilari_kabul: true } : {}),
+      taslak_sha: temel,
+      ...(uyariKabulGecerli ? { uyarilari_kabul: true } : {}),
     });
   };
   const yeniTaslak = (): void => {
     setTemel(taslak.sha);
     setMetin(cikti.metin);
-    duzenlemeYaz(ad, taslak.sha, cikti.metin);
+    setUyariMetni(cikti.metin);
+    duzenlemeYaz(ad, taslak.sha, cikti.metin, cikti.metin);
   };
   const yenidenYaz = (): void => duzelt.gonder(`/api/is/${encodeURIComponent(ad)}/metin-duzelt`, { not: not.trim() });
   const hata = onay.hata ?? duzelt.hata;
@@ -159,14 +171,14 @@ export function MetinOnayi({ ad, is, yenile }: Props) {
         <button type="button" className="dugme-ikinci" disabled={kapali || not.trim() === ""} onClick={yenidenYaz}>
           Yeniden yaz
         </button>
-        <button type="button" className="dugme-ana" disabled={kapali} onClick={() => ilerle(false, false)}>
+        <button type="button" className="dugme-ana" disabled={kapali || cakisma} onClick={() => ilerle(false, false)}>
           Onayla ve üret
         </button>
       </div>
       {kutu === "bil" && (
         <div className="onay-kutusu kutu" role="group" aria-label="Onay">
           <p>{bilinmiyorSayisi} iddia kanıtsız ('bilinmiyor'). Yine de onayla?</p>
-          <button type="button" className="dugme-ana" disabled={kapali} onClick={() => ilerle(true, false)}>
+          <button type="button" className="dugme-ana" disabled={kapali || cakisma} onClick={() => ilerle(true, false)}>
             Evet, onayla
           </button>{" "}
           <button type="button" className="dugme-ikinci" onClick={() => setKutu(null)}>
@@ -177,7 +189,7 @@ export function MetinOnayi({ ad, is, yenile }: Props) {
       {kutu === "uyari" && (
         <div className="onay-kutusu kutu" role="group" aria-label="Uyarı onayı">
           <p>Denetim {uyarilar.length} cümleyi dayanaksız buldu.</p>
-          <button type="button" className="dugme-ana" disabled={kapali} onClick={() => ilerle(true, true)}>
+          <button type="button" className="dugme-ana" disabled={kapali || cakisma} onClick={() => ilerle(true, true)}>
             Uyarılara rağmen onayla
           </button>{" "}
           <button type="button" className="dugme-ikinci" onClick={() => setKutu(null)}>
