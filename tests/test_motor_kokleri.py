@@ -26,3 +26,14 @@ def test_bos_isler_koku_depo_islerine_duser():
     assert r.returncode != 0
     assert str(DEPO / "isler" / "yok-is-kok-testi") in r.stderr
     assert not (DEPO / "isler" / "yok-is-kok-testi").exists()
+
+
+def test_arayuz_kilitliyken_acilmaz(tmp_path):
+    kok = (tmp_path / "isler").resolve()
+    kok.mkdir()
+    (kok / ".arayuz.kilitli").write_text('{"neden": "x"}\n')
+    r = motor("arayuz", isler=str(kok))
+    assert r.returncode == 1
+    assert ".arayuz.kilitli dosyasını incele, sil, sonra aç" in r.stderr
+    assert str(kok / ".arayuz.kilitli") in r.stderr
+    assert r.stdout == ""  # npm çalışmadı

@@ -260,6 +260,14 @@ export function karsilastir(once: Goruntu, sonra: Goruntu, izinli: Izin[]): Ihla
 /** Kalıcı kilit işareti: `<isler>/.arayuz.kilitli`. `uygulamaKur` bu dosya varken başlamaz. */
 export const KILIT_ISARETI_ADI = ".arayuz.kilitli";
 
+/** Her kilit hatasının (HTTP 423, `Kilitli`) tek iletisi: işaret dosyasını incelemeyi söyler. */
+export const KILIT_ILETISI = "sunucu kilitli: korunan dosyalar değişti; isler/.arayuz.kilitli dosyasını incele, sil, sonra aç";
+
+/** Kilit nedeni ajanın eline geçmiş dosyadan gelebilir: denetim/biçim karakteri boşluk olur, boşluklar sıkışır, en çok 200 karakter. */
+export function nedenTemizle(n: string): string {
+  return n.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, " ").replace(/\s+/gu, " ").trim().slice(0, 200);
+}
+
 export type ButunlukSecenekleri = {
   /**
    * Motorun çalıştırdığı araçların (bash, python3, uv, ffmpeg, ...) mutlak yolları: düz dosya olarak korunur
@@ -377,6 +385,12 @@ export class Butunluk {
     return this.#kilitli;
   }
 
+  /** Kilitli değilse null; aksi halde temizlenmiş ilk neden. */
+  get kilitNedeni(): string | null {
+    if (!this.#kilitli) return null;
+    return nedenTemizle(this.#bekleyenNeden ?? "") || "neden bilinmiyor";
+  }
+
   /** Kalıcı kilit (depo düzeyi ihlalle aynı): bellekte ve `<isler>/.arayuz.kilitli` dosyasında; işaret elle silinmeden sunucu açılmaz. */
   kilitle(neden: string): void {
     if (neden.trim() === "") throw new Error("kilit nedeni boş olamaz");
@@ -384,7 +398,7 @@ export class Butunluk {
   }
 
   async korumali<T>(izinli: Izin[], is: () => Promise<T>): Promise<T> {
-    if (this.#kilitli) throw new Kilitli("depo bütünlüğü bozuldu; sunucuyu yeniden başlatın");
+    if (this.#kilitli) throw new Kilitli(KILIT_ILETISI);
     if (this.#calisiyor) throw new Error("bütünlük denetimi iç içe çağrıldı");
     this.#calisiyor = true;
     try {

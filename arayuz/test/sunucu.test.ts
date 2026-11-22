@@ -9,7 +9,7 @@ import { isOku, isYaz, olayEkle, olaylariOku } from "../src/durum.js";
 import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, Kilitli, MotorHatasi, Reddedildi } from "../src/hatalar.js";
 import { gercekCalistirici, Motor, type Calistirici } from "../src/motor.js";
 import { Oturum } from "../src/oturum.js";
-import { Butunluk } from "../src/butunluk.js";
+import { Butunluk, KILIT_ILETISI } from "../src/butunluk.js";
 import { OlayYayini, Rezervasyon, Sira, isKanali, kesifKanali } from "../src/sira.js";
 import { sunucuyuKur, type IsArayuzu, type KesifArayuzu } from "../src/sunucu.js";
 import { ADIMLAR, type IsKaydi, type Kesif } from "../src/tipler.js";
@@ -43,6 +43,7 @@ let k: Kokler;
 let yayin: OlayYayini;
 let sira: Sira;
 let kilitli: boolean;
+let kilitNedeni: string | null = null;
 let disk: number;
 let kesif: { [A in keyof KesifArayuzu]: ReturnType<typeof vi.fn> };
 let is: { [A in keyof IsArayuzu]: ReturnType<typeof vi.fn> };
@@ -62,7 +63,7 @@ function sunucu(ek: { kalpAtisiMs?: number; azamiAkis?: number } = {}): void {
     diskBosGb: () => disk,
     ajanTuru: "sahte",
     turler: { gizem: { ad: "Gizem", aciklama: "açıklama", uretilebilir: true, sorgular: ["{oyun} mystery"] } },
-    butunluk: { get kilitli() { return kilitli; } },
+    butunluk: { get kilitli() { return kilitli; }, get kilitNedeni() { return kilitNedeni; } },
     ...ek,
   });
 }
@@ -666,6 +667,23 @@ describe("keşif iptali", () => {
     expect((await post(YOL, undefined, { xarayuz: false })).status).toBe(403);
   });
 
+  it("durum_kilit_nedeni", async () => {
+    kilitli = false;
+    kilitNedeni = null;
+    expect(((await (await ist("/api/durum")).json()) as { kilit_nedeni: unknown }).kilit_nedeni).toBeNull();
+    kilitli = true;
+    kilitNedeni = "ajan bin/kontrol.py'ye dokundu";
+    expect(((await (await ist("/api/durum")).json()) as { kilit_nedeni: unknown }).kilit_nedeni).toBe("ajan bin/kontrol.py'ye dokundu");
+    kilitNedeni = null;
+  });
+
+  it("kilitliyken_post_iletisi", async () => {
+    kilitli = true;
+    const r = await post(YOL);
+    expect(r.status).toBe(423);
+    expect(((await r.json()) as { hata: string }).hata).toBe(KILIT_ILETISI);
+  });
+
   it("kilitliyken_423", async () => {
     kilitli = true;
     expect((await post(YOL)).status).toBe(423);
@@ -993,7 +1011,7 @@ describe("uygulamaKur", () => {
     const isaret = path.join(t, "isler", ".arayuz.kilitli");
     expect(JSON.parse(fs.readFileSync(isaret, "utf8"))).toMatchObject({ neden: "ajan bin/kontrol.py'ye dokundu" });
     expect(() => uygulamaKur({ env: ortam(t), diskBosGb: () => 9 })).toThrow(
-      `sunucu kilitliydi: ajan bin/kontrol.py'ye dokundu — korunan dosyaları denetle, sonra bu dosyayı sil: ${isaret}`,
+      `sunucu kilitliydi: ajan bin/kontrol.py'ye dokundu — ${isaret} dosyasını incele, sil, sonra aç`,
     );
     expect(fs.existsSync(path.join(t, "isler", ".arayuz.kilit"))).toBe(false); // reddeden başlangıç tek örnek kilidini bırakır
     fs.rmSync(isaret);

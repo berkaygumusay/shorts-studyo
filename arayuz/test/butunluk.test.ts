@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { anlikGoruntu, Butunluk, depoKorunanlari, karsilastir, KILIT_ISARETI_ADI, kokKorunanlari } from "../src/butunluk.js";
+import { anlikGoruntu, Butunluk, depoKorunanlari, karsilastir, KILIT_ILETISI, KILIT_ISARETI_ADI, kokKorunanlari, nedenTemizle } from "../src/butunluk.js";
 import { KapiIhlali, Kilitli } from "../src/hatalar.js";
 import { motorAraclariniCoz, motorYolDizinleri } from "../src/yollar.js";
 import { fifoYap, fifoYazicisi, MKFIFO_VAR } from "./yardimci/fifo.js";
@@ -326,6 +326,15 @@ describe("Butunluk.korumali", () => {
     expect(h).toBeInstanceOf(KapiIhlali);
     expect(h.ihlaller.find((i: { yol: string }) => i.yol === join(gercekTmp, "depo/motor.sh"))?.tur).toBe("silindi");
     expect(b.kilitli).toBe(true);
+  });
+
+  it("kilit_nedeni_alicisi", async () => {
+    const b = new Butunluk(k);
+    expect(b.kilitNedeni).toBeNull();
+    b.kilitle("a\u202Eb");
+    expect(b.kilitNedeni).toBe("a b");
+    expect(nedenTemizle("x\n\n y\u2028z".padEnd(300, "q"))).toHaveLength(200);
+    await expect(b.korumali([], async () => {})).rejects.toMatchObject({ name: "Kilitli", message: KILIT_ILETISI });
   });
 
   it("kilitli dışarıdan atanamaz", async () => {

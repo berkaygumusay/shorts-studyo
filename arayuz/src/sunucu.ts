@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import type { Butunluk } from "./butunluk.js";
+import { KILIT_ILETISI, type Butunluk } from "./butunluk.js";
 import { kesifOlaylariOku, olaylariOku } from "./durum.js";
 import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, Kilitli, Reddedildi } from "./hatalar.js";
 import { isEkleriOku } from "./is-ekleri.js";
@@ -27,7 +27,7 @@ export type SunucuBagimliliklari = {
   ajanTuru: "sahte" | "gercek";
   turler: Record<string, TurTanimi>;
   /** Yalnız `kilitli` okunur (durum uç noktası için). */
-  butunluk: Pick<Butunluk, "kilitli">;
+  butunluk: Pick<Butunluk, "kilitli" | "kilitNedeni">;
   /** Test için: SSE kalp atışı aralığı (varsayılan 15 000 ms). */
   kalpAtisiMs?: number;
   /** Test için: eşzamanlı SSE akışı sınırı (varsayılan 20). */
@@ -138,7 +138,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     if (site !== undefined && site !== "same-origin" && site !== "none") return yanit(403, { hata: "yalnız aynı kökenden istek kabul edilir" });
     if (c.req.method !== "GET") {
       if (c.req.header("x-arayuz") !== "1") return yanit(403, { hata: "X-Arayuz başlığı gerekli" });
-      if (b.butunluk.kilitli) return yanit(423, { hata: "sunucu kilitli: korunan dosyalar değişti; düzeltip sunucuyu yeniden başlat" });
+      if (b.butunluk.kilitli) return yanit(423, { hata: KILIT_ILETISI });
     }
     await next();
   });
@@ -211,6 +211,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
       disk_bos_gb: b.diskBosGb(),
       ajan: b.ajanTuru,
       kilitli: b.butunluk.kilitli,
+      kilit_nedeni: b.butunluk.kilitNedeni,
     });
   });
 

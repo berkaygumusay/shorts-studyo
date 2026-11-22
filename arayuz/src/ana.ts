@@ -7,7 +7,7 @@ import type { Hono } from "hono";
 import { z } from "zod";
 import { ytDlpKaynagi } from "./adaylar.js";
 import type { Ajan } from "./ajan.js";
-import { Butunluk, KILIT_ISARETI_ADI } from "./butunluk.js";
+import { Butunluk, KILIT_ISARETI_ADI, nedenTemizle } from "./butunluk.js";
 import type { SureOlcer } from "./dondur.js";
 import { yaridaKalanlariIsaretle } from "./durum.js";
 import { IsAkisi } from "./is-akisi.js";
@@ -242,11 +242,11 @@ function kaliciKilitDenetle(k: Kokler): void {
     const j: unknown = JSON.parse(fs.readFileSync(yol, "utf8"));
     const n = typeof j === "object" && j !== null ? (j as { neden?: unknown }).neden : undefined;
     // Dosya ajanın eline geçmiş olabilir: denetim karakterleri atılır, uzunluk sınırlanır.
-    if (typeof n === "string") neden = n.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, " ").replace(/\s+/gu, " ").trim().slice(0, 200) || neden;
+    if (typeof n === "string") neden = nedenTemizle(n) || neden;
   } catch {
     /* okunamayan işaret yine de başlamayı engeller */
   }
-  throw new Error(`sunucu kilitliydi: ${neden} — korunan dosyaları denetle, sonra bu dosyayı sil: ${yol}`);
+  throw new Error(`sunucu kilitliydi: ${neden} — ${yol} dosyasını incele, sil, sonra aç`);
 }
 
 function portCoz(env: Ortam): number {

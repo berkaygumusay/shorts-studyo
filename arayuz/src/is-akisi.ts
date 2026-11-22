@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { yazilabilirYollar, type Ajan, type AjanAsamasi } from "./ajan.js";
-import type { Butunluk, Izin } from "./butunluk.js";
+import { KILIT_ILETISI, type Butunluk, type Izin } from "./butunluk.js";
 import { cekimleriDogrula, cekimleriKur, metniDondur, onayliMetniDogrula, paketiKur, type SureOlcer } from "./dondur.js";
 import { gecis, isListele, isOku, isYaz, sifirla, taslakOku as taslakDosyasiOku, taslakYaz } from "./durum.js";
 import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, KapiIhlali, Kilitli, MotorHatasi, Reddedildi } from "./hatalar.js";
@@ -333,7 +333,7 @@ export class IsAkisi {
   }
 
   private kilitDenetle(): void {
-    if (this.b.butunluk.kilitli) throw new Kilitli("sunucu kilitli: korunan dosyalar değişti; düzeltip sunucuyu yeniden başlat");
+    if (this.b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
   }
 
   private kurcalandiDenetle(kayit: IsKaydi): void {
@@ -561,7 +561,7 @@ export class IsAkisi {
       yeni = { ...adimiYap(kayit, "hata"), durum: "hata", hata: { adim, ileti }, kurcalandi: true };
       olayIletisi = `kapı ihlali (${takip.asama}): ajan izinli alanın dışına dokundu`;
     } else if (h instanceof Kilitli) {
-      const ileti = "sunucu kilitli: korunan dosyalar değişti; düzeltip sunucuyu yeniden başlat";
+      const ileti = KILIT_ILETISI;
       // Başka bir ajanın kurbanı olarak işaretlenmiş iş kendi (daha açıklayıcı) kaydını korur.
       yeni = kayit.kurcalandi === true ? kayit : { ...adimiYap(kayit, "hata"), durum: "hata", hata: { adim, ileti } };
       olayIletisi = `sunucu kilitli (${takip.asama})`;
