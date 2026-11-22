@@ -1,3 +1,4 @@
+import { YeniKesif } from "../ekranlar/YeniKesif";
 import { ekranSec } from "../ekran-sec";
 import { useIs, useKesif } from "../kayitlar";
 import type { Rota } from "../yonlendirme";
@@ -13,7 +14,7 @@ export function KayitEkrani({ rota }: { rota: Rota }) {
   return (
     <>
       {hata !== null && <HataKutusu ileti={hata} />}
-      {hazir && <p>yakında: {ad}</p>}
+      {hazir && (ad === "yeni" ? <YeniKesif onekOyun={rota.tur === "yeni" ? rota.oyun : undefined} /> : ad === "kesif" && kesif.veri !== null ? <YeniKesif kesif={kesif.veri} olaylar={kesif.olaylar} yenile={kesif.yenile} /> : <p>yakında: {ad}</p>)}
     </>
   );
 }

@@ -173,3 +173,142 @@ a {
   margin-top: 0;
   color: var(--hata);
 }
+
+.yeni-kesif {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sekme {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 4px 10px;
+  border-radius: 14px;
+}
+
+.sekme.secili {
+  background: #1f2a44;
+}
+
+.soluk-sekme {
+  opacity: 0.5;
+  cursor: default;
+  user-select: none;
+}
+
+.kutu {
+  padding: 10px;
+  border: 1px solid #2a2f3a;
+  border-radius: 8px;
+  background: var(--kutu);
+  color: inherit;
+}
+
+.ara-satiri {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.ara-satiri input {
+  flex: 1;
+  padding: 6px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+}
+
+.dugme-ana,
+.dugme-ikinci {
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 6px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.dugme-ana {
+  background: var(--vurgu);
+  color: #111;
+  font-weight: 600;
+}
+
+.dugme-ikinci {
+  background: #2a2f3a;
+  color: inherit;
+}
+
+.dugme-ana:disabled,
+.dugme-ikinci:disabled,
+.kart:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.izgara {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.kart {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.kart:hover:not(:disabled) {
+  border-color: var(--vurgu);
+}
+
+.kart-kilitli {
+  opacity: 0.4;
+}
+
+.soluk-metin {
+  opacity: 0.6;
+  font-size: 12px;
+}
+
+.tanindi {
+  margin: 0;
+  opacity: 0.85;
+}
+
+.olay-satirlari {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+  font: 11px/1.5 ui-monospace, monospace;
+  opacity: 0.7;
+}
+
+.donen {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--vurgu);
+  border-top-color: transparent;
+  border-radius: 50%;
+  vertical-align: -2px;
+  animation: don 0.8s linear infinite;
+}
+
+@keyframes don {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.iptal-kutusu {
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #2a2f3a;
+  color: #b8bcc6;
+}
