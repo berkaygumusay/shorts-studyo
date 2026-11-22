@@ -4,6 +4,7 @@ __pycache__/
 # çalışırken oluşanlar / runtime output
 isler/
 inceleme/
+kesif/
 islenen.jsonl
 kuyruk/*
 !kuyruk/ONAY.md
