@@ -1023,6 +1023,7 @@ def main():
     cikti = Path(a.cikti) if a.cikti else KOK / A.get("cikti", "cikti.mp4")
     if not cikti.is_absolute():
         cikti = KOK / cikti
+    cikti.parent.mkdir(parents=True, exist_ok=True)   # taze işte cikti/ yoktur (arayüz sunucusu hazırlamaz)
     ara = KOK / "ara"
     ara.mkdir(exist_ok=True)
     wav = ara / f"miks_{bas:g}-{son:g}.wav"
