@@ -78,6 +78,8 @@ export const IsKaydiSemasi = z.object({
   oyun: OyunSemasi,
   tur: z.string(),
   baslik: z.string(),
+  /** Tıklanan kartın video kimlikleri: onay ve indirme, motorun kaydındaki kümenin bununla aynı olduğunu doğrular. */
+  kart_videolari: z.array(z.string()).optional(),
   kesif: z.string(),
   asama: AsamaSemasi,
   durum: IsDurumuSemasi,
@@ -89,9 +91,9 @@ export const IsKaydiSemasi = z.object({
   kare_uyarilari: z.array(z.object({ zaman: z.number(), neden: z.string() })),
   oturum: z.string().nullable(),
   kontrol_turu: z.number(),
-  /** Kurgu taslağının son reddedilme nedeni (kabul edilince temizlenir); sürdürmede kurgu_duzelt'e verilir. */
   /** 3 tur doldu (kontrol ya da reddedilen taslak): surdur bunu insanın "yeniden dene" kararı sayar. */
   tukendi: z.boolean().optional(),
+  /** Kurgu taslağının son reddedilme nedeni (kabul edilince temizlenir); sürdürmede kurgu_duzelt'e verilir. */
   son_red: z.string().nullable().optional(),
   hata: z.object({ adim: AdimSemasi.nullable(), ileti: z.string() }).nullable(),
   olusturma: z.string(),

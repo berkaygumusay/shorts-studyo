@@ -45,12 +45,24 @@ const METIN = {
   kanca_varyantlari: ["Bir.", "İki.", "Üç."],
 };
 
+const VIDEOLAR = ["AAAAAAAAAAA", "BBBBBBBBBBB"].map((id, i) => ({
+  id,
+  url: `https://www.youtube.com/watch?v=${id}`,
+  baslik: `Video ${id}`,
+  kanal: `Kanal ${i}`,
+  kanal_kimligi: `UC${id}`,
+  sure: 100,
+}));
+const DIGER_VIDEOLAR = [{ ...VIDEOLAR[0]!, id: "CCCCCCCCCCC", url: "https://www.youtube.com/watch?v=CCCCCCCCCCC" }, VIDEOLAR[1]!];
+const hazirKayit = (videolar: unknown[] = VIDEOLAR): Record<string, unknown> => ({ durum: "hazir", tiklanabilir: true, videolar });
+const onayliKayit = (videolar: unknown[] = VIDEOLAR): Record<string, unknown> => ({ durum: "onaylandi", tiklanabilir: true, videolar });
+
 function kart(aday: string, baslik: string, tiklanabilir: boolean): Konu {
   return {
     aday,
     baslik,
     aciklama: "Geceleri demiryolunda beliren hayalet bir buharlı tren.",
-    videolar: [],
+    videolar: VIDEOLAR,
     ek_kaynaklar: [],
     video_kaynak: 2,
     tiklanabilir,
@@ -75,6 +87,8 @@ let uretimCagrilari: string[];
 let uretimKancasi: ((ad: string) => Promise<void>) | undefined;
 let kesifler: Record<string, Kesif>;
 let onaylaYazar: boolean;
+/** Motorun onayla adımının onaylanan.jsonl'a yazdığı video kümesi (null: dogrulama kaydındakiyle aynı). */
+let onaylananVideolari: unknown[] | null;
 let onaylaHatasi: boolean;
 
 const slug = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -94,7 +108,11 @@ const calistirici: Calistirici = async (_komut, arg) => {
     if (onaylaHatasi) return { kod: 1, out: "", err: "onay başarısız" };
     const dosya = path.join(kuyrukDizini, "dogrulama.json");
     const tum: Record<string, unknown> = fs.existsSync(dosya) ? (JSON.parse(fs.readFileSync(dosya, "utf8")) as Record<string, unknown>) : {};
-    if (onaylaYazar) tum[arg[1]!] = { durum: "onaylandi" };
+    const onceki = tum[arg[1]!] as { videolar?: unknown[] } | undefined;
+    if (onaylaYazar) {
+      tum[arg[1]!] = { ...(onceki ?? {}), durum: "onaylandi" };
+      onaylananYaz(arg[1]!, onaylananVideolari ?? onceki?.videolar ?? VIDEOLAR);
+    }
     fs.mkdirSync(kuyrukDizini, { recursive: true });
     fs.writeFileSync(dosya, JSON.stringify(tum));
     return tamam();
@@ -206,6 +224,7 @@ beforeEach(() => {
   uretimKancasi = undefined;
   kesifler = {};
   onaylaYazar = true;
+  onaylananVideolari = null;
   engel.f = null;
   onaylaHatasi = false;
   sira = new Sira();
@@ -214,8 +233,13 @@ beforeEach(() => {
   butunluk = new Butunluk(k);
   motor = new Motor(k, calistirici, { HOME: "/h" });
   kesifKaydet();
-  dogrulamaYaz({ [ADAY]: { durum: "hazir", tiklanabilir: true }, [ADAY2]: { durum: "hazir", tiklanabilir: true } });
+  dogrulamaYaz({ [ADAY]: hazirKayit(), [ADAY2]: hazirKayit() });
 });
+
+function onaylananYaz(aday: string, videolar: unknown[]): void {
+  fs.mkdirSync(kuyrukDizini, { recursive: true });
+  fs.appendFileSync(path.join(kuyrukDizini, "onaylanan.jsonl"), JSON.stringify({ id: aday, durum: "onaylandi", videolar }) + "\n");
+}
 
 function dogrulamaYaz(tum: Record<string, unknown>): void {
   fs.mkdirSync(kuyrukDizini, { recursive: true });
@@ -428,7 +452,8 @@ describe("hazırlık koşusu", () => {
 
   it("onayla önceden onaylanmış kuyruk kaydında atlanır", async () => {
     fs.mkdirSync(kuyrukDizini, { recursive: true });
-    fs.writeFileSync(path.join(kuyrukDizini, "dogrulama.json"), JSON.stringify({ [ADAY]: { durum: "onaylandi" } }));
+    fs.writeFileSync(path.join(kuyrukDizini, "dogrulama.json"), JSON.stringify({ [ADAY]: onayliKayit() }));
+    onaylananYaz(ADAY, VIDEOLAR);
     const { akis } = kur();
     await akis.konuSec(KESIF, ADAY);
     await sira.bosalt();
@@ -677,7 +702,8 @@ describe("onay tıklamasız çalışmaz (inceleme 1)", () => {
     onaylaHatasi = false;
     expect(() => akis.surdur(AD)).toThrow(Reddedildi);
     expect(sayim("onayla")).toBe(1); // yazılmayan onay: ikinci çağrı görünür olurdu
-    dogrulamaYaz({ [ADAY]: { durum: "onaylandi" } });
+    dogrulamaYaz({ [ADAY]: onayliKayit() });
+    onaylananYaz(ADAY, VIDEOLAR);
     akis.surdur(AD);
     await sira.bosalt();
     expect(sayim("onayla")).toBe(1);
@@ -686,7 +712,7 @@ describe("onay tıklamasız çalışmaz (inceleme 1)", () => {
   });
 
   it("başka adayın onaylandi kaydı bu adayı onaylı saymaz; onayla bir kez çağrılır", async () => {
-    dogrulamaYaz({ [ADAY2]: { durum: "onaylandi" }, [ADAY]: { durum: "hazir", tiklanabilir: true } });
+    dogrulamaYaz({ [ADAY2]: onayliKayit(), [ADAY]: hazirKayit() });
     const { akis } = kur();
     await akis.konuSec(KESIF, ADAY);
     await sira.bosalt();
@@ -713,7 +739,7 @@ describe("onay tıklamasız çalışmaz (inceleme 1)", () => {
   });
 
   it("motor onayından hemen önce kayıt hazir ve tiklanabilir değilse onay adımı hata, onayla 0", async () => {
-    dogrulamaYaz({ [ADAY]: { durum: "eksik", tiklanabilir: false } });
+    dogrulamaYaz({ [ADAY]: { durum: "eksik", tiklanabilir: false, videolar: VIDEOLAR } });
     const { akis } = kur();
     await akis.konuSec(KESIF, ADAY);
     await sira.bosalt();
@@ -721,6 +747,113 @@ describe("onay tıklamasız çalışmaz (inceleme 1)", () => {
     expect(kayit).toMatchObject({ durum: "hata", adimlar: { onay: "hata" } });
     expect(kayit.hata?.ileti).toContain("konu artık onaylanabilir değil");
     expect(sayim("onayla")).toBe(0);
+    expect(sayim("topla")).toBe(0);
+  });
+});
+
+describe("tıklanan kart = onaylanan = indirilen kayıt", () => {
+  const KONU_DEGISTI = "konu değişti; keşfi yenile";
+
+  it("konuSec kartın video kimliklerini işe yazar", async () => {
+    const { akis } = kur();
+    await akis.konuSec(KESIF, ADAY);
+    expect(akis.oku(AD)?.kart_videolari).toEqual(["AAAAAAAAAAA", "BBBBBBBBBBB"]);
+    await sira.bosalt();
+    expect(isOku(k, AD)?.kart_videolari).toEqual(["AAAAAAAAAAA", "BBBBBBBBBBB"]);
+  });
+
+  it("tıklama ile koşu arasında motor kaydının videoları değişirse onayla çağrılmaz", async () => {
+    const { akis } = kur();
+    let serbest!: () => void;
+    const tutan = new Promise<void>((c) => (serbest = c));
+    const baska = sira.ekle("is:baska", () => tutan); // kapısız tutucu: motor kaydı dışarıdan değiştirilebilir
+    await beklePencere(() => sira.calisan() === "is:baska");
+    await akis.konuSec(KESIF, ADAY);
+    dogrulamaYaz({ [ADAY]: hazirKayit(DIGER_VIDEOLAR) });
+    serbest();
+    await baska;
+    await sira.bosalt();
+    expect(sayim("onayla")).toBe(0);
+    expect(sayim("topla")).toBe(0);
+    const kayit = isOku(k, AD)!;
+    expect(kayit).toMatchObject({ durum: "hata", adimlar: { onay: "hata" } });
+    expect(kayit.hata?.ileti).toContain(KONU_DEGISTI);
+  });
+
+  it("kayıt zaten onaylandi ama farklı kümedeyse (sürdürme) onay adımı hata, hiçbir şey indirilmez", async () => {
+    fs.mkdirSync(kuyrukDizini, { recursive: true });
+    dogrulamaYaz({ [ADAY]: onayliKayit(DIGER_VIDEOLAR) });
+    onaylananYaz(ADAY, DIGER_VIDEOLAR);
+    const { akis } = kur();
+    await akis.konuSec(KESIF, ADAY);
+    await sira.bosalt();
+    expect(sayim("onayla")).toBe(0);
+    expect(sayim("topla")).toBe(0);
+    expect(isOku(k, AD)?.hata?.ileti).toContain(KONU_DEGISTI);
+  });
+
+  it("onaylanan.jsonl satırı topla'dan önce başka kümeyle yazılmışsa topla çağrılmaz", async () => {
+    onaylananVideolari = DIGER_VIDEOLAR;
+    const { akis } = kur();
+    await akis.konuSec(KESIF, ADAY);
+    await sira.bosalt();
+    expect(sayim("onayla")).toBe(1); // onay adımı geçti: kayıt tıklanan kartla aynıydı
+    expect(sayim("topla")).toBe(0);
+    expect(isOku(k, AD)).toMatchObject({ durum: "hata", adimlar: { onay: "bitti", topla: "hata" } });
+    expect(isOku(k, AD)?.hata?.ileti).toContain(KONU_DEGISTI);
+  });
+
+  it("aynı adayın İKİNCİ onaylanan.jsonl satırı farklıysa (topla hepsini indirir) topla çağrılmaz", async () => {
+    const { akis } = kur();
+    await akis.konuSec(KESIF, ADAY);
+    // onay geçtikten sonra, topla'dan önce: ikinci satır eklenir (uretimKancasi yok; sıra arası değil, kayıt elle)
+    await sira.bosalt();
+    expect(sayim("topla")).toBe(1);
+    onaylananYaz(ADAY, DIGER_VIDEOLAR);
+    kaydiDegistir(AD, (o) => ({ ...o, asama: "hazirlik", durum: "durduruldu", adimlar: { ...o.adimlar, topla: "bekliyor", metin: "bekliyor" } }));
+    akis.surdur(AD);
+    await sira.bosalt();
+    expect(sayim("topla")).toBe(1);
+    expect(isOku(k, AD)?.hata?.ileti).toContain(KONU_DEGISTI);
+  });
+
+  it("video adresi kendi kimliğine çözülmüyorsa topla çağrılmaz", async () => {
+    onaylananVideolari = [{ ...VIDEOLAR[0]!, url: "https://www.youtube.com/watch?v=ZZZZZZZZZZZ" }, VIDEOLAR[1]!];
+    const { akis } = kur();
+    await akis.konuSec(KESIF, ADAY);
+    await sira.bosalt();
+    expect(sayim("topla")).toBe(0);
+    expect(isOku(k, AD)?.hata?.ileti).toContain(KONU_DEGISTI);
+  });
+
+  it("kart_videolari olmayan (eski) kayıt kapalı başarısız olur: surdur Reddedildi", async () => {
+    onaylaHatasi = true;
+    onaylaYazar = false;
+    const { akis } = kur();
+    await akis.konuSec(KESIF, ADAY);
+    await sira.bosalt();
+    onaylaHatasi = false;
+    const yol = path.join(ac(AD), "is.json"); // eski sürümde yazılmış kayıt: alan hiç yok
+    const ham = JSON.parse(fs.readFileSync(yol, "utf8")) as Record<string, unknown>;
+    delete ham.kart_videolari;
+    fs.writeFileSync(yol, JSON.stringify(ham));
+    dogrulamaYaz({ [ADAY]: onayliKayit() });
+    onaylananYaz(ADAY, VIDEOLAR);
+    expect(() => akis.surdur(AD)).toThrow(Reddedildi);
+    expect(sayim("topla")).toBe(0);
+  });
+
+  it("surdur: kuyruk kaydı onaylandi ama farklı kümedeyse Reddedildi, adım bitti sayılmaz", async () => {
+    onaylaHatasi = true;
+    onaylaYazar = false;
+    const { akis } = kur();
+    await akis.konuSec(KESIF, ADAY);
+    await sira.bosalt();
+    onaylaHatasi = false;
+    dogrulamaYaz({ [ADAY]: onayliKayit(DIGER_VIDEOLAR) });
+    onaylananYaz(ADAY, DIGER_VIDEOLAR);
+    expect(() => akis.surdur(AD)).toThrow(KONU_DEGISTI);
+    expect(isOku(k, AD)).toMatchObject({ durum: "hata", adimlar: { onay: "hata" } });
     expect(sayim("topla")).toBe(0);
   });
 });

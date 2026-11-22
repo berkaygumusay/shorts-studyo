@@ -41,6 +41,7 @@ const RAPOR_AZAMI = 20_000;
 const KARE_UYARI_AZAMI = 20;
 const SON_RED_AZAMI = 500;
 const KARE_NEDEN_AZAMI = 200;
+const KONU_DEGISTI = "konu değişti; keşfi yenile";
 const YASAKLI_KARAKTER = /[\p{Cc}\p{Cf}\u2028\u2029]/gu;
 
 /** Koşu türü: hazırlık/üretim durdurulunca `durduruldu`; yan koşular (düzelt/denetle) `bekliyor`a döner. */
@@ -184,6 +185,7 @@ export class IsAkisi {
         oyun,
         tur,
         baslik: kart.baslik,
+        kart_videolari: kart.videolar.map((v) => v.id),
         kesif: kesifKimligi,
         asama: "hazirlik",
         durum: "sirada",
@@ -289,6 +291,11 @@ export class IsAkisi {
         onayli = false;
       }
       if (!onayli) throw new Reddedildi("onay tamamlanmadı; konuyu yeniden seç");
+      try {
+        this.kartKumesiDenetle(kayit, this.kuyrukKaydi(dizin ?? "", kayit.aday));
+      } catch {
+        throw new Reddedildi(KONU_DEGISTI);
+      }
       if (yeni.adimlar.onay === "hata") yeni = sifirla(yeni, ["onay"]);
       yeni = gecis(gecis(yeni, "onay", "suruyor"), "onay", "bitti");
     }
@@ -647,6 +654,58 @@ export class IsAkisi {
     return typeof kayit === "object" && kayit !== null ? (kayit as Record<string, unknown>) : null;
   }
 
+  /** Motor kaydındaki `videolar` dizisinin video kimlikleri (sıralı, tekrarsız); biçim bozuksa null. */
+  private videoKumesi(kayit: Record<string, unknown> | null): string[] | null {
+    const v = kayit?.videolar;
+    if (!Array.isArray(v)) return null;
+    const idler: string[] = [];
+    for (const x of v) {
+      const id = typeof x === "object" && x !== null ? (x as { id?: unknown }).id : undefined;
+      if (typeof id !== "string") return null;
+      idler.push(id);
+    }
+    return [...new Set(idler)].sort();
+  }
+
+  private kumeEsit(a: string[] | null, b: string[] | undefined): boolean {
+    if (a === null || b === undefined) return false;
+    const y = [...new Set(b)].sort();
+    return y.length > 0 && a.length === y.length && a.every((id, i) => id === y[i]);
+  }
+
+  /** Motorun kaydı, kullanıcının tıkladığı kartla aynı video kümesini taşımalıdır (aksi halde: eski kayıt, kurcalanmış kayıt). */
+  private kartKumesiDenetle(kayit: IsKaydi, motorKaydi: Record<string, unknown> | null): void {
+    if (!this.kumeEsit(this.videoKumesi(motorKaydi), kayit.kart_videolari)) throw new Error(KONU_DEGISTI);
+  }
+
+  /**
+   * `topla` onaylanan.jsonl'ı okuyup HER eşleşen satırın video adreslerini indirir: o adayın tüm satırları tıklanan
+   * kartla aynı kümeyi taşımalı ve her adres kendi kimliğine çözülmelidir.
+   */
+  private onaylananDenetle(kuyrukDizini: string, kayit: IsKaydi): void {
+    let ham: string;
+    try {
+      ham = fs.readFileSync(path.join(kuyrukDizini, "onaylanan.jsonl"), "utf8");
+    } catch {
+      throw new Error("onaylanan kayıt okunamadı; konuyu yeniden seç");
+    }
+    let satir = 0;
+    for (const s of ham.split("\n")) {
+      if (s.trim() === "") continue;
+      let d: Record<string, unknown>;
+      try {
+        d = z.record(z.string(), z.unknown()).parse(JSON.parse(s));
+      } catch {
+        continue; // topla.py da bozuk satırda düşer; eşleşmeyen satır karşılaştırmaya katılmaz
+      }
+      if (d.id !== kayit.aday) continue;
+      satir++;
+      if (!this.kumeEsit(this.videoKumesi(d), kayit.kart_videolari)) throw new Error(KONU_DEGISTI);
+      for (const v of d.videolar as { id: string; url?: unknown }[]) if (videoKimligi(v.url) !== v.id) throw new Error(KONU_DEGISTI);
+    }
+    if (satir === 0) throw new Error(KONU_DEGISTI);
+  }
+
   private kuyrukOnayliMi(kuyrukDizini: string, aday: string): boolean {
     return this.kuyrukKaydi(kuyrukDizini, aday)?.durum === "onaylandi";
   }
@@ -675,11 +734,12 @@ export class IsAkisi {
 
     if (kayit.adimlar.onay !== "bitti") {
       kayit = this.adimBasla(ad, "onay", takip);
-      // Kuyruk kaydı zaten onaylıysa (önceki deneme) motor yeniden çağrılmaz.
-      if (!this.kuyrukOnayliMi(kuyrukDizini, kayit.aday)) {
-        // Motor çağrısından hemen önce motorun kendi kaydıyla yeniden doğrulanır.
-        this.kilitDenetle();
-        const m = this.kuyrukKaydi(kuyrukDizini, kayit.aday);
+      // Motor çağrısından hemen önce motorun kendi kaydıyla yeniden doğrulanır; kayıt zaten onaylıysa (önceki
+      // deneme) da tıklanan kartla aynı olmalıdır.
+      this.kilitDenetle();
+      const m = this.kuyrukKaydi(kuyrukDizini, kayit.aday);
+      this.kartKumesiDenetle(kayit, m);
+      if (m?.durum !== "onaylandi") {
         if (m === null || m.durum !== "hazir" || m.tiklanabilir !== true) throw new Error("konu artık onaylanabilir değil");
         await this.b.motor.onayla(kayit.aday);
       }
@@ -692,6 +752,7 @@ export class IsAkisi {
       kayit = this.adimBasla(ad, "topla", takip);
       // topla sürerken is.json'a dokunulmaz (motor yazıyor); sonra tam kayıt geri yazılır.
       this.kilitDenetle();
+      this.onaylananDenetle(kuyrukDizini, kayit);
       await motor.topla(ad, kayit.aday, sinyal);
       kontrol();
       this.yaz(ad, this.varOlan(ad)); // motorun aday/oyun/tur anahtarlarını sunucu kaydıyla aynı yapar
