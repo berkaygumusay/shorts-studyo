@@ -324,6 +324,67 @@ describe("değer doğrulama", () => {
   });
 });
 
+describe("kalıtsal anahtar adları, biçim karakterleri, çekim sayısı", () => {
+  const ayar = (a: Record<string, unknown>) => taslak((x) => (x.ayar = { ...x.ayar, ...a }));
+  const MIRAS = ["constructor", "toString", "hasOwnProperty", "valueOf", "__proto__"];
+  // __proto__ JSON.parse ile gerçek (own) anahtar olur
+  const hileli = (ad: string) => JSON.parse(`{"t":1,"${ad}":{"dosya":"/etc/passwd"}}`);
+  const yazilan = () => readFileSync(join(s.is, "cekimler.json"), "utf8");
+
+  it.each(MIRAS)("%s: sayac/flas girdisi, çekim, ayar, ayar.muzik reddedilir; dosyaya sızmaz", (ad) => {
+    const olusan: unknown[] = [
+      ayar({ sayac: [hileli(ad)] }),
+      ayar({ flas: [hileli(ad)] }),
+      taslak((x) => (x.cekimler[0] = { ...x.cekimler[0], ...JSON.parse(`{"${ad}":{"dosya":"/etc/passwd"}}`) })),
+      taslak((x) => (x.ayar = { ...x.ayar, ...JSON.parse(`{"${ad}":{"dosya":"/etc/passwd"}}`) })),
+      ayar({ muzik: JSON.parse(`{"${ad}":{"dosya":"/etc/passwd"}}`) }),
+    ];
+    for (const [i, t] of olusan.entries()) {
+      if (i === 3) {
+        // ayar düzeyinde izinsiz anahtar atılır (reddedilmez): iz bırakmamalı
+        try { kur(t); } catch (e) { expect(e).toBeInstanceOf(Reddedildi); }
+        expect(yazilan()).not.toContain("/etc/passwd");
+        continue;
+      }
+      if (i === 4) {
+        // muzik içinde izinsiz anahtar atılır ya da reddedilir; iz bırakmamalı
+        try { kur(t); } catch (e) { expect(e).toBeInstanceOf(Reddedildi); }
+        if (existsSync(join(s.is, "cekimler.json"))) expect(yazilan()).not.toContain("/etc/passwd");
+        continue;
+      }
+      expect(() => kur(t), `${ad} #${i}`).toThrow(Reddedildi);
+    }
+    expect(() => paketiKur(s.koklar, s.ad, { ...PAKET, ...JSON.parse(`{"${ad}":"/etc/passwd"}`) })).not.toThrow();
+    expect(readFileSync(join(s.is, "paket.json"), "utf8")).not.toContain("/etc/passwd");
+  });
+
+  it("t zorunlu; girdi düz nesne olmalı", () => {
+    for (const a of [{ sayac: [{}] }, { sayac: [{ metin: "1" }] }, { flas: [{ guc: 1 }] }, { flas: [{}] }, { sayac: [[]] }, { flas: [[1]] }, { flas: [null] }]) {
+      expect(() => kur(ayar(a)), JSON.stringify(a)).toThrow(Reddedildi);
+    }
+  });
+
+  it("biçim karakterleri (U+202E, sıfır genişlik, U+2028) her yazıda reddedilir", () => {
+    const k = ["\u202E", "\u200B", "\u2028", "\u2029"];
+    for (const c of k) {
+      expect(() => kur(ayar({ konu: `AB${c}CD` })), c).toThrow(Reddedildi);
+      expect(() => kur(ayar({ sayac: [{ t: 1, metin: `1${c}` }] })), c).toThrow(Reddedildi);
+      expect(() => kur(taslak((x) => (x.cekimler[0].katman = [{ metin: `ab${c}` }]))), c).toThrow(Reddedildi);
+      expect(() => kur(taslak((x) => (x.cekimler[0].isaret = [{ sx: 1, sy: 1, r: 1, not: `a${c}` }]))), c).toThrow(Reddedildi);
+      for (const alan of [{ basliklar: ["a", "b", `c${c}`] }, { hashtag: ["#a"], aciklama: `x${c}` }, { sabit_yorum: `x${c}` }, { notlar: [`x${c}`] }]) {
+        expect(() => paketiKur(s.koklar, s.ad, { ...PAKET, ...alan }), c).toThrow(Reddedildi);
+      }
+    }
+  });
+
+  it("61 çekim reddedilir", () => {
+    const cek = Array.from({ length: 61 }, (_, i) => ({ bas: i * 0.1, son: (i + 1) * 0.1, kaynak: "A", kt: 0 }));
+    expect(() => kur({ ayar: { konu: "X" }, cekimler: cek }, GTA, 6.1)).toThrow(Reddedildi);
+    const altmis = Array.from({ length: 60 }, (_, i) => ({ bas: i * 0.1, son: (i + 1) * 0.1, kaynak: "A", kt: 0 }));
+    expect(() => kur({ ayar: { konu: "X" }, cekimler: altmis }, GTA, 6)).not.toThrow();
+  });
+});
+
 describe("cekimleriDogrula", () => {
   it("uyuşuyorsa döner; bir bayt değişince fırlatır; dosya yoksa fırlatır", () => {
     const { h } = kur();

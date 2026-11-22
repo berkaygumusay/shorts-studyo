@@ -10,6 +10,9 @@ import type { MetinCiktisi } from "./semalar.js";
 import type { IsKaydi } from "./tipler.js";
 import { isYolu, type Kokler } from "./yollar.js";
 
+const EN_FAZLA_CEKIM = 60;
+// Kontrol (Cc), biçim (Cf: bidi, sıfır genişlik) ve satır/paragraf ayırıcıları.
+const YASAK_KARAKTER = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
 const SURE_TOLERANSI = 0.05;
 const BITISIKLIK_TOLERANSI = 0.001;
 const VARSAYILAN_OYUN_AD = "GTA 6"; // motorun oyun_bilgisi'si her GTA yazımını tam bu ada çevirir
@@ -29,6 +32,8 @@ const CEKIM_ANAHTARLARI = [
   "isaret",
   "katman",
 ] as const;
+
+const CEKIM_ANAHTAR_KUMESI: ReadonlySet<string> = new Set(CEKIM_ANAHTARLARI);
 
 export type SureOlcer = (wavYolu: string) => number;
 
@@ -149,6 +154,7 @@ function yolBenzeri(s: string): boolean {
 function yolArama(v: unknown, konum: string): void {
   if (typeof v === "string") {
     if (yolBenzeri(v)) throw new Reddedildi(`${konum} içinde dosya yolu yasak: ${JSON.stringify(v)}`);
+    if (YASAK_KARAKTER.test(v)) throw new Reddedildi(`${konum} içinde kontrol/biçim karakteri yasak`);
   } else if (Array.isArray(v)) {
     v.forEach((x, i) => yolArama(x, `${konum}[${i}]`));
   } else if (duzObje(v)) {
@@ -170,19 +176,19 @@ function aralikIste(v: unknown, ad: string, alt: number, ust: number): number {
   return n;
 }
 
-const CEKIM_ARALIKLARI: Record<string, [number, number]> = {
-  hiz: [0.25, 4],
-  gama: [0.2, 5],
-  parlaklik: [0.2, 3],
-  bulanik: [0, 60],
-  karart: [0, 1],
-};
+const CEKIM_ARALIKLARI: ReadonlyMap<string, [number, number]> = new Map([
+  ["hiz", [0.25, 4]],
+  ["gama", [0.2, 5]],
+  ["parlaklik", [0.2, 3]],
+  ["bulanik", [0, 60]],
+  ["karart", [0, 1]],
+]);
 
 function cekimiSusle(ham: unknown, sira: number, kaynakHarfleri: Set<string>): Record<string, unknown> {
   const konum = `cekimler[${sira}]`;
   if (!duzObje(ham)) throw new Reddedildi(`${konum} nesne olmalı`);
   for (const a of Object.keys(ham)) {
-    if (!(CEKIM_ANAHTARLARI as readonly string[]).includes(a)) {
+    if (!CEKIM_ANAHTAR_KUMESI.has(a)) {
       throw new Reddedildi(`${konum} izinli olmayan anahtar taşıyor: ${a}`);
     }
   }
@@ -192,18 +198,18 @@ function cekimiSusle(ham: unknown, sira: number, kaynakHarfleri: Set<string>): R
   if (typeof ham.kaynak !== "string" || !kaynakHarfleri.has(ham.kaynak)) {
     throw new Reddedildi(`${konum}.kaynak kaynaklar.json'da yok: ${JSON.stringify(ham.kaynak)}`);
   }
-  for (const [a, [alt, ust]] of Object.entries(CEKIM_ARALIKLARI)) {
-    if (a in ham) aralikIste(ham[a], `${konum}.${a}`, alt, ust);
+  for (const [a, [alt, ust]] of CEKIM_ARALIKLARI) {
+    if (Object.hasOwn(ham, a)) aralikIste(ham[a], `${konum}.${a}`, alt, ust);
   }
-  if ("altyazi" in ham && typeof ham.altyazi !== "boolean") throw new Reddedildi(`${konum}.altyazi true/false olmalı`);
-  if ("kadraj" in ham && !Array.isArray(ham.kadraj)) throw new Reddedildi(`${konum}.kadraj dizi olmalı`);
+  if (Object.hasOwn(ham, "altyazi") && typeof ham.altyazi !== "boolean") throw new Reddedildi(`${konum}.altyazi true/false olmalı`);
+  if (Object.hasOwn(ham, "kadraj") && !Array.isArray(ham.kadraj)) throw new Reddedildi(`${konum}.kadraj dizi olmalı`);
   for (const a of ["isaret", "katman"]) {
-    if (!(a in ham)) continue;
+    if (!Object.hasOwn(ham, a)) continue;
     if (!Array.isArray(ham[a])) throw new Reddedildi(`${konum}.${a} dizi olmalı`);
     yolArama(ham[a], `${konum}.${a}`);
   }
   const c: Record<string, unknown> = {};
-  for (const a of CEKIM_ANAHTARLARI) if (a in ham) c[a] = structuredClone(ham[a]);
+  for (const a of CEKIM_ANAHTARLARI) if (Object.hasOwn(ham, a)) c[a] = structuredClone(ham[a]);
   return c;
 }
 
@@ -228,13 +234,15 @@ function birlestirKurali(ham: unknown, sira: number): string[] {
   return dizi;
 }
 
-function girdiSusle(ham: unknown, ad: string, anahtarlar: Record<string, (v: unknown, a: string) => unknown>): Record<string, unknown> {
-  if (!duzObje(ham)) throw new Reddedildi(`${ad} nesne olmalı`);
+function girdiSusle(ham: unknown, ad: string, anahtarlar: ReadonlyMap<string, (v: unknown, a: string) => unknown>): Record<string, unknown> {
+  if (!duzObje(ham)) throw new Reddedildi(`${ad} düz nesne olmalı`);
+  for (const a of Object.keys(ham)) {
+    if (!anahtarlar.has(a)) throw new Reddedildi(`${ad} izinli olmayan anahtar taşıyor: ${a}`);
+  }
+  if (!Object.hasOwn(ham, "t")) throw new Reddedildi(`${ad}.t zorunlu`);
   const o: Record<string, unknown> = {};
-  for (const [a, v] of Object.entries(ham)) {
-    const f = anahtarlar[a];
-    if (!f) throw new Reddedildi(`${ad} izinli olmayan anahtar taşıyor: ${a}`);
-    o[a] = f(v, `${ad}.${a}`);
+  for (const [a, f] of anahtarlar) {
+    if (Object.hasOwn(ham, a)) o[a] = f(ham[a], `${ad}.${a}`);
   }
   return o;
 }
@@ -249,50 +257,67 @@ function ayariSusle(ham: unknown): Record<string, unknown> {
   if (ham === undefined) return {};
   if (!duzObje(ham)) throw new Reddedildi("taslak.ayar nesne olmalı");
   const o: Record<string, unknown> = {};
-  if ("konu" in ham) {
+  if (Object.hasOwn(ham, "konu")) {
     const kn = ham.konu;
-    if (typeof kn !== "string" || kn.trim() === "" || kn.length > 40 || /[\p{Cc}]/u.test(kn)) {
+    if (typeof kn !== "string" || kn.trim() === "" || kn.length > 40 || YASAK_KARAKTER.test(kn)) {
       throw new Reddedildi("ayar.konu boş olmayan, en çok 40 karakterlik, kontrol karakteri içermeyen metin olmalı");
     }
     o.konu = kn;
   }
-  if ("sayac" in ham) {
+  if (Object.hasOwn(ham, "sayac")) {
     o.sayac = dizi10(ham.sayac, "ayar.sayac").map((e, i) =>
-      girdiSusle(e, `ayar.sayac[${i}]`, {
-        t: (v, a) => aralikIste(v, a, 0, Number.MAX_SAFE_INTEGER),
-        metin: (v, a) => {
-          if (v === null) return null;
-          if (typeof v !== "string" || v.length > 20) throw new Reddedildi(`${a} en çok 20 karakterlik metin ya da null olmalı`);
-          return v;
-        },
-      }),
+      girdiSusle(
+        e,
+        `ayar.sayac[${i}]`,
+        new Map<string, (v: unknown, a: string) => unknown>([
+          ["t", (v: unknown, a: string) => aralikIste(v, a, 0, Number.MAX_SAFE_INTEGER)],
+          [
+            "metin",
+            (v: unknown, a: string) => {
+              if (v === null) return null;
+              if (typeof v !== "string" || v.length > 20) throw new Reddedildi(`${a} en çok 20 karakterlik metin ya da null olmalı`);
+              if (YASAK_KARAKTER.test(v)) throw new Reddedildi(`${a} kontrol/biçim karakteri içeremez`);
+              return v;
+            },
+          ],
+        ]),
+      ),
     );
   }
-  if ("flas" in ham) {
+  if (Object.hasOwn(ham, "flas")) {
     const bir = (v: unknown, a: string) => aralikIste(v, a, 0, 1);
     o.flas = dizi10(ham.flas, "ayar.flas").map((e, i) =>
-      girdiSusle(e, `ayar.flas[${i}]`, {
-        t: (v, a) => aralikIste(v, a, 0, Number.MAX_SAFE_INTEGER),
-        sure_once: bir,
-        sure_sonra: bir,
-        guc: bir,
-      }),
+      girdiSusle(
+        e,
+        `ayar.flas[${i}]`,
+        new Map<string, (v: unknown, a: string) => unknown>([
+          ["t", (v: unknown, a: string) => aralikIste(v, a, 0, Number.MAX_SAFE_INTEGER)],
+          ["sure_once", bir],
+          ["sure_sonra", bir],
+          ["guc", bir],
+        ]),
+      ),
     );
   }
-  const alt = ham.altyazi;
+  const alt = Object.hasOwn(ham, "altyazi") ? ham.altyazi : undefined;
   if (alt !== undefined) {
     if (!duzObje(alt)) throw new Reddedildi("ayar.altyazi nesne olmalı");
-    if (alt.birlestir !== undefined && !Array.isArray(alt.birlestir)) throw new Reddedildi("ayar.altyazi.birlestir dizi olmalı");
-    const kurallar = (alt.birlestir ?? []) as unknown[];
+    const bir0 = Object.hasOwn(alt, "birlestir") ? alt.birlestir : undefined;
+    if (bir0 !== undefined && !Array.isArray(bir0)) throw new Reddedildi("ayar.altyazi.birlestir dizi olmalı");
+    const kurallar = (bir0 ?? []) as unknown[];
     if (kurallar.length > 20) throw new Reddedildi("ayar.altyazi.birlestir en çok 20 kural alır");
     o.altyazi = { birlestir: kurallar.map(birlestirKurali) };
   }
-  const muzik = ham.muzik;
+  const muzik = Object.hasOwn(ham, "muzik") ? ham.muzik : undefined;
   if (muzik !== undefined) {
     if (!duzObje(muzik)) throw new Reddedildi("ayar.muzik nesne olmalı");
     const m: Record<string, unknown> = {};
-    const araliklar: Record<string, [number, number]> = { ofset: [0, 600], db: [-30, -6], konusmada_kis_db: [-15, 0] };
-    for (const [a, [lo, hi]] of Object.entries(araliklar)) if (a in muzik) m[a] = aralikIste(muzik[a], `ayar.muzik.${a}`, lo, hi);
+    const araliklar = new Map<string, [number, number]>([
+      ["ofset", [0, 600]],
+      ["db", [-30, -6]],
+      ["konusmada_kis_db", [-15, 0]],
+    ]);
+    for (const [a, [lo, hi]] of araliklar) if (Object.hasOwn(muzik, a)) m[a] = aralikIste(muzik[a], `ayar.muzik.${a}`, lo, hi);
     o.muzik = m;
   }
   return o;
@@ -316,6 +341,9 @@ export function cekimleriKur(k: Kokler, is: string, kayit: IsKaydi, taslak: unkn
   if (!duzObje(taslak)) throw new Reddedildi("kurgu taslağı nesne olmalı");
   if (!Array.isArray(taslak.cekimler) || taslak.cekimler.length === 0) throw new Reddedildi("kurgu taslağında çekim yok");
 
+  if (taslak.cekimler.length > EN_FAZLA_CEKIM) {
+    throw new Reddedildi(`çekim sayısı ${taslak.cekimler.length}, en çok ${EN_FAZLA_CEKIM} olabilir`);
+  }
   const kaynaklar = kaynaklariOku(dizin);
   const harfler = new Set(Object.keys(kaynaklar));
   const cekimler = taslak.cekimler.map((c, i) => cekimiSusle(c, i, harfler));
@@ -375,13 +403,12 @@ export function cekimleriDogrula(k: Kokler, is: string, sha: string): void {
 
 // ---------------------------------------------------------------- paket
 
-const KONTROL = /[\p{Cc}]/u;
-const KONTROL_YENISATIRSIZ = /[^\P{Cc}\n]/u;
+const YASAK_YENISATIRSIZ = /(?![\n])[\p{Cc}\p{Cf}\u2028\u2029]/u;
 
 function metinKontrol(v: string, ad: string, yenisatir: boolean): void {
   if (v.includes("```")) throw new Reddedildi(`paket ${ad}: üç ters tırnak içeremez`);
-  if (yenisatir ? KONTROL_YENISATIRSIZ.test(v) : KONTROL.test(v)) {
-    throw new Reddedildi(`paket ${ad}: ${yenisatir ? "satır sonu dışında " : ""}kontrol karakteri içeremez`);
+  if (yenisatir ? YASAK_YENISATIRSIZ.test(v) : YASAK_KARAKTER.test(v)) {
+    throw new Reddedildi(`paket ${ad}: ${yenisatir ? "satır sonu dışında " : ""}kontrol/biçim karakteri içeremez`);
   }
 }
 
