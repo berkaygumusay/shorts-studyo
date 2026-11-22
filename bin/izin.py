@@ -55,7 +55,7 @@ def main():
         konu = a.konu or T["ayar"].get("konu", "")
         if len(konu) > 4 and konu.isupper():
             konu = string.capwords(konu.lower())  # "PAUL WALKER'S CAR" -> "Paul Walker's Car"
-        oyun_adi = oyunmod.oyun_bilgisi(T["ayar"])["ad"]
+        oyun_adi = oyunmod.is_oyunu(J, T["ayar"])["ad"]
         for s in T["kaynaklar"].values():
             alanlar = dict(oyun=oyun_adi, kanal=s["kanal"], etiket=s["etiket"], url=s["url"], konu=konu, imza=a.imza)
             print(f"===== {s['kanal']} =====\n--- DM ---\n{dm.format(**alanlar)}\n--- E-posta ---\n{ep.format(**alanlar)}\n")

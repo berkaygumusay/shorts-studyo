@@ -90,3 +90,36 @@ def test_bant_harf_duyarli():
     g = oyun.oyun_bilgisi({})
     assert oyun.bant_gecer("BIGFOOT IN GTA 6?", g)
     assert not oyun.bant_gecer("bigfoot in gta 6?", g)
+
+
+# --- is_oyunu: işin oyununu çözen tek yer (is.json > ayar.oyun > varsayılan)
+def test_is_oyunu_onceligi(tmp_path):
+    assert oyun.is_oyunu(tmp_path, {})["ad"] == "GTA 6"                       # ikisi de yok: varsayılan
+    assert oyun.is_oyunu(tmp_path, {"oyun": RDR})["ad"] == "Red Dead Redemption 2"   # ayar > varsayılan
+    (tmp_path / "is.json").write_text('{"aday": "x", "oyun": {"ad": "Cyberpunk 2077"}, "tur": null}')
+    assert oyun.is_oyunu(tmp_path, {"oyun": RDR})["ad"] == "Cyberpunk 2077"   # is.json > ayar
+    assert oyun.is_oyunu(tmp_path, {})["kisa_ad"] == "Cyberpunk 2077"
+    (tmp_path / "is.json").write_text('{"aday": "x", "tur": "gizem"}')           # is.json'da oyun yoksa ayar geçerli
+    assert oyun.is_oyunu(tmp_path, {"oyun": RDR})["ad"] == "Red Dead Redemption 2"
+
+
+def test_is_oyunu_bozuk_is_json(tmp_path):
+    (tmp_path / "is.json").write_text("{bozuk")
+    with pytest.raises(ValueError, match="is.json"): oyun.is_oyunu(tmp_path, {})
+    (tmp_path / "is.json").write_text('["liste"]')
+    with pytest.raises(ValueError, match="is.json"): oyun.is_oyunu(tmp_path, {})
+    (tmp_path / "is.json").write_text('{"oyun": "RDR2"}')
+    with pytest.raises(ValueError): oyun.is_oyunu(tmp_path, {})
+
+
+def test_kok_cozumleyicileri(monkeypatch, tmp_path):
+    depo = Path(oyun.__file__).resolve().parent.parent
+    for ad, f, varsayilan in (("MOTOR_ISLER", oyun.isler_koku, depo / "isler"),
+                              ("MOTOR_INCELEME", oyun.inceleme_koku, depo / "inceleme"),
+                              ("MOTOR_ISLENEN", oyun.islenen_yolu, depo / "islenen.jsonl")):
+        monkeypatch.delenv(ad, raising=False)
+        assert f() == varsayilan
+        monkeypatch.setenv(ad, "")
+        assert f() == varsayilan                           # boş değer = tanımsız
+        monkeypatch.setenv(ad, str(tmp_path / "x"))
+        assert f() == tmp_path / "x"

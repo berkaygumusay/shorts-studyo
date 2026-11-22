@@ -12,7 +12,6 @@ Kullanım: paket.py <iş klasörü> [--tarih 2026-11-20]
 import argparse
 import datetime as dt
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -32,8 +31,8 @@ def main():
     T = json.loads((J / "cekimler.json").read_text())
     P = json.loads((J / "paket.json").read_text())
     ad = J.name
-    oyun = oyunmod.oyun_bilgisi(T["ayar"])
-    kok = Path(os.environ["MOTOR_INCELEME"]) if os.environ.get("MOTOR_INCELEME") else MOTOR / "inceleme"
+    oyun = oyunmod.is_oyunu(J, T["ayar"])
+    kok = oyunmod.inceleme_koku()
     hedef = kok / f"{a.tarih}-{ad}"
     hedef.mkdir(parents=True, exist_ok=True)
     video = J / T["ayar"]["cikti"]

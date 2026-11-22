@@ -61,6 +61,7 @@ def test_islenen_yalniz_ayni_oyun(tmp_path, monkeypatch):
     (tmp_path / "islenen.jsonl").write_text(
         json.dumps({"video_idler": ["a"], "anahtar": ["x"]}) + "\n" +
         json.dumps({"video_idler": ["b"], "anahtar": ["y"], "oyun": {"ad": "Red Dead Redemption 2"}}) + "\n")
-    monkeypatch.setattr(tara, "MOTOR", tmp_path)
+    monkeypatch.setenv("MOTOR_ISLENEN", str(tmp_path / "islenen.jsonl"))
     assert tara.islenenler()[0] == {"a"}
     assert tara.islenenler(RDR)[0] == {"b"}
+

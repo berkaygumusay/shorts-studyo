@@ -963,7 +963,7 @@ def main():
     if abs(cekimler[-1].son - sure) > 1e-6:
         sys.exit(f"son çekim {cekimler[-1].son} != sure {sure}")
     stil_yukle(A)
-    oyun_kimligi = oyun.oyun_bilgisi(A)
+    oyun_kimligi = oyun.is_oyunu(KOK, A)
     alt = Altyazi({**A.get("altyazi", {}), **STIL.get("altyazi", {})}, yol(A["kelimeler"]), sure, Wo,
                   float(A.get("anlatim_t", 0.0))) \
         if A.get("altyazi") and A.get("kelimeler") else None
@@ -972,7 +972,8 @@ def main():
     if ub is not None and not ub.get("metin") and A.get("konu"):
         ub["metin"] = oyun.ust_baslik(A["konu"], oyun_kimligi)
     ust = UstBaslik(ub if (A.get("ust_baslik") is not None or A.get("konu")) else None, Wo,
-                    oyun_kimligi["kisa_ad"].upper() if A.get("oyun") else None)
+                    oyun_kimligi["kisa_ad"].upper()
+                    if A.get("oyun") or oyun_kimligi["ad"] != oyun.VARSAYILAN["ad"] else None)
     sayac = Sayac(A.get("sayac"), Wo, A.get("sayac_y"))
     flaslar = A.get("flas", [])
 

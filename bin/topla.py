@@ -29,6 +29,25 @@ def calis(cmd, **k):
     return subprocess.run(cmd, **k)
 
 
+def is_json_yaz(J, aday, kayit):
+    """isler/<ad>/is.json: aday, oyun, tur. Varsa yalnız bu üç anahtar güncellenir, ötekiler kalır."""
+    o = kayit.get("oyun")
+    try:
+        oyun = oyunmod.oyun_bilgisi({"oyun": {"ad": o} if isinstance(o, str) else o} if o else {})
+    except ValueError as e:
+        sys.exit(f"hata: aday kaydındaki oyun geçersiz: {e}")
+    yol = J / "is.json"
+    try:
+        mevcut = json.loads(yol.read_text()) if yol.exists() else {}
+        if not isinstance(mevcut, dict):
+            raise ValueError("nesne değil")
+    except (OSError, ValueError) as e:
+        sys.exit(f"hata: {yol} okunamadı ({e}); elle düzeltin ya da silin")
+    mevcut.update({"aday": aday, "oyun": oyun, "tur": kayit.get("tur")})
+    J.mkdir(parents=True, exist_ok=True)
+    yol.write_text(json.dumps(mevcut, ensure_ascii=False, indent=1) + "\n")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("ad")
@@ -38,6 +57,7 @@ def main():
     ap.add_argument("--whisper-yok", action="store_true")
     a = ap.parse_args()
     urller = list(a.urller)
+    aday_kaydi = None
     if a.aday:
         try:
             onayli = oyunmod.kuyruk_dizini(a.aday, oyunmod.kuyruk_koku()) / "onaylanan.jsonl"
@@ -52,11 +72,14 @@ def main():
             d = json.loads(x)
             if d["id"] == a.aday:
                 bulundu = True
+                aday_kaydi = d
                 urller += [v["url"] for v in d.get("videolar", [])]
         if not bulundu:
             sys.exit(f"hata: aday onaylananlar arasında değil: {a.aday} ({onayli})")
     # aynı kanaldan ikinci videoyu alma (bağımsız kaynak kuralı)
-    J = MOTOR / "isler" / a.ad
+    J = oyunmod.isler_koku() / a.ad
+    if aday_kaydi is not None:   # oyun kimliği indirmeden önce işe yazılır; sonraki adımlar (kontrol, paket) buradan okur
+        is_json_yaz(J, a.aday, aday_kaydi)
     ham = J / "kaynak" / "ham"
     ham.mkdir(parents=True, exist_ok=True)
     (J / "dokum").mkdir(exist_ok=True)

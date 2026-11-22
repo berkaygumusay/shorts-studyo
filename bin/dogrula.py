@@ -86,6 +86,9 @@ def main():
             continue
         d.update({"ornek_baslik": s["ornek_baslik"], "videolar": s["videolar"], "makine_puani": s["makine_puani"],
                   "kara_liste_isareti": s.get("kara_liste_isareti", [])})
+        for k in ("oyun", "tur"):   # oyun kimliği taramadan onaylanana, oradan işe (topla -> is.json) taşınır
+            if k in s:
+                d[k] = s[k]
     for e in a.ek_kaynak:
         if "=" not in e:
             sys.exit(f"hata: --ek-kaynak 'aday_id=url' biçiminde olmalı: {e!r}")

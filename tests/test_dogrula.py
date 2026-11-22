@@ -1,4 +1,6 @@
 import json, os, subprocess, sys
+
+import pytest
 from pathlib import Path
 
 BIN = Path(__file__).resolve().parent.parent / "bin"
@@ -6,8 +8,8 @@ RDR = "Red Dead Redemption 2"
 RID = "red-dead-redemption-2--bigfoot"
 
 
-def calistir(betik, tmp, *args, path=None):
-    env = {**os.environ, "MOTOR_KUYRUK": str(tmp)}
+def calistir(betik, tmp, *args, path=None, env_ek=None):
+    env = {**os.environ, "MOTOR_KUYRUK": str(tmp), **(env_ek or {})}
     if path:
         env["PATH"] = f"{path}:{env['PATH']}"
     return subprocess.run([sys.executable, str(BIN / betik), *args], capture_output=True, text=True, env=env)
@@ -106,3 +108,60 @@ def test_ek_kaynak_hatalari(tmp_path):
     assert r.returncode == 1 and "bicimsiz" in r.stderr and "Traceback" not in r.stderr
     r = calistir("dogrula.py", tmp_path, "--oyun", RDR, "--ek-kaynak", "yok--x=https://h/y")
     assert r.returncode == 0 and "yok--x" in r.stderr
+
+
+def sahte_ytdlp(tmp_path):
+    sahte = tmp_path / "sahte"
+    sahte.mkdir(exist_ok=True)
+    yt = sahte / "yt-dlp"
+    yt.write_text("#!/bin/sh\nexit 1\n")
+    yt.chmod(0o755)
+    return sahte
+
+
+def test_oyun_ve_tur_onaylanana_tasinir(tmp_path):
+    tarama_yaz(tmp_path / "red-dead-redemption-2", RID, ["A", "B"])
+    assert calistir("dogrula.py", tmp_path, "--oyun", RDR).returncode == 0
+    d = json.loads((tmp_path / "red-dead-redemption-2" / "dogrulama.json").read_text())[RID]
+    assert d["oyun"] == {"ad": RDR} and d["tur"] == "gizem"
+    assert calistir("dogrula.py", tmp_path, "--onayla", RID).returncode == 0
+    k = json.loads((tmp_path / "red-dead-redemption-2" / "onaylanan.jsonl").read_text().splitlines()[0])
+    assert k["oyun"] == {"ad": RDR} and k["tur"] == "gizem"
+
+
+def test_eski_tarama_satiri_oyunsuz_calisir(tmp_path):
+    s = {"id": "bigfoot", "ornek_baslik": "B", "videolar": [video("v0", "A"), video("v1", "B")], "makine_puani": 5}
+    (tmp_path / "tarama-1.jsonl").write_text(json.dumps(s) + "\n")
+    assert calistir("dogrula.py", tmp_path).returncode == 0
+    assert calistir("dogrula.py", tmp_path, "--onayla", "bigfoot").returncode == 0
+    k = json.loads((tmp_path / "onaylanan.jsonl").read_text().splitlines()[0])
+    assert "oyun" not in k and "tur" not in k
+
+
+def test_topla_aday_is_json_yazar_indirmeden_once(tmp_path):
+    sahte = sahte_ytdlp(tmp_path)
+    kuyruk, isler = tmp_path / "kuyruk", tmp_path / "isler"
+    (kuyruk / "red-dead-redemption-2").mkdir(parents=True)
+    (kuyruk / "red-dead-redemption-2" / "onaylanan.jsonl").write_text(json.dumps(
+        {"id": RID, "oyun": {"ad": RDR, "kisa_ad": "RDR2"}, "tur": "gizem", "videolar": [{"url": "https://y/1"}]}) + "\n")
+    env = {"MOTOR_ISLER": str(isler)}
+    r = calistir("topla.py", kuyruk, "vamp", "--aday", RID, path=sahte, env_ek=env)
+    assert r.returncode == 0, r.stderr
+    is_json = json.loads((isler / "vamp" / "is.json").read_text())
+    assert is_json == {"aday": RID, "oyun": {"ad": RDR, "kisa_ad": "RDR2", "takma_adlar": [], "yayinci": None}, "tur": "gizem"}
+    assert not (BIN.parent / "isler" / "vamp").exists()
+    # var olan is.json: yalnız üç anahtar güncellenir, ötekiler kalır
+    (isler / "vamp" / "is.json").write_text(json.dumps({"aday": "eski", "baska": 1}))
+    assert calistir("topla.py", kuyruk, "vamp", "--aday", RID, path=sahte, env_ek=env).returncode == 0
+    g = json.loads((isler / "vamp" / "is.json").read_text())
+    assert g["aday"] == RID and g["baska"] == 1 and g["tur"] == "gizem" and g["oyun"]["ad"] == RDR
+
+
+def test_topla_oyunsuz_aday_varsayilan_oyun(tmp_path):
+    sahte = sahte_ytdlp(tmp_path)
+    (tmp_path / "onaylanan.jsonl").write_text(json.dumps({"id": "bigfoot", "videolar": []}) + "\n")
+    r = calistir("topla.py", tmp_path, "bf", "--aday", "bigfoot", path=sahte, env_ek={"MOTOR_ISLER": str(tmp_path / "isler")})
+    assert r.returncode == 0, r.stderr
+    j = json.loads((tmp_path / "isler" / "bf" / "is.json").read_text())
+    assert j["oyun"]["ad"] == "GTA 6" and j["tur"] is None and j["aday"] == "bigfoot"
+

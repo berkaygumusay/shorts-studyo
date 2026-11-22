@@ -99,7 +99,7 @@ def _satir_oyunu(d):
 
 def islenenler(oyun=None):
     ids, konular = set(), []
-    p = MOTOR / "islenen.jsonl"
+    p = oyunmod.islenen_yolu()
     ad = (oyun or oyunmod.oyun_bilgisi({}))["ad"]
     if p.exists():
         for satir in p.read_text().splitlines():

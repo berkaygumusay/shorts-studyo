@@ -104,6 +104,12 @@ kart {x0, y0, x1, y1, genislik, orta_y, karart}, katman [{tur: panel|pin|ok, ...
 | `zamanlayici/` | systemd şablonları + `calistir.sh` (KAPALI) |
 | `isler/`, `inceleme/`, `islenen.jsonl` | çalışırken oluşur |
 
+Kök dizinleri ortam değişkenleriyle taşınabilir (boş değer = tanımsız): `MOTOR_KUYRUK`, `MOTOR_ISLER`, `MOTOR_INCELEME`, `MOTOR_ISLENEN` (`islenen.jsonl` dosya yolu). Çözücüler `bin/oyun.py` içinde.
+
+`isler/<iş>/is.json` (`topla --aday` yazar; işin oyunu için tek yetkili kayıt, `ayar.oyun`'dan üstündür): `{"aday": <id>, "oyun": {ad, kisa_ad, takma_adlar, yayinci}, "tur": <anahtar|null>}`.
+
+`islenen.jsonl` satırı (JSON Lines; ajan üretim bitince ekler, `tara.py` eler): `{"video_idler": [<YouTube id>...], "anahtar": [<konu sözcükleri>...], "oyun": {"ad": ...} | "<oyun adı>" (yoksa GTA 6), "durum": "inceleme"|...}`. Oyunlar `oyun.ad`'ın kısa adına (`kisa()`) göre ayrılır: "GTA 6", "GTA VI", "Grand Theft Auto VI" aynı oyundur.
+
 ## Zamanlayıcı (varsayılan KAPALI)
 `zamanlayici/gta6-motor-tara.timer` günde 3 kez tara + dogrula çalıştırır. Üretim aşaması yalnız ajan seçiliyse çalışır.
 Ajanı `GTA6_AJAN=claude|codex|antigravity` ile seç (hazır komutlar `zamanlayici/calistir.sh` içinde; ağ izni açık) ya da

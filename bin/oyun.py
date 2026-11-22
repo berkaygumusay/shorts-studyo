@@ -3,6 +3,7 @@
 
 `ayar.json` içinde `oyun` yoksa her şey bugünkü gibi GTA 6'dır. Yalnız stdlib.
 """
+import json
 import os
 import re
 import unicodedata
@@ -108,9 +109,47 @@ def aday_kimligi(oyun, konu_anahtari):
     return f"{kisa(oyun['ad'])}--{konu_anahtari}"
 
 
+_DEPO = Path(__file__).resolve().parent.parent
+
+
+def _kok(env_adi, varsayilan):
+    env = os.environ.get(env_adi)
+    return Path(env) if env else varsayilan   # boş değer tanımsız sayılır
+
+
 def kuyruk_koku():
-    env = os.environ.get("MOTOR_KUYRUK")
-    return Path(env) if env else Path(__file__).resolve().parent.parent / "kuyruk"
+    return _kok("MOTOR_KUYRUK", _DEPO / "kuyruk")
+
+
+def isler_koku():
+    return _kok("MOTOR_ISLER", _DEPO / "isler")
+
+
+def inceleme_koku():
+    return _kok("MOTOR_INCELEME", _DEPO / "inceleme")
+
+
+def islenen_yolu():
+    return _kok("MOTOR_ISLENEN", _DEPO / "islenen.jsonl")
+
+
+def is_oyunu(is_klasoru, ayar):
+    """Bir işin oyunu, tek çözücü: 1) <iş>/is.json > oyun, 2) ayar.oyun, 3) varsayılan.
+
+    is.json'u `topla` (sunucu) yazar, cekimler.json'u kurgu ajanı; kayıt varsa ajanın dosyası yetki sayılmaz.
+    is.json yoksa ya da `oyun` içermiyorsa sıradaki kaynağa düşer; okunamıyorsa ValueError.
+    """
+    yol = Path(is_klasoru) / "is.json"
+    if yol.exists():
+        try:
+            veri = json.loads(yol.read_text())
+        except (OSError, ValueError) as e:
+            raise ValueError(f"{yol} okunamadı: {e}") from e
+        if not isinstance(veri, dict):
+            raise ValueError(f"{yol} bir nesne olmalı")
+        if veri.get("oyun") is not None:
+            return oyun_bilgisi({"oyun": veri["oyun"]})
+    return oyun_bilgisi(ayar)
 
 
 def kuyruk_dizini(aday_ya_da_oyun, kok):

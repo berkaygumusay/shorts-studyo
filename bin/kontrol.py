@@ -132,7 +132,7 @@ def main():
          "üst başlık, künye ve altyazı tüm videoda ayrıca var")
     # kanca kuralı: ilk cümlede oyun adı (B kalıbı); oyun ayar.oyun'dan, yoksa GTA 6
     oyun = oyun_modul()
-    O = oyun.oyun_bilgisi(A)
+    O = oyun.is_oyunu(J, A)
     kanca_ad = f"Kanca kuralı: ilk cümlede '{O['ad']}' (B kalıbı)"
     mt = J / A.get("metin_dosyasi", "metin.txt")
     if mt.exists():

@@ -1,6 +1,6 @@
 # Ajan adımı: KURGULA (cekimler.json yaz → kur → kareye bak → düzelt)
 
-`<OYUN>` = `cekimler.json > ayar.oyun.ad`; `ayar.oyun` yoksa varsayılan GTA 6. Başka oyun için `ayar.oyun` = {ad, kisa_ad, takma_adlar, yayinci} yaz:
+`<OYUN>` = işin oyunu: `isler/<ad>/is.json > oyun` (`motor.sh topla` yazar; sen düzenleme). Bunu `cekimler.json > ayar.oyun` içine olduğu gibi kopyala ({ad, kisa_ad, takma_adlar, yayinci}); ikisi farklıysa `is.json` kazanır (kontrol ve render onu okur). `is.json` yoksa `ayar.oyun`, o da yoksa varsayılan GTA 6.
 kanca kuralı ilk cümlede oyunun adını, `kisa_ad`'ını ya da takma adını arar (büyük/küçük harf duyarlı), üst bant "<KONU> IN <KISA AD>?" olur.
 
 1. Kilit anlar: `isler/<ad>/kare/*_NN.jpg` (4 sn sayfa; `bin/kare_sayfasi.py` üretir, ffmpeg metin süzgeci gerekmez) + `dokum/*.txt` (oyun diyaloğu) + `kare/*_sahne.txt`.

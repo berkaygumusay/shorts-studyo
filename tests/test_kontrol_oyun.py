@@ -132,3 +132,19 @@ def test_gta_isi_oyunsuz_eskisi_gibi_cizilir(tmp_path):
     """ayar.oyun yok: çok uzun bant bile (36 px'e küçülüp) hatasız çizilir, base davranışı."""
     is_kur(tmp_path, None, konu="a secret alien spaceship wreck", sade=True)
     kare_oku(tmp_path)   # çıkış 0 beklenir
+
+
+def test_is_json_ayar_oyununu_yener(tmp_path):
+    """is.json RDR2 diyor, cekimler.json > ayar.oyun GTA 6 diyor: kontrol ve render RDR2'ye göre karar verir."""
+    is_kur(tmp_path, {"ad": "GTA 6"})
+    (tmp_path / "is.json").write_text(json.dumps({"aday": "x", "oyun": RDR, "tur": None}))
+    r = calis(KUR, "cekimler.json", cwd=tmp_path)
+    assert r.returncode == 0, r.stderr[-2000:]
+    gecen = calis(KONTROL, tmp_path)
+    assert any(x.startswith("| Kanca kuralı: ilk cümlede 'Red Dead Redemption 2' (B kalıbı) | EVET |") for x in satirlar(tmp_path))
+    assert any(x.startswith("| Üst başlık bandı '<KONU> IN RDR2?' | EVET |") for x in satirlar(tmp_path))
+    assert gecen.returncode == 0, gecen.stderr[-1500:]
+    (tmp_path / "metin.txt").write_text("There's a vampire in GTA 6, at night. More.")   # ayar.oyun'un kabul edeceği cümle
+    dusen = calis(KONTROL, tmp_path)
+    assert any(x.startswith("| Kanca kuralı: ilk cümlede 'Red Dead Redemption 2' (B kalıbı) | HAYIR |") for x in satirlar(tmp_path))
+    assert dusen.returncode == 1
