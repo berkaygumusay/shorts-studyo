@@ -317,6 +317,19 @@ describe("yaridaKalanlariIsaretle", () => {
     expect(kesifOku(k, "k3")!.hata).toBeNull();
   });
 
+  it("sirada işler de yarıda olur (suruyor adım bekliyor'a döner)", () => {
+    isYaz(k, "sirada-is", kayit({ durum: "sirada", asama: "uretim", adimlar: adimlar({ seslendir: "bitti", sik: "suruyor" }) }));
+    isYaz(k, "bekleyen", kayit({ durum: "bekliyor" }));
+    const s = yaridaKalanlariIsaretle(k);
+    expect(s.isler).toEqual(["sirada-is"]);
+    const r = isOku(k, "sirada-is")!;
+    expect(r.durum).toBe("yarida");
+    expect(r.asama).toBe("uretim");
+    expect(r.adimlar.seslendir).toBe("bitti");
+    expect(r.adimlar.sik).toBe("bekliyor");
+    expect(isOku(k, "bekleyen")!.durum).toBe("bekliyor");
+  });
+
   it("kökler yokken boş döner", () => {
     expect(yaridaKalanlariIsaretle(k)).toEqual({ isler: [], kesifler: [], okunamayan: [] });
   });

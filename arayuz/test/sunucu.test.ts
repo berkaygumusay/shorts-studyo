@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { kilitAl, uygulamaKur } from "../src/ana.js";
 import { isOku, isYaz, olayEkle } from "../src/durum.js";
 import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, Kilitli, MotorHatasi, Reddedildi } from "../src/hatalar.js";
+import { gercekCalistirici, Motor, type Calistirici } from "../src/motor.js";
 import { Oturum } from "../src/oturum.js";
 import { Butunluk } from "../src/butunluk.js";
 import { OlayYayini, Rezervasyon, Sira, isKanali, kesifKanali } from "../src/sira.js";
@@ -783,6 +784,37 @@ describe("uygulamaKur", () => {
     const v = uygulamaKur({ env: ortam(t), diskBosGb: () => 9 });
     v.birak();
   });
+
+  it("kapat: çalışan motor adımı iptal edilir, bekleyen hiç başlamaz, süreç grubu yok olur, kilit bırakılır", async () => {
+    const t = kokKur();
+    const pidDosyasi = path.join(t, "uyu.pid");
+    const uyu = path.resolve(import.meta.dirname, "sahte-motor", "uyu.sh");
+    const calistirici = (_k: string, _a: string[], s: Parameters<Calistirici>[2]) => gercekCalistirici(uyu, [pidDosyasi], s);
+    const u = uygulamaKur({ env: ortam(t), calistirici, diskBosGb: () => 9 });
+    const motor = new Motor(u.k, calistirici, { HOME: "/h" });
+    let ikinciCalisti = false;
+    const uzun = u.sira.ekle("is:uzun", (sinyal) => motor.kur("uzun", sinyal)).catch((h: unknown) => h);
+    const ikinci = u.sira.ekle("is:ikinci", async () => void (ikinciCalisti = true)).catch((h: unknown) => h);
+    for (let i = 0; i < 100 && !fs.existsSync(pidDosyasi); i++) await new Promise((r) => setTimeout(r, 50));
+    const pid = Number(fs.readFileSync(pidDosyasi, "utf8").trim());
+    expect(pid).toBeGreaterThan(1);
+    await u.kapat();
+    expect((await uzun) as Error).toMatchObject({ name: "AbortError" });
+    expect(await ikinci).toBeInstanceOf(Cakisma);
+    expect(ikinciCalisti).toBe(false);
+    for (let i = 0; i < 40; i++) {
+      try {
+        process.kill(-pid, 0);
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === "ESRCH") break;
+      }
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    expect(() => process.kill(-pid, 0)).toThrow(/ESRCH/);
+    expect(u.sira.calisan()).toBeNull();
+    expect(fs.existsSync(path.join(t, "isler", ".arayuz.kilit"))).toBe(false);
+    await u.kapat(); // ikinci çağrı zararsız
+  }, 20000);
 
   it("kurulum hatasında kilit bırakılır", () => {
     const t = kokKur();

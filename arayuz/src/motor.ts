@@ -18,6 +18,8 @@ export type Calistirici = (
 ) => Promise<{ kod: number; out: string; err: string }>;
 
 const OLDURME_BEKLEME_MS = 2000;
+// İptalde süreç çıktıktan sonra stdio'nun kapanması için en çok bu kadar beklenir (kaçan torun borunun ucunu tutabilir).
+const KAPANIS_BEKLEME_MS = 3000;
 
 function iptalHatasi(): Error {
   const e = new Error("çalıştırma iptal edildi");
@@ -53,6 +55,8 @@ export const gercekCalistirici: Calistirici = (komut, arg, s) =>
     let bitti = false;
     let iptalEdildi = false;
     let oldurmeZamanlayicisi: NodeJS.Timeout | undefined;
+    let kapanisZamanlayicisi: NodeJS.Timeout | undefined;
+    let cikti = false; // 'exit' görüldü (stdio hâlâ açık olabilir)
     const tampon = { out: "", err: "" };
 
     const satirlariAyir = (akis: "out" | "err", parca: string): void => {
@@ -71,11 +75,26 @@ export const gercekCalistirici: Calistirici = (komut, arg, s) =>
       }
     };
 
-    // İptalde süreç gerçekten bitene kadar (close) beklenir; reddetme orada olur.
+    // İptalde süreç gerçekten çıkana (exit) ve stdio kapanana (close) kadar beklenir; ama kaçan bir torun (kendi
+    // oturumunda) boruyu açık tutabilir: exit'ten sonra en çok KAPANIS_BEKLEME_MS beklenip AbortError ile bırakılır.
+    const iptalReddet = (): void => {
+      clearTimeout(oldurmeZamanlayicisi);
+      clearTimeout(kapanisZamanlayicisi);
+      if (bitti) return;
+      bitti = true;
+      s.sinyal?.removeEventListener("abort", iptal);
+      cocuk.stdout.destroy();
+      cocuk.stderr.destroy();
+      red(iptalHatasi());
+    };
+    const kapanisiBekle = (): void => {
+      if (iptalEdildi && cikti && kapanisZamanlayicisi === undefined && !bitti) kapanisZamanlayicisi = setTimeout(iptalReddet, KAPANIS_BEKLEME_MS);
+    };
     const iptal = (): void => {
       if (bitti || iptalEdildi) return;
       iptalEdildi = true;
       if (cocuk.pid !== undefined) oldurmeZamanlayicisi = grubuOldur(cocuk.pid);
+      kapanisiBekle();
     };
     s.sinyal?.addEventListener("abort", iptal, { once: true });
 
@@ -96,9 +115,14 @@ export const gercekCalistirici: Calistirici = (komut, arg, s) =>
       clearTimeout(oldurmeZamanlayicisi);
       red(e);
     });
+    cocuk.on("exit", () => {
+      cikti = true;
+      kapanisiBekle();
+    });
     cocuk.on("close", (kod, sinyal) => {
       s.sinyal?.removeEventListener("abort", iptal);
       clearTimeout(oldurmeZamanlayicisi);
+      clearTimeout(kapanisZamanlayicisi);
       if (bitti) return;
       bitti = true;
       if (iptalEdildi) {

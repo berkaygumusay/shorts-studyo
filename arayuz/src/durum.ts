@@ -240,7 +240,8 @@ export function yaridaKalanlariIsaretle(
       okunamayan.push({ ad, neden: (e as Error).message });
       continue;
     }
-    if (kayit === null || kayit.durum !== "calisiyor") continue;
+    // Kuyruğa girmiş ama başlamamış (sirada) iş de yeniden başlatmada sonsuza dek "sirada" kalırdı.
+    if (kayit === null || (kayit.durum !== "calisiyor" && kayit.durum !== "sirada")) continue;
     const adimlar = { ...kayit.adimlar };
     for (const a of ADIMLAR) if (adimlar[a] === "suruyor") adimlar[a] = "bekliyor";
     try {

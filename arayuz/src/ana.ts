@@ -53,7 +53,14 @@ export type Uygulama = {
   is: IsAkisi;
   /** Tek örnek kilidini bırakır (kapanışta; birden çok çağrı zararsız). */
   birak: () => void;
+  /**
+   * Kapanış: bekleyen işleri düşürür, çalışanı iptal eder (motor süreç grupları öldürülür), kuyruğun boşalmasını en
+   * çok 5 sn bekler ve tek örnek kilidini bırakır. Birden çok çağrı aynı sözü döner.
+   */
+  kapat: () => Promise<void>;
 };
+
+const KAPANIS_BEKLEME_MS = 5000;
 
 const AyarSemasi = z.object({
   turler: z.record(
@@ -311,7 +318,26 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       butunluk,
       ...(o.kalpAtisiMs !== undefined ? { kalpAtisiMs: o.kalpAtisiMs } : {}),
     });
-    return { app, oturum, k, port, ozet, sira, yayin, butunluk, kesif, is, birak };
+    let kapanis: Promise<void> | null = null;
+    const kapat = (): Promise<void> => {
+      kapanis ??= (async () => {
+        // Önce bekleyenler (çalışan bitince sırada yeni iş başlamasın), sonra çalışan.
+        for (const etiket of new Set(sira.bekleyenler())) sira.iptal(etiket);
+        const calisan = sira.calisan();
+        if (calisan !== null) sira.iptal(calisan);
+        let zamanlayici: NodeJS.Timeout | undefined;
+        await Promise.race([
+          sira.bosalt(),
+          new Promise<void>((coz) => {
+            zamanlayici = setTimeout(coz, KAPANIS_BEKLEME_MS);
+          }),
+        ]);
+        clearTimeout(zamanlayici);
+        birak();
+      })();
+      return kapanis;
+    };
+    return { app, oturum, k, port, ozet, sira, yayin, butunluk, kesif, is, birak, kapat };
   } catch (e) {
     birak();
     throw e;
@@ -327,13 +353,14 @@ function main(): void {
     process.exit(1);
   }
   console.log(`açılış: ${u.ozet.isler} iş, ${u.ozet.kesifler} keşif yarıda işaretlendi; okunamayan kayıt: ${u.ozet.okunamayan}`);
+  let sunucu: ReturnType<typeof serve> | undefined;
   const kapat = (kod: number): void => {
-    u.birak();
-    process.exit(kod);
+    sunucu?.close(); // yeni istek kabul edilmez; sonra çalışan iş iptal edilir ve motor süreçleri durdurulur
+    void u.kapat().finally(() => process.exit(kod));
   };
   process.once("SIGINT", () => kapat(0));
   process.once("SIGTERM", () => kapat(0));
-  const sunucu = serve({ fetch: u.app.fetch, hostname: "127.0.0.1", port: u.port }, () => {
+  sunucu = serve({ fetch: u.app.fetch, hostname: "127.0.0.1", port: u.port }, () => {
     // Belirteç yalnız burada, bir kez yazılır; çerez değeri hiçbir yere yazılmaz.
     console.log(`http://127.0.0.1:${u.port}/?b=${u.oturum.tekKullanimlik}`);
   });

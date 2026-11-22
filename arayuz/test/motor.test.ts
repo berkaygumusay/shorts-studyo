@@ -360,6 +360,30 @@ describe("gercekCalistirici", () => {
     await iptalDene("inatci.sh", 4000);
   }, 10000);
 
+  it("iptal: borusunu açık tutan kaçak torun kuyruğu tıkamaz; çıkıştan en çok ~3 sn sonra AbortError", async () => {
+    const pidDosyasi = path.join(k.depo, "torun-tutar.pid");
+    const torunDosyasi = path.join(k.depo, "torun-tutar.torun.pid");
+    const ac = new AbortController();
+    const p = gercekCalistirici(process.execPath, [sahteYol("torun-tutar.mjs"), pidDosyasi, torunDosyasi], { cwd: k.depo, env: ortam, sinyal: ac.signal });
+    const e = p.catch((x) => x);
+    try {
+      for (let i = 0; i < 100 && !(fs.existsSync(pidDosyasi) && fs.existsSync(torunDosyasi)); i++) await new Promise((r) => setTimeout(r, 50));
+      expect(fs.existsSync(torunDosyasi)).toBe(true);
+      const t0 = Date.now();
+      ac.abort();
+      const hata = await e;
+      expect(hata).toBeInstanceOf(Error);
+      expect(hata.name).toBe("AbortError");
+      expect(Date.now() - t0).toBeLessThan(6000); // torun 12 sn yaşar: düzeltme olmadan close o zamana kadar gelmez
+    } finally {
+      try {
+        process.kill(Number(fs.readFileSync(torunDosyasi, "utf8")), "SIGKILL");
+      } catch {
+        /* torun zaten yok */
+      }
+    }
+  }, 20000);
+
   it("sinyalle ölen süreç 128 + sinyal numarası döner", async () => {
     const r = await gercekCalistirici("/bin/sh", ["-c", "kill -KILL $$"], { cwd: k.depo, env: ortam });
     expect(r.kod).toBe(137);

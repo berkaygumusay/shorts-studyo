@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it } from "vitest";
 import { Butunluk } from "../src/butunluk.js";
 import { metniDondur } from "../src/dondur.js";
-import { isOku, isYaz, taslakYaz } from "../src/durum.js";
+import { isOku, isYaz, taslakYaz, yaridaKalanlariIsaretle } from "../src/durum.js";
 import { Kilitli } from "../src/hatalar.js";
 import { IsAkisi } from "../src/is-akisi.js";
 import { Motor, type Calistirici } from "../src/motor.js";
@@ -435,6 +435,16 @@ describe("üretim: sürdürme ve durdurma", () => {
     expect(sayim("seslendir")).toBe(0);
     expect(argvler.map((a) => a[0])[0]).toBe("sik");
     expect(son.durum).toBe("bitti");
+  });
+
+  it("kuyrukta (sirada) kalmış üretim işi yeniden başlatmada yarida olur ve surdur kabul eder", async () => {
+    kayitHazirla({ durum: "sirada" });
+    expect(yaridaKalanlariIsaretle(k).isler).toEqual([AD]);
+    expect(isOku(k, AD)).toMatchObject({ durum: "yarida", asama: "uretim" });
+    const { akis } = kur();
+    const son = await kos(akis); // surdur durum: yarida kabul eder
+    expect(son.durum).toBe("bitti");
+    expect(sayim("seslendir")).toBe(1);
   });
 
   it("çökme sonrası sürdürme: seslendir bütün koşularda tam bir kez", async () => {
