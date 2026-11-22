@@ -94,7 +94,7 @@ Run `./motor.sh` with no arguments for the full list. Command names are Turkish.
 
 ## Local web server (preview)
 
-`./motor.sh arayuz` starts a local HTTP server on `127.0.0.1` only (default port 4317, `ARAYUZ_PORT` to change it). It drives the same pipeline in two human-gated steps: you choose a topic (that click is the engine's approval), then you approve the script (that click starts the paid voice and render). In this release the agent is a recorded fake (`ARAYUZ_AJAN=sahte ARAYUZ_SENARYO=<dir>`); the real agent comes later. Nothing is uploaded or sent. Setup, sign-in and the security model: [arayuz/README.md](arayuz/README.md).
+`./motor.sh arayuz` starts a local HTTP server on `127.0.0.1` only (default port 4317, `ARAYUZ_PORT` to change it). It drives the same pipeline in two human-gated steps: you choose a topic (that click is the engine's approval), then you approve the script (that click starts the paid voice and render). In this release the agent is a recorded fake (`ARAYUZ_AJAN=sahte ARAYUZ_SENARYO=<dir>`); the real agent comes later. Nothing is uploaded or sent. The browser client is built automatically on first start (and whenever its source changed). Setup, sign-in and the security model: [arayuz/README.md](arayuz/README.md).
 
 ## Scheduler (off by default)
 

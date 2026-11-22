@@ -1,0 +1,38 @@
+export type ApiSonuc<T> = { tamam: true; durum: number; veri: T } | { tamam: false; durum: number; hata: string };
+
+const OTURUM_YOK = "oturum yok: terminaldeki giriş adresini aç";
+
+async function istek<T>(yol: string, init: RequestInit): Promise<ApiSonuc<T>> {
+  let yanit: Response;
+  try {
+    yanit = await fetch(yol, { ...init, credentials: "same-origin" });
+  } catch {
+    return { tamam: false, durum: 0, hata: "sunucuya ulaşılamıyor" };
+  }
+  let govde: unknown;
+  let jsonMu = true;
+  try {
+    govde = await yanit.json();
+  } catch {
+    jsonMu = false;
+  }
+  if (yanit.ok && jsonMu) return { tamam: true, durum: yanit.status, veri: govde as T };
+  if (yanit.status === 403) return { tamam: false, durum: 403, hata: OTURUM_YOK };
+  const hata =
+    jsonMu && typeof govde === "object" && govde !== null && typeof (govde as { hata?: unknown }).hata === "string"
+      ? (govde as { hata: string }).hata
+      : `sunucu hatası (${yanit.status})`;
+  return { tamam: false, durum: yanit.status, hata };
+}
+
+export function apiGet<T>(yol: string): Promise<ApiSonuc<T>> {
+  return istek<T>(yol, { method: "GET" });
+}
+
+export function apiPost<T>(yol: string, govde?: unknown): Promise<ApiSonuc<T>> {
+  return istek<T>(yol, {
+    method: "POST",
+    headers: { "X-Arayuz": "1", "Content-Type": "application/json" },
+    body: JSON.stringify(govde ?? {}),
+  });
+}

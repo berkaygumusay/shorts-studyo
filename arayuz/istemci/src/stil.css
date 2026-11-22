@@ -1,0 +1,21 @@
+:root {
+  --zemin: #12151b;
+  --kenar: #0b0d11;
+  --kutu: #1a1e26;
+  --vurgu: #e9b53c;
+  --kanit: #5fd69a;
+  --bilinmiyor: #f2b84b;
+  --hata: #f27b7b;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--zemin);
+  color: #e6e8ec;
+  font: 14px/1.5 system-ui, sans-serif;
+}

@@ -34,6 +34,14 @@ Adresi tarayıcıda bir kez aç: belirteç çereze çevrilir ve geçersiz olur (
 belleğe ve bu satıra yazılır; dosyaya, günlüğe ya da API yanıtına girmez. Sunucuyu `Ctrl+C` ile durdur.
 Şimdilik arayüz ekranı yok; yer tutucu bir sayfa ve `/api/...` uç noktaları vardır (`src/sunucu.ts`).
 
+### İstemci (React 19 + Vite)
+
+İstemci `istemci/` altındadır; derlenmiş hâli `istemci/dist/` (git'te yok) sunucu tarafından sunulur. `./motor.sh arayuz` başlamadan
+önce `istemci/guncel-mi.mjs` ile kaynağın özetini (`dist/.kaynak-ozeti`) karşılaştırır; eskiyse ya da `dist` yoksa kendisi
+`npm --prefix arayuz run istemci:derle` çalıştırır. Elle derlemek için aynı komut. **Sunucu çalışırken derleme yapma** (bütünlük
+kapısı değişikliği görüp sunucuyu kilitler); önce sunucuyu durdur, derle, sonra aç. Vite geliştirme sunucusu kullanılmaz.
+Testler: `npm --prefix arayuz test` hem sunucu (node) hem istemci (jsdom) projesini çalıştırır; `denetle` iki tsconfig'i de denetler.
+
 ## Güvenlik modeli (kısaca)
 
 - **Yalnız `127.0.0.1`.** Başka bir adresten (ör. yerel ağ IP'si) bağlantı kurulamaz. `Host`, `Origin` ve `Sec-Fetch-Site`
