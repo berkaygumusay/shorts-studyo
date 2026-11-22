@@ -8,10 +8,10 @@ import { isOku, isYaz, kesifYaz, olaylariOku, taslakOku } from "../src/durum.js"
 import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, Kilitli, Reddedildi } from "../src/hatalar.js";
 import { IsAkisi } from "../src/is-akisi.js";
 import { Motor, type Calistirici } from "../src/motor.js";
-import { SahteAjan, type Senaryo } from "../src/sahte-ajan.js";
+import { SahteAjan, type SahteAdim, type Senaryo } from "../src/sahte-ajan.js";
 import { MetinCiktisiSemasi } from "../src/semalar.js";
 import { OlayYayini, Rezervasyon, Sira } from "../src/sira.js";
-import type { Kesif, Konu } from "../src/tipler.js";
+import type { IsKaydi, Kesif, Konu } from "../src/tipler.js";
 import type { Kokler } from "../src/yollar.js";
 
 const engel = vi.hoisted(() => ({ f: null as null | ((kayit: { asama: string; durum: string }) => boolean) }));
@@ -244,6 +244,14 @@ function onaylananYaz(aday: string, videolar: unknown[]): void {
 function dogrulamaYaz(tum: Record<string, unknown>): void {
   fs.mkdirSync(kuyrukDizini, { recursive: true });
   fs.writeFileSync(path.join(kuyrukDizini, "dogrulama.json"), JSON.stringify(tum));
+}
+
+/** metniOnayla isteği kabul eder ve hemen 'sirada' kaydıyla döner; karar kuyruk boşalınca verilir: buradaki yardımcı kararı bekler. */
+async function onayla(akis: IsAkisi, metin: string, kabul: boolean, sha: string): Promise<IsKaydi> {
+  const kabulEdilen = await akis.metniOnayla(AD, metin, kabul, sha);
+  expect(kabulEdilen.durum).toBe("sirada");
+  await sira.bosalt();
+  return akis.oku(AD)!;
 }
 
 const taslakSha = (akis: IsAkisi, ad = AD): string => akis.taslakOku(ad)!.sha;
@@ -515,11 +523,10 @@ describe("metniDuzelt", () => {
 describe("metniOnayla", () => {
   it("taslakla aynı metin: metin_denetle çağrılmaz, dondurulur, üretim sıraya girer (seslendir 0)", async () => {
     const { akis, ajan } = await metinOnayinda();
-    const kayit = await akis.metniOnayla(AD, METIN.metin + "\r\n", false, taslakSha(akis));
-    expect(kayit).toMatchObject({ asama: "uretim", durum: "sirada", geri_donus_nedeni: null });
+    const kayit = await onayla(akis, METIN.metin + "\r\n", false, taslakSha(akis));
+    expect(kayit).toMatchObject({ asama: "uretim", geri_donus_nedeni: null }); // yardımcı üretim koşusunu da bekler (sahte seslendir hata verir)
     expect(kayit.onayli_metin_sha).toMatch(/^[0-9a-f]{64}$/);
     expect(ajan.cagrilar.map((c) => c.asama)).not.toContain("metin_denetle");
-    await sira.bosalt();
     expect(uretimCagrilari).toEqual([AD]);
     expect(sayim("seslendir")).toBe(1); // üretimin ilk motor adımı (bu dosyada sahte, hata döner)
     expect(fs.readFileSync(path.join(ac(AD), "metin.txt"), "utf8")).toBe(METIN.metin + "\n");
@@ -539,7 +546,7 @@ describe("metniOnayla", () => {
     const dayanaksiz = [{ cumle: "Tren aslında bir hayalet.", neden: "kanıt yok" }];
     const { akis, ajan } = await metinOnayinda({ ...AJAN_METIN, metin_denetle: { cikti: { dayanaksiz } } });
     const elle = METIN.metin + " Tren aslında bir hayalet.";
-    const uyari = await akis.metniOnayla(AD, elle, false, taslakSha(akis));
+    const uyari = await onayla(akis, elle, false, taslakSha(akis));
     expect(uyari).toMatchObject({ asama: "metin_onayi", durum: "bekliyor", metin_uyarilari: dayanaksiz, onayli_metin_sha: null });
     await sira.bosalt();
     expect(uretimCagrilari).toEqual([]);
@@ -547,9 +554,8 @@ describe("metniOnayla", () => {
     expect(isOku(k, AD)?.metin_uyarilari).toEqual(dayanaksiz);
     expect(ajan.cagrilar.at(-1)).toMatchObject({ asama: "metin_denetle", girdi: { metin: elle, iddialar: METIN.iddialar } });
 
-    const son = await akis.metniOnayla(AD, elle, true, taslakSha(akis));
-    expect(son).toMatchObject({ asama: "uretim", durum: "sirada" });
-    await sira.bosalt();
+    const son = await onayla(akis, elle, true, taslakSha(akis));
+    expect(son).toMatchObject({ asama: "uretim" }); // yardımcı üretim koşusunun sonunu da bekler (sahte seslendir hata verir)
     expect(uretimCagrilari).toEqual([AD]);
     expect(fs.readFileSync(path.join(ac(AD), "metin.txt"), "utf8")).toBe(elle + "\n");
   });
@@ -558,7 +564,7 @@ describe("metniOnayla", () => {
     const { akis } = await metinOnayinda();
     expect(await dene(() => akis.metniOnayla(AD, "  \n ", false, taslakSha(akis)))).toBeInstanceOf(GecersizGirdi);
     expect(await dene(() => akis.metniOnayla(AD, "a".repeat(3001), false, taslakSha(akis)))).toBeInstanceOf(GecersizGirdi);
-    await akis.metniOnayla(AD, "a".repeat(3000), true, taslakSha(akis));
+    await onayla(akis, "a".repeat(3000), true, taslakSha(akis));
     await sira.bosalt();
     expect(uretimCagrilari).toEqual([AD]);
   });
@@ -570,7 +576,7 @@ describe("metniOnayla", () => {
       expect(await dene(() => akis.metniOnayla(AD, `Metin ${kotu} sonu`, true, sha)), JSON.stringify(kotu)).toBeInstanceOf(GecersizGirdi);
     }
     expect(uretimCagrilari).toEqual([]);
-    await akis.metniOnayla(AD, "Birinci satır.\nİkinci satır.", true, sha); // rezervasyon bırakılmış, \n serbest
+    await onayla(akis, "Birinci satır.\nİkinci satır.", true, sha); // rezervasyon bırakılmış, \n serbest
     await sira.bosalt();
     expect(uretimCagrilari).toEqual([AD]);
   });
@@ -611,14 +617,31 @@ describe("metniOnayla", () => {
 
   it("denetim ajanı çalışırken durdur: iş metin_onayi'nda bekliyor kalır, dondurulmaz", async () => {
     const { akis } = await metinOnayinda({ ...AJAN_METIN, metin_denetle: { cikti: { dayanaksiz: [] }, gecikmeMs: 5000 } });
-    const vaat = akis.metniOnayla(AD, "başka bir metin", false, taslakSha(akis));
+    await akis.metniOnayla(AD, "başka bir metin", false, taslakSha(akis));
     await beklePencere(() => sira.calisan() === "is:" + AD);
     await new Promise((r) => setTimeout(r, 20));
     akis.durdur(AD);
-    const kayit = await vaat;
+    await sira.bosalt();
+    const kayit = akis.oku(AD);
     expect(kayit).toMatchObject({ asama: "metin_onayi", durum: "bekliyor", onayli_metin_sha: null });
     expect(uretimCagrilari).toEqual([]);
     expect(await dene(() => akis.durdur(AD))).toBeInstanceOf(Cakisma); // artık durdurulacak bir şey yok
+  });
+});
+
+describe("yazım girdisi etiketi", () => {
+  it("sıra meşgulken yazım girdisi 'yaz:' etiketlidir: bekleyenler/durdur/durmusMu onu iş koşusu saymaz; yazım yine yapılır", async () => {
+    const { akis } = await metinOnayinda();
+    kaydiDegistir(AD, (o) => ({ ...o, durum: "hata", hata: { adim: null, ileti: "eski" } }));
+    const m = await mesgulEt();
+    akis.surdur(AD); // metin_onayi: yalnız kayıt değişir -> yalnız yazım girdisi sıraya girer
+    expect(sira.bekleyenler()).toEqual(["yaz:" + AD]);
+    expect(() => akis.durdur(AD)).toThrow(Cakisma); // iş koşusu yok; yazım girdisi düşürülmez
+    expect(sira.bekleyenler()).toEqual(["yaz:" + AD]);
+    m.serbest();
+    await m.bitti;
+    await sira.bosalt();
+    expect(isOku(k, AD)).toMatchObject({ durum: "bekliyor", hata: null });
   });
 });
 
@@ -680,6 +703,21 @@ describe("kapı ihlali sonrası güven (inceleme 1)", () => {
     expect(isOku(k, AD2)).toMatchObject({ durum: "hata", kurcalandi: true, hata: { adim: null, ileti: "başka bir ajan bu işi değiştirdi" } });
   });
 
+  it("ajan BAŞKA işin is.json'ını şema-geçerli biçimde sahteler (uretim + sahte sha): kilit, o iş kurcalandi + hata", async () => {
+    const sahteAdim: SahteAdim = { cikti: METIN };
+    const { akis } = kur({ ...AJAN_METIN, metin: [{ cikti: METIN }, sahteAdim] });
+    await akis.konuSec(KESIF, ADAY2);
+    await sira.bosalt();
+    const yol = path.join(ac(AD2), "is.json");
+    const sahte = { ...(JSON.parse(fs.readFileSync(yol, "utf8")) as object), asama: "uretim", durum: "bitti", onayli_metin_sha: "f".repeat(64) };
+    sahteAdim.dosyalar = { [yol]: JSON.stringify(sahte) };
+    await akis.konuSec(KESIF, ADAY);
+    await sira.bosalt();
+    expect(butunluk.kilitli).toBe(true);
+    expect(isOku(k, AD2)).toMatchObject({ durum: "hata", kurcalandi: true, hata: { adim: null, ileti: "başka bir ajan bu işi değiştirdi" } });
+    expect(isOku(k, AD)).toMatchObject({ durum: "hata", kurcalandi: true });
+  });
+
   it("kurban iş ihlalli koşunun ARKASINDA sıradaysa da işareti Kilitli dalı ezmez", async () => {
     const { akis } = kur({
       ...AJAN_METIN,
@@ -711,7 +749,7 @@ describe("kapı ihlali sonrası güven (inceleme 1)", () => {
 
   it("metin_denetle de kapıdan geçer: korunan dosyaya yazarsa hata + kurcalandi", async () => {
     const { akis } = await metinOnayinda({ ...AJAN_METIN, metin_denetle: { cikti: { dayanaksiz: [] }, dosyalar: { "kaynaklar.json": "{}" } } });
-    const son = await akis.metniOnayla(AD, "elle yazılmış başka metin", false, taslakSha(akis));
+    const son = await onayla(akis, "elle yazılmış başka metin", false, taslakSha(akis));
     expect(son).toMatchObject({ durum: "hata", kurcalandi: true, asama: "metin_onayi" });
     expect(fs.existsSync(path.join(ac(AD), "metin.txt"))).toBe(false);
     expect(uretimCagrilari).toEqual([]);
@@ -769,6 +807,38 @@ describe("onay tıklamasız çalışmaz (inceleme 1)", () => {
     expect(sayim("onayla")).toBe(2); // yeni tıklama = yeni onay
     expect(fs.readdirSync(k.isler)).toEqual([AD]);
     expect(isOku(k, AD)).toMatchObject({ asama: "metin_onayi", durum: "bekliyor", hata: null });
+  });
+
+  it("adayın tüm işleri değerlendirilir: x kurcalanmış + x-2 çalışıyorsa yeni tıklama Cakisma, x-3 açılmaz", async () => {
+    const { akis } = kur({
+      ...AJAN_METIN,
+      metin: [{ cikti: METIN, dosyalar: { "is.json": JSON.stringify({ kotu: 1 }) } }, { cikti: METIN, gecikmeMs: 5000 }],
+    });
+    await akis.konuSec(KESIF, ADAY);
+    await sira.bosalt();
+    expect(isOku(k, AD)?.kurcalandi).toBe(true);
+    await akis.konuSec(KESIF, ADAY); // kurcalanan yeniden kullanılmaz: -2
+    await beklePencere(() => sira.calisan() === `is:${AD}-2`);
+    expect(await dene(() => akis.konuSec(KESIF, ADAY))).toBeInstanceOf(Cakisma);
+    expect(fs.readdirSync(k.isler).sort()).toEqual([AD, `${AD}-2`]);
+    akis.durdur(`${AD}-2`);
+    await sira.bosalt();
+  });
+
+  it("diskte x kurcalanmış + x-2 metin onayında bekliyorsa (bellekte değil) yeni tıklama Cakisma; x-3 açılmaz, x-2 durmuşsa yeniden kullanılır", async () => {
+    const { akis } = kur({ ...AJAN_METIN, metin: [{ cikti: METIN, dosyalar: { "is.json": JSON.stringify({ kotu: 1 }) } }, { cikti: METIN }] });
+    await akis.konuSec(KESIF, ADAY);
+    await sira.bosalt();
+    await akis.konuSec(KESIF, ADAY);
+    await sira.bosalt();
+    expect(isOku(k, `${AD}-2`)).toMatchObject({ asama: "metin_onayi", durum: "bekliyor" });
+    expect(await dene(() => akis.konuSec(KESIF, ADAY))).toBeInstanceOf(Cakisma);
+    expect(fs.readdirSync(k.isler).sort()).toEqual([AD, `${AD}-2`]);
+    // x-2 onayı hiç tamamlanmadan durmuş olsaydı yeni tıklama onu (aynı adla) yeniden başlatırdı
+    kaydiDegistir(`${AD}-2`, (o) => ({ ...o, asama: "hazirlik", durum: "durduruldu", adimlar: { ...o.adimlar, onay: "bekliyor", topla: "bekliyor", metin: "bekliyor" } }));
+    await akis.konuSec(KESIF, ADAY);
+    await sira.bosalt();
+    expect(fs.readdirSync(k.isler).sort()).toEqual([AD, `${AD}-2`]);
   });
 
   it("onay bitmişse aynı konu yeniden seçilemez (Cakisma)", async () => {
@@ -907,7 +977,7 @@ describe("taslak kimliği (inceleme 1)", () => {
     await sira.bosalt();
     expect(akis.taslakOku(AD)!.sha).not.toBe(t.sha);
     expect(await dene(() => akis.metniOnayla(AD, METIN.metin, false, t.sha))).toBeInstanceOf(Cakisma);
-    const son = await akis.metniOnayla(AD, "düz metin", true, akis.taslakOku(AD)!.sha);
+    const son = await onayla(akis, "düz metin", true, akis.taslakOku(AD)!.sha);
     expect(son.asama).toBe("uretim");
   });
 });
@@ -918,7 +988,7 @@ describe("yazım sırası ve ertelenmiş yazımlar (inceleme 1)", () => {
     const gunluk = path.join(ac(AD), "olaylar.jsonl");
     fs.rmSync(gunluk);
     fs.mkdirSync(gunluk);
-    const kayit = await akis.metniOnayla(AD, METIN.metin, false, taslakSha(akis));
+    const kayit = await onayla(akis, METIN.metin, false, taslakSha(akis));
     expect(kayit.asama).toBe("uretim");
     await sira.bosalt();
     // Üretim sıraya girdi ve koştu; adım günlüğü de yazılamadığından ilk adımda hata verdi (motor çağrılmadı).
@@ -928,7 +998,7 @@ describe("yazım sırası ve ertelenmiş yazımlar (inceleme 1)", () => {
 
   it("uretim aşamasında hata kalan iş surdur ile üretimi yeniden sıraya alır", async () => {
     const { akis } = await metinOnayinda();
-    await akis.metniOnayla(AD, METIN.metin, false, taslakSha(akis));
+    await onayla(akis, METIN.metin, false, taslakSha(akis));
     await sira.bosalt();
     kaydiDegistir(AD, (o) => ({ ...o, durum: "hata", hata: { adim: null, ileti: "x" } }));
     akis.surdur(AD);
@@ -955,12 +1025,13 @@ describe("yazım sırası ve ertelenmiş yazımlar (inceleme 1)", () => {
     const { akis } = await metinOnayinda();
     const sha = taslakSha(akis);
     let m = await mesgulEt();
-    const vaat = akis.metniOnayla(AD, METIN.metin, false, sha);
+    const kabul = await akis.metniOnayla(AD, METIN.metin, false, sha);
+    expect(kabul.durum).toBe("sirada");
     expect(isOku(k, AD)?.durum).toBe("bekliyor");
     m.serbest();
     await m.bitti;
-    expect((await vaat).asama).toBe("uretim");
     await sira.bosalt();
+    expect(akis.oku(AD)?.asama).toBe("uretim");
     expect(butunluk.kilitli).toBe(false);
 
     // ikinci iş: durdurulmuş hazırlık
@@ -1032,12 +1103,12 @@ describe("kilit sıradaki koşuları da durdurur (inceleme 2)", () => {
     const { akis } = await metinOnayinda();
     const sha = taslakSha(akis);
     const m = await mesgulEt();
-    const vaat = akis.metniOnayla(AD, METIN.metin, false, sha);
+    await akis.metniOnayla(AD, METIN.metin, false, sha);
     butunluk.kilitle("deneme");
     m.serbest();
     await m.bitti;
-    const kayit = await vaat;
     await sira.bosalt();
+    const kayit = akis.oku(AD);
     expect(kayit).toMatchObject({ asama: "metin_onayi", durum: "hata", onayli_metin_sha: null });
     expect(fs.existsSync(path.join(ac(AD), "metin.txt"))).toBe(false);
     expect(uretimCagrilari).toEqual([]);
@@ -1050,7 +1121,7 @@ describe("kilit sıradaki koşuları da durdurur (inceleme 2)", () => {
     yayin.abone("is:" + AD, (o) => {
       if (o.ileti.includes("donduruldu")) butunluk.kilitle("deneme");
     });
-    await akis.metniOnayla(AD, METIN.metin, false, sha);
+    await onayla(akis, METIN.metin, false, sha);
     await sira.bosalt();
     expect(uretimCagrilari).toEqual([]);
     expect(isOku(k, AD)).toMatchObject({ asama: "uretim", durum: "hata" });
@@ -1071,7 +1142,7 @@ describe("kilit sıradaki koşuları da durdurur (inceleme 2)", () => {
 describe("üretim onaylı metni yeniden doğrular (inceleme 2)", () => {
   it("surdur uretim: sha yoksa Reddedildi; dondurulmuş metin değişmişse iş hata+kurcalandi, sunucu kilitlenmez, üretim çağrılmaz", async () => {
     const { akis } = await metinOnayinda();
-    await akis.metniOnayla(AD, METIN.metin, false, taslakSha(akis));
+    await onayla(akis, METIN.metin, false, taslakSha(akis));
     await sira.bosalt();
     expect(uretimCagrilari).toEqual([AD]);
 
@@ -1098,11 +1169,12 @@ describe("üretim onaylı metni yeniden doğrular (inceleme 2)", () => {
     const tutan = new Promise<void>((c) => (serbest = c));
     const bitti = sira.ekle("is:baska", () => tutan); // kapısız tutucu: taslak serbestçe değiştirilebilir
     await beklePencere(() => sira.calisan() === "is:baska");
-    const vaat = akis.metniOnayla(AD, METIN.metin, false, sha);
+    await akis.metniOnayla(AD, METIN.metin, false, sha);
     fs.writeFileSync(path.join(ac(AD), "taslak", "metin.json"), JSON.stringify({ ...METIN, metin: "başka taslak" }));
     serbest();
     await bitti;
-    const kayit = await vaat;
+    await sira.bosalt();
+    const kayit = akis.oku(AD);
     expect(kayit).toMatchObject({ asama: "metin_onayi", durum: "bekliyor", geri_donus_nedeni: "taslak değişti", onayli_metin_sha: null });
     expect(fs.existsSync(path.join(ac(AD), "metin.txt"))).toBe(false);
     expect(uretimCagrilari).toEqual([]);
@@ -1116,7 +1188,7 @@ describe("üretim onaylı metni yeniden doğrular (inceleme 2)", () => {
     expect(akis.oku(AD)?.asama).toBe("metin_onayi");
     expect(uretimCagrilari).toEqual([]);
     engel.f = null;
-    const kayit = await akis.metniOnayla(AD, METIN.metin, false, taslakSha(akis));
+    const kayit = await onayla(akis, METIN.metin, false, taslakSha(akis));
     expect(kayit.asama).toBe("uretim");
     await sira.bosalt();
     expect(uretimCagrilari).toEqual([AD]);

@@ -1,6 +1,8 @@
 """Kontrol ve render oyun adını kullanır (ayar.oyun). Sentetik, ağsız, ~6 sn'lik gerçek render."""
 import json
+import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -55,15 +57,42 @@ def satirlar(d):
     return (d / "KONTROL.md").read_text().splitlines()
 
 
-def test_gta_madde_metinleri_degismedi():
-    md = KOK / "isler" / "bigfoot" / "KONTROL.md"
-    if not md.exists():
+def _bigfoot_kopyasi(hedef):
+    """isler/bigfoot'tan `kontrol`ün okuduklarını hedef/bigfoot'a kopyalar (kaynak/ ve ara dosyalar yok).
+
+    Çıktı videosu (~40 MB) de gerçekten kopyalanır: sert bağ gerçek dosyanın nlink/ctime'ını değiştirirdi (arayüz
+    bütünlük kapısı bunu başka işin dosyasına dokunma sayar).
+    """
+    gercek = KOK / "isler" / "bigfoot"
+    kopya = hedef / "bigfoot"
+    kopya.mkdir()
+    for ad in ("cekimler.json", "is.json", "metin.txt"):
+        if (gercek / ad).exists():
+            shutil.copy2(gercek / ad, kopya / ad)
+    for ad in ("dokum", "zaman"):
+        if (gercek / ad).exists():
+            shutil.copytree(gercek / ad, kopya / ad)
+    (kopya / "cikti").mkdir()
+    for video in (gercek / "cikti").glob("*.mp4"):
+        shutil.copy2(video, kopya / "cikti" / video.name)
+    return kopya
+
+
+def test_gta_madde_metinleri_degismedi(tmp_path):
+    gercek = KOK / "isler" / "bigfoot"
+    if not (gercek / "cekimler.json").exists():
         pytest.skip("isler/bigfoot yok")
-    r = calis(KOK / "motor.sh", "kontrol", "bigfoot")
+    rapor = gercek / "KONTROL.md"
+    once = rapor.stat().st_mtime_ns if rapor.exists() else None
+    kopya = _bigfoot_kopyasi(tmp_path)
+    r = subprocess.run([str(KOK / "motor.sh"), "kontrol", "bigfoot"], capture_output=True, text=True,
+                       env={**os.environ, "MOTOR_ISLER": str(tmp_path)})
     assert r.returncode == 0, r.stderr
+    md = (kopya / "KONTROL.md").read_text()
     for parca in ("| Kanca kuralı: ilk cümlede 'GTA 6' (B kalıbı) | EVET |",
                   "| Üst başlık bandı '<KONU> IN GTA 6?' | EVET |"):
-        assert parca in md.read_text()
+        assert parca in md
+    assert (rapor.stat().st_mtime_ns if rapor.exists() else None) == once   # gerçek iş dizinine dokunulmadı
 
 
 @pytest.fixture(scope="module")
@@ -73,6 +102,17 @@ def rdr_is(tmp_path_factory):
     r = calis(KUR, "cekimler.json", cwd=d)
     assert r.returncode == 0, r.stderr[-2000:]
     return d
+
+
+def test_kur_eksik_cikti_dizinini_kendisi_acar(tmp_path):
+    """Taze işte (arayüz sunucusu hazırlamaz) cikti/ yoktur; kur.py onu açıp render'ı yazmalıdır."""
+    is_kur(tmp_path, RDR)
+    shutil.rmtree(tmp_path / "cikti")
+    assert not (tmp_path / "cikti").exists()
+    r = calis(KUR, "cekimler.json", cwd=tmp_path)
+    assert r.returncode == 0, r.stderr[-2000:]
+    video = tmp_path / "cikti" / "x.mp4"
+    assert video.exists() and video.stat().st_size > 0
 
 
 def test_baska_oyun_gecer_ve_duser(rdr_is):

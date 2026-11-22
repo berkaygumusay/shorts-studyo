@@ -200,6 +200,15 @@ describe("motorOrtami", () => {
     expect(o.MOTOR_ISLENEN).toBe(k.islenen);
   });
 
+  it("transkript ayarları (GTA6_TRANSKRIPT, GTA6_WHISPER_MODEL, GTA6_WHISPER_CPU) varsa geçer, yoksa eklenmez", () => {
+    const k = kokleriCoz({ MOTOR_DEPO: gecici() });
+    const o = motorOrtami(k, { GTA6_TRANSKRIPT: "yok", GTA6_WHISPER_MODEL: "small", GTA6_WHISPER_CPU: "4", GTA6_BASKA: "x" });
+    expect(o).toMatchObject({ GTA6_TRANSKRIPT: "yok", GTA6_WHISPER_MODEL: "small", GTA6_WHISPER_CPU: "4" });
+    expect(o.GTA6_BASKA).toBeUndefined();
+    const bos = motorOrtami(k, {});
+    for (const ad of ["GTA6_TRANSKRIPT", "GTA6_WHISPER_MODEL", "GTA6_WHISPER_CPU"]) expect(Object.hasOwn(bos, ad)).toBe(false);
+  });
+
   it(".venv/bin varsa PATH'in başındadır", () => {
     const t = gecici();
     fs.mkdirSync(path.join(t, ".venv", "bin"), { recursive: true });

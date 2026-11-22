@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { statSync, chmodSync, closeSync, linkSync, mkdirSync, openSync, writeSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync, appendFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -7,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { anlikGoruntu, Butunluk, depoKorunanlari, karsilastir, KILIT_ISARETI_ADI, kokKorunanlari } from "../src/butunluk.js";
 import { KapiIhlali, Kilitli } from "../src/hatalar.js";
 import { motorAraclariniCoz, motorYolDizinleri } from "../src/yollar.js";
+import { fifoYap, fifoYazicisi, MKFIFO_VAR } from "./yardimci/fifo.js";
+import type { ChildProcess } from "node:child_process";
 import type { Kokler } from "../src/yollar.js";
 
 let tmp: string;
@@ -162,10 +163,18 @@ describe("anlikGoruntu / karsilastir", () => {
     expect(karsilastir(once, anlikGoruntu([k.isler]), [])).toEqual([{ yol: join(gercekTmp, "isler/is1/buyuk.bin"), tur: "degisti" }]);
   });
 
-  it("özel dosya (FIFO) girdi olur", () => {
-    execFileSync("mkfifo", [join(k.isler, "is1/boru")]);
-    const g = anlikGoruntu([k.isler]);
-    expect(g.has(join(gercekTmp, "isler/is1/boru"))).toBe(true);
+  // FIFO'yu bloklayarak okuyan bir gerileme testi dondurmasın: yazıcı çocuk süreç okumayı en çok birkaç sn ile sınırlar.
+  it.skipIf(!MKFIFO_VAR)("özel dosya (FIFO) girdi olur ve okunmaz", () => {
+    fifoYap(join(k.isler, "is1/boru"));
+    const yazici = fifoYazicisi(join(k.isler, "is1/boru"));
+    try {
+      const t0 = Date.now();
+      const g = anlikGoruntu([k.isler]);
+      expect(g.has(join(gercekTmp, "isler/is1/boru"))).toBe(true);
+      expect(Date.now() - t0).toBeLessThan(1500);
+    } finally {
+      yazici.kill("SIGKILL");
+    }
   });
 
   it("izinli yol ve altı sayılmaz; yalnız önek benzerliği izin vermez", () => {
@@ -397,27 +406,22 @@ describe("Butunluk.korumali", () => {
       expect(h.ihlaller.map((i: { yol: string }) => i.yol)).toContain(join(gercekTmp, "isler/is1/taslak/h"));
     });
 
-    const mkfifo = (yol: string) => {
-      try {
-        execFileSync("mkfifo", [yol]);
-        return true;
-      } catch {
-        return false;
-      }
-    };
-
-    it("taslak içinde FIFO ihlal (iş düzeyi)", async () => {
+    it.skipIf(!MKFIFO_VAR)("taslak içinde FIFO ihlal (iş düzeyi)", async () => {
       const b = new Butunluk(k);
-      let var_ = true;
-      const h = await b
-        .korumali(izin(), async () => {
-          var_ = mkfifo(join(k.isler, "is1/taslak/x.json"));
-        })
-        .catch((e) => e);
-      if (!var_) return; // mkfifo yok
-      expect(h).toBeInstanceOf(KapiIhlali);
-      expect(h.depoDuzeyi).toBe(false);
-      expect(h.ihlaller).toEqual([{ yol: join(gercekTmp, "isler/is1/taslak/x.json"), tur: "eklendi" }]);
+      let yazici: ChildProcess | undefined;
+      try {
+        const h = await b
+          .korumali(izin(), async () => {
+            fifoYap(join(k.isler, "is1/taslak/x.json"));
+            yazici = fifoYazicisi(join(k.isler, "is1/taslak/x.json"));
+          })
+          .catch((e) => e);
+        expect(h).toBeInstanceOf(KapiIhlali);
+        expect(h.depoDuzeyi).toBe(false);
+        expect(h.ihlaller).toEqual([{ yol: join(gercekTmp, "isler/is1/taslak/x.json"), tur: "eklendi" }]);
+      } finally {
+        yazici?.kill("SIGKILL");
+      }
     });
 
     it("taslak düz dosyayla değiştirilirse depo düzeyi ve kilit", async () => {
@@ -433,18 +437,23 @@ describe("Butunluk.korumali", () => {
       expect(b.kilitli).toBe(true);
     });
 
-    it("taslak FIFO ile değiştirilirse depo düzeyi ve kilit", async () => {
+    it.skipIf(!MKFIFO_VAR)("taslak FIFO ile değiştirilirse depo düzeyi ve kilit", async () => {
       const b = new Butunluk(k);
-      let var_ = true;
-      const h = await b
-        .korumali(izin(), async () => {
-          rmSync(join(k.isler, "is1/taslak"), { recursive: true });
-          var_ = mkfifo(join(k.isler, "is1/taslak"));
-        })
-        .catch((e) => e);
-      if (!var_) return;
-      expect(h.depoDuzeyi).toBe(true);
-      expect(b.kilitli).toBe(true);
+      let yazici: ChildProcess | undefined;
+      try {
+        const h = await b
+          .korumali(izin(), async () => {
+            rmSync(join(k.isler, "is1/taslak"), { recursive: true });
+            fifoYap(join(k.isler, "is1/taslak"));
+            yazici = fifoYazicisi(join(k.isler, "is1/taslak"));
+          })
+          .catch((e) => e);
+        expect(h).toBeInstanceOf(KapiIhlali);
+        expect(h.depoDuzeyi).toBe(true);
+        expect(b.kilitli).toBe(true);
+      } finally {
+        yazici?.kill("SIGKILL");
+      }
     });
 
     it("{dosya}: ekleme serbest; sert bağla değiştirme ihlal; sembolik bağ depo düzeyi", async () => {
@@ -473,12 +482,30 @@ describe("Butunluk.korumali", () => {
       expect(b2.kilitli).toBe(true);
     });
 
-    it("{dosya} yolunda dizin/FIFO oluşursa ihlal (iş düzeyi)", async () => {
+    it("{dosya} yolunda dizin oluşursa ihlal (iş düzeyi)", async () => {
       const olay = join(k.isler, "is1/olaylar.jsonl");
       const b = new Butunluk(k);
       const h = await b.korumali([{ dosya: olay }], async () => mkdirSync(olay)).catch((e) => e);
       expect(h).toBeInstanceOf(KapiIhlali);
       expect(h.depoDuzeyi).toBe(false);
+    });
+
+    it.skipIf(!MKFIFO_VAR)("{dosya} yolunda FIFO oluşursa ihlal (iş düzeyi)", async () => {
+      const olay = join(k.isler, "is1/olaylar.jsonl");
+      const b = new Butunluk(k);
+      let yazici: ChildProcess | undefined;
+      try {
+        const h = await b
+          .korumali([{ dosya: olay }], async () => {
+            fifoYap(olay);
+            yazici = fifoYazicisi(olay);
+          })
+          .catch((e) => e);
+        expect(h).toBeInstanceOf(KapiIhlali);
+        expect(h.depoDuzeyi).toBe(false);
+      } finally {
+        yazici?.kill("SIGKILL");
+      }
     });
 
     it("izinli dosya (olaylar.jsonl) olarak var olmayıp sonradan oluşması ihlal değil", async () => {

@@ -82,7 +82,7 @@ export function motorOrtami(k: Kokler, env: Ortam): Record<string, string> {
   yollar.push(path.join(os.homedir(), ".local", "bin"), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin");
 
   const o: Record<string, string> = { PATH: yollar.join(":") };
-  for (const ad of ["HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "TMPDIR", "UV_OFFLINE", "UV_CACHE_DIR"]) {
+  for (const ad of ["HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "TMPDIR", "UV_OFFLINE", "UV_CACHE_DIR", "GTA6_TRANSKRIPT", "GTA6_WHISPER_MODEL", "GTA6_WHISPER_CPU"]) {
     const d = env[ad];
     if (d !== undefined) o[ad] = d;
   }

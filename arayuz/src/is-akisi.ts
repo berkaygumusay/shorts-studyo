@@ -9,7 +9,7 @@ import { gecis, isListele, isOku, isYaz, sifirla, taslakOku as taslakDosyasiOku,
 import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, KapiIhlali, Kilitli, MotorHatasi, Reddedildi } from "./hatalar.js";
 import { kaynaklariSil, type Motor } from "./motor.js";
 import { gizliKarakterVar, KurguCiktisiSemasi, MetinCiktisiSemasi, MetinDenetimiSemasi, type KurguCiktisi, type MetinCiktisi } from "./semalar.js";
-import { kaydetVeYayinla, type OlayYayini, type Rezervasyon, type Sira } from "./sira.js";
+import { kaydetVeYayinla, YAZ_ONEKI, type OlayYayini, type Rezervasyon, type Sira } from "./sira.js";
 import { ADIMLAR, type Adim, type IsKaydi, type Kesif, type Olay } from "./tipler.js";
 import { duzDosyaOku } from "./duz-dosya.js";
 import { ihlaliSinifla, kurbanKaydi, KURBAN_ILETISI } from "./ihlal.js";
@@ -157,18 +157,16 @@ export class IsAkisi {
     const rez = "aday:" + aday;
     if (!this.b.rezervasyon.al(rez)) throw new Cakisma("bu konu için iş zaten başlatılıyor");
     try {
-      // Onayı hiç tamamlanmamış, durmuş bir iş yeni tıklamayla aynı adla yeniden başlar; başka iş varsa Cakisma.
-      const eski = this.adayIsiBul(aday);
+      // Bu adayın TÜM işleri değerlendirilir: kurcalanmış işler yeniden kullanılmaz (yeni ad alınır); kurcalanmamış
+      // işlerden biri bile çalışıyor/sırada/bitmiş/okunamıyorsa Cakisma; hepsi onayı hiç tamamlanmamış, durmuş işlerse
+      // ilki yeni tıklamayla aynı adla yeniden başlar.
+      const guvenilir = this.adayIsleri(aday).filter((i) => !(i.kayit !== null && i.kayit.kurcalandi === true));
       let degisecek: string | null = null;
-      if (eski !== null) {
-        const k = eski.kayit;
-        if (k !== null && k.kurcalandi === true) {
-          /* kurcalanmış iş yeniden kullanılmaz: yeni ad alınır */
-        } else if (k !== null && k.adimlar.onay !== "bitti" && (k.durum === "hata" || k.durum === "durduruldu" || k.durum === "yarida")) {
-          degisecek = eski.ad;
-        } else {
-          throw new Cakisma("bu konu için iş zaten var");
-        }
+      if (guvenilir.length > 0) {
+        const durabilir = (i: { ad: string; kayit: IsKaydi | null }): boolean =>
+          i.kayit !== null && i.kayit.adimlar.onay !== "bitti" && (i.kayit.durum === "hata" || i.kayit.durum === "durduruldu" || i.kayit.durum === "yarida");
+        if (!guvenilir.every(durabilir)) throw new Cakisma("bu konu için iş zaten var");
+        degisecek = guvenilir[0]!.ad;
       }
       if (this.b.diskBosGb() < AZAMI_DISK_GB) throw new DiskDolu(`disk boş alanı ${AZAMI_DISK_GB} GB'tan az`);
 
@@ -229,7 +227,11 @@ export class IsAkisi {
     return structuredClone(yeni);
   }
 
-  /** Karar verilince (uyarı döndü ya da donduruldu ve üretim sıraya girdi) çözülür. */
+  /**
+   * Metin onayı İSTEĞİNİ kabul eder ve kabul anındaki kayıtla (durum `sirada`) hemen döner; karar (uyarı döndü ya da
+   * donduruldu ve üretim sıraya girdi) olay akışında ve `oku` ile görülür. Doğrulama, rezervasyon ve taslak sha denetimi
+   * kuyruğa girmeden önce yapılır; hata bunlardan gelirse fırlatılır.
+   */
   async metniOnayla(ad: string, metin: string, uyarilariKabul: boolean, taslakSha: string): Promise<IsKaydi> {
     this.kilitDenetle();
     this.bosta();
@@ -245,14 +247,14 @@ export class IsAkisi {
     if (!this.b.rezervasyon.al(rez)) throw new Cakisma("bu iş için metin onayı zaten sürüyor");
     try {
       this.girisYaz(ad, { ...kayit, durum: "sirada" });
-      const son = await this.kuyrugaAl(
+      // Dönen söz hiçbir zaman reddedilmez; rezervasyon koşu bitince (ya da hiç çalışmadan düşünce) bırakılır.
+      void this.kuyrugaAl(
         ad,
         "yan",
         (sinyal, takip) => this.onayKosusu(ad, duzgun, uyarilariKabul, taslakSha, sinyal, takip),
         () => this.b.rezervasyon.birak(rez),
       );
-      if (son === null) throw new Bulunamadi(`iş kaydı okunamadı: ${ad}`);
-      return structuredClone(son);
+      return structuredClone(this.varOlan(ad));
     } catch (h) {
       this.b.rezervasyon.birak(rez);
       throw h;
@@ -344,11 +346,12 @@ export class IsAkisi {
   }
 
   /**
-   * Bellekteki kayıtlara önce bakılır: çalışan işin is.json'ına (motor yazıyor olabilir) dokunulmaz.
-   * Diskte yalnız aday anahtarı okunabilen işler eşleşir; tam kayıt okunamıyorsa `kayit` null olur.
+   * Bu adayın bütün işleri (ada göre sıralı). Bellekteki kayıtlara önce bakılır: çalışan işin is.json'ına (motor
+   * yazıyor olabilir) dokunulmaz. Diskte yalnız aday anahtarı okunabilen işler eşleşir; tam kayıt okunamıyorsa `kayit` null olur.
    */
-  private adayIsiBul(aday: string): { ad: string; kayit: IsKaydi | null } | null {
-    for (const [ad, k] of this.bellek) if (k.aday === aday) return { ad, kayit: k };
+  private adayIsleri(aday: string): { ad: string; kayit: IsKaydi | null }[] {
+    const sonuc: { ad: string; kayit: IsKaydi | null }[] = [];
+    for (const [ad, k] of this.bellek) if (k.aday === aday) sonuc.push({ ad, kayit: k });
     for (const ad of isListele(this.b.k)) {
       if (this.bellek.has(ad)) continue;
       try {
@@ -363,9 +366,9 @@ export class IsAkisi {
       } catch {
         kayit = null;
       }
-      return { ad, kayit };
+      sonuc.push({ ad, kayit });
     }
-    return null;
+    return sonuc.sort((p, q) => (p.ad < q.ad ? -1 : p.ad > q.ad ? 1 : 0));
   }
 
   private adSec(oyunSlug: string, konuSlug: string): string {
@@ -390,7 +393,8 @@ export class IsAkisi {
       return;
     }
     // Sıra meşgul: kapı yazımı ihlal sayardı. Kayıt, bu işin küçük bir koşusuyla (sıra sırası gelince) yazılır.
-    this.b.sira.ekle(this.etiket(ad), async () => this.bosalt()).catch(() => undefined);
+    // Etiketi koşu etiketinden FARKLIDIR: bekleyenler/durdur/durmusMu bu yazım girdisini iş koşusu saymaz ve Durdur onu düşürmez.
+    this.b.sira.ekle(YAZ_ONEKI + ad, async () => this.bosalt()).catch(() => undefined);
   }
 
   /** Sıra boşken ya da sıranın içinden: yazılmamış kayıtlar diske boşaltılır. */

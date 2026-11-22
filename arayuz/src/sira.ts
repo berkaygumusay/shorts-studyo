@@ -19,6 +19,10 @@ export class Sira {
   private calisiyor: { etiket: string; denetci: AbortController } | null = null;
   private bosBekleyenler: Array<() => void> = [];
 
+  /**
+   * `is` bir önceden iptal edilmiş sinyal alabilir (sırada beklerken `iptal` edilmiş ya da kapanış başlamış olabilir):
+   * önce `sinyal.aborted` denetle.
+   */
   ekle<T>(etiket: string, is: (sinyal: AbortSignal) => Promise<T>): Promise<T> {
     return new Promise<T>((coz, red) => {
       this.bekleyen.push({ etiket, calistir: is, coz: coz as (d: unknown) => void, red });
@@ -108,6 +112,9 @@ export class Rezervasyon {
     this.tutulan.delete(anahtar);
   }
 }
+
+/** Bellekteki kayıtları diske boşaltan kısa sıra girdilerinin etiket öneki (iş koşusu değildir). */
+export const YAZ_ONEKI = "yaz:";
 
 export const isKanali = (ad: string): string => `is:${ad}`;
 export const kesifKanali = (kimlik: string): string => `kesif:${kimlik}`;

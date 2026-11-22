@@ -15,7 +15,7 @@ import { KesifAkisi, type KesifAyari } from "./kesif-akisi.js";
 import { gercekCalistirici, Motor, type Calistirici } from "./motor.js";
 import { Oturum } from "./oturum.js";
 import { SahteAjan, senaryoyuYukle } from "./sahte-ajan.js";
-import { OlayYayini, Rezervasyon, Sira } from "./sira.js";
+import { OlayYayini, Rezervasyon, Sira, YAZ_ONEKI } from "./sira.js";
 import { sunucuyuKur } from "./sunucu.js";
 import { kokleriCoz, motorAraclariniCoz, motorOrtami, motorYolDizinleri, type Kokler } from "./yollar.js";
 
@@ -326,8 +326,9 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
     let kapanis: Promise<void> | null = null;
     const kapat = (): Promise<void> => {
       kapanis ??= (async () => {
-        // Önce bekleyenler (çalışan bitince sırada yeni iş başlamasın), sonra çalışan.
-        for (const etiket of new Set(sira.bekleyenler())) sira.iptal(etiket);
+        // Önce bekleyen iş koşuları (çalışan bitince sırada yeni iş başlamasın), sonra çalışan. Yazım girdileri
+        // (bellekteki kayıtları diske boşaltır) düşürülmez: kabul edilmiş kayıtlar kaybolmasın.
+        for (const etiket of new Set(sira.bekleyenler())) if (!etiket.startsWith(YAZ_ONEKI)) sira.iptal(etiket);
         const calisan = sira.calisan();
         if (calisan !== null) sira.iptal(calisan);
         let zamanlayici: NodeJS.Timeout | undefined;

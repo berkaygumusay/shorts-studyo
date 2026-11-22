@@ -124,6 +124,21 @@ describe("adaylariKur", () => {
     expect(r.satirlar[0]!.kara_liste_isareti).toEqual(["ending", "nude"]);
   });
 
+  it("çıplaklık ve şüphe sözcükleri başlık + açıklamada, spoiler sözcükleri yalnız başlıkta aranır; açıklama kayda girmez", async () => {
+    const ac = (aciklama: string, id: string, kanal: string) => ({ ...v(id, kanal), aciklama });
+    const r = await kur(
+      cikti({ video_idler: [I1, I2, I3] }),
+      kaynakVer(
+        ac("Bu videoda NUDE bir mod var; ending ve credits spoiler değil", I1, "UC1"), // açıklamada: ciplak+supheli işaret, spoiler yok
+        ac("x".repeat(1500) + " fake", I2, "UC2"), // 1500 karakterden sonrası aranmaz
+        ac("harmless", I3, "UC3"),
+      ),
+    );
+    expect(r.satirlar[0]!.kara_liste_isareti).toEqual(["mod", "nude"]);
+    expect(JSON.stringify(r.satirlar)).not.toContain("aciklama");
+    expect(JSON.stringify(r.satirlar)).not.toContain("harmless");
+  });
+
   it("sürprizbozan konu 'spoiler' işareti alır", async () => {
     const r = await kur(cikti({ surprizbozan: true }), kaynakVer(v(I1, "UC1"), v(I2, "UC2")));
     expect(r.satirlar[0]!.kara_liste_isareti).toContain("spoiler");
@@ -274,6 +289,14 @@ describe("ytDlpKaynagi", () => {
       kanal_kimligi: "UCx",
       sure: 77,
     });
+  });
+
+  it("yt-dlp'nin description alanı en çok 1500 karakterle açıklama olur; boşsa alan yok", async () => {
+    const uzun = "a".repeat(1700);
+    const { c } = sahte((id) => ({ kod: 0, out: JSON.stringify({ id, webpage_url: `https://www.youtube.com/watch?v=${id}`, title: "T", channel: "K", channel_id: "UCx", duration: 77, description: id === I2 ? uzun : "" }) + "\n" }));
+    const r = await ytDlpKaynagi(c, {}, {})([I1, I2]);
+    expect(r[I2]!.aciklama).toBe(uzun.slice(0, 1500));
+    expect(r[I1]).not.toHaveProperty("aciklama");
   });
 
   it("taramadaki kayıt başka kimlikliyse ya da kanal kimliği boş metinse yt-dlp'ye sorulur", async () => {

@@ -3,7 +3,12 @@ import type { Calistirici } from "./motor.js";
 import type { KonuCiktisi } from "./semalar.js";
 import { VideoSemasi, type DogrulamaKaydi, type Konu, type Oyun, type TaramaSatiri, type Video } from "./tipler.js";
 
-export type VideoKaynagi = (idler: string[]) => Promise<Record<string, Video>>;
+/** Kaynağın verdiği video: yt-dlp'nin açıklaması (en çok 1500 karakter) yalnız kara liste işareti için taşınır, kayda girmez. */
+export type KaynakVideo = Video & { aciklama?: string };
+
+export type VideoKaynagi = (idler: string[]) => Promise<Record<string, KaynakVideo>>;
+
+const ACIKLAMA_AZAMI = 1500;
 
 const KIMLIK_DESENI = /^[A-Za-z0-9_-]{11}$/;
 
@@ -13,7 +18,7 @@ const KIMLIK_DESENI = /^[A-Za-z0-9_-]{11}$/;
  */
 export function ytDlpKaynagi(c: Calistirici, env: Record<string, string>, taramaVideolari: Record<string, Video>): VideoKaynagi {
   return async (idler) => {
-    const sonuc: Record<string, Video> = {};
+    const sonuc: Record<string, KaynakVideo> = {};
     let tarama = 0;
     let sorulan = 0;
     let basarisiz = 0;
@@ -44,7 +49,10 @@ export function ytDlpKaynagi(c: Calistirici, env: Record<string, string>, tarama
           kanal_kimligi: j.channel_id ?? null,
           sure: j.duration ?? null,
         });
-        if (v.success && v.data.id === id) sonuc[id] = v.data;
+        if (v.success && v.data.id === id) {
+          const aciklama = typeof j.description === "string" ? j.description.slice(0, ACIKLAMA_AZAMI) : "";
+          sonuc[id] = aciklama !== "" ? { ...v.data, aciklama } : v.data;
+        }
       } catch {
         /* bozuk çıktı: kimlik yok sayılır */
       }
@@ -58,14 +66,17 @@ function kacir(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-// bin/tara.py ile aynı: küçük harf başlıkta, sözcük sınırıyla. Yalnız BAŞLIĞA bakar: motorun taraması açıklamaya da
-// bakar, ama ajanın bulduğu videoların açıklaması çekilmez.
-function karaListeIsaretleri(baslik: string, karaListe: Record<string, string[]>): string[] {
+// bin/tara.py ile aynı: küçük harf, sözcük sınırıyla. Spoiler sözcükleri yalnız BAŞLIKTA ("credits" vb. açıklamalarda
+// genel geçer); çıplaklık + şüphe sözcükleri başlık + açıklamanın ilk 1500 karakterinde. Taramadaki videonun açıklaması
+// yoktur (tarama zaten kendi işaretini taşır); yalnız yt-dlp ile sorulan videolarda açıklama vardır.
+function karaListeIsaretleri(baslik: string, aciklama: string, karaListe: Record<string, string[]>): string[] {
   const b = baslik.toLowerCase();
+  const metin = `${baslik} ${aciklama.slice(0, ACIKLAMA_AZAMI)}`.toLowerCase();
   const bulunan = new Set<string>();
   for (const kategori of ["spoiler", "ciplak", "supheli"]) {
+    const hedef = kategori === "spoiler" ? b : metin;
     for (const e of karaListe[kategori] ?? []) {
-      if (new RegExp(`\\b${kacir(e.toLowerCase())}\\b`, "u").test(b)) bulunan.add(e);
+      if (new RegExp(`\\b${kacir(e.toLowerCase())}\\b`, "u").test(hedef)) bulunan.add(e);
     }
   }
   return [...bulunan];
@@ -107,6 +118,7 @@ export async function adaylariKur(g: Girdi): Promise<AdaySonucu> {
   for (const [sira, konu] of g.cikti.konular.entries()) {
     const nedenler: string[] = [];
     const videolar: Video[] = [];
+    const aciklamalar: string[] = [];
     const kanallar = new Set<string>();
     for (const id of new Set(konu.video_idler)) {
       const x = bulunan[id];
@@ -131,7 +143,9 @@ export async function adaylariKur(g: Girdi): Promise<AdaySonucu> {
         continue;
       }
       kanallar.add(x.kanal_kimligi);
-      videolar.push(x);
+      const { aciklama, ...video } = x; // açıklama kayda girmez
+      videolar.push(video);
+      aciklamalar.push(aciklama ?? "");
     }
     for (const n of nedenler) notlar.push(`${konu.baslik}: ${n}`);
     if (videolar.length === 0) {
@@ -139,7 +153,7 @@ export async function adaylariKur(g: Girdi): Promise<AdaySonucu> {
       continue;
     }
 
-    const isaret = new Set<string>(videolar.flatMap((x) => karaListeIsaretleri(x.baslik, g.karaListe)));
+    const isaret = new Set<string>(videolar.flatMap((x, i) => karaListeIsaretleri(x.baslik, aciklamalar[i] ?? "", g.karaListe)));
     if (konu.surprizbozan) isaret.add("spoiler");
 
     let taban: string;

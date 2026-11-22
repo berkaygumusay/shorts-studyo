@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -14,7 +13,9 @@ import { SahteAjan, senaryoyuYukle, type SahteAdim, type Senaryo } from "../src/
 import { OlayYayini, Rezervasyon, Sira } from "../src/sira.js";
 import { ADIMLAR, type IsKaydi } from "../src/tipler.js";
 import type { Kokler } from "../src/yollar.js";
+import { fifoYap, fifoYazicisi, MKFIFO_VAR } from "./yardimci/fifo.js";
 import { sentetikIs } from "./yardimci/sentetik.js";
+import type { ChildProcess } from "node:child_process";
 
 const KAYITLAR = path.join(path.dirname(fileURLToPath(import.meta.url)), "kayitlar");
 const AD = "rdr2-the-ghost-train";
@@ -621,20 +622,26 @@ describe("üretim: taslak anlık görüntüsü ve tükenme (inceleme 2)", () => 
     }],
     ["FIFO ile", () => {
       fs.rmSync(metinYolu());
-      const r = spawnSync("mkfifo", [metinYolu()]);
-      if (r.status !== 0) throw new Error("mkfifo yok");
+      fifoYap(metinYolu());
+      yazici = fifoYazicisi(metinYolu()); // bloklayarak okuyan bir gerileme en çok birkaç sn takılır
     }],
   ];
+  let yazici: ChildProcess | undefined;
   for (const [ad, degistir] of degistirmeler) {
-    it(`ajan taslak/metin.json'ı ${ad} değiştirirse: hata + kurcalandi, takılmaz`, async () => {
-      if (ad === "FIFO ile" && spawnSync("mkfifo", ["--help"]).error !== undefined) return;
+    // mkfifo yoksa FIFO durumu ATLANIR (sessizce geçmez)
+    it.skipIf(ad === "FIFO ile" && !MKFIFO_VAR)(`ajan taslak/metin.json'ı ${ad} değiştirirse: hata + kurcalandi, takılmaz`, async () => {
       kayitHazirla();
       ajanSonra = degistir;
       const { akis } = kur();
-      const son = await kos(akis);
-      expect(son).toMatchObject({ durum: "hata", kurcalandi: true });
-      expect(son.hata?.ileti).toContain("taslak/metin.json");
-      expect([sayim("kur"), sayim("kontrol"), sayim("paket")]).toEqual([0, 0, 0]);
+      try {
+        const son = await kos(akis);
+        expect(son).toMatchObject({ durum: "hata", kurcalandi: true });
+        expect(son.hata?.ileti).toContain("taslak/metin.json");
+        expect([sayim("kur"), sayim("kontrol"), sayim("paket")]).toEqual([0, 0, 0]);
+      } finally {
+        yazici?.kill("SIGKILL");
+        yazici = undefined;
+      }
     });
   }
 

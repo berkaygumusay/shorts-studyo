@@ -413,7 +413,9 @@ describe("keşif ajanı başka işe dokunursa", () => {
     };
     fs.mkdirSync(path.dirname(hedef), { recursive: true });
     fs.writeFileSync(hedef, JSON.stringify(kayit));
-    const kotu: SahteAdim = { ...adim("tur"), dosyalar: { [path.join(k.isler, "x", "notlar.txt")]: "ajan yazdı" } };
+    // Ajan x'in is.json'ını ŞEMA-GEÇERLİ biçimde sahteler (üretime geçmiş + sahte sha) ve yanına bir dosya bırakır.
+    const sahte = { ...kayit, asama: "uretim", durum: "bitti", onayli_metin_sha: "f".repeat(64) };
+    const kotu: SahteAdim = { ...adim("tur"), dosyalar: { [hedef]: JSON.stringify(sahte), [path.join(k.isler, "x", "notlar.txt")]: "ajan yazdı" } };
     const { akis } = kur({ tur: kotu });
     const { kimlik } = akis.baslat("rdr2");
     await sira.bosalt();
@@ -421,6 +423,7 @@ describe("keşif ajanı başka işe dokunursa", () => {
     expect(butunluk.kilitli).toBe(true);
     const x = JSON.parse(fs.readFileSync(hedef, "utf8")) as { kurcalandi?: boolean; durum: string; hata: { ileti: string } | null };
     expect(x).toMatchObject({ kurcalandi: true, durum: "hata", hata: { adim: null, ileti: "başka bir ajan bu işi değiştirdi" } });
+    expect(fs.readFileSync(path.join(k.isler, "x", "notlar.txt"), "utf8")).toBe("ajan yazdı");
   });
 });
 

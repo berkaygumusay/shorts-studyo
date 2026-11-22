@@ -18,6 +18,10 @@ const GERCEK_DEPO = path.resolve(SAYFA, "..", "..");
 const KAYITLAR = path.join(SAYFA, "kayitlar");
 const OYUN_KLASORU = "red-dead-redemption-2";
 const ONAYLI_METIN = (senaryoyuYukle(KAYITLAR).metin as SahteAdim).cikti as { metin: string };
+// Bekleme sınırları: bir testin tüm beklemelerinin toplamı o testin zaman aşımının içine sığmalıdır (aşağıda doğrulanır).
+const SINIR = { tur: 60_000, konu: 60_000, hazir: 120_000, bitis: 300_000, ihlal: 240_000, pay: 60_000 };
+const ANA_ZAMAN_ASIMI = SINIR.tur + SINIR.konu + SINIR.hazir + SINIR.bitis + SINIR.pay;
+const IHLAL_ZAMAN_ASIMI = SINIR.tur + SINIR.konu + SINIR.hazir + SINIR.ihlal + SINIR.pay;
 const GERCEK_KOMUTLAR = new Set(["kimlik", "dogrula", "onayla", "muzik-gecici", "kur", "kontrol", "paket"]);
 
 // Kayıtlı "konu" çıktısındaki video kimlikleri; her biri ayrı kanaldan.
@@ -252,10 +256,10 @@ async function konuyaKadar(c: ReturnType<typeof istemci>): Promise<{ kesif: stri
   expect(baslat.durum).toBe(202);
   const kesif = baslat.json.kimlik as string;
   const oku = async () => (await c.ist("GET", `/api/kesif/${kesif}`)).json;
-  await bekle("keşif tur_bekliyor", 60_000, oku, (x) => x.durum === "tur_bekliyor", (x) => x.durum === "hata");
+  await bekle("keşif tur_bekliyor", SINIR.tur, oku, (x) => x.durum === "tur_bekliyor", (x) => x.durum === "hata");
   const tur = await c.ist("POST", `/api/kesif/${kesif}/tur`, { anahtar: "gizem" });
   expect(tur.durum).toBe(200);
-  const son = await bekle("keşif konu_bekliyor", 60_000, oku, (x) => x.durum === "konu_bekliyor", (x) => x.durum === "hata");
+  const son = await bekle("keşif konu_bekliyor", SINIR.konu, oku, (x) => x.durum === "konu_bekliyor", (x) => x.durum === "hata");
   const tiklanabilir = (son.konular as { aday: string; baslik: string; tiklanabilir: boolean }[]).filter((x) => x.tiklanabilir);
   expect(tiklanabilir.map((x) => x.baslik)).toEqual(["The Ghost Train"]);
   return { kesif, aday: tiklanabilir[0]!.aday };
@@ -277,20 +281,20 @@ describe("uçtan uca", () => {
       const ad = (durum.json.isler as { ad: string }[])[0]!.ad;
 
       const isOku = async () => (await c.ist("GET", `/api/is/${ad}`)).json;
-      const hazir = await bekle("iş metin_onayi", 120_000, isOku, (x) => x.kayit.asama === "metin_onayi" && x.kayit.durum === "bekliyor", (x) => x.kayit.durum === "hata");
+      const hazir = await bekle("iş metin_onayi", SINIR.hazir, isOku, (x) => x.kayit.asama === "metin_onayi" && x.kayit.durum === "bekliyor", (x) => x.kayit.durum === "hata");
       expect(hazir.taslak.cikti.metin).toBe(ONAYLI_METIN.metin);
       // İnsan kapısı 1 geçildi, 2 daha açılmadı: ses/render yok.
       expect(argvler.map((a) => a[0])).not.toContain("seslendir");
 
       const onay = await c.ist("POST", `/api/is/${ad}/metin-onayla`, { metin: hazir.taslak.cikti.metin, taslak_sha: hazir.taslak.sha });
-      expect(onay.durum).toBe(200);
+      expect(onay.durum).toBe(202); // istek kabul edildi; karar olay akışında ve GET /api/is/:ad'de
 
       const iz = async () => {
         const x = await isOku();
         const r = fs.existsSync(path.join(k.isler, ad, "KONTROL.md")) ? fs.readFileSync(path.join(k.isler, ad, "KONTROL.md"), "utf8") : null;
         return { ...x, kontrolRaporu: r, kilitli: (await c.ist("GET", "/api/durum")).json.kilitli };
       };
-      const son = await bekle("iş bitti", 300_000, iz, (x) => x.kayit.asama === "bitti", (x) => x.kayit.durum === "hata" || x.kilitli === true);
+      const son = await bekle("iş bitti", SINIR.bitis, iz, (x) => x.kayit.asama === "bitti", (x) => x.kayit.durum === "hata" || x.kilitli === true);
       expect(son.kayit).toMatchObject({ asama: "bitti", durum: "bitti", hata: null });
       expect(son.kilitli).toBe(false);
 
@@ -310,14 +314,13 @@ describe("uçtan uca", () => {
       const satirlar = fs.readFileSync(k.islenen, "utf8").split("\n").filter((x) => x.trim() !== "");
       expect(satirlar).toHaveLength(1);
       expect(JSON.parse(satirlar[0]!)).toMatchObject({ oyun: "Red Dead Redemption 2", aday, durum: "inceleme" });
-      // Gerçek motor adımları sırayla, sahteler arada
-      expect(argvler.map((a) => a[0])).toEqual(
-        expect.arrayContaining(["kimlik", "tara", "dogrula", "onayla", "topla", "seslendir", "sik", "zaman", "muzik-gecici", "kur", "kontrol", "paket"]),
-      );
+      // Gerçek motor adımları İLK GÖRÜLDÜKLERİ sırayla (kimlik her aşamada çağrılır): keşif -> onay -> toplama -> üretim
+      const ilkSira = [...new Set(argvler.map((a) => a[0]))].filter((x) => x !== "kimlik");
+      expect(ilkSira).toEqual(["tara", "dogrula", "onayla", "topla", "seslendir", "sik", "zaman", "muzik-gecici", "kur", "kontrol", "paket"]);
       // Gerçek depo öncesi/sonrası aynı
       expect(gercekDepoOzeti()).toEqual(once);
     },
-    480_000,
+    ANA_ZAMAN_ASIMI,
   );
 
   it(
@@ -338,18 +341,27 @@ describe("uçtan uca", () => {
       expect(konu.durum).toBe(202);
       const ad = ((await c.ist("GET", "/api/durum")).json.isler as { ad: string }[])[0]!.ad;
       const isOku = async () => (await c.ist("GET", `/api/is/${ad}`)).json;
-      const hazir = await bekle("iş metin_onayi", 120_000, isOku, (x) => x.kayit.asama === "metin_onayi" && x.kayit.durum === "bekliyor", (x) => x.kayit.durum === "hata");
+      const hazir = await bekle("iş metin_onayi", SINIR.hazir, isOku, (x) => x.kayit.asama === "metin_onayi" && x.kayit.durum === "bekliyor", (x) => x.kayit.durum === "hata");
       const onay = await c.ist("POST", `/api/is/${ad}/metin-onayla`, { metin: hazir.taslak.cikti.metin, taslak_sha: hazir.taslak.sha });
-      expect(onay.durum).toBe(200);
+      expect(onay.durum).toBe(202);
 
-      const son = await bekle("iş hata", 240_000, isOku, (x) => x.kayit.durum === "hata", (x) => x.kayit.asama === "bitti");
+      const son = await bekle("iş hata", SINIR.ihlal, isOku, (x) => x.kayit.durum === "hata", (x) => x.kayit.asama === "bitti");
       expect(son.kayit.hata.ileti).toContain("kapı ihlali");
+      expect(son.kayit.hata.ileti).toContain(path.join("bin", "kontrol.py")); // ihlal edilen dosya adıyla raporlanır
       expect((await c.ist("GET", "/api/durum")).json.kilitli).toBe(true);
       expect(fs.readdirSync(k.inceleme)).toEqual([]);
       expect(fs.existsSync(k.islenen)).toBe(false);
       const yeni = await c.ist("POST", `/api/kesif/${kesif}/konu`, { aday });
       expect(yeni.durum).toBe(423);
+      const yeniKesif = await c.ist("POST", "/api/kesif", { oyun_adi: "Red Dead Redemption 2" }); // kilitliyken keşif de başlamaz
+      expect(yeniKesif.durum).toBe(423);
+      expect(fs.existsSync(path.join(k.isler, ".arayuz.kilitli"))).toBe(true); // kilit kalıcıdır
     },
-    480_000,
+    IHLAL_ZAMAN_ASIMI,
   );
+});
+
+it("zaman aşımları: bir testin beklemelerinin toplamı aşımın içine sığar", () => {
+  expect(SINIR.tur + SINIR.konu + SINIR.hazir + SINIR.bitis).toBeLessThan(ANA_ZAMAN_ASIMI);
+  expect(SINIR.tur + SINIR.konu + SINIR.hazir + SINIR.ihlal).toBeLessThan(IHLAL_ZAMAN_ASIMI);
 });

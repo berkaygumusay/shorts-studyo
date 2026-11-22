@@ -43,10 +43,23 @@ belleğe ve bu satıra yazılır; dosyaya, günlüğe ya da API yanıtına girme
 - **Tek örnek kilidi.** `isler/.arayuz.kilit` (pid içerir). Aynı köklerde ikinci sunucu başlamaz ve hiçbir işin durumunu
   değiştirmez; ölü pid'li bayat kilit güvenle yenilenir. Kilit kapanışta silinir.
 - **Bütünlük kapısı ve kilit.** Ajan çalışırken motorun kendisi (`bin/`, `montaj/`, `istemler/`, `ayar.json`, `motor.sh`, `izin/`,
-  `arayuz/` …) ve işin onaylı metni / çekim tablosu korunur. Biri değişirse iş `hata` olur ve sunucu **kilitlenir**: durum
-  `kilitli: true`, tüm POST'lar 423. Düzeltip sunucuyu yeniden başlatman gerekir.
+  `arayuz/` …), depo kökünün girdi listesi ve kökteki düzey dosyalar (yeni `pyproject.toml` gibi), motorun PATH'inde
+  çalıştırdığı araçlar (`bash`, `python3`, `uv`, `ffmpeg`, `ffprobe`, `yt-dlp`, `node`, `npm`, `npx`) ve PATH dizinlerinin girdi
+  listesi (öne yeni bir ikili konması) ile işin onaylı metni / çekim tablosu korunur. Biri değişirse iş `hata` olur ve sunucu
+  **kilitlenir**: durum `kilitli: true`, tüm POST'lar 423. Keşif ajanının izinli tek yolu kendi olay günlüğüdür: onun her
+  ihlali de kilitler. Ajan başka bir işin dosyasına dokunduysa o iş de `kurcalandi` + `hata` olur.
+  Kilit **kalıcıdır**: `isler/.arayuz.kilitli` (`{neden, zaman}`) yazılır ve sunucu, korunan dosyaları denetleyip bu dosyayı
+  elle silene kadar yeniden **açılmaz**.
+- **Kapanış.** SIGINT/SIGTERM'de çalışan iş iptal edilir (motor süreç grupları öldürülür), bekleyen işler düşürülür, kuyruğun
+  boşalması en çok 5 sn beklenir. Kuyrukta (`sirada`) ya da çalışırken kalan işler yeniden açılışta `yarida` olur ve sürdürülebilir.
+- **Tıklanan kart = onaylanan = indirilen.** İş kaydı kartın video kimliklerini tutar; motorun kaydı `onayla`'dan önce ve
+  `onaylanan.jsonl` `topla`'dan önce aynı kümeyi taşımıyorsa adım "konu değişti; keşfi yenile" ile hata olur.
 - **İki insan kapısı yalnız kimliği doğrulanmış HTTP isteğiyle açılır.** `onayla` yalnız "konu seç" isteğinde; ses/render
   yalnız "metni onayla" isteğinde (`taslak_sha` ile: gördüğün taslak değiştiyse onay reddedilir). Hiçbir ajan çıktısı bunları tetikleyemez.
+  `POST /api/is/:ad/metin-onayla` isteği kabul edilince **202** ve kabul anındaki kayıtla (`durum: "sirada"`) hemen döner;
+  doğrulama, rezervasyon ve taslak sha denetimi bundan önce yapılır (hata 400/404/409/422/423). Karar (dayanaksız cümle
+  uyarısı ya da dondurma ve üretimin sıraya girmesi) olay akışında ve `GET /api/is/:ad` içinde (`metin_uyarilari`, `asama`) görünür.
+  Onaylanan metin denetim/biçim/ayırıcı karakteri (satır sonu dışında) içeremez.
 - İş adı ve keşif kimliği yalnız `^[a-z0-9][a-z0-9-]{0,63}$`; gövde 64 KB; sırlar (Cartesia anahtarı, çerez, belirteç) dosyaya,
   olay günlüğüne ve yanıtlara yazılmaz.
 

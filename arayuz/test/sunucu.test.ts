@@ -354,6 +354,14 @@ describe("uç noktalar", () => {
     expect(await r.json()).toMatchObject({ taslak: null, taslak_okunamadi: true, onayli_metin: null });
   });
 
+  it("metin-onayla isteği kabul edilince 202 ve kabul anındaki kayıt (karar akışta/GET'te); metin-duzelt 200", async () => {
+    is.metniOnayla.mockResolvedValueOnce({ ...isKaydi(), durum: "sirada" });
+    const r = await post("/api/is/iyi/metin-onayla", { metin: "m", taslak_sha: SHA });
+    expect(r.status).toBe(202);
+    expect(await r.json()).toMatchObject({ durum: "sirada" });
+    expect((await post("/api/is/iyi/metin-duzelt", { not: "n" })).status).toBe(200);
+  });
+
   it("metin-onayla gövdesi akışa aynen geçer", async () => {
     await post("/api/is/iyi/metin-onayla", { metin: "m", taslak_sha: SHA });
     expect(is.metniOnayla).toHaveBeenCalledWith("iyi", "m", false, SHA);
@@ -413,7 +421,7 @@ describe("hata eşlemesi", () => {
     expect(ikinci.status).toBe(409);
     birak();
     const durumlar = [(await a).status, (await b).status].sort();
-    expect(durumlar).toEqual([200, 409]);
+    expect(durumlar).toEqual([202, 409]);
   });
 
   it("tıklanamayan konu 422; disk dolu 507; kilitli 423", async () => {

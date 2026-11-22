@@ -293,7 +293,8 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     const isAdi = ad(c, "ad", "iş adı");
     const g = await govdeOku(c, OnayGirdisi);
     if (g instanceof Response) return g;
-    return yanit(200, await b.is.metniOnayla(isAdi, g.metin, g.uyarilari_kabul ?? false, g.taslak_sha));
+    // 202: istek kabul edildi (doğrulama/rezervasyon/sha denetimi tamam); karar olay akışında ve GET /api/is/:ad'de.
+    return yanit(202, await b.is.metniOnayla(isAdi, g.metin, g.uyarilari_kabul ?? false, g.taslak_sha));
   });
 
   app.post("/api/is/:ad/durdur", (c) => yanit(200, b.is.durdur(ad(c, "ad", "iş adı"))));
