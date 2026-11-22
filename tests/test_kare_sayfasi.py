@@ -65,3 +65,42 @@ def test_olmayan_video(tmp_path):
 def test_drawtext_kullanilmiyor():
     for ad in ("topla.py", "kontrol.py", "kare_sayfasi.py"):
         assert "drawtext" not in (BIN / ad).read_text(), ad
+
+
+def test_video_sonunu_asan_zaman_atlanir(video, tmp_path):
+    o = tmp_path / "k.jpg"
+    r = calistir(video, "--cikti", o, "--zamanlar", "0.5,1.5,5,9,25.5", "--kare", "270x480",
+                 "--izgara", "3x2", "--damga", "sn")
+    assert r.returncode == 0, r.stderr
+    assert o.exists()
+    assert "25.5" in r.stderr
+
+
+def test_hic_kare_yoksa_hata(video, tmp_path):
+    r = calistir(video, "--cikti", tmp_path / "k.jpg", "--zamanlar", "50,60", "--kare", "270x480", "--izgara", "3x2")
+    assert r.returncode != 0
+
+
+def test_yukseklik_eksi_bir_oran_korur(video, tmp_path):
+    o = tmp_path / "k.jpg"
+    r = calistir(video, "--cikti", o, "--zamanlar", "1", "--kare", "270x-1", "--izgara", "1x1")
+    assert r.returncode == 0, r.stderr
+    assert Image.open(o).size == (270, 480)
+
+
+@pytest.mark.parametrize("kare", ["270x0", "270x-5"])
+def test_gecersiz_kare_yuksekligi(video, tmp_path, kare):
+    r = calistir(video, "--cikti", tmp_path / "k.jpg", "--zamanlar", "1", "--kare", kare, "--izgara", "1x1")
+    assert r.returncode != 0 and "Traceback" not in r.stderr
+
+
+def test_gecersiz_cikti_deseni(video, tmp_path):
+    r = calistir(video, "--cikti", tmp_path / "k_%q.jpg", "--aralik", "1", "--kare", "270x480", "--izgara", "3x2")
+    assert r.returncode != 0 and "Traceback" not in r.stderr
+
+
+def test_kapasite_asimi_sayfasiz_cikti(video, tmp_path):
+    o = tmp_path / "k.jpg"
+    r = calistir(video, "--cikti", o, "--aralik", "1", "--kare", "270x480", "--izgara", "3x2")
+    assert r.returncode != 0 and "sığmaz" in r.stderr
+    assert not o.exists()

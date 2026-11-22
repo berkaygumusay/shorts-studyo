@@ -12,7 +12,9 @@ Kullanım:
   kare_sayfasi.py <video> --cikti <yol> (--aralik SN | --zamanlar t1,t2,… | --fps N --sure SN)
                   --kare GxY --izgara SxR [--damga hms|sn]
   Yükseklik -1 ise en-boy oranı korunur. Çıktı yolunda %02d varsa sayfalar 1'den başlayarak numaralanır
-  (36 karelik sayfalar vb.); yoksa tek dosya üretilir. Üretilemezse çıkış kodu != 0, neden stderr'de.
+  (36 karelik sayfalar vb.); yoksa tek dosya üretilir. --zamanlar'da kare çıkmayan (video sonunu aşan)
+  zaman atlanır ve stderr'e yazılır; hiç kare çıkmazsa hata. --aralik/--fps'te damga kare sıra numarasından
+  hesaplanır (kaynağın 0'dan başladığı varsayılır). Üretilemezse çıkış kodu != 0, neden stderr'de.
 """
 import argparse
 import subprocess
@@ -60,10 +62,11 @@ def damga_metni(t, biçim):
     return f"{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}"
 
 
-def ffmpeg(args):
+def ffmpeg(args, olumcul=True):
     r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", *args], capture_output=True, text=True)
-    if r.returncode:
+    if r.returncode and olumcul:
         hata("ffmpeg başarısız: " + (r.stderr.strip().splitlines() or ["?"])[-1])
+    return r
 
 
 def kareleri_cikar(a, g, y, tmp):
@@ -75,11 +78,18 @@ def kareleri_cikar(a, g, y, tmp):
             zamanlar = [float(x) for x in a.zamanlar.split(",") if x.strip()]
         except ValueError:
             hata(f"--zamanlar sayı listesi olmalı: {a.zamanlar!r}")
+        atlanan = []
         for i, t in enumerate(zamanlar):
             f = tmp / f"{i:05d}.jpg"
-            ffmpeg(["-ss", f"{t:.3f}", "-i", a.video, "-frames:v", "1", "-vf", olcek, "-q:v", "2", str(f)])
+            ffmpeg(["-ss", f"{t:.3f}", "-i", a.video, "-frames:v", "1", "-vf", olcek, "-q:v", "2", str(f)],
+                   olumcul=False)
             if f.exists():
                 cikan.append((t, f))
+            else:
+                atlanan.append(t)
+        if atlanan and cikan:  # hiç kare yoksa çağıran zaten hata verir
+            print("kare_sayfasi: kare çıkmayan zaman atlandı: " + ", ".join(f"{t:g}" for t in atlanan),
+                  file=sys.stderr)
         return cikan
     if a.aralik:
         adim, ek = a.aralik, []
@@ -134,8 +144,15 @@ def main():
     g, y = boyut(a.kare, "--kare")
     izgara = boyut(a.izgara, "--izgara")
     kapasite = izgara[0] * izgara[1]
-    if g <= 0 or izgara[0] <= 0 or izgara[1] <= 0:
-        hata("kare ve ızgara boyutları pozitif olmalı")
+    if g <= 0 or not (y == -1 or y > 0):
+        hata(f"--kare genişliği > 0, yüksekliği -1 ya da > 0 olmalı: {a.kare!r}")
+    if izgara[0] <= 0 or izgara[1] <= 0:
+        hata("--izgara boyutları pozitif olmalı")
+    if "%" in a.cikti:
+        try:
+            a.cikti % 1
+        except (TypeError, ValueError):
+            hata(f"--cikti içindeki % deseni geçersiz (örnek: kare_%02d.jpg): {a.cikti!r}")
 
     with tempfile.TemporaryDirectory(prefix="kare_sayfasi_") as t:
         kareler = kareleri_cikar(a, g, y, Path(t))
