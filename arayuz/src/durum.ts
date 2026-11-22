@@ -17,7 +17,7 @@ import { adGecerli, isYolu, type Kokler } from "./yollar.js";
 
 export type Dosyalar = Pick<
   typeof import("node:fs"),
-  "readFileSync" | "writeFileSync" | "renameSync" | "appendFileSync" | "existsSync" | "mkdirSync" | "readdirSync" | "rmSync"
+  "readFileSync" | "lstatSync" | "writeFileSync" | "renameSync" | "appendFileSync" | "existsSync" | "mkdirSync" | "readdirSync" | "rmSync"
 >;
 
 type Saat = () => Date;
@@ -280,7 +280,16 @@ function taslakYolu(k: Kokler, ad: string, dosya: string): string {
 
 export function taslakOku(k: Kokler, ad: string, dosya: string, fs: Dosyalar = nodeFs): string | null {
   const yol = taslakYolu(k, ad, dosya);
-  return fs.existsSync(yol) ? fs.readFileSync(yol, "utf8") : null;
+  let st: nodeFs.Stats;
+  try {
+    st = fs.lstatSync(yol);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw e;
+  }
+  // Ajanın bıraktığı sembolik bağ (ya da dizin/aygıt) izlenmez.
+  if (!st.isFile()) throw new Error(`taslak dosyası düz dosya değil: ${dosya}`);
+  return fs.readFileSync(yol, "utf8");
 }
 
 export function taslakYaz(k: Kokler, ad: string, dosya: string, icerik: string, fs: Dosyalar = nodeFs): void {

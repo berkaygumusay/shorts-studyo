@@ -353,5 +353,12 @@ describe("keşif deposu ve taslak", () => {
     expect(fs.existsSync(path.join(k.isler, "is1", "taslak", "metin.md"))).toBe(true);
     expect(() => taslakOku(k, "is1", "../is.json")).toThrow(GecersizGirdi);
     expect(() => taslakYaz(k, "is1", "a/b", "x")).toThrow(GecersizGirdi);
+    // son bileşen sembolik bağ ya da düz dosya değilse okunmaz (ajanın bıraktığı bağ izlenmez)
+    const taslak = path.join(k.isler, "is1", "taslak");
+    fs.symlinkSync(path.join(k.isler, "is1", "is.json"), path.join(taslak, "bag.json"));
+    fs.mkdirSync(path.join(taslak, "dizin.json"));
+    expect(() => taslakOku(k, "is1", "bag.json")).toThrow(/düz dosya/);
+    expect(() => taslakOku(k, "is1", "dizin.json")).toThrow(/düz dosya/);
+    expect(taslakOku(k, "is1", "yok.json")).toBeNull();
   });
 });

@@ -42,6 +42,8 @@ let butunluk: Butunluk;
 let motor: Motor;
 let yazilabilirler: string[][];
 let ajanOnce: ((asama: string) => void) | undefined;
+let ajanSonra: ((asama: string) => void) | undefined;
+let sesBasladi: (() => void) | undefined;
 
 const sayim = (komut: string): number => argvler.filter((a) => a[0] === komut).length;
 const is = (): string => path.join(k.isler, AD);
@@ -66,6 +68,7 @@ const calistirici: Calistirici = async (_komut, arg, s) => {
   switch (arg[0]) {
     case "seslendir":
       if (sesiBekle) {
+        sesBasladi?.();
         await new Promise<void>((_coz, red) => {
           if (s.sinyal?.aborted) return red(iptalHatasi());
           s.sinyal?.addEventListener("abort", () => red(iptalHatasi()), { once: true });
@@ -119,7 +122,9 @@ function kur(senaryo: Senaryo = ILK_SENARYO([kurguAdimi(), kurguAdimi()])): Kuru
     calistir: async (i: Parameters<SahteAjan["calistir"]>[0]) => {
       yazilabilirler.push(i.yazilabilir);
       ajanOnce?.(i.asama);
-      return ajan.calistir(i);
+      const sonuc = await ajan.calistir(i);
+      ajanSonra?.(i.asama);
+      return sonuc;
     },
   };
   const akis = new IsAkisi({
@@ -196,6 +201,8 @@ beforeEach(() => {
   sesiBekle = false;
   yazilabilirler = [];
   ajanOnce = undefined;
+  ajanSonra = undefined;
+  sesBasladi = undefined;
   sira = new Sira();
   yayin = new OlayYayini();
   butunluk = new Butunluk(k);
@@ -449,18 +456,144 @@ describe("üretim: sürdürme ve durdurma", () => {
     expect(sayim("zaman")).toBe(2);
   });
 
-  it("durdur: 30 sn'lik sahte adım 1 sn içinde biter; durduruldu, adım bekliyor", async () => {
+  it("durdur: bekleyen sahte adım iptal edilir; durduruldu, adım bekliyor", async () => {
     kayitHazirla();
     sesiBekle = true;
+    const basladi = new Promise<void>((c) => (sesBasladi = c));
     const { akis } = kur();
     akis.surdur(AD);
-    const baslangic = Date.now();
-    while (sayim("seslendir") === 0) await new Promise((r) => setTimeout(r, 5));
+    await basladi;
     akis.durdur(AD);
-    await sira.bosalt();
-    expect(Date.now() - baslangic).toBeLessThan(1000);
+    await sira.bosalt(); // iptal işlenmeseydi sahte adım 30 sn bekler ve test zaman aşımına uğrardı
     expect(isOku(k, AD)).toMatchObject({ durum: "durduruldu", hata: null });
     expect(isOku(k, AD)?.adimlar.seslendir).toBe("bekliyor");
     expect([sayim("sik"), sayim("kur"), sayim("paket")]).toEqual([0, 0, 0]);
+  });
+});
+
+describe("üretim: kapılar ve taslak bütünlüğü (inceleme 1)", () => {
+  const bozmalar: [string, (yol: string) => void][] = [
+    ["cekimler.json", (d) => { const y = path.join(d, "cekimler.json"); fs.chmodSync(y, 0o644); fs.appendFileSync(y, " "); }],
+    ["onay/metin.txt", (d) => { const y = path.join(d, "onay", "metin.txt"); fs.chmodSync(y, 0o644); fs.writeFileSync(y, "sinsi\n"); }],
+  ];
+  for (const adim of ["kontrol", "paket"]) {
+    for (const [dosya, boz] of bozmalar) {
+      it(`${adim} başlarken ${dosya} bozulursa: hata, paket yok`, async () => {
+        kayitHazirla();
+        let yapildi = false;
+        yayin.abone("is:" + AD, (o) => {
+          if (o.ileti === `${adim} başlıyor` && !yapildi) {
+            yapildi = true;
+            boz(is());
+          }
+        });
+        const { akis } = kur();
+        const son = await kos(akis);
+        expect(yapildi).toBe(true);
+        expect(son).toMatchObject({ durum: "hata", kurcalandi: true });
+        expect(son.adimlar[adim as "kontrol"]).toBe("hata");
+        expect(sayim(adim)).toBe(0);
+        expect(sayim("paket")).toBe(0);
+        expect(fs.existsSync(path.join(k.inceleme, AD))).toBe(false);
+        expect(satirlar()).toEqual([]);
+      });
+    }
+  }
+
+  it("kontrol bittikten sonra çökme, cekimler.json değişir, surdur: paket yok", async () => {
+    kayitHazirla();
+    let ilk = true;
+    onceKancasi.paket = () => {
+      if (ilk) {
+        ilk = false;
+        throw new Error("sahte çökme");
+      }
+    };
+    const { akis } = kur();
+    const hata = await kos(akis);
+    expect(hata.adimlar).toMatchObject({ kontrol: "bitti", paket: "hata" });
+    bozmalar[0]![1](is());
+    const son = await kos(akis);
+    expect(son).toMatchObject({ durum: "hata", kurcalandi: true });
+    expect(sayim("paket")).toBe(1); // yalnız çöken ilk çağrı
+    expect(fs.existsSync(path.join(k.inceleme, AD))).toBe(false);
+    expect(satirlar()).toEqual([]);
+  });
+
+  it("kurgu ajanı taslak/metin.json'ı yeniden yazarsa: hata + kurcalandi", async () => {
+    kayitHazirla();
+    const { akis } = kur({ kurgu: { ...kurguAdimi(), dosyalar: { ...kurguAdimi().dosyalar, "taslak/metin.json": "{}" } } });
+    const son = await kos(akis);
+    expect(son).toMatchObject({ durum: "hata", kurcalandi: true });
+    expect(son.hata?.ileti).toContain("taslak/metin.json");
+    expect([sayim("kur"), sayim("kontrol"), sayim("paket")]).toEqual([0, 0, 0]);
+  });
+
+  it("kurgu ajanı taslak/metin.json'ı silerse: hata + kurcalandi", async () => {
+    kayitHazirla();
+    ajanSonra = () => fs.rmSync(path.join(is(), "taslak", "metin.json"));
+    const { akis } = kur();
+    const son = await kos(akis);
+    expect(son).toMatchObject({ durum: "hata", kurcalandi: true });
+    expect(son.hata?.ileti).toContain("taslak/metin.json");
+    expect([sayim("kur"), sayim("kontrol"), sayim("paket")]).toEqual([0, 0, 0]);
+  });
+
+  it("3 başarısız kontrolden sonra surdur: kontrol_turu sıfırlanır, kurgu yeniden çalışır, ses yeniden üretilmez", async () => {
+    kayitHazirla();
+    kontrolSonuclari = [1, 1, 1];
+    const { akis, ajan } = kur();
+    const hata = await kos(akis);
+    expect(hata).toMatchObject({ durum: "hata", hata: { adim: "kontrol" }, kontrol_turu: 2 });
+    kontrolSonuclari = [0];
+    const son = await kos(akis);
+    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu", "kurgu_duzelt", "kurgu_duzelt", "kurgu"]);
+    expect(son).toMatchObject({ asama: "bitti", durum: "bitti", kontrol_turu: 0 });
+    expect(sayim("seslendir")).toBe(1);
+    expect(sayim("paket")).toBe(1);
+  });
+
+  it("3 reddedilen taslaktan sonra surdur de aynı yoldan çıkar", async () => {
+    kayitHazirla();
+    const kotu = JSON.stringify({ cekimler: [{ bas: 0, son: 6, kaynak: "Z", kt: 0 }] });
+    const { akis } = kur({ kurgu: [kurguAdimi(kotu), kurguAdimi()], kurgu_duzelt: [kurguAdimi(kotu), kurguAdimi(kotu)] });
+    expect((await kos(akis)).hata?.adim).toBe("kurgu");
+    const son = await kos(akis);
+    expect(son).toMatchObject({ durum: "bitti", kontrol_turu: 0 });
+    expect(sayim("seslendir")).toBe(1);
+  });
+
+  it("kontrol_turu yalnız kurgu_duzelt döndükten sonra artar (ajan çökerse tur harcanmaz)", async () => {
+    kayitHazirla();
+    kontrolSonuclari = [1];
+    const { akis } = kur({ kurgu: kurguAdimi(), kurgu_duzelt: { cikti: {}, hata: "ajan çöktü" } });
+    const son = await kos(akis);
+    expect(son.durum).toBe("hata");
+    expect(son.kontrol_turu).toBe(0);
+  });
+
+  it("reddedilen taslak sonrası ajan çökerse surdur son red nedenini kurgu_duzelt'e verir; kabul edilince temizlenir", async () => {
+    kayitHazirla();
+    const kotu = JSON.stringify({ cekimler: [{ bas: 0, son: 6, kaynak: "A", kt: 0, ffmpeg_filtre: "x" }] });
+    const { akis, ajan } = kur({ kurgu: kurguAdimi(kotu), kurgu_duzelt: [{ cikti: {}, hata: "ajan çöktü" }, kurguAdimi()] });
+    const hata = await kos(akis);
+    expect(hata.son_red).toContain("ffmpeg_filtre");
+    const son = await kos(akis);
+    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu", "kurgu_duzelt", "kurgu_duzelt"]);
+    expect(ajan.cagrilar[2]!.girdi).toMatchObject({ rapor: null, red: expect.stringContaining("ffmpeg_filtre") });
+    expect(son.durum).toBe("bitti");
+    expect(son.son_red ?? null).toBeNull();
+  });
+
+  it("paket bittikten sonra çökme: sürdürmede islenen'de tam bir satır (dedupe)", async () => {
+    kayitHazirla();
+    const { akis } = kur();
+    await kos(akis);
+    expect(satirlar()).toHaveLength(1);
+    const kayit = isOku(k, AD)!;
+    isYaz(k, AD, { ...kayit, asama: "uretim", durum: "yarida", adimlar: { ...kayit.adimlar, temizlik: "bekliyor" } });
+    const son = await kos(akis);
+    expect(son.durum).toBe("bitti");
+    expect(satirlar()).toHaveLength(1);
   });
 });

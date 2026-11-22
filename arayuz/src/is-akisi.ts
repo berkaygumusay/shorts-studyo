@@ -278,6 +278,10 @@ export class IsAkisi {
     }
     const ilk = ilkBitmeyen(yeni);
     if (ilk !== null && yeni.adimlar[ilk] === "hata") yeni = sifirla(yeni, [ilk]);
+    // Turları tükenmiş iş: sürdür, insanın "yeniden dene" kararıdır; tur sıfırlanır, kurgu baştan (ses yeniden üretilmez).
+    if (kayit.asama === "uretim" && (kayit.hata?.adim === "kontrol" || kayit.hata?.adim === "kurgu") && kayit.kontrol_turu + 1 >= AZAMI_KONTROL_TURU) {
+      yeni = { ...sifirla(yeni, ["kurgu"]), kontrol_turu: 0, son_red: null };
+    }
     yeni = { ...yeni, durum: "sirada", hata: null };
     this.girisYaz(ad, yeni);
     if (kayit.asama === "hazirlik") {
@@ -812,12 +816,36 @@ export class IsAkisi {
     return sha;
   }
 
+  private dosyaBaytlari(yol: string): Buffer | null {
+    try {
+      return fs.readFileSync(yol);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
+      throw e;
+    }
+  }
+
   /** Kurgu ajanı bir tur çalışır: oturum ve (temizlenmiş) kare uyarıları kayda yazılır. */
   private async kurguAjani(ad: string, asama: "kurgu" | "kurgu_duzelt", girdi: unknown, sinyal: AbortSignal, takip: Takip): Promise<KurguCiktisi> {
     const onceki = takip.asama;
     takip.asama = `ajan (${asama})`;
     this.olay(ad, "ajan", `${asama} için ajan başlıyor`);
-    const { cikti, oturum } = await this.ajanCalistir(ad, asama, girdi, KurguCiktisiSemasi, this.varOlan(ad).oturum, sinyal);
+    // Taslak ağacı ajana açık, ama insanın yeniden onaylayacağı metin taslağı değil: baytları önceden alınır.
+    const metinYolu = path.join(isYolu(this.b.k, ad), "taslak", "metin.json");
+    const metinOnce = this.dosyaBaytlari(metinYolu);
+    let sonuc: Awaited<ReturnType<typeof this.ajanCalistir<KurguCiktisi>>> | undefined;
+    let ajanHatasi: unknown;
+    try {
+      sonuc = await this.ajanCalistir(ad, asama, girdi, KurguCiktisiSemasi, this.varOlan(ad).oturum, sinyal);
+    } catch (h) {
+      ajanHatasi = h;
+    }
+    const metinSonra = this.dosyaBaytlari(metinYolu);
+    if (!(metinOnce === null ? metinSonra === null : metinSonra !== null && metinOnce.equals(metinSonra))) {
+      throw new KapiIhlali([{ yol: `${ad}/taslak/metin.json`, tur: metinSonra === null ? "silindi" : metinOnce === null ? "eklendi" : "degisti" }], false, "kurgu ajanı onay taslağına dokundu");
+    }
+    if (ajanHatasi !== undefined) throw ajanHatasi;
+    const { cikti, oturum } = sonuc!;
     if (sinyal.aborted) throw iptalHatasi();
     takip.asama = onceki;
     this.olay(ad, "ajan", `${asama} için ajan bitti`);
@@ -841,6 +869,7 @@ export class IsAkisi {
         onayli_metin_sha: null,
         cekimler_sha: null,
         kontrol_turu: 0,
+        son_red: null,
         kare_uyarilari: [],
         hata: null,
       },
@@ -948,12 +977,13 @@ export class IsAkisi {
           bekleyenKurgu = null;
           if (cikti === null) {
             const kayit = this.varOlan(ad);
-            if (kayit.kontrol_turu === 0) {
+            if (kayit.kontrol_turu === 0 && (kayit.son_red ?? null) === null) {
               const metin = fs.readFileSync(path.join(isYolu(k, ad), "onay", "metin.txt"), "utf8");
               const girdi = { oyun: kayit.oyun, tur: kayit.tur, baslik: kayit.baslik, metin, kaynaklar: this.kaynaklariOku(ad), is_dizini: isYolu(k, ad) };
               cikti = await this.kurguAjani(ad, "kurgu", girdi, sinyal, takip);
             } else {
-              cikti = await this.kurguAjani(ad, "kurgu_duzelt", { rapor: this.eskiRapor(ad), red: null }, sinyal, takip);
+              const red = kayit.son_red ?? null;
+              cikti = await this.kurguAjani(ad, "kurgu_duzelt", { rapor: red === null ? this.eskiRapor(ad) : null, red }, sinyal, takip);
             }
           }
           let sha: string;
@@ -973,11 +1003,14 @@ export class IsAkisi {
                 this.adimiSonlandir(ad, "kurgu", "hata", `kurgu taslağı kabul edilmedi (${AZAMI_KONTROL_TURU} tur): ${ajanMetniTemizle(h.message)}`);
                 return;
               }
-              this.yaz(ad, { ...kayit, kontrol_turu: kayit.kontrol_turu + 1 });
-              cikti = await this.kurguAjani(ad, "kurgu_duzelt", { rapor: null, red: h.message.slice(0, 2000) }, sinyal, takip);
+              const red = h.message.slice(0, 2000);
+              this.yaz(ad, { ...kayit, son_red: red }); // ajan çökse de sürdürmede neden kaybolmaz
+              cikti = await this.kurguAjani(ad, "kurgu_duzelt", { rapor: null, red }, sinyal, takip);
+              // Tur, ajan döndükten sonra harcanır (iptal/çökme tur yemez).
+              this.yaz(ad, { ...this.varOlan(ad), kontrol_turu: kayit.kontrol_turu + 1 });
             }
           }
-          this.adimBitir(ad, adim, { cekimler_sha: sha });
+          this.adimBitir(ad, adim, { cekimler_sha: sha, son_red: null });
           break;
         }
         case "kur": {
@@ -1000,8 +1033,8 @@ export class IsAkisi {
             this.adimiSonlandir(ad, "kontrol", "hata", `kontrol geçmedi (${AZAMI_KONTROL_TURU} tur)`);
             return;
           }
-          this.yaz(ad, { ...kayit, kontrol_turu: kayit.kontrol_turu + 1 });
           const cikti = await this.kurguAjani(ad, "kurgu_duzelt", { rapor: sonuc.rapor.slice(0, RAPOR_AZAMI), red: null }, sinyal, takip);
+          this.yaz(ad, { ...this.varOlan(ad), kontrol_turu: kayit.kontrol_turu + 1 });
           if (cikti.metin_degismeli !== null) {
             this.metneDon(ad, cikti.metin_degismeli.neden);
             return;

@@ -723,7 +723,8 @@ describe("yazım sırası ve ertelenmiş yazımlar (inceleme 1)", () => {
     expect(kayit.asama).toBe("uretim");
     await sira.bosalt();
     // Üretim sıraya girdi ve koştu; adım günlüğü de yazılamadığından ilk adımda hata verdi (motor çağrılmadı).
-    expect(isOku(k, AD)).toMatchObject({ asama: "uretim", durum: "hata" });
+    expect(isOku(k, AD)).toMatchObject({ asama: "uretim", durum: "hata", hata: { adim: "seslendir" } });
+    expect(sayim("seslendir")).toBe(0);
   });
 
   it("uretim aşamasında hata kalan iş surdur ile üretimi yeniden sıraya alır", async () => {

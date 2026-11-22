@@ -89,6 +89,8 @@ export const IsKaydiSemasi = z.object({
   kare_uyarilari: z.array(z.object({ zaman: z.number(), neden: z.string() })),
   oturum: z.string().nullable(),
   kontrol_turu: z.number(),
+  /** Kurgu taslağının son reddedilme nedeni (kabul edilince temizlenir); sürdürmede kurgu_duzelt'e verilir. */
+  son_red: z.string().nullable().optional(),
   hata: z.object({ adim: AdimSemasi.nullable(), ileti: z.string() }).nullable(),
   olusturma: z.string(),
   guncelleme: z.string(),
