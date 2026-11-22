@@ -4,7 +4,7 @@ import path from "node:path";
 import { z } from "zod";
 import { yazilabilirYollar, type Ajan, type AjanAsamasi } from "./ajan.js";
 import type { Butunluk } from "./butunluk.js";
-import { metniDondur } from "./dondur.js";
+import { metniDondur, onayliMetniDogrula } from "./dondur.js";
 import { gecis, isListele, isOku, isYaz, sifirla, taslakOku as taslakDosyasiOku, taslakYaz } from "./durum.js";
 import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, KapiIhlali, Kilitli, MotorHatasi, Reddedildi } from "./hatalar.js";
 import { kaynaklariSil, type Motor } from "./motor.js";
@@ -205,7 +205,7 @@ export class IsAkisi {
       const son = await this.kuyrugaAl(
         ad,
         "yan",
-        (sinyal, takip) => this.onayKosusu(ad, duzgun, uyarilariKabul, sinyal, takip),
+        (sinyal, takip) => this.onayKosusu(ad, duzgun, uyarilariKabul, taslakSha, sinyal, takip),
         () => this.b.rezervasyon.birak(rez),
       );
       if (son === null) throw new Bulunamadi(`iş kaydı okunamadı: ${ad}`);
@@ -238,6 +238,7 @@ export class IsAkisi {
       this.girisYaz(ad, yeni);
       return structuredClone(yeni);
     }
+    if (kayit.asama === "uretim" && kayit.onayli_metin_sha === null) throw new Reddedildi("onaylı metin yok; metni yeniden onayla");
     let yeni = kayit;
     if (kayit.asama === "hazirlik" && kayit.adimlar.onay !== "bitti") {
       // Onay bir tıklamayla verilir; sürdürme onu yeniden çalıştırmaz. Yalnız motorun kuyruk kaydı bu
@@ -362,8 +363,14 @@ export class IsAkisi {
   }
 
   /** Sıranın içinden: bellek ve disk birlikte. Yazım başarısızsa kayıt bellekte kalır. */
-  private yaz(ad: string, kayit: IsKaydi): IsKaydi {
+  private yaz(ad: string, kayit: IsKaydi, ilkDisk = false): IsKaydi {
     const yeni = { ...kayit, guncelleme: this.simdi() };
+    if (ilkDisk) {
+      // Disk yazımı başarısızsa bellek eski kayıtta kalır (işin kaydı hiç uretim aşamasına geçmiş görünmez).
+      isYaz(this.b.k, ad, yeni);
+      this.bellek.set(ad, yeni);
+      return yeni;
+    }
     this.bellek.set(ad, yeni);
     this.yazilamayan.add(ad);
     isYaz(this.b.k, ad, yeni);
@@ -396,6 +403,7 @@ export class IsAkisi {
       .ekle(this.etiket(ad), async (sinyal) => {
         try {
           if (sinyal.aborted) throw iptalHatasi();
+          this.kilitDenetle(); // sırada beklerken sunucu kilitlenmiş olabilir
           this.yaz(ad, this.varOlan(ad));
           await govde(sinyal, takip);
         } catch (h) {
@@ -431,7 +439,19 @@ export class IsAkisi {
     this.girisYaz(ad, yeni);
   }
 
+  /** KapiIhlali yolları: göreli olanlar (onayliMetniDogrula) iş kökü `isler/` altında çözülür. */
+  private ihlalYollari(h: KapiIhlali): string[] {
+    return h.ihlaller.map((i) => (path.isAbsolute(i.yol) ? i.yol : path.resolve(this.b.k.isler, i.yol)));
+  }
+
   private basarisiz(ad: string, tur: Tur, takip: Takip, h: unknown): void {
+    // Kilit kararı, kayıt bulunamasa bile ilk iş olarak verilir.
+    let disarida = false;
+    if (h instanceof KapiIhlali) {
+      const kendi = gercekYol(isYolu(this.b.k, ad));
+      disarida = this.ihlalYollari(h).some((y) => !icinde(gercekYol(y), kendi));
+      if (disarida) this.b.butunluk.kilitle(`ajan başka işin ya da kök kayıtların dosyalarına dokundu (${ad})`);
+    }
     let kayit = this.bellek.get(ad);
     if (kayit === undefined) {
       try {
@@ -453,13 +473,8 @@ export class IsAkisi {
       // Ajan, izinli alanın dışındaki dosyalara dokundu: bunlara artık güvenilmez. Başka bir işin ya da
       // kuyruk/keşif/inceleme/işlenen kayıtlarının bozulması sunucuyu kilitler; yalnız kendi iş dizini
       // kurcalandıysa o iş kurcalandı sayılır (sürdürülemez, konu yeniden seçilir).
-      const kendi = gercekYol(isYolu(this.b.k, ad));
-      const disarida = h.ihlaller.some((i) => !icinde(i.yol, kendi));
       let ileti = `kapı ihlali: ${h.ihlaller.map((i) => i.yol).join(", ")}`;
-      if (disarida) {
-        this.b.butunluk.kilitle(`ajan başka işin ya da kök kayıtların dosyalarına dokundu (${ad})`);
-        ileti += "; sunucu kilitlendi";
-      }
+      if (disarida) ileti += "; sunucu kilitlendi";
       yeni = { ...adimiYap(kayit, "hata"), durum: "hata", hata: { adim, ileti }, kurcalandi: true };
       olayIletisi = `kapı ihlali (${takip.asama}): ajan izinli alanın dışına dokundu`;
     } else if (h instanceof Kilitli) {
@@ -586,6 +601,7 @@ export class IsAkisi {
       // Kuyruk kaydı zaten onaylıysa (önceki deneme) motor yeniden çağrılmaz.
       if (!this.kuyrukOnayliMi(kuyrukDizini, kayit.aday)) {
         // Motor çağrısından hemen önce motorun kendi kaydıyla yeniden doğrulanır.
+        this.kilitDenetle();
         const m = this.kuyrukKaydi(kuyrukDizini, kayit.aday);
         if (m === null || m.durum !== "hazir" || m.tiklanabilir !== true) throw new Error("konu artık onaylanabilir değil");
         await this.b.motor.onayla(kayit.aday);
@@ -653,11 +669,19 @@ export class IsAkisi {
     this.olay(ad, "durum", "metin onayı bekleniyor");
   }
 
-  private async onayKosusu(ad: string, metin: string, uyarilariKabul: boolean, sinyal: AbortSignal, takip: Takip): Promise<void> {
+  private async onayKosusu(ad: string, metin: string, uyarilariKabul: boolean, taslakSha: string, sinyal: AbortSignal, takip: Takip): Promise<void> {
     const { k } = this.b;
     takip.asama = "metin onayı";
     const kayit = this.yaz(ad, { ...this.varOlan(ad), durum: "calisiyor" });
-    const taslak = this.taslakMetni(ad);
+    const guncel = this.taslakOku(ad);
+    if (guncel === null) throw new Error("metin taslağı yok");
+    if (guncel.sha !== taslakSha) {
+      // Onaylanan taslak, insanın gördüğünden farklı: hiçbir şey dondurulmaz.
+      this.yaz(ad, { ...this.varOlan(ad), durum: "bekliyor", geri_donus_nedeni: "taslak değişti" });
+      this.olay(ad, "durum", "taslak değişti: yeniden okunup onaylanmalı");
+      return;
+    }
+    const taslak = guncel.cikti;
     let uyarilar: IsKaydi["metin_uyarilari"] = [];
     let oturum = kayit.oturum;
     if (metin !== normalles(taslak.metin)) {
@@ -676,6 +700,7 @@ export class IsAkisi {
       return;
     }
     if (sinyal.aborted) throw iptalHatasi();
+    this.kilitDenetle();
     const sha = metniDondur(k, ad, metin, taslak.iddialar);
     this.yaz(ad, {
       ...this.varOlan(ad),
@@ -686,7 +711,8 @@ export class IsAkisi {
       geri_donus_nedeni: null,
       metin_uyarilari: uyarilar,
       hata: null,
-    });
+    }, true);
+    this.kilitDenetle();
     // Üretim hemen sıraya alınır; günlük yazımı en iyi çabadır (başarısız olursa iş yarım kalmaz).
     this.kuyrugaAl(ad, "uretim", (s, t) => this.uretimKosusu(ad, s, t));
     try {
@@ -702,6 +728,10 @@ export class IsAkisi {
    */
   private async uretimKosusu(ad: string, sinyal: AbortSignal, takip: Takip): Promise<void> {
     takip.asama = "üretim";
+    this.kilitDenetle();
+    const onayli = this.varOlan(ad);
+    if (onayli.onayli_metin_sha === null) throw new Error("onaylı metin yok");
+    onayliMetniDogrula(this.b.k, ad, onayli.onayli_metin_sha); // değişmişse KapiIhlali
     this.yaz(ad, { ...this.varOlan(ad), durum: "calisiyor", hata: null });
     try {
       this.olay(ad, "durum", "üretim başlıyor");

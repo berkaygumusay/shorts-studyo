@@ -342,8 +342,10 @@ describe("gercekCalistirici", () => {
       try {
         process.kill(-pid, 0);
       } catch (x) {
-        expect((x as NodeJS.ErrnoException).code).toBe("ESRCH");
-        return;
+        const kod = (x as NodeJS.ErrnoException).code;
+        // macOS: grupta yalnız zombi kaldığında kill(-pgid, 0) EPERM döner; hâlâ çıkıyor sayılır.
+        if (kod === "ESRCH") return;
+        expect(kod).toBe("EPERM");
       }
       if (Date.now() - t0 > sinirMs) throw new Error("süreç grubu hâlâ yaşıyor");
       await new Promise((r) => setTimeout(r, 50));

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Butunluk } from "../src/butunluk.js";
 import { isOku, isYaz, kesifYaz, olaylariOku, taslakOku } from "../src/durum.js";
 import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, Kilitli, Reddedildi } from "../src/hatalar.js";
@@ -13,6 +13,18 @@ import { MetinCiktisiSemasi } from "../src/semalar.js";
 import { OlayYayini, Rezervasyon, Sira } from "../src/sira.js";
 import type { Kesif, Konu } from "../src/tipler.js";
 import type { Kokler } from "../src/yollar.js";
+
+const engel = vi.hoisted(() => ({ f: null as null | ((kayit: { asama: string; durum: string }) => boolean) }));
+vi.mock("../src/durum.js", async (orijinal) => {
+  const m = await orijinal<typeof import("../src/durum.js")>();
+  return {
+    ...m,
+    isYaz: (...a: Parameters<typeof m.isYaz>) => {
+      if (engel.f?.(a[2])) throw new Error("disk yazılamadı");
+      return m.isYaz(...a);
+    },
+  };
+});
 
 const KAYNAK_DOSYASI = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "src", "is-akisi.ts");
 
@@ -188,6 +200,7 @@ beforeEach(() => {
   uretimCagrilari = [];
   kesifler = {};
   onaylaYazar = true;
+  engel.f = null;
   onaylaHatasi = false;
   sira = new Sira();
   rezervasyon = new Rezervasyon();
@@ -790,5 +803,115 @@ describe("küçük düzeltmeler (inceleme 1)", () => {
     expect(ileti.length).toBeLessThanOrEqual(300);
     expect(/[\p{Cc}\p{Cf}]/u.test(ileti)).toBe(false);
     expect(ileti).toContain("kötü");
+  });
+});
+
+describe("kilit sıradaki koşuları da durdurur (inceleme 2)", () => {
+  it("hazırlık koşusu başka işin arkasında beklerken sunucu kilitlenirse onayla ve topla çağrılmaz", async () => {
+    const { akis } = kur();
+    const m = await mesgulEt();
+    await akis.konuSec(KESIF, ADAY);
+    butunluk.kilitle("deneme");
+    m.serbest();
+    await m.bitti;
+    await sira.bosalt();
+    expect(sayim("onayla")).toBe(0);
+    expect(sayim("topla")).toBe(0);
+    expect(isOku(k, AD)).toMatchObject({ durum: "hata" });
+    expect(isOku(k, AD)?.hata?.ileti).toContain("sunucu kilitli");
+  });
+
+  it("onay koşusu beklerken kilitlenirse hiçbir şey dondurulmaz, üretim sıraya girmez", async () => {
+    const { akis } = await metinOnayinda();
+    const sha = taslakSha(akis);
+    const m = await mesgulEt();
+    const vaat = akis.metniOnayla(AD, METIN.metin, false, sha);
+    butunluk.kilitle("deneme");
+    m.serbest();
+    await m.bitti;
+    const kayit = await vaat;
+    await sira.bosalt();
+    expect(kayit).toMatchObject({ asama: "metin_onayi", durum: "hata", onayli_metin_sha: null });
+    expect(fs.existsSync(path.join(ac(AD), "metin.txt"))).toBe(false);
+    expect(uretimCagrilari).toEqual([]);
+  });
+
+  it("üretim girişi beklerken kilitlenirse üretim işlevi çağrılmaz", async () => {
+    const { akis } = await metinOnayinda();
+    const sha = taslakSha(akis);
+    // Dondurma olayı yayınlandığında üretim girişi sıradadır, henüz başlamamıştır.
+    yayin.abone("is:" + AD, (o) => {
+      if (o.ileti.includes("donduruldu")) butunluk.kilitle("deneme");
+    });
+    await akis.metniOnayla(AD, METIN.metin, false, sha);
+    await sira.bosalt();
+    expect(uretimCagrilari).toEqual([]);
+    expect(isOku(k, AD)).toMatchObject({ asama: "uretim", durum: "hata" });
+  });
+
+  it("kapı ihlali kaydı bulunamasa da kilit kararı verilir (disk yazımı başarısız olsa bile)", async () => {
+    const baskaIs = path.join(ac(AD2), "is.json");
+    const { akis } = kur({ ...AJAN_METIN, metin: [{ cikti: METIN }, { cikti: METIN, dosyalar: { [baskaIs]: "{}" } }] });
+    await akis.konuSec(KESIF, ADAY2);
+    await sira.bosalt();
+    engel.f = (r) => r.durum === "hata";
+    await akis.konuSec(KESIF, ADAY);
+    await sira.bosalt();
+    expect(butunluk.kilitli).toBe(true);
+  });
+});
+
+describe("üretim onaylı metni yeniden doğrular (inceleme 2)", () => {
+  it("surdur uretim: sha yoksa Reddedildi; dondurulmuş metin değişmişse iş hata+kurcalandi, sunucu kilitlenmez, üretim çağrılmaz", async () => {
+    const { akis } = await metinOnayinda();
+    await akis.metniOnayla(AD, METIN.metin, false, taslakSha(akis));
+    await sira.bosalt();
+    expect(uretimCagrilari).toEqual([AD]);
+
+    kaydiDegistir(AD, (o) => ({ ...o, durum: "hata", hata: { adim: null, ileti: "x" }, onayli_metin_sha: null }));
+    expect(() => akis.surdur(AD)).toThrow(Reddedildi);
+
+    const sha = (await import("node:crypto")).createHash("sha256").update(METIN.metin + "\n").digest("hex");
+    kaydiDegistir(AD, (o) => ({ ...o, onayli_metin_sha: sha }));
+    fs.rmSync(path.join(ac(AD), "metin.txt"), { force: true });
+    fs.writeFileSync(path.join(ac(AD), "metin.txt"), "sonradan değiştirildi\n");
+    fs.rmSync(path.join(ac(AD), "onay", "metin.txt"));
+    akis.surdur(AD);
+    await sira.bosalt();
+    expect(isOku(k, AD)).toMatchObject({ durum: "hata", kurcalandi: true });
+    expect(isOku(k, AD)?.hata?.ileti).toContain("kapı ihlali");
+    expect(butunluk.kilitli).toBe(false);
+    expect(uretimCagrilari).toEqual([AD]);
+  });
+
+  it("onay koşusu çalışırken taslak değişmişse dondurulmaz: metin_onayi/bekliyor, geri_donus_nedeni", async () => {
+    const { akis } = await metinOnayinda();
+    const sha = taslakSha(akis);
+    let serbest!: () => void;
+    const tutan = new Promise<void>((c) => (serbest = c));
+    const bitti = sira.ekle("is:baska", () => tutan); // kapısız tutucu: taslak serbestçe değiştirilebilir
+    await beklePencere(() => sira.calisan() === "is:baska");
+    const vaat = akis.metniOnayla(AD, METIN.metin, false, sha);
+    fs.writeFileSync(path.join(ac(AD), "taslak", "metin.json"), JSON.stringify({ ...METIN, metin: "başka taslak" }));
+    serbest();
+    await bitti;
+    const kayit = await vaat;
+    expect(kayit).toMatchObject({ asama: "metin_onayi", durum: "bekliyor", geri_donus_nedeni: "taslak değişti", onayli_metin_sha: null });
+    expect(fs.existsSync(path.join(ac(AD), "metin.txt"))).toBe(false);
+    expect(uretimCagrilari).toEqual([]);
+  });
+
+  it("asama: uretim yazımı başarısız olursa bellek kaydı uretim kalmaz; metniOnayla yeniden çalışır", async () => {
+    const { akis } = await metinOnayinda();
+    engel.f = (r) => r.asama === "uretim";
+    const ilk = await dene(() => akis.metniOnayla(AD, METIN.metin, false, taslakSha(akis)));
+    expect(ilk instanceof Error ? "hata" : (ilk as { asama: string }).asama).not.toBe("uretim");
+    expect(akis.oku(AD)?.asama).toBe("metin_onayi");
+    expect(uretimCagrilari).toEqual([]);
+    engel.f = null;
+    const kayit = await akis.metniOnayla(AD, METIN.metin, false, taslakSha(akis));
+    expect(kayit.asama).toBe("uretim");
+    await sira.bosalt();
+    expect(uretimCagrilari).toEqual([AD]);
   });
 });
