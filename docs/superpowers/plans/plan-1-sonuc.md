@@ -66,7 +66,7 @@ Dürüst değerlendirme: **çoğu gürültü veya geniş liste videosu; "tek giz
 - Yanlış oyun: `something-strange-happens` (Undead Nightmare = RDR1 eklentisi), `only-reference-arthur` (RDR1'deki Arthur göndermesi), kısmen `freakier-than-thought` (RDR1 ve 2 karışık).
 - Gizemle ilgisi yok / gürültü: `immoral-linger-chapter` (oyun ahlakı üzerine yorum), `scary-biome` (bölge korkutuculuk sıralaması).
 - Konu kümesi bölünmesi: Örümcek Ağı gizemi iki ayrı kümeye düşmüş (`last-step-spider` ve `gertrude-braithwaite-numbers`); biri "bekler" gibi görünürken aslında iki bağımsız kaynak olabilir. `scariest` kümesindeki ikinci video başlığı "10 Scariest Secrets", yani küme iki liste videosunu eşleştirerek "hazir" olmuş; bu 2 kaynak şartını yanıltıcı biçimde karşılıyor.
-- Not: GTA 6 için süzgeç başlıkları aynı yapıda çalışıyor; liste videolarını ve RDR1 videolarını elemek için oyuna özgü bir kara liste/ayırt etme henüz yok (bu Plan 1 kapsamı dışı, bir gözlem).
+- Gözlem: liste videolarını ve RDR1 videolarını elemek için oyuna özgü bir ayırt etme görünmüyor (Plan 1 kapsamı dışı).
 
 ## 4. Kök (GTA 6) kuyruk sağlama toplamı
 
