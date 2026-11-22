@@ -4,8 +4,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it } from "vitest";
 import { Butunluk } from "../src/butunluk.js";
-import { isOku, kesifYaz, olaylariOku, taslakOku } from "../src/durum.js";
-import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, Reddedildi } from "../src/hatalar.js";
+import { isOku, isYaz, kesifYaz, olaylariOku, taslakOku } from "../src/durum.js";
+import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, Kilitli, Reddedildi } from "../src/hatalar.js";
 import { IsAkisi } from "../src/is-akisi.js";
 import { Motor, type Calistirici } from "../src/motor.js";
 import { SahteAjan, type Senaryo } from "../src/sahte-ajan.js";
@@ -19,6 +19,8 @@ const KAYNAK_DOSYASI = path.join(path.dirname(fileURLToPath(import.meta.url)), "
 const OYUN = { ad: "Red Dead Redemption 2", kisa_ad: "RDR2", takma_adlar: [], yayinci: "Rockstar Games" };
 const ADAY = "red-dead-redemption-2--the-ghost-train";
 const AD = "rdr2-the-ghost-train";
+const ADAY2 = "red-dead-redemption-2--vampire";
+const AD2 = "rdr2-vampire";
 const KESIF = "k-abcdefghij";
 
 const METIN = {
@@ -59,6 +61,8 @@ let butunluk: Butunluk;
 let motor: Motor;
 let uretimCagrilari: string[];
 let kesifler: Record<string, Kesif>;
+let onaylaYazar: boolean;
+let onaylaHatasi: boolean;
 
 const slug = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const sayim = (komut: string): number => argvler.filter((a) => a[0] === komut).length;
@@ -74,9 +78,10 @@ const calistirici: Calistirici = async (_komut, arg) => {
     return tamam(JSON.stringify({ oyun_slug: slug(oyun), varsayilan: false, kuyruk_dizini: kuyrukDizini, ...(konu !== undefined ? { aday: slug(konu) } : {}) }) + "\n");
   }
   if (arg[0] === "onayla") {
+    if (onaylaHatasi) return { kod: 1, out: "", err: "onay başarısız" };
     const dosya = path.join(kuyrukDizini, "dogrulama.json");
     const tum: Record<string, unknown> = fs.existsSync(dosya) ? (JSON.parse(fs.readFileSync(dosya, "utf8")) as Record<string, unknown>) : {};
-    tum[arg[1]!] = { durum: "onaylandi" };
+    if (onaylaYazar) tum[arg[1]!] = { durum: "onaylandi" };
     fs.mkdirSync(kuyrukDizini, { recursive: true });
     fs.writeFileSync(dosya, JSON.stringify(tum));
     return tamam();
@@ -108,7 +113,7 @@ function kesifKaydet(ek: Partial<Kesif> = {}): void {
     belirsiz: [],
     turler: [],
     secilen_tur: "gizem",
-    konular: [kart(ADAY, "The Ghost Train", true), kart("red-dead-redemption-2--frozen-couple", "Frozen Couple", false)],
+    konular: [kart(ADAY, "The Ghost Train", true), kart("red-dead-redemption-2--frozen-couple", "Frozen Couple", false), kart(ADAY2, "Vampire", true)],
     reddedilen: [],
     oturum: null,
     hata: null,
@@ -182,13 +187,23 @@ beforeEach(() => {
   diskGb = 50;
   uretimCagrilari = [];
   kesifler = {};
+  onaylaYazar = true;
+  onaylaHatasi = false;
   sira = new Sira();
   rezervasyon = new Rezervasyon();
   yayin = new OlayYayini();
   butunluk = new Butunluk(k);
   motor = new Motor(k, calistirici, { HOME: "/h" });
   kesifKaydet();
+  dogrulamaYaz({ [ADAY]: { durum: "hazir", tiklanabilir: true }, [ADAY2]: { durum: "hazir", tiklanabilir: true } });
 });
+
+function dogrulamaYaz(tum: Record<string, unknown>): void {
+  fs.mkdirSync(kuyrukDizini, { recursive: true });
+  fs.writeFileSync(path.join(kuyrukDizini, "dogrulama.json"), JSON.stringify(tum));
+}
+
+const taslakSha = (akis: IsAkisi, ad = AD): string => akis.taslakOku(ad)!.sha;
 
 describe("konuSec", () => {
   it("Promise.all ile iki çağrı: biri Cakisma, onayla argv'si tam bir kez", async () => {
@@ -288,6 +303,7 @@ describe("hazırlık koşusu", () => {
     expect(MetinCiktisiSemasi.parse(JSON.parse(taslakOku(k, AD, "metin.json")!))).toEqual(METIN);
     expect(sayim("seslendir")).toBe(0);
     expect(uretimCagrilari).toEqual([]);
+    expect(fs.existsSync(path.join(ac(AD), "metin.txt"))).toBe(false);
     expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["metin"]);
     expect(ajan.cagrilar[0]!.girdi).toMatchObject({
       oyun: OYUN,
@@ -383,7 +399,7 @@ describe("hazırlık koşusu", () => {
     await beklePencere(() => akis.oku(AD)?.adimlar.metin === "suruyor");
     await new Promise((r) => setTimeout(r, 20));
     const donen = akis.durdur(AD);
-    expect(donen.durum).toBe("durduruldu");
+    expect(donen.durum).toBe(akis.oku(AD)?.durum); // depolanan kayıt, tahmin değil
     await sira.bosalt();
     const kayit = isOku(k, AD)!;
     expect(kayit.durum).toBe("durduruldu");
@@ -455,7 +471,7 @@ describe("metniDuzelt", () => {
 describe("metniOnayla", () => {
   it("taslakla aynı metin: metin_denetle çağrılmaz, dondurulur, üretim sıraya girer (seslendir 0)", async () => {
     const { akis, ajan } = await metinOnayinda();
-    const kayit = await akis.metniOnayla(AD, METIN.metin + "\r\n", false);
+    const kayit = await akis.metniOnayla(AD, METIN.metin + "\r\n", false, taslakSha(akis));
     expect(kayit).toMatchObject({ asama: "uretim", durum: "sirada", geri_donus_nedeni: null });
     expect(kayit.onayli_metin_sha).toMatch(/^[0-9a-f]{64}$/);
     expect(ajan.cagrilar.map((c) => c.asama)).not.toContain("metin_denetle");
@@ -469,7 +485,7 @@ describe("metniOnayla", () => {
 
   it("Promise.all ile iki çağrı: biri Cakisma, üretim işlevi bir kez", async () => {
     const { akis } = await metinOnayinda();
-    const sonuc = await Promise.all([dene(() => akis.metniOnayla(AD, METIN.metin, false)), dene(() => akis.metniOnayla(AD, METIN.metin, false))]);
+    const sonuc = await Promise.all([dene(() => akis.metniOnayla(AD, METIN.metin, false, taslakSha(akis))), dene(() => akis.metniOnayla(AD, METIN.metin, false, taslakSha(akis)))]);
     expect(sonuc.filter((s) => s instanceof Cakisma)).toHaveLength(1);
     await sira.bosalt();
     expect(uretimCagrilari).toEqual([AD]);
@@ -479,7 +495,7 @@ describe("metniOnayla", () => {
     const dayanaksiz = [{ cumle: "Tren aslında bir hayalet.", neden: "kanıt yok" }];
     const { akis, ajan } = await metinOnayinda({ ...AJAN_METIN, metin_denetle: { cikti: { dayanaksiz } } });
     const elle = METIN.metin + " Tren aslında bir hayalet.";
-    const uyari = await akis.metniOnayla(AD, elle, false);
+    const uyari = await akis.metniOnayla(AD, elle, false, taslakSha(akis));
     expect(uyari).toMatchObject({ asama: "metin_onayi", durum: "bekliyor", metin_uyarilari: dayanaksiz, onayli_metin_sha: null });
     await sira.bosalt();
     expect(uretimCagrilari).toEqual([]);
@@ -487,7 +503,7 @@ describe("metniOnayla", () => {
     expect(isOku(k, AD)?.metin_uyarilari).toEqual(dayanaksiz);
     expect(ajan.cagrilar.at(-1)).toMatchObject({ asama: "metin_denetle", girdi: { metin: elle, iddialar: METIN.iddialar } });
 
-    const son = await akis.metniOnayla(AD, elle, true);
+    const son = await akis.metniOnayla(AD, elle, true, taslakSha(akis));
     expect(son).toMatchObject({ asama: "uretim", durum: "sirada" });
     await sira.bosalt();
     expect(uretimCagrilari).toEqual([AD]);
@@ -496,24 +512,24 @@ describe("metniOnayla", () => {
 
   it("boş ve 3001 karakterlik metin GecersizGirdi; rezervasyon tutulmaz", async () => {
     const { akis } = await metinOnayinda();
-    expect(await dene(() => akis.metniOnayla(AD, "  \n ", false))).toBeInstanceOf(GecersizGirdi);
-    expect(await dene(() => akis.metniOnayla(AD, "a".repeat(3001), false))).toBeInstanceOf(GecersizGirdi);
-    await akis.metniOnayla(AD, "a".repeat(3000), true);
+    expect(await dene(() => akis.metniOnayla(AD, "  \n ", false, taslakSha(akis)))).toBeInstanceOf(GecersizGirdi);
+    expect(await dene(() => akis.metniOnayla(AD, "a".repeat(3001), false, taslakSha(akis)))).toBeInstanceOf(GecersizGirdi);
+    await akis.metniOnayla(AD, "a".repeat(3000), true, taslakSha(akis));
     await sira.bosalt();
     expect(uretimCagrilari).toEqual([AD]);
   });
 
   it("metin_onayi dışında Cakisma; bilinmeyen iş Bulunamadi", async () => {
     const { akis } = kur();
-    expect(await dene(() => akis.metniOnayla("yok-boyle-is", "x", false))).toBeInstanceOf(Bulunamadi);
+    expect(await dene(() => akis.metniOnayla("yok-boyle-is", "x", false, "0"))).toBeInstanceOf(Bulunamadi);
     await akis.konuSec(KESIF, ADAY);
-    expect(await dene(() => akis.metniOnayla(AD, "x", false))).toBeInstanceOf(Cakisma);
+    expect(await dene(() => akis.metniOnayla(AD, "x", false, "0"))).toBeInstanceOf(Cakisma);
     await sira.bosalt();
   });
 
   it("denetim ajanı çalışırken durdur: iş metin_onayi'nda bekliyor kalır, dondurulmaz", async () => {
     const { akis } = await metinOnayinda({ ...AJAN_METIN, metin_denetle: { cikti: { dayanaksiz: [] }, gecikmeMs: 5000 } });
-    const vaat = akis.metniOnayla(AD, "başka bir metin", false);
+    const vaat = akis.metniOnayla(AD, "başka bir metin", false, taslakSha(akis));
     await beklePencere(() => sira.calisan() === "is:" + AD);
     await new Promise((r) => setTimeout(r, 20));
     akis.durdur(AD);
@@ -541,5 +557,238 @@ describe("durdur ve genel", () => {
   it("kaynak dosyasında Motor'un onay çağrısı tam bir kez geçer", () => {
     const kaynak = fs.readFileSync(KAYNAK_DOSYASI, "utf8");
     expect(kaynak.match(/\.onayla\(/g)).toHaveLength(1);
+  });
+});
+
+async function mesgulEt(): Promise<{ serbest: () => void; bitti: Promise<void> }> {
+  let serbest!: () => void;
+  const tutan = new Promise<void>((c) => (serbest = c));
+  const bitti = sira.ekle("is:baska", () => butunluk.korumali([], () => tutan));
+  await beklePencere(() => sira.calisan() === "is:baska");
+  return { serbest, bitti };
+}
+
+function kaydiDegistir(ad: string, f: (o: ReturnType<typeof isOku> & object) => object): void {
+  isYaz(k, ad, f(isOku(k, ad)!) as never);
+}
+
+describe("kapı ihlali sonrası güven (inceleme 1)", () => {
+  it("ajan BAŞKA işin is.json'ını yazarsa sunucu kilitlenir; o işin surdur'u Kilitli", async () => {
+    const baskaIs = path.join(ac(AD2), "is.json");
+    const { akis } = kur({ ...AJAN_METIN, metin: [{ cikti: METIN }, { cikti: METIN, dosyalar: { [baskaIs]: JSON.stringify({ aday: "x" }) } }] });
+    await akis.konuSec(KESIF, ADAY2);
+    await sira.bosalt();
+    kaydiDegistir(AD2, (o) => ({ ...o, asama: "hazirlik", durum: "durduruldu", adimlar: { ...o.adimlar, metin: "bekliyor" } }));
+    await akis.konuSec(KESIF, ADAY);
+    await sira.bosalt();
+    expect(butunluk.kilitli).toBe(true);
+    expect(isOku(k, AD)).toMatchObject({ durum: "hata", kurcalandi: true });
+    expect(() => akis.surdur(AD2)).toThrow(Kilitli);
+    expect(await dene(() => akis.konuSec(KESIF, ADAY2))).toBeInstanceOf(Kilitli);
+  });
+
+  it("ajan kendi taslak/metin.json'ını yazarsa: iş hata + kurcalandi; metniOnayla/metniDuzelt/surdur Reddedildi; kilit yok", async () => {
+    const { akis } = await metinOnayinda({ ...AJAN_METIN, metin_duzelt: { cikti: METIN, dosyalar: { "taslak/metin.json": "{}" } } });
+    akis.metniDuzelt(AD, "not");
+    await sira.bosalt();
+    expect(isOku(k, AD)).toMatchObject({ durum: "hata", kurcalandi: true, asama: "metin_onayi" });
+    expect(butunluk.kilitli).toBe(false);
+    expect(await dene(() => akis.metniOnayla(AD, METIN.metin, false, "x"))).toBeInstanceOf(Reddedildi);
+    expect(() => akis.metniDuzelt(AD, "yine")).toThrow(Reddedildi);
+    expect(() => akis.surdur(AD)).toThrow(Reddedildi);
+    expect(uretimCagrilari).toEqual([]);
+  });
+
+  it("metin_denetle de kapıdan geçer: korunan dosyaya yazarsa hata + kurcalandi", async () => {
+    const { akis } = await metinOnayinda({ ...AJAN_METIN, metin_denetle: { cikti: { dayanaksiz: [] }, dosyalar: { "kaynaklar.json": "{}" } } });
+    const son = await akis.metniOnayla(AD, "elle yazılmış başka metin", false, taslakSha(akis));
+    expect(son).toMatchObject({ durum: "hata", kurcalandi: true, asama: "metin_onayi" });
+    expect(fs.existsSync(path.join(ac(AD), "metin.txt"))).toBe(false);
+    expect(uretimCagrilari).toEqual([]);
+  });
+
+  it("kurcalanan işin konusu yeniden seçilebilir: yeni ad (-2) alır", async () => {
+    const { akis } = kur({ ...AJAN_METIN, metin: [{ cikti: METIN, dosyalar: { "is.json": JSON.stringify({ kotu: 1 }) } }, { cikti: METIN }] });
+    await akis.konuSec(KESIF, ADAY);
+    await sira.bosalt();
+    expect(isOku(k, AD)?.kurcalandi).toBe(true);
+    await akis.konuSec(KESIF, ADAY);
+    await sira.bosalt();
+    expect(isOku(k, `${AD}-2`)).toMatchObject({ asama: "metin_onayi", durum: "bekliyor" });
+  });
+});
+
+describe("onay tıklamasız çalışmaz (inceleme 1)", () => {
+  it("onay hata iken surdur: Reddedildi ve onayla çağrılmaz; kuyruk kaydı onaylandi ise motorsuz devam eder", async () => {
+    onaylaHatasi = true;
+    onaylaYazar = false;
+    const { akis } = kur();
+    await akis.konuSec(KESIF, ADAY);
+    await sira.bosalt();
+    expect(isOku(k, AD)).toMatchObject({ durum: "hata", adimlar: { onay: "hata" } });
+    expect(sayim("onayla")).toBe(1);
+    onaylaHatasi = false;
+    expect(() => akis.surdur(AD)).toThrow(Reddedildi);
+    expect(sayim("onayla")).toBe(1); // yazılmayan onay: ikinci çağrı görünür olurdu
+    dogrulamaYaz({ [ADAY]: { durum: "onaylandi" } });
+    akis.surdur(AD);
+    await sira.bosalt();
+    expect(sayim("onayla")).toBe(1);
+    expect(sayim("topla")).toBe(1);
+    expect(isOku(k, AD)).toMatchObject({ asama: "metin_onayi", durum: "bekliyor", adimlar: { onay: "bitti" } });
+  });
+
+  it("başka adayın onaylandi kaydı bu adayı onaylı saymaz; onayla bir kez çağrılır", async () => {
+    dogrulamaYaz({ [ADAY2]: { durum: "onaylandi" }, [ADAY]: { durum: "hazir", tiklanabilir: true } });
+    const { akis } = kur();
+    await akis.konuSec(KESIF, ADAY);
+    await sira.bosalt();
+    expect(argvler.filter((a) => a[0] === "onayla")).toEqual([["onayla", ADAY]]);
+  });
+
+  it("onay adımı hatalı iş (onay bitmemiş) aynı konu yeniden seçilince aynı adla yeni kayıtla değişir", async () => {
+    onaylaHatasi = true;
+    const { akis } = kur();
+    await akis.konuSec(KESIF, ADAY);
+    await sira.bosalt();
+    expect(sayim("onayla")).toBe(1);
+    onaylaHatasi = false;
+    await akis.konuSec(KESIF, ADAY);
+    await sira.bosalt();
+    expect(sayim("onayla")).toBe(2); // yeni tıklama = yeni onay
+    expect(fs.readdirSync(k.isler)).toEqual([AD]);
+    expect(isOku(k, AD)).toMatchObject({ asama: "metin_onayi", durum: "bekliyor", hata: null });
+  });
+
+  it("onay bitmişse aynı konu yeniden seçilemez (Cakisma)", async () => {
+    const { akis } = await metinOnayinda();
+    expect(await dene(() => akis.konuSec(KESIF, ADAY))).toBeInstanceOf(Cakisma);
+  });
+
+  it("motor onayından hemen önce kayıt hazir ve tiklanabilir değilse onay adımı hata, onayla 0", async () => {
+    dogrulamaYaz({ [ADAY]: { durum: "eksik", tiklanabilir: false } });
+    const { akis } = kur();
+    await akis.konuSec(KESIF, ADAY);
+    await sira.bosalt();
+    const kayit = isOku(k, AD)!;
+    expect(kayit).toMatchObject({ durum: "hata", adimlar: { onay: "hata" } });
+    expect(kayit.hata?.ileti).toContain("konu artık onaylanabilir değil");
+    expect(sayim("onayla")).toBe(0);
+    expect(sayim("topla")).toBe(0);
+  });
+});
+
+describe("taslak kimliği (inceleme 1)", () => {
+  it("taslakOku: içerik ve sha; yanlış sha Cakisma ve rezervasyon bırakılır; düzeltme sonrası eski sha geçersiz", async () => {
+    const { akis } = await metinOnayinda();
+    const t = akis.taslakOku(AD)!;
+    expect(t.cikti).toEqual(METIN);
+    expect(t.sha).toMatch(/^[0-9a-f]{64}$/);
+    expect(await dene(() => akis.metniOnayla(AD, METIN.metin, false, "0".repeat(64)))).toBeInstanceOf(Cakisma);
+    akis.metniDuzelt(AD, "kısalt");
+    await sira.bosalt();
+    expect(akis.taslakOku(AD)!.sha).not.toBe(t.sha);
+    expect(await dene(() => akis.metniOnayla(AD, METIN.metin, false, t.sha))).toBeInstanceOf(Cakisma);
+    const son = await akis.metniOnayla(AD, "düz metin", true, akis.taslakOku(AD)!.sha);
+    expect(son.asama).toBe("uretim");
+  });
+});
+
+describe("yazım sırası ve ertelenmiş yazımlar (inceleme 1)", () => {
+  it("dondurma sonrası olay günlüğü yazılamasa da üretim sıraya girer", async () => {
+    const { akis } = await metinOnayinda();
+    const gunluk = path.join(ac(AD), "olaylar.jsonl");
+    fs.rmSync(gunluk);
+    fs.mkdirSync(gunluk);
+    const kayit = await akis.metniOnayla(AD, METIN.metin, false, taslakSha(akis));
+    expect(kayit.asama).toBe("uretim");
+    await sira.bosalt();
+    expect(uretimCagrilari).toEqual([AD]);
+  });
+
+  it("uretim aşamasında hata kalan iş surdur ile üretimi yeniden sıraya alır", async () => {
+    const { akis } = await metinOnayinda();
+    await akis.metniOnayla(AD, METIN.metin, false, taslakSha(akis));
+    await sira.bosalt();
+    kaydiDegistir(AD, (o) => ({ ...o, durum: "hata", hata: { adim: null, ileti: "x" } }));
+    akis.surdur(AD);
+    await sira.bosalt();
+    expect(uretimCagrilari).toEqual([AD, AD]);
+  });
+
+  it("surdur metin_onayi'nda sıra meşgulken: kayıt bellekte, kapı bozulmaz, sıra boşalınca diske yazılır", async () => {
+    const { akis } = await metinOnayinda();
+    kaydiDegistir(AD, (o) => ({ ...o, durum: "hata", hata: { adim: null, ileti: "x" } }));
+    const m = await mesgulEt();
+    const donen = akis.surdur(AD);
+    expect(donen.durum).toBe("bekliyor");
+    expect(akis.oku(AD)?.durum).toBe("bekliyor");
+    expect(isOku(k, AD)?.durum).toBe("hata");
+    m.serbest();
+    await m.bitti;
+    await sira.bosalt();
+    expect(butunluk.kilitli).toBe(false);
+    expect(isOku(k, AD)).toMatchObject({ durum: "bekliyor", hata: null });
+  });
+
+  it("surdur (hazırlık) ve metniOnayla başka iş kapıdayken ihlal üretmez", async () => {
+    const { akis } = await metinOnayinda();
+    const sha = taslakSha(akis);
+    let m = await mesgulEt();
+    const vaat = akis.metniOnayla(AD, METIN.metin, false, sha);
+    expect(isOku(k, AD)?.durum).toBe("bekliyor");
+    m.serbest();
+    await m.bitti;
+    expect((await vaat).asama).toBe("uretim");
+    await sira.bosalt();
+    expect(butunluk.kilitli).toBe(false);
+
+    // ikinci iş: durdurulmuş hazırlık
+    await akis.konuSec(KESIF, ADAY2);
+    await sira.bosalt();
+    kaydiDegistir(AD2, (o) => ({ ...o, asama: "hazirlik", durum: "durduruldu", adimlar: { ...o.adimlar, metin: "bekliyor" } }));
+    m = await mesgulEt();
+    akis.surdur(AD2);
+    expect(isOku(k, AD2)?.durum).toBe("durduruldu");
+    expect(akis.oku(AD2)?.durum).toBe("sirada");
+    m.serbest();
+    await m.bitti;
+    await sira.bosalt();
+    expect(butunluk.kilitli).toBe(false);
+    expect(isOku(k, AD2)).toMatchObject({ asama: "metin_onayi", durum: "bekliyor" });
+  });
+
+  it("hiç çalışmadan durdurulan iş başka iş kapıdayken ihlal üretmez; kayıt sonra diske yazılır", async () => {
+    const { akis } = kur();
+    const m = await mesgulEt();
+    await akis.konuSec(KESIF, ADAY);
+    expect(fs.existsSync(path.join(ac(AD), "is.json"))).toBe(false);
+    akis.durdur(AD);
+    m.serbest();
+    await m.bitti;
+    await sira.bosalt();
+    expect(butunluk.kilitli).toBe(false);
+    expect(isOku(k, AD)).toMatchObject({ durum: "durduruldu" });
+    expect(sayim("onayla")).toBe(0);
+  });
+});
+
+describe("küçük düzeltmeler (inceleme 1)", () => {
+  it("kartta tür (keşifte secilen_tur) yoksa Reddedildi", async () => {
+    kesifKaydet({ secilen_tur: null });
+    const { akis } = kur();
+    expect(await dene(() => akis.konuSec(KESIF, ADAY))).toBeInstanceOf(Reddedildi);
+    expect(fs.readdirSync(k.isler)).toEqual([]);
+  });
+
+  it("ajanın goruntu_yetersiz nedeni 300 karaktere kesilir, denetim/biçim karakterleri atılır", async () => {
+    const neden = "kötü\u202e\u0007\nneden " + "x".repeat(400);
+    const { akis } = kur({ metin: { cikti: { goruntu_yetersiz: { neden }, metin: "", iddialar: [], kanca_varyantlari: [] } } });
+    await akis.konuSec(KESIF, ADAY);
+    await sira.bosalt();
+    const ileti = isOku(k, AD)!.hata!.ileti;
+    expect(ileti.length).toBeLessThanOrEqual(300);
+    expect(/[\p{Cc}\p{Cf}]/u.test(ileti)).toBe(false);
+    expect(ileti).toContain("kötü");
   });
 });

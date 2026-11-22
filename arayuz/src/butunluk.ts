@@ -251,6 +251,12 @@ export class Butunluk {
     return this.#kilitli;
   }
 
+  /** Kalıcı kilit (depo düzeyi ihlalle aynı): yalnız sunucu yeniden başlatılınca temizlenir. */
+  kilitle(neden: string): void {
+    if (neden.trim() === "") throw new Error("kilit nedeni boş olamaz");
+    this.#kilitli = true;
+  }
+
   async korumali<T>(izinli: Izin[], is: () => Promise<T>): Promise<T> {
     if (this.#kilitli) throw new Kilitli("depo bütünlüğü bozuldu; sunucuyu yeniden başlatın");
     if (this.#calisiyor) throw new Error("bütünlük denetimi iç içe çağrıldı");

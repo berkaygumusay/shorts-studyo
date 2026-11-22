@@ -93,6 +93,8 @@ export const IsKaydiSemasi = z.object({
   olusturma: z.string(),
   guncelleme: z.string(),
   paket: z.string().nullable(),
+  /** Ajan, kendi iş dizinindeki dosyaları kurcaladı (kapı ihlali): iş sürdürülemez, konu yeniden seçilir. */
+  kurcalandi: z.boolean().optional(),
 });
 export type IsKaydi = z.infer<typeof IsKaydiSemasi>;
 

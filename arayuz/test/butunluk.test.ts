@@ -562,3 +562,16 @@ describe("gerçek depo", () => {
     }
   });
 });
+
+describe("Butunluk.kilitle", () => {
+  it("kalıcı kilit koyar: korumali Kilitli fırlatır ve işi çalıştırmaz", async () => {
+    const b = new Butunluk(k);
+    expect(b.kilitli).toBe(false);
+    b.kilitle("başka işin kaydı kurcalandı");
+    expect(b.kilitli).toBe(true);
+    let calisti = false;
+    await expect(b.korumali([], async () => void (calisti = true))).rejects.toBeInstanceOf(Kilitli);
+    expect(calisti).toBe(false);
+    expect(() => b.kilitle("  ")).toThrow();
+  });
+});
