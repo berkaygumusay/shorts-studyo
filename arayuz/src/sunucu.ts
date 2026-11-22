@@ -1,6 +1,3 @@
-import { createHash } from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import type { Butunluk } from "./butunluk.js";
@@ -14,7 +11,7 @@ import type { Olay } from "./tipler.js";
 import { adGecerli, type Kokler } from "./yollar.js";
 
 export type KesifArayuzu = Pick<KesifAkisi, "baslat" | "oyunSec" | "turSec" | "oku" | "listele">;
-export type IsArayuzu = Pick<IsAkisi, "konuSec" | "oku" | "taslakOku" | "metniDuzelt" | "metniOnayla" | "durdur" | "surdur" | "listele">;
+export type IsArayuzu = Pick<IsAkisi, "konuSec" | "oku" | "taslakOku" | "onayliMetinOku" | "metniDuzelt" | "metniOnayla" | "durdur" | "surdur" | "listele">;
 
 export type SunucuBagimliliklari = {
   k: Kokler;
@@ -133,6 +130,14 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
   // ---- /api/*: çerez şart (GET dahil) ----
   app.use("/api/*", async (c, next) => {
     if (!b.oturum.gecerli(cerezOku(c.req.header("cookie")))) return yanit(403, { hata: "oturum gerekli" });
+    // Hono HEAD'i GET işleyicisiyle çalıştırıp gövdeyi atar; iptal edilmeyen SSE akışı sızardı.
+    if (c.req.method === "HEAD") return new Response(null, { status: 405, headers: { Allow: "GET, POST" } });
+    const site = c.req.header("sec-fetch-site");
+    if (site !== undefined && site !== "same-origin" && site !== "none") return yanit(403, { hata: "yalnız aynı kökenden istek kabul edilir" });
+    if (c.req.method !== "GET") {
+      if (c.req.header("x-arayuz") !== "1") return yanit(403, { hata: "X-Arayuz başlığı gerekli" });
+      if (b.butunluk.kilitli) return yanit(423, { hata: "sunucu kilitli: korunan dosyalar değişti; düzeltip sunucuyu yeniden başlat" });
+    }
     await next();
   });
 
@@ -256,23 +261,18 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
   });
 
   // ---- iş ----
-  function onayliMetin(isAdi: string, sha: string | null): string | null {
-    if (sha === null) return null;
-    const yol = path.join(b.k.isler, isAdi, "onay", "metin.txt");
-    try {
-      if (!fs.lstatSync(yol).isFile()) return null;
-      const bayt = fs.readFileSync(yol);
-      return createHash("sha256").update(bayt).digest("hex") === sha ? bayt.toString("utf8") : null;
-    } catch {
-      return null;
-    }
-  }
-
   app.get("/api/is/:ad", (c) => {
     const isAdi = ad(c, "ad", "iş adı");
     const kayit = b.is.oku(isAdi);
     if (kayit === null) throw new Bulunamadi(`iş bulunamadı: ${isAdi}`);
-    return yanit(200, { kayit, taslak: b.is.taslakOku(isAdi), onayli_metin: onayliMetin(isAdi, kayit.onayli_metin_sha) });
+    let taslak: ReturnType<IsArayuzu["taslakOku"]> = null;
+    let taslakOkunamadi = false;
+    try {
+      taslak = b.is.taslakOku(isAdi);
+    } catch {
+      taslakOkunamadi = true; // bozuk ya da düzenli olmayan taslak işi göstermeyi engellemez
+    }
+    return yanit(200, { kayit, taslak, ...(taslakOkunamadi ? { taslak_okunamadi: true } : {}), onayli_metin: b.is.onayliMetinOku(isAdi) });
   });
 
   app.get("/api/is/:ad/olaylar", (c) => {

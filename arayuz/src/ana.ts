@@ -50,6 +50,8 @@ export type Uygulama = {
   butunluk: Butunluk;
   kesif: KesifAkisi;
   is: IsAkisi;
+  /** Tek örnek kilidini bırakır (kapanışta; birden çok çağrı zararsız). */
+  birak: () => void;
 };
 
 const AyarSemasi = z.object({
@@ -102,6 +104,58 @@ function varsayilanDisk(k: Kokler): () => number {
   };
 }
 
+const KILIT_ADI = ".arayuz.kilit";
+
+function canliMi(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/** Tek örnek kilidi: `isler/.arayuz.kilit` (O_EXCL) pid içerir; ölü pid'li kilit yenilenir. Dönen işlev kilidi bırakır. */
+function kilitAl(k: Kokler): () => void {
+  fs.mkdirSync(k.isler, { recursive: true });
+  const yol = path.join(k.isler, KILIT_ADI);
+  for (let deneme = 0; deneme < 3; deneme++) {
+    try {
+      const fd = fs.openSync(yol, "wx");
+      try {
+        fs.writeSync(fd, String(process.pid));
+      } finally {
+        fs.closeSync(fd);
+      }
+      let birakildi = false;
+      return () => {
+        if (birakildi) return;
+        birakildi = true;
+        try {
+          if (fs.readFileSync(yol, "utf8").trim() === String(process.pid)) fs.unlinkSync(yol);
+        } catch {
+          /* zaten yok */
+        }
+      };
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+    }
+    let pid = NaN;
+    try {
+      pid = Number(fs.readFileSync(yol, "utf8").trim());
+    } catch {
+      continue; // arada silindi: yeniden dene
+    }
+    if (Number.isInteger(pid) && pid > 0 && canliMi(pid)) throw new Error(`sunucu zaten çalışıyor (pid ${pid})`);
+    try {
+      fs.unlinkSync(yol);
+    } catch {
+      /* başkası sildi */
+    }
+  }
+  throw new Error("tek örnek kilidi alınamadı");
+}
+
 function portCoz(env: Ortam): number {
   const ham = env.ARAYUZ_PORT;
   if (ham === undefined || ham === "") return 4317;
@@ -119,57 +173,64 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
   const ajan = o.ajan ?? new SahteAjan(senaryoyuYukle(senaryoDizini(env)));
   const ayar = ayarOku(k);
 
-  const yarida = yaridaKalanlariIsaretle(k);
-  const ozet = { isler: yarida.isler.length, kesifler: yarida.kesifler.length, okunamayan: yarida.okunamayan.length };
+  // Yarıda işaretleme diske yazar: önce tek örnek olduğumuz kesinleşmeli.
+  const birak = kilitAl(k);
+  try {
+    const yarida = yaridaKalanlariIsaretle(k);
+    const ozet = { isler: yarida.isler.length, kesifler: yarida.kesifler.length, okunamayan: yarida.okunamayan.length };
 
-  const calistirici = o.calistirici ?? gercekCalistirici;
-  const butunluk = new Butunluk(k);
-  const sira = new Sira();
-  const rezervasyon = new Rezervasyon();
-  const yayin = new OlayYayini();
-  const motor = new Motor(k, calistirici, env);
-  const kesif = new KesifAkisi({
-    k,
-    motor,
-    ajan,
-    butunluk,
-    sira,
-    rezervasyon,
-    yayin,
-    kaynakUret: (taramaVideolari) => ytDlpKaynagi(calistirici, motorOrtami(k, env), taramaVideolari),
-    ayar,
-    ...(o.saat !== undefined ? { saat: o.saat } : {}),
-  });
-  const diskBosGb = o.diskBosGb ?? varsayilanDisk(k);
-  const is = new IsAkisi({
-    k,
-    motor,
-    ajan,
-    butunluk,
-    sira,
-    rezervasyon,
-    yayin,
-    diskBosGb,
-    kesifOku: (kimlik) => kesif.oku(kimlik),
-    ...(o.saat !== undefined ? { saat: o.saat } : {}),
-    ...(o.sureOlcer !== undefined ? { sureOlcer: o.sureOlcer } : {}),
-  });
-  const oturum = new Oturum(o.rastgele);
-  const app = sunucuyuKur({
-    k,
-    kesif,
-    is,
-    sira,
-    yayin,
-    oturum,
-    port,
-    diskBosGb,
-    ajanTuru: "sahte",
-    turler: ayar.turler,
-    butunluk,
-    ...(o.kalpAtisiMs !== undefined ? { kalpAtisiMs: o.kalpAtisiMs } : {}),
-  });
-  return { app, oturum, k, port, ozet, sira, yayin, butunluk, kesif, is };
+    const calistirici = o.calistirici ?? gercekCalistirici;
+    const butunluk = new Butunluk(k);
+    const sira = new Sira();
+    const rezervasyon = new Rezervasyon();
+    const yayin = new OlayYayini();
+    const motor = new Motor(k, calistirici, env);
+    const kesif = new KesifAkisi({
+      k,
+      motor,
+      ajan,
+      butunluk,
+      sira,
+      rezervasyon,
+      yayin,
+      kaynakUret: (taramaVideolari) => ytDlpKaynagi(calistirici, motorOrtami(k, env), taramaVideolari),
+      ayar,
+      ...(o.saat !== undefined ? { saat: o.saat } : {}),
+    });
+    const diskBosGb = o.diskBosGb ?? varsayilanDisk(k);
+    const is = new IsAkisi({
+      k,
+      motor,
+      ajan,
+      butunluk,
+      sira,
+      rezervasyon,
+      yayin,
+      diskBosGb,
+      kesifOku: (kimlik) => kesif.oku(kimlik),
+      ...(o.saat !== undefined ? { saat: o.saat } : {}),
+      ...(o.sureOlcer !== undefined ? { sureOlcer: o.sureOlcer } : {}),
+    });
+    const oturum = new Oturum(o.rastgele);
+    const app = sunucuyuKur({
+      k,
+      kesif,
+      is,
+      sira,
+      yayin,
+      oturum,
+      port,
+      diskBosGb,
+      ajanTuru: "sahte",
+      turler: ayar.turler,
+      butunluk,
+      ...(o.kalpAtisiMs !== undefined ? { kalpAtisiMs: o.kalpAtisiMs } : {}),
+    });
+    return { app, oturum, k, port, ozet, sira, yayin, butunluk, kesif, is, birak };
+  } catch (e) {
+    birak();
+    throw e;
+  }
 }
 
 function main(): void {
@@ -181,9 +242,19 @@ function main(): void {
     process.exit(1);
   }
   console.log(`açılış: ${u.ozet.isler} iş, ${u.ozet.kesifler} keşif yarıda işaretlendi; okunamayan kayıt: ${u.ozet.okunamayan}`);
-  serve({ fetch: u.app.fetch, hostname: "127.0.0.1", port: u.port }, () => {
+  const kapat = (kod: number): void => {
+    u.birak();
+    process.exit(kod);
+  };
+  process.once("SIGINT", () => kapat(0));
+  process.once("SIGTERM", () => kapat(0));
+  const sunucu = serve({ fetch: u.app.fetch, hostname: "127.0.0.1", port: u.port }, () => {
     // Belirteç yalnız burada, bir kez yazılır; çerez değeri hiçbir yere yazılmaz.
     console.log(`http://127.0.0.1:${u.port}/?b=${u.oturum.tekKullanimlik}`);
+  });
+  sunucu.on("error", (e: NodeJS.ErrnoException) => {
+    console.error(e.code === "EADDRINUSE" ? `port ${u.port} kullanımda; ARAYUZ_PORT ile başka bir port seçin` : "sunucu dinlemeye başlayamadı");
+    kapat(1);
   });
 }
 

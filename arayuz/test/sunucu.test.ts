@@ -7,11 +7,11 @@ import { uygulamaKur } from "../src/ana.js";
 import { isOku, isYaz, olayEkle } from "../src/durum.js";
 import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, Kilitli, MotorHatasi, Reddedildi } from "../src/hatalar.js";
 import { Oturum } from "../src/oturum.js";
+import { Butunluk } from "../src/butunluk.js";
 import { OlayYayini, Rezervasyon, Sira, isKanali, kesifKanali } from "../src/sira.js";
 import { sunucuyuKur, type IsArayuzu, type KesifArayuzu } from "../src/sunucu.js";
 import type { IsKaydi, Kesif } from "../src/tipler.js";
 import type { Kokler } from "../src/yollar.js";
-import { createHash } from "node:crypto";
 
 const KAYITLAR = path.join(path.dirname(fileURLToPath(import.meta.url)), "kayitlar");
 const PORT = 4317;
@@ -65,11 +65,13 @@ function sunucu(ek: { kalpAtisiMs?: number; azamiAkis?: number } = {}): void {
   });
 }
 
-type Secenek = { method?: string; govde?: unknown; ham?: string; cerez?: string | null; host?: string; baslik?: Record<string, string>; tur?: string | null };
+type Secenek = { method?: string; govde?: unknown; ham?: string; cerez?: string | null; host?: string; baslik?: Record<string, string>; tur?: string | null; xarayuz?: boolean };
 
 function ist(yol: string, s: Secenek = {}): Promise<Response> {
   const baslik: Record<string, string> = { Host: s.host ?? `127.0.0.1:${PORT}`, ...s.baslik };
   if (s.cerez !== null) baslik.Cookie = `arayuz_oturum=${s.cerez ?? CEREZ}`;
+  const yontem = s.method ?? (s.ham !== undefined || s.govde !== undefined ? "POST" : "GET");
+  if (yontem === "POST" && s.xarayuz !== false) baslik["X-Arayuz"] = "1";
   const ham = s.ham ?? (s.govde !== undefined ? JSON.stringify(s.govde) : undefined);
   if (ham !== undefined && s.tur !== null) baslik["Content-Type"] = s.tur ?? "application/json";
   return Promise.resolve(app.request(`http://127.0.0.1:${PORT}${yol}`, { method: s.method ?? (ham !== undefined ? "POST" : "GET"), headers: baslik, ...(ham !== undefined ? { body: ham } : {}) }));
@@ -131,6 +133,7 @@ beforeEach(() => {
     konuSec: vi.fn(async () => isKaydi()),
     oku: vi.fn((ad: string) => (ad === "iyi" ? isKaydi() : null)),
     taslakOku: vi.fn(() => null),
+    onayliMetinOku: vi.fn(() => null),
     metniDuzelt: vi.fn(() => isKaydi()),
     metniOnayla: vi.fn(async () => isKaydi()),
     durdur: vi.fn(() => isKaydi()),
@@ -185,7 +188,9 @@ describe("başlıklar ve oturum", () => {
 
   it("Sec-Fetch-Site: cross-site 403", async () => {
     expect((await ist("/api/durum", { baslik: { "Sec-Fetch-Site": "cross-site" } })).status).toBe(403);
+    expect((await ist("/api/durum", { baslik: { "Sec-Fetch-Site": "same-site" } })).status).toBe(403);
     expect((await ist("/api/durum", { baslik: { "Sec-Fetch-Site": "same-origin" } })).status).toBe(200);
+    expect((await ist("/api/durum", { baslik: { "Sec-Fetch-Site": "none" } })).status).toBe(200);
   });
 
   it("/?b= doğruysa çerez + 302; ikinci kullanım 403 ve çerezsiz; belirteç artık yok", async () => {
@@ -332,15 +337,19 @@ describe("uç noktalar", () => {
     let g = (await (await ist("/api/is/iyi")).json()) as { kayit: IsKaydi; taslak: unknown; onayli_metin: unknown };
     expect(g.taslak).toEqual({ cikti, sha: SHA });
     expect(g.onayli_metin).toBeNull();
-    const metin = "Onaylı metin.";
-    fs.mkdirSync(path.join(k.isler, "iyi", "onay"), { recursive: true });
-    fs.writeFileSync(path.join(k.isler, "iyi", "onay", "metin.txt"), metin);
-    is.oku.mockReturnValue({ ...isKaydi(), onayli_metin_sha: createHash("sha256").update(metin).digest("hex") });
+    is.onayliMetinOku.mockReturnValue("Onaylı metin.");
     g = (await (await ist("/api/is/iyi")).json()) as typeof g;
-    expect(g.onayli_metin).toBe(metin);
-    is.oku.mockReturnValue({ ...isKaydi(), onayli_metin_sha: SHA });
-    g = (await (await ist("/api/is/iyi")).json()) as typeof g;
-    expect(g.onayli_metin).toBeNull(); // sha uyuşmazsa gösterilmez
+    expect(g.onayli_metin).toBe("Onaylı metin.");
+    expect(is.onayliMetinOku).toHaveBeenCalledWith("iyi");
+  });
+
+  it("bozuk taslak 500 vermez: taslak null ve taslak_okunamadi", async () => {
+    is.taslakOku.mockImplementation(() => {
+      throw new Error("bozuk json");
+    });
+    const r = await ist("/api/is/iyi");
+    expect(r.status).toBe(200);
+    expect(await r.json()).toMatchObject({ taslak: null, taslak_okunamadi: true, onayli_metin: null });
   });
 
   it("metin-onayla gövdesi akışa aynen geçer", async () => {
@@ -536,6 +545,59 @@ describe("sırlar", () => {
   }
 });
 
+describe("inceleme düzeltmeleri", () => {
+  it("POST X-Arayuz: 1 başlığı olmadan 403; işlev çağrılmaz", async () => {
+    const r = await post("/api/kesif", { oyun_adi: "x" }, { xarayuz: false });
+    expect(r.status).toBe(403);
+    expect((await post("/api/kesif", { oyun_adi: "x" }, { baslik: { "X-Arayuz": "0" }, xarayuz: false })).status).toBe(403);
+    expect((await ist("/api/is/iyi/durdur", { method: "POST", xarayuz: false })).status).toBe(403);
+    expect(kesif.baslat).not.toHaveBeenCalled();
+    expect((await post("/api/kesif", { oyun_adi: "x" })).status).toBe(202);
+    expect((await ist("/api/durum", { xarayuz: false })).status).toBe(200); // GET başlık istemez
+  });
+
+  it("HEAD her /api/* yolunda 405; akış sayısı ve abone değişmez; sonra GET çalışır", async () => {
+    sunucu({ azamiAkis: 2 });
+    for (const yol of ["/api/is/iyi/olaylar", "/api/kesif/k-abcdefghij/olaylar", "/api/durum", "/api/is/iyi"]) {
+      const r = await ist(yol, { method: "HEAD" });
+      expect(r.status, yol).toBe(405);
+    }
+    expect((await ist("/api/durum", { method: "HEAD", cerez: null })).status).toBe(403);
+    expect(yayin.aboneSayisi(isKanali("iyi"))).toBe(0);
+    expect(yayin.aboneSayisi(kesifKanali("k-abcdefghij"))).toBe(0);
+    for (let i = 0; i < 2; i++) {
+      const r = await ist("/api/is/iyi/olaylar", { method: "HEAD" });
+      expect(r.status).toBe(405);
+    }
+    const g = await ist("/api/is/iyi/olaylar");
+    expect(g.status).toBe(200);
+    acik.push(g.body!.getReader());
+  });
+
+  it("gerçek Butunluk kilitliyken okumalar çalışır, her POST 423", async () => {
+    const butunluk = new Butunluk(k);
+    butunluk.kilitle("deneme");
+    app = sunucuyuKur({ k, kesif: kesif as unknown as KesifArayuzu, is: is as unknown as IsArayuzu, sira, yayin, oturum, port: PORT, diskBosGb: () => disk, ajanTuru: "sahte", turler: {}, butunluk });
+    const d = await ist("/api/durum");
+    expect(d.status).toBe(200);
+    expect(((await d.json()) as { kilitli: boolean }).kilitli).toBe(true);
+    expect((await ist("/api/is/iyi")).status).toBe(200);
+    for (const [yol, g] of [
+      ["/api/kesif", { oyun_adi: "x" }],
+      ["/api/kesif/k-abcdefghij/oyun", { ad: "x" }],
+      ["/api/kesif/k-abcdefghij/tur", { anahtar: "x" }],
+      ["/api/kesif/k-abcdefghij/konu", { aday: "x" }],
+      ["/api/is/iyi/metin-duzelt", { not: "x" }],
+      ["/api/is/iyi/metin-onayla", { metin: "m", taslak_sha: SHA }],
+      ["/api/is/iyi/durdur", undefined],
+      ["/api/is/iyi/surdur", undefined],
+    ] as [string, unknown][]) {
+      expect((await post(yol, g)).status, yol).toBe(423);
+    }
+    expect(kesif.baslat).not.toHaveBeenCalled();
+  });
+});
+
 describe("uygulamaKur", () => {
   function ortam(t: string): Record<string, string> {
     const kok = (a: string): string => path.join(t, a);
@@ -596,6 +658,33 @@ describe("uygulamaKur", () => {
     expect(() => uygulamaKur({ env: { ...e, ARAYUZ_SENARYO: "yok-boyle-dizin" } })).toThrow();
   });
 
+  it("ikinci örnek aynı köklerde başlamaz ve hiçbir işin durumunu değiştirmez; ölü pid'li kilit yenilenir", () => {
+    const t = kokKur();
+    const kk = { depo: path.join(t, "depo"), isler: path.join(t, "isler"), kuyruk: path.join(t, "kuyruk"), inceleme: path.join(t, "inceleme"), kesif: path.join(t, "kesif"), islenen: path.join(t, "islenen.jsonl") };
+    const u = uygulamaKur({ env: ortam(t), diskBosGb: () => 9 });
+    const calisan = { ...isKaydi(), durum: "calisiyor", oyun: OYUN, adimlar: { onay: "bitti", topla: "suruyor", metin: "bekliyor", seslendir: "bekliyor", sik: "bekliyor", zaman: "bekliyor", muzik: "bekliyor", kurgu: "bekliyor", kur: "bekliyor", kontrol: "bekliyor", paket: "bekliyor", temizlik: "bekliyor" }, asama: "hazirlik", cekimler_sha: null, metin_uyarilari: [], geri_donus_nedeni: null, kare_uyarilari: [], oturum: null, kontrol_turu: 0, hata: null, olusturma: "2026-01-01T00:00:00.000Z", paket: null } as unknown as IsKaydi;
+    isYaz(kk, "canli", calisan);
+    expect(() => uygulamaKur({ env: ortam(t), diskBosGb: () => 9 })).toThrow(`sunucu zaten çalışıyor (pid ${process.pid})`);
+    expect(isOku(kk, "canli")?.durum).toBe("calisiyor");
+    u.birak();
+    expect(fs.existsSync(path.join(kk.isler, ".arayuz.kilit"))).toBe(false);
+    // ölü pid
+    fs.writeFileSync(path.join(kk.isler, ".arayuz.kilit"), "999999999");
+    const v = uygulamaKur({ env: ortam(t), diskBosGb: () => 9 });
+    expect(fs.readFileSync(path.join(kk.isler, ".arayuz.kilit"), "utf8").trim()).toBe(String(process.pid));
+    expect(isOku(kk, "canli")?.durum).toBe("yarida");
+    v.birak();
+  });
+
+  it("kurulum hatasında kilit bırakılır", () => {
+    const t = kokKur();
+    fs.rmSync(path.join(t, "kuyruk"), { recursive: true });
+    fs.mkdirSync(path.join(t, "hedef"));
+    fs.symlinkSync(path.join(t, "hedef"), path.join(t, "kuyruk")); // Butunluk kurulumu kilitten sonra hata verir
+    expect(() => uygulamaKur({ env: ortam(t) })).toThrow("sembolik");
+    expect(fs.existsSync(path.join(t, "isler", ".arayuz.kilit"))).toBe(false);
+  });
+
   it("gerçek akışlarla kimliği doğrulanmış POST /api/kesif -> GET /api/kesif/:kimlik gidiş dönüş", async () => {
     const t = kokKur();
     const kuyrukDizini = path.join(t, "kuyruk", "rdr2");
@@ -610,7 +699,7 @@ describe("uygulamaKur", () => {
     const giris = await u.app.request(`/?b=${u.oturum.tekKullanimlik}`, { headers: host });
     expect(giris.status).toBe(302);
     const cerez = /arayuz_oturum=([0-9a-f]{64})/.exec(giris.headers.get("set-cookie") ?? "")![1]!;
-    const baslik = { ...host, Cookie: `arayuz_oturum=${cerez}`, "Content-Type": "application/json" };
+    const baslik = { ...host, Cookie: `arayuz_oturum=${cerez}`, "Content-Type": "application/json", "X-Arayuz": "1" };
     const p = await u.app.request("/api/kesif", { method: "POST", headers: baslik, body: JSON.stringify({ oyun_adi: "Red Dead Redemption 2" }) });
     expect(p.status).toBe(202);
     const { kimlik } = (await p.json()) as { kimlik: string };

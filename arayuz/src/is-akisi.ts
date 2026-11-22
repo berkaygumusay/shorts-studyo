@@ -120,6 +120,20 @@ export class IsAkisi {
     return { cikti: MetinCiktisiSemasi.parse(JSON.parse(ham)), sha: createHash("sha256").update(Buffer.from(ham, "utf8")).digest("hex") };
   }
 
+  /** Dondurulmuş onaylı metin (`onay/metin.txt`); sha kaydı yoksa ya da uyuşmazsa null. Hiçbir şeyi değiştirmez. */
+  onayliMetinOku(ad: string): string | null {
+    const kayit = this.oku(ad);
+    if (kayit === null || kayit.onayli_metin_sha === null) return null;
+    const yol = path.join(this.b.k.isler, ad, "onay", "metin.txt");
+    try {
+      if (!fs.lstatSync(yol).isFile()) return null;
+      const bayt = fs.readFileSync(yol);
+      return createHash("sha256").update(bayt).digest("hex") === kayit.onayli_metin_sha ? bayt.toString("utf8") : null;
+    } catch {
+      return null;
+    }
+  }
+
   async konuSec(kesifKimligi: string, aday: string): Promise<IsKaydi> {
     // ---- eşzamanlı bölüm: hiçbir await yok ----
     this.kilitDenetle();
