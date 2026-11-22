@@ -29,12 +29,10 @@ const videoBilgisi = (id: string, tara = false) => ({
   sure: tara ? 400 : 300,
 });
 
-
 function ffmpeg(arg: string[]): void {
   const s = spawnSync("ffmpeg", ["-v", "error", "-y", ...arg], { shell: false, encoding: "utf8" });
   if (s.status !== 0) throw new Error(`ffmpeg başarısız: ${s.stderr}`);
 }
-
 
 export function karmaCalistirici(medya: SentetikIs, argvler: string[][]): Calistirici {
   return async (komut, arg, s) => {

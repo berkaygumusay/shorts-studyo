@@ -9,24 +9,54 @@ import { geciciKurulum, karmaCalistirici } from "../yardimci/karma.js";
 // Tarayıcı duman sunucusu: yalnız geçici kökler, sahte ajan, sahte tara/topla/seslendir/sik/zaman/yt-dlp (ağ ve ücretli çağrı yok).
 // Gerçek onayla/kur/kontrol/paket yalnız geçici köklerde çalışır. Gerçek isler/ kuyruk/ inceleme/ kesif/ dokunulmaz.
 
+// Sahte ajanın gerçek depoya yazma korumasını (ARAYUZ_TEST) ve çevrimdışı uv'yi açar. Okuma çağrı anında yapılır; npm betiği de ayarlar.
+process.env.ARAYUZ_TEST = "1";
+process.env.UV_OFFLINE = "1";
+
 const PORT = 4390;
 const t = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "duman-")));
-const sil = (): void => fs.rmSync(t, { recursive: true, force: true });
+const sil = (): void => {
+  try {
+    fs.rmSync(t, { recursive: true, force: true });
+  } catch {
+    /* en iyi çaba */
+  }
+};
+process.on("exit", sil);
+process.on("uncaughtException", (e) => {
+  console.error(e instanceof Error ? e.message : "beklenmeyen hata");
+  sil();
+  process.exit(1);
+});
+process.on("unhandledRejection", (e) => {
+  console.error(e instanceof Error ? e.message : "beklenmeyen ret");
+  sil();
+  process.exit(1);
+});
 
 try {
   istemciDenetle(ISTEMCI_DIZINI);
   const { env, medya } = geciciKurulum(t, PORT);
+  if (process.env.ARAYUZ_TEST !== "1" || process.env.UV_OFFLINE !== "1" || env.ARAYUZ_TEST !== "1" || env.UV_OFFLINE !== "1") {
+    throw new Error("duman: ARAYUZ_TEST=1 ve UV_OFFLINE=1 olmadan başlamaz");
+  }
   const u = uygulamaKur({ env, calistirici: karmaCalistirici(medya, []), diskBosGb: () => 50 });
+  if (u.bulunamayanAraclar.length > 0) console.warn(`korunmayan araçlar (PATH'te bulunamadı): ${u.bulunamayanAraclar.join(", ")}`);
   let sunucu: ReturnType<typeof serve> | undefined;
+  let kapaniyor = false;
   const kapat = (kod: number): void => {
+    if (kapaniyor) {
+      sil();
+      process.exit(130);
+    }
+    kapaniyor = true;
     sunucu?.close();
     void u.kapat().finally(() => {
       sil();
       process.exit(kod);
     });
   };
-  process.once("SIGINT", () => kapat(0));
-  process.once("SIGTERM", () => kapat(0));
+  for (const sinyal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(sinyal, () => kapat(0));
   sunucu = serve({ fetch: u.app.fetch, hostname: "127.0.0.1", port: u.port }, () => {
     console.log(`geçici dizin: ${t}`);
     console.log(`http://127.0.0.1:${u.port}/?b=${u.oturum.tekKullanimlik}`);
