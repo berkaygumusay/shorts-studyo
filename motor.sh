@@ -31,6 +31,7 @@ case "$komut" in
   dogrula)   "$B/dogrula.py" "$@" ;;                               # 2 bağımsız kaynak kuralı -> kuyruk/ONAY.md
   onayla)    "$B/dogrula.py" --onayla "$1" ;;                      # İNSAN KAPISI 1
   topla)     "$B/topla.py" "$1" --aday "${2:-$1}" ;;               # <iş adı> [aday_id]: indir, künye, döküm, kareler
+  seslendir) "$B/tts_cartesia.py" "$@" ;;                          # Cartesia TTS: <iş> [--voice id] | voices | say "<metin>"
   sik)       "$B/sesi_sik.py" "$M/isler/$1/ses/anlatim/ham.mp3" "$M/isler/$1/ses/anlatim.wav" \
                --metin "$M/isler/$1/metin.txt" --hedef-wps "${2:-3.5}" ;;   # TTS -> hızlı tempo
   zaman)     zaman "$1" ;;

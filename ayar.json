@@ -51,14 +51,23 @@
   "betik": ""
  },
  "seslendir": {
-  "saglayici": "TTS sağlayıcısı (ör. Epidemic Sound MCP GenerateVoiceover; isteğe bağlı, başka TTS de olur: ham.mp3 üretmesi yeter)",
+  "saglayici": "cartesia (bin/tts_cartesia.py); başka TTS de olur: ham.mp3 üretmesi yeter",
   "ses": {
    "Ornek1": "<sağlayıcı-ses-kimliği>",
    "Ornek2": "<sağlayıcı-ses-kimliği>"
   },
   "varsayilan": "Ornek1",
   "speed": 0.55,
-  "hedef_wps": 3.5
+  "hedef_wps": 3.5,
+  "cartesia": {
+   "_aciklama": "bin/tts_cartesia.py (motor.sh seslendir <iş>). Anahtar: CARTESIA_API_KEY ya da macOS Anahtar Zinciri servisi.",
+   "anahtar_zinciri": "sliverstudio-cartesia",
+   "model": "sonic-3.6",
+   "ses": "710feaa3-b550-42f3-b3eb-6f37f2a7cc0a",
+   "speed": null,
+   "emotion": null,
+   "ses_adi": "Tanner"
+  }
  },
  "kurgu": {
   "sure_hedef": [
