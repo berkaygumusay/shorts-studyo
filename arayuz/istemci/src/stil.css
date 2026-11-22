@@ -478,3 +478,126 @@ button.rozet {
   margin-top: 8px;
   border-color: var(--bilinmiyor);
 }
+
+.uretim-ust {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.uretim-izgara {
+  display: flex;
+  gap: 14px;
+}
+
+.adim-listesi {
+  width: 210px;
+  margin: 0;
+  list-style: none;
+}
+
+.adim {
+  padding: 3px 0;
+}
+
+.adim-bitti::first-letter {
+  color: var(--kanit);
+}
+
+.adim-suruyor {
+  font-weight: 600;
+}
+
+.adim-suruyor::first-letter {
+  color: var(--vurgu);
+}
+
+.adim-hata {
+  color: var(--hata);
+}
+
+.adim-ileti {
+  display: block;
+  font-size: 12px;
+}
+
+.uretim-sag {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gunluk {
+  min-height: 120px;
+  max-height: 320px;
+  overflow-y: auto;
+  font: 11px ui-monospace, monospace;
+  opacity: 0.8;
+}
+
+.serit-kirmizi {
+  border-color: #4a1919;
+  color: var(--hata);
+}
+
+.serit-sari {
+  border-color: var(--bilinmiyor);
+  color: var(--bilinmiyor);
+}
+
+.serit-gri {
+  color: #9aa0ab;
+}
+
+.serit a.dugme-ana {
+  display: inline-block;
+}
+
+.rapor {
+  margin: 0 0 8px;
+  white-space: pre-wrap;
+  font-size: 12px;
+}
+
+.kare-sayfasi {
+  max-width: 100%;
+  border-radius: 6px;
+}
+
+.bitti-izgara {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.bitti-video {
+  max-height: 520px;
+  max-width: 300px;
+  background: #000;
+}
+
+.bitti-yan {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.yayin-kutusu ul {
+  margin: 0 0 8px;
+  padding-left: 18px;
+}
+
+.yayin-metin {
+  margin: 0 0 8px;
+  white-space: pre-wrap;
+}
+
+.paket-satiri {
+  margin-top: 10px;
+}
+
+.kanit-metin {
+  color: var(--kanit);
+}
