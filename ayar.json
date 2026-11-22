@@ -131,7 +131,7 @@
  },
  "kanca": {
   "kalip": "B",
-  "kural": "İlk cümle 'There's a/an <tuhaf şey> in <OYUN>, ...' kalıbında; oyun adı (ya da takma ad) ilk cümlede ZORUNLU",
+  "kural": "İlk cümle 'There's a/an <tuhaf şey> in <OYUN>, ...' kalıbında; oyun adı, kisa_ad ya da takma ad ilk cümlede ZORUNLU (büyük/küçük harf duyarlı)",
   "ust_baslik": "<KONU> IN <KISA AD>?"
  },
  "stil": {

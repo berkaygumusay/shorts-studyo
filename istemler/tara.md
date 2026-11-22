@@ -1,9 +1,10 @@
 # Ajan adımı: TARA puanlama
 
-`<OYUN>` = `cekimler.json > ayar.oyun.ad` (yoksa varsayılan GTA 6). Bu istem oyundan bağımsızdır.
+`<OYUN>` = tarama komutundaki `--oyun` argümanı (tarama satırlarına yazılır; yoksa varsayılan GTA 6). Bu aşamada henüz iş yoktur, `cekimler.json` okunmaz. Bu istem oyundan bağımsızdır.
 
 Girdi: `<OYUN>`'un kuyruğundaki en yeni `TARAMA-<son>.md` ve `.jsonl` (makine kümeleri, kaba puan). Varsayılan oyun `kuyruk/` kökünü,
-diğer oyunlar `kuyruk/<kısa ad>/` dizinini kullanır; aday kimliği `<kısa ad>--<konu>`'dur. Tarama `./motor.sh tara --oyun "<OYUN>" --tur <anahtar>`
+diğer oyunlar `kuyruk/<oyun-slug>/` dizinini kullanır; aday kimliği `<oyun-slug>--<konu>`'dur. `<oyun-slug>` = `--oyun` adının küçük harfli ASCII sluğudur
+(örnek: `--oyun "Red Dead Redemption 2" --kisa-ad RDR2` → `kuyruk/red-dead-redemption-2/`, kimlik `red-dead-redemption-2--<konu>`; `--kisa-ad` yalnız üst bandı etkiler). Tarama `./motor.sh tara --oyun "<OYUN>" --tur <anahtar>`
 ile yapılır (başka oyun için `--tur` zorunlu; türler `ayar.json > turler`, `uretilebilir: false` olanın sorgusu yoktur).
 1. Her kümenin örnek başlığına ve açıklamasına bak; aynı easter egg'i anlatan kümeleri birleştir, alakasızları (liste
    videosu, söylenti, fragman analizi, mod, başka oyunun videosu) at.

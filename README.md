@@ -85,10 +85,10 @@ GTA 6 is the default. For another game, scan with a game name and a content type
 
 ```sh
 ./motor.sh tara --oyun "<game>" [--kisa-ad X] [--takma X] [--yayinci X] --tur easter-egg
-./motor.sh dogrula --oyun "<game>"    # queue: kuyruk/<short-name>/, ids: <short-name>--<topic>
+./motor.sh dogrula --oyun "<game>"    # queue: kuyruk/<game-slug>/, ids: <game-slug>--<topic>
 ```
 
-Set `ayar.oyun` ({ad, kisa_ad, takma_adlar, yayinci}) in the job's `cekimler.json`: the hook must name the game in its first sentence, the top band reads `<TOPIC> IN <SHORT NAME>?`, and the "Not affiliated with …" line follows the publisher. Without `ayar.oyun` everything behaves as GTA 6.
+Set `ayar.oyun` ({ad, kisa_ad, takma_adlar, yayinci}) in the job's `cekimler.json`: the hook must name the game in its first sentence, the top band reads `<TOPIC> IN <SHORT NAME>?` (`--kisa-ad` only affects the band; `<game-slug>` is the lowercase ASCII slug of the full `--oyun` name, e.g. `red-dead-redemption-2`), and the "Not affiliated with …" line follows the publisher. Without `ayar.oyun` everything behaves as GTA 6.
 
 Run `./motor.sh` with no arguments for the full list. Command names are Turkish. The [reference](docs/REFERANS.md) explains every command, rule and style key.
 

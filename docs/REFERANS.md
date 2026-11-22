@@ -6,12 +6,12 @@
 
 | Kural | Ölçüm |
 |---|---|
-| Kanca B: ilk cümle "There's a/an ... in <OYUN>, ..."; oyun adı (ya da takma ad) ilk cümlede (`ayar.oyun`; yoksa GTA 6) | `metin.txt` ilk cümlesi |
-| Üst başlık bandı baştan sona "<KONU> IN <KISA AD>?" (`ayar.konu`); `ayar.oyun` varsa en küçük boyda bile sığmayan bant hatadır | ayar |
+| Kanca B: ilk cümle "There's a/an ... in <OYUN>, ..."; ilk cümle oyunun adını, `kisa_ad`'ını ya da bir takma adı içerir, büyük/küçük harf duyarlı (`ayar.oyun`; yoksa GTA 6) | `metin.txt` ilk cümlesi |
+| Üst başlık bandı baştan sona "<KONU> IN <KISA AD>?" (`ayar.konu`) | ayar |
 | Süre <= 59 sn | ffprobe |
 | Kaynak klip sesi tamamen kapalı (`kaynak_ses_db: null`) | tablo |
 | Tek kaynaktan art arda <= 4 sn; en az 2 kaynak; hiçbiri > %55 | tablo |
-| Ekranda `clip: @kanal`; açıklamada kanal + link + "Not affiliated with <yayıncı>" (varsayılan: Rockstar Games) | tablo + paket |
+| Ekranda `clip: @kanal`; açıklamada kanal + link + "Not affiliated with <yayıncı>" (`ayar.oyun` yoksa Rockstar Games; `ayar.oyun` + `yayinci` varsa o; `yayinci` yoksa "the game's developer or publisher") | tablo + paket |
 | Çekim <= 4 sn, müzik baştan sona, -14 LUFS, donma yok, altyazı <= 3 kelime | ölçüm |
 | Uyarı (düşürmez): özgün analiz katmanı >= %50; kara liste sözcüğü; süre 25-45 sn | tablo/döküm |
 
@@ -22,7 +22,7 @@ Kareleri ayrıca gözle kontrol et.
 
 ```sh
 ./motor.sh tara                 # yeni keşifler  -> kuyruk/TARAMA-*.md (varsayılan oyun GTA 6)
-./motor.sh tara --oyun "<ad>" [--kisa-ad X] [--takma X ...] [--yayinci X] --tur <anahtar>   # başka oyun: --tur zorunlu -> kuyruk/<kısa ad>/
+./motor.sh tara --oyun "<ad>" [--kisa-ad X] [--takma X ...] [--yayinci X] --tur <anahtar>   # başka oyun: --tur zorunlu -> kuyruk/<oyun-slug>/ (--oyun adının küçük harfli ASCII sluğu, ör. red-dead-redemption-2; --kisa-ad yalnız bandı etkiler), kimlik <oyun-slug>--<konu>
 ./motor.sh dogrula [--oyun "<ad>"]   # kural kontrolü -> kuyruğun ONAY.md'si (kayıtta video_kaynak)
 ./motor.sh onayla <aday_id>     # İNSAN KAPISI (kuyruk kimlikten bulunur)
 ./motor.sh topla <iş> <aday_id> # indir + künye + döküm + kareler -> isler/<iş>/ (bilinmeyen aday hatadır)
@@ -31,8 +31,11 @@ Kareleri ayrıca gözle kontrol et.
 ./motor.sh zaman <iş>           # kelime zamanları (paketteki faster-whisper betiği)
 ./motor.sh transkript <dosya> <dizin> [dil]   # herhangi bir ses/videonun kelime zamanlı dökümü
 ./motor.sh kare <iş> 0.1,5,12   # kadraj denemesi (PNG)
+./motor.sh kur <iş>             # render (ana video + kanca/ varyantları); en küçük boyda bile sığmayan bant (ayar.oyun varsa) render hatasıdır
+./motor.sh kontrol <iş>         # kural kontrolü; düşen madde varsa 1 döner
 ./motor.sh muzik-gecici <iş>    # geçici müzik yatağı (ses/muzik.json gecici:true); geçici olmayanı --uzerine-yaz olmadan ezmez
-./motor.sh bitir <iş>           # kur + kontrol + paket (kontrol düşerse paket çıkmaz; paket-bilgi.json + ses/anlatim.wav)
+./motor.sh paket <iş>           # -> inceleme/<tarih>-<iş>/ (YÜKLEMEZ; paket-bilgi.json + ses/anlatim.wav)
+./motor.sh bitir <iş>           # kur + kontrol + paket (kontrol düşerse paket çıkmaz)
 ./motor.sh izin <iş>            # klip sahiplerine izin metni; GÖNDERMEZ
 ./motor.sh durum                # onay kuyruğu + inceleme klasörleri
 ./motor.sh sunucu <iş> [dil]    # sunucu kipi tek komut
@@ -97,7 +100,7 @@ kart {x0, y0, x1, y1, genislik, orta_y, karart}, katman [{tur: panel|pin|ok, ...
 | `.agents/skills/gta6-easteregg-shorts/` | ortak skill (Codex, Antigravity); `.claude/skills/` buna bağlantı |
 | `ajan-kur.sh` | skill'i global klasörlere kurar/kaldırır (isteğe bağlı) |
 | `izin/SABLON.md` | izin metni şablonu (`izinler.jsonl` çalışırken oluşur) |
-| `kuyruk/` | tarama çıktıları, ONAY.md (şablon); GTA 6 dışındaki oyunlar `kuyruk/<kısa ad>/` altında |
+| `kuyruk/` | tarama çıktıları, ONAY.md (şablon); GTA 6 dışındaki oyunlar `kuyruk/<oyun-slug>/` altında |
 | `zamanlayici/` | systemd şablonları + `calistir.sh` (KAPALI) |
 | `isler/`, `inceleme/`, `islenen.jsonl` | çalışırken oluşur |
 

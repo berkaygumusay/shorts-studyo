@@ -43,7 +43,7 @@ case "$komut" in
              for k in "$M/isler/$1"/kanca/*/; do [ -f "$k/cekimler.json" ] && "$B/kontrol.py" "$k" >/dev/null; done
              exit $st ;;   # ana videoda düşen madde varsa 1 döner; bitir paketi üretmez
   izin)      "$B/izin.py" mesaj "$M/isler/$1" ;;                    # izin isteme metinleri (GÖNDERMEZ)
-  muzik-gecici) "$B/gecici_muzik.py" "$M/isler/$1" ;;                 # geçici müzik (ses/muzik.json gecici:true)
+  muzik-gecici) "$B/gecici_muzik.py" "$M/isler/$1" "${@:2}" ;;                 # geçici müzik (ses/muzik.json gecici:true)
   paket)     "$B/paket.py" "$M/isler/$1" ;;                        # -> inceleme/<tarih>-<iş>/ (YÜKLEMEZ)
   bitir)     "$0" kur "$1" && "$0" kontrol "$1" && "$0" paket "$1" ;;   # kur + kontrol + paket tek seferde
   sunucu)    # Sunucu kipi tek komut: isler/<iş>/sunucu/sunucu.mp4 (Shorts Studio çıktısı) -> kelime zamanları -> kur + kontrol (+ paket)

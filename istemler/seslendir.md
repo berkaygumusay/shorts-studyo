@@ -2,7 +2,7 @@
 
 Metin oyundan bağımsızdır (`<OYUN>` = `ayar.oyun.ad`); yalnız `isler/<ad>/metin.txt` seslendirilir.
 
-1. `./motor.sh seslendir <iş>` → `isler/<iş>/ses/anlatim/ham.mp3` (Cartesia; ses/model/hız `ayar.json > seslendir`). Ses listesi: `./motor.sh seslendir voices`;
+1. `./motor.sh seslendir <iş>` → `isler/<iş>/ses/anlatim/ham.mp3` (Cartesia; ses/model/hız `ayar.json > seslendir.cartesia.{ses,model,speed}`). Ses listesi: `./motor.sh seslendir voices`;
    deneme: `./motor.sh seslendir say "<metin>"`. API anahtarı `CARTESIA_API_KEY` ortam değişkeninden ya da macOS Anahtar Zinciri'nden okunur;
    anahtarı ASLA yazdırma, dosyaya ya da komuta koyma. Anahtar yoksa komut durur: bunu rapor et, uydurma ses üretme.
    Ölçüm: hız ayarı pek değiştirmiyor; yavaşlığın kaynağı cümle arası duraklamalar.

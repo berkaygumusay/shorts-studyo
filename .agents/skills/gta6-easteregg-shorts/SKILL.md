@@ -15,7 +15,7 @@ Bu skill yalnız yön verir; komutların ve kuralların doğrusu motorun içinde
 
 | Adım | Komut / talimat |
 |---|---|
-| TARA | `./motor.sh tara` (varsayılan oyun) ya da `./motor.sh tara --oyun "<OYUN>" [--kisa-ad X] [--takma X ...] [--yayinci X] --tur <anahtar>` (başka oyunda `--tur` zorunlu) → kuyruk `kuyruk/` (GTA 6) ya da `kuyruk/<kısa ad>/`, aday kimliği `<kısa ad>--<konu>`; ajan puanı: `istemler/tara.md` |
+| TARA | `./motor.sh tara` (varsayılan oyun) ya da `./motor.sh tara --oyun "<OYUN>" [--kisa-ad X] [--takma X ...] [--yayinci X] --tur <anahtar>` (başka oyunda `--tur` zorunlu) → kuyruk `kuyruk/` (GTA 6) ya da `kuyruk/<oyun-slug>/`, aday kimliği `<oyun-slug>--<konu>` (`<oyun-slug>` = `--oyun` adının küçük harfli ASCII sluğu, örnek: "Red Dead Redemption 2" → `red-dead-redemption-2`; `--kisa-ad` yalnız üst bandı etkiler); ajan puanı: `istemler/tara.md` |
 | DOĞRULA | `./motor.sh dogrula [--oyun "<OYUN>"]` → o kuyruğun `ONAY.md` (>= 2 bağımsız kaynak, kayıtta `video_kaynak`; kara liste işaretli olan hazır olamaz; başka oyunun tarama dosyası reddedilir) |
 | ONAY (insan) | `./motor.sh onayla <aday_id>` (kuyruğu kimlikten bulur) — test koşusunda ajan onayı ancak `--not "test için ajan onayı"` ile |
 | TOPLA | `./motor.sh topla <iş> <aday_id>` (o oyunun kuyruğunu okur; bilinmeyen aday hatadır; indirme, künye, whisper dökümü, kare sayfaları — `bin/kare_sayfasi.py`) |
@@ -23,7 +23,7 @@ Bu skill yalnız yön verir; komutların ve kuralların doğrusu motorun içinde
 | SESLENDİR | `istemler/seslendir.md` → `./motor.sh seslendir <iş>` (Cartesia; anahtar Anahtar Zinciri'nden, asla yazdırma) → `./motor.sh sik <iş>` → `./motor.sh zaman <iş>` |
 | MÜZİK (deneme) | `./motor.sh muzik-gecici <iş>` → `ses/muzik.wav` + `ses/muzik.json` (`gecici: true`); geçici olmayan parçayı `--uzerine-yaz` olmadan ezmez; yayın öncesi lisanslı müzik |
 | KURGULA | `istemler/kurgu.md` → `cekimler.json`; deneme `./motor.sh kare <iş> 0.1,5,12`; ajan `kur` + `kontrol` çalıştırır |
-| KONTROL + PAKET | `./motor.sh bitir <iş>` (render ve paket sunucunun/insanın işi) → `inceleme/<tarih>-<iş>/` (kontrol düşerse paket çıkmaz; `paket-bilgi.json` + `ses/anlatim.wav`; "Not affiliated with …" satırı yayıncıya göre) |
+| KONTROL + PAKET | ajan `kur` (render) + `kontrol` çalıştırır; paketleme (`./motor.sh paket <iş>` / `bitir`) sunucunun ya da insanın işidir (zamanlı koşuda `istemler/oto.md`: ajan `paket`'i kendisi çalıştırır, yalnız kontrol geçtiyse) → `inceleme/<tarih>-<iş>/` (kontrol düşerse paket çıkmaz; `paket-bilgi.json` + `ses/anlatim.wav`; "Not affiliated with …": `ayar.oyun` yoksa Rockstar Games, `yayinci` varsa o, yoksa "the game's developer or publisher") |
 
 ## Sunucu kipi
 
@@ -33,8 +33,8 @@ yazısız); `cekimler.json`'da `ayar.kip: "sunucu"` + `ayar.sunucu` + `ayar.anla
 
 ## Kalıcı kurallar (kontrol.py düşürür)
 
-- **Kanca B:** ilk cümle "There's a/an <tuhaf şey> in <OYUN>, …"; oyun adı (ya da takma ad) ilk cümlede zorunlu.
-- **Üst başlık bandı:** baştan sona "<KONU> IN <KISA AD>?" (`ayar.konu`); `ayar.oyun` varsa en küçük boyda bile sığmayan bant hatadır (`kisa_ad`'ı ya da konuyu kısalt); künye bandın altında, altyazı ortada.
+- **Kanca B:** ilk cümle "There's a/an <tuhaf şey> in <OYUN>, …"; ilk cümle oyunun adını, `kisa_ad`'ını ya da bir takma adı içermeli (büyük/küçük harf duyarlı).
+- **Üst başlık bandı:** baştan sona "<KONU> IN <KISA AD>?" (`ayar.konu`); `ayar.oyun` varsa en küçük boyda bile sığmayan bant `kur.py` render hatasıdır, kontrol kuralı değil (`kisa_ad`'ı ya da konuyu kısalt); künye bandın altında, altyazı ortada.
 - **Telif:** Shorts <= 59 sn; kaynak klip sesi tamamen kapalı (`kaynak_ses_db: null`);
   tek kaynaktan art arda <= 4 sn; en az 2 kaynak, hiçbiri > %55; ekranda `clip: @kanal` + açıklamada link;
   spoiler / ara sahne / çıplaklık yok; oyun içi radyo müziği yok. Özgün analiz katmanı (konum kartı, ok, daire,

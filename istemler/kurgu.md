@@ -1,7 +1,7 @@
 # Ajan adımı: KURGULA (cekimler.json yaz → kur → kareye bak → düzelt)
 
 `<OYUN>` = `cekimler.json > ayar.oyun.ad`; `ayar.oyun` yoksa varsayılan GTA 6. Başka oyun için `ayar.oyun` = {ad, kisa_ad, takma_adlar, yayinci} yaz:
-kanca kuralı oyunun adını (ya da takma adını) ilk cümlede arar, üst bant "<KONU> IN <KISA AD>?" olur.
+kanca kuralı ilk cümlede oyunun adını, `kisa_ad`'ını ya da takma adını arar (büyük/küçük harf duyarlı), üst bant "<KONU> IN <KISA AD>?" olur.
 
 1. Kilit anlar: `isler/<ad>/kare/*_NN.jpg` (4 sn sayfa; `bin/kare_sayfasi.py` üretir, ffmpeg metin süzgeci gerekmez) + `dokum/*.txt` (oyun diyaloğu) + `kare/*_sahne.txt`.
    Ayrıntı için 2 fps sayfa: `ffmpeg -ss <s> -t 16 -i kaynak/A.mp4 -vf "fps=2,scale=320:-1,tile=8x4" ...`.
@@ -20,6 +20,6 @@ kanca kuralı oyunun adını (ya da takma adını) ilk cümlede arar, üst bant 
    altyazısı (alt %10), harita/HUD (köşeler), kaynak filigranı dışarıda kalsın. Kesimde kısa vuruş otomatik.
    Kanca çekiminde `isaret` (kırmızı daire, kaynak piksel koordinatı). Kanıt anı için `kart` (kaynak karenin bir
    bölgesini — ör. kupa bildirimi — büyütüp ortaya bindirir; o çekimde `altyazi: false`). Karanlık sahne: `parlaklik`, `gama`.
-4. `motor.sh kare <ad> 0.1,5,12,...` ile PNG'lere bak; düzelt; `motor.sh kur <ad>` + `motor.sh kontrol <ad>` çalıştır. Render sonrası paket ve `bitir` sunucunun/insanın işidir, ajan `bitir` çalıştırmaz. `kontrol/kareler.jpg` ve
+4. `motor.sh kare <ad> 0.1,5,12,...` ile PNG'lere bak; düzelt; `motor.sh kur <ad>` + `motor.sh kontrol <ad>` çalıştır. `kur` render'dır. Paketleme (`paket`/`bitir`) sunucunun ya da insanın işidir; etkileşimli akışta ajan `paket` ya da `bitir` çalıştırmaz. `kontrol/kareler.jpg` ve
    `kontrol/kanca-3sn.jpg`'yi görsel açabilen araçla incele (Claude Code: Read; Codex/Antigravity: görüntüyü aç) (kırpma özneyi kesiyor mu, altyazı okunuyor mu, künye görünüyor mu).
 5. Kancalar: `kanca/A|B|C/cekimler.json` (aynı ayar, kendi anlatım/kelime dosyası) → her biri ayrı mp4.

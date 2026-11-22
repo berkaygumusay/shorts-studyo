@@ -1,6 +1,6 @@
 # Ajan adımı: DOĞRULA (öneri) — onayı yalnız insan verir
 
-`<OYUN>` = `cekimler.json > ayar.oyun.ad` (yoksa varsayılan GTA 6). Doğrulama `./motor.sh dogrula --oyun "<OYUN>"` ile o oyunun kuyruğunda yapılır;
+`<OYUN>` = `--oyun` argümanı (tarama satırlarında kayıtlıdır; yoksa varsayılan GTA 6). Bu aşamada henüz iş yoktur, `cekimler.json` okunmaz. Doğrulama `./motor.sh dogrula --oyun "<OYUN>"` ile o oyunun kuyruğunda yapılır;
 her kayıtta `video_kaynak` (farklı kanal sayısı) bulunur; başka oyunun tarama dosyası reddedilir.
 
 Bir aday "hazır" önerilmeden önce:

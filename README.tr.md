@@ -85,10 +85,10 @@ Varsayılan oyun GTA 6'dır. Başka bir oyun için oyun adı ve içerik türüyl
 
 ```sh
 ./motor.sh tara --oyun "<oyun>" [--kisa-ad X] [--takma X] [--yayinci X] --tur easter-egg
-./motor.sh dogrula --oyun "<oyun>"    # kuyruk: kuyruk/<kısa ad>/, kimlik: <kısa ad>--<konu>
+./motor.sh dogrula --oyun "<oyun>"    # kuyruk: kuyruk/<oyun-slug>/, kimlik: <oyun-slug>--<konu>
 ```
 
-İşin `cekimler.json` dosyasına `ayar.oyun` ({ad, kisa_ad, takma_adlar, yayinci}) yaz: kanca ilk cümlede oyunun adını geçirmeli, üst bant `<KONU> IN <KISA AD>?` olur, "Not affiliated with …" satırı yayıncıya göre değişir. `ayar.oyun` yoksa her şey GTA 6 gibi çalışır.
+İşin `cekimler.json` dosyasına `ayar.oyun` ({ad, kisa_ad, takma_adlar, yayinci}) yaz: kanca ilk cümlede oyunun adını geçirmeli, üst bant `<KONU> IN <KISA AD>?` olur (`--kisa-ad` yalnız bandı etkiler; `<oyun-slug>` = `--oyun` adının küçük harfli ASCII sluğu, ör. `red-dead-redemption-2`), "Not affiliated with …" satırı yayıncıya göre değişir. `ayar.oyun` yoksa her şey GTA 6 gibi çalışır.
 
 Tam liste için `./motor.sh`'ı argümansız çalıştır. Her komut, kural ve stil anahtarı [başvuru belgesinde](docs/REFERANS.md) anlatılıyor.
 
