@@ -183,21 +183,19 @@ def main():
     for c in C:
         zamanlar += [c["bas"] + 0.05, (c["bas"] + c["son"]) / 2]
     zamanlar = sorted({round(min(t, sure - 0.05), 2) for t in zamanlar})
-    tmp = out / "tmp"
-    tmp.mkdir(exist_ok=True)
-    for f in tmp.glob("*.png"):
-        f.unlink()
-    for i, t in enumerate(zamanlar):
-        calis(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", f"{t:.3f}", "-i", str(video), "-frames:v", "1",
-               "-vf", f"scale=270:480,drawtext=text='{t:.2f}':x=6:y=6:fontsize=26:fontcolor=yellow:box=1:boxcolor=black",
-               str(tmp / f"{i:03d}.png")])
+    kare_sayfasi = str(MOTOR / "bin" / "kare_sayfasi.py")
     sutun = 10
     satir = (len(zamanlar) + sutun - 1) // sutun
-    calis(["ffmpeg", "-nostdin", "-v", "error", "-y", "-framerate", "1", "-i", str(tmp / "%03d.png"),
-           "-vf", f"tile={sutun}x{satir}", "-frames:v", "1", str(out / "kareler.jpg")])
-    calis(["ffmpeg", "-nostdin", "-v", "error", "-y", "-t", "3.0", "-i", str(video), "-vf",
-           "fps=4,scale=270:480,drawtext=text='%{pts\\:flt}':x=6:y=6:fontsize=26:fontcolor=yellow:box=1:boxcolor=black,tile=6x2",
-           "-frames:v", "1", str(out / "kanca-3sn.jpg")])
+    for ad in ("kareler.jpg", "kanca-3sn.jpg"):
+        (out / ad).unlink(missing_ok=True)  # eski sayfa kalıp yanıltmasın
+    r1 = calis([kare_sayfasi, str(video), "--zamanlar", ",".join(f"{t:.2f}" for t in zamanlar), "--kare", "270x480",
+                "--izgara", f"{sutun}x{satir}", "--damga", "sn", "--cikti", str(out / "kareler.jpg")])
+    r2 = calis([kare_sayfasi, str(video), "--fps", "4", "--sure", "3.0", "--kare", "270x480", "--izgara", "6x2",
+                "--damga", "sn", "--cikti", str(out / "kanca-3sn.jpg")])
+    kare_hata = [r.stderr.strip() for r in (r1, r2) if r.returncode]
+    yok = " — kare sayfası üretilemedi" if kare_hata else ""
+    if kare_hata:
+        print("UYARI: kare sayfası üretilemedi: " + " | ".join(kare_hata), file=sys.stderr)
     calis(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", "0.2", "-i", str(video), "-frames:v", "1", str(out / "kare-0.2.png")])
 
     # rapor
@@ -207,13 +205,13 @@ def main():
     md += ["", "## SENTEZ §6 yayın öncesi listesi", "",
            "| # | Soru | Cevap |", "|---|---|---|",
            "| 1 | 0,2 sn karesi (ses ve yazı kapalı) sıradan olmayan bir şey gösteriyor mu? | İNSAN/AJAN: `kontrol/kare-0.2.png` |",
-           "| 2 | Ses ve yazı kapalıyken ilk 3 sn'de ne olduğu anlaşılıyor mu? | İNSAN/AJAN: `kontrol/kanca-3sn.jpg` |",
+           f"| 2 | Ses ve yazı kapalıyken ilk 3 sn'de ne olduğu anlaşılıyor mu? | İNSAN/AJAN: `kontrol/kanca-3sn.jpg`{yok} |",
            "| 3 | Tek ana soru, son %20'ye kadar açık mı? | METİN: `metin.md` |",
            "| 4 | Son 3 sn soruyu fiziksel/görsel olarak kapatıyor mu? | İNSAN/AJAN: son kareler |",
            f"| 5 | 4,0 sn'den uzun durağan plan yok mu? | {'EVET' if not uzun else 'HAYIR'} (tablo) |",
            f"| 6 | Müzik 3,5 sn'den önce girip hiç susmuyor mu? | {'EVET' if M and not bos else 'KONTROL ET'} (tablo + sessizlik ölçümü) |",
            "| 7 | Ekranda aynı anda <= 3 kelime mi? | altyazı <= 3; üst başlık bandı (kullanıcı kararı, 20 Kas) ve analiz kartları istisna |",
-           "| + | Çıplaklık / sürprizbozan / ara sahne yok mu? | AJAN: `kontrol/kareler.jpg` gözle; kara liste satırı |",
+           f"| + | Çıplaklık / sürprizbozan / ara sahne yok mu? | AJAN: `kontrol/kareler.jpg` gözle; kara liste satırı{yok} |",
            "| 8 | (Döngülü ise) son kare ilk kareye bağlanıyor mu? | döngü hedeflenmedi |", ""]
     (J / "KONTROL.md").write_text("\n".join(md))
     print("\n".join(md))

@@ -91,9 +91,11 @@ def main():
                         "etiket": "@" + (m.get("uploader_id") or m.get("channel", "")).lstrip("@"),
                         "url": m.get("webpage_url"), "tarih": m.get("upload_date"), "sure": m.get("duration"),
                         "baslik": m.get("title")}
-        calis(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(hedef), "-vf",
-               "fps=1/4,scale=384:-1,drawtext=text='%{pts\\:hms}':x=5:y=5:fontsize=22:fontcolor=yellow:box=1:boxcolor=black,tile=6x6",
-               str(J / "kare" / f"{vid}_%02d.jpg")])
+        kr = calis([str(MOTOR / "bin" / "kare_sayfasi.py"), str(hedef), "--aralik", "4", "--kare", "384x-1",
+                    "--izgara", "6x6", "--damga", "hms", "--cikti", str(J / "kare" / f"{vid}_%02d.jpg")],
+                   capture_output=True, text=True)
+        if kr.returncode:
+            print(f"UYARI: kare sayfası üretilemedi ({vid}): {kr.stderr.strip()}", file=sys.stderr)
         r = subprocess.run(["ffmpeg", "-nostdin", "-i", str(hedef), "-vf", "select='gt(scene,0.3)',showinfo", "-an",
                             "-f", "null", "-"], capture_output=True, text=True)
         sahne = [s.split("pts_time:")[1].split()[0] for s in r.stderr.splitlines() if "pts_time:" in s]
