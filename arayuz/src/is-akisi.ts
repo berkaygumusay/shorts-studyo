@@ -440,19 +440,26 @@ export class IsAkisi {
   }
 
   /** KapiIhlali yolları: göreli olanlar (onayliMetniDogrula) iş kökü `isler/` altında çözülür. */
-  private ihlalYollari(h: KapiIhlali): string[] {
-    return h.ihlaller.map((i) => (path.isAbsolute(i.yol) ? i.yol : path.resolve(this.b.k.isler, i.yol)));
+  private ihlalYollari(h: KapiIhlali, kok: string): string[] {
+    return h.ihlaller.map((i) => (path.isAbsolute(i.yol) ? i.yol : path.resolve(kok, i.yol)));
   }
 
   /**
-   * Yol iş dizininin içinde mi? Yalnız üst dizin gerçek yola çözülür, son bileşen izlenmez (başka işin dosyası
-   * bu işe işaret eden bir sembolik bağa çevrilmiş olabilir). Çözülemezse DIŞARIDA sayılır.
+   * true: ihlal iş dizininin DIŞINDA (ya da sınıflandırılamadı) -> sunucu kilitlenir. Yalnız `isler/` kökü
+   * gerçek yola çözülür; iş dizini `<gerçek isler>/<ad>` olarak kurulur ve izlenmez. İş dizini gerçek bir dizin
+   * değilse (bağ, dosya, yok) ya da bir ihlal yolu iş dizininin kendisiyse de dışarıda sayılır.
    */
-  private ihlalIcinde(yol: string, kendi: string): boolean {
+  private ihlalDisarida(ad: string, h: KapiIhlali): boolean {
     try {
-      return icinde(path.join(gercekYol(path.dirname(yol)), path.basename(yol)), kendi);
+      const kok = gercekYol(this.b.k.isler);
+      const kendi = path.join(kok, ad);
+      if (!fs.lstatSync(kendi).isDirectory()) return true;
+      return this.ihlalYollari(h, kok).some((y) => {
+        const c = path.join(gercekYol(path.dirname(y)), path.basename(y));
+        return c === kendi || !icinde(c, kendi);
+      });
     } catch {
-      return false;
+      return true;
     }
   }
 
@@ -460,8 +467,7 @@ export class IsAkisi {
     // Kilit kararı, kayıt bulunamasa bile ilk iş olarak verilir.
     let disarida = false;
     if (h instanceof KapiIhlali) {
-      const kendi = gercekYol(isYolu(this.b.k, ad));
-      disarida = this.ihlalYollari(h).some((y) => !this.ihlalIcinde(y, kendi));
+      disarida = this.ihlalDisarida(ad, h);
       if (disarida) this.b.butunluk.kilitle(`ajan başka işin ya da kök kayıtların dosyalarına dokundu (${ad})`);
     }
     let kayit = this.bellek.get(ad);
@@ -604,7 +610,6 @@ export class IsAkisi {
     };
     const { motor, k } = this.b;
     let kayit = this.varOlan(ad);
-    this.kilitDenetle();
     const { kuyruk_dizini: kuyrukDizini } = await motor.kimlik(kayit.oyun.ad);
     this.kuyrukDizinleri.set(kayit.oyun.ad, kuyrukDizini);
     kontrol();

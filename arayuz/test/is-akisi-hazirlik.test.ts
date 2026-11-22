@@ -967,3 +967,45 @@ describe("ihlal yolu son bileşeni izlenmeden çözülür (inceleme 3)", () => {
     expect(isOku(k, AD)?.hata?.ileti).toContain("sunucu kilitli");
   });
 });
+
+describe("iş dizininin kendisi kurcalanırsa (inceleme 4)", () => {
+  async function dizinDegistir(degistir: () => void): Promise<IsAkisi> {
+    let ikinci = false;
+    const { akis } = kur({ ...AJAN_METIN, metin: [{ cikti: METIN }, { cikti: METIN }] }, undefined, (asama) => {
+      if (asama === "metin" && ikinci) degistir();
+    });
+    await akis.konuSec(KESIF, ADAY2);
+    await sira.bosalt();
+    ikinci = true;
+    await akis.konuSec(KESIF, ADAY);
+    await sira.bosalt();
+    return akis;
+  }
+
+  it("iş dizini '..' bağına çevrilir ve başka işin is.json'ı değişir: sunucu kilitlenir", async () => {
+    await dizinDegistir(() => {
+      fs.appendFileSync(path.join(ac(AD2), "is.json"), " ");
+      fs.rmSync(ac(AD), { recursive: true, force: true });
+      fs.symlinkSync("..", ac(AD));
+    });
+    expect(butunluk.kilitli).toBe(true);
+  });
+
+  it("iş dizini kendi kendine bağ döngüsü olur: sunucu kilitlenir, iş hata olur", async () => {
+    const akis = await dizinDegistir(() => {
+      fs.rmSync(ac(AD), { recursive: true, force: true });
+      fs.symlinkSync(AD, ac(AD));
+    });
+    expect(butunluk.kilitli).toBe(true);
+    expect(akis.oku(AD)).toMatchObject({ durum: "hata", kurcalandi: true });
+  });
+
+  it("iş dizini düz dosyayla değiştirilir: sunucu kilitlenir", async () => {
+    await dizinDegistir(() => {
+      fs.rmSync(ac(AD), { recursive: true, force: true });
+      fs.writeFileSync(ac(AD), "x");
+    });
+    expect(butunluk.kilitli).toBe(true);
+  });
+});
+
