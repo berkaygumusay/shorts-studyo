@@ -51,12 +51,15 @@ describe("Motor argv ve ortam", () => {
     const r = await motor().kimlik("Bigfoot");
     expect(r.oyun_slug).toBe("bigfoot");
     expect(cagrilar[0]!.komut).toBe(path.join(k.depo, "motor.sh"));
-    expect(cagrilar[0]!.arg).toEqual(["kimlik", "--oyun", "Bigfoot"]);
+    expect(cagrilar[0]!.arg).toEqual(["kimlik", "--oyun=Bigfoot"]);
     expect(cagrilar[0]!.cwd).toBe(k.depo);
     sonuclar.push({ kod: 0, out: '{"oyun_slug":"b","varsayilan":true,"kuyruk_dizini":"/x","aday":"b--konu"}', err: "" });
     const r2 = await motor().kimlik("Bigfoot", "Konu X");
     expect(r2.aday).toBe("b--konu");
-    expect(cagrilar[1]!.arg).toEqual(["kimlik", "--oyun", "Bigfoot", "--konu", "Konu X"]);
+    expect(cagrilar[1]!.arg).toEqual(["kimlik", "--oyun=Bigfoot", "--konu=Konu X"]);
+    sonuclar.push({ kod: 0, out: '{"oyun_slug":"b","varsayilan":true,"kuyruk_dizini":"/x"}', err: "" });
+    await motor().kimlik("Bigfoot", "-50% secret");
+    expect(cagrilar[2]!.arg).toEqual(["kimlik", "--oyun=Bigfoot", "--konu=-50% secret"]);
   });
 
   it("tara: argv, yayinci null iken bayrak yok, son '-> ' satırı", async () => {
@@ -64,12 +67,12 @@ describe("Motor argv ve ortam", () => {
     const yol = await motor().tara(oyun, "gizli");
     expect(yol).toBe("/q/tarama-1.jsonl");
     expect(cagrilar[0]!.arg).toEqual([
-      "tara", "--oyun", "Bigfoot Game", "--kisa-ad", "bigfoot",
-      "--takma", "bf", "--takma", "sasquatch", "--yayinci", "Acme", "--tur", "gizli",
+      "tara", "--oyun=Bigfoot Game", "--kisa-ad=bigfoot",
+      "--takma=bf", "--takma=sasquatch", "--yayinci=Acme", "--tur=gizli",
     ]);
     sonuclar.push({ kod: 0, out: "-> /a\n-> /b\n", err: "" });
     await motor().tara({ ...oyun, yayinci: null, takma_adlar: [] }, "t");
-    expect(cagrilar[1]!.arg).toEqual(["tara", "--oyun", "Bigfoot Game", "--kisa-ad", "bigfoot", "--tur", "t"]);
+    expect(cagrilar[1]!.arg).toEqual(["tara", "--oyun=Bigfoot Game", "--kisa-ad=bigfoot", "--tur=t"]);
   });
 
   it("tara: '-> ' satırı yoksa MotorHatasi", async () => {
@@ -145,6 +148,20 @@ describe("Motor argv ve ortam", () => {
     expect(e.sonSatirlar.join("\n")).not.toContain("tok123");
   });
 
+  it("CARTESIA_API_KEY değeri satırlarda ve sonSatirlar'da maskelenir", async () => {
+    const anahtar = "sk_car_" + "z9".repeat(10);
+    const gelen: string[] = [];
+    const sarilmis: Calistirici = async (_k, _a, s) => {
+      s.satir?.("err", `x ${anahtar} y`);
+      return { kod: 4, out: "", err: `kaçak ${anahtar}` };
+    };
+    const m = new Motor(k, sarilmis, { HOME: "/h", CARTESIA_API_KEY: anahtar }, (_a, _b, t) => gelen.push(t));
+    const e = await m.seslendir("is1").catch((x) => x);
+    expect(gelen.join()).not.toContain(anahtar);
+    expect(e.sonSatirlar.join()).not.toContain(anahtar);
+    expect(gelen[0]).toBe("x *** y");
+  });
+
   it("sonSatirlar: stderr boşsa stdout'a düşer", async () => {
     sonuclar.push({ kod: 1, out: "bir\niki\n", err: "" });
     const e = await motor().sik("is1").catch((x) => x);
@@ -161,11 +178,11 @@ describe("dogrula", () => {
     const tarama = path.join(k.kuyruk, "tarama-1.jsonl");
     fs.writeFileSync(tarama, [{ id: "a" }, { id: "b" }].map((x) => JSON.stringify(x)).join("\n") + "\n");
     fs.writeFileSync(path.join(k.kuyruk, "dogrulama.json"), JSON.stringify({ a: kayit("a"), b: kayit("b"), eski: kayit("eski") }));
-    const r = await motor().dogrula(oyun, tarama, { a: ["http://x", "http://y"], b: ["http://z"] });
+    const r = await motor().dogrula(oyun, tarama, { a: ["https://x", "https://y"], b: ["https://z"] });
     expect(r.map((x) => x.id).sort()).toEqual(["a", "b"]);
     expect(cagrilar[0]!.arg).toEqual([
-      "dogrula", "--oyun", "Bigfoot Game", "--tarama", tarama,
-      "--ek-kaynak", "a=http://x", "a=http://y", "b=http://z",
+      "dogrula", "--oyun=Bigfoot Game", `--tarama=${tarama}`,
+      "--ek-kaynak", "a=https://x", "a=https://y", "b=https://z",
     ]);
   });
 
@@ -174,7 +191,34 @@ describe("dogrula", () => {
     fs.writeFileSync(tarama, "");
     fs.writeFileSync(path.join(k.kuyruk, "dogrulama.json"), "{}");
     expect(await motor().dogrula(oyun, tarama, {})).toEqual([]);
-    expect(cagrilar[0]!.arg).toEqual(["dogrula", "--oyun", "Bigfoot Game", "--tarama", tarama]);
+    expect(cagrilar[0]!.arg).toEqual(["dogrula", "--oyun=Bigfoot Game", `--tarama=${tarama}`]);
+  });
+
+  it("geçersiz ek kaynak anahtarı/değeri süreç başlatmadan GecersizGirdi", async () => {
+    const tarama = path.join(k.kuyruk, "tarama-4.jsonl");
+    fs.writeFileSync(tarama, "");
+    for (const ek of [
+      { "--onayla": ["https://x"] },
+      { "a=b": ["https://x"] },
+      { a: ["-x"] },
+      { a: ["http://x"] },
+      { a: ["https://x y"] },
+    ]) {
+      await expect(motor().dogrula(oyun, tarama, ek)).rejects.toBeInstanceOf(GecersizGirdi);
+    }
+    expect(cagrilar).toHaveLength(0);
+  });
+
+  it("bozuk tarama satırı, bozuk dogrulama.json ve şema uyumsuzluğu MotorHatasi", async () => {
+    const tarama = path.join(k.kuyruk, "tarama-5.jsonl");
+    fs.writeFileSync(tarama, "{bozuk\n");
+    fs.writeFileSync(path.join(k.kuyruk, "dogrulama.json"), "{}");
+    await expect(motor().dogrula(oyun, tarama, {})).rejects.toBeInstanceOf(MotorHatasi);
+    fs.writeFileSync(tarama, '{"id":"a"}\n');
+    fs.writeFileSync(path.join(k.kuyruk, "dogrulama.json"), "{bozuk");
+    await expect(motor().dogrula(oyun, tarama, {})).rejects.toBeInstanceOf(MotorHatasi);
+    fs.writeFileSync(path.join(k.kuyruk, "dogrulama.json"), '{"a":{"id":"a"}}');
+    await expect(motor().dogrula(oyun, tarama, {})).rejects.toBeInstanceOf(MotorHatasi);
   });
 
   it("dogrulama.json yoksa MotorHatasi", async () => {
@@ -195,16 +239,19 @@ describe("kontrol", () => {
     expect(cagrilar[0]!.arg).toEqual(["kontrol", "is1"]);
   });
 
-  it("çıkış 1 + taze rapor -> gecti false", async () => {
+  it("çıkış 1 + yeni rapor -> gecti false; eski rapor KONTROL.onceki.md'ye taşınır", async () => {
+    fs.writeFileSync(rapor(), "eski");
     sonuclar.push({ kod: 1, out: "", err: "" });
-    islem = () => fs.writeFileSync(rapor(), "# düştü");
+    islem = () => {
+      expect(fs.existsSync(rapor())).toBe(false);
+      fs.writeFileSync(rapor(), "# düştü");
+    };
     expect(await motor().kontrol("is1")).toEqual({ gecti: false, rapor: "# düştü" });
+    expect(fs.readFileSync(path.join(k.isler, "is1", "KONTROL.onceki.md"), "utf8")).toBe("eski");
   });
 
-  it("çıkış 1 + eski rapor -> MotorHatasi", async () => {
+  it("çıkış 1, eski rapor vardı ama yenisi yazılmadı -> MotorHatasi", async () => {
     fs.writeFileSync(rapor(), "eski");
-    const eski = new Date(Date.now() - 3_600_000);
-    fs.utimesSync(rapor(), eski, eski);
     sonuclar.push({ kod: 1, out: "", err: "Traceback" });
     await expect(motor().kontrol("is1")).rejects.toBeInstanceOf(MotorHatasi);
   });
@@ -274,15 +321,44 @@ describe("gercekCalistirici", () => {
     expect(satirlar.sort()).toEqual(["err:e", "out:a", "out:b"]);
   });
 
-  it("iptal sinyali 30 sn'lik süreci 1 sn içinde bitirir", async () => {
-    const uyu = path.resolve(import.meta.dirname, "sahte-motor", "uyu.sh");
+  const ortam = { PATH: "/usr/bin:/bin" };
+  const sahteYol = (ad: string) => path.resolve(import.meta.dirname, "sahte-motor", ad);
+
+  async function iptalDene(betik: string, sinirMs: number): Promise<void> {
+    const pidDosyasi = path.join(k.depo, `${betik}.pid`);
     const ac = new AbortController();
+    const p = gercekCalistirici(sahteYol(betik), [pidDosyasi], { cwd: k.depo, env: ortam, sinyal: ac.signal });
+    const e = p.catch((x) => x);
+    for (let i = 0; i < 50 && !fs.existsSync(pidDosyasi); i++) await new Promise((r) => setTimeout(r, 50));
+    const pid = Number(fs.readFileSync(pidDosyasi, "utf8").trim());
+    expect(pid).toBeGreaterThan(1);
+    ac.abort();
+    const hata = await e;
+    expect(hata).toBeInstanceOf(Error);
+    expect(hata.name).toBe("AbortError");
     const t0 = Date.now();
-    const p = gercekCalistirici(uyu, [], { cwd: k.depo, env: { PATH: "/usr/bin:/bin" }, sinyal: ac.signal });
-    setTimeout(() => ac.abort(), 100);
-    const e = await p.catch((x) => x);
-    expect(e).toBeInstanceOf(Error);
-    expect(e.name).toBe("AbortError");
-    expect(Date.now() - t0).toBeLessThan(1000);
+    for (;;) {
+      try {
+        process.kill(-pid, 0);
+      } catch (x) {
+        expect((x as NodeJS.ErrnoException).code).toBe("ESRCH");
+        return;
+      }
+      if (Date.now() - t0 > sinirMs) throw new Error("süreç grubu hâlâ yaşıyor");
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  }
+
+  it("iptal: uyu.sh grubu 3 sn içinde yok olur", async () => {
+    await iptalDene("uyu.sh", 3000);
+  });
+
+  it("iptal: SIGTERM'i yok sayan süreç SIGKILL ile 4 sn içinde yok olur", async () => {
+    await iptalDene("inatci.sh", 4000);
+  }, 10000);
+
+  it("sinyalle ölen süreç 128 + sinyal numarası döner", async () => {
+    const r = await gercekCalistirici("/bin/sh", ["-c", "kill -KILL $$"], { cwd: k.depo, env: ortam });
+    expect(r.kod).toBe(137);
   });
 });

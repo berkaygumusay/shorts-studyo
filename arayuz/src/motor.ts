@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { GecersizGirdi, MotorHatasi } from "./hatalar.js";
 import { DogrulamaKaydiSemasi, type DogrulamaKaydi, type Oyun } from "./tipler.js";
@@ -25,7 +26,7 @@ function iptalHatasi(): Error {
 }
 
 // Süreç grubunu öldürür: önce SIGTERM, 2 sn sonra hâlâ yaşıyorsa SIGKILL.
-function grubuOldur(pid: number): void {
+function grubuOldur(pid: number): NodeJS.Timeout | undefined {
   const gonder = (sinyal: NodeJS.Signals): boolean => {
     try {
       process.kill(-pid, sinyal);
@@ -34,10 +35,10 @@ function grubuOldur(pid: number): void {
       return false; // grup artık yok
     }
   };
-  if (!gonder("SIGTERM")) return;
-  setTimeout(() => {
+  if (!gonder("SIGTERM")) return undefined;
+  return setTimeout(() => {
     gonder("SIGKILL");
-  }, OLDURME_BEKLEME_MS).unref();
+  }, OLDURME_BEKLEME_MS);
 }
 
 export const gercekCalistirici: Calistirici = (komut, arg, s) =>
@@ -50,6 +51,8 @@ export const gercekCalistirici: Calistirici = (komut, arg, s) =>
     let out = "";
     let err = "";
     let bitti = false;
+    let iptalEdildi = false;
+    let oldurmeZamanlayicisi: NodeJS.Timeout | undefined;
     const tampon = { out: "", err: "" };
 
     const satirlariAyir = (akis: "out" | "err", parca: string): void => {
@@ -68,11 +71,11 @@ export const gercekCalistirici: Calistirici = (komut, arg, s) =>
       }
     };
 
+    // İptalde süreç gerçekten bitene kadar (close) beklenir; reddetme orada olur.
     const iptal = (): void => {
-      if (bitti) return;
-      bitti = true;
-      if (cocuk.pid !== undefined) grubuOldur(cocuk.pid);
-      red(iptalHatasi());
+      if (bitti || iptalEdildi) return;
+      iptalEdildi = true;
+      if (cocuk.pid !== undefined) oldurmeZamanlayicisi = grubuOldur(cocuk.pid);
     };
     s.sinyal?.addEventListener("abort", iptal, { once: true });
 
@@ -80,24 +83,31 @@ export const gercekCalistirici: Calistirici = (komut, arg, s) =>
     cocuk.stderr.setEncoding("utf8");
     cocuk.stdout.on("data", (d: string) => {
       out += d;
-      if (!bitti) satirlariAyir("out", d);
+      if (!iptalEdildi) satirlariAyir("out", d);
     });
     cocuk.stderr.on("data", (d: string) => {
       err += d;
-      if (!bitti) satirlariAyir("err", d);
+      if (!iptalEdildi) satirlariAyir("err", d);
     });
     cocuk.on("error", (e) => {
       if (bitti) return;
       bitti = true;
       s.sinyal?.removeEventListener("abort", iptal);
+      clearTimeout(oldurmeZamanlayicisi);
       red(e);
     });
     cocuk.on("close", (kod, sinyal) => {
       s.sinyal?.removeEventListener("abort", iptal);
+      clearTimeout(oldurmeZamanlayicisi);
       if (bitti) return;
       bitti = true;
+      if (iptalEdildi) {
+        red(iptalHatasi());
+        return;
+      }
       artigiBosalt();
-      coz({ kod: kod ?? (sinyal ? 128 : 1), out, err });
+      const sinyalNo = sinyal ? (os.constants.signals[sinyal] ?? 0) : 0;
+      coz({ kod: kod ?? 128 + sinyalNo, out, err });
     });
   });
 
@@ -106,10 +116,12 @@ const MASKELER: [RegExp, string][] = [
   [/Bearer\s+\S+/g, "Bearer ***"],
 ];
 
-function maskele(metin: string): string {
-  return MASKELER.reduce((m, [desen, yerine]) => m.replace(desen, yerine), metin);
+function maskele(metin: string, sirlar: string[] = []): string {
+  const m = MASKELER.reduce((x, [desen, yerine]) => x.replace(desen, yerine), metin);
+  return sirlar.reduce((x, sir) => x.split(sir).join("***"), m);
 }
 
+const URL_DESENI = /^https:\/\/\S+$/;
 const ADAY_DESENI = /^[a-z0-9][a-z0-9-]*(--[a-z0-9][a-z0-9-]*)?$/;
 
 function adayGecerli(aday: string): boolean {
@@ -133,6 +145,15 @@ export class Motor {
     private readonly satir?: SatirGeriCagrisi,
   ) {}
 
+  private sirlar(): string[] {
+    const a = this.env.CARTESIA_API_KEY;
+    return a !== undefined && a.length >= 8 ? [a] : [];
+  }
+
+  private maske(metin: string): string {
+    return maskele(metin, this.sirlar());
+  }
+
   private async calis(arg: string[], sec: Secenek = {}): Promise<{ out: string; err: string; kod: number }> {
     const ad = sec.is ?? null;
     const satir = this.satir;
@@ -140,14 +161,14 @@ export class Motor {
       cwd: this.k.depo,
       env: { ...motorOrtami(this.k, this.env), ...sec.ekEnv },
       sinyal: sec.sinyal,
-      satir: satir ? (akis, metin) => satir(ad, akis, maskele(metin)) : undefined,
+      satir: satir ? (akis, metin) => satir(ad, akis, this.maske(metin)) : undefined,
     });
     return r;
   }
 
   private hata(arg: string[], r: { kod: number; out: string; err: string }): MotorHatasi {
     const kaynak = r.err.trim() !== "" ? r.err : r.out;
-    const satirlar = kaynak.split("\n").filter((x) => x !== "").slice(-20).map(maskele);
+    const satirlar = kaynak.split("\n").filter((x) => x !== "").slice(-20).map((x) => this.maske(x));
     return new MotorHatasi(arg[0] ?? "", r.kod, satirlar);
   }
 
@@ -172,7 +193,7 @@ export class Motor {
     oyunAdi: string,
     konu?: string,
   ): Promise<{ oyun_slug: string; varsayilan: boolean; kuyruk_dizini: string; aday?: string }> {
-    const arg = ["kimlik", "--oyun", oyunAdi, ...(konu !== undefined ? ["--konu", konu] : [])];
+    const arg = ["kimlik", `--oyun=${oyunAdi}`, ...(konu !== undefined ? [`--konu=${konu}`] : [])];
     const { out } = await this.basarili(arg);
     try {
       const j = JSON.parse(out.trim().split("\n").at(-1) ?? "") as Record<string, unknown>;
@@ -182,15 +203,15 @@ export class Motor {
       if (j.aday !== undefined && typeof j.aday !== "string") throw new Error("aday metin değil");
       return j as { oyun_slug: string; varsayilan: boolean; kuyruk_dizini: string; aday?: string };
     } catch {
-      throw new MotorHatasi("kimlik", 0, [maskele(out.slice(-300))], "kimlik çıktısı JSON değil");
+      throw new MotorHatasi("kimlik", 0, [this.maske(out.slice(-300))], "kimlik çıktısı JSON değil");
     }
   }
 
   async tara(oyun: Oyun, tur: string, sinyal?: AbortSignal): Promise<string> {
-    const arg = ["tara", "--oyun", oyun.ad, "--kisa-ad", oyun.kisa_ad];
-    for (const t of oyun.takma_adlar) arg.push("--takma", t);
-    if (oyun.yayinci !== null) arg.push("--yayinci", oyun.yayinci);
-    arg.push("--tur", tur);
+    const arg = ["tara", `--oyun=${oyun.ad}`, `--kisa-ad=${oyun.kisa_ad}`];
+    for (const t of oyun.takma_adlar) arg.push(`--takma=${t}`);
+    if (oyun.yayinci !== null) arg.push(`--yayinci=${oyun.yayinci}`);
+    arg.push(`--tur=${tur}`);
     const { out } = await this.basarili(arg, { sinyal });
     const satirlar = out.split("\n").filter((x) => x.startsWith("-> "));
     const yol = satirlar.at(-1)?.slice(3).trim();
@@ -199,27 +220,43 @@ export class Motor {
   }
 
   async dogrula(oyun: Oyun, taramaYolu: string, ekKaynak: Record<string, string[]>): Promise<DogrulamaKaydi[]> {
-    const arg = ["dogrula", "--oyun", oyun.ad, "--tarama", taramaYolu];
-    const ek = Object.entries(ekKaynak).flatMap(([id, urller]) => urller.map((u) => `${id}=${u}`));
+    // --ek-kaynak nargs="*": "--" ile başlayan öğe seçenek sayılır (ör. --onayla); süreçten önce doğrula.
+    const ek: string[] = [];
+    for (const [id, urller] of Object.entries(ekKaynak)) {
+      this.adayKimligi(id);
+      for (const u of urller) {
+        if (!URL_DESENI.test(u)) throw new GecersizGirdi(`geçersiz ek kaynak adresi (https olmalı): ${u}`);
+        ek.push(`${id}=${u}`);
+      }
+    }
+    const arg = ["dogrula", `--oyun=${oyun.ad}`, `--tarama=${taramaYolu}`];
     if (ek.length > 0) arg.push("--ek-kaynak", ...ek);
     await this.basarili(arg);
 
+    const bozuk = (ileti: string): MotorHatasi => new MotorHatasi("dogrula", 0, [ileti]);
     const kimlikler = new Set<string>();
-    for (const s of fs.readFileSync(taramaYolu, "utf8").split("\n")) {
-      if (s.trim() === "") continue;
-      const id = (JSON.parse(s) as { id?: unknown }).id;
-      if (typeof id === "string") kimlikler.add(id);
+    for (const [i, satir] of fs.readFileSync(taramaYolu, "utf8").split("\n").entries()) {
+      if (satir.trim() === "") continue;
+      try {
+        const id = (JSON.parse(satir) as { id?: unknown }).id;
+        if (typeof id === "string") kimlikler.add(id);
+      } catch {
+        throw bozuk(`tarama dosyasında geçersiz satır: ${i + 1}`);
+      }
     }
     const dosya = path.join(path.dirname(taramaYolu), "dogrulama.json");
     let tum: Record<string, unknown>;
     try {
       tum = JSON.parse(fs.readFileSync(dosya, "utf8")) as Record<string, unknown>;
     } catch {
-      throw new MotorHatasi("dogrula", 0, [], "dogrulama.json okunamadı");
+      throw bozuk("dogrulama.json okunamadı ya da geçersiz");
     }
     const sonuc: DogrulamaKaydi[] = [];
     for (const id of kimlikler) {
-      if (id in tum) sonuc.push(DogrulamaKaydiSemasi.parse(tum[id]));
+      if (!(id in tum)) continue;
+      const r = DogrulamaKaydiSemasi.safeParse(tum[id]);
+      if (!r.success) throw bozuk(`dogrulama.json kaydı şemaya uymuyor: ${id}`);
+      sonuc.push(r.data);
     }
     return sonuc;
   }
@@ -256,28 +293,23 @@ export class Motor {
 
   async kontrol(is: string): Promise<{ gecti: boolean; rapor: string }> {
     this.isAdi(is);
-    // Dosya sistemi zaman damgası çözünürlüğüne (1 sn'ye kadar) karşı başlangıç saniyeye yuvarlanır.
-    const baslangic = Math.floor(Date.now() / 1000) * 1000;
     const arg = ["kontrol", is];
-    const r = await this.calis(arg, { is });
     const rapor = path.join(isYolu(this.k, is), "KONTROL.md");
-    const oku = (): string => fs.readFileSync(rapor, "utf8");
-    if (r.kod === 0) {
-      let metin = "";
-      try {
-        metin = oku();
-      } catch {
-        /* rapor yoksa boş */
-      }
-      return { gecti: true, rapor: metin };
+    // Eski rapor çağrıdan önce kenara alınır: çağrıdan sonra KONTROL.md varsa bu çalışmanın raporudur.
+    try {
+      fs.renameSync(rapor, path.join(path.dirname(rapor), "KONTROL.onceki.md"));
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
     }
-    if (r.kod === 1) {
-      try {
-        if (fs.statSync(rapor).mtimeMs >= baslangic) return { gecti: false, rapor: oku() };
-      } catch {
-        /* rapor yok */
-      }
+    const r = await this.calis(arg, { is });
+    let metin: string | null = null;
+    try {
+      metin = fs.readFileSync(rapor, "utf8");
+    } catch {
+      /* rapor yok */
     }
+    if (r.kod === 0) return { gecti: true, rapor: metin ?? "" };
+    if (r.kod === 1 && metin !== null) return { gecti: false, rapor: metin };
     throw this.hata(arg, r);
   }
 
