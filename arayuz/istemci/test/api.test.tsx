@@ -50,6 +50,13 @@ describe("api", () => {
   });
 });
 
+describe("api 403", () => {
+  it("diger_403_iletisi_gecer", async () => {
+    sahteFetch({ "/api/x": () => ({ durum: 403, govde: { hata: "X-Arayuz başlığı gerekli" } }) });
+    expect(await apiPost("/api/x")).toEqual({ tamam: false, durum: 403, hata: "X-Arayuz başlığı gerekli" });
+  });
+});
+
 describe("uygulama", () => {
   it("uygulama_baslik", () => {
     render(<Uygulama />);

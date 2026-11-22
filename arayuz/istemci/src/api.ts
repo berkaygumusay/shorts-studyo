@@ -17,12 +17,12 @@ async function istek<T>(yol: string, init: RequestInit): Promise<ApiSonuc<T>> {
     jsonMu = false;
   }
   if (yanit.ok && jsonMu) return { tamam: true, durum: yanit.status, veri: govde as T };
-  if (yanit.status === 403) return { tamam: false, durum: 403, hata: OTURUM_YOK };
-  const hata =
+  const sunucuHatasi =
     jsonMu && typeof govde === "object" && govde !== null && typeof (govde as { hata?: unknown }).hata === "string"
       ? (govde as { hata: string }).hata
-      : `sunucu hatası (${yanit.status})`;
-  return { tamam: false, durum: yanit.status, hata };
+      : null;
+  if (yanit.status === 403 && sunucuHatasi === "oturum gerekli") return { tamam: false, durum: 403, hata: OTURUM_YOK };
+  return { tamam: false, durum: yanit.status, hata: sunucuHatasi ?? `sunucu hatası (${yanit.status})` };
 }
 
 export function apiGet<T>(yol: string): Promise<ApiSonuc<T>> {

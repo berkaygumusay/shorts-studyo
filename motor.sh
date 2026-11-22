@@ -58,6 +58,10 @@ case "$komut" in
              "$0" kur "$1"
              if [ -f "$J/paket.json" ]; then "$0" kontrol "$1" && "$0" paket "$1"; else "$0" kontrol "$1"; fi ;;
   arayuz)    [ -e "$ISLER/.arayuz.kilitli" ] && { echo "arayuz kilitli: $ISLER/.arayuz.kilitli dosyasını incele, sil, sonra aç" >&2; exit 1; }
+             if [ -f "$ISLER/.arayuz.kilit" ]; then   # çalışan sunucunun bütünlük kapısı altında derleme yapma
+               kp=$(tr -dc '0-9' < "$ISLER/.arayuz.kilit" 2>/dev/null)
+               [ -n "$kp" ] && kill -0 "$kp" 2>/dev/null && { echo "arayuz zaten açık (pid $kp); yeni derleme yapılmadı" >&2; exit 1; }
+             fi
              node "$M/arayuz/istemci/guncel-mi.mjs" || npm --prefix "$M/arayuz" run istemci:derle || exit 1   # istemci eskiyse sunucudan önce derle
              exec npm --prefix "$M/arayuz" run basla -- "$@" ;;   # yerel web arayüzü (127.0.0.1)
   kimlik)    "$B/oyun.py" kimlik "$@" ;;                            # oyun slug'ı / kuyruk dizini / aday kimliği (tek JSON satırı)
