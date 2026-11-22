@@ -195,16 +195,12 @@ describe("cekimleriKur", () => {
     expect(() => kur(taslak((x) => (x.cekimler[0].kaynak = "Z")))).toThrow(Reddedildi);
   });
 
-  it("katman/isaret içinde yol benzeri değerleri reddeder, düz yazıyı geçirir", () => {
-    const kotu: unknown[] = ["../../x.png", "/etc/passwd", "a/../b", "C:\\x\\y.png"];
-    for (const v of kotu) {
-      expect(() => kur(taslak((x) => (x.cekimler[0].katman = [{ tur: "yazi", metin: v }])))).toThrow(Reddedildi);
-    }
-    expect(() => kur(taslak((x) => (x.cekimler[0].katman = [{ tur: "resim", dosya: "x" }])))).toThrow(Reddedildi);
+  it("katman/isaret: dosya anahtarı reddedilir; yol benzeri yazı yalnız çizilen metindir, düz yazı geçer", () => {
+    expect(() => kur(taslak((x) => (x.cekimler[0].katman = [{ tur: "ok", sx: 1, sy: 1, dosya: "x" }])))).toThrow(Reddedildi);
     expect(() => kur(taslak((x) => (x.cekimler[0].isaret = [{ sx: 1, sy: 2, r: 3, ic: { dosya: "x" } }])))).toThrow(Reddedildi);
     const { cikti } = kur(
       taslak((x) => {
-        x.cekimler[0].katman = [{ tur: "yazi", metin: "GTA V: Predator mission + peyote secret" }, { metin: "Antler totem" }, { metin: "24/7.5" }];
+        x.cekimler[0].katman = [{ tur: "panel", satirlar: [["GTA V: Predator mission + peyote secret", 40, "beyaz"], ["24/7.5", 30, "gri"]] }, { tur: "panel", satirlar: [["Antler totem", 62, "beyaz"]] }, { tur: "ok", sx: 1, sy: 1 }];
         x.cekimler[0].isaret = [{ sx: 10, sy: 20, r: 30 }];
       }),
     );
@@ -369,7 +365,7 @@ describe("kalıtsal anahtar adları, biçim karakterleri, çekim sayısı", () =
     for (const c of k) {
       expect(() => kur(ayar({ konu: `AB${c}CD` })), c).toThrow(Reddedildi);
       expect(() => kur(ayar({ sayac: [{ t: 1, metin: `1${c}` }] })), c).toThrow(Reddedildi);
-      expect(() => kur(taslak((x) => (x.cekimler[0].katman = [{ metin: `ab${c}` }]))), c).toThrow(Reddedildi);
+      expect(() => kur(taslak((x) => (x.cekimler[0].katman = [{ tur: "panel", satirlar: [[`ab${c}`, 40, "beyaz"]] }]))), c).toThrow(Reddedildi);
       expect(() => kur(taslak((x) => (x.cekimler[0].isaret = [{ sx: 1, sy: 1, r: 1, not: `a${c}` }]))), c).toThrow(Reddedildi);
       for (const alan of [{ basliklar: ["a", "b", `c${c}`] }, { hashtag: ["#a"], aciklama: `x${c}` }, { sabit_yorum: `x${c}` }, { notlar: [`x${c}`] }]) {
         expect(() => paketiKur(s.koklar, s.ad, { ...PAKET, ...alan }), c).toThrow(Reddedildi);
@@ -382,6 +378,73 @@ describe("kalıtsal anahtar adları, biçim karakterleri, çekim sayısı", () =
     expect(() => kur({ ayar: { konu: "X" }, cekimler: cek }, GTA, 6.1)).toThrow(Reddedildi);
     const altmis = Array.from({ length: 60 }, (_, i) => ({ bas: i * 0.1, son: (i + 1) * 0.1, kaynak: "A", kt: 0 }));
     expect(() => kur({ ayar: { konu: "X" }, cekimler: altmis }, GTA, 6)).not.toThrow();
+  });
+});
+
+describe("kadraj, katman, isaret şemaları", () => {
+  const MIRAS = ["constructor", "toString", "hasOwnProperty", "valueOf", "__proto__", "dosya"];
+  const sok = (ad: string) => JSON.parse(`{"${ad}":{"dosya":"/etc/passwd"}}`);
+  const KADRAJ = { u: 0, x: 0.5, y: 0.5, z: 1 };
+  const PANEL = { tur: "panel", satirlar: [["Antler totem", 62, "beyaz"]] };
+  const yazilan = () => (existsSync(join(s.is, "cekimler.json")) ? readFileSync(join(s.is, "cekimler.json"), "utf8") : "");
+  const sek = (alan: string, v: unknown) => taslak((x) => (x.cekimler[0][alan] = v));
+
+  it.each(MIRAS)("%s: kadraj/katman/isaret girdisinde reddedilir, dosyaya sızmaz", (ad) => {
+    for (const [alan, girdi] of [
+      ["kadraj", { ...KADRAJ, ...sok(ad) }],
+      ["katman", { ...PANEL, ...sok(ad) }],
+      ["isaret", { sx: 1, sy: 1, r: 1, ...sok(ad) }],
+    ] as const) {
+      expect(() => kur(sek(alan, [girdi])), `${alan}.${ad}`).toThrow(Reddedildi);
+      expect(yazilan()).not.toContain("/etc/passwd");
+    }
+  });
+
+  it("bilinmeyen tur, bilinmeyen anahtar, sayı/uzunluk sınırları", () => {
+    const kotu: [string, unknown][] = [
+      ["katman", [{ tur: "yazi", satirlar: [] }]], ["katman", [{ satirlar: [["a", 40, "beyaz"]] }]], ["katman", [{ ...PANEL, metin: "x" }]],
+      ["katman", Array(11).fill(PANEL)], ["katman", [{ tur: "panel", satirlar: Array(7).fill(["a", 40, "beyaz"]) }]],
+      ["katman", [{ tur: "panel", satirlar: [["x".repeat(61), 40, "beyaz"]] }]], ["katman", [{ tur: "panel", satirlar: [["a", 40, "mor"]] }]],
+      ["katman", [{ tur: "panel", satirlar: [["a", 40, [1, 2, 300]]] }]], ["katman", [{ ...PANEL, ikon: "bomba" }]],
+      ["katman", [{ ...PANEL, bas: -1 }]], ["katman", [{ tur: "pin" }]], ["katman", [{ tur: "ok", sx: "1", sy: 1 }]],
+      ["kadraj", Array(21).fill(KADRAJ)], ["kadraj", [{ ...KADRAJ, z: 9 }]], ["kadraj", [{ ...KADRAJ, x: 5 }]], ["kadraj", [{ ...KADRAJ, egri: "zipla" }]],
+      ["kadraj", [{ x: 0.5, y: 0.5 }]], ["kadraj", [{ ...KADRAJ, t: 1 }]], ["kadraj", [{ ...KADRAJ, u: -1 }]], ["kadraj", ["x"]],
+      ["isaret", [{ sx: 1, sy: 1 }]], ["isaret", [{ sx: 1, sy: 1, r: 1, tur: "x" }]], ["isaret", Array(11).fill({ sx: 1, sy: 1, r: 1 })],
+    ];
+    for (const [a, v] of kotu) expect(() => kur(sek(a, v)), `${a} ${JSON.stringify(v).slice(0, 60)}`).toThrow(Reddedildi);
+  });
+
+  it("geçerli şekiller aynen yazılır", () => {
+    const { cikti } = kur(
+      taslak((x) => {
+        const c = x.cekimler[0];
+        c.kadraj = [{ t: 0, x: 0.5, y: 0.5, z: 1 }, { u: 1, x: 0.4, y: 0.6, z: 1.5, egri: "o" }];
+        c.katman = [{ ...PANEL, ikon: "pin", orta_y: 1030, bas: 0.4, son: 1, vurgu: [255, 0, 0], min_genislik: 600 }, { tur: "pin", sx: 5, sy: 6, r: 40, renk: "kirmizi" }, { tur: "ok", sx: 1, sy: 2, dx: 5, dy: -260, bosluk: 40 }];
+        c.isaret = [{ sx: 1, sy: 2, r: 3, bas: 0, son: 2, kalinlik: 10, oran: 0.8 }];
+      }),
+    );
+    expect(cikti.cekimler[0].kadraj[1]).toEqual({ u: 1, x: 0.4, y: 0.6, z: 1.5, egri: "o" });
+    expect(cikti.cekimler[0].katman).toHaveLength(3);
+    expect(cikti.cekimler[0].isaret[0]).toEqual({ sx: 1, sy: 2, r: 3, bas: 0, son: 2, kalinlik: 10, oran: 0.8 });
+  });
+
+  it("paket: yalnız başına vekil karakter reddedilir; ZWJ yalnız açıklama/sabit_yorum/başlıkta serbest", () => {
+    expect(() => paketiKur(s.koklar, s.ad, { ...PAKET, basliklar: ["a", "b", "c\uD800"] })).toThrow(Reddedildi);
+    expect(() => kur(taslak((x) => (x.ayar = { ...x.ayar, konu: "AB\uDC00" })))).toThrow(Reddedildi);
+    const aile = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
+    expect(() => paketiKur(s.koklar, s.ad, { ...PAKET, aciklama: `Aile ${aile}`, sabit_yorum: `x ${aile}`, basliklar: [`a ${aile}`, "b", "c"] })).not.toThrow();
+    expect(() => paketiKur(s.koklar, s.ad, { ...PAKET, notlar: [`x ${aile}`] })).toThrow(Reddedildi);
+    expect(() => paketiKur(s.koklar, s.ad, { ...PAKET, hashtag: ["#a\u200D"] })).toThrow(Reddedildi);
+  });
+
+  it("gerçek bigfoot çekimleri ve kayıtlı taslak kabul edilir", () => {
+    expect(() => kur(TASLAK)).not.toThrow();
+    const yol = join(DEPO, "isler", "bigfoot", "cekimler.json");
+    if (!existsSync(yol)) return;
+    const gercek = JSON.parse(readFileSync(yol, "utf8")) as { cekimler: any[]; ayar: any };
+    writeFileSync(join(s.is, "kaynaklar.json"), JSON.stringify(Object.fromEntries(["A", "B", "C", "D", "E"].map((h) => [h, { dosya: `kaynak/${h}.mp4`, kanal: h, etiket: "@x", url: "https://x.test", baslik: "b" }]))));
+    const { cekimler, ayar } = gercek;
+    expect(() => kur({ ayar: { konu: ayar.konu, sayac: ayar.sayac, altyazi: ayar.altyazi, muzik: ayar.muzik }, cekimler }, GTA, cekimler[cekimler.length - 1].son)).not.toThrow();
   });
 });
 

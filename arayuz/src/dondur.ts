@@ -12,7 +12,7 @@ import { isYolu, type Kokler } from "./yollar.js";
 
 const EN_FAZLA_CEKIM = 60;
 // Kontrol (Cc), biçim (Cf: bidi, sıfır genişlik) ve satır/paragraf ayırıcıları.
-const YASAK_KARAKTER = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
+const YASAK_KARAKTER = /[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029]/u;
 const SURE_TOLERANSI = 0.05;
 const BITISIKLIK_TOLERANSI = 0.001;
 const VARSAYILAN_OYUN_AD = "GTA 6"; // motorun oyun_bilgisi'si her GTA yazımını tam bu ada çevirir
@@ -145,25 +145,154 @@ export const ffprobeSure: SureOlcer = (wav) => {
   return d;
 };
 
-// Yol gibi görünen string: mutlak (/, \, C:\) ya da `..` yol parçası içeren. "24/7.5" gibi düz yazı geçer.
-function yolBenzeri(s: string): boolean {
-  if (/^[\\/]/.test(s) || /^[A-Za-z]:[\\/]/.test(s)) return true;
-  return s.split(/[\\/]/).includes("..");
+const SAYI_ASGARI = 0;
+const SAYI_AZAMI = Number.MAX_SAFE_INTEGER;
+
+function sayiAlan(alt: number, ust: number): Alan {
+  return (v, ad) => aralikIste(v, ad, alt, ust);
 }
 
-function yolArama(v: unknown, konum: string): void {
-  if (typeof v === "string") {
-    if (yolBenzeri(v)) throw new Reddedildi(`${konum} içinde dosya yolu yasak: ${JSON.stringify(v)}`);
-    if (YASAK_KARAKTER.test(v)) throw new Reddedildi(`${konum} içinde kontrol/biçim karakteri yasak`);
-  } else if (Array.isArray(v)) {
-    v.forEach((x, i) => yolArama(x, `${konum}[${i}]`));
-  } else if (duzObje(v)) {
-    for (const [a, d] of Object.entries(v)) {
-      if (a === "dosya") throw new Reddedildi(`${konum} içinde 'dosya' anahtarı yasak`);
-      yolArama(d, `${konum}.${a}`);
-    }
-  }
+function metinAlan(azami: number, zwj = false): Alan {
+  return (v, ad) => {
+    if (typeof v !== "string" || v.length > azami) throw new Reddedildi(`${ad} en çok ${azami} karakterlik metin olmalı`);
+    if (YASAK_KARAKTER.test(zwj ? v.replaceAll("\u200D", "") : v)) throw new Reddedildi(`${ad} kontrol/biçim karakteri içeremez`);
+    return v;
+  };
 }
+
+function secenekAlan(...degerler: string[]): Alan {
+  const kume = new Set(degerler);
+  return (v, ad) => {
+    if (typeof v !== "string" || !kume.has(v)) throw new Reddedildi(`${ad} şunlardan biri olmalı: ${degerler.join(", ")}`);
+    return v;
+  };
+}
+
+const RENK_ADLARI = ["vurgu", "beyaz", "gri", "kirmizi", "siyah", "sari"] as const;
+const renkAlan: Alan = (v, ad) => {
+  if (Array.isArray(v)) {
+    if (v.length !== 3) throw new Reddedildi(`${ad} 3 tamsayılı RGB olmalı`);
+    return v.map((c, i) => {
+      if (!Number.isInteger(c) || (c as number) < 0 || (c as number) > 255) throw new Reddedildi(`${ad}[${i}] 0-255 tamsayı olmalı`);
+      return c as number;
+    });
+  }
+  return secenekAlan(...RENK_ADLARI)(v, ad);
+};
+
+function diziAlan(azami: number, oge: (e: unknown, ad: string) => unknown): Alan {
+  return (v, ad) => {
+    if (!Array.isArray(v)) throw new Reddedildi(`${ad} dizi olmalı`);
+    if (v.length > azami) throw new Reddedildi(`${ad} en çok ${azami} girdi alır`);
+    return v.map((e, i) => oge(e, `${ad}[${i}]`));
+  };
+}
+
+const KADRAJ_ALANLARI = new Map<string, Alan>([
+  ["u", sayiAlan(SAYI_ASGARI, SAYI_AZAMI)],
+  ["t", sayiAlan(SAYI_ASGARI, SAYI_AZAMI)],
+  ["x", sayiAlan(-1, 2)],
+  ["y", sayiAlan(-1, 2)],
+  ["z", sayiAlan(0.5, 4)],
+  ["egri", secenekAlan("io", "o", "i")],
+]);
+
+function kadrajGirdisi(e: unknown, ad: string): unknown {
+  if (duzObje(e) && Object.hasOwn(e, "u") && Object.hasOwn(e, "t")) throw new Reddedildi(`${ad}: u ve t birlikte verilemez`);
+  return girdiSusle(e, ad, KADRAJ_ALANLARI, ["x", "y", "z"]);
+}
+
+const SATIR_METNI = metinAlan(60);
+function satirGirdisi(e: unknown, ad: string): unknown {
+  if (!Array.isArray(e) || e.length !== 3) throw new Reddedildi(`${ad} [metin, boyut, renk] olmalı`);
+  return [SATIR_METNI(e[0], `${ad}[0]`), aralikIste(e[1], `${ad}[1]`, 10, 200), renkAlan(e[2], `${ad}[2]`)];
+}
+
+const ZAMAN = sayiAlan(SAYI_ASGARI, SAYI_AZAMI);
+const KAYNAK_KOORD = sayiAlan(-8192, 16384);
+const EKRAN_KOORD = sayiAlan(-2000, 4000);
+const IKON = secenekAlan("pin", "film", "kupa");
+
+const KATMAN_TURLERI = new Map<string, { alanlar: ReadonlyMap<string, Alan>; zorunlu: readonly string[] }>([
+  [
+    "panel",
+    {
+      alanlar: new Map<string, Alan>([
+        ["tur", secenekAlan("panel")],
+        ["bas", ZAMAN],
+        ["son", ZAMAN],
+        ["satirlar", (v, ad) => {
+          const d = diziAlan(6, satirGirdisi)(v, ad) as unknown[];
+          if (d.length === 0) throw new Reddedildi(`${ad} boş olamaz`);
+          return d;
+        }],
+        ["ikon", IKON],
+        ["min_genislik", sayiAlan(0, 1000)],
+        ["vurgu", renkAlan],
+        ["orta_x", EKRAN_KOORD],
+        ["orta_y", EKRAN_KOORD],
+      ]),
+      zorunlu: ["tur", "satirlar"],
+    },
+  ],
+  [
+    "pin",
+    {
+      alanlar: new Map<string, Alan>([
+        ["tur", secenekAlan("pin")],
+        ["bas", ZAMAN],
+        ["son", ZAMAN],
+        ["sx", KAYNAK_KOORD],
+        ["sy", KAYNAK_KOORD],
+        ["r", sayiAlan(1, 300)],
+        ["renk", renkAlan],
+      ]),
+      zorunlu: ["tur", "sx", "sy"],
+    },
+  ],
+  [
+    "ok",
+    {
+      alanlar: new Map<string, Alan>([
+        ["tur", secenekAlan("ok")],
+        ["bas", ZAMAN],
+        ["son", ZAMAN],
+        ["sx", KAYNAK_KOORD],
+        ["sy", KAYNAK_KOORD],
+        ["dx", sayiAlan(-3000, 3000)],
+        ["dy", sayiAlan(-3000, 3000)],
+        ["bosluk", sayiAlan(0, 1000)],
+        ["renk", renkAlan],
+      ]),
+      zorunlu: ["tur", "sx", "sy"],
+    },
+  ],
+]);
+
+function katmanGirdisi(e: unknown, ad: string): unknown {
+  if (!duzObje(e) || !Object.hasOwn(e, "tur") || typeof e.tur !== "string" || !KATMAN_TURLERI.has(e.tur)) {
+    throw new Reddedildi(`${ad}.tur şunlardan biri olmalı: ${[...KATMAN_TURLERI.keys()].join(", ")}`);
+  }
+  const t = KATMAN_TURLERI.get(e.tur)!;
+  return girdiSusle(e, ad, t.alanlar, t.zorunlu);
+}
+
+const ISARET_ALANLARI = new Map<string, Alan>([
+  ["sx", KAYNAK_KOORD],
+  ["sy", KAYNAK_KOORD],
+  ["r", sayiAlan(1, 1000)],
+  ["bas", ZAMAN],
+  ["son", ZAMAN],
+  ["kalinlik", sayiAlan(1, 60)],
+  ["oran", sayiAlan(0.1, 4)],
+]);
+const isaretGirdisi: Alan = (e, ad) => girdiSusle(e, ad, ISARET_ALANLARI, ["sx", "sy", "r"]);
+
+const CEKIM_ALAN_SEMALARI = new Map<string, Alan>([
+  ["kadraj", diziAlan(20, kadrajGirdisi)],
+  ["katman", diziAlan(10, katmanGirdisi)],
+  ["isaret", diziAlan(10, isaretGirdisi)],
+]);
 
 function sayiIste(v: unknown, ad: string): number {
   if (!sonlu(v)) throw new Reddedildi(`${ad} sonlu bir sayı olmalı`);
@@ -202,14 +331,12 @@ function cekimiSusle(ham: unknown, sira: number, kaynakHarfleri: Set<string>): R
     if (Object.hasOwn(ham, a)) aralikIste(ham[a], `${konum}.${a}`, alt, ust);
   }
   if (Object.hasOwn(ham, "altyazi") && typeof ham.altyazi !== "boolean") throw new Reddedildi(`${konum}.altyazi true/false olmalı`);
-  if (Object.hasOwn(ham, "kadraj") && !Array.isArray(ham.kadraj)) throw new Reddedildi(`${konum}.kadraj dizi olmalı`);
-  for (const a of ["isaret", "katman"]) {
-    if (!Object.hasOwn(ham, a)) continue;
-    if (!Array.isArray(ham[a])) throw new Reddedildi(`${konum}.${a} dizi olmalı`);
-    yolArama(ham[a], `${konum}.${a}`);
-  }
   const c: Record<string, unknown> = {};
-  for (const a of CEKIM_ANAHTARLARI) if (Object.hasOwn(ham, a)) c[a] = structuredClone(ham[a]);
+  for (const a of CEKIM_ANAHTARLARI) {
+    if (!Object.hasOwn(ham, a)) continue;
+    const sema = CEKIM_ALAN_SEMALARI.get(a);
+    c[a] = sema ? sema(ham[a], `${konum}.${a}`) : ham[a];
+  }
   return c;
 }
 
@@ -234,12 +361,14 @@ function birlestirKurali(ham: unknown, sira: number): string[] {
   return dizi;
 }
 
-function girdiSusle(ham: unknown, ad: string, anahtarlar: ReadonlyMap<string, (v: unknown, a: string) => unknown>): Record<string, unknown> {
+type Alan = (v: unknown, ad: string) => unknown;
+
+function girdiSusle(ham: unknown, ad: string, anahtarlar: ReadonlyMap<string, Alan>, zorunlu: readonly string[] = ["t"]): Record<string, unknown> {
   if (!duzObje(ham)) throw new Reddedildi(`${ad} düz nesne olmalı`);
   for (const a of Object.keys(ham)) {
     if (!anahtarlar.has(a)) throw new Reddedildi(`${ad} izinli olmayan anahtar taşıyor: ${a}`);
   }
-  if (!Object.hasOwn(ham, "t")) throw new Reddedildi(`${ad}.t zorunlu`);
+  for (const z of zorunlu) if (!Object.hasOwn(ham, z)) throw new Reddedildi(`${ad}.${z} zorunlu`);
   const o: Record<string, unknown> = {};
   for (const [a, f] of anahtarlar) {
     if (Object.hasOwn(ham, a)) o[a] = f(ham[a], `${ad}.${a}`);
@@ -403,9 +532,10 @@ export function cekimleriDogrula(k: Kokler, is: string, sha: string): void {
 
 // ---------------------------------------------------------------- paket
 
-const YASAK_YENISATIRSIZ = /(?![\n])[\p{Cc}\p{Cf}\u2028\u2029]/u;
+const YASAK_YENISATIRSIZ = /(?![\n])[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029]/u;
 
-function metinKontrol(v: string, ad: string, yenisatir: boolean): void {
+function metinKontrol(ham: string, ad: string, yenisatir: boolean, zwj = false): void {
+  const v = zwj ? ham.replaceAll("\u200D", "") : ham; // ZWJ emoji dizilerinde meşru
   if (v.includes("```")) throw new Reddedildi(`paket ${ad}: üç ters tırnak içeremez`);
   if (yenisatir ? YASAK_YENISATIRSIZ.test(v) : YASAK_KARAKTER.test(v)) {
     throw new Reddedildi(`paket ${ad}: ${yenisatir ? "satır sonu dışında " : ""}kontrol/biçim karakteri içeremez`);
@@ -428,9 +558,9 @@ export function paketiKur(k: Kokler, is: string, taslak: unknown): void {
     throw new Reddedildi(`paket taslağı geçersiz: ${ayrinti}`);
   }
   const p = s.data;
-  p.basliklar.forEach((v, i) => metinKontrol(v, `basliklar[${i}]`, false));
-  metinKontrol(p.aciklama, "aciklama", true);
-  metinKontrol(p.sabit_yorum, "sabit_yorum", true);
+  p.basliklar.forEach((v, i) => metinKontrol(v, `basliklar[${i}]`, false, true));
+  metinKontrol(p.aciklama, "aciklama", true, true);
+  metinKontrol(p.sabit_yorum, "sabit_yorum", true, true);
   p.hashtag.forEach((v, i) => metinKontrol(v, `hashtag[${i}]`, false));
   (p.notlar ?? []).forEach((v, i) => metinKontrol(v, `notlar[${i}]`, false));
   const cikti = {
