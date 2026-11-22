@@ -1,0 +1,417 @@
+import { randomBytes } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { z } from "zod";
+import { yazilabilirYollar, type Ajan } from "./ajan.js";
+import { adaylariKur, kartlariKur, type VideoKaynagi } from "./adaylar.js";
+import type { Butunluk, Izin } from "./butunluk.js";
+import { kesifOku, kesifYaz } from "./durum.js";
+import { Bulunamadi, Cakisma, GecersizGirdi, KapiIhlali, Kilitli, Reddedildi } from "./hatalar.js";
+import type { Motor } from "./motor.js";
+import { KonuCiktisiSemasi, TurCiktisiSemasi } from "./semalar.js";
+import { kesifKaydetVeYayinla, type OlayYayini, type Rezervasyon, type Sira } from "./sira.js";
+import { OyunSemasi, TaramaSatiriSemasi, type Kesif, type Olay, type Oyun, type TaramaSatiri, type Video } from "./tipler.js";
+import { adGecerli, type Kokler } from "./yollar.js";
+
+export type TurTanimi = {
+  ad: string;
+  aciklama: string;
+  sorgular?: string[];
+  gun?: number | null;
+  uretilebilir: boolean;
+};
+
+export type KesifAyari = {
+  turler: Record<string, TurTanimi>;
+  kara_liste: Record<string, string[]>;
+};
+
+export type KesifBagimliliklari = {
+  k: Kokler;
+  motor: Motor;
+  ajan: Ajan;
+  butunluk: Butunluk;
+  sira: Sira;
+  rezervasyon: Rezervasyon;
+  yayin: OlayYayini;
+  kaynakUret: (taramaVideolari: Record<string, Video>) => VideoKaynagi;
+  ayar: KesifAyari;
+  /** Test için: keşif kimliği üreteci (varsayılan: "k-" + 10 küçük harf/rakam). */
+  kimlikUret?: () => string;
+  /** Test için: saat. */
+  saat?: () => Date;
+};
+
+const AZAMI_GIRDI = 80;
+const AZAMI_SURE = 900;
+const OLAY_AZAMI = 200;
+const KONTROL_KARAKTERI = /[\u0000-\u001f\u007f]/u;
+const BASE36 = "0123456789abcdefghijklmnopqrstuvwxyz";
+
+function varsayilanKimlik(): string {
+  let s = "k-";
+  for (const b of randomBytes(10)) s += BASE36[b % 36];
+  return s;
+}
+
+function iptalHatasi(): Error {
+  const e = new Error("iş iptal edildi");
+  e.name = "AbortError";
+  return e;
+}
+
+function kisalt(m: string): string {
+  const tek = m.replace(/\s+/gu, " ").trim();
+  return tek.length > OLAY_AZAMI ? tek.slice(0, OLAY_AZAMI) + "…" : tek;
+}
+
+function zamanDamgasi(d: Date): string {
+  const p = (n: number): string => String(n).padStart(2, "0");
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
+
+type Takip = { asama: string };
+
+/**
+ * Keşif akışı, aşama 1–2: oyun adı -> tür önerisi -> tarama -> konu kartları.
+ * Ajan güvenilmezdir: her ajan çalışması bütünlük kapısından geçer, hiçbir dosya yazamaz ve bu dosya
+ * hiçbir adayı kabul edemez (kabul yalnız kimliği doğrulanmış "konu seç" isteğinin işidir).
+ */
+export class KesifAkisi {
+  // Sıra meşgulken kapı sunucunun kendi yazımını da ihlal sayar (keşif kökü korunur); bu yüzden sıraya
+  // giren isteğin kaydı bellekte tutulur ve dosyaya işin kendisi başlayınca yazılır.
+  private readonly bellek = new Map<string, Kesif>();
+
+  constructor(private readonly b: KesifBagimliliklari) {}
+
+  /** Güncel kayıt: bellekteki (henüz yazılmamış olabilir) ya da diskteki; yoksa null. */
+  oku(kimlik: string): Kesif | null {
+    if (!adGecerli(kimlik)) throw new GecersizGirdi(`geçersiz keşif kimliği: ${kimlik}`);
+    return this.bellek.get(kimlik) ?? kesifOku(this.b.k, kimlik);
+  }
+
+  baslat(girdi: string): Kesif {
+    const ad = girdi.trim();
+    if (ad === "") throw new GecersizGirdi("oyun adı boş olamaz");
+    if (ad.length > AZAMI_GIRDI) throw new GecersizGirdi(`oyun adı en çok ${AZAMI_GIRDI} karakter olabilir`);
+    if (KONTROL_KARAKTERI.test(ad)) throw new GecersizGirdi("oyun adı denetim karakteri içeremez");
+
+    const uret = this.b.kimlikUret ?? varsayilanKimlik;
+    let kimlik = uret();
+    for (let n = 0; n < 20 && this.oku(kimlik) !== null; n++) kimlik = uret();
+    if (!adGecerli(kimlik) || this.oku(kimlik) !== null) throw new Error("keşif kimliği üretilemedi");
+
+    const kayit: Kesif = {
+      kimlik,
+      girdi: ad,
+      durum: "calisiyor",
+      oyun: null,
+      belirsiz: [],
+      turler: [],
+      secilen_tur: null,
+      konular: [],
+      reddedilen: [],
+      oturum: null,
+      hata: null,
+      olusturma: (this.b.saat ?? (() => new Date()))().toISOString(),
+    };
+    this.girisYaz(kayit);
+    this.kuyrugaAl(kimlik, (sinyal, takip) => this.turAsamasi(kimlik, ad, sinyal, takip));
+    return kayit;
+  }
+
+  oyunSec(kimlik: string, ad: string): Kesif {
+    const kayit = this.varOlan(kimlik);
+    if (kayit.durum !== "oyun_bekliyor") throw new Cakisma("keşif oyun seçimi beklemiyor");
+    if (!kayit.belirsiz.some((x) => x.ad === ad)) throw new Reddedildi("seçilen oyun önerilen adaylar arasında değil");
+    const yeni: Kesif = { ...kayit, durum: "calisiyor", hata: null };
+    this.girisYaz(yeni);
+    this.kuyrugaAl(kimlik, (sinyal, takip) => this.turAsamasi(kimlik, ad, sinyal, takip));
+    return yeni;
+  }
+
+  turSec(kimlik: string, anahtar: string): Kesif {
+    const kayit = this.varOlan(kimlik);
+    if (kayit.durum !== "tur_bekliyor") throw new Cakisma("keşif tür seçimi beklemiyor");
+    const secim = kayit.turler.find((t) => t.anahtar === anahtar);
+    const tanim = Object.hasOwn(this.b.ayar.turler, anahtar) ? this.b.ayar.turler[anahtar] : undefined;
+    if (secim === undefined || tanim === undefined) throw new Reddedildi("bilinmeyen tür");
+    if (secim.kilitli || !tanim.uretilebilir) throw new Reddedildi("bu tür henüz üretilemiyor");
+    if (kayit.oyun === null) throw new Cakisma("keşif kaydında oyun yok");
+    const rezervasyon = "kesif-tur:" + kimlik;
+    if (!this.b.rezervasyon.al(rezervasyon)) throw new Cakisma("bu keşif için tür seçimi zaten sürüyor");
+
+    const yeni: Kesif = { ...kayit, durum: "taraniyor", secilen_tur: anahtar, hata: null };
+    try {
+      this.girisYaz(yeni);
+      const oyun = kayit.oyun;
+      this.kuyrugaAl(
+        kimlik,
+        (sinyal, takip) => this.konuAsamasi(kimlik, oyun, anahtar, secim.ad, secim.aciklama, sinyal, takip),
+        () => this.b.rezervasyon.birak(rezervasyon),
+      );
+    } catch (h) {
+      this.b.rezervasyon.birak(rezervasyon);
+      throw h;
+    }
+    return yeni;
+  }
+
+  // ---- iç ----
+
+  private varOlan(kimlik: string): Kesif {
+    const kayit = this.oku(kimlik);
+    if (kayit === null) throw new Bulunamadi(`keşif bulunamadı: ${kimlik}`);
+    return kayit;
+  }
+
+  /** Eşzamanlı giriş yazımı: sıra boşsa diske de yazılır, değilse iş başlayınca yazılır. */
+  private girisYaz(kayit: Kesif): void {
+    this.bellek.set(kayit.kimlik, kayit);
+    if (this.b.sira.calisan() === null) kesifYaz(this.b.k, kayit.kimlik, kayit);
+  }
+
+  /** Sıranın içinden: bellek ve disk birlikte. */
+  private yaz(kayit: Kesif): void {
+    this.bellek.set(kayit.kimlik, kayit);
+    kesifYaz(this.b.k, kayit.kimlik, kayit);
+  }
+
+  private olay(kimlik: string, tur: Olay["tur"], ileti: string): void {
+    kesifKaydetVeYayinla(this.b.k, this.b.yayin, kimlik, { tur, ileti });
+  }
+
+  private olayDosyasi(kimlik: string): Izin {
+    return { dosya: path.join(this.b.k.kesif, `${kimlik}.olaylar.jsonl`) };
+  }
+
+  private kuyrugaAl(kimlik: string, govde: (sinyal: AbortSignal, takip: Takip) => Promise<void>, birak?: () => void): void {
+    const takip: Takip = { asama: "başlangıç" };
+    this.b.sira
+      .ekle("kesif:" + kimlik, async (sinyal) => {
+        try {
+          if (sinyal.aborted) throw iptalHatasi();
+          this.yaz(this.varOlan(kimlik));
+          await govde(sinyal, takip);
+        } catch (h) {
+          this.basarisiz(kimlik, takip.asama, h);
+        } finally {
+          birak?.();
+          this.bellek.delete(kimlik);
+        }
+      })
+      .catch((h: unknown) => {
+        // İş hiç çalışmadı (sıradan düşürüldü) ya da hata kaydı yazılamadı.
+        birak?.();
+        const kayit = this.bellek.get(kimlik);
+        if (kayit === undefined) return;
+        const hata: Kesif = { ...kayit, durum: "hata", hata: h instanceof Error ? h.message : "keşif işi sıradan düştü" };
+        this.bellek.set(kimlik, hata);
+        try {
+          if (this.b.sira.calisan() === null) kesifYaz(this.b.k, kimlik, hata);
+        } catch {
+          /* kayıt bellekte kalır */
+        }
+      });
+  }
+
+  private basarisiz(kimlik: string, asama: string, h: unknown): void {
+    let ileti: string;
+    let olayIletisi: string;
+    if (h instanceof KapiIhlali) {
+      ileti = `kapı ihlali: ${h.ihlaller.map((i) => i.yol).join(", ")}`;
+      olayIletisi = `kapı ihlali (${asama}): ajan izinli alanın dışına dokundu`;
+    } else if (h instanceof Kilitli) {
+      ileti = "sunucu kilitli: korunan dosyalar değişti";
+      olayIletisi = `sunucu kilitli (${asama})`;
+    } else if (h instanceof Error && h.name === "AbortError") {
+      ileti = `${asama} aşaması iptal edildi`;
+      olayIletisi = ileti;
+    } else if (h instanceof Error && h.name === "AjanCiktiHatasi") {
+      ileti = h.message;
+      olayIletisi = `ajan çıktısı geçersiz (${asama})`;
+    } else {
+      const m = h instanceof Error ? h.message : "bilinmeyen hata";
+      ileti = `${asama} aşaması başarısız: ${m}`;
+      olayIletisi = kisalt(ileti);
+    }
+    try {
+      this.olay(kimlik, "hata", olayIletisi);
+    } catch {
+      /* olay günlüğü yazılamıyorsa kayıt yine de hata olur */
+    }
+    const kayit = this.bellek.get(kimlik) ?? kesifOku(this.b.k, kimlik);
+    if (kayit !== null) this.yaz({ ...kayit, durum: "hata", hata: ileti });
+  }
+
+  /** Ajanı bütünlük kapısı içinde çalıştırır; sunucunun yazdığı tek dosya canlı olay günlüğüdür. */
+  private async ajanCalistir<T>(kimlik: string, asama: "tur" | "konu", girdi: unknown, sema: z.ZodType<T>, oturum: string | null, sinyal: AbortSignal) {
+    return this.b.butunluk.korumali([this.olayDosyasi(kimlik)], () =>
+      this.b.ajan.calistir({
+        asama,
+        girdi,
+        sema,
+        calismaDizini: this.b.k.depo,
+        yazilabilir: yazilabilirYollar(asama, null),
+        oturum,
+        sinyal,
+        olay: (ileti) => this.olay(kimlik, "ajan", kisalt(ileti)),
+      }),
+    );
+  }
+
+  private async turAsamasi(kimlik: string, ad: string, sinyal: AbortSignal, takip: Takip): Promise<void> {
+    const katalog = Object.entries(this.b.ayar.turler)
+      .filter(([, t]) => t.uretilebilir)
+      .map(([anahtar, t]) => ({ anahtar, ad: t.ad, aciklama: t.aciklama }));
+    takip.asama = "ajan (tür)";
+    this.olay(kimlik, "ajan", "tür önerisi için ajan başlıyor");
+    const onceki = this.varOlan(kimlik);
+    const { cikti, oturum } = await this.ajanCalistir(kimlik, "tur", { ad, katalog }, TurCiktisiSemasi, onceki.oturum, sinyal);
+    this.olay(kimlik, "ajan", "tür önerisi için ajan bitti");
+
+    const kayit = { ...this.varOlan(kimlik), oturum };
+    if (cikti.oyun === null) {
+      this.yaz({ ...kayit, durum: "oyun_bekliyor", oyun: null, belirsiz: cikti.belirsiz, turler: [], hata: null });
+      this.olay(kimlik, "durum", "oyun belirsiz: kullanıcıdan seçim bekleniyor");
+      return;
+    }
+    const oyun = OyunSemasi.parse(cikti.oyun);
+    const turler: Kesif["turler"] = [];
+    const goruldu = new Set<string>();
+    for (const t of cikti.turler) {
+      if (goruldu.has(t.anahtar) || !Object.hasOwn(this.b.ayar.turler, t.anahtar)) continue;
+      const tanim = this.b.ayar.turler[t.anahtar];
+      if (tanim === undefined || !tanim.uretilebilir) continue;
+      goruldu.add(t.anahtar);
+      turler.push({ anahtar: t.anahtar, ad: tanim.ad, aciklama: t.aciklama, kilitli: false });
+    }
+    if (turler.length === 0) throw new Error("ajan çıktısında üretilebilir bir tür yok");
+    for (const [anahtar, tanim] of Object.entries(this.b.ayar.turler)) {
+      if (!tanim.uretilebilir) turler.push({ anahtar, ad: tanim.ad, aciklama: tanim.aciklama, kilitli: true });
+    }
+    this.yaz({ ...kayit, durum: "tur_bekliyor", oyun, belirsiz: [], turler, hata: null });
+    this.olay(kimlik, "durum", `tür seçimi bekleniyor (${turler.filter((t) => !t.kilitli).length} üretilebilir tür)`);
+  }
+
+  private async konuAsamasi(
+    kimlik: string,
+    oyun: Oyun,
+    anahtar: string,
+    turAdi: string,
+    turAciklamasi: string,
+    sinyal: AbortSignal,
+    takip: Takip,
+  ): Promise<void> {
+    const kontrol = (): void => {
+      if (sinyal.aborted) throw iptalHatasi();
+    };
+    const { motor } = this.b;
+
+    takip.asama = "tarama";
+    this.olay(kimlik, "motor", "YouTube taraması başlıyor");
+    const { kuyruk_dizini: kuyrukDizini } = await motor.kimlik(oyun.ad);
+    const taramaYolu = await motor.tara(oyun, anahtar, sinyal);
+    kontrol();
+    const tarama: TaramaSatiri[] = [];
+    let atlanan = 0;
+    for (const satir of fs.readFileSync(taramaYolu, "utf8").split("\n")) {
+      if (satir.trim() === "") continue;
+      try {
+        const r = TaramaSatiriSemasi.safeParse(JSON.parse(satir));
+        if (r.success) tarama.push(r.data);
+        else atlanan++;
+      } catch {
+        atlanan++;
+      }
+    }
+    this.olay(kimlik, "motor", `YouTube taraması bitti: ${tarama.length} satır` + (atlanan > 0 ? `, ${atlanan} geçersiz satır atlandı` : ""));
+
+    takip.asama = "ajan (konu)";
+    this.olay(kimlik, "ajan", "konu bulma için ajan başlıyor");
+    const oturum = this.varOlan(kimlik).oturum;
+    const { cikti, oturum: yeniOturum } = await this.ajanCalistir(
+      kimlik,
+      "konu",
+      { oyun, tur: { anahtar, ad: turAdi, aciklama: turAciklamasi }, tarama },
+      KonuCiktisiSemasi,
+      oturum,
+      sinyal,
+    );
+    this.yaz({ ...this.varOlan(kimlik), oturum: yeniOturum });
+    this.olay(kimlik, "ajan", `konu bulma için ajan bitti: ${cikti.konular.length} konu önerdi`);
+    kontrol();
+
+    takip.asama = "video sorgusu";
+    this.olay(kimlik, "motor", "önerilen videolar sorgulanıyor");
+    const taramaVideolari: Record<string, Video> = {};
+    for (const s of tarama) for (const v of s.videolar) taramaVideolari[v.id] = v;
+    const mevcut = this.mevcutDogrulama(kuyrukDizini);
+    const sonuc = await adaylariKur({
+      oyun,
+      tur: anahtar,
+      cikti,
+      kaynak: this.b.kaynakUret(taramaVideolari),
+      kimlik: async (baslik) => {
+        const r = await motor.kimlik(oyun.ad, baslik);
+        if (r.aday === undefined) throw new Error("aday kimliği dönmedi");
+        return r.aday;
+      },
+      azamiSure: AZAMI_SURE,
+      karaListe: this.b.ayar.kara_liste,
+      mevcut,
+    });
+    this.olay(
+      kimlik,
+      "motor",
+      `video sorgusu bitti: ${sonuc.satirlar.length} aday, ${sonuc.reddedilen.length} reddedilen` + (sonuc.notlar.length > 0 ? `, ${sonuc.notlar.length} video atıldı` : ""),
+    );
+    kontrol();
+
+    let kartlar: ReturnType<typeof kartlariKur> = [];
+    if (sonuc.satirlar.length > 0) {
+      takip.asama = "doğrulama";
+      this.olay(kimlik, "motor", "adaylar doğrulanıyor");
+      const dosya = this.taramaDosyasiYaz(kuyrukDizini, sonuc.satirlar);
+      const dogrulama = await motor.dogrula(oyun, dosya, sonuc.ekKaynak);
+      kartlar = kartlariKur(sonuc.satirlar, dogrulama, cikti, sonuc.kimlikler);
+      this.olay(kimlik, "motor", `doğrulama bitti: ${kartlar.filter((c) => c.tiklanabilir).length}/${kartlar.length} konu seçilebilir`);
+    }
+    this.yaz({ ...this.varOlan(kimlik), durum: "konu_bekliyor", konular: kartlar, reddedilen: sonuc.reddedilen, hata: null });
+    this.olay(kimlik, "durum", "konu seçimi bekleniyor");
+  }
+
+  private mevcutDogrulama(kuyrukDizini: string): Record<string, { durum: string }> {
+    const yol = path.join(kuyrukDizini, "dogrulama.json");
+    let ham: string;
+    try {
+      ham = fs.readFileSync(yol, "utf8");
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") return {};
+      throw e;
+    }
+    // Okunamayan kayıt sessizce {} sayılmaz: daha önce kullanılmış bir konu yeniden önerilebilirdi.
+    const j = z.record(z.string(), z.unknown()).parse(JSON.parse(ham));
+    const sonuc: Record<string, { durum: string }> = {};
+    for (const [id, kayit] of Object.entries(j)) {
+      const durum = typeof kayit === "object" && kayit !== null ? (kayit as { durum?: unknown }).durum : undefined;
+      if (typeof durum === "string") sonuc[id] = { durum };
+    }
+    return sonuc;
+  }
+
+  private taramaDosyasiYaz(kuyrukDizini: string, satirlar: TaramaSatiri[]): string {
+    fs.mkdirSync(kuyrukDizini, { recursive: true });
+    const damga = zamanDamgasi((this.b.saat ?? (() => new Date()))());
+    const icerik = satirlar.map((s) => JSON.stringify(s) + "\n").join("");
+    for (let n = 1; ; n++) {
+      const yol = path.join(kuyrukDizini, `tarama-${damga}-arayuz${n > 1 ? `-${n}` : ""}.jsonl`);
+      try {
+        fs.writeFileSync(yol, icerik, { flag: "wx" });
+        return yol;
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== "EEXIST" || n > 50) throw e;
+      }
+    }
+  }
+}
