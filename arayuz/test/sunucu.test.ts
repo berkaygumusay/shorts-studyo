@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -717,6 +718,54 @@ describe("uygulamaKur", () => {
     });
     expect(sonuclar.filter((x) => x !== null)).toHaveLength(1);
     sonuclar.forEach((x) => x?.());
+  });
+
+  describe("tek örnek kilidi: gerçek süreçler", () => {
+    const YARDIMCI = path.join(path.dirname(fileURLToPath(import.meta.url)), "yardimci", "kilit-dene.ts");
+    const ARAYUZ = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+    function calistir(isler: string, adet: number): Promise<string[]> {
+      const baslangic = Date.now() + 1500; // tsx açılışı bitsin, hepsi aynı anda denesin
+      return Promise.all(
+        Array.from({ length: adet }, () =>
+          new Promise<string>((coz, red) => {
+            const c = spawn(process.execPath, ["--import", "tsx", YARDIMCI, isler, String(baslangic)], { cwd: ARAYUZ, env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "" } });
+            let cikti = "";
+            c.stdout.on("data", (d: Buffer) => (cikti += d.toString()));
+            c.on("error", red);
+            c.on("close", () => coz(cikti.trim()));
+          }),
+        ),
+      );
+    }
+
+    async function oluPid(): Promise<number> {
+      const c = spawn(process.execPath, ["-e", ""]);
+      const pid = c.pid!;
+      await new Promise((r) => c.on("close", r));
+      return pid;
+    }
+
+    const kalan = (isler: string): string[] => fs.readdirSync(isler).filter((d) => d.startsWith(".arayuz.kilit"));
+
+    it("taze kilitte 8 süreç: tam bir kazanan; geçici/kırıcı dosya kalmaz", { timeout: 30_000 }, async () => {
+      const isler = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "kilit-taze-"));
+      const sonuc = await calistir(isler, 8);
+      expect(sonuc.filter((x) => x === "kazandi")).toHaveLength(1);
+      expect(sonuc.filter((x) => x === "reddedildi")).toHaveLength(7);
+      expect(kalan(isler)).toEqual([]);
+    });
+
+    it("bayat (ölü pid) kilitte 8 süreç x 5 tur: her turda tam bir kazanan", { timeout: 60_000 }, async () => {
+      for (let tur = 0; tur < 5; tur++) {
+        const isler = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "kilit-bayat-"));
+        fs.writeFileSync(path.join(isler, ".arayuz.kilit"), String(await oluPid()));
+        const sonuc = await calistir(isler, 8);
+        expect(sonuc.filter((x) => x === "kazandi"), `tur ${tur}: ${sonuc.join(",")}`).toHaveLength(1);
+        expect(sonuc.filter((x) => x === "reddedildi")).toHaveLength(7);
+        expect(kalan(isler)).toEqual([]);
+      }
+    });
   });
 
   it("kurulum hatasında kilit bırakılır", () => {

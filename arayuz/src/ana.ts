@@ -116,31 +116,55 @@ function canliMi(pid: number): boolean {
   }
 }
 
+const KILIT_DENEME = 40;
+const KILIT_BEKLEME_MS = 50;
+const KIRICI_YASI_MS = 10_000;
+
+function uyu(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
 /**
  * Tek örnek kilidi: `isler/.arayuz.kilit` pid içerir. Dosya içerikle birlikte atomik oluşur (geçici dosya + `link`);
- * böylece başka bir başlangıç yarım (boş) kilit görmez. Okunamayan/boş/ayrıştırılamayan içerik DOLU sayılır ve asla
- * otomatik silinmez; yalnız ayrıştırılabilen ve ölü bir pid bayat sayılır (yeniden okunup aynı pid doğrulanınca `rename`).
- * `ara` yalnız test içindir (bayat karar ile değiştirme arasında çağrılır). Dönen işlev kilidi bırakır.
+ * başka bir başlangıç yarım (boş) kilit görmez. Okunamayan/boş/ayrıştırılamayan içerik DOLU sayılır ve asla
+ * otomatik silinmez. Yalnız ayrıştırılabilen ve ölü bir pid bayattır; bayat kilidi değiştirmek için önce aynı
+ * biçimde atomik bir kırıcı dosya (`<kilit>.kir`) alınır (tek değiştirici), kırıcı elindeyken kilit yeniden okunur ve
+ * hâlâ aynı ölü pid ise `rename` ile taze kilit üstüne yazılır; aksi halde dolu sayılır.
+ * `ara` yalnız test içindir (kırıcı alındıktan sonra, yeniden okumadan önce çağrılır).
+ * Dönen işlev kilidi bırakır.
  */
 export function kilitAl(k: Kokler, ara?: () => void): () => void {
   fs.mkdirSync(k.isler, { recursive: true });
   const yol = path.join(k.isler, KILIT_ADI);
+  const kir = `${yol}.kir`;
   const dolu = (pid: number | null): Error => new Error(`sunucu zaten çalışıyor${pid !== null ? ` (pid ${pid})` : ""}: ${yol}`);
   const gecici = (): string => {
     const g = `${yol}.${process.pid}.${randomBytes(4).toString("hex")}`;
     fs.writeFileSync(g, String(process.pid), { flag: "wx" });
     return g;
   };
-  const oku = (): { icerik: string | null; pid: number | null } => {
-    let icerik: string | null = null;
+  /** Dosyayı içerikle atomik oluşturur; var olduğunda false. */
+  const olustur = (hedef: string): boolean => {
+    const g = gecici();
     try {
-      icerik = fs.readFileSync(yol, "utf8");
-    } catch {
-      return { icerik: null, pid: null };
+      fs.linkSync(g, hedef);
+      return true;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "EEXIST") return false;
+      throw e;
+    } finally {
+      fs.rmSync(g, { force: true });
+    }
+  };
+  const oku = (f: string): { yok: boolean; pid: number | null } => {
+    let icerik: string;
+    try {
+      icerik = fs.readFileSync(f, "utf8");
+    } catch (e) {
+      return { yok: (e as NodeJS.ErrnoException).code === "ENOENT", pid: null };
     }
     const d = icerik.trim();
-    const pid = /^\d{1,10}$/.test(d) && Number(d) > 0 ? Number(d) : null;
-    return { icerik, pid };
+    return { yok: false, pid: /^\d{1,10}$/.test(d) && Number(d) > 0 ? Number(d) : null };
   };
   const birakici = (): (() => void) => {
     let birakildi = false;
@@ -154,21 +178,35 @@ export function kilitAl(k: Kokler, ara?: () => void): () => void {
       }
     };
   };
-  const g = gecici();
-  try {
-    for (let deneme = 0; deneme < 3; deneme++) {
-      try {
-        fs.linkSync(g, yol);
-        return birakici();
-      } catch (e) {
-        if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+
+  for (let deneme = 0; deneme < KILIT_DENEME; deneme++) {
+    if (olustur(yol)) return birakici();
+    const ilk = oku(yol);
+    if (ilk.yok) {
+      uyu(10); // sahibi arada bıraktı: baştan dene
+      continue;
+    }
+    if (ilk.pid === null) throw dolu(null); // boş/okunamayan: koru
+    if (canliMi(ilk.pid)) throw dolu(ilk.pid);
+
+    // Bayat: tek değiştirici olmak için kırıcıyı al.
+    if (!olustur(kir)) {
+      const kb = oku(kir);
+      if (kb.pid !== null && !canliMi(kb.pid)) {
+        try {
+          if (Date.now() - fs.statSync(kir).mtimeMs > KIRICI_YASI_MS && oku(kir).pid === kb.pid) fs.unlinkSync(kir);
+        } catch {
+          /* başkası temizledi */
+        }
       }
-      const ilk = oku();
-      if (ilk.pid === null) throw dolu(null); // yok olmuş olabilir ama okunamıyorsa/boşsa koru
-      if (canliMi(ilk.pid)) throw dolu(ilk.pid);
+      uyu(KILIT_BEKLEME_MS); // canlı ya da okunamayan kırıcı beklenir
+      continue;
+    }
+    try {
       ara?.();
-      const ikinci = oku();
-      if (ikinci.pid !== ilk.pid) throw dolu(ikinci.pid); // araya biri girdi
+      const ikinci = oku(yol);
+      if (ikinci.yok) continue; // arada bırakıldı: baştan dene (kırıcı finally'de silinir)
+      if (ikinci.pid !== ilk.pid) throw dolu(ikinci.pid); // araya biri girdi ya da içerik bozuk: dolu
       const yeni = gecici();
       try {
         fs.renameSync(yeni, yol); // atomik: kilit hiçbir an boş/eksik görünmez
@@ -177,11 +215,11 @@ export function kilitAl(k: Kokler, ara?: () => void): () => void {
         fs.rmSync(yeni, { force: true });
         throw e;
       }
+    } finally {
+      fs.rmSync(kir, { force: true });
     }
-    throw new Error(`tek örnek kilidi alınamadı: ${yol}`);
-  } finally {
-    fs.rmSync(g, { force: true });
   }
+  throw new Error(`kilit değiştiriliyor; tekrar dene: ${yol}`);
 }
 
 function portCoz(env: Ortam): number {
