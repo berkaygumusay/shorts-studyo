@@ -182,6 +182,12 @@ describe("olaylar", () => {
     expect(olaylariOku(k, "is1").map((o) => o.ileti)).toEqual(["a", "b"]);
   });
 
+  it("geçersiz olay yazılmaz", () => {
+    expect(() => olayEkle(k, "is1", { tur: "yok", ileti: "x" } as never)).toThrow(Error);
+    expect(olaylariOku(k, "is1")).toEqual([]);
+    expect(fs.existsSync(path.join(k.isler, "is1", "olaylar.jsonl"))).toBe(false);
+  });
+
   it("keşif günlüğü kesif/<kimlik>.olaylar.jsonl'dadır", () => {
     kesifOlayEkle(k, "k1", { tur: "ajan", ileti: "x" });
     expect(fs.existsSync(path.join(k.kesif, "k1.olaylar.jsonl"))).toBe(true);
@@ -229,6 +235,16 @@ describe("gecis / sifirla", () => {
     expect(gecis(r, "paket", "suruyor").adimlar.paket).toBe("suruyor");
   });
 
+  it("bitti/hata yalnız suruyor'dan: bekliyor -> bitti/hata yasak", () => {
+    const r = kayit({ cekimler_sha: "c", onayli_metin_sha: "m", adimlar: adimlar({ kontrol: "bitti" }) });
+    expect(() => gecis(r, "paket", "bitti")).toThrow(Error);
+    expect(() => gecis(kayit(), "seslendir", "bitti")).toThrow(Error);
+    expect(() => gecis(kayit(), "topla", "hata")).toThrow(Error);
+    const s = gecis(gecis(r, "paket", "suruyor"), "paket", "bitti");
+    expect(s.adimlar.paket).toBe("bitti");
+    expect(gecis(gecis(kayit(), "topla", "suruyor"), "topla", "hata").adimlar.topla).toBe("hata");
+  });
+
   it("sifirla sonrası suruyor serbest", () => {
     const r = kayit({ adimlar: adimlar({ topla: "bitti", metin: "bitti" }) });
     const s = sifirla(r, ["topla"]);
@@ -252,6 +268,7 @@ describe("yaridaKalanlariIsaretle", () => {
     kesifYaz(k, "k3", kesif({ kimlik: "k3", durum: "konu_bekliyor" }));
     const s = yaridaKalanlariIsaretle(k);
     expect(s.isler).toEqual(["is1"]);
+    expect(s.okunamayan).toEqual([]);
     expect(s.kesifler.sort()).toEqual(["k1", "k2"]);
     const r = isOku(k, "is1")!;
     expect(r.durum).toBe("yarida");
@@ -259,11 +276,29 @@ describe("yaridaKalanlariIsaretle", () => {
     expect(r.adimlar.sik).toBe("bekliyor");
     expect(isOku(k, "is2")!.durum).toBe("bekliyor");
     expect(kesifOku(k, "k1")!.hata).toBe("yarıda kaldı");
+    expect(kesifOku(k, "k1")!.durum).toBe("hata");
+    expect(kesifOku(k, "k2")!.durum).toBe("hata");
+    expect(kesifOku(k, "k3")!.durum).toBe("konu_bekliyor");
     expect(kesifOku(k, "k3")!.hata).toBeNull();
   });
 
   it("kökler yokken boş döner", () => {
-    expect(yaridaKalanlariIsaretle(k)).toEqual({ isler: [], kesifler: [] });
+    expect(yaridaKalanlariIsaretle(k)).toEqual({ isler: [], kesifler: [], okunamayan: [] });
+  });
+
+  it("okunamayan kayıtları listeler, fırlatmaz; guncelleme damgalanır", () => {
+    isYaz(k, "iyi", kayit({ durum: "calisiyor" }));
+    fs.mkdirSync(path.join(k.isler, "bozuk"), { recursive: true });
+    fs.writeFileSync(isJson("bozuk"), "{ bozuk");
+    fs.mkdirSync(path.join(k.isler, "motor"), { recursive: true });
+    fs.writeFileSync(isJson("motor"), JSON.stringify({ aday: "a", oyun: kayit().oyun, tur: "t" }));
+    fs.mkdirSync(k.kesif, { recursive: true });
+    fs.writeFileSync(path.join(k.kesif, "kb.json"), "{ bozuk");
+    const s = yaridaKalanlariIsaretle(k, () => new Date("2027-01-01T00:00:00.000Z"));
+    expect(s.isler).toEqual(["iyi"]);
+    expect(isOku(k, "iyi")!.durum).toBe("yarida");
+    expect(isOku(k, "iyi")!.guncelleme).toBe("2027-01-01T00:00:00.000Z");
+    expect(s.okunamayan.map((o) => o.ad).sort()).toEqual(["bozuk", "kesif-kb", "motor"]);
   });
 });
 

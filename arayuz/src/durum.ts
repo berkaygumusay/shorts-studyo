@@ -17,7 +17,7 @@ import { adGecerli, isYolu, type Kokler } from "./yollar.js";
 
 export type Dosyalar = Pick<
   typeof import("node:fs"),
-  "readFileSync" | "writeFileSync" | "renameSync" | "appendFileSync" | "existsSync" | "mkdirSync" | "readdirSync"
+  "readFileSync" | "writeFileSync" | "renameSync" | "appendFileSync" | "existsSync" | "mkdirSync" | "readdirSync" | "rmSync"
 >;
 
 type Saat = () => Date;
@@ -46,7 +46,7 @@ function atomikYaz(yol: string, icerik: string, fs: Dosyalar): void {
     fs.renameSync(gecici, yol);
   } catch (e) {
     try {
-      nodeFs.rmSync(gecici, { force: true });
+      fs.rmSync(gecici, { force: true });
     } catch {
       /* geçici dosya zaten yok */
     }
@@ -127,7 +127,7 @@ function gunlukSatirlari(yol: string, fs: Dosyalar): { olaylar: Olay[]; sonaNewl
 function olayEkleYol(yol: string, olay: Omit<Olay, "sira" | "zaman">, saat: Saat, fs: Dosyalar): Olay {
   const { olaylar, sonaNewlineVar } = gunlukSatirlari(yol, fs);
   const sira = olaylar.reduce((en, o) => Math.max(en, o.sira), 0) + 1;
-  const tam: Olay = { sira, zaman: saat().toISOString(), ...olay };
+  const tam = semayla(OlaySemasi, { sira, zaman: saat().toISOString(), ...olay }, yol);
   fs.mkdirSync(path.dirname(yol), { recursive: true });
   // Yarım satırın sonuna yapışmasın diye önce satır sonu.
   fs.appendFileSync(yol, (sonaNewlineVar ? "" : "\n") + JSON.stringify(tam) + "\n");
@@ -148,6 +148,7 @@ export function olaylariOku(k: Kokler, ad: string, sonra = 0, fs: Dosyalar = nod
   return gunlukSatirlari(path.join(isYolu(k, ad), "olaylar.jsonl"), fs).olaylar.filter((o) => o.sira > sonra);
 }
 
+// Keşif günlüğü: `kimlik` çıplak keşif kimliğidir; günlük yolu kesif/<kimlik>.olaylar.jsonl.
 export function kesifOlayEkle(
   k: Kokler,
   kimlik: string,
@@ -158,6 +159,7 @@ export function kesifOlayEkle(
   return olayEkleYol(kesifGunlukYolu(k, kimlik), olay, saat, fs);
 }
 
+// `kimlik` çıplak keşif kimliğidir (günlük yolu kesif/<kimlik>.olaylar.jsonl).
 export function kesifOlaylariOku(k: Kokler, kimlik: string, sonra = 0, fs: Dosyalar = nodeFs): Olay[] {
   return gunlukSatirlari(kesifGunlukYolu(k, kimlik), fs).olaylar.filter((o) => o.sira > sonra);
 }
@@ -166,6 +168,9 @@ export function kesifOlaylariOku(k: Kokler, kimlik: string, sonra = 0, fs: Dosya
 
 export function gecis(kayit: IsKaydi, adim: Adim, yeni: AdimDurumu): IsKaydi {
   const eski = kayit.adimlar[adim];
+  if ((yeni === "bitti" || yeni === "hata") && eski !== "suruyor") {
+    throw new Error(`${adim}: ${eski} -> ${yeni} geçersiz (bitti/hata yalnız suruyor'dan)`);
+  }
   if (yeni === "suruyor") {
     if (eski === "bitti") {
       throw new Error(`${adim}: bitmiş adım doğrudan yeniden başlatılamaz (önce sıfırla)`);
@@ -210,34 +215,39 @@ export function kesifListele(k: Kokler, fs: Dosyalar = nodeFs): string[] {
 
 // ---- yarıda kalanlar ----
 
-export function yaridaKalanlariIsaretle(k: Kokler, fs: Dosyalar = nodeFs): { isler: string[]; kesifler: string[] } {
+export type OkunamayanKayit = { ad: string; neden: string };
+
+export function yaridaKalanlariIsaretle(
+  k: Kokler,
+  saat: Saat = simdi,
+  fs: Dosyalar = nodeFs,
+): { isler: string[]; kesifler: string[]; okunamayan: OkunamayanKayit[] } {
   const isler: string[] = [];
-  for (const ad of isListele(k, fs)) {
-    let kayit: IsKaydi | null;
-    try {
-      kayit = isOku(k, ad, fs);
-    } catch {
-      continue; // bozuk kayıt: dokunma
-    }
-    if (kayit === null || kayit.durum !== "calisiyor") continue;
-    const adimlar = { ...kayit.adimlar };
-    for (const a of ADIMLAR) if (adimlar[a] === "suruyor") adimlar[a] = "bekliyor";
-    isYaz(k, ad, { ...kayit, durum: "yarida", adimlar }, fs);
-    isler.push(ad);
-  }
   const kesifler: string[] = [];
-  for (const kimlik of kesifListele(k, fs)) {
-    let kesif: Kesif | null;
+  const okunamayan: OkunamayanKayit[] = [];
+  for (const ad of isListele(k, fs)) {
     try {
-      kesif = kesifOku(k, kimlik, fs);
-    } catch {
-      continue;
+      const kayit = isOku(k, ad, fs);
+      if (kayit === null || kayit.durum !== "calisiyor") continue;
+      const adimlar = { ...kayit.adimlar };
+      for (const a of ADIMLAR) if (adimlar[a] === "suruyor") adimlar[a] = "bekliyor";
+      isYaz(k, ad, { ...kayit, durum: "yarida", adimlar, guncelleme: saat().toISOString() }, fs);
+      isler.push(ad);
+    } catch (e) {
+      okunamayan.push({ ad, neden: (e as Error).message });
     }
-    if (kesif === null || (kesif.durum !== "calisiyor" && kesif.durum !== "taraniyor")) continue;
-    kesifYaz(k, kimlik, { ...kesif, hata: "yarıda kaldı" }, fs);
-    kesifler.push(kimlik);
   }
-  return { isler, kesifler };
+  for (const kimlik of kesifListele(k, fs)) {
+    try {
+      const kesif = kesifOku(k, kimlik, fs);
+      if (kesif === null || (kesif.durum !== "calisiyor" && kesif.durum !== "taraniyor")) continue;
+      kesifYaz(k, kimlik, { ...kesif, durum: "hata", hata: "yarıda kaldı" }, fs);
+      kesifler.push(kimlik);
+    } catch (e) {
+      okunamayan.push({ ad: `kesif-${kimlik}`, neden: (e as Error).message });
+    }
+  }
+  return { isler, kesifler, okunamayan };
 }
 
 // ---- taslak ----
