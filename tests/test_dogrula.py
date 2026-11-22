@@ -174,3 +174,44 @@ def test_gta_yazimlari_kok_kuyruga_gider(tmp_path, ad):
     r = calistir("dogrula.py", tmp_path, "--oyun", ad)
     assert r.returncode == 0, r.stderr
     assert (tmp_path / "dogrulama.json").exists() and not any(p.is_dir() for p in tmp_path.iterdir())
+
+
+def test_tiklanabilir_tek_tanimdan(tmp_path):
+    tarama_yaz(tmp_path / "red-dead-redemption-2", RID, ["A", "B"])        # 2 kanal
+    assert calistir("dogrula.py", tmp_path, "--oyun", RDR).returncode == 0
+    d = json.loads((tmp_path / "red-dead-redemption-2" / "dogrulama.json").read_text())[RID]
+    assert d["durum"] == "hazir" and d["tiklanabilir"] is True
+    tarama_yaz(tmp_path / "red-dead-redemption-2", RID, ["A"])             # 1 kanal + 1 ek bağlantı
+    r = calistir("dogrula.py", tmp_path, "--oyun", RDR, "--ek-kaynak", f"{RID}=https://haber/x")
+    assert r.returncode == 0, r.stderr
+    d = json.loads((tmp_path / "red-dead-redemption-2" / "dogrulama.json").read_text())[RID]
+    assert d["durum"] == "hazir" and d["video_kaynak"] == 1 and d["tiklanabilir"] is False
+
+
+def test_kok_calismasi_rdr_kuyrugunu_degistirmez(tmp_path):
+    rdr = tmp_path / "red-dead-redemption-2"
+    tarama_yaz(rdr, RID, ["A", "B"])
+    assert calistir("dogrula.py", tmp_path, "--oyun", RDR).returncode == 0
+    once = (rdr / "dogrulama.json").read_bytes()
+    s = {"id": "bigfoot", "ornek_baslik": "B", "videolar": [video("v9", "A")], "makine_puani": 1}
+    (tmp_path / "tarama-1.jsonl").write_text(json.dumps(s) + "\n")
+    assert calistir("dogrula.py", tmp_path).returncode == 0          # --oyun yok: kök kuyruk
+    assert (rdr / "dogrulama.json").read_bytes() == once
+    assert (tmp_path / "dogrulama.json").exists()
+
+
+@pytest.mark.parametrize("sil", ["id", "ornek_baslik", "videolar", "makine_puani"])
+def test_tarama_satiri_eksik_anahtar_temiz_hata(tmp_path, sil):
+    s = {"id": "bigfoot", "ornek_baslik": "B", "videolar": [video("v0", "A")], "makine_puani": 5}
+    del s[sil]
+    (tmp_path / "tarama-1.jsonl").write_text(json.dumps(s) + "\n")
+    r = calistir("dogrula.py", tmp_path)
+    assert r.returncode == 1 and "Traceback" not in r.stderr and f"'{sil}'" in r.stderr and "tarama satırı 1" in r.stderr
+    assert not (tmp_path / "dogrulama.json").exists() and not (tmp_path / "ONAY.md").exists()
+
+
+def test_tarama_videosunda_eksik_kanal_temiz_hata(tmp_path):
+    s = {"id": "bigfoot", "ornek_baslik": "B", "videolar": [{"url": "https://y/1"}], "makine_puani": 5}
+    (tmp_path / "tarama-1.jsonl").write_text(json.dumps(s) + "\n")
+    r = calistir("dogrula.py", tmp_path)
+    assert r.returncode == 1 and "Traceback" not in r.stderr and "'kanal'" in r.stderr and "bigfoot" in r.stderr

@@ -9,8 +9,14 @@ zekâ sahtesi olmadığı ve haber kaynakları Ajan adımında (istemler/dogrula
 kontrol edilip `--ek-kaynak` ile eklenir. Onayı yalnız insan verir: `motor.sh onayla <aday_id>`.
 
 Kuyruk oyun başına ayrılır: varsayılan oyun (GTA 6) kuyruk/ köküne, diğerleri kuyruk/<oyun-kisa-adi>/ altına yazar.
-Her kayda "video_kaynak" (farklı kanal sayısı; ek kaynaklar girmez) eklenir; arayüz "tıklanabilir" kararını
-`durum == "hazir" and video_kaynak >= 2` ile verir.
+Her kayda "video_kaynak" (farklı kanal sayısı; ek kaynaklar girmez) ve "tiklanabilir"
+(`durum == "hazir" and video_kaynak >= 2`) eklenir; arayüz kararı buradan okur, kendi hesaplamaz.
+
+Tarama satırı biçimi (tara.py yazar; her satır bir aday, JSON Lines):
+  zorunlu: "id", "ornek_baslik", "videolar" (liste; her öğede "kanal" ve "url"), "makine_puani"
+  isteğe bağlı: "kara_liste_isareti" (liste), "oyun" ({ad, ...}), "tur" (tür anahtarı); eski GTA 6 taramalarında oyun/tur yoktur.
+  Zorunlu anahtar eksikse betik hiçbir şey yazmadan, satırı ve anahtarı söyleyerek 1 ile çıkar.
+"oyun" ve "tur" satırdan dogrulama.json'a, oradan onaylanan.jsonl'a taşınır (topla bunları isler/<iş>/is.json'a yazar).
 
 Kullanım: dogrula.py [--oyun AD] [--tarama kuyruk/tarama-X.jsonl] [--ek-kaynak aday_id=url ...]
           dogrula.py --onayla aday_id   (yalnız insan çalıştırır; dizin kimlikten çıkar, onaylanan.jsonl'a ekler)
@@ -36,6 +42,22 @@ def goster(yol, kok):
         return "kuyruk/" + str(yol.relative_to(kok))
     except ValueError:
         return str(yol)
+
+
+def satir_dogrula(i, s):
+    """Zorunlu anahtarlar yoksa (satır no 1'den) açık hata ile çık; KeyError yığını gösterme."""
+    kim = f"tarama satırı {i}" + (f" ({s['id']})" if isinstance(s, dict) and "id" in s else "")
+    if not isinstance(s, dict):
+        sys.exit(f"hata: {kim} bir nesne değil")
+    for k in ("id", "ornek_baslik", "videolar", "makine_puani"):
+        if k not in s:
+            sys.exit(f"hata: {kim}: zorunlu '{k}' anahtarı yok")
+    if not isinstance(s["videolar"], list):
+        sys.exit(f"hata: {kim}: 'videolar' liste olmalı")
+    for v in s["videolar"]:
+        for k in ("kanal", "url"):
+            if not isinstance(v, dict) or k not in v:
+                sys.exit(f"hata: {kim}: videolar öğesinde zorunlu '{k}' anahtarı yok")
 
 
 def main():
@@ -72,6 +94,8 @@ def main():
 
     tarama = Path(a.tarama) if a.tarama else son_tarama(K)
     satirlar = [json.loads(x) for x in tarama.read_text().splitlines() if x.strip()]
+    for i, s in enumerate(satirlar, 1):
+        satir_dogrula(i, s)
     for s in satirlar:   # hiçbir şey yazmadan önce: satır başka oyunun kuyruğuna aitse reddet
         try:
             hedef = oyunmod.kuyruk_dizini(s["id"], kok)
@@ -107,6 +131,7 @@ def main():
             d["durum"] = "kara liste - elle bak"   # spoiler/çıplaklık/şüphe sözcüğü: otomatik hazır olamaz
         else:
             d["durum"] = "hazir" if d["bagimsiz_kaynak"] >= 2 else "bekler"
+        d["tiklanabilir"] = d["durum"] == "hazir" and d["video_kaynak"] >= 2   # arayüzün tek tanımı
     durum_yolu.write_text(json.dumps(durum, ensure_ascii=False, indent=1))
     hazir = sorted((d for d in durum.values() if d["durum"] == "hazir"), key=lambda d: -d.get("makine_puani", 0))
     bekler = [d for d in durum.values() if d["durum"] == "bekler"]

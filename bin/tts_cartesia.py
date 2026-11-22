@@ -6,24 +6,29 @@ Motorun TTS sözleşmesi: ham.mp3 üretmek yeter; sonra `motor.sh sik <iş>` ve 
 Kullanım:
   tts_cartesia.py voices [--lang en] [--q <ara>]            # sesleri listele (id, ad, açıklama)
   tts_cartesia.py <iş> [--voice <id>] [--speed 1.1] [--emotion excited] [--model sonic-3.6] [--force]
-  tts_cartesia.py say "<metin>" [--voice <id>] [-o deneme.mp3]
+  tts_cartesia.py say "<metin>" [--voice <id>] [-o dosya.mp3]   # varsayılan çıktı: isler/_ses-deneme/deneme.mp3
 
 Ses kimliği verilmezse ayar.json > seslendir.cartesia.ses kullanılır.
 API anahtarı (dosyaya, sohbete, komut satırına yazılmaz), sırayla:
   1. ortam değişkeni CARTESIA_API_KEY
   2. macOS Anahtar Zinciri, servis adı ayar.json > seslendir.cartesia.anahtar_zinciri (varsayılan "sliverstudio-cartesia")
 Önbellek: ham.mp3 yanında ham.json (metin+ayar özeti); aynıysa yeniden ücret ödenmez (--force ile yeniden üretir).
+ham.mp3 var ama ham.json yoksa (başkasının ya da elle konan ses) --force olmadan reddedilir.
+İş adı ^[A-Za-z0-9][A-Za-z0-9_-]*$ olmalı. İş klasörü kökü: MOTOR_ISLER ya da <motor>/isler.
 """
 import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+
+import oyun as oyunmod
 
 MOTOR = Path(__file__).resolve().parents[1]
 API = "https://api.cartesia.ai"
@@ -41,6 +46,14 @@ def api_key():
                               capture_output=True, text=True, check=True).stdout.strip()
     except Exception:
         sys.exit(f"Cartesia API anahtarı yok: CARTESIA_API_KEY ya da Anahtar Zinciri servisi '{servis}'")
+
+
+IS_ADI = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
+
+
+def say_cikti(out):
+    """say çıktısı: verilmediyse isler/_ses-deneme/deneme.mp3 (çalışma dizinini kirletmez)."""
+    return Path(out) if out else oyunmod.isler_koku() / "_ses-deneme" / "deneme.mp3"
 
 
 def istek(yol, govde=None, kabul="application/json"):
@@ -85,20 +98,30 @@ def main():
     ap.add_argument("-o", "--out")
     ap.add_argument("--force", action="store_true")
     a = ap.parse_args()
+    if a.hedef != "say" and not IS_ADI.match(a.hedef):
+        sys.exit(f"hata: geçersiz iş adı {a.hedef!r} (harf/rakam ile başlar; yalnız harf, rakam, _ ve -)")
+    if a.hedef == "say" and not (a.metin or "").strip():
+        sys.exit('hata: say için metin gerekli: tts_cartesia.py say "<metin>"')
     if not a.voice:
         sys.exit("ses kimliği yok: --voice <id> ya da ayar.json > seslendir.cartesia.ses (liste: tts_cartesia.py voices)")
     if a.hedef == "say":
-        cikti = Path(a.out or "deneme.mp3")
+        cikti = say_cikti(a.out)
+        cikti.parent.mkdir(parents=True, exist_ok=True)
         cikti.write_bytes(sentez(a.metin, a.voice, a.model, a.speed, a.emotion))
         print(cikti)
         return
-    J = MOTOR / "isler" / a.hedef
+    J = oyunmod.isler_koku() / a.hedef
+    if not (J / "metin.txt").exists():
+        sys.exit(f"hata: metin yok: {J / 'metin.txt'}")
     metin = (J / "metin.txt").read_text().strip()
     cikti = J / "ses" / "anlatim" / "ham.mp3"
     cikti.parent.mkdir(parents=True, exist_ok=True)
     ozet = {"metin_sha": hashlib.sha256(metin.encode()).hexdigest()[:16], "ses": a.voice, "model": a.model,
             "speed": a.speed, "emotion": a.emotion}
     meta = cikti.with_suffix(".json")
+    if cikti.exists() and not meta.exists() and not a.force:
+        sys.exit(f"hata: {cikti} var ama {meta.name} yok (başkasının ya da elle konmuş ses olabilir); "
+                 "yeniden ücret ödemeden/ezmeden durdum, üretmek için --force")
     if cikti.exists() and meta.exists() and not a.force and json.loads(meta.read_text()) == ozet:
         print(f"önbellekte (değişiklik yok): {cikti}")
         return

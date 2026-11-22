@@ -55,7 +55,7 @@ def _ad_kalibi(ad):
     for k in kelimeler:
         p = "".join(f"[{_KESME}]" if c in _KESME else re.escape(c) for c in k)
         parcalar.append(p)
-    return r"\s*".join(parcalar)   # sözcükler arası: hiç ya da herhangi bir boşluk/satır sonu serisi
+    return r"\s?".join(parcalar)   # sözcükler arası: hiç ya da TEK boşluk/satır sonu (daha genişi GTA 6 kuralını gevşetir)
 
 
 def ad_deseni(oyun):
