@@ -1,29 +1,39 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiPost } from "../api";
 import { HataKutusu } from "../bilesenler/HataKutusu";
 import { useUygulama } from "../durum";
 import type { Kesif, Olay } from "../tipler";
 import { rotaYaz } from "../yonlendirme";
 
-const IPTAL_HATASI = "tarama aşaması iptal edildi";
+const IPTAL_METNI = "iptal edildi";
 
 type Props = { kesif?: Kesif; olaylar?: Olay[]; yenile?: () => void; onekOyun?: string };
 
-/** Tek istek kuralı: bir tıklama yığını en çok bir POST üretir; sonuç bitince kapı açılır. */
-function useGonder(basari: (veri: unknown) => void) {
+/**
+ * Tek istek kuralı: bir tıklama yığını en çok bir POST üretir. Hata olursa kapı açılır; başarıda ise
+ * kayıt (`anahtar`) değişene dek kapalı kalır, böylece henüz eski durumdayken ikinci POST gitmez.
+ */
+function useGonder(anahtar: string, basari: (veri: unknown) => void) {
   const ucta = useRef(false);
   const [bekliyor, setBekliyor] = useState(false);
   const [hata, setHata] = useState<string | null>(null);
+  useEffect(() => {
+    ucta.current = false;
+    setBekliyor(false);
+  }, [anahtar]);
   const gonder = (yol: string, govde?: unknown): void => {
     if (ucta.current) return;
     ucta.current = true;
     setBekliyor(true);
     setHata(null);
     void apiPost<unknown>(yol, govde).then((s) => {
-      ucta.current = false;
-      setBekliyor(false);
-      if (s.tamam) basari(s.veri);
-      else setHata(s.hata);
+      if (s.tamam) {
+        basari(s.veri);
+      } else {
+        ucta.current = false;
+        setBekliyor(false);
+        setHata(s.hata);
+      }
     });
   };
   return { gonder, bekliyor, hata };
@@ -32,7 +42,7 @@ function useGonder(basari: (veri: unknown) => void) {
 export function YeniKesif({ kesif, olaylar = [], yenile, onekOyun }: Props) {
   const { durum, kilitli, diskAz, yenile: durumuYenile } = useUygulama();
   const [metin, setMetin] = useState(onekOyun ?? "");
-  const { gonder, bekliyor, hata } = useGonder((veri) => {
+  const { gonder, bekliyor, hata } = useGonder(kesif === undefined ? "" : `${kesif.kimlik}|${kesif.durum}|${kesif.secilen_tur ?? ""}|${kesif.oyun?.ad ?? ""}`, (veri) => {
     durumuYenile();
     yenile?.();
     const kimlik = (veri as { kimlik?: unknown } | null)?.kimlik;
@@ -63,7 +73,7 @@ export function YeniKesif({ kesif, olaylar = [], yenile, onekOyun }: Props) {
           className="kutu ara-satiri"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!bos && !diskAz && !kapali) gonder("/api/kesif", { girdi: metin.trim() });
+            if (!bos && !diskAz && !kapali) gonder("/api/kesif", { oyun_adi: metin.trim() });
           }}
         >
           <input value={metin} onChange={(e) => setMetin(e.target.value)} placeholder="Oyun adı" aria-label="Oyun adı" maxLength={200} />
@@ -165,7 +175,7 @@ export function YeniKesif({ kesif, olaylar = [], yenile, onekOyun }: Props) {
     }
     case "hata":
       govde =
-        kesif.hata === IPTAL_HATASI ? (
+        kesif.hata?.includes(IPTAL_METNI) === true ? (
           <div className="iptal-kutusu">
             <p>iptal edildi</p>
             <YeniKesifDugmesi />

@@ -107,6 +107,24 @@ describe("yeni keşif ekranı", () => {
     expect(document.querySelector(".hata-kutusu")).toBeNull();
   });
 
+  it("kesif_iptal_gri_baska_asama", () => {
+    ekranCiz(<YeniKesif kesif={oturuyor({ durum: "hata", hata: "başlangıç aşaması iptal edildi" })} />);
+    expect(screen.getByText("iptal edildi")).toBeTruthy();
+    expect(document.querySelector(".hata-kutusu")).toBeNull();
+  });
+
+  it("basaridan_sonra_kilit_kayit_degisene_dek", async () => {
+    const f = sahteFetch({ "/api/kesif/k1/tur": () => ({ durum: 200, govde: {} }) });
+    const k = oturuyor({ durum: "tur_bekliyor", turler });
+    ekranCiz(<YeniKesif kesif={k} />);
+    fireEvent.click(screen.getByText("Easter egg"));
+    await bekle();
+    fireEvent.click(screen.getByText("Easter egg"));
+    await bekle();
+    expect(f.cagrilar.filter((c) => c.yontem === "POST")).toHaveLength(1);
+    expect((screen.getByText("Easter egg").closest("button") as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("ara_gonderir_ve_yonlendirir", async () => {
     const f = sahteFetch({ "/api/kesif": () => ({ durum: 202, govde: kesifOrnegi({ kimlik: "k7", durum: "calisiyor" }) }) });
     ekranCiz(<YeniKesif />);
@@ -116,7 +134,7 @@ describe("yeni keşif ekranı", () => {
     await waitFor(() => expect(window.location.hash).toBe("#/kesif/k7"));
     const p = f.cagrilar.filter((c) => c.yontem === "POST");
     expect(p).toHaveLength(1);
-    expect(p[0]?.govde).toEqual({ girdi: "rdr2" });
+    expect(p[0]?.govde).toEqual({ oyun_adi: "rdr2" });
   });
 
   it("ara_hata_gorunur", async () => {
