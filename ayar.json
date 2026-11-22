@@ -269,5 +269,62 @@
   "x": 0.5,
   "y": 0.4,
   "z": 1.25
+ },
+ "turler": {
+  "gizem": {
+   "ad": "Gizem",
+   "aciklama": "Oyundaki açıklanamayan ya da ürkütücü gizemleri anlatan videolar.",
+   "sorgular": [
+    "{oyun} mystery",
+    "{oyun} creepy secret",
+    "{oyun} unexplained mystery"
+   ],
+   "gun": null,
+   "uretilebilir": true
+  },
+  "easter-egg": {
+   "ad": "Easter egg",
+   "aciklama": "Oyundaki gizli göndermeleri ve easter egg'leri gösteren videolar.",
+   "sorgular": [
+    "{oyun} easter egg",
+    "{oyun} reference easter egg",
+    "{oyun} hidden easter eggs"
+   ],
+   "gun": null,
+   "uretilebilir": true
+  },
+  "gizli-yer": {
+   "ad": "Gizli yer",
+   "aciklama": "Oyundaki gizli yerleri ve saklı ayrıntıları gösteren videolar.",
+   "sorgular": [
+    "{oyun} secret location",
+    "{oyun} hidden details",
+    "{oyun} hidden secret"
+   ],
+   "gun": null,
+   "uretilebilir": true
+  },
+  "yeni-kesif": {
+   "ad": "Yeni keşif",
+   "aciklama": "Son günlerde bulunmuş yeni easter egg ve sırları öne çıkaran videolar.",
+   "sorgular": [
+    "{oyun} easter eggs new",
+    "{oyun} secret found"
+   ],
+   "gun": 4,
+   "uretilebilir": true
+  },
+  "ipucu": {
+   "ad": "İpucu",
+   "aciklama": "Oyun ipuçları; henüz otomatik üretilemeyen bir tür.",
+   "gun": null,
+   "uretilebilir": false
+  },
+  "hikaye": {
+   "ad": "Hikaye",
+   "aciklama": "Oyunun hikayesini anlatan içerik; henüz otomatik üretilemeyen bir tür.",
+   "gun": null,
+   "uretilebilir": false
+  }
  }
 }
