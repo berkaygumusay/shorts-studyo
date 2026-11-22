@@ -245,13 +245,48 @@ describe("gecis / sifirla", () => {
     expect(gecis(gecis(kayit(), "topla", "suruyor"), "topla", "hata").adimlar.topla).toBe("hata");
   });
 
-  it("sifirla sonrası suruyor serbest", () => {
+  it("sifirla sonrası suruyor serbest; sonraki adımlar da sıfırlanır", () => {
     const r = kayit({ adimlar: adimlar({ topla: "bitti", metin: "bitti" }) });
-    const s = sifirla(r, ["topla"]);
-    expect(s.adimlar.topla).toBe("bekliyor");
-    expect(s.adimlar.metin).toBe("bitti");
-    expect(r.adimlar.topla).toBe("bitti");
-    expect(gecis(s, "topla", "suruyor").adimlar.topla).toBe("suruyor");
+    const s = sifirla(r, ["metin"]);
+    expect(s.adimlar.topla).toBe("bitti");
+    expect(s.adimlar.metin).toBe("bekliyor");
+    expect(r.adimlar.metin).toBe("bitti");
+    expect(gecis(s, "metin", "suruyor").adimlar.metin).toBe("suruyor");
+  });
+
+  it("kapılar bitişte de denetlenir", () => {
+    const calisan = adimlar({ paket: "suruyor", kontrol: "bekliyor" });
+    expect(() => gecis(kayit({ cekimler_sha: "c", adimlar: calisan }), "paket", "bitti")).toThrow(Error);
+    expect(() => gecis(kayit({ adimlar: adimlar({ seslendir: "suruyor" }) }), "seslendir", "bitti")).toThrow(Error);
+    expect(() => gecis(kayit({ adimlar: adimlar({ kur: "suruyor" }) }), "kur", "bitti")).toThrow(Error);
+  });
+
+  it("bitti/hata -> bekliyor gecis ile yasak; suruyor -> bekliyor serbest", () => {
+    expect(() => gecis(kayit({ adimlar: adimlar({ topla: "bitti" }) }), "topla", "bekliyor")).toThrow(Error);
+    expect(() => gecis(kayit({ adimlar: adimlar({ topla: "hata" }) }), "topla", "bekliyor")).toThrow(Error);
+    expect(gecis(kayit({ adimlar: adimlar({ topla: "suruyor" }) }), "topla", "bekliyor").adimlar.topla).toBe("bekliyor");
+  });
+
+  it("sifirla kontrol -> paket de bekliyor olur", () => {
+    const r = kayit({ cekimler_sha: "c", adimlar: adimlar({ kontrol: "bitti" }) });
+    const p = gecis(gecis(r, "paket", "suruyor"), "paket", "bitti");
+    expect(p.adimlar.paket).toBe("bitti");
+    const s = sifirla(p, ["kontrol"]);
+    expect(s.adimlar.kontrol).toBe("bekliyor");
+    expect(s.adimlar.paket).toBe("bekliyor");
+    expect(s.adimlar.temizlik).toBe("bekliyor");
+  });
+
+  it("sifirla kurgu: öncekilere dokunmaz, kurgu ve sonrasını sıfırlar", () => {
+    const hepsi = {} as Record<Adim, AdimDurumu>;
+    for (const a of ADIMLAR) hepsi[a] = "bitti";
+    const s = sifirla(kayit({ adimlar: hepsi }), ["kurgu"]);
+    for (const a of ["onay", "topla", "metin", "seslendir", "sik", "zaman", "muzik"] as const) {
+      expect(s.adimlar[a]).toBe("bitti");
+    }
+    for (const a of ["kurgu", "kur", "kontrol", "paket", "temizlik"] as const) {
+      expect(s.adimlar[a]).toBe("bekliyor");
+    }
   });
 });
 

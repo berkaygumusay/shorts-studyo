@@ -168,13 +168,17 @@ export function kesifOlaylariOku(k: Kokler, kimlik: string, sonra = 0, fs: Dosya
 
 export function gecis(kayit: IsKaydi, adim: Adim, yeni: AdimDurumu): IsKaydi {
   const eski = kayit.adimlar[adim];
+  if (yeni === "bekliyor" && eski !== "suruyor") {
+    throw new Error(`${adim}: ${eski} -> bekliyor geçersiz (geri dönüş için sifirla)`);
+  }
   if ((yeni === "bitti" || yeni === "hata") && eski !== "suruyor") {
     throw new Error(`${adim}: ${eski} -> ${yeni} geçersiz (bitti/hata yalnız suruyor'dan)`);
   }
-  if (yeni === "suruyor") {
-    if (eski === "bitti") {
-      throw new Error(`${adim}: bitmiş adım doğrudan yeniden başlatılamaz (önce sıfırla)`);
-    }
+  if (yeni === "suruyor" && eski === "bitti") {
+    throw new Error(`${adim}: bitmiş adım doğrudan yeniden başlatılamaz (önce sıfırla)`);
+  }
+  // Kapılar adıma girerken de, bitirirken de denetlenir (çalışırken kontrol sıfırlanmış olabilir).
+  if (yeni === "suruyor" || yeni === "bitti") {
     if (adim === "seslendir" && kayit.onayli_metin_sha === null) {
       throw new Error("seslendir: onaylı metin yok");
     }
@@ -188,9 +192,12 @@ export function gecis(kayit: IsKaydi, adim: Adim, yeni: AdimDurumu): IsKaydi {
   return { ...kayit, adimlar: { ...kayit.adimlar, [adim]: yeni } };
 }
 
+// Verilen adımları ve ADIMLAR sırasında en erken olandan sonraki her adımı bekliyor yapar.
 export function sifirla(kayit: IsKaydi, adimlar: Adim[]): IsKaydi {
+  if (adimlar.length === 0) return { ...kayit, adimlar: { ...kayit.adimlar } };
+  const ilk = Math.min(...adimlar.map((a) => ADIMLAR.indexOf(a)));
   const yeni = { ...kayit.adimlar };
-  for (const a of adimlar) yeni[a] = "bekliyor";
+  for (const a of ADIMLAR.slice(ilk)) yeni[a] = "bekliyor";
   return { ...kayit, adimlar: yeni };
 }
 
@@ -226,25 +233,37 @@ export function yaridaKalanlariIsaretle(
   const kesifler: string[] = [];
   const okunamayan: OkunamayanKayit[] = [];
   for (const ad of isListele(k, fs)) {
+    let kayit: IsKaydi | null;
     try {
-      const kayit = isOku(k, ad, fs);
-      if (kayit === null || kayit.durum !== "calisiyor") continue;
-      const adimlar = { ...kayit.adimlar };
-      for (const a of ADIMLAR) if (adimlar[a] === "suruyor") adimlar[a] = "bekliyor";
+      kayit = isOku(k, ad, fs);
+    } catch (e) {
+      okunamayan.push({ ad, neden: (e as Error).message });
+      continue;
+    }
+    if (kayit === null || kayit.durum !== "calisiyor") continue;
+    const adimlar = { ...kayit.adimlar };
+    for (const a of ADIMLAR) if (adimlar[a] === "suruyor") adimlar[a] = "bekliyor";
+    try {
       isYaz(k, ad, { ...kayit, durum: "yarida", adimlar, guncelleme: saat().toISOString() }, fs);
       isler.push(ad);
     } catch (e) {
-      okunamayan.push({ ad, neden: (e as Error).message });
+      okunamayan.push({ ad, neden: `yazılamadı: ${(e as Error).message}` });
     }
   }
   for (const kimlik of kesifListele(k, fs)) {
+    let kesif: Kesif | null;
     try {
-      const kesif = kesifOku(k, kimlik, fs);
-      if (kesif === null || (kesif.durum !== "calisiyor" && kesif.durum !== "taraniyor")) continue;
+      kesif = kesifOku(k, kimlik, fs);
+    } catch (e) {
+      okunamayan.push({ ad: `kesif-${kimlik}`, neden: (e as Error).message });
+      continue;
+    }
+    if (kesif === null || (kesif.durum !== "calisiyor" && kesif.durum !== "taraniyor")) continue;
+    try {
       kesifYaz(k, kimlik, { ...kesif, durum: "hata", hata: "yarıda kaldı" }, fs);
       kesifler.push(kimlik);
     } catch (e) {
-      okunamayan.push({ ad: `kesif-${kimlik}`, neden: (e as Error).message });
+      okunamayan.push({ ad: `kesif-${kimlik}`, neden: `yazılamadı: ${(e as Error).message}` });
     }
   }
   return { isler, kesifler, okunamayan };
