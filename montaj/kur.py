@@ -434,9 +434,7 @@ def metin_rgba(parcalar, f, kontur, golge=None, pad=None, atla=None):
 
 class UstBaslik:
     """Üst başlık bandı (stil.ust_baslik): '<KONU> IN <KISA AD>?', kısa ad vurgu renginde; yarı saydam koyu şerit;
-    ilk 'giris_sn' içinde aşağı kayarak + belirerek girer. Metin azami_genislik'i aşarsa yazı küçülür (alt sınır 48 px)."""
-
-    BOY_TABAN = 48
+    ilk 'giris_sn' içinde aşağı kayarak + belirerek girer. Metin azami_genislik'i aşarsa yazı küçülür (4 px adım, boy < 40 olunca durur)."""
 
     def __init__(self, cfg, Wo, vurgu=None):
         self.arr = None
@@ -459,13 +457,13 @@ class UstBaslik:
         while True:
             f = stil_font(S.get("agirlik", "Black"), boy)
             arr, _, _ = metin_rgba(parca, f, int(S.get("kontur", 8)), S.get("golge"))
-            azami = int(S.get("azami_genislik", 1000))
-            if arr.shape[1] <= azami:
+            if arr.shape[1] <= int(S.get("azami_genislik", 1000)) or boy < 40:
                 break
-            if boy - 4 < self.BOY_TABAN:
-                sys.exit(f"üst başlık {self.BOY_TABAN} px'te bile sığmıyor ({arr.shape[1]} > {azami}): "
-                         f"'{metin}' — ayar.oyun.kisa_ad'ı kısalt ya da ust_baslik.metin ver")
             boy -= 4
+        azami = int(S.get("azami_genislik", 1000))
+        if vurgu and arr.shape[1] > azami:   # yalnız ayar.oyun'lu işte; GTA 6 işi eskisi gibi en küçük boyda çizilir
+            sys.exit(f"üst başlık en küçük boyda ({boy} px) bile sığmıyor: '{metin}' {arr.shape[1]} px > {azami} px — "
+                     "ayar.oyun.kisa_ad'ı ya da ayar.konu'yu kısalt")
         h, w = arr.shape[:2]
         serit_h = h + int(S.get("serit_ek", 0))
         bant = np.zeros((serit_h, Wo, 4), np.float32)

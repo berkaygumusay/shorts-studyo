@@ -85,3 +85,8 @@ def test_bant_kesme_isareti_esdeger():
     assert oyun.bant_gecer("COW IN BALDUR’S GATE 3?", o)
     o2 = oyun.oyun_bilgisi({"oyun": {"ad": "Baldur’s Gate 3"}})
     assert oyun.bant_gecer("COW IN BALDUR'S GATE 3?", o2)
+
+def test_bant_harf_duyarli():
+    g = oyun.oyun_bilgisi({})
+    assert oyun.bant_gecer("BIGFOOT IN GTA 6?", g)
+    assert not oyun.bant_gecer("bigfoot in gta 6?", g)

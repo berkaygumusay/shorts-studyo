@@ -88,7 +88,7 @@ def _kesme_esle(metin):
 def bant_gecer(bant, oyun):
     if not bant:
         return False
-    b = _kesme_esle(bant.upper())
+    b = _kesme_esle(bant)   # bant olduğu gibi (büyük harfe çevrilmez): GTA 6 için bugünkü `"GTA 6" in ub`
     return _kesme_esle(_kisa_ad(oyun).upper()) in b or _kesme_esle(oyun["ad"].upper()) in b
 
 

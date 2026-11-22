@@ -51,9 +51,8 @@ def calis(*cmd, cwd=None):
     return subprocess.run([str(c) for c in cmd], cwd=cwd, capture_output=True, text=True)
 
 
-def satir(d, baslik_parcasi):
-    md = (d / "KONTROL.md").read_text().splitlines()
-    return next(s for s in md if baslik_parcasi in s)
+def satirlar(d):
+    return (d / "KONTROL.md").read_text().splitlines()
 
 
 def test_gta_madde_metinleri_degismedi():
@@ -80,14 +79,14 @@ def test_baska_oyun_gecer_ve_duser(rdr_is):
     d = rdr_is
     gecen = calis(KONTROL, d)
     print(gecen.stdout[-3000:], gecen.stderr[-1500:])
-    assert "| Kanca kuralı: ilk cümlede 'Red Dead Redemption 2' (B kalıbı) | EVET |" in satir(d, "Kanca kuralı") + " "
-    assert "| Üst başlık bandı '<KONU> IN RDR2?' | EVET |" in satir(d, "Üst başlık bandı") + " "
-    assert "| Kanca kalıbı 'There's a/an ...' (düşürmez) | EVET |" in satir(d, "Kanca kalıbı") + " "
+    assert any(x.startswith("| Kanca kuralı: ilk cümlede 'Red Dead Redemption 2' (B kalıbı) | EVET |") for x in satirlar(d))
+    assert any(x.startswith("| Üst başlık bandı '<KONU> IN RDR2?' | EVET |") for x in satirlar(d))
+    assert any(x.startswith("| Kanca kalıbı 'There's a/an ...' (düşürmez) | EVET |") for x in satirlar(d))
     assert gecen.returncode == 0, gecen.stderr[-1500:]
 
     (d / "metin.txt").write_text("There's a vampire in GTA 6, at night. More.")
     dusen = calis(KONTROL, d)
-    assert "| HAYIR |" in satir(d, "Kanca kuralı") + " "
+    assert any(x.startswith("| Kanca kuralı: ilk cümlede 'Red Dead Redemption 2' (B kalıbı) | HAYIR |") for x in satirlar(d))
     assert dusen.returncode == 1
 
 
@@ -98,8 +97,9 @@ def test_gta_bandi_baska_oyunda_gecmez(rdr_is):
     tablo["ayar"]["ust_baslik"] = {"metin": "VAMPIRE IN GTA 6?"}
     (d / "t2.json").write_text(json.dumps(tablo))
     (d / "metin.txt").write_text("There's a vampire in RDR2, at night. More.")
-    calis(KONTROL, d, "--tablo", "t2.json")
-    assert "| HAYIR |" in satir(d, "Üst başlık bandı") + " "
+    r = calis(KONTROL, d, "--tablo", "t2.json")
+    assert any(x.startswith("| Üst başlık bandı '<KONU> IN RDR2?' | HAYIR |") for x in satirlar(d))
+    assert r.returncode == 1
 
 
 def kare_oku(d, t="0.5"):
@@ -126,3 +126,9 @@ def test_cok_uzun_ad_acik_hata(tmp_path):
            konu="a very long topic", sade=True)
     r = calis(KUR, "cekimler.json", "--kare", "0.5", cwd=tmp_path)
     assert r.returncode != 0 and "sığmıyor" in (r.stderr + r.stdout)
+
+
+def test_gta_isi_oyunsuz_eskisi_gibi_cizilir(tmp_path):
+    """ayar.oyun yok: çok uzun bant bile (36 px'e küçülüp) hatasız çizilir, base davranışı."""
+    is_kur(tmp_path, None, konu="a secret alien spaceship wreck", sade=True)
+    kare_oku(tmp_path)   # çıkış 0 beklenir
