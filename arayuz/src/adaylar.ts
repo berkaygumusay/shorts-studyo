@@ -14,12 +14,14 @@ const KIMLIK_DESENI = /^[A-Za-z0-9_-]{11}$/;
 export function ytDlpKaynagi(c: Calistirici, env: Record<string, string>, taramaVideolari: Record<string, Video>): VideoKaynagi {
   return async (idler) => {
     const sonuc: Record<string, Video> = {};
+    let tarama = 0;
     let sorulan = 0;
     let basarisiz = 0;
     for (const id of new Set(idler)) {
       const taramada = taramaVideolari[id];
       if (taramada !== undefined && taramada.id === id && taramada.kanal_kimligi !== null && taramada.kanal_kimligi !== "") {
         sonuc[id] = taramada;
+        tarama++;
         continue;
       }
       if (!KIMLIK_DESENI.test(id)) continue;
@@ -47,7 +49,7 @@ export function ytDlpKaynagi(c: Calistirici, env: Record<string, string>, tarama
         /* bozuk çıktı: kimlik yok sayılır */
       }
     }
-    if (sorulan > 0 && basarisiz === sorulan) throw new Error("video bilgisi alınamadı: ağ ya da yt-dlp hatası");
+    if (sorulan >= 2 && basarisiz === sorulan && tarama === 0) throw new Error("video bilgisi alınamadı: ağ ya da yt-dlp hatası");
     return sonuc;
   };
 }

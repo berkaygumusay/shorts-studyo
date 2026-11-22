@@ -73,6 +73,12 @@ describe("adaylariKur", () => {
     expect(r.satirlar.map((s) => s.id)).toEqual(["rdr2--bekleyen"]);
     expect(r.reddedilen).toEqual([{ baslik: "Eski", neden: "bu konu daha önce onaylandı (rdr2--eski)" }]);
     expect(r.kimlikler).toEqual({ 1: "rdr2--bekleyen" });
+    // eski kayıt başka videolarla; motor satırı yeniler -> kart YENİ videolardan kurulur
+    const yeni = { ...r.satirlar[0]!, durum: "hazir", ek_kaynak: [], bagimsiz_kaynak: 2, video_kaynak: 2, tiklanabilir: true };
+    const kartlar = kartlariKur(r.satirlar, [yeni], c, r.kimlikler);
+    expect(kartlar).toHaveLength(1);
+    expect(kartlar[0]!.videolar.map((x) => x.id)).toEqual([I1, I2]);
+    expect(kartlar[0]!.tiklanabilir).toBe(true);
   });
 
   it("kimliği üretilemeyen tek konu aşamayı düşürmez", async () => {
@@ -282,6 +288,15 @@ describe("ytDlpKaynagi", () => {
     await expect(ytDlpKaynagi(hep.c, {}, {})([I1, I2])).rejects.toThrow("video bilgisi alınamadı: ağ ya da yt-dlp hatası");
     const biri = sahte((id) => (id === I1 ? { kod: 1, out: "" } : { kod: 0, out: json(id) }));
     expect(Object.keys(await ytDlpKaynagi(biri.c, {}, {})([I1, I2]))).toEqual([I2]);
+  });
+
+  it("taramadan sunulanlar varken tek başarısız sorgu fırlatmaz; tek başına da fırlatmaz; üç başarısız + tarama yok fırlatır", async () => {
+    const tek = sahte(() => ({ kod: 1, out: "" }));
+    const r = await ytDlpKaynagi(tek.c, {}, { [I1]: v(I1, "UC1"), [I2]: v(I2, "UC2") })([I1, I2, I3]);
+    expect(Object.keys(r).sort()).toEqual([I1, I2]);
+    expect(await ytDlpKaynagi(tek.c, {}, {})([I3])).toEqual({});
+    await expect(ytDlpKaynagi(tek.c, {}, {})([I1, I2, I3])).rejects.toThrow("video bilgisi alınamadı");
+    await expect(ytDlpKaynagi(tek.c, {}, { [I4]: v(I4, "UC4") })([I1, I2, I4])).resolves.toBeDefined();
   });
 
   it("taramadaki kimliksiz (kanal_kimligi null) video yt-dlp'ye sorulur", async () => {
