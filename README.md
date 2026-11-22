@@ -63,7 +63,7 @@ Open the folder in your agent and say **"run the GTA 6 easter egg Shorts engine"
 
 Want it from any folder? `./ajan-kur.sh all` copies the skill to `~/.claude/skills`, `~/.codex/skills` and `~/.gemini/config/skills`. `./ajan-kur.sh all --kaldir` removes only what it installed.
 
-Text-to-speech is optional: anything that produces `isler/<job>/ses/anlatim/ham.mp3` works. The author used the Epidemic Sound MCP; add your own with `claude mcp add`, `codex mcp add` or `agy mcp add`.
+Text-to-speech: `./motor.sh seslendir <job>` uses Cartesia (the key comes from the macOS Keychain or `CARTESIA_API_KEY`). Anything else that produces `isler/<job>/ses/anlatim/ham.mp3` works too; add your own TTS with `claude mcp add`, `codex mcp add` or `agy mcp add`.
 
 ## Run it by hand
 
@@ -76,7 +76,19 @@ Text-to-speech is optional: anything that produces `isler/<job>/ses/anlatim/ham.
 ./motor.sh sik <job>               # tighten narration to ~3.5 words/s
 ./motor.sh zaman <job>             # word timings
 ./motor.sh bitir <job>             # render + rule check + package  -> inceleme/<date>-<job>/
+./motor.sh muzik-gecici <job>      # placeholder music bed, marked temporary (swap for licensed music before publishing)
 ```
+
+### Other games
+
+GTA 6 is the default. For another game, scan with a game name and a content type (types live in `ayar.json > turler`; some are not generatable yet):
+
+```sh
+./motor.sh tara --oyun "<game>" [--kisa-ad X] [--takma X] [--yayinci X] --tur easter-egg
+./motor.sh dogrula --oyun "<game>"    # queue: kuyruk/<short-name>/, ids: <short-name>--<topic>
+```
+
+Set `ayar.oyun` ({ad, kisa_ad, takma_adlar, yayinci}) in the job's `cekimler.json`: the hook must name the game in its first sentence, the top band reads `<TOPIC> IN <SHORT NAME>?`, and the "Not affiliated with …" line follows the publisher. Without `ayar.oyun` everything behaves as GTA 6.
 
 Run `./motor.sh` with no arguments for the full list. Command names are Turkish. The [reference](docs/REFERANS.md) explains every command, rule and style key.
 

@@ -63,7 +63,7 @@ Klasörü ajanında aç ve **"GTA 6 easter egg Shorts motorunu çalıştır"** d
 
 Her klasörden çağırmak istersen `./ajan-kur.sh hepsi` skill'i `~/.claude/skills`, `~/.codex/skills` ve `~/.gemini/config/skills` altına kopyalar. `./ajan-kur.sh hepsi --kaldir` yalnız kendi kurduğunu siler.
 
-Seslendirme isteğe bağlı: `isler/<iş>/ses/anlatim/ham.mp3` üreten her şey olur. Yazar Epidemic Sound MCP kullandı. Kendi TTS'ini `claude mcp add`, `codex mcp add` ya da `agy mcp add` ile ekleyebilirsin.
+Seslendirme: `./motor.sh seslendir <iş>` Cartesia kullanır (anahtar macOS Anahtar Zinciri'nden ya da `CARTESIA_API_KEY`'den okunur). `isler/<iş>/ses/anlatim/ham.mp3` üreten başka her şey de olur. Kendi TTS'ini `claude mcp add`, `codex mcp add` ya da `agy mcp add` ile ekleyebilirsin.
 
 ## Elle çalıştır
 
@@ -76,7 +76,19 @@ Seslendirme isteğe bağlı: `isler/<iş>/ses/anlatim/ham.mp3` üreten her şey 
 ./motor.sh sik <iş>                # anlatımı ~3,5 kelime/sn'ye sıkıştır
 ./motor.sh zaman <iş>              # kelime zamanları
 ./motor.sh bitir <iş>              # render + kural kontrolü + paket -> inceleme/<tarih>-<iş>/
+./motor.sh muzik-gecici <iş>       # geçici müzik yatağı, "geçici" işaretli (yayından önce lisanslı müzikle değiştir)
 ```
+
+### Başka oyunlar
+
+Varsayılan oyun GTA 6'dır. Başka bir oyun için oyun adı ve içerik türüyle tara (türler `ayar.json > turler` içinde; bazıları henüz üretilemez):
+
+```sh
+./motor.sh tara --oyun "<oyun>" [--kisa-ad X] [--takma X] [--yayinci X] --tur easter-egg
+./motor.sh dogrula --oyun "<oyun>"    # kuyruk: kuyruk/<kısa ad>/, kimlik: <kısa ad>--<konu>
+```
+
+İşin `cekimler.json` dosyasına `ayar.oyun` ({ad, kisa_ad, takma_adlar, yayinci}) yaz: kanca ilk cümlede oyunun adını geçirmeli, üst bant `<KONU> IN <KISA AD>?` olur, "Not affiliated with …" satırı yayıncıya göre değişir. `ayar.oyun` yoksa her şey GTA 6 gibi çalışır.
 
 Tam liste için `./motor.sh`'ı argümansız çalıştır. Her komut, kural ve stil anahtarı [başvuru belgesinde](docs/REFERANS.md) anlatılıyor.
 

@@ -1,12 +1,12 @@
 # Ajan adımı: YAZ (hızlı Shorts kalıbı, İngilizce, 25–45 sn)
 
-Kurallar: `README.md` "Kalıcı kurallar" tablosu.
+`<OYUN>` = `cekimler.json > ayar.oyun.ad`, `<KISA AD>` = `ayar.oyun.kisa_ad` (ikisi de yoksa GTA 6). Kurallar: `README.md` "Kalıcı kurallar" tablosu.
 - Süre 25–45 sn; 3,3–3,7 kelime/sn => ~90–150 kelime. Cümle 6–14 kelime, araya 2–5 kelimelik vuruşlar.
 - KANCA (0–3,5 sn) — KALICI KURAL: B kalıbı.
-  İlk cümle "There's a/an <tuhaf şey> in GTA 6, …" biçiminde; "GTA 6" ilk cümlede ZORUNLU (kontrol.py düşürür).
-  Örnek: "There's a UFO in GTA 6, and it only shows up after 2 AM." / "There's a car in GTA 6 with a license plate that says HAD YOU."
+  İlk cümle "There's a/an <tuhaf şey> in <OYUN>, …" biçiminde; oyunun adı (ya da `ayar.oyun.takma_adlar`'dan biri) ilk cümlede ZORUNLU (kontrol.py düşürür).
+  Örnek (GTA 6): "There's a UFO in GTA 6, and it only shows up after 2 AM." / "There's a car in GTA 6 with a license plate that says HAD YOU."
   İlk karede o tuhaf şey görünür. Soru cümlesiyle açma.
-- Konu adı (`ayar.konu`, ör. "UFO", "PAUL WALKER'S CAR") üst başlık bandına "<KONU> IN GTA 6?" olarak otomatik gider.
+- Konu adı (`ayar.konu`, ör. "UFO", "PAUL WALKER'S CAR") üst başlık bandına "<KONU> IN <KISA AD>?" olarak otomatik gider (`<KISA AD>` büyük harfle; en küçük boyda bile sığmazsa render hata verir: `kisa_ad`'ı ya da konuyu kısalt).
 - Süre <= 59 sn (telif kuralı; kontrol düşürür), hedef 25–45 sn.
 - Kaynaklar çelişirse (ör. "Pay 'n' Spray'de sizin olur" vs "olmuyor") o iddiayı metne koyma.
 - Sıra: KANCA → NEREDE/NASIL → 2–3 adım tırmanma → TERS KÖŞE / AÇIKLAMA ("ne anlama geliyor": gönderme, gerçek karşılık)

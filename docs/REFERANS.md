@@ -6,12 +6,12 @@
 
 | Kural | Ölçüm |
 |---|---|
-| Kanca B: ilk cümle "There's a/an ... in GTA 6, ..."; "GTA 6" ilk cümlede | `metin.txt` ilk cümlesi |
-| Üst başlık bandı baştan sona "<KONU> IN GTA 6?" (`ayar.konu`) | ayar |
+| Kanca B: ilk cümle "There's a/an ... in <OYUN>, ..."; oyun adı (ya da takma ad) ilk cümlede (`ayar.oyun`; yoksa GTA 6) | `metin.txt` ilk cümlesi |
+| Üst başlık bandı baştan sona "<KONU> IN <KISA AD>?" (`ayar.konu`); `ayar.oyun` varsa en küçük boyda bile sığmayan bant hatadır | ayar |
 | Süre <= 59 sn | ffprobe |
 | Kaynak klip sesi tamamen kapalı (`kaynak_ses_db: null`) | tablo |
 | Tek kaynaktan art arda <= 4 sn; en az 2 kaynak; hiçbiri > %55 | tablo |
-| Ekranda `clip: @kanal`; açıklamada kanal + link + "Not affiliated with Rockstar Games" | tablo + paket |
+| Ekranda `clip: @kanal`; açıklamada kanal + link + "Not affiliated with <yayıncı>" (varsayılan: Rockstar Games) | tablo + paket |
 | Çekim <= 4 sn, müzik baştan sona, -14 LUFS, donma yok, altyazı <= 3 kelime | ölçüm |
 | Uyarı (düşürmez): özgün analiz katmanı >= %50; kara liste sözcüğü; süre 25-45 sn | tablo/döküm |
 
@@ -21,15 +21,18 @@ Kareleri ayrıca gözle kontrol et.
 ## Komutlar
 
 ```sh
-./motor.sh tara                 # yeni keşifler  -> kuyruk/TARAMA-*.md
-./motor.sh dogrula              # kural kontrolü -> kuyruk/ONAY.md
-./motor.sh onayla <aday_id>     # İNSAN KAPISI
-./motor.sh topla <iş> <aday_id> # indir + künye + döküm + kareler -> isler/<iş>/
+./motor.sh tara                 # yeni keşifler  -> kuyruk/TARAMA-*.md (varsayılan oyun GTA 6)
+./motor.sh tara --oyun "<ad>" [--kisa-ad X] [--takma X ...] [--yayinci X] --tur <anahtar>   # başka oyun: --tur zorunlu -> kuyruk/<kısa ad>/
+./motor.sh dogrula [--oyun "<ad>"]   # kural kontrolü -> kuyruğun ONAY.md'si (kayıtta video_kaynak)
+./motor.sh onayla <aday_id>     # İNSAN KAPISI (kuyruk kimlikten bulunur)
+./motor.sh topla <iş> <aday_id> # indir + künye + döküm + kareler -> isler/<iş>/ (bilinmeyen aday hatadır)
+./motor.sh seslendir <iş>       # Cartesia TTS -> ses/anlatim/ham.mp3 (anahtar Anahtar Zinciri'nden; yazdırma)
 ./motor.sh sik <iş>             # TTS -> ses/anlatim.wav (3,5 kelime/sn)
 ./motor.sh zaman <iş>           # kelime zamanları (paketteki faster-whisper betiği)
 ./motor.sh transkript <dosya> <dizin> [dil]   # herhangi bir ses/videonun kelime zamanlı dökümü
 ./motor.sh kare <iş> 0.1,5,12   # kadraj denemesi (PNG)
-./motor.sh bitir <iş>           # kur + kontrol + paket (kontrol düşerse paket çıkmaz)
+./motor.sh muzik-gecici <iş>    # geçici müzik yatağı (ses/muzik.json gecici:true); geçici olmayanı --uzerine-yaz olmadan ezmez
+./motor.sh bitir <iş>           # kur + kontrol + paket (kontrol düşerse paket çıkmaz; paket-bilgi.json + ses/anlatim.wav)
 ./motor.sh izin <iş>            # klip sahiplerine izin metni; GÖNDERMEZ
 ./motor.sh durum                # onay kuyruğu + inceleme klasörleri
 ./motor.sh sunucu <iş> [dil]    # sunucu kipi tek komut
@@ -49,7 +52,7 @@ cevap `bin/izin.py cevap ...` ile `izin/izinler.jsonl`'a kaydedilir. 4. Başlık
 - Altyazı: BÜYÜK HARF, Montserrat Black 92 px, 11 px siyah kontur + yumuşak gölge, 1–3 kelime (en çok 16 harf),
   konuşulan kelime sarı, girişte 0,1 sn "pop" (0,85 → 1,0), orta y = 1320 (alt üçte bir, Shorts başlık alanının üstünde).
   Özne altyazının altında kalıyorsa çekime `altyazi_y`.
-- Üst bant: "<KONU> IN GTA 6?", Black 84 px (sığmazsa küçülür), "GTA 6?" sarı, yumuşak kenarlı yarı saydam koyu şerit,
+- Üst bant: "<KONU> IN <KISA AD>?", Black 84 px (sığmazsa küçülür), "<KISA AD>?" sarı, yumuşak kenarlı yarı saydam koyu şerit,
   ilk 0,4 sn'de yukarıdan kayarak + belirerek girer (y 205).
 - Künye: küçük yarı saydam kapsül, gri "clip:" + beyaz "@kanal", 28 px (x 44, y 392). Adım sayacı: sarı kapsül "STEP 1/4" (sağ, y 412).
 - Kartlar: aynı font, köşe yarıçapı 26, koyu %86 zemin, sol sarı şerit, sarı ikon; ana satır BÜYÜK HARF ExtraBold,
@@ -62,12 +65,12 @@ Harici bir araçta (ör. Shorts Studio) üretilen konuşan sunucu (dede / AI inf
 
 - Düzen: üst %58 oyun klibi (kesitler, künye, daire/ok, kartlar, adım sayacı; kartlar bu bölmeye sıkıştırılır),
   alt %42 sunucu (yalnız kırpma, yeşil ekran yok; `ayar.sunucu` x/y/z ile yüz kadrajda), sınırda sarı ayraç,
-  altyazı iki bölmenin sınırında, üstte "<KONU> IN GTA 6?" bandı. Oran: `ayar.json > stil.sunucu.ust_oran`.
+  altyazı iki bölmenin sınırında, üstte "<KONU> IN <KISA AD>?" bandı. Oran: `ayar.json > stil.sunucu.ust_oran`.
 - Ses: sunucunun kendi sesi anlatımdır (TTS yok); kelime zamanları o sesten whisper ile çıkar; müzik + SFX
   aynı kurallarla altında (konuşmada kısılır), kaynak klip sesi kapalı.
 - Kullanım:
   1. Sunucu videosunu `isler/<iş>/sunucu/sunucu.mp4` olarak koy (9:16, kendi sesiyle, **ekrana gömülü yazı/altyazı olmadan**).
-  2. `metin.txt` = sunucunun söylediği metin (kanca kuralı buna bakar: ilk cümlede "GTA 6").
+  2. `metin.txt` = sunucunun söylediği metin (kanca kuralı buna bakar: ilk cümlede oyun adı).
   3. `cekimler.json`: `ayar.kip: "sunucu"`, `ayar.sunucu: {"dosya": "sunucu/sunucu.mp4", "x": 0.5, "y": 0.40, "z": 1.25}`,
      `ayar.anlatim: "sunucu/sunucu.mp4"`, `ayar.sure` = sunucu videosu süresi; çekimler sunucunun cümlelerine göre.
   4. **Tek komut:** `./motor.sh sunucu <iş> [dil]` → whisper (varsayılan en) → `zaman/anlatim.json` → kur → kontrol
@@ -75,7 +78,7 @@ Harici bir araçta (ör. Shorts Studio) üretilen konuşan sunucu (dede / AI inf
 
 ## cekimler.json özet (montaj/kur.py)
 
-`ayar`: `konu` (üst bant), `ust_baslik` {boyut, ust_y, bant}, `kunye` {y: 462}, `sayac` [{t, metin}], `flas` [{t}],
+`ayar`: `oyun` {ad, kisa_ad, takma_adlar, yayinci} (yoksa GTA 6), `konu` (üst bant), `ust_baslik` {boyut, ust_y, bant}, `kunye` {y: 462}, `sayac` [{t, metin}], `flas` [{t}],
 `altyazi` {orta_y 1180, birlestir [[sözcükler..., yeni]]}, `muzik` {dosya, ofset, db, konusmada_kis_db}, `kaynak_ses_db: null`.
 `kaynaklar`: harf → {dosya, kanal, etiket, url, tarih}. `cekimler`: {bas, son, kaynak, kt, hiz (0.02 = donmuş kare),
 kadraj [{u|t, x, y, z}], vurus, parlaklik, gama, bulanik, karart, altyazi (false), altyazi_y, isaret [{sx, sy, r, oran, bas}],
@@ -87,14 +90,14 @@ kart {x0, y0, x1, y1, genislik, orta_y, karart}, katman [{tur: panel|pin|ok, ...
 |---|---|
 | `install.sh` | araç kontrolü + Python bağımlılıkları (uv) + isteğe bağlı skill kurulumu |
 | `motor.sh`, `ayar.json` | giriş noktası; sorgular, kara liste, ses kimlikleri, kurgu sınırları, stil |
-| `bin/` | tara, dogrula, topla, sesi_sik, kontrol, paket, izin, transkript (faster-whisper) |
+| `bin/` | oyun (oyun kimliği), tara, dogrula, topla, kare_sayfasi, tts_cartesia, gecici_muzik, sesi_sik, kontrol, paket, izin, transkript (faster-whisper) |
 | `montaj/kur.py`, `montaj/font/` | render; Montserrat + OFL lisansı |
 | `istemler/*.md` | LLM adımlarının talimatları |
 | `AGENTS.md`, `CLAUDE.md` | ajan yönergesi (Codex/Antigravity `AGENTS.md`, Claude Code `CLAUDE.md` üzerinden) |
 | `.agents/skills/gta6-easteregg-shorts/` | ortak skill (Codex, Antigravity); `.claude/skills/` buna bağlantı |
 | `ajan-kur.sh` | skill'i global klasörlere kurar/kaldırır (isteğe bağlı) |
 | `izin/SABLON.md` | izin metni şablonu (`izinler.jsonl` çalışırken oluşur) |
-| `kuyruk/` | tarama çıktıları, ONAY.md (şablon) |
+| `kuyruk/` | tarama çıktıları, ONAY.md (şablon); GTA 6 dışındaki oyunlar `kuyruk/<kısa ad>/` altında |
 | `zamanlayici/` | systemd şablonları + `calistir.sh` (KAPALI) |
 | `isler/`, `inceleme/`, `islenen.jsonl` | çalışırken oluşur |
 
@@ -114,6 +117,7 @@ Durdurma: `systemctl --user disable --now gta6-motor-tara.timer`.
 ## Bilinen sınırlar
 - Ses dinlenmedi, yalnız ölçülür; müzik/ton kararı insanındır.
 - Kadraj, ok/daire koordinatları otomatik değil; kamera hareketli kaynakta `hiz: 0.02` ile kare dondur.
+- Zamanlayıcı koşusu (`oto`) yalnız varsayılan oyunu (GTA 6) tarar.
 - Tarama yalnız YouTube; haber doğrulaması ajan adımındadır. Kümeler sözcük benzerliğiyle kurulur, yanlış bölünebilir.
 - Kara liste taraması kaba; çıplaklık için tek güvence kareye bakmaktır.
 - Telif kuralları genel iyi uygulama tahminidir; hukuki güvence değildir.

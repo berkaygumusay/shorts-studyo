@@ -131,8 +131,8 @@
  },
  "kanca": {
   "kalip": "B",
-  "kural": "İlk cümle 'There's a/an <tuhaf şey> in GTA 6, ...' kalıbında; 'GTA 6' ilk cümlede ZORUNLU",
-  "ust_baslik": "<KONU> IN GTA 6?"
+  "kural": "İlk cümle 'There's a/an <tuhaf şey> in <OYUN>, ...' kalıbında; oyun adı (ya da takma ad) ilk cümlede ZORUNLU",
+  "ust_baslik": "<KONU> IN <KISA AD>?"
  },
  "stil": {
   "_aciklama": "Montaj görünümünün tek kaynağı (montaj/kur.py). Tablo ayar.stil ile iş başına üzerine yazılabilir.",
