@@ -444,12 +444,24 @@ export class IsAkisi {
     return h.ihlaller.map((i) => (path.isAbsolute(i.yol) ? i.yol : path.resolve(this.b.k.isler, i.yol)));
   }
 
+  /**
+   * Yol iş dizininin içinde mi? Yalnız üst dizin gerçek yola çözülür, son bileşen izlenmez (başka işin dosyası
+   * bu işe işaret eden bir sembolik bağa çevrilmiş olabilir). Çözülemezse DIŞARIDA sayılır.
+   */
+  private ihlalIcinde(yol: string, kendi: string): boolean {
+    try {
+      return icinde(path.join(gercekYol(path.dirname(yol)), path.basename(yol)), kendi);
+    } catch {
+      return false;
+    }
+  }
+
   private basarisiz(ad: string, tur: Tur, takip: Takip, h: unknown): void {
     // Kilit kararı, kayıt bulunamasa bile ilk iş olarak verilir.
     let disarida = false;
     if (h instanceof KapiIhlali) {
       const kendi = gercekYol(isYolu(this.b.k, ad));
-      disarida = this.ihlalYollari(h).some((y) => !icinde(gercekYol(y), kendi));
+      disarida = this.ihlalYollari(h).some((y) => !this.ihlalIcinde(y, kendi));
       if (disarida) this.b.butunluk.kilitle(`ajan başka işin ya da kök kayıtların dosyalarına dokundu (${ad})`);
     }
     let kayit = this.bellek.get(ad);
@@ -592,6 +604,7 @@ export class IsAkisi {
     };
     const { motor, k } = this.b;
     let kayit = this.varOlan(ad);
+    this.kilitDenetle();
     const { kuyruk_dizini: kuyrukDizini } = await motor.kimlik(kayit.oyun.ad);
     this.kuyrukDizinleri.set(kayit.oyun.ad, kuyrukDizini);
     kontrol();
@@ -614,6 +627,7 @@ export class IsAkisi {
     if (kayit.adimlar.topla !== "bitti") {
       kayit = this.adimBasla(ad, "topla", takip);
       // topla sürerken is.json'a dokunulmaz (motor yazıyor); sonra tam kayıt geri yazılır.
+      this.kilitDenetle();
       await motor.topla(ad, kayit.aday, sinyal);
       kontrol();
       this.yaz(ad, this.varOlan(ad)); // motorun aday/oyun/tur anahtarlarını sunucu kaydıyla aynı yapar

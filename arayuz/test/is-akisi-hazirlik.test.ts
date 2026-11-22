@@ -144,12 +144,13 @@ const AJAN_METIN: Senaryo = {
 
 type Kurulum = { akis: IsAkisi; ajan: SahteAjan };
 
-function kur(senaryo: Senaryo = AJAN_METIN, uretim?: (ad: string) => Promise<void>): Kurulum {
+function kur(senaryo: Senaryo = AJAN_METIN, uretim?: (ad: string) => Promise<void>, ajanOnce?: (asama: string) => void): Kurulum {
   const ajan = new SahteAjan(senaryo);
+  const ajanSarmal = ajanOnce === undefined ? ajan : { calistir: async (i: Parameters<SahteAjan["calistir"]>[0]) => { ajanOnce(i.asama); return ajan.calistir(i); } };
   const akis = new IsAkisi({
     k,
     motor,
-    ajan,
+    ajan: ajanSarmal as never,
     butunluk,
     sira,
     rezervasyon,
@@ -913,5 +914,56 @@ describe("üretim onaylı metni yeniden doğrular (inceleme 2)", () => {
     expect(kayit.asama).toBe("uretim");
     await sira.bosalt();
     expect(uretimCagrilari).toEqual([AD]);
+  });
+});
+
+describe("ihlal yolu son bileşeni izlenmeden çözülür (inceleme 3)", () => {
+  async function ikiIs(ajanOnce: (asama: string) => void): Promise<IsAkisi> {
+    // B hazırlanır (ilk metin ajanı), sonra A'nın metin ajanı B'nin is.json'ını sembolik bağla değiştirir.
+    let ikinci = false;
+    const { akis } = kur({ ...AJAN_METIN, metin: [{ cikti: METIN }, { cikti: METIN }] }, undefined, (asama) => {
+      if (asama === "metin" && ikinci) ajanOnce(asama);
+    });
+    await akis.konuSec(KESIF, ADAY2);
+    await sira.bosalt();
+    ikinci = true;
+    await akis.konuSec(KESIF, ADAY);
+    await sira.bosalt();
+    return akis;
+  }
+
+  it("başka işin is.json'ı bu işin içine sembolik bağ olursa sunucu yine kilitlenir", async () => {
+    await ikiIs(() => {
+      const hedef = path.join(ac(AD2), "is.json");
+      fs.rmSync(hedef);
+      fs.symlinkSync(path.join(ac(AD), "kaynaklar.json"), hedef);
+    });
+    expect(butunluk.kilitli).toBe(true);
+    expect(isOku(k, AD)).toMatchObject({ durum: "hata", kurcalandi: true });
+  });
+
+  it("ihlal yolunda sembolik bağ döngüsü: sunucu kilitlenir, iş hata olur", async () => {
+    await ikiIs(() => {
+      const hedef = path.join(ac(AD2), "is.json");
+      fs.rmSync(hedef);
+      fs.symlinkSync("is.json", hedef);
+    });
+    expect(butunluk.kilitli).toBe(true);
+    expect(isOku(k, AD)).toMatchObject({ durum: "hata", kurcalandi: true });
+  });
+
+  it("onayla çağrısı sürerken kilitlenirse topla çağrılmaz", async () => {
+    const asil = calistirici;
+    motor = new Motor(k, async (c, a, sn) => {
+      const r = await asil(c, a, sn);
+      if (a[0] === "onayla") butunluk.kilitle("deneme");
+      return r;
+    }, { HOME: "/h" });
+    const { akis } = kur();
+    await akis.konuSec(KESIF, ADAY);
+    await sira.bosalt();
+    expect(sayim("onayla")).toBe(1);
+    expect(sayim("topla")).toBe(0);
+    expect(isOku(k, AD)?.hata?.ileti).toContain("sunucu kilitli");
   });
 });
