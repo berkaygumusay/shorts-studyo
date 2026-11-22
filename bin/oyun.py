@@ -19,9 +19,12 @@ def oyun_bilgisi(ayar):
     ham = (ayar or {}).get("oyun")
     if ham is None:
         return {**VARSAYILAN, "takma_adlar": list(VARSAYILAN["takma_adlar"])}
+    if not isinstance(ham, dict):
+        raise ValueError("ayar.oyun bir nesne olmalı")
     ad = (ham.get("ad") or "").strip()
     if not ad:
         raise ValueError("ayar.oyun.ad boş olamaz")
+    kisa(ad)   # dizin/dosya adı üretilemeyen ad (ör. yalnız ASCII dışı) yükleme anında düşsün
     return {
         "ad": ad,
         "kisa_ad": (ham.get("kisa_ad") or "").strip() or ad,
@@ -110,5 +113,8 @@ def kuyruk_dizini(aday_ya_da_oyun, kok):
     if isinstance(aday_ya_da_oyun, dict):
         return kok if _varsayilan_mi(aday_ya_da_oyun) else kok / kisa(aday_ya_da_oyun["ad"])
     if "--" in aday_ya_da_oyun:
-        return kok / aday_ya_da_oyun.split("--", 1)[0]
+        onek = aday_ya_da_oyun.split("--", 1)[0]
+        if kisa(onek) != onek:
+            raise ValueError(f"geçersiz oyun öneki: {onek!r}")
+        return kok / onek
     return kok

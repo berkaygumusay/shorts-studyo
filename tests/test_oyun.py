@@ -1,4 +1,5 @@
 import pytest, oyun
+from pathlib import Path
 RDR = {"ad": "Red Dead Redemption 2", "kisa_ad": "RDR2", "takma_adlar": ["RDR 2"], "yayinci": "Rockstar Games"}
 
 def test_varsayilan_gta():
@@ -48,3 +49,19 @@ def test_kuyruk_dizini(tmp_path):
     assert oyun.kuyruk_dizini("bigfoot-sasquatch", tmp_path) == tmp_path
     assert oyun.kuyruk_dizini("red-dead-redemption-2--vampire", tmp_path) == tmp_path / "red-dead-redemption-2"
     assert oyun.kuyruk_dizini(RDR, tmp_path) == tmp_path / "red-dead-redemption-2"
+
+
+def test_kuyruk_dizini_gecersiz_onek(tmp_path):
+    for kotu in ("../x--y", "Büyük--x", "a/b--x", "--x"):
+        with pytest.raises(ValueError): oyun.kuyruk_dizini(kotu, tmp_path)
+    assert oyun.kuyruk_dizini("rdr2--x", tmp_path) == tmp_path / "rdr2"
+
+def test_oyun_bilgisi_nesne_olmayan_ve_kisa_uretilemeyen():
+    with pytest.raises(ValueError): oyun.oyun_bilgisi({"oyun": "RDR2"})
+    with pytest.raises(ValueError): oyun.oyun_bilgisi({"oyun": {"ad": "原神"}})
+
+def test_kuyruk_koku_env_ve_varsayilan(monkeypatch, tmp_path):
+    monkeypatch.setenv("MOTOR_KUYRUK", str(tmp_path))
+    assert oyun.kuyruk_koku() == tmp_path
+    monkeypatch.delenv("MOTOR_KUYRUK")
+    assert oyun.kuyruk_koku() == Path(oyun.__file__).resolve().parent.parent / "kuyruk"
