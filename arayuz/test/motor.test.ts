@@ -197,13 +197,14 @@ describe("dogrula", () => {
   it("geçersiz ek kaynak anahtarı/değeri süreç başlatmadan GecersizGirdi", async () => {
     const tarama = path.join(k.kuyruk, "tarama-4.jsonl");
     fs.writeFileSync(tarama, "");
-    for (const ek of [
+    const kotuler: Record<string, string[]>[] = [
       { "--onayla": ["https://x"] },
       { "a=b": ["https://x"] },
       { a: ["-x"] },
       { a: ["http://x"] },
       { a: ["https://x y"] },
-    ]) {
+    ];
+    for (const ek of kotuler) {
       await expect(motor().dogrula(oyun, tarama, ek)).rejects.toBeInstanceOf(GecersizGirdi);
     }
     expect(cagrilar).toHaveLength(0);
