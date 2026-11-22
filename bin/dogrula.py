@@ -8,8 +8,12 @@ Bu betik yalnız makinece sayılabileni yapar. Görüntülü kanıtın aynı oyu
 zekâ sahtesi olmadığı ve haber kaynakları Ajan adımında (istemler/dogrula.md: web araması + kare bakışı)
 kontrol edilip `--ek-kaynak` ile eklenir. Onayı yalnız insan verir: `motor.sh onayla <aday_id>`.
 
-Kullanım: dogrula.py [--tarama kuyruk/tarama-X.jsonl] [--ek-kaynak aday_id=url ...]
-          dogrula.py --onayla aday_id   (yalnız insan çalıştırır; kuyruk/onaylanan.jsonl'a ekler)
+Kuyruk oyun başına ayrılır: varsayılan oyun (GTA 6) kuyruk/ köküne, diğerleri kuyruk/<oyun-kisa-adi>/ altına yazar.
+Her kayda "video_kaynak" (farklı kanal sayısı; ek kaynaklar girmez) eklenir; arayüz "tıklanabilir" kararını
+`durum == "hazir" and video_kaynak >= 2` ile verir.
+
+Kullanım: dogrula.py [--oyun AD] [--tarama kuyruk/tarama-X.jsonl] [--ek-kaynak aday_id=url ...]
+          dogrula.py --onayla aday_id   (yalnız insan çalıştırır; dizin kimlikten çıkar, onaylanan.jsonl'a ekler)
 """
 import argparse
 import datetime as dt
@@ -17,24 +21,38 @@ import json
 import sys
 from pathlib import Path
 
-MOTOR = Path(__file__).resolve().parents[1]
-K = MOTOR / "kuyruk"
+import oyun as oyunmod
 
 
-def son_tarama():
+def son_tarama(K):
     t = sorted(K.glob("tarama-*.jsonl"))
     if not t:
         sys.exit("tarama yok: önce motor.sh tara")
     return t[-1]
 
 
+def goster(yol, kok):
+    try:
+        return "kuyruk/" + str(yol.relative_to(kok))
+    except ValueError:
+        return str(yol)
+
+
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--oyun", help="oyun adı (yoksa varsayılan oyun = kuyruk/ kökü)")
     ap.add_argument("--tarama")
     ap.add_argument("--ek-kaynak", nargs="*", default=[], help="aday_id=url (haber/wiki/başka kanal)")
     ap.add_argument("--onayla")
     ap.add_argument("--not", dest="onay_notu", default="kullanıcı onayı")
     a = ap.parse_args()
+    kok = oyunmod.kuyruk_koku()
+    if a.onayla:
+        K = oyunmod.kuyruk_dizini(a.onayla, kok)
+    elif a.oyun:
+        K = oyunmod.kuyruk_dizini(oyunmod.oyun_bilgisi({"oyun": {"ad": a.oyun}}), kok)
+    else:
+        K = oyunmod.kuyruk_dizini(oyunmod.oyun_bilgisi({}), kok)
     durum_yolu = K / "dogrulama.json"
     durum = json.loads(durum_yolu.read_text()) if durum_yolu.exists() else {}
 
@@ -46,10 +64,11 @@ def main():
             f.write(json.dumps(kayit, ensure_ascii=False) + "\n")
         durum[a.onayla]["durum"] = "onaylandi"
         durum_yolu.write_text(json.dumps(durum, ensure_ascii=False, indent=1))
-        print(f"onaylandı: {a.onayla} -> kuyruk/onaylanan.jsonl (sonraki: motor.sh topla {a.onayla})")
+        print(f"onaylandı: {a.onayla} -> {goster(K / 'onaylanan.jsonl', kok)} (sonraki: motor.sh topla {a.onayla})")
         return
 
-    tarama = Path(a.tarama) if a.tarama else son_tarama()
+    K.mkdir(parents=True, exist_ok=True)
+    tarama = Path(a.tarama) if a.tarama else son_tarama(K)
     for s in (json.loads(x) for x in tarama.read_text().splitlines() if x.strip()):
         d = durum.setdefault(s["id"], {"id": s["id"], "ek_kaynak": [], "durum": "bekler"})
         if d["durum"] == "onaylandi":
@@ -64,6 +83,7 @@ def main():
         if d["durum"] == "onaylandi":
             continue
         kanallar = {v["kanal"] for v in d.get("videolar", [])}
+        d["video_kaynak"] = len(kanallar)
         d["bagimsiz_kaynak"] = len(kanallar) + len(d["ek_kaynak"])
         if d.get("kara_liste_isareti"):
             d["durum"] = "kara liste - elle bak"   # spoiler/çıplaklık/şüphe sözcüğü: otomatik hazır olamaz
@@ -92,4 +112,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except ValueError as e:
+        sys.exit(f"hata: {e}")

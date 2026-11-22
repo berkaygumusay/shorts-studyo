@@ -10,13 +10,16 @@
 Kilit an seçimi Ajan adımıdır (istemler/kurgu.md): kare sayfalarına bakılır, gerekirse 2 fps ayrıntı sayfası
 çıkarılır. İsteğe bağlı ikinci göz: harici bir model/araçla kare incelemesi (motor çağırmaz).
 
-Kullanım: topla.py <ad> <url1> <url2> [<url3>]   ya da   topla.py <ad> --aday <aday_id>  (kuyruk/onaylanan.jsonl)
+Kullanım: topla.py <ad> <url1> <url2> [<url3>]   ya da   topla.py <ad> --aday <aday_id>
+          (onaylanan.jsonl aday kimliğinin oyununa göre kuyruk/ ya da kuyruk/<oyun>/ altından okunur)
 """
 import argparse
 import json
 import subprocess
 import sys
 from pathlib import Path
+
+import oyun as oyunmod
 
 MOTOR = Path(__file__).resolve().parents[1]
 
@@ -36,10 +39,19 @@ def main():
     a = ap.parse_args()
     urller = list(a.urller)
     if a.aday:
-        for x in (MOTOR / "kuyruk" / "onaylanan.jsonl").read_text().splitlines():
+        onayli = oyunmod.kuyruk_dizini(a.aday, oyunmod.kuyruk_koku()) / "onaylanan.jsonl"
+        if not onayli.exists():
+            sys.exit(f"hata: onaylanan aday yok: {a.aday} ({onayli} bulunamadı)")
+        bulundu = False
+        for x in onayli.read_text().splitlines():
+            if not x.strip():
+                continue
             d = json.loads(x)
             if d["id"] == a.aday:
+                bulundu = True
                 urller += [v["url"] for v in d.get("videolar", [])]
+        if not bulundu:
+            sys.exit(f"hata: aday onaylananlar arasında değil: {a.aday} ({onayli})")
     # aynı kanaldan ikinci videoyu alma (bağımsız kaynak kuralı)
     J = MOTOR / "isler" / a.ad
     ham = J / "kaynak" / "ham"
@@ -92,4 +104,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except ValueError as e:
+        sys.exit(f"hata: {e}")
