@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { anlikGoruntu, Butunluk, depoKorunanlari, karsilastir, KILIT_ISARETI_ADI, kokKorunanlari } from "../src/butunluk.js";
 import { KapiIhlali, Kilitli } from "../src/hatalar.js";
+import { motorAraclariniCoz, motorYolDizinleri } from "../src/yollar.js";
 import type { Kokler } from "../src/yollar.js";
 
 let tmp: string;
@@ -254,7 +255,11 @@ describe("Butunluk.korumali", () => {
     const hata = await b.korumali([], async () => yaz(join(k.depo, "montaj/kur.py"), "x")).catch((e) => e);
     expect(hata).toBeInstanceOf(KapiIhlali);
     expect(hata.depoDuzeyi).toBe(true);
-    expect(hata.ihlaller).toEqual([{ yol: join(gercekTmp, "depo/montaj/kur.py"), tur: "eklendi" }]);
+    // Depo kökünün girdi listesi de değişti (yeni `montaj` adı): kökün kendisi ayrıca "degisti" olarak raporlanır.
+    expect(hata.ihlaller).toEqual([
+      { yol: join(gercekTmp, "depo"), tur: "degisti" },
+      { yol: join(gercekTmp, "depo/montaj/kur.py"), tur: "eklendi" },
+    ]);
   });
 
   it("kuyruk/x/onaylanan.jsonl'a satır: kök düzeyi, kilitlemez", async () => {
@@ -310,7 +315,7 @@ describe("Butunluk.korumali", () => {
       })
       .catch((e) => e);
     expect(h).toBeInstanceOf(KapiIhlali);
-    expect(h.ihlaller[0]?.tur).toBe("silindi");
+    expect(h.ihlaller.find((i: { yol: string }) => i.yol === join(gercekTmp, "depo/motor.sh"))?.tur).toBe("silindi");
     expect(b.kilitli).toBe(true);
   });
 
@@ -538,7 +543,164 @@ describe("Butunluk.korumali", () => {
   });
 });
 
+describe("araç yolları (ekKorunanlar / yolDizinleri)", () => {
+  let arac: string;
+  let yolDizini: string;
+  beforeEach(() => {
+    yolDizini = join(tmp, "yol1");
+    arac = join(yolDizini, "ffmpeg");
+    yaz(arac, "#!/bin/sh\necho ffmpeg\n");
+    chmodSync(arac, 0o755);
+    yaz(join(yolDizini, "ls"), "x");
+  });
+
+  it("korunan araç ikilisinin değişimi depo düzeyi ihlal ve kilit (okuma/çalıştırma değil)", async () => {
+    const b = new Butunluk(k, { ekKorunanlar: [arac], yolDizinleri: [yolDizini] });
+    await expect(b.korumali([], async () => void readFileSync(arac))).resolves.toBeUndefined();
+    const h = await b.korumali([], async () => appendFileSync(arac, "# kotu\n")).catch((e: unknown) => e);
+    expect(h).toBeInstanceOf(KapiIhlali);
+    expect((h as KapiIhlali).depoDuzeyi).toBe(true);
+    expect((h as KapiIhlali).ihlaller).toEqual([{ yol: join(gercekTmp, "yol1/ffmpeg"), tur: "degisti" }]);
+    expect(b.kilitli).toBe(true);
+  });
+
+  it("araç yoluna sembolik bağ konup hedefi değiştirilirse bağın kendisi yakalanır", async () => {
+    const bag = join(yolDizini, "ffprobe");
+    symlinkSync(arac, bag);
+    const b = new Butunluk(k, { ekKorunanlar: [bag, arac] });
+    const h = await b
+      .korumali([], async () => {
+        rmSync(bag);
+        symlinkSync(join(yolDizini, "ls"), bag);
+      })
+      .catch((e: unknown) => e);
+    expect(h).toBeInstanceOf(KapiIhlali);
+    expect((h as KapiIhlali).depoDuzeyi).toBe(true);
+    expect((h as KapiIhlali).ihlaller.map((i) => i.yol)).toEqual([join(gercekTmp, "yol1/ffprobe")]);
+  });
+
+  it("PATH dizinine yeni bir ikili konması depo düzeyi ihlal ve kilit; .DS_Store ve mevcut girdinin içeriği değil", async () => {
+    const b = new Butunluk(k, { yolDizinleri: [yolDizini] });
+    await b.korumali([], async () => {
+      yaz(join(yolDizini, ".DS_Store"), "finder");
+      appendFileSync(join(yolDizini, "ls"), "y"); // dizin yalnız girdi adlarıyla korunur
+    });
+    expect(b.kilitli).toBe(false);
+    const h = await b.korumali([], async () => yaz(join(yolDizini, "bash"), "#!/bin/sh\n")).catch((e: unknown) => e);
+    expect(h).toBeInstanceOf(KapiIhlali);
+    expect((h as KapiIhlali).depoDuzeyi).toBe(true);
+    expect((h as KapiIhlali).ihlaller).toEqual([{ yol: join(gercekTmp, "yol1"), tur: "degisti" }]);
+    expect(b.kilitli).toBe(true);
+  });
+
+  it("PATH dizini sembolik bağsa gerçek yolunun listesi izlenir; sonradan beliren PATH dizini 'eklendi' ve depo düzeyi", async () => {
+    const bag = join(tmp, "yol-bag");
+    symlinkSync(yolDizini, bag);
+    const b = new Butunluk(k, { yolDizinleri: [bag, join(tmp, "henuz-yok")] });
+    const h = await b
+      .korumali([], async () => {
+        yaz(join(yolDizini, "node"), "x");
+        yaz(join(tmp, "henuz-yok/ikili"), "x");
+      })
+      .catch((e: unknown) => e);
+    expect(h).toBeInstanceOf(KapiIhlali);
+    expect((h as KapiIhlali).depoDuzeyi).toBe(true);
+    expect((h as KapiIhlali).ihlaller.map((i) => `${i.tur}:${i.yol.slice(gercekTmp.length)}`)).toEqual(["eklendi:/henuz-yok", "degisti:/yol1"]);
+  });
+});
+
+describe("depo kökü (listesi ve doğrudan altındaki dosyalar)", () => {
+  it("kökte yeni pyproject.toml / uv.toml: depo düzeyi ihlal ve kilit", async () => {
+    for (const ad of ["pyproject.toml", "uv.toml"]) {
+      const b = new Butunluk(k);
+      const h = await b.korumali([], async () => yaz(join(k.depo, ad), "[tool]\n")).catch((e: unknown) => e);
+      expect(h, ad).toBeInstanceOf(KapiIhlali);
+      expect((h as KapiIhlali).depoDuzeyi).toBe(true);
+      expect((h as KapiIhlali).ihlaller.map((i) => i.yol)).toEqual([join(gercekTmp, "depo"), join(gercekTmp, `depo/${ad}`)]);
+      expect(b.kilitli).toBe(true);
+      rmSync(join(k.depo, ad));
+    }
+  });
+
+  it("kökteki herhangi bir düz dosyanın içeriği (listede olmayan README) ve yeni kök dizini korunur", async () => {
+    yaz(join(k.depo, "README.md"), "a");
+    const b = new Butunluk(k);
+    const h = await b.korumali([], async () => writeFileSync(join(k.depo, "README.md"), "b")).catch((e: unknown) => e);
+    expect((h as KapiIhlali).depoDuzeyi).toBe(true);
+    const b2 = new Butunluk(k);
+    const h2 = await b2.korumali([], async () => mkdirSync(join(k.depo, "yeni-dizin"))).catch((e: unknown) => e);
+    expect(h2).toBeInstanceOf(KapiIhlali);
+    expect((h2 as KapiIhlali).depoDuzeyi).toBe(true);
+  });
+
+  it("alt dizine inilmez: korunmayan kök alt dizininin içi (depo/notlar), .DS_Store ve okuma yanlış alarm değil", async () => {
+    yaz(join(k.depo, "notlar/a.txt"), "a");
+    yaz(join(k.depo, "README.md"), "a");
+    const b = new Butunluk(k);
+    await b.korumali([], async () => {
+      appendFileSync(join(k.depo, "notlar/a.txt"), "b");
+      yaz(join(k.depo, "notlar/yeni.txt"), "c");
+      yaz(join(k.depo, ".DS_Store"), "finder");
+      mkdirSync(join(k.depo, ".pytest_cache")); // pytest'in kendiliğinden açtığı önbellek
+      readFileSync(join(k.depo, "README.md"));
+    });
+    expect(b.kilitli).toBe(false);
+  });
+
+  it("kök kayıt dosyası (depo içindeki islenen.jsonl) kök düzeyi kalır: kilitlemez", async () => {
+    const kk: Kokler = { ...k, islenen: join(k.depo, "islenen.jsonl") };
+    yaz(kk.islenen, "");
+    const b = new Butunluk(kk);
+    const h = await b.korumali([], async () => appendFileSync(kk.islenen, "{}\n")).catch((e: unknown) => e);
+    expect(h).toBeInstanceOf(KapiIhlali);
+    expect((h as KapiIhlali).depoDuzeyi).toBe(false);
+    expect(b.kilitli).toBe(false);
+  });
+});
+
 describe("gerçek depo", () => {
+  it("tam görüntü (araçlar, PATH dizinleri, depo kökü) 3 sn altında; art arda iki görüntü ihlalsiz", () => {
+    const gercek = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+    const bos = mkdtempSync(join(tmpdir(), "butunluk-gercek-tam-"));
+    try {
+      const kg: Kokler = {
+        depo: gercek,
+        isler: join(bos, "isler"),
+        kuyruk: join(bos, "kuyruk"),
+        inceleme: join(bos, "inceleme"),
+        kesif: join(bos, "kesif"),
+        islenen: join(bos, "islenen.jsonl"),
+      };
+      const araclar = motorAraclariniCoz(kg, process.env);
+      const b = new Butunluk(kg, { ekKorunanlar: araclar.yollar, yolDizinleri: motorYolDizinleri(kg, process.env) });
+      const t0 = performance.now();
+      const g1 = b.anlikGoruntuAl();
+      const sure = performance.now() - t0;
+      expect(sure).toBeLessThan(3000);
+      const g2 = b.anlikGoruntuAl();
+      expect(karsilastir(g1, g2, [])).toEqual([]); // yanlış alarm yok
+      const yollar = [...g1.keys()];
+      expect(yollar).toContain(join(realpathSync.native(gercek), "motor.sh")); // kök dosyası
+      expect(yollar).toContain(realpathSync.native(gercek)); // kökün kendisi (liste)
+      expect(araclar.yollar.length).toBeGreaterThan(0);
+      for (const d of motorYolDizinleri(kg, process.env)) if (existsSync(d)) expect(yollar).toContain(realpathSync.native(d)); // PATH dizin girdisi
+    } finally {
+      rmSync(bos, { recursive: true, force: true });
+    }
+  });
+
+  it("motorAraclariniCoz: bulunamayan araç atlanır ve bildirilir", () => {
+    const bos = mkdtempSync(join(tmpdir(), "butunluk-arac-"));
+    try {
+      const kg: Kokler = { depo: join(bos, "depo"), isler: join(bos, "i"), kuyruk: join(bos, "k"), inceleme: join(bos, "n"), kesif: join(bos, "e"), islenen: join(bos, "o") };
+      const r = motorAraclariniCoz(kg, { HOME: bos });
+      expect(r.yollar.length + r.bulunamayan.length).toBeGreaterThanOrEqual(9);
+      expect(r.yollar.every((y) => y.startsWith("/"))).toBe(true);
+    } finally {
+      rmSync(bos, { recursive: true, force: true });
+    }
+  });
+
   it("depoKorunanlari hızlı taranır ve bin/kontrol.py'yi bulur (salt okunur)", () => {
     const gercek = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
     const bos = mkdtempSync(join(tmpdir(), "butunluk-gercek-"));

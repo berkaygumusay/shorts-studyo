@@ -166,6 +166,54 @@ export function anlikGoruntu(yollar: string[], dosyaOku: Okuyucu = (p) => fs.rea
   return g;
 }
 
+/**
+ * Dizinin KENDİSİ: tür + mode + (sıralı) girdi adlarının özeti; içine inilmez. Dizine yeni bir ad eklenmesi/silinmesi
+ * dizin girdisinin değişmesidir (mtime/ctime/nlink kullanılmaz: yazan olmasa da oynaklık yanlış alarm üretirdi).
+ * `.DS_Store` adlara girmez (Finder kendiliğinden oluşturur). Olmayan dizin görüntüye girmez ("eklendi" olur).
+ */
+function dizinListesiEkle(g: Goruntu, yol: string, atlanan: ReadonlySet<string> = ATLANAN): void {
+  if (ATLANAN.has(path.basename(yol))) return;
+  let st: fs.Stats;
+  try {
+    st = fs.lstatSync(yol);
+  } catch (e) {
+    if (!yoksa(e)) g.set(yol, { tur: "o", imza: "okunamadi", nlink: 1 });
+    return;
+  }
+  if (!st.isDirectory()) {
+    const im = imzala(yol, (p) => fs.readFileSync(p), false);
+    if (im !== null) g.set(yol, im);
+    return;
+  }
+  let adlar: string[];
+  try {
+    adlar = fs.readdirSync(yol).filter((a) => !atlanan.has(a)).sort();
+  } catch (e) {
+    if (!yoksa(e)) g.set(yol, { tur: "o", imza: "okunamadi", nlink: 1 });
+    return;
+  }
+  const ozet = createHash("sha256").update(JSON.stringify(adlar)).digest("hex");
+  g.set(yol, { tur: "d", imza: `d:${st.mode}:liste:${ozet}`, nlink: st.nlink });
+}
+
+// Depo kökü listesinde ayrıca atlananlar: pytest'in kendiliğinden açtığı önbellek (içinde kod yok).
+const KOK_LISTESI_ATLANAN = new Set([...ATLANAN, ".pytest_cache"]);
+
+/** Dizinin doğrudan altındaki dizin OLMAYAN girdiler (düz dosya, bağ): içerik imzasıyla; alt dizinlere inilmez. */
+function ustDosyalariEkle(g: Goruntu, dizin: string, dosyaOku: Okuyucu): void {
+  let girdiler: fs.Dirent[];
+  try {
+    girdiler = fs.readdirSync(dizin, { withFileTypes: true });
+  } catch (e) {
+    if (!yoksa(e)) g.set(dizin, { tur: "o", imza: "okunamadi", nlink: 1 });
+    return;
+  }
+  for (const girdi of girdiler) {
+    if (ATLANAN.has(girdi.name) || girdi.isDirectory()) continue;
+    yuru(path.join(dizin, girdi.name), g, dosyaOku, false);
+  }
+}
+
 type Sonuc = { ihlaller: Ihlal[]; kokBozuk: boolean };
 
 function karsilastirCozulmus(once: Goruntu, sonra: Goruntu, izinler: CozulmusIzin[]): Sonuc {
@@ -212,6 +260,20 @@ export function karsilastir(once: Goruntu, sonra: Goruntu, izinli: Izin[]): Ihla
 /** Kalıcı kilit işareti: `<isler>/.arayuz.kilitli`. `uygulamaKur` bu dosya varken başlamaz. */
 export const KILIT_ISARETI_ADI = ".arayuz.kilitli";
 
+export type ButunlukSecenekleri = {
+  /**
+   * Motorun çalıştırdığı araçların (bash, python3, uv, ffmpeg, ...) mutlak yolları: düz dosya olarak korunur
+   * (stat imzası + ≤ 20 MB ise sha256). Değişimi depo düzeyi ihlaldir ve kilitler. Sembolik bağ ise bağın kendisi
+   * (hedef metni dahil) korunur; hedefini de ayrıca vermek çağırana aittir.
+   */
+  ekKorunanlar?: string[];
+  /**
+   * Motorun PATH dizinleri: dizinin KENDİSİ (tür + mode + sıralı girdi adları) korunur, içine inilmez; PATH'te öne
+   * yeni bir ikili yerleştirmek dizinin değişmesidir ve depo düzeyi ihlaldir.
+   */
+  yolDizinleri?: string[];
+};
+
 export class Butunluk {
   #kilitli = false;
   #isaretYazildi = false;
@@ -221,7 +283,15 @@ export class Butunluk {
   readonly #yollar: string[];
   readonly #isaretYolu: string;
 
-  constructor(k: Kokler) {
+  readonly #ekDosyalar: string[];
+  readonly #dizinListeleri: string[];
+  /** Depo kökünün gerçek yolu: kökün KENDİSİ (girdi adları) ve doğrudan altındaki dosyalar korunur. */
+  readonly #depoGercek: string;
+  /** Her biri tam bu yolda bir ihlal olursa depo düzeyi sayılan yollar. */
+  readonly #kilitYollari: Set<string>;
+  readonly #kokYollari: Set<string>;
+
+  constructor(k: Kokler, secenek: ButunlukSecenekleri = {}) {
     // Var olan kök sembolik bağ olamaz: altı yürünmez ve kapı sessizce açılırdı.
     for (const [ad, yol] of [
       ["isler", k.isler],
@@ -251,6 +321,27 @@ export class Butunluk {
     this.#depoKokleri = depoAdaylari(k).map(koklu);
     this.#yollar = [...this.#depoKokleri, ...kokKorunanlari(k).map(koklu)];
     this.#isaretYolu = path.join(path.resolve(k.isler), KILIT_ISARETI_ADI);
+    this.#depoGercek = koklu(k.depo);
+    this.#ekDosyalar = (secenek.ekKorunanlar ?? []).filter((y) => y !== "").map(koklu);
+    // PATH dizininin gerçek yolu (son bileşen bağ olabilir; `koklu` son bileşeni izlemez).
+    this.#dizinListeleri = [...(secenek.yolDizinleri ?? []).filter((y) => y !== "").map((y) => gercekYol(y)), this.#depoGercek];
+    this.#kilitYollari = new Set([...this.#ekDosyalar, ...this.#dizinListeleri]);
+    this.#kokYollari = new Set(kokKorunanlari(k).map(koklu));
+  }
+
+  /** Kapının karşılaştırdığı tam görüntü (testler ve ölçüm için). */
+  anlikGoruntuAl(): Goruntu {
+    const g = anlikGoruntu([...this.#yollar, ...this.#ekDosyalar]);
+    ustDosyalariEkle(g, this.#depoGercek, (p) => fs.readFileSync(p));
+    for (const d of this.#dizinListeleri) dizinListesiEkle(g, d, d === this.#depoGercek ? KOK_LISTESI_ATLANAN : ATLANAN);
+    return g;
+  }
+
+  #depoDuzeyiMi(yol: string): boolean {
+    if (this.#depoKokleri.some((d) => icinde(yol, d))) return true;
+    if (this.#kilitYollari.has(yol)) return true;
+    // Depo kökünün doğrudan altındaki dosya (ör. yeni pyproject.toml); kök kayıt dosyaları (islenen.jsonl) hariç.
+    return path.dirname(yol) === this.#depoGercek && !this.#kokYollari.has(yol);
   }
 
   /**
@@ -299,7 +390,7 @@ export class Butunluk {
     try {
       // İzinli yollar ajan çalışmadan önce sabitlenir.
       const izinKoklari = cozIzinler(izinli);
-      const once = anlikGoruntu(this.#yollar);
+      const once = this.anlikGoruntuAl();
       let deger!: T;
       let hata: unknown;
       let basarisiz = false;
@@ -311,13 +402,13 @@ export class Butunluk {
       }
       let sonuc: Sonuc;
       try {
-        sonuc = karsilastirCozulmus(once, anlikGoruntu(this.#yollar), izinKoklari);
+        sonuc = karsilastirCozulmus(once, this.anlikGoruntuAl(), izinKoklari);
       } catch (e) {
         this.#kilitle("bütünlük denetimi tamamlanamadı"); // doğrulanamayan bütünlük bozuk sayılır
         throw new Error(`bütünlük denetimi tamamlanamadı: ${(e as Error).message}`, { cause: e });
       }
       if (sonuc.ihlaller.length > 0) {
-        const depoDuzeyi = sonuc.kokBozuk || sonuc.ihlaller.some((i) => this.#depoKokleri.some((d) => icinde(i.yol, d)));
+        const depoDuzeyi = sonuc.kokBozuk || sonuc.ihlaller.some((i) => this.#depoDuzeyiMi(i.yol));
         if (depoDuzeyi) this.#kilitle(`ajan korunan depo dosyalarına dokundu: ${sonuc.ihlaller.slice(0, 3).map((i) => path.basename(i.yol)).join(", ")}`);
         throw new KapiIhlali(sonuc.ihlaller, depoDuzeyi);
       }

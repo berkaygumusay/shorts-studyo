@@ -17,7 +17,7 @@ import { Oturum } from "./oturum.js";
 import { SahteAjan, senaryoyuYukle } from "./sahte-ajan.js";
 import { OlayYayini, Rezervasyon, Sira } from "./sira.js";
 import { sunucuyuKur } from "./sunucu.js";
-import { kokleriCoz, motorOrtami, type Kokler } from "./yollar.js";
+import { kokleriCoz, motorAraclariniCoz, motorOrtami, motorYolDizinleri, type Kokler } from "./yollar.js";
 
 type Ortam = Record<string, string | undefined>;
 
@@ -44,6 +44,8 @@ export type Uygulama = {
   oturum: Oturum;
   k: Kokler;
   port: number;
+  /** PATH'te bulunamayan (bu yüzden korunmayan) motor araçları; çağıran günlüğe yazar. */
+  bulunamayanAraclar: string[];
   /** Başlangıçta yarıda işaretlenenlerin sayıları (ad/yol yok). */
   ozet: { isler: number; kesifler: number; okunamayan: number };
   sira: Sira;
@@ -270,7 +272,10 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
     const ozet = { isler: yarida.isler.length, kesifler: yarida.kesifler.length, okunamayan: yarida.okunamayan.length };
 
     const calistirici = o.calistirici ?? gercekCalistirici;
-    const butunluk = new Butunluk(k);
+    // Motorun PATH'inde çalıştırdığı araçlar ve PATH dizinleri de korunur: ajan, motorun çalıştıracağı bir ikiliyi
+    // değiştirir ya da PATH'te öne yeni bir ikili yerleştirirse sunucu kilitlenir.
+    const araclar = motorAraclariniCoz(k, env);
+    const butunluk = new Butunluk(k, { ekKorunanlar: araclar.yollar, yolDizinleri: motorYolDizinleri(k, env) });
     const sira = new Sira();
     const rezervasyon = new Rezervasyon();
     const yayin = new OlayYayini();
@@ -337,7 +342,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       })();
       return kapanis;
     };
-    return { app, oturum, k, port, ozet, sira, yayin, butunluk, kesif, is, birak, kapat };
+    return { app, oturum, k, port, ozet, bulunamayanAraclar: araclar.bulunamayan, sira, yayin, butunluk, kesif, is, birak, kapat };
   } catch (e) {
     birak();
     throw e;
@@ -352,6 +357,7 @@ function main(): void {
     console.error(e instanceof Error ? e.message : "başlatılamadı");
     process.exit(1);
   }
+  if (u.bulunamayanAraclar.length > 0) console.warn(`korunmayan araçlar (PATH'te bulunamadı): ${u.bulunamayanAraclar.join(", ")}`);
   console.log(`açılış: ${u.ozet.isler} iş, ${u.ozet.kesifler} keşif yarıda işaretlendi; okunamayan kayıt: ${u.ozet.okunamayan}`);
   let sunucu: ReturnType<typeof serve> | undefined;
   const kapat = (kod: number): void => {

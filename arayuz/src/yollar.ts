@@ -95,6 +95,50 @@ export function motorOrtami(k: Kokler, env: Ortam): Record<string, string> {
   return o;
 }
 
+/** Motorun (motor.sh + bin/*.py + montaj) PATH üzerinden çalıştırdığı araçlar. */
+export const MOTOR_ARACLARI = ["bash", "python3", "uv", "ffmpeg", "ffprobe", "yt-dlp", "node", "npm", "npx"] as const;
+
+/** Motorun PATH dizinleri (sıralı); `motorOrtami` ile aynı kaynak. */
+export function motorYolDizinleri(k: Kokler, env: Ortam): string[] {
+  return (motorOrtami(k, env).PATH ?? "").split(":").filter((d) => d !== "");
+}
+
+/**
+ * `MOTOR_ARACLARI` için PATH'te (motorun gördüğü sırayla) bulunan ilk çalıştırılabilir düz dosya: bulunan yol ve (bağsa)
+ * gerçek yolu. Bulunamayanlar ayrıca döner; çağıran bunları günlüğe yazar ve atlar.
+ */
+export function motorAraclariniCoz(k: Kokler, env: Ortam): { yollar: string[]; bulunamayan: string[] } {
+  const dizinler = motorYolDizinleri(k, env);
+  const yollar: string[] = [];
+  const bulunamayan: string[] = [];
+  for (const arac of MOTOR_ARACLARI) {
+    let bulunan: string | null = null;
+    for (const d of dizinler) {
+      const aday = path.join(d, arac);
+      try {
+        fs.accessSync(aday, fs.constants.X_OK);
+        if (!fs.statSync(aday).isFile()) continue;
+        bulunan = aday;
+        break;
+      } catch {
+        /* bu dizinde yok */
+      }
+    }
+    if (bulunan === null) {
+      bulunamayan.push(arac);
+      continue;
+    }
+    yollar.push(bulunan);
+    try {
+      const gercek = fs.realpathSync.native(bulunan);
+      if (gercek !== bulunan) yollar.push(gercek);
+    } catch {
+      /* gerçek yol çözülemedi: bağın kendisi korunur */
+    }
+  }
+  return { yollar, bulunamayan };
+}
+
 export function adGecerli(ad: string): boolean {
   return AD_DESENI.test(ad);
 }
