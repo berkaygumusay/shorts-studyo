@@ -15,7 +15,8 @@ import { KesifAkisi, type KesifAyari } from "./kesif-akisi.js";
 import { gercekCalistirici, Motor, type Calistirici } from "./motor.js";
 import { Oturum } from "./oturum.js";
 import { SahteAjan, senaryoyuYukle } from "./sahte-ajan.js";
-import { OlayYayini, Rezervasyon, Sira, YAZ_ONEKI } from "./sira.js";
+import { motorSatirlari } from "./motor-gunlugu.js";
+import { kaydetVeYayinla, OlayYayini, Rezervasyon, Sira, YAZ_ONEKI } from "./sira.js";
 import { sunucuyuKur } from "./sunucu.js";
 import { kokleriCoz, motorAraclariniCoz, motorOrtami, motorYolDizinleri, type Kokler } from "./yollar.js";
 
@@ -51,6 +52,7 @@ export type Uygulama = {
   sira: Sira;
   yayin: OlayYayini;
   butunluk: Butunluk;
+  motor: Motor;
   kesif: KesifAkisi;
   is: IsAkisi;
   /** Tek örnek kilidini bırakır (kapanışta; birden çok çağrı zararsız). */
@@ -279,7 +281,12 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
     const sira = new Sira();
     const rezervasyon = new Rezervasyon();
     const yayin = new OlayYayini();
-    const motor = new Motor(k, calistirici, env);
+    const motor = new Motor(
+      k,
+      calistirici,
+      env,
+      motorSatirlari((ad, ileti) => void kaydetVeYayinla(k, yayin, ad, { tur: "motor", ileti })),
+    );
     const kesif = new KesifAkisi({
       k,
       motor,
@@ -343,7 +350,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       })();
       return kapanis;
     };
-    return { app, oturum, k, port, ozet, bulunamayanAraclar: araclar.bulunamayan, sira, yayin, butunluk, kesif, is, birak, kapat };
+    return { app, oturum, k, port, ozet, bulunamayanAraclar: araclar.bulunamayan, sira, yayin, butunluk, motor, kesif, is, birak, kapat };
   } catch (e) {
     birak();
     throw e;

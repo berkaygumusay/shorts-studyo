@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { kilitAl, uygulamaKur } from "../src/ana.js";
-import { isOku, isYaz, olayEkle } from "../src/durum.js";
+import { isOku, isYaz, olayEkle, olaylariOku } from "../src/durum.js";
 import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, Kilitli, MotorHatasi, Reddedildi } from "../src/hatalar.js";
 import { gercekCalistirici, Motor, type Calistirici } from "../src/motor.js";
 import { Oturum } from "../src/oturum.js";
@@ -831,6 +831,23 @@ describe("uygulamaKur", () => {
     return t;
   }
   const slug = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+  it("motor satırları yalnız sunucunun kendi motor adımında, iş olayı olarak yazılır (ad'sız komut atılır)", async () => {
+    const t = kokKur();
+    fs.mkdirSync(path.join(t, "isler", "x"), { recursive: true });
+    const calistirici: Calistirici = async (_komut, _arg, s) => {
+      s.satir?.("out", "bir");
+      s.satir?.("err", "iki");
+      return { kod: 0, out: "", err: "" };
+    };
+    const u = uygulamaKur({ env: ortam(t), diskBosGb: () => 9, calistirici });
+    await u.motor.muzikGecici("x");
+    const motorOlaylari = olaylariOku(u.k, "x").filter((o) => o.tur === "motor");
+    expect(motorOlaylari.map((o) => o.ileti)).toEqual(["bir", "iki"]);
+    // `is` verilmeyen komut (onayla) satırları olay üretmez.
+    await u.motor.onayla("aday-1");
+    expect(olaylariOku(u.k, "x").filter((o) => o.tur === "motor")).toHaveLength(2);
+  });
 
   it("başlangıçta calisiyor iş yarida olur; özet yalnız sayı verir", () => {
     const t = kokKur();
