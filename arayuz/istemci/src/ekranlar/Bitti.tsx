@@ -1,10 +1,12 @@
 import { useState } from "react";
 import type { IsYaniti, Olay } from "../tipler";
+import { useTurAdi } from "../turler";
 
 type Props = { ad: string; is: IsYaniti; olaylar?: Olay[]; yenile?: () => void };
 
 export function Bitti({ ad, is }: Props) {
   const { kayit, ekran_yazilari: yazilar, yayin } = is;
+  const turAdi = useTurAdi(kayit.tur);
   const [pano, setPano] = useState<{ tamam: boolean; ileti: string } | null>(null);
   const yol = `/api/is/${encodeURIComponent(ad)}/medya`;
 
@@ -30,7 +32,7 @@ export function Bitti({ ad, is }: Props) {
   return (
     <div className="bitti-ekrani">
       <h2>
-        {kayit.baslik} · {kayit.oyun.kisa_ad} · {kayit.tur}
+        {kayit.baslik} · {kayit.oyun.kisa_ad} · {turAdi}
       </h2>
       <div className="bitti-izgara">
         <video className="bitti-video" controls src={`${yol}/video`} />

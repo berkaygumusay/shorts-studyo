@@ -66,7 +66,7 @@ export function YeniKesif({ kesif, olaylar = [], yenile, onekOyun }: Props) {
   const tanindi =
     kesif.oyun !== null ? (
       <p className="tanindi">
-        <span>✓ Tanındı:</span> <b>{kesif.oyun.ad}</b> ({kesif.oyun.kisa_ad}) · {kesif.oyun.yayinci}
+        <span>✓ Tanındı:</span> <b>{kesif.oyun.ad}</b> ({kesif.oyun.kisa_ad}){kesif.oyun.yayinci !== null && ` · ${kesif.oyun.yayinci}`}
       </p>
     ) : null;
 
@@ -130,7 +130,13 @@ export function YeniKesif({ kesif, olaylar = [], yenile, onekOyun }: Props) {
           {tanindi}
           <div className="kutu">
             <p>
-              <span className="donen" role="status" aria-label="taranıyor" /> {tur} · konular aranıyor…
+              {sirada ? (
+                <>sırada — üretim bitince başlar</>
+              ) : (
+                <>
+                  <span className="donen" role="status" aria-label="taranıyor" /> {tur} · konular aranıyor…
+                </>
+              )}
             </p>
             <ul className="olay-satirlari">
               {olaylar.map((o) => (

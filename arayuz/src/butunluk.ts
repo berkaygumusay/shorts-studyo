@@ -380,7 +380,7 @@ export class Butunluk {
     }
   }
 
-  /** Yalnız sunucu yeniden başlatılınca temizlenir; dışarıdan atanamaz. */
+  /** Kalıcı kilit: yeniden başlatmak temizlemez; önce `<isler>/.arayuz.kilitli` işaret dosyası elle silinmeli. Dışarıdan atanamaz. */
   get kilitli(): boolean {
     return this.#kilitli;
   }

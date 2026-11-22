@@ -32,7 +32,7 @@ http://127.0.0.1:4317/?b=<belirteç>
 
 Adresi tarayıcıda bir kez aç: belirteç çereze çevrilir ve geçersiz olur (aynı adres ikinci kez 403 verir). Belirteç yalnız
 belleğe ve bu satıra yazılır; dosyaya, günlüğe ya da API yanıtına girmez. Sunucuyu `Ctrl+C` ile durdur.
-Sunucu derlenmiş istemciyi (`istemci/dist`) `/` altında sunar; `/api/...` uç noktaları `src/sunucu.ts`'tedir. Bu görevde istemci yalnız kabuktur ("Shorts Stüdyo" başlığı); ekranlar sonraki görevlerde gelir.
+Sunucu derlenmiş istemciyi (`istemci/dist`) `/` altında sunar; `/api/...` uç noktaları `src/sunucu.ts`'tedir. İstemci kabuğu ve ekranları (yeni keşif, konu kartları, metin onayı, üretim, bitmiş iş) `istemci/` altındadır.
 
 ### İstemci (React 19 + Vite)
 

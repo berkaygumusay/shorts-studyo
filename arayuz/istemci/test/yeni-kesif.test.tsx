@@ -92,6 +92,28 @@ describe("yeni keşif ekranı", () => {
     expect(screen.getByRole("button", { name: "İptal" })).toBeTruthy();
   });
 
+  it("taraniyor_sirada: sırada bekleyen tarama dönen gösterge değil 'sırada' metni gösterir", () => {
+    ekranCiz(<YeniKesif kesif={oturuyor({ durum: "taraniyor", secilen_tur: "gizem", turler })} />, { durum: { sira: { calisan: "is-x", bekleyenler: ["kesif:k1"] } } });
+    expect(screen.getByText(/sırada — üretim bitince başlar/)).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByText(/konular aranıyor/)).toBeNull();
+    expect(screen.getByRole("button", { name: "İptal" })).toBeTruthy();
+  });
+
+  it("taraniyor_bekleyenlerde_degil: dönen gösterge kalır", () => {
+    ekranCiz(<YeniKesif kesif={oturuyor({ durum: "taraniyor", secilen_tur: "gizem", turler })} />, { durum: { sira: { calisan: "kesif:k1", bekleyenler: ["kesif:baska"] } } });
+    expect(screen.getByRole("status")).toBeTruthy();
+    expect(screen.getByText(/konular aranıyor/)).toBeTruthy();
+    expect(screen.queryByText(/sırada/)).toBeNull();
+  });
+
+  it("yayinci_yok: sarkan ayraç yazılmaz", () => {
+    const oyun = { ad: "Red Dead Redemption 2", kisa_ad: "RDR2", takma_adlar: [], yayinci: null };
+    ekranCiz(<YeniKesif kesif={oturuyor({ durum: "tur_bekliyor", oyun, turler })} />);
+    const satir = document.querySelector(".tanindi")!;
+    expect(satir.textContent).toBe("✓ Tanındı: Red Dead Redemption 2 (RDR2)");
+  });
+
   it("kesif_hata", () => {
     ekranCiz(<YeniKesif kesif={oturuyor({ durum: "hata", hata: "ajan yanıt vermedi" })} />);
     const kutu = screen.getByText("ajan yanıt vermedi");

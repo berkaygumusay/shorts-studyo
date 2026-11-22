@@ -4,6 +4,7 @@ import { useUygulama } from "../durum";
 import { useGonder } from "../gonder";
 import { ADIM_ADLARI } from "../metinler";
 import type { IsYaniti, Olay } from "../tipler";
+import { useTurAdi } from "../turler";
 import { durdurulabilir, gorunenAdimlar, uretimSeridi } from "../uretim-durumu";
 
 type Props = { ad: string; is: IsYaniti; olaylar: Olay[]; yenile?: () => void };
@@ -16,6 +17,7 @@ const saat = (iso: string): string => {
 export function Uretim({ ad, is, olaylar, yenile }: Props) {
   const { kilitli, yenile: durumuYenile } = useUygulama();
   const { kayit } = is;
+  const turAdi = useTurAdi(kayit.tur);
   const [rapor, setRapor] = useState(false);
   const anahtar = `${ad}|${kayit.durum}|${kayit.guncelleme}`;
   const basari = (): void => {
@@ -35,7 +37,7 @@ export function Uretim({ ad, is, olaylar, yenile }: Props) {
     <div className="uretim-ekrani">
       <div className="uretim-ust">
         <h2>
-          {kayit.baslik} · {kayit.oyun.kisa_ad} · {kayit.tur}
+          {kayit.baslik} · {kayit.oyun.kisa_ad} · {turAdi}
         </h2>
         {durdurulabilir(kayit) && (
           <button type="button" className="dugme-ikinci" disabled={kapali} onClick={() => durdur.gonder(`${yol}/durdur`)}>

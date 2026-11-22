@@ -534,6 +534,8 @@ button.rozet {
   overflow-y: auto;
   font: 11px ui-monospace, monospace;
   opacity: 0.8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .serit-kirmizi {

@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { KayitEkrani } from "../src/bilesenler/KayitEkrani";
 import { MetinOnayi } from "../src/ekranlar/MetinOnayi";
@@ -46,6 +46,31 @@ beforeEach(() => {
 });
 
 describe("metin onayı", () => {
+  it("baslikta_katalog_adi: tür anahtarı yerine katalog adı; ad yoksa anahtar", async () => {
+    sahteFetch({ "/api/turler": () => ({ durum: 200, govde: [{ anahtar: "gizem", ad: "Gizem", aciklama: "x", uretilebilir: true }] }) });
+    ciz(isYaniti());
+    await bekle();
+    expect(screen.getByText("Hayalet Tren · GTA 6 · Gizem")).toBeTruthy();
+    cleanup();
+    sahteFetch({ "/api/turler": () => ({ durum: 200, govde: [] }) });
+    ciz(isYaniti());
+    await bekle();
+    expect(screen.getByText("Hayalet Tren · GTA 6 · gizem")).toBeTruthy();
+  });
+
+  it("gonderim_surerken_kutu_salt_okunur: yazılan kaybolmaz, kancalar da kapanır", async () => {
+    sahteFetch({ [ONAY]: () => KAYIT_202 });
+    ciz(isYaniti(bilinmiyorsuz()));
+    expect(metinKutusu().readOnly).toBe(false);
+    fireEvent.click(onayDugmesi());
+    expect(metinKutusu().readOnly).toBe(true);
+    fireEvent.change(metinKutusu(), { target: { value: "gönderim sırasında yazıldı" } });
+    expect(metinKutusu().value).toBe(METIN);
+    for (const b of screen.getAllByRole("button", { name: "Bunu kullan" })) expect((b as HTMLButtonElement).disabled).toBe(true);
+    await bekle();
+    expect(duzenlemeAl(AD)?.metin).toBe(METIN);
+  });
+
   it("metin_onayi_bekliyor", async () => {
     const f = sahteFetch({ [ONAY]: () => KAYIT_202 });
     const yenile = vi.fn();

@@ -23,4 +23,11 @@ describe("kaynak", () => {
       }
     }
   });
+
+  it("gunluk_uzun_yollari_sarar", () => {
+    const css = fs.readFileSync(path.join(SRC, "stil.css"), "utf8");
+    const kural = /\.gunluk\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(kural).toContain("overflow-wrap: anywhere");
+    expect(kural).toContain("white-space: pre-wrap");
+  });
 });

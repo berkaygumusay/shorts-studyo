@@ -23,6 +23,13 @@ beforeEach(() => {
 });
 
 describe("üretim ekranı", () => {
+  it("baslikta_katalog_adi", async () => {
+    sahteFetch({ "/api/turler": () => ({ durum: 200, govde: [{ anahtar: "easter-egg", ad: "Easter egg", aciklama: "x", uretilebilir: true }] }) });
+    ciz(yanit({ asama: "hazirlik", durum: "calisiyor" }));
+    await bekle();
+    expect(screen.getByText("Örnek konu · GTA 6 · Easter egg")).toBeTruthy();
+  });
+
   it("hazirlik_uc_adim", async () => {
     const f = sahteFetch({ [DURDUR]: () => OK });
     for (const durum of ["sirada", "calisiyor"] as const) {

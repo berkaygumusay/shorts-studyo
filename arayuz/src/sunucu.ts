@@ -27,7 +27,7 @@ export type SunucuBagimliliklari = {
   diskBosGb: () => number;
   ajanTuru: "sahte" | "gercek";
   turler: Record<string, TurTanimi>;
-  /** Yalnız `kilitli` okunur (durum uç noktası için). */
+  /** Yalnız `kilitli` ve `kilitNedeni` okunur (durum uç noktası için). */
   butunluk: Pick<Butunluk, "kilitli" | "kilitNedeni">;
   /** Test için: SSE kalp atışı aralığı (varsayılan 15 000 ms). */
   kalpAtisiMs?: number;
@@ -270,7 +270,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     const kimlik = ad(c, "kimlik", "keşif kimliği");
     if (b.kesif.oku(kimlik) === null) throw new Bulunamadi("keşif bulunamadı");
     if (!b.sira.iptal(`kesif:${kimlik}`)) throw new Cakisma("iptal edilecek süren ya da sıradaki keşif yok");
-    return yanit(200, b.kesif.oku(kimlik));
+    return yanit(200, { iptal: true });
   });
 
   // ---- iş ----

@@ -5,6 +5,7 @@ import { useGonder } from "../gonder";
 import { ilkCumle, ilkCumleyiDegistir, kelimeSayisi, tahminiSaniye, vurgula } from "../metin-araclari";
 import { duzenlemeAl, duzenlemeSil, duzenlemeYaz } from "../taslak-deposu";
 import type { IsYaniti, Olay } from "../tipler";
+import { useTurAdi } from "../turler";
 
 type Props = { ad: string; is: IsYaniti; olaylar?: Olay[]; yenile?: () => void };
 
@@ -13,6 +14,7 @@ const dakika = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor
 export function MetinOnayi({ ad, is, yenile }: Props) {
   const { kilitli, yenile: durumuYenile } = useUygulama();
   const { kayit, taslak } = is;
+  const turAdi = useTurAdi(kayit.tur);
   const sha = taslak?.sha ?? "";
   // Düzenleme hangi taslağa göre yapılıyor: sunucudaki taslak değişirse (çakışma) bununla karşılaştırılır.
   // Kayıtlı düzenleme başka bir sha'ya aitse temel o olur: çakışma paneli açılır, düzenleme kaybolmaz.
@@ -63,6 +65,7 @@ export function MetinOnayi({ ad, is, yenile }: Props) {
   const mevcutIlk = ilkCumle(metin);
 
   const yaz = (v: string): void => {
+    if (bekliyor) return;
     setMetin(v);
     setKutu(null);
     duzenlemeYaz(ad, temel, v);
@@ -97,7 +100,7 @@ export function MetinOnayi({ ad, is, yenile }: Props) {
     <div className="metin-ekrani">
       <div className="metin-ust">
         <h2>
-          {kayit.baslik} · {kayit.oyun.kisa_ad} · {kayit.tur}
+          {kayit.baslik} · {kayit.oyun.kisa_ad} · {turAdi}
         </h2>
         <span className="soluk-metin">
           {tahminiSaniye(metin)} sn tahmini · {kelimeSayisi(metin)} kelime
@@ -113,7 +116,7 @@ export function MetinOnayi({ ad, is, yenile }: Props) {
               <div className="metin-yanyana">
                 <label>
                   Senin düzenlemen
-                  <textarea className="metin-kutusu" aria-label="Senin düzenlemen" value={metin} onChange={(e) => yaz(e.target.value)} />
+                  <textarea className="metin-kutusu" aria-label="Senin düzenlemen" readOnly={bekliyor} value={metin} onChange={(e) => yaz(e.target.value)} />
                 </label>
                 <label>
                   Yeni taslak
@@ -125,7 +128,7 @@ export function MetinOnayi({ ad, is, yenile }: Props) {
               </button>
             </div>
           ) : (
-            <textarea className="metin-kutusu kutu" aria-label="Metin" value={metin} onChange={(e) => yaz(e.target.value)} />
+            <textarea className="metin-kutusu kutu" aria-label="Metin" readOnly={bekliyor} value={metin} onChange={(e) => yaz(e.target.value)} />
           )}
           <p className="metin-onizleme kutu">
             {vurgula(
@@ -165,7 +168,7 @@ export function MetinOnayi({ ad, is, yenile }: Props) {
               <li key={i}>
                 <span>{v}</span>
                 {v.trim() === mevcutIlk && <span className="kanca-isaret"> ✓</span>}{" "}
-                <button type="button" className="dugme-ikinci" onClick={() => yaz(ilkCumleyiDegistir(metin, v))}>
+                <button type="button" className="dugme-ikinci" disabled={bekliyor} onClick={() => yaz(ilkCumleyiDegistir(metin, v))}>
                   Bunu kullan
                 </button>
               </li>

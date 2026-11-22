@@ -627,7 +627,7 @@ describe("keşif iptali", () => {
     expect(sira.bekleyenler()).toEqual(["kesif:k-abcdefghij"]);
     const r = await post(YOL);
     expect(r.status).toBe(200);
-    expect(((await r.json()) as { kimlik: string }).kimlik).toBe("k-abcdefghij");
+    expect(await r.json()).toEqual({ iptal: true });
     expect(((await ikinciSonuc) as Error).message).toContain("iptal edildi");
     expect(((await calisanSonuc) as Error).message).toBe("durduruldu");
     expect(sira.bekleyenler()).toEqual([]);

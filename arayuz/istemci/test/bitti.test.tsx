@@ -1,7 +1,7 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Bitti } from "../src/ekranlar/Bitti";
-import { SahteEventSource, ekranCiz, isOrnegi, isYanitiOrnegi } from "./yardimci";
+import { SahteEventSource, ekranCiz, isOrnegi, isYanitiOrnegi, sahteFetch } from "./yardimci";
 
 const AD = "gta6-ghost";
 const PAKET = "isler/gta6-ghost/paket";
@@ -26,6 +26,13 @@ beforeEach(() => {
 });
 
 describe("bitmiş iş", () => {
+  it("baslikta_katalog_adi", async () => {
+    sahteFetch({ "/api/turler": () => ({ durum: 200, govde: [{ anahtar: "easter-egg", ad: "Easter egg", aciklama: "x", uretilebilir: true }] }) });
+    ciz();
+    await bekle();
+    expect(screen.getByText("Örnek konu · GTA 6 · Easter egg")).toBeTruthy();
+  });
+
   it("bitti_gorunumu", async () => {
     const yaz = vi.fn(async () => {});
     vi.stubGlobal("navigator", { clipboard: { writeText: yaz } });
