@@ -10,6 +10,19 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-22-plan-2c-ekranlar-design.md` (bağlayıcı). Üst belge: `docs/superpowers/specs/2026-11-22-shorts-studyo-arayuz-design.md` ("Ekranlar", "Kısıtlar"). Önceki kararlar: `docs/superpowers/plans/plan-2a-kararlar.md`. Taslaklar (görünüm ve metin): `.superpowers/brainstorm/28732-1795376720/content/stil-metin-onayi.html`, `ekranlar.html` (yerel, git dışı).
 
+**Plan kararları (spec boşlukları; insan aksini söyleyebilir):**
+- Kilit iletisi spec'in tablo biçimi: "`isler/.arayuz.kilitli` dosyasını incele, sil, sonra aç" (spec'te ikinci bir biçim de var).
+- `motor.sh`'ta bugün kilit iletisi yok; `motor.sh arayuz` derlemeden önce işaret dosyasını denetler (Görev 5).
+- Denetleyici kararı: `bilinmiyor` iddia varsa "Onayla ve üret" istemcide ayrıca onay ister (sunucu yalnız düzenlenmiş metinde uyarı üretir; Görev 11).
+- `metin_onayi` + `sirada`/`calisiyor` (yeniden yazım/denetim sürüyor) → Üretim ekranı (3 adım); kullanıcının düzenlemesi taslak deposunda korunur.
+- Konu POST'u iş adı döndürmez; istemci işi `/api/durum`'da `kesif` + `aday` ile bulur (sunucu değişmez).
+- `yayin` `isler/<ad>/paket.json`'dan okunur (paket dizininde yalnız `paket-bilgi.json` var).
+- Dinlenen (süren/sıradaki olmayan) keşifte iptal → 409.
+- "Önce derle" reddi `main()`'de; `uygulamaKur` denetlemez (dist git dışı, mevcut testler taze klonda geçer).
+- Kenar listesinde tüm keşifler ve işler gösterilir (hangi keşfin listeden düşeceği spec'te yok).
+- Motor satır sınırlayıcısı zamanlayıcısızdır: bir patlamanın son "… N satır atlandı" satırı o işin sonraki satırıyla yazılır (geç yazım başka ajan koşusunun kapısında ihlal olurdu).
+- Duman testi gerçek `./motor.sh arayuz`'u değil, sahte çalıştırıcılı (`karmaCalistirici`) bir tsx başlatıcıyı kullanır; ağ/ücretli adım yok, `onayla` yalnız geçici kökte.
+
 **Bu planda bilerek olmayanlar:** galeri, karşılaştırma, todolar, müzik değiştirme (Plan 3); gerçek ajan ve kum havuzu (2b); açık tema; telefon düzeni; film/dizi (kilitli sekme); ayrı keşif kilidi (üretim sürerken keşif sıraya girer).
 
 ## Global Constraints
@@ -287,10 +300,11 @@
 - Produces:
   - `metin-araclari.ts`: `ilkCumle(metin: string): string` (baştaki boşluk atılır; ilk `.`, `!`, `?`, `…` + boşluk/son'a kadar, işaret dahil; yoksa tüm metin); `ilkCumleyiDegistir(metin: string, yeni: string): string`; `vurgula(metin: string, cumleler: string[]): { metin: string; uyari: boolean }[]` (her cümlenin ilk geçtiği yer, çakışmasız, sıralı); `kelimeSayisi(m)`, `tahminiSaniye(m) = Math.round(kelimeSayisi(m) / 2.8)` (taslaktaki 132 kelime → 47 sn).
   - `taslak-deposu.ts`: `duzenlemeAl(ad: string, sha: string): string | null`, `duzenlemeYaz(ad, sha, metin)`, `duzenlemeSil(ad)` — bellekte `Map` + `sessionStorage` (her erişim `try/catch`); ekran bileşeni yeniden kurulsa da (iş `sirada` → `bekliyor`) düzenleme kalır.
-  - `MetinOnayi({ is, olaylar, yenile })`: başlık `<baslik> · <kisa_ad> · <tür>`, `N sn tahmini · M kelime`; solda düzenlenebilir `<textarea>` ve altında `vurgula` önizlemesi (uyarı cümleleri sarı altı çizili, `#f2b84b`); sağda iddia → kanıt (kanıt yeşil rozet `<kaynak> · m:ss`, `bilinmiyor` sarı rozet); kanca seçenekleri (✓ şu anki `ilkCumle`'ye eşit varyantta; "Bunu kullan" yalnız istemcide değiştirir); düzeltme notu kutusu + "Yeniden yaz" (not boşken kapalı); "Onayla ve üret". `metin_uyarilari` doluysa ilk tıklama POST göndermez, "Uyarılara rağmen onayla" onay kutusunu açar → `uyarilari_kabul: true`. `geri_donus_nedeni` doluysa metnin üstünde sarı şerit `Üretim metni geri gönderdi: <neden>`. 409 → iş yeniden okunur; `taslak.sha` gönderilenden farklıysa "metin bu arada değişti" + yan yana "Senin düzenlemen" (textarea, korunur) / "Yeni taslak" (salt okuma) + "Yeni taslağı al"; sonraki onay yeni `sha` ile gider. sha aynıysa yalnız sunucu iletisi gösterilir.
+  - `MetinOnayi({ is, olaylar, yenile })`: başlık `<baslik> · <kisa_ad> · <tür>`, `N sn tahmini · M kelime`; solda düzenlenebilir `<textarea>` ve altında `vurgula` önizlemesi (uyarı cümleleri sarı altı çizili, `#f2b84b`); sağda iddia → kanıt (kanıt yeşil rozet `<kaynak> · m:ss`, `bilinmiyor` sarı rozet); kanca seçenekleri (✓ şu anki `ilkCumle`'ye eşit varyantta; "Bunu kullan" yalnız istemcide değiştirir); düzeltme notu kutusu + "Yeniden yaz" (not boşken kapalı); "Onayla ve üret". Onay kapıları sırayla: (a) taslakta `durum: "bilinmiyor"` iddia varsa (N adet) ilk tıklama POST göndermez, `N iddia kanıtsız ('bilinmiyor'). Yine de onayla?` onay kutusunu açar (yalnız istemci; sunucuya alan gitmez, `uyarilari_kabul`'dan bağımsız); (b) `metin_uyarilari` doluysa POST göndermez, "Uyarılara rağmen onayla" onay kutusunu açar → `uyarilari_kabul: true`. Her ikisi de varsa iki onay da istenir; vazgeçmek POST göndermez. `geri_donus_nedeni` doluysa metnin üstünde sarı şerit `Üretim metni geri gönderdi: <neden>`. 409 → iş yeniden okunur; `taslak.sha` gönderilenden farklıysa "metin bu arada değişti" + yan yana "Senin düzenlemen" (textarea, korunur) / "Yeni taslak" (salt okuma) + "Yeni taslağı al"; sonraki onay yeni `sha` ile gider. sha aynıysa yalnız sunucu iletisi gösterilir.
 
 - [ ] **Step 1: Düşen testler:**
   - `metin_onayi_bekliyor` (satır): textarea'da `taslak.cikti.metin`; iddialar (biri `bilinmiyor` sarı rozetli); "Onayla ve üret" → gövde `{ metin, taslak_sha: <sha> }`, `uyarilari_kabul` yok; 202 sonrası düğme kapalı + iş yeniden okunur.
+  - `bilinmiyor_iddia_onay_ister`: bir iddia `bilinmiyor` → "Onayla ve üret" tıklanınca POST yok, `1 iddia kanıtsız ('bilinmiyor'). Yine de onayla?` görünür; "Vazgeç" → POST yok; yeniden tıkla + onayla → tek POST, gövdede `uyarilari_kabul` yok. Hiç `bilinmiyor` yoksa onay kutusu çıkmaz.
   - `duzenleme_gider`: metni değiştir → gövdedeki `metin` düzenlenmiş hâl.
   - `uyarilara_ragmen_onayla` (satır **`metin_uyarilari` dolu**): uyarı cümlesi önizlemede `mark` (sarı) + listede neden; ilk tıklama POST yok, "Uyarılara rağmen onayla" görünür; ona tıklama → `uyarilari_kabul: true`.
   - `geri_donus_seridi` (satır): şerit metni `Üretim metni geri gönderdi: taslak değişti`.
