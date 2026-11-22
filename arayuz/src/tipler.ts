@@ -142,3 +142,8 @@ export const KesifSemasi = z.object({
   olusturma: z.string(),
 });
 export type Kesif = z.infer<typeof KesifSemasi>;
+
+/** Paket metni (isler/<ad>/paket.json'dan salt okunur). */
+export type Yayin = { basliklar: string[]; aciklama: string; sabit_yorum: string };
+/** `GET /api/is/:ad` ekleri: salt okuma, her alan ≤ 64 KB. */
+export type IsEkleri = { kontrol_raporu: string | null; ekran_yazilari: string[]; yayin: Yayin | null };

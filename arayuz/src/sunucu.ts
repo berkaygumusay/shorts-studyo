@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Butunluk } from "./butunluk.js";
 import { kesifOlaylariOku, olaylariOku } from "./durum.js";
 import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, Kilitli, Reddedildi } from "./hatalar.js";
+import { isEkleriOku } from "./is-ekleri.js";
 import { medyaYaniti, medyaYolu } from "./medya.js";
 import type { IsAkisi } from "./is-akisi.js";
 import type { KesifAkisi, TurTanimi } from "./kesif-akisi.js";
@@ -280,7 +281,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     } catch {
       taslakOkunamadi = true; // bozuk ya da düzenli olmayan taslak işi göstermeyi engellemez
     }
-    return yanit(200, { kayit, taslak, ...(taslakOkunamadi ? { taslak_okunamadi: true } : {}), onayli_metin: b.is.onayliMetinOku(isAdi) });
+    return yanit(200, { kayit, taslak, ...(taslakOkunamadi ? { taslak_okunamadi: true } : {}), onayli_metin: b.is.onayliMetinOku(isAdi), ...isEkleriOku(b.k, isAdi, kayit) });
   });
 
   app.get("/api/is/:ad/medya/:anahtar", (c) => {

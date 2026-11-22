@@ -12,7 +12,7 @@ import { Oturum } from "../src/oturum.js";
 import { Butunluk } from "../src/butunluk.js";
 import { OlayYayini, Rezervasyon, Sira, isKanali, kesifKanali } from "../src/sira.js";
 import { sunucuyuKur, type IsArayuzu, type KesifArayuzu } from "../src/sunucu.js";
-import type { IsKaydi, Kesif } from "../src/tipler.js";
+import { ADIMLAR, type IsKaydi, type Kesif } from "../src/tipler.js";
 import type { Kokler } from "../src/yollar.js";
 
 const KAYITLAR = path.join(path.dirname(fileURLToPath(import.meta.url)), "kayitlar");
@@ -37,7 +37,7 @@ const kesifKaydi = (kimlik = "k-abcdefghij"): Kesif => ({
   olusturma: "2026-01-01T00:00:00.000Z",
 });
 const isKaydi = (aday = "x"): IsKaydi =>
-  ({ aday, oyun: OYUN, tur: "gizem", baslik: "Baslik", kesif: "k-abcdefghij", asama: "metin_onayi", durum: "bekliyor", onayli_metin_sha: null, guncelleme: "2026-01-02T00:00:00.000Z" }) as unknown as IsKaydi;
+  ({ aday, oyun: OYUN, tur: "gizem", baslik: "Baslik", kesif: "k-abcdefghij", asama: "metin_onayi", durum: "bekliyor", adimlar: Object.fromEntries(ADIMLAR.map((a) => [a, "bekliyor"])), cekimler_sha: null, onayli_metin_sha: null, guncelleme: "2026-01-02T00:00:00.000Z" }) as unknown as IsKaydi;
 
 let k: Kokler;
 let yayin: OlayYayini;
@@ -343,6 +343,7 @@ describe("uç noktalar", () => {
     g = (await (await ist("/api/is/iyi")).json()) as typeof g;
     expect(g.onayli_metin).toBe("Onaylı metin.");
     expect(is.onayliMetinOku).toHaveBeenCalledWith("iyi");
+    expect(g).toMatchObject({ kontrol_raporu: null, ekran_yazilari: [], yayin: null });
   });
 
   it("bozuk taslak 500 vermez: taslak null ve taslak_okunamadi", async () => {
