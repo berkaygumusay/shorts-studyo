@@ -38,6 +38,7 @@ const NEDEN_AZAMI = 300;
 const AZAMI_KONTROL_TURU = 3;
 const RAPOR_AZAMI = 20_000;
 const KARE_UYARI_AZAMI = 20;
+const SON_RED_AZAMI = 500;
 const KARE_NEDEN_AZAMI = 200;
 const YASAKLI_KARAKTER = /[\p{Cc}\p{Cf}\u2028\u2029]/gu;
 
@@ -293,8 +294,8 @@ export class IsAkisi {
     const ilk = ilkBitmeyen(yeni);
     if (ilk !== null && yeni.adimlar[ilk] === "hata") yeni = sifirla(yeni, [ilk]);
     // Turları tükenmiş iş: sürdür, insanın "yeniden dene" kararıdır; tur sıfırlanır, kurgu baştan (ses yeniden üretilmez).
-    if (kayit.asama === "uretim" && (kayit.hata?.adim === "kontrol" || kayit.hata?.adim === "kurgu") && kayit.kontrol_turu + 1 >= AZAMI_KONTROL_TURU) {
-      yeni = { ...sifirla(yeni, ["kurgu"]), kontrol_turu: 0, son_red: null };
+    if (kayit.asama === "uretim" && kayit.tukendi === true) {
+      yeni = { ...sifirla(yeni, ["kurgu"]), kontrol_turu: 0, son_red: null, tukendi: false };
     }
     yeni = { ...yeni, durum: "sirada", hata: null };
     this.girisYaz(ad, yeni);
@@ -830,12 +831,29 @@ export class IsAkisi {
     return sha;
   }
 
-  private dosyaBaytlari(yol: string): Buffer | null {
+  /**
+   * Önce lstat: yalnız tek bağlı düz dosya okunur (engellemeyen açılışla); dizin, bağ, FIFO vb. `baska` sayılır
+   * ve asla okunmaz (FIFO okuması sunucuyu dondururdu).
+   */
+  private taslakGoruntusu(yol: string): { tur: "yok" } | { tur: "dosya"; bytes: Buffer } | { tur: "baska" } {
+    let st: fs.Stats;
     try {
-      return fs.readFileSync(yol);
+      st = fs.lstatSync(yol);
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
-      throw e;
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") return { tur: "yok" };
+      return { tur: "baska" };
+    }
+    if (!st.isFile() || st.nlink !== 1) return { tur: "baska" };
+    let fd: number | null = null;
+    try {
+      fd = fs.openSync(yol, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK | fs.constants.O_NOFOLLOW);
+      const st2 = fs.fstatSync(fd);
+      if (!st2.isFile() || st2.nlink !== 1) return { tur: "baska" };
+      return { tur: "dosya", bytes: fs.readFileSync(fd) };
+    } catch {
+      return { tur: "baska" };
+    } finally {
+      if (fd !== null) fs.closeSync(fd);
     }
   }
 
@@ -846,7 +864,7 @@ export class IsAkisi {
     this.olay(ad, "ajan", `${asama} için ajan başlıyor`);
     // Taslak ağacı ajana açık, ama insanın yeniden onaylayacağı metin taslağı değil: baytları önceden alınır.
     const metinYolu = path.join(isYolu(this.b.k, ad), "taslak", "metin.json");
-    const metinOnce = this.dosyaBaytlari(metinYolu);
+    const metinOnce = this.taslakGoruntusu(metinYolu);
     let sonuc: Awaited<ReturnType<typeof this.ajanCalistir<KurguCiktisi>>> | undefined;
     let ajanHatasi: unknown;
     try {
@@ -854,9 +872,13 @@ export class IsAkisi {
     } catch (h) {
       ajanHatasi = h;
     }
-    const metinSonra = this.dosyaBaytlari(metinYolu);
-    if (!(metinOnce === null ? metinSonra === null : metinSonra !== null && metinOnce.equals(metinSonra))) {
-      throw new KapiIhlali([{ yol: `${ad}/taslak/metin.json`, tur: metinSonra === null ? "silindi" : metinOnce === null ? "eklendi" : "degisti" }], false, "kurgu ajanı onay taslağına dokundu");
+    const metinSonra = this.taslakGoruntusu(metinYolu);
+    const ayni =
+      (metinOnce.tur === "yok" && metinSonra.tur === "yok") ||
+      (metinOnce.tur === "dosya" && metinSonra.tur === "dosya" && metinOnce.bytes.equals(metinSonra.bytes));
+    if (!ayni) {
+      const tur = metinSonra.tur === "yok" ? "silindi" : metinOnce.tur === "yok" ? "eklendi" : "degisti";
+      throw new KapiIhlali([{ yol: `${ad}/taslak/metin.json`, tur }], false, "kurgu ajanı onay taslağına dokundu");
     }
     if (ajanHatasi !== undefined) throw ajanHatasi;
     const { cikti, oturum } = sonuc!;
@@ -884,6 +906,7 @@ export class IsAkisi {
         cekimler_sha: null,
         kontrol_turu: 0,
         son_red: null,
+        tukendi: false,
         kare_uyarilari: [],
         hata: null,
       },
@@ -996,7 +1019,7 @@ export class IsAkisi {
               const girdi = { oyun: kayit.oyun, tur: kayit.tur, baslik: kayit.baslik, metin, kaynaklar: this.kaynaklariOku(ad), is_dizini: isYolu(k, ad) };
               cikti = await this.kurguAjani(ad, "kurgu", girdi, sinyal, takip);
             } else {
-              const red = kayit.son_red ?? null;
+              const red = kayit.son_red === null || kayit.son_red === undefined ? null : ajanMetniTemizle(kayit.son_red, SON_RED_AZAMI);
               cikti = await this.kurguAjani(ad, "kurgu_duzelt", { rapor: red === null ? this.eskiRapor(ad) : null, red }, sinyal, takip);
             }
           }
@@ -1015,9 +1038,10 @@ export class IsAkisi {
               const kayit = this.varOlan(ad);
               if (kayit.kontrol_turu + 1 >= AZAMI_KONTROL_TURU) {
                 this.adimiSonlandir(ad, "kurgu", "hata", `kurgu taslağı kabul edilmedi (${AZAMI_KONTROL_TURU} tur): ${ajanMetniTemizle(h.message)}`);
+                this.yaz(ad, { ...this.varOlan(ad), tukendi: true });
                 return;
               }
-              const red = h.message.slice(0, 2000);
+              const red = ajanMetniTemizle(h.message, SON_RED_AZAMI);
               this.yaz(ad, { ...kayit, son_red: red }); // ajan çökse de sürdürmede neden kaybolmaz
               cikti = await this.kurguAjani(ad, "kurgu_duzelt", { rapor: null, red }, sinyal, takip);
               // Tur, ajan döndükten sonra harcanır (iptal/çökme tur yemez).
@@ -1045,6 +1069,7 @@ export class IsAkisi {
           const kayit = this.varOlan(ad);
           if (kayit.kontrol_turu + 1 >= AZAMI_KONTROL_TURU) {
             this.adimiSonlandir(ad, "kontrol", "hata", `kontrol geçmedi (${AZAMI_KONTROL_TURU} tur)`);
+            this.yaz(ad, { ...this.varOlan(ad), tukendi: true });
             return;
           }
           const cikti = await this.kurguAjani(ad, "kurgu_duzelt", { rapor: sonuc.rapor.slice(0, RAPOR_AZAMI), red: null }, sinyal, takip);

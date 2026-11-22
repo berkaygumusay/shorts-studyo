@@ -90,6 +90,8 @@ export const IsKaydiSemasi = z.object({
   oturum: z.string().nullable(),
   kontrol_turu: z.number(),
   /** Kurgu taslağının son reddedilme nedeni (kabul edilince temizlenir); sürdürmede kurgu_duzelt'e verilir. */
+  /** 3 tur doldu (kontrol ya da reddedilen taslak): surdur bunu insanın "yeniden dene" kararı sayar. */
+  tukendi: z.boolean().optional(),
   son_red: z.string().nullable().optional(),
   hata: z.object({ adim: AdimSemasi.nullable(), ileti: z.string() }).nullable(),
   olusturma: z.string(),
