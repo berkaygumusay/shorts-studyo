@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { uygulamaKur } from "../src/ana.js";
+import { kilitAl, uygulamaKur } from "../src/ana.js";
 import { isOku, isYaz, olayEkle } from "../src/durum.js";
 import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, Kilitli, MotorHatasi, Reddedildi } from "../src/hatalar.js";
 import { Oturum } from "../src/oturum.js";
@@ -674,6 +674,49 @@ describe("uygulamaKur", () => {
     expect(fs.readFileSync(path.join(kk.isler, ".arayuz.kilit"), "utf8").trim()).toBe(String(process.pid));
     expect(isOku(kk, "canli")?.durum).toBe("yarida");
     v.birak();
+  });
+
+  it("tek örnek kilidi: boş/bozuk içerik KORUNUR (silinmez), ölü pid yenilenir, hata kilit yolunu söyler, yarışta tek kazanan", () => {
+    const t = kokKur();
+    const kk = { depo: path.join(t, "depo"), isler: path.join(t, "isler"), kuyruk: path.join(t, "kuyruk"), inceleme: path.join(t, "inceleme"), kesif: path.join(t, "kesif"), islenen: path.join(t, "islenen.jsonl") };
+    const yol = path.join(kk.isler, ".arayuz.kilit");
+    for (const icerik of ["", "  \n", "abc", "-5", "12abc"]) {
+      fs.writeFileSync(yol, icerik);
+      expect(() => kilitAl(kk), JSON.stringify(icerik)).toThrow(yol);
+      expect(fs.readFileSync(yol, "utf8")).toBe(icerik);
+    }
+    fs.unlinkSync(yol);
+    const a = kilitAl(kk);
+    expect(fs.readFileSync(yol, "utf8")).toBe(String(process.pid));
+    expect(() => kilitAl(kk)).toThrow(`sunucu zaten çalışıyor (pid ${process.pid}): ${yol}`);
+    a();
+    // ölü pid: yenilenir; yeniden okuma farklı pid gösterirse (araya biri girdi) alınmaz
+    fs.writeFileSync(yol, "999999999");
+    let girdi = false;
+    expect(() =>
+      kilitAl(kk, () => {
+        if (!girdi) {
+          girdi = true;
+          fs.writeFileSync(yol, "888888888"); // başkası kilidi aldı
+        }
+      }),
+    ).toThrow(yol);
+    expect(fs.readFileSync(yol, "utf8")).toBe("888888888");
+    fs.writeFileSync(yol, "999999999");
+    const b = kilitAl(kk);
+    expect(fs.readFileSync(yol, "utf8")).toBe(String(process.pid));
+    b();
+    expect(fs.readdirSync(kk.isler).filter((d) => d.startsWith(".arayuz.kilit"))).toEqual([]); // geçici dosya kalmaz
+    // yarış: iki deneme, tek kazanan
+    const sonuclar = [0, 1].map(() => {
+      try {
+        return kilitAl(kk);
+      } catch {
+        return null;
+      }
+    });
+    expect(sonuclar.filter((x) => x !== null)).toHaveLength(1);
+    sonuclar.forEach((x) => x?.());
   });
 
   it("kurulum hatasında kilit bırakılır", () => {

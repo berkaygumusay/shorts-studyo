@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -115,45 +116,72 @@ function canliMi(pid: number): boolean {
   }
 }
 
-/** Tek örnek kilidi: `isler/.arayuz.kilit` (O_EXCL) pid içerir; ölü pid'li kilit yenilenir. Dönen işlev kilidi bırakır. */
-function kilitAl(k: Kokler): () => void {
+/**
+ * Tek örnek kilidi: `isler/.arayuz.kilit` pid içerir. Dosya içerikle birlikte atomik oluşur (geçici dosya + `link`);
+ * böylece başka bir başlangıç yarım (boş) kilit görmez. Okunamayan/boş/ayrıştırılamayan içerik DOLU sayılır ve asla
+ * otomatik silinmez; yalnız ayrıştırılabilen ve ölü bir pid bayat sayılır (yeniden okunup aynı pid doğrulanınca `rename`).
+ * `ara` yalnız test içindir (bayat karar ile değiştirme arasında çağrılır). Dönen işlev kilidi bırakır.
+ */
+export function kilitAl(k: Kokler, ara?: () => void): () => void {
   fs.mkdirSync(k.isler, { recursive: true });
   const yol = path.join(k.isler, KILIT_ADI);
-  for (let deneme = 0; deneme < 3; deneme++) {
+  const dolu = (pid: number | null): Error => new Error(`sunucu zaten çalışıyor${pid !== null ? ` (pid ${pid})` : ""}: ${yol}`);
+  const gecici = (): string => {
+    const g = `${yol}.${process.pid}.${randomBytes(4).toString("hex")}`;
+    fs.writeFileSync(g, String(process.pid), { flag: "wx" });
+    return g;
+  };
+  const oku = (): { icerik: string | null; pid: number | null } => {
+    let icerik: string | null = null;
     try {
-      const fd = fs.openSync(yol, "wx");
+      icerik = fs.readFileSync(yol, "utf8");
+    } catch {
+      return { icerik: null, pid: null };
+    }
+    const d = icerik.trim();
+    const pid = /^\d{1,10}$/.test(d) && Number(d) > 0 ? Number(d) : null;
+    return { icerik, pid };
+  };
+  const birakici = (): (() => void) => {
+    let birakildi = false;
+    return () => {
+      if (birakildi) return;
+      birakildi = true;
       try {
-        fs.writeSync(fd, String(process.pid));
-      } finally {
-        fs.closeSync(fd);
+        if (fs.readFileSync(yol, "utf8").trim() === String(process.pid)) fs.unlinkSync(yol);
+      } catch {
+        /* zaten yok */
       }
-      let birakildi = false;
-      return () => {
-        if (birakildi) return;
-        birakildi = true;
-        try {
-          if (fs.readFileSync(yol, "utf8").trim() === String(process.pid)) fs.unlinkSync(yol);
-        } catch {
-          /* zaten yok */
-        }
-      };
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+    };
+  };
+  const g = gecici();
+  try {
+    for (let deneme = 0; deneme < 3; deneme++) {
+      try {
+        fs.linkSync(g, yol);
+        return birakici();
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+      }
+      const ilk = oku();
+      if (ilk.pid === null) throw dolu(null); // yok olmuş olabilir ama okunamıyorsa/boşsa koru
+      if (canliMi(ilk.pid)) throw dolu(ilk.pid);
+      ara?.();
+      const ikinci = oku();
+      if (ikinci.pid !== ilk.pid) throw dolu(ikinci.pid); // araya biri girdi
+      const yeni = gecici();
+      try {
+        fs.renameSync(yeni, yol); // atomik: kilit hiçbir an boş/eksik görünmez
+        return birakici();
+      } catch (e) {
+        fs.rmSync(yeni, { force: true });
+        throw e;
+      }
     }
-    let pid = NaN;
-    try {
-      pid = Number(fs.readFileSync(yol, "utf8").trim());
-    } catch {
-      continue; // arada silindi: yeniden dene
-    }
-    if (Number.isInteger(pid) && pid > 0 && canliMi(pid)) throw new Error(`sunucu zaten çalışıyor (pid ${pid})`);
-    try {
-      fs.unlinkSync(yol);
-    } catch {
-      /* başkası sildi */
-    }
+    throw new Error(`tek örnek kilidi alınamadı: ${yol}`);
+  } finally {
+    fs.rmSync(g, { force: true });
   }
-  throw new Error("tek örnek kilidi alınamadı");
 }
 
 function portCoz(env: Ortam): number {
