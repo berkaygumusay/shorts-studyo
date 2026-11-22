@@ -72,6 +72,7 @@ let yayin: OlayYayini;
 let butunluk: Butunluk;
 let motor: Motor;
 let uretimCagrilari: string[];
+let uretimKancasi: ((ad: string) => Promise<void>) | undefined;
 let kesifler: Record<string, Kesif>;
 let onaylaYazar: boolean;
 let onaylaHatasi: boolean;
@@ -113,6 +114,12 @@ const calistirici: Calistirici = async (_komut, arg) => {
     fs.writeFileSync(path.join(ac(ad), "kaynaklar.json"), JSON.stringify(kaynaklar));
     return tamam();
   }
+  if (arg[0] === "seslendir") {
+    // Üretimin ilk motor adımı: bu dosyada üretimin başladığının işareti; sonra sahte motor hatası (iş hata olur).
+    uretimCagrilari.push(arg[1]!);
+    await uretimKancasi?.(arg[1]!);
+    return { kod: 2, out: "", err: "sahte seslendir: üretim bu dosyada sınanmaz" };
+  }
   return { kod: 2, out: "", err: `beklenmeyen komut: ${arg[0]}` };
 };
 
@@ -145,6 +152,7 @@ const AJAN_METIN: Senaryo = {
 type Kurulum = { akis: IsAkisi; ajan: SahteAjan };
 
 function kur(senaryo: Senaryo = AJAN_METIN, uretim?: (ad: string) => Promise<void>, ajanOnce?: (asama: string) => void): Kurulum {
+  uretimKancasi = uretim;
   const ajan = new SahteAjan(senaryo);
   const ajanSarmal = ajanOnce === undefined ? ajan : { calistir: async (i: Parameters<SahteAjan["calistir"]>[0]) => { ajanOnce(i.asama); return ajan.calistir(i); } };
   const akis = new IsAkisi({
@@ -158,10 +166,6 @@ function kur(senaryo: Senaryo = AJAN_METIN, uretim?: (ad: string) => Promise<voi
     diskBosGb: () => diskGb,
     saat: () => new Date(2026, 0, 2, 3, 4, 5),
     kesifOku: (kimlik) => kesifler[kimlik] ?? null,
-    uretimKosusu: async (ad) => {
-      uretimCagrilari.push(ad);
-      await uretim?.(ad);
-    },
   });
   return { akis, ajan };
 }
@@ -199,6 +203,7 @@ beforeEach(() => {
   toplaHatasi = false;
   diskGb = 50;
   uretimCagrilari = [];
+  uretimKancasi = undefined;
   kesifler = {};
   onaylaYazar = true;
   engel.f = null;
@@ -491,7 +496,7 @@ describe("metniOnayla", () => {
     expect(ajan.cagrilar.map((c) => c.asama)).not.toContain("metin_denetle");
     await sira.bosalt();
     expect(uretimCagrilari).toEqual([AD]);
-    expect(sayim("seslendir")).toBe(0);
+    expect(sayim("seslendir")).toBe(1); // üretimin ilk motor adımı (bu dosyada sahte, hata döner)
     expect(fs.readFileSync(path.join(ac(AD), "metin.txt"), "utf8")).toBe(METIN.metin + "\n");
     expect(isOku(k, AD)?.onayli_metin_sha).toBe(kayit.onayli_metin_sha);
     expect(butunluk.kilitli).toBe(false);
@@ -717,7 +722,8 @@ describe("yazım sırası ve ertelenmiş yazımlar (inceleme 1)", () => {
     const kayit = await akis.metniOnayla(AD, METIN.metin, false, taslakSha(akis));
     expect(kayit.asama).toBe("uretim");
     await sira.bosalt();
-    expect(uretimCagrilari).toEqual([AD]);
+    // Üretim sıraya girdi ve koştu; adım günlüğü de yazılamadığından ilk adımda hata verdi (motor çağrılmadı).
+    expect(isOku(k, AD)).toMatchObject({ asama: "uretim", durum: "hata" });
   });
 
   it("uretim aşamasında hata kalan iş surdur ile üretimi yeniden sıraya alır", async () => {

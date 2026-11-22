@@ -3,12 +3,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { yazilabilirYollar, type Ajan, type AjanAsamasi } from "./ajan.js";
-import type { Butunluk } from "./butunluk.js";
-import { metniDondur, onayliMetniDogrula } from "./dondur.js";
+import type { Butunluk, Izin } from "./butunluk.js";
+import { cekimleriDogrula, cekimleriKur, metniDondur, onayliMetniDogrula, paketiKur, type SureOlcer } from "./dondur.js";
 import { gecis, isListele, isOku, isYaz, sifirla, taslakOku as taslakDosyasiOku, taslakYaz } from "./durum.js";
 import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, KapiIhlali, Kilitli, MotorHatasi, Reddedildi } from "./hatalar.js";
 import { kaynaklariSil, type Motor } from "./motor.js";
-import { MetinCiktisiSemasi, MetinDenetimiSemasi, type MetinCiktisi } from "./semalar.js";
+import { KurguCiktisiSemasi, MetinCiktisiSemasi, MetinDenetimiSemasi, type KurguCiktisi, type MetinCiktisi } from "./semalar.js";
 import { kaydetVeYayinla, type OlayYayini, type Rezervasyon, type Sira } from "./sira.js";
 import { ADIMLAR, type Adim, type IsKaydi, type Kesif, type Olay } from "./tipler.js";
 import { adGecerli, gercekYol, icinde, isYolu, type Kokler } from "./yollar.js";
@@ -25,8 +25,8 @@ export type IsAkisiBagimliliklari = {
   saat?: () => Date;
   /** Keşif kaydını okur (keşif sınıfının `oku`'su enjekte edilir; bu sınıf ona bağımlı değildir). */
   kesifOku: (kimlik: string) => Kesif | null;
-  /** Üretim koşusu (Görev 12 gerçeğini verir). Varsayılan: hiçbir şey yapmaz. */
-  uretimKosusu?: (ad: string, sinyal: AbortSignal) => Promise<void>;
+  /** Anlatım süresi ölçer (varsayılan ffprobe); testlerde enjekte edilir. */
+  sureOlcer?: SureOlcer;
 };
 
 const AZAMI_AD = 64;
@@ -35,6 +35,10 @@ const AZAMI_METIN = 3000;
 const AZAMI_DISK_GB = 2;
 const OLAY_AZAMI = 200;
 const NEDEN_AZAMI = 300;
+const AZAMI_KONTROL_TURU = 3;
+const RAPOR_AZAMI = 20_000;
+const KARE_UYARI_AZAMI = 20;
+const KARE_NEDEN_AZAMI = 200;
 const YASAKLI_KARAKTER = /[\p{Cc}\p{Cf}\u2028\u2029]/gu;
 
 /** Koşu türü: hazırlık/üretim durdurulunca `durduruldu`; yan koşular (düzelt/denetle) `bekliyor`a döner. */
@@ -53,8 +57,15 @@ function kisalt(m: string): string {
 }
 
 /** Ajandan gelen serbest metin: denetim/biçim karakterleri atılır, uzunluk sınırlanır. */
-function ajanMetniTemizle(m: string): string {
-  return m.replace(YASAKLI_KARAKTER, " ").replace(/\s+/gu, " ").trim().slice(0, NEDEN_AZAMI);
+function ajanMetniTemizle(m: string, azami = NEDEN_AZAMI): string {
+  return m.replace(YASAKLI_KARAKTER, " ").replace(/\s+/gu, " ").trim().slice(0, azami);
+}
+
+/** Kaynak adresinden YouTube video kimliği (yoksa null). */
+function videoKimligi(url: unknown): string | null {
+  if (typeof url !== "string") return null;
+  const m = /[?&]v=([A-Za-z0-9_-]{11})(?:[&#]|$)/.exec(url) ?? /youtu\.be\/([A-Za-z0-9_-]{11})(?:[?&#/]|$)/.exec(url);
+  return m?.[1] ?? null;
 }
 
 function normalles(metin: string): string {
@@ -553,16 +564,23 @@ export class IsAkisi {
     return yeni;
   }
 
-  /** Ajanı bütünlük kapısı içinde çalıştırır; sunucunun yazdığı tek dosya canlı olay günlüğüdür. */
+  /**
+   * Ajanı bütünlük kapısı içinde çalıştırır; sunucunun yazdığı tek dosya canlı olay günlüğüdür. Kurgu
+   * aşamalarında ek olarak `<iş>/taslak` dizin ağacı ajana açıktır (başka hiçbir yol yazılamaz).
+   */
   private ajanCalistir<T>(ad: string, asama: AjanAsamasi, girdi: unknown, sema: z.ZodType<T>, oturum: string | null, sinyal: AbortSignal) {
     const dizin = isYolu(this.b.k, ad);
-    return this.b.butunluk.korumali([{ dosya: path.join(dizin, "olaylar.jsonl") }], () =>
+    const yazilabilir = yazilabilirYollar(asama, dizin);
+    const izinli: Izin[] = [{ dosya: path.join(dizin, "olaylar.jsonl") }, ...yazilabilir];
+    // Taslak dizini kapı anlık görüntüsünden önce var olmalı (izinli kök dizin olmak zorunda).
+    for (const y of yazilabilir) fs.mkdirSync(y, { recursive: true });
+    return this.b.butunluk.korumali(izinli, () =>
       this.b.ajan.calistir({
         asama,
         girdi,
         sema,
         calismaDizini: dizin,
-        yazilabilir: yazilabilirYollar(asama, null),
+        yazilabilir,
         oturum,
         sinyal,
         olay: (ileti) => this.olay(ad, "ajan", kisalt(ileti)),
@@ -749,22 +767,262 @@ export class IsAkisi {
     }
   }
 
+
+  // ---- üretim koşusu ----
+
   /**
-   * Üretim koşusu: Görev 12 bu gövdeyi gerçek adımlarla (seslendir ... temizlik) genişletir. Şimdilik
-   * enjekte edilen işlev çağrılır; son durumu o işlev (ya da Görev 12) belirler.
+   * Motor çağrısından (ve her dondurma/kurma işleminden) hemen önce, aynı eşzamanlı bölümde çağrılır:
+   * sunucu kilidi, onaylı metin ve (istenirse) çekim tablosu yeniden doğrulanır. İhlal `KapiIhlali` fırlatır.
+   */
+  private uretimKapisi(ad: string, cekimlerDahil: boolean): IsKaydi {
+    this.kilitDenetle();
+    const kayit = this.varOlan(ad);
+    if (kayit.onayli_metin_sha === null) throw new Error("onaylı metin yok");
+    onayliMetniDogrula(this.b.k, ad, kayit.onayli_metin_sha);
+    if (cekimlerDahil) {
+      if (kayit.cekimler_sha === null) throw new Error("çekimler kaydı yok");
+      cekimleriDogrula(this.b.k, ad, kayit.cekimler_sha);
+    }
+    return kayit;
+  }
+
+  private taslakJson(ad: string, dosya: string): unknown {
+    const ham = taslakDosyasiOku(this.b.k, ad, dosya);
+    if (ham === null) throw new Reddedildi(`taslak/${dosya} yok`);
+    try {
+      return JSON.parse(ham);
+    } catch {
+      throw new Reddedildi(`taslak/${dosya} geçerli JSON değil`);
+    }
+  }
+
+  /** Ajanın taslağından gerçek çekim tablosunu (izin listesiyle) ve yayın metnini kurar; çekim kimliğini döner. */
+  private taslaktanKur(ad: string): string {
+    const kayit = this.uretimKapisi(ad, false);
+    const kurgu = this.taslakJson(ad, "kurgu.json");
+    const paket = this.taslakJson(ad, "paket.json");
+    const sha = cekimleriKur(this.b.k, ad, kayit, kurgu, this.b.sureOlcer);
+    paketiKur(this.b.k, ad, paket);
+    return sha;
+  }
+
+  /** Kurgu ajanı bir tur çalışır: oturum ve (temizlenmiş) kare uyarıları kayda yazılır. */
+  private async kurguAjani(ad: string, asama: "kurgu" | "kurgu_duzelt", girdi: unknown, sinyal: AbortSignal, takip: Takip): Promise<KurguCiktisi> {
+    const onceki = takip.asama;
+    takip.asama = `ajan (${asama})`;
+    this.olay(ad, "ajan", `${asama} için ajan başlıyor`);
+    const { cikti, oturum } = await this.ajanCalistir(ad, asama, girdi, KurguCiktisiSemasi, this.varOlan(ad).oturum, sinyal);
+    if (sinyal.aborted) throw iptalHatasi();
+    takip.asama = onceki;
+    this.olay(ad, "ajan", `${asama} için ajan bitti`);
+    this.kilitDenetle(); // ajan sürerken kilitlendiyse bundan sonra hiçbir şey çalışmaz
+    const kareler = cikti.emin_olunmayan_kareler
+      .slice(0, KARE_UYARI_AZAMI)
+      .map((c) => ({ zaman: c.zaman, neden: ajanMetniTemizle(c.neden, KARE_NEDEN_AZAMI) }));
+    this.yaz(ad, { ...this.varOlan(ad), oturum, kare_uyarilari: kareler });
+    return cikti;
+  }
+
+  /** Kurgu ajanı metnin değişmesi gerektiğini söyledi: iş metin onayına döner, eski dondurulmuş dosyalara artık güvenilmez. */
+  private metneDon(ad: string, neden: string): void {
+    const kayit = this.varOlan(ad);
+    const yeni = sifirla(
+      {
+        ...kayit,
+        asama: "metin_onayi",
+        durum: "bekliyor",
+        geri_donus_nedeni: ajanMetniTemizle(neden) || "kurgu ajanı metnin değişmesini istedi",
+        onayli_metin_sha: null,
+        cekimler_sha: null,
+        kontrol_turu: 0,
+        kare_uyarilari: [],
+        hata: null,
+      },
+      ["seslendir"],
+    );
+    this.yaz(ad, yeni);
+    this.olay(ad, "durum", "kurgu metnin değişmesini istedi: metin onayı bekleniyor");
+  }
+
+  private eskiRapor(ad: string): string | null {
+    try {
+      return fs.readFileSync(path.join(isYolu(this.b.k, ad), "KONTROL.md"), "utf8").slice(0, RAPOR_AZAMI);
+    } catch {
+      return null;
+    }
+  }
+
+  /** `islenen.jsonl`'a (JSON Lines) bu işin satırını atomik ekler; aynı aday zaten incelemedeyse ikinci satır eklenmez. */
+  private islenenEkle(ad: string): void {
+    const kayit = this.varOlan(ad);
+    const kaynaklar = this.kaynaklariOku(ad);
+    const idler: string[] = [];
+    for (const v of Object.values(kaynaklar)) {
+      const id = videoKimligi((v as { url?: unknown } | null)?.url);
+      if (id !== null && !idler.includes(id)) idler.push(id);
+    }
+    const konu = kayit.aday.includes("--") ? kayit.aday.slice(kayit.aday.indexOf("--") + 2) : kayit.aday;
+    const satir = { video_idler: idler, anahtar: konu.split("-").filter((x) => x !== ""), oyun: kayit.oyun.ad, aday: kayit.aday, durum: "inceleme" };
+    let mevcut = "";
+    try {
+      mevcut = fs.readFileSync(this.b.k.islenen, "utf8");
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+    }
+    for (const s of mevcut.split("\n")) {
+      if (s.trim() === "") continue;
+      try {
+        const d = JSON.parse(s) as { aday?: unknown; oyun?: unknown; durum?: unknown };
+        if (d.aday === satir.aday && d.oyun === satir.oyun && d.durum === "inceleme") return; // önceki denemede eklenmiş
+      } catch {
+        /* bozuk satır karşılaştırmaya katılmaz */
+      }
+    }
+    const govde = mevcut === "" || mevcut.endsWith("\n") ? mevcut : mevcut + "\n";
+    const gecici = `${this.b.k.islenen}.${process.pid}.${Date.now()}.tmp`;
+    try {
+      fs.writeFileSync(gecici, govde + JSON.stringify(satir) + "\n");
+      fs.renameSync(gecici, this.b.k.islenen);
+    } catch (e) {
+      fs.rmSync(gecici, { force: true });
+      throw e;
+    }
+  }
+
+  /**
+   * Üretim koşusu: ilk bitmeyen adımdan sürer (seslendir ... temizlik). Ücretli `seslendir` bitmişse yeniden
+   * çalışmaz. Pakete yalnız kontrolü geçmiş, sunucunun onaylı metinden kurduğu tablo girer.
    */
   private async uretimKosusu(ad: string, sinyal: AbortSignal, takip: Takip): Promise<void> {
+    const { motor, k } = this.b;
     takip.asama = "üretim";
-    this.kilitDenetle();
-    const onayli = this.varOlan(ad);
-    if (onayli.onayli_metin_sha === null) throw new Error("onaylı metin yok");
-    onayliMetniDogrula(this.b.k, ad, onayli.onayli_metin_sha); // değişmişse KapiIhlali
+    this.uretimKapisi(ad, false);
     this.yaz(ad, { ...this.varOlan(ad), durum: "calisiyor", hata: null });
     try {
       this.olay(ad, "durum", "üretim başlıyor");
     } catch {
       /* günlük yazılamadı */
     }
-    await (this.b.uretimKosusu ?? (async () => undefined))(ad, sinyal);
+    let bekleyenKurgu: KurguCiktisi | null = null;
+    const ilk = ADIMLAR.indexOf("seslendir");
+
+    for (;;) {
+      if (sinyal.aborted) throw iptalHatasi();
+      const adim = ilkBitmeyen(this.varOlan(ad));
+      if (adim === null) {
+        if (this.varOlan(ad).asama !== "bitti") this.yaz(ad, { ...this.varOlan(ad), asama: "bitti", durum: "bitti", hata: null });
+        return;
+      }
+      if (ADIMLAR.indexOf(adim) < ilk) throw new Error(`üretimden önceki adım bitmemiş: ${adim}`);
+
+      switch (adim) {
+        case "seslendir": {
+          this.adimBasla(ad, adim, takip);
+          this.uretimKapisi(ad, false);
+          await motor.seslendir(ad, sinyal);
+          this.adimBitir(ad, adim);
+          break;
+        }
+        case "sik":
+        case "zaman":
+        case "muzik": {
+          this.adimBasla(ad, adim, takip);
+          this.uretimKapisi(ad, false);
+          if (adim === "sik") await motor.sik(ad);
+          else if (adim === "zaman") await motor.zaman(ad);
+          else await motor.muzikGecici(ad);
+          this.adimBitir(ad, adim);
+          break;
+        }
+        case "kurgu": {
+          this.adimBasla(ad, adim, takip);
+          this.uretimKapisi(ad, false);
+          this.yaz(ad, { ...this.varOlan(ad), cekimler_sha: null });
+          let cikti = bekleyenKurgu;
+          bekleyenKurgu = null;
+          if (cikti === null) {
+            const kayit = this.varOlan(ad);
+            if (kayit.kontrol_turu === 0) {
+              const metin = fs.readFileSync(path.join(isYolu(k, ad), "onay", "metin.txt"), "utf8");
+              const girdi = { oyun: kayit.oyun, tur: kayit.tur, baslik: kayit.baslik, metin, kaynaklar: this.kaynaklariOku(ad), is_dizini: isYolu(k, ad) };
+              cikti = await this.kurguAjani(ad, "kurgu", girdi, sinyal, takip);
+            } else {
+              cikti = await this.kurguAjani(ad, "kurgu_duzelt", { rapor: this.eskiRapor(ad), red: null }, sinyal, takip);
+            }
+          }
+          let sha: string;
+          for (;;) {
+            if (cikti.metin_degismeli !== null) {
+              this.metneDon(ad, cikti.metin_degismeli.neden);
+              return;
+            }
+            try {
+              sha = this.taslaktanKur(ad);
+              break;
+            } catch (h) {
+              if (!(h instanceof Reddedildi)) throw h;
+              // Reddedilen taslak bir tur sayılır; neden ajana düzeltme girdisi olur.
+              const kayit = this.varOlan(ad);
+              if (kayit.kontrol_turu + 1 >= AZAMI_KONTROL_TURU) {
+                this.adimiSonlandir(ad, "kurgu", "hata", `kurgu taslağı kabul edilmedi (${AZAMI_KONTROL_TURU} tur): ${ajanMetniTemizle(h.message)}`);
+                return;
+              }
+              this.yaz(ad, { ...kayit, kontrol_turu: kayit.kontrol_turu + 1 });
+              cikti = await this.kurguAjani(ad, "kurgu_duzelt", { rapor: null, red: h.message.slice(0, 2000) }, sinyal, takip);
+            }
+          }
+          this.adimBitir(ad, adim, { cekimler_sha: sha });
+          break;
+        }
+        case "kur": {
+          this.adimBasla(ad, adim, takip);
+          this.uretimKapisi(ad, true);
+          await motor.kur(ad, sinyal);
+          this.adimBitir(ad, adim);
+          break;
+        }
+        case "kontrol": {
+          this.adimBasla(ad, adim, takip);
+          this.uretimKapisi(ad, true);
+          const sonuc = await motor.kontrol(ad);
+          if (sonuc.gecti) {
+            this.adimBitir(ad, adim);
+            break;
+          }
+          const kayit = this.varOlan(ad);
+          if (kayit.kontrol_turu + 1 >= AZAMI_KONTROL_TURU) {
+            this.adimiSonlandir(ad, "kontrol", "hata", `kontrol geçmedi (${AZAMI_KONTROL_TURU} tur)`);
+            return;
+          }
+          this.yaz(ad, { ...kayit, kontrol_turu: kayit.kontrol_turu + 1 });
+          const cikti = await this.kurguAjani(ad, "kurgu_duzelt", { rapor: sonuc.rapor.slice(0, RAPOR_AZAMI), red: null }, sinyal, takip);
+          if (cikti.metin_degismeli !== null) {
+            this.metneDon(ad, cikti.metin_degismeli.neden);
+            return;
+          }
+          this.yaz(ad, sifirla(this.varOlan(ad), ["kurgu"]));
+          bekleyenKurgu = cikti;
+          break;
+        }
+        case "paket": {
+          this.adimBasla(ad, adim, takip);
+          this.uretimKapisi(ad, true);
+          const dizin = await motor.paket(ad);
+          this.adimBitir(ad, adim, { paket: dizin });
+          break;
+        }
+        case "temizlik": {
+          this.adimBasla(ad, adim, takip);
+          this.kilitDenetle();
+          this.islenenEkle(ad);
+          kaynaklariSil(k, ad);
+          this.adimBitir(ad, adim, { asama: "bitti", durum: "bitti", hata: null });
+          this.olay(ad, "durum", "iş bitti: paket incelemede");
+          break;
+        }
+        default:
+          throw new Error(`üretimde beklenmeyen adım: ${adim}`);
+      }
+    }
   }
 }

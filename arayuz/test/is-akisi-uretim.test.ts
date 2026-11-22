@@ -1,0 +1,466 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { beforeEach, describe, expect, it } from "vitest";
+import { Butunluk } from "../src/butunluk.js";
+import { metniDondur } from "../src/dondur.js";
+import { isOku, isYaz, taslakYaz } from "../src/durum.js";
+import { Kilitli } from "../src/hatalar.js";
+import { IsAkisi } from "../src/is-akisi.js";
+import { Motor, type Calistirici } from "../src/motor.js";
+import { SahteAjan, senaryoyuYukle, type SahteAdim, type Senaryo } from "../src/sahte-ajan.js";
+import { OlayYayini, Rezervasyon, Sira } from "../src/sira.js";
+import { ADIMLAR, type IsKaydi } from "../src/tipler.js";
+import type { Kokler } from "../src/yollar.js";
+import { sentetikIs } from "./yardimci/sentetik.js";
+
+const KAYITLAR = path.join(path.dirname(fileURLToPath(import.meta.url)), "kayitlar");
+const AD = "rdr2-the-ghost-train";
+const ADAY = "red-dead-redemption-2--the-ghost-train";
+const OYUN = { ad: "Red Dead Redemption 2", kisa_ad: "RDR2", takma_adlar: [], yayinci: null };
+const METIN = {
+  goruntu_yetersiz: null,
+  metin: "Geceleri raylarda hayalet bir tren belirir. Kimse neden orada olduğunu bilmiyor.",
+  iddialar: [{ iddia: "Tren geceleri görünür", kaynak: "A", zaman: 1.5, durum: "kanit" as const }],
+  kanca_varyantlari: ["Bir.", "İki.", "Üç."],
+};
+
+const KURGU = senaryoyuYukle(KAYITLAR).kurgu as SahteAdim;
+const KURGU_CIKTISI = (KURGU.cikti ?? {}) as Record<string, unknown>;
+const TASLAK_KURGU = KURGU.dosyalar!["taslak/kurgu.json"]!;
+const TASLAK_PAKET = KURGU.dosyalar!["taslak/paket.json"]!;
+
+let k: Kokler;
+let argvler: string[][];
+let kontrolSonuclari: number[];
+let onceKancasi: Record<string, (arg: string[]) => void | Promise<void>>;
+let sesiBekle: boolean;
+let sira: Sira;
+let yayin: OlayYayini;
+let butunluk: Butunluk;
+let motor: Motor;
+let yazilabilirler: string[][];
+let ajanOnce: ((asama: string) => void) | undefined;
+
+const sayim = (komut: string): number => argvler.filter((a) => a[0] === komut).length;
+const is = (): string => path.join(k.isler, AD);
+const yaz = (yol: string, icerik: string): void => {
+  fs.mkdirSync(path.dirname(yol), { recursive: true });
+  fs.rmSync(yol, { force: true });
+  fs.writeFileSync(yol, icerik);
+};
+
+function iptalHatasi(): Error {
+  const e = new Error("iptal");
+  e.name = "AbortError";
+  return e;
+}
+
+// Motorun altındaki sahte süreç: motorun dosya yan etkilerini taklit eder, argv'yi kaydeder.
+const calistirici: Calistirici = async (_komut, arg, s) => {
+  argvler.push(arg);
+  await onceKancasi[arg[0]!]?.(arg);
+  const ad = arg[1]!;
+  const dizin = path.join(k.isler, ad);
+  switch (arg[0]) {
+    case "seslendir":
+      if (sesiBekle) {
+        await new Promise<void>((_coz, red) => {
+          if (s.sinyal?.aborted) return red(iptalHatasi());
+          s.sinyal?.addEventListener("abort", () => red(iptalHatasi()), { once: true });
+          setTimeout(() => red(new Error("sahte seslendir: iptal gelmedi")), 30_000).unref();
+        });
+      }
+      yaz(path.join(dizin, "ses", "anlatim", "ham.mp3"), "mp3");
+      yaz(path.join(dizin, "ses", "anlatim", "ham.json"), "{}");
+      return { kod: 0, out: "", err: "" };
+    case "sik":
+      yaz(path.join(dizin, "ses", "anlatim.wav"), "wav");
+      return { kod: 0, out: "", err: "" };
+    case "zaman":
+      yaz(path.join(dizin, "zaman", "anlatim.json"), "{}");
+      return { kod: 0, out: "", err: "" };
+    case "muzik-gecici":
+      yaz(path.join(dizin, "ses", "muzik.wav"), "wav");
+      yaz(path.join(dizin, "ses", "muzik.json"), "{}");
+      return { kod: 0, out: "", err: "" };
+    case "kur":
+      yaz(path.join(dizin, "cikti", `${ad}.mp4`), "mp4");
+      return { kod: 0, out: "", err: "" };
+    case "kontrol": {
+      const kod = kontrolSonuclari.shift() ?? 0;
+      if (kod === 1) yaz(path.join(dizin, "KONTROL.md"), `# Kontrol ${argvler.length}\n- kural kırıldı\n`);
+      if (kod === 0) yaz(path.join(dizin, "KONTROL.md"), "# Kontrol\ngeçti\n");
+      return { kod, out: "", err: kod === 2 ? "kontrol çöktü" : "" };
+    }
+    case "paket": {
+      const paket = path.join(k.inceleme, ad);
+      yaz(path.join(paket, "paket.json"), "{}");
+      return { kod: 0, out: `${path.relative(k.depo, paket)}\n`, err: "" };
+    }
+    default:
+      return { kod: 2, out: "", err: `beklenmeyen komut: ${arg[0]}` };
+  }
+};
+
+const kurguAdimi = (taslakKurgu = TASLAK_KURGU, taslakPaket = TASLAK_PAKET, cikti: Record<string, unknown> = KURGU_CIKTISI): SahteAdim => ({
+  cikti,
+  dosyalar: { "taslak/kurgu.json": taslakKurgu, "taslak/paket.json": taslakPaket },
+});
+
+const ILK_SENARYO = (duzelt: SahteAdim[] = []): Senaryo => ({ kurgu: [kurguAdimi(), kurguAdimi()], kurgu_duzelt: duzelt });
+
+type Kurulum = { akis: IsAkisi; ajan: SahteAjan };
+
+function kur(senaryo: Senaryo = ILK_SENARYO([kurguAdimi(), kurguAdimi()])): Kurulum {
+  const ajan = new SahteAjan(senaryo);
+  const sarmal = {
+    calistir: async (i: Parameters<SahteAjan["calistir"]>[0]) => {
+      yazilabilirler.push(i.yazilabilir);
+      ajanOnce?.(i.asama);
+      return ajan.calistir(i);
+    },
+  };
+  const akis = new IsAkisi({
+    k,
+    motor,
+    ajan: sarmal as never,
+    butunluk,
+    sira,
+    rezervasyon: new Rezervasyon(),
+    yayin,
+    diskBosGb: () => 50,
+    saat: () => new Date(2026, 0, 2, 3, 4, 5),
+    kesifOku: () => null,
+    sureOlcer: () => 6,
+  });
+  return { akis, ajan };
+}
+
+function kayitHazirla(ek: Partial<IsKaydi> = {}): IsKaydi {
+  const adimlar = Object.fromEntries(ADIMLAR.map((a) => [a, ["onay", "topla", "metin"].includes(a) ? "bitti" : "bekliyor"])) as IsKaydi["adimlar"];
+  const sha = metniDondur(k, AD, METIN.metin, METIN.iddialar);
+  taslakYaz(k, AD, "metin.json", JSON.stringify(METIN, null, 1) + "\n");
+  const kayit: IsKaydi = {
+    aday: ADAY,
+    oyun: OYUN,
+    tur: "gizem",
+    baslik: "The Ghost Train",
+    kesif: "k-abcdefghij",
+    asama: "uretim",
+    durum: "durduruldu",
+    adimlar,
+    onayli_metin_sha: sha,
+    cekimler_sha: null,
+    metin_uyarilari: [],
+    geri_donus_nedeni: null,
+    kare_uyarilari: [],
+    oturum: null,
+    kontrol_turu: 0,
+    hata: null,
+    olusturma: "2026-01-01T00:00:00.000Z",
+    guncelleme: "2026-01-01T00:00:00.000Z",
+    paket: null,
+    kurcalandi: false,
+    ...ek,
+  };
+  isYaz(k, AD, kayit);
+  return kayit;
+}
+
+async function kos(akis: IsAkisi): Promise<IsKaydi> {
+  akis.surdur(AD);
+  await sira.bosalt();
+  return isOku(k, AD)!;
+}
+
+const satirlar = (): Record<string, unknown>[] =>
+  fs.existsSync(k.islenen)
+    ? fs
+        .readFileSync(k.islenen, "utf8")
+        .split("\n")
+        .filter((s) => s.trim() !== "")
+        .map((s) => JSON.parse(s) as Record<string, unknown>)
+    : [];
+
+beforeEach(() => {
+  const t = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "is-uretim-")));
+  const s = sentetikIs(t, AD);
+  k = s.koklar;
+  for (const d of [k.kuyruk, k.inceleme, k.kesif, path.join(k.depo, "bin")]) fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(k.depo, "bin", "kontrol.py"), "# kontrol\n");
+  argvler = [];
+  kontrolSonuclari = [];
+  onceKancasi = {};
+  sesiBekle = false;
+  yazilabilirler = [];
+  ajanOnce = undefined;
+  sira = new Sira();
+  yayin = new OlayYayini();
+  butunluk = new Butunluk(k);
+  motor = new Motor(k, calistirici, { HOME: "/h" });
+});
+
+describe("üretim: mutlu yol ve adım sırası", () => {
+  it("tam yol: motor adımları sırayla, ajan taslak dizinine yazabilir, paket + islenen + temizlik", async () => {
+    kayitHazirla();
+    const { akis, ajan } = kur();
+    const son = await kos(akis);
+    expect(argvler.map((a) => a[0])).toEqual(["seslendir", "sik", "zaman", "muzik-gecici", "kur", "kontrol", "paket"]);
+    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu"]);
+    expect(yazilabilirler).toEqual([[path.join(is(), "taslak")]]);
+    expect(son).toMatchObject({ asama: "bitti", durum: "bitti", hata: null, paket: path.join(k.inceleme, AD), kontrol_turu: 0 });
+    expect(son.cekimler_sha).toMatch(/^[0-9a-f]{64}$/);
+    expect(Object.values(son.adimlar).every((d) => d === "bitti")).toBe(true);
+    expect(fs.existsSync(path.join(is(), "kaynak"))).toBe(false); // temizlik
+    expect(satirlar()).toEqual([
+      { video_idler: ["AAAAAAAAAAA", "BBBBBBBBBBB"], anahtar: ["the", "ghost", "train"], oyun: OYUN.ad, aday: ADAY, durum: "inceleme" },
+    ]);
+    expect(butunluk.kilitli).toBe(false);
+  });
+
+  it("kurgu ajanının girdisi onaylı metni ve kaynakları taşır; kare uyarıları sınırlanır ve temizlenir", async () => {
+    kayitHazirla();
+    const kareler = Array.from({ length: 25 }, (_, i) => ({ zaman: i, neden: `neden ${i}‮\n${"x".repeat(400)}` }));
+    const { akis, ajan } = kur(ILK_SENARYO([kurguAdimi(TASLAK_KURGU, TASLAK_PAKET, { ...KURGU_CIKTISI, emin_olunmayan_kareler: kareler })]));
+    kontrolSonuclari = [1, 0];
+    const son = await kos(akis);
+    expect(ajan.cagrilar[0]!.girdi).toMatchObject({ oyun: OYUN, metin: METIN.metin + "\n", kaynaklar: { A: expect.any(Object), B: expect.any(Object) } });
+    expect(son.kare_uyarilari).toHaveLength(20);
+    for (const u of son.kare_uyarilari) {
+      expect(u.neden.length).toBeLessThanOrEqual(200);
+      expect(u.neden).not.toMatch(/[\p{Cc}\p{Cf}]/u);
+    }
+  });
+});
+
+describe("üretim: ajan güvenilmezdir", () => {
+  it("kurgu ajanı metin.txt'yi değiştirirse: hata + kurcalandi; kur/kontrol/paket 0", async () => {
+    kayitHazirla();
+    ajanOnce = () => fs.chmodSync(path.join(is(), "metin.txt"), 0o644);
+    const { akis } = kur({ kurgu: { ...kurguAdimi(), dosyalar: { ...kurguAdimi().dosyalar, "metin.txt": "başka metin\n" } } });
+    const son = await kos(akis);
+    expect(son).toMatchObject({ durum: "hata", kurcalandi: true });
+    expect(son.hata?.ileti).toContain("kapı ihlali");
+    expect([sayim("kur"), sayim("kontrol"), sayim("paket")]).toEqual([0, 0, 0]);
+    expect(satirlar()).toEqual([]);
+  });
+
+  it("kurgu ajanı depodaki kontrol.py'yi değiştirirse: hata ve sunucu kilitlenir; surdur Kilitli, motor çağrısı 0", async () => {
+    kayitHazirla();
+    const { akis } = kur({ kurgu: { ...kurguAdimi(), dosyalar: { ...kurguAdimi().dosyalar, [path.join(k.depo, "bin", "kontrol.py")]: "sinsi\n" } } });
+    const son = await kos(akis);
+    expect(son.durum).toBe("hata");
+    expect(butunluk.kilitli).toBe(true);
+    const onceki = argvler.length;
+    expect(() => akis.surdur(AD)).toThrow(Kilitli);
+    await sira.bosalt();
+    expect(isOku(k, AD)?.durum).toBe("hata");
+    expect(argvler.length).toBe(onceki);
+    expect([sayim("kur"), sayim("kontrol"), sayim("paket")]).toEqual([0, 0, 0]);
+  });
+
+  it("taslaktaki tehlikeli alanlar render'a girmez: kur'dan önceki cekimler.json'da yoklar", async () => {
+    kayitHazirla();
+    const kotu = JSON.stringify({
+      ayar: { konu: "GHOST TRAIN", stil: "x", cikti: "/tmp/x.mp4", oyun: { ad: "Kötü", takma_adlar: ["There"] }, kaynak_ses_db: 12 },
+      cikti: "/tmp/y.mp4",
+      stil: { font: "x" },
+      cekimler: (JSON.parse(TASLAK_KURGU) as { cekimler: unknown[] }).cekimler,
+    });
+    let gorulen: { ayar: Record<string, unknown>; cekimler: unknown[] } | null = null;
+    onceKancasi.kur = () => {
+      gorulen = JSON.parse(fs.readFileSync(path.join(is(), "cekimler.json"), "utf8")) as typeof gorulen;
+    };
+    const { akis } = kur({ kurgu: kurguAdimi(kotu) });
+    await kos(akis);
+    expect(sayim("kur")).toBe(1);
+    expect(gorulen!.ayar.stil).toBeUndefined();
+    expect(gorulen!.ayar.cikti).toBe(`cikti/${AD}.mp4`);
+    expect(gorulen!.ayar.kaynak_ses_db).toBeNull();
+    expect(gorulen!.ayar.oyun).toEqual(OYUN); // iş kaydındaki oyun; taslaktaki "Kötü" değil
+    expect(JSON.stringify(gorulen)).not.toContain("There");
+    expect(JSON.stringify(gorulen)).not.toContain("/tmp/");
+  });
+
+  it("kurgu ile kur arasında cekimler.json değişirse: hata, kur çağrılmaz", async () => {
+    kayitHazirla();
+    const bayrak = { yapildi: false };
+    yayin.abone("is:" + AD, (o) => {
+      if (o.ileti === "kur başlıyor" && !bayrak.yapildi) {
+        bayrak.yapildi = true;
+        const yol = path.join(is(), "cekimler.json");
+        fs.chmodSync(yol, 0o644);
+        fs.appendFileSync(yol, " ");
+      }
+    });
+    const { akis } = kur();
+    const son = await kos(akis);
+    expect(bayrak.yapildi).toBe(true);
+    expect(son).toMatchObject({ durum: "hata", kurcalandi: true });
+    expect(son.adimlar.kur).toBe("hata");
+    expect([sayim("kur"), sayim("kontrol"), sayim("paket")]).toEqual([0, 0, 0]);
+  });
+
+  it("kurgu ajanı çalışırken kilit kapanırsa kendisinden sonra hiçbir şey çalışmaz", async () => {
+    kayitHazirla();
+    ajanOnce = () => butunluk.kilitle("deneme");
+    const { akis } = kur();
+    const son = await kos(akis);
+    expect(son.durum).toBe("hata");
+    expect(son.hata?.ileti).toContain("sunucu kilitli");
+    expect(fs.existsSync(path.join(is(), "cekimler.json"))).toBe(false);
+    expect([sayim("kur"), sayim("kontrol"), sayim("paket")]).toEqual([0, 0, 0]);
+    expect(satirlar()).toEqual([]);
+  });
+});
+
+describe("üretim: reddedilen taslak ve kontrol turları", () => {
+  it("bilinmeyen çekim anahtarı: kurgu_duzelt girdisinde anahtar adı var, tur sayılır", async () => {
+    kayitHazirla();
+    const kotu = JSON.stringify({ cekimler: [{ bas: 0, son: 6, kaynak: "A", kt: 0, ffmpeg_filtre: "x" }] });
+    const { akis, ajan } = kur({ kurgu: kurguAdimi(kotu), kurgu_duzelt: kurguAdimi() });
+    const son = await kos(akis);
+    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu", "kurgu_duzelt"]);
+    expect(ajan.cagrilar[1]!.girdi).toMatchObject({ rapor: null, red: expect.stringContaining("ffmpeg_filtre") });
+    expect(son).toMatchObject({ asama: "bitti", durum: "bitti", kontrol_turu: 1 });
+  });
+
+  it("üç ardışık reddedilen taslak: kurgu adımı hata, render yok", async () => {
+    kayitHazirla();
+    const kotu = JSON.stringify({ cekimler: [{ bas: 0, son: 6, kaynak: "Z", kt: 0 }] });
+    const { akis, ajan } = kur({ kurgu: kurguAdimi(kotu), kurgu_duzelt: [kurguAdimi(kotu), kurguAdimi(kotu)] });
+    const son = await kos(akis);
+    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu", "kurgu_duzelt", "kurgu_duzelt"]);
+    expect(son).toMatchObject({ durum: "hata", hata: { adim: "kurgu" } });
+    expect(son.adimlar.kurgu).toBe("hata");
+    expect([sayim("kur"), sayim("kontrol"), sayim("paket")]).toEqual([0, 0, 0]);
+  });
+
+  it("kontrol hep düşerse: kurgu_duzelt tam 2, 3 kontrol, hata, paket 0, islenen yok", async () => {
+    kayitHazirla();
+    kontrolSonuclari = [1, 1, 1];
+    const { akis, ajan } = kur();
+    const son = await kos(akis);
+    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu", "kurgu_duzelt", "kurgu_duzelt"]);
+    expect(ajan.cagrilar[1]!.girdi).toMatchObject({ rapor: expect.stringContaining("# Kontrol"), red: null });
+    expect(sayim("kontrol")).toBe(3);
+    expect(sayim("kur")).toBe(3);
+    expect(sayim("paket")).toBe(0);
+    expect(son).toMatchObject({ durum: "hata", hata: { adim: "kontrol", ileti: "kontrol geçmedi (3 tur)" }, paket: null, kontrol_turu: 2 });
+    expect(satirlar()).toEqual([]);
+    expect(fs.existsSync(path.join(is(), "kaynak"))).toBe(true); // temizlik yapılmadı
+  });
+
+  it("kontrol ikinci turda geçer: paket 1, islenen'de bir satır, temizlik, asama bitti", async () => {
+    kayitHazirla();
+    kontrolSonuclari = [1, 0];
+    const { akis, ajan } = kur();
+    const son = await kos(akis);
+    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu", "kurgu_duzelt"]);
+    expect([sayim("kur"), sayim("kontrol"), sayim("paket")]).toEqual([2, 2, 1]);
+    expect(son).toMatchObject({ asama: "bitti", durum: "bitti", kontrol_turu: 1, paket: path.join(k.inceleme, AD) });
+    expect(satirlar()).toHaveLength(1);
+    expect(fs.existsSync(path.join(is(), "kaynak"))).toBe(false);
+  });
+
+  it("kontrol çökerse (eski raporlu çıkış 1): hata, kurgu_duzelt çağrılmaz, paket 0", async () => {
+    kayitHazirla();
+    fs.writeFileSync(path.join(is(), "KONTROL.md"), "# eski rapor\n");
+    // Çıkış 1 ama yeni rapor yazılmadı: eski rapor kenara alındığı için MotorHatasi olmalı.
+    const eski = calistirici;
+    motor = new Motor(
+      k,
+      async (komut, arg, s) => {
+        if (arg[0] === "kontrol") {
+          argvler.push(arg);
+          return { kod: 1, out: "", err: "" };
+        }
+        return eski(komut, arg, s);
+      },
+      { HOME: "/h" },
+    );
+    const { akis, ajan } = kur();
+    const son = await kos(akis);
+    expect(son).toMatchObject({ durum: "hata", hata: { adim: "kontrol" } });
+    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu"]);
+    expect(sayim("paket")).toBe(0);
+    expect(satirlar()).toEqual([]);
+  });
+
+  it("kontrol metin_degismeli derse: metin onayına döner, sha'lar null, seslendir bekliyor; yeni onaya kadar ses yok; onayla yeniden bir kez seslendirir", async () => {
+    kayitHazirla();
+    kontrolSonuclari = [1, 0];
+    const degismeli = { ...KURGU_CIKTISI, metin_degismeli: { neden: "Anlatım görüntüde olmayan bir şeyi söylüyor.‮" + "y".repeat(400) } };
+    const { akis, ajan } = kur({ kurgu: [kurguAdimi(), kurguAdimi()], kurgu_duzelt: kurguAdimi(TASLAK_KURGU, TASLAK_PAKET, degismeli) });
+    const geri = await kos(akis);
+    expect(geri).toMatchObject({ asama: "metin_onayi", durum: "bekliyor", onayli_metin_sha: null, cekimler_sha: null, hata: null });
+    expect(geri.geri_donus_nedeni!.length).toBeLessThanOrEqual(300);
+    expect(geri.geri_donus_nedeni).toMatch(/^Anlatım görüntüde/);
+    expect(geri.geri_donus_nedeni).not.toMatch(/\p{Cf}/u);
+    expect(geri.adimlar).toMatchObject({ onay: "bitti", topla: "bitti", metin: "bitti", seslendir: "bekliyor", kur: "bekliyor", kontrol: "bekliyor", paket: "bekliyor" });
+    expect(sayim("seslendir")).toBe(1);
+    expect(sayim("paket")).toBe(0);
+    await sira.bosalt();
+    expect(sayim("seslendir")).toBe(1); // yeni onaya kadar artmaz
+
+    // İnsan metni yeniden onaylar: yeniden dondurulur, seslendir bir kez daha, bu sefer kontrol geçer.
+    const sha = akis.taslakOku(AD)!.sha;
+    await akis.metniOnayla(AD, METIN.metin, false, sha);
+    await sira.bosalt();
+    expect(sayim("seslendir")).toBe(2);
+    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu", "kurgu_duzelt", "kurgu"]);
+    expect(isOku(k, AD)).toMatchObject({ asama: "bitti", durum: "bitti", geri_donus_nedeni: null, kontrol_turu: 0 });
+    expect(sayim("paket")).toBe(1);
+    expect(satirlar()).toHaveLength(1);
+  });
+});
+
+describe("üretim: sürdürme ve durdurma", () => {
+  it("seslendir bitmişse surdur sesi yeniden üretmez: sik'ten devam eder", async () => {
+    kayitHazirla({ durum: "yarida" });
+    const kayit = isOku(k, AD)!;
+    isYaz(k, AD, { ...kayit, adimlar: { ...kayit.adimlar, seslendir: "bitti" } });
+    const { akis } = kur();
+    const son = await kos(akis);
+    expect(sayim("seslendir")).toBe(0);
+    expect(argvler.map((a) => a[0])[0]).toBe("sik");
+    expect(son.durum).toBe("bitti");
+  });
+
+  it("çökme sonrası sürdürme: seslendir bütün koşularda tam bir kez", async () => {
+    kayitHazirla();
+    let ilk = true;
+    onceKancasi.zaman = () => {
+      if (ilk) {
+        ilk = false;
+        throw new Error("sahte çökme");
+      }
+    };
+    const { akis } = kur();
+    const hata = await kos(akis);
+    expect(hata).toMatchObject({ durum: "hata", hata: { adim: "zaman" } });
+    expect(hata.adimlar).toMatchObject({ seslendir: "bitti", sik: "bitti", zaman: "hata" });
+    const son = await kos(akis);
+    expect(son.durum).toBe("bitti");
+    expect(sayim("seslendir")).toBe(1);
+    expect(sayim("sik")).toBe(1);
+    expect(sayim("zaman")).toBe(2);
+  });
+
+  it("durdur: 30 sn'lik sahte adım 1 sn içinde biter; durduruldu, adım bekliyor", async () => {
+    kayitHazirla();
+    sesiBekle = true;
+    const { akis } = kur();
+    akis.surdur(AD);
+    const baslangic = Date.now();
+    while (sayim("seslendir") === 0) await new Promise((r) => setTimeout(r, 5));
+    akis.durdur(AD);
+    await sira.bosalt();
+    expect(Date.now() - baslangic).toBeLessThan(1000);
+    expect(isOku(k, AD)).toMatchObject({ durum: "durduruldu", hata: null });
+    expect(isOku(k, AD)?.adimlar.seslendir).toBe("bekliyor");
+    expect([sayim("sik"), sayim("kur"), sayim("paket")]).toEqual([0, 0, 0]);
+  });
+});
