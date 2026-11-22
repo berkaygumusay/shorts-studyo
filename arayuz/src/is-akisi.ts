@@ -80,7 +80,12 @@ export class IsAkisi {
   /** Oyun adı -> motorun kuyruk dizini (konu seçiminde öğrenilir; sürdürmede motor çağrılmadan okunur). */
   private readonly kuyrukDizinleri = new Map<string, string>();
 
-  constructor(private readonly b: IsAkisiBagimliliklari) {}
+  /** `isler/` kökünün gerçek yolu: başlangıçta bir kez çözülür; ajan çalıştıktan sonra yeniden çözülmez. */
+  readonly #islerGercek: string;
+
+  constructor(private readonly b: IsAkisiBagimliliklari) {
+    this.#islerGercek = gercekYol(b.k.isler);
+  }
 
   /** Güncel kayıt: bellekteki (henüz yazılmamış olabilir) ya da diskteki; yoksa null. */
   oku(ad: string): IsKaydi | null {
@@ -445,17 +450,20 @@ export class IsAkisi {
   }
 
   /**
-   * true: ihlal iş dizininin DIŞINDA (ya da sınıflandırılamadı) -> sunucu kilitlenir. Yalnız `isler/` kökü
-   * gerçek yola çözülür; iş dizini `<gerçek isler>/<ad>` olarak kurulur ve izlenmez. İş dizini gerçek bir dizin
+   * true: ihlal iş dizininin DIŞINDA (ya da sınıflandırılamadı) -> sunucu kilitlenir. `isler/` kökü başlangıçta
+   * sabitlenir; iş dizini `<gerçek isler>/<ad>` olarak kurulur ve izlenmez. İş dizini gerçek bir dizin
    * değilse (bağ, dosya, yok) ya da bir ihlal yolu iş dizininin kendisiyse de dışarıda sayılır.
    */
   private ihlalDisarida(ad: string, h: KapiIhlali): boolean {
     try {
-      const kok = gercekYol(this.b.k.isler);
+      const kok = this.#islerGercek;
+      // Kök (ya da üst dizinlerinden biri) taşındıysa hiçbir yola güvenilmez.
+      if (gercekYol(this.b.k.isler) !== kok) return true;
       const kendi = path.join(kok, ad);
       if (!fs.lstatSync(kendi).isDirectory()) return true;
+      // Yollar sözcüksel karşılaştırılır (bağ çözümü yok): iş dizininin altında değilse dışarıdadır.
       return this.ihlalYollari(h, kok).some((y) => {
-        const c = path.join(gercekYol(path.dirname(y)), path.basename(y));
+        const c = path.resolve(y);
         return c === kendi || !icinde(c, kendi);
       });
     } catch {

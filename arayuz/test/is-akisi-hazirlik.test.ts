@@ -1007,5 +1007,30 @@ describe("iş dizininin kendisi kurcalanırsa (inceleme 4)", () => {
     });
     expect(butunluk.kilitli).toBe(true);
   });
-});
 
+  it("üst dizin değiştirilip isler kökü başka ağaca taşınırsa (kök sabitlenmiştir) sunucu kilitlenir", async () => {
+    const t = path.dirname(k.isler);
+    const eski = t + "-eski";
+    let degistirildi = false;
+    const { akis } = kur(AJAN_METIN, undefined, (asama) => {
+      if (asama !== "metin_duzelt") return;
+      degistirildi = true;
+      // Ortak üst dizin kenara alınır; yerine, bu işin kendi dizininde kurulmuş bir ağaca bağ konur. Yeni
+      // ağaçta yalnız bu iş vardır: tüm ihlal yolları "iş dizini içinde" çözülür, yalnız kök taşınmıştır.
+      fs.renameSync(t, eski);
+      const sahte = path.join(eski, "isler", AD, "sahte");
+      fs.mkdirSync(path.join(sahte, "isler", AD), { recursive: true });
+      fs.writeFileSync(path.join(sahte, "isler", AD, "x"), "x");
+      fs.symlinkSync(sahte, t);
+    });
+    await akis.konuSec(KESIF, ADAY);
+    await sira.bosalt();
+    for (const d of [k.kuyruk, k.kesif, k.inceleme, k.depo]) fs.rmSync(d, { recursive: true, force: true }); // yalnız isler/ kalır
+    akis.metniDuzelt(AD, "not");
+    await sira.bosalt();
+    expect(degistirildi).toBe(true);
+    expect(butunluk.kilitli).toBe(true);
+    expect(akis.oku(AD)).toMatchObject({ durum: "hata", kurcalandi: true });
+    fs.rmSync(eski, { recursive: true, force: true });
+  });
+});
