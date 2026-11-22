@@ -48,7 +48,7 @@ def _ad_kalibi(ad):
     for k in kelimeler:
         p = "".join(f"[{_KESME}]" if c in _KESME else re.escape(c) for c in k)
         parcalar.append(p)
-    return r"\s?".join(parcalar)
+    return r"\s*".join(parcalar)   # sözcükler arası: hiç ya da herhangi bir boşluk/satır sonu serisi
 
 
 def ad_deseni(oyun):
@@ -81,11 +81,15 @@ def ust_baslik(konu, oyun):
     return f"{konu.upper()} IN {_kisa_ad(oyun).upper()}?"
 
 
+def _kesme_esle(metin):
+    return metin.replace("’", "'")
+
+
 def bant_gecer(bant, oyun):
     if not bant:
         return False
-    b = bant.upper()
-    return _kisa_ad(oyun).upper() in b or oyun["ad"].upper() in b
+    b = _kesme_esle(bant.upper())
+    return _kesme_esle(_kisa_ad(oyun).upper()) in b or _kesme_esle(oyun["ad"].upper()) in b
 
 
 def uyari_notu(oyun):

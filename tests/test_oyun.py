@@ -65,3 +65,23 @@ def test_kuyruk_koku_env_ve_varsayilan(monkeypatch, tmp_path):
     assert oyun.kuyruk_koku() == tmp_path
     monkeypatch.delenv("MOTOR_KUYRUK")
     assert oyun.kuyruk_koku() == Path(oyun.__file__).resolve().parent.parent / "kuyruk"
+
+def test_ad_bosluk_serisi_ve_satir_sonu():
+    o = oyun.oyun_bilgisi({"oyun": {"ad": "S.T.A.L.K.E.R. 2"}})
+    for cumle in ("There's a ghost in S.T.A.L.K.E.R.  2, near the swamp. More.",
+                  "There's a ghost in S.T.A.L.K.E.R.\n2, near the swamp. More."):
+        gecer, ilk = oyun.ilk_cumle_gecer(cumle, o)
+        assert gecer and ilk.endswith("swamp.")             # ad içinde bölünmedi
+
+def test_gta_deseni_baska_yonden_gevsemedi():
+    o = oyun.oyun_bilgisi({})
+    assert oyun.ilk_cumle_gecer("A Bigfoot in GTA  6. More.", o)[0]   # boşluk serisi artık geçer
+    assert not oyun.ilk_cumle_gecer("A Bigfoot in gta 6. More.", o)[0]   # hâlâ harf duyarlı
+    assert not oyun.ilk_cumle_gecer("A Bigfoot in XGTA 6. More.", o)[0]  # hâlâ sözcük sınırlı
+    assert not oyun.ilk_cumle_gecer("A Bigfoot in GTA 66. More.", o)[0]
+
+def test_bant_kesme_isareti_esdeger():
+    o = oyun.oyun_bilgisi({"oyun": {"ad": "Baldur's Gate 3"}})
+    assert oyun.bant_gecer("COW IN BALDUR’S GATE 3?", o)
+    o2 = oyun.oyun_bilgisi({"oyun": {"ad": "Baldur’s Gate 3"}})
+    assert oyun.bant_gecer("COW IN BALDUR'S GATE 3?", o2)
