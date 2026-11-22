@@ -47,12 +47,15 @@ def main():
     ap.add_argument("--not", dest="onay_notu", default="kullanıcı onayı")
     a = ap.parse_args()
     kok = oyunmod.kuyruk_koku()
-    if a.onayla:
-        K = oyunmod.kuyruk_dizini(a.onayla, kok)
-    elif a.oyun:
-        K = oyunmod.kuyruk_dizini(oyunmod.oyun_bilgisi({"oyun": {"ad": a.oyun}}), kok)
-    else:
-        K = oyunmod.kuyruk_dizini(oyunmod.oyun_bilgisi({}), kok)
+    try:
+        if a.onayla:
+            K = oyunmod.kuyruk_dizini(a.onayla, kok)
+        elif a.oyun:
+            K = oyunmod.kuyruk_dizini(oyunmod.oyun_bilgisi({"oyun": {"ad": a.oyun}}), kok)
+        else:
+            K = oyunmod.kuyruk_dizini(oyunmod.oyun_bilgisi({}), kok)
+    except ValueError as e:
+        sys.exit(f"hata: {e}")
     durum_yolu = K / "dogrulama.json"
     durum = json.loads(durum_yolu.read_text()) if durum_yolu.exists() else {}
 
@@ -67,17 +70,29 @@ def main():
         print(f"onaylandı: {a.onayla} -> {goster(K / 'onaylanan.jsonl', kok)} (sonraki: motor.sh topla {a.onayla})")
         return
 
-    K.mkdir(parents=True, exist_ok=True)
     tarama = Path(a.tarama) if a.tarama else son_tarama(K)
-    for s in (json.loads(x) for x in tarama.read_text().splitlines() if x.strip()):
+    satirlar = [json.loads(x) for x in tarama.read_text().splitlines() if x.strip()]
+    for s in satirlar:   # hiçbir şey yazmadan önce: satır başka oyunun kuyruğuna aitse reddet
+        try:
+            hedef = oyunmod.kuyruk_dizini(s["id"], kok)
+        except ValueError as e:
+            sys.exit(f"hata: {e}")
+        if hedef != K:
+            sys.exit(f"hata: {s['id']} bu kuyruğa ait değil ({K}); o oyunun taramasını işlemek için --oyun verin")
+    K.mkdir(parents=True, exist_ok=True)
+    for s in satirlar:
         d = durum.setdefault(s["id"], {"id": s["id"], "ek_kaynak": [], "durum": "bekler"})
         if d["durum"] == "onaylandi":
             continue
         d.update({"ornek_baslik": s["ornek_baslik"], "videolar": s["videolar"], "makine_puani": s["makine_puani"],
                   "kara_liste_isareti": s.get("kara_liste_isareti", [])})
     for e in a.ek_kaynak:
+        if "=" not in e:
+            sys.exit(f"hata: --ek-kaynak 'aday_id=url' biçiminde olmalı: {e!r}")
         i, url = e.split("=", 1)
-        if i in durum and url not in durum[i]["ek_kaynak"]:
+        if i not in durum:
+            print(f"uyarı: --ek-kaynak için aday bu kuyrukta yok: {i}", file=sys.stderr)
+        elif url not in durum[i]["ek_kaynak"]:
             durum[i]["ek_kaynak"].append(url)
     for d in durum.values():
         if d["durum"] == "onaylandi":
@@ -112,7 +127,4 @@ def main():
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except ValueError as e:
-        sys.exit(f"hata: {e}")
+    main()

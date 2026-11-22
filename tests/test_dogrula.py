@@ -78,11 +78,31 @@ def test_topla_bilinmeyen_aday(tmp_path):
     yt.chmod(0o755)
     kuyruk = tmp_path / "kuyruk"
     kuyruk.mkdir()
-    r = calistir("topla.py", kuyruk, "x", "--aday", "yok--boyle", path=sahte)
+    isler = BIN.parent / "isler" / "x"
+    assert not isler.exists()
+    args = ("x", "https://example.invalid/1", "--aday", "yok--boyle")
+    r = calistir("topla.py", kuyruk, *args, path=sahte)
     assert r.returncode == 1 and "yok--boyle" in r.stderr and "Traceback" not in r.stderr
-    assert not isaret.exists()
+    assert not isaret.exists() and not isler.exists()
     # dosya var ama aday yok: yine açık hata
     (kuyruk / "yok").mkdir()
     (kuyruk / "yok" / "onaylanan.jsonl").write_text(json.dumps({"id": "yok--baska", "videolar": []}) + "\n")
-    r = calistir("topla.py", kuyruk, "x", "--aday", "yok--boyle", path=sahte)
-    assert r.returncode == 1 and "yok--boyle" in r.stderr and not isaret.exists()
+    r = calistir("topla.py", kuyruk, *args, path=sahte)
+    assert r.returncode == 1 and "yok--boyle" in r.stderr
+    assert not isaret.exists() and not isler.exists()
+
+
+def test_baska_oyunun_taramasi_koke_yazilmaz(tmp_path):
+    oyun_dizin = tmp_path / "red-dead-redemption-2"
+    tarama_yaz(oyun_dizin, RID, ["A", "B"])
+    r = calistir("dogrula.py", tmp_path, "--tarama", str(oyun_dizin / "tarama-2026-01-01.jsonl"))
+    assert r.returncode == 1 and RID in r.stderr and "--oyun" in r.stderr
+    assert not (tmp_path / "dogrulama.json").exists() and not (tmp_path / "ONAY.md").exists()
+
+
+def test_ek_kaynak_hatalari(tmp_path):
+    tarama_yaz(tmp_path / "red-dead-redemption-2", RID, ["A"])
+    r = calistir("dogrula.py", tmp_path, "--oyun", RDR, "--ek-kaynak", "bicimsiz")
+    assert r.returncode == 1 and "bicimsiz" in r.stderr and "Traceback" not in r.stderr
+    r = calistir("dogrula.py", tmp_path, "--oyun", RDR, "--ek-kaynak", "yok--x=https://h/y")
+    assert r.returncode == 0 and "yok--x" in r.stderr

@@ -39,7 +39,10 @@ def main():
     a = ap.parse_args()
     urller = list(a.urller)
     if a.aday:
-        onayli = oyunmod.kuyruk_dizini(a.aday, oyunmod.kuyruk_koku()) / "onaylanan.jsonl"
+        try:
+            onayli = oyunmod.kuyruk_dizini(a.aday, oyunmod.kuyruk_koku()) / "onaylanan.jsonl"
+        except ValueError as e:
+            sys.exit(f"hata: {e}")
         if not onayli.exists():
             sys.exit(f"hata: onaylanan aday yok: {a.aday} ({onayli} bulunamadı)")
         bulundu = False
@@ -104,7 +107,4 @@ def main():
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except ValueError as e:
-        sys.exit(f"hata: {e}")
+    main()
