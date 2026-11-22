@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -73,7 +73,7 @@ describe("Sira", () => {
     await expect(b).resolves.toBe("tamam");
   });
 
-  it("iptal çalışanın sinyalini keser, bekleyeni hiç başlatmaz", async () => {
+  it("iptal çalışanın sinyalini keser, bekleyeni hiç başlatmaz", { timeout: 1000 }, async () => {
     const q = new Sira();
     let bBasladi = false;
     const a = q.ekle(
@@ -121,14 +121,76 @@ describe("Sira", () => {
 
   it("sinyali izlemeyen iş bitince sıra sürer", async () => {
     const q = new Sira();
+    let aBitti = 0;
+    let bBasladi = 0;
     const a = q.ekle("a", async () => {
       await bekle(30);
+      aBitti = Date.now();
       return "a";
     });
-    const b = q.ekle("b", async () => "b");
+    const b = q.ekle("b", async () => {
+      bBasladi = Date.now();
+      return "b";
+    });
     q.iptal("a");
     await expect(a).resolves.toBe("a");
     await expect(b).resolves.toBe("b");
+    expect(bBasladi).toBeGreaterThanOrEqual(aBitti);
+  });
+
+  it("iptal çalışanla aynı etiketli bekleyeni de düşürür; başka etiket sürer", async () => {
+    const q = new Sira();
+    let x2Basladi = false;
+    const x1 = q.ekle(
+      "X",
+      (sinyal) =>
+        new Promise<string>((_c, red) => {
+          // is mikro görevde başlar: iptal önce gelmiş olabilir.
+          if (sinyal.aborted) red(new Error("kesildi"));
+          else sinyal.addEventListener("abort", () => red(new Error("kesildi")));
+        }),
+    );
+    const x2 = q.ekle("X", async () => {
+      x2Basladi = true;
+      return 1;
+    });
+    const y = q.ekle("Y", async () => "y");
+    const x2Sonuc = x2.catch((e: unknown) => e);
+    const x1Sonuc = x1.catch((e: unknown) => e);
+    expect(q.iptal("X")).toBe(true);
+    expect(await x2Sonuc).toBeInstanceOf(Cakisma);
+    expect((await x1Sonuc as Error).message).toBe("kesildi");
+    await expect(y).resolves.toBe("y");
+    expect(x2Basladi).toBe(false);
+  });
+
+  it("ekle dönmeden is çalışmaz; calisan hemen bildirir, bekleyenler içermez", async () => {
+    const q = new Sira();
+    let basladi = false;
+    const p = q.ekle("a", async () => {
+      basladi = true;
+    });
+    expect(basladi).toBe(false);
+    expect(q.calisan()).toBe("a");
+    expect(q.bekleyenler()).toEqual([]);
+    await p;
+    expect(basladi).toBe(true);
+    expect(q.calisan()).toBeNull();
+  });
+
+  it("is içinden ekle çağrısı üst üste binmeden sonra çalışır", async () => {
+    const q = new Sira();
+    const sira: string[] = [];
+    let ic!: Promise<void>;
+    await q.ekle("dis", async () => {
+      ic = q.ekle("ic", async () => {
+        sira.push("ic");
+      });
+      await bekle(20);
+      sira.push("dis-bit");
+    });
+    await ic;
+    expect(sira).toEqual(["dis-bit", "ic"]);
   });
 
   it("bosalt boştayken hemen, doluyken iş bitince çözülür", async () => {
@@ -145,13 +207,19 @@ describe("Sira", () => {
 });
 
 describe("Rezervasyon", () => {
-  it("Promise.all ile iki eşzamanlı al'da tam biri true", async () => {
+  it("iki eşzamanlı işleyici: ilk satırdaki al ile yalnız biri ilerler", async () => {
     const r = new Rezervasyon();
-    const sonuc = await Promise.all([
-      (async () => r.al("konu:x"))(),
-      (async () => r.al("konu:x"))(),
-    ]);
-    expect(sonuc.filter(Boolean)).toHaveLength(1);
+    let ilerleyen = 0;
+    const isleyici = async (): Promise<void> => {
+      if (!r.al("konu:x")) throw new Cakisma("meşgul");
+      await bekle(10);
+      ilerleyen++;
+      r.birak("konu:x");
+    };
+    const sonuc = await Promise.allSettled([isleyici(), isleyici()]);
+    expect(sonuc.filter((s) => s.status === "fulfilled")).toHaveLength(1);
+    expect(sonuc.filter((s) => s.status === "rejected")).toHaveLength(1);
+    expect(ilerleyen).toBe(1);
   });
 
   it("bırakınca yeniden alınır; tutulmayan anahtarı bırakmak etkisizdir", () => {
@@ -192,8 +260,12 @@ describe("OlayYayini", () => {
       throw new Error("kötü abone");
     });
     y.abone("k", (o) => gelen.push(o.sira));
+    const uyari = vi.spyOn(console, "warn").mockImplementation(() => {});
     expect(() => y.yayinla("k", olay(1))).not.toThrow();
     expect(gelen).toEqual([1]);
+    expect(uyari).toHaveBeenCalledTimes(1);
+    expect(String(uyari.mock.calls[0]![0])).toContain("k");
+    uyari.mockRestore();
   });
 
   it("kanal adları", () => {

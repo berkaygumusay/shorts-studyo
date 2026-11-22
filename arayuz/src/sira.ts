@@ -34,16 +34,21 @@ export class Sira {
     return this.calisiyor?.etiket ?? null;
   }
 
+  // Bekleyen aynı etiketlilerin HEPSİ düşer (Durdur, sıradaki devam girişiyle aşılamasın);
+  // çalışan etiketle eşleşiyorsa sinyali de iptal edilir.
   iptal(etiket: string): boolean {
+    let oldu = false;
     if (this.calisiyor?.etiket === etiket) {
       this.calisiyor.denetci.abort();
-      return true;
+      oldu = true;
     }
     const giden = this.bekleyen.filter((g) => g.etiket === etiket);
-    if (giden.length === 0) return false;
-    this.bekleyen = this.bekleyen.filter((g) => g.etiket !== etiket);
-    for (const g of giden) g.red(new Cakisma("iptal edildi"));
-    return true;
+    if (giden.length > 0) {
+      this.bekleyen = this.bekleyen.filter((g) => g.etiket !== etiket);
+      for (const g of giden) g.red(new Cakisma("iptal edildi"));
+      oldu = true;
+    }
+    return oldu;
   }
 
   // Çalışan ve bekleyen kalmayınca çözülür (testler ve kapanış için).
@@ -62,27 +67,30 @@ export class Sira {
       return;
     }
     const denetci = new AbortController();
+    // Giriş çalışmaya adanır (calisan() hemen bildirir, bekleyenler() içermez) ama `is`
+    // bir mikro görevde başlar: `ekle` dönmeden `is`'in hiçbir satırı çalışmaz.
     this.calisiyor = { etiket: giris.etiket, denetci };
-    let sonuc: Promise<unknown>;
-    try {
-      sonuc = Promise.resolve(giris.calistir(denetci.signal));
-    } catch (h) {
-      sonuc = Promise.reject(h);
-    }
-    const bitir = (): void => {
-      this.calisiyor = null;
-      this.ilerle();
-    };
-    sonuc.then(
-      (d) => {
-        giris.coz(d);
-        bitir();
-      },
-      (h) => {
-        giris.red(h);
-        bitir();
-      },
-    );
+    queueMicrotask(() => {
+      let sonuc: Promise<unknown>;
+      try {
+        sonuc = Promise.resolve(giris.calistir(denetci.signal));
+      } catch (h) {
+        sonuc = Promise.reject(h);
+      }
+      // Durum, sonraki giriş başlamadan ve söz çözülmeden ÖNCE temizlenir.
+      sonuc.then(
+        (d) => {
+          this.calisiyor = null;
+          giris.coz(d);
+          this.ilerle();
+        },
+        (h) => {
+          this.calisiyor = null;
+          giris.red(h);
+          this.ilerle();
+        },
+      );
+    });
   }
 }
 
@@ -110,11 +118,13 @@ export class OlayYayini {
   yayinla(kanal: string, olay: Olay): void {
     const kume = this.aboneler.get(kanal);
     if (kume === undefined) return;
+    // Not: yayın sırasında çıkan abone, o an dağıtılan olayı yine de alabilir.
     for (const f of [...kume]) {
       try {
         f(olay);
       } catch {
-        // Kötü bir abone diğerlerini ve yayıncıyı etkilemez.
+        // Kötü bir abone diğerlerini ve yayıncıyı etkilemez; yük (olay) asla yazılmaz.
+        console.warn(`olay abonesi hata fırlattı (kanal: ${kanal})`);
       }
     }
   }
