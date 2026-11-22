@@ -1,0 +1,202 @@
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { yazilabilirYollar } from "../src/ajan.js";
+import { AjanCiktiHatasi } from "../src/hatalar.js";
+import { SahteAjan, senaryoyuYukle } from "../src/sahte-ajan.js";
+import {
+  KonuCiktisiSemasi,
+  KurguCiktisiSemasi,
+  MetinCiktisiSemasi,
+  MetinDenetimiSemasi,
+  TurCiktisiSemasi,
+} from "../src/semalar.js";
+
+const oyun = { ad: "Red Dead Redemption 2", kisa_ad: "RDR2", takma_adlar: [], yayinci: null };
+const konu = {
+  baslik: "Hayalet Tren",
+  aciklama: "Geceleri raylarda beliren hayalet bir tren; hikayede açıklaması yok.",
+  video_idler: ["KdiQCp0mqqk"],
+  ek_kaynaklar: ["https://reddead.fandom.com/wiki/Vampire"],
+  surprizbozan: false,
+  onerilen: true,
+};
+const iddia = { iddia: "x", kaynak: "A", zaman: 1, durum: "kanit" };
+const metin = {
+  goruntu_yetersiz: null,
+  metin: "Merhaba dünya.",
+  iddialar: [iddia],
+  kanca_varyantlari: ["a", "b", "c"],
+};
+
+describe("şemalar", () => {
+  it("tur", () => {
+    expect(TurCiktisiSemasi.safeParse({ oyun, belirsiz: [], turler: [{ anahtar: "gizem", aciklama: "x" }] }).success).toBe(true);
+    expect(TurCiktisiSemasi.safeParse({ oyun: null, belirsiz: [], turler: [] }).success).toBe(false);
+    expect(TurCiktisiSemasi.safeParse({ oyun: { ...oyun, kisa_ad: "a".repeat(21) }, belirsiz: [], turler: [] }).success).toBe(false);
+    expect(TurCiktisiSemasi.safeParse({ oyun: null, belirsiz: [{ ad: "RDR", aciklama: "hangisi" }], turler: [] }).success).toBe(true);
+  });
+  it("konu", () => {
+    expect(KonuCiktisiSemasi.safeParse({ konular: [konu] }).success).toBe(true);
+    expect(KonuCiktisiSemasi.safeParse({ konular: [{ ...konu, video_idler: ["KdiQCp0mqq"] }] }).success).toBe(false);
+    expect(KonuCiktisiSemasi.safeParse({ konular: [{ ...konu, ek_kaynaklar: ["http://x.com/a"] }] }).success).toBe(false);
+    expect(KonuCiktisiSemasi.safeParse({ konular: [{ ...konu, aciklama: "kısa" }] }).success).toBe(false);
+  });
+  it("metin", () => {
+    expect(MetinCiktisiSemasi.safeParse(metin).success).toBe(true);
+    expect(MetinCiktisiSemasi.safeParse({ ...metin, kanca_varyantlari: ["a", "b"] }).success).toBe(false);
+    expect(MetinCiktisiSemasi.safeParse({ ...metin, metin: "" }).success).toBe(false);
+    expect(MetinCiktisiSemasi.safeParse({ goruntu_yetersiz: { neden: "karanlık" }, metin: "", iddialar: [], kanca_varyantlari: [] }).success).toBe(true);
+  });
+  it("metin denetimi", () => {
+    expect(MetinDenetimiSemasi.safeParse({ dayanaksiz: [{ cumle: "a", neden: "b" }] }).success).toBe(true);
+    expect(MetinDenetimiSemasi.safeParse({ dayanaksiz: [{ cumle: "a" }] }).success).toBe(false);
+  });
+  it("kurgu", () => {
+    expect(KurguCiktisiSemasi.safeParse({ metin_degismeli: null, ozet: "x", emin_olunmayan_kareler: [{ zaman: 1, neden: "bulanık" }] }).success).toBe(true);
+    expect(KurguCiktisiSemasi.safeParse({ metin_degismeli: null, ozet: "x", emin_olunmayan_kareler: [{ zaman: "1", neden: "b" }] }).success).toBe(false);
+    expect(KurguCiktisiSemasi.safeParse({ metin_degismeli: { neden: "uzun" } }).success).toBe(false);
+  });
+});
+
+describe("yazilabilirYollar", () => {
+  it("yalnız kurgu aşamaları taslak yazar", () => {
+    expect(yazilabilirYollar("metin", "/d")).toEqual([]);
+    expect(yazilabilirYollar("tur", null)).toEqual([]);
+    expect(yazilabilirYollar("kurgu", "/d")).toEqual(["/d/taslak"]);
+    expect(yazilabilirYollar("kurgu_duzelt", "/d")).toEqual(["/d/taslak"]);
+  });
+});
+
+describe("SahteAjan", () => {
+  let dizin: string;
+  beforeEach(async () => {
+    dizin = await mkdtemp(join(tmpdir(), "sahte-ajan-"));
+  });
+  afterEach(async () => {
+    await rm(dizin, { recursive: true, force: true });
+  });
+  const istek = (d: string, ek: Record<string, unknown> = {}) => ({
+    asama: "metin_denetle" as const,
+    girdi: { a: 1 },
+    sema: MetinDenetimiSemasi,
+    calismaDizini: d,
+    yazilabilir: [] as string[],
+    oturum: null,
+    sinyal: new AbortController().signal,
+    olay: () => {},
+    ...ek,
+  });
+
+  it("çıktıyı döndürür, çağrıyı kaydeder, oturum uydurur", async () => {
+    const ajan = new SahteAjan({ metin_denetle: { cikti: { dayanaksiz: [] } } });
+    const olaylar: string[] = [];
+    const s = await ajan.calistir(istek(dizin, { olay: (i: string) => olaylar.push(i) }));
+    expect(s).toEqual({ cikti: { dayanaksiz: [] }, oturum: "sahte-metin_denetle" });
+    expect(ajan.cagrilar).toEqual([{ asama: "metin_denetle", girdi: { a: 1 } }]);
+    expect(olaylar).toHaveLength(1);
+    const s2 = await new SahteAjan({ metin_denetle: { cikti: { dayanaksiz: [] } } }).calistir(istek(dizin, { oturum: "o1" }));
+    expect(s2.oturum).toBe("o1");
+  });
+
+  it("diziyi sırayla tüketir, bitince Error", async () => {
+    const ajan = new SahteAjan({
+      metin_denetle: [{ cikti: { dayanaksiz: [] } }, { cikti: { dayanaksiz: [{ cumle: "c", neden: "n" }] } }],
+    });
+    expect((await ajan.calistir(istek(dizin))).cikti.dayanaksiz).toHaveLength(0);
+    expect((await ajan.calistir(istek(dizin))).cikti.dayanaksiz).toHaveLength(1);
+    await expect(ajan.calistir(istek(dizin))).rejects.toThrow(/metin_denetle/);
+  });
+
+  it("senaryosu olmayan aşama Error", async () => {
+    await expect(new SahteAjan({}).calistir(istek(dizin))).rejects.toThrow(/metin_denetle/);
+  });
+
+  it("dosyaları yazar (göreli ve mutlak), izin listesine bakmaz", async () => {
+    const mutlak = join(dizin, "baska", "x.txt");
+    const ajan = new SahteAjan({
+      metin_denetle: { cikti: { dayanaksiz: [] }, dosyalar: { "taslak/a.json": "A", [mutlak]: "B" } },
+    });
+    await ajan.calistir(istek(dizin));
+    expect(await readFile(join(dizin, "taslak/a.json"), "utf8")).toBe("A");
+    expect(await readFile(mutlak, "utf8")).toBe("B");
+  });
+
+  it("geçersiz çıktı AjanCiktiHatasi", async () => {
+    const ajan = new SahteAjan({ metin_denetle: { cikti: { dayanaksiz: "x" } } });
+    const hata = await ajan.calistir(istek(dizin)).catch((e) => e);
+    expect(hata).toBeInstanceOf(AjanCiktiHatasi);
+    expect(hata.asama).toBe("metin_denetle");
+    expect(hata.ayrinti.length).toBeGreaterThan(0);
+  });
+
+  it("hata alanı Error fırlatır", async () => {
+    const ajan = new SahteAjan({ metin_denetle: { cikti: {}, hata: "patladı" } });
+    await expect(ajan.calistir(istek(dizin))).rejects.toThrow("patladı");
+  });
+
+  it("iptal: önceden iptal edilmiş ve beklerken", async () => {
+    const onceden = new AbortController();
+    onceden.abort();
+    const ajan = new SahteAjan({ metin_denetle: [{ cikti: { dayanaksiz: [] } }, { cikti: { dayanaksiz: [] }, gecikmeMs: 60_000 }] });
+    await expect(ajan.calistir(istek(dizin, { sinyal: onceden.signal }))).rejects.toThrow();
+    expect(ajan.cagrilar).toHaveLength(0);
+    const c = new AbortController();
+    const p = ajan.calistir(istek(dizin, { sinyal: c.signal }));
+    // ilk adım tüketilmedi (iptal erken reddetti), bu çağrı ilk adımı alır; ikinci için gecikmeli çağrı
+    await p;
+    const c2 = new AbortController();
+    const p2 = ajan.calistir(istek(dizin, { sinyal: c2.signal }));
+    setTimeout(() => c2.abort(), 10);
+    const t0 = Date.now();
+    const hata = await p2.catch((e) => e);
+    expect(hata.name).toBe("AbortError");
+    expect(Date.now() - t0).toBeLessThan(5000);
+  });
+});
+
+describe("kayıtlar", () => {
+  const kok = join(import.meta.dirname, "kayitlar");
+  it("senaryoyuYukle: mutlak yol ister", () => {
+    expect(() => senaryoyuYukle("kayitlar")).toThrow();
+  });
+  it("kayıtlar kendi şemalarına uyar ve tutarlıdır", async () => {
+    const s = senaryoyuYukle(kok);
+    const al = (a: keyof typeof s) => (Array.isArray(s[a]) ? s[a][0] : s[a])!;
+    expect(TurCiktisiSemasi.safeParse(al("tur").cikti).success).toBe(true);
+    const konular = KonuCiktisiSemasi.parse(al("konu").cikti).konular;
+    expect(konular.some((k) => k.video_idler.length === 1)).toBe(true);
+    expect(konular.some((k) => k.surprizbozan)).toBe(true);
+    const m = MetinCiktisiSemasi.parse(al("metin").cikti);
+    expect(m.metin.split(/[.!?]/)[0]).toContain("Red Dead Redemption 2");
+    expect(m.kanca_varyantlari).toHaveLength(3);
+    expect(MetinDenetimiSemasi.parse(al("metin_denetle").cikti).dayanaksiz).toEqual([]);
+    KurguCiktisiSemasi.parse(al("kurgu").cikti);
+  });
+  it("kurgu taslağı izin listesine uyar ve 6 sn", async () => {
+    const s = senaryoyuYukle(kok);
+    const adim = s.kurgu as { dosyalar: Record<string, string> };
+    const k = JSON.parse(adim.dosyalar["taslak/kurgu.json"]!);
+    expect(Object.keys(k).sort()).toEqual(["ayar", "cekimler"]);
+    expect(Object.keys(k.ayar).every((a) => ["konu", "sayac", "flas", "altyazi", "kunye", "muzik", "ust_baslik"].includes(a))).toBe(true);
+    const izinli = ["bas", "son", "kaynak", "kt", "hiz", "kadraj", "parlaklik", "gama", "bulanik", "karart", "altyazi", "isaret", "katman"];
+    let onceki = 0;
+    const toplam: Record<string, number> = { A: 0, B: 0 };
+    for (const c of k.cekimler) {
+      expect(Object.keys(c).every((a) => izinli.includes(a))).toBe(true);
+      expect(c.bas).toBe(onceki);
+      expect(c.son - c.bas).toBeLessThanOrEqual(4);
+      expect(c.kt).toBeGreaterThanOrEqual(0);
+      expect(c.kt).toBeLessThanOrEqual(3);
+      toplam[c.kaynak]! += c.son - c.bas;
+      onceki = c.son;
+    }
+    expect(onceki).toBe(6);
+    expect(toplam.A! / 6).toBeLessThanOrEqual(0.55);
+    expect(toplam.B! / 6).toBeLessThanOrEqual(0.55);
+    const p = JSON.parse(adim.dosyalar["taslak/paket.json"]!);
+    expect(p.basliklar).toHaveLength(3);
+    expect(p.basliklar.every((b: string) => b.length <= 100)).toBe(true);
+  });
+});

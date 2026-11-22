@@ -1,0 +1,97 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, isAbsolute, join } from "node:path";
+import { z } from "zod";
+import type { Ajan, AjanAsamasi, AjanIstegi, AjanSonucu } from "./ajan.js";
+import { AjanCiktiHatasi } from "./hatalar.js";
+
+export type SahteAdim = {
+  cikti: unknown;
+  dosyalar?: Record<string, string>;
+  gecikmeMs?: number;
+  hata?: string;
+};
+
+export type Senaryo = Partial<Record<AjanAsamasi, SahteAdim | SahteAdim[]>>;
+
+const ASAMALAR: AjanAsamasi[] = ["tur", "konu", "metin", "metin_duzelt", "metin_denetle", "kurgu", "kurgu_duzelt"];
+
+function iptalHatasi(): Error {
+  const h = new Error("istek iptal edildi");
+  h.name = "AbortError";
+  return h;
+}
+
+function bekle(ms: number, sinyal: AbortSignal): Promise<void> {
+  return new Promise((coz, red) => {
+    if (sinyal.aborted) return red(iptalHatasi());
+    const sayac = setTimeout(() => {
+      sinyal.removeEventListener("abort", iptal);
+      coz();
+    }, ms);
+    const iptal = () => {
+      clearTimeout(sayac);
+      red(iptalHatasi());
+    };
+    sinyal.addEventListener("abort", iptal, { once: true });
+  });
+}
+
+/** Kayıtlı çıktıları yeniden oynatan ajan; testlerde gerçek ajanın yerini alır. */
+export class SahteAjan implements Ajan {
+  cagrilar: { asama: AjanAsamasi; girdi: unknown }[] = [];
+  private readonly sira = new Map<AjanAsamasi, number>();
+
+  constructor(private readonly senaryo: Senaryo) {}
+
+  async calistir<T>(i: AjanIstegi<T>): Promise<AjanSonucu<T>> {
+    if (i.sinyal.aborted) throw iptalHatasi();
+    const kayit = this.senaryo[i.asama];
+    let adim: SahteAdim | undefined;
+    if (Array.isArray(kayit)) {
+      const n = this.sira.get(i.asama) ?? 0;
+      adim = kayit[n];
+      if (adim === undefined) throw new Error(`sahte ajan: ${i.asama} aşaması için senaryo adımı kalmadı`);
+      this.sira.set(i.asama, n + 1);
+    } else {
+      adim = kayit;
+      if (adim === undefined) throw new Error(`sahte ajan: ${i.asama} aşaması için senaryo yok`);
+    }
+    this.cagrilar.push({ asama: i.asama, girdi: i.girdi });
+    i.olay(`sahte ajan çalıştı: ${i.asama}`);
+    if (adim.gecikmeMs) await bekle(adim.gecikmeMs, i.sinyal);
+    if (adim.hata !== undefined) throw new Error(adim.hata);
+    // Kasıtlı olarak i.yazilabilir'e bakılmaz: kapı testleri kötü niyetli yazmayı böyle taklit eder.
+    for (const [yol, icerik] of Object.entries(adim.dosyalar ?? {})) {
+      const hedef = isAbsolute(yol) ? yol : join(i.calismaDizini, yol);
+      await mkdir(dirname(hedef), { recursive: true });
+      await writeFile(hedef, icerik);
+    }
+    const sonuc = i.sema.safeParse(adim.cikti);
+    if (!sonuc.success) {
+      const ayrinti = sonuc.error.issues.map((s) => `${s.path.join(".") || "(kök)"}: ${s.message}`).join("; ");
+      throw new AjanCiktiHatasi(i.asama, ayrinti);
+    }
+    return { cikti: sonuc.data, oturum: i.oturum ?? `sahte-${i.asama}` };
+  }
+}
+
+const AdimSemasi = z.object({
+  cikti: z.unknown(),
+  dosyalar: z.record(z.string(), z.string()).optional(),
+  gecikmeMs: z.number().optional(),
+  hata: z.string().optional(),
+});
+
+/** `<dizin>/<aşama>.json` dosyalarından senaryo okur (her dosya bir adım ya da adım dizisi). */
+export function senaryoyuYukle(mutlakDizin: string): Senaryo {
+  if (!isAbsolute(mutlakDizin)) throw new Error(`senaryo dizini mutlak olmalı: ${mutlakDizin}`);
+  const senaryo: Senaryo = {};
+  for (const asama of ASAMALAR) {
+    const yol = join(mutlakDizin, `${asama}.json`);
+    if (!existsSync(yol)) continue;
+    const ham = JSON.parse(readFileSync(yol, "utf8")) as unknown;
+    senaryo[asama] = Array.isArray(ham) ? ham.map((a) => AdimSemasi.parse(a) as SahteAdim) : (AdimSemasi.parse(ham) as SahteAdim);
+  }
+  return senaryo;
+}

@@ -1,0 +1,15 @@
+{
+  "cikti": {
+    "goruntu_yetersiz": null,
+    "metin": "Red Dead Redemption 2'de geceleri raylarda hayalet bir tren belirir. Kimse neden orada olduğunu bilmiyor.",
+    "iddialar": [
+      { "iddia": "Hayalet tren geceleri raylarda görünür", "kaynak": "A", "zaman": 1.5, "durum": "kanit" },
+      { "iddia": "Trenin görünmesinin hikayede açıklaması yok", "kaynak": "B", "zaman": 0.5, "durum": "kanit" }
+    ],
+    "kanca_varyantlari": [
+      "Bu tren gece yarısı raylarda beliriyor.",
+      "Bu hayalet tren neden hâlâ geçiyor?",
+      "Rockstar bu treni neden gizledi?"
+    ]
+  }
+}

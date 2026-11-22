@@ -1,0 +1,30 @@
+{
+  "cikti": {
+    "konular": [
+      {
+        "baslik": "The Ghost Train",
+        "aciklama": "Geceleri demiryolunda beliren hayalet bir buharlı tren. Hikayede hiçbir açıklaması yok; oyuncular yıllardır arıyor.",
+        "video_idler": ["KdiQCp0mqqk", "FBZoLWlJriY"],
+        "ek_kaynaklar": ["https://reddead.fandom.com/wiki/Easter_Eggs_%26_Secrets_in_Redemption_2"],
+        "surprizbozan": false,
+        "onerilen": true
+      },
+      {
+        "baslik": "The Vampire of Saint Denis",
+        "aciklama": "Saint Denis'te geceleri ortaya çıkan vampir iddiası; ipuçları şehre dağılmış durumda ve sonu şaşırtıcı.",
+        "video_idler": ["pRbBbJ4KesY", "IkV3i_sF4mc"],
+        "ek_kaynaklar": ["https://reddead.fandom.com/wiki/Vampire"],
+        "surprizbozan": true,
+        "onerilen": false
+      },
+      {
+        "baslik": "The Frozen Couple",
+        "aciklama": "Karlı dağlarda birbirine sarılmış donmuş bir çift ve yanındaki panoramik harita ipucu; tek bir videoda gösteriliyor.",
+        "video_idler": ["ZnUfAOcKaLM"],
+        "ek_kaynaklar": [],
+        "surprizbozan": false,
+        "onerilen": false
+      }
+    ]
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "cikti": {
+    "oyun": {
+      "ad": "Red Dead Redemption 2",
+      "kisa_ad": "RDR2",
+      "takma_adlar": ["RDR 2"],
+      "yayinci": "Rockstar Games"
+    },
+    "belirsiz": [],
+    "turler": [
+      { "anahtar": "gizem", "aciklama": "Oyunda açıklanmayan, topluluğun çözmeye çalıştığı gizemler" },
+      { "anahtar": "easter-egg", "aciklama": "Geliştiricilerin gizlediği şakalar ve göndermeler" },
+      { "anahtar": "glitch", "aciklama": "Oyunun beklenmedik hataları (katalogda yok)" }
+    ]
+  }
+}
