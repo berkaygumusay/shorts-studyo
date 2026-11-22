@@ -560,6 +560,26 @@ describe("metniOnayla", () => {
     expect(fs.readFileSync(path.join(ac(AD), "metin.txt"), "utf8")).toBe(elle + "\n");
   });
 
+  it("uyarilariKabul yalnız kayıtlı uyarılar için geçerli: yeni dayanaksız cümle yeniden uyarı üretir", async () => {
+    const w = { cumle: "Tren aslında bir hayalet.", neden: "kanıt yok" };
+    const yeniUyari = { cumle: "Rockstar bunu doğruladı.", neden: "kaynak yok" };
+    const { akis } = await metinOnayinda({ ...AJAN_METIN, metin_denetle: [{ cikti: { dayanaksiz: [w] } }, { cikti: { dayanaksiz: [w, yeniUyari] } }, { cikti: { dayanaksiz: [w] } }] });
+    const e1 = METIN.metin + " Tren aslında bir hayalet.";
+    await onayla(akis, e1, false, taslakSha(akis));
+    expect(isOku(k, AD)?.metin_uyarilari).toEqual([w]);
+    // Kullanıcı metni düzenledi, kabul bayrağını yine gönderdi; denetim yeni bir cümle işaretledi.
+    const e2 = e1 + " Rockstar bunu doğruladı.";
+    const geri = await onayla(akis, e2, true, taslakSha(akis));
+    expect(geri).toMatchObject({ asama: "metin_onayi", durum: "bekliyor", onayli_metin_sha: null, metin_uyarilari: [w, yeniUyari] });
+    await sira.bosalt();
+    expect(uretimCagrilari).toEqual([]);
+    expect(fs.existsSync(path.join(ac(AD), "metin.txt"))).toBe(false);
+    // Uyarılar kayıtlı kümenin alt kümesiyse kabul geçerli.
+    const son = await onayla(akis, e2, true, taslakSha(akis));
+    expect(son).toMatchObject({ asama: "uretim" });
+    expect(uretimCagrilari).toEqual([AD]);
+  });
+
   it("boş ve 3001 karakterlik metin GecersizGirdi; rezervasyon tutulmaz", async () => {
     const { akis } = await metinOnayinda();
     expect(await dene(() => akis.metniOnayla(AD, "  \n ", false, taslakSha(akis)))).toBeInstanceOf(GecersizGirdi);

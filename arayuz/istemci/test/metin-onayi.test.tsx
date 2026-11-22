@@ -2,7 +2,7 @@ import { act, fireEvent, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { KayitEkrani } from "../src/bilesenler/KayitEkrani";
 import { MetinOnayi } from "../src/ekranlar/MetinOnayi";
-import { duzenlemeSil, duzenlemeYaz } from "../src/taslak-deposu";
+import { duzenlemeAl, duzenlemeSil, duzenlemeYaz } from "../src/taslak-deposu";
 import type { IsYaniti, MetinCiktisi } from "../src/tipler";
 import { rotaCoz } from "../src/yonlendirme";
 import { UygulamaSaglayici } from "../src/durum";
@@ -34,6 +34,8 @@ const yenidenYaz = () => screen.getByRole("button", { name: "Yeniden yaz" }) as 
 const ONAY = `/api/is/${AD}/metin-onayla`;
 const DUZELT = `/api/is/${AD}/metin-duzelt`;
 const KAYIT_202 = { durum: 202, govde: isOrnegi({ asama: "metin_onayi", durum: "sirada" }) };
+/** Uyarıların üretildiği (en son gönderilen) metni kayda yazar: gerçek akışta 202'den sonra yazılır. */
+const uyariMetniKaydet = (m: string = METIN): void => duzenlemeYaz(AD, SHA_A, m, m);
 const ciz = (y: IsYaniti, yenile: () => void = () => {}) => ekranCiz(<MetinOnayi ad={AD} is={y} olaylar={[]} yenile={yenile} />);
 
 beforeEach(() => {
@@ -104,6 +106,7 @@ describe("metin onayı", () => {
 
   it("uyarilara_ragmen_onayla", async () => {
     const f = sahteFetch({ [ONAY]: () => KAYIT_202 });
+    uyariMetniKaydet();
     ciz(isYaniti(bilinmiyorsuz(), { metin_uyarilari: [{ cumle: "Kimse bilmiyor.", neden: "kaynakta yok" }] }));
     const mark = document.querySelector("mark") as HTMLElement;
     expect(mark.textContent).toBe("Kimse bilmiyor.");
@@ -119,6 +122,7 @@ describe("metin onayı", () => {
 
   it("iki kapı sırayla; vazgeçmek POST göndermez", async () => {
     const f = sahteFetch({ [ONAY]: () => KAYIT_202 });
+    uyariMetniKaydet();
     ciz(isYaniti(cikti(), { metin_uyarilari: [{ cumle: "Kimse bilmiyor.", neden: "kaynakta yok" }] }));
     fireEvent.click(onayDugmesi());
     expect(screen.getByText(/kanıtsız/)).toBeTruthy();
@@ -197,6 +201,7 @@ describe("metin onayı", () => {
   it("uyarilari_kabul yalnız uyarıların üretildiği metinle gider", async () => {
     const f = sahteFetch({ [ONAY]: () => KAYIT_202 });
     const uy = [{ cumle: "Kimse bilmiyor.", neden: "kaynakta yok" }];
+    uyariMetniKaydet();
     ciz(isYaniti(bilinmiyorsuz(), { metin_uyarilari: uy }));
     fireEvent.change(metinKutusu(), { target: { value: "Yeni cümle eklendi. Kimse bilmiyor." } });
     fireEvent.click(onayDugmesi());
@@ -220,6 +225,38 @@ describe("metin onayı", () => {
     fireEvent.click(onayDugmesi());
     await bekle();
     expect(postlar(f)[1]!.govde).toEqual({ metin: "Değişti. Kimse bilmiyor.", taslak_sha: SHA_A });
+  });
+
+  it("gönderim başarısızsa uyarılar yeni metne ait sayılmaz", async () => {
+    let durum = 409;
+    const f = sahteFetch({ [ONAY]: () => ({ durum, govde: durum === 409 ? { hata: "bu iş için metin onayı zaten sürüyor" } : KAYIT_202.govde }) });
+    const uy = [{ cumle: "Kimse bilmiyor.", neden: "kaynakta yok" }];
+    const E = "Düzenlendi. Kimse bilmiyor.";
+    uyariMetniKaydet();
+    ciz(isYaniti(bilinmiyorsuz(), { metin_uyarilari: uy }));
+    fireEvent.change(metinKutusu(), { target: { value: E } });
+    fireEvent.click(onayDugmesi());
+    await bekle();
+    expect(screen.getByRole("alert").textContent).toContain("zaten sürüyor");
+    // Düzenlenmiş metne eski uyarılar kabul edilmiş sayılmaz: kutu yok, kabul bayrağı yok.
+    fireEvent.click(onayDugmesi());
+    await bekle();
+    expect(screen.queryByRole("button", { name: "Uyarılara rağmen onayla" })).toBeNull();
+    expect(postlar(f)).toHaveLength(2);
+    for (const p of postlar(f)) expect(p.govde).toEqual({ metin: E, taslak_sha: SHA_A });
+    // Başarılı gönderimden sonra (202) o metin uyarıların sahibi olur.
+    durum = 202;
+    fireEvent.click(onayDugmesi());
+    await bekle();
+    expect(duzenlemeAl(AD)?.gonderilen).toBe(E);
+  });
+
+  it("kayıt yokken dokunulmamış taslak uyarılı sayılmaz", async () => {
+    const f = sahteFetch({ [ONAY]: () => KAYIT_202 });
+    ciz(isYaniti(bilinmiyorsuz(), { metin_uyarilari: [{ cumle: "Kimse bilmiyor.", neden: "x" }] }));
+    fireEvent.click(onayDugmesi());
+    await bekle();
+    expect(postlar(f)[0]!.govde).toEqual({ metin: METIN, taslak_sha: SHA_A });
   });
 
   it("yenileme onay kutusunu kapatır: yeni bilinmiyor iddiası kapıyı atlatmaz", () => {

@@ -847,7 +847,9 @@ export class IsAkisi {
       this.olay(ad, "ajan", `metin denetimi için ajan bitti: ${uyarilar.length} dayanaksız cümle`);
     }
     takip.asama = "metin onayı";
-    if (uyarilar.length > 0 && !uyarilariKabul) {
+    // Kabul yalnız insanın gördüğü (kayıtta duran) uyarılar için geçerli; yeni işaretlenen cümle yeniden uyarı üretir.
+    const gorulen = new Set(kayit.metin_uyarilari.map((u) => u.cumle));
+    if (uyarilar.length > 0 && (!uyarilariKabul || uyarilar.some((u) => !gorulen.has(u.cumle)))) {
       this.yaz(ad, { ...this.varOlan(ad), durum: "bekliyor", oturum, metin_uyarilari: uyarilar });
       this.olay(ad, "durum", "dayanaksız cümleler var: kullanıcı onayı bekleniyor");
       return;

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { HataKutusu } from "../bilesenler/HataKutusu";
 import { useUygulama } from "../durum";
 import { useGonder } from "../gonder";
@@ -19,8 +19,9 @@ export function MetinOnayi({ ad, is, yenile }: Props) {
   const [kayitli] = useState(() => duzenlemeAl(ad));
   const [temel, setTemel] = useState(kayitli?.sha ?? sha);
   const [metin, setMetin] = useState(kayitli?.metin ?? taslak?.cikti.metin ?? "");
-  // Mevcut metin_uyarilari hangi metin için üretildi (son gönderilen; yoksa taslağın kendisi).
-  const [uyariMetni, setUyariMetni] = useState(kayitli?.gonderilen ?? taslak?.cikti.metin ?? "");
+  // Mevcut metin_uyarilari hangi metin için üretildi: yalnız başarıyla (202) gönderilen son metin; yoksa bilinmiyor.
+  const [uyariMetni, setUyariMetni] = useState<string | null>(kayitli?.gonderilen ?? null);
+  const gonderilirken = useRef<{ metin: string; temel: string } | null>(null);
   const [not, setNot] = useState("");
   const [kutu, setKutu] = useState<"bil" | "uyari" | null>(null);
 
@@ -29,7 +30,14 @@ export function MetinOnayi({ ad, is, yenile }: Props) {
     durumuYenile();
     yenile?.();
   };
-  const onay = useGonder(anahtar, basari);
+  const onay = useGonder(anahtar, () => {
+    const g = gonderilirken.current;
+    if (g !== null) {
+      duzenlemeYaz(ad, g.temel, g.metin, g.metin);
+      setUyariMetni(g.metin);
+    }
+    basari();
+  });
   const duzelt = useGonder(anahtar, () => {
     duzenlemeSil(ad);
     basari();
@@ -69,8 +77,7 @@ export function MetinOnayi({ ad, is, yenile }: Props) {
       return;
     }
     setKutu(null);
-    duzenlemeYaz(ad, temel, metin, metin);
-    setUyariMetni(metin);
+    gonderilirken.current = { metin, temel };
     onay.gonder(`/api/is/${encodeURIComponent(ad)}/metin-onayla`, {
       metin,
       taslak_sha: temel,
@@ -80,8 +87,8 @@ export function MetinOnayi({ ad, is, yenile }: Props) {
   const yeniTaslak = (): void => {
     setTemel(taslak.sha);
     setMetin(cikti.metin);
-    setUyariMetni(cikti.metin);
-    duzenlemeYaz(ad, taslak.sha, cikti.metin, cikti.metin);
+    setUyariMetni(null);
+    duzenlemeYaz(ad, taslak.sha, cikti.metin);
   };
   const yenidenYaz = (): void => duzelt.gonder(`/api/is/${encodeURIComponent(ad)}/metin-duzelt`, { not: not.trim() });
   const hata = onay.hata ?? duzelt.hata;
