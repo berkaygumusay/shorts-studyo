@@ -11,6 +11,9 @@ from pathlib import Path
 
 VARSAYILAN = {"ad": "GTA 6", "kisa_ad": "GTA 6", "takma_adlar": ["GTA VI"], "yayinci": "Rockstar Games"}
 
+# GTA 6'nın kabul edilen yazımları (kisa() sonrası): hepsi varsayılan oyundur
+_GTA_KISA = {"gta-6", "gta-vi", "gta6", "gtavi", "grand-theft-auto-vi", "grand-theft-auto-6"}
+
 _CUMLE_AYIRICI = re.compile(r"(?<=[.!?])\s+")
 _KESME = "'’"
 
@@ -25,7 +28,10 @@ def oyun_bilgisi(ayar):
     ad = (ham.get("ad") or "").strip()
     if not ad:
         raise ValueError("ayar.oyun.ad boş olamaz")
-    kisa(ad)   # dizin/dosya adı üretilemeyen ad (ör. yalnız ASCII dışı) yükleme anında düşsün
+    if kisa(ad) in _GTA_KISA:   # ayrıca: dizin/dosya adı üretilemeyen ad yükleme anında düşer
+        takma = list(VARSAYILAN["takma_adlar"])
+        takma += [t for t in (ham.get("takma_adlar") or []) if t not in takma]
+        return {**VARSAYILAN, "takma_adlar": takma, "yayinci": ham.get("yayinci") or VARSAYILAN["yayinci"]}
     return {
         "ad": ad,
         "kisa_ad": (ham.get("kisa_ad") or "").strip() or ad,
@@ -99,12 +105,19 @@ def uyari_notu(oyun):
             "Gameplay clips belong to their creators and are used in short excerpts with credit.")
 
 
-def _varsayilan_mi(oyun):
-    return oyun["ad"] == VARSAYILAN["ad"]
+def oyun_anahtari(ad):
+    """Oyunları karşılaştırma anahtarı: kisa(ad); GTA 6'nın tüm yazımları "gta-6" olur."""
+    k = kisa(ad)
+    return kisa(VARSAYILAN["ad"]) if k in _GTA_KISA else k
+
+
+def varsayilan_mi(oyun):
+    """"GTA VI", "Grand Theft Auto VI" de varsayılan oyundur."""
+    return kisa(oyun["ad"]) in _GTA_KISA
 
 
 def aday_kimligi(oyun, konu_anahtari):
-    if _varsayilan_mi(oyun):
+    if varsayilan_mi(oyun):
         return konu_anahtari
     return f"{kisa(oyun['ad'])}--{konu_anahtari}"
 
@@ -154,7 +167,7 @@ def is_oyunu(is_klasoru, ayar):
 
 def kuyruk_dizini(aday_ya_da_oyun, kok):
     if isinstance(aday_ya_da_oyun, dict):
-        return kok if _varsayilan_mi(aday_ya_da_oyun) else kok / kisa(aday_ya_da_oyun["ad"])
+        return kok if varsayilan_mi(aday_ya_da_oyun) else kok / kisa(aday_ya_da_oyun["ad"])
     if "--" in aday_ya_da_oyun:
         onek = aday_ya_da_oyun.split("--", 1)[0]
         if kisa(onek) != onek:

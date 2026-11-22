@@ -165,3 +165,12 @@ def test_topla_oyunsuz_aday_varsayilan_oyun(tmp_path):
     j = json.loads((tmp_path / "isler" / "bf" / "is.json").read_text())
     assert j["oyun"]["ad"] == "GTA 6" and j["tur"] is None and j["aday"] == "bigfoot"
 
+
+
+@pytest.mark.parametrize("ad", ["Grand Theft Auto VI", "GTA VI"])
+def test_gta_yazimlari_kok_kuyruga_gider(tmp_path, ad):
+    s = {"id": "bigfoot", "ornek_baslik": "B", "videolar": [video("v0", "A"), video("v1", "B")], "makine_puani": 5}
+    (tmp_path / "tarama-1.jsonl").write_text(json.dumps(s) + "\n")
+    r = calistir("dogrula.py", tmp_path, "--oyun", ad)
+    assert r.returncode == 0, r.stderr
+    assert (tmp_path / "dogrulama.json").exists() and not any(p.is_dir() for p in tmp_path.iterdir())

@@ -60,7 +60,7 @@ def anahtar(baslik, dolgu_kumesi=DOLGU):
 def sorgulari_uret(ayar, oyun, tur):
     """tur yoksa ayar.tara.sorgular; varsa kataloğun kalıpları {oyun} -> oyun adı."""
     if not tur:
-        if oyun["ad"] != oyunmod.VARSAYILAN["ad"]:
+        if not oyunmod.varsayilan_mi(oyun):
             uygun = ", ".join(k for k, t in ayar.get("turler", {}).items() if t.get("uretilebilir"))
             raise SystemExit(f"{oyun['ad']} için --tur zorunlu (üretilebilir türler: {uygun})")
         return ayar["tara"]["sorgular"]
@@ -93,14 +93,15 @@ def kume_puani(kanal_sayisi, izlenme_gun, tuhaf, en_taze_gun):
 
 
 def _satir_oyunu(d):
+    """islenen.jsonl satırının oyun anahtarı (oyun yoksa varsayılan oyun)."""
     o = d.get("oyun")
-    return (o.get("ad") if isinstance(o, dict) else o) or oyunmod.VARSAYILAN["ad"]
+    return oyunmod.oyun_anahtari((o.get("ad") if isinstance(o, dict) else o) or oyunmod.VARSAYILAN["ad"])
 
 
 def islenenler(oyun=None):
     ids, konular = set(), []
     p = oyunmod.islenen_yolu()
-    ad = (oyun or oyunmod.oyun_bilgisi({}))["ad"]
+    ad = oyunmod.oyun_anahtari((oyun or oyunmod.oyun_bilgisi({}))["ad"])
     if p.exists():
         for satir in p.read_text().splitlines():
             if satir.strip():

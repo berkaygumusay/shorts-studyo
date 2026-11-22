@@ -973,7 +973,7 @@ def main():
         ub["metin"] = oyun.ust_baslik(A["konu"], oyun_kimligi)
     ust = UstBaslik(ub if (A.get("ust_baslik") is not None or A.get("konu")) else None, Wo,
                     oyun_kimligi["kisa_ad"].upper()
-                    if A.get("oyun") or oyun_kimligi["ad"] != oyun.VARSAYILAN["ad"] else None)
+                    if A.get("oyun") or not oyun.varsayilan_mi(oyun_kimligi) else None)
     sayac = Sayac(A.get("sayac"), Wo, A.get("sayac_y"))
     flaslar = A.get("flas", [])
 

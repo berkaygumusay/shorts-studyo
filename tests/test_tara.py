@@ -65,3 +65,34 @@ def test_islenen_yalniz_ayni_oyun(tmp_path, monkeypatch):
     assert tara.islenenler()[0] == {"a"}
     assert tara.islenenler(RDR)[0] == {"b"}
 
+
+
+GTA_YAZIMLARI = ["Grand Theft Auto VI", "GTA VI", "gta 6", "GTA6", "GTAVI", "Grand Theft Auto 6", "GTA-6"]
+
+@pytest.mark.parametrize("ad", GTA_YAZIMLARI)
+def test_gta_yazimlari_varsayilan_oyun(ad, tmp_path):
+    o = oyun.oyun_bilgisi({"oyun": {"ad": ad}})
+    assert o["ad"] == "GTA 6" and o["kisa_ad"] == "GTA 6"
+    assert oyun.aday_kimligi(o, "bigfoot") == "bigfoot"
+    assert oyun.kuyruk_dizini(o, tmp_path) == tmp_path
+    assert tara.sorgulari_uret(AYAR, o, None) == AYAR["tara"]["sorgular"]
+
+def test_gta_yazimi_yayinci_ve_takma_adlari_korur():
+    o = oyun.oyun_bilgisi({"oyun": {"ad": "Grand Theft Auto VI", "yayinci": "Take-Two", "takma_adlar": ["GTA Six"]}})
+    assert o["yayinci"] == "Take-Two" and o["takma_adlar"] == ["GTA VI", "GTA Six"]
+    assert oyun.oyun_bilgisi({"oyun": {"ad": "GTA VI"}})["yayinci"] == "Rockstar Games"
+
+def test_islenen_gta_yazimlari_ayni_oyun(tmp_path, monkeypatch):
+    (tmp_path / "islenen.jsonl").write_text(
+        json.dumps({"video_idler": ["a"], "anahtar": ["x"], "oyun": {"ad": "GTA 6"}}) + "\n" +
+        json.dumps({"video_idler": ["c"], "anahtar": ["z"], "oyun": "Grand Theft Auto VI"}) + "\n" +
+        json.dumps({"video_idler": ["b"], "anahtar": ["y"], "oyun": {"ad": "Red Dead Redemption 2"}}) + "\n")
+    monkeypatch.setenv("MOTOR_ISLENEN", str(tmp_path / "islenen.jsonl"))
+    gta = oyun.oyun_bilgisi({"oyun": {"ad": "Grand Theft Auto VI"}})
+    assert tara.islenenler(gta)[0] == {"a", "c"}
+    assert tara.islenenler()[0] == {"a", "c"}
+    assert tara.islenenler(RDR)[0] == {"b"}
+
+def test_tur_zorunlulugu_kisa_ada_gore():
+    gta = oyun.oyun_bilgisi({"oyun": {"ad": "GTA VI"}})
+    assert tara.sorgulari_uret(AYAR, gta, None)        # varsayılan: --tur şart değil
