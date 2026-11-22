@@ -1,0 +1,259 @@
+import nodeFs from "node:fs";
+import path from "node:path";
+import { z } from "zod";
+import { GecersizGirdi } from "./hatalar.js";
+import {
+  ADIMLAR,
+  KesifSemasi,
+  IsKaydiSemasi,
+  OlaySemasi,
+  type Adim,
+  type AdimDurumu,
+  type IsKaydi,
+  type Kesif,
+  type Olay,
+} from "./tipler.js";
+import { adGecerli, isYolu, type Kokler } from "./yollar.js";
+
+export type Dosyalar = Pick<
+  typeof import("node:fs"),
+  "readFileSync" | "writeFileSync" | "renameSync" | "appendFileSync" | "existsSync" | "mkdirSync" | "readdirSync"
+>;
+
+type Saat = () => Date;
+const simdi: Saat = () => new Date();
+
+function kimlikDenetle(kimlik: string): void {
+  if (!adGecerli(kimlik)) throw new GecersizGirdi(`geçersiz keşif kimliği: ${kimlik}`);
+}
+
+function kesifYolu(k: Kokler, kimlik: string): string {
+  kimlikDenetle(kimlik);
+  return path.join(k.kesif, `${kimlik}.json`);
+}
+
+function kesifGunlukYolu(k: Kokler, kimlik: string): string {
+  kimlikDenetle(kimlik);
+  return path.join(k.kesif, `${kimlik}.olaylar.jsonl`);
+}
+
+// Aynı dizinde geçici dosya + rename: okuyan ya eski ya yeni dosyayı görür, yarım dosyayı hiç görmez.
+function atomikYaz(yol: string, icerik: string, fs: Dosyalar): void {
+  fs.mkdirSync(path.dirname(yol), { recursive: true });
+  const gecici = `${yol}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    fs.writeFileSync(gecici, icerik);
+    fs.renameSync(gecici, yol);
+  } catch (e) {
+    try {
+      nodeFs.rmSync(gecici, { force: true });
+    } catch {
+      /* geçici dosya zaten yok */
+    }
+    throw e;
+  }
+}
+
+function jsonOku(yol: string, fs: Dosyalar): unknown {
+  if (!fs.existsSync(yol)) return null;
+  const metin = fs.readFileSync(yol, "utf8");
+  try {
+    return JSON.parse(metin);
+  } catch (e) {
+    throw new Error(`${yol} okunamadı: ${(e as Error).message}`);
+  }
+}
+
+function semayla<T>(sema: z.ZodType<T>, veri: unknown, yol: string): T {
+  const s = sema.safeParse(veri);
+  if (!s.success) throw new Error(`${yol} geçersiz: ${s.error.message}`);
+  return s.data;
+}
+
+function nesneMi(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+// ---- iş kaydı ----
+
+export function isOku(k: Kokler, ad: string, fs: Dosyalar = nodeFs): IsKaydi | null {
+  const yol = path.join(isYolu(k, ad), "is.json");
+  const ham = jsonOku(yol, fs);
+  if (ham === null) return null;
+  return semayla(IsKaydiSemasi, ham, yol);
+}
+
+export function isYaz(k: Kokler, ad: string, kayit: IsKaydi, fs: Dosyalar = nodeFs): void {
+  const yol = path.join(isYolu(k, ad), "is.json");
+  const gecerli = semayla(IsKaydiSemasi, kayit, yol);
+  // Motor (topla.py) aynı dosyaya başka anahtarlar yazabilir; tanımadıklarımızı koru.
+  const mevcut = jsonOku(yol, fs);
+  const korunan = nesneMi(mevcut) ? mevcut : {};
+  atomikYaz(yol, JSON.stringify({ ...korunan, ...gecerli }, null, 1) + "\n", fs);
+}
+
+function adlariListele(dizin: string, fs: Dosyalar, uygun: (girdi: string) => string | null): string[] {
+  if (!fs.existsSync(dizin)) return [];
+  const sonuc: string[] = [];
+  for (const g of fs.readdirSync(dizin)) {
+    const ad = uygun(g);
+    if (ad !== null && adGecerli(ad)) sonuc.push(ad);
+  }
+  return sonuc.sort();
+}
+
+export function isListele(k: Kokler, fs: Dosyalar = nodeFs): string[] {
+  return adlariListele(k.isler, fs, (g) => (fs.existsSync(path.join(k.isler, g, "is.json")) ? g : null));
+}
+
+// ---- olay günlüğü ----
+
+function gunlukSatirlari(yol: string, fs: Dosyalar): { olaylar: Olay[]; sonaNewlineVar: boolean } {
+  if (!fs.existsSync(yol)) return { olaylar: [], sonaNewlineVar: true };
+  const metin = fs.readFileSync(yol, "utf8");
+  const olaylar: Olay[] = [];
+  for (const satir of metin.split("\n")) {
+    if (satir.trim() === "") continue;
+    try {
+      const s = OlaySemasi.safeParse(JSON.parse(satir));
+      if (s.success) olaylar.push(s.data);
+    } catch {
+      /* yarım (çökme sırasında kesilmiş) satır: atla */
+    }
+  }
+  return { olaylar, sonaNewlineVar: metin === "" || metin.endsWith("\n") };
+}
+
+function olayEkleYol(yol: string, olay: Omit<Olay, "sira" | "zaman">, saat: Saat, fs: Dosyalar): Olay {
+  const { olaylar, sonaNewlineVar } = gunlukSatirlari(yol, fs);
+  const sira = olaylar.reduce((en, o) => Math.max(en, o.sira), 0) + 1;
+  const tam: Olay = { sira, zaman: saat().toISOString(), ...olay };
+  fs.mkdirSync(path.dirname(yol), { recursive: true });
+  // Yarım satırın sonuna yapışmasın diye önce satır sonu.
+  fs.appendFileSync(yol, (sonaNewlineVar ? "" : "\n") + JSON.stringify(tam) + "\n");
+  return tam;
+}
+
+export function olayEkle(
+  k: Kokler,
+  ad: string,
+  olay: Omit<Olay, "sira" | "zaman">,
+  saat: Saat = simdi,
+  fs: Dosyalar = nodeFs,
+): Olay {
+  return olayEkleYol(path.join(isYolu(k, ad), "olaylar.jsonl"), olay, saat, fs);
+}
+
+export function olaylariOku(k: Kokler, ad: string, sonra = 0, fs: Dosyalar = nodeFs): Olay[] {
+  return gunlukSatirlari(path.join(isYolu(k, ad), "olaylar.jsonl"), fs).olaylar.filter((o) => o.sira > sonra);
+}
+
+export function kesifOlayEkle(
+  k: Kokler,
+  kimlik: string,
+  olay: Omit<Olay, "sira" | "zaman">,
+  saat: Saat = simdi,
+  fs: Dosyalar = nodeFs,
+): Olay {
+  return olayEkleYol(kesifGunlukYolu(k, kimlik), olay, saat, fs);
+}
+
+export function kesifOlaylariOku(k: Kokler, kimlik: string, sonra = 0, fs: Dosyalar = nodeFs): Olay[] {
+  return gunlukSatirlari(kesifGunlukYolu(k, kimlik), fs).olaylar.filter((o) => o.sira > sonra);
+}
+
+// ---- durum makinesi ----
+
+export function gecis(kayit: IsKaydi, adim: Adim, yeni: AdimDurumu): IsKaydi {
+  const eski = kayit.adimlar[adim];
+  if (yeni === "suruyor") {
+    if (eski === "bitti") {
+      throw new Error(`${adim}: bitmiş adım doğrudan yeniden başlatılamaz (önce sıfırla)`);
+    }
+    if (adim === "seslendir" && kayit.onayli_metin_sha === null) {
+      throw new Error("seslendir: onaylı metin yok");
+    }
+    if ((adim === "kur" || adim === "kontrol" || adim === "paket") && kayit.cekimler_sha === null) {
+      throw new Error(`${adim}: çekimler kaydı yok`);
+    }
+    if (adim === "paket" && kayit.adimlar.kontrol !== "bitti") {
+      throw new Error("paket: kontrol bitmedi");
+    }
+  }
+  return { ...kayit, adimlar: { ...kayit.adimlar, [adim]: yeni } };
+}
+
+export function sifirla(kayit: IsKaydi, adimlar: Adim[]): IsKaydi {
+  const yeni = { ...kayit.adimlar };
+  for (const a of adimlar) yeni[a] = "bekliyor";
+  return { ...kayit, adimlar: yeni };
+}
+
+// ---- keşif ----
+
+export function kesifOku(k: Kokler, kimlik: string, fs: Dosyalar = nodeFs): Kesif | null {
+  const yol = kesifYolu(k, kimlik);
+  const ham = jsonOku(yol, fs);
+  if (ham === null) return null;
+  return semayla(KesifSemasi, ham, yol);
+}
+
+export function kesifYaz(k: Kokler, kimlik: string, kesif: Kesif, fs: Dosyalar = nodeFs): void {
+  const yol = kesifYolu(k, kimlik);
+  const gecerli = semayla(KesifSemasi, kesif, yol);
+  atomikYaz(yol, JSON.stringify(gecerli, null, 1) + "\n", fs);
+}
+
+export function kesifListele(k: Kokler, fs: Dosyalar = nodeFs): string[] {
+  return adlariListele(k.kesif, fs, (g) => (g.endsWith(".json") ? g.slice(0, -".json".length) : null));
+}
+
+// ---- yarıda kalanlar ----
+
+export function yaridaKalanlariIsaretle(k: Kokler, fs: Dosyalar = nodeFs): { isler: string[]; kesifler: string[] } {
+  const isler: string[] = [];
+  for (const ad of isListele(k, fs)) {
+    let kayit: IsKaydi | null;
+    try {
+      kayit = isOku(k, ad, fs);
+    } catch {
+      continue; // bozuk kayıt: dokunma
+    }
+    if (kayit === null || kayit.durum !== "calisiyor") continue;
+    const adimlar = { ...kayit.adimlar };
+    for (const a of ADIMLAR) if (adimlar[a] === "suruyor") adimlar[a] = "bekliyor";
+    isYaz(k, ad, { ...kayit, durum: "yarida", adimlar }, fs);
+    isler.push(ad);
+  }
+  const kesifler: string[] = [];
+  for (const kimlik of kesifListele(k, fs)) {
+    let kesif: Kesif | null;
+    try {
+      kesif = kesifOku(k, kimlik, fs);
+    } catch {
+      continue;
+    }
+    if (kesif === null || (kesif.durum !== "calisiyor" && kesif.durum !== "taraniyor")) continue;
+    kesifYaz(k, kimlik, { ...kesif, hata: "yarıda kaldı" }, fs);
+    kesifler.push(kimlik);
+  }
+  return { isler, kesifler };
+}
+
+// ---- taslak ----
+
+function taslakYolu(k: Kokler, ad: string, dosya: string): string {
+  if (dosya === "" || dosya === "." || dosya === ".." || /[/\\\0]/.test(dosya)) {
+    throw new GecersizGirdi(`geçersiz taslak dosya adı: ${dosya}`);
+  }
+  return path.join(isYolu(k, ad), "taslak", dosya);
+}
+
+export function taslakOku(k: Kokler, ad: string, dosya: string, fs: Dosyalar = nodeFs): string | null {
+  const yol = taslakYolu(k, ad, dosya);
+  return fs.existsSync(yol) ? fs.readFileSync(yol, "utf8") : null;
+}
+
+export function taslakYaz(k: Kokler, ad: string, dosya: string, icerik: string, fs: Dosyalar = nodeFs): void {
+  atomikYaz(taslakYolu(k, ad, dosya), icerik, fs);
+}

@@ -1,0 +1,136 @@
+import { z } from "zod";
+
+export const OyunSemasi = z.object({
+  ad: z.string().min(1),
+  kisa_ad: z.string().min(1).max(20),
+  takma_adlar: z.array(z.string()),
+  yayinci: z.string().nullable(),
+});
+export type Oyun = z.infer<typeof OyunSemasi>;
+
+export const VideoSemasi = z.object({
+  id: z.string(),
+  url: z.string(),
+  baslik: z.string(),
+  kanal: z.string(),
+  kanal_kimligi: z.string().nullable().default(null),
+  sure: z.number().nullable().default(null),
+});
+export type Video = z.infer<typeof VideoSemasi>;
+
+export const TaramaSatiriSemasi = z.object({
+  id: z.string(),
+  ornek_baslik: z.string(),
+  videolar: z.array(VideoSemasi),
+  makine_puani: z.number(),
+  kara_liste_isareti: z.array(z.string()),
+  oyun: OyunSemasi,
+  tur: z.string(),
+});
+export type TaramaSatiri = z.infer<typeof TaramaSatiriSemasi>;
+
+export const DogrulamaKaydiSemasi = TaramaSatiriSemasi.extend({
+  durum: z.string(),
+  ek_kaynak: z.array(z.string()),
+  bagimsiz_kaynak: z.number(),
+  video_kaynak: z.number(),
+  tiklanabilir: z.boolean(),
+}).passthrough();
+export type DogrulamaKaydi = z.infer<typeof DogrulamaKaydiSemasi>;
+
+export const AsamaSemasi = z.enum(["hazirlik", "metin_onayi", "uretim", "bitti"]);
+export type Asama = z.infer<typeof AsamaSemasi>;
+
+export const IsDurumuSemasi = z.enum([
+  "sirada",
+  "calisiyor",
+  "bekliyor",
+  "bitti",
+  "hata",
+  "goruntu_yetersiz",
+  "durduruldu",
+  "yarida",
+]);
+export type IsDurumu = z.infer<typeof IsDurumuSemasi>;
+
+export const ADIMLAR = [
+  "onay",
+  "topla",
+  "metin",
+  "seslendir",
+  "sik",
+  "zaman",
+  "muzik",
+  "kurgu",
+  "kur",
+  "kontrol",
+  "paket",
+  "temizlik",
+] as const;
+export const AdimSemasi = z.enum(ADIMLAR);
+export type Adim = z.infer<typeof AdimSemasi>;
+
+export const AdimDurumuSemasi = z.enum(["bekliyor", "suruyor", "bitti", "hata"]);
+export type AdimDurumu = z.infer<typeof AdimDurumuSemasi>;
+
+export const IsKaydiSemasi = z.object({
+  aday: z.string(),
+  oyun: OyunSemasi,
+  tur: z.string(),
+  baslik: z.string(),
+  kesif: z.string(),
+  asama: AsamaSemasi,
+  durum: IsDurumuSemasi,
+  adimlar: z.record(AdimSemasi, AdimDurumuSemasi) as z.ZodType<Record<Adim, AdimDurumu>>,
+  onayli_metin_sha: z.string().nullable(),
+  cekimler_sha: z.string().nullable(),
+  metin_uyarilari: z.array(z.object({ cumle: z.string(), neden: z.string() })),
+  geri_donus_nedeni: z.string().nullable(),
+  kare_uyarilari: z.array(z.object({ zaman: z.number(), neden: z.string() })),
+  oturum: z.string().nullable(),
+  kontrol_turu: z.number(),
+  hata: z.object({ adim: AdimSemasi.nullable(), ileti: z.string() }).nullable(),
+  olusturma: z.string(),
+  guncelleme: z.string(),
+  paket: z.string().nullable(),
+});
+export type IsKaydi = z.infer<typeof IsKaydiSemasi>;
+
+export const OlaySemasi = z.object({
+  sira: z.number().int(),
+  zaman: z.string(),
+  tur: z.enum(["adim", "ajan", "motor", "durum", "kapi", "hata"]),
+  adim: AdimSemasi.optional(),
+  ileti: z.string(),
+});
+export type Olay = z.infer<typeof OlaySemasi>;
+
+export const KonuSemasi = z.object({
+  aday: z.string(),
+  baslik: z.string(),
+  aciklama: z.string(),
+  videolar: z.array(VideoSemasi),
+  ek_kaynaklar: z.array(z.string()),
+  video_kaynak: z.number(),
+  tiklanabilir: z.boolean(),
+  neden_tiklanamaz: z.string().nullable(),
+  surprizbozan: z.boolean(),
+  onerilen: z.boolean(),
+});
+export type Konu = z.infer<typeof KonuSemasi>;
+
+export const KesifSemasi = z.object({
+  kimlik: z.string(),
+  girdi: z.string(),
+  durum: z.enum(["calisiyor", "oyun_bekliyor", "tur_bekliyor", "taraniyor", "konu_bekliyor", "hata"]),
+  oyun: OyunSemasi.nullable(),
+  belirsiz: z.array(z.object({ ad: z.string(), aciklama: z.string() })),
+  turler: z.array(z.object({ anahtar: z.string(), ad: z.string(), aciklama: z.string(), kilitli: z.boolean() })),
+  secilen_tur: z.string().nullable(),
+  konular: z.array(KonuSemasi),
+  reddedilen: z.array(z.object({ baslik: z.string(), neden: z.string() })),
+  oturum: z.string().nullable(),
+  hata: z.string().nullable(),
+  olusturma: z.string(),
+});
+export type Kesif = z.infer<typeof KesifSemasi>;
