@@ -38,11 +38,12 @@ function sha256(b: string | Buffer): string {
   return createHash("sha256").update(b).digest("hex");
 }
 
-function atomikYaz(yol: string, icerik: string): void {
+function atomikYaz(yol: string, icerik: string, salt = false): void {
   fs.mkdirSync(path.dirname(yol), { recursive: true });
   const gecici = path.join(path.dirname(yol), `.${path.basename(yol)}.${randomBytes(6).toString("hex")}.tmp`);
   try {
     fs.writeFileSync(gecici, icerik, "utf8");
+    if (salt) fs.chmodSync(gecici, 0o444);
     fs.renameSync(gecici, yol);
   } catch (e) {
     fs.rmSync(gecici, { force: true });
@@ -104,8 +105,8 @@ export function metniDondur(k: Kokler, is: string, metin: string, iddialar: Meti
     "",
   ].join("\n");
 
-  atomikYaz(path.join(dizin, "onay", "metin.txt"), duzgun);
-  atomikYaz(path.join(dizin, "metin.txt"), duzgun);
+  atomikYaz(path.join(dizin, "onay", "metin.txt"), duzgun, true);
+  atomikYaz(path.join(dizin, "metin.txt"), duzgun, true);
   atomikYaz(path.join(dizin, "metin.md"), md);
   return sha;
 }
@@ -121,7 +122,7 @@ export function onayliMetniDogrula(k: Kokler, is: string, sha: string): void {
   const ihlaller: Ihlal[] = [];
   if (!metinSaglam) ihlaller.push({ yol: `${is}/metin.txt`, tur: metin === null ? "silindi" : "degisti" });
   if (!onaySaglam) ihlaller.push({ yol: `${is}/onay/metin.txt`, tur: onay === null ? "silindi" : "degisti" });
-  if (onaySaglam && onay !== null) atomikYaz(path.join(dizin, "metin.txt"), onay.toString("utf8"));
+  if (onaySaglam && onay !== null) atomikYaz(path.join(dizin, "metin.txt"), onay.toString("utf8"), true);
   throw new KapiIhlali(ihlaller, false, "onaylı metin değiştirilmiş");
 }
 
@@ -139,11 +140,10 @@ export const ffprobeSure: SureOlcer = (wav) => {
   return d;
 };
 
-// Yol gibi görünen string: mutlak, `..` parçalı, şema://, ya da ayırıcıdan sonra dosya uzantısı.
+// Yol gibi görünen string: mutlak (/, \, C:\) ya da `..` yol parçası içeren. "24/7.5" gibi düz yazı geçer.
 function yolBenzeri(s: string): boolean {
-  if (/^[\\/]/.test(s) || /^[A-Za-z]:[\\/]/.test(s) || /^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(s)) return true;
-  if (s.split(/[\\/]/).includes("..")) return true;
-  return /[\\/][^\s\\/]+\.[A-Za-z0-9]{1,5}(?![A-Za-z0-9])/.test(s) || /[\\/][^\\/]*\.[A-Za-z0-9]{2,5}$/.test(s);
+  if (/^[\\/]/.test(s) || /^[A-Za-z]:[\\/]/.test(s)) return true;
+  return s.split(/[\\/]/).includes("..");
 }
 
 function yolArama(v: unknown, konum: string): void {
@@ -164,9 +164,19 @@ function sayiIste(v: unknown, ad: string): number {
   return v;
 }
 
-function secenekSayi(o: Record<string, unknown>, a: string, konum: string): void {
-  if (a in o) sayiIste(o[a], `${konum}.${a}`);
+function aralikIste(v: unknown, ad: string, alt: number, ust: number): number {
+  const n = sayiIste(v, ad);
+  if (n < alt || n > ust) throw new Reddedildi(`${ad} [${alt}, ${ust}] aralığında olmalı: ${n}`);
+  return n;
 }
+
+const CEKIM_ARALIKLARI: Record<string, [number, number]> = {
+  hiz: [0.25, 4],
+  gama: [0.2, 5],
+  parlaklik: [0.2, 3],
+  bulanik: [0, 60],
+  karart: [0, 1],
+};
 
 function cekimiSusle(ham: unknown, sira: number, kaynakHarfleri: Set<string>): Record<string, unknown> {
   const konum = `cekimler[${sira}]`;
@@ -178,11 +188,13 @@ function cekimiSusle(ham: unknown, sira: number, kaynakHarfleri: Set<string>): R
   }
   sayiIste(ham.bas, `${konum}.bas`);
   sayiIste(ham.son, `${konum}.son`);
-  sayiIste(ham.kt, `${konum}.kt`);
+  aralikIste(ham.kt, `${konum}.kt`, 0, Number.MAX_SAFE_INTEGER);
   if (typeof ham.kaynak !== "string" || !kaynakHarfleri.has(ham.kaynak)) {
     throw new Reddedildi(`${konum}.kaynak kaynaklar.json'da yok: ${JSON.stringify(ham.kaynak)}`);
   }
-  for (const a of ["hiz", "parlaklik", "gama", "bulanik", "karart"]) secenekSayi(ham, a, konum);
+  for (const [a, [alt, ust]] of Object.entries(CEKIM_ARALIKLARI)) {
+    if (a in ham) aralikIste(ham[a], `${konum}.${a}`, alt, ust);
+  }
   if ("altyazi" in ham && typeof ham.altyazi !== "boolean") throw new Reddedildi(`${konum}.altyazi true/false olmalı`);
   if ("kadraj" in ham && !Array.isArray(ham.kadraj)) throw new Reddedildi(`${konum}.kadraj dizi olmalı`);
   for (const a of ["isaret", "katman"]) {
@@ -195,41 +207,93 @@ function cekimiSusle(ham: unknown, sira: number, kaynakHarfleri: Set<string>): R
   return c;
 }
 
+const BIRLESTIR_SADE = /[\s.,'’-]/gu;
+function birlestirSade(s: string): string {
+  return s.toLowerCase().replace(BIRLESTIR_SADE, "");
+}
+
+function birlestirKurali(ham: unknown, sira: number): string[] {
+  const ad = `ayar.altyazi.birlestir[${sira}]`;
+  if (!Array.isArray(ham) || ham.length < 3) throw new Reddedildi(`${ad}: en az 3 elemanlı dizi olmalı (dizilim..., yerine)`);
+  for (const e of ham) {
+    if (typeof e !== "string" || e.trim() === "" || e.length > 30) {
+      throw new Reddedildi(`${ad}: her eleman boş olmayan, en çok 30 karakterlik metin olmalı`);
+    }
+  }
+  const dizi = ham as string[];
+  const yerine = dizi[dizi.length - 1]!;
+  if (birlestirSade(yerine) !== dizi.slice(0, -1).map(birlestirSade).join("")) {
+    throw new Reddedildi(`${ad}: yerine geçen metin dizilimin birleşimine eşit olmalı: ${JSON.stringify(dizi)}`);
+  }
+  return dizi;
+}
+
+function girdiSusle(ham: unknown, ad: string, anahtarlar: Record<string, (v: unknown, a: string) => unknown>): Record<string, unknown> {
+  if (!duzObje(ham)) throw new Reddedildi(`${ad} nesne olmalı`);
+  const o: Record<string, unknown> = {};
+  for (const [a, v] of Object.entries(ham)) {
+    const f = anahtarlar[a];
+    if (!f) throw new Reddedildi(`${ad} izinli olmayan anahtar taşıyor: ${a}`);
+    o[a] = f(v, `${ad}.${a}`);
+  }
+  return o;
+}
+
+function dizi10(ham: unknown, ad: string): unknown[] {
+  if (!Array.isArray(ham)) throw new Reddedildi(`${ad} dizi olmalı`);
+  if (ham.length > 10) throw new Reddedildi(`${ad} en çok 10 girdi alır`);
+  return ham;
+}
+
 function ayariSusle(ham: unknown): Record<string, unknown> {
   if (ham === undefined) return {};
   if (!duzObje(ham)) throw new Reddedildi("taslak.ayar nesne olmalı");
   const o: Record<string, unknown> = {};
   if ("konu" in ham) {
-    if (typeof ham.konu !== "string") throw new Reddedildi("ayar.konu metin olmalı");
-    o.konu = ham.konu;
+    const kn = ham.konu;
+    if (typeof kn !== "string" || kn.trim() === "" || kn.length > 40 || /[\p{Cc}]/u.test(kn)) {
+      throw new Reddedildi("ayar.konu boş olmayan, en çok 40 karakterlik, kontrol karakteri içermeyen metin olmalı");
+    }
+    o.konu = kn;
   }
-  for (const a of ["sayac", "flas"]) {
-    if (!(a in ham)) continue;
-    if (!Array.isArray(ham[a])) throw new Reddedildi(`ayar.${a} dizi olmalı`);
-    o[a] = structuredClone(ham[a]);
+  if ("sayac" in ham) {
+    o.sayac = dizi10(ham.sayac, "ayar.sayac").map((e, i) =>
+      girdiSusle(e, `ayar.sayac[${i}]`, {
+        t: (v, a) => aralikIste(v, a, 0, Number.MAX_SAFE_INTEGER),
+        metin: (v, a) => {
+          if (v === null) return null;
+          if (typeof v !== "string" || v.length > 20) throw new Reddedildi(`${a} en çok 20 karakterlik metin ya da null olmalı`);
+          return v;
+        },
+      }),
+    );
+  }
+  if ("flas" in ham) {
+    const bir = (v: unknown, a: string) => aralikIste(v, a, 0, 1);
+    o.flas = dizi10(ham.flas, "ayar.flas").map((e, i) =>
+      girdiSusle(e, `ayar.flas[${i}]`, {
+        t: (v, a) => aralikIste(v, a, 0, Number.MAX_SAFE_INTEGER),
+        sure_once: bir,
+        sure_sonra: bir,
+        guc: bir,
+      }),
+    );
   }
   const alt = ham.altyazi;
   if (alt !== undefined) {
     if (!duzObje(alt)) throw new Reddedildi("ayar.altyazi nesne olmalı");
     if (alt.birlestir !== undefined && !Array.isArray(alt.birlestir)) throw new Reddedildi("ayar.altyazi.birlestir dizi olmalı");
-    o.altyazi = { birlestir: structuredClone(alt.birlestir ?? []) };
-  }
-  const kunye = ham.kunye;
-  if (kunye !== undefined) {
-    if (!duzObje(kunye)) throw new Reddedildi("ayar.kunye nesne olmalı");
-    o.kunye = { y: kunye.y === undefined ? 392 : sayiIste(kunye.y, "ayar.kunye.y") };
+    const kurallar = (alt.birlestir ?? []) as unknown[];
+    if (kurallar.length > 20) throw new Reddedildi("ayar.altyazi.birlestir en çok 20 kural alır");
+    o.altyazi = { birlestir: kurallar.map(birlestirKurali) };
   }
   const muzik = ham.muzik;
   if (muzik !== undefined) {
     if (!duzObje(muzik)) throw new Reddedildi("ayar.muzik nesne olmalı");
     const m: Record<string, unknown> = {};
-    for (const a of ["ofset", "db", "konusmada_kis_db"]) if (a in muzik) m[a] = sayiIste(muzik[a], `ayar.muzik.${a}`);
+    const araliklar: Record<string, [number, number]> = { ofset: [0, 600], db: [-30, -6], konusmada_kis_db: [-15, 0] };
+    for (const [a, [lo, hi]] of Object.entries(araliklar)) if (a in muzik) m[a] = aralikIste(muzik[a], `ayar.muzik.${a}`, lo, hi);
     o.muzik = m;
-  }
-  const ub = ham.ust_baslik;
-  if (ub !== undefined) {
-    if (!duzObje(ub)) throw new Reddedildi("ayar.ust_baslik nesne olmalı");
-    o.ust_baslik = "y" in ub ? { y: sayiIste(ub.y, "ayar.ust_baslik.y") } : {};
   }
   return o;
 }
@@ -263,7 +327,8 @@ export function cekimleriKur(k: Kokler, is: string, kayit: IsKaydi, taslak: unkn
     if (Math.abs(bas - onceki) > BITISIKLIK_TOLERANSI) {
       throw new Reddedildi(`cekimler[${i}] bitişik değil: bas=${bas}, önceki son=${onceki}`);
     }
-    if (!(son > bas)) throw new Reddedildi(`cekimler[${i}] son (${son}) bas'tan (${bas}) büyük olmalı`);
+    c.bas = onceki; // montaj 1e-6'dan büyük boşlukta çıkar: bas tam önceki son olur
+    if (!(son > onceki)) throw new Reddedildi(`cekimler[${i}] son (${son}) bas'tan (${onceki}) büyük olmalı`);
     onceki = son;
   });
 
@@ -271,7 +336,11 @@ export function cekimleriKur(k: Kokler, is: string, kayit: IsKaydi, taslak: unkn
   if (Math.abs(onceki - sure) > SURE_TOLERANSI) {
     throw new Reddedildi(`son çekim ${onceki} sn'de bitiyor, anlatım ${sure} sn`);
   }
-  cekimler[cekimler.length - 1]!.son = sure;
+  const sonCekim = cekimler[cekimler.length - 1]!;
+  sonCekim.son = sure;
+  if (!(sure > (sonCekim.bas as number))) {
+    throw new Reddedildi(`son çekim süreye çekilince boşalıyor: bas=${sonCekim.bas}, sure=${sure}`);
+  }
 
   const susulu = ayariSusle(taslak.ayar);
   const ayar: Record<string, unknown> = {
@@ -281,17 +350,16 @@ export function cekimleriKur(k: Kokler, is: string, kayit: IsKaydi, taslak: unkn
     kelimeler: "zaman/anlatim.json",
     anlatim: "ses/anlatim.wav",
     altyazi: susulu.altyazi ?? { birlestir: [] },
-    kunye: susulu.kunye ?? { y: 392 },
+    kunye: { y: 392 },
     ...(susulu.sayac !== undefined ? { sayac: susulu.sayac } : {}),
     ...(susulu.flas !== undefined ? { flas: susulu.flas } : {}),
     muzik: { dosya: "ses/muzik.wav", ...((susulu.muzik as Record<string, unknown> | undefined) ?? {}) },
-    ...(susulu.ust_baslik !== undefined ? { ust_baslik: susulu.ust_baslik } : {}),
     ...(kayit.oyun.ad !== VARSAYILAN_OYUN_AD ? { oyun: kayit.oyun } : {}),
     kaynak_ses_db: null,
   };
 
   const icerik = jsonMetni({ ayar, cekimler, kaynaklar });
-  atomikYaz(path.join(dizin, "cekimler.json"), icerik);
+  atomikYaz(path.join(dizin, "cekimler.json"), icerik, true);
   return sha256(Buffer.from(icerik, "utf8"));
 }
 
@@ -307,12 +375,22 @@ export function cekimleriDogrula(k: Kokler, is: string, sha: string): void {
 
 // ---------------------------------------------------------------- paket
 
+const KONTROL = /[\p{Cc}]/u;
+const KONTROL_YENISATIRSIZ = /[^\P{Cc}\n]/u;
+
+function metinKontrol(v: string, ad: string, yenisatir: boolean): void {
+  if (v.includes("```")) throw new Reddedildi(`paket ${ad}: üç ters tırnak içeremez`);
+  if (yenisatir ? KONTROL_YENISATIRSIZ.test(v) : KONTROL.test(v)) {
+    throw new Reddedildi(`paket ${ad}: ${yenisatir ? "satır sonu dışında " : ""}kontrol karakteri içeremez`);
+  }
+}
+
 const PaketSemasi = z.object({
   basliklar: z.array(z.string().min(1).max(100)).length(3),
-  aciklama: z.string(),
-  sabit_yorum: z.string(),
-  hashtag: z.array(z.string()),
-  notlar: z.array(z.string()).optional(),
+  aciklama: z.string().min(1).max(4000),
+  sabit_yorum: z.string().min(1).max(1000),
+  hashtag: z.array(z.string().regex(/^#[\p{L}\p{N}_]{1,50}$/u)).max(15),
+  notlar: z.array(z.string().max(300)).max(10).optional(),
 });
 
 export function paketiKur(k: Kokler, is: string, taslak: unknown): void {
@@ -323,6 +401,11 @@ export function paketiKur(k: Kokler, is: string, taslak: unknown): void {
     throw new Reddedildi(`paket taslağı geçersiz: ${ayrinti}`);
   }
   const p = s.data;
+  p.basliklar.forEach((v, i) => metinKontrol(v, `basliklar[${i}]`, false));
+  metinKontrol(p.aciklama, "aciklama", true);
+  metinKontrol(p.sabit_yorum, "sabit_yorum", true);
+  p.hashtag.forEach((v, i) => metinKontrol(v, `hashtag[${i}]`, false));
+  (p.notlar ?? []).forEach((v, i) => metinKontrol(v, `notlar[${i}]`, false));
   const cikti = {
     basliklar: p.basliklar,
     aciklama: p.aciklama,
@@ -330,5 +413,5 @@ export function paketiKur(k: Kokler, is: string, taslak: unknown): void {
     hashtag: p.hashtag,
     ...(p.notlar !== undefined ? { notlar: p.notlar } : {}),
   };
-  atomikYaz(path.join(dizin, "paket.json"), jsonMetni(cikti));
+  atomikYaz(path.join(dizin, "paket.json"), jsonMetni(cikti), true);
 }

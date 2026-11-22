@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,6 +28,12 @@ const GTA = { ad: "GTA 6", kisa_ad: "GTA 6", takma_adlar: ["GTA VI"], yayinci: "
 
 function kayit(oyun: Oyun = GTA): IsKaydi {
   return { oyun } as unknown as IsKaydi;
+}
+
+// Salt okunur dosyayı bozar (ajan dizin yazabildiği için silip yeniden yazar).
+function boz(yol: string, icerik: string | Buffer) {
+  rmSync(yol, { force: true });
+  writeFileSync(yol, icerik);
 }
 
 const sabitSure = (s: number) => () => s;
@@ -79,15 +85,15 @@ describe("onayliMetniDogrula", () => {
 
   it("değiştirilmiş metin.txt'yi onay kopyasından geri yazar VE fırlatır", () => {
     const h = metniDondur(s.koklar, s.ad, "Merhaba.", []);
-    writeFileSync(join(s.is, "metin.txt"), "Sahte.\n");
+    boz(join(s.is, "metin.txt"), "Sahte.\n");
     expect(() => onayliMetniDogrula(s.koklar, s.ad, h)).toThrow(KapiIhlali);
     expect(readFileSync(join(s.is, "metin.txt"), "utf8")).toBe("Merhaba.\n");
   });
 
   it("onay/ da bozuksa geri yazmadan fırlatır", () => {
     const h = metniDondur(s.koklar, s.ad, "Merhaba.", []);
-    writeFileSync(join(s.is, "metin.txt"), "Sahte.\n");
-    writeFileSync(join(s.is, "onay", "metin.txt"), "Sahte 2.\n");
+    boz(join(s.is, "metin.txt"), "Sahte.\n");
+    boz(join(s.is, "onay", "metin.txt"), "Sahte 2.\n");
     let e: unknown;
     try {
       onayliMetniDogrula(s.koklar, s.ad, h);
@@ -148,7 +154,7 @@ describe("cekimleriKur", () => {
         altyazi: { birlestir: [["GTA", "6", "GTA 6"]], yazi: "x" },
         kunye: { y: 300, dosya: "x" },
         sayac: [{ t: 1, metin: "1/3" }],
-        flas: [1.5, 3],
+        flas: [{ t: 1.5, sure_once: 0.1, guc: 0.8 }, { t: 3 }],
       };
       x.kaynaklar = { Z: { dosya: "kaynak/Z.mp4" } };
       x.sfx = [{ dosya: "x" }];
@@ -159,11 +165,11 @@ describe("cekimleriKur", () => {
     expect(cikti.ayar.kelimeler).toBe("zaman/anlatim.json");
     expect(cikti.ayar.kaynak_ses_db).toBeNull();
     expect(cikti.ayar.muzik).toEqual({ dosya: "ses/muzik.wav", ofset: 1.5, db: -20, konusmada_kis_db: -8 });
-    expect(cikti.ayar.ust_baslik).toEqual({ y: 200 });
+    expect(cikti.ayar).not.toHaveProperty("ust_baslik");
     expect(cikti.ayar.altyazi).toEqual({ birlestir: [["GTA", "6", "GTA 6"]] });
-    expect(cikti.ayar.kunye).toEqual({ y: 300 });
+    expect(cikti.ayar.kunye).toEqual({ y: 392 });
     expect(cikti.ayar.sayac).toEqual([{ t: 1, metin: "1/3" }]);
-    expect(cikti.ayar.flas).toEqual([1.5, 3]);
+    expect(cikti.ayar.flas).toEqual([{ t: 1.5, sure_once: 0.1, guc: 0.8 }, { t: 3 }]);
     for (const a of ["stil", "anlatim_zinciri", "sfx", "metin_dosyasi", "oyun", "sunucu", "kip", "anlatim_t"]) {
       expect(cikti.ayar).not.toHaveProperty(a);
     }
@@ -190,7 +196,7 @@ describe("cekimleriKur", () => {
   });
 
   it("katman/isaret içinde yol benzeri değerleri reddeder, düz yazıyı geçirir", () => {
-    const kotu: unknown[] = ["../../x.png", "/etc/passwd", "a/b.png", "C:\\x\\y.png"];
+    const kotu: unknown[] = ["../../x.png", "/etc/passwd", "a/../b", "C:\\x\\y.png"];
     for (const v of kotu) {
       expect(() => kur(taslak((x) => (x.cekimler[0].katman = [{ tur: "yazi", metin: v }])))).toThrow(Reddedildi);
     }
@@ -198,11 +204,11 @@ describe("cekimleriKur", () => {
     expect(() => kur(taslak((x) => (x.cekimler[0].isaret = [{ sx: 1, sy: 2, r: 3, ic: { dosya: "x" } }])))).toThrow(Reddedildi);
     const { cikti } = kur(
       taslak((x) => {
-        x.cekimler[0].katman = [{ tur: "yazi", metin: "GTA V: Predator mission + peyote secret" }, { metin: "Antler totem" }];
+        x.cekimler[0].katman = [{ tur: "yazi", metin: "GTA V: Predator mission + peyote secret" }, { metin: "Antler totem" }, { metin: "24/7.5" }];
         x.cekimler[0].isaret = [{ sx: 10, sy: 20, r: 30 }];
       }),
     );
-    expect(cikti.cekimler[0].katman).toHaveLength(2);
+    expect(cikti.cekimler[0].katman).toHaveLength(3);
     expect(cikti.cekimler[0].isaret).toEqual([{ sx: 10, sy: 20, r: 30 }]);
   });
 
@@ -236,6 +242,88 @@ describe("cekimleriKur", () => {
   });
 });
 
+describe("değer doğrulama", () => {
+  const ayar = (a: Record<string, unknown>) => taslak((x) => (x.ayar = { ...x.ayar, ...a }));
+  const cekim = (a: Record<string, unknown>) => taslak((x) => Object.assign(x.cekimler[0], a));
+
+  it("altyazi.birlestir kuralları: geçerliler geçer, yeniden yazanlar reddedilir", () => {
+    const ok = [["GTA", "6", "GTA 6"], ["2", "a", ".m.", "2AM"]];
+    expect(kur(ayar({ altyazi: { birlestir: ok } })).cikti.ayar.altyazi.birlestir).toEqual(ok);
+    for (const kotu of [["GTA", "6", "FIFA"], ["GTA"], ["a", "a"], ["a", "", "a"], [1, 2, "12"], ["x".repeat(31), "y", "z"], "GTA"]) {
+      expect(() => kur(ayar({ altyazi: { birlestir: [kotu] } })), JSON.stringify(kotu)).toThrow(Reddedildi);
+    }
+    expect(() => kur(ayar({ altyazi: { birlestir: Array(21).fill(["a", "b", "ab"]) } }))).toThrow(Reddedildi);
+  });
+
+  it("sayısal aralıklar; sayı yerine metin reddedilir", () => {
+    const kotu: [string, unknown][] = [
+      ["muzik", { db: -5 }], ["muzik", { db: -31 }], ["muzik", { konusmada_kis_db: 1 }], ["muzik", { ofset: -1 }],
+      ["muzik", { ofset: 601 }], ["muzik", { db: "-16" }],
+    ];
+    for (const [a, v] of kotu) expect(() => kur(ayar({ [a]: v })), JSON.stringify(v)).toThrow(Reddedildi);
+    for (const c of [{ kt: -1 }, { hiz: 0.2 }, { hiz: 5 }, { gama: 0.1 }, { gama: 6 }, { parlaklik: 0.1 }, { parlaklik: 4 }, { bulanik: -1 }, { bulanik: 61 }, { karart: 1.1 }, { karart: "0.5" }, { altyazi: 0 }, { hiz: Infinity }]) {
+      expect(() => kur(cekim(c)), JSON.stringify(c)).toThrow(Reddedildi);
+    }
+    expect(() => kur(cekim({ hiz: 0.55, gama: 1.15, parlaklik: 1.25, bulanik: 30, karart: 0.5, altyazi: false }))).not.toThrow();
+  });
+
+  it("bitişiklik: bas tam önceki son olarak yazılır; kırpılan son çekim boşalırsa reddedilir", () => {
+    const { cikti } = kur(taslak((x) => (x.cekimler[1].bas = 1.5004)));
+    expect(cikti.cekimler[1].bas).toBe(1.5);
+    expect(cikti.cekimler[0].bas).toBe(0);
+    const t = taslak((x) => {
+      x.cekimler[3].bas = 4.5;
+      x.cekimler[3].son = 4.52;
+      x.cekimler[2].son = 4.5;
+    });
+    expect(() => kur(t, GTA, 4.5)).toThrow(Reddedildi);
+  });
+
+  it("sayac ve flas şemaları", () => {
+    for (const a of [
+      { sayac: [{ t: -1, metin: "1" }] }, { sayac: [{ t: 1, metin: "x".repeat(21) }] }, { sayac: [{ t: 1, metin: "1", y: 5 }] },
+      { sayac: Array(11).fill({ t: 1, metin: null }) }, { flas: [1.5] }, { flas: [{ t: 1, guc: 2 }] }, { flas: [{ t: 1, ekstra: 1 }] },
+    ]) {
+      expect(() => kur(ayar(a)), JSON.stringify(a)).toThrow(Reddedildi);
+    }
+    expect(kur(ayar({ sayac: [{ t: 16.4, metin: null }] })).cikti.ayar.sayac).toEqual([{ t: 16.4, metin: null }]);
+  });
+
+  it("konu sınırları", () => {
+    for (const konu of ["", "   ", "x".repeat(41), "A\nB", "A\u0007"]) expect(() => kur(ayar({ konu })), JSON.stringify(konu)).toThrow(Reddedildi);
+  });
+
+  it("kunye.y ve ust_baslik.y taslaktan alınmaz", () => {
+    const { cikti } = kur(ayar({ kunye: { y: 1 }, ust_baslik: { y: 2 } }));
+    expect(cikti.ayar.kunye).toEqual({ y: 392 });
+    expect(cikti.ayar).not.toHaveProperty("ust_baslik");
+  });
+
+  it("donmuş çıktılar salt okunur olur ve yeniden kurulabilir", () => {
+    metniDondur(s.koklar, s.ad, "Bir.", []);
+    metniDondur(s.koklar, s.ad, "İki.", []);
+    expect(readFileSync(join(s.is, "metin.txt"), "utf8")).toBe("İki.\n");
+    kur();
+    kur();
+    paketiKur(s.koklar, s.ad, PAKET);
+    paketiKur(s.koklar, s.ad, PAKET);
+    for (const f of ["metin.txt", "onay/metin.txt", "cekimler.json", "paket.json"]) {
+      expect(statSync(join(s.is, f)).mode & 0o777, f).toBe(0o444);
+    }
+  });
+
+  it("paket: üç ters tırnak, kontrol karakteri, hashtag ve uzunluk sınırları", () => {
+    const kotu: Record<string, unknown>[] = [
+      { aciklama: "a ``` b" }, { sabit_yorum: "x\u0000" }, { aciklama: "" }, { sabit_yorum: "" }, { aciklama: "x".repeat(4001) },
+      { sabit_yorum: "x".repeat(1001) }, { basliklar: ["a\nb", "b", "c"] }, { basliklar: ["a", "b", "c```"] }, { hashtag: ["rdr2"] },
+      { hashtag: ["#a b"] }, { hashtag: Array(16).fill("#a") }, { notlar: ["x".repeat(301)] }, { notlar: Array(11).fill("x") },
+      { notlar: ["a\nb"] }, { hashtag: ["#a\n"] },
+    ];
+    for (const k of kotu) expect(() => paketiKur(s.koklar, s.ad, { ...PAKET, ...k }), JSON.stringify(k).slice(0, 50)).toThrow(Reddedildi);
+    expect(() => paketiKur(s.koklar, s.ad, { ...PAKET, aciklama: "Satır 1\nSatır 2" })).not.toThrow();
+  });
+});
+
 describe("cekimleriDogrula", () => {
   it("uyuşuyorsa döner; bir bayt değişince fırlatır; dosya yoksa fırlatır", () => {
     const { h } = kur();
@@ -243,7 +331,7 @@ describe("cekimleriDogrula", () => {
     const yol = join(s.is, "cekimler.json");
     const b = readFileSync(yol);
     b[b.length - 2] = b[b.length - 2] === 0x20 ? 0x21 : 0x20;
-    writeFileSync(yol, b);
+    boz(yol, b);
     expect(() => cekimleriDogrula(s.koklar, s.ad, h)).toThrow(KapiIhlali);
     rmSync(yol);
     expect(() => cekimleriDogrula(s.koklar, s.ad, h)).toThrow(KapiIhlali);
