@@ -88,3 +88,8 @@ npm --prefix arayuz run denetle # tsc --noEmit
 `test/uctan-uca.test.ts` tüm akışı yalnız HTTP üzerinden sürer: gerçek `kimlik/dogrula/onayla/muzik-gecici/kur/kontrol/paket`
 (gerçek render), sahte `tara/topla/seslendir/sik/zaman/yt-dlp` ve kayıtlı ajan; ikinci test motor kopyasında bütünlük ihlalini
 ve sunucu kilidini sınar.
+
+`npm --prefix arayuz run duman` tarayıcıda elle tıklamak için bir duman sunucusu açar: `mkdtemp` ile geçici kökler, sahte ajan
+ve sahte `tara/topla/seslendir/sik/zaman/yt-dlp` (ağ yok, ücretli çağrı yok; gerçek `onayla/kur/kontrol/paket` yalnız geçici
+köklerde), `127.0.0.1:4390`. Giriş adresi (belirteçli) yazılır; önce `npm --prefix arayuz run istemci:derle` gerekir.
+SIGINT/SIGTERM'de sunucu kapanır ve geçici dizin silinir. Çalışırken depoda dosya düzenlemeyin (bütünlük kapısı kilitler).

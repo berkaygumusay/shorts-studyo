@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "basla": "tsx src/ana.ts",
+    "duman": "tsx test/duman/sunucu.ts",
     "test": "vitest run",
     "denetle": "tsc --noEmit && tsc --noEmit -p istemci/tsconfig.json",
     "istemci:derle": "vite build --config istemci/vite.config.ts && node istemci/guncel-mi.mjs --yaz"
