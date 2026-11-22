@@ -1,43 +1,13 @@
-import { useEffect, useRef, useState } from "react";
-import { apiPost } from "../api";
+import { useState } from "react";
 import { HataKutusu } from "../bilesenler/HataKutusu";
 import { useUygulama } from "../durum";
+import { useGonder } from "../gonder";
 import type { Kesif, Olay } from "../tipler";
 import { rotaYaz } from "../yonlendirme";
 
 const IPTAL_METNI = "iptal edildi";
 
 type Props = { kesif?: Kesif; olaylar?: Olay[]; yenile?: () => void; onekOyun?: string };
-
-/**
- * Tek istek kuralı: bir tıklama yığını en çok bir POST üretir. Hata olursa kapı açılır; başarıda ise
- * kayıt (`anahtar`) değişene dek kapalı kalır, böylece henüz eski durumdayken ikinci POST gitmez.
- */
-function useGonder(anahtar: string, basari: (veri: unknown) => void) {
-  const ucta = useRef(false);
-  const [bekliyor, setBekliyor] = useState(false);
-  const [hata, setHata] = useState<string | null>(null);
-  useEffect(() => {
-    ucta.current = false;
-    setBekliyor(false);
-  }, [anahtar]);
-  const gonder = (yol: string, govde?: unknown): void => {
-    if (ucta.current) return;
-    ucta.current = true;
-    setBekliyor(true);
-    setHata(null);
-    void apiPost<unknown>(yol, govde).then((s) => {
-      if (s.tamam) {
-        basari(s.veri);
-      } else {
-        ucta.current = false;
-        setBekliyor(false);
-        setHata(s.hata);
-      }
-    });
-  };
-  return { gonder, bekliyor, hata };
-}
 
 export function YeniKesif({ kesif, olaylar = [], yenile, onekOyun }: Props) {
   const { durum, kilitli, diskAz, yenile: durumuYenile } = useUygulama();

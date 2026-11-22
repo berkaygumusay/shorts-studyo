@@ -1,8 +1,8 @@
 // Sunucu türleri yalnız tür olarak alınır (zod istemci paketine girmez).
 import type { MetinCiktisi } from "../../src/semalar";
-import type { Adim, AdimDurumu, IsEkleri, IsKaydi, Kesif, Olay, Yayin } from "../../src/tipler";
+import type { Adim, AdimDurumu, IsEkleri, IsKaydi, Kesif, Konu, Olay, Yayin } from "../../src/tipler";
 
-export type { Adim, AdimDurumu, IsEkleri, IsKaydi, Kesif, Olay, Yayin, MetinCiktisi };
+export type { Adim, AdimDurumu, IsEkleri, IsKaydi, Kesif, Konu, Olay, Yayin, MetinCiktisi };
 
 export type DurumYaniti = {
   kesifler: { kimlik: string; girdi: string; durum: Kesif["durum"]; oyun: Kesif["oyun"]; olusturma: string }[];

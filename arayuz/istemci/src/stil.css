@@ -312,3 +312,74 @@ a {
   background: #2a2f3a;
   color: #b8bcc6;
 }
+
+.konu-izgara {
+  margin: 8px 0;
+}
+
+.konu-karti {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.konu-onerilen {
+  border-color: var(--vurgu);
+}
+
+.konu-soluk {
+  opacity: 0.45;
+}
+
+.konu-resim {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+.rozetler {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+button.rozet {
+  border: 0;
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.rozet-ok {
+  background: #1d3a2d;
+  color: #5fd69a;
+}
+
+.rozet-mavi {
+  background: #1f2d44;
+  color: #8fb4ee;
+}
+
+.rozet-bil {
+  background: #3a2f12;
+  color: #f2b84b;
+}
+
+.rozet-kir {
+  background: #3a1d1d;
+  color: #f27b7b;
+}
+
+.kaynak-listesi {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.reddedilen {
+  margin-top: 12px;
+  opacity: 0.7;
+  font-size: 12px;
+}
