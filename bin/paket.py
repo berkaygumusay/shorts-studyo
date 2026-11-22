@@ -3,7 +3,7 @@
 
 İçerik: video (tam kalite), <ad>-paylas.mp4 (720p, < 30 MB), kanca klipleri (varsa), KONTROL.md, kontrol kareleri,
 YAYIN.md (3 başlık önerisi, açıklama taslağı, sabit yorum önerisi, etiketler). Açıklamadaki künye bloğu
-kaynaklar sözlüğünden otomatik yazılır; "Not affiliated with Rockstar Games" notu ve kaynak linkleri zorunludur
+kaynaklar sözlüğünden otomatik yazılır; oyunun "Not affiliated with …" notu ve kaynak linkleri zorunludur
 (eksikse betik durur). Metinler isler/<ad>/paket.json'dan gelir (Ajan adımı yazar).
 Otomatik yükleme YOK: yükleme kullanıcı onayıyla, elle yapılır.
 
@@ -12,13 +12,15 @@ Kullanım: paket.py <iş klasörü> [--tarih 2026-11-20]
 import argparse
 import datetime as dt
 import json
+import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
+import oyun as oyunmod
+
 MOTOR = Path(__file__).resolve().parents[1]
-NOT = "Not affiliated with Rockstar Games. Gameplay clips belong to their creators and are used in short excerpts with credit."
 
 
 def main():
@@ -30,7 +32,9 @@ def main():
     T = json.loads((J / "cekimler.json").read_text())
     P = json.loads((J / "paket.json").read_text())
     ad = J.name
-    hedef = MOTOR / "inceleme" / f"{a.tarih}-{ad}"
+    oyun = oyunmod.oyun_bilgisi(T["ayar"])
+    kok = Path(os.environ["MOTOR_INCELEME"]) if os.environ.get("MOTOR_INCELEME") else MOTOR / "inceleme"
+    hedef = kok / f"{a.tarih}-{ad}"
     hedef.mkdir(parents=True, exist_ok=True)
     video = J / T["ayar"]["cikti"]
     shutil.copy2(video, hedef / f"{ad}.mp4")
@@ -45,6 +49,10 @@ def main():
     for k in sorted((J / "kanca").glob("*/cikti/*.mp4")) if (J / "kanca").exists() else []:
         kanca_dir.mkdir(exist_ok=True)
         shutil.copy2(k, kanca_dir / k.name)
+    anlatim = J / "ses" / "anlatim.wav"   # müziksiz anlatım (galeri arayüzü için)
+    if anlatim.exists():
+        (hedef / "ses").mkdir(exist_ok=True)
+        shutil.copy2(anlatim, hedef / "ses" / "anlatim.wav")
     for f in ("KONTROL.md", "metin.md"):
         if (J / f).exists():
             shutil.copy2(J / f, hedef / f)
@@ -58,7 +66,7 @@ def main():
     kunye = ["Clips:"]
     for h, s in T["kaynaklar"].items():
         kunye.append(f"- {s['kanal']} ({s['etiket']}): {s['url']}")
-    aciklama = P["aciklama"].rstrip() + "\n\n" + "\n".join(kunye) + "\n\n" + NOT + "\n\n" + " ".join(P.get("hashtag", []))
+    aciklama = P["aciklama"].rstrip() + "\n\n" + "\n".join(kunye) + "\n\n" + oyunmod.uyari_notu(oyun) + "\n\n" + " ".join(P.get("hashtag", []))
     for s in T["kaynaklar"].values():
         if s["url"] not in aciklama:
             sys.exit(f"açıklamada kaynak linki eksik: {s['url']}")
@@ -83,6 +91,15 @@ def main():
     md += ["", "## Açıklama taslağı", "", "```", aciklama, "```", "", "## Sabit yorum önerisi", "", "```", P["sabit_yorum"], "```"]
     if P.get("notlar"):
         md += ["", "## Notlar", ""] + [f"- {n}" for n in P["notlar"]]
+    muzik_json = J / "ses" / "muzik.json"
+    gecici = bool(json.loads(muzik_json.read_text()).get("gecici")) if muzik_json.exists() else False
+    is_json = J / "is.json"
+    tur = json.loads(is_json.read_text()).get("tur") if is_json.exists() else None
+    bilgi = {"ad": ad, "tarih": a.tarih, "oyun": oyun, "tur": tur, "konu": T["ayar"].get("konu"),
+             "sure": T["ayar"].get("sure"),
+             "kaynaklar": [{"kanal": s["kanal"], "etiket": s["etiket"], "url": s["url"]} for s in T["kaynaklar"].values()],
+             "basliklar": P["basliklar"], "muzik_gecici": gecici, "video": f"{ad}.mp4", "paylas": paylas.name}
+    (hedef / "paket-bilgi.json").write_text(json.dumps(bilgi, ensure_ascii=False, indent=1) + "\n")
     (hedef / "YAYIN.md").write_text("\n".join(md) + "\n")
     print(hedef)
     print("\n".join(md))

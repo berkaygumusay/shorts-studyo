@@ -43,6 +43,7 @@ case "$komut" in
              for k in "$M/isler/$1"/kanca/*/; do [ -f "$k/cekimler.json" ] && "$B/kontrol.py" "$k" >/dev/null; done
              exit $st ;;   # ana videoda düşen madde varsa 1 döner; bitir paketi üretmez
   izin)      "$B/izin.py" mesaj "$M/isler/$1" ;;                    # izin isteme metinleri (GÖNDERMEZ)
+  muzik-gecici) "$B/gecici_muzik.py" "$M/isler/$1" ;;                 # geçici müzik (ses/muzik.json gecici:true)
   paket)     "$B/paket.py" "$M/isler/$1" ;;                        # -> inceleme/<tarih>-<iş>/ (YÜKLEMEZ)
   bitir)     "$0" kur "$1" && "$0" kontrol "$1" && "$0" paket "$1" ;;   # kur + kontrol + paket tek seferde
   sunucu)    # Sunucu kipi tek komut: isler/<iş>/sunucu/sunucu.mp4 (Shorts Studio çıktısı) -> kelime zamanları -> kur + kontrol (+ paket)
@@ -58,5 +59,5 @@ case "$komut" in
   oto)       exec "$M/zamanlayici/calistir.sh" "$@" ;;             # tara+dogrula; GTA6_AJAN/GTA6_OTO_KOMUT varsa ajanla üretim (taslak)
   durum)     echo "== onay kuyruğu"; sed -n '1,40p' "$M/kuyruk/ONAY.md" 2>/dev/null || echo "(yok)"
              echo "== inceleme"; ls -1 "$M/inceleme" 2>/dev/null ;;
-  *) sed -n '/## Komutlar/,/## İnsan kapıları/p' "$M/docs/REFERANS.md" 2>/dev/null || echo "kullanım: motor.sh tara|dogrula|onayla|topla|sik|zaman|kare|kur|kontrol|izin|paket|bitir|sunucu|oto|durum" ;;
+  *) sed -n '/## Komutlar/,/## İnsan kapıları/p' "$M/docs/REFERANS.md" 2>/dev/null || echo "kullanım: motor.sh tara|dogrula|onayla|topla|sik|zaman|kare|kur|kontrol|izin|muzik-gecici|paket|bitir|sunucu|oto|durum" ;;
 esac
