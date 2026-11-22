@@ -1,4 +1,5 @@
 import { KonuKartlari } from "../ekranlar/KonuKartlari";
+import { MetinOnayi } from "../ekranlar/MetinOnayi";
 import { YeniKesif } from "../ekranlar/YeniKesif";
 import { ekranSec } from "../ekran-sec";
 import { useIs, useKesif } from "../kayitlar";
@@ -15,7 +16,7 @@ export function KayitEkrani({ rota }: { rota: Rota }) {
   return (
     <>
       {hata !== null && <HataKutusu ileti={hata} />}
-      {hazir && (ad === "yeni" ? <YeniKesif onekOyun={rota.tur === "yeni" ? rota.oyun : undefined} /> : ad === "kesif" && kesif.veri !== null ? <YeniKesif kesif={kesif.veri} olaylar={kesif.olaylar} yenile={kesif.yenile} /> : ad === "konu" && kesif.veri !== null ? <KonuKartlari kesif={kesif.veri} olaylar={kesif.olaylar} yenile={kesif.yenile} /> : <p>yakında: {ad}</p>)}
+      {hazir && (ad === "yeni" ? <YeniKesif onekOyun={rota.tur === "yeni" ? rota.oyun : undefined} /> : ad === "kesif" && kesif.veri !== null ? <YeniKesif kesif={kesif.veri} olaylar={kesif.olaylar} yenile={kesif.yenile} /> : ad === "konu" && kesif.veri !== null ? <KonuKartlari kesif={kesif.veri} olaylar={kesif.olaylar} yenile={kesif.yenile} /> : ad === "metin" && rota.tur === "is" && is.veri !== null ? <MetinOnayi ad={rota.ad} is={is.veri} olaylar={is.olaylar} yenile={is.yenile} /> : <p>yakında: {ad}</p>)}
     </>
   );
 }

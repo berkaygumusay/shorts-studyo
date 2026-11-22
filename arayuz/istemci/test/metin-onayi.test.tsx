@@ -1,0 +1,294 @@
+import { act, fireEvent, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { KayitEkrani } from "../src/bilesenler/KayitEkrani";
+import { MetinOnayi } from "../src/ekranlar/MetinOnayi";
+import { duzenlemeSil } from "../src/taslak-deposu";
+import type { IsYaniti, MetinCiktisi } from "../src/tipler";
+import { rotaCoz } from "../src/yonlendirme";
+import { SahteEventSource, ekranCiz, isOrnegi, isYanitiOrnegi, sahteFetch } from "./yardimci";
+
+const AD = "gta6-ghost";
+const SHA_A = "a".repeat(64);
+const SHA_B = "b".repeat(64);
+const METIN = "Bu tren yok. Kimse bilmiyor. Rockstar sustu.";
+const cikti = (p: Partial<MetinCiktisi> = {}): MetinCiktisi => ({
+  goruntu_yetersiz: null,
+  metin: METIN,
+  iddialar: [
+    { iddia: "Gece görülüyor", kaynak: "KdiQCp0mqqk", zaman: 42, durum: "kanit" },
+    { iddia: "Rockstar açıklama yapmadı", kaynak: null, zaman: null, durum: "bilinmiyor" },
+  ],
+  kanca_varyantlari: ["Bu tren yok.", "Kimse binmiyor.", "Üçte bekle."],
+  ...p,
+});
+const bilinmiyorsuz = (): MetinCiktisi => cikti({ iddialar: [{ iddia: "Gece görülüyor", kaynak: "KdiQCp0mqqk", zaman: 42, durum: "kanit" }] });
+const isYaniti = (c: MetinCiktisi = cikti(), kayit: Parameters<typeof isOrnegi>[0] = {}, sha = SHA_A): IsYaniti =>
+  isYanitiOrnegi({ kayit: isOrnegi({ asama: "metin_onayi", durum: "bekliyor", baslik: "Hayalet Tren", tur: "gizem", ...kayit }), taslak: { cikti: c, sha } });
+
+const bekle = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+const postlar = (f: { cagrilar: { yontem: string; yol: string; govde: unknown }[] }) => f.cagrilar.filter((c) => c.yontem === "POST");
+const metinKutusu = () => screen.getByLabelText("Metin") as HTMLTextAreaElement;
+const onayDugmesi = () => screen.getByRole("button", { name: "Onayla ve üret" }) as HTMLButtonElement;
+const yenidenYaz = () => screen.getByRole("button", { name: "Yeniden yaz" }) as HTMLButtonElement;
+const ONAY = `/api/is/${AD}/metin-onayla`;
+const DUZELT = `/api/is/${AD}/metin-duzelt`;
+const KAYIT_202 = { durum: 202, govde: isOrnegi({ asama: "metin_onayi", durum: "sirada" }) };
+const ciz = (y: IsYaniti, yenile: () => void = () => {}) => ekranCiz(<MetinOnayi ad={AD} is={y} olaylar={[]} yenile={yenile} />);
+
+beforeEach(() => {
+  SahteEventSource.kur();
+  sessionStorage.clear();
+  duzenlemeSil(AD);
+  window.location.hash = "";
+});
+
+describe("metin onayı", () => {
+  it("metin_onayi_bekliyor", async () => {
+    const f = sahteFetch({ [ONAY]: () => KAYIT_202 });
+    const yenile = vi.fn();
+    ciz(isYaniti(), yenile);
+    expect(screen.getByText("Hayalet Tren · GTA 6 · gizem")).toBeTruthy();
+    expect(screen.getByText("3 sn tahmini · 7 kelime")).toBeTruthy();
+    expect(metinKutusu().value).toBe(METIN);
+    expect(screen.getByText("Gece görülüyor")).toBeTruthy();
+    expect(screen.getByText("KdiQCp0mqqk · 0:42").className).toContain("rozet-ok");
+    expect(screen.getByText("bilinmiyor", { selector: "span" }).className).toContain("rozet-bil");
+    fireEvent.click(onayDugmesi());
+    // Kapı: bilinmiyor iddia var; onay kutusu çıkar, henüz POST yok.
+    expect(postlar(f)).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Evet, onayla" }));
+    await bekle();
+    expect(postlar(f)).toHaveLength(1);
+    expect(postlar(f)[0]!.yol).toBe(ONAY);
+    expect(postlar(f)[0]!.govde).toEqual({ metin: METIN, taslak_sha: SHA_A });
+    expect(yenile).toHaveBeenCalled();
+    expect(onayDugmesi().disabled).toBe(true);
+  });
+
+  it("bilinmiyor_iddia_onay_ister", async () => {
+    const f = sahteFetch({ [ONAY]: () => KAYIT_202 });
+    ciz(isYaniti());
+    expect(screen.queryByText(/kanıtsız/)).toBeNull();
+    fireEvent.click(onayDugmesi());
+    expect(screen.getByText("1 iddia kanıtsız ('bilinmiyor'). Yine de onayla?")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Vazgeç" }));
+    await bekle();
+    expect(postlar(f)).toHaveLength(0);
+    expect(screen.queryByText(/kanıtsız/)).toBeNull();
+    fireEvent.click(onayDugmesi());
+    fireEvent.click(screen.getByRole("button", { name: "Evet, onayla" }));
+    await bekle();
+    expect(postlar(f)).toHaveLength(1);
+    expect(postlar(f)[0]!.govde).toEqual({ metin: METIN, taslak_sha: SHA_A });
+    expect("uyarilari_kabul" in (postlar(f)[0]!.govde as object)).toBe(false);
+  });
+
+  it("bilinmiyor yoksa onay kutusu çıkmaz, tek tıkla gider", async () => {
+    const f = sahteFetch({ [ONAY]: () => KAYIT_202 });
+    ciz(isYaniti(bilinmiyorsuz()));
+    fireEvent.click(onayDugmesi());
+    await bekle();
+    expect(screen.queryByText(/kanıtsız/)).toBeNull();
+    expect(postlar(f)).toHaveLength(1);
+  });
+
+  it("duzenleme_gider", async () => {
+    const f = sahteFetch({ [ONAY]: () => KAYIT_202 });
+    ciz(isYaniti(bilinmiyorsuz()));
+    fireEvent.change(metinKutusu(), { target: { value: "Benim metnim. Tamam." } });
+    fireEvent.click(onayDugmesi());
+    await bekle();
+    expect(postlar(f)[0]!.govde).toEqual({ metin: "Benim metnim. Tamam.", taslak_sha: SHA_A });
+  });
+
+  it("uyarilara_ragmen_onayla", async () => {
+    const f = sahteFetch({ [ONAY]: () => KAYIT_202 });
+    ciz(isYaniti(bilinmiyorsuz(), { metin_uyarilari: [{ cumle: "Kimse bilmiyor.", neden: "kaynakta yok" }] }));
+    const mark = document.querySelector("mark") as HTMLElement;
+    expect(mark.textContent).toBe("Kimse bilmiyor.");
+    expect(screen.getByText("kaynakta yok")).toBeTruthy();
+    fireEvent.click(onayDugmesi());
+    await bekle();
+    expect(postlar(f)).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Uyarılara rağmen onayla" }));
+    await bekle();
+    expect(postlar(f)).toHaveLength(1);
+    expect(postlar(f)[0]!.govde).toEqual({ metin: METIN, taslak_sha: SHA_A, uyarilari_kabul: true });
+  });
+
+  it("iki kapı sırayla; vazgeçmek POST göndermez", async () => {
+    const f = sahteFetch({ [ONAY]: () => KAYIT_202 });
+    ciz(isYaniti(cikti(), { metin_uyarilari: [{ cumle: "Kimse bilmiyor.", neden: "kaynakta yok" }] }));
+    fireEvent.click(onayDugmesi());
+    expect(screen.getByText(/kanıtsız/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Uyarılara rağmen onayla" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Evet, onayla" }));
+    expect(screen.queryByText(/kanıtsız/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Uyarılara rağmen onayla" })).toBeTruthy();
+    expect(postlar(f)).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Vazgeç" }));
+    await bekle();
+    expect(postlar(f)).toHaveLength(0);
+    // Baştan: iki onay da gerekir.
+    fireEvent.click(onayDugmesi());
+    fireEvent.click(screen.getByRole("button", { name: "Evet, onayla" }));
+    fireEvent.click(screen.getByRole("button", { name: "Uyarılara rağmen onayla" }));
+    await bekle();
+    expect(postlar(f)).toHaveLength(1);
+    expect(postlar(f)[0]!.govde).toEqual({ metin: METIN, taslak_sha: SHA_A, uyarilari_kabul: true });
+  });
+
+  it("geri_donus_seridi", () => {
+    ciz(isYaniti(cikti(), { geri_donus_nedeni: "taslak değişti" }));
+    expect(screen.getByText("Üretim metni geri gönderdi: taslak değişti")).toBeTruthy();
+  });
+
+  it("duzenleme_yeniden_yuklemede_korunur", async () => {
+    sahteFetch({ [ONAY]: () => KAYIT_202 });
+    const ilk = ciz(isYaniti(bilinmiyorsuz()));
+    fireEvent.change(metinKutusu(), { target: { value: "Düzenlenmiş metin. Evet." } });
+    fireEvent.click(onayDugmesi());
+    await bekle();
+    ilk.unmount();
+    ciz(isYaniti(bilinmiyorsuz(), { metin_uyarilari: [{ cumle: "Evet.", neden: "x" }], geri_donus_nedeni: "uyarı" }));
+    expect(metinKutusu().value).toBe("Düzenlenmiş metin. Evet.");
+  });
+
+  it("farklı sha'daki düzenleme yeni taslağa uygulanmaz", () => {
+    const ilk = ciz(isYaniti(bilinmiyorsuz()));
+    fireEvent.change(metinKutusu(), { target: { value: "Eski düzenleme." } });
+    ilk.unmount();
+    ciz(isYaniti(bilinmiyorsuz(), {}, SHA_B));
+    expect(metinKutusu().value).toBe(METIN);
+  });
+
+  it("kanca_isareti_ve_kullan", async () => {
+    const f = sahteFetch({});
+    ciz(isYaniti(bilinmiyorsuz()));
+    const satir = (m: string) => screen.getByText(m).closest("li") as HTMLElement;
+    expect(satir("Bu tren yok.").textContent).toContain("✓");
+    expect(satir("Kimse binmiyor.").textContent).not.toContain("✓");
+    fireEvent.click(within(satir("Kimse binmiyor.")).getByRole("button", { name: "Bunu kullan" }));
+    expect(metinKutusu().value).toBe("Kimse binmiyor. Kimse bilmiyor. Rockstar sustu.");
+    expect(satir("Kimse binmiyor.").textContent).toContain("✓");
+    expect(satir("Bu tren yok.").textContent).not.toContain("✓");
+    await bekle();
+    expect(postlar(f)).toHaveLength(0);
+  });
+
+  it("yeniden_yaz", async () => {
+    const f = sahteFetch({ [DUZELT]: () => ({ durum: 200, govde: isOrnegi({ durum: "sirada" }) }) });
+    ciz(isYaniti());
+    expect(yenidenYaz().disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Düzeltme notu"), { target: { value: "   " } });
+    expect(yenidenYaz().disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Düzeltme notu"), { target: { value: "Rockstar cümlesini çıkar" } });
+    expect(yenidenYaz().disabled).toBe(false);
+    fireEvent.click(yenidenYaz());
+    await bekle();
+    expect(postlar(f)).toHaveLength(1);
+    expect(postlar(f)[0]!.yol).toBe(DUZELT);
+    expect(postlar(f)[0]!.govde).toEqual({ not: "Rockstar cümlesini çıkar" });
+  });
+
+  it("cift_tik_tek_istek", async () => {
+    const f = sahteFetch({ [ONAY]: () => KAYIT_202 });
+    ciz(isYaniti(bilinmiyorsuz()));
+    fireEvent.click(onayDugmesi());
+    fireEvent.click(onayDugmesi());
+    await bekle();
+    expect(postlar(f)).toHaveLength(1);
+  });
+
+  it("kilitliyken_dugmeler_kapali", () => {
+    ekranCiz(<MetinOnayi ad={AD} is={isYaniti()} olaylar={[]} yenile={() => {}} />, { durum: { kilitli: true } });
+    fireEvent.change(screen.getByLabelText("Düzeltme notu"), { target: { value: "not" } });
+    expect(onayDugmesi().disabled).toBe(true);
+    expect(yenidenYaz().disabled).toBe(true);
+  });
+
+  it("onay hatası ekranda görünür ve kapı yeniden açılır", async () => {
+    const f = sahteFetch({ [ONAY]: () => ({ durum: 400, govde: { hata: "metin 1-3000 karakter olmalı" } }) });
+    ciz(isYaniti(bilinmiyorsuz()));
+    fireEvent.click(onayDugmesi());
+    await bekle();
+    expect(screen.getByRole("alert").textContent).toBe("metin 1-3000 karakter olmalı");
+    expect(onayDugmesi().disabled).toBe(false);
+    fireEvent.click(onayDugmesi());
+    await bekle();
+    expect(postlar(f)).toHaveLength(2);
+  });
+
+  it("ajan_metni_duz_metin", () => {
+    const kotu = "<img src=x onerror=1>";
+    ciz(
+      isYaniti(
+        cikti({
+          metin: `${kotu} Sonra.`,
+          iddialar: [{ iddia: kotu, kaynak: kotu, zaman: 1, durum: "kanit" }],
+          kanca_varyantlari: [kotu, "<b>x</b>", "y"],
+        }),
+        { metin_uyarilari: [{ cumle: "Sonra.", neden: kotu }], geri_donus_nedeni: kotu },
+      ),
+    );
+    expect(document.querySelector("img")).toBeNull();
+    expect([...document.querySelectorAll("b")].some((b) => b.textContent === "x")).toBe(false);
+    expect(screen.getAllByText(new RegExp("<img src=x onerror=1>")).length).toBeGreaterThan(0);
+  });
+});
+
+describe("metin onayı: çakışma ve bağlama", () => {
+  const rota = `#/is/${AD}`;
+
+  it("kayit_ekrani_baglar", async () => {
+    sahteFetch({ [`/api/is/${AD}`]: () => ({ durum: 200, govde: isYaniti() }) });
+    ekranCiz(<KayitEkrani rota={rotaCoz(rota)} />, { hash: rota });
+    expect(await screen.findByLabelText("Metin")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Onayla ve üret" })).toBeTruthy();
+  });
+
+  it("cakisma_yan_yana", async () => {
+    const yeni = bilinmiyorsuz();
+    yeni.metin = "Tamamen yeni taslak metni.";
+    let okuma = 0;
+    sahteFetch({
+      [`/api/is/${AD}`]: () => ({ durum: 200, govde: okuma++ === 0 ? isYaniti(bilinmiyorsuz(), {}, SHA_A) : isYaniti(yeni, {}, SHA_B) }),
+      [ONAY]: () => ({ durum: 409, govde: { hata: "taslak değişti; yeniden oku" } }),
+    });
+    ekranCiz(<KayitEkrani rota={rotaCoz(rota)} />, { hash: rota });
+    await screen.findByLabelText("Metin");
+    fireEvent.change(metinKutusu(), { target: { value: "Benim düzenlemem." } });
+    fireEvent.click(onayDugmesi());
+    await bekle();
+    await bekle();
+    expect(await screen.findByText(/metin bu arada değişti/)).toBeTruthy();
+    expect((screen.getByLabelText("Senin düzenlemen") as HTMLTextAreaElement).value).toBe("Benim düzenlemem.");
+    const yeniKutu = screen.getByLabelText("Yeni taslak") as HTMLTextAreaElement;
+    expect(yeniKutu.value).toBe("Tamamen yeni taslak metni.");
+    expect(yeniKutu.readOnly).toBe(true);
+    expect(screen.getByText("taslak değişti; yeniden oku")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Yeni taslağı al" }));
+    expect(screen.queryByText(/metin bu arada değişti/)).toBeNull();
+    expect(metinKutusu().value).toBe("Tamamen yeni taslak metni.");
+    const f2 = sahteFetch({ [ONAY]: () => KAYIT_202 });
+    fireEvent.click(onayDugmesi());
+    await bekle();
+    const son = postlar(f2).at(-1)!;
+    expect(son.govde).toEqual({ metin: "Tamamen yeni taslak metni.", taslak_sha: SHA_B });
+  });
+
+  it("cakisma_ayni_sha", async () => {
+    sahteFetch({
+      [`/api/is/${AD}`]: () => ({ durum: 200, govde: isYaniti(bilinmiyorsuz()) }),
+      [ONAY]: () => ({ durum: 409, govde: { hata: "bu iş için metin onayı zaten sürüyor" } }),
+    });
+    ekranCiz(<KayitEkrani rota={rotaCoz(rota)} />, { hash: rota });
+    await screen.findByLabelText("Metin");
+    fireEvent.click(onayDugmesi());
+    await bekle();
+    await bekle();
+    expect(await screen.findByText("bu iş için metin onayı zaten sürüyor")).toBeTruthy();
+    expect(screen.queryByText(/metin bu arada değişti/)).toBeNull();
+    expect(screen.queryByLabelText("Yeni taslak")).toBeNull();
+  });
+});

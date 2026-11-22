@@ -9,6 +9,7 @@ export function useGonder(anahtar: string, basari: (veri: unknown) => void) {
   const ucta = useRef(false);
   const [bekliyor, setBekliyor] = useState(false);
   const [hata, setHata] = useState<string | null>(null);
+  const [hataDurumu, setHataDurumu] = useState<number | null>(null);
   useEffect(() => {
     ucta.current = false;
     setBekliyor(false);
@@ -18,6 +19,7 @@ export function useGonder(anahtar: string, basari: (veri: unknown) => void) {
     ucta.current = true;
     setBekliyor(true);
     setHata(null);
+    setHataDurumu(null);
     void apiPost<unknown>(yol, govde).then((s) => {
       if (s.tamam) {
         basari(s.veri);
@@ -25,8 +27,9 @@ export function useGonder(anahtar: string, basari: (veri: unknown) => void) {
         ucta.current = false;
         setBekliyor(false);
         setHata(s.hata);
+        setHataDurumu(s.durum);
       }
     });
   };
-  return { gonder, bekliyor, hata };
+  return { gonder, bekliyor, hata, hataDurumu };
 }
