@@ -106,6 +106,12 @@ export class IsAkisi {
     return kayit === null ? null : structuredClone(kayit);
   }
 
+  /** Bilinen tüm iş adları: diskteki ve henüz yazılmamış bellektekiler (sıralı, tekrarsız). */
+  listele(): string[] {
+    this.bosta();
+    return [...new Set([...isListele(this.b.k), ...this.bellek.keys()])].sort();
+  }
+
   /** Taslağın içeriği ve tam baytlarının sha256'sı; metniOnayla bu kimliği geri ister. */
   taslakOku(ad: string): { cikti: MetinCiktisi; sha: string } | null {
     if (!adGecerli(ad)) throw new GecersizGirdi(`geçersiz iş adı: ${ad}`);

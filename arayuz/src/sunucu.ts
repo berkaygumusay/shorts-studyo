@@ -1,0 +1,384 @@
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { Hono, type Context } from "hono";
+import { z } from "zod";
+import type { Butunluk } from "./butunluk.js";
+import { kesifOlaylariOku, olaylariOku } from "./durum.js";
+import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, Kilitli, Reddedildi } from "./hatalar.js";
+import type { IsAkisi } from "./is-akisi.js";
+import type { KesifAkisi, TurTanimi } from "./kesif-akisi.js";
+import type { Oturum } from "./oturum.js";
+import { isKanali, kesifKanali, type OlayYayini, type Sira } from "./sira.js";
+import type { Olay } from "./tipler.js";
+import { adGecerli, type Kokler } from "./yollar.js";
+
+export type KesifArayuzu = Pick<KesifAkisi, "baslat" | "oyunSec" | "turSec" | "oku" | "listele">;
+export type IsArayuzu = Pick<IsAkisi, "konuSec" | "oku" | "taslakOku" | "metniDuzelt" | "metniOnayla" | "durdur" | "surdur" | "listele">;
+
+export type SunucuBagimliliklari = {
+  k: Kokler;
+  kesif: KesifArayuzu;
+  is: IsArayuzu;
+  sira: Sira;
+  yayin: OlayYayini;
+  oturum: Oturum;
+  port: number;
+  diskBosGb: () => number;
+  ajanTuru: "sahte" | "gercek";
+  turler: Record<string, TurTanimi>;
+  /** Yalnız `kilitli` okunur (durum uç noktası için). */
+  butunluk: Pick<Butunluk, "kilitli">;
+  /** Test için: SSE kalp atışı aralığı (varsayılan 15 000 ms). */
+  kalpAtisiMs?: number;
+  /** Test için: eşzamanlı SSE akışı sınırı (varsayılan 20). */
+  azamiAkis?: number;
+};
+
+const CEREZ_ADI = "arayuz_oturum";
+const AZAMI_GOVDE = 64 * 1024;
+const AZAMI_AKIS = 20;
+const KALP_ATISI_MS = 15_000;
+const SHA_DESENI = /^[0-9a-f]{64}$/;
+
+const KesifGirdisi = z.strictObject({ oyun_adi: z.string() });
+const OyunGirdisi = z.strictObject({ ad: z.string() });
+const TurGirdisi = z.strictObject({ anahtar: z.string() });
+const KonuGirdisi = z.strictObject({ aday: z.string() });
+const DuzeltGirdisi = z.strictObject({ not: z.string() });
+const OnayGirdisi = z.strictObject({ metin: z.string(), uyarilari_kabul: z.boolean().optional(), taslak_sha: z.string().regex(SHA_DESENI) });
+
+const YER_TUTUCU = `<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><title>Arayüz</title></head>
+<body><h1>Arayüz çalışıyor</h1><p>Ekranlar sonraki planda gelecek.</p></body></html>
+`;
+
+function yanit(durum: number, govde: unknown): Response {
+  return new Response(JSON.stringify(govde), { status: durum, headers: { "Content-Type": "application/json; charset=utf-8" } });
+}
+
+function hataKodu(e: unknown): number | null {
+  for (const sinif of [GecersizGirdi, Bulunamadi, Cakisma, Reddedildi, Kilitli, DiskDolu]) {
+    if (e instanceof sinif) return e.durum;
+  }
+  return null;
+}
+
+function cerezOku(baslik: string | undefined): string | undefined {
+  if (baslik === undefined) return undefined;
+  for (const parca of baslik.split(";")) {
+    const i = parca.indexOf("=");
+    if (i < 0) continue;
+    if (parca.slice(0, i).trim() === CEREZ_ADI) return parca.slice(i + 1).trim();
+  }
+  return undefined;
+}
+
+function tamSayi(d: string, ad: string): number {
+  if (!/^\d{1,15}$/.test(d)) throw new GecersizGirdi(`${ad} geçersiz`);
+  return Number(d);
+}
+
+export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
+  const app = new Hono();
+  const hostlar = new Set([`127.0.0.1:${b.port}`, `localhost:${b.port}`]);
+  const kokenler = new Set([`http://127.0.0.1:${b.port}`, `http://localhost:${b.port}`]);
+  const azamiAkis = b.azamiAkis ?? AZAMI_AKIS;
+  let acikAkis = 0;
+
+  // ---- en dış katman: her yanıta güvenlik başlıkları (hata ve akış yanıtları dahil) ----
+  app.use("*", async (c, next) => {
+    await next();
+    let r = c.res;
+    const ayarla = (x: Response): void => {
+      x.headers.set("X-Content-Type-Options", "nosniff");
+      x.headers.set("Referrer-Policy", "no-referrer");
+      x.headers.set("X-Frame-Options", "DENY");
+      x.headers.set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'");
+      if (c.req.path === "/api" || c.req.path.startsWith("/api/") || c.req.query("b") !== undefined) x.headers.set("Cache-Control", "no-store");
+    };
+    try {
+      ayarla(r);
+    } catch {
+      r = new Response(r.body, r); // değiştirilemez başlıklı yanıt (ör. yönlendirme) kopyalanır
+      ayarla(r);
+      c.res = r;
+    }
+  });
+
+  // ---- Host / Origin / Sec-Fetch-Site: her istek ----
+  app.use("*", async (c, next) => {
+    const host = c.req.header("host");
+    if (host === undefined || !hostlar.has(host)) return yanit(403, { hata: "geçersiz Host" });
+    const koken = c.req.header("origin");
+    if (koken !== undefined && !kokenler.has(koken)) return yanit(403, { hata: "geçersiz Origin" });
+    if (c.req.header("sec-fetch-site") === "cross-site") return yanit(403, { hata: "çapraz site isteği reddedildi" });
+    await next();
+  });
+
+  // ---- belirteç değişimi ve yer tutucu sayfa: kimliksiz tek yer ----
+  app.get("/", (c) => {
+    const belirtec = c.req.query("b");
+    if (belirtec !== undefined) {
+      const cerez = b.oturum.degistir(belirtec);
+      if (cerez === null) return yanit(403, { hata: "geçersiz ya da kullanılmış belirteç" });
+      return new Response(null, {
+        status: 302,
+        headers: { Location: "/", "Set-Cookie": `${CEREZ_ADI}=${cerez}; HttpOnly; SameSite=Strict; Path=/` },
+      });
+    }
+    return new Response(YER_TUTUCU, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } });
+  });
+
+  // ---- /api/*: çerez şart (GET dahil) ----
+  app.use("/api/*", async (c, next) => {
+    if (!b.oturum.gecerli(cerezOku(c.req.header("cookie")))) return yanit(403, { hata: "oturum gerekli" });
+    await next();
+  });
+
+  async function govdeOku<T>(c: Context, sema: z.ZodType<T>): Promise<T | Response> {
+    if (!/^application\/json\s*(;|$)/i.test(c.req.header("content-type") ?? "")) throw new GecersizGirdi("içerik türü application/json olmalı");
+    const bildirilen = c.req.header("content-length");
+    if (bildirilen !== undefined && Number(bildirilen) > AZAMI_GOVDE) return yanit(413, { hata: "istek gövdesi çok büyük" });
+    const okuyucu = c.req.raw.body?.getReader();
+    const parcalar: Uint8Array[] = [];
+    let toplam = 0;
+    if (okuyucu !== undefined) {
+      for (;;) {
+        const { value, done } = await okuyucu.read();
+        if (done) break;
+        toplam += value.byteLength;
+        if (toplam > AZAMI_GOVDE) {
+          await okuyucu.cancel().catch(() => {});
+          return yanit(413, { hata: "istek gövdesi çok büyük" });
+        }
+        parcalar.push(value);
+      }
+    }
+    let ham: unknown;
+    try {
+      ham = JSON.parse(Buffer.concat(parcalar).toString("utf8"));
+    } catch {
+      throw new GecersizGirdi("istek gövdesi geçerli JSON değil");
+    }
+    const s = sema.safeParse(ham);
+    if (!s.success) {
+      const alanlar = [...new Set(s.error.issues.map((i) => (i.path.length > 0 ? i.path.join(".") : "(gövde)")))];
+      throw new GecersizGirdi(`istek gövdesi geçersiz: ${alanlar.join(", ")}`);
+    }
+    return s.data;
+  }
+
+  const ad = (c: Context, param: string, tur: string): string => {
+    const d = c.req.param(param) ?? "";
+    if (!adGecerli(d)) throw new GecersizGirdi(`geçersiz ${tur}: ${d.slice(0, 80)}`);
+    return d;
+  };
+
+  // ---- durum ----
+  app.get("/api/durum", (c) => {
+    const kesifler: unknown[] = [];
+    for (const kimlik of b.kesif.listele()) {
+      try {
+        const x = b.kesif.oku(kimlik);
+        if (x !== null) kesifler.push({ kimlik: x.kimlik, girdi: x.girdi, durum: x.durum, oyun: x.oyun, olusturma: x.olusturma });
+      } catch {
+        /* bozuk kayıt listeyi bozmaz */
+      }
+    }
+    const isler: { guncelleme: string }[] = [];
+    for (const adi of b.is.listele()) {
+      try {
+        const x = b.is.oku(adi);
+        if (x !== null) isler.push({ ad: adi, aday: x.aday, baslik: x.baslik, tur: x.tur, oyun: x.oyun, kesif: x.kesif, asama: x.asama, durum: x.durum, guncelleme: x.guncelleme } as { guncelleme: string });
+      } catch {
+        /* bozuk kayıt listeyi bozmaz */
+      }
+    }
+    kesifler.sort((p, q) => String((q as { olusturma: string }).olusturma).localeCompare(String((p as { olusturma: string }).olusturma)));
+    isler.sort((p, q) => q.guncelleme.localeCompare(p.guncelleme));
+    return yanit(200, {
+      kesifler,
+      isler,
+      sira: { calisan: b.sira.calisan(), bekleyenler: b.sira.bekleyenler() },
+      disk_bos_gb: b.diskBosGb(),
+      ajan: b.ajanTuru,
+      kilitli: b.butunluk.kilitli,
+    });
+  });
+
+  app.get("/api/turler", () =>
+    yanit(
+      200,
+      Object.entries(b.turler).map(([anahtar, t]) => ({ anahtar, ad: t.ad, aciklama: t.aciklama, uretilebilir: t.uretilebilir })),
+    ),
+  );
+
+  // ---- keşif ----
+  app.post("/api/kesif", async (c) => {
+    const g = await govdeOku(c, KesifGirdisi);
+    if (g instanceof Response) return g;
+    return yanit(202, b.kesif.baslat(g.oyun_adi));
+  });
+
+  app.get("/api/kesif/:kimlik", (c) => {
+    const x = b.kesif.oku(ad(c, "kimlik", "keşif kimliği"));
+    if (x === null) throw new Bulunamadi("keşif bulunamadı");
+    return yanit(200, x);
+  });
+
+  app.get("/api/kesif/:kimlik/olaylar", (c) => {
+    const kimlik = ad(c, "kimlik", "keşif kimliği");
+    const sonra = sonraCoz(c);
+    if (b.kesif.oku(kimlik) === null) throw new Bulunamadi("keşif bulunamadı");
+    return akis(c, kesifKanali(kimlik), (s) => kesifOlaylariOku(b.k, kimlik, s), sonra);
+  });
+
+  app.post("/api/kesif/:kimlik/oyun", async (c) => {
+    const kimlik = ad(c, "kimlik", "keşif kimliği");
+    const g = await govdeOku(c, OyunGirdisi);
+    if (g instanceof Response) return g;
+    return yanit(200, b.kesif.oyunSec(kimlik, g.ad));
+  });
+
+  app.post("/api/kesif/:kimlik/tur", async (c) => {
+    const kimlik = ad(c, "kimlik", "keşif kimliği");
+    const g = await govdeOku(c, TurGirdisi);
+    if (g instanceof Response) return g;
+    return yanit(200, b.kesif.turSec(kimlik, g.anahtar));
+  });
+
+  app.post("/api/kesif/:kimlik/konu", async (c) => {
+    const kimlik = ad(c, "kimlik", "keşif kimliği");
+    const g = await govdeOku(c, KonuGirdisi);
+    if (g instanceof Response) return g;
+    return yanit(202, await b.is.konuSec(kimlik, g.aday));
+  });
+
+  // ---- iş ----
+  function onayliMetin(isAdi: string, sha: string | null): string | null {
+    if (sha === null) return null;
+    const yol = path.join(b.k.isler, isAdi, "onay", "metin.txt");
+    try {
+      if (!fs.lstatSync(yol).isFile()) return null;
+      const bayt = fs.readFileSync(yol);
+      return createHash("sha256").update(bayt).digest("hex") === sha ? bayt.toString("utf8") : null;
+    } catch {
+      return null;
+    }
+  }
+
+  app.get("/api/is/:ad", (c) => {
+    const isAdi = ad(c, "ad", "iş adı");
+    const kayit = b.is.oku(isAdi);
+    if (kayit === null) throw new Bulunamadi(`iş bulunamadı: ${isAdi}`);
+    return yanit(200, { kayit, taslak: b.is.taslakOku(isAdi), onayli_metin: onayliMetin(isAdi, kayit.onayli_metin_sha) });
+  });
+
+  app.get("/api/is/:ad/olaylar", (c) => {
+    const isAdi = ad(c, "ad", "iş adı");
+    const sonra = sonraCoz(c);
+    if (b.is.oku(isAdi) === null) throw new Bulunamadi(`iş bulunamadı: ${isAdi}`);
+    return akis(c, isKanali(isAdi), (s) => olaylariOku(b.k, isAdi, s), sonra);
+  });
+
+  app.post("/api/is/:ad/metin-duzelt", async (c) => {
+    const isAdi = ad(c, "ad", "iş adı");
+    const g = await govdeOku(c, DuzeltGirdisi);
+    if (g instanceof Response) return g;
+    return yanit(200, b.is.metniDuzelt(isAdi, g.not));
+  });
+
+  app.post("/api/is/:ad/metin-onayla", async (c) => {
+    const isAdi = ad(c, "ad", "iş adı");
+    const g = await govdeOku(c, OnayGirdisi);
+    if (g instanceof Response) return g;
+    return yanit(200, await b.is.metniOnayla(isAdi, g.metin, g.uyarilari_kabul ?? false, g.taslak_sha));
+  });
+
+  app.post("/api/is/:ad/durdur", (c) => yanit(200, b.is.durdur(ad(c, "ad", "iş adı"))));
+  app.post("/api/is/:ad/surdur", (c) => yanit(200, b.is.surdur(ad(c, "ad", "iş adı"))));
+
+  // ---- SSE ----
+  // Last-Event-ID başlığı ?sonra=N'yi yener.
+  function sonraCoz(c: Context): number {
+    const baslik = c.req.header("last-event-id");
+    if (baslik !== undefined && baslik !== "") return tamSayi(baslik, "Last-Event-ID");
+    const q = c.req.query("sonra");
+    return q === undefined ? 0 : tamSayi(q, "sonra");
+  }
+
+  function akis(c: Context, kanal: string, gunluk: (sonra: number) => Olay[], sonra: number): Response {
+    if (acikAkis >= azamiAkis) return yanit(429, { hata: "çok fazla açık canlı akış" });
+    acikAkis++;
+    const kodla = new TextEncoder();
+    let ctrl: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const tampon: Olay[] = [];
+    let son = sonra;
+    let bitti = false;
+    let zamanlayici: ReturnType<typeof setInterval> | undefined;
+    let abonelik: (() => void) | undefined;
+
+    const temizle = (): void => {
+      if (bitti) return;
+      bitti = true;
+      abonelik?.();
+      if (zamanlayici !== undefined) clearInterval(zamanlayici);
+      acikAkis--;
+      try {
+        ctrl?.close();
+      } catch {
+        /* zaten kapalı */
+      }
+    };
+    const yaz = (metin: string): void => {
+      if (bitti || ctrl === undefined) return;
+      try {
+        ctrl.enqueue(kodla.encode(metin));
+      } catch {
+        temizle();
+      }
+    };
+    const gonder = (o: Olay): void => {
+      if (o.sira <= son) return; // yineleme (günlük + canlı çakışması) bir kez gider
+      son = o.sira;
+      yaz(`id: ${o.sira}\nevent: olay\ndata: ${JSON.stringify(o)}\n\n`);
+    };
+
+    // Önce abone ol, sonra günlüğü oku: arada kaçan olay olmaz (eşzamanlı blok); çakışanlar sira ile ayıklanır.
+    abonelik = b.yayin.abone(kanal, (o) => (ctrl === undefined ? tampon.push(o) : gonder(o)));
+    let gecmis: Olay[];
+    try {
+      gecmis = gunluk(sonra);
+    } catch (e) {
+      temizle();
+      throw e;
+    }
+    const govde = new ReadableStream<Uint8Array>({
+      start(k) {
+        ctrl = k;
+        for (const o of gecmis) gonder(o);
+        for (const o of tampon.splice(0)) gonder(o);
+        zamanlayici = setInterval(() => yaz(": kalp atışı\n\n"), b.kalpAtisiMs ?? KALP_ATISI_MS);
+        zamanlayici.unref?.();
+      },
+      cancel() {
+        temizle();
+      },
+    });
+    c.req.raw.signal.addEventListener("abort", temizle, { once: true });
+    return new Response(govde, { status: 200, headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store" } });
+  }
+
+  app.notFound(() => yanit(404, { hata: "bulunamadı" }));
+
+  app.onError((e) => {
+    const durum = hataKodu(e);
+    if (durum !== null) return yanit(durum, { hata: e.message });
+    // Yalnız hata türü yazılır: iletide yol/sır olabilir, URL'de belirteç olabilir.
+    console.error(`sunucu hatası: ${e instanceof Error ? e.name : typeof e}`);
+    return yanit(500, { hata: "sunucu hatası" });
+  });
+
+  return app;
+}

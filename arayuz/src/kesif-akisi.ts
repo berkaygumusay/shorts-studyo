@@ -5,7 +5,7 @@ import { z } from "zod";
 import { yazilabilirYollar, type Ajan } from "./ajan.js";
 import { adaylariKur, kartlariKur, type VideoKaynagi } from "./adaylar.js";
 import type { Butunluk, Izin } from "./butunluk.js";
-import { kesifOku, kesifYaz } from "./durum.js";
+import { kesifListele, kesifOku, kesifYaz } from "./durum.js";
 import { Bulunamadi, Cakisma, GecersizGirdi, KapiIhlali, Kilitli, Reddedildi } from "./hatalar.js";
 import type { Motor } from "./motor.js";
 import { KonuCiktisiSemasi, TurCiktisiSemasi } from "./semalar.js";
@@ -107,6 +107,12 @@ export class KesifAkisi {
     if (!adGecerli(kimlik)) throw new GecersizGirdi(`geçersiz keşif kimliği: ${kimlik}`);
     this.bosta();
     return this.kopya(this.al(kimlik));
+  }
+
+  /** Bilinen tüm keşif kimlikleri: diskteki ve henüz yazılmamış bellektekiler (sıralı, tekrarsız). */
+  listele(): string[] {
+    this.bosta();
+    return [...new Set([...kesifListele(this.b.k), ...this.bellek.keys()])].sort();
   }
 
   private al(kimlik: string): Kesif | null {

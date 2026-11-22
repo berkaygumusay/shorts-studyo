@@ -1,0 +1,191 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { serve } from "@hono/node-server";
+import type { Hono } from "hono";
+import { z } from "zod";
+import { ytDlpKaynagi } from "./adaylar.js";
+import type { Ajan } from "./ajan.js";
+import { Butunluk } from "./butunluk.js";
+import type { SureOlcer } from "./dondur.js";
+import { yaridaKalanlariIsaretle } from "./durum.js";
+import { IsAkisi } from "./is-akisi.js";
+import { KesifAkisi, type KesifAyari } from "./kesif-akisi.js";
+import { gercekCalistirici, Motor, type Calistirici } from "./motor.js";
+import { Oturum } from "./oturum.js";
+import { SahteAjan, senaryoyuYukle } from "./sahte-ajan.js";
+import { OlayYayini, Rezervasyon, Sira } from "./sira.js";
+import { sunucuyuKur } from "./sunucu.js";
+import { kokleriCoz, motorOrtami, type Kokler } from "./yollar.js";
+
+type Ortam = Record<string, string | undefined>;
+
+export type UygulamaOrtami = {
+  /** Ortam değişkenleri (süreçte `process.env`); başka hiçbir yerden okunmaz. */
+  env: Ortam;
+  /** Test için: motor ve yt-dlp süreç çalıştırıcısı (varsayılan gerçek). */
+  calistirici?: Calistirici;
+  /** Test için: ajan (varsayılan: `ARAYUZ_SENARYO` dizininden SahteAjan). */
+  ajan?: Ajan;
+  /** Test için: boş disk (GB); varsayılan `statfsSync(isler)`. */
+  diskBosGb?: () => number;
+  /** Test için: oturum rastgelelik kaynağı (32 bayt hex). */
+  rastgele?: () => string;
+  /** Test için: SSE kalp atışı aralığı. */
+  kalpAtisiMs?: number;
+  /** Test için: anlatım süresi ölçer. */
+  sureOlcer?: SureOlcer;
+  saat?: () => Date;
+};
+
+export type Uygulama = {
+  app: Hono;
+  oturum: Oturum;
+  k: Kokler;
+  port: number;
+  /** Başlangıçta yarıda işaretlenenlerin sayıları (ad/yol yok). */
+  ozet: { isler: number; kesifler: number; okunamayan: number };
+  sira: Sira;
+  yayin: OlayYayini;
+  butunluk: Butunluk;
+  kesif: KesifAkisi;
+  is: IsAkisi;
+};
+
+const AyarSemasi = z.object({
+  turler: z.record(
+    z.string(),
+    z.object({
+      ad: z.string(),
+      aciklama: z.string(),
+      sorgular: z.array(z.string()).optional(),
+      gun: z.number().nullable().optional(),
+      uretilebilir: z.boolean(),
+    }),
+  ),
+  kara_liste: z.record(z.string(), z.array(z.string())),
+});
+
+function ayarOku(k: Kokler): KesifAyari {
+  const yol = path.join(k.depo, "ayar.json");
+  let ham: unknown;
+  try {
+    ham = JSON.parse(fs.readFileSync(yol, "utf8"));
+  } catch {
+    throw new Error("ayar.json okunamadı ya da geçerli JSON değil");
+  }
+  const s = AyarSemasi.safeParse(ham);
+  if (!s.success) throw new Error("ayar.json biçimi geçersiz (turler/kara_liste)");
+  return s.data;
+}
+
+function senaryoDizini(env: Ortam): string {
+  const ham = env.ARAYUZ_SENARYO;
+  if (ham === undefined || ham === "") throw new Error("ARAYUZ_SENARYO gerekli (sahte ajan senaryo dizini)");
+  if (path.isAbsolute(ham)) return ham;
+  // npm betiği `arayuz/` içinde çalışır; kullanıcının yazdığı yol çağrıldığı dizine göredir.
+  const adaylar = [env.INIT_CWD, process.cwd()].filter((d): d is string => d !== undefined && d !== "").map((d) => path.resolve(d, ham));
+  const var_ = adaylar.find((a) => fs.existsSync(a));
+  if (var_ === undefined) throw new Error("ARAYUZ_SENARYO dizini bulunamadı");
+  return var_;
+}
+
+function varsayilanDisk(k: Kokler): () => number {
+  return () => {
+    let s: fs.StatsFs;
+    try {
+      s = fs.statfsSync(k.isler);
+    } catch {
+      s = fs.statfsSync(k.depo);
+    }
+    return (s.bavail * s.bsize) / 1024 ** 3;
+  };
+}
+
+function portCoz(env: Ortam): number {
+  const ham = env.ARAYUZ_PORT;
+  if (ham === undefined || ham === "") return 4317;
+  const n = Number(ham);
+  if (!Number.isInteger(n) || n < 1 || n > 65535) throw new Error("ARAYUZ_PORT geçersiz");
+  return n;
+}
+
+/** Dinlemek dışında her şeyi yapar: kökler, yarıda kalanlar, akışlar, uygulama. Hata fırlatır (çıkış `main`de). */
+export function uygulamaKur(o: UygulamaOrtami): Uygulama {
+  const env = o.env;
+  if (env.ARAYUZ_AJAN !== "sahte") throw new Error("gerçek ajan Plan 2b'de; ARAYUZ_AJAN=sahte olmalı");
+  const port = portCoz(env);
+  const k = kokleriCoz(env);
+  const ajan = o.ajan ?? new SahteAjan(senaryoyuYukle(senaryoDizini(env)));
+  const ayar = ayarOku(k);
+
+  const yarida = yaridaKalanlariIsaretle(k);
+  const ozet = { isler: yarida.isler.length, kesifler: yarida.kesifler.length, okunamayan: yarida.okunamayan.length };
+
+  const calistirici = o.calistirici ?? gercekCalistirici;
+  const butunluk = new Butunluk(k);
+  const sira = new Sira();
+  const rezervasyon = new Rezervasyon();
+  const yayin = new OlayYayini();
+  const motor = new Motor(k, calistirici, env);
+  const kesif = new KesifAkisi({
+    k,
+    motor,
+    ajan,
+    butunluk,
+    sira,
+    rezervasyon,
+    yayin,
+    kaynakUret: (taramaVideolari) => ytDlpKaynagi(calistirici, motorOrtami(k, env), taramaVideolari),
+    ayar,
+    ...(o.saat !== undefined ? { saat: o.saat } : {}),
+  });
+  const diskBosGb = o.diskBosGb ?? varsayilanDisk(k);
+  const is = new IsAkisi({
+    k,
+    motor,
+    ajan,
+    butunluk,
+    sira,
+    rezervasyon,
+    yayin,
+    diskBosGb,
+    kesifOku: (kimlik) => kesif.oku(kimlik),
+    ...(o.saat !== undefined ? { saat: o.saat } : {}),
+    ...(o.sureOlcer !== undefined ? { sureOlcer: o.sureOlcer } : {}),
+  });
+  const oturum = new Oturum(o.rastgele);
+  const app = sunucuyuKur({
+    k,
+    kesif,
+    is,
+    sira,
+    yayin,
+    oturum,
+    port,
+    diskBosGb,
+    ajanTuru: "sahte",
+    turler: ayar.turler,
+    butunluk,
+    ...(o.kalpAtisiMs !== undefined ? { kalpAtisiMs: o.kalpAtisiMs } : {}),
+  });
+  return { app, oturum, k, port, ozet, sira, yayin, butunluk, kesif, is };
+}
+
+function main(): void {
+  let u: Uygulama;
+  try {
+    u = uygulamaKur({ env: process.env });
+  } catch (e) {
+    console.error(e instanceof Error ? e.message : "başlatılamadı");
+    process.exit(1);
+  }
+  console.log(`açılış: ${u.ozet.isler} iş, ${u.ozet.kesifler} keşif yarıda işaretlendi; okunamayan kayıt: ${u.ozet.okunamayan}`);
+  serve({ fetch: u.app.fetch, hostname: "127.0.0.1", port: u.port }, () => {
+    // Belirteç yalnız burada, bir kez yazılır; çerez değeri hiçbir yere yazılmaz.
+    console.log(`http://127.0.0.1:${u.port}/?b=${u.oturum.tekKullanimlik}`);
+  });
+}
+
+const dogrudan = process.argv[1] !== undefined && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
+if (dogrudan) main();
