@@ -261,6 +261,13 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     return yanit(202, await b.is.konuSec(kimlik, g.aday));
   });
 
+  app.post("/api/kesif/:kimlik/iptal", (c) => {
+    const kimlik = ad(c, "kimlik", "keşif kimliği");
+    if (b.kesif.oku(kimlik) === null) throw new Bulunamadi("keşif bulunamadı");
+    if (!b.sira.iptal(`kesif:${kimlik}`)) throw new Cakisma("iptal edilecek süren ya da sıradaki keşif yok");
+    return yanit(200, b.kesif.oku(kimlik));
+  });
+
   // ---- iş ----
   app.get("/api/is/:ad", (c) => {
     const isAdi = ad(c, "ad", "iş adı");

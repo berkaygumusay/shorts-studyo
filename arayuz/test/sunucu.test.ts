@@ -608,6 +608,69 @@ describe("inceleme düzeltmeleri", () => {
   });
 });
 
+describe("keşif iptali", () => {
+  const YOL = "/api/kesif/k-abcdefghij/iptal";
+  const sonsuz = (sinyal: AbortSignal): Promise<never> => new Promise((_, red) => {
+    if (sinyal.aborted) red(new Error("durduruldu"));
+    else sinyal.addEventListener("abort", () => red(new Error("durduruldu")));
+  });
+
+  it("sirada_kesif_iptal_200: çalışan düşer, bekleyen 'iptal edildi' ile reddedilir, sıra boşalır", async () => {
+    const calisan = sira.ekle("kesif:k-abcdefghij", sonsuz);
+    const ikinci = sira.ekle("kesif:k-abcdefghij", async () => "calisti");
+    const calisanSonuc = calisan.catch((e: Error) => e);
+    const ikinciSonuc = ikinci.catch((e: Error) => e);
+    expect(sira.bekleyenler()).toEqual(["kesif:k-abcdefghij"]);
+    const r = await post(YOL);
+    expect(r.status).toBe(200);
+    expect(((await r.json()) as { kimlik: string }).kimlik).toBe("k-abcdefghij");
+    expect(((await ikinciSonuc) as Error).message).toContain("iptal edildi");
+    expect(((await calisanSonuc) as Error).message).toBe("durduruldu");
+    expect(sira.bekleyenler()).toEqual([]);
+  });
+
+  it("calisan_kesif_abort: çalışan işin sinyali aborted olur", async () => {
+    let sinyal: AbortSignal | undefined;
+    const is = sira.ekle("kesif:k-abcdefghij", (s) => { sinyal = s; return sonsuz(s); });
+    const sonuc = is.catch(() => "bitti");
+    await Promise.resolve(); // iş bir mikro görevde başlar
+    expect(sinyal?.aborted).toBe(false);
+    expect((await post(YOL)).status).toBe(200);
+    expect(sinyal?.aborted).toBe(true);
+    expect(await sonuc).toBe("bitti");
+  });
+
+  it("dinlenen_kesif_409: iptal edilecek iş yoksa 409", async () => {
+    const r = await post(YOL);
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({ hata: "iptal edilecek süren ya da sıradaki keşif yok" });
+  });
+
+  it("başka etiketli iş iptal edilmez", async () => {
+    const baska = sira.ekle("kesif:k-baskakimli", sonsuz);
+    const sonuc = baska.catch(() => "bitti");
+    expect((await post(YOL)).status).toBe(409);
+    expect(sira.calisan()).toBe("kesif:k-baskakimli");
+    sira.iptal("kesif:k-baskakimli");
+    await sonuc;
+  });
+
+  it("olmayan_404_gecersiz_400", async () => {
+    expect((await post("/api/kesif/k-yokyokyokk/iptal")).status).toBe(404);
+    expect((await post("/api/kesif/..%2Fx/iptal")).status).toBe(400);
+    expect((await post("/api/kesif/BÜYÜK/iptal")).status).toBe(400);
+  });
+
+  it("xarayuz_yok_403", async () => {
+    expect((await post(YOL, undefined, { xarayuz: false })).status).toBe(403);
+  });
+
+  it("kilitliyken_423", async () => {
+    kilitli = true;
+    expect((await post(YOL)).status).toBe(423);
+  });
+});
+
 describe("medya", () => {
   const ICERIK = Buffer.from("0123456789abcdefghijklmnopqrstuvwxyz");
   const KAREIC = Buffer.from("jpeg-kareler-baytlari");
