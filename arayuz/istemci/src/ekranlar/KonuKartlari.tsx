@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { apiGet } from "../api";
 import { HataKutusu } from "../bilesenler/HataKutusu";
 import { useUygulama } from "../durum";
@@ -12,12 +12,12 @@ type Props = { kesif: Kesif; olaylar?: Olay[]; yenile?: () => void };
 const IS_YOK = "iş başlatıldı ama listede görünmedi: kenar listesine bak";
 
 /** 202 sonrası `/api/durum`'da bu keşif+aday için en yeni (`guncelleme`) iş. */
-async function isAdiBul(kimlik: string, aday: string): Promise<string | null> {
+async function isAdiBul(kimlik: string, aday: string): Promise<{ ad: string | null } | { hata: string }> {
   const s = await apiGet<DurumYaniti>("/api/durum");
-  if (!s.tamam) return null;
+  if (!s.tamam) return { hata: s.hata };
   const adaylar = s.veri.isler.filter((i) => i.kesif === kimlik && i.aday === aday);
   adaylar.sort((a, b) => Date.parse(b.guncelleme) - Date.parse(a.guncelleme));
-  return adaylar[0]?.ad ?? null;
+  return { ad: adaylar[0]?.ad ?? null };
 }
 
 function Metin({ url }: { url: string }) {
@@ -87,14 +87,19 @@ function Kart({ konu, acik, ac, kapali, devamEt }: { konu: Konu; acik: boolean; 
 export function KonuKartlari({ kesif, yenile }: Props) {
   const { kilitli, diskAz, yenile: durumuYenile } = useUygulama();
   const [acik, setAcik] = useState<ReadonlySet<string>>(new Set());
-  const [kayip, setKayip] = useState(false);
-  const secilen = useRef("");
-  const { gonder, bekliyor, hata } = useGonder(`${kesif.kimlik}|${kesif.durum}`, () => {
+  const [kayip, setKayip] = useState<string | null>(null);
+  const { gonder, bekliyor, hata } = useGonder(`${kesif.kimlik}|${kesif.durum}`, (veri) => {
     durumuYenile();
     yenile?.();
-    void isAdiBul(kesif.kimlik, secilen.current).then((ad) => {
-      if (ad === null) setKayip(true);
-      else window.location.hash = rotaYaz({ tur: "is", ad });
+    const aday = (veri as { aday?: unknown } | null)?.aday;
+    if (typeof aday !== "string") {
+      setKayip(IS_YOK);
+      return;
+    }
+    void isAdiBul(kesif.kimlik, aday).then((s) => {
+      if ("hata" in s) setKayip(s.hata);
+      else if (s.ad === null) setKayip(IS_YOK);
+      else window.location.hash = rotaYaz({ tur: "is", ad: s.ad });
     });
   });
   const kapali = kilitli || diskAz || bekliyor;
@@ -103,8 +108,7 @@ export function KonuKartlari({ kesif, yenile }: Props) {
   const hicYok = !kesif.konular.some((k) => k.tiklanabilir);
 
   const devamEt = (aday: string): void => {
-    setKayip(false);
-    secilen.current = aday;
+    setKayip(null);
     gonder(`/api/kesif/${encodeURIComponent(kesif.kimlik)}/konu`, { aday });
   };
 
@@ -149,7 +153,7 @@ export function KonuKartlari({ kesif, yenile }: Props) {
         </details>
       )}
       {hata !== null && <HataKutusu ileti={hata} />}
-      {kayip && <HataKutusu ileti={IS_YOK} />}
+      {kayip !== null && <HataKutusu ileti={kayip} />}
     </div>
   );
 }

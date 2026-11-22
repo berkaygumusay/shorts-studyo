@@ -163,6 +163,27 @@ describe("konu kartları", () => {
     expect(window.location.hash).toBe("");
   });
 
+  it("durum_hatasi_sunucu_metniyle_gorunur", async () => {
+    const kilit = "sunucu kilitli: korunan dosyalar değişti; isler/.arayuz.kilitli dosyasını incele, sil, sonra aç";
+    sahteFetch({ "/api/kesif/k1/konu": () => IS_YANITI, "/api/durum": () => ({ durum: 423, govde: { hata: kilit } }) });
+    ekranCiz(<KonuKartlari kesif={bekleyen(uc)} />);
+    fireEvent.click(devam()[0]!);
+    await bekle();
+    expect(screen.getByRole("alert").textContent).toBe(kilit);
+    expect(window.location.hash).toBe("");
+  });
+
+  it("yoklama_202_yanitindaki_adayi_kullanir", async () => {
+    sahteFetch({
+      "/api/kesif/k1/konu": () => ({ durum: 202, govde: isOrnegi({ aday: "gta6--b" }) }),
+      "/api/durum": () => ({ durum: 200, govde: durumOrnegi({ isler: [...durumdaIs("2026-11-23T10:00:00.000Z", "is-a", "gta6--a").isler, ...durumdaIs("2026-11-23T09:00:00.000Z", "is-b", "gta6--b").isler] }) }),
+    });
+    ekranCiz(<KonuKartlari kesif={bekleyen(uc)} />);
+    fireEvent.click(devam()[0]!);
+    await bekle();
+    expect(window.location.hash).toBe("#/is/is-b");
+  });
+
   it("guvenilmez_baglanti_duz_metin", () => {
     const kotu = konu({
       aday: "gta6--k",
