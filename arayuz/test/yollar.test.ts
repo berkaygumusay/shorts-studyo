@@ -91,6 +91,64 @@ describe("kokleriCoz", () => {
   });
 });
 
+describe("kök koruması ek durumlar", () => {
+  const ADLAR = ["isler", "kuyruk", "inceleme", "kesif", "islenen"] as const;
+  const MOTOR: Record<(typeof ADLAR)[number], string> = {
+    isler: "MOTOR_ISLER",
+    kuyruk: "MOTOR_KUYRUK",
+    inceleme: "MOTOR_INCELEME",
+    kesif: "MOTOR_KESIF",
+    islenen: "MOTOR_ISLENEN",
+  };
+  const temel = (t: string) => ({ ARAYUZ_TEST: "1", MOTOR_DEPO: t });
+
+  it("beş kökün her biri depo içinde ise hata verir", () => {
+    const t = gecici();
+    for (const ad of ADLAR) {
+      expect(() => kokleriCoz({ ...temel(t), [MOTOR[ad]]: path.join(GERCEK_DEPO, "x") })).toThrow(
+        `test kipinde kök depo içinde: ${ad}`,
+      );
+    }
+  });
+
+  it("depo köküne eşit kök hata verir", () => {
+    const t = gecici();
+    expect(() => kokleriCoz({ ...temel(t), MOTOR_ISLER: GERCEK_DEPO })).toThrow("isler");
+  });
+
+  it("'..' ile başlayan depo içi ad hata verir", () => {
+    const t = gecici();
+    expect(() => kokleriCoz({ ...temel(t), MOTOR_ISLER: path.join(GERCEK_DEPO, "..isler") })).toThrow("isler");
+  });
+
+  it("x/../isler biçimi hata verir", () => {
+    const t = gecici();
+    expect(() =>
+      kokleriCoz({ ...temel(t), MOTOR_ISLER: path.join(GERCEK_DEPO, "x", "..", "isler") }),
+    ).toThrow("isler");
+  });
+
+  it("önek kardeşi (<depo>-kopya) içeride sayılmaz", () => {
+    const t = gecici();
+    expect(() => kokleriCoz({ ...temel(t), MOTOR_ISLER: GERCEK_DEPO + "-kopya/isler" })).not.toThrow();
+  });
+
+  it("MOTOR_DEPO kopyası, diğer kökler hem kopyanın hem gerçek deponun dışında ise geçer", () => {
+    const t = gecici();
+    const d = gecici();
+    const env = { ...temel(t) } as Record<string, string>;
+    for (const ad of ADLAR) env[MOTOR[ad]] = path.join(d, ad);
+    expect(() => kokleriCoz(env)).not.toThrow();
+  });
+
+  it("büyük-küçük harfi değiştirilmiş yol yakalanır (dosya sistemi duyarsızsa)", (ctx) => {
+    const ters = GERCEK_DEPO.replace(/[a-z]/gi, (c) => (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase()));
+    if (!fs.existsSync(ters)) ctx.skip();
+    const t = gecici();
+    expect(() => kokleriCoz({ ...temel(t), MOTOR_ISLER: path.join(ters, "isler") })).toThrow("isler");
+  });
+});
+
 describe("adGecerli / isYolu", () => {
   it("geçerli adlar", () => {
     expect(adGecerli("rdr2-vampir")).toBe(true);
@@ -106,11 +164,7 @@ describe("adGecerli / isYolu", () => {
     const k = kokleriCoz({});
     expect(isYolu(k, "bigfoot")).toBe(path.join(k.isler, "bigfoot"));
     expect(() => isYolu(k, "../x")).toThrow(GecersizGirdi);
-    try {
-      isYolu(k, "A");
-    } catch (e) {
-      expect((e as GecersizGirdi).durum).toBe(400);
-    }
+    expect(() => isYolu(k, "A")).toThrow(expect.objectContaining({ durum: 400 }));
   });
 });
 
@@ -152,5 +206,15 @@ describe("motorOrtami", () => {
     const k = kokleriCoz({ MOTOR_DEPO: t });
     const o = motorOrtami(k, {});
     expect(o.PATH?.split(":")[0]).toBe(path.join(t, ".venv", "bin"));
+  });
+
+  it("göreli Kokler verilse bile MOTOR_* mutlak yayılır", () => {
+    const o = motorOrtami(
+      { depo: "d", isler: "i", kuyruk: "k", inceleme: "n", kesif: "e", islenen: "s.jsonl" },
+      {},
+    );
+    for (const ad of ["MOTOR_ISLER", "MOTOR_KUYRUK", "MOTOR_INCELEME", "MOTOR_KESIF", "MOTOR_ISLENEN"]) {
+      expect(path.isAbsolute(o[ad] ?? "")).toBe(true);
+    }
   });
 });

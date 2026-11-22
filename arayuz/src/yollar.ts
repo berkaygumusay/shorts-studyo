@@ -31,8 +31,10 @@ function gercekYol(p: string): string {
   const kalan: string[] = [];
   for (;;) {
     try {
-      return path.join(fs.realpathSync(mevcut), ...kalan.reverse());
-    } catch {
+      return path.join(fs.realpathSync.native(mevcut), ...kalan.reverse());
+    } catch (e) {
+      const kod = (e as NodeJS.ErrnoException).code;
+      if (kod !== "ENOENT" && kod !== "ENOTDIR") throw e;
       const ust = path.dirname(mevcut);
       if (ust === mevcut) return path.resolve(p);
       kalan.push(path.basename(mevcut));
@@ -43,7 +45,8 @@ function gercekYol(p: string): string {
 
 function icinde(yol: string, kok: string): boolean {
   const g = path.relative(kok, yol);
-  return g === "" || (!g.startsWith("..") && !path.isAbsolute(g));
+  const disarida = g === ".." || g.startsWith(".." + path.sep) || path.isAbsolute(g);
+  return !disarida;
 }
 
 export function kokleriCoz(env: Ortam): Kokler {
@@ -79,11 +82,11 @@ export function motorOrtami(k: Kokler, env: Ortam): Record<string, string> {
     if (d !== undefined) o[ad] = d;
   }
   o.PYTHONDONTWRITEBYTECODE = "1";
-  o.MOTOR_ISLER = k.isler;
-  o.MOTOR_KUYRUK = k.kuyruk;
-  o.MOTOR_INCELEME = k.inceleme;
-  o.MOTOR_KESIF = k.kesif;
-  o.MOTOR_ISLENEN = k.islenen;
+  o.MOTOR_ISLER = path.resolve(k.isler);
+  o.MOTOR_KUYRUK = path.resolve(k.kuyruk);
+  o.MOTOR_INCELEME = path.resolve(k.inceleme);
+  o.MOTOR_KESIF = path.resolve(k.kesif);
+  o.MOTOR_ISLENEN = path.resolve(k.islenen);
   return o;
 }
 
