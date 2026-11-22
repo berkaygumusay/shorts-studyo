@@ -32,6 +32,8 @@ export class SahteEventSource {
   onopen: ((e: Event) => void) | null = null;
   onerror: ((e: Event) => void) | null = null;
   kapali = false;
+  /** 0 bağlanıyor, 1 açık, 2 kapalı (gerçek EventSource gibi). */
+  readyState = 0;
   private dinleyiciler = new Map<string, ((e: MessageEvent<string>) => void)[]>();
   constructor(public url: string) {
     SahteEventSource.son = this;
@@ -40,17 +42,25 @@ export class SahteEventSource {
   addEventListener(tur: string, f: (e: MessageEvent<string>) => void): void {
     this.dinleyiciler.set(tur, [...(this.dinleyiciler.get(tur) ?? []), f]);
   }
+  removeEventListener(tur: string, f: (e: MessageEvent<string>) => void): void {
+    this.dinleyiciler.set(tur, (this.dinleyiciler.get(tur) ?? []).filter((x) => x !== f));
+  }
   close(): void {
     this.kapali = true;
+    this.readyState = 2;
   }
   ac(): void {
+    if (this.kapali) return;
+    this.readyState = 1;
     this.onopen?.(new Event("open"));
   }
   /** Sunucu gibi adlı olay (`event: olay`) gönderir; `onmessage`e düşmez. */
   olay(o: Olay): void {
+    if (this.kapali) return;
     for (const f of this.dinleyiciler.get("olay") ?? []) f(new MessageEvent("olay", { data: JSON.stringify(o) }));
   }
   kopar(): void {
+    if (this.kapali) return;
     this.onerror?.(new Event("error"));
   }
   static kur(): void {

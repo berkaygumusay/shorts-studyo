@@ -94,6 +94,53 @@ describe("kabuk (sahte zamanlayıcı)", () => {
     expect(screen.queryByText("sunucuya ulaşılamıyor")).toBeNull();
   });
 
+  it("yavas_sunucuda_istek_yigilmaz", async () => {
+    let cagri = 0;
+    let coz: (() => void) | undefined;
+    vi.stubGlobal("fetch", () => {
+      cagri++;
+      return new Promise<Response>((r) => {
+        coz = () => r(new Response(JSON.stringify(durumOrnegi({ ajan: "gercek", disk_bos_gb: 1 })), { status: 200 }));
+      });
+    });
+    render(<Uygulama />);
+    await ilerle(4000);
+    expect(cagri).toBe(1);
+    await ilerle(3000);
+    expect(cagri).toBe(1);
+    await act(async () => coz?.());
+    await ilerle(0);
+    expect(screen.getByText(/disk az/i)).toBeTruthy();
+    await ilerle(3000);
+    expect(cagri).toBe(2);
+  });
+
+  it("takili_sunucu_zaman_asimi", async () => {
+    vi.stubGlobal(
+      "fetch",
+      (_y: unknown, init?: RequestInit) =>
+        new Promise<Response>((_r, red) => init?.signal?.addEventListener("abort", () => red(new DOMException("abort", "AbortError")))),
+    );
+    render(<Uygulama />);
+    await ilerle(9000);
+    expect(screen.queryByText("sunucuya ulaşılamıyor")).toBeNull();
+    await ilerle(1500);
+    expect(screen.getByText("sunucuya ulaşılamıyor")).toBeTruthy();
+  });
+
+  it("hata_ve_ulasilamiyor_ayni_anda_gorunmez", async () => {
+    sahteFetch({ "/api/durum": () => ({ durum: 403, govde: { hata: "oturum gerekli" } }) });
+    render(<Uygulama />);
+    await ilerle(0);
+    expect(screen.getByText(/oturum yok/)).toBeTruthy();
+    vi.stubGlobal("fetch", async () => {
+      throw new TypeError("x");
+    });
+    await ilerle(3000);
+    expect(screen.getByText("sunucuya ulaşılamıyor")).toBeTruthy();
+    expect(screen.queryByText(/oturum yok/)).toBeNull();
+  });
+
   it("galeri_todolar_soluk", async () => {
     sahteFetch(durumYolu({}));
     render(<Uygulama />);

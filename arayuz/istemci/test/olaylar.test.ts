@@ -99,4 +99,19 @@ describe("olaylar", () => {
     unmount();
     expect(SahteEventSource.son?.kapali).toBe(true);
   });
+
+  it("sahte_akis_kapaninca_olay_vermez", () => {
+    const { result } = renderHook(() => useOlaylar("/api/is/x/olaylar"));
+    const es = SahteEventSource.son;
+    expect(es?.readyState).toBe(0);
+    act(() => es?.ac());
+    expect(es?.readyState).toBe(1);
+    act(() => es?.close());
+    expect(es?.readyState).toBe(2);
+    act(() => es?.olay(olayOrnegi(1)));
+    expect(result.current.olaylar).toHaveLength(0);
+    const f = (): void => {};
+    es?.addEventListener("olay", f);
+    es?.removeEventListener("olay", f);
+  });
 });

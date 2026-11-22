@@ -25,8 +25,8 @@ async function istek<T>(yol: string, init: RequestInit): Promise<ApiSonuc<T>> {
   return { tamam: false, durum: yanit.status, hata: sunucuHatasi ?? `sunucu hatası (${yanit.status})` };
 }
 
-export function apiGet<T>(yol: string): Promise<ApiSonuc<T>> {
-  return istek<T>(yol, { method: "GET" });
+export function apiGet<T>(yol: string, sinyal?: AbortSignal): Promise<ApiSonuc<T>> {
+  return istek<T>(yol, sinyal === undefined ? { method: "GET" } : { method: "GET", signal: sinyal });
 }
 
 export function apiPost<T>(yol: string, govde?: unknown): Promise<ApiSonuc<T>> {
