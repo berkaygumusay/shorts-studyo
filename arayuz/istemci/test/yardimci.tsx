@@ -1,4 +1,7 @@
+import { render } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { vi } from "vitest";
+import { UygulamaSaglayici } from "../src/durum";
 import type { Kesif, IsKaydi, Olay } from "../src/tipler";
 import type { DurumYaniti, IsYaniti } from "../src/tipler";
 
@@ -27,12 +30,15 @@ export class SahteEventSource {
   static son: SahteEventSource | null = null;
   static tum: SahteEventSource[] = [];
   onopen: ((e: Event) => void) | null = null;
-  onmessage: ((e: MessageEvent<string>) => void) | null = null;
   onerror: ((e: Event) => void) | null = null;
   kapali = false;
+  private dinleyiciler = new Map<string, ((e: MessageEvent<string>) => void)[]>();
   constructor(public url: string) {
     SahteEventSource.son = this;
     SahteEventSource.tum.push(this);
+  }
+  addEventListener(tur: string, f: (e: MessageEvent<string>) => void): void {
+    this.dinleyiciler.set(tur, [...(this.dinleyiciler.get(tur) ?? []), f]);
   }
   close(): void {
     this.kapali = true;
@@ -40,8 +46,9 @@ export class SahteEventSource {
   ac(): void {
     this.onopen?.(new Event("open"));
   }
+  /** Sunucu gibi adlı olay (`event: olay`) gönderir; `onmessage`e düşmez. */
   olay(o: Olay): void {
-    this.onmessage?.(new MessageEvent("message", { data: JSON.stringify(o) }));
+    for (const f of this.dinleyiciler.get("olay") ?? []) f(new MessageEvent("olay", { data: JSON.stringify(o) }));
   }
   kopar(): void {
     this.onerror?.(new Event("error"));
@@ -132,4 +139,20 @@ export function isYanitiOrnegi(p: Partial<IsYaniti> = {}): IsYaniti {
     yayin: null,
     ...p,
   };
+}
+
+export function olayOrnegi(sira: number, p: Partial<Olay> = {}): Olay {
+  return { sira, zaman: "2026-11-23T10:00:00.000Z", tur: "motor", ileti: `satır ${sira}`, ...p };
+}
+
+/** Öğeyi `UygulamaSaglayici` ile sarıp çizer; `guncelle` aynı ağaca yeni durum verir. */
+export function ekranCiz(oge: ReactNode, s: { durum?: Partial<DurumYaniti>; hash?: string } = {}) {
+  window.location.hash = s.hash ?? "";
+  const sar = (d?: Partial<DurumYaniti>): ReactNode => (
+    <UygulamaSaglayici durum={durumOrnegi(d)} yenile={() => {}}>
+      {oge}
+    </UygulamaSaglayici>
+  );
+  const sonuc = render(sar(s.durum));
+  return { ...sonuc, guncelle: (d: Partial<DurumYaniti>) => sonuc.rerender(sar(d)) };
 }

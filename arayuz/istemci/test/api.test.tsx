@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { apiGet, apiPost } from "../src/api";
 import { Uygulama } from "../src/uygulama";
-import { sahteFetch } from "./yardimci";
+import { durumOrnegi, sahteFetch } from "./yardimci";
 
 describe("api", () => {
   it("post_basliklari", async () => {
@@ -58,8 +58,9 @@ describe("api 403", () => {
 });
 
 describe("uygulama", () => {
-  it("uygulama_baslik", () => {
+  it("uygulama_baslik", async () => {
+    sahteFetch({ "/api/durum": () => ({ durum: 200, govde: durumOrnegi() }) });
     render(<Uygulama />);
-    expect(screen.getByRole("heading", { name: "Shorts Stüdyo" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Shorts Stüdyo" })).toBeTruthy();
   });
 });
