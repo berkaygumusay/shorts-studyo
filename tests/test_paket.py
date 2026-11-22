@@ -1,4 +1,5 @@
 """paket.py, gecici_muzik.py ve izin.py oyuna göre davranır. Sentetik, ağsız, küçük medya."""
+import hashlib
 import json
 import os
 import subprocess
@@ -68,7 +69,8 @@ def test_gta_notu_ayni(tmp_path):
 
 def test_paket_bilgi_ve_anlatim(tmp_path):
     j = is_kur(tmp_path / "vamp", oyun={"ad": "Red Dead Redemption 2", "kisa_ad": "RDR2", "yayinci": "Rockstar Games"},
-               muzik={"gecici": True}, tur="easter-egg")
+               tur="easter-egg")
+    assert gecici_calistir(j).returncode == 0
     p = paket_calistir(j, tmp_path / "inc")
     assert (p / "ses" / "anlatim.wav").exists()
     b = json.loads((p / "paket-bilgi.json").read_text())
@@ -94,6 +96,11 @@ def gecici_calistir(j, *ek):
     return subprocess.run([sys.executable, str(BIN / "gecici_muzik.py"), str(j), *ek], capture_output=True, text=True)
 
 
+def paket_bilgi_gecici(j, tmp_path, ek=""):
+    p = paket_calistir(j, tmp_path / ("inc" + ek))
+    return json.loads((p / "paket-bilgi.json").read_text())["muzik_gecici"]
+
+
 def sure(yol):
     c = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(yol)],
                        capture_output=True, text=True, check=True)
@@ -106,7 +113,8 @@ def test_gecici_muzik_suresi_ve_sessizlik(tmp_path):
     assert r.returncode == 0, r.stderr
     m = j / "ses" / "muzik.wav"
     assert sure(m) >= sure(j / "ses" / "anlatim.wav") + 2.0
-    assert json.loads((j / "ses" / "muzik.json").read_text()) == {"gecici": True}
+    bilgi = json.loads((j / "ses" / "muzik.json").read_text())
+    assert bilgi == {"gecici": True, "boyut": m.stat().st_size, "sha256": hashlib.sha256(m.read_bytes()).hexdigest()}
     s = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-i", str(m), "-af", "silencedetect=n=-45dB:d=0.4",
                         "-f", "null", "-"], capture_output=True, text=True)
     assert "silence_start" not in s.stderr
@@ -132,10 +140,40 @@ def test_gecici_muzik_lisansliyi_ezmez(tmp_path):
 
 
 def test_gecici_muzik_gecici_olani_yeniler(tmp_path):
-    j = is_kur(tmp_path / "g", anlatim=True, muzik={"gecici": True})
-    (j / "ses" / "muzik.wav").write_bytes(b"ESKI")
+    j = is_kur(tmp_path / "g", anlatim=True)
     assert gecici_calistir(j).returncode == 0
-    assert (j / "ses" / "muzik.wav").read_bytes() != b"ESKI"
+    ilk = (j / "ses" / "muzik.wav").read_bytes()
+    assert gecici_calistir(j).returncode == 0          # dosya hâlâ üretilen: yenilenir
+    assert (j / "ses" / "muzik.wav").read_bytes() == ilk
+
+
+def test_elle_degistirilen_muzik_ezilmez(tmp_path):
+    """muzik.json 'gecici' diyor ama muzik.wav elle lisanslıyla değiştirildi: bayrak bayatladı."""
+    j = is_kur(tmp_path / "e", anlatim=True)
+    assert gecici_calistir(j).returncode == 0
+    assert paket_bilgi_gecici(j, tmp_path) is True
+    m, bilgi = j / "ses" / "muzik.wav", j / "ses" / "muzik.json"
+    m.write_bytes(b"LISANSLI")
+    once = bilgi.read_bytes()
+    r = gecici_calistir(j)
+    assert r.returncode != 0 and "uzerine-yaz" in r.stderr and m.read_bytes() == b"LISANSLI"
+    assert bilgi.read_bytes() == once
+    assert paket_bilgi_gecici(j, tmp_path, "2") is False
+    assert gecici_calistir(j, "--uzerine-yaz").returncode == 0 and m.read_bytes() != b"LISANSLI"
+    assert paket_bilgi_gecici(j, tmp_path, "3") is True
+
+
+def test_eski_ozetsiz_muzik_json_gecici_sayilmaz(tmp_path):
+    j = is_kur(tmp_path / "o", anlatim=True, muzik={"gecici": True})
+    (j / "ses" / "muzik.wav").write_bytes(b"X")
+    assert gecici_calistir(j).returncode != 0
+    assert paket_bilgi_gecici(j, tmp_path) is False
+
+
+def test_bozuk_muzik_json_paketi_dusurmez(tmp_path):
+    j = is_kur(tmp_path / "b", anlatim=True)
+    (j / "ses" / "muzik.json").write_text("{bozuk")
+    assert paket_bilgi_gecici(j, tmp_path) is False
 
 
 def test_izin_sablonu_oyun_adi(tmp_path):

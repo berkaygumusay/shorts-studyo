@@ -17,6 +17,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import gecici_muzik
 import oyun as oyunmod
 
 MOTOR = Path(__file__).resolve().parents[1]
@@ -90,8 +91,7 @@ def main():
     md += ["", "## Açıklama taslağı", "", "```", aciklama, "```", "", "## Sabit yorum önerisi", "", "```", P["sabit_yorum"], "```"]
     if P.get("notlar"):
         md += ["", "## Notlar", ""] + [f"- {n}" for n in P["notlar"]]
-    muzik_json = J / "ses" / "muzik.json"
-    gecici = bool(json.loads(muzik_json.read_text()).get("gecici")) if muzik_json.exists() else False
+    gecici = gecici_muzik.gecici_mi(J)
     is_json = J / "is.json"
     tur = json.loads(is_json.read_text()).get("tur") if is_json.exists() else None
     bilgi = {"ad": ad, "tarih": a.tarih, "oyun": oyun, "tur": tur, "konu": T["ayar"].get("konu"),
