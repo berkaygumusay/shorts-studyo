@@ -608,6 +608,133 @@ describe("inceleme düzeltmeleri", () => {
   });
 });
 
+describe("medya", () => {
+  const ICERIK = Buffer.from("0123456789abcdefghijklmnopqrstuvwxyz");
+  const KAREIC = Buffer.from("jpeg-kareler-baytlari");
+  const KANCAIC = Buffer.from("jpeg-kanca-baytlari");
+  let paket: string;
+  let kayit: IsKaydi;
+
+  const yaz = (yol: string, ic: Buffer): void => {
+    fs.mkdirSync(path.dirname(yol), { recursive: true });
+    fs.writeFileSync(yol, ic);
+  };
+  const kur = (ek: Record<string, unknown> = {}): void => {
+    kayit = { ...isKaydi("x"), asama: "bitti", durum: "bitti", paket, ...ek } as unknown as IsKaydi;
+    is.oku.mockImplementation((ad: string) => (ad === "x" ? kayit : null));
+  };
+  const baytlar = async (r: Response): Promise<Buffer> => Buffer.from(await r.arrayBuffer());
+
+  beforeEach(() => {
+    paket = path.join(k.inceleme, "2026-01-01-x");
+    yaz(path.join(paket, "x.mp4"), ICERIK);
+    yaz(path.join(paket, "x-paylas.mp4"), Buffer.from("paylas-baytlari"));
+    yaz(path.join(paket, "kontrol", "kareler.jpg"), KAREIC);
+    yaz(path.join(paket, "kontrol", "kanca-3sn.jpg"), KANCAIC);
+    kur();
+  });
+
+  it("anahtar_dosya_eslemesi", async () => {
+    const beklenen: [string, string, Buffer][] = [
+      ["video", "video/mp4", ICERIK],
+      ["paylas", "video/mp4", Buffer.from("paylas-baytlari")],
+      ["kareler", "image/jpeg", KAREIC],
+      ["kanca", "image/jpeg", KANCAIC],
+    ];
+    for (const [anahtar, tur, ic] of beklenen) {
+      const r = await ist(`/api/is/x/medya/${anahtar}`);
+      expect(r.status, anahtar).toBe(200);
+      expect(r.headers.get("content-type")).toBe(tur);
+      expect((await baytlar(r)).equals(ic), anahtar).toBe(true);
+    }
+  });
+
+  it("serbest_yol_yok", async () => {
+    for (const anahtar of ["..%2Fis.json", "KONTROL.md", "video.mp4"]) {
+      expect((await ist(`/api/is/x/medya/${anahtar}`)).status, anahtar).toBe(404);
+    }
+    expect((await ist("/api/is/..%2Fx/medya/video")).status).toBe(400);
+  });
+
+  it("paketten_once_kareler_is_dizininden", async () => {
+    yaz(path.join(k.isler, "x", "kontrol", "kareler.jpg"), KAREIC);
+    kur({ durum: "hata", paket: null });
+    const r = await ist("/api/is/x/medya/kareler");
+    expect(r.status).toBe(200);
+    expect((await baytlar(r)).equals(KAREIC)).toBe(true);
+    expect((await ist("/api/is/x/medya/video")).status).toBe(404);
+  });
+
+  it("sembolik_bag_reddedilir", async () => {
+    const hedef = path.join(k.depo, "gizli.mp4");
+    fs.writeFileSync(hedef, "GIZLI-ICERIK");
+    fs.rmSync(path.join(paket, "x.mp4"));
+    fs.symlinkSync(hedef, path.join(paket, "x.mp4"));
+    const r = await ist("/api/is/x/medya/video");
+    expect(r.status).toBe(422);
+    expect(await r.text()).not.toContain("GIZLI-ICERIK");
+  });
+
+  it("sert_bag_reddedilir", async () => {
+    fs.linkSync(path.join(paket, "x.mp4"), path.join(k.depo, "ikinci.mp4"));
+    expect((await ist("/api/is/x/medya/video")).status).toBe(422);
+  });
+
+  it("ara_dizin_bag_reddedilir", async () => {
+    const baska = path.join(k.depo, "baska");
+    yaz(path.join(baska, "kareler.jpg"), Buffer.from("BASKA"));
+    fs.mkdirSync(path.join(k.isler, "x"), { recursive: true });
+    fs.symlinkSync(baska, path.join(k.isler, "x", "kontrol"));
+    kur({ durum: "hata", paket: null });
+    const r = await ist("/api/is/x/medya/kareler");
+    expect(r.status).toBe(422);
+    expect(await r.text()).not.toContain("BASKA");
+  });
+
+  it("paket_inceleme_disinda_reddedilir", async () => {
+    const dis = path.join(k.depo, "dis-paket");
+    yaz(path.join(dis, "x.mp4"), ICERIK);
+    kur({ paket: dis });
+    expect((await ist("/api/is/x/medya/video")).status).toBe(422);
+    kur({ paket: k.inceleme });
+    expect((await ist("/api/is/x/medya/video")).status).toBe(422);
+  });
+
+  it("range", async () => {
+    const boyut = ICERIK.length;
+    const a = await ist("/api/is/x/medya/video", { baslik: { Range: "bytes=0-9" } });
+    expect(a.status).toBe(206);
+    expect(a.headers.get("content-range")).toBe(`bytes 0-9/${boyut}`);
+    expect(a.headers.get("content-length")).toBe("10");
+    expect(a.headers.get("accept-ranges")).toBe("bytes");
+    expect((await baytlar(a)).equals(ICERIK.subarray(0, 10))).toBe(true);
+
+    const b = await ist("/api/is/x/medya/video", { baslik: { Range: "bytes=-5" } });
+    expect(b.status).toBe(206);
+    expect(b.headers.get("accept-ranges")).toBe("bytes");
+    expect((await baytlar(b)).equals(ICERIK.subarray(boyut - 5))).toBe(true);
+
+    const c = await ist("/api/is/x/medya/video", { baslik: { Range: `bytes=${boyut}-` } });
+    expect(c.status).toBe(416);
+    expect(c.headers.get("content-range")).toBe(`bytes */${boyut}`);
+    expect(c.headers.get("accept-ranges")).toBe("bytes");
+
+    for (const bozuk of ["bytes=0-1,4-5", "bytes=abc", "bytes=5-2"]) {
+      const d = await ist("/api/is/x/medya/video", { baslik: { Range: bozuk } });
+      expect(d.status, bozuk).toBe(200);
+      expect(d.headers.get("accept-ranges")).toBe("bytes");
+      expect((await baytlar(d)).equals(ICERIK), bozuk).toBe(true);
+    }
+    const e = await ist("/api/is/x/medya/video");
+    expect(e.headers.get("accept-ranges")).toBe("bytes");
+  });
+
+  it("cerezsiz_403_head_405", async () => {
+    expect((await ist("/api/is/x/medya/video", { cerez: null })).status).toBe(403);
+    expect((await ist("/api/is/x/medya/video", { method: "HEAD" })).status).toBe(405);
+  });
+});
+
 describe("uygulamaKur", () => {
   function ortam(t: string): Record<string, string> {
     const kok = (a: string): string => path.join(t, a);

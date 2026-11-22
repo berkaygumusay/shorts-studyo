@@ -1,0 +1,106 @@
+// Salt okunur iş medyası: anahtar → dosya eşlemesi, bağ reddi ve tek aralıklı Range.
+import fs from "node:fs";
+import path from "node:path";
+import { Readable } from "node:stream";
+import { Bulunamadi, Reddedildi } from "./hatalar.js";
+import type { IsKaydi } from "./tipler.js";
+import { gercekYol, icinde, isYolu, type Kokler } from "./yollar.js";
+
+export type MedyaAnahtari = "video" | "paylas" | "kareler" | "kanca";
+
+const REDDEDILDI = "medya reddedildi";
+
+export function medyaYolu(k: Kokler, ad: string, kayit: IsKaydi, anahtar: string): { yol: string; tur: "video/mp4" | "image/jpeg" } {
+  const paketli = kayit.durum === "bitti" && kayit.paket !== null;
+  let altYol: string;
+  let tur: "video/mp4" | "image/jpeg";
+  switch (anahtar) {
+    case "video":
+    case "paylas":
+      if (!paketli) throw new Bulunamadi("medya bulunamadı");
+      altYol = anahtar === "video" ? `${ad}.mp4` : `${ad}-paylas.mp4`;
+      tur = "video/mp4";
+      break;
+    case "kareler":
+      altYol = path.join("kontrol", "kareler.jpg");
+      tur = "image/jpeg";
+      break;
+    case "kanca":
+      altYol = path.join("kontrol", "kanca-3sn.jpg");
+      tur = "image/jpeg";
+      break;
+    default:
+      throw new Bulunamadi("medya bulunamadı");
+  }
+
+  let kok: string;
+  let kokGercek: string;
+  if (paketli) {
+    kok = path.resolve(kayit.paket as string);
+    kokGercek = gercekYol(kok);
+    const incelemeGercek = gercekYol(k.inceleme);
+    if (!icinde(kokGercek, incelemeGercek) || kokGercek === incelemeGercek) throw new Reddedildi(REDDEDILDI);
+  } else {
+    kok = isYolu(k, ad);
+    kokGercek = gercekYol(kok);
+    if (kokGercek !== path.join(gercekYol(k.isler), ad)) throw new Reddedildi(REDDEDILDI);
+  }
+
+  const yol = path.join(kok, altYol);
+  const ustGercek = gercekYol(path.dirname(yol));
+  const izinli = altYol.includes(path.sep) ? path.join(kokGercek, "kontrol") : kokGercek;
+  if (ustGercek !== izinli) throw new Reddedildi(REDDEDILDI);
+  return { yol, tur };
+}
+
+type Aralik = { bas: number; son: number } | "gecersiz" | "karsilanamaz";
+
+function aralikCoz(range: string, boyut: number): Aralik {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+  if (m === null) return "gecersiz"; // sözdizimi bozuk ya da çok aralık
+  const [, a = "", b = ""] = m;
+  if (a === "" && b === "") return "gecersiz";
+  if (a === "") {
+    const n = Number(b);
+    if (n === 0 || boyut === 0) return "karsilanamaz";
+    return { bas: Math.max(0, boyut - n), son: boyut - 1 };
+  }
+  const bas = Number(a);
+  if (b !== "" && Number(b) < bas) return "gecersiz";
+  if (bas >= boyut) return "karsilanamaz";
+  return { bas, son: b === "" ? boyut - 1 : Math.min(Number(b), boyut - 1) };
+}
+
+export function medyaYaniti(yol: string, tur: string, range: string | undefined): Response {
+  let fd: number;
+  try {
+    fd = fs.openSync(yol, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") throw new Bulunamadi("medya bulunamadı");
+    throw new Reddedildi(REDDEDILDI);
+  }
+  let boyut: number;
+  try {
+    const st = fs.fstatSync(fd);
+    if (!st.isFile() || st.nlink !== 1) throw new Reddedildi(REDDEDILDI);
+    boyut = st.size;
+  } catch (e) {
+    fs.closeSync(fd);
+    throw e;
+  }
+  const baslik: Record<string, string> = { "Content-Type": tur, "Accept-Ranges": "bytes" };
+  const a = range === undefined ? "gecersiz" : aralikCoz(range, boyut);
+  if (a === "karsilanamaz") {
+    fs.closeSync(fd);
+    return new Response(null, { status: 416, headers: { ...baslik, "Content-Range": `bytes */${boyut}` } });
+  }
+  if (boyut === 0) {
+    fs.closeSync(fd);
+    return new Response(null, { status: 200, headers: { ...baslik, "Content-Length": "0" } });
+  }
+  const { bas, son } = a === "gecersiz" ? { bas: 0, son: boyut - 1 } : a;
+  const govde = Readable.toWeb(fs.createReadStream("", { fd, start: bas, end: son })) as unknown as ReadableStream<Uint8Array>;
+  baslik["Content-Length"] = String(son - bas + 1);
+  if (a !== "gecersiz") baslik["Content-Range"] = `bytes ${bas}-${son}/${boyut}`;
+  return new Response(govde, { status: a === "gecersiz" ? 200 : 206, headers: baslik });
+}
