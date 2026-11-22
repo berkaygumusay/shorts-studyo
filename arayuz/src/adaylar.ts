@@ -14,18 +14,24 @@ const KIMLIK_DESENI = /^[A-Za-z0-9_-]{11}$/;
 export function ytDlpKaynagi(c: Calistirici, env: Record<string, string>, taramaVideolari: Record<string, Video>): VideoKaynagi {
   return async (idler) => {
     const sonuc: Record<string, Video> = {};
+    let sorulan = 0;
+    let basarisiz = 0;
     for (const id of new Set(idler)) {
       const taramada = taramaVideolari[id];
-      if (taramada !== undefined && taramada.kanal_kimligi !== null) {
+      if (taramada !== undefined && taramada.id === id && taramada.kanal_kimligi !== null && taramada.kanal_kimligi !== "") {
         sonuc[id] = taramada;
         continue;
       }
       if (!KIMLIK_DESENI.test(id)) continue;
+      sorulan++;
       const r = await c("yt-dlp", ["-j", "--skip-download", "--no-warnings", `https://www.youtube.com/watch?v=${id}`], {
         cwd: os.tmpdir(),
         env,
       });
-      if (r.kod !== 0) continue;
+      if (r.kod !== 0) {
+        basarisiz++;
+        continue;
+      }
       try {
         const j = JSON.parse(r.out.split("\n")[0] ?? "") as Record<string, unknown>;
         const v = VideoSemasi.safeParse({
@@ -41,6 +47,7 @@ export function ytDlpKaynagi(c: Calistirici, env: Record<string, string>, tarama
         /* bozuk çıktı: kimlik yok sayılır */
       }
     }
+    if (sorulan > 0 && basarisiz === sorulan) throw new Error("video bilgisi alınamadı: ağ ya da yt-dlp hatası");
     return sonuc;
   };
 }
@@ -49,7 +56,8 @@ function kacir(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-// bin/tara.py ile aynı: küçük harf başlıkta, sözcük sınırıyla.
+// bin/tara.py ile aynı: küçük harf başlıkta, sözcük sınırıyla. Yalnız BAŞLIĞA bakar: motorun taraması açıklamaya da
+// bakar, ama ajanın bulduğu videoların açıklaması çekilmez.
 function karaListeIsaretleri(baslik: string, karaListe: Record<string, string[]>): string[] {
   const b = baslik.toLowerCase();
   const bulunan = new Set<string>();
@@ -69,6 +77,8 @@ type Girdi = {
   kimlik: (baslik: string) => Promise<string>;
   azamiSure: number;
   karaListe: Record<string, string[]>;
+  /** kuyruğun dogrulama.json içeriği (id -> kayıt); dosya yoksa {}. */
+  mevcut: Record<string, { durum: string }>;
 };
 
 export type AdaySonucu = {
@@ -99,7 +109,7 @@ export async function adaylariKur(g: Girdi): Promise<AdaySonucu> {
     for (const id of new Set(konu.video_idler)) {
       const x = bulunan[id];
       if (x === undefined) {
-        nedenler.push(`uydurma kimlik: ${id}`);
+        nedenler.push(`bulunamadı ya da erişilemedi: ${id}`);
         continue;
       }
       if (x.sure === null) {
@@ -130,9 +140,19 @@ export async function adaylariKur(g: Girdi): Promise<AdaySonucu> {
     const isaret = new Set<string>(videolar.flatMap((x) => karaListeIsaretleri(x.baslik, g.karaListe)));
     if (konu.surprizbozan) isaret.add("spoiler");
 
-    const taban = await g.kimlik(konu.baslik);
+    let taban: string;
+    try {
+      taban = await g.kimlik(konu.baslik);
+    } catch {
+      reddedilen.push({ baslik: konu.baslik, neden: "kimlik üretilemedi" });
+      continue;
+    }
+    if (g.mevcut[taban]?.durum === "onaylandi") {
+      reddedilen.push({ baslik: konu.baslik, neden: `bu konu daha önce onaylandı (${taban})` });
+      continue;
+    }
     let id = taban;
-    for (let n = 2; kullanilan.has(id); n++) id = `${taban}-${n}`;
+    for (let n = 2; kullanilan.has(id) || g.mevcut[id]?.durum === "onaylandi"; n++) id = `${taban}-${n}`;
     kullanilan.add(id);
 
     satirlar.push({
@@ -165,9 +185,16 @@ export function kartlariKur(
     if (id === undefined || !satirIdleri.has(id)) continue;
     const d = kayit.get(id);
     if (d === undefined) continue;
+    const satir = satirlar.find((x) => x.id === id);
+    const ayni =
+      satir !== undefined &&
+      satir.videolar.length === d.videolar.length &&
+      new Set(satir.videolar.map((x) => x.id)).size === new Set([...satir.videolar, ...d.videolar].map((x) => x.id)).size;
+    const tiklanabilir = d.tiklanabilir && d.durum === "hazir" && ayni;
     let neden: string | null = null;
-    if (!d.tiklanabilir) {
-      if (d.kara_liste_isareti.length > 0) neden = `kara liste: ${d.kara_liste_isareti.join(", ")}`;
+    if (!tiklanabilir) {
+      if (!ayni) neden = "doğrulanamadı";
+      else if (d.kara_liste_isareti.length > 0) neden = `kara liste: ${d.kara_liste_isareti.join(", ")}`;
       else if (d.video_kaynak < 2) neden = "tek kaynak";
       else neden = "doğrulanamadı";
     }
@@ -178,7 +205,7 @@ export function kartlariKur(
       videolar: d.videolar,
       ek_kaynaklar: konu.ek_kaynaklar,
       video_kaynak: d.video_kaynak,
-      tiklanabilir: d.tiklanabilir,
+      tiklanabilir,
       neden_tiklanamaz: neden,
       surprizbozan: konu.surprizbozan,
       onerilen: konu.onerilen,

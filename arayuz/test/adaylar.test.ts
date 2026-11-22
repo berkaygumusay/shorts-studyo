@@ -1,11 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { adaylariKur, kartlariKur, ytDlpKaynagi, type VideoKaynagi } from "../src/adaylar.js";
 import { gercekCalistirici, Motor, type Calistirici } from "../src/motor.js";
-import { motorOrtami, type Kokler } from "../src/yollar.js";
+import { type Kokler } from "../src/yollar.js";
 import type { KonuCiktisi } from "../src/semalar.js";
 import type { Oyun, TaramaSatiri, Video } from "../src/tipler.js";
 
@@ -45,8 +45,14 @@ function cikti(...konular: Partial<KonuCiktisi["konular"][number]>[]): KonuCikti
 
 const kimlikSahte = async (b: string): Promise<string> => `rdr2--${b.toLowerCase().replace(/\s+/g, "-")}`;
 
-function kur(c: KonuCiktisi, kaynak: VideoKaynagi, azamiSure = 90 * 60, kimlik = kimlikSahte) {
-  return adaylariKur({ oyun, tur: "easter-egg", cikti: c, kaynak, kimlik, azamiSure, karaListe: KARA });
+function kur(
+  c: KonuCiktisi,
+  kaynak: VideoKaynagi,
+  azamiSure = 90 * 60,
+  kimlik = kimlikSahte,
+  mevcut: Record<string, { durum: string }> = {},
+) {
+  return adaylariKur({ oyun, tur: "easter-egg", cikti: c, kaynak, kimlik, azamiSure, karaListe: KARA, mevcut });
 }
 
 describe("adaylariKur", () => {
@@ -58,12 +64,34 @@ describe("adaylariKur", () => {
     expect(r.notlar.some((n) => n.includes(I3))).toBe(true);
   });
 
+  it("mevcut kuyrukta onaylanmış id: satır yok, reddedilir; başka durumda id yeniden kullanılır", async () => {
+    const c = cikti({ baslik: "Eski" }, { baslik: "Bekleyen" });
+    const r = await kur(c, kaynakVer(v(I1, "UC1"), v(I2, "UC2")), 5400, kimlikSahte, {
+      "rdr2--eski": { durum: "onaylandi" },
+      "rdr2--bekleyen": { durum: "bekler" },
+    });
+    expect(r.satirlar.map((s) => s.id)).toEqual(["rdr2--bekleyen"]);
+    expect(r.reddedilen).toEqual([{ baslik: "Eski", neden: "bu konu daha önce onaylandı (rdr2--eski)" }]);
+    expect(r.kimlikler).toEqual({ 1: "rdr2--bekleyen" });
+  });
+
+  it("kimliği üretilemeyen tek konu aşamayı düşürmez", async () => {
+    const c = cikti({ baslik: "A" }, { baslik: "???" }, { baslik: "C" });
+    const kimlik = async (b: string): Promise<string> => {
+      if (b === "???") throw new Error("kimlik yok");
+      return kimlikSahte(b);
+    };
+    const r = await kur(c, kaynakVer(v(I1, "UC1"), v(I2, "UC2")), 5400, kimlik);
+    expect(r.satirlar.map((s) => s.id)).toEqual(["rdr2--a", "rdr2--c"]);
+    expect(r.reddedilen).toEqual([{ baslik: "???", neden: "kimlik üretilemedi" }]);
+  });
+
   it("hiç geçerli videosu kalmayan konu reddedilir", async () => {
     const r = await kur(cikti({ video_idler: [I3] }), kaynakVer());
     expect(r.satirlar).toEqual([]);
     expect(r.reddedilen).toHaveLength(1);
     expect(r.reddedilen[0]!.baslik).toBe("Konu 1");
-    expect(r.reddedilen[0]!.neden).toContain("uydurma");
+    expect(r.reddedilen[0]!.neden).toContain("bulunamadı ya da erişilemedi");
   });
 
   it("azami süreyi aşan video atılır (çok uzun); süresi bilinmeyen de", async () => {
@@ -161,7 +189,7 @@ describe("kartlariKur", () => {
     );
     const k = kaynakVer(v(I1, "UC1"), v(I2, "UC2"), v(I3, "UC3", 100, "fake nude clip"), v(I4, "UC4"));
     const r = await kur(c, k);
-    // c = "C" -> I1 + I4 (iki kanal); D -> I3(kara) + I2
+    // A, C: iki farklı kanal (hazır); B: tek video; D: başlığında kara liste sözcüğü olan I3 + I2
     const kayitlar = [
       kayit(r.satirlar[0]!, "hazir", 2),
       kayit(r.satirlar[1]!, "bekler", 1),
@@ -175,6 +203,16 @@ describe("kartlariKur", () => {
     expect(kartlar[3]!.tiklanabilir).toBe(false);
     expect(kartlar[3]!.neden_tiklanamaz).toBe("kara liste: fake, nude");
     expect(kartlar[0]!.aciklama).toBe(c.konular[0]!.aciklama);
+  });
+
+  it("kayıttaki videolar satırdakinden farklıysa ya da durum hazır değilse tıklanamaz", async () => {
+    const c = cikti({ baslik: "A" }, { baslik: "B", video_idler: [I3, I4] });
+    const r = await kur(c, kaynakVer(v(I1, "UC1"), v(I2, "UC2"), v(I3, "UC3"), v(I4, "UC4")));
+    const eski = { ...kayit(r.satirlar[0]!, "hazir", 2), videolar: [v(I3, "UC3"), v(I4, "UC4")] };
+    const bekler = { ...kayit(r.satirlar[1]!, "hazir", 2), durum: "onaylandi" };
+    const kartlar = kartlariKur(r.satirlar, [eski, bekler], c, r.kimlikler);
+    expect(kartlar[0]).toMatchObject({ tiklanabilir: false, neden_tiklanamaz: "doğrulanamadı" });
+    expect(kartlar[1]).toMatchObject({ tiklanabilir: false, neden_tiklanamaz: "doğrulanamadı" });
   });
 
   it("sürprizbozan tıklanamaz (kara liste: spoiler); satırı olmayan konu kart almaz", async () => {
@@ -232,6 +270,20 @@ describe("ytDlpKaynagi", () => {
     });
   });
 
+  it("taramadaki kayıt başka kimlikliyse ya da kanal kimliği boş metinse yt-dlp'ye sorulur", async () => {
+    const { c, cagrilar } = sahte((id) => ({ kod: 0, out: json(id, "UCz") }));
+    const kaynak = ytDlpKaynagi(c, {}, { [I1]: v(I2, "UC1"), [I3]: v(I3, "") });
+    await kaynak([I1, I3]);
+    expect(cagrilar).toHaveLength(2);
+  });
+
+  it("sorulan her kimlik başarısızsa ağ hatası fırlatır; biri başarılıysa fırlatmaz", async () => {
+    const hep = sahte(() => ({ kod: 1, out: "" }));
+    await expect(ytDlpKaynagi(hep.c, {}, {})([I1, I2])).rejects.toThrow("video bilgisi alınamadı: ağ ya da yt-dlp hatası");
+    const biri = sahte((id) => (id === I1 ? { kod: 1, out: "" } : { kod: 0, out: json(id) }));
+    expect(Object.keys(await ytDlpKaynagi(biri.c, {}, {})([I1, I2]))).toEqual([I2]);
+  });
+
   it("taramadaki kimliksiz (kanal_kimligi null) video yt-dlp'ye sorulur", async () => {
     const { c, cagrilar } = sahte((id) => ({ kod: 0, out: json(id, "UCz") }));
     const r = await ytDlpKaynagi(c, {}, { [I1]: v(I1, null) })([I1]);
@@ -268,10 +320,18 @@ describe("ytDlpKaynagi", () => {
   });
 });
 
+const temizlenecek: string[] = [];
+afterEach(() => {
+  for (const d of temizlenecek.splice(0)) fs.rmSync(d, { recursive: true, force: true });
+});
+
 describe("bütünleşik: gerçek motor.sh kimlik + bin/dogrula.py", () => {
   it("üretilen satırlar dogrula'dan geçer; tıklanabilir beklenen", async () => {
     const depo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
     const t = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "adaylar-")));
+    temizlenecek.push(t);
+    const gercekKuyruk = path.join(depo, "kuyruk");
+    const once = fs.readdirSync(gercekKuyruk).sort();
     const k: Kokler = {
       depo,
       isler: path.join(t, "isler"),
@@ -305,6 +365,7 @@ describe("bütünleşik: gerçek motor.sh kimlik + bin/dogrula.py", () => {
       },
       azamiSure: 5400,
       karaListe: ayar.kara_liste,
+      mevcut: {},
     });
     expect(r.satirlar).toHaveLength(4);
     expect(r.reddedilen.map((x) => x.baslik)).toEqual(["Uydurma"]);
@@ -324,6 +385,6 @@ describe("bütünleşik: gerçek motor.sh kimlik + bin/dogrula.py", () => {
     expect(durum["Uydurma"]).toBeUndefined();
     // gerçek kuyruk dokunulmadı: dosyalar geçici dizinde
     expect(fs.existsSync(path.join(kimlikSonucu.kuyruk_dizini, "dogrulama.json"))).toBe(true);
-    expect(motorOrtami(k, env).MOTOR_KUYRUK).toBe(k.kuyruk);
+    expect(fs.readdirSync(gercekKuyruk).sort()).toEqual(once);
   });
 });
