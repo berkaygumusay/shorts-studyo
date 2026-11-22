@@ -4,7 +4,7 @@ import path from "node:path";
 import { z } from "zod";
 import { yazilabilirYollar, type Ajan } from "./ajan.js";
 import { adaylariKur, kartlariKur, type VideoKaynagi } from "./adaylar.js";
-import type { Butunluk, Izin } from "./butunluk.js";
+import { KILIT_ILETISI, type Butunluk, type Izin } from "./butunluk.js";
 import { isOku, isYaz, kesifListele, kesifOku, kesifYaz } from "./durum.js";
 import { Bulunamadi, Cakisma, GecersizGirdi, KapiIhlali, Kilitli, Reddedildi } from "./hatalar.js";
 import { ihlaliSinifla, kurbanKaydi } from "./ihlal.js";
@@ -311,7 +311,7 @@ export class KesifAkisi {
       ileti = `kapı ihlali: ${h.ihlaller.map((i) => i.yol).join(", ")}`;
       olayIletisi = `kapı ihlali (${asama}): ajan izinli alanın dışına dokundu`;
     } else if (h instanceof Kilitli) {
-      ileti = "sunucu kilitli: korunan dosyalar değişti";
+      ileti = KILIT_ILETISI;
       olayIletisi = `sunucu kilitli (${asama})`;
     } else if (h instanceof Error && h.name === "AbortError") {
       ileti = `${asama} aşaması iptal edildi`;

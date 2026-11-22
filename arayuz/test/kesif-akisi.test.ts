@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Ajan, AjanIstegi } from "../src/ajan.js";
-import { Butunluk } from "../src/butunluk.js";
+import { Butunluk, KILIT_ILETISI } from "../src/butunluk.js";
 import { kesifOku, kesifOlaylariOku } from "../src/durum.js";
 import { Cakisma, GecersizGirdi, Bulunamadi, Reddedildi } from "../src/hatalar.js";
 import { KesifAkisi, type KesifAyari } from "../src/kesif-akisi.js";
@@ -398,7 +398,7 @@ describe("baslat ve tür aşaması", () => {
     await sira.bosalt();
     const son = kesifOku(k, ikinci.kimlik)!;
     expect(son.durum).toBe("hata");
-    expect(son.hata).toBe("sunucu kilitli: korunan dosyalar değişti");
+    expect(son.hata).toBe(KILIT_ILETISI);
   });
 });
 
