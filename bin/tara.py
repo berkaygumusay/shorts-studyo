@@ -60,6 +60,9 @@ def anahtar(baslik, dolgu_kumesi=DOLGU):
 def sorgulari_uret(ayar, oyun, tur):
     """tur yoksa ayar.tara.sorgular; varsa kataloğun kalıpları {oyun} -> oyun adı."""
     if not tur:
+        if oyun["ad"] != oyunmod.VARSAYILAN["ad"]:
+            uygun = ", ".join(k for k, t in ayar.get("turler", {}).items() if t.get("uretilebilir"))
+            raise SystemExit(f"{oyun['ad']} için --tur zorunlu (üretilebilir türler: {uygun})")
         return ayar["tara"]["sorgular"]
     t = ayar.get("turler", {}).get(tur)
     if t is None:
@@ -74,6 +77,14 @@ def gun_farki(tarih, bugun):
     if not tarih:
         return None
     return (bugun - dt.date(int(tarih[:4]), int(tarih[4:6]), int(tarih[6:8]))).days
+
+
+def tazelik_gunu(tarih, bugun, esik):
+    """Videonun yaşı (gün); None = videoyu at. esik None ise tazelik kapalı: tarihsiz video 3650 gün sayılır."""
+    gun = gun_farki(tarih, bugun)
+    if esik is None:
+        return 3650 if gun is None else gun
+    return None if gun is None or gun > esik else gun
 
 
 def kume_puani(kanal_sayisi, izlenme_gun, tuhaf, en_taze_gun):
@@ -117,8 +128,7 @@ def main():
     oyun = oyunmod.oyun_bilgisi({"oyun": {"ad": a.oyun, "kisa_ad": a.kisa_ad, "takma_adlar": a.takma,
                                           "yayinci": a.yayinci}} if a.oyun else {})
     sorgular = sorgulari_uret(ayar, oyun, a.tur)
-    if a.gun is None:
-        a.gun = ayar["turler"][a.tur]["gun"] if a.tur else 4  # None = tazelik kapalı
+    gun_esigi = a.gun if a.gun is not None else (ayar["turler"][a.tur]["gun"] if a.tur else 4)  # None = tazelik kapalı
     dolgu_kumesi = dolgu(oyun)
     ids_eski, konular_eski = islenenler(oyun)
     bugun = dt.date.today()
@@ -151,11 +161,9 @@ def main():
             continue
         d = json.loads(r.stdout.splitlines()[0])
         tarih = d.get("upload_date")
-        gun = gun_farki(tarih, bugun)
-        if a.gun is not None and (gun is None or gun > a.gun):
-            continue
+        gun = tazelik_gunu(tarih, bugun, gun_esigi)
         if gun is None:
-            gun = 3650  # tazelik kapalı + tarih yok: elenmez, puanda çok eski sayılır
+            continue
         # kara liste işareti: spoiler sözcükleri yalnız başlıkta (açıklamalarda "credits" vb. genel geçer),
         # çıplaklık + şüphe sözcükleri başlık + açıklamada
         kl = ayar.get("kara_liste", {})
@@ -205,7 +213,7 @@ def main():
     kuyruk = oyunmod.kuyruk_dizini(oyun, oyunmod.kuyruk_koku())
     kuyruk.mkdir(parents=True, exist_ok=True)
     (kuyruk / f"tarama-{zaman}.jsonl").write_text("".join(json.dumps(s, ensure_ascii=False) + "\n" for s in sonuc))
-    md = [f"# Tarama {zaman}", "", f"{len(gorulen)} benzersiz video, {len(detayli)} tanesi " + (f"son {a.gun} günde; " if a.gun is not None else "(tazelik süzgeci kapalı); ") +
+    md = [f"# Tarama {zaman} - {oyun['ad']} / {a.tur or 'türsüz'}", "", f"{len(gorulen)} benzersiz video, {len(detayli)} tanesi " + (f"son {gun_esigi} günde; " if gun_esigi is not None else "(tazelik süzgeci kapalı); ") +
           f"{len(sonuc)} konu kümesi (işlenenler elendi). Makine puanı kaba; son puan ajan/insan.", "",
           "| # | Aday | Kanal | İzl/gün | Puan | Doğrulama | Örnek |", "|---|---|---|---|---|---|---|"]
     for i, s in enumerate(sonuc[: a.n], 1):

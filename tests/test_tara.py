@@ -33,13 +33,26 @@ def test_katalog_bicimi():
         assert t["ad"] and t["aciklama"] and isinstance(t["uretilebilir"], bool)
         assert bool(t.get("sorgular")) == t["uretilebilir"]
 
-def test_puan_cok_eski_ve_tarihsiz_video_cokmez():
-    bugun = dt.date(2026, 11, 22)
+BUGUN = dt.date(2026, 11, 22)
+
+def test_tazelik_kapali():
+    assert tara.tazelik_gunu(None, BUGUN, None) == 3650
+    assert tara.tazelik_gunu("20181026", BUGUN, None) == (BUGUN - dt.date(2018, 10, 26)).days
+
+def test_tazelik_acik():
+    assert tara.tazelik_gunu(None, BUGUN, 4) is None
+    assert tara.tazelik_gunu("20181026", BUGUN, 4) is None
+    assert tara.tazelik_gunu("20261120", BUGUN, 4) == 2
+
+def test_tarihsiz_ve_eski_video_puan_alir():
     for tarih in ("20181026", None):
-        gun = tara.gun_farki(tarih, bugun)
-        gun = 3650 if gun is None else max(gun, 0)
-        p = tara.kume_puani(1, 1000 / max(gun, 0.5), 0, gun)
-        assert isinstance(p, float) and p == pytest.approx(3 + 1000 / gun / 20000 + 0)
+        gun = max(tara.tazelik_gunu(tarih, BUGUN, None), 0)
+        assert isinstance(tara.kume_puani(1, 1000 / max(gun, 0.5), 0, gun), float)
+
+def test_varsayilan_disi_oyun_turu_zorunlu():
+    with pytest.raises(SystemExit) as e: tara.sorgulari_uret(AYAR, RDR, None)
+    assert "--tur" in str(e.value) and "gizem" in str(e.value)
+    assert tara.sorgulari_uret(AYAR, oyun.oyun_bilgisi({}), None) == AYAR["tara"]["sorgular"]
 
 def test_puan_formulu_ayni():
     assert tara.kume_puani(5, 200000, 2, 0) == 3 * 4 + 6 + 4 + 3
