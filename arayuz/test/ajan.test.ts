@@ -1,6 +1,8 @@
+import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { yazilabilirYollar } from "../src/ajan.js";
 import { AjanCiktiHatasi } from "../src/hatalar.js";
@@ -42,11 +44,15 @@ describe("şemalar", () => {
     expect(KonuCiktisiSemasi.safeParse({ konular: [{ ...konu, video_idler: ["KdiQCp0mqq"] }] }).success).toBe(false);
     expect(KonuCiktisiSemasi.safeParse({ konular: [{ ...konu, ek_kaynaklar: ["http://x.com/a"] }] }).success).toBe(false);
     expect(KonuCiktisiSemasi.safeParse({ konular: [{ ...konu, aciklama: "kısa" }] }).success).toBe(false);
+    expect(KonuCiktisiSemasi.safeParse({ konular: [] }).success).toBe(false);
+    expect(KonuCiktisiSemasi.safeParse({ konular: [{ ...konu, video_idler: [] }] }).success).toBe(false);
   });
   it("metin", () => {
     expect(MetinCiktisiSemasi.safeParse(metin).success).toBe(true);
     expect(MetinCiktisiSemasi.safeParse({ ...metin, kanca_varyantlari: ["a", "b"] }).success).toBe(false);
     expect(MetinCiktisiSemasi.safeParse({ ...metin, metin: "" }).success).toBe(false);
+    expect(MetinCiktisiSemasi.safeParse({ ...metin, iddialar: [{ ...iddia, zaman: -1 }] }).success).toBe(false);
+    expect(MetinCiktisiSemasi.safeParse({ ...metin, iddialar: [{ ...iddia, zaman: 0 }, { ...iddia, zaman: null }] }).success).toBe(true);
     expect(MetinCiktisiSemasi.safeParse({ goruntu_yetersiz: { neden: "karanlık" }, metin: "", iddialar: [], kanca_varyantlari: [] }).success).toBe(true);
   });
   it("metin denetimi", () => {
@@ -57,6 +63,7 @@ describe("şemalar", () => {
     expect(KurguCiktisiSemasi.safeParse({ metin_degismeli: null, ozet: "x", emin_olunmayan_kareler: [{ zaman: 1, neden: "bulanık" }] }).success).toBe(true);
     expect(KurguCiktisiSemasi.safeParse({ metin_degismeli: null, ozet: "x", emin_olunmayan_kareler: [{ zaman: "1", neden: "b" }] }).success).toBe(false);
     expect(KurguCiktisiSemasi.safeParse({ metin_degismeli: { neden: "uzun" } }).success).toBe(false);
+    expect(KurguCiktisiSemasi.safeParse({ metin_degismeli: null, ozet: "x", emin_olunmayan_kareler: [{ zaman: -0.5, neden: "b" }] }).success).toBe(false);
   });
 });
 
@@ -121,6 +128,19 @@ describe("SahteAjan", () => {
     await ajan.calistir(istek(dizin));
     expect(await readFile(join(dizin, "taslak/a.json"), "utf8")).toBe("A");
     expect(await readFile(mutlak, "utf8")).toBe("B");
+  });
+
+  it("test kipinde gerçek depoya yazmayı reddeder, hiçbir şey yazmaz", async () => {
+    const gercekDepo = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+    const hedef = join(gercekDepo, "arayuz", "test", "__sahte_ajan_yazmamali__.txt");
+    const gorelisi = relative(dizin, join(gercekDepo, "arayuz", "test", "__sahte_ajan_yazmamali2__.txt"));
+    const once = new SahteAjan({ metin_denetle: { cikti: { dayanaksiz: [] }, dosyalar: { "taslak/ok.json": "A", [hedef]: "X" } } });
+    await expect(once.calistir(istek(dizin))).rejects.toThrow(/gerçek depo/);
+    expect(existsSync(hedef)).toBe(false);
+    expect(existsSync(join(dizin, "taslak/ok.json"))).toBe(false); // hiçbir şey yazılmadan reddedilir
+    const g = new SahteAjan({ metin_denetle: { cikti: { dayanaksiz: [] }, dosyalar: { [gorelisi]: "X" } } });
+    await expect(g.calistir(istek(dizin))).rejects.toThrow(/gerçek depo/);
+    expect(existsSync(gorelisi)).toBe(false);
   });
 
   it("geçersiz çıktı AjanCiktiHatasi", async () => {

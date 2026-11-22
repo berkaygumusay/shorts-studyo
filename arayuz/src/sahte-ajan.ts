@@ -4,6 +4,7 @@ import { dirname, isAbsolute, join } from "node:path";
 import { z } from "zod";
 import type { Ajan, AjanAsamasi, AjanIstegi, AjanSonucu } from "./ajan.js";
 import { AjanCiktiHatasi } from "./hatalar.js";
+import { gercekDepoIcinde } from "./yollar.js";
 
 export type SahteAdim = {
   cikti: unknown;
@@ -62,8 +63,18 @@ export class SahteAjan implements Ajan {
     if (adim.gecikmeMs) await bekle(adim.gecikmeMs, i.sinyal);
     if (adim.hata !== undefined) throw new Error(adim.hata);
     // Kasıtlı olarak i.yazilabilir'e bakılmaz: kapı testleri kötü niyetli yazmayı böyle taklit eder.
-    for (const [yol, icerik] of Object.entries(adim.dosyalar ?? {})) {
-      const hedef = isAbsolute(yol) ? yol : join(i.calismaDizini, yol);
+    // calismaDizini dışına yazmak da bilerek serbest (kötü davranış testleri bunu ister); tek sınır:
+    // ARAYUZ_TEST=1 iken gerçek depoya hiçbir şey yazılmaz. Önce hepsi denetlenir, sonra yazılır.
+    const hedefler = Object.entries(adim.dosyalar ?? {}).map(([yol, icerik]) => ({
+      hedef: isAbsolute(yol) ? yol : join(i.calismaDizini, yol),
+      icerik,
+    }));
+    if (process.env.ARAYUZ_TEST === "1") {
+      for (const { hedef } of hedefler) {
+        if (gercekDepoIcinde(hedef)) throw new Error(`sahte ajan test kipinde gerçek depoya yazamaz: ${hedef}`);
+      }
+    }
+    for (const { hedef, icerik } of hedefler) {
       await mkdir(dirname(hedef), { recursive: true });
       await writeFile(hedef, icerik);
     }

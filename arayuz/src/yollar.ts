@@ -26,7 +26,7 @@ function ayarli(env: Ortam, ad: string): string | undefined {
 }
 
 // En yakın var olan atanın gerçek yolu + kalan bölümler (kök henüz yoksa da çalışır).
-function gercekYol(p: string): string {
+export function gercekYol(p: string): string {
   let mevcut = path.resolve(p);
   const kalan: string[] = [];
   for (;;) {
@@ -43,10 +43,15 @@ function gercekYol(p: string): string {
   }
 }
 
-function icinde(yol: string, kok: string): boolean {
+export function icinde(yol: string, kok: string): boolean {
   const g = path.relative(kok, yol);
   const disarida = g === ".." || g.startsWith(".." + path.sep) || path.isAbsolute(g);
   return !disarida;
+}
+
+/** Yol (henüz yoksa bile) gerçek depo içinde çözülüyor mu? Test kipi korumaları için. */
+export function gercekDepoIcinde(yol: string): boolean {
+  return icinde(gercekYol(yol), gercekYol(GERCEK_DEPO));
 }
 
 export function kokleriCoz(env: Ortam): Kokler {
