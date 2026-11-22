@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, symlinkSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
@@ -140,7 +140,21 @@ describe("SahteAjan", () => {
     expect(existsSync(join(dizin, "taslak/ok.json"))).toBe(false); // hiçbir şey yazılmadan reddedilir
     const g = new SahteAjan({ metin_denetle: { cikti: { dayanaksiz: [] }, dosyalar: { [gorelisi]: "X" } } });
     await expect(g.calistir(istek(dizin))).rejects.toThrow(/gerçek depo/);
-    expect(existsSync(gorelisi)).toBe(false);
+    expect(existsSync(join(dizin, gorelisi))).toBe(false);
+  });
+
+  it("test kipinde sembolik bağlı üst dizin ve '..' ile gerçek depoya kaçış reddedilir", async () => {
+    const gercekDepo = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+    const kacis = join(gercekDepo, "arayuz", "test");
+    symlinkSync(kacis, join(dizin, "bag"));
+    const g1 = new SahteAjan({ metin_denetle: { cikti: { dayanaksiz: [] }, dosyalar: { "bag/__sahte_bag__.txt": "X" } } });
+    await expect(g1.calistir(istek(dizin))).rejects.toThrow(/gerçek depo/);
+    expect(existsSync(join(kacis, "__sahte_bag__.txt"))).toBe(false);
+    // sallanan son bileşen bağı
+    symlinkSync(join(kacis, "__sahte_sallanan__.txt"), join(dizin, "sallanan"));
+    const g2 = new SahteAjan({ metin_denetle: { cikti: { dayanaksiz: [] }, dosyalar: { sallanan: "X" } } });
+    await expect(g2.calistir(istek(dizin))).rejects.toThrow(/gerçek depo/);
+    expect(existsSync(join(kacis, "__sahte_sallanan__.txt"))).toBe(false);
   });
 
   it("geçersiz çıktı AjanCiktiHatasi", async () => {

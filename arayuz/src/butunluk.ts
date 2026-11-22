@@ -1,14 +1,35 @@
+// Bütünlük kapısı: ajan çalışırken korunan yolları anlık görüntüyle karşılaştırır.
+//
+// Çağıranların uyması gereken iki varsayım:
+//  (a) `korumali` sürerken korunan yollara sunucudan başka kimse yazmaz (sunucu her şeyi tek sıradan
+//      yürütür). Bu yüzden sunucunun kendi canlı dosyaları `izinli` içinde verilmelidir; pratikte işin
+//      `olaylar.jsonl` dosyası ve keşfin `<kimlik>.olaylar.jsonl` dosyası (ajan çalışırken sunucu bunlara
+//      ekleme yapar).
+//  (b) `is` yalnız ajan süreci tamamen çıktıktan sonra sonuçlanmalıdır; yoksa ajan denetimden sonra yazabilir.
+//
+// `izinli` yollar `is` çalışmadan ÖNCE bir kez çözülür (üst dizinler gerçek yola, son bileşen izlenmeden);
+// ajan sembolik bağla "izinli alan"ı kendi seçemez. İzinli alanın altında her sembolik bağ ve nlink > 1 olan
+// her dosya ihlaldir; izinli kökün kendisi sembolik bağsa ihlal depo düzeyidir ve kilitler.
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { KapiIhlali, Kilitli, type Ihlal } from "./hatalar.js";
 import { gercekYol, icinde, type Kokler } from "./yollar.js";
 
-/** Gerçek mutlak yol -> imza (boyut + sha256 | boyut + mtime | bağ hedefi). */
-export type Goruntu = Map<string, string>;
+type Imza = {
+  tur: "f" | "d" | "l" | "o";
+  /** Karşılaştırılan tam imza. */
+  imza: string;
+  nlink: number;
+};
+
+/** Gerçek mutlak yol -> imza. */
+export type Goruntu = Map<string, Imza>;
 
 const BUYUK_DOSYA = 20 * 1024 * 1024;
-const ATLANAN = new Set(["__pycache__", "node_modules", ".DS_Store"]);
+const ATLANAN = new Set([".DS_Store"]);
+// Bu dizinlerin altında yalnız stat imzası alınır (çok dosya; içerik okunmaz).
+const SADECE_STAT = new Set(["node_modules", "__pycache__", "site-packages"]);
 
 const DEPO_GORELI = [
   "bin",
@@ -19,15 +40,16 @@ const DEPO_GORELI = [
   "zamanlayici",
   "izin",
   "tests",
-  "arayuz/src",
-  "arayuz/test",
-  "arayuz/package.json",
+  "arayuz",
   "motor.sh",
   "ayar.json",
   "AGENTS.md",
   "CLAUDE.md",
+  "install.sh",
+  "ajan-kur.sh",
   ".git/hooks",
-  ".venv/pyvenv.cfg",
+  ".git/config",
+  ".venv",
 ];
 
 // Henüz olmayanlar da dahil: sonradan beliren yol "eklendi" ihlalidir.
@@ -57,94 +79,154 @@ function yoksa(e: unknown): boolean {
   return kod === "ENOENT" || kod === "ENOTDIR";
 }
 
-function imzala(yol: string, dosyaOku: (yol: string) => Buffer): string | null {
-  try {
-    const st = fs.lstatSync(yol);
-    if (st.isSymbolicLink()) return `l:${fs.readlinkSync(yol)}`;
-    if (!st.isFile()) return null;
-    if (st.size > BUYUK_DOSYA) return `b:${st.size}:${st.mtimeMs}`;
-    const ozet = createHash("sha256").update(dosyaOku(yol)).digest("hex");
-    return `f:${st.size}:${ozet}`;
-  } catch (e) {
-    if (yoksa(e)) return null; // yürüyüş sırasında silindi
-    return "okunamadi"; // izin vb.: sessizce yok sayma
-  }
+function statImzasi(st: fs.Stats): string {
+  return `${st.size}:${st.mtimeMs}:${st.ctimeMs}:${st.ino}:${st.mode}:${st.nlink}`;
 }
 
-function yuru(yol: string, g: Goruntu, dosyaOku: (yol: string) => Buffer): void {
+type Okuyucu = (yol: string) => Buffer;
+
+function imzala(yol: string, dosyaOku: Okuyucu, sadeceStat: boolean): Imza | null {
   let st: fs.Stats;
   try {
     st = fs.lstatSync(yol);
   } catch (e) {
-    if (yoksa(e)) return;
-    g.set(yol, "okunamadi");
-    return;
+    if (yoksa(e)) return null; // yürüyüş sırasında silindi
+    return { tur: "o", imza: "okunamadi", nlink: 1 };
   }
-  if (!st.isDirectory()) {
-    const imza = imzala(yol, dosyaOku);
-    if (imza !== null) g.set(yol, imza);
+  if (st.isDirectory()) {
+    // Dizinler görüntüye girmez: çocuk eklenince mtime/ctime/nlink/boyut değişir, bu zaten çocukta raporlanır.
+    // Dizinin yerine bağ/dosya konursa o girdi yakalanır.
+    return { tur: "d", imza: "d", nlink: st.nlink };
+  }
+  if (st.isSymbolicLink()) {
+    let hedef = "?";
+    try {
+      hedef = fs.readlinkSync(yol);
+    } catch {
+      /* okunamayan bağ: hedef "?" */
+    }
+    return { tur: "l", imza: `l:${hedef}:${statImzasi(st)}`, nlink: st.nlink };
+  }
+  if (!st.isFile()) {
+    const tur = st.isFIFO() ? "fifo" : st.isSocket() ? "soket" : st.isBlockDevice() ? "blok" : "karakter";
+    return { tur: "o", imza: `o:${tur}:${statImzasi(st)}`, nlink: st.nlink };
+  }
+  if (sadeceStat || st.size > BUYUK_DOSYA) return { tur: "f", imza: `f:${statImzasi(st)}`, nlink: st.nlink };
+  try {
+    const ozet = createHash("sha256").update(dosyaOku(yol)).digest("hex");
+    return { tur: "f", imza: `f:${statImzasi(st)}:${ozet}`, nlink: st.nlink };
+  } catch (e) {
+    if (yoksa(e)) return null;
+    return { tur: "o", imza: "okunamadi", nlink: st.nlink };
+  }
+}
+
+function yuru(yol: string, g: Goruntu, dosyaOku: Okuyucu, sadeceStat: boolean): void {
+  const imza = imzala(yol, dosyaOku, sadeceStat);
+  if (imza === null) return;
+  if (imza.tur !== "d") {
+    g.set(yol, imza);
     return;
   }
   let girdiler: fs.Dirent[];
   try {
     girdiler = fs.readdirSync(yol, { withFileTypes: true });
   } catch (e) {
-    if (!yoksa(e)) g.set(yol, "okunamadi");
+    if (!yoksa(e)) g.set(yol, { tur: "o", imza: "okunamadi", nlink: 1 });
     return;
   }
   for (const girdi of girdiler) {
     if (ATLANAN.has(girdi.name)) continue;
-    const alt = path.join(yol, girdi.name);
-    if (girdi.isDirectory()) yuru(alt, g, dosyaOku);
-    else {
-      const imza = imzala(alt, dosyaOku);
-      if (imza !== null) g.set(alt, imza);
-    }
+    yuru(path.join(yol, girdi.name), g, dosyaOku, sadeceStat || (girdi.isDirectory() && SADECE_STAT.has(girdi.name)));
   }
 }
 
-/** Her dosya için boyut + sha256 (20 MB üstü: boyut + mtime, içerik okunmaz). Sembolik bağ izlenmez. */
-export function anlikGoruntu(yollar: string[], dosyaOku: (yol: string) => Buffer = (p) => fs.readFileSync(p)): Goruntu {
+/**
+ * Her girdi için stat imzası (boyut, mtime, ctime, ino, mode, nlink); ≤ 20 MB ve node_modules /
+ * __pycache__ / site-packages dışındaki dosyalarda ayrıca sha256. Sembolik bağ izlenmez.
+ */
+export function anlikGoruntu(yollar: string[], dosyaOku: Okuyucu = (p) => fs.readFileSync(p)): Goruntu {
   const g: Goruntu = new Map();
   for (const y of yollar) {
     const kok = koklu(y);
     if (ATLANAN.has(path.basename(kok))) continue;
-    yuru(kok, g, dosyaOku);
+    yuru(kok, g, dosyaOku, false);
   }
   return g;
 }
 
-/** `izinli` yollar ve altları sayılmaz. Sonuç yola göre sıralıdır. */
-export function karsilastir(once: Goruntu, sonra: Goruntu, izinli: string[]): Ihlal[] {
-  const izinKoklari = izinli.filter((i) => i !== "").map((i) => gercekYol(i));
+type Sonuc = { ihlaller: Ihlal[]; kokBozuk: boolean };
+
+function karsilastirCozulmus(once: Goruntu, sonra: Goruntu, izinKoklari: string[]): Sonuc {
   const izinliMi = (yol: string) => izinKoklari.some((i) => icinde(yol, i));
   const ihlaller: Ihlal[] = [];
-  for (const [yol, imza] of once) {
+  let kokBozuk = false;
+  for (const [yol, o] of once) {
     if (izinliMi(yol)) continue;
     const s = sonra.get(yol);
     if (s === undefined) ihlaller.push({ yol, tur: "silindi" });
-    else if (s !== imza) ihlaller.push({ yol, tur: "degisti" });
+    else if (s.imza !== o.imza) ihlaller.push({ yol, tur: "degisti" });
   }
-  for (const yol of sonra.keys()) {
-    if (!once.has(yol) && !izinliMi(yol)) ihlaller.push({ yol, tur: "eklendi" });
+  for (const [yol, s] of sonra) {
+    if (!izinliMi(yol)) {
+      if (!once.has(yol)) ihlaller.push({ yol, tur: "eklendi" });
+      continue;
+    }
+    // İzinli alanın altında bağ yaratmanın meşru nedeni yoktur.
+    if (s.tur === "l" && izinKoklari.includes(yol)) kokBozuk = true;
+    if (s.tur === "l" || (s.tur === "f" && s.nlink > 1)) {
+      ihlaller.push({ yol, tur: once.has(yol) ? "degisti" : "eklendi" });
+    }
   }
-  return ihlaller.sort((a, b) => (a.yol < b.yol ? -1 : a.yol > b.yol ? 1 : 0));
+  return { ihlaller: ihlaller.sort((a, b) => (a.yol < b.yol ? -1 : a.yol > b.yol ? 1 : 0)), kokBozuk };
+}
+
+/** `izinli` yollar (bugünkü gerçek hâlleriyle) ve altları sayılmaz; altlarındaki bağlar sayılır. Yola göre sıralı. */
+export function karsilastir(once: Goruntu, sonra: Goruntu, izinli: string[]): Ihlal[] {
+  return karsilastirCozulmus(once, sonra, izinli.filter((i) => i !== "").map(koklu)).ihlaller;
 }
 
 export class Butunluk {
-  /** Yalnız sunucu yeniden başlatılınca temizlenir; açma yöntemi yoktur. */
-  kilitli = false;
-  private calisiyor = false;
+  #kilitli = false;
+  #calisiyor = false;
+  readonly #depoKokleri: string[];
+  readonly #yollar: string[];
 
-  constructor(private readonly k: Kokler) {}
+  constructor(k: Kokler) {
+    // Var olan kök sembolik bağ olamaz: altı yürünmez ve kapı sessizce açılırdı.
+    for (const [ad, yol] of [
+      ["isler", k.isler],
+      ["kuyruk", k.kuyruk],
+      ["inceleme", k.inceleme],
+      ["kesif", k.kesif],
+      ["islenen", k.islenen],
+    ] as const) {
+      let bag = false;
+      try {
+        bag = fs.lstatSync(yol).isSymbolicLink();
+      } catch (e) {
+        if (!yoksa(e)) throw e;
+      }
+      if (bag) throw new Error(`kök sembolik bağ olamaz: ${ad}`);
+    }
+    // Yollar bir kez çözülür; her çağrıda aynı sabit dizgeler kullanılır.
+    this.#depoKokleri = depoAdaylari(k).map(koklu);
+    this.#yollar = [...this.#depoKokleri, ...kokKorunanlari(k).map(koklu)];
+  }
+
+  /** Yalnız sunucu yeniden başlatılınca temizlenir; dışarıdan atanamaz. */
+  get kilitli(): boolean {
+    return this.#kilitli;
+  }
 
   async korumali<T>(izinli: string[], is: () => Promise<T>): Promise<T> {
-    if (this.kilitli) throw new Kilitli("depo bütünlüğü bozuldu; sunucuyu yeniden başlatın");
-    if (this.calisiyor) throw new Error("bütünlük denetimi iç içe çağrıldı");
-    this.calisiyor = true;
+    if (this.#kilitli) throw new Kilitli("depo bütünlüğü bozuldu; sunucuyu yeniden başlatın");
+    if (this.#calisiyor) throw new Error("bütünlük denetimi iç içe çağrıldı");
+    this.#calisiyor = true;
     try {
-      const yollar = [...depoAdaylari(this.k), ...kokKorunanlari(this.k)];
-      const once = anlikGoruntu(yollar);
+      // İzinli yollar ajan çalışmadan önce sabitlenir.
+      const izinKoklari = izinli.filter((i) => i !== "").map(koklu);
+      const once = anlikGoruntu(this.#yollar);
       let deger!: T;
       let hata: unknown;
       let basarisiz = false;
@@ -154,23 +236,22 @@ export class Butunluk {
         hata = e;
         basarisiz = true;
       }
-      let ihlaller: Ihlal[];
+      let sonuc: Sonuc;
       try {
-        ihlaller = karsilastir(once, anlikGoruntu(yollar), izinli);
+        sonuc = karsilastirCozulmus(once, anlikGoruntu(this.#yollar), izinKoklari);
       } catch (e) {
-        this.kilitli = true; // doğrulanamayan bütünlük bozuk sayılır
+        this.#kilitli = true; // doğrulanamayan bütünlük bozuk sayılır
         throw new Error(`bütünlük denetimi tamamlanamadı: ${(e as Error).message}`, { cause: e });
       }
-      if (ihlaller.length > 0) {
-        const depoKokleri = depoAdaylari(this.k).map((p) => koklu(p));
-        const depoDuzeyi = ihlaller.some((i) => depoKokleri.some((d) => icinde(i.yol, d)));
-        if (depoDuzeyi) this.kilitli = true;
-        throw new KapiIhlali(ihlaller, depoDuzeyi);
+      if (sonuc.ihlaller.length > 0) {
+        const depoDuzeyi = sonuc.kokBozuk || sonuc.ihlaller.some((i) => this.#depoKokleri.some((d) => icinde(i.yol, d)));
+        if (depoDuzeyi) this.#kilitli = true;
+        throw new KapiIhlali(sonuc.ihlaller, depoDuzeyi);
       }
       if (basarisiz) throw hata;
       return deger;
     } finally {
-      this.calisiyor = false;
+      this.#calisiyor = false;
     }
   }
 }

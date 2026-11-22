@@ -1,10 +1,10 @@
 import { mkdir, writeFile } from "node:fs/promises";
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, isAbsolute, join } from "node:path";
+import { existsSync, lstatSync, readFileSync, readlinkSync } from "node:fs";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { z } from "zod";
 import type { Ajan, AjanAsamasi, AjanIstegi, AjanSonucu } from "./ajan.js";
 import { AjanCiktiHatasi } from "./hatalar.js";
-import { gercekDepoIcinde } from "./yollar.js";
+import { gercekDepoIcinde, gercekYol } from "./yollar.js";
 
 export type SahteAdim = {
   cikti: unknown;
@@ -38,6 +38,25 @@ function bekle(ms: number, sinyal: AbortSignal): Promise<void> {
   });
 }
 
+// Hedefin son bileşeni (sallanan olsa bile) sembolik bağsa bağ zincirini izleyip her halkayı döndürür;
+// writeFile bağı izlediği için denetim de aynı yolları görmeli.
+function baglariIzle(hedef: string): string[] {
+  const yollar = [hedef];
+  let mevcut = hedef;
+  for (let n = 0; n < 40; n++) {
+    let bag: string;
+    try {
+      if (!lstatSync(mevcut).isSymbolicLink()) break;
+      bag = readlinkSync(mevcut);
+    } catch {
+      break;
+    }
+    mevcut = resolve(gercekYol(dirname(mevcut)), bag);
+    yollar.push(mevcut);
+  }
+  return yollar;
+}
+
 /** Kayıtlı çıktıları yeniden oynatan ajan; testlerde gerçek ajanın yerini alır. */
 export class SahteAjan implements Ajan {
   cagrilar: { asama: AjanAsamasi; girdi: unknown }[] = [];
@@ -66,12 +85,13 @@ export class SahteAjan implements Ajan {
     // calismaDizini dışına yazmak da bilerek serbest (kötü davranış testleri bunu ister); tek sınır:
     // ARAYUZ_TEST=1 iken gerçek depoya hiçbir şey yazılmaz. Önce hepsi denetlenir, sonra yazılır.
     const hedefler = Object.entries(adim.dosyalar ?? {}).map(([yol, icerik]) => ({
-      hedef: isAbsolute(yol) ? yol : join(i.calismaDizini, yol),
+      // Denetlenen normalleştirilmiş yol, yazılan yolla birebir aynıdır ("a/link/../f" kayması olmaz).
+      hedef: resolve(isAbsolute(yol) ? yol : join(i.calismaDizini, yol)),
       icerik,
     }));
     if (process.env.ARAYUZ_TEST === "1") {
       for (const { hedef } of hedefler) {
-        if (gercekDepoIcinde(hedef)) throw new Error(`sahte ajan test kipinde gerçek depoya yazamaz: ${hedef}`);
+        if (baglariIzle(hedef).some(gercekDepoIcinde)) throw new Error(`sahte ajan test kipinde gerçek depoya yazamaz: ${hedef}`);
       }
     }
     for (const { hedef, icerik } of hedefler) {
