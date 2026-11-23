@@ -426,6 +426,35 @@ describe("üretim: reddedilen taslak ve kontrol turları", () => {
   });
 });
 
+describe("üretim: kurgu oturumu", () => {
+  it("kurgu_yeni_oturumla_baslar: kurgu oturumsuz çağrılır; kurgu_oturum kurgununki, oturum yazarınki", async () => {
+    kayitHazirla({ oturum: "sahte-metin" });
+    const { akis, ajan } = kur();
+    const son = await kos(akis);
+    expect(ajan.cagrilar.filter((c) => c.asama === "kurgu").map((c) => c.oturum)).toEqual([null]);
+    expect(son.kurgu_oturum).toBe("sahte-kurgu");
+    expect(son.oturum).toBe("sahte-metin");
+  });
+
+  it("kurgu_duzelt_kurgu_oturumunu_surdurur", async () => {
+    kayitHazirla({ oturum: "sahte-metin" });
+    const kotu = JSON.stringify({ cekimler: [{ bas: 0, son: 6, kaynak: "Z", kt: 0 }] });
+    const { akis, ajan } = kur({ kurgu: kurguAdimi(kotu), kurgu_duzelt: kurguAdimi() });
+    const son = await kos(akis);
+    expect(ajan.cagrilar.map((c) => [c.asama, c.oturum])).toEqual([["kurgu", null], ["kurgu_duzelt", "sahte-kurgu"]]);
+    expect(son).toMatchObject({ kurgu_oturum: "sahte-kurgu", oturum: "sahte-metin" });
+  });
+
+  it("metne_donus_kurgu_oturumunu_sifirlar", async () => {
+    kayitHazirla({ oturum: "sahte-metin" });
+    kontrolSonuclari = [1, 0];
+    const degismeli = { ...KURGU_CIKTISI, metin_degismeli: { neden: "Anlatım görüntüde yok." } };
+    const { akis } = kur({ kurgu: [kurguAdimi(), kurguAdimi()], kurgu_duzelt: kurguAdimi(TASLAK_KURGU, TASLAK_PAKET, degismeli) });
+    const geri = await kos(akis);
+    expect(geri).toMatchObject({ asama: "metin_onayi", kurgu_oturum: null, oturum: "sahte-metin" });
+  });
+});
+
 describe("üretim: sürdürme ve durdurma", () => {
   it("seslendir bitmişse surdur sesi yeniden üretmez: sik'ten devam eder", async () => {
     kayitHazirla({ durum: "yarida" });

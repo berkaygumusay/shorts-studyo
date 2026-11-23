@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { yazilabilirYollar } from "../src/ajan.js";
 import { AjanCiktiHatasi } from "../src/hatalar.js";
+import { ADIMLAR, IsKaydiSemasi } from "../src/tipler.js";
 import { SahteAjan, senaryoyuYukle } from "../src/sahte-ajan.js";
 import {
   KonuCiktisiSemasi,
@@ -101,7 +102,7 @@ describe("SahteAjan", () => {
     const olaylar: string[] = [];
     const s = await ajan.calistir(istek(dizin, { olay: (i: string) => olaylar.push(i) }));
     expect(s).toEqual({ cikti: { dayanaksiz: [] }, oturum: "sahte-metin_denetle" });
-    expect(ajan.cagrilar).toEqual([{ asama: "metin_denetle", girdi: { a: 1 } }]);
+    expect(ajan.cagrilar).toEqual([{ asama: "metin_denetle", girdi: { a: 1 }, oturum: null }]);
     expect(olaylar).toHaveLength(1);
     const s2 = await new SahteAjan({ metin_denetle: { cikti: { dayanaksiz: [] } } }).calistir(istek(dizin, { oturum: "o1" }));
     expect(s2.oturum).toBe("o1");
@@ -232,5 +233,32 @@ describe("kayıtlar", () => {
     const p = JSON.parse(adim.dosyalar["taslak/paket.json"]!);
     expect(p.basliklar).toHaveLength(3);
     expect(p.basliklar.every((b: string) => b.length <= 100)).toBe(true);
+  });
+});
+
+describe("eski kayıt", () => {
+  it("eski_kayit_kurgu_oturumsuz_okunur: kurgu_oturum alanı olmayan is.json şemadan geçer", () => {
+    const eski = {
+      aday: "a--b",
+      oyun,
+      tur: "gizem",
+      baslik: "B",
+      kesif: "k-abcdefghij",
+      asama: "hazirlik",
+      durum: "sirada",
+      adimlar: Object.fromEntries(ADIMLAR.map((a) => [a, "bekliyor"])),
+      onayli_metin_sha: null,
+      cekimler_sha: null,
+      metin_uyarilari: [],
+      geri_donus_nedeni: null,
+      kare_uyarilari: [],
+      oturum: null,
+      kontrol_turu: 0,
+      hata: null,
+      olusturma: "2026-01-01T00:00:00.000Z",
+      guncelleme: "2026-01-01T00:00:00.000Z",
+      paket: null,
+    };
+    expect(IsKaydiSemasi.parse(eski).kurgu_oturum).toBeUndefined();
   });
 });

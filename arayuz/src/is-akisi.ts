@@ -196,6 +196,7 @@ export class IsAkisi {
         geri_donus_nedeni: null,
         kare_uyarilari: [],
         oturum: null,
+        kurgu_oturum: null,
         kontrol_turu: 0,
         hata: null,
         olusturma: simdi,
@@ -836,21 +837,19 @@ export class IsAkisi {
     }
     const taslak = guncel.cikti;
     let uyarilar: IsKaydi["metin_uyarilari"] = [];
-    let oturum = kayit.oturum;
     if (metin !== normalles(taslak.metin)) {
       takip.asama = "ajan (metin denetimi)";
       this.olay(ad, "ajan", "metin denetimi için ajan başlıyor");
-      const s = await this.ajanCalistir(ad, "metin_denetle", { metin, iddialar: taslak.iddialar }, MetinDenetimiSemasi, oturum, sinyal);
+      const s = await this.ajanCalistir(ad, "metin_denetle", { metin, iddialar: taslak.iddialar }, MetinDenetimiSemasi, null, sinyal); // her zaman yeni oturum; dönen oturum yazar oturumunu ezmez
       if (sinyal.aborted) throw iptalHatasi();
       uyarilar = s.cikti.dayanaksiz;
-      oturum = s.oturum;
       this.olay(ad, "ajan", `metin denetimi için ajan bitti: ${uyarilar.length} dayanaksız cümle`);
     }
     takip.asama = "metin onayı";
     // Kabul yalnız insanın gördüğü (kayıtta duran) uyarılar için geçerli; yeni işaretlenen cümle yeniden uyarı üretir.
     const gorulen = new Set(kayit.metin_uyarilari.map((u) => u.cumle));
     if (uyarilar.length > 0 && (!uyarilariKabul || uyarilar.some((u) => !gorulen.has(u.cumle)))) {
-      this.yaz(ad, { ...this.varOlan(ad), durum: "bekliyor", oturum, metin_uyarilari: uyarilar });
+      this.yaz(ad, { ...this.varOlan(ad), durum: "bekliyor", metin_uyarilari: uyarilar });
       this.olay(ad, "durum", "dayanaksız cümleler var: kullanıcı onayı bekleniyor");
       return;
     }
@@ -861,7 +860,6 @@ export class IsAkisi {
       ...this.varOlan(ad),
       asama: "uretim",
       durum: "sirada",
-      oturum,
       onayli_metin_sha: sha,
       geri_donus_nedeni: null,
       metin_uyarilari: uyarilar,
@@ -927,7 +925,7 @@ export class IsAkisi {
     let sonuc: Awaited<ReturnType<typeof this.ajanCalistir<KurguCiktisi>>> | undefined;
     let ajanHatasi: unknown;
     try {
-      sonuc = await this.ajanCalistir(ad, asama, girdi, KurguCiktisiSemasi, this.varOlan(ad).oturum, sinyal);
+      sonuc = await this.ajanCalistir(ad, asama, girdi, KurguCiktisiSemasi, asama === "kurgu" ? null : (this.varOlan(ad).kurgu_oturum ?? null), sinyal);
     } catch (h) {
       ajanHatasi = h;
     }
@@ -948,7 +946,7 @@ export class IsAkisi {
     const kareler = cikti.emin_olunmayan_kareler
       .slice(0, KARE_UYARI_AZAMI)
       .map((c) => ({ zaman: c.zaman, neden: ajanMetniTemizle(c.neden, KARE_NEDEN_AZAMI) }));
-    this.yaz(ad, { ...this.varOlan(ad), oturum, kare_uyarilari: kareler });
+    this.yaz(ad, { ...this.varOlan(ad), kurgu_oturum: oturum, kare_uyarilari: kareler });
     return cikti;
   }
 
@@ -963,6 +961,7 @@ export class IsAkisi {
         geri_donus_nedeni: ajanMetniTemizle(neden) || "kurgu ajanı metnin değişmesini istedi",
         onayli_metin_sha: null,
         cekimler_sha: null,
+        kurgu_oturum: null,
         kontrol_turu: 0,
         son_red: null,
         tukendi: false,

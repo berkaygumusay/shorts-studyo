@@ -90,6 +90,8 @@ export const IsKaydiSemasi = z.object({
   geri_donus_nedeni: z.string().nullable(),
   kare_uyarilari: z.array(z.object({ zaman: z.number(), neden: z.string() })),
   oturum: z.string().nullable(),
+  /** Kurgu ailesinin (kurgu, kurgu_duzelt) ayrı oturumu; eski kayıtta yok = null. */
+  kurgu_oturum: z.string().nullable().optional(),
   kontrol_turu: z.number(),
   /** 3 tur doldu (kontrol ya da reddedilen taslak): surdur bunu insanın "yeniden dene" kararı sayar. */
   tukendi: z.boolean().optional(),

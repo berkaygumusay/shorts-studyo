@@ -59,7 +59,7 @@ function baglariIzle(hedef: string): string[] {
 
 /** Kayıtlı çıktıları yeniden oynatan ajan; testlerde gerçek ajanın yerini alır. */
 export class SahteAjan implements Ajan {
-  cagrilar: { asama: AjanAsamasi; girdi: unknown }[] = [];
+  cagrilar: { asama: AjanAsamasi; girdi: unknown; oturum: string | null }[] = [];
   private readonly sira = new Map<AjanAsamasi, number>();
 
   constructor(private readonly senaryo: Senaryo) {}
@@ -77,7 +77,7 @@ export class SahteAjan implements Ajan {
       adim = kayit;
       if (adim === undefined) throw new Error(`sahte ajan: ${i.asama} aşaması için senaryo yok`);
     }
-    this.cagrilar.push({ asama: i.asama, girdi: i.girdi });
+    this.cagrilar.push({ asama: i.asama, girdi: i.girdi, oturum: i.oturum });
     i.olay(`sahte ajan çalıştı: ${i.asama}`);
     if (adim.gecikmeMs) await bekle(adim.gecikmeMs, i.sinyal);
     if (adim.hata !== undefined) throw new Error(adim.hata);

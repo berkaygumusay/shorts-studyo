@@ -560,6 +560,22 @@ describe("metniOnayla", () => {
     expect(fs.readFileSync(path.join(ac(AD), "metin.txt"), "utf8")).toBe(elle + "\n");
   });
 
+  it("metin_denetle_yeni_oturum: denetim her zaman oturumsuz çağrılır, yazar oturumu değişmez (uyarılı dönüşte de, dondurmada da)", async () => {
+    const dayanaksiz = [{ cumle: "Tren aslında bir hayalet.", neden: "kanıt yok" }];
+    const { akis, ajan } = await metinOnayinda({ ...AJAN_METIN, metin_denetle: { cikti: { dayanaksiz } } });
+    expect(isOku(k, AD)?.oturum).toBe("sahte-metin");
+    const elle = METIN.metin + " Tren aslında bir hayalet.";
+    await onayla(akis, elle, false, taslakSha(akis));
+    const denetimler = () => ajan.cagrilar.filter((c) => c.asama === "metin_denetle");
+    expect(denetimler()).toHaveLength(1);
+    expect(denetimler()[0]!.oturum).toBeNull();
+    expect(isOku(k, AD)).toMatchObject({ durum: "bekliyor", oturum: "sahte-metin" }); // uyarılı dönüş
+    await onayla(akis, elle, true, taslakSha(akis));
+    expect(denetimler()).toHaveLength(2);
+    expect(denetimler().every((c) => c.oturum === null)).toBe(true);
+    expect(isOku(k, AD)?.oturum).toBe("sahte-metin"); // dondurma
+  });
+
   it("uyarilariKabul yalnız kayıtlı uyarılar için geçerli: yeni dayanaksız cümle yeniden uyarı üretir", async () => {
     const w = { cumle: "Tren aslında bir hayalet.", neden: "kanıt yok" };
     const yeniUyari = { cumle: "Rockstar bunu doğruladı.", neden: "kaynak yok" };
