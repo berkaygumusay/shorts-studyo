@@ -7,6 +7,7 @@ import { KILIT_ILETISI, type Butunluk, type Izin } from "./butunluk.js";
 import { cekimleriDogrula, cekimleriKur, metniDondur, onayliMetniDogrula, paketiKur, type SureOlcer } from "./dondur.js";
 import { gecis, isListele, isOku, isYaz, sifirla, taslakOku as taslakDosyasiOku, taslakYaz } from "./durum.js";
 import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, KapiIhlali, Kilitli, MotorHatasi, Reddedildi } from "./hatalar.js";
+import { okunurYollar } from "./ajan-izinleri.js";
 import { kaynaklariSil, type Motor } from "./motor.js";
 import { gizliKarakterVar, KurguBakisiSemasi, KurguCiktisiSemasi, MetinCiktisiSemasi, MetinDenetimiSemasi, type KurguBakisi, type KurguCiktisi, type MetinCiktisi } from "./semalar.js";
 import { kaydetVeYayinla, YAZ_ONEKI, type OlayYayini, type Rezervasyon, type Sira } from "./sira.js";
@@ -617,7 +618,7 @@ export class IsAkisi {
    * Ajanı bütünlük kapısı içinde çalıştırır; sunucunun yazdığı tek dosya canlı olay günlüğüdür. Ajan
    * hiçbir yere yazamaz; kurgu taslağını da sunucu koşudan sonra yazar (`kurguAjani`).
    */
-  private ajanCalistir<T>(ad: string, asama: AjanAsamasi, girdi: unknown, sema: z.ZodType<T>, oturum: string | null, sinyal: AbortSignal) {
+  private ajanCalistir<T>(ad: string, asama: AjanAsamasi, girdi: unknown, sema: z.ZodType<T>, oturum: string | null, sinyal: AbortSignal, kontrolDahil = false) {
     const dizin = isYolu(this.b.k, ad);
     const izinli: Izin[] = [{ dosya: path.join(dizin, "olaylar.jsonl") }];
     // Ajanın olay metni (gerçek ajanda model çıktısı) hiçbir yere yazılmaz; yalnız sabit bir canlılık satırı.
@@ -628,6 +629,7 @@ export class IsAkisi {
         girdi,
         sema,
         calismaDizini: dizin,
+        okunur: okunurYollar(asama, dizin, { kontrolDahil }),
         oturum,
         sinyal,
         olay: () => {
@@ -921,7 +923,7 @@ export class IsAkisi {
    * insanın onaylayacağı `taslak/metin.json` baytları önceden alınır, değişirse `KapiIhlali` (savunma).
    * Dönen oturum `kurgu_oturum`'a yazılır.
    */
-  private async kurguOturumluCalistir<T>(ad: string, asama: AjanAsamasi, girdi: unknown, sema: z.ZodType<T>, oturum: string | null, sinyal: AbortSignal, takip: Takip): Promise<T> {
+  private async kurguOturumluCalistir<T>(ad: string, asama: AjanAsamasi, girdi: unknown, sema: z.ZodType<T>, oturum: string | null, sinyal: AbortSignal, takip: Takip, kontrolDahil = false): Promise<T> {
     const onceki = takip.asama;
     takip.asama = `ajan (${asama})`;
     this.olay(ad, "ajan", `${asama} için ajan başlıyor`);
@@ -930,7 +932,7 @@ export class IsAkisi {
     let sonuc: Awaited<ReturnType<typeof this.ajanCalistir<T>>> | undefined;
     let ajanHatasi: unknown;
     try {
-      sonuc = await this.ajanCalistir(ad, asama, girdi, sema, oturum, sinyal);
+      sonuc = await this.ajanCalistir(ad, asama, girdi, sema, oturum, sinyal, kontrolDahil);
     } catch (h) {
       ajanHatasi = h;
     }
@@ -957,9 +959,9 @@ export class IsAkisi {
   }
 
   /** Kurgu ajanı bir tur çalışır: oturum ve (temizlenmiş) kare uyarıları kayda yazılır. */
-  private async kurguAjani(ad: string, asama: "kurgu" | "kurgu_duzelt", girdi: unknown, sinyal: AbortSignal, takip: Takip): Promise<KurguCiktisi> {
+  private async kurguAjani(ad: string, asama: "kurgu" | "kurgu_duzelt", girdi: unknown, sinyal: AbortSignal, takip: Takip, kontrolDahil = false): Promise<KurguCiktisi> {
     const oturum = asama === "kurgu" ? null : (this.varOlan(ad).kurgu_oturum ?? null);
-    const cikti = await this.kurguOturumluCalistir(ad, asama, girdi, KurguCiktisiSemasi, oturum, sinyal, takip);
+    const cikti = await this.kurguOturumluCalistir(ad, asama, girdi, KurguCiktisiSemasi, oturum, sinyal, takip, kontrolDahil);
     // Tek taslak yazım yeri: ajan bitti, kapı kapandı. metin_degismeli doluysa yazılmaz (metneDon izler).
     if (cikti.metin_degismeli === null) {
       taslakYaz(this.b.k, ad, "kurgu.json", JSON.stringify(cikti.kurgu, null, 1) + "\n");
@@ -979,7 +981,7 @@ export class IsAkisi {
 
   /** `kurgu_duzelt` turu; ajan metnin değişmesini isterse iş metne döner ve `null` gelir. */
   private async duzeltTuru(ad: string, girdi: unknown, tur: number, sinyal: AbortSignal, takip: Takip): Promise<KurguCiktisi | null> {
-    const cikti = await this.kurguAjani(ad, "kurgu_duzelt", girdi, sinyal, takip);
+    const cikti = await this.kurguAjani(ad, "kurgu_duzelt", girdi, sinyal, takip, true);
     this.yaz(ad, { ...this.varOlan(ad), kontrol_turu: tur + 1 });
     if (cikti.metin_degismeli !== null) {
       this.metneDon(ad, cikti.metin_degismeli.neden);
@@ -1117,7 +1119,7 @@ export class IsAkisi {
               cikti = await this.kurguAjani(ad, "kurgu", girdi, sinyal, takip);
             } else {
               const red = kayit.son_red === null || kayit.son_red === undefined ? null : ajanMetniTemizle(kayit.son_red, SON_RED_AZAMI);
-              cikti = await this.kurguAjani(ad, "kurgu_duzelt", { rapor: red === null ? this.eskiRapor(ad) : null, red }, sinyal, takip);
+              cikti = await this.kurguAjani(ad, "kurgu_duzelt", { rapor: red === null ? this.eskiRapor(ad) : null, red }, sinyal, takip, red === null);
             }
           }
           let sha: string;

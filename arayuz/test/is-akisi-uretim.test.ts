@@ -44,6 +44,7 @@ let butunluk: Butunluk;
 let motor: Motor;
 let ajanOnce: ((asama: string) => void) | undefined;
 let ajanSonra: ((asama: string) => void) | undefined;
+let okunurKaydi: { asama: string; okunur: string[] }[] = [];
 let sesBasladi: (() => void) | undefined;
 
 const sayim = (komut: string): number => argvler.filter((a) => a[0] === komut).length;
@@ -123,6 +124,7 @@ function kur(senaryo: Senaryo = ILK_SENARYO([kurguAdimi(), kurguAdimi()])): Kuru
   const ajan = new SahteAjan({ kurgu_bak: BAK_TEMIZ, ...senaryo });
   const sarmal = {
     calistir: async (i: Parameters<SahteAjan["calistir"]>[0]) => {
+      okunurKaydi.push({ asama: i.asama, okunur: i.okunur });
       ajanOnce?.(i.asama);
       const sonuc = await ajan.calistir(i);
       ajanSonra?.(i.asama);
@@ -202,6 +204,7 @@ beforeEach(() => {
   onceKancasi = {};
   sesiBekle = false;
   ajanOnce = undefined;
+  okunurKaydi = [];
   ajanSonra = undefined;
   sesBasladi = undefined;
   sira = new Sira();
@@ -325,6 +328,26 @@ describe("üretim: ajan güvenilmezdir", () => {
 });
 
 describe("üretim: reddedilen taslak ve kontrol turları", () => {
+  it("okunur_akistan_gelir", async () => {
+    const kontrolYolu = path.join(is(), "kontrol");
+    const kontrolluMu = (asama: string): boolean[] => okunurKaydi.filter((o) => o.asama === asama).map((o) => o.okunur.includes(kontrolYolu));
+    // ilk kurgu kontrol içermez; kontrol düşünce kurgu_duzelt içerir; kurgu_bak her zaman içerir
+    kayitHazirla();
+    kontrolSonuclari = [1, 0];
+    await kos(kur().akis);
+    expect(okunurKaydi.map((o) => o.asama)).toEqual(["kurgu", "kurgu_duzelt", "kurgu_bak"]);
+    expect([kontrolluMu("kurgu"), kontrolluMu("kurgu_duzelt"), kontrolluMu("kurgu_bak")]).toEqual([[false], [true], [true]]);
+    expect(okunurKaydi[0]!.okunur).toContain(path.join(is(), "taslak"));
+    // taslak reddinden açılan kurgu_duzelt kontrol içermez
+    okunurKaydi = [];
+    kayitHazirla();
+    kontrolSonuclari = [];
+    const kotu = JSON.stringify({ cekimler: [{ bas: 0, son: 6, kaynak: "Z", kt: 0 }] });
+    await kos(kur({ kurgu: kurguAdimi(kotu), kurgu_duzelt: kurguAdimi() }).akis);
+    expect(okunurKaydi.map((o) => o.asama).slice(0, 2)).toEqual(["kurgu", "kurgu_duzelt"]);
+    expect(kontrolluMu("kurgu_duzelt")).toEqual([false]);
+  });
+
   it("bilinmeyen çekim anahtarı: kurgu_duzelt girdisinde anahtar adı var, tur sayılır", async () => {
     kayitHazirla();
     const kotu = JSON.stringify({ cekimler: [{ bas: 0, son: 6, kaynak: "A", kt: 0, ffmpeg_filtre: "x" }] });

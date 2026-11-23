@@ -91,6 +91,7 @@ describe("SahteAjan", () => {
     girdi: { a: 1 },
     sema: MetinDenetimiSemasi,
     calismaDizini: d,
+    okunur: [],
     oturum: null,
     sinyal: new AbortController().signal,
     olay: () => {},

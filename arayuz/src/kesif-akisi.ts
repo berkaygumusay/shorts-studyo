@@ -366,6 +366,7 @@ export class KesifAkisi {
         girdi,
         sema,
         calismaDizini: this.b.k.depo,
+        okunur: [],
         oturum,
         sinyal,
         olay: () => {
