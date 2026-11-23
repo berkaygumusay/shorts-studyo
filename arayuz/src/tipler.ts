@@ -87,6 +87,8 @@ export const IsKaydiSemasi = z.object({
   onayli_metin_sha: z.string().nullable(),
   cekimler_sha: z.string().nullable(),
   metin_uyarilari: z.array(z.object({ cumle: z.string(), neden: z.string() })),
+  /** Uyarıların üretildiği (normalleşmiş) metnin sha-256'sı; eski kayıtta yok = null. */
+  metin_uyarilari_sha: z.string().nullable().optional(),
   geri_donus_nedeni: z.string().nullable(),
   kare_uyarilari: z.array(z.object({ zaman: z.number(), neden: z.string() })),
   oturum: z.string().nullable(),

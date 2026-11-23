@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -571,7 +572,7 @@ describe("metniOnayla", () => {
     expect(denetimler()[0]!.oturum).toBeNull();
     expect(isOku(k, AD)).toMatchObject({ durum: "bekliyor", oturum: "sahte-metin" }); // uyarılı dönüş
     await onayla(akis, elle, true, taslakSha(akis));
-    expect(denetimler()).toHaveLength(2);
+    expect(denetimler()).toHaveLength(1); // eşleşen kabul yeniden denetlemez
     expect(denetimler().every((c) => c.oturum === null)).toBe(true);
     expect(isOku(k, AD)?.oturum).toBe("sahte-metin"); // dondurma
   });
@@ -594,6 +595,59 @@ describe("metniOnayla", () => {
     const son = await onayla(akis, e2, true, taslakSha(akis));
     expect(son).toMatchObject({ asama: "uretim" });
     expect(uretimCagrilari).toEqual([AD]);
+  });
+
+  describe("uyarı sha'sı", () => {
+    const W = { cumle: "X", neden: "y" };
+    const sha256 = (m: string): string => createHash("sha256").update(m, "utf8").digest("hex");
+    const denetimler = (ajan: SahteAjan): number => ajan.cagrilar.filter((c) => c.asama === "metin_denetle").length;
+    const elle = METIN.metin + " X.";
+
+    it("eslesen_kabul_yeniden_denetlemez", async () => {
+      const { akis, ajan } = await metinOnayinda({ ...AJAN_METIN, metin_denetle: [{ cikti: { dayanaksiz: [W] } }] });
+      const uyari = await onayla(akis, elle, false, taslakSha(akis));
+      expect(uyari).toMatchObject({ durum: "bekliyor", metin_uyarilari: [W], metin_uyarilari_sha: sha256(elle) });
+      expect(denetimler(ajan)).toBe(1);
+      const son = await onayla(akis, elle, true, taslakSha(akis));
+      expect(denetimler(ajan)).toBe(1);
+      expect(son).toMatchObject({ asama: "uretim", metin_uyarilari: [W] });
+      expect(["sirada", "calisiyor", "hata"]).toContain(son.durum);
+    });
+
+    it("farkli_metin_yeniden_denetler", async () => {
+      const { akis, ajan } = await metinOnayinda({ ...AJAN_METIN, metin_denetle: [{ cikti: { dayanaksiz: [W] } }, { cikti: { dayanaksiz: [W] } }] });
+      await onayla(akis, elle, false, taslakSha(akis));
+      await onayla(akis, elle + "!", true, taslakSha(akis));
+      expect(denetimler(ajan)).toBe(2);
+    });
+
+    it("kabulsuz_ayni_metin_yeniden_denetler", async () => {
+      const { akis, ajan } = await metinOnayinda({ ...AJAN_METIN, metin_denetle: [{ cikti: { dayanaksiz: [W] } }, { cikti: { dayanaksiz: [W] } }] });
+      await onayla(akis, elle, false, taslakSha(akis));
+      await onayla(akis, elle, false, taslakSha(akis));
+      expect(denetimler(ajan)).toBe(2);
+    });
+
+    it("eski_kayit_alansiz", async () => {
+      const { akis, ajan } = await metinOnayinda({ ...AJAN_METIN, metin_denetle: [{ cikti: { dayanaksiz: [W] } }, { cikti: { dayanaksiz: [W] } }] });
+      await onayla(akis, elle, false, taslakSha(akis));
+      const yol = path.join(k.isler, AD, "is.json");
+      const ham = JSON.parse(fs.readFileSync(yol, "utf8")) as Record<string, unknown>;
+      delete ham.metin_uyarilari_sha;
+      fs.writeFileSync(yol, JSON.stringify(ham));
+      expect(isOku(k, AD)?.metin_uyarilari_sha).toBeUndefined();
+      await onayla(akis, elle, true, taslakSha(akis));
+      expect(denetimler(ajan)).toBe(2);
+    });
+
+    it("duzelt_sha_sifirlar", async () => {
+      const { akis } = await metinOnayinda({ ...AJAN_METIN, metin_denetle: [{ cikti: { dayanaksiz: [W] } }] });
+      await onayla(akis, elle, false, taslakSha(akis));
+      expect(isOku(k, AD)?.metin_uyarilari_sha).toBe(sha256(elle));
+      akis.metniDuzelt(AD, "kısalt");
+      await sira.bosalt();
+      expect(isOku(k, AD)).toMatchObject({ metin_uyarilari: [], metin_uyarilari_sha: null });
+    });
   });
 
   it("boş ve 3001 karakterlik metin GecersizGirdi; rezervasyon tutulmaz", async () => {

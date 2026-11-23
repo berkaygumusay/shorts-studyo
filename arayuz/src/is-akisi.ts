@@ -193,6 +193,7 @@ export class IsAkisi {
         onayli_metin_sha: null,
         cekimler_sha: null,
         metin_uyarilari: [],
+        metin_uyarilari_sha: null,
         geri_donus_nedeni: null,
         kare_uyarilari: [],
         oturum: null,
@@ -818,7 +819,7 @@ export class IsAkisi {
     if (sinyal.aborted) throw iptalHatasi();
     if (cikti.goruntu_yetersiz !== null) throw new Error(`düzeltme ajanı görüntüyü yetersiz buldu: ${ajanMetniTemizle(cikti.goruntu_yetersiz.neden)}`);
     taslakYaz(k, ad, "metin.json", JSON.stringify(cikti, null, 1) + "\n");
-    this.yaz(ad, { ...this.varOlan(ad), durum: "bekliyor", oturum, metin_uyarilari: [], hata: null });
+    this.yaz(ad, { ...this.varOlan(ad), durum: "bekliyor", oturum, metin_uyarilari: [], metin_uyarilari_sha: null, hata: null });
     this.olay(ad, "ajan", "metin düzeltme için ajan bitti");
     this.olay(ad, "durum", "metin onayı bekleniyor");
   }
@@ -837,7 +838,11 @@ export class IsAkisi {
     }
     const taslak = guncel.cikti;
     let uyarilar: IsKaydi["metin_uyarilari"] = [];
-    if (metin !== normalles(taslak.metin)) {
+    const metinSha = createHash("sha256").update(metin, "utf8").digest("hex");
+    if (uyarilariKabul && kayit.metin_uyarilari.length > 0 && kayit.metin_uyarilari_sha === metinSha) {
+      // Kabul, uyarıların üretildiği tam metin için: yeniden denetim yok (ajan her seferinde aynı sonucu vermeyebilir).
+      uyarilar = kayit.metin_uyarilari;
+    } else if (metin !== normalles(taslak.metin)) {
       takip.asama = "ajan (metin denetimi)";
       this.olay(ad, "ajan", "metin denetimi için ajan başlıyor");
       const s = await this.ajanCalistir(ad, "metin_denetle", { metin, iddialar: taslak.iddialar }, MetinDenetimiSemasi, null, sinyal); // her zaman yeni oturum; dönen oturum yazar oturumunu ezmez
@@ -849,7 +854,7 @@ export class IsAkisi {
     // Kabul yalnız insanın gördüğü (kayıtta duran) uyarılar için geçerli; yeni işaretlenen cümle yeniden uyarı üretir.
     const gorulen = new Set(kayit.metin_uyarilari.map((u) => u.cumle));
     if (uyarilar.length > 0 && (!uyarilariKabul || uyarilar.some((u) => !gorulen.has(u.cumle)))) {
-      this.yaz(ad, { ...this.varOlan(ad), durum: "bekliyor", metin_uyarilari: uyarilar });
+      this.yaz(ad, { ...this.varOlan(ad), durum: "bekliyor", metin_uyarilari: uyarilar, metin_uyarilari_sha: metinSha });
       this.olay(ad, "durum", "dayanaksız cümleler var: kullanıcı onayı bekleniyor");
       return;
     }
@@ -863,6 +868,7 @@ export class IsAkisi {
       onayli_metin_sha: sha,
       geri_donus_nedeni: null,
       metin_uyarilari: uyarilar,
+      metin_uyarilari_sha: uyarilar.length > 0 ? metinSha : null,
       hata: null,
     }, true);
     this.kilitDenetle();
