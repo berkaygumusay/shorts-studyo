@@ -15,20 +15,27 @@ final class SahteProtokol: URLProtocol, @unchecked Sendable {
         var zamanAsimi: TimeInterval
     }
 
-    private static let kilit = NSLock()
-    private static var kuyruk: [Cevap] = []
-    private static var gelenler: [Kayit] = []
+    /// İstemci başına durum: yapılandırmadaki `X-Sahte-Anahtar` başlığıyla seçilir, paralel testler birbirini görmez.
+    static let anahtarBasligi = "X-Sahte-Anahtar"
 
-    /// Yanıtları sırayla verir; sonuncusu tükenince yinelenir.
-    static func sifirla(_ cevaplar: [Cevap]) {
-        kilit.lock(); defer { kilit.unlock() }
-        kuyruk = cevaplar
-        gelenler = []
+    private struct Durum { var kuyruk: [Cevap] = []; var gelenler: [Kayit] = [] }
+    private static let kilit = NSLock()
+    private static var durumlar: [String: Durum] = [:]
+
+    /// Yanıtları sırayla verir (sonuncusu tükenince yinelenir) ve bu anahtara bağlı yeni bir yapılandırma döndürür.
+    static func yapilandirma(anahtar: String, _ cevaplar: [Cevap]) -> URLSessionConfiguration {
+        kilit.lock()
+        durumlar[anahtar] = Durum(kuyruk: cevaplar)
+        kilit.unlock()
+        let y = URLSessionConfiguration.ephemeral
+        y.protocolClasses = [SahteProtokol.self]
+        y.httpAdditionalHeaders = [anahtarBasligi: anahtar]
+        return y
     }
 
-    static var istekler: [Kayit] {
+    static func istekler(_ anahtar: String) -> [Kayit] {
         kilit.lock(); defer { kilit.unlock() }
-        return gelenler
+        return durumlar[anahtar]?.gelenler ?? []
     }
 
     static func json(_ durum: Int = 200, _ metin: String, basliklar: [String: String] = [:]) -> Cevap {
@@ -52,20 +59,24 @@ final class SahteProtokol: URLProtocol, @unchecked Sendable {
         } else if let b = request.httpBody {
             govde = b
         }
-        let kayit = Kayit(metot: request.httpMethod ?? "GET", url: request.url!, basliklar: request.allHTTPHeaderFields ?? [:],
+        var basliklar = request.allHTTPHeaderFields ?? [:]
+        let anahtar = basliklar.removeValue(forKey: Self.anahtarBasligi) ?? ""
+        let kayit = Kayit(metot: request.httpMethod ?? "GET", url: request.url!, basliklar: basliklar,
                           govde: govde, zamanAsimi: request.timeoutInterval)
         let cevap: Cevap
         do {
             Self.kilit.lock(); defer { Self.kilit.unlock() }
-            Self.gelenler.append(kayit)
-            cevap = Self.kuyruk.count > 1 ? Self.kuyruk.removeFirst() : (Self.kuyruk.first ?? .hata(.cannotConnectToHost))
+            var d = Self.durumlar[anahtar] ?? Durum()
+            d.gelenler.append(kayit)
+            cevap = d.kuyruk.count > 1 ? d.kuyruk.removeFirst() : (d.kuyruk.first ?? .hata(.cannotConnectToHost))
+            Self.durumlar[anahtar] = d
         }
         switch cevap {
         case .hata(let kod):
             client?.urlProtocol(self, didFailWithError: URLError(kod))
-        case .yanit(let durum, let basliklar, let veri):
-            let r = HTTPURLResponse(url: request.url!, statusCode: durum, httpVersion: "HTTP/1.1", headerFields: basliklar)!
-            if (300..<400).contains(durum), let l = basliklar["Location"], let hedef = URL(string: l) {
+        case .yanit(let durum, let yanitBasliklari, let veri):
+            let r = HTTPURLResponse(url: request.url!, statusCode: durum, httpVersion: "HTTP/1.1", headerFields: yanitBasliklari)!
+            if (300..<400).contains(durum), let l = yanitBasliklari["Location"], let hedef = URL(string: l) {
                 // Gerçek URLSession gibi: yönlendirme delegeye sorulur; izin verilirse yeni istek bu protokole gelir.
                 client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: hedef), redirectResponse: r)
             }

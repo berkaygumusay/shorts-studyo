@@ -2,16 +2,15 @@ import Foundation
 import Testing
 @testable import StudyoCekirdek
 
-@Suite(.serialized)
 struct IstemciTestleri {
+    let anahtar = UUID().uuidString
+    var istekler: [SahteProtokol.Kayit] { SahteProtokol.istekler(anahtar) }
+
     static let taban = URL(string: "http://127.0.0.1:4317")!
     static let cerez = String(repeating: "ab", count: 32)
 
     func kur(_ cevaplar: [SahteProtokol.Cevap]) -> Istemci {
-        SahteProtokol.sifirla(cevaplar)
-        let y = URLSessionConfiguration.ephemeral
-        y.protocolClasses = [SahteProtokol.self]
-        return Istemci(taban: Self.taban, yapilandirma: y)
+        Istemci(taban: Self.taban, yapilandirma: SahteProtokol.yapilandirma(anahtar: anahtar, cevaplar))
     }
 
     func oturumlu(_ cevaplar: [SahteProtokol.Cevap]) async -> Istemci {
@@ -26,7 +25,7 @@ struct IstemciTestleri {
         let i = kur([SahteProtokol.json(202, String(decoding: ornek("is-bitti.json"), as: UTF8.self).replacingOccurrences(of: "\n", with: " ").extractKayit())])
         let s = await i.metinOnayla(ad: "x-1", metin: "m", taslakSha: "s", uyarilariKabul: false)
         #expect(s.veri != nil)
-        let r = try #require(SahteProtokol.istekler.first)
+        let r = try #require(istekler.first)
         #expect(r.metot == "POST")
         #expect(r.url.path == "/api/is/x-1/metin-onayla")
         #expect(r.basliklar["X-Arayuz"] == "1")
@@ -35,13 +34,13 @@ struct IstemciTestleri {
         #expect(r.zamanAsimi == 10)
 
         _ = await i.metinOnayla(ad: "x-1", metin: "m", taslakSha: "s", uyarilariKabul: true)
-        #expect(metin(SahteProtokol.istekler[1].govde) == #"{"metin":"m","taslak_sha":"s","uyarilari_kabul":true}"#)
+        #expect(metin(istekler[1].govde) == #"{"metin":"m","taslak_sha":"s","uyarilari_kabul":true}"#)
     }
 
     @Test func bos_post_govdesi() async throws {
         let i = kur([SahteProtokol.json(200, "{}")])
         _ = await i.durdur(ad: "x-1")
-        let r = try #require(SahteProtokol.istekler.first)
+        let r = try #require(istekler.first)
         #expect(r.url.path == "/api/is/x-1/durdur")
         #expect(metin(r.govde) == "{}")
         #expect(r.basliklar["X-Arayuz"] == "1")
@@ -52,7 +51,7 @@ struct IstemciTestleri {
         let i = kur([SahteProtokol.json(200, String(decoding: ornek("turler.json"), as: UTF8.self))])
         let s = await i.turler()
         #expect(s.veri?.count == 2)
-        let r = try #require(SahteProtokol.istekler.first)
+        let r = try #require(istekler.first)
         #expect(r.metot == "GET")
         #expect(r.basliklar["X-Arayuz"] == nil)
         #expect(r.govde.isEmpty)
@@ -68,7 +67,7 @@ struct IstemciTestleri {
         #expect(o.veri != nil)
         let d = await i.durum()
         #expect(d.veri?.kesifler.count == 1)
-        let ist = SahteProtokol.istekler
+        let ist = istekler
         #expect(metin(ist[0].govde) == #"{"belirtec":"gizli-belirtec"}"#)
         #expect(ist[0].url.path == "/api/oturum")
         #expect(ist[0].basliklar["Cookie"] == nil)
@@ -156,7 +155,7 @@ struct IstemciTestleri {
         _ = await i.kesifOku(kimlik: "../x")
         _ = await i.durdur(ad: "x/../y")
         _ = await i.medya(ad: "../x", anahtar: .video)
-        #expect(SahteProtokol.istekler.isEmpty)
+        #expect(istekler.isEmpty)
         #expect(Istemci.GECERSIZ_AD == "geçersiz ad")
     }
 
@@ -165,19 +164,19 @@ struct IstemciTestleri {
         _ = await i.isOku(ad: "a")
         _ = await i.isOku(ad: "0-a")
         _ = await i.isOku(ad: String(repeating: "a", count: 64))
-        #expect(SahteProtokol.istekler.count == 3)
+        #expect(istekler.count == 3)
     }
 
     @Test func ajan_modelleri_kismi_govde() async throws {
         let i = kur([SahteProtokol.json(200, String(decoding: ornek("ajan-modeller.json"), as: UTF8.self))])
         let s = await i.ajanModelleriKaydet(genel: nil, asamalar: ["metin": nil])
         #expect(s.veri?.genel == "claude-opus-5-5")
-        let r = try #require(SahteProtokol.istekler.first)
+        let r = try #require(istekler.first)
         #expect(r.metot == "POST")
         #expect(r.url.path == "/api/ajan/modeller")
         #expect(metin(r.govde) == #"{"asamalar":{"metin":null}}"#)
         _ = await i.ajanModelleriKaydet(genel: "g", asamalar: nil)
-        #expect(metin(SahteProtokol.istekler[1].govde) == #"{"genel":"g"}"#)
+        #expect(metin(istekler[1].govde) == #"{"genel":"g"}"#)
     }
 
     @Test func ajan_modelleri_404() async {
@@ -185,7 +184,7 @@ struct IstemciTestleri {
         let s = await i.ajanModelleri()
         guard case .hata(let d, _) = s else { Issue.record("hata bekleniyordu"); return }
         #expect(d == 404)
-        #expect(SahteProtokol.istekler[0].url.path == "/api/ajan/modeller")
+        #expect(istekler[0].url.path == "/api/ajan/modeller")
     }
 
     @Test func olay_istegi() async throws {
@@ -197,6 +196,8 @@ struct IstemciTestleri {
         #expect(r.value(forHTTPHeaderField: "Cookie") == "arayuz_oturum=\(Self.cerez)")
         #expect(r.timeoutInterval == 45)
         #expect(r.httpMethod == "GET")
+        #expect(r.httpShouldHandleCookies == false)
+        #expect(r.value(forHTTPHeaderField: "Accept") == "text/event-stream")
         let k = i.olayIstegi(yol: .kesif("kesif-1"), sonra: 0)
         #expect(k.url?.absoluteString == "http://127.0.0.1:4317/api/kesif/kesif-1/olaylar?sonra=0")
     }
@@ -207,7 +208,7 @@ struct IstemciTestleri {
         #expect(MedyaAnahtari.allCases.map(\.rawValue) == ["video", "paylas", "kareler", "kanca"])
         let s = await i.medya(ad: "x-1", anahtar: .kanca)
         #expect(s.veri == Data([1, 2, 3]))
-        let r = try #require(SahteProtokol.istekler.last)
+        let r = try #require(istekler.last)
         #expect(r.url.path == "/api/is/x-1/medya/kanca")
         #expect(r.basliklar["Cookie"] == "arayuz_oturum=\(Self.cerez)")
     }
@@ -217,19 +218,40 @@ struct IstemciTestleri {
         let s = await i.durum()
         guard case .hata(let d, _) = s else { Issue.record("hata bekleniyordu"); return }
         #expect(d == 302)
-        #expect(SahteProtokol.istekler.count == 2)
-        #expect(!SahteProtokol.istekler.contains { $0.url.host == "evil.example" })
+        #expect(istekler.count == 2)
+        #expect(!istekler.contains { $0.url.host == "evil.example" })
     }
 
     @Test func yapilandirma_guvenli() {
-        let y = URLSessionConfiguration.ephemeral
-        _ = Istemci(taban: Self.taban, yapilandirma: y)
-        let g = Istemci.guvenliYapilandirma(y)
+        // .default çerez deposu, önbellek ve sistem vekili getirir: istemcinin GERÇEKTE kullandığı yapılandırma denetlenir.
+        let y = URLSessionConfiguration.default
+        y.connectionProxyDictionary = ["HTTPEnable": 1, "HTTPProxy": "evil.example", "HTTPPort": 8080]
+        y.urlCache = URLCache(memoryCapacity: 1024, diskCapacity: 0)
+        let i = Istemci(taban: Self.taban, yapilandirma: y)
+        let g = i.kullanilanYapilandirma
         #expect(g.httpCookieAcceptPolicy == .never)
         #expect(g.httpShouldSetCookies == false)
         #expect(g.httpCookieStorage == nil)
         #expect(g.urlCache == nil)
         #expect(g.requestCachePolicy == .reloadIgnoringLocalCacheData)
+        #expect(g.connectionProxyDictionary?.isEmpty == true)
+        // Verilen yapılandırma değiştirilmez.
+        #expect(y.httpCookieAcceptPolicy != .never)
+    }
+
+    @Test func gecersiz_ad_adrese_giremez() {
+        let i = kur([])
+        for kotu in ["..", ".", "../x", "x/../y", "", "A", "a/b", "%2e%2e", "x?y"] {
+            for u in [i.olayIstegi(yol: .isKaydi(kotu), sonra: 1).url!, i.olayIstegi(yol: .kesif(kotu), sonra: 1).url!,
+                      i.medyaURL(ad: kotu, anahtar: .video)] {
+                let parcalar = u.path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+                #expect(!parcalar.contains(".") && !parcalar.contains(".."), "\(kotu) -> \(u)")
+                #expect(parcalar.contains(Istemci.gecersizParca), "\(kotu) -> \(u)")
+                #expect(u.host == "127.0.0.1" && u.query == (u.path.hasSuffix("/olaylar") ? "sonra=1" : nil))
+            }
+        }
+        #expect(i.medyaURL(ad: "..", anahtar: .video).absoluteString == "http://127.0.0.1:4317/api/is/_gecersiz/medya/video")
+        #expect(i.olayIstegi(yol: .isKaydi("x-1"), sonra: 2).url?.path == "/api/is/x-1/olaylar")
     }
 
     @Test func hata_iletisi_cerezi_sizdirmaz() async {
@@ -252,7 +274,7 @@ struct IstemciTestleri {
         _ = await i.metinDuzelt(ad: "x-1", not: "n")
         _ = await i.surdur(ad: "x-1")
         _ = await i.ajanModelleri()
-        let g = SahteProtokol.istekler.map { "\($0.metot) \($0.url.path) \(metin($0.govde))" }
+        let g = istekler.map { "\($0.metot) \($0.url.path) \(metin($0.govde))" }
         #expect(g == [
             #"POST /api/kesif {"oyun_adi":"RDR2"}"#,
             "GET /api/kesif/k-1 ",

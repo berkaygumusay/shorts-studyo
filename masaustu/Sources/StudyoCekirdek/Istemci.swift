@@ -80,6 +80,9 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
 
     deinit { oturum.finishTasksAndInvalidate() }
 
+    /// Bu istemcinin gerçekte kullandığı (sertleştirilmiş) oturum yapılandırması; testler için.
+    var kullanilanYapilandirma: URLSessionConfiguration { oturum.configuration }
+
     /// Verilen yapılandırmanın kopyası: çerez deposu ve önbellek kapalı.
     static func guvenliYapilandirma(_ y: URLSessionConfiguration) -> URLSessionConfiguration {
         let k = y.copy() as! URLSessionConfiguration
@@ -88,6 +91,7 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
         k.httpCookieStorage = nil
         k.urlCache = nil
         k.requestCachePolicy = .reloadIgnoringLocalCacheData
+        k.connectionProxyDictionary = [:]
         return k
     }
 
@@ -123,6 +127,11 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
 
     // MARK: - Adres ve istek kurma
 
+    /// Geçersiz ad için sabit, sunucunun desenine uymayan (alt çizgi) ve bu yüzden 404 alan parça: `..` gibi parçalar adrese girmez.
+    static let gecersizParca = "_gecersiz"
+
+    private static func yolParcasi(_ s: String) -> String { adGecerli(s) ? s : gecersizParca }
+
     /// Sunucudaki desen: `^[a-z0-9][a-z0-9-]{0,63}$` (yalnız ASCII).
     private static func adGecerli(_ ad: String) -> Bool {
         let b = Array(ad.utf8)
@@ -136,12 +145,6 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
         b.percentEncodedPath = yol
         b.percentEncodedQuery = sorgu
         return b.url ?? taban
-    }
-
-    private static func parca(_ s: String) -> String {
-        var izinli = CharacterSet.urlPathAllowed
-        izinli.remove(charactersIn: "/")
-        return s.addingPercentEncoding(withAllowedCharacters: izinli) ?? ""
     }
 
     private func istek(_ metot: String, _ url: URL, govde: Data? = nil, sure: TimeInterval = Istemci.istekSuresi, cerezle: Bool = true) -> URLRequest {
@@ -297,8 +300,8 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
     public func olayIstegi(yol: OlayYolu, sonra: Int) -> URLRequest {
         let p: String
         switch yol {
-        case .kesif(let k): p = "/api/kesif/\(Self.parca(k))/olaylar"
-        case .isKaydi(let a): p = "/api/is/\(Self.parca(a))/olaylar"
+        case .kesif(let k): p = "/api/kesif/\(Self.yolParcasi(k))/olaylar"
+        case .isKaydi(let a): p = "/api/is/\(Self.yolParcasi(a))/olaylar"
         }
         var r = istek("GET", adres(p, sorgu: "sonra=\(sonra)"), sure: Self.olaySuresi)
         r.setValue("text/event-stream", forHTTPHeaderField: "Accept")
@@ -306,7 +309,7 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
     }
 
     public func medyaURL(ad: String, anahtar: MedyaAnahtari) -> URL {
-        adres("/api/is/\(Self.parca(ad))/medya/\(anahtar.rawValue)")
+        adres("/api/is/\(Self.yolParcasi(ad))/medya/\(anahtar.rawValue)")
     }
 }
 
