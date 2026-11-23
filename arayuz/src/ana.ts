@@ -11,7 +11,7 @@ import { ytDlpKaynagi } from "./adaylar.js";
 import type { Ajan, AjanSinirlari } from "./ajan.js";
 import { AjanModelleri } from "./ajan-modelleri.js";
 import { Butunluk, KILIT_ISARETI_ADI, nedenTemizle } from "./butunluk.js";
-import type { SureOlcer } from "./dondur.js";
+import type { BoyutOlcer, SureOlcer } from "./dondur.js";
 import { yaridaKalanlariIsaretle } from "./durum.js";
 import { GercekAjan, artikAjaniTemizle } from "./gercek-ajan.js";
 import { IsAkisi } from "./is-akisi.js";
@@ -43,6 +43,8 @@ export type UygulamaOrtami = {
   kalpAtisiMs?: number;
   /** Test için: anlatım süresi ölçer. */
   sureOlcer?: SureOlcer;
+  /** Test için: kaynak video boyutu ölçer (kanıt kartı denetimi). */
+  boyutOlcer?: BoyutOlcer;
   saat?: () => Date;
   /** Test için: derlenmiş istemci dizini (varsayılan `ISTEMCI_DIZINI`). */
   istemciDizini?: string;
@@ -415,6 +417,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       kesifOku: (kimlik) => kesif.oku(kimlik),
       ...(o.saat !== undefined ? { saat: o.saat } : {}),
       ...(o.sureOlcer !== undefined ? { sureOlcer: o.sureOlcer } : {}),
+      ...(o.boyutOlcer !== undefined ? { boyutOlcer: o.boyutOlcer } : {}),
     });
     const oturum = new Oturum(o.rastgele);
     const app = sunucuyuKur({

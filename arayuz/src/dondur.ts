@@ -31,11 +31,16 @@ const CEKIM_ANAHTARLARI = [
   "altyazi",
   "isaret",
   "katman",
+  "kart",
+  "vurus",
+  "altyazi_y",
 ] as const;
 
 const CEKIM_ANAHTAR_KUMESI: ReadonlySet<string> = new Set(CEKIM_ANAHTARLARI);
 
 export type SureOlcer = (wavYolu: string) => number;
+/** Kaynak videonun ilk görüntü akışının piksel boyutu (montaj/kur.py `KesitOkur._boyut` ile aynı ölçüm). */
+export type BoyutOlcer = (videoYolu: string) => { w: number; h: number };
 
 // ---------------------------------------------------------------- yardımcılar
 
@@ -143,6 +148,19 @@ export const ffprobeSure: SureOlcer = (wav) => {
     throw new Reddedildi(`anlatım süresi ölçülemedi: ${path.basename(wav)}`);
   }
   return d;
+};
+
+export const ffprobeBoyut: BoyutOlcer = (video) => {
+  const r = spawnSync(
+    "ffprobe",
+    ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", video],
+    { shell: false, encoding: "utf8" },
+  );
+  const [w, h] = String(r.stdout ?? "").trim().split(",").map((x) => Number.parseInt(x, 10));
+  if (r.status !== 0 || !Number.isInteger(w) || !Number.isInteger(h) || w! <= 0 || h! <= 0) {
+    throw new Reddedildi(`kaynak boyutu ölçülemedi: ${path.basename(video)}`);
+  }
+  return { w: w!, h: h! };
 };
 
 const SAYI_ASGARI = 0;
@@ -288,10 +306,49 @@ const ISARET_ALANLARI = new Map<string, Alan>([
 ]);
 const isaretGirdisi: Alan = (e, ad) => girdiSusle(e, ad, ISARET_ALANLARI, ["sx", "sy", "r"]);
 
+// Kanıt kartı (montaj/kur.py kart_ciz): kaynak karenin [x0,x1)×[y0,y1) bölgesi `genislik` px'e büyütülüp bindirilir.
+// Bölgenin kaynak boyutuna sığdığı cekimleriKur'da gerçek ölçümle denetlenir (boş dilim render'ı çökertir).
+const KART_ASGARI_PX = 8;
+const KART_VARSAYILAN_GENISLIK = 980;
+const KART_AZAMI_YUKSEKLIK = 1920;
+const KART_ASGARI_YUKSEKLIK = 16; // pop girişinde ×0,8 küçülür; 0 px'e inen boyut cv2.resize'ı çökertir
+const KART_KOORD: Alan = (v, ad) => {
+  if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > 16384) throw new Reddedildi(`${ad} 0-16384 tamsayı (kaynak pikseli) olmalı`);
+  return v;
+};
+const KART_ALANLARI = new Map<string, Alan>([
+  ["x0", KART_KOORD],
+  ["y0", KART_KOORD],
+  ["x1", KART_KOORD],
+  ["y1", KART_KOORD],
+  ["bas", ZAMAN],
+  ["pop", sayiAlan(0.05, 2)],
+  ["karart", sayiAlan(0, 1)],
+  ["genislik", sayiAlan(100, 1080)],
+  ["orta_y", sayiAlan(0, 1920)],
+]);
+const kartGirdisi: Alan = (e, ad) => {
+  const k = girdiSusle(e, ad, KART_ALANLARI, ["x0", "y0", "x1", "y1"]);
+  const [x0, y0, x1, y1] = [k.x0, k.y0, k.x1, k.y1] as number[];
+  if (x1! - x0! < KART_ASGARI_PX || y1! - y0! < KART_ASGARI_PX) {
+    throw new Reddedildi(`${ad}: bölge en az ${KART_ASGARI_PX}×${KART_ASGARI_PX} px olmalı (x0 < x1, y0 < y1)`);
+  }
+  const gen = (k.genislik as number | undefined) ?? KART_VARSAYILAN_GENISLIK;
+  const yukseklik = ((y1! - y0!) * gen) / (x1! - x0!);
+  if (yukseklik > KART_AZAMI_YUKSEKLIK) {
+    throw new Reddedildi(`${ad}: büyütülmüş kart ${Math.round(yukseklik)} px yüksek olur, en çok ${KART_AZAMI_YUKSEKLIK}; bölgeyi genişlet ya da genislik'i küçült`);
+  }
+  if (yukseklik < KART_ASGARI_YUKSEKLIK) {
+    throw new Reddedildi(`${ad}: büyütülmüş kart ${yukseklik.toFixed(1)} px yüksek olur, en az ${KART_ASGARI_YUKSEKLIK}; bölgeyi yükselt ya da genislik'i büyüt`);
+  }
+  return k;
+};
+
 const CEKIM_ALAN_SEMALARI = new Map<string, Alan>([
   ["kadraj", diziAlan(20, kadrajGirdisi)],
   ["katman", diziAlan(10, katmanGirdisi)],
   ["isaret", diziAlan(10, isaretGirdisi)],
+  ["kart", kartGirdisi],
 ]);
 
 function sayiIste(v: unknown, ad: string): number {
@@ -306,11 +363,13 @@ function aralikIste(v: unknown, ad: string, alt: number, ust: number): number {
 }
 
 const CEKIM_ARALIKLARI: ReadonlyMap<string, [number, number]> = new Map([
-  ["hiz", [0.25, 4]],
+  ["hiz", [0.02, 4]], // 0,02 ≈ dondurulmuş kare (kur.py setpts=PTS/hiz; 0 sıfıra böler)
   ["gama", [0.2, 5]],
   ["parlaklik", [0.2, 3]],
   ["bulanik", [0, 60]],
   ["karart", [0, 1]],
+  ["vurus", [0, 0.5]], // kesimdeki fazladan yakınlık oranı (kur.py varsayılanı 0,05; 0 kapatır)
+  ["altyazi_y", [500, 1800]], // altyazının ekrandaki dikey merkezi (px / 1920); üst bant ve alt kenar dışı
 ]);
 
 function cekimiSusle(ham: unknown, sira: number, kaynakHarfleri: Set<string>): Record<string, unknown> {
@@ -465,7 +524,34 @@ function kaynaklariOku(dizin: string): Record<string, unknown> {
   return v;
 }
 
-export function cekimleriKur(k: Kokler, is: string, kayit: IsKaydi, taslak: unknown, sureOlc: SureOlcer = ffprobeSure): string {
+function kartlariOlc(dizin: string, cekimler: Record<string, unknown>[], kaynaklar: Record<string, unknown>, boyutOlc: BoyutOlcer): void {
+  const olculen = new Map<string, { w: number; h: number }>();
+  cekimler.forEach((c, i) => {
+    if (c.kart === undefined) return;
+    const harf = c.kaynak as string;
+    let b = olculen.get(harf);
+    if (b === undefined) {
+      const kay = kaynaklar[harf];
+      const dosya = duzObje(kay) ? kay.dosya : undefined;
+      if (typeof dosya !== "string" || dosya === "") throw new Reddedildi(`kaynaklar.json ${harf}.dosya yok`);
+      b = boyutOlc(path.resolve(dizin, dosya));
+      olculen.set(harf, b);
+    }
+    const k = c.kart as Record<string, number>;
+    if (k.x1! > b.w || k.y1! > b.h) {
+      throw new Reddedildi(`cekimler[${i}].kart bölgesi kaynak ${harf} boyutunu (${b.w}×${b.h}) aşıyor: x1=${k.x1}, y1=${k.y1}`);
+    }
+  });
+}
+
+export function cekimleriKur(
+  k: Kokler,
+  is: string,
+  kayit: IsKaydi,
+  taslak: unknown,
+  sureOlc: SureOlcer = ffprobeSure,
+  boyutOlc: BoyutOlcer = ffprobeBoyut,
+): string {
   const dizin = isYolu(k, is);
   if (!duzObje(taslak)) throw new Reddedildi("kurgu taslağı nesne olmalı");
   if (!Array.isArray(taslak.cekimler) || taslak.cekimler.length === 0) throw new Reddedildi("kurgu taslağında çekim yok");
@@ -476,6 +562,7 @@ export function cekimleriKur(k: Kokler, is: string, kayit: IsKaydi, taslak: unkn
   const kaynaklar = kaynaklariOku(dizin);
   const harfler = new Set(Object.keys(kaynaklar));
   const cekimler = taslak.cekimler.map((c, i) => cekimiSusle(c, i, harfler));
+  kartlariOlc(dizin, cekimler, kaynaklar, boyutOlc);
 
   let onceki = 0;
   cekimler.forEach((c, i) => {

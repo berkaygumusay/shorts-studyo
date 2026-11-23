@@ -11,6 +11,7 @@ import {
   metniDondur,
   onayliMetniDogrula,
   paketiKur,
+  type BoyutOlcer,
 } from "../src/dondur.js";
 import { KapiIhlali, Reddedildi } from "../src/hatalar.js";
 import type { IsKaydi, Oyun } from "../src/tipler.js";
@@ -56,8 +57,8 @@ function taslak(degis: (t: any) => void): unknown {
   degis(t);
   return t;
 }
-function kur(t: unknown = TASLAK, oyun: Oyun = GTA, sure = 6) {
-  const h = cekimleriKur(s.koklar, s.ad, kayit(oyun), t, sabitSure(sure));
+function kur(t: unknown = TASLAK, oyun: Oyun = GTA, sure = 6, boyutOlc: BoyutOlcer = () => { throw new Error("boyut ölçülmemeliydi"); }) {
+  const h = cekimleriKur(s.koklar, s.ad, kayit(oyun), t, sabitSure(sure), boyutOlc);
   return { h, cikti: JSON.parse(readFileSync(join(s.is, "cekimler.json"), "utf8")) as any };
 }
 
@@ -257,10 +258,83 @@ describe("değer doğrulama", () => {
       ["muzik", { ofset: 601 }], ["muzik", { db: "-16" }],
     ];
     for (const [a, v] of kotu) expect(() => kur(ayar({ [a]: v })), JSON.stringify(v)).toThrow(Reddedildi);
-    for (const c of [{ kt: -1 }, { hiz: 0.2 }, { hiz: 5 }, { gama: 0.1 }, { gama: 6 }, { parlaklik: 0.1 }, { parlaklik: 4 }, { bulanik: -1 }, { bulanik: 61 }, { karart: 1.1 }, { karart: "0.5" }, { altyazi: 0 }, { hiz: Infinity }]) {
+    for (const c of [{ kt: -1 }, { hiz: 0.019 }, { hiz: 0 }, { hiz: -1 }, { hiz: 5 }, { gama: 0.1 }, { gama: 6 }, { parlaklik: 0.1 }, { parlaklik: 4 }, { bulanik: -1 }, { bulanik: 61 }, { karart: 1.1 }, { karart: "0.5" }, { altyazi: 0 }, { hiz: Infinity }]) {
       expect(() => kur(cekim(c)), JSON.stringify(c)).toThrow(Reddedildi);
     }
     expect(() => kur(cekim({ hiz: 0.55, gama: 1.15, parlaklik: 1.25, bulanik: 30, karart: 0.5, altyazi: false }))).not.toThrow();
+    expect(kur(cekim({ hiz: 0.02 })).cikti.cekimler[0].hiz).toBe(0.02);
+  });
+
+  it("vurus ve altyazi_y: aralıkta geçer, dışında reddedilir", () => {
+    const { cikti } = kur(cekim({ vurus: 0, altyazi_y: 1500 }));
+    expect(cikti.cekimler[0].vurus).toBe(0);
+    expect(cikti.cekimler[0].altyazi_y).toBe(1500);
+    expect(kur(cekim({ vurus: 0.5, altyazi_y: 500 })).cikti.cekimler[0]).toMatchObject({ vurus: 0.5, altyazi_y: 500 });
+    expect(kur(cekim({ altyazi_y: 1800 })).cikti.cekimler[0].altyazi_y).toBe(1800);
+    for (const c of [{ vurus: -0.01 }, { vurus: 0.51 }, { vurus: "0.1" }, { altyazi_y: 0 }, { altyazi_y: 499 }, { altyazi_y: 1801 }, { altyazi_y: null }]) {
+      expect(() => kur(cekim(c)), JSON.stringify(c)).toThrow(Reddedildi);
+    }
+  });
+
+  describe("kart", () => {
+    const BOYUT = { w: 1920, h: 1080 };
+    const olculen: string[] = [];
+    const olc: BoyutOlcer = (yol) => {
+      olculen.push(yol);
+      return BOYUT;
+    };
+    const kartli = (k: unknown, ek: Record<string, unknown> = {}) => cekim({ kart: k, ...ek });
+    const KART = { x0: 1500, y0: 40, x1: 1900, y1: 160 };
+    beforeEach(() => (olculen.length = 0));
+
+    it("geçerli kart geçer; çekimin kaynağı ölçülür, kartsız kaynak ölçülmez", () => {
+      const k = { ...KART, bas: 0.3, pop: 0.22, karart: 0.45, genislik: 980, orta_y: 800 };
+      const { cikti } = kur(kartli(k, { altyazi: false }), GTA, 6, olc);
+      expect(cikti.cekimler[0].kart).toEqual(k);
+      expect(olculen).toEqual([join(s.is, "kaynak", "A.mp4")]);
+    });
+
+    it("kartsız taslak boyut ölçmez", () => {
+      expect(() => kur(TASLAK, GTA, 6, olc)).not.toThrow();
+      expect(olculen).toEqual([]);
+    });
+
+    it("bölge kaynak boyutunu aşarsa gerçek boyutu söyleyerek reddedilir", () => {
+      for (const k of [{ ...KART, x1: 1921 }, { x0: 0, y0: 100, x1: 1920, y1: 1081 }]) {
+        expect(() => kur(kartli(k), GTA, 6, olc), JSON.stringify(k)).toThrow(/1920.1080/);
+      }
+      expect(() => kur(kartli({ x0: 0, y0: 100, x1: 1920, y1: 1080 }), GTA, 6, olc)).not.toThrow();
+    });
+
+    it("bölge biçimi: tamsayı, sıralı, en az 8 px, eksi yok; büyütülmüş yükseklik 16–1920 px", () => {
+      for (const k of [
+        { ...KART, x0: -1 }, { ...KART, x0: 1.5 }, { ...KART, x1: 1500 }, { ...KART, x1: 1400 }, { ...KART, y1: 40 },
+        { ...KART, x1: 1507 }, { ...KART, y1: 47 }, { x0: 1, y0: 1, x1: 9 }, { ...KART, x0: "1500" },
+        { x0: 0, y0: 0, x1: 100, y1: 1000 }, { x0: 0, y0: 0, x1: 500, y1: 1000, genislik: 1000 },
+        { x0: 0, y0: 0, x1: 1920, y1: 8, genislik: 100 }, { x0: 0, y0: 0, x1: 1920, y1: 30 },
+      ]) {
+        expect(() => kur(kartli(k), GTA, 6, olc), JSON.stringify(k)).toThrow(Reddedildi);
+      }
+      expect(() => kur(kartli({ x0: 0, y0: 0, x1: 500, y1: 960, genislik: 1000 }), GTA, 6, olc)).not.toThrow();
+      expect(() => kur(kartli({ x0: 0, y0: 0, x1: 1920, y1: 32 }), GTA, 6, olc)).not.toThrow(); // 32×980/1920 ≈ 16,3 px
+    });
+
+    it("isteğe bağlı alanların aralıkları; tanımsız anahtar reddedilir", () => {
+      for (const ek of [
+        { pop: 0 }, { pop: 0.04 }, { pop: 2.1 }, { karart: -0.1 }, { karart: 1.1 }, { genislik: 99 }, { genislik: 1081 },
+        { orta_y: -1 }, { orta_y: 1921 }, { bas: -1 }, { renk: "beyaz" },
+      ]) {
+        expect(() => kur(kartli({ ...KART, ...ek }), GTA, 6, olc), JSON.stringify(ek)).toThrow(Reddedildi);
+      }
+      for (const k of [null, [], "kart", 1]) expect(() => kur(kartli(k), GTA, 6, olc), JSON.stringify(k)).toThrow(Reddedildi);
+    });
+
+    it("ölçülemeyen kaynak Reddedildi olur", () => {
+      const bozuk: BoyutOlcer = () => {
+        throw new Reddedildi("kaynak boyutu ölçülemedi: A.mp4");
+      };
+      expect(() => kur(kartli(KART), GTA, 6, bozuk)).toThrow(Reddedildi);
+    });
   });
 
   it("bitişiklik: bas tam önceki son olarak yazılır; kırpılan son çekim boşalırsa reddedilir", () => {

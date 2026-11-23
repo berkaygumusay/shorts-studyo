@@ -4,7 +4,7 @@ import path from "node:path";
 import { z } from "zod";
 import { type Ajan, type AjanAsamasi } from "./ajan.js";
 import { KILIT_ILETISI, type Butunluk, type Izin } from "./butunluk.js";
-import { cekimleriDogrula, cekimleriKur, metniDondur, onayliMetniDogrula, paketiKur, type SureOlcer } from "./dondur.js";
+import { cekimleriDogrula, cekimleriKur, metniDondur, onayliMetniDogrula, paketiKur, type BoyutOlcer, type SureOlcer } from "./dondur.js";
 import { gecis, isListele, isOku, isYaz, sifirla, taslakOku as taslakDosyasiOku, taslakYaz } from "./durum.js";
 import { AjanOturumYokHatasi, Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, KapiIhlali, Kilitli, MotorHatasi, Reddedildi } from "./hatalar.js";
 import { ajanOlaySuzgeci, okunurYollar } from "./ajan-izinleri.js";
@@ -30,6 +30,8 @@ export type IsAkisiBagimliliklari = {
   kesifOku: (kimlik: string) => Kesif | null;
   /** Anlatım süresi ölçer (varsayılan ffprobe); testlerde enjekte edilir. */
   sureOlcer?: SureOlcer;
+  /** Kanıt kartlı çekimlerde kaynak video boyutu ölçer (varsayılan ffprobe); testlerde enjekte edilir. */
+  boyutOlcer?: BoyutOlcer;
 };
 
 const AZAMI_AD = 64;
@@ -919,7 +921,7 @@ export class IsAkisi {
     const kayit = this.uretimKapisi(ad, false);
     const kurgu = this.taslakJson(ad, "kurgu.json");
     const paket = this.taslakJson(ad, "paket.json");
-    const sha = cekimleriKur(this.b.k, ad, kayit, kurgu, this.b.sureOlcer);
+    const sha = cekimleriKur(this.b.k, ad, kayit, kurgu, this.b.sureOlcer, this.b.boyutOlcer);
     paketiKur(this.b.k, ad, paket);
     return sha;
   }

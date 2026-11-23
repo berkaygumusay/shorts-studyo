@@ -145,6 +145,7 @@ function kur(senaryo: Senaryo = ILK_SENARYO([kurguAdimi(), kurguAdimi()])): Kuru
     saat: () => new Date(2026, 0, 2, 3, 4, 5),
     kesifOku: () => null,
     sureOlcer: () => 6,
+    boyutOlcer: () => ({ w: 1920, h: 1080 }),
   });
   return { akis, ajan };
 }
@@ -359,6 +360,23 @@ describe("üretim: reddedilen taslak ve kontrol turları", () => {
     expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu", "kurgu_duzelt", "kurgu_bak"]);
     expect(ajan.cagrilar[1]!.girdi).toMatchObject({ rapor: null, red: expect.stringContaining("ffmpeg_filtre") });
     expect(son).toMatchObject({ asama: "bitti", durum: "bitti", kontrol_turu: 1 });
+  });
+
+  it("kanıt kartı: kaynak boyutunu aşan bölge gerçek boyutla reddedilir, düzeltilen kart cekimler.json'a girer", async () => {
+    kayitHazirla();
+    const kartli = (x1: number) =>
+      JSON.stringify({
+        cekimler: (JSON.parse(TASLAK_KURGU) as { cekimler: Record<string, unknown>[] }).cekimler.map((c, i) =>
+          i === 0 ? { ...c, hiz: 0.02, vurus: 0, altyazi: false, kart: { x0: 1500, y0: 40, x1, y1: 160 } } : c,
+        ),
+      });
+    const { akis, ajan } = kur({ kurgu: kurguAdimi(kartli(2000)), kurgu_duzelt: kurguAdimi(kartli(1900)) });
+    const son = await kos(akis);
+    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu", "kurgu_duzelt", "kurgu_bak"]);
+    expect(ajan.cagrilar[1]!.girdi).toMatchObject({ red: expect.stringContaining("1920×1080") });
+    expect(son).toMatchObject({ asama: "bitti", durum: "bitti" });
+    const tablo = JSON.parse(fs.readFileSync(path.join(is(), "cekimler.json"), "utf8")) as { cekimler: Record<string, unknown>[] };
+    expect(tablo.cekimler[0]).toMatchObject({ hiz: 0.02, vurus: 0, altyazi: false, kart: { x0: 1500, y0: 40, x1: 1900, y1: 160 } });
   });
 
   it("üç ardışık reddedilen taslak: kurgu adımı hata, render yok", async () => {
