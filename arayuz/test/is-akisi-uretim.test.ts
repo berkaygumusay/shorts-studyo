@@ -30,8 +30,8 @@ const METIN = {
 
 const KURGU = senaryoyuYukle(KAYITLAR).kurgu as SahteAdim;
 const KURGU_CIKTISI = (KURGU.cikti ?? {}) as Record<string, unknown>;
-const TASLAK_KURGU = KURGU.dosyalar!["taslak/kurgu.json"]!;
-const TASLAK_PAKET = KURGU.dosyalar!["taslak/paket.json"]!;
+const TASLAK_KURGU = JSON.stringify(KURGU_CIKTISI.kurgu, null, 1) + "\n";
+const TASLAK_PAKET = JSON.stringify(KURGU_CIKTISI.paket, null, 1) + "\n";
 
 let k: Kokler;
 let argvler: string[][];
@@ -42,7 +42,6 @@ let sira: Sira;
 let yayin: OlayYayini;
 let butunluk: Butunluk;
 let motor: Motor;
-let yazilabilirler: string[][];
 let ajanOnce: ((asama: string) => void) | undefined;
 let ajanSonra: ((asama: string) => void) | undefined;
 let sesBasladi: (() => void) | undefined;
@@ -110,8 +109,7 @@ const calistirici: Calistirici = async (_komut, arg, s) => {
 };
 
 const kurguAdimi = (taslakKurgu = TASLAK_KURGU, taslakPaket = TASLAK_PAKET, cikti: Record<string, unknown> = KURGU_CIKTISI): SahteAdim => ({
-  cikti,
-  dosyalar: { "taslak/kurgu.json": taslakKurgu, "taslak/paket.json": taslakPaket },
+  cikti: { ...cikti, kurgu: JSON.parse(taslakKurgu), paket: JSON.parse(taslakPaket) },
 });
 
 const BAK_TEMIZ: SahteAdim = { cikti: { sorun: null, emin_olunmayan_kareler: [] } };
@@ -125,7 +123,6 @@ function kur(senaryo: Senaryo = ILK_SENARYO([kurguAdimi(), kurguAdimi()])): Kuru
   const ajan = new SahteAjan({ kurgu_bak: BAK_TEMIZ, ...senaryo });
   const sarmal = {
     calistir: async (i: Parameters<SahteAjan["calistir"]>[0]) => {
-      yazilabilirler.push(i.yazilabilir);
       ajanOnce?.(i.asama);
       const sonuc = await ajan.calistir(i);
       ajanSonra?.(i.asama);
@@ -204,7 +201,6 @@ beforeEach(() => {
   kontrolSonuclari = [];
   onceKancasi = {};
   sesiBekle = false;
-  yazilabilirler = [];
   ajanOnce = undefined;
   ajanSonra = undefined;
   sesBasladi = undefined;
@@ -215,13 +211,14 @@ beforeEach(() => {
 });
 
 describe("üretim: mutlu yol ve adım sırası", () => {
-  it("tam yol: motor adımları sırayla, ajan taslak dizinine yazabilir, paket + islenen + temizlik", async () => {
+  it("tam yol: motor adımları sırayla, sunucu taslağı yazar, paket + islenen + temizlik", async () => {
     kayitHazirla();
     const { akis, ajan } = kur();
     const son = await kos(akis);
     expect(argvler.map((a) => a[0])).toEqual(["seslendir", "sik", "zaman", "muzik-gecici", "kur", "kontrol", "paket"]);
     expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu", "kurgu_bak"]);
-    expect(yazilabilirler).toEqual([[path.join(is(), "taslak")], []]); // kurgu_bak yazamaz
+    expect(fs.readFileSync(path.join(is(), "taslak", "kurgu.json"), "utf8")).toBe(JSON.stringify(KURGU_CIKTISI.kurgu, null, 1) + "\n");
+    expect(fs.readFileSync(path.join(is(), "taslak", "paket.json"), "utf8")).toBe(JSON.stringify(KURGU_CIKTISI.paket, null, 1) + "\n");
     expect(son).toMatchObject({ asama: "bitti", durum: "bitti", hata: null, paket: path.join(k.inceleme, AD), kontrol_turu: 0 });
     expect(son.cekimler_sha).toMatch(/^[0-9a-f]{64}$/);
     expect(Object.values(son.adimlar).every((d) => d === "bitti")).toBe(true);
@@ -614,6 +611,48 @@ describe("üretim: kapılar ve taslak bütünlüğü (inceleme 1)", () => {
     expect(sayim("paket")).toBe(1); // yalnız çöken ilk çağrı
     expect(fs.existsSync(path.join(k.inceleme, AD))).toBe(false);
     expect(satirlar()).toEqual([]);
+  });
+
+  it("sunucu_taslagi_kosudan_sonra_yazar: kapı açıkken (ajanSonra) taslak yok; akış bitince var ve cekimler_sha dolu", async () => {
+    kayitHazirla();
+    const gorulen: boolean[] = [];
+    ajanSonra = (asama) => {
+      if (asama === "kurgu") gorulen.push(fs.existsSync(path.join(is(), "taslak", "kurgu.json")));
+    };
+    const { akis } = kur();
+    const son = await kos(akis);
+    expect(gorulen).toEqual([false]);
+    expect(fs.existsSync(path.join(is(), "taslak", "kurgu.json"))).toBe(true);
+    expect(son.cekimler_sha).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("ajan_taslaga_yazarsa_ihlal: taslak dizini kapıda izinli değildir", async () => {
+    kayitHazirla();
+    const { akis } = kur({ kurgu: { ...kurguAdimi(), dosyalar: { "taslak/kurgu.json": TASLAK_KURGU } } });
+    const son = await kos(akis);
+    expect(son).toMatchObject({ durum: "hata", kurcalandi: true });
+    expect(son.hata?.ileti).toContain("taslak/kurgu.json");
+    expect(butunluk.kilitli).toBe(false);
+    expect([sayim("kur"), sayim("kontrol"), sayim("paket")]).toEqual([0, 0, 0]);
+  });
+
+  it("metin_degismeli_taslak_yazilmaz: iş metin onayına döner, taslak/kurgu.json ve paket.json yok", async () => {
+    kayitHazirla();
+    const { akis } = kur({ kurgu: { cikti: { ...KURGU_CIKTISI, metin_degismeli: { neden: "x" }, kurgu: {}, paket: {} } } });
+    const son = await kos(akis);
+    expect(son).toMatchObject({ asama: "metin_onayi", durum: "bekliyor" });
+    expect(fs.existsSync(path.join(is(), "taslak", "kurgu.json"))).toBe(false);
+    expect(fs.existsSync(path.join(is(), "taslak", "paket.json"))).toBe(false);
+  });
+
+  it("bos_taslak_reddedilir_tur_sayar: kurgu {} → çekim yok reddi, kurgu_duzelt turu", async () => {
+    kayitHazirla();
+    const { akis, ajan } = kur({ kurgu: { cikti: { ...KURGU_CIKTISI, kurgu: {} } }, kurgu_duzelt: [kurguAdimi()], kurgu_bak: BAK_TEMIZ });
+    const son = await kos(akis);
+    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu", "kurgu_duzelt", "kurgu_bak"]);
+    expect(ajan.cagrilar[1]!.girdi).toMatchObject({ red: expect.stringContaining("çekim yok") });
+    expect(son).toMatchObject({ asama: "bitti", durum: "bitti", kontrol_turu: 1 });
+    expect(son.paket).not.toBeNull();
   });
 
   it("kurgu ajanı taslak/metin.json'ı yeniden yazarsa: hata + kurcalandi", async () => {

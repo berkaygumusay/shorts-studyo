@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { yazilabilirYollar, type Ajan, type AjanAsamasi } from "./ajan.js";
+import { type Ajan, type AjanAsamasi } from "./ajan.js";
 import { KILIT_ILETISI, type Butunluk, type Izin } from "./butunluk.js";
 import { cekimleriDogrula, cekimleriKur, metniDondur, onayliMetniDogrula, paketiKur, type SureOlcer } from "./dondur.js";
 import { gecis, isListele, isOku, isYaz, sifirla, taslakOku as taslakDosyasiOku, taslakYaz } from "./durum.js";
@@ -614,24 +614,20 @@ export class IsAkisi {
   }
 
   /**
-   * Ajanı bütünlük kapısı içinde çalıştırır; sunucunun yazdığı tek dosya canlı olay günlüğüdür. Kurgu
-   * aşamalarında ek olarak `<iş>/taslak` dizin ağacı ajana açıktır (başka hiçbir yol yazılamaz).
+   * Ajanı bütünlük kapısı içinde çalıştırır; sunucunun yazdığı tek dosya canlı olay günlüğüdür. Ajan
+   * hiçbir yere yazamaz; kurgu taslağını da sunucu koşudan sonra yazar (`kurguAjani`).
    */
   private ajanCalistir<T>(ad: string, asama: AjanAsamasi, girdi: unknown, sema: z.ZodType<T>, oturum: string | null, sinyal: AbortSignal) {
     const dizin = isYolu(this.b.k, ad);
-    const yazilabilir = yazilabilirYollar(asama, dizin);
-    const izinli: Izin[] = [{ dosya: path.join(dizin, "olaylar.jsonl") }, ...yazilabilir];
+    const izinli: Izin[] = [{ dosya: path.join(dizin, "olaylar.jsonl") }];
     // Ajanın olay metni (gerçek ajanda model çıktısı) hiçbir yere yazılmaz; yalnız sabit bir canlılık satırı.
     let sonOlay = Number.NEGATIVE_INFINITY;
-    // Taslak dizini kapı anlık görüntüsünden önce var olmalı (izinli kök dizin olmak zorunda).
-    for (const y of yazilabilir) fs.mkdirSync(y, { recursive: true });
     return this.b.butunluk.korumali(izinli, () =>
       this.b.ajan.calistir({
         asama,
         girdi,
         sema,
         calismaDizini: dizin,
-        yazilabilir,
         oturum,
         sinyal,
         olay: () => {
@@ -921,8 +917,8 @@ export class IsAkisi {
   }
 
   /**
-   * Kurgu ailesinin (kurgu, kurgu_duzelt, kurgu_bak) ortak çağrısı: taslak ağacı ajana açıktır ama insanın
-   * yeniden onaylayacağı `taslak/metin.json` değil; baytları önceden alınır, değişirse `KapiIhlali`.
+   * Kurgu ailesinin (kurgu, kurgu_duzelt, kurgu_bak) ortak çağrısı: ajan hiçbir yere yazamaz (kapı); ayrıca
+   * insanın onaylayacağı `taslak/metin.json` baytları önceden alınır, değişirse `KapiIhlali` (savunma).
    * Dönen oturum `kurgu_oturum`'a yazılır.
    */
   private async kurguOturumluCalistir<T>(ad: string, asama: AjanAsamasi, girdi: unknown, sema: z.ZodType<T>, oturum: string | null, sinyal: AbortSignal, takip: Takip): Promise<T> {
@@ -964,6 +960,11 @@ export class IsAkisi {
   private async kurguAjani(ad: string, asama: "kurgu" | "kurgu_duzelt", girdi: unknown, sinyal: AbortSignal, takip: Takip): Promise<KurguCiktisi> {
     const oturum = asama === "kurgu" ? null : (this.varOlan(ad).kurgu_oturum ?? null);
     const cikti = await this.kurguOturumluCalistir(ad, asama, girdi, KurguCiktisiSemasi, oturum, sinyal, takip);
+    // Tek taslak yazım yeri: ajan bitti, kapı kapandı. metin_degismeli doluysa yazılmaz (metneDon izler).
+    if (cikti.metin_degismeli === null) {
+      taslakYaz(this.b.k, ad, "kurgu.json", JSON.stringify(cikti.kurgu, null, 1) + "\n");
+      taslakYaz(this.b.k, ad, "paket.json", JSON.stringify(cikti.paket, null, 1) + "\n");
+    }
     this.yaz(ad, { ...this.varOlan(ad), kare_uyarilari: this.kareleriTemizle(cikti.emin_olunmayan_kareler) });
     return cikti;
   }

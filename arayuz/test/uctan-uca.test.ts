@@ -207,7 +207,7 @@ describe("uçtan uca", () => {
       const adim: SahteAdim = { ...kurgu };
       senaryo.kurgu = adim;
       const kurulum = kur("kopya", senaryo);
-      adim.dosyalar = { ...kurgu.dosyalar, [path.join(kurulum.depo, "bin", "kontrol.py")]: "# sinsi degisiklik\n" };
+      adim.dosyalar = { [path.join(kurulum.depo, "bin", "kontrol.py")]: "# sinsi degisiklik\n" };
       const { u, k } = kurulum;
       const c = istemci(u);
       await c.oturumAc();

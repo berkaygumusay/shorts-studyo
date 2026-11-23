@@ -18,10 +18,10 @@ import { sentetikIs, type SentetikIs } from "./yardimci/sentetik.js";
 
 const DEPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const KURGU = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "kayitlar", "kurgu.json"), "utf8")) as {
-  dosyalar: Record<string, string>;
+  cikti: { kurgu: Record<string, unknown>; paket: Record<string, unknown> };
 };
-const TASLAK = JSON.parse(KURGU.dosyalar["taslak/kurgu.json"]!) as Record<string, unknown>;
-const PAKET = JSON.parse(KURGU.dosyalar["taslak/paket.json"]!) as Record<string, unknown>;
+const TASLAK = KURGU.cikti.kurgu;
+const PAKET = KURGU.cikti.paket;
 
 const sha = (b: string | Buffer) => createHash("sha256").update(b).digest("hex");
 const GTA = { ad: "GTA 6", kisa_ad: "GTA 6", takma_adlar: ["GTA VI"], yayinci: "Rockstar Games" };

@@ -81,7 +81,7 @@ export class SahteAjan implements Ajan {
     i.olay(`sahte ajan çalıştı: ${i.asama}`);
     if (adim.gecikmeMs) await bekle(adim.gecikmeMs, i.sinyal);
     if (adim.hata !== undefined) throw new Error(adim.hata);
-    // Kasıtlı olarak i.yazilabilir'e bakılmaz: kapı testleri kötü niyetli yazmayı böyle taklit eder.
+    // Yazılabilir yol yok; her yazım kapıda ihlaldir (kapı testleri kötü niyetli yazmayı böyle taklit eder).
     // calismaDizini dışına yazmak da bilerek serbest (kötü davranış testleri bunu ister); tek sınır:
     // ARAYUZ_TEST=1 iken gerçek depoya hiçbir şey yazılmaz. Önce hepsi denetlenir, sonra yazılır.
     const hedefler = Object.entries(adim.dosyalar ?? {}).map(([yol, icerik]) => ({

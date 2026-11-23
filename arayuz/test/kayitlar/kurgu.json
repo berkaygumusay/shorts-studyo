@@ -2,10 +2,54 @@
   "cikti": {
     "metin_degismeli": null,
     "ozet": "A ve B kaynakları dönüşümlü, dört çekim, toplam 6 saniye.",
-    "emin_olunmayan_kareler": []
-  },
-  "dosyalar": {
-    "taslak/kurgu.json": "{\n  \"ayar\": {\n    \"konu\": \"GHOST TRAIN\"\n  },\n  \"cekimler\": [\n    { \"bas\": 0.0, \"son\": 1.5, \"kaynak\": \"A\", \"kt\": 0.0 },\n    { \"bas\": 1.5, \"son\": 3.0, \"kaynak\": \"B\", \"kt\": 0.5 },\n    { \"bas\": 3.0, \"son\": 4.5, \"kaynak\": \"A\", \"kt\": 1.5 },\n    { \"bas\": 4.5, \"son\": 6.0, \"kaynak\": \"B\", \"kt\": 2.0 }\n  ]\n}\n",
-    "taslak/paket.json": "{\n  \"basliklar\": [\n    \"The Ghost Train in RDR2 #shorts\",\n    \"RDR2'nin hayalet treni\",\n    \"RDR2 Ghost Train gizemi\"\n  ],\n  \"aciklama\": \"Red Dead Redemption 2'deki hayalet tren gizemi.\",\n  \"sabit_yorum\": \"Kaynaklar: IGN ve Shirrako.\",\n  \"hashtag\": [\"#rdr2\", \"#reddeadredemption2\", \"#shorts\"],\n  \"notlar\": [\"Metin ilk cümlede oyun adını içerir.\"]\n}\n"
+    "emin_olunmayan_kareler": [],
+    "kurgu": {
+      "ayar": {
+        "konu": "GHOST TRAIN"
+      },
+      "cekimler": [
+        {
+          "bas": 0.0,
+          "son": 1.5,
+          "kaynak": "A",
+          "kt": 0.0
+        },
+        {
+          "bas": 1.5,
+          "son": 3.0,
+          "kaynak": "B",
+          "kt": 0.5
+        },
+        {
+          "bas": 3.0,
+          "son": 4.5,
+          "kaynak": "A",
+          "kt": 1.5
+        },
+        {
+          "bas": 4.5,
+          "son": 6.0,
+          "kaynak": "B",
+          "kt": 2.0
+        }
+      ]
+    },
+    "paket": {
+      "basliklar": [
+        "The Ghost Train in RDR2 #shorts",
+        "RDR2'nin hayalet treni",
+        "RDR2 Ghost Train gizemi"
+      ],
+      "aciklama": "Red Dead Redemption 2'deki hayalet tren gizemi.",
+      "sabit_yorum": "Kaynaklar: IGN ve Shirrako.",
+      "hashtag": [
+        "#rdr2",
+        "#reddeadredemption2",
+        "#shorts"
+      ],
+      "notlar": [
+        "Metin ilk cümlede oyun adını içerir."
+      ]
+    }
   }
 }

@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { yazilabilirYollar, type Ajan } from "./ajan.js";
+import type { Ajan } from "./ajan.js";
 import { adaylariKur, kartlariKur, type VideoKaynagi } from "./adaylar.js";
 import { KILIT_ILETISI, type Butunluk, type Izin } from "./butunluk.js";
 import { isOku, isYaz, kesifListele, kesifOku, kesifYaz } from "./durum.js";
@@ -366,7 +366,6 @@ export class KesifAkisi {
         girdi,
         sema,
         calismaDizini: this.b.k.depo,
-        yazilabilir: yazilabilirYollar(asama, null),
         oturum,
         sinyal,
         olay: () => {

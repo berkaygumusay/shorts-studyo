@@ -68,10 +68,14 @@ export const MetinDenetimiSemasi = z.object({
 });
 export type MetinDenetimi = z.infer<typeof MetinDenetimiSemasi>;
 
+const TaslakNesnesi = z.record(z.string(), z.unknown());
 export const KurguCiktisiSemasi = z.object({
   metin_degismeli: z.object({ neden: z.string() }).nullable(),
   ozet: z.string(),
   emin_olunmayan_kareler: z.array(z.object({ zaman: z.number().min(0), neden: z.string() })),
+  // Bilerek gevşek: biçim denetimi cekimleriKur/paketiKur'dadır (red → kurgu_duzelt turu). İkisi de zorunlu.
+  kurgu: TaslakNesnesi, // taslak/kurgu.json içeriği ({ ayar, cekimler }); metin_degismeli doluysa {}
+  paket: TaslakNesnesi, // taslak/paket.json içeriği; metin_degismeli doluysa {}
 });
 export type KurguCiktisi = z.infer<typeof KurguCiktisiSemasi>;
 
