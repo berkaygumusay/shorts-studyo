@@ -19,6 +19,7 @@ import {
   olayEkle,
   olaylariOku,
   sifirla,
+  siraOnbelleginiTemizle,
   taslakOku,
   taslakYaz,
   yaridaKalanlariIsaretle,
@@ -394,5 +395,57 @@ describe("keşif deposu ve taslak", () => {
     } finally {
       yazici.kill("SIGKILL");
     }
+  });
+});
+
+describe("olay sıra numarası önbelleği", () => {
+  const log = () => path.join(k.isler, "is1", "olaylar.jsonl");
+  const ekle = (f: typeof fs = fs) => olayEkle(k, "is1", { tur: "motor", ileti: "x" }, undefined, f);
+  beforeEach(() => siraOnbelleginiTemizle());
+
+  it("on_bin_olay_tek_okuma", () => {
+    let okuma = 0;
+    const sayan = {
+      ...fs,
+      readFileSync: ((...a: Parameters<typeof fs.readFileSync>) => {
+        if (String(a[0]) === log()) okuma++;
+        return fs.readFileSync(...a);
+      }) as typeof fs.readFileSync,
+    } as typeof fs;
+    let son = 0;
+    for (let i = 0; i < 10_000; i++) son = ekle(sayan).sira;
+    expect(okuma).toBeLessThanOrEqual(1);
+    expect(son).toBe(10_000);
+    const hepsi = olaylariOku(k, "is1");
+    expect(hepsi).toHaveLength(10_000);
+    expect(hepsi.map((o) => o.sira)).toEqual(Array.from({ length: 10_000 }, (_, i) => i + 1));
+  }, 60_000);
+
+  it("disaridan_yazim_yeniden_okur", () => {
+    for (let i = 0; i < 3; i++) ekle();
+    fs.appendFileSync(log(), JSON.stringify({ sira: 50, zaman: new Date().toISOString(), tur: "motor", ileti: "dis" }) + "\n");
+    expect(ekle().sira).toBe(51);
+  });
+
+  it("kesilmis_dosya_yeniden_okur", () => {
+    for (let i = 0; i < 5; i++) ekle();
+    const satirlar = fs.readFileSync(log(), "utf8").split("\n").slice(0, 2);
+    fs.writeFileSync(log(), satirlar.join("\n") + "\n");
+    expect(ekle().sira).toBe(3);
+  });
+
+  it("yarim_satir_onarimi_korunur", () => {
+    for (let i = 0; i < 2; i++) ekle();
+    fs.appendFileSync(log(), '{"sira":9,"zam');
+    expect(ekle().sira).toBe(3);
+    expect(fs.readFileSync(log(), "utf8").endsWith("\n")).toBe(true);
+    expect(olaylariOku(k, "is1").map((o) => o.sira)).toEqual([1, 2, 3]);
+    expect(ekle().sira).toBe(4);
+  });
+
+  it("silinip_yeniden_olusan_dosya", () => {
+    for (let i = 0; i < 3; i++) ekle();
+    fs.rmSync(log());
+    expect(ekle().sira).toBe(1);
   });
 });

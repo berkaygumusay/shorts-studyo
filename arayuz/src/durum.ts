@@ -125,13 +125,49 @@ function gunlukSatirlari(yol: string, fs: Dosyalar): { olaylar: Olay[]; sonaNewl
   return { olaylar, sonaNewlineVar: metin === "" || metin.endsWith("\n") };
 }
 
+type SiraKaydi = { sira: number; boyut: number; ino: number; sonaNewline: boolean };
+const siraOnbellegi = new Map<string, SiraKaydi>();
+
+/** Yalnız testler için. */
+export function siraOnbelleginiTemizle(): void {
+  siraOnbellegi.clear();
+}
+
+function dosyaKimligi(yol: string, fs: Dosyalar): { boyut: number; ino: number } | null {
+  try {
+    const st = fs.lstatSync(yol);
+    return { boyut: st.size, ino: st.ino };
+  } catch {
+    return null;
+  }
+}
+
 function olayEkleYol(yol: string, olay: Omit<Olay, "sira" | "zaman">, saat: Saat, fs: Dosyalar): Olay {
-  const { olaylar, sonaNewlineVar } = gunlukSatirlari(yol, fs);
-  const sira = olaylar.reduce((en, o) => Math.max(en, o.sira), 0) + 1;
+  const kimlik = dosyaKimligi(yol, fs);
+  let onceki = siraOnbellegi.get(yol);
+  if (onceki && (!kimlik || onceki.boyut !== kimlik.boyut || onceki.ino !== kimlik.ino)) onceki = undefined;
+  let sira: number;
+  let sonaNewlineVar: boolean;
+  if (onceki) {
+    sira = onceki.sira + 1;
+    sonaNewlineVar = onceki.sonaNewline;
+  } else {
+    siraOnbellegi.delete(yol);
+    const okunan = gunlukSatirlari(yol, fs);
+    sira = okunan.olaylar.reduce((en, o) => Math.max(en, o.sira), 0) + 1;
+    sonaNewlineVar = okunan.sonaNewlineVar;
+  }
   const tam = semayla(OlaySemasi, { sira, zaman: saat().toISOString(), ...olay }, yol);
   fs.mkdirSync(path.dirname(yol), { recursive: true });
   // Yarım satırın sonuna yapışmasın diye önce satır sonu.
-  fs.appendFileSync(yol, (sonaNewlineVar ? "" : "\n") + JSON.stringify(tam) + "\n");
+  const yazilan = (sonaNewlineVar ? "" : "\n") + JSON.stringify(tam) + "\n";
+  fs.appendFileSync(yol, yazilan);
+  // Yalnız yazımın tam bizim yazdığımız kadar büyüttüğü doğrulanırsa önbelleğe al
+  // (araya giren dış yazım varsa bir sonraki çağrı dosyayı yeniden okur).
+  const yeni = dosyaKimligi(yol, fs);
+  const beklenen = (kimlik?.boyut ?? 0) + Buffer.byteLength(yazilan);
+  if (yeni && yeni.boyut === beklenen) siraOnbellegi.set(yol, { sira, boyut: yeni.boyut, ino: yeni.ino, sonaNewline: true });
+  else siraOnbellegi.delete(yol);
   return tam;
 }
 
