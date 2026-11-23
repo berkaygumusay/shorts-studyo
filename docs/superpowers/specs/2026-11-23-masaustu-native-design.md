@@ -1,6 +1,6 @@
 # Shorts Stüdyo: native macOS uygulaması — tasarım
 
-Tarih: 2026-11-23 · Durum: kullanıcı onayı bekliyor (yapıcı denetiminden geçti)
+Tarih: 2026-11-23 · Durum: kullanıcı onayladı (2026-11-23)
 Üst belgeler: `2026-11-22-shorts-studyo-arayuz-design.md` (akış, kapılar, güvenlik), `2026-11-22-plan-2c-ekranlar-design.md`
 (ekranların içeriği ve durum tablosu; bu not onların **görünümünü ve kabuğunu** değiştirir, davranışını değil).
 Taslaklar (yerel, git dışı): `.superpowers/brainstorm/55449-1795415771/content/` — `tema-yonleri.html`, `tema-gumus.html`
