@@ -2,6 +2,9 @@ import Foundation
 
 /// İnsan kapısı 2: ücretli üretimden önce metin onayı. Bütün kararlar burada; görünüm yalnız gösterir.
 /// Hata durumunda kapalı kalır: taslak yok, çakışma, kilit, bekleyen istek ya da eksik kutu -> `onaylaEtkin` false.
+/// Swift `String ==` kanonik eşdeğerliği sayar (é == e+U+0301); kapı kararlarında bayt bayt karşılaştırılır.
+private func tamEsit(_ a: String, _ b: String) -> Bool { a.utf8.elementsEqual(b.utf8) }
+
 public struct MetinOnayiDurumu: Equatable, Sendable {
     public private(set) var metin: String
     /// Düzenlemenin dayandığı taslak sha'sı; onay isteğinde `taslak_sha` olarak gider.
@@ -28,12 +31,13 @@ public struct MetinOnayiDurumu: Equatable, Sendable {
     }
 
     public mutating func yanitGuncellendi(_ y: IsYaniti) {
-        if y.taslak?.sha != yanit.taslak?.sha || y.kayit.guncelleme != yanit.kayit.guncelleme { kutulariSifirla() }
+        if y.taslak?.sha != yanit.taslak?.sha || y.kayit.guncelleme != yanit.kayit.guncelleme
+            || y.kayit.metinUyarilari != yanit.kayit.metinUyarilari { kutulariSifirla() }
         yanit = y
     }
 
-    public mutating func yeniTaslagiAl() {
-        guard let t = yanit.taslak else { return }
+    public mutating func yeniTaslagiAl(bekliyor: Bool) {
+        guard !bekliyor, let t = yanit.taslak else { return }
         temel = t.sha
         metin = t.cikti.metin
         uyariMetni = nil
@@ -44,7 +48,11 @@ public struct MetinOnayiDurumu: Equatable, Sendable {
         yaz(ilkCumleyiDegistir(metin, varyant), bekliyor: bekliyor)
     }
 
-    public mutating func onayBasarili() { uyariMetni = metin }
+    /// `gonderilen`: tıklama anında `onayIstegi().metin` ile alınan, sunucuya giden metin (sonradan düzenlenen değil).
+    public mutating func onayBasarili(gonderilen: String) {
+        uyariMetni = gonderilen
+        kutulariSifirla()
+    }
 
     public var cakisma: Bool {
         guard let t = yanit.taslak else { return false }
@@ -53,7 +61,7 @@ public struct MetinOnayiDurumu: Equatable, Sendable {
 
     public var bilinmiyorSayisi: Int { yanit.taslak?.cikti.iddialar.filter { $0.durum == .bilinmiyor }.count ?? 0 }
 
-    public var uyariKutusuGerekli: Bool { !yanit.kayit.metinUyarilari.isEmpty && uyariMetni != nil && metin == uyariMetni }
+    public var uyariKutusuGerekli: Bool { !yanit.kayit.metinUyarilari.isEmpty && uyariMetni.map { tamEsit(metin, $0) } ?? false }
 
     public var okudumEtiketi: String {
         let n = bilinmiyorSayisi
@@ -65,7 +73,7 @@ public struct MetinOnayiDurumu: Equatable, Sendable {
     public var mevcutKancaIndeksi: Int? {
         guard let t = yanit.taslak else { return nil }
         let ilk = jsKirp(ilkCumle(metin))
-        return t.cikti.kancaVaryantlari.firstIndex { jsKirp($0) == ilk }
+        return t.cikti.kancaVaryantlari.firstIndex { tamEsit(jsKirp($0), ilk) }
     }
 
     public var parcalar: [MetinParcasi] { vurgula(metin, yanit.kayit.metinUyarilari.map(\.cumle)) }

@@ -95,7 +95,7 @@ struct MetinOnayiDurumuTestleri {
         d.okudum = true
         #expect(!d.onaylaEtkin(kilitli: false, bekliyor: false))
         #expect(d.metin == "Benim duzenlemem.")
-        d.yeniTaslagiAl()
+        d.yeniTaslagiAl(bekliyor: false)
         #expect(d.temel == "s2" && d.metin == "Yeni taslak." && !d.cakisma)
         #expect(d.uyariMetni == nil && !d.okudum)
         #expect(d.depoGirisi() == TaslakDeposu.Giris(sha: "s2", metin: "Yeni taslak.", gonderilen: nil))
@@ -161,13 +161,115 @@ struct MetinOnayiDurumuTestleri {
         var d = MetinOnayiDurumu(yanit: yanitOrnegi(uyarilar: ["Ikinci cumle."]), kayitli: nil)
         d.yaz("Yeni.", bekliyor: false)
         #expect(d.depoGirisi() == TaslakDeposu.Giris(sha: "s1", metin: "Yeni.", gonderilen: nil))
-        d.onayBasarili()
+        d.okudum = true
+        d.onayBasarili(gonderilen: "Yeni.")
         #expect(d.depoGirisi().gonderilen == "Yeni.")
+        #expect(d.uyariKutusuGerekli)
+        #expect(!d.okudum && !d.uyariyiGordum)
+        #expect(!d.onaylaEtkin(kilitli: false, bekliyor: false))
+        d.okudum = true
+        #expect(!d.onaylaEtkin(kilitli: false, bekliyor: false))
+        d.uyariyiGordum = true
+        #expect(d.onaylaEtkin(kilitli: false, bekliyor: false))
     }
 
     @Test func parcalar_ve_sayilar() {
         let d = MetinOnayiDurumu(yanit: yanitOrnegi(uyarilar: ["Ikinci cumle."]), kayitli: nil)
         #expect(d.parcalar.contains { $0.uyari && $0.metin == "Ikinci cumle." })
         #expect(d.kelimeSayisi == 4)
+    }
+
+    @Test func gec_basari_gonderilmeyen_metni_kabul_etmez() {
+        var d = MetinOnayiDurumu(yanit: yanitOrnegi(uyarilar: ["Ikinci cumle."]), kayitli: nil)
+        d.yaz("SENT", bekliyor: false)
+        let gonderilen = d.onayIstegi().metin
+        d.yaz("UNSENT", bekliyor: false)
+        d.onayBasarili(gonderilen: gonderilen)
+        #expect(!d.uyariKutusuGerekli)
+        d.okudum = true
+        d.uyariyiGordum = true
+        #expect(!d.onayIstegi().uyarilariKabul)
+    }
+
+    @Test func gonderilen_metne_geri_donunce_yeni_onay_gerekir() {
+        var d = MetinOnayiDurumu(yanit: yanitOrnegi(uyarilar: ["x"]), kayitli: nil)
+        d.yaz("SENT", bekliyor: false)
+        d.onayBasarili(gonderilen: "SENT")
+        d.yaz("baska", bekliyor: false)
+        d.yaz("SENT", bekliyor: false)
+        #expect(d.uyariKutusuGerekli)
+        #expect(!d.okudum && !d.uyariyiGordum)
+        #expect(!d.onaylaEtkin(kilitli: false, bekliyor: false))
+    }
+
+    @Test func kanonik_esdeger_metin_ayni_sayilmaz() {
+        let k = TaslakDeposu.Giris(sha: "s1", metin: "caf\u{E9}", gonderilen: "caf\u{E9}")
+        var d = MetinOnayiDurumu(yanit: yanitOrnegi(uyarilar: ["x"]), kayitli: k)
+        #expect(d.uyariKutusuGerekli)
+        d.yaz("cafe\u{301}", bekliyor: false)
+        #expect(!d.uyariKutusuGerekli)
+    }
+
+    @Test func bekliyorken_yeni_taslak_alinmaz() {
+        var d = MetinOnayiDurumu(yanit: yanitOrnegi(), kayitli: nil)
+        d.yaz("Benim.", bekliyor: false)
+        d.yanitGuncellendi(yanitOrnegi(sha: "s2", metin: "Yeni."))
+        d.yeniTaslagiAl(bekliyor: true)
+        #expect(d.cakisma && d.metin == "Benim.")
+    }
+
+    @Test func uyarilar_degisince_kutular_sifirlanir() {
+        var d = MetinOnayiDurumu(yanit: yanitOrnegi(uyarilar: ["a"]), kayitli: nil)
+        d.okudum = true
+        d.uyariyiGordum = true
+        d.yanitGuncellendi(yanitOrnegi(uyarilar: ["a", "b"]))
+        #expect(!d.okudum && !d.uyariyiGordum)
+    }
+
+    @Test func taslak_nil_deger_gecisi_kutulari_sifirlar() {
+        var d = MetinOnayiDurumu(yanit: yanitOrnegi(), kayitli: nil)
+        d.okudum = true
+        d.yanitGuncellendi(yanitOrnegi(taslak: false))
+        #expect(!d.okudum)
+        #expect(!d.onaylaEtkin(kilitli: false, bekliyor: false))
+        d.okudum = true
+        d.yanitGuncellendi(yanitOrnegi())
+        #expect(!d.okudum)
+    }
+
+    @Test func cakismada_isaretlenen_kutu_sha_donunce_gecersiz() {
+        var d = MetinOnayiDurumu(yanit: yanitOrnegi(), kayitli: nil)
+        d.yanitGuncellendi(yanitOrnegi(sha: "s2"))
+        d.okudum = true
+        d.yanitGuncellendi(yanitOrnegi(sha: "s1"))
+        #expect(!d.okudum && !d.cakisma)
+        #expect(!d.onaylaEtkin(kilitli: false, bekliyor: false))
+    }
+
+    @Test func ayni_sha_yanitta_duzenleme_korunur() {
+        var d = MetinOnayiDurumu(yanit: yanitOrnegi(), kayitli: nil)
+        d.yaz("Duzenleme.", bekliyor: false)
+        d.okudum = true
+        d.yanitGuncellendi(yanitOrnegi())
+        #expect(d.metin == "Duzenleme." && d.okudum)
+    }
+
+    @Test func gercek_fikstur_ile_kapi() throws {
+        let y = try StudyoJSON.coz(IsYaniti.self, ornek("is-metin-onayi.json"))
+        let t = try #require(y.taslak)
+        var d = MetinOnayiDurumu(yanit: y, kayitli: nil)
+        #expect(d.temel == t.sha && d.metin == t.cikti.metin && !d.cakisma)
+        #expect(d.bilinmiyorSayisi == 1)
+        #expect(!d.uyariKutusuGerekli)
+        #expect(!d.onaylaEtkin(kilitli: false, bekliyor: false))
+        d.okudum = true
+        #expect(d.onaylaEtkin(kilitli: false, bekliyor: false))
+        d.onayBasarili(gonderilen: d.onayIstegi().metin)
+        #expect(d.uyariKutusuGerekli)
+        d.okudum = true
+        #expect(!d.onaylaEtkin(kilitli: false, bekliyor: false))
+        d.uyariyiGordum = true
+        #expect(d.onaylaEtkin(kilitli: false, bekliyor: false))
+        #expect(d.onayIstegi().uyarilariKabul)
     }
 }
