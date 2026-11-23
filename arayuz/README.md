@@ -61,11 +61,12 @@ Jetonu sunucu ya da bir ajan değil, sen kurarsın. Jeton bir yıllıktır; yeni
 ```sh
 claude setup-token
 security add-generic-password -U -s shorts-studyo-claude -a "$USER" -w
+clear && printf '\e[3J'
 security find-generic-password -s shorts-studyo-claude >/dev/null && echo var
 ```
 
 `-w` değersiz verilince `security` jetonu komut satırı yerine istemden okur; böylece jeton komut satırına ve kabuk geçmişine
-girmez. Son komut yalnız varlığı denetler, jetonu **basmaz**.
+girmez. `clear && printf '\e[3J'` ekranı ve kaydırma belleğini temizler; `setup-token` jetonu terminale bastığı için aksi halde jeton kaydırma belleğinde kalır. Son komut yalnız varlığı denetler, jetonu **basmaz**.
 
 **Uyarı:** `setup-token` çıktısı terminalde satır kayarak görünür. Jetonun **tamamını** kopyala; kesik kopya
 `401 OAuth access token is invalid` verir. Jetonu basmadan uzunluk denetimi:
