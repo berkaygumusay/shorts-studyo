@@ -330,7 +330,7 @@ return bekleBos(pgid, azamiMs);     // aralikMs ile yokla
 - Produces:
   - `export const MODELLER = [{ kimlik: "claude-opus-5-5", ad: "Claude Opus 5.5" }, { kimlik: "claude-sonnet-5-5", ad: "Claude Sonnet 5.5" }, { kimlik: "claude-haiku-5-5", ad: "Claude Haiku 5.5" }] as const`
   - `export const VARSAYILAN_GENEL = "claude-opus-5-5"`, `export const MODEL_KAYDI_ADI = ".arayuz-ajan.json"`
-  - `export const ASAMA_ADLARI: Record<AjanAsamasi, string>` = tur "Tür", konu "Konu", metin "Metin", metin_duzelt "Metin düzeltme", metin_denetle "Metin denetimi", kurgu "Kurgu", kurgu_duzelt "Kurgu düzeltme", kurgu_bak "Son bakış"
+  - `export const ASAMA_ADLARI: Record<AjanAsamasi, string>` = tur "Tür önerisi", konu "Konu bulma", metin "Metin yazımı", metin_duzelt "Metin düzeltme", metin_denetle "Metin denetimi", kurgu "Kurgu", kurgu_duzelt "Kurgu düzeltme", kurgu_bak "Son bakış"
   - `export type ModelDurumu = { modeller: { kimlik: string; ad: string }[]; genel: string; asamalar: Record<AjanAsamasi, string | null>; asama_adlari: Record<AjanAsamasi, string>; gecerli: Record<AjanAsamasi, string> }`
   - `export class AjanModelleri { constructor(o: { isler: string; sira: Pick<Sira, "calisan" | "ekle"> }); readonly acilisUyarisi: string | null; durum(): ModelDurumu; coz(asama: AjanAsamasi): string; ayarla(d: { genel?: string; asamalar?: Record<string, string | null> }): ModelDurumu }`
     - Kayıt `<isler>/.arayuz-ajan.json` = `{ genel, asamalar }` (yalnız null olmayan aşamalar); okuma `z.strictObject`; dosya yok → varsayılan, uyarı yok; bozuk/şemaya uymuyor/sembolik bağ → varsayılan + `acilisUyarisi = "ajan model kaydı okunamadı; varsayılanlar kullanılıyor"`.
