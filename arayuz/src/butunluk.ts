@@ -55,6 +55,7 @@ const DEPO_GORELI = [
   "izin",
   "tests",
   "arayuz",
+  "masaustu",
   "motor.sh",
   "ayar.json",
   "AGENTS.md",

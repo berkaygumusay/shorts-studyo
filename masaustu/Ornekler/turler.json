@@ -1,0 +1,4 @@
+[
+  {"anahtar": "gizem", "ad": "Gizem", "aciklama": "Çözülmemiş gizemler ve gizli ipuçları", "uretilebilir": true},
+  {"anahtar": "ufo", "ad": "UFO", "aciklama": "Uzaylı ve UFO göndermeleri", "uretilebilir": false}
+]

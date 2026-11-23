@@ -1,0 +1,31 @@
+{
+  "kayit": {
+    "aday": "aday-1",
+    "oyun": {"ad": "Red Dead Redemption 2", "kisa_ad": "RDR2", "takma_adlar": [], "yayinci": null},
+    "tur": "gizem", "baslik": "RDR2 gizemi", "kart_videolari": ["abcdefghijk"],
+    "kesif": "kesif-20261123-a1", "asama": "metin_onayi", "durum": "bekliyor",
+    "adimlar": {"onay": "bitti", "topla": "bitti", "metin": "bitti", "seslendir": "bekliyor", "sik": "bekliyor", "zaman": "bekliyor",
+                "muzik": "bekliyor", "kurgu": "bekliyor", "kur": "bekliyor", "kontrol": "bekliyor", "paket": "bekliyor", "temizlik": "bekliyor"},
+    "onayli_metin_sha": null, "cekimler_sha": null,
+    "metin_uyarilari": [{"cumle": "Bu ses hiç duyulmamıştı.", "neden": "kaynakta yok"}],
+    "geri_donus_nedeni": "kurgu metni değiştirmeyi önerdi",
+    "kare_uyarilari": [], "oturum": null, "kontrol_turu": 0, "hata": null,
+    "olusturma": "2026-11-23T10:00:00.000Z", "guncelleme": "2026-11-23T10:20:00.000Z", "paket": null
+  },
+  "taslak": {
+    "cikti": {
+      "goruntu_yetersiz": null,
+      "metin": "Dağın tepesinde garip bir ses var. Kimse nedenini bilmiyor.",
+      "iddialar": [
+        {"iddia": "Ses dağın tepesinden geliyor", "kaynak": "abcdefghijk", "zaman": 12.5, "durum": "kanit"},
+        {"iddia": "Ses yıllardır çözülemedi", "kaynak": null, "zaman": null, "durum": "bilinmiyor"}
+      ],
+      "kanca_varyantlari": ["Bu sesi duydun mu?", "Dağdaki sır", "Kimse açıklayamıyor"]
+    },
+    "sha": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  },
+  "onayli_metin": null,
+  "kontrol_raporu": null,
+  "ekran_yazilari": [],
+  "yayin": null
+}

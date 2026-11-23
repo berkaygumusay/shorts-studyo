@@ -1,0 +1,17 @@
+{
+  "kesifler": [
+    {"kimlik": "kesif-20261123-a1", "girdi": "rdr2", "durum": "konu_bekliyor",
+     "oyun": {"ad": "Red Dead Redemption 2", "kisa_ad": "RDR2", "takma_adlar": ["Red Dead 2"], "yayinci": "Rockstar Games"},
+     "olusturma": "2026-11-23T10:00:00.000Z"}
+  ],
+  "isler": [
+    {"ad": "is-rdr2-gizem", "aday": "aday-1", "baslik": "RDR2 gizemi", "tur": "gizem",
+     "oyun": {"ad": "Red Dead Redemption 2", "kisa_ad": "RDR2", "takma_adlar": [], "yayinci": null},
+     "kesif": "kesif-20261123-a1", "asama": "uretim", "durum": "calisiyor", "guncelleme": "2026-11-23T10:30:00.000Z"}
+  ],
+  "sira": {"calisan": "is:is-rdr2-gizem", "bekleyenler": ["yaz:is-rdr2-gizem"]},
+  "disk_bos_gb": 42.5,
+  "ajan": "sahte",
+  "kilitli": false,
+  "kilit_nedeni": null
+}

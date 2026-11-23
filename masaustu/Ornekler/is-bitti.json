@@ -1,0 +1,20 @@
+{
+  "kayit": {
+    "aday": "aday-1",
+    "oyun": {"ad": "Red Dead Redemption 2", "kisa_ad": "RDR2", "takma_adlar": [], "yayinci": null},
+    "tur": "gizem", "baslik": "RDR2 gizemi",
+    "kesif": "kesif-20261123-a1", "asama": "bitti", "durum": "bitti",
+    "adimlar": {"onay": "bitti", "topla": "bitti", "metin": "bitti", "seslendir": "bitti", "sik": "bitti", "zaman": "bitti",
+                "muzik": "bitti", "kurgu": "bitti", "kur": "bitti", "kontrol": "bitti", "paket": "bitti", "temizlik": "bitti"},
+    "onayli_metin_sha": "aaaa", "cekimler_sha": "bbbb",
+    "metin_uyarilari": [], "geri_donus_nedeni": null, "kare_uyarilari": [],
+    "oturum": null, "kontrol_turu": 1, "hata": null,
+    "olusturma": "2026-11-23T10:00:00.000Z", "guncelleme": "2026-11-23T11:00:00.000Z",
+    "paket": "inceleme/is-rdr2-gizem"
+  },
+  "taslak": null,
+  "onayli_metin": "Dağın tepesinde garip bir ses var.",
+  "kontrol_raporu": "tüm kontroller geçti",
+  "ekran_yazilari": ["Gizemli ses", "Kimse bilmiyor"],
+  "yayin": {"basliklar": ["RDR2 dağ sesi", "Bu sesi duydun mu?"], "aciklama": "RDR2'deki gizemli ses.", "sabit_yorum": "Sence bu ne?"}
+}

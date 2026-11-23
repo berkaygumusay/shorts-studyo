@@ -60,8 +60,10 @@ describe("korunan yol listeleri", () => {
     yaz(join(k.depo, "ajan-kur.sh"));
     yaz(join(k.depo, ".git/config"));
     yaz(join(k.depo, ".venv/lib/x.py"));
+    expect(d).not.toContain(join(k.depo, "masaustu"));
+    yaz(join(k.depo, "masaustu/Package.swift"));
     const d2 = depoKorunanlari(k);
-    for (const g of ["install.sh", "ajan-kur.sh", ".git/config", ".venv"]) expect(d2).toContain(join(k.depo, g));
+    for (const g of ["install.sh", "ajan-kur.sh", ".git/config", ".venv", "masaustu"]) expect(d2).toContain(join(k.depo, g));
     expect(kokKorunanlari(k)).toEqual([k.kuyruk, k.inceleme, k.kesif, k.islenen, k.isler]);
   });
 });

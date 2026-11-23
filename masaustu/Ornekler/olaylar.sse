@@ -1,0 +1,14 @@
+: kalp atışı
+
+id: 1
+event: olay
+data: {"sira":1,"zaman":"2026-11-23T10:00:00.000Z","tur":"adim","adim":"topla","ileti":"indirme başladı"}
+
+id: 2
+event: olay
+data: {"sira":2,"zaman":"2026-11-23T10:00:01.000Z","tur":"motor","ileti":"dönem sürüyor"}
+
+id: 3
+event: olay
+data: {"sira":3,"zaman":"2026-11-23T10:00:02.000Z","tur":"hata","adim":"kur","ileti":"render hatası"}
+
