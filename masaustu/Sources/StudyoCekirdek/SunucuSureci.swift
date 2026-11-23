@@ -351,7 +351,7 @@ extension Duration {
     var saniye: Double { Double(components.seconds) + Double(components.attoseconds) / 1e18 }
 }
 
-/// Bayt akışını `\n` ile satırlara böler (`\r` kırpılır); çok uzun satırın fazlası atılır.
+/// Bayt akışını `\n` ile satırlara böler (`\r` kırpılmaz); çok uzun satırın fazlası atılır.
 struct SatirAyirici {
     private var tampon: [UInt8] = []
 

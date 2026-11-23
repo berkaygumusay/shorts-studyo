@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "basla": "tsx src/ana.ts",
+    "basla": "node --import tsx src/ana.ts",
     "duman": "ARAYUZ_TEST=1 UV_OFFLINE=1 tsx test/duman/sunucu.ts",
     "test": "vitest run",
     "denetle": "tsc --noEmit && tsc --noEmit -p istemci/tsconfig.json",
