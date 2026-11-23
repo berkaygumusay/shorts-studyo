@@ -46,7 +46,7 @@ describe("şemalar", () => {
     expect(KonuCiktisiSemasi.safeParse({ konular: [{ ...konu, video_idler: ["KdiQCp0mqq"] }] }).success).toBe(false);
     expect(KonuCiktisiSemasi.safeParse({ konular: [{ ...konu, ek_kaynaklar: ["http://x.com/a"] }] }).success).toBe(false);
     expect(KonuCiktisiSemasi.safeParse({ konular: [{ ...konu, aciklama: "kısa" }] }).success).toBe(false);
-    expect(KonuCiktisiSemasi.safeParse({ konular: [] }).success).toBe(false);
+    expect(KonuCiktisiSemasi.safeParse({ konular: [] }).success).toBe(true);
     expect(KonuCiktisiSemasi.safeParse({ konular: [{ ...konu, video_idler: [] }] }).success).toBe(false);
   });
   it("metin", () => {

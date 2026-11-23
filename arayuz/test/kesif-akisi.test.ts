@@ -579,8 +579,19 @@ describe("turSec ve konu aşaması", () => {
     expect(kesifOlaylariOku(k, kimlik).some((o) => o.tur === "hata" && o.ileti.includes("ajan (konu)"))).toBe(true);
   });
 
-  it("şema dışı konu çıktısı hata; ileti aşamayı adlandırır", async () => {
+  it("boş konu listesi hata değil: konu_bekliyor, kart yok, doğrulama çağrılmaz", async () => {
     const { akis, kimlik } = await turBekliyor({ tur: adim("tur"), konu: { cikti: { konular: [] } } });
+    akis.turSec(kimlik, "gizem");
+    await sira.bosalt();
+    const son = kesifOku(k, kimlik)!;
+    expect(son.durum).toBe("konu_bekliyor");
+    expect(son.konular).toEqual([]);
+    expect(son.hata).toBeNull();
+    expect(argvler.filter((a) => a[0] === "dogrula")).toHaveLength(0);
+  });
+
+  it("şema dışı konu çıktısı hata; ileti aşamayı adlandırır", async () => {
+    const { akis, kimlik } = await turBekliyor({ tur: adim("tur"), konu: { cikti: { konular: [{ baslik: "x" }] } } });
     akis.turSec(kimlik, "gizem");
     await sira.bosalt();
     const son = kesifOku(k, kimlik)!;

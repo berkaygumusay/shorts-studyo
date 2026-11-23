@@ -23,7 +23,7 @@ export const KonuCiktisiSemasi = z.object({
       surprizbozan: z.boolean(),
       onerilen: z.boolean(),
     }),
-  ).min(1),
+  ),
 });
 export type KonuCiktisi = z.infer<typeof KonuCiktisiSemasi>;
 

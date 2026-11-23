@@ -72,13 +72,20 @@ describe("sunucu kipi istemleri", () => {
     expect(m).toContain("taslak/metin.json");
     expect(m).toMatch(/"metin": string/);
   });
-  it("konu_arama: konu istemi WebSearch'ü, 8 arama sınırını, başka oyun elemesini ve onerilen-ek_kaynaklar bağını söyler", () => {
+  it("konu_arama: arama, sınır, başka oyun, kaynak bağı, uydurma yasağı, boş liste kuralları istemde durur", () => {
     const m = okuyucu("konu");
-    expect(m).toContain("WebSearch");
+    expect(m).toContain("en az bir WebSearch");
     expect(m).toMatch(/en fazla 8 WebSearch/);
     expect(m).toMatch(/en fazla 3 WebFetch/);
     expect(m).toContain("başka oyunun konusudur");
+    expect(m).toContain("yine belli olmuyorsa konuyu çıkar");
     expect(m).toMatch(/`onerilen: true`[^\n]*`ek_kaynaklar`/);
-    expect(m).toContain("YouTube yeniden yüklemesi");
+    expect(m).toMatch(/en az iki farklı `kanal`/);
+    expect(m).toContain("adres uydurma");
+    expect(m).toMatch(/bir şey bulmazsa[^\n]*`onerilen: false`[^\n]*`ek_kaynaklar: \[\]`/);
+    expect(m).toContain("popülerlik ya da tazelik iddiası yazma");
+    expect(m).toContain("`konular: []` döndür");
+    expect(m).not.toContain("en az 1 öğe");
+    expect(m).not.toContain("haber/wiki/forum");
   });
 });
