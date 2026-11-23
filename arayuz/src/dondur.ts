@@ -311,6 +311,7 @@ const isaretGirdisi: Alan = (e, ad) => girdiSusle(e, ad, ISARET_ALANLARI, ["sx",
 const KART_ASGARI_PX = 8;
 const KART_VARSAYILAN_GENISLIK = 980;
 const KART_AZAMI_YUKSEKLIK = 1920;
+const KART_ASGARI_YUKSEKLIK = 16; // pop girişinde ×0,8 küçülür; 0 px'e inen boyut cv2.resize'ı çökertir
 const KART_KOORD: Alan = (v, ad) => {
   if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > 16384) throw new Reddedildi(`${ad} 0-16384 tamsayı (kaynak pikseli) olmalı`);
   return v;
@@ -336,6 +337,9 @@ const kartGirdisi: Alan = (e, ad) => {
   const yukseklik = ((y1! - y0!) * gen) / (x1! - x0!);
   if (yukseklik > KART_AZAMI_YUKSEKLIK) {
     throw new Reddedildi(`${ad}: büyütülmüş kart ${Math.round(yukseklik)} px yüksek olur, en çok ${KART_AZAMI_YUKSEKLIK}; bölgeyi genişlet ya da genislik'i küçült`);
+  }
+  if (yukseklik < KART_ASGARI_YUKSEKLIK) {
+    throw new Reddedildi(`${ad}: büyütülmüş kart ${yukseklik.toFixed(1)} px yüksek olur, en az ${KART_ASGARI_YUKSEKLIK}; bölgeyi yükselt ya da genislik'i büyüt`);
   }
   return k;
 };

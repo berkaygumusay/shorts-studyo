@@ -306,15 +306,17 @@ describe("değer doğrulama", () => {
       expect(() => kur(kartli({ x0: 0, y0: 100, x1: 1920, y1: 1080 }), GTA, 6, olc)).not.toThrow();
     });
 
-    it("bölge biçimi: tamsayı, sıralı, en az 8 px, eksi yok; büyütülmüş yükseklik 1920'yi aşmaz", () => {
+    it("bölge biçimi: tamsayı, sıralı, en az 8 px, eksi yok; büyütülmüş yükseklik 16–1920 px", () => {
       for (const k of [
         { ...KART, x0: -1 }, { ...KART, x0: 1.5 }, { ...KART, x1: 1500 }, { ...KART, x1: 1400 }, { ...KART, y1: 40 },
         { ...KART, x1: 1507 }, { ...KART, y1: 47 }, { x0: 1, y0: 1, x1: 9 }, { ...KART, x0: "1500" },
         { x0: 0, y0: 0, x1: 100, y1: 1000 }, { x0: 0, y0: 0, x1: 500, y1: 1000, genislik: 1000 },
+        { x0: 0, y0: 0, x1: 1920, y1: 8, genislik: 100 }, { x0: 0, y0: 0, x1: 1920, y1: 30 },
       ]) {
         expect(() => kur(kartli(k), GTA, 6, olc), JSON.stringify(k)).toThrow(Reddedildi);
       }
       expect(() => kur(kartli({ x0: 0, y0: 0, x1: 500, y1: 960, genislik: 1000 }), GTA, 6, olc)).not.toThrow();
+      expect(() => kur(kartli({ x0: 0, y0: 0, x1: 1920, y1: 32 }), GTA, 6, olc)).not.toThrow(); // 32×980/1920 ≈ 16,3 px
     });
 
     it("isteğe bağlı alanların aralıkları; tanımsız anahtar reddedilir", () => {
