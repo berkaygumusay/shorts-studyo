@@ -5,6 +5,8 @@ final class SahteProtokol: URLProtocol, @unchecked Sendable {
     enum Cevap {
         case yanit(durum: Int, basliklar: [String: String], govde: Data)
         case hata(URLError.Code)
+        /// Başlıklar ve ilk parça gider, bağlantı hiç kapanmaz (`stopLoading` sayılır).
+        case sonsuz(durum: Int, basliklar: [String: String], ilk: Data)
     }
 
     struct Kayit {
@@ -18,7 +20,7 @@ final class SahteProtokol: URLProtocol, @unchecked Sendable {
     /// İstemci başına durum: yapılandırmadaki `X-Sahte-Anahtar` başlığıyla seçilir, paralel testler birbirini görmez.
     static let anahtarBasligi = "X-Sahte-Anahtar"
 
-    private struct Durum { var kuyruk: [Cevap] = []; var gelenler: [Kayit] = [] }
+    private struct Durum { var kuyruk: [Cevap] = []; var gelenler: [Kayit] = []; var durdurulan = 0 }
     private static let kilit = NSLock()
     private static var durumlar: [String: Durum] = [:]
 
@@ -33,6 +35,12 @@ final class SahteProtokol: URLProtocol, @unchecked Sendable {
         return y
     }
 
+    /// Bağlantısı `stopLoading` ile kapatılan istek sayısı (sonlanan ve iptal edilenler dahil).
+    static func durdurulan(_ anahtar: String) -> Int {
+        kilit.lock(); defer { kilit.unlock() }
+        return durumlar[anahtar]?.durdurulan ?? 0
+    }
+
     static func istekler(_ anahtar: String) -> [Kayit] {
         kilit.lock(); defer { kilit.unlock() }
         return durumlar[anahtar]?.gelenler ?? []
@@ -44,6 +52,8 @@ final class SahteProtokol: URLProtocol, @unchecked Sendable {
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    private var anahtar = ""
 
     override func startLoading() {
         var govde = Data()
@@ -61,6 +71,7 @@ final class SahteProtokol: URLProtocol, @unchecked Sendable {
         }
         var basliklar = request.allHTTPHeaderFields ?? [:]
         let anahtar = basliklar.removeValue(forKey: Self.anahtarBasligi) ?? ""
+        self.anahtar = anahtar
         let kayit = Kayit(metot: request.httpMethod ?? "GET", url: request.url!, basliklar: basliklar,
                           govde: govde, zamanAsimi: request.timeoutInterval)
         let cevap: Cevap
@@ -74,6 +85,10 @@ final class SahteProtokol: URLProtocol, @unchecked Sendable {
         switch cevap {
         case .hata(let kod):
             client?.urlProtocol(self, didFailWithError: URLError(kod))
+        case .sonsuz(let durum, let b, let ilk):
+            let r = HTTPURLResponse(url: request.url!, statusCode: durum, httpVersion: "HTTP/1.1", headerFields: b)!
+            client?.urlProtocol(self, didReceive: r, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: ilk)
         case .yanit(let durum, let yanitBasliklari, let veri):
             let r = HTTPURLResponse(url: request.url!, statusCode: durum, httpVersion: "HTTP/1.1", headerFields: yanitBasliklari)!
             if (300..<400).contains(durum), let l = yanitBasliklari["Location"], let hedef = URL(string: l) {
@@ -86,5 +101,8 @@ final class SahteProtokol: URLProtocol, @unchecked Sendable {
         }
     }
 
-    override func stopLoading() {}
+    override func stopLoading() {
+        Self.kilit.lock(); defer { Self.kilit.unlock() }
+        Self.durumlar[anahtar, default: Durum()].durdurulan += 1
+    }
 }

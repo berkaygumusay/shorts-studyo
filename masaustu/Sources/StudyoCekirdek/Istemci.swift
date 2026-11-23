@@ -51,7 +51,7 @@ public protocol StudyoAPI: Sendable {
 }
 
 /// Yönlendirmeleri izlemez: `Cookie` başlığını elle eklediğimiz için başka bir adrese sızabilirdi.
-private final class YonlendirmeEngeli: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+final class YonlendirmeEngeli: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         completionHandler(nil)
@@ -70,18 +70,26 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
 
     private let taban: URL
     private let oturum: URLSession
+    private let guvenli: URLSessionConfiguration
     private let kilit = NSLock()
     private var cerez: String?
 
     public init(taban: URL, yapilandirma: URLSessionConfiguration = .ephemeral) {
         self.taban = taban
-        self.oturum = URLSession(configuration: Self.guvenliYapilandirma(yapilandirma), delegate: YonlendirmeEngeli(), delegateQueue: nil)
+        self.guvenli = Self.guvenliYapilandirma(yapilandirma)
+        self.oturum = URLSession(configuration: guvenli, delegate: YonlendirmeEngeli(), delegateQueue: nil)
     }
 
     deinit { oturum.finishTasksAndInvalidate() }
 
     /// Bu istemcinin gerçekte kullandığı (sertleştirilmiş) oturum yapılandırması; testler için.
     var kullanilanYapilandirma: URLSessionConfiguration { oturum.configuration }
+
+    /// Uzun ömürlü bir olay akışı için yeni oturum: aynı sertleştirilmiş yapılandırma ve yönlendirme engeli.
+    /// Çağıran, akış bitince `invalidateAndCancel()` ile kapatır.
+    func olayOturumuYap() -> URLSession {
+        URLSession(configuration: guvenli.copy() as! URLSessionConfiguration, delegate: YonlendirmeEngeli(), delegateQueue: nil)
+    }
 
     /// Verilen yapılandırmanın kopyası: çerez deposu ve önbellek kapalı.
     static func guvenliYapilandirma(_ y: URLSessionConfiguration) -> URLSessionConfiguration {
