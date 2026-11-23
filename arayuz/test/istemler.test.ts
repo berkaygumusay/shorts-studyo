@@ -53,6 +53,18 @@ describe("sunucu kipi istemleri", () => {
       expect(m, a).toContain("taslak/metin.json");
     }
   });
+  it("eski_alanlar: kurgu istemleri kart, vurus, altyazi_y ve dondurma hızını izin listesiyle aynı tanımlar", () => {
+    for (const a of KURGU_AILESI) {
+      const m = okuyucu(a);
+      expect(m, a).not.toContain("YOKTUR");
+      expect(m, a).toMatch(/`hiz` \(0,02–4/);
+      expect(m, a).toMatch(/`vurus` \(0–0,5/);
+      expect(m, a).toMatch(/`altyazi_y` \(500–1800/);
+      expect(m, a).toMatch(/`kart`[^\n]*`x0`, `y0`, `x1`, `y1` ZORUNLU/);
+      expect(m, a).toContain("gerçek boyut");
+      expect(m, a).toContain("Donma kuralı");
+    }
+  });
   it("kurgu_duzelt: onaylı metin girdi.metin'dir; konuşma başı ya da taslak/metin.json'a dayanmaz", () => {
     const m = okuyucu("kurgu_duzelt");
     expect(m).toContain("girdi.metin");
