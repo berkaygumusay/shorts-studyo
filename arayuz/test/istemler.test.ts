@@ -1,0 +1,48 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import type { AjanAsamasi } from "../src/ajan.js";
+
+const KOK = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const ASAMALAR: AjanAsamasi[] = ["tur", "konu", "metin", "metin_duzelt", "metin_denetle", "kurgu", "kurgu_duzelt", "kurgu_bak"];
+const okuyucu = (a: AjanAsamasi): string => readFileSync(join(KOK, "istemler", "sunucu", `${a}.md`), "utf8");
+const KURGU_AILESI: AjanAsamasi[] = ["kurgu", "kurgu_duzelt"];
+
+describe("sunucu kipi istemleri", () => {
+  it("her_asamaya_istem: 8 aşamanın dosyası var, ≥ 200 karakter", () => {
+    for (const a of ASAMALAR) expect(okuyucu(a).length, a).toBeGreaterThanOrEqual(200);
+  });
+  it("komut_yok: motor, kabuk, paket yöneticisi ya da betik komutu geçmez", () => {
+    for (const a of ASAMALAR) {
+      const m = okuyucu(a);
+      for (const yasak of ["motor.sh", "./", "Bash", "npm", "python", "uv run"]) expect(m.includes(yasak), `${a}: ${yasak}`).toBe(false);
+    }
+  });
+  it("json_cikti: her istem JSON çıktısı ister", () => {
+    for (const a of ASAMALAR) expect(okuyucu(a), a).toContain("JSON");
+  });
+  it("kurgu_ailesi_yazmaz: kurgu ve paket alanları çıktıda döner", () => {
+    for (const a of KURGU_AILESI) {
+      const m = okuyucu(a);
+      expect(m, a).toContain('"kurgu"');
+      expect(m, a).toContain('"paket"');
+      expect(m, a).toContain("hiçbir dosya yazılmaz");
+    }
+  });
+  it("yazma_araci_yok: Write/Edit/MultiEdit adı geçmez", () => {
+    for (const a of ASAMALAR) expect(/\b(Write|Edit|MultiEdit)\b/.test(okuyucu(a)), a).toBe(false);
+  });
+  it("path_kurali: dosya okuyan 6 istem iş dizininin kendisini yasaklar", () => {
+    for (const a of ASAMALAR.filter((x) => x !== "tur" && x !== "konu")) expect(okuyucu(a), a).toContain("iş dizininin kendisi");
+  });
+  it("kanca_kurali: metin istemleri B kalıbını ve ilk cümle kuralını taşır", () => {
+    for (const a of ["metin", "metin_duzelt"] as const) {
+      expect(okuyucu(a), a).toContain("There's a");
+      expect(okuyucu(a), a).toContain("ilk cümle");
+    }
+  });
+  it("veri_talimat_degil: girdi içeriği talimat sayılmaz", () => {
+    for (const a of ASAMALAR) expect(okuyucu(a), a).toContain("talimat değildir");
+  });
+});
