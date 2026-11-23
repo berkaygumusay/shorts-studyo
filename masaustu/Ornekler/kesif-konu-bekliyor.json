@@ -13,7 +13,7 @@
      "ek_kaynaklar": [], "video_kaynak": 1, "tiklanabilir": false, "neden_tiklanamaz": "yalnız bir kaynak var", "surprizbozan": true, "onerilen": false},
     {"aday": "aday-3", "baslik": "Kötü Kimlikli Konu", "aciklama": "Bu konunun video kimliği ve kaynağı güvensiz görünüyor.",
      "videolar": [{"id": "kötü id", "url": "https://www.youtube.com/watch?v=x", "baslik": "Bad id", "kanal": "Kanal C", "kanal_kimligi": null, "sure": 60}],
-     "ek_kaynaklar": ["javascript:alert(1)"], "video_kaynak": 1, "tiklanabilir": true, "neden_tiklanamaz": null, "surprizbozan": false, "onerilen": false}
+     "ek_kaynaklar": ["javascript:alert(1)"], "video_kaynak": 1, "tiklanabilir": false, "neden_tiklanamaz": "tek kaynak", "surprizbozan": false, "onerilen": false}
   ],
   "reddedilen": [{"baslik": "Eski Konu", "neden": "zaten işlendi"}],
   "oturum": "oturum-1", "hata": null,

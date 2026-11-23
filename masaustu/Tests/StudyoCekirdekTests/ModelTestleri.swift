@@ -35,6 +35,8 @@ struct ModelTestleri {
         #expect(k.konular.count == 3)
         #expect(k.konular[0].tiklanabilir)
         #expect(k.konular[1].nedenTiklanamaz != nil)
+        #expect(!k.konular[2].tiklanabilir)
+        #expect(k.konular[2].nedenTiklanamaz == "tek kaynak")
         #expect(k.konular[2].videolar[0].id == "kötü id")
         #expect(k.konular[2].ekKaynaklar.contains("javascript:alert(1)"))
         #expect(k.konular[0].videolar[0].sure == 312.5)
@@ -64,7 +66,8 @@ struct ModelTestleri {
 
     @Test func biten_is() throws {
         let i = try StudyoJSON.coz(IsYaniti.self, ornek("is-bitti.json"))
-        #expect(i.kayit.paket == "inceleme/is-rdr2-gizem")
+        #expect(i.kayit.paket == "/Users/ornek/depo/inceleme/is-rdr2-gizem")
+        #expect(i.kayit.paket?.hasPrefix("/") == true)
         #expect(i.yayin?.sabitYorum == "Sence bu ne?")
         #expect(i.ekranYazilari.count == 2)
         #expect(i.kontrolRaporu != nil)
@@ -76,14 +79,33 @@ struct ModelTestleri {
         #expect(a.genel == "claude-opus-5-5")
         #expect(a.asamaAdlari.count == 8)
         #expect(a.asamaAdlari["kurgu_bak"] == "Son bakış")
-        #expect(a.asamalar["metin"] == .some("claude-sonnet-5-5"))
+        #expect(a.asamalar["metin"] == .some(nil))
+        #expect(a.asamalar["kurgu"] == .some("claude-sonnet-5-5"))
         #expect(a.asamalar["konu"] == .some(nil))
-        #expect(a.gecerli?["metin"] == "claude-sonnet-5-5")
+        #expect(a.gecerli?["kurgu"] == "claude-sonnet-5-5")
+    }
+
+    @Test func taslak_okunamadi_cozulur() throws {
+        var j = try JSONSerialization.jsonObject(with: ornek("is-bitti.json")) as! [String: Any]
+        j["taslak_okunamadi"] = true
+        let i = try StudyoJSON.coz(IsYaniti.self, try JSONSerialization.data(withJSONObject: j))
+        #expect(i.taslakOkunamadi == true)
+        #expect(i.taslak == nil)
+    }
+
+    @Test func hata_adimi_null_cozulur() throws {
+        var j = try JSONSerialization.jsonObject(with: ornek("is-bitti.json")) as! [String: Any]
+        var kayit = j["kayit"] as! [String: Any]
+        kayit["hata"] = ["adim": NSNull(), "ileti": "boş yer kalmadı"]
+        j["kayit"] = kayit
+        let i = try StudyoJSON.coz(IsYaniti.self, try JSONSerialization.data(withJSONObject: j))
+        #expect(i.kayit.hata?.adim == nil)
+        #expect(i.kayit.hata?.ileti == "boş yer kalmadı")
     }
 
     @Test func hata_govdesi() throws {
         let h = try StudyoJSON.coz(HataGovdesi.self, ornek("hata-423.json"))
-        #expect(h.hata == "isler/.arayuz.kilitli dosyasını incele, sil, sonra aç")
+        #expect(h.hata == "sunucu kilitli: korunan dosyalar değişti; isler/.arayuz.kilitli dosyasını incele, sil, sonra aç")
     }
 
     @Test func asamalar_null_kodlanir() throws {
