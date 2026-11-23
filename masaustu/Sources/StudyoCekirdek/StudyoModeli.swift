@@ -1,0 +1,174 @@
+import Foundation
+import Observation
+
+/// Döngülerin ve görevlerin modeli sahiplenmemesi için zayıf referans.
+final class Zayif<T: AnyObject>: @unchecked Sendable {
+    weak var nesne: T?
+    init(_ n: T) { nesne = n }
+}
+
+enum OkumaSonucu<T: Sendable>: Sendable {
+    case yanit(ApiSonuc<T>)
+    case zamanAsimi
+    /// Görev iptal edildi (`durdur`): sonuç sahibi değildir, `ULASILAMIYOR` olarak gösterilmemeli.
+    case iptal
+}
+
+/// `oku` ile `zamanAsimi` süren `uyu` yarışır; kaybeden iptal edilir. `Istemci` iptali `ULASILAMIYOR` diye bildirdiği için
+/// görev iptal edilmişse hangi çocuk kazanmış olursa olsun sonuç `.iptal` sayılır.
+func zamanAsimliOku<T: Sendable>(zamanAsimi: Duration, uyu: @escaping @Sendable (Duration) async -> Void,
+                                 _ oku: @escaping @Sendable () async -> ApiSonuc<T>) async -> OkumaSonucu<T> {
+    let s = await withTaskGroup(of: OkumaSonucu<T>.self) { g in
+        g.addTask { .yanit(await oku()) }
+        g.addTask { await uyu(zamanAsimi); return .zamanAsimi }
+        let ilk = await g.next() ?? .iptal
+        g.cancelAll()
+        return ilk
+    }
+    return Task.isCancelled ? .iptal : s
+}
+
+/// `/api/durum` yoklaması (React `useDurum`): aynı anda tek istek, 10 sn zaman aşımı, elle yenileme sürerken gelirse
+/// bitince bir kez daha okur. Döngü ve istekler modeli sahiplenmez; model bırakılınca iptal edilir.
+@MainActor @Observable
+public final class StudyoModeli {
+    public private(set) var durum: DurumYaniti?
+    public private(set) var ulasilamiyor = false
+    public private(set) var hata: String?
+    public private(set) var turler: [TurBilgisi] = []
+    public var rota: Rota = .yeni(oyun: nil)
+    @ObservationIgnored public let taslaklar: TaslakDeposu
+
+    public var kilitli: Bool { durum?.kilitli == true }
+    public var diskAz: Bool { durum.map { $0.diskBosGb < DISK_ESIGI_GB } ?? false }
+    public var cikisSorulmali: Bool { cikisOnayiGerekli(durum) }
+
+    @ObservationIgnored private let api: StudyoAPI
+    @ObservationIgnored private let aralik: Duration
+    @ObservationIgnored private let zamanAsimi: Duration
+    @ObservationIgnored private let uyu: @Sendable (Duration) async -> Void
+    @ObservationIgnored private var nesil = 0
+    @ObservationIgnored private var sirada = false
+    @ObservationIgnored private var tekrar = false
+    @ObservationIgnored private var turlerOkundu = false
+    @ObservationIgnored nonisolated(unsafe) private var dongu: Task<Void, Never>?
+    @ObservationIgnored nonisolated(unsafe) private var okuma: Task<Void, Never>?
+    @ObservationIgnored nonisolated(unsafe) private var turGorevi: Task<Void, Never>?
+
+    public init(api: StudyoAPI, aralik: Duration = .seconds(3), zamanAsimi: Duration = .seconds(10),
+                uyu: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
+                taslaklar: TaslakDeposu? = nil) {
+        self.api = api
+        self.aralik = aralik
+        self.zamanAsimi = zamanAsimi
+        self.uyu = uyu
+        self.taslaklar = taslaklar ?? TaslakDeposu()
+    }
+
+    deinit {
+        dongu?.cancel()
+        okuma?.cancel()
+        turGorevi?.cancel()
+    }
+
+    public func turAdi(_ anahtar: String) -> String { turler.first { $0.anahtar == anahtar }?.ad ?? anahtar }
+
+    public func baslat() {
+        guard dongu == nil else { return }
+        nesil += 1
+        let benim = nesil
+        let kutu = Zayif(self), uyu = self.uyu, aralik = self.aralik
+        dongu = Task { await Self.dongu(kutu: kutu, uyu: uyu, aralik: aralik, benim: benim) }
+    }
+
+    /// Durdurulduktan sonra hiçbir sonuç (zaman aşımı dahil) gösterilmez.
+    public func durdur() {
+        nesil += 1
+        dongu?.cancel(); dongu = nil
+        okuma?.cancel(); okuma = nil
+        turGorevi?.cancel(); turGorevi = nil
+        sirada = false
+        tekrar = false
+    }
+
+    public func yenile() {
+        guard dongu != nil else { return }
+        tetikle(elle: true)
+    }
+
+    // Güçlü referans yalnız eşzamanlı `tikla` içinde tutulur; uykunun (await) üstünden taşınmaz.
+    private static func dongu(kutu: Zayif<StudyoModeli>, uyu: @Sendable (Duration) async -> Void, aralik: Duration, benim: Int) async {
+        while tikla(kutu, benim) { await uyu(aralik) }
+    }
+
+    private static func tikla(_ kutu: Zayif<StudyoModeli>, _ benim: Int) -> Bool {
+        guard let s = kutu.nesne, s.nesil == benim, !Task.isCancelled else { return false }
+        s.tetikle(elle: false)
+        return true
+    }
+
+    private func tetikle(elle: Bool) {
+        if sirada {
+            if elle { tekrar = true }
+            return
+        }
+        sirada = true
+        let benim = nesil
+        let kutu = Zayif(self), api = self.api, uyu = self.uyu, sure = zamanAsimi
+        okuma = Task {
+            let s = await zamanAsimliOku(zamanAsimi: sure, uyu: uyu) { await api.durum() }
+            kutu.nesne?.okumaBitti(s, benim)
+        }
+    }
+
+    private func okumaBitti(_ s: OkumaSonucu<DurumYaniti>, _ benim: Int) {
+        guard benim == nesil else { return }
+        sirada = false
+        okuma = nil
+        switch s {
+        case .iptal:
+            tekrar = false
+            return
+        case .zamanAsimi:
+            ulasilamiyor = true
+            hata = nil
+        case .yanit(.tamam(_, let v)):
+            durum = v
+            ulasilamiyor = false
+            hata = nil
+            turleriOku()
+        case .yanit(.hata(let d, let ileti)):
+            if d == 0 {
+                ulasilamiyor = true
+                hata = nil
+            } else {
+                ulasilamiyor = false
+                hata = ileti
+            }
+        }
+        if tekrar {
+            tekrar = false
+            tetikle(elle: false)
+        }
+    }
+
+    /// Katalog bir kez okunur; başarısızsa sonraki başarılı durum okumasında yeniden denenir.
+    private func turleriOku() {
+        guard !turlerOkundu, turGorevi == nil else { return }
+        let benim = nesil
+        let kutu = Zayif(self), api = self.api
+        turGorevi = Task {
+            let s = await api.turler()
+            kutu.nesne?.turlerBitti(s, benim)
+        }
+    }
+
+    private func turlerBitti(_ s: ApiSonuc<[TurBilgisi]>, _ benim: Int) {
+        guard benim == nesil else { return }
+        turGorevi = nil
+        if case .tamam(_, let v) = s {
+            turler = v
+            turlerOkundu = true
+        }
+    }
+}
