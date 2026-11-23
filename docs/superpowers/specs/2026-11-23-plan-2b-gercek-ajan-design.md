@@ -15,7 +15,8 @@ durduramaz (`plan-2a-kararlar.md`). Bu yüzden asıl iş, ajanı işletim sistem
    ajanla çalışır; `ARAYUZ_AJAN=sahte` bugünkü gibi kalır.
 2. Ajan kum havuzundadır: 127.0.0.1/::1'e ağ yok; motor.sh, npm, npx, node, uv, python3 ve kabuklar çalıştırılamaz;
    terminale, kabuk geçmişine, tarayıcı profillerine ve başka süreçlere erişim yok; ortam açıkça verilir, Cartesia
-   anahtarı ve `ANTHROPIC_API_KEY` içermez; çalışma dizini depo dışındadır.
+   anahtarı ve `ANTHROPIC_API_KEY` içermez; çalışma dizini depo dışındadır. Ajanın hiçbir aşamada yazma aracı
+   yoktur ve depo içinde yazabildiği tek bir yol bile yoktur; kurgu taslağını sunucu yazar (karar 9).
 3. `calistir` dönmeden önce ajanın süreç ağacı tamamen sonlanmıştır.
 4. Aşama başına tur, süre ve (tahmini) bütçe sınırı.
 5. Model arayüzden seçilir: bir genel model ve isteğe bağlı aşama başına model (kullanıcı kararı, 23 Kas).
@@ -44,9 +45,26 @@ durduramaz (`plan-2a-kararlar.md`). Bu yüzden asıl iş, ajanı işletim sistem
   ikilinin içindedir. Ajanın çalıştırması gereken tek program bu ikilidir.
 - `spawnClaudeCodeProcess` ile ikili `/usr/bin/sandbox-exec -p <profil> <ikili> <argümanlar>` olarak, `detached: true`
   (kendi süreç grubu) başlatıldı: kimlik doğrulama, JSON şemalı çıktı (`structured_output`), oturum sürdürme
-  (başka bir cwd'den de) çalıştı. **Dikkat:** bunlar gerçek `~/.claude` ile ve Anahtar Zinciri okunabilirken
-  sınandı; seçilen düzen (ayrı yapılandırma dizini + jeton, taşınmış `HOME`, yalnız CLI ikilisi çalıştırılabilir,
-  `security` ve Anahtar Zinciri kapalı) henüz sınanmadı; plan görev 1'dir.
+  (başka bir cwd'den de) çalıştı. Bunlar gerçek `~/.claude` ile ve Anahtar Zinciri okunabilirken sınanmıştı;
+  seçilen düzen (ayrı yapılandırma dizini + jeton, taşınmış `HOME`, yalnız CLI ikilisi çalıştırılabilir, `security`
+  ve Anahtar Zinciri kapalı) plan görev 1'de sınandı ve çalıştı (aşağıda; ayrıntı `plan-2b-kararlar.md`).
+- **Görev 1 bulguları (23 Kas, kullanıcı onaylı 5 küçük ücretli çağrı, `claude-sonnet-5-5`, tahmini ≈ $0,08):**
+  - Ayrı `CLAUDE_CONFIG_DIR` + `CLAUDE_CODE_OAUTH_TOKEN` + taşınmış `HOME` ile giriş ve şemalı çıktı çalıştı; oturum
+    başka bir cwd'den sürdürüldü (oturumlar `$CLAUDE_CONFIG_DIR/projects/<kodlanmış cwd>/`). CLI yapılandırma dizinine
+    `.claude.json`, `backups/`, `plugins/`, `policy-limits*.json`, `projects/` yazdı. Exec yalnız CLI ikilisi,
+    `/usr/bin/security` ve Anahtar Zinciri kapalı, gerçek evden okunur yol yok: CLI'dan kaynaklı kum havuzu reddi yok.
+    Jeton hiçbir dosyada bulunmadı. `onFailure: "block"` kabul edildi.
+  - İlk denemeler 401 ("OAuth access token is invalid") verdi: jeton kopyalanırken kesilmişti (terminalde satır
+    kayar). Yeniden kurulunca çalıştı. README jetonun tamamının kopyalanmasını ve uzunluğun jeton basılmadan
+    denetlenmesini söyler.
+  - CLI, içinde üst düzey `"$schema"` anahtarı olan `--json-schema`'yı reddetti (`z.toJSONSchema` bunu ekler):
+    `outputFormat.schema`'dan bu anahtar çıkarılır.
+  - Grep'in `path`'i iş dizininin kendisiyken EPERM (iş dizini okunur kök değil, yalnız alt dizinleri); `path` izinli
+    bir alt dizin ve `additionalDirectories` = okunur dizinler iken çalıştı. Glob okudu; izinli dosya okundu; izin
+    dışı dosya kum havuzunca reddedildi (EPERM), içerik sızmadı.
+  - İzinli `taslak/`'a Write, `permissionMode: "dontAsk"` altında Claude Code'un kendisince reddedildi
+    (`additionalDirectories`'te olsa ve `PreToolUse` `allow` dönse bile); dışarıya yazma da reddedildi. Bu yüzden
+    karar 9.
 - CLI varsayılan olarak `/tmp/claude-<uid>`'e yazar; `CLAUDE_CODE_TMPDIR`/`CLAUDE_TMPDIR`/`TMPDIR` çalışmaya özel
   dizine yönlendirilince sorun kalmadı. `/tmp/claude-<uid>` başka oturumların verisini taşır; asla açılmaz.
 - `canUseTool`, `allowedTools`'ta çıplak adı olan araçlar için hiç çağrılmaz; yol denetimi `PreToolUse` kancasıyla
@@ -96,7 +114,8 @@ durduramaz (`plan-2a-kararlar.md`). Bu yüzden asıl iş, ajanı işletim sistem
 | kurgu, kurgu_duzelt | 60 | 15 dk | $3 |
 | kurgu_bak | 15 | 5 dk | $1 |
 
-6. **Giriş düzeni plan görev 1'de doğrulanır** (kullanıcı 23 Kas): 2–3 küçük ücretli çağrı önceden onaylı
+6. **Giriş düzeni plan görev 1'de doğrulanır** (kullanıcı 23 Kas; yapıldı, düzen çalıştı: kullanıcı 5 küçük
+   çağrıyı onayladı, bkz. "Görev 1 bulguları"): 2–3 küçük ücretli çağrı önceden onaylı
    (kullanıcı önce `claude setup-token` çalıştırıp jetonu Anahtar Zinciri'ne koyar). Ayrı yapılandırma dizini +
    jeton + taşınmış `HOME` + yalnız CLI ikilisi düzeni çalışmazsa iş durur ve seçenekler kullanıcıya getirilir;
    sormadan başka düzene geçilmez.
@@ -107,6 +126,12 @@ durduramaz (`plan-2a-kararlar.md`). Bu yüzden asıl iş, ajanı işletim sistem
 8. **Oturumlar** (kullanıcı 23 Kas): metin + metin_duzelt bir oturum; kurgu yeni oturumla başlar, kurgu_duzelt ve
    kurgu_bak onu sürdürür. Kurguya onaylı metin ve iddialar girdi olarak verilir. Keşifte tur → konu bugünkü gibi
    tek oturum (ikisinde de yazma yok). metin_denetle her zaman yeni oturum.
+9. **Kurgu taslağını sunucu yazar** (kullanıcı 23 Kas: "Sunucu yazsın"; görev 1'de Write `dontAsk` kipinde
+   reddedildi). Ajana hiçbir aşamada yazma aracı (Write/Edit) verilmez. `kurgu` ve `kurgu_duzelt` ajanı
+   `kurgu.json` ve `paket.json` içeriklerini yapılandırılmış çıktısında (`kurgu`, `paket` nesneleri) döner; sunucu
+   koşu bittikten sonra, aynı sıra girdisi içinde `taslak/kurgu.json` ve `taslak/paket.json`'a yazar. Sonrası
+   değişmez: sunucu tarafı taslak doğrulaması (`cekimleriKur`/`paketiKur`, izin listesi), red → `kurgu_duzelt`,
+   3 tur sınırı. Ajan koşusu sırasında hiçbir taslak yolu kapıda izinli değildir.
 
 ## Tasarım
 
@@ -117,13 +142,14 @@ durduramaz (`plan-2a-kararlar.md`). Bu yüzden asıl iş, ajanı işletim sistem
 - `kum-havuzu.ts` — Seatbelt profil üreticisi (`profilUret`) ve süreç grubu başlatıcı/sonlandırıcı
   (`kumHavuzundaBaslat`, `grubuSonlandir`). Spike'taki `profil.ts`/`ajan-spike.ts` başlangıç noktasıdır, olduğu gibi
   alınmaz.
-- `ajan-izinleri.ts` — aşama başına araç listesi, okunur/yazılır yol listesi ve `PreToolUse` karar fonksiyonu (saf,
+- `ajan-izinleri.ts` — aşama başına araç listesi, okunur yol listesi (yazılır yol yok, karar 9) ve `PreToolUse` karar fonksiyonu (saf,
   birim testli).
 - `ajan-modelleri.ts` — model seçimi kaydı (`isler/.arayuz-ajan.json`), şema, varsayılanlar, çözümleme
   (aşama → model).
 - İstemler: `istemler/sunucu/<asama>.md` (tur, konu, metin, metin_duzelt, metin_denetle, kurgu, kurgu_duzelt).
   Mevcut `istemler/*.md` kurallarını (yaz.md, kurgu.md) sunucu kipine uyarlar: motor.sh adımı yok, çıktı JSON
-  şemasıyla, yazma yalnız `taslak/`. `istemler/` korunan bir yoldur; istemler geliştirme sırasında yazılır.
+  şemasıyla, hiçbir dosya yazılmaz (kurgu taslağı çıktıda döner, karar 9). `istemler/` korunan bir yoldur;
+  istemler geliştirme sırasında yazılır.
 
 ### Bir ajan koşusu (`GercekAjan.calistir`)
 
@@ -131,8 +157,7 @@ durduramaz (`plan-2a-kararlar.md`). Bu yüzden asıl iş, ajanı işletim sistem
 2. Çalışma dizini: her koşu için yeni `mkdtemp` (depo dışı, `os.tmpdir()` altında `shorts-ajan-*`); koşu sonunda
    silinir. Oturum sürdürme cwd'ye bağlı değil (spike). Koşunun geçici dizini (`CLAUDE_CODE_TMPDIR`) bunun içindedir.
 3. Yapılandırma dizini: kalıcı, depo dışı `~/Library/Application Support/shorts-studyo/claude` (oturumlar burada
-   saklanır). CLI'nın `HOME`'u da bu dizinin üstüdür; gerçek ev dizini ajana görünmez (spike'ta doğrulanacak, plan
-   görev 1).
+   saklanır). CLI'nın `HOME`'u da bu dizinin üstüdür; gerçek ev dizini ajana görünmez (görev 1'de doğrulandı).
 4. Ortam (yalnız izin listesi, `process.env` yayılmaz): `PATH=/usr/bin:/bin`, `HOME`, `TMPDIR`,
    `CLAUDE_CODE_TMPDIR`, `CLAUDE_TMPDIR`, `CLAUDE_CONFIG_DIR`, `LANG`, `USER`, `LOGNAME`, `CLAUDE_CODE_OAUTH_TOKEN`,
    `DISABLE_AUTOUPDATER=1`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`.
@@ -141,7 +166,8 @@ durduramaz (`plan-2a-kararlar.md`). Bu yüzden asıl iş, ajanı işletim sistem
 5. SDK seçenekleri: `cwd`, `env`, `model`, `settingSources: []`, `strictMcpConfig: true`, `mcpServers: {}`,
    `tools` = `allowedTools` = aşamanın araçları, `disallowedTools` = geri kalan her şey (Bash, Task/Agent, NotebookEdit…),
    `permissionMode: "dontAsk"`, `maxTurns`, `maxBudgetUsd`, `outputFormat: {type:"json_schema", schema}` (zod v4
-   `z.toJSONSchema` ile şemadan), `systemPrompt` = istem dosyası (string, Claude Code ön ayarı değil), `resume`,
+   `z.toJSONSchema` ile şemadan; üst düzey `$schema` anahtarı çıkarılır, CLI onu reddeder), `additionalDirectories`
+   = okunur listesinin dizin olanları (dosyalar değil; Grep bunsuz EPERM verdi), `systemPrompt` = istem dosyası (string, Claude Code ön ayarı değil), `resume`,
    `abortController`, `hooks.PreToolUse` = `ajan-izinleri` kararı, `spawnClaudeCodeProcess` = kum havuzlu başlatıcı,
    `stderr` = yalnız bellekte son 4 KB (günlüğe yazılmaz, hata iletisi sabittir).
 6. İstem (prompt) = aşama girdisi JSON olarak; araç olayları `olay()`'a sabit metinle iletilir (bugünkü gibi ajan
@@ -163,19 +189,22 @@ durduramaz (`plan-2a-kararlar.md`). Bu yüzden asıl iş, ajanı işletim sistem
 | tur, konu | WebSearch, WebFetch | — | — |
 | metin, metin_duzelt | Read, Glob, Grep, WebSearch, WebFetch | iş dizini: `is.json`, `kaynaklar.json`, `dokum/`, `kare/` | — |
 | metin_denetle | Read, Glob, Grep, WebSearch, WebFetch | metin ile aynı | — |
-| kurgu | Read, Glob, Grep, Write, Edit | iş dizini: yukarıdakiler + `taslak/` | `taslak/` (metin.json hariç) |
+| kurgu | Read, Glob, Grep | iş dizini: yukarıdakiler + `taslak/` | — (taslak çıktıda; sunucu yazar, karar 9) |
 | kurgu_bak | Read, Glob, Grep | iş dizini: yukarıdakiler + `taslak/` + `kontrol/` | — |
-| kurgu_duzelt | kurgu + | yukarıdakiler + `kontrol/` (yalnız bu turdan önce render+kontrol yapıldıysa) | `taslak/` (metin.json hariç) |
+| kurgu_duzelt | Read, Glob, Grep | yukarıdakiler + `kontrol/` (yalnız bu turdan önce render+kontrol yapıldıysa) | — (taslak çıktıda; sunucu yazar) |
 
-- `PreToolUse` kararı: Read/Glob/Grep/Write/Edit yolları `realpath` ile çözülür (var olmayan yol için en yakın var
-  olan ata), izin listesindeki bir kökün altında değilse ret. Glob/Grep'in `path` alanı yoksa cwd'dir (boş dizin). `GercekAjan`, akışların verdiği `calismaDizini`'ni
+- `PreToolUse` kararı: Read/Glob/Grep yolları `realpath` ile çözülür (var olmayan yol için en yakın var
+  olan ata), izin listesindeki bir kökün altında değilse ret; Write/Edit hiçbir aşamanın listesinde değildir (ret).
+  Glob/Grep'in `path` alanı yoksa cwd'dir (boş dizin); okunur dosyaları aramak için `path` okunur dizinlerden biri
+  (ya da altı) olmalıdır, iş dizininin kendisi kök değildir (istemler bunu söyler). `GercekAjan`, akışların verdiği `calismaDizini`'ni
   (keşifte bugün depo kökü) yok sayar; okunur kökler yalnız bu tablodan gelir.
   WebFetch: yalnız `https:`, yerel/özel adres ve `localhost`, `*.local`, IP değişmezleri ret (kum havuzu ikinci kat).
   Ret nedeni sabit metindir ve sayılır (olay: "ajan izin dışı bir yolu denedi"); içerik günlüğe yazılmaz.
 - Kum havuzu profili aynı listeden üretilir: okuma ev dizini, `/private/tmp`, `/private/var/folders` ve depo için
-  yasak; yalnız izinli kökler, yapılandırma dizini, koşu dizini ve sistem yolları açık. Yazma yalnız koşu dizini,
-  yapılandırma dizini ve aşamanın yazılır kökleri. Exec yalnız CLI ikilisi (Grep/Glob'un ikiliyi yeniden çalıştırdığı varsayımı görev 1'de doğrulanır; jetonla
-  `/usr/bin/security` gerekmemeli, gerekirse görev 1 bunu raporlar). Ağ: geri döngü (127.0.0.0/8, ::1,
+  yasak; yalnız izinli kökler, yapılandırma dizini, koşu dizini ve sistem yolları açık; okunur köklerin ataları
+  yalnız `file-read-metadata`. Yazma yalnız koşu dizini (cwd, tmp) ve ajan evi (yapılandırma dizini dahil); depo
+  ve korunan kökler içinde hiçbir yol yazılır değildir. Exec yalnız CLI ikilisi (görev 1'de doğrulandı: Grep/Glob ek
+  exec istemedi, jetonla `/usr/bin/security` gerekmedi). Ağ: geri döngü (127.0.0.0/8, ::1,
   localhost) çıkış ve bağlama yasak; `/private/tmp` altındaki unix soketleri yasak. Başka süreçlere sinyal ve
   `process-info` yasak. Tty'ler, kabuk geçmişleri, tarayıcı profilleri, `~/.ssh`, `~/.aws`, gerçek `~/.claude` ve
   `~/.claude.json` her durumda yasak (son kurallar; SBPL'de son eşleşen kazanır).
@@ -185,7 +214,10 @@ durduramaz (`plan-2a-kararlar.md`). Bu yüzden asıl iş, ajanı işletim sistem
 ### Bütünlük kapısıyla ilişki
 
 - Çalışma ve yapılandırma dizinleri depo ve korunan kökler dışındadır; kapı onları izlemez.
-- Kurgu aşamalarında izinli yol bugünkü gibi `<iş>/taslak`; metin.json bayt karşılaştırması aynen kalır.
+- Ajan koşusu sırasında hiçbir aşamada izinli taslak yolu yoktur; tek izinli dosya sunucunun canlı olay günlüğüdür.
+  Ajanın (ya da sahte ajanın) `taslak/` altına yazması iş düzeyi kapı ihlalidir (`kurcalandi`). Sunucu kurgu
+  taslağını koşu bittikten ve kapı kapandıktan sonra, aynı sıra girdisi içinde yazar (karar 9).
+- `taslak/metin.json` bayt karşılaştırması savunma olarak kalır (sahte ajan ve kapıdan önce net ileti).
 - CLI ikilisi `arayuz/node_modules` altındadır; `arayuz/` zaten korunan bir yoldur (değişirse kilit).
 
 ### Oturum alanları ve `kurgu_bak`

@@ -1,0 +1,28 @@
+# Plan 2b — kararlar ve ertelenenler
+
+Plan 2b (gerçek ajan) yürütülürken kullanıcının ve ana oturumun verdiği kararlar (Ruling), ücretli çağrıların
+özeti ve sonraki görevlere etkileri. Jeton, jetonun bir parçası ve ajan çıktısı metni bu dosyaya yazılmaz; yalnız
+yollar, sayılar ve sabit iletiler. Dal `claude/plan-2b-9ef509`. Spec: `../specs/2026-11-23-plan-2b-gercek-ajan-design.md`.
+
+## Görev 1 — giriş ve kum havuzu doğrulaması (23 Kas, ana oturum)
+
+Pre-flight temiz.
+
+```
+Ruling (kullanıcı): ücretli çağrı sınırı 3'ten 5'e çıkarıldı; 5 küçük çağrı, model claude-sonnet-5-5, tahmini liste fiyatı toplam ≈ $0,08 (total_cost_usd; abonelikte tahmindir, fatura değil).
+Ruling (ana oturum): ilk denemeler 401 "OAuth access token is invalid" — Anahtar Zinciri'ndeki jeton kopyalanırken kesilmişti (79 karakter). Kullanıcı `claude setup-token`'ı yeniden çalıştırıp jetonu yeniden kaydetti (108 karakter); sonra giriş çalıştı. → Görev 12 README: jeton terminalde satır kayar, tamamı kopyalanmalı; uzunluk jeton basılmadan denetlenir (önek doğrulanmadı; README'de önek denetimi yok).
+Ruling (ana oturum): CLI, üst düzey "$schema" (https://json-schema.org/draft/2020-12/schema; z.toJSONSchema ekler) taşıyan --json-schema'yı reddetti ("--json-schema is not a valid JSON Schema: no schema with key or ref …"). → Görev 10: outputFormat.schema'dan üst düzey $schema çıkarılır (`ciktiSemasi`), test `cikti_semasi_schema_anahtarsiz` ve `secenekler`.
+Ruling (ana oturum): seçilen düzen kum havuzunda doğrulandı — CLAUDE_CONFIG_DIR=~/Library/Application Support/shorts-studyo/claude, HOME=~/Library/Application Support/shorts-studyo, jeton Anahtar Zinciri `shorts-studyo-claude`'dan yalnız belleğe okunup CLAUDE_CODE_OAUTH_TOKEN olarak verildi, exec izin listesi yalnız CLI ikilisi (/usr/bin/security yok, Keychains okunamaz), evOkunur []. Giriş + şemalı çıktı çalıştı; aynı oturum başka bir cwd'den sürdürüldü (oturumlar $CLAUDE_CONFIG_DIR/projects/<kodlanmış cwd>/); Glob çalıştı; izinli dosya okundu; izin dışı dosya kum havuzunca reddedildi (EPERM), içerik sızmadı.
+Ruling (ana oturum): EV_OKUNUR = [], CLI_EK_CALISTIRILABILIR = [] (Görev 2). CLI'nın kendisinden kaynaklı Sandbox deny kaydı yok. CLI yapılandırma dizinine yalnız .claude.json, backups/, plugins/ (store), policy-limits*.json, projects/ yazdı.
+Ruling (ana oturum): HookCallbackMatcher.onFailure: "block" CLI 2.1.330'da hatasız kabul edildi → Görev 10 bunu kullanır.
+Ruling (ana oturum): sızıntı denetimi — jeton ajan evinde, koşu dizinlerinde ve taklit iş ağacında hiçbir dosyada bulunmadı (grep -F, jeton görüntülenmeden).
+Ruling (ana oturum): Grep `path` = iş dizininin kendisi EPERM (stat) verdi — iş dizini okunur kök değil, yalnız alt dizinleri. `path` izinli bir alt dizin (dokum/) ve additionalDirectories = okunur dizinler iken Grep çalıştı. → Görev 10: additionalDirectories = okunur listesinin dizin olanları (dosyalar değil); Görev 2 profil kuralı 5 (okunur köklerin atalarına file-read-metadata) aynen kalır; Görev 7: iş dizininin kendisi okunur kök değil (test `is_dizini_kok_degil`); Görev 11: istemler Glob/Grep `path`'inin okunur dizinlerden biri olması gerektiğini söyler.
+Ruling (ana oturum): izinli taslak/'a Write, Claude Code'un kendisince reddedildi ("Permission to use Write has been denied because Claude Code is running in don't ask mode") — additionalDirectories taslak'ı içerse de ve PreToolUse kancası o yol için permissionDecision "allow" dönse de. Dışarıya yazma da reddedildi (beklenen).
+Ruling (kullanıcı, 23 Kas): "Sunucu yazsın" — ajana hiçbir aşamada yazma aracı verilmez. kurgu/kurgu_duzelt ajanı kurgu.json ve paket.json içeriklerini yapılandırılmış çıktısında (`kurgu`, `paket`) döner; sunucu koşu bittikten sonra aynı sıra girdisi içinde taslak/kurgu.json ve taslak/paket.json'a yazar; cekimleriKur/paketiKur doğrulaması, izin listesi ve 3 tur kuralı değişmez. → spec karar 9; plan Görev 6a (yeni), Görev 7, 10, 11, 12 güncellendi.
+Ruling (ana oturum, karar 9'un ayrıntısı): `kurgu` ve `paket` zorunlu ve null olamaz, şekli gevşek (z.record(z.string(), z.unknown())) — biçim hatası tur hakkı veren Reddedildi olarak kalsın, eksik alan eski taslağın yeniden kurulmasına yol açmasın; metin_degismeli doluysa ikisi {} ve sunucu yazmaz. yazilabilirYollar ve AjanIstegi.yazilabilir kaldırılır; yazmaYasaklari yazılmaz (yazılır kök yok); taslak/metin.json bayt karşılaştırması savunma olarak kalır; GercekAjan profile yazilir: [] ve yazmaYasak: [] verir (profil üreticisinin genel yazilir yeteneği testli kalır).
+Ruling (ana oturum): doğrulanmadı — açık nesne şemasının (z.record → additionalProperties) CLI'ca kabulü; Görev 1 yalnız kapalı şema sınadı. Görev 13 Step 6'daki ilk gerçek kurgu koşusunda doğrulanır; reddedilirse dur, kullanıcıya getir.
+```
+
+Ret günlüğü özeti (yalnız yollar): beklenen retler taklit depodaki `gizli.txt` okuması (kum havuzu, EPERM) ve depo
+dışına yazma; CLI'nın kendi işleyişinden kum havuzu reddi yok. `taslak/`'a yazma kum havuzunda değil, Claude Code'un
+`dontAsk` izin kipinde reddedildi.
