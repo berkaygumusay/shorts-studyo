@@ -20,7 +20,7 @@ final class SahteProtokol: URLProtocol, @unchecked Sendable {
     /// İstemci başına durum: yapılandırmadaki `X-Sahte-Anahtar` başlığıyla seçilir, paralel testler birbirini görmez.
     static let anahtarBasligi = "X-Sahte-Anahtar"
 
-    private struct Durum { var kuyruk: [Cevap] = []; var gelenler: [Kayit] = []; var durdurulan = 0 }
+    private struct Durum { var kuyruk: [Cevap] = []; var gelenler: [Kayit] = []; var durdurulan: [URL] = [] }
     private static let kilit = NSLock()
     private static var durumlar: [String: Durum] = [:]
 
@@ -36,9 +36,9 @@ final class SahteProtokol: URLProtocol, @unchecked Sendable {
     }
 
     /// Bağlantısı `stopLoading` ile kapatılan istek sayısı (sonlanan ve iptal edilenler dahil).
-    static func durdurulan(_ anahtar: String) -> Int {
+    static func durdurulan(_ anahtar: String, yol: String) -> Int {
         kilit.lock(); defer { kilit.unlock() }
-        return durumlar[anahtar]?.durdurulan ?? 0
+        return durumlar[anahtar]?.durdurulan.filter { $0.path == yol }.count ?? 0
     }
 
     static func istekler(_ anahtar: String) -> [Kayit] {
@@ -103,6 +103,6 @@ final class SahteProtokol: URLProtocol, @unchecked Sendable {
 
     override func stopLoading() {
         Self.kilit.lock(); defer { Self.kilit.unlock() }
-        Self.durumlar[anahtar, default: Durum()].durdurulan += 1
+        if let u = request.url { Self.durumlar[anahtar, default: Durum()].durdurulan.append(u) }
     }
 }

@@ -139,15 +139,40 @@ struct OlayAkisiTestleri {
         let akis = AsyncThrowingStream<[UInt8], Error> { k = $0 }
         let (a, _, _) = kur([.akis(akis)])
         a.baslat()
+        #expect(await bekle { a.bagli })
+        // Aynı eşzamanlı bölümde: olay yolla, hemen durdur. Döngü ancak sonra uyanır.
         k.yield(olayBlogu(1))
-        #expect(await bekle { a.olaylar.count == 1 })
         a.durdur()
-        #expect(a.bagli == false)
         k.yield(olayBlogu(2))
         k.finish()
         try? await Task.sleep(for: .milliseconds(100))
-        #expect(a.olaylar.map(\.sira) == [1])
+        #expect(a.olaylar.isEmpty)
         #expect(a.bagli == false)
+    }
+
+    @Test func durdur_parca_ortasinda_kalanlari_atar() async {
+        let (a, _, _) = kur([.parcalar([olayBlogu(1) + olayBlogu(2) + olayBlogu(3)], hataIle: false)])
+        var gelen: [Int] = []
+        a.yeniOlay = { [unowned a] o in gelen.append(o.sira); a.durdur() }
+        a.baslat()
+        #expect(await bekle { !gelen.isEmpty })
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(gelen == [1])
+        #expect(a.olaylar.map(\.sira) == [1])
+    }
+
+    @Test func birakilan_akis_baglantiyi_kapatir() async {
+        let kapandi = Sayac()
+        let akis = AsyncThrowingStream<[UInt8], Error> { k in k.onTermination = { _ in kapandi.artir() } }
+        weak var zayif: OlayAkisi?
+        do {
+            let (a, _, _) = kur([.akis(akis)])
+            zayif = a
+            a.baslat()
+            #expect(await bekle { a.bagli })
+        }
+        #expect(await bekle { kapandi.deger == 1 })
+        #expect(await bekle { zayif == nil })
     }
 
     @Test func durdur_akisi_kapatir() async {
@@ -202,7 +227,7 @@ struct URLOlayKaynagiTestleri {
 
     func kapanmayiBekle(once: Int) async throws -> Bool {
         for _ in 0..<500 {
-            if SahteProtokol.durdurulan(anahtar) > once { return true }
+            if SahteProtokol.durdurulan(anahtar, yol: "/api/is/x-1/olaylar") > once { return true }
             try await Task.sleep(for: .milliseconds(4))
         }
         return false
@@ -234,14 +259,14 @@ struct URLOlayKaynagiTestleri {
 
     @Test func iki_yuz_degilse_hata() async {
         let k = await kur([SahteProtokol.json(404, #"{"hata":"yok"}"#)])
-        await #expect(throws: (any Error).self) { _ = try await k.ac(sonra: 0) }
+        await #expect(throws: OlayAkisiHatasi(durum: 404)) { _ = try await k.ac(sonra: 0) }
         let k2 = await kur([SahteProtokol.json(403, #"{"hata":"oturum gerekli"}"#)])
-        await #expect(throws: (any Error).self) { _ = try await k2.ac(sonra: 0) }
+        await #expect(throws: OlayAkisiHatasi(durum: 403)) { _ = try await k2.ac(sonra: 0) }
     }
 
     @Test func yonlendirme_izlenmez() async {
         let k = await kur([.yanit(durum: 302, basliklar: ["Location": "http://evil.example/x"], govde: Data())])
-        await #expect(throws: (any Error).self) { _ = try await k.ac(sonra: 0) }
+        await #expect(throws: OlayAkisiHatasi(durum: 302)) { _ = try await k.ac(sonra: 0) }
         #expect(!istekler.contains { $0.url.host == "evil.example" })
     }
 
@@ -250,7 +275,7 @@ struct URLOlayKaynagiTestleri {
         let a = try await k.ac(sonra: 0)
         let t = Task { for try await _ in a {} }
         try await Task.sleep(for: .milliseconds(50))
-        let once = SahteProtokol.durdurulan(anahtar)
+        let once = SahteProtokol.durdurulan(anahtar, yol: "/api/is/x-1/olaylar")
         t.cancel()
         _ = try? await t.value
         #expect(try await kapanmayiBekle(once: once))
@@ -258,7 +283,7 @@ struct URLOlayKaynagiTestleri {
 
     @Test func tuketici_birakinca_baglanti_kapanir() async throws {
         let k = await kur([.sonsuz(durum: 200, basliklar: ["Content-Type": "text/event-stream"], ilk: Data(olayBlogu(1)))])
-        let once = SahteProtokol.durdurulan(anahtar)
+        let once = SahteProtokol.durdurulan(anahtar, yol: "/api/is/x-1/olaylar")
         do {
             let a = try await k.ac(sonra: 0)
             for try await _ in a { break }

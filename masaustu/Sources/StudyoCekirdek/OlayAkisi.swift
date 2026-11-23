@@ -119,6 +119,12 @@ public struct URLOlayKaynagi: OlayKaynagi {
     }
 }
 
+/// Döngünün `OlayAkisi`ni sahiplenmemesi için zayıf referans.
+final class ZayifKutu: @unchecked Sendable {
+    weak var nesne: OlayAkisi?
+    init(_ n: OlayAkisi) { nesne = n }
+}
+
 @MainActor @Observable
 public final class OlayAkisi {
     public private(set) var olaylar: [Olay] = []
@@ -130,9 +136,8 @@ public final class OlayAkisi {
 
     @ObservationIgnored private let kaynak: OlayKaynagi
     @ObservationIgnored private let uyu: @Sendable (Duration) async -> Void
-    @ObservationIgnored private var gorev: Task<Void, Never>?
+    @ObservationIgnored nonisolated(unsafe) private var gorev: Task<Void, Never>?
     @ObservationIgnored private var nesil = 0
-    @ObservationIgnored private var gorulen = Set<Int>()
     @ObservationIgnored private var enBuyuk = 0
 
     public init(kaynak: OlayKaynagi, uyu: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
@@ -140,11 +145,16 @@ public final class OlayAkisi {
         self.uyu = uyu
     }
 
+    deinit { gorev?.cancel() }
+
     public func baslat() {
         guard gorev == nil else { return }
         nesil += 1
         let benim = nesil
-        gorev = Task { [weak self] in await self?.dongu(benim) }
+        let kaynak = self.kaynak, uyu = self.uyu
+        // Döngü `self`i sahiplenmez: nesne bırakılınca görev biter (deinit iptal eder).
+        let kutu = ZayifKutu(self)
+        gorev = Task { await Self.dongu(kutu: kutu, kaynak: kaynak, uyu: uyu, benim: benim) }
     }
 
     public func durdur() {
@@ -156,32 +166,48 @@ public final class OlayAkisi {
 
     private func gecerli(_ n: Int) -> Bool { n == nesil && !Task.isCancelled }
 
-    private func dongu(_ benim: Int) async {
+    private static func dongu(kutu: ZayifKutu, kaynak: OlayKaynagi, uyu: @Sendable (Duration) async -> Void, benim: Int) async {
+        var sahip: OlayAkisi? { kutu.nesne }
         var bekleme = 1
-        while gecerli(benim) {
+        while sahip?.gecerli(benim) == true {
             do {
-                let akis = try await kaynak.ac(sonra: enBuyuk)
-                guard gecerli(benim) else { return }
-                bagli = true
+                guard let sonra = sahip?.enBuyuk else { return }
+                let akis = try await kaynak.ac(sonra: sonra)
+                // Güçlü referans askıya almaların (await) üstünden taşınmaz.
+                guard acildi(sahip, benim) else { return }
                 bekleme = 1
                 var ayristirici = SSEAyristirici()
                 for try await parca in akis {
-                    guard gecerli(benim) else { return }
-                    for o in ayristirici.besle(parca) { isle(o) }
+                    for o in ayristirici.besle(parca) {
+                        // Olay başına denetim: `yeniOlay` içinde `durdur()` çağrılırsa kalan olaylar atılır.
+                        guard let s = sahip, s.gecerli(benim) else { return }
+                        s.isle(o)
+                    }
                 }
             } catch {}
-            guard gecerli(benim) else { return }
-            bagli = false
+            guard kapandi(sahip, benim) else { return }
             await uyu(.seconds(bekleme))
             bekleme = min(bekleme * 2, Self.enUzunBekleme)
         }
     }
 
+    private static func acildi(_ s: OlayAkisi?, _ benim: Int) -> Bool {
+        guard let s, s.gecerli(benim) else { return false }
+        s.bagli = true
+        return true
+    }
+
+    private static func kapandi(_ s: OlayAkisi?, _ benim: Int) -> Bool {
+        guard let s, s.gecerli(benim) else { return false }
+        s.bagli = false
+        return true
+    }
+
     private func isle(_ s: SSEOlayi) {
         guard s.olay == "olay",
               let olay = try? StudyoJSON.coz(Olay.self, Data(s.veri.utf8)),
-              gorulen.insert(olay.sira).inserted else { return }
-        enBuyuk = max(enBuyuk, olay.sira)
+              olay.sira > enBuyuk else { return }
+        enBuyuk = olay.sira
         olaylar.append(olay)
         if olaylar.count > Self.enCok { olaylar.removeFirst(olaylar.count - Self.enCok) }
         yeniOlay?(olay)
