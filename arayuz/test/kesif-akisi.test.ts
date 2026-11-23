@@ -291,6 +291,16 @@ describe("baslat ve tür aşaması", () => {
     expect(butunluk.kilitli).toBe(false);
   });
 
+  it("ajanın sabit ret satırı olay günlüğüne ve yayına geçer (I1)", async () => {
+    const yayinlanan: string[] = [];
+    const { akis } = kur({ tur: adim("tur") }, (a) => new Sarmal(a, (i) => i.olay("ajan izin dışı bir yolu denedi")));
+    const { kimlik } = akis.baslat("rdr2");
+    yayin.abone(`kesif:${kimlik}`, (o) => yayinlanan.push(o.ileti));
+    await sira.bosalt();
+    expect(kesifOlaylariOku(k, kimlik).map((o) => o.ileti)).toContain("ajan izin dışı bir yolu denedi");
+    expect(yayinlanan).toContain("ajan izin dışı bir yolu denedi");
+  });
+
   it("ajanın olay metni olaya ve yayına geçmez; sabit satır 5 sn'de en çok bir kez", async () => {
     const yayinlanan: string[] = [];
     const { akis } = kur({ tur: adim("tur") }, (a) =>

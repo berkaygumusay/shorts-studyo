@@ -68,9 +68,27 @@ function yolIzinli(b: IzinBaglami, ham: unknown): boolean {
   }
 }
 
+/** `--json-schema` sonucunu CLI bu adlı araç çağrısıyla döndürür; her aşamada izinlidir (tam ad eşleşmesi). */
+export const YAPILANDIRILMIS_CIKTI_ARACI = "StructuredOutput";
+
+/** Desen `{a,b}` alternatiflerine bölünerek her parça ayrı denetlenir: mutlak yol, `~`, kırpılacak boşluk ya da `..` bileşeni ret. */
 function desenGuvenli(d: unknown): boolean {
   if (typeof d !== "string" || belirsizGirdi(d)) return false;
-  return !isAbsolute(d) && !d.split(/[\\/]/).includes("..");
+  return d.split(/[{},]/).every((p) => !belirsizGirdi(p) && !isAbsolute(p) && !p.split(/[\\/]/).includes(".."));
+}
+
+const OLAY_SABITLERI = new Set(["ajan çalışıyor", "ajan izin dışı bir yolu denedi"]);
+const OLAY_ARAC_ONEKI = "ajan aracı: ";
+
+/** Ajanın `olay` iletisini olay günlüğüne geçirmeden önce süzer: yalnız sabit satırlar ve bilinen araç adı geçer; başka her şey sabit canlılık satırına döner. */
+export function ajanOlayIletisi(m: unknown): string {
+  if (typeof m !== "string") return "ajan çalışıyor";
+  if (OLAY_SABITLERI.has(m)) return m;
+  if (m.startsWith(OLAY_ARAC_ONEKI)) {
+    const ad = m.slice(OLAY_ARAC_ONEKI.length);
+    if (ad === "?" || ad === YAPILANDIRILMIS_CIKTI_ARACI || TUM_ARACLAR.includes(ad)) return m;
+  }
+  return "ajan çalışıyor";
 }
 
 function alan(girdi: unknown, ad: string): unknown {
@@ -78,6 +96,7 @@ function alan(girdi: unknown, ad: string): unknown {
 }
 
 export function aracKarari(b: IzinBaglami, arac: string, girdi: unknown): Karar {
+  if (arac === YAPILANDIRILMIS_CIKTI_ARACI) return IZIN;
   if (!b.araclar.includes(arac)) return RET;
   if (typeof girdi !== "object" || girdi === null) return RET;
   switch (arac) {

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { query, type HookCallback, type Options, type SDKMessage, type SDKResultMessage } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import type { Ajan, AjanAsamasi, AjanIstegi, AjanSinirlari, AjanSonucu } from "./ajan.js";
-import { ASAMA_ARACLARI, RET_NEDENI, TUM_ARACLAR, aracKarari } from "./ajan-izinleri.js";
+import { ASAMA_ARACLARI, RET_NEDENI, TUM_ARACLAR, YAPILANDIRILMIS_CIKTI_ARACI, aracKarari } from "./ajan-izinleri.js";
 import type { AjanModelleri } from "./ajan-modelleri.js";
 import { AjanCiktiHatasi, AjanGirisHatasi, AjanKactiHatasi, AjanSinirHatasi } from "./hatalar.js";
 import {
@@ -57,8 +57,12 @@ function iptalHatasi(): Error {
 export function sonucuCevir<T>(asama: AjanAsamasi, sonuc: SDKResultMessage | undefined, sema: z.ZodType<T>, sureDoldu: boolean): AjanSonucu<T> {
   if (sureDoldu) throw new AjanSinirHatasi(asama, "sure");
   if (sonuc === undefined) throw new AjanCiktiHatasi(asama, "ajan sonuç vermedi");
-  const metin = sonuc.subtype === "success" ? String(sonuc.result ?? "") : (sonuc.errors ?? []).map(String).join("\n");
-  if (metin.includes("Not logged in") || metin.includes("/login")) throw new AjanGirisHatasi();
+  // Geçerli yapılandırılmış çıktı varken `result` metni (ajan denetimli) giriş hatası sayılmaz.
+  const cikti = sonuc.subtype === "success" && !sonuc.is_error && sonuc.structured_output !== undefined;
+  if (!cikti) {
+    const metin = sonuc.subtype === "success" ? String(sonuc.result ?? "") : (sonuc.errors ?? []).map(String).join("\n");
+    if (metin.includes("Not logged in") || metin.includes("/login")) throw new AjanGirisHatasi();
+  }
   switch (sonuc.subtype) {
     case "error_max_turns":
       throw new AjanSinirHatasi(asama, "tur");
@@ -197,7 +201,7 @@ export class GercekAjan implements Ajan {
           if (m.type === "assistant") {
             for (const blok of m.message.content as { type: string; name?: string }[]) {
               if (blok.type === "tool_use") {
-                olayGonder("ajan aracı: " + (blok.name !== undefined && araclar.includes(blok.name) ? blok.name : "?"));
+                olayGonder("ajan aracı: " + (blok.name !== undefined && (araclar.includes(blok.name) || blok.name === YAPILANDIRILMIS_CIKTI_ARACI) ? blok.name : "?"));
               }
             }
           } else if (m.type === "result") {

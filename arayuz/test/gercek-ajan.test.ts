@@ -204,12 +204,20 @@ describe("sonucuCevir", () => {
   });
 
   it("giriş gerekli: success ve hata alt türleri", () => {
-    const s = { ...basariMesaji(), result: "Not logged in · Please run /login" } as SDKResultMessage;
+    const s = { ...basariMesaji(), structured_output: undefined, result: "Not logged in · Please run /login" } as SDKResultMessage;
     expect(dene(s)).toBeInstanceOf(AjanGirisHatasi);
     expect(dene(hataMesaji("error_during_execution", ["Please run /login"]))).toBeInstanceOf(AjanGirisHatasi);
     expect(dene(hataMesaji("error_max_turns", ["Not logged in"]))).toBeInstanceOf(AjanGirisHatasi);
     expect((dene(s) as Error).message).toBe("giriş gerekli: jetonu yenile (arayuz/README.md, claude setup-token)");
     expect((dene(s) as Error).cause).toBeUndefined();
+  });
+
+  it("geçerli çıktı varken result metnindeki /login giriş hatası sayılmaz (I2)", () => {
+    const s = { ...basariMesaji({ x: "a" }), result: "bkz https://forum.example.com/login Not logged in" } as SDKResultMessage;
+    expect(dene(s)).toEqual({ cikti: { x: "a" }, oturum: "s9" });
+    // çıktı yoksa ya da is_error ise giriş denetimi sürer
+    expect(dene({ ...s, structured_output: undefined } as SDKResultMessage)).toBeInstanceOf(AjanGirisHatasi);
+    expect(dene({ ...s, is_error: true } as SDKResultMessage)).toBeInstanceOf(AjanGirisHatasi);
   });
 
   it("şemaya uymayan: yol var, ajan değeri yok", () => {
@@ -238,6 +246,9 @@ describe("calistir", () => {
     const { sonuc } = calistir({ mesajlar: [ass("Read"), ass("Bash"), basariMesaji()] }, bagimlilik(), i);
     await sonuc;
     expect(i.olaylar).toEqual(["ajan aracı: Read", "ajan aracı: ?"]);
+    const j = istek();
+    await calistir({ mesajlar: [ass("StructuredOutput"), basariMesaji()] }, bagimlilik(), j).sonuc;
+    expect(j.olaylar).toEqual(["ajan aracı: StructuredOutput"]);
   });
 
   it("hata_iletisi_sabit_jeton_yok", async () => {
@@ -262,6 +273,8 @@ describe("calistir", () => {
           { arac: "Bash", girdi: { command: "ls" } },
           { arac: "Read", girdi: null },
           { arac: "Grep", girdi: { get path() { throw new Error("patla"); } } },
+          { arac: "StructuredOutput", girdi: { x: "tamam" } },
+          { arac: "StructuredOutputX", girdi: { x: "tamam" } },
         ],
         mesajlar: [basariMesaji()],
       },
@@ -270,8 +283,8 @@ describe("calistir", () => {
     );
     await sonuc;
     const ret = { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: RET_NEDENI } };
-    expect(gorulen.kancaKararlari).toEqual([{}, ret, ret, ret, ret]);
-    expect(i.olaylar.filter((o) => o === "ajan izin dışı bir yolu denedi")).toHaveLength(4);
+    expect(gorulen.kancaKararlari).toEqual([{}, ret, ret, ret, ret, {}, ret]);
+    expect(i.olaylar.filter((o) => o === "ajan izin dışı bir yolu denedi")).toHaveLength(5);
   });
 
   it("istem_yok", async () => {

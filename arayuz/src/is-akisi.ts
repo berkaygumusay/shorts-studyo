@@ -7,7 +7,7 @@ import { KILIT_ILETISI, type Butunluk, type Izin } from "./butunluk.js";
 import { cekimleriDogrula, cekimleriKur, metniDondur, onayliMetniDogrula, paketiKur, type SureOlcer } from "./dondur.js";
 import { gecis, isListele, isOku, isYaz, sifirla, taslakOku as taslakDosyasiOku, taslakYaz } from "./durum.js";
 import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, KapiIhlali, Kilitli, MotorHatasi, Reddedildi } from "./hatalar.js";
-import { okunurYollar } from "./ajan-izinleri.js";
+import { ajanOlayIletisi, okunurYollar } from "./ajan-izinleri.js";
 import { kaynaklariSil, type Motor } from "./motor.js";
 import { gizliKarakterVar, KurguBakisiSemasi, KurguCiktisiSemasi, MetinCiktisiSemasi, MetinDenetimiSemasi, type KurguBakisi, type KurguCiktisi, type MetinCiktisi } from "./semalar.js";
 import { kaydetVeYayinla, YAZ_ONEKI, type OlayYayini, type Rezervasyon, type Sira } from "./sira.js";
@@ -632,11 +632,11 @@ export class IsAkisi {
         okunur: okunurYollar(asama, dizin, { kontrolDahil }),
         oturum,
         sinyal,
-        olay: () => {
+        olay: (m) => {
           const t = (this.b.saat ?? (() => new Date()))().getTime();
           if (t - sonOlay < OLAY_ARALIK_MS) return;
           sonOlay = t;
-          this.olay(ad, "ajan", "ajan çalışıyor");
+          this.olay(ad, "ajan", ajanOlayIletisi(m));
         },
       }),
     );

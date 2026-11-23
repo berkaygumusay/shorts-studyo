@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AjanAsamasi } from "../src/ajan.js";
-import { aracKarari, ASAMA_ARACLARI, okunurYollar, RET_NEDENI, TUM_ARACLAR, webAdresiIzinli, type IzinBaglami } from "../src/ajan-izinleri.js";
+import { ajanOlayIletisi, aracKarari, ASAMA_ARACLARI, okunurYollar, RET_NEDENI, TUM_ARACLAR, webAdresiIzinli, type IzinBaglami } from "../src/ajan-izinleri.js";
 import { ataylaGercekYol } from "../src/kum-havuzu.js";
 
 let kok: string;
@@ -95,6 +95,35 @@ describe("ajan izinleri", () => {
     expect(aracKarari(b, "Glob", { pattern: "../**" })).toEqual(ret);
     expect(aracKarari(b, "Glob", { pattern: "*.txt" })).toEqual(izin);
     expect(aracKarari(b, "Glob", { pattern: "*.txt", path: path.join(is, "dokum") })).toEqual(izin);
+  });
+
+  it("suslu_parantez_alternatifi_ret", () => {
+    const b = baglam("metin");
+    const dokum = path.join(is, "dokum");
+    for (const d of ["{..,x}/*", "{../..,x}/*", "{/etc,x}/*", "{x,/etc}/*", "{a,b/../c}", "x/{ ..,y}", "{~,x}/*"]) {
+      expect(aracKarari(b, "Glob", { pattern: d }), d).toEqual(ret);
+      expect(aracKarari(b, "Grep", { pattern: "a", path: dokum, glob: d }), d).toEqual(ret);
+    }
+    expect(aracKarari(b, "Glob", { pattern: "*.{txt,json}" })).toEqual(izin);
+    expect(aracKarari(b, "Grep", { pattern: "a", path: dokum, glob: "*.{txt,md}" })).toEqual(izin);
+  });
+
+  it("structured_output_izinli: tam ad, her aşamada; önek/regex yok", () => {
+    for (const a of Object.keys(ASAMA_ARACLARI) as AjanAsamasi[]) {
+      expect(aracKarari(baglam(a), "StructuredOutput", { x: 1 }), a).toEqual(izin);
+    }
+    const b = baglam("kurgu");
+    for (const ad of ["StructuredOutputX", "structuredoutput", "XStructuredOutput", "Structured", ""]) expect(aracKarari(b, ad, { x: 1 }), ad).toEqual(ret);
+    expect(TUM_ARACLAR).not.toContain("StructuredOutput");
+    expect(TUM_ARACLAR).not.toContain("DeferredToolPlaceholder");
+  });
+
+  it("ajanOlayIletisi: yalnız sabit satırlar ve bilinen araç adı geçer", () => {
+    expect(ajanOlayIletisi("ajan izin dışı bir yolu denedi")).toBe("ajan izin dışı bir yolu denedi");
+    expect(ajanOlayIletisi("ajan aracı: Read")).toBe("ajan aracı: Read");
+    expect(ajanOlayIletisi("ajan aracı: StructuredOutput")).toBe("ajan aracı: StructuredOutput");
+    expect(ajanOlayIletisi("ajan aracı: ?")).toBe("ajan aracı: ?");
+    for (const m of ["GIZLI", "ajan aracı: GIZLI", "sahte ajan çalıştı: metin", 5, undefined]) expect(ajanOlayIletisi(m)).toBe("ajan çalışıyor");
   });
 
   it("grep_glob_alani_ust_dizin_ret", () => {

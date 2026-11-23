@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import type { Ajan } from "./ajan.js";
+import { ajanOlayIletisi } from "./ajan-izinleri.js";
 import { adaylariKur, kartlariKur, type VideoKaynagi } from "./adaylar.js";
 import { KILIT_ILETISI, type Butunluk, type Izin } from "./butunluk.js";
 import { isOku, isYaz, kesifListele, kesifOku, kesifYaz } from "./durum.js";
@@ -369,11 +370,11 @@ export class KesifAkisi {
         okunur: [],
         oturum,
         sinyal,
-        olay: () => {
+        olay: (m) => {
           const t = saat().getTime();
           if (t - son < OLAY_ARALIK_MS) return;
           son = t;
-          this.olay(kimlik, "ajan", "ajan çalışıyor");
+          this.olay(kimlik, "ajan", ajanOlayIletisi(m));
         },
       }),
     );

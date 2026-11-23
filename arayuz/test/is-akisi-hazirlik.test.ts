@@ -697,6 +697,17 @@ describe("metniOnayla", () => {
     expect(yayinlanan.join("|")).not.toContain("GIZLI");
   });
 
+  it("ajanın sabit ret ve araç satırları olay günlüğüne geçer (I1); başka metin geçmez", async () => {
+    const { akis } = kur(AJAN_METIN, undefined, (_asama, olay) => {
+      olay("ajan izin dışı bir yolu denedi");
+      olay("ajan aracı: Read");
+    });
+    await akis.konuSec(KESIF, ADAY);
+    await sira.bosalt();
+    const iletiler = olaylariOku(k, AD).map((o) => o.ileti);
+    expect(iletiler).toContain("ajan izin dışı bir yolu denedi");
+  });
+
   it("metin_onayi dışında Cakisma; bilinmeyen iş Bulunamadi", async () => {
     const { akis } = kur();
     expect(await dene(() => akis.metniOnayla("yok-boyle-is", "x", false, "0"))).toBeInstanceOf(Bulunamadi);
