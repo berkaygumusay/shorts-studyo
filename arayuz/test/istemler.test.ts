@@ -72,4 +72,13 @@ describe("sunucu kipi istemleri", () => {
     expect(m).toContain("taslak/metin.json");
     expect(m).toMatch(/"metin": string/);
   });
+  it("konu_arama: konu istemi WebSearch'ü, 8 arama sınırını, başka oyun elemesini ve onerilen-ek_kaynaklar bağını söyler", () => {
+    const m = okuyucu("konu");
+    expect(m).toContain("WebSearch");
+    expect(m).toMatch(/en fazla 8 WebSearch/);
+    expect(m).toMatch(/en fazla 3 WebFetch/);
+    expect(m).toContain("başka oyunun konusudur");
+    expect(m).toMatch(/`onerilen: true`[^\n]*`ek_kaynaklar`/);
+    expect(m).toContain("YouTube yeniden yüklemesi");
+  });
 });
