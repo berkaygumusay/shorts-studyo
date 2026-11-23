@@ -7,7 +7,7 @@ import type { SDKMessage, SDKResultMessage } from "@anthropic-ai/claude-agent-sd
 import type { AjanAsamasi, AjanIstegi, AjanSinirlari } from "../src/ajan.js";
 import { RET_NEDENI } from "../src/ajan-izinleri.js";
 import { AjanCiktiHatasi, AjanGirisHatasi, AjanKactiHatasi, AjanSinirHatasi } from "../src/hatalar.js";
-import { GercekAjan, ciktiSemasi, sonucuCevir, type GercekAjanBagimliliklari } from "../src/gercek-ajan.js";
+import { CALISAN_AJAN_DOSYASI, GercekAjan, artikAjaniTemizle, ciktiSemasi, sonucuCevir, type GercekAjanBagimliliklari } from "../src/gercek-ajan.js";
 import { grupYasiyor } from "../src/kum-havuzu.js";
 import { KurguCiktisiSemasi, MetinDenetimiSemasi } from "../src/semalar.js";
 import { sahteSorgu, type SahteSenaryo } from "./yardimci/sahte-sorgu.js";
@@ -395,4 +395,80 @@ describe("süreç grubu kapanışı", () => {
     expect(grupYasiyor(gorulen.pgid!)).toBe(true);
     process.kill(-gorulen.pgid!, "SIGKILL");
   }, 15000);
+});
+
+describe("kapanış sırası ve artık ajan", () => {
+  const uzun = (ek: Partial<SahteSenaryo> = {}): SahteSenaryo => ({ surec: { komut: KABUK, argv: UZUN }, bekle: "abort", ...ek });
+  const kayitYolu = () => d("ajanEvi", CALISAN_AJAN_DOSYASI);
+
+  it("kilitle_koşu_dizini_silinmeden_once: abort, grup, kilitle, sonra rm", async () => {
+    const sira: string[] = [];
+    let kilitteDizinVar: boolean | null = null;
+    const bag = bagimlilik({
+      sonlandir: async () => {
+        sira.push("sonlandir");
+        return false;
+      },
+      kilitle: () => {
+        sira.push("kilitle");
+        kilitteDizinVar = geciciKalan().length === 1;
+      },
+    });
+    const { gorulen, sonuc } = calistir(uzun({ bekle: 200, firlat: new Error("x") }), bag);
+    const h = await sonucuBekleme(sonuc);
+    izle(gorulen);
+    expect(h).toBeInstanceOf(AjanKactiHatasi);
+    expect(sira).toEqual(["sonlandir", "kilitle"]);
+    expect(kilitteDizinVar).toBe(true);
+    expect(geciciKalan()).toEqual([]);
+    process.kill(-gorulen.pgid!, "SIGKILL");
+  }, 15000);
+
+  it("calisan_ajan_kaydi: spawn'da yazılır, grup boşalınca silinir", async () => {
+    const ac = new AbortController();
+    const { gorulen, sonuc } = calistir(uzun(), bagimlilik(), istek({ sinyal: ac.signal }));
+    await new Promise((r) => setTimeout(r, 300));
+    izle(gorulen);
+    expect(JSON.parse(fs.readFileSync(kayitYolu(), "utf8"))).toEqual({ pgid: gorulen.pgid, cliYolu: KABUK });
+    expect(fs.statSync(kayitYolu()).mode & 0o777).toBe(0o600);
+    ac.abort();
+    await sonucuBekleme(sonuc);
+    expect(fs.existsSync(kayitYolu())).toBe(false);
+  }, 15000);
+
+  it("calisan_ajan_kaydi: grup kaçtıysa kayıt kalır (bir sonraki açılış temizler)", async () => {
+    const { gorulen, sonuc } = calistir(uzun({ bekle: 200, firlat: new Error("x") }), bagimlilik({ sonlandir: async () => false }));
+    await sonucuBekleme(sonuc);
+    izle(gorulen);
+    expect(fs.existsSync(kayitYolu())).toBe(true);
+    process.kill(-gorulen.pgid!, "SIGKILL");
+  }, 15000);
+
+  it("artikAjaniTemizle: yaşıyor ve komut cliYolu ise öldürür, kaydı siler", () => {
+    fs.writeFileSync(kayitYolu(), JSON.stringify({ pgid: 4242, cliYolu: "/x/claude" }));
+    const oldurulen: number[] = [];
+    const r = artikAjaniTemizle({ ajanEvi: d("ajanEvi"), yasiyor: () => true, komutOku: () => "/x/claude --foo", oldur: (p) => void oldurulen.push(p) });
+    expect(r).toEqual({ oldurulen: 4242 });
+    expect(oldurulen).toEqual([4242]);
+    expect(fs.existsSync(kayitYolu())).toBe(false);
+  });
+
+  it("artikAjaniTemizle: ölü grup, başka komut, okunamayan komut, bozuk kayıt, yok: öldürmez", () => {
+    const dene = (icerik: string | null, ek: Parameters<typeof artikAjaniTemizle>[0] extends infer T ? Partial<T> : never) => {
+      if (icerik !== null) fs.writeFileSync(kayitYolu(), icerik);
+      const oldurulen: number[] = [];
+      const r = artikAjaniTemizle({ ajanEvi: d("ajanEvi"), yasiyor: () => true, komutOku: () => "/x/claude", oldur: (p) => void oldurulen.push(p), ...ek });
+      expect(oldurulen).toEqual([]);
+      expect(r).toEqual({ oldurulen: null });
+      expect(fs.existsSync(kayitYolu())).toBe(false);
+    };
+    const kayit = JSON.stringify({ pgid: 4242, cliYolu: "/x/claude" });
+    dene(kayit, { yasiyor: () => false });
+    dene(kayit, { komutOku: () => "/usr/bin/vim" });
+    dene(kayit, { komutOku: () => null });
+    dene("{bozuk", {});
+    dene(JSON.stringify({ pgid: 1, cliYolu: "/x/claude" }), {});
+    dene(JSON.stringify({ pgid: "4242", cliYolu: "/x/claude" }), {});
+    dene(null, {});
+  });
 });

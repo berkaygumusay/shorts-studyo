@@ -122,7 +122,7 @@ süreç grubundan kaçan bir torun süreç, kapanış dizisi tarafından görül
   Kilit **kalıcıdır**: `isler/.arayuz.kilitli` (`{neden, zaman}`) yazılır ve sunucu, korunan dosyaları denetleyip bu dosyayı
   elle silene kadar yeniden **açılmaz**.
 - **Kapanış.** SIGINT/SIGTERM'de çalışan iş iptal edilir (motor süreç grupları öldürülür), bekleyen işler düşürülür, kuyruğun
-  boşalması en çok 5 sn beklenir. Kuyrukta (`sirada`) ya da çalışırken kalan işler yeniden açılışta `yarida` olur ve sürdürülebilir.
+  boşalması en çok 10 sn beklenir. Kuyrukta (`sirada`) ya da çalışırken kalan işler yeniden açılışta `yarida` olur ve sürdürülebilir.
 - **Tıklanan kart = onaylanan = indirilen.** İş kaydı kartın video kimliklerini tutar; motorun kaydı `onayla`'dan önce ve
   `onaylanan.jsonl` `topla`'dan önce aynı kümeyi taşımıyorsa adım "konu değişti; keşfi yenile" ile hata olur.
 - **İki insan kapısı yalnız kimliği doğrulanmış HTTP isteğiyle açılır.** `onayla` yalnız "konu seç" isteğinde; ses/render

@@ -13,7 +13,7 @@ import { AjanModelleri } from "./ajan-modelleri.js";
 import { Butunluk, KILIT_ISARETI_ADI, nedenTemizle } from "./butunluk.js";
 import type { SureOlcer } from "./dondur.js";
 import { yaridaKalanlariIsaretle } from "./durum.js";
-import { GercekAjan } from "./gercek-ajan.js";
+import { GercekAjan, artikAjaniTemizle } from "./gercek-ajan.js";
 import { IsAkisi } from "./is-akisi.js";
 import { KesifAkisi, type KesifAyari } from "./kesif-akisi.js";
 import { SANDBOX_EXEC } from "./kum-havuzu.js";
@@ -70,12 +70,13 @@ export type Uygulama = {
   birak: () => void;
   /**
    * Kapanış: bekleyen işleri düşürür, çalışanı iptal eder (motor süreç grupları öldürülür), kuyruğun boşalmasını en
-   * çok 5 sn bekler ve tek örnek kilidini bırakır. Birden çok çağrı aynı sözü döner.
+   * çok 10 sn bekler ve tek örnek kilidini bırakır. Birden çok çağrı aynı sözü döner.
    */
   kapat: () => Promise<void>;
 };
 
-const KAPANIS_BEKLEME_MS = 5000;
+/** Ajan kapanışının en kötü durumundan (SIGTERM 2 sn + SIGKILL yoklaması 5 sn) uzun olmalı. */
+export const KAPANIS_BEKLEME_MS = 10_000;
 
 export const JETON_SERVISI = "shorts-studyo-claude";
 
@@ -366,10 +367,13 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
     else if (sahteAjan !== null) ajan = sahteAjan;
     else {
       if (onKosul === null || ayar.ajan === undefined) throw new Error("ayar.json > ajan gerekli (gerçek ajan)");
+      const ajanEvi = ajanEviYolu(os.homedir());
+      // Önceki sunucu çöktüyse artık ajan grubunu öldür (yalnız hâlâ CLI ise); tek örnek kilidi alındı.
+      artikAjaniTemizle({ ajanEvi });
       ajan = new GercekAjan({
         cliYolu: onKosul.cliYolu,
         jeton: onKosul.jeton,
-        ajanEvi: ajanEviYolu(os.homedir()),
+        ajanEvi,
         istemDizini: path.join(k.depo, "istemler", "sunucu"),
         sinirlar: ayar.ajan.sinirlar,
         modeller,

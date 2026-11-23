@@ -1,6 +1,7 @@
 // Gerçek ajan: Claude Agent SDK + Seatbelt kum havuzu + süreç grubu kapanışı.
 // Ajan çıktısı, stderr ve SDK hata metni hiçbir iletiye girmez; jeton yalnız ajan sürecinin ortamındadır.
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
 import { query, type HookCallback, type Options, type SDKMessage, type SDKResultMessage } from "@anthropic-ai/claude-agent-sdk";
@@ -14,6 +15,7 @@ import {
   ajanOrtami,
   ataylaGercekYol,
   grubuSonlandir,
+  grupYasiyor,
   kumHavuzundaBaslat,
   ortamiDenetle,
   profilUret,
@@ -82,6 +84,60 @@ export function sonucuCevir<T>(asama: AjanAsamasi, sonuc: SDKResultMessage | und
     throw new AjanCiktiHatasi(asama, ayrinti);
   }
   return { cikti: r.data, oturum: sonuc.session_id };
+}
+
+export const CALISAN_AJAN_DOSYASI = "calisan-ajan.json";
+
+/**
+ * Önceki sunucu çökerse ya da zorla kapanırsa ajan süreç grubu yaşıyor olabilir: kayıtlı grup hâlâ CLI ise
+ * (`ps` komut satırı `cliYolu` içerir) SIGKILL ile öldürülür; kayıt her durumda silinir. En iyi çaba, hata fırlatmaz.
+ */
+export function artikAjaniTemizle(o: {
+  ajanEvi: string;
+  yasiyor?: (pgid: number) => boolean;
+  komutOku?: (pgid: number) => string | null;
+  oldur?: (pgid: number) => void;
+}): { oldurulen: number | null } {
+  const dosya = join(o.ajanEvi, CALISAN_AJAN_DOSYASI);
+  const yasiyor = o.yasiyor ?? grupYasiyor;
+  const komutOku =
+    o.komutOku ??
+    ((pgid: number): string | null => {
+      try {
+        return execFileSync("/bin/ps", ["-o", "command=", "-p", String(pgid)], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000 });
+      } catch {
+        return null;
+      }
+    });
+  const oldur =
+    o.oldur ??
+    ((pgid: number): void => {
+      process.kill(-pgid, "SIGKILL");
+    });
+  let oldurulen: number | null = null;
+  try {
+    const ham = JSON.parse(readFileSync(dosya, "utf8")) as { pgid?: unknown; cliYolu?: unknown };
+    const { pgid, cliYolu } = ham;
+    if (typeof pgid === "number" && Number.isInteger(pgid) && pgid > 1 && typeof cliYolu === "string" && cliYolu !== "" && yasiyor(pgid)) {
+      const komut = komutOku(pgid);
+      if (komut !== null && komut.includes(cliYolu)) {
+        try {
+          oldur(pgid);
+          oldurulen = pgid;
+        } catch {
+          /* grup bu arada bitti ya da izin yok */
+        }
+      }
+    }
+  } catch {
+    /* dosya yok ya da bozuk */
+  }
+  try {
+    rmSync(dosya, { force: true });
+  } catch {
+    /* silinemedi */
+  }
+  return { oldurulen };
 }
 
 function dizinMi(yol: string): boolean {
@@ -180,7 +236,15 @@ export class GercekAjan implements Ajan {
           if (o.command !== b.cliYolu) throw new Error("ajan komutu beklenmedik");
           ortamiDenetle(Object.fromEntries(Object.entries(o.env).filter((e): e is [string, string] => e[1] !== undefined)));
           const surec = kumHavuzundaBaslat(profil, b.cliYolu, o.args, { cwd, env: sdkOrtaminiSuz(o.env, temelOrtam) });
-          if (surec.pid !== undefined) pgidler.push(surec.pid);
+          if (surec.pid !== undefined) {
+            pgidler.push(surec.pid);
+            try {
+              // Sunucu çökerse bir sonraki açılış bu kayıttan artık grubu bulur (artikAjaniTemizle).
+              writeFileSync(join(b.ajanEvi, CALISAN_AJAN_DOSYASI), JSON.stringify({ pgid: surec.pid, cliYolu: b.cliYolu }), { mode: 0o600 });
+            } catch {
+              /* kayıt yazılamadı; çalışma etkilenmez */
+            }
+          }
           return surec;
         },
       };
@@ -228,13 +292,21 @@ export class GercekAjan implements Ajan {
       } catch {
         kacti = true;
       }
+      // Sıra (Global Constraint): abort → grup sonlandırma → boşalmadıysa kilitle → koşu dizini silinir.
+      if (kacti) b.kilitle("ajan süreci sonlanmadı");
+      else if (pgidler.length > 0) {
+        try {
+          rmSync(join(b.ajanEvi, CALISAN_AJAN_DOSYASI), { force: true });
+        } catch {
+          /* kayıt silinemedi; bir sonraki açılış yine denetler */
+        }
+      }
       try {
         rmSync(kok, { recursive: true, force: true });
       } catch {
         /* geçici dizin silinemedi; asıl sonucu ezmez */
       }
       if (kacti) {
-        b.kilitle("ajan süreci sonlanmadı");
         // eslint-disable-next-line no-unsafe-finally
         throw new AjanKactiHatasi();
       }

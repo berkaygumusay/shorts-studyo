@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ajanEviYolu, cliYoluCoz, gercekOnKosullari, JETON_SERVISI, type OnKosulBagimliliklari } from "../src/ana.js";
+import { ajanEviYolu, cliYoluCoz, gercekOnKosullari, JETON_SERVISI, KAPANIS_BEKLEME_MS, type OnKosulBagimliliklari } from "../src/ana.js";
 import { SANDBOX_EXEC } from "../src/kum-havuzu.js";
 import type { Kokler } from "../src/yollar.js";
 
@@ -67,5 +67,12 @@ describe("gerçek ajan ön koşulları", () => {
     } finally {
       geri();
     }
+  });
+});
+
+describe("kapanış bekleme süresi", () => {
+  it("ajanın en kötü kapanışından (2 sn + 5 sn) uzun", () => {
+    expect(KAPANIS_BEKLEME_MS).toBe(10_000);
+    expect(KAPANIS_BEKLEME_MS).toBeGreaterThan(2000 + 5000);
   });
 });
