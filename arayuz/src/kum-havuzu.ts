@@ -109,7 +109,8 @@ export function profilUret(g: ProfilGirdisi): string {
   e(`(allow file-read-metadata ${tam(dirname(ev))})`);
   // Görev 1: Grep `path` iş dizini stat'ında EPERM verdi; okunan köklerin tüm ataları için metadata.
   const atalar = new Set<string>();
-  for (const p of okumaKokleri) {
+  // Görev 1'de CLI ikilisi okunur köktü: üretim profili doğrulanan profilin üst kümesi olsun diye ikilinin ataları da dahil.
+  for (const p of [...okumaKokleri, ...calistirilabilir]) {
     for (let d = dirname(p); d !== "/" && d !== dirname(d); d = dirname(d)) atalar.add(d);
   }
   for (const d of atalar) e(`(allow file-read-metadata ${tam(d)})`);

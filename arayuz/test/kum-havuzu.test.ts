@@ -99,6 +99,19 @@ describe("saf işlevler", () => {
     expect(() => sbplDizge("a\x7fb")).toThrow("profil: yolda denetim karakteri");
   });
 
+  it("profil: çalıştırılabilir ikilinin her atası metadata okunur (I5)", () => {
+    const ikili = path.join(kok, "kum-ikili", "a", "b", "claude");
+    fs.mkdirSync(path.dirname(ikili), { recursive: true });
+    fs.writeFileSync(ikili, "x");
+    const k = kur({ calistirilabilir: [...TEMEL_EXEC, ikili] });
+    const gercek = ataylaGercekYol(ikili);
+    for (let a = path.dirname(gercek); a !== "/"; a = path.dirname(a)) {
+      expect(k.profil, a).toContain(`(allow file-read-metadata (literal "${a}"))`);
+    }
+    expect(k.profil).toContain(`(allow file-read* (literal "${gercek}"))`);
+    expect(k.profil).not.toContain(`(allow file-read* (subpath "${path.dirname(gercek)}"))`);
+  });
+
   it("ataylaGercekYol: olmayan yol en yakın var olan atayı çözer", () => {
     const g = ataylaGercekYol("/tmp/kum-yok-x/yok/z");
     expect(g).toBe(path.join(fs.realpathSync("/tmp"), "kum-yok-x", "yok", "z"));
