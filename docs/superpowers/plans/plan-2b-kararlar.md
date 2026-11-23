@@ -26,3 +26,12 @@ Ruling (ana oturum): doğrulanmadı — açık nesne şemasının (z.record → 
 Ret günlüğü özeti (yalnız yollar): beklenen retler taklit depodaki `gizli.txt` okuması (kum havuzu, EPERM) ve depo
 dışına yazma; CLI'nın kendi işleyişinden kum havuzu reddi yok. `taslak/`'a yazma kum havuzunda değil, Claude Code'un
 `dontAsk` izin kipinde reddedildi.
+
+## Sonuç (ana oturum, 23 Kas)
+
+- 13 görev + 6a; her görev Sonnet ile yazıldı, Opus ile denetlendi (Görev 7, 11, 12'de birer düzeltme turu). Son dal denetimi: 1 kritik (kanca `StructuredOutput`'u reddediyordu), 5 önemli, 2 zorunlu küçük → tek düzeltme dalgası (`dd2a335..70f7a7a`); yeniden denetimde I1 açık kaldı (park edildi, aşağıda).
+- Doğrulama: 789 TS testi (iki kez), `denetle` temiz, 129 Python testi (bigfoot testi geçici `isler` bağıyla ayrı koşuda; bağ silindi), `./motor.sh kontrol bigfoot` 0.
+- `arayuz/src/sunucu.ts` değişiklikleri (+10 satır): `AjanModelleri` tür içe aktarımı; bağımlılık alanı `modeller`; `ModelGirdisi` şeması; `GET /api/ajan/modeller`, `POST /api/ajan/modeller`. `motor.sh`, `arayuz/istemci/`, `bin/kontrol.py` değişmedi.
+- Ruling: I1 park — ret satırı olay günlüğüne ortak 5 sn süzgecinden geçtiği için çoğu kez düşüyor; kanca yine reddeder — yanlışsa: ret denemeleri günlükte görünmez. Takip işi.
+- Yapılmadı: gerçek ajanla uçtan uca deneme (kullanıcı onayı bekliyor). Kod yalnız sahte ajan ve sahte sorgu ile sınandı; kurulu profil gerçek CLI ile bu hâliyle koşulmadı.
+- Kapsam dışı bulgu (takip): Plan 2a izin listesi (`dondur.ts`) `kart`, `vurus`, `altyazi_y` ve `hiz < 0.25`'i reddediyor; eski `istemler/kurgu.md` bunları öneriyor. Gerçek ajan dondurulmuş kare çekimi kuramaz.
