@@ -1,6 +1,6 @@
 # Plan 2b: gerçek ajan (Claude Agent SDK, kum havuzunda) — tasarım
 
-Tarih: 2026-11-23 · Durum: taslak, kullanıcı onayı bekliyor · Üst tasarım: `2026-11-22-shorts-studyo-arayuz-design.md`
+Tarih: 2026-11-23 · Durum: kullanıcı onayladı (23 Kas) · Üst tasarım: `2026-11-22-shorts-studyo-arayuz-design.md`
 
 ## Amaç ve neden
 
