@@ -1,0 +1,89 @@
+import Foundation
+
+/// İnsan kapısı 2: ücretli üretimden önce metin onayı. Bütün kararlar burada; görünüm yalnız gösterir.
+/// Hata durumunda kapalı kalır: taslak yok, çakışma, kilit, bekleyen istek ya da eksik kutu -> `onaylaEtkin` false.
+public struct MetinOnayiDurumu: Equatable, Sendable {
+    public private(set) var metin: String
+    /// Düzenlemenin dayandığı taslak sha'sı; onay isteğinde `taslak_sha` olarak gider.
+    public private(set) var temel: String
+    /// Uyarıların üretildiği son gönderilen metin; bilinmiyorsa nil.
+    public private(set) var uyariMetni: String?
+    public var okudum = false
+    public var uyariyiGordum = false
+    public private(set) var yanit: IsYaniti
+
+    public init(yanit: IsYaniti, kayitli: TaslakDeposu.Giris?) {
+        self.yanit = yanit
+        self.temel = kayitli?.sha ?? yanit.taslak?.sha ?? ""
+        self.metin = kayitli?.metin ?? yanit.taslak?.cikti.metin ?? ""
+        self.uyariMetni = kayitli?.gonderilen
+    }
+
+    private mutating func kutulariSifirla() { okudum = false; uyariyiGordum = false }
+
+    public mutating func yaz(_ yeni: String, bekliyor: Bool) {
+        if bekliyor { return }
+        metin = yeni
+        kutulariSifirla()
+    }
+
+    public mutating func yanitGuncellendi(_ y: IsYaniti) {
+        if y.taslak?.sha != yanit.taslak?.sha || y.kayit.guncelleme != yanit.kayit.guncelleme { kutulariSifirla() }
+        yanit = y
+    }
+
+    public mutating func yeniTaslagiAl() {
+        guard let t = yanit.taslak else { return }
+        temel = t.sha
+        metin = t.cikti.metin
+        uyariMetni = nil
+        kutulariSifirla()
+    }
+
+    public mutating func kancaKullan(_ varyant: String, bekliyor: Bool) {
+        yaz(ilkCumleyiDegistir(metin, varyant), bekliyor: bekliyor)
+    }
+
+    public mutating func onayBasarili() { uyariMetni = metin }
+
+    public var cakisma: Bool {
+        guard let t = yanit.taslak else { return false }
+        return t.sha != temel
+    }
+
+    public var bilinmiyorSayisi: Int { yanit.taslak?.cikti.iddialar.filter { $0.durum == .bilinmiyor }.count ?? 0 }
+
+    public var uyariKutusuGerekli: Bool { !yanit.kayit.metinUyarilari.isEmpty && uyariMetni != nil && metin == uyariMetni }
+
+    public var okudumEtiketi: String {
+        let n = bilinmiyorSayisi
+        return n > 0 ? "Metni okudum (\(n) iddia kanıtsız: 'bilinmiyor')" : "Metni okudum"
+    }
+
+    public var uyariEtiketi: String { "Uyarıyı gördüm: denetim \(yanit.kayit.metinUyarilari.count) cümleyi dayanaksız buldu" }
+
+    public var mevcutKancaIndeksi: Int? {
+        guard let t = yanit.taslak else { return nil }
+        let ilk = jsKirp(ilkCumle(metin))
+        return t.cikti.kancaVaryantlari.firstIndex { jsKirp($0) == ilk }
+    }
+
+    public var parcalar: [MetinParcasi] { vurgula(metin, yanit.kayit.metinUyarilari.map(\.cumle)) }
+    public var kelimeSayisi: Int { StudyoCekirdek.kelimeSayisi(metin) }
+    public var tahminiSaniye: Int { StudyoCekirdek.tahminiSaniye(metin) }
+
+    public func onaylaEtkin(kilitli: Bool, bekliyor: Bool) -> Bool {
+        yanit.taslak != nil && !kilitli && !bekliyor && !cakisma && okudum && (!uyariKutusuGerekli || uyariyiGordum)
+    }
+
+    public func onayIstegi() -> (metin: String, taslakSha: String, uyarilariKabul: Bool) {
+        (metin, temel, uyariKutusuGerekli && uyariyiGordum)
+    }
+
+    public func duzeltEtkin(not: String, kilitli: Bool, bekliyor: Bool) -> Bool {
+        !kilitli && !bekliyor && !jsKirp(not).isEmpty
+    }
+
+    /// Her yazımda depoya yazılır (`gonderilen` ile birlikte; `yeniTaslagiAl` sonrası nil -> depoda açıkça temizlenmeli).
+    public func depoGirisi() -> TaslakDeposu.Giris { TaslakDeposu.Giris(sha: temel, metin: metin, gonderilen: uyariMetni) }
+}
