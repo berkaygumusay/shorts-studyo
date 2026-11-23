@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { kilitAl, uygulamaKur } from "../src/ana.js";
+import { AjanAyariSemasi, kilitAl, uygulamaKur } from "../src/ana.js";
 import { isOku, isYaz, olayEkle, olaylariOku } from "../src/durum.js";
 import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, Kilitli, MotorHatasi, Reddedildi } from "../src/hatalar.js";
 import { gercekCalistirici, Motor, type Calistirici } from "../src/motor.js";
@@ -850,6 +850,44 @@ describe("uygulamaKur", () => {
     );
     return t;
   }
+  const GERCEK_AYAR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "ayar.json");
+  function ajanAyariYaz(t: string, degistir: (a: Record<string, unknown>) => void): void {
+    const ham = JSON.parse(fs.readFileSync(GERCEK_AYAR, "utf8")) as Record<string, unknown>;
+    degistir(ham);
+    fs.writeFileSync(path.join(t, "depo", "ayar.json"), JSON.stringify(ham));
+  }
+
+  it("gercek_ayar_gecerli: depodaki ayar.json ajan bölümü şemayla ayrışır", () => {
+    const ham = JSON.parse(fs.readFileSync(GERCEK_AYAR, "utf8")) as { ajan: unknown };
+    const s = AjanAyariSemasi.parse(ham.ajan);
+    expect(s.sinirlar.kurgu_bak.sure_sn).toBe(300);
+    expect(Object.keys(s.sinirlar)).toHaveLength(8);
+  });
+
+  it("ajan_yoksa_sahte_acilir: ajan bölümü silinmişse sahte kipte açılır", () => {
+    const t = kokKur();
+    ajanAyariYaz(t, (a) => delete a.ajan);
+    const u = uygulamaKur({ env: ortam(t), diskBosGb: () => 9 });
+    expect(u.port).toBe(4317);
+    u.birak();
+  });
+
+  it("ajan_bozuksa_reddedilir: azami_tur 0 geçersizdir", () => {
+    const t = kokKur();
+    ajanAyariYaz(t, (a) => {
+      ((a.ajan as { sinirlar: { tur: { azami_tur: number } } }).sinirlar.tur.azami_tur = 0);
+    });
+    expect(() => uygulamaKur({ env: ortam(t), diskBosGb: () => 9 })).toThrow("ayar.json biçimi geçersiz (ajan)");
+  });
+
+  it("bilinmeyen_asama_reddedilir", () => {
+    const t = kokKur();
+    ajanAyariYaz(t, (a) => {
+      ((a.ajan as { sinirlar: Record<string, unknown> }).sinirlar.hayali = { azami_tur: 1, sure_sn: 10, butce_usd: 1 });
+    });
+    expect(() => uygulamaKur({ env: ortam(t), diskBosGb: () => 9 })).toThrow("ayar.json biçimi geçersiz (ajan)");
+  });
+
   const slug = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
   it("motor satırları yalnız sunucunun kendi motor adımında, iş olayı olarak yazılır (ad'sız komut atılır)", async () => {

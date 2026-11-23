@@ -6,7 +6,7 @@ import { serve } from "@hono/node-server";
 import type { Hono } from "hono";
 import { z } from "zod";
 import { ytDlpKaynagi } from "./adaylar.js";
-import type { Ajan } from "./ajan.js";
+import type { Ajan, AjanSinirlari } from "./ajan.js";
 import { Butunluk, KILIT_ISARETI_ADI, nedenTemizle } from "./butunluk.js";
 import type { SureOlcer } from "./dondur.js";
 import { yaridaKalanlariIsaretle } from "./durum.js";
@@ -69,6 +69,26 @@ export type Uygulama = {
 
 const KAPANIS_BEKLEME_MS = 5000;
 
+export const AsamaSiniriSemasi = z.strictObject({
+  azami_tur: z.number().int().min(1).max(200),
+  sure_sn: z.number().int().min(10).max(3600),
+  butce_usd: z.number().positive().max(20),
+});
+
+export const AjanAyariSemasi = z.strictObject({
+  _aciklama: z.string().optional(),
+  sinirlar: z.strictObject({
+    tur: AsamaSiniriSemasi,
+    konu: AsamaSiniriSemasi,
+    metin: AsamaSiniriSemasi,
+    metin_duzelt: AsamaSiniriSemasi,
+    metin_denetle: AsamaSiniriSemasi,
+    kurgu: AsamaSiniriSemasi,
+    kurgu_duzelt: AsamaSiniriSemasi,
+    kurgu_bak: AsamaSiniriSemasi,
+  }),
+});
+
 const AyarSemasi = z.object({
   turler: z.record(
     z.string(),
@@ -81,9 +101,10 @@ const AyarSemasi = z.object({
     }),
   ),
   kara_liste: z.record(z.string(), z.array(z.string())),
+  ajan: AjanAyariSemasi.optional(),
 });
 
-function ayarOku(k: Kokler): KesifAyari {
+function ayarOku(k: Kokler): KesifAyari & { ajan?: { sinirlar: AjanSinirlari } } {
   const yol = path.join(k.depo, "ayar.json");
   let ham: unknown;
   try {
@@ -92,7 +113,10 @@ function ayarOku(k: Kokler): KesifAyari {
     throw new Error("ayar.json okunamadı ya da geçerli JSON değil");
   }
   const s = AyarSemasi.safeParse(ham);
-  if (!s.success) throw new Error("ayar.json biçimi geçersiz (turler/kara_liste)");
+  if (!s.success) {
+    if (s.error.issues.some((i) => i.path[0] === "ajan")) throw new Error("ayar.json biçimi geçersiz (ajan)");
+    throw new Error("ayar.json biçimi geçersiz (turler/kara_liste)");
+  }
   return s.data;
 }
 

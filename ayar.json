@@ -326,5 +326,18 @@
    "gun": null,
    "uretilebilir": false
   }
+ },
+ "ajan": {
+  "_aciklama": "Gerçek ajan (ARAYUZ_AJAN=gercek) aşama sınırları: en çok tur, süre (sn), tahmini bütçe (USD; abonelikte liste fiyatından tahmindir, fatura değil). Arayüzden değiştirilmez.",
+  "sinirlar": {
+   "tur": { "azami_tur": 15, "sure_sn": 180, "butce_usd": 0.5 },
+   "konu": { "azami_tur": 40, "sure_sn": 600, "butce_usd": 2 },
+   "metin": { "azami_tur": 40, "sure_sn": 600, "butce_usd": 2 },
+   "metin_duzelt": { "azami_tur": 20, "sure_sn": 300, "butce_usd": 1 },
+   "metin_denetle": { "azami_tur": 20, "sure_sn": 300, "butce_usd": 1 },
+   "kurgu": { "azami_tur": 60, "sure_sn": 900, "butce_usd": 3 },
+   "kurgu_duzelt": { "azami_tur": 60, "sure_sn": 900, "butce_usd": 3 },
+   "kurgu_bak": { "azami_tur": 15, "sure_sn": 300, "butce_usd": 1 }
+  }
  }
 }
