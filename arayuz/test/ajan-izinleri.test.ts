@@ -67,6 +67,24 @@ describe("ajan izinleri", () => {
     expect(r("")).toEqual(ret);
   });
 
+  it("bosluk_ve_tilde_ret", () => {
+    const b = baglam("metin");
+    const r = (f: string) => aracKarari(b, "Read", { file_path: f });
+    expect(r(" /etc/passwd")).toEqual(ret);
+    expect(r("~/claude/projects/x.jsonl")).toEqual(ret);
+    expect(r("~")).toEqual(ret);
+    expect(r("\t" + path.join(is, "is.json"))).toEqual(ret);
+    expect(r(path.join(is, "is.json") + " ")).toEqual(ret);
+    expect(aracKarari(b, "Grep", { pattern: "a", path: " " + is })).toEqual(ret);
+    expect(aracKarari(b, "Grep", { pattern: "a", path: "~/" })).toEqual(ret);
+    expect(aracKarari(b, "Glob", { pattern: "*", path: " /Users" })).toEqual(ret);
+    expect(aracKarari(b, "Glob", { pattern: "*", path: "~" })).toEqual(ret);
+    expect(aracKarari(b, "Glob", { pattern: " /etc/*" })).toEqual(ret);
+    expect(aracKarari(b, "Glob", { pattern: "~/**" })).toEqual(ret);
+    expect(aracKarari(b, "Grep", { pattern: "a", glob: " /etc/*" })).toEqual(ret);
+    expect(aracKarari(b, "Grep", { pattern: "a", glob: "~/**" })).toEqual(ret);
+  });
+
   it("bag_disari_ret", () => {
     expect(aracKarari(baglam("metin"), "Read", { file_path: path.join(is, "dokum", "bag", "hosts") })).toEqual(ret);
   });

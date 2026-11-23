@@ -53,8 +53,13 @@ function icinde(yol: string, kok: string): boolean {
   return yol === kok || yol.startsWith(kok.endsWith(sep) ? kok : kok + sep);
 }
 
+/** CLI yol genişletici girdiyi kırpar ve `~` açar; karar ham dizgiden verildiği için ikisi de reddedilir. */
+function belirsizGirdi(g: string): boolean {
+  return g !== g.trim() || g.startsWith("~");
+}
+
 function yolIzinli(b: IzinBaglami, ham: unknown): boolean {
-  if (typeof ham !== "string" || ham === "" || ham.includes("\0")) return false;
+  if (typeof ham !== "string" || ham === "" || ham.includes("\0") || belirsizGirdi(ham)) return false;
   try {
     const gercek = ataylaGercekYol(isAbsolute(ham) ? ham : resolve(b.cwd, ham));
     return [...b.okunur, b.cwd].some((k) => icinde(gercek, k));
@@ -64,7 +69,7 @@ function yolIzinli(b: IzinBaglami, ham: unknown): boolean {
 }
 
 function desenGuvenli(d: unknown): boolean {
-  if (typeof d !== "string") return false;
+  if (typeof d !== "string" || belirsizGirdi(d)) return false;
   return !isAbsolute(d) && !d.split(/[\\/]/).includes("..");
 }
 
