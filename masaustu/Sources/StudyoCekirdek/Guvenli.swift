@@ -2,7 +2,8 @@ import Foundation
 
 /// Ajan kaynaklı bağlantı: yalnız ayrıştırılabilen, konaklı `https`; aksi halde nil (düz metin gösterilir).
 public func guvenliBaglanti(_ url: String) -> URL? {
-    guard let u = URL(string: url), u.scheme?.lowercased() == "https", let h = u.host, !h.isEmpty else { return nil }
+    guard let u = URL(string: url), u.scheme?.lowercased() == "https", let h = u.host, !h.isEmpty,
+          let c = URLComponents(url: u, resolvingAgainstBaseURL: false), c.user == nil, c.password == nil else { return nil }
     return u
 }
 
@@ -15,8 +16,9 @@ public func kucukResim(_ id: String) -> URL? {
 
 /// Videoların `sure` toplamı `d:ss`; hiçbirinde süre yoksa "süre bilinmiyor".
 public func toplamSure(_ videolar: [Video]) -> String {
-    let sureler = videolar.compactMap(\.sure)
-    guard !sureler.isEmpty else { return "süre bilinmiyor" }
-    let toplam = Int(sureler.reduce(0, +).rounded())
+    let sureler = videolar.compactMap(\.sure).filter { $0.isFinite && $0 >= 0 }
+    let ham = sureler.reduce(0, +)
+    guard !sureler.isEmpty, ham.isFinite, ham < 1e12 else { return "süre bilinmiyor" }
+    let toplam = Int(ham.rounded())
     return "\(toplam / 60):" + String(format: "%02d", toplam % 60)
 }

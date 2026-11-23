@@ -27,7 +27,7 @@ public func acilisHatasiSiniflandir(kod: Int32, stderr: [String]) -> AcilisHatas
     let hepsi = stderr.joined(separator: "\n")
     func var_(_ parca: String) -> Bool { hepsi.contains(parca) }
     if var_(".arayuz.kilitli") {
-        return AcilisHatasi(tur: .kilit, ileti: "isler/.arayuz.kilitli dosyasını incele, sil, sonra aç", satirlar: stderr)
+        return AcilisHatasi(tur: .kilit, ileti: KILIT_PERDESI_ILETISI, satirlar: stderr)
     }
     if var_("zaten çalışıyor") || var_("zaten açık") {
         return AcilisHatasi(tur: .zatenAcik, ileti: "Başka bir Shorts Stüdyo ya da ./motor.sh arayuz açık; onu kapat.", satirlar: stderr)

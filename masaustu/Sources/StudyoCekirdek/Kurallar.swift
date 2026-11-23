@@ -81,7 +81,8 @@ public func uretimSeridi(_ k: IsKaydi) -> Serit? {
     }
     if k.tukendi == true {
         if k.adimlar[.kontrol] == .hata { return Serit(tur: .hata, metin: "Kontrol 3 turda geçmedi", eylem: .surdur, rapor: true) }
-        let ek = (k.sonRed?.isEmpty == false) ? ": \(k.sonRed!)" : ""
+        let ek: String
+        if let red = k.sonRed, !red.isEmpty { ek = ": \(red)" } else { ek = "" }
         return Serit(tur: .hata, metin: "Kurgu taslağı 3 kez reddedildi\(ek)", eylem: .surdur, rapor: false)
     }
     if k.durum == .durduruldu || k.durum == .yarida {
@@ -134,8 +135,11 @@ public func yeniKesifGorunumu(kesif: Kesif?, sira: Sira?) -> YeniKesifGorunumu {
     }
 }
 
+/// Sunucuya gidecek oyun adı: JS `trim()` ile aynı boşluk kümesi kırpılır.
+public func kirpilmisOyunAdi(_ metin: String) -> String { jsKirp(metin) }
+
 public func araEtkin(metin: String, diskAz: Bool, kilitli: Bool, bekliyor: Bool) -> Bool {
-    !metin.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !diskAz && !kilitli && !bekliyor
+    !kirpilmisOyunAdi(metin).isEmpty && !diskAz && !kilitli && !bekliyor
 }
 
 public func taramaEtkin(secilenTur: String?, turler: [KesifTuru], kilitli: Bool, bekliyor: Bool) -> Bool {
@@ -171,11 +175,7 @@ public let IS_YOK = "iş başlatıldı ama listede görünmedi: kenar listesine 
 
 /// 202 sonrası durumda bu keşif+aday için en yeni (`guncelleme`) işin adı.
 public func isAdiBul(durum: DurumYaniti, kesif: String, aday: String) -> String? {
-    func zaman(_ iso: String) -> Date {
-        let ms = ISO8601DateFormatter(); ms.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let s = ISO8601DateFormatter(); s.formatOptions = [.withInternetDateTime]
-        return ms.date(from: iso) ?? s.date(from: iso) ?? .distantPast
-    }
+    func zaman(_ iso: String) -> Date { isoTarih(iso) ?? .distantPast }
     return durum.isler
         .filter { $0.kesif == kesif && $0.aday == aday }
         .max { zaman($0.guncelleme) < zaman($1.guncelleme) }?.ad
@@ -202,6 +202,6 @@ public func paletKomutlari(durum: DurumYaniti?, isPaketi: (ad: String, paket: St
     for i in durum?.isler ?? [] {
         k.append(("\(i.baslik) · \(isEtiketi(durum: i.durum, asama: i.asama))", .git(.isKaydi(i.ad))))
     }
-    if let p = isPaketi, !p.paket.isEmpty { k.append(("Finder'da göster", .finderdaGoster(p.paket))) }
+    if let p = isPaketi, !p.paket.isEmpty, durum?.isler.contains(where: { $0.ad == p.ad && $0.durum == .bitti }) == true { k.append(("Finder'da göster", .finderdaGoster(p.paket))) }
     return k
 }

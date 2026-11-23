@@ -138,31 +138,40 @@ struct KuralTestleri {
     @Test func palet_kapi_komutu_yok() {
         let d = durumOrnegi(
             kesifler: [KesifOzeti(kimlik: "k1", girdi: "rdr2", durum: .konuBekliyor, oyun: ornekOyun, olusturma: "x")],
-            isler: [isOzetiOrnegi(ad: "is-a", durum: .bekliyor, asama: .metinOnayi)])
-        let k = paletKomutlari(durum: d, isPaketi: (ad: "is-a", paket: "kuyruk/is-a"))
-        // Kapı eylemi yok: her eylem gezinme ya da Finder.
-        for (_, e) in k {
-            switch e {
-            case .git, .yeniKesif, .finderdaGoster: break
-            }
-        }
-        #expect(k.map(\.baslik) == ["Yeni keşif", "RDR2 · konu seçimi", "B is-a · metin onayı", "Finder'da göster"])
+            isler: [isOzetiOrnegi(ad: "is-a", durum: .bekliyor, asama: .metinOnayi), isOzetiOrnegi(ad: "is-b", durum: .bitti, asama: .bitti)])
+        let k = paletKomutlari(durum: d, isPaketi: (ad: "is-b", paket: "kuyruk/is-b"))
+        #expect(k.map(\.baslik) == ["Yeni keşif", "RDR2 · konu seçimi", "B is-a · metin onayı", "B is-b · paketlendi", "Finder'da göster"])
         #expect(k[0].eylem == .yeniKesif)
         #expect(k[1].eylem == .git(.kesif("k1")))
         #expect(k[2].eylem == .git(.isKaydi("is-a")))
-        #expect(k[3].eylem == .finderdaGoster("kuyruk/is-a"))
-        for sabit in ["Yeni keşif", "Finder'da göster"] {
-            let kucuk = sabit.lowercased()
-            #expect(!kucuk.contains("onayla") && !kucuk.contains("devam") && !kucuk.contains("üret"))
-        }
+        #expect(k[3].eylem == .git(.isKaydi("is-b")))
+        #expect(k[4].eylem == .finderdaGoster("kuyruk/is-b"))
+        // Onay ya da üretim eylemi yok: eylemler yalnız gezinme, yeni keşif ve Finder.
+        #expect(k.allSatisfy { if case .git = $0.eylem { true } else if $0.eylem == .yeniKesif { true } else if case .finderdaGoster = $0.eylem { true } else { false } })
         let yalin = paletKomutlari(durum: nil, isPaketi: nil)
         #expect(yalin.map(\.baslik) == ["Yeni keşif"])
+    }
+
+    @Test func palet_finder_yalniz_biten_isde() {
+        let d = durumOrnegi(isler: [isOzetiOrnegi(ad: "is-a", durum: .bekliyor, asama: .metinOnayi), isOzetiOrnegi(ad: "is-c", durum: .calisiyor, asama: .uretim)])
+        for ad in ["is-a", "is-c", "yok"] {
+            #expect(!paletKomutlari(durum: d, isPaketi: (ad: ad, paket: "kuyruk/\(ad)")).contains { $0.baslik == "Finder'da göster" }, "\(ad)")
+        }
+        #expect(!paletKomutlari(durum: nil, isPaketi: (ad: "is-a", paket: "kuyruk/is-a")).contains { $0.baslik == "Finder'da göster" })
+    }
+
+    @Test func ara_etkin_js_kirpma_ve_oyun_adi() {
+        #expect(!araEtkin(metin: "\u{A0}\u{FEFF}\u{2003} \n", diskAz: false, kilitli: false, bekliyor: false))
+        #expect(araEtkin(metin: " rdr2 ", diskAz: false, kilitli: false, bekliyor: false))
+        #expect(!araEtkin(metin: "rdr2", diskAz: true, kilitli: false, bekliyor: false))
+        #expect(kirpilmisOyunAdi("\u{FEFF}\u{A0} RDR2 \u{2028}") == "RDR2")
+        #expect(kirpilmisOyunAdi("a b") == "a b")
     }
 
     // MARK: güvenli
     @Test func guvenli_baglanti_yalniz_https() {
         #expect(guvenliBaglanti("https://www.youtube.com/watch?v=KdiQCp0mqqk")?.absoluteString == "https://www.youtube.com/watch?v=KdiQCp0mqqk")
-        for u in ["javascript:alert(1)", "data:text/html,x", "http://x", "//x", "bozuk", "", "ftp://x", "htps//", "https://"] {
+        for u in ["javascript:alert(1)", "data:text/html,x", "http://x", "//x", "bozuk", "", "ftp://x", "htps//", "https://", "https://u@x.com", "https://u:p@x.com", "https://@x.com", "https://:p@x.com", "https://x.com\\@evil.com", "https://\\x", "https://:443", "https://:443/yol"] {
             #expect(guvenliBaglanti(u) == nil, "\(u)")
         }
     }
@@ -180,5 +189,10 @@ struct KuralTestleri {
         #expect(toplamSure([v(3725)]) == "62:05")
         #expect(toplamSure([v(nil)]) == "süre bilinmiyor")
         #expect(toplamSure([]) == "süre bilinmiyor")
+        #expect(toplamSure([v(.infinity)]) == "süre bilinmiyor")
+        #expect(toplamSure([v(.nan), v(5)]) == "0:05")
+        #expect(toplamSure([v(1e300)]) == "süre bilinmiyor")
+        #expect(toplamSure([v(Double.greatestFiniteMagnitude), v(Double.greatestFiniteMagnitude)]) == "süre bilinmiyor")
+        #expect(toplamSure([v(-5)]) == "süre bilinmiyor")
     }
 }

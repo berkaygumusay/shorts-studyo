@@ -53,12 +53,12 @@ public func isEtiketi(durum: IsDurumu, asama: Asama) -> String {
 
 /// Her durum rengin yanında bir simge ve bir erişilebilirlik metni taşır; renk tek başına bilgi vermez.
 public enum DurumIsareti: Equatable, Sendable {
-    case kanit, bilinmiyor, suruyor, tamam, henuzDegil, hata
+    case kanit, bilinmiyor, bekliyor, bitti, suruyor, tamam, henuzDegil, hata
 
     public var sembol: String {
         switch self {
-        case .kanit: return "●"
-        case .bilinmiyor: return "◌"
+        case .kanit, .bitti: return "●"
+        case .bilinmiyor, .bekliyor: return "◌"
         case .suruyor: return "◐"
         case .tamam: return "✓"
         case .henuzDegil: return "○"
@@ -70,6 +70,8 @@ public enum DurumIsareti: Equatable, Sendable {
         switch self {
         case .kanit: return "kanıt var"
         case .bilinmiyor: return "bilinmiyor"
+        case .bekliyor: return "bekliyor"
+        case .bitti: return "bitti"
         case .suruyor: return "sürüyor"
         case .tamam: return "tamam"
         case .henuzDegil: return "henüz değil"
@@ -84,7 +86,7 @@ public enum DurumIsareti: Equatable, Sendable {
 public func kesifIsareti(_ durum: KesifDurumu) -> DurumIsareti {
     switch durum {
     case .calisiyor, .taraniyor: return .suruyor
-    case .oyunBekliyor, .turBekliyor, .konuBekliyor: return .bilinmiyor
+    case .oyunBekliyor, .turBekliyor, .konuBekliyor: return .bekliyor
     case .hata: return .hata
     }
 }
@@ -92,8 +94,8 @@ public func kesifIsareti(_ durum: KesifDurumu) -> DurumIsareti {
 public func isIsareti(_ durum: IsDurumu) -> DurumIsareti {
     switch durum {
     case .calisiyor: return .suruyor
-    case .sirada, .bekliyor, .durduruldu, .yarida: return .bilinmiyor
-    case .bitti: return .kanit
+    case .sirada, .bekliyor, .durduruldu, .yarida: return .bekliyor
+    case .bitti: return .bitti
     case .hata, .goruntuYetersiz: return .hata
     }
 }
@@ -116,13 +118,18 @@ public func iddiaIsareti(_ durum: IddiaDurumu) -> DurumIsareti {
     }
 }
 
-/// Sunucu zaman damgası (ISO 8601) -> `tr_TR` yerel saat; çözülemezse aynen.
-public func tarihBicimi(_ iso: String, saatDilimi: TimeZone = .current) -> String {
+/// Sunucu zaman damgası (ISO 8601, kesirli saniye olsun olmasın); çözülemezse nil.
+func isoTarih(_ iso: String) -> Date? {
     let ms = ISO8601DateFormatter()
     ms.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
     let s = ISO8601DateFormatter()
     s.formatOptions = [.withInternetDateTime]
-    guard let t = ms.date(from: iso) ?? s.date(from: iso) else { return iso }
+    return ms.date(from: iso) ?? s.date(from: iso)
+}
+
+/// Sunucu zaman damgası (ISO 8601) -> `tr_TR` yerel saat; çözülemezse aynen.
+public func tarihBicimi(_ iso: String, saatDilimi: TimeZone = .current) -> String {
+    guard let t = isoTarih(iso) else { return iso }
     let f = DateFormatter()
     f.locale = Locale(identifier: "tr_TR")
     f.timeZone = saatDilimi

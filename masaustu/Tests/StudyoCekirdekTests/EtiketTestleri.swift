@@ -29,12 +29,12 @@ struct EtiketTestleri {
     @Test func isaretEslemeleri() {
         #expect(kesifIsareti(.calisiyor) == .suruyor)
         #expect(kesifIsareti(.taraniyor) == .suruyor)
-        for d in [KesifDurumu.oyunBekliyor, .turBekliyor, .konuBekliyor] { #expect(kesifIsareti(d).sembol == "◌") }
+        for d in [KesifDurumu.oyunBekliyor, .turBekliyor, .konuBekliyor] { #expect(kesifIsareti(d) == .bekliyor && kesifIsareti(d).sembol == "◌") }
         #expect(kesifIsareti(.hata) == .hata)
 
         #expect(isIsareti(.calisiyor).sembol == "◐")
-        for d in [IsDurumu.sirada, .bekliyor, .durduruldu, .yarida] { #expect(isIsareti(d).sembol == "◌") }
-        #expect(isIsareti(.bitti).sembol == "●")
+        for d in [IsDurumu.sirada, .bekliyor, .durduruldu, .yarida] { #expect(isIsareti(d) == .bekliyor && isIsareti(d).sembol == "◌") }
+        #expect(isIsareti(.bitti) == .bitti && isIsareti(.bitti).sembol == "●")
         #expect(isIsareti(.hata).sembol == "✕")
         #expect(isIsareti(.goruntuYetersiz).sembol == "✕")
 
@@ -52,7 +52,7 @@ struct EtiketTestleri {
     @Test func sembolVeErisilebilirlik() {
         let beklenen: [(DurumIsareti, String, String)] = [
             (.kanit, "●", "kanıt var"), (.bilinmiyor, "◌", "bilinmiyor"), (.suruyor, "◐", "sürüyor"),
-            (.tamam, "✓", "tamam"), (.henuzDegil, "○", "henüz değil"), (.hata, "✕", "hata"),
+            (.bekliyor, "◌", "bekliyor"), (.bitti, "●", "bitti"), (.tamam, "✓", "tamam"), (.henuzDegil, "○", "henüz değil"), (.hata, "✕", "hata"),
         ]
         for (i, s, e) in beklenen {
             #expect(i.sembol == s)
@@ -77,6 +77,12 @@ struct EtiketTestleri {
         #expect(!KILIT_PERDESI_ILETISI.lowercased().contains("yeniden"))
         #expect(!KILIT_PERDESI_ILETISI.lowercased().contains("başlat"))
         #expect(CIKIS_SORUSU == "Üretim sürüyor; çıkarsan iş yarıda kalır. Yine de çık?")
+    }
+
+    @Test func iso_tarih_kesirli_ve_kesirsiz() {
+        #expect(isoTarih("2026-11-05T06:05:03.250Z") != nil)
+        #expect(isoTarih("2026-11-05T06:05:03Z") != nil)
+        #expect(isoTarih("dün") == nil)
     }
 
     @Test func tarihBicimiYerelSaatTurkce() {

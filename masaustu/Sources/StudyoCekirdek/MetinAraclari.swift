@@ -8,7 +8,7 @@ public struct MetinParcasi: Equatable, Sendable {
     public init(metin: String, uyari: Bool) { self.metin = metin; self.uyari = uyari }
 }
 
-private func bosluk(_ s: Unicode.Scalar) -> Bool {
+func bosluk(_ s: Unicode.Scalar) -> Bool {
     switch s.value {
     case 0x09...0x0D, 0x20, 0xA0, 0x1680, 0x2000...0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000, 0xFEFF: return true
     default: return false
@@ -19,6 +19,16 @@ private func basBosluguSonu(_ metin: String) -> String.Index {
     var i = metin.unicodeScalars.startIndex
     while i < metin.unicodeScalars.endIndex, bosluk(metin.unicodeScalars[i]) { i = metin.unicodeScalars.index(after: i) }
     return i
+}
+
+/// JS `String.prototype.trim` karşılığı (`\s` kümesiyle baştan ve sondan).
+public func jsKirp(_ metin: String) -> String {
+    let u = metin.unicodeScalars
+    var bas = u.startIndex
+    while bas < u.endIndex, bosluk(u[bas]) { bas = u.index(after: bas) }
+    var son = u.endIndex
+    while son > bas, bosluk(u[u.index(before: son)]) { son = u.index(before: son) }
+    return String(u[bas..<son])
 }
 
 /// Metnin ilk cümlesi (işaret dahil; baştaki boşluk atılır). Cümle sonu yoksa tüm metin.

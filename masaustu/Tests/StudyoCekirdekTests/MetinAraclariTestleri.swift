@@ -42,4 +42,28 @@ struct MetinAraclariTestleri {
         #expect(kelimeSayisi("  ") == 0)
         #expect(kelimeSayisi("a\n b\tc") == 3)
     }
+
+    @Test func crlf_birlesik_isaret_ve_zwj() {
+        #expect(ilkCumle("Bir.\r\nİki.") == "Bir.")
+        #expect(ilkCumle("\r\n Bir. İki.") == "Bir.")
+        #expect(ilkCumleyiDegistir("Bir.\r\nİki.", "X.") == "X.\r\nİki.")
+        #expect(kelimeSayisi("a\r\nb\r\n\r\nc") == 3)
+        // Birleşik işaret: "e" + U+0301 bir arada kalır; nokta işaretin ardından gelir.
+        #expect(ilkCumle("Cafe\u{301}. Sonra.") == "Cafe\u{301}.")
+        #expect(ilkCumleyiDegistir("Cafe\u{301}. Sonra.", "Y.") == "Y. Sonra.")
+        #expect(vurgula("Cafe\u{301}. Sonra.", ["Sonra."]).map(\.metin) == ["Cafe\u{301}. ", "Sonra."])
+        // ZWJ dizisi tek karakter gibi taşınır, ortadan bölünmez.
+        let aile = "👨\u{200D}👩\u{200D}👧"
+        #expect(ilkCumle("\(aile) geldi. Sonra.") == "\(aile) geldi.")
+        #expect(ilkCumleyiDegistir("\(aile) geldi. Sonra.", "Z.") == "Z. Sonra.")
+        #expect(vurgula("Ön \(aile) son.", [aile]).map(\.metin) == ["Ön ", aile, " son."])
+        #expect(kelimeSayisi("\(aile) \(aile)") == 2)
+    }
+
+    @Test func js_kirp() {
+        #expect(jsKirp("\u{FEFF}\u{A0} a b \u{3000}\r\n") == "a b")
+        #expect(jsKirp("   ") == "")
+        #expect(jsKirp("") == "")
+        #expect(jsKirp("e\u{301}") == "e\u{301}")
+    }
 }
