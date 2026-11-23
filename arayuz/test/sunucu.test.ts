@@ -923,12 +923,57 @@ describe("uygulamaKur", () => {
     expect(u.oturum.tekKullanimlik).toMatch(/^[0-9a-f]{64}$/);
   });
 
-  it("ARAYUZ_AJAN sahte değilse hata fırlatır", () => {
+  it("ARAYUZ_AJAN gercek iken test kipinde reddedilir", () => {
     const t = kokKur();
-    expect(() => uygulamaKur({ env: { ...ortam(t), ARAYUZ_AJAN: "gercek" } })).toThrow("gerçek ajan Plan 2b'de");
+    expect(() => uygulamaKur({ env: { ...ortam(t), ARAYUZ_AJAN: "gercek" } })).toThrow("test kipinde gerçek ajan başlatılamaz");
+  });
+
+  it("bilinmeyen_ajan_turu", () => {
+    const t = kokKur();
+    expect(() => uygulamaKur({ env: { ...ortam(t), ARAYUZ_AJAN: "x" } })).toThrow("ARAYUZ_AJAN sahte ya da gercek olmalı");
     const e = ortam(t);
     delete e.ARAYUZ_AJAN;
-    expect(() => uygulamaKur({ env: e })).toThrow("gerçek ajan Plan 2b'de");
+    expect(() => uygulamaKur({ env: e })).toThrow("ARAYUZ_AJAN sahte ya da gercek olmalı");
+  });
+
+  it("gercek_kilit_almadan_reddedilir", () => {
+    const t = kokKur();
+    const onKosul = { platform: "linux", varMi: () => true, jetonOku: () => "j" };
+    const env = { ...ortam(t), ARAYUZ_AJAN: "gercek" };
+    delete (env as Record<string, string | undefined>).ARAYUZ_TEST;
+    const eski = process.env.ARAYUZ_TEST;
+    delete process.env.ARAYUZ_TEST;
+    try {
+      expect(() => uygulamaKur({ env, onKosul })).toThrow("yalnız macOS'ta");
+    } finally {
+      if (eski !== undefined) process.env.ARAYUZ_TEST = eski;
+    }
+    expect(fs.existsSync(path.join(t, "isler", ".arayuz.kilit"))).toBe(false);
+  });
+
+  it("gercek_ayar_ajansiz_reddedilir (kilit bırakılmaz)", () => {
+    const t = kokKur();
+    const env = { ...ortam(t), ARAYUZ_AJAN: "gercek" };
+    delete (env as Record<string, string | undefined>).ARAYUZ_TEST;
+    const eski = process.env.ARAYUZ_TEST;
+    delete process.env.ARAYUZ_TEST;
+    try {
+      expect(() => uygulamaKur({ env, onKosul: { platform: "darwin", varMi: () => true, jetonOku: () => "j" } })).toThrow("ayar.json > ajan gerekli (gerçek ajan)");
+    } finally {
+      if (eski !== undefined) process.env.ARAYUZ_TEST = eski;
+    }
+    expect(fs.existsSync(path.join(t, "isler", ".arayuz.kilit"))).toBe(false);
+  });
+
+  it("sahte_kipte_modeller_ucu", async () => {
+    const t = kokKur();
+    const u = uygulamaKur({ env: ortam(t), diskBosGb: () => 9 });
+    const host = { Host: `127.0.0.1:${u.port}` };
+    const giris = await u.app.request(`/?b=${u.oturum.tekKullanimlik}`, { headers: host });
+    const cerez = /arayuz_oturum=([0-9a-f]{64})/.exec(giris.headers.get("set-cookie") ?? "")![1]!;
+    const r = await u.app.request("/api/ajan/modeller", { headers: { ...host, Cookie: `arayuz_oturum=${cerez}` } });
+    expect(r.status).toBe(200);
+    u.birak();
   });
 
   it("ARAYUZ_SENARYO göreli yol INIT_CWD'ye göre çözülür", () => {

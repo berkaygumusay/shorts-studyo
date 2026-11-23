@@ -1,5 +1,7 @@
 import { randomBytes } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
@@ -11,8 +13,10 @@ import { AjanModelleri } from "./ajan-modelleri.js";
 import { Butunluk, KILIT_ISARETI_ADI, nedenTemizle } from "./butunluk.js";
 import type { SureOlcer } from "./dondur.js";
 import { yaridaKalanlariIsaretle } from "./durum.js";
+import { GercekAjan } from "./gercek-ajan.js";
 import { IsAkisi } from "./is-akisi.js";
 import { KesifAkisi, type KesifAyari } from "./kesif-akisi.js";
+import { SANDBOX_EXEC } from "./kum-havuzu.js";
 import { gercekCalistirici, Motor, type Calistirici } from "./motor.js";
 import { Oturum } from "./oturum.js";
 import { SahteAjan, senaryoyuYukle } from "./sahte-ajan.js";
@@ -42,6 +46,8 @@ export type UygulamaOrtami = {
   saat?: () => Date;
   /** Test için: derlenmiş istemci dizini (varsayılan `ISTEMCI_DIZINI`). */
   istemciDizini?: string;
+  /** Test için: gerçek ajan ön koşul bağımlılıkları (varsayılan: gerçek sistem). */
+  onKosul?: OnKosulBagimliliklari;
 };
 
 export type Uygulama = {
@@ -70,6 +76,44 @@ export type Uygulama = {
 };
 
 const KAPANIS_BEKLEME_MS = 5000;
+
+export const JETON_SERVISI = "shorts-studyo-claude";
+
+export function ajanEviYolu(ev: string): string {
+  return path.join(ev, "Library", "Application Support", "shorts-studyo");
+}
+
+export function cliYoluCoz(depo: string, arch: string = process.arch): string {
+  return path.join(depo, "arayuz", "node_modules", "@anthropic-ai", `claude-agent-sdk-darwin-${arch}`, "claude");
+}
+
+/** Jeton yalnız dönüş değerindedir; hiçbir yere yazılmaz. Hata ya da boş çıktı: null. */
+export function varsayilanJetonOku(): string | null {
+  try {
+    const j = execFileSync("/usr/bin/security", ["find-generic-password", "-s", JETON_SERVISI, "-w"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 10_000,
+    }).trim();
+    return j === "" ? null : j;
+  } catch {
+    return null;
+  }
+}
+
+export type OnKosulBagimliliklari = { platform: string; varMi: (p: string) => boolean; jetonOku: () => string | null };
+
+/** Gerçek ajanın ön koşulları; ilk eksikte sabit iletili hata (jeton içermez). */
+export function gercekOnKosullari(env: Ortam, k: Kokler, b: OnKosulBagimliliklari): { jeton: string; cliYolu: string } {
+  if (env.ARAYUZ_TEST === "1" || process.env.ARAYUZ_TEST === "1") throw new Error("test kipinde gerçek ajan başlatılamaz");
+  if (b.platform !== "darwin") throw new Error("gerçek ajan yalnız macOS'ta çalışır (sandbox-exec)");
+  if (!b.varMi(SANDBOX_EXEC)) throw new Error("sandbox-exec bulunamadı");
+  const cliYolu = cliYoluCoz(k.depo);
+  if (!b.varMi(cliYolu)) throw new Error("Claude Code ikilisi bulunamadı; npm --prefix arayuz ci");
+  const jeton = b.jetonOku();
+  if (jeton === null || jeton === "") throw new Error("Claude jetonu Anahtar Zinciri'nde yok (shorts-studyo-claude); arayuz/README.md 'Gerçek ajan'");
+  return { jeton, cliYolu };
+}
 
 export const AsamaSiniriSemasi = z.strictObject({
   azami_tur: z.number().int().min(1).max(200),
@@ -289,11 +333,18 @@ function portCoz(env: Ortam): number {
 /** Dinlemek dışında her şeyi yapar: kökler, yarıda kalanlar, akışlar, uygulama. Hata fırlatır (çıkış `main`de). */
 export function uygulamaKur(o: UygulamaOrtami): Uygulama {
   const env = o.env;
-  if (env.ARAYUZ_AJAN !== "sahte") throw new Error("gerçek ajan Plan 2b'de; ARAYUZ_AJAN=sahte olmalı");
+  const tur = env.ARAYUZ_AJAN;
+  if (tur !== "sahte" && tur !== "gercek") throw new Error("ARAYUZ_AJAN sahte ya da gercek olmalı");
   const port = portCoz(env);
   const k = kokleriCoz(env);
-  const ajan = o.ajan ?? new SahteAjan(senaryoyuYukle(senaryoDizini(env)));
+  // Gerçek kipte ön koşullar kilitten ÖNCE denetlenir: reddedilen başlangıç kilit bırakmaz.
+  const onKosul =
+    tur === "gercek"
+      ? gercekOnKosullari(env, k, o.onKosul ?? { platform: process.platform, varMi: (p) => fs.existsSync(p), jetonOku: varsayilanJetonOku })
+      : null;
   const ayar = ayarOku(k);
+  if (tur === "gercek" && ayar.ajan === undefined) throw new Error("ayar.json > ajan gerekli (gerçek ajan)");
+  const sahteAjan = tur === "sahte" && o.ajan === undefined ? new SahteAjan(senaryoyuYukle(senaryoDizini(env))) : null;
 
   // Yarıda işaretleme diske yazar: önce tek örnek olduğumuz kesinleşmeli.
   const birak = kilitAl(k);
@@ -310,6 +361,22 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
     const sira = new Sira();
     const rezervasyon = new Rezervasyon();
     const modeller = new AjanModelleri({ isler: k.isler, sira });
+    let ajan: Ajan;
+    if (o.ajan !== undefined) ajan = o.ajan;
+    else if (sahteAjan !== null) ajan = sahteAjan;
+    else {
+      if (onKosul === null || ayar.ajan === undefined) throw new Error("ayar.json > ajan gerekli (gerçek ajan)");
+      ajan = new GercekAjan({
+        cliYolu: onKosul.cliYolu,
+        jeton: onKosul.jeton,
+        ajanEvi: ajanEviYolu(os.homedir()),
+        istemDizini: path.join(k.depo, "istemler", "sunucu"),
+        sinirlar: ayar.ajan.sinirlar,
+        modeller,
+        kilitle: (n) => butunluk.kilitle(n),
+        korunanKokler: [k.depo, k.isler, k.kuyruk, k.inceleme, k.kesif, k.islenen],
+      });
+    }
     const yayin = new OlayYayini();
     const motor = new Motor(
       k,
@@ -356,7 +423,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       oturum,
       port,
       diskBosGb,
-      ajanTuru: "sahte",
+      ajanTuru: tur,
       turler: ayar.turler,
       butunluk,
       istemciDizini: o.istemciDizini ?? ISTEMCI_DIZINI,

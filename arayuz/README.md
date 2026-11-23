@@ -8,7 +8,7 @@ Motorun (`motor.sh` + `bin/*.py` + `montaj/kur.py`) üstünde çalışan, yalnı
    Sonrası: ses, kurgu (ajan), `kur`, `kontrol`, `paket` -> `inceleme/<tarih>-<iş>/`. Hiçbir şey yüklenmez ya da gönderilmez.
 
 Ajan bir arayüzün arkasındadır ve **güvenilmezdir**: her çalışmanın öncesi ve sonrası korunan dosyalar karşılaştırılır.
-Bu planda yalnız kayıtlı bir **sahte ajan** vardır (gerçek ajan Plan 2b).
+İki ajan vardır: kayıtlı çıktılarla çalışan **sahte ajan** ve Claude Agent SDK ile çalışan **gerçek ajan** (aşağıda).
 
 ## Başlatma
 
@@ -18,7 +18,7 @@ ARAYUZ_AJAN=sahte ARAYUZ_SENARYO=$PWD/arayuz/test/kayitlar ./motor.sh arayuz
 
 | Değişken | Anlamı |
 |---|---|
-| `ARAYUZ_AJAN` | zorunlu, şimdilik yalnız `sahte` |
+| `ARAYUZ_AJAN` | zorunlu: `sahte` ya da `gercek` |
 | `ARAYUZ_SENARYO` | zorunlu: sahte ajanın kayıtlı çıktıları (`tur.json`, `konu.json`, `metin.json`, `metin_denetle.json`, `kurgu.json`, `kurgu_bak.json`); göreli yol çağırdığın dizine göredir |
 | `ARAYUZ_PORT` | varsayılan 4317 |
 | `MOTOR_DEPO`, `MOTOR_ISLER`, `MOTOR_KUYRUK`, `MOTOR_INCELEME`, `MOTOR_KESIF`, `MOTOR_ISLENEN` | kökleri değiştirir (varsayılan: depo içinde `isler/`, `kuyruk/`, `inceleme/`, `kesif/`, `islenen.jsonl`) |
@@ -41,6 +41,68 @@ Sunucu derlenmiş istemciyi (`istemci/dist`) `/` altında sunar; `/api/...` uç 
 `npm --prefix arayuz run istemci:derle` çalıştırır. Elle derlemek için aynı komut. **Sunucu çalışırken derleme yapma** (bütünlük
 kapısı değişikliği görüp sunucuyu kilitler); önce sunucuyu durdur, derle, sonra aç. Vite geliştirme sunucusu kullanılmaz.
 Testler: `npm --prefix arayuz test` hem sunucu (node) hem istemci (jsdom) projesini çalıştırır; `denetle` iki tsconfig'i de denetler.
+
+## Gerçek ajan
+
+Başlatma (yalnız macOS; `sandbox-exec` gerekir):
+
+```sh
+ARAYUZ_AJAN=gercek ./motor.sh arayuz
+```
+
+`ARAYUZ_SENARYO` gerekmez. Sunucu başlamadan önce şunları denetler (eksikse tek satırlık Türkçe hata verip çıkar, kilit almaz):
+test kipi kapalı, macOS, `sandbox-exec`, Claude Code ikilisi (`npm --prefix arayuz ci` kurar), Anahtar Zinciri'nde jeton,
+`ayar.json > ajan`.
+
+### Jeton kurulumu (kendi Terminal'inde)
+
+Jetonu sunucu ya da bir ajan değil, sen kurarsın. Jeton bir yıllıktır; yenilemek için aynı komutlar (`-U` günceller):
+
+```sh
+claude setup-token
+security add-generic-password -U -s shorts-studyo-claude -a "$USER" -w
+security find-generic-password -s shorts-studyo-claude >/dev/null && echo var
+```
+
+`-w` değersiz verilince `security` jetonu komut satırı yerine istemden okur; böylece jeton komut satırına ve kabuk geçmişine
+girmez. Son komut yalnız varlığı denetler, jetonu **basmaz**.
+
+**Uyarı:** `setup-token` çıktısı terminalde satır kayarak görünür. Jetonun **tamamını** kopyala; kesik kopya
+`401 OAuth access token is invalid` verir. Jetonu basmadan uzunluk denetimi:
+
+```sh
+security find-generic-password -s shorts-studyo-claude -w | awk '{ print length($0) }'
+```
+
+(Çalışan jeton 108 karakterdi; 80 civarı kesik demektir.)
+
+### Jeton nerede durur
+
+Anahtar Zinciri'nde (servis `shorts-studyo-claude`), sunucu belleğinde ve ajan sürecinin ortamında (`CLAUDE_CODE_OAUTH_TOKEN`).
+Hiçbir dosyaya, günlüğe, olay akışına, HTTP yanıtına ya da tarayıcıya yazılmaz.
+
+### Ajan evi
+
+Ajan `~/Library/Application Support/shorts-studyo` altında çalışır (`HOME`); yapılandırma `<ajan evi>/claude`
+(`CLAUDE_CONFIG_DIR`). Oturum dökümleri orada kalır; dizini silmek güvenlidir.
+
+### Kum havuzu
+
+Ajan `sandbox-exec` profili içinde çalışır: **ağ** yalnız dış adresler (yerel adres yok: `127.0.0.1`/`::1`'e bağlanamaz),
+**çalıştırma** yalnız Claude Code ikilisi, **okuma** yalnız aşama kökleri, **yazma** depo içinde hiçbir yerde yok (yalnız koşu
+dizini ve ajan evi). Kurgu taslağını ajan değil sunucu yazar.
+
+### Sınırlar ve modeller
+
+Aşama başına tur, süre ve bütçe sınırları `ayar.json > ajan > sinirlar` içindedir. Model seçimi `GET/POST /api/ajan/modeller`
+ile yapılır (genel model ve aşama başına). Bütçe, liste fiyatlarından yapılan bir **tahmindir**: abonelik kullanıyorsun, fatura
+değildir.
+
+Anthropic, üçüncü taraf ürünlerin claude.ai girişi sunmasını yasaklar; bu sunucu bunu bir hizmet olarak sunmaz, yalnız senin
+kendi bilgisayarında, kişisel ve yerel kullanım içindir.
+
+**Bilinen sınır:** kum havuzunun kapsamı dışında kalanlar var: Mach servisleri ve Apple Events profille kapatılamaz; `setsid` ile
+süreç grubundan kaçan bir torun süreç, kapanış dizisi tarafından görülmez.
 
 ## Güvenlik modeli (kısaca)
 
@@ -75,7 +137,7 @@ Testler: `npm --prefix arayuz test` hem sunucu (node) hem istemci (jsdom) projes
 
 HTTP katmanı, **aynı kullanıcıyla çalışan bir kabuk ajanına karşı koruma sağlayamaz**: aynı kullanıcı `motor.sh onayla`'yı,
 `npm`/`node`'u ya da dosyaları doğrudan çalıştırabilir, tarayıcı profilindeki çerezi okuyabilir, `127.0.0.1`'e bağlanabilir.
-Bu yüzden gerçek ajan (Plan 2b) **kum havuzunda** çalışmalıdır: `127.0.0.1`'e, terminale, tarayıcı profillerine ve bu depodaki
+Bu yüzden gerçek ajan **kum havuzunda** çalışmalıdır: `127.0.0.1`'e, terminale, tarayıcı profillerine ve bu depodaki
 `motor.sh` / `npm` / `node`'a erişimi olmadan. Sahte ajan bu sınırı sınamak için bilerek serbest yazar; bütünlük kapısı bunu yakalar.
 
 ## Testler
