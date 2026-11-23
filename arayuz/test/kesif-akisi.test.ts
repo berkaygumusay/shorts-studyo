@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { Ajan, AjanIstegi } from "../src/ajan.js";
 import { Butunluk, KILIT_ILETISI } from "../src/butunluk.js";
 import { kesifOku, kesifOlaylariOku } from "../src/durum.js";
-import { Cakisma, GecersizGirdi, Bulunamadi, Reddedildi } from "../src/hatalar.js";
+import { AjanOturumYokHatasi, Cakisma, GecersizGirdi, Bulunamadi, Reddedildi } from "../src/hatalar.js";
 import { KesifAkisi, type KesifAyari } from "../src/kesif-akisi.js";
 import { Motor, type Calistirici } from "../src/motor.js";
 import { SahteAjan, senaryoyuYukle, type SahteAdim, type Senaryo } from "../src/sahte-ajan.js";
@@ -438,6 +438,25 @@ describe("keşif ajanı başka işe dokunursa", () => {
 });
 
 describe("turSec ve konu aşaması", () => {
+  it("kayıtlı oturum yoksa konu aşaması oturumu boşaltıp bir kez oturumsuz yeniden dener (I3)", async () => {
+    const { akis, ajan } = kur(
+      { tur: adim("tur"), konu: adim("konu") },
+      (a) =>
+        new Sarmal(a, (i) => {
+          if (i.asama === "konu" && i.oturum !== null) throw new AjanOturumYokHatasi();
+        }),
+    );
+    const { kimlik } = akis.baslat("Red Dead Redemption 2");
+    await sira.bosalt();
+    expect(kesifOku(k, kimlik)!.oturum).toBe("sahte-tur");
+    akis.turSec(kimlik, "gizem");
+    await sira.bosalt();
+    const son = kesifOku(k, kimlik)!;
+    expect(son.durum).toBe("konu_bekliyor");
+    expect(ajan.cagrilar.filter((c) => c.asama === "konu").map((c) => c.oturum)).toEqual([null]);
+    expect(son.oturum).toBe("sahte-konu");
+  });
+
   it("tarama, ajan, aday kurma, doğrulama; tarama dışı video kimlikli konu da karta girer", async () => {
     const { akis, ajan, kimlik } = await turBekliyor();
     const donen = akis.turSec(kimlik, "gizem");

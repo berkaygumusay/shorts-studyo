@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { Butunluk } from "../src/butunluk.js";
 import { metniDondur } from "../src/dondur.js";
 import { isOku, isYaz, taslakYaz, yaridaKalanlariIsaretle } from "../src/durum.js";
-import { Kilitli } from "../src/hatalar.js";
+import { AjanOturumYokHatasi, Kilitli } from "../src/hatalar.js";
 import { IsAkisi } from "../src/is-akisi.js";
 import { Motor, type Calistirici } from "../src/motor.js";
 import { SahteAjan, senaryoyuYukle, type SahteAdim, type Senaryo } from "../src/sahte-ajan.js";
@@ -44,6 +44,7 @@ let butunluk: Butunluk;
 let motor: Motor;
 let ajanOnce: ((asama: string) => void) | undefined;
 let ajanSonra: ((asama: string) => void) | undefined;
+let oturumYok: Set<string> | undefined;
 let okunurKaydi: { asama: string; okunur: string[] }[] = [];
 let sesBasladi: (() => void) | undefined;
 
@@ -126,6 +127,7 @@ function kur(senaryo: Senaryo = ILK_SENARYO([kurguAdimi(), kurguAdimi()])): Kuru
     calistir: async (i: Parameters<SahteAjan["calistir"]>[0]) => {
       okunurKaydi.push({ asama: i.asama, okunur: i.okunur });
       ajanOnce?.(i.asama);
+      if (i.oturum !== null && oturumYok?.has(i.oturum)) throw new AjanOturumYokHatasi();
       const sonuc = await ajan.calistir(i);
       ajanSonra?.(i.asama);
       return sonuc;
@@ -206,6 +208,7 @@ beforeEach(() => {
   ajanOnce = undefined;
   okunurKaydi = [];
   ajanSonra = undefined;
+  oturumYok = undefined;
   sesBasladi = undefined;
   sira = new Sira();
   yayin = new OlayYayini();
@@ -465,7 +468,7 @@ describe("üretim: son bakış (kurgu_bak)", () => {
     const { akis, ajan } = kur({ ...ILK_SENARYO([kurguAdimi()]), kurgu_bak: [BAK_SORUNLU, BAK_TEMIZ] });
     const son = await kos(akis);
     expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu", "kurgu_bak", "kurgu_duzelt", "kurgu_bak"]);
-    expect(ajan.cagrilar[2]!.girdi).toEqual({ rapor: null, red: null, bakis: "kanca karesi karanlık" });
+    expect(ajan.cagrilar[2]!.girdi).toEqual({ rapor: null, red: null, bakis: "kanca karesi karanlık", metin: fs.readFileSync(path.join(is(), "onay", "metin.txt"), "utf8") });
     expect(son).toMatchObject({ asama: "bitti", durum: "bitti", kontrol_turu: 1, kare_uyarilari: [] });
     expect(sayim("kur")).toBe(2);
     expect(sayim("paket")).toBe(1);
@@ -518,6 +521,25 @@ describe("üretim: kurgu oturumu", () => {
     const son = await kos(akis);
     expect(ajan.cagrilar.map((c) => [c.asama, c.oturum])).toEqual([["kurgu", null], ["kurgu_duzelt", "sahte-kurgu"], ["kurgu_bak", "sahte-kurgu"]]);
     expect(son).toMatchObject({ kurgu_oturum: "sahte-kurgu", oturum: "sahte-metin" });
+  });
+
+  it("kurgu_duzelt girdisi her turda onaylı metni (onay/metin.txt) taşır (I3)", async () => {
+    kayitHazirla({ oturum: "sahte-metin" });
+    const kotu = JSON.stringify({ cekimler: [{ bas: 0, son: 6, kaynak: "Z", kt: 0 }] });
+    const { akis, ajan } = kur({ kurgu: kurguAdimi(kotu), kurgu_duzelt: kurguAdimi() });
+    await kos(akis);
+    const onayli = fs.readFileSync(path.join(is(), "onay", "metin.txt"), "utf8");
+    expect(onayli.length).toBeGreaterThan(0);
+    expect(ajan.cagrilar.find((c) => c.asama === "kurgu_duzelt")!.girdi).toMatchObject({ metin: onayli, rapor: null, red: expect.any(String) });
+  });
+
+  it("kayıtlı kurgu oturumu yoksa: alan boşalır, oturumsuz bir kez yeniden denenir (I3)", async () => {
+    kayitHazirla({ oturum: "sahte-metin" });
+    oturumYok = new Set(["sahte-kurgu"]); // kurgu bu kimliği üretir; kurgu_bak onu sürdürmek ister ama CLI'da yok
+    const { akis, ajan } = kur();
+    const son = await kos(akis);
+    expect(ajan.cagrilar.filter((c) => c.asama === "kurgu_bak").map((c) => c.oturum)).toEqual([null]);
+    expect(son).toMatchObject({ asama: "bitti", durum: "bitti", kurgu_oturum: "sahte-kurgu_bak" });
   });
 
   it("metne_donus_kurgu_oturumunu_sifirlar", async () => {

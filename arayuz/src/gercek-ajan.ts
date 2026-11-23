@@ -9,7 +9,7 @@ import { z } from "zod";
 import type { Ajan, AjanAsamasi, AjanIstegi, AjanSinirlari, AjanSonucu } from "./ajan.js";
 import { ASAMA_ARACLARI, RET_NEDENI, TUM_ARACLAR, YAPILANDIRILMIS_CIKTI_ARACI, aracKarari } from "./ajan-izinleri.js";
 import type { AjanModelleri } from "./ajan-modelleri.js";
-import { AjanCiktiHatasi, AjanGirisHatasi, AjanKactiHatasi, AjanSinirHatasi } from "./hatalar.js";
+import { AjanCiktiHatasi, AjanGirisHatasi, AjanKactiHatasi, AjanOturumYokHatasi, AjanSinirHatasi } from "./hatalar.js";
 import {
   CLI_EK_CALISTIRILABILIR,
   ajanOrtami,
@@ -56,7 +56,17 @@ function iptalHatasi(): Error {
   return h;
 }
 
-export function sonucuCevir<T>(asama: AjanAsamasi, sonuc: SDKResultMessage | undefined, sema: z.ZodType<T>, sureDoldu: boolean): AjanSonucu<T> {
+/** CLI 2.1.330: `--resume <kimlik>` yoksa "No conversation found with session ID: <kimlik>" yazıp çıkar. */
+const OTURUM_YOK = "No conversation found with session ID";
+const oturumYokMu = (m: string): boolean => m.includes(OTURUM_YOK);
+
+export function sonucuCevir<T>(
+  asama: AjanAsamasi,
+  sonuc: SDKResultMessage | undefined,
+  sema: z.ZodType<T>,
+  sureDoldu: boolean,
+  oturumVardi = false,
+): AjanSonucu<T> {
   if (sureDoldu) throw new AjanSinirHatasi(asama, "sure");
   if (sonuc === undefined) throw new AjanCiktiHatasi(asama, "ajan sonuç vermedi");
   // Geçerli yapılandırılmış çıktı varken `result` metni (ajan denetimli) giriş hatası sayılmaz.
@@ -64,6 +74,7 @@ export function sonucuCevir<T>(asama: AjanAsamasi, sonuc: SDKResultMessage | und
   if (!cikti) {
     const metin = sonuc.subtype === "success" ? String(sonuc.result ?? "") : (sonuc.errors ?? []).map(String).join("\n");
     if (metin.includes("Not logged in") || metin.includes("/login")) throw new AjanGirisHatasi();
+    if (oturumVardi && oturumYokMu(metin)) throw new AjanOturumYokHatasi();
   }
   switch (sonuc.subtype) {
     case "error_max_turns":
@@ -260,6 +271,7 @@ export class GercekAjan implements Ajan {
       const sorgu = b.sorgu ?? (query as unknown as Sorgu);
       let sonSonuc: SDKResultMessage | undefined;
       let donguHatasi = false;
+      let oturumYok = false;
       try {
         for await (const m of sorgu({ prompt: JSON.stringify({ okunur: i.okunur, girdi: i.girdi }), options })) {
           if (m.type === "assistant") {
@@ -272,13 +284,16 @@ export class GercekAjan implements Ajan {
             sonSonuc = m;
           }
         }
-      } catch {
+      } catch (h) {
         donguHatasi = true;
+        // Yalnız denetlenir; metin hiçbir yere aktarılmaz.
+        oturumYok = h instanceof Error && oturumYokMu(h.message);
       }
       if (i.sinyal.aborted) throw iptalHatasi();
       if (sureDoldu) throw new AjanSinirHatasi(i.asama, "sure");
+      if (donguHatasi && i.oturum !== null && (oturumYok || oturumYokMu(sonStderr))) throw new AjanOturumYokHatasi();
       if (donguHatasi) throw new AjanCiktiHatasi(i.asama, "ajan süreci beklenmedik biçimde bitti");
-      return sonucuCevir(i.asama, sonSonuc, i.sema, false);
+      return sonucuCevir(i.asama, sonSonuc, i.sema, false, i.oturum !== null);
     } finally {
       if (zamanlayici !== undefined) clearTimeout(zamanlayici);
       if (iptalDinleyici !== undefined) i.sinyal.removeEventListener("abort", iptalDinleyici);

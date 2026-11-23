@@ -6,7 +6,7 @@ import { type Ajan, type AjanAsamasi } from "./ajan.js";
 import { KILIT_ILETISI, type Butunluk, type Izin } from "./butunluk.js";
 import { cekimleriDogrula, cekimleriKur, metniDondur, onayliMetniDogrula, paketiKur, type SureOlcer } from "./dondur.js";
 import { gecis, isListele, isOku, isYaz, sifirla, taslakOku as taslakDosyasiOku, taslakYaz } from "./durum.js";
-import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, KapiIhlali, Kilitli, MotorHatasi, Reddedildi } from "./hatalar.js";
+import { AjanOturumYokHatasi, Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, KapiIhlali, Kilitli, MotorHatasi, Reddedildi } from "./hatalar.js";
 import { ajanOlayIletisi, okunurYollar } from "./ajan-izinleri.js";
 import { kaynaklariSil, type Motor } from "./motor.js";
 import { gizliKarakterVar, KurguBakisiSemasi, KurguCiktisiSemasi, MetinCiktisiSemasi, MetinDenetimiSemasi, type KurguBakisi, type KurguCiktisi, type MetinCiktisi } from "./semalar.js";
@@ -618,7 +618,19 @@ export class IsAkisi {
    * Ajanı bütünlük kapısı içinde çalıştırır; sunucunun yazdığı tek dosya canlı olay günlüğüdür. Ajan
    * hiçbir yere yazamaz; kurgu taslağını da sunucu koşudan sonra yazar (`kurguAjani`).
    */
-  private ajanCalistir<T>(ad: string, asama: AjanAsamasi, girdi: unknown, sema: z.ZodType<T>, oturum: string | null, sinyal: AbortSignal, kontrolDahil = false) {
+  private async ajanCalistir<T>(ad: string, asama: AjanAsamasi, girdi: unknown, sema: z.ZodType<T>, oturum: string | null, sinyal: AbortSignal, kontrolDahil = false) {
+    try {
+      return await this.ajanKos(ad, asama, girdi, sema, oturum, sinyal, kontrolDahil);
+    } catch (h) {
+      if (!(h instanceof AjanOturumYokHatasi) || oturum === null) throw h;
+      // Kayıtlı oturum yok: alanı boşalt, oturumsuz bir kez daha dene (ikinci hata olduğu gibi yükselir).
+      this.yaz(ad, { ...this.varOlan(ad), [asama.startsWith("kurgu") ? "kurgu_oturum" : "oturum"]: null });
+      this.olay(ad, "ajan", "kayıtlı ajan oturumu yok: yeni oturumla yeniden deneniyor");
+      return this.ajanKos(ad, asama, girdi, sema, null, sinyal, kontrolDahil);
+    }
+  }
+
+  private ajanKos<T>(ad: string, asama: AjanAsamasi, girdi: unknown, sema: z.ZodType<T>, oturum: string | null, sinyal: AbortSignal, kontrolDahil = false) {
     const dizin = isYolu(this.b.k, ad);
     const izinli: Izin[] = [{ dosya: path.join(dizin, "olaylar.jsonl") }];
     // Ajanın olay metni (gerçek ajanda model çıktısı) hiçbir yere yazılmaz; yalnız sabit bir canlılık satırı.
@@ -961,6 +973,11 @@ export class IsAkisi {
   /** Kurgu ajanı bir tur çalışır: oturum ve (temizlenmiş) kare uyarıları kayda yazılır. */
   private async kurguAjani(ad: string, asama: "kurgu" | "kurgu_duzelt", girdi: unknown, sinyal: AbortSignal, takip: Takip, kontrolDahil = false): Promise<KurguCiktisi> {
     const oturum = asama === "kurgu" ? null : (this.varOlan(ad).kurgu_oturum ?? null);
+    // Onaylı metin her düzeltme girdisinde de verilir: oturum yeniden kurulsa da ajan metni kaybetmez.
+    if (asama === "kurgu_duzelt") {
+      const metin = fs.readFileSync(path.join(isYolu(this.b.k, ad), "onay", "metin.txt"), "utf8");
+      girdi = { ...(girdi as Record<string, unknown>), metin };
+    }
     const cikti = await this.kurguOturumluCalistir(ad, asama, girdi, KurguCiktisiSemasi, oturum, sinyal, takip, kontrolDahil);
     // Tek taslak yazım yeri: ajan bitti, kapı kapandı. metin_degismeli doluysa yazılmaz (metneDon izler).
     if (cikti.metin_degismeli === null) {

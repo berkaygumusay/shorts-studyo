@@ -53,4 +53,11 @@ describe("sunucu kipi istemleri", () => {
       expect(m, a).toContain("taslak/metin.json");
     }
   });
+  it("kurgu_duzelt: onaylı metin girdi.metin'dir; konuşma başı ya da taslak/metin.json'a dayanmaz", () => {
+    const m = okuyucu("kurgu_duzelt");
+    expect(m).toContain("girdi.metin");
+    expect(m).not.toContain("konuşmanın başında");
+    expect(m).toContain("taslak/metin.json");
+    expect(m).toMatch(/"metin": string/);
+  });
 });

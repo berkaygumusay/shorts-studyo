@@ -100,6 +100,14 @@ export class AjanSinirHatasi extends Error {
   }
 }
 
+/** Kayıtlı oturum kimliği CLI'da yok (silindi, budandı ya da sahte kipten kalma); akış oturumsuz bir kez yeniden dener. */
+export class AjanOturumYokHatasi extends Error {
+  constructor() {
+    super("ajan oturumu bulunamadı");
+    this.name = "AjanOturumYokHatasi";
+  }
+}
+
 export class AjanKactiHatasi extends Error {
   constructor() {
     super("ajan süreci sonlanmadı; sunucu kilitlendi");

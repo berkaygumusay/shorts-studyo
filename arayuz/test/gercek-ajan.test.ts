@@ -6,7 +6,7 @@ import { z } from "zod";
 import type { SDKMessage, SDKResultMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { AjanAsamasi, AjanIstegi, AjanSinirlari } from "../src/ajan.js";
 import { RET_NEDENI } from "../src/ajan-izinleri.js";
-import { AjanCiktiHatasi, AjanGirisHatasi, AjanKactiHatasi, AjanSinirHatasi } from "../src/hatalar.js";
+import { AjanCiktiHatasi, AjanGirisHatasi, AjanKactiHatasi, AjanOturumYokHatasi, AjanSinirHatasi } from "../src/hatalar.js";
 import { CALISAN_AJAN_DOSYASI, GercekAjan, artikAjaniTemizle, ciktiSemasi, sonucuCevir, type GercekAjanBagimliliklari } from "../src/gercek-ajan.js";
 import { grupYasiyor } from "../src/kum-havuzu.js";
 import { KurguCiktisiSemasi, MetinDenetimiSemasi } from "../src/semalar.js";
@@ -470,5 +470,23 @@ describe("kapanış sırası ve artık ajan", () => {
     dene(JSON.stringify({ pgid: 1, cliYolu: "/x/claude" }), {});
     dene(JSON.stringify({ pgid: "4242", cliYolu: "/x/claude" }), {});
     dene(null, {});
+  });
+
+  it("oturum_yok: resume başarısızsa sabit AjanOturumYokHatasi (stderr, döngü hatası ya da sonuç metni)", async () => {
+    const yok = "No conversation found with session ID: s1";
+    for (const s of [
+      { firlat: new Error("Claude Code process exited with code 1"), stderr: yok },
+      { firlat: new Error(yok) },
+      { mesajlar: [hataMesaji("error_during_execution", [yok])] },
+    ] as SahteSenaryo[]) {
+      const i = istek({ oturum: "s1" });
+      const h = (await sonucuBekleme(calistir(s, bagimlilik(), i).sonuc)) as Error;
+      expect(h).toBeInstanceOf(AjanOturumYokHatasi);
+      expect(h.message).toBe("ajan oturumu bulunamadı");
+      expect(h.message).not.toContain("s1");
+    }
+    // oturum verilmediyse aynı metin oturum hatası sayılmaz
+    const h = (await sonucuBekleme(calistir({ firlat: new Error(yok), stderr: yok }, bagimlilik(), istek()).sonuc)) as Error;
+    expect(h).toBeInstanceOf(AjanCiktiHatasi);
   });
 });

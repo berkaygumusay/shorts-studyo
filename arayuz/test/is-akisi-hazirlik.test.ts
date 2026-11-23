@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Butunluk } from "../src/butunluk.js";
 import { isOku, isYaz, kesifYaz, olaylariOku, taslakOku } from "../src/durum.js";
-import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, Kilitli, Reddedildi } from "../src/hatalar.js";
+import { AjanOturumYokHatasi, Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, Kilitli, Reddedildi } from "../src/hatalar.js";
 import { IsAkisi } from "../src/is-akisi.js";
 import { Motor, type Calistirici } from "../src/motor.js";
 import { SahteAjan, type SahteAdim, type Senaryo } from "../src/sahte-ajan.js";
@@ -706,6 +706,24 @@ describe("metniOnayla", () => {
     await sira.bosalt();
     const iletiler = olaylariOku(k, AD).map((o) => o.ileti);
     expect(iletiler).toContain("ajan izin dışı bir yolu denedi");
+  });
+
+  it("metin_duzelt: kayıtlı oturum yoksa alan boşalır, oturumsuz bir kez yeniden denenir (I3)", async () => {
+    let atildi = false;
+    await metinOnayinda();
+    expect(isOku(k, AD)?.oturum).toBe("sahte-metin");
+    // Yeni kurulum aynı kayıt üzerinde: duzelt çağrısında ajan ilk kez oturum yok der.
+    const x = kur(AJAN_METIN, undefined, (asama) => {
+      if (asama === "metin_duzelt" && !atildi) {
+        atildi = true;
+        throw new AjanOturumYokHatasi();
+      }
+    });
+    x.akis.metniDuzelt(AD, "kısalt");
+    await sira.bosalt();
+    expect(atildi).toBe(true);
+    expect(x.ajan.cagrilar.filter((c) => c.asama === "metin_duzelt").map((c) => c.oturum)).toEqual([null]);
+    expect(isOku(k, AD)).toMatchObject({ durum: "bekliyor", hata: null, oturum: "sahte-metin_duzelt" });
   });
 
   it("metin_onayi dışında Cakisma; bilinmeyen iş Bulunamadi", async () => {

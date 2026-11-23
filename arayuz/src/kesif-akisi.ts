@@ -7,7 +7,7 @@ import { ajanOlayIletisi } from "./ajan-izinleri.js";
 import { adaylariKur, kartlariKur, type VideoKaynagi } from "./adaylar.js";
 import { KILIT_ILETISI, type Butunluk, type Izin } from "./butunluk.js";
 import { isOku, isYaz, kesifListele, kesifOku, kesifYaz } from "./durum.js";
-import { Bulunamadi, Cakisma, GecersizGirdi, KapiIhlali, Kilitli, Reddedildi } from "./hatalar.js";
+import { AjanOturumYokHatasi, Bulunamadi, Cakisma, GecersizGirdi, KapiIhlali, Kilitli, Reddedildi } from "./hatalar.js";
 import { ihlaliSinifla, kurbanKaydi } from "./ihlal.js";
 import type { Motor } from "./motor.js";
 import { KonuCiktisiSemasi, TurCiktisiSemasi } from "./semalar.js";
@@ -358,6 +358,18 @@ export class KesifAkisi {
 
   /** Ajanı bütünlük kapısı içinde çalıştırır; sunucunun yazdığı tek dosya canlı olay günlüğüdür. */
   private async ajanCalistir<T>(kimlik: string, asama: "tur" | "konu", girdi: unknown, sema: z.ZodType<T>, oturum: string | null, sinyal: AbortSignal) {
+    try {
+      return await this.ajanKos(kimlik, asama, girdi, sema, oturum, sinyal);
+    } catch (h) {
+      if (!(h instanceof AjanOturumYokHatasi) || oturum === null) throw h;
+      // Kayıtlı oturum yok: alanı boşalt, oturumsuz bir kez daha dene.
+      this.yaz({ ...this.varOlan(kimlik), oturum: null });
+      this.olay(kimlik, "ajan", "kayıtlı ajan oturumu yok: yeni oturumla yeniden deneniyor");
+      return this.ajanKos(kimlik, asama, girdi, sema, null, sinyal);
+    }
+  }
+
+  private ajanKos<T>(kimlik: string, asama: "tur" | "konu", girdi: unknown, sema: z.ZodType<T>, oturum: string | null, sinyal: AbortSignal) {
     // Ajanın olay metni (gerçek ajanda model çıktısı) hiçbir yere yazılmaz; yalnız sabit bir canlılık satırı.
     const saat = this.b.saat ?? (() => new Date());
     let son = Number.NEGATIVE_INFINITY;
