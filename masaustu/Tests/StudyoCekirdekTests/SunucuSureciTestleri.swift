@@ -1,0 +1,245 @@
+import Foundation
+import Testing
+@testable import StudyoCekirdek
+
+/// Olayları toplayan kutu (testler akışı ayrı bir görevde tüketir; bekleme sınırlı yoklamayla yapılır).
+final class OlayKutusu: @unchecked Sendable {
+    private let kilit = NSLock()
+    private var _olaylar: [SunucuOlayi] = []
+    private var _bitti = false
+    var olaylar: [SunucuOlayi] { kilit.withLock { _olaylar } }
+    var bitti: Bool { kilit.withLock { _bitti } }
+    var cikti: (kod: Int32, kuyruk: [String])? {
+        for o in olaylar { if case .cikti(let k, let q) = o { return (k, q) } }
+        return nil
+    }
+    var hazir: (port: Int, belirtec: String)? {
+        for o in olaylar { if case .hazir(let p, let b) = o { return (p, b) } }
+        return nil
+    }
+    func tuket(_ akis: AsyncStream<SunucuOlayi>) {
+        Task.detached { [self] in
+            for await o in akis { kilit.withLock { _olaylar.append(o) } }
+            kilit.withLock { _bitti = true }
+        }
+    }
+    /// Koşul sağlanana ya da süre dolana dek yoklar; koşulun sonucunu döner.
+    func bekle(_ sn: Double, _ kosul: @Sendable () -> Bool) async -> Bool {
+        let son = Date().addingTimeInterval(sn)
+        while Date() < son {
+            if kosul() { return true }
+            try? await Task.sleep(for: .milliseconds(25))
+        }
+        return kosul()
+    }
+}
+
+func sahteYolu(_ ad: String) -> String {
+    URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .appendingPathComponent("Sahte").appendingPathComponent(ad).path
+}
+
+func bekciYolu() -> String {
+    URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("sunucu-bekcisi.sh").path
+}
+
+func sahteKomut(_ betik: String, _ args: [String]) -> SunucuKomutu {
+    SunucuKomutu(
+        calistirilabilir: URL(fileURLWithPath: "/bin/bash"),
+        argumanlar: [bekciYolu(), sahteYolu(betik)] + args,
+        ortam: ["PATH": "/usr/bin:/bin", "HOME": NSHomeDirectory()],
+        dizin: URL(fileURLWithPath: NSTemporaryDirectory()))
+}
+
+func grupBos(_ pgid: pid_t) -> Bool {
+    precondition(pgid > 1)
+    return kill(-pgid, 0) == -1 && errno == ESRCH
+}
+
+/// Gövdeyi çalıştırır; ne olursa olsun sürecin grubunu durdurur (sızıntı yok).
+func temizlikliCalistir(_ sunucu: SunucuSureci, _ govde: () async throws -> Void) async rethrows {
+    do { try await govde() } catch { await sunucu.durdur(); throw error }
+    await sunucu.durdur()
+}
+
+func gecici(_ ad: String) -> String {
+    NSTemporaryDirectory() + "studyo-test-\(UUID().uuidString)-\(ad)"
+}
+
+@Suite(.serialized) struct SunucuSureciTestleri {
+    static let belirtec = String(repeating: "0123456789abcdef", count: 4)
+
+    @Test func hazir_olayi_ve_belirtec_tutulmaz() async throws {
+        let s = SunucuSureci(komut: sahteKomut("sahte-sunucu.sh", ["hazir"]), kibarSinir: .seconds(1), terminSinir: .seconds(1))
+        let kutu = OlayKutusu()
+        kutu.tuket(s.baslat())
+        try await temizlikliCalistir(s) {
+            #expect(await kutu.bekle(10) { kutu.hazir != nil })
+            #expect(kutu.hazir?.port == 4317)
+            #expect(kutu.hazir?.belirtec == Self.belirtec)
+            // stderr halkası dolsun diye durdur; çıkış olayında halka belirteç içermemeli
+            await s.durdur()
+            #expect(await kutu.bekle(10) { kutu.cikti != nil })
+            let kuyruk = kutu.cikti?.kuyruk ?? []
+            #expect(kuyruk.contains("stderr satiri"))
+            #expect(kuyruk.allSatisfy { !$0.contains(Self.belirtec) })
+            #expect(kutu.olaylar.filter { if case .hazir = $0 { return true }; return false }.count == 1)
+        }
+    }
+
+    @Test func stderrdeki_belirtec_satiri_halkaya_girmez() async throws {
+        // Savunma: stderr'e yanlışlıkla belirteç satırı yazılsa bile halkada tutulmaz.
+        let s = SunucuSureci(komut: SunucuKomutu(
+            calistirilabilir: URL(fileURLWithPath: "/bin/bash"),
+            argumanlar: [bekciYolu(), "/bin/bash", "-c", "echo http://127.0.0.1:4317/?b=\(Self.belirtec) >&2; echo diger >&2; exit 3"],
+            ortam: ["PATH": "/usr/bin:/bin"], dizin: URL(fileURLWithPath: "/tmp")))
+        let kutu = OlayKutusu()
+        kutu.tuket(s.baslat())
+        try await temizlikliCalistir(s) {
+            #expect(await kutu.bekle(10) { kutu.cikti != nil })
+            #expect(kutu.cikti?.kod == 3)
+            let kuyruk = kutu.cikti?.kuyruk ?? []
+            #expect(kuyruk.contains("diger"))
+            #expect(kuyruk.allSatisfy { !$0.contains(Self.belirtec) })
+        }
+    }
+
+    @Test func durdur_temiz_kapanis() async throws {
+        let isaret = gecici("isaret")
+        defer { try? FileManager.default.removeItem(atPath: isaret) }
+        let s = SunucuSureci(komut: sahteKomut("sahte-sunucu.sh", ["temiz", isaret]))
+        let kutu = OlayKutusu()
+        kutu.tuket(s.baslat())
+        try await temizlikliCalistir(s) {
+            #expect(await kutu.bekle(10) { kutu.hazir != nil })
+            let pgid = try #require(s.pgid)
+            let t0 = Date()
+            await s.durdur()
+            #expect(Date().timeIntervalSince(t0) <= 12)
+            #expect(FileManager.default.fileExists(atPath: isaret))
+            #expect(grupBos(pgid))
+            #expect(kutu.cikti != nil)
+        }
+    }
+
+    @Test func durdur_inatciyi_oldurur() async throws {
+        let s = SunucuSureci(komut: sahteKomut("sahte-sunucu.sh", ["inatci"]))
+        let kutu = OlayKutusu()
+        kutu.tuket(s.baslat())
+        try await temizlikliCalistir(s) {
+            #expect(await kutu.bekle(10) { kutu.hazir != nil })
+            let pgid = try #require(s.pgid)
+            let t0 = Date()
+            await s.durdur()
+            #expect(Date().timeIntervalSince(t0) <= 13)
+            #expect(grupBos(pgid))
+        }
+    }
+
+    @Test func cokme_bekci_grubu_sonlandirir() async throws {
+        let s = SunucuSureci(komut: sahteKomut("sahte-sunucu.sh", ["hazir"]), kibarSinir: .seconds(1), terminSinir: .seconds(1))
+        let kutu = OlayKutusu()
+        kutu.tuket(s.baslat())
+        try await temizlikliCalistir(s) {
+            #expect(await kutu.bekle(10) { kutu.hazir != nil })
+            let pgid = try #require(s.pgid)
+            s.stdinKapat()
+            #expect(await kutu.bekle(5) { grupBos(pgid) })
+        }
+    }
+
+    @Test func torun_grupta_olur() async throws {
+        let pidDosyasi = gecici("torun")
+        defer { try? FileManager.default.removeItem(atPath: pidDosyasi) }
+        let s = SunucuSureci(komut: sahteKomut("torun-tutan-sunucu.sh", [pidDosyasi]), kibarSinir: .seconds(1), terminSinir: .seconds(1))
+        let kutu = OlayKutusu()
+        kutu.tuket(s.baslat())
+        try await temizlikliCalistir(s) {
+            #expect(await kutu.bekle(10) { kutu.hazir != nil })
+            let ham = try String(contentsOfFile: pidDosyasi, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
+            let torun = try #require(pid_t(ham))
+            #expect(kill(torun, 0) == 0)
+            await s.durdur()
+            #expect(await kutu.bekle(3) { kill(torun, 0) == -1 && errno == ESRCH })
+        }
+    }
+
+    @Test func erken_cikis_stderr_kuyrugu() async throws {
+        let s = SunucuSureci(komut: sahteKomut("sahte-sunucu.sh", ["erken"]))
+        let kutu = OlayKutusu()
+        kutu.tuket(s.baslat())
+        try await temizlikliCalistir(s) {
+            #expect(await kutu.bekle(10) { kutu.cikti != nil })
+            let c = try #require(kutu.cikti)
+            #expect(c.kod == 1)
+            #expect(c.kuyruk.count == 50)
+            #expect(c.kuyruk.last == "hata satiri 60")
+            #expect(c.kuyruk.first == "hata satiri 11")
+            #expect(kutu.hazir == nil)
+            #expect(await kutu.bekle(5) { kutu.bitti })
+        }
+    }
+
+    @Test func acilis_zaman_asimi() async throws {
+        let s = SunucuSureci(komut: sahteKomut("sahte-sunucu.sh", ["sessiz"]), acilisSiniri: .seconds(1), kibarSinir: .seconds(1), terminSinir: .seconds(1))
+        let kutu = OlayKutusu()
+        kutu.tuket(s.baslat())
+        try await temizlikliCalistir(s) {
+            #expect(await kutu.bekle(15) { kutu.cikti != nil })
+            #expect(kutu.hazir == nil)
+            let pgid = try #require(s.pgid)
+            #expect(await kutu.bekle(5) { grupBos(pgid) })
+            let h = acilisHatasiSiniflandir(kod: kutu.cikti?.kod ?? 0, stderr: kutu.cikti?.kuyruk ?? [])
+            #expect(h.tur == .zamanAsimi)
+            #expect(h.ileti == "sunucu 1 sn içinde açılmadı")
+        }
+    }
+
+    @Test func baslatilamayan_komut_cikti_verir() async throws {
+        let s = SunucuSureci(komut: SunucuKomutu(
+            calistirilabilir: URL(fileURLWithPath: "/yok/bash"), argumanlar: [], ortam: [:], dizin: URL(fileURLWithPath: "/tmp")))
+        let kutu = OlayKutusu()
+        kutu.tuket(s.baslat())
+        try await temizlikliCalistir(s) {
+            #expect(await kutu.bekle(5) { kutu.cikti != nil })
+            #expect(kutu.cikti?.kod == 127)
+            #expect(s.pgid == nil)
+        }
+    }
+
+    @Test func sigpipe_cocukta_varsayilan() async throws {
+        let s = SunucuSureci(komut: SunucuKomutu(
+            calistirilabilir: URL(fileURLWithPath: "/bin/bash"),
+            argumanlar: [bekciYolu(), "/bin/bash", "-c", "kill -PIPE $$; sleep 5"],
+            ortam: ["PATH": "/usr/bin:/bin"], dizin: URL(fileURLWithPath: "/tmp")))
+        let kutu = OlayKutusu()
+        kutu.tuket(s.baslat())
+        try await temizlikliCalistir(s) {
+            #expect(await kutu.bekle(10) { kutu.cikti != nil })
+            #expect(kutu.cikti?.kod == 128 + SIGPIPE)
+        }
+    }
+
+    @Test func lider_cikinca_artik_temizlenir() async throws {
+        let pidDosyasi = gecici("artik")
+        defer { try? FileManager.default.removeItem(atPath: pidDosyasi) }
+        let s = SunucuSureci(komut: SunucuKomutu(
+            calistirilabilir: URL(fileURLWithPath: "/bin/bash"),
+            argumanlar: [bekciYolu(), "/bin/bash", "-c", "sleep 300 & echo $! > \"$0\"; exit 3", pidDosyasi],
+            ortam: ["PATH": "/usr/bin:/bin"], dizin: URL(fileURLWithPath: "/tmp")), kibarSinir: .seconds(1), terminSinir: .seconds(1))
+        let kutu = OlayKutusu()
+        kutu.tuket(s.baslat())
+        try await temizlikliCalistir(s) {
+            #expect(await kutu.bekle(10) { kutu.cikti != nil })
+            #expect(kutu.cikti?.kod == 3)
+            let ham = try String(contentsOfFile: pidDosyasi, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
+            let artik = try #require(pid_t(ham))
+            // durdur() çağrılmadan artık ölmeli ve akış bitmeli
+            #expect(await kutu.bekle(8) { kill(artik, 0) == -1 && errno == ESRCH })
+            #expect(await kutu.bekle(5) { kutu.bitti })
+            let pgid = try #require(s.pgid)
+            #expect(await kutu.bekle(3) { grupBos(pgid) })
+        }
+    }
+}

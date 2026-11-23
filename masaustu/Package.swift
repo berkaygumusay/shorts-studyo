@@ -11,7 +11,7 @@ let package = Package(
     targets: [
         .target(name: "StudyoCekirdek"),
         .executableTarget(name: "ShortsStudyo", dependencies: ["StudyoCekirdek"]),
-        .testTarget(name: "StudyoCekirdekTests", dependencies: ["StudyoCekirdek"]),
+        .testTarget(name: "StudyoCekirdekTests", dependencies: ["StudyoCekirdek"], exclude: ["Sahte"]),
     ],
     swiftLanguageModes: [.v5]
 )
