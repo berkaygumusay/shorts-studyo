@@ -51,6 +51,9 @@ struct KayitYukleyiciTestleri {
         y.baslat()
         #expect(await bekle { y.veri != nil })
         zaman.ilerlet(.seconds(1))
+        y.imzaDegisti("calisiyor")   // ilk imza temel çizgi: okuma yok
+        await yarat()
+        #expect(api.cagri("kesifOku") == 1)
         y.imzaDegisti("taraniyor")
         #expect(await bekle { y.veri?.durum == .taraniyor })
         y.imzaDegisti("taraniyor")   // aynı imza: okuma yok
@@ -59,11 +62,24 @@ struct KayitYukleyiciTestleri {
         y.durdur()
     }
 
+    @Test func ilk_imza_okuma_tetiklemez() async {
+        api.ekle("kesifOku", kesif(.calisiyor))
+        let y = yukleyici()
+        y.baslat()
+        #expect(await bekle { y.veri != nil })
+        zaman.ilerlet(.seconds(5))
+        y.imzaDegisti("a")
+        await yarat()
+        #expect(api.cagri("kesifOku") == 1 && saat.toplamBekleyen == 0)
+        y.durdur()
+    }
+
     @Test func okuma_500ms_icinde_tek_okuma_sondaki_tetik_kaybolmaz() async {
         for _ in 0..<4 { api.ekle("kesifOku", kesif(.calisiyor)) }
         let y = yukleyici()
         y.baslat()
         #expect(await bekle { y.veri != nil })
+        y.imzaDegisti("0")
         zaman.ilerlet(.milliseconds(100))
         y.imzaDegisti("a"); y.imzaDegisti("b"); y.imzaDegisti("c")
         #expect(await bekle { saat.bekleyen(.milliseconds(400)) == 1 })   // tek bekleyen tetik, kalan pencere kadar
@@ -88,6 +104,7 @@ struct KayitYukleyiciTestleri {
         let y = yukleyici()
         y.baslat()
         #expect(await bekle { y.veri != nil })
+        y.imzaDegisti("w")
         zaman.ilerlet(yarim)
         y.imzaDegisti("x")
         #expect(await bekle { api.cagri("kesifOku") == 2 })
@@ -147,7 +164,7 @@ struct KayitYukleyiciTestleri {
         let y = yukleyici()
         y.baslat()
         #expect(await bekle { y.veri != nil })
-        y.imzaDegisti("a")
+        y.imzaDegisti("0"); y.imzaDegisti("a")
         #expect(await bekle { saat.bekleyen(yarim) == 1 })
         y.durdur()
         #expect(await bekle { saat.toplamBekleyen == 0 })
@@ -165,7 +182,7 @@ struct KayitYukleyiciTestleri {
             zayif = y
             y.baslat()
             #expect(await bekle { y.veri != nil })
-            y.imzaDegisti("a")   // bekleyen zamanlayıcı da yaşarken bırakılır
+            y.imzaDegisti("0"); y.imzaDegisti("a")   // bekleyen zamanlayıcı da yaşarken bırakılır
             #expect(await bekle { saat.bekleyen(yarim) == 1 })
         }
         #expect(await bekle { zayif == nil })

@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Döngülerin ve görevlerin modeli sahiplenmemesi için zayıf referans.
+/// Döngülerin ve görevlerin nesneyi sahiplenmemesi için zayıf referans (`OlayAkisi`, modeller).
 final class Zayif<T: AnyObject>: @unchecked Sendable {
     weak var nesne: T?
     init(_ n: T) { nesne = n }
@@ -14,7 +14,8 @@ enum OkumaSonucu<T: Sendable>: Sendable {
     case iptal
 }
 
-/// `oku` ile `zamanAsimi` süren `uyu` yarışır; kaybeden iptal edilir. `Istemci` iptali `ULASILAMIYOR` diye bildirdiği için
+/// `oku` ile `zamanAsimi` süren `uyu` yarışır; kaybeden iptal edilir. `oku` iptale uymalıdır (`Istemci` uyar; URLSession
+/// görevi iptalde döner): uymayan bir API zaman aşımından sonra da grubu (ve `sirada` bayrağını) tutar. `Istemci` iptali `ULASILAMIYOR` diye bildirdiği için
 /// görev iptal edilmişse hangi çocuk kazanmış olursa olsun sonuç `.iptal` sayılır.
 func zamanAsimliOku<T: Sendable>(zamanAsimi: Duration, uyu: @escaping @Sendable (Duration) async -> Void,
                                  _ oku: @escaping @Sendable () async -> ApiSonuc<T>) async -> OkumaSonucu<T> {

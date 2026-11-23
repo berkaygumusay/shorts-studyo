@@ -19,8 +19,8 @@ public final class KayitYukleyici<T: Decodable & Sendable> {
     @ObservationIgnored private var sayac = 0
     @ObservationIgnored private var zamanNo = 0
     @ObservationIgnored private var sonOkuma: ContinuousClock.Instant?
-    /// Başlangıç imzası boş: kayıt yokken imza `""`dir. İlk gerçek imza bir (sınırlı) okuma tetikler; kaçan okuma olmaz.
-    @ObservationIgnored private var imza = ""
+    /// İlk görülen imza temel çizgidir (React ile aynı): okuma tetiklemez; sonraki değişimler tetikler.
+    @ObservationIgnored private var imza: String?
     @ObservationIgnored nonisolated(unsafe) private var zamanlayici: Task<Void, Never>?
     @ObservationIgnored nonisolated(unsafe) private var okumalar: [Int: Task<Void, Never>] = [:]
 
@@ -58,11 +58,12 @@ public final class KayitYukleyici<T: Decodable & Sendable> {
         akis?.durdur()
     }
 
-    /// Kayıt imzası (kenar listesi satırı) değiştiyse okur; aynı imza etkisizdir.
+    /// Kayıt imzası (kenar listesi satırı) değiştiyse okur; ilk çağrı yalnız temel çizgiyi kaydeder, aynı imza etkisizdir.
     public func imzaDegisti(_ yeni: String) {
         guard yeni != imza else { return }
+        let ilk = imza == nil
         imza = yeni
-        tetik()
+        if !ilk { tetik() }
     }
 
     /// Elle yenileme: pencereyi beklemeden okur.

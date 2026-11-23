@@ -84,17 +84,35 @@ struct TekIstekTestleri {
         #expect(await bekle { basari == 1 })
     }
 
-    @Test func birakilan_istek_modeli_tutmaz() async {
-        let kapi = Kapi()
+    @Test func hata_anahtar_degisimi_sonrasi_da_gorunur() async {
+        let t = TekIstek()
         let sayac = Sayac()
+        let kapi = Kapi()
+        t.gonder(istek(sayac, kapi: kapi, sonuc: .hata(durum: 500, ileti: "sunucu hatası"))) { _ in }
+        #expect(await bekle { sayac.deger == 1 })
+        t.anahtarDegisti("b")   // daha yeni istek yok: hata yine görünür
+        kapi.ac()
+        #expect(await bekle { t.hata == "sunucu hatası" })
+        #expect(t.hataDurumu == 500 && !t.bekliyor)
+    }
+
+    @Test func birakilan_kapi_istegi_iptal_etmez_basari_calisir() async {
+        let kapi = Kapi(iptalDuyarli: false)   // iptal edilseydi bile bekler: iptal olsaydı sonuç ULASILAMIYOR olurdu
+        let bitti = Sayac()
+        let basari = Sayac()
         weak var zayif: TekIstek?
         do {
             let t = TekIstek()
             zayif = t
-            t.gonder(istek(sayac, kapi: kapi, sonuc: .tamam(durum: 200, veri: 1))) { _ in }
-            #expect(await bekle { sayac.deger == 1 })
+            let is_: @Sendable () async -> ApiSonuc<Int> = {
+                await kapi.bekle()
+                bitti.artir()
+                return Task.isCancelled ? .hata(durum: 0, ileti: Istemci.ULASILAMIYOR) : .tamam(durum: 202, veri: 9)
+            }
+            t.gonder(is_) { _ in basari.artir() }
         }
-        #expect(await bekle { zayif == nil })
+        #expect(await bekle { zayif == nil })   // model yalnız zayıf tutuluyor
         kapi.ac()
+        #expect(await bekle { bitti.deger == 1 && basari.deger == 1 })   // işlem tamamlandı, basari çalıştı
     }
 }

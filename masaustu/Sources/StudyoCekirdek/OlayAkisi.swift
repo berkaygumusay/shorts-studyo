@@ -119,12 +119,6 @@ public struct URLOlayKaynagi: OlayKaynagi {
     }
 }
 
-/// Döngünün `OlayAkisi`ni sahiplenmemesi için zayıf referans.
-final class ZayifKutu: @unchecked Sendable {
-    weak var nesne: OlayAkisi?
-    init(_ n: OlayAkisi) { nesne = n }
-}
-
 @MainActor @Observable
 public final class OlayAkisi {
     public private(set) var olaylar: [Olay] = []
@@ -153,7 +147,7 @@ public final class OlayAkisi {
         let benim = nesil
         let kaynak = self.kaynak, uyu = self.uyu
         // Döngü `self`i sahiplenmez: nesne bırakılınca görev biter (deinit iptal eder).
-        let kutu = ZayifKutu(self)
+        let kutu = Zayif(self)
         gorev = Task { await Self.dongu(kutu: kutu, kaynak: kaynak, uyu: uyu, benim: benim) }
     }
 
@@ -166,7 +160,7 @@ public final class OlayAkisi {
 
     private func gecerli(_ n: Int) -> Bool { n == nesil && !Task.isCancelled }
 
-    private static func dongu(kutu: ZayifKutu, kaynak: OlayKaynagi, uyu: @Sendable (Duration) async -> Void, benim: Int) async {
+    private static func dongu(kutu: Zayif<OlayAkisi>, kaynak: OlayKaynagi, uyu: @Sendable (Duration) async -> Void, benim: Int) async {
         var sahip: OlayAkisi? { kutu.nesne }
         var bekleme = 1
         while sahip?.gecerli(benim) == true {

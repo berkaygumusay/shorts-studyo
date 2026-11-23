@@ -11,13 +11,10 @@ public final class TekIstek {
 
     @ObservationIgnored private var kapali = false
     @ObservationIgnored private var anahtar: String?
-    /// Her `gonder` ve her anahtar değişimi sayacı artırır; yalnız en son isteğin hatası kapıyı açar.
+    /// Yalnız `gonder` artırır (anahtar değişimi değil): en son isteğin hatası her zaman görünür, eskisininki yutulur.
     @ObservationIgnored private var sira = 0
-    @ObservationIgnored nonisolated(unsafe) private var gorev: Task<Void, Never>?
 
     public init() {}
-
-    deinit { gorev?.cancel() }
 
     public func gonder<T: Sendable>(_ istek: @escaping () async -> ApiSonuc<T>, basari: @escaping (T) -> Void) {
         guard !kapali else { return }
@@ -28,9 +25,9 @@ public final class TekIstek {
         sira += 1
         let benim = sira
         let kutu = Zayif(self)
-        gorev = Task {
+        // Kullanıcının işlemi (POST) kapı nesnesi bırakılsa da tamamlanır ve `basari` çalışır; yalnız hata yolu modeli zayıf tutar.
+        Task {
             let s = await istek()
-            guard !Task.isCancelled else { return }   // model bırakıldı
             switch s {
             case .tamam(_, let v):
                 // Anahtar bu arada değişmiş olsa da sunucu işi yaptı: çağıran haberdar edilir.
@@ -49,11 +46,10 @@ public final class TekIstek {
         hataDurumu = durum
     }
 
-    /// Kayıt değişti: kapı açılır. Aynı anahtarla yinelenen çağrı kapıyı açmaz.
+    /// Kayıt değişti: kapı açılır (uçuştaki isteğin hatası yine de görünür). Aynı anahtarla yinelenen çağrı kapıyı açmaz.
     public func anahtarDegisti(_ yeni: String) {
         guard yeni != anahtar else { return }
         anahtar = yeni
-        sira += 1
         kapali = false
         bekliyor = false
     }
