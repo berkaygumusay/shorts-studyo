@@ -1,0 +1,131 @@
+import Foundation
+
+// React `metinler.ts` karşılığı: etiketler, adım adları ve durum işaretleri (saf işlevler).
+
+public let ADIM_SIRASI: [Adim] = [.onay, .topla, .metin, .seslendir, .sik, .zaman, .muzik, .kurgu, .kur, .kontrol, .paket, .temizlik]
+
+public func adimAdi(_ adim: Adim) -> String {
+    switch adim {
+    case .onay: return "Konu onayı"
+    case .topla: return "İndirme ve döküm"
+    case .metin: return "Metin"
+    case .seslendir: return "Seslendirme"
+    case .sik: return "Sessizlik kırpma"
+    case .zaman: return "Zamanlama"
+    case .muzik: return "Geçici müzik"
+    case .kurgu: return "Kurgu"
+    case .kur: return "Render"
+    case .kontrol: return "Kontrol"
+    case .paket: return "Paket"
+    case .temizlik: return "Temizlik"
+    }
+}
+
+public let DISK_ESIGI_GB = 2.0
+
+public let KILIT_PERDESI_ILETISI = "isler/.arayuz.kilitli dosyasını incele, sil, sonra aç"
+
+public let CIKIS_SORUSU = "Üretim sürüyor; çıkarsan iş yarıda kalır. Yine de çık?"
+
+public func kesifEtiketi(_ durum: KesifDurumu) -> String {
+    switch durum {
+    case .calisiyor: return "çalışıyor"
+    case .oyunBekliyor: return "oyun seçimi"
+    case .turBekliyor: return "tür seçimi"
+    case .taraniyor: return "taranıyor"
+    case .konuBekliyor: return "konu seçimi"
+    case .hata: return "hata"
+    }
+}
+
+public func isEtiketi(durum: IsDurumu, asama: Asama) -> String {
+    switch durum {
+    case .bitti: return "paketlendi"
+    case .sirada: return "sırada"
+    case .bekliyor: return asama == .metinOnayi ? "metin onayı" : "bekliyor"
+    case .calisiyor: return asama == .uretim ? "üretimde" : "hazırlıkta"
+    case .hata: return "hata"
+    case .goruntuYetersiz: return "görüntü yetersiz"
+    case .durduruldu: return "durduruldu"
+    case .yarida: return "yarıda"
+    }
+}
+
+/// Her durum rengin yanında bir simge ve bir erişilebilirlik metni taşır; renk tek başına bilgi vermez.
+public enum DurumIsareti: Equatable, Sendable {
+    case kanit, bilinmiyor, suruyor, tamam, henuzDegil, hata
+
+    public var sembol: String {
+        switch self {
+        case .kanit: return "●"
+        case .bilinmiyor: return "◌"
+        case .suruyor: return "◐"
+        case .tamam: return "✓"
+        case .henuzDegil: return "○"
+        case .hata: return "✕"
+        }
+    }
+
+    public var erisilebilirlik: String {
+        switch self {
+        case .kanit: return "kanıt var"
+        case .bilinmiyor: return "bilinmiyor"
+        case .suruyor: return "sürüyor"
+        case .tamam: return "tamam"
+        case .henuzDegil: return "henüz değil"
+        case .hata: return "hata"
+        }
+    }
+
+    /// Kırmızı yalnız hata içindir.
+    public var kirmizi: Bool { self == .hata }
+}
+
+public func kesifIsareti(_ durum: KesifDurumu) -> DurumIsareti {
+    switch durum {
+    case .calisiyor, .taraniyor: return .suruyor
+    case .oyunBekliyor, .turBekliyor, .konuBekliyor: return .bilinmiyor
+    case .hata: return .hata
+    }
+}
+
+public func isIsareti(_ durum: IsDurumu) -> DurumIsareti {
+    switch durum {
+    case .calisiyor: return .suruyor
+    case .sirada, .bekliyor, .durduruldu, .yarida: return .bilinmiyor
+    case .bitti: return .kanit
+    case .hata, .goruntuYetersiz: return .hata
+    }
+}
+
+/// `hatali`: adım kendisi `hata` ya da işin hatası bu adıma ait (React `Uretim.tsx`).
+public func adimIsareti(_ durum: AdimDurumu, hatali: Bool) -> DurumIsareti {
+    if hatali { return .hata }
+    switch durum {
+    case .bitti: return .tamam
+    case .suruyor: return .suruyor
+    case .bekliyor: return .henuzDegil
+    case .hata: return .hata
+    }
+}
+
+public func iddiaIsareti(_ durum: IddiaDurumu) -> DurumIsareti {
+    switch durum {
+    case .kanit: return .kanit
+    case .bilinmiyor: return .bilinmiyor
+    }
+}
+
+/// Sunucu zaman damgası (ISO 8601) -> `tr_TR` yerel saat; çözülemezse aynen.
+public func tarihBicimi(_ iso: String, saatDilimi: TimeZone = .current) -> String {
+    let ms = ISO8601DateFormatter()
+    ms.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    let s = ISO8601DateFormatter()
+    s.formatOptions = [.withInternetDateTime]
+    guard let t = ms.date(from: iso) ?? s.date(from: iso) else { return iso }
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "tr_TR")
+    f.timeZone = saatDilimi
+    f.dateFormat = "dd.MM.yyyy HH:mm:ss"
+    return f.string(from: t)
+}

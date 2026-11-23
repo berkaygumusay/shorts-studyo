@@ -1,0 +1,184 @@
+import Foundation
+import Testing
+@testable import StudyoCekirdek
+
+struct KuralTestleri {
+    // MARK: ekran seçimi
+    @Test func ekran_sec() {
+        func isY(_ asama: Asama, _ durum: IsDurumu) -> IsYaniti { isYanitiOrnegi(isOrnegi(asama: asama, durum: durum)) }
+        #expect(ekranSec(rota: .yeni(oyun: nil), kesif: nil, is: nil) == .yeni)
+        #expect(ekranSec(rota: .kesif("k1"), kesif: kesifOrnegi(.konuBekliyor), is: nil) == .konu)
+        for d in [KesifDurumu.calisiyor, .oyunBekliyor, .turBekliyor, .taraniyor, .hata] {
+            #expect(ekranSec(rota: .kesif("k1"), kesif: kesifOrnegi(d), is: nil) == .kesif)
+        }
+        #expect(ekranSec(rota: .kesif("k1"), kesif: nil, is: nil) == .kesif)
+        #expect(ekranSec(rota: .isKaydi("x"), kesif: nil, is: nil) == .uretim)
+        #expect(ekranSec(rota: .isKaydi("x"), kesif: nil, is: isY(.metinOnayi, .bekliyor)) == .metin)
+        #expect(ekranSec(rota: .isKaydi("x"), kesif: nil, is: isY(.bitti, .bitti)) == .bitti)
+        #expect(ekranSec(rota: .isKaydi("x"), kesif: nil, is: isY(.metinOnayi, .sirada)) == .uretim)
+        #expect(ekranSec(rota: .isKaydi("x"), kesif: nil, is: isY(.uretim, .calisiyor)) == .uretim)
+        #expect(ekranSec(rota: .isKaydi("x"), kesif: nil, is: isY(.hazirlik, .hata)) == .uretim)
+    }
+
+    // MARK: şerit
+    @Test func serit_kurcalandi_once() {
+        let k = isOrnegi(durum: .durduruldu, adimlar: adimlarOrnegi(.bekliyor, [.kontrol: .hata]), tukendi: true, kurcalandi: true)
+        #expect(uretimSeridi(k) == Serit(tur: .hata, metin: "Ajan bu işin dosyalarına dokundu; konu yeniden seçilmeli", eylem: .yeniKesif, rapor: false))
+    }
+
+    @Test func serit_goruntu_yetersiz() {
+        let k = isOrnegi(durum: .goruntuYetersiz, adimlar: adimlarOrnegi(.bekliyor, [.kontrol: .hata]), hata: IsHatasi(adim: nil, ileti: "çekim yok"), tukendi: true)
+        #expect(uretimSeridi(k) == Serit(tur: .bilgi, metin: "çekim yok", eylem: .yeniKesif, rapor: false))
+        #expect(uretimSeridi(isOrnegi(durum: .goruntuYetersiz))?.metin == "Görüntü yetersiz")
+    }
+
+    @Test func serit_tukendi_kontrol() {
+        let k = isOrnegi(durum: .hata, adimlar: adimlarOrnegi(.bekliyor, [.kontrol: .hata]), tukendi: true, sonRed: "kesim 2 kısa")
+        #expect(uretimSeridi(k) == Serit(tur: .hata, metin: "Kontrol 3 turda geçmedi", eylem: .surdur, rapor: true))
+    }
+
+    @Test func serit_tukendi_kurgu_son_red() {
+        #expect(uretimSeridi(isOrnegi(durum: .hata, tukendi: true, sonRed: "kesim 2 kısa"))
+            == Serit(tur: .hata, metin: "Kurgu taslağı 3 kez reddedildi: kesim 2 kısa", eylem: .surdur, rapor: false))
+        #expect(uretimSeridi(isOrnegi(durum: .hata, tukendi: true))?.metin == "Kurgu taslağı 3 kez reddedildi")
+        #expect(uretimSeridi(isOrnegi(durum: .hata, tukendi: true, sonRed: ""))?.metin == "Kurgu taslağı 3 kez reddedildi")
+    }
+
+    @Test func serit_durduruldu_yarida() {
+        #expect(uretimSeridi(isOrnegi(durum: .durduruldu)) == Serit(tur: .uyari, metin: "Durduruldu", eylem: .surdur, rapor: false))
+        #expect(uretimSeridi(isOrnegi(durum: .yarida)) == Serit(tur: .uyari, metin: "Yarıda kaldı", eylem: .surdur, rapor: false))
+    }
+
+    @Test func serit_adim_hatasi() {
+        let k = isOrnegi(durum: .hata, hata: IsHatasi(adim: .kur, ileti: "render başarısız"))
+        #expect(uretimSeridi(k) == Serit(tur: .hata, metin: "render başarısız", eylem: .surdur, rapor: false))
+        #expect(uretimSeridi(isOrnegi(durum: .calisiyor)) == nil)
+        #expect(uretimSeridi(isOrnegi(asama: .bitti, durum: .bitti)) == nil)
+    }
+
+    @Test func durdurulabilirKurali() {
+        #expect(durdurulabilir(isOrnegi(durum: .sirada)))
+        #expect(durdurulabilir(isOrnegi(durum: .calisiyor)))
+        for d in [IsDurumu.bekliyor, .hata, .durduruldu, .yarida, .bitti, .goruntuYetersiz] { #expect(!durdurulabilir(isOrnegi(durum: d))) }
+    }
+
+    // MARK: adımlar
+    @Test func gorunen_adimlar() {
+        #expect(gorunenAdimlar(isOrnegi(asama: .hazirlik)) == [.onay, .topla, .metin])
+        #expect(gorunenAdimlar(isOrnegi(asama: .metinOnayi)) == [.onay, .topla, .metin])
+        #expect(gorunenAdimlar(isOrnegi(asama: .uretim)).count == 12)
+        #expect(gorunenAdimlar(isOrnegi(asama: .hazirlik)).count == 3)
+    }
+
+    @Test func uretim_ilerlemesi() throws {
+        let y = try StudyoJSON.coz(IsYaniti.self, ornek("is-uretim.json"))
+        let p = uretimIlerlemesi(y.kayit)
+        #expect(p.adim == .kur)
+        #expect(p.sira == 9)
+        #expect(p.toplam == 12)
+        #expect(p.oran == 9.0 / 12.0)
+    }
+
+    @Test func uretim_ilerlemesi_dallar() {
+        let hata = isOrnegi(durum: .hata, adimlar: adimlarOrnegi(.bitti, [.sik: .hata, .kurgu: .bekliyor]))
+        #expect(uretimIlerlemesi(hata).adim == .sik)
+        #expect(uretimIlerlemesi(hata).sira == 5)
+        let bekleyen = isOrnegi(durum: .sirada, adimlar: adimlarOrnegi(.bitti, [.muzik: .bekliyor, .kurgu: .bekliyor]))
+        #expect(uretimIlerlemesi(bekleyen).adim == .muzik)
+        let hazirlik = isOrnegi(asama: .hazirlik, adimlar: adimlarOrnegi(.bitti, [.metin: .suruyor, .seslendir: .bekliyor]))
+        let ph = uretimIlerlemesi(hazirlik)
+        #expect(ph.adim == .metin && ph.sira == 3 && ph.toplam == 3 && ph.oran == 1.0)
+        let bitti = uretimIlerlemesi(isOrnegi(asama: .bitti, durum: .bitti, adimlar: adimlarOrnegi(.bitti)))
+        #expect(bitti.adim == nil && bitti.sira == 12 && bitti.toplam == 12 && bitti.oran == 1.0)
+    }
+
+    @Test func adim_seridi_konumu() {
+        func k(_ d: KesifDurumu, oyun: Oyun? = ornekOyun, tur: String? = nil) -> Kesif { kesifOrnegi(d, oyun: oyun, secilenTur: tur) }
+        func s(_ a: Asama, _ d: IsDurumu) -> IsYaniti { isYanitiOrnegi(isOrnegi(asama: a, durum: d)) }
+        #expect(adimSeridiKonumu(rota: .yeni(oyun: nil), kesif: nil, is: nil) == 0)
+        #expect(adimSeridiKonumu(rota: .yeni(oyun: "x"), kesif: nil, is: nil) == 0)
+        #expect(adimSeridiKonumu(rota: .kesif("k1"), kesif: k(.calisiyor), is: nil) == 0)
+        #expect(adimSeridiKonumu(rota: .kesif("k1"), kesif: k(.oyunBekliyor), is: nil) == 0)
+        #expect(adimSeridiKonumu(rota: .kesif("k1"), kesif: k(.turBekliyor), is: nil) == 1)
+        #expect(adimSeridiKonumu(rota: .kesif("k1"), kesif: k(.taraniyor), is: nil) == 1)
+        #expect(adimSeridiKonumu(rota: .kesif("k1"), kesif: k(.konuBekliyor), is: nil) == 2)
+        #expect(adimSeridiKonumu(rota: .kesif("k1"), kesif: k(.hata, oyun: nil), is: nil) == 0)
+        #expect(adimSeridiKonumu(rota: .kesif("k1"), kesif: k(.hata, tur: nil), is: nil) == 1)
+        #expect(adimSeridiKonumu(rota: .kesif("k1"), kesif: k(.hata, tur: "gizem"), is: nil) == 2)
+        #expect(adimSeridiKonumu(rota: .kesif("k1"), kesif: nil, is: nil) == 0)
+        #expect(adimSeridiKonumu(rota: .isKaydi("x"), kesif: nil, is: s(.hazirlik, .calisiyor)) == 3)
+        #expect(adimSeridiKonumu(rota: .isKaydi("x"), kesif: nil, is: s(.metinOnayi, .bekliyor)) == 3)
+        #expect(adimSeridiKonumu(rota: .isKaydi("x"), kesif: nil, is: s(.uretim, .calisiyor)) == 4)
+        #expect(adimSeridiKonumu(rota: .isKaydi("x"), kesif: nil, is: s(.bitti, .bitti)) == 5)
+        #expect(adimSeridiKonumu(rota: .isKaydi("x"), kesif: nil, is: nil) == 4)
+    }
+
+    // MARK: iş adı, çıkış, palet
+    @Test func is_adi_en_yeni() {
+        let d = durumOrnegi(isler: [
+            isOzetiOrnegi(ad: "eski", guncelleme: "2026-11-23T10:00:00.000Z"),
+            isOzetiOrnegi(ad: "yeni", guncelleme: "2026-11-23T11:00:00.000Z"),
+            isOzetiOrnegi(ad: "baska-aday", aday: "aday-2", guncelleme: "2026-11-23T12:00:00.000Z"),
+            isOzetiOrnegi(ad: "baska-kesif", kesif: "k2", guncelleme: "2026-11-23T13:00:00.000Z"),
+        ])
+        #expect(isAdiBul(durum: d, kesif: "k1", aday: "aday-1") == "yeni")
+        #expect(isAdiBul(durum: d, kesif: "k1", aday: "aday-9") == nil)
+        #expect(IS_YOK == "iş başlatıldı ama listede görünmedi: kenar listesine bak")
+    }
+
+    @Test func cikis_onayi() {
+        #expect(cikisOnayiGerekli(durumOrnegi(calisan: "is-x")))
+        #expect(!cikisOnayiGerekli(durumOrnegi(bekleyenler: ["yaz:x"])))
+        #expect(cikisOnayiGerekli(durumOrnegi(bekleyenler: ["kesif:k"])))
+        #expect(cikisOnayiGerekli(durumOrnegi(bekleyenler: ["yaz:x", "is-y"])))
+        #expect(!cikisOnayiGerekli(durumOrnegi()))
+        #expect(!cikisOnayiGerekli(nil))
+    }
+
+    @Test func palet_kapi_komutu_yok() {
+        let d = durumOrnegi(
+            kesifler: [KesifOzeti(kimlik: "k1", girdi: "rdr2", durum: .konuBekliyor, oyun: ornekOyun, olusturma: "x")],
+            isler: [isOzetiOrnegi(ad: "is-a", durum: .bekliyor, asama: .metinOnayi)])
+        let k = paletKomutlari(durum: d, isPaketi: (ad: "is-a", paket: "kuyruk/is-a"))
+        // Kapı eylemi yok: her eylem gezinme ya da Finder.
+        for (_, e) in k {
+            switch e {
+            case .git, .yeniKesif, .finderdaGoster: break
+            }
+        }
+        #expect(k.map(\.baslik) == ["Yeni keşif", "RDR2 · konu seçimi", "B is-a · metin onayı", "Finder'da göster"])
+        #expect(k[0].eylem == .yeniKesif)
+        #expect(k[1].eylem == .git(.kesif("k1")))
+        #expect(k[2].eylem == .git(.isKaydi("is-a")))
+        #expect(k[3].eylem == .finderdaGoster("kuyruk/is-a"))
+        for sabit in ["Yeni keşif", "Finder'da göster"] {
+            let kucuk = sabit.lowercased()
+            #expect(!kucuk.contains("onayla") && !kucuk.contains("devam") && !kucuk.contains("üret"))
+        }
+        let yalin = paletKomutlari(durum: nil, isPaketi: nil)
+        #expect(yalin.map(\.baslik) == ["Yeni keşif"])
+    }
+
+    // MARK: güvenli
+    @Test func guvenli_baglanti_yalniz_https() {
+        #expect(guvenliBaglanti("https://www.youtube.com/watch?v=KdiQCp0mqqk")?.absoluteString == "https://www.youtube.com/watch?v=KdiQCp0mqqk")
+        for u in ["javascript:alert(1)", "data:text/html,x", "http://x", "//x", "bozuk", "", "ftp://x", "htps//", "https://"] {
+            #expect(guvenliBaglanti(u) == nil, "\(u)")
+        }
+    }
+
+    @Test func kucuk_resim_yalniz_11_karakter() {
+        #expect(kucukResim("KdiQCp0mqqk")?.absoluteString == "https://i.ytimg.com/vi/KdiQCp0mqqk/mqdefault.jpg")
+        for id in ["../x", "kötü", "KdiQCp0mqqk/../x", "KdiQCp0mqq", "KdiQCp0mqqkk", "", "KdiQCp0mqq\n"] { #expect(kucukResim(id) == nil, "\(id)") }
+        #expect(kucukResim("a_b-c1234AB")?.host == "i.ytimg.com")
+    }
+
+    @Test func toplam_sure() {
+        func v(_ s: Double?) -> Video { Video(id: "x", url: "https://x", baslik: "b", kanal: "k", sure: s) }
+        #expect(toplamSure([v(60), v(65.4)]) == "2:05")
+        #expect(toplamSure([v(nil), v(9)]) == "0:09")
+        #expect(toplamSure([v(3725)]) == "62:05")
+        #expect(toplamSure([v(nil)]) == "süre bilinmiyor")
+        #expect(toplamSure([]) == "süre bilinmiyor")
+    }
+}
