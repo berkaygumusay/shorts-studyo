@@ -50,6 +50,8 @@ const KonuGirdisi = z.strictObject({ aday: z.string() });
 const DuzeltGirdisi = z.strictObject({ not: z.string() });
 const OnayGirdisi = z.strictObject({ metin: z.string(), uyarilari_kabul: z.boolean().optional(), taslak_sha: z.string().regex(SHA_DESENI) });
 
+const OturumGirdisi = z.strictObject({ belirtec: z.string() });
+
 const CSP = "default-src 'self'; img-src 'self' https://i.ytimg.com; media-src 'self'; frame-ancestors 'none'";
 
 function yanit(durum: number, govde: unknown): Response {
@@ -134,14 +136,17 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
 
   // ---- /api/*: çerez şart (GET dahil) ----
   app.use("/api/*", async (c, next) => {
-    if (!b.oturum.gecerli(cerezOku(c.req.header("cookie")))) return yanit(403, { hata: "oturum gerekli" });
+    // Tek istisna: belirteç değişimi (native istemci). Yalnız POST + tam yol; çerez ve kilit aranmaz,
+    // ama X-Arayuz, Sec-Fetch-Site, JSON türü ve gövde sınırı (govdeOku) aynen uygulanır.
+    const oturumAcma = c.req.method === "POST" && c.req.path === "/api/oturum";
+    if (!oturumAcma && !b.oturum.gecerli(cerezOku(c.req.header("cookie")))) return yanit(403, { hata: "oturum gerekli" });
     // Hono HEAD'i GET işleyicisiyle çalıştırıp gövdeyi atar; iptal edilmeyen SSE akışı sızardı.
     if (c.req.method === "HEAD") return new Response(null, { status: 405, headers: { Allow: "GET, POST" } });
     const site = c.req.header("sec-fetch-site");
     if (site !== undefined && site !== "same-origin" && site !== "none") return yanit(403, { hata: "yalnız aynı kökenden istek kabul edilir" });
     if (c.req.method !== "GET") {
       if (c.req.header("x-arayuz") !== "1") return yanit(403, { hata: "X-Arayuz başlığı gerekli" });
-      if (b.butunluk.kilitli) return yanit(423, { hata: KILIT_ILETISI });
+      if (!oturumAcma && b.butunluk.kilitli) return yanit(423, { hata: KILIT_ILETISI });
     }
     await next();
   });
@@ -184,6 +189,17 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     if (!adGecerli(d)) throw new GecersizGirdi(`geçersiz ${tur}: ${d.slice(0, 80)}`);
     return d;
   };
+
+  // ---- native oturum: belirteç -> çerez (GET /?b= ile aynı tek kullanımlık belirteç) ----
+  app.post("/api/oturum", async (c) => {
+    const g = await govdeOku(c, OturumGirdisi);
+    if (g instanceof Response) return g;
+    const cerez = b.oturum.degistir(g.belirtec);
+    if (cerez === null) return yanit(403, { hata: "geçersiz ya da kullanılmış belirteç" });
+    const r = yanit(200, { oturum: true });
+    r.headers.set("Set-Cookie", `${CEREZ_ADI}=${cerez}; HttpOnly; SameSite=Strict; Path=/`);
+    return r;
+  });
 
   // ---- durum ----
   app.get("/api/durum", (c) => {

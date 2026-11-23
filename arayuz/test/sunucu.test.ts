@@ -523,6 +523,78 @@ describe("canlı olaylar (SSE)", () => {
   });
 });
 
+describe("native oturum", () => {
+  beforeEach(() => {
+    // üstteki beforeEach belirteci zaten harcadı: bu grup taze bir Oturum ister
+    const degerler = [TOKEN, CEREZ];
+    oturum = new Oturum(() => degerler.shift() ?? "d4".repeat(32));
+    sunucu();
+  });
+  const COOKIE_DEGERI = `arayuz_oturum=${CEREZ}; HttpOnly; SameSite=Strict; Path=/`;
+
+  it("oturum_post_cerez_verir", async () => {
+    const r = await post("/api/oturum", { belirtec: TOKEN }, { cerez: null });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ oturum: true });
+    expect(r.headers.get("set-cookie")).toBe(COOKIE_DEGERI);
+    expect(r.headers.get("cache-control")).toBe("no-store");
+    expect((await ist("/api/durum")).status).toBe(200);
+  });
+
+  it("oturum_ikinci_kullanim_403", async () => {
+    expect((await post("/api/oturum", { belirtec: TOKEN }, { cerez: null })).status).toBe(200);
+    const r = await post("/api/oturum", { belirtec: TOKEN }, { cerez: null });
+    expect(r.status).toBe(403);
+    expect(r.headers.get("set-cookie")).toBeNull();
+    expect(await r.json()).toEqual({ hata: "geçersiz ya da kullanılmış belirteç" });
+    expect((await ist(`/?b=${TOKEN}`, { cerez: null })).status).toBe(403);
+  });
+
+  it("oturum_yanlis_belirtec_403_ve_harcamaz", async () => {
+    const r = await post("/api/oturum", { belirtec: "0".repeat(64) }, { cerez: null });
+    expect(r.status).toBe(403);
+    expect(r.headers.get("set-cookie")).toBeNull();
+    expect((await post("/api/oturum", { belirtec: TOKEN }, { cerez: null })).status).toBe(200);
+  });
+
+  it("oturum_yanlis_host_origin_harcamaz", async () => {
+    expect((await post("/api/oturum", { belirtec: TOKEN }, { cerez: null, host: "evil.example" })).status).toBe(403);
+    expect((await post("/api/oturum", { belirtec: TOKEN }, { cerez: null, baslik: { Origin: "http://evil.example" } })).status).toBe(403);
+    expect((await post("/api/oturum", { belirtec: TOKEN }, { cerez: null, baslik: { "Sec-Fetch-Site": "cross-site" } })).status).toBe(403);
+    expect((await post("/api/oturum", { belirtec: TOKEN }, { cerez: null, baslik: { "Sec-Fetch-Site": "same-site" } })).status).toBe(403);
+    expect((await post("/api/oturum", { belirtec: TOKEN }, { cerez: null })).status).toBe(200);
+  });
+
+  it("oturum_xarayuz_ve_json_sart", async () => {
+    expect((await post("/api/oturum", { belirtec: TOKEN }, { cerez: null, xarayuz: false })).status).toBe(403);
+    expect((await post("/api/oturum", { belirtec: TOKEN }, { cerez: null, tur: "text/plain" })).status).toBe(400);
+    expect((await post("/api/oturum", { belirtec: TOKEN, fazla: 1 }, { cerez: null })).status).toBe(400);
+    expect((await post("/api/oturum", { belirtec: 5 }, { cerez: null })).status).toBe(400);
+    expect((await post("/api/oturum", { belirtec: "x".repeat(70_000) }, { cerez: null })).status).toBe(413);
+    expect((await post("/api/oturum", { belirtec: TOKEN }, { cerez: null })).status).toBe(200);
+  });
+
+  it("oturum_kilitliyken_acilir", async () => {
+    kilitli = true;
+    const r = await post("/api/oturum", { belirtec: TOKEN }, { cerez: null });
+    expect(r.status).toBe(200);
+    expect(r.headers.get("set-cookie")).toBe(COOKIE_DEGERI);
+    expect((await post("/api/kesif", { oyun_adi: "x" })).status).toBe(423);
+  });
+
+  it("oturum_get_ve_head_istisna_degil", async () => {
+    expect((await ist("/api/oturum", { cerez: null })).status).toBe(403);
+    expect((await post("/api/oturum/", { belirtec: TOKEN }, { cerez: null })).status).toBe(403);
+  });
+
+  it("oturum_head_405", async () => {
+    // HEAD çerezle: normal kural (405); çerezsiz: 403.
+    expect((await post("/api/oturum", { belirtec: TOKEN }, { cerez: null })).status).toBe(200);
+    expect((await ist("/api/oturum", { method: "HEAD" })).status).toBe(405);
+    expect((await ist("/api/oturum", { method: "HEAD", cerez: null })).status).toBe(403);
+  });
+});
+
 describe("sırlar", () => {
   it("hiçbir yanıt gövdesi/başlığı (Set-Cookie hariç) ve hiçbir olay belirteç ya da çerezi içermez", async () => {
     gunlukOlay();
@@ -542,6 +614,8 @@ describe("sırlar", () => {
       yanitlar.push(await ist(yol, s));
     }
     yanitlar.push(await post("/api/kesif", { oyun_adi: "x" }));
+    yanitlar.push(await post("/api/oturum", { belirtec: "0".repeat(64) }, { cerez: null }));
+    yanitlar.push(await post("/api/oturum", { belirtec: TOKEN }, { cerez: null }));
     for (const r of yanitlar) {
       const metin = await r.text();
       const basliklar = [...r.headers].filter(([a]) => a !== "set-cookie").map(([a, d]) => `${a}: ${d}`).join("\n");

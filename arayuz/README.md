@@ -47,6 +47,9 @@ Testler: `npm --prefix arayuz test` hem sunucu (node) hem istemci (jsdom) projes
 - **Yalnız `127.0.0.1`.** Başka bir adresten (ör. yerel ağ IP'si) bağlantı kurulamaz. `Host`, `Origin` ve `Sec-Fetch-Site`
   her istekte denetlenir; DNS rebinding ve başka sitelerden gelen istekler 403 alır.
 - **Tek kullanımlık belirteç -> HttpOnly çerez.** `/api/*` çerezsiz (GET dahil) 403. Çerez `SameSite=Strict`.
+  Native uygulama aynı belirteci `POST /api/oturum` (`{"belirtec": ...}`) ile değiştirir; bu tek uç çerez ve kilit aramaz
+  (yalnız `POST` + tam yol), Host/Origin/`Sec-Fetch-Site`, `X-Arayuz`, JSON ve 64 KB kurallarını aynen uygular. Belirteç
+  `GET /?b=` ile ortaktır: hangisi önce gelirse onu harcar.
 - **`X-Arayuz: 1` başlığı + JSON.** Her POST bu başlığı ve `Content-Type: application/json` ister; basit form gönderimi geçmez.
 - **Tek örnek kilidi.** `isler/.arayuz.kilit` (pid içerir). Aynı köklerde ikinci sunucu başlamaz ve hiçbir işin durumunu
   değiştirmez; ölü pid'li bayat kilit güvenle yenilenir. Kilit kapanışta silinir.
