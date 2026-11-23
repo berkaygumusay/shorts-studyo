@@ -114,12 +114,15 @@ const kurguAdimi = (taslakKurgu = TASLAK_KURGU, taslakPaket = TASLAK_PAKET, cikt
   dosyalar: { "taslak/kurgu.json": taslakKurgu, "taslak/paket.json": taslakPaket },
 });
 
+const BAK_TEMIZ: SahteAdim = { cikti: { sorun: null, emin_olunmayan_kareler: [] } };
+const BAK_SORUNLU: SahteAdim = { cikti: { sorun: { neden: "kanca karesi karanlık" }, emin_olunmayan_kareler: [{ zaman: 1.5, neden: "kare karanlık" }] } };
+
 const ILK_SENARYO = (duzelt: SahteAdim[] = []): Senaryo => ({ kurgu: [kurguAdimi(), kurguAdimi()], kurgu_duzelt: duzelt });
 
 type Kurulum = { akis: IsAkisi; ajan: SahteAjan };
 
 function kur(senaryo: Senaryo = ILK_SENARYO([kurguAdimi(), kurguAdimi()])): Kurulum {
-  const ajan = new SahteAjan(senaryo);
+  const ajan = new SahteAjan({ kurgu_bak: BAK_TEMIZ, ...senaryo });
   const sarmal = {
     calistir: async (i: Parameters<SahteAjan["calistir"]>[0]) => {
       yazilabilirler.push(i.yazilabilir);
@@ -217,8 +220,8 @@ describe("üretim: mutlu yol ve adım sırası", () => {
     const { akis, ajan } = kur();
     const son = await kos(akis);
     expect(argvler.map((a) => a[0])).toEqual(["seslendir", "sik", "zaman", "muzik-gecici", "kur", "kontrol", "paket"]);
-    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu"]);
-    expect(yazilabilirler).toEqual([[path.join(is(), "taslak")]]);
+    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu", "kurgu_bak"]);
+    expect(yazilabilirler).toEqual([[path.join(is(), "taslak")], []]); // kurgu_bak yazamaz
     expect(son).toMatchObject({ asama: "bitti", durum: "bitti", hata: null, paket: path.join(k.inceleme, AD), kontrol_turu: 0 });
     expect(son.cekimler_sha).toMatch(/^[0-9a-f]{64}$/);
     expect(Object.values(son.adimlar).every((d) => d === "bitti")).toBe(true);
@@ -232,8 +235,7 @@ describe("üretim: mutlu yol ve adım sırası", () => {
   it("kurgu ajanının girdisi onaylı metni ve kaynakları taşır; kare uyarıları sınırlanır ve temizlenir", async () => {
     kayitHazirla();
     const kareler = Array.from({ length: 25 }, (_, i) => ({ zaman: i, neden: `neden ${i}‮\n${"x".repeat(400)}` }));
-    const { akis, ajan } = kur(ILK_SENARYO([kurguAdimi(TASLAK_KURGU, TASLAK_PAKET, { ...KURGU_CIKTISI, emin_olunmayan_kareler: kareler })]));
-    kontrolSonuclari = [1, 0];
+    const { akis, ajan } = kur({ ...ILK_SENARYO(), kurgu_bak: { cikti: { sorun: null, emin_olunmayan_kareler: kareler } } });
     const son = await kos(akis);
     expect(ajan.cagrilar[0]!.girdi).toMatchObject({ oyun: OYUN, metin: METIN.metin + "\n", kaynaklar: { A: expect.any(Object), B: expect.any(Object) } });
     expect(son.kare_uyarilari).toHaveLength(20);
@@ -331,7 +333,7 @@ describe("üretim: reddedilen taslak ve kontrol turları", () => {
     const kotu = JSON.stringify({ cekimler: [{ bas: 0, son: 6, kaynak: "A", kt: 0, ffmpeg_filtre: "x" }] });
     const { akis, ajan } = kur({ kurgu: kurguAdimi(kotu), kurgu_duzelt: kurguAdimi() });
     const son = await kos(akis);
-    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu", "kurgu_duzelt"]);
+    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu", "kurgu_duzelt", "kurgu_bak"]);
     expect(ajan.cagrilar[1]!.girdi).toMatchObject({ rapor: null, red: expect.stringContaining("ffmpeg_filtre") });
     expect(son).toMatchObject({ asama: "bitti", durum: "bitti", kontrol_turu: 1 });
   });
@@ -367,7 +369,7 @@ describe("üretim: reddedilen taslak ve kontrol turları", () => {
     kontrolSonuclari = [1, 0];
     const { akis, ajan } = kur();
     const son = await kos(akis);
-    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu", "kurgu_duzelt"]);
+    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu", "kurgu_duzelt", "kurgu_bak"]);
     expect([sayim("kur"), sayim("kontrol"), sayim("paket")]).toEqual([2, 2, 1]);
     expect(son).toMatchObject({ asama: "bitti", durum: "bitti", kontrol_turu: 1, paket: path.join(k.inceleme, AD) });
     expect(satirlar()).toHaveLength(1);
@@ -419,10 +421,63 @@ describe("üretim: reddedilen taslak ve kontrol turları", () => {
     await akis.metniOnayla(AD, METIN.metin, false, sha);
     await sira.bosalt();
     expect(sayim("seslendir")).toBe(2);
-    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu", "kurgu_duzelt", "kurgu"]);
+    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu", "kurgu_duzelt", "kurgu", "kurgu_bak"]);
     expect(isOku(k, AD)).toMatchObject({ asama: "bitti", durum: "bitti", geri_donus_nedeni: null, kontrol_turu: 0 });
     expect(sayim("paket")).toBe(1);
     expect(satirlar()).toHaveLength(1);
+  });
+});
+
+describe("üretim: son bakış (kurgu_bak)", () => {
+  it("bakis_temiz_paket", async () => {
+    kayitHazirla();
+    const kareler = [{ zaman: 2, neden: "geçiş sert" }];
+    const { akis, ajan } = kur({ ...ILK_SENARYO(), kurgu_bak: { cikti: { sorun: null, emin_olunmayan_kareler: kareler } } });
+    const son = await kos(akis);
+    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu", "kurgu_bak"]);
+    expect(ajan.cagrilar[1]!.girdi).toMatchObject({ oyun: OYUN, baslik: "The Ghost Train", metin: METIN.metin + "\n", kontrol_raporu: expect.stringContaining("# Kontrol") });
+    expect(son).toMatchObject({ asama: "bitti", durum: "bitti", kare_uyarilari: kareler, kontrol_turu: 0 });
+    expect(sayim("paket")).toBe(1);
+  });
+
+  it("bakis_sorun_duzeltir", async () => {
+    kayitHazirla();
+    const { akis, ajan } = kur({ ...ILK_SENARYO([kurguAdimi()]), kurgu_bak: [BAK_SORUNLU, BAK_TEMIZ] });
+    const son = await kos(akis);
+    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu", "kurgu_bak", "kurgu_duzelt", "kurgu_bak"]);
+    expect(ajan.cagrilar[2]!.girdi).toEqual({ rapor: null, red: null, bakis: "kanca karesi karanlık" });
+    expect(son).toMatchObject({ asama: "bitti", durum: "bitti", kontrol_turu: 1, kare_uyarilari: [] });
+    expect(sayim("kur")).toBe(2);
+    expect(sayim("paket")).toBe(1);
+  });
+
+  it("bakis_son_turda_paket_yine_cikar", async () => {
+    kayitHazirla({ kontrol_turu: 2 });
+    const { akis, ajan } = kur({ ...ILK_SENARYO([kurguAdimi()]), kurgu_bak: BAK_SORUNLU });
+    const son = await kos(akis);
+    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu_duzelt", "kurgu_bak"]); // kurgu_duzelt: sürdürülen tur 2
+    expect(son).toMatchObject({ asama: "bitti", durum: "bitti", kontrol_turu: 2, paket: path.join(k.inceleme, AD) });
+    expect(son.tukendi ?? false).toBe(false);
+    expect(son.kare_uyarilari).toEqual([
+      { zaman: 1.5, neden: "kare karanlık" },
+      { zaman: 0, neden: "son bakış: kanca karesi karanlık" },
+    ]);
+  });
+
+  it("bakis_metin_json_dokunursa_ihlal", async () => {
+    kayitHazirla();
+    const { akis } = kur({ ...ILK_SENARYO(), kurgu_bak: { ...BAK_TEMIZ, dosyalar: { "taslak/metin.json": "{}" } } });
+    const son = await kos(akis);
+    expect(son).toMatchObject({ durum: "hata", kurcalandi: true });
+    expect(sayim("paket")).toBe(0);
+  });
+
+  it("bakis_oturumu_surdurur", async () => {
+    kayitHazirla();
+    const { akis, ajan } = kur();
+    const son = await kos(akis);
+    expect(ajan.cagrilar.find((c) => c.asama === "kurgu_bak")!.oturum).toBe("sahte-kurgu");
+    expect(son.kurgu_oturum).toBe("sahte-kurgu");
   });
 });
 
@@ -441,7 +496,7 @@ describe("üretim: kurgu oturumu", () => {
     const kotu = JSON.stringify({ cekimler: [{ bas: 0, son: 6, kaynak: "Z", kt: 0 }] });
     const { akis, ajan } = kur({ kurgu: kurguAdimi(kotu), kurgu_duzelt: kurguAdimi() });
     const son = await kos(akis);
-    expect(ajan.cagrilar.map((c) => [c.asama, c.oturum])).toEqual([["kurgu", null], ["kurgu_duzelt", "sahte-kurgu"]]);
+    expect(ajan.cagrilar.map((c) => [c.asama, c.oturum])).toEqual([["kurgu", null], ["kurgu_duzelt", "sahte-kurgu"], ["kurgu_bak", "sahte-kurgu"]]);
     expect(son).toMatchObject({ kurgu_oturum: "sahte-kurgu", oturum: "sahte-metin" });
   });
 
@@ -588,7 +643,7 @@ describe("üretim: kapılar ve taslak bütünlüğü (inceleme 1)", () => {
     expect(hata).toMatchObject({ durum: "hata", hata: { adim: "kontrol" }, kontrol_turu: 2 });
     kontrolSonuclari = [0];
     const son = await kos(akis);
-    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu", "kurgu_duzelt", "kurgu_duzelt", "kurgu"]);
+    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu", "kurgu_duzelt", "kurgu_duzelt", "kurgu", "kurgu_bak"]);
     expect(son).toMatchObject({ asama: "bitti", durum: "bitti", kontrol_turu: 0 });
     expect(sayim("seslendir")).toBe(1);
     expect(sayim("paket")).toBe(1);
@@ -620,7 +675,7 @@ describe("üretim: kapılar ve taslak bütünlüğü (inceleme 1)", () => {
     const hata = await kos(akis);
     expect(hata.son_red).toContain("ffmpeg_filtre");
     const son = await kos(akis);
-    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu", "kurgu_duzelt", "kurgu_duzelt"]);
+    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu", "kurgu_duzelt", "kurgu_duzelt", "kurgu_bak"]);
     expect(ajan.cagrilar[2]!.girdi).toMatchObject({ rapor: null, red: expect.stringContaining("ffmpeg_filtre") });
     expect(son.durum).toBe("bitti");
     expect(son.son_red ?? null).toBeNull();
@@ -718,7 +773,7 @@ describe("üretim: taslak anlık görüntüsü ve tükenme (inceleme 2)", () => 
     expect(hata.tukendi ?? false).toBe(false);
     const son = await kos(akis);
     expect(son).toMatchObject({ durum: "bitti", kontrol_turu: 2 });
-    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu_duzelt"]); // kurgu yeniden çalışmadı
+    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu_duzelt", "kurgu_bak"]); // kurgu yeniden çalışmadı
     expect(sayim("kur")).toBe(1);
   });
 
@@ -729,6 +784,6 @@ describe("üretim: taslak anlık görüntüsü ve tükenme (inceleme 2)", () => 
     expect(hata).toMatchObject({ durum: "hata", hata: { adim: "kurgu" } });
     const son = await kos(akis);
     expect(son).toMatchObject({ durum: "bitti", kontrol_turu: 2 });
-    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu_duzelt", "kurgu_duzelt"]);
+    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu_duzelt", "kurgu_duzelt", "kurgu_bak"]);
   });
 });

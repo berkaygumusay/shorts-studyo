@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import type { z } from "zod";
 
-export type AjanAsamasi = "tur" | "konu" | "metin" | "metin_duzelt" | "metin_denetle" | "kurgu" | "kurgu_duzelt";
+export type AjanAsamasi = "tur" | "konu" | "metin" | "metin_duzelt" | "metin_denetle" | "kurgu" | "kurgu_duzelt" | "kurgu_bak";
 
 export type AjanIstegi<T> = {
   asama: AjanAsamasi;

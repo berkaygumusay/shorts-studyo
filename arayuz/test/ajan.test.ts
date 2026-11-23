@@ -10,6 +10,7 @@ import { ADIMLAR, IsKaydiSemasi } from "../src/tipler.js";
 import { SahteAjan, senaryoyuYukle } from "../src/sahte-ajan.js";
 import {
   KonuCiktisiSemasi,
+  KurguBakisiSemasi,
   KurguCiktisiSemasi,
   MetinCiktisiSemasi,
   MetinDenetimiSemasi,
@@ -208,6 +209,7 @@ describe("kayıtlar", () => {
     expect(m.kanca_varyantlari).toHaveLength(3);
     expect(MetinDenetimiSemasi.parse(al("metin_denetle").cikti).dayanaksiz).toEqual([]);
     KurguCiktisiSemasi.parse(al("kurgu").cikti);
+    expect(KurguBakisiSemasi.parse(al("kurgu_bak").cikti).sorun).toBeNull();
   });
   it("kurgu taslağı izin listesine uyar ve 6 sn", async () => {
     const s = senaryoyuYukle(kok);
@@ -233,6 +235,19 @@ describe("kayıtlar", () => {
     const p = JSON.parse(adim.dosyalar["taslak/paket.json"]!);
     expect(p.basliklar).toHaveLength(3);
     expect(p.basliklar.every((b: string) => b.length <= 100)).toBe(true);
+  });
+});
+
+describe("kurgu_bak", () => {
+  it("KurguBakisiSemasi: geçerli ve geçersiz örnek", () => {
+    expect(KurguBakisiSemasi.safeParse({ sorun: { neden: "x" }, emin_olunmayan_kareler: [{ zaman: 0, neden: "y" }] }).success).toBe(true);
+    expect(KurguBakisiSemasi.safeParse({ sorun: null, emin_olunmayan_kareler: [] }).success).toBe(true);
+    expect(KurguBakisiSemasi.safeParse({ sorun: "x", emin_olunmayan_kareler: [] }).success).toBe(false);
+    expect(KurguBakisiSemasi.safeParse({ sorun: null, emin_olunmayan_kareler: [{ zaman: -1, neden: "y" }] }).success).toBe(false);
+    expect(KurguBakisiSemasi.safeParse({ sorun: null }).success).toBe(false);
+  });
+  it("yazilabilirYollar: kurgu_bak yazamaz (Görev 6a siler)", () => {
+    expect(yazilabilirYollar("kurgu_bak", "/d")).toEqual([]);
   });
 });
 

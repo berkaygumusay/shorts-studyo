@@ -19,7 +19,7 @@ ARAYUZ_AJAN=sahte ARAYUZ_SENARYO=$PWD/arayuz/test/kayitlar ./motor.sh arayuz
 | Değişken | Anlamı |
 |---|---|
 | `ARAYUZ_AJAN` | zorunlu, şimdilik yalnız `sahte` |
-| `ARAYUZ_SENARYO` | zorunlu: sahte ajanın kayıtlı çıktıları (`tur.json`, `konu.json`, `metin.json`, `metin_denetle.json`, `kurgu.json`); göreli yol çağırdığın dizine göredir |
+| `ARAYUZ_SENARYO` | zorunlu: sahte ajanın kayıtlı çıktıları (`tur.json`, `konu.json`, `metin.json`, `metin_denetle.json`, `kurgu.json`, `kurgu_bak.json`); göreli yol çağırdığın dizine göredir |
 | `ARAYUZ_PORT` | varsayılan 4317 |
 | `MOTOR_DEPO`, `MOTOR_ISLER`, `MOTOR_KUYRUK`, `MOTOR_INCELEME`, `MOTOR_KESIF`, `MOTOR_ISLENEN` | kökleri değiştirir (varsayılan: depo içinde `isler/`, `kuyruk/`, `inceleme/`, `kesif/`, `islenen.jsonl`) |
 

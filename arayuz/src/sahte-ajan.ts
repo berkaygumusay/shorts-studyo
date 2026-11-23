@@ -15,7 +15,7 @@ export type SahteAdim = {
 
 export type Senaryo = Partial<Record<AjanAsamasi, SahteAdim | SahteAdim[]>>;
 
-const ASAMALAR: AjanAsamasi[] = ["tur", "konu", "metin", "metin_duzelt", "metin_denetle", "kurgu", "kurgu_duzelt"];
+const ASAMALAR: AjanAsamasi[] = ["tur", "konu", "metin", "metin_duzelt", "metin_denetle", "kurgu", "kurgu_duzelt", "kurgu_bak"];
 
 function iptalHatasi(): Error {
   const h = new Error("istek iptal edildi");

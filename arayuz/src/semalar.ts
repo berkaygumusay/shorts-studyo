@@ -74,3 +74,9 @@ export const KurguCiktisiSemasi = z.object({
   emin_olunmayan_kareler: z.array(z.object({ zaman: z.number().min(0), neden: z.string() })),
 });
 export type KurguCiktisi = z.infer<typeof KurguCiktisiSemasi>;
+
+export const KurguBakisiSemasi = z.object({
+  sorun: z.object({ neden: z.string() }).nullable(),
+  emin_olunmayan_kareler: z.array(z.object({ zaman: z.number().min(0), neden: z.string() })),
+});
+export type KurguBakisi = z.infer<typeof KurguBakisiSemasi>;
