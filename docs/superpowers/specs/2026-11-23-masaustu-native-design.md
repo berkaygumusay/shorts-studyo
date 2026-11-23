@@ -198,6 +198,13 @@ Taslaklarla birebir dil. Değerler başlangıçtır; tek yerde (`Tema.swift`) ta
 - **Menü çubuğu:** standart Uygulama/Dosya/Düzen/Pencere menüleri; ⌘N yeni keşif, ⌘K palet, ⌘, ayarlar.
 - **Ayarlar (⌘,):** ajan kipi (şimdilik yalnız "sahte"; 2b birleşince "gerçek" eklenir), sahte senaryo dizini, port. Bu
   değerler `UserDefaults`'ta; belirteç/çerez asla.
+- **Ayarlar > Ajan modelleri (2b'den gelen istek; sunucu ucu 2b'de):** `GET /api/ajan/modeller` bir genel model ve aşama
+  başına isteğe bağlı model döner (`modeller`, `genel`, `asamalar` — null = genel model, `asama_adlari`, `gecerli`); `POST`
+  aynı uca `{genel, asamalar}` (kısmi) gönderir, 200'de yeni durumu gösterir, 400/423'ü görünür ileti yapar. Bölüm bir
+  "Genel model" seçicisi ve her aşama için "Genel modeli kullan" varsayılanlı seçiciden oluşur; altında "Değişiklik sonraki
+  ajan koşularından itibaren geçerli" satırı. Uç yoksa (404, 2b henüz birleşmedi) bölüm gizlenir. Sözleşme 2b oturumunda
+  kesinleşir; değişirse plan uyarlanır. Gerçek ajanın "giriş gerekli" ve "bütçe/süre aşıldı" hataları mevcut hata gösterimiyle
+  çıkar, ayrı alan yok.
 
 ## Test ve bitiş ölçütü
 
