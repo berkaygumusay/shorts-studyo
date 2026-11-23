@@ -80,3 +80,29 @@ export class AjanCiktiHatasi extends Error {
     this.name = "AjanCiktiHatasi";
   }
 }
+
+export class AjanGirisHatasi extends Error {
+  constructor() {
+    super("giriş gerekli: jetonu yenile (arayuz/README.md, claude setup-token)");
+    this.name = "AjanGirisHatasi";
+  }
+}
+
+const SINIR_ADI = { tur: "tur", sure: "süre", butce: "bütçe" } as const;
+
+export class AjanSinirHatasi extends Error {
+  constructor(
+    readonly asama: string,
+    readonly tur: "tur" | "sure" | "butce",
+  ) {
+    super(`ajan ${SINIR_ADI[tur]} sınırını aştı (${asama})`);
+    this.name = "AjanSinirHatasi";
+  }
+}
+
+export class AjanKactiHatasi extends Error {
+  constructor() {
+    super("ajan süreci sonlanmadı; sunucu kilitlendi");
+    this.name = "AjanKactiHatasi";
+  }
+}

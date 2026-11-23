@@ -1,0 +1,385 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { z } from "zod";
+import type { SDKMessage, SDKResultMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { AjanAsamasi, AjanIstegi, AjanSinirlari } from "../src/ajan.js";
+import { RET_NEDENI } from "../src/ajan-izinleri.js";
+import { AjanCiktiHatasi, AjanGirisHatasi, AjanKactiHatasi, AjanSinirHatasi } from "../src/hatalar.js";
+import { GercekAjan, ciktiSemasi, sonucuCevir, type GercekAjanBagimliliklari } from "../src/gercek-ajan.js";
+import { grupYasiyor } from "../src/kum-havuzu.js";
+import { KurguCiktisiSemasi, MetinDenetimiSemasi } from "../src/semalar.js";
+import { sahteSorgu, type SahteSenaryo } from "./yardimci/sahte-sorgu.js";
+
+const JETON = "sk-ant-oat-TEST-SIZINTI";
+const ASAMALAR: AjanAsamasi[] = ["tur", "konu", "metin", "metin_duzelt", "metin_denetle", "kurgu", "kurgu_duzelt", "kurgu_bak"];
+const SEMA = z.object({ x: z.string() });
+// macOS /bin/sh yeniden bash'e exec eder; yalnız /bin/sh izinli profilde çalışmaz. /bin/dash kullanılır (Görev 2).
+const KABUK = "/bin/dash";
+const UZUN = ["-c", "trap '' TERM; /bin/sleep 600 & /bin/sleep 600"];
+
+let kok = "";
+let pgidler: number[] = [];
+
+const d = (...p: string[]) => path.join(kok, ...p);
+
+function sinirlar(): AjanSinirlari {
+  return Object.fromEntries(ASAMALAR.map((a) => [a, { azami_tur: 40, sure_sn: 30, butce_usd: 2 }])) as AjanSinirlari;
+}
+
+function bagimlilik(ek: Partial<GercekAjanBagimliliklari> = {}): GercekAjanBagimliliklari & { kilitler: string[]; coz: string[] } {
+  const kilitler: string[] = [];
+  const coz: string[] = [];
+  return {
+    cliYolu: KABUK,
+    jeton: JETON,
+    ajanEvi: d("ajanEvi"),
+    istemDizini: d("istemler"),
+    sinirlar: sinirlar(),
+    modeller: { coz: (a) => (coz.push(a), "claude-sonnet-5-5") },
+    kilitle: (n) => kilitler.push(n),
+    korunanKokler: [d("korunan")],
+    ev: d("ev"),
+    geciciKok: d("gecici"),
+    ekCalistirilabilir: ["/bin/sleep"],
+    sonlandirma: { terimMs: 300, azamiMs: 3000 },
+    kilitler,
+    coz,
+    ...ek,
+  };
+}
+
+function istek(ek: Partial<AjanIstegi<{ x: string }>> = {}): AjanIstegi<{ x: string }> & { olaylar: string[] } {
+  const olaylar: string[] = [];
+  return {
+    asama: "metin",
+    girdi: { a: 1 },
+    sema: SEMA,
+    calismaDizini: d("is"),
+    okunur: [d("is", "is.json"), d("is", "dokum"), d("is", "kare"), d("is", "kontrol")],
+    oturum: null,
+    sinyal: new AbortController().signal,
+    olay: (m) => olaylar.push(m),
+    olaylar,
+    ...ek,
+  };
+}
+
+function basariMesaji(cikti: unknown = { x: "tamam" }): SDKResultMessage {
+  return { type: "result", subtype: "success", is_error: false, result: "", structured_output: cikti, session_id: "s9", total_cost_usd: 0 } as unknown as SDKResultMessage;
+}
+
+function hataMesaji(subtype: string, errors: string[] = []): SDKResultMessage {
+  return { type: "result", subtype, is_error: true, errors, session_id: "s9" } as unknown as SDKResultMessage;
+}
+
+function calistir(s: SahteSenaryo, bag = bagimlilik(), i = istek()) {
+  const f = sahteSorgu(s);
+  const ajan = new GercekAjan({ ...bag, sorgu: f.sorgu });
+  const sonuc = ajan.calistir(i);
+  if (s.surec) void sonuc.catch(() => undefined);
+  return { ...f, sonuc, bag, i };
+}
+
+const sonucuBekleme = (p: Promise<unknown>) => p.then(() => undefined, (h: Error) => h);
+const geciciKalan = () => fs.readdirSync(d("gecici"));
+
+beforeEach(() => {
+  kok = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "gercek-ajan-")));
+  for (const x of ["ajanEvi", "ev", "gecici", "korunan", "istemler", "is/dokum", "is/kare"]) fs.mkdirSync(d(x), { recursive: true });
+  fs.writeFileSync(d("is", "is.json"), "{}");
+  for (const a of ASAMALAR) fs.writeFileSync(d("istemler", `${a}.md`), `# istem ${a}\n`);
+  pgidler = [];
+});
+
+afterEach(() => {
+  for (const p of pgidler) {
+    try {
+      process.kill(-p, "SIGKILL");
+    } catch {
+      /* zaten yok */
+    }
+  }
+  fs.rmSync(kok, { recursive: true, force: true });
+});
+
+const izle = (g: { pgid?: number }) => {
+  if (g.pgid !== undefined) pgidler.push(g.pgid);
+};
+
+describe("GercekAjan.secenekler", () => {
+  it("SDK seçeneklerini spec'e göre kurar", async () => {
+    process.env.ARAYUZ_TEST = "1";
+    const bag = bagimlilik();
+    const { gorulen, sonuc } = calistir({ mesajlar: [basariMesaji()] }, bag);
+    await sonuc;
+    const o = gorulen.options!;
+    expect(o.settingSources).toEqual([]);
+    expect(o.strictMcpConfig).toBe(true);
+    expect(o.mcpServers).toEqual({});
+    expect(o.permissionMode).toBe("dontAsk");
+    expect(o.tools).toEqual(["Read", "Glob", "Grep", "WebSearch", "WebFetch"]);
+    expect(o.allowedTools).toEqual(o.tools);
+    for (const a of ["Bash", "Task", "Write"]) expect(o.disallowedTools).toContain(a);
+    for (const a of o.tools as string[]) expect(o.disallowedTools).not.toContain(a);
+    expect(o.maxTurns).toBe(40);
+    expect(o.maxBudgetUsd).toBe(2);
+    expect(o.model).toBe("claude-sonnet-5-5");
+    expect(o.systemPrompt).toBe("# istem metin\n");
+    const sema = o.outputFormat!.schema as Record<string, unknown>;
+    expect(sema.type).toBe("object");
+    expect("$schema" in sema).toBe(false);
+    expect(o.additionalDirectories!.sort()).toEqual([d("is", "dokum"), d("is", "kare")].sort());
+    expect("resume" in o).toBe(false);
+    expect(o.hooks!.PreToolUse![0]!.onFailure).toBe("block");
+    expect(o.cwd!.startsWith(d("gecici") + path.sep)).toBe(true);
+    expect(o.cwd!.startsWith(d("korunan"))).toBe(false);
+    expect(Object.keys(o.env!).sort()).toEqual(
+      ["PATH", "HOME", "TMPDIR", "CLAUDE_CODE_TMPDIR", "CLAUDE_TMPDIR", "CLAUDE_CONFIG_DIR", "LANG", "USER", "LOGNAME", "CLAUDE_CODE_OAUTH_TOKEN", "DISABLE_AUTOUPDATER", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "CLAUDE_CODE_DISABLE_AUTO_MEMORY"].sort(),
+    );
+    expect(o.env!.CLAUDE_CODE_OAUTH_TOKEN).toBe(JETON);
+    expect("ARAYUZ_TEST" in o.env!).toBe(false);
+    expect(o.env!.TMPDIR).toBe(o.env!.CLAUDE_CODE_TMPDIR);
+    expect(o.env!.TMPDIR!.startsWith(d("gecici"))).toBe(true);
+    delete process.env.ARAYUZ_TEST;
+  });
+
+  it("oturum varsa resume verir ve modeli her koşuda çözer", async () => {
+    const bag = bagimlilik();
+    const a = calistir({ mesajlar: [basariMesaji()] }, bag, istek({ oturum: "s1" }));
+    await a.sonuc;
+    expect(a.gorulen.options!.resume).toBe("s1");
+    const b = calistir({ mesajlar: [basariMesaji()] }, bag);
+    await b.sonuc;
+    expect(bag.coz).toEqual(["metin", "metin"]);
+  });
+});
+
+describe("prompt", () => {
+  it("prompt_okunur_ve_girdi", async () => {
+    const i = istek();
+    const { gorulen, sonuc } = calistir({ mesajlar: [basariMesaji()] }, bagimlilik(), i);
+    await sonuc;
+    expect(JSON.parse(gorulen.prompt!)).toEqual({ okunur: i.okunur, girdi: i.girdi });
+    expect(Object.keys(JSON.parse(gorulen.prompt!)).sort()).toEqual(["girdi", "okunur"]);
+  });
+});
+
+describe("ciktiSemasi", () => {
+  it("cikti_semasi_schema_anahtarsiz", () => {
+    const k = ciktiSemasi(KurguCiktisiSemasi);
+    expect("$schema" in k).toBe(false);
+    expect(k.type).toBe("object");
+    expect(k.required as string[]).toEqual(expect.arrayContaining(["kurgu", "paket"]));
+    expect("$schema" in ciktiSemasi(MetinDenetimiSemasi)).toBe(false);
+  });
+});
+
+describe("sonucuCevir", () => {
+  const dene = (s: SDKResultMessage | undefined, sureDoldu = false) => {
+    try {
+      return sonucuCevir("metin", s, SEMA, sureDoldu);
+    } catch (h) {
+      return h as Error;
+    }
+  };
+
+  it("sonuc_eslemesi", () => {
+    const t: [string, Error | unknown, string][] = [
+      ["süre", dene(basariMesaji(), true), "ajan süre sınırını aştı (metin)"],
+      ["yok", dene(undefined), "ajan çıktısı geçersiz (metin): ajan sonuç vermedi"],
+      ["tur", dene(hataMesaji("error_max_turns")), "ajan tur sınırını aştı (metin)"],
+      ["bütçe", dene(hataMesaji("error_max_budget_usd")), "ajan bütçe sınırını aştı (metin)"],
+      ["yürütme", dene(hataMesaji("error_during_execution", ["ZEHIR"])), "ajan çıktısı geçersiz (metin): ajan çıktı üretemedi"],
+      ["yeniden", dene(hataMesaji("error_max_structured_output_retries")), "ajan çıktısı geçersiz (metin): ajan çıktı üretemedi"],
+      ["is_error", dene({ ...basariMesaji(), is_error: true } as SDKResultMessage), "ajan çıktısı geçersiz (metin): ajan hata ile bitti"],
+      ["çıktı yok", dene({ ...basariMesaji(), structured_output: undefined } as SDKResultMessage), "ajan çıktısı geçersiz (metin): yapılandırılmış çıktı yok"],
+    ];
+    for (const [ad, h, ileti] of t) expect((h as Error).message, ad).toBe(ileti);
+    expect(dene(hataMesaji("error_max_turns"))).toBeInstanceOf(AjanSinirHatasi);
+    expect((dene(hataMesaji("error_max_turns")) as AjanSinirHatasi).tur).toBe("tur");
+    expect((dene(hataMesaji("error_max_budget_usd")) as AjanSinirHatasi).tur).toBe("butce");
+    expect(dene(undefined)).toBeInstanceOf(AjanCiktiHatasi);
+  });
+
+  it("giriş gerekli: success ve hata alt türleri", () => {
+    const s = { ...basariMesaji(), result: "Not logged in · Please run /login" } as SDKResultMessage;
+    expect(dene(s)).toBeInstanceOf(AjanGirisHatasi);
+    expect(dene(hataMesaji("error_during_execution", ["Please run /login"]))).toBeInstanceOf(AjanGirisHatasi);
+    expect(dene(hataMesaji("error_max_turns", ["Not logged in"]))).toBeInstanceOf(AjanGirisHatasi);
+    expect((dene(s) as Error).message).toBe("giriş gerekli: jetonu yenile (arayuz/README.md, claude setup-token)");
+    expect((dene(s) as Error).cause).toBeUndefined();
+  });
+
+  it("şemaya uymayan: yol var, ajan değeri yok", () => {
+    const h = dene(basariMesaji({ x: 5, y: "ZEHIR" })) as Error;
+    expect(h).toBeInstanceOf(AjanCiktiHatasi);
+    expect(h.message).toContain("x:");
+    expect(h.message).not.toContain("ZEHIR");
+    expect(h.message).not.toContain("5");
+  });
+
+  it("başarı", () => {
+    expect(dene(basariMesaji({ x: "a" }))).toEqual({ cikti: { x: "a" }, oturum: "s9" });
+  });
+});
+
+describe("calistir", () => {
+  it("basari: sonuç döner, koşu dizini silinir", async () => {
+    const { sonuc } = calistir({ mesajlar: [basariMesaji()] });
+    expect(await sonuc).toEqual({ cikti: { x: "tamam" }, oturum: "s9" });
+    expect(geciciKalan()).toEqual([]);
+  });
+
+  it("araç olayları: izinli ad, değilse ?", async () => {
+    const ass = (ad: string) => ({ type: "assistant", message: { content: [{ type: "tool_use", name: ad }, { type: "text", text: "ZEHIR" }] } }) as unknown as SDKMessage;
+    const i = istek();
+    const { sonuc } = calistir({ mesajlar: [ass("Read"), ass("Bash"), basariMesaji()] }, bagimlilik(), i);
+    await sonuc;
+    expect(i.olaylar).toEqual(["ajan aracı: Read", "ajan aracı: ?"]);
+  });
+
+  it("hata_iletisi_sabit_jeton_yok", async () => {
+    const i = istek();
+    const { sonuc } = calistir({ firlat: new Error(`boom ${JETON} ajan-metni`), stderr: JETON }, bagimlilik(), i);
+    const h = (await sonucuBekleme(sonuc)) as Error;
+    expect(h).toBeInstanceOf(AjanCiktiHatasi);
+    expect(h.message).toBe("ajan çıktısı geçersiz (metin): ajan süreci beklenmedik biçimde bitti");
+    expect(h.message).not.toContain(JETON);
+    expect(h.message).not.toContain("ajan-metni");
+    expect(h.cause).toBeUndefined();
+    expect(i.olaylar.join("\n")).not.toContain(JETON);
+  });
+
+  it("kanca_kararlari", async () => {
+    const i = istek();
+    const { gorulen, sonuc } = calistir(
+      {
+        kanca: [
+          { arac: "Read", girdi: { file_path: d("is", "is.json") } },
+          { arac: "Read", girdi: { file_path: "/etc/passwd" } },
+          { arac: "Bash", girdi: { command: "ls" } },
+          { arac: "Read", girdi: null },
+          { arac: "Grep", girdi: { get path() { throw new Error("patla"); } } },
+        ],
+        mesajlar: [basariMesaji()],
+      },
+      bagimlilik(),
+      i,
+    );
+    await sonuc;
+    const ret = { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: RET_NEDENI } };
+    expect(gorulen.kancaKararlari).toEqual([{}, ret, ret, ret, ret]);
+    expect(i.olaylar.filter((o) => o === "ajan izin dışı bir yolu denedi")).toHaveLength(4);
+  });
+
+  it("istem_yok", async () => {
+    fs.rmSync(d("istemler", "kurgu_bak.md"));
+    const bag = bagimlilik();
+    const f = sahteSorgu({ surec: { komut: KABUK, argv: UZUN }, bekle: "abort" });
+    const h = await sonucuBekleme(new GercekAjan({ ...bag, sorgu: f.sorgu }).calistir(istek({ asama: "kurgu_bak" })));
+    expect(h?.message).toBe("istem okunamadı: kurgu_bak");
+    expect(f.gorulen.pgid).toBeUndefined();
+    expect(geciciKalan()).toEqual([]);
+  });
+
+  it("ön iptal: AbortError, sorgu çağrılmaz", async () => {
+    const ac = new AbortController();
+    ac.abort();
+    const f = sahteSorgu({});
+    const h = await sonucuBekleme(new GercekAjan({ ...bagimlilik(), sorgu: f.sorgu }).calistir(istek({ sinyal: ac.signal })));
+    expect(h?.name).toBe("AbortError");
+    expect(f.gorulen.options).toBeUndefined();
+  });
+
+  it("yasak_ortam: process.env yayılmaz, yasak anahtar spawner'da fırlar ve değer sızmaz", async () => {
+    process.env.CARTESIA_API_KEY = "cartesia-GIZLI";
+    try {
+      const f = sahteSorgu({ mesajlar: [basariMesaji()] });
+      await new GercekAjan({ ...bagimlilik(), sorgu: f.sorgu }).calistir(istek());
+      expect("CARTESIA_API_KEY" in f.gorulen.options!.env!).toBe(false);
+    } finally {
+      delete process.env.CARTESIA_API_KEY;
+    }
+    // SDK'nın verdiği env'de yasak anahtar varsa spawner reddeder; ileti değeri içermez.
+    const f = sahteSorgu({ surec: { komut: KABUK, argv: ["-c", "exit 0"] } });
+    const sorgu: typeof f.sorgu = (p) => {
+      const o = p.options;
+      const asil = o.spawnClaudeCodeProcess!;
+      o.spawnClaudeCodeProcess = (s) => asil({ ...s, env: { ...s.env, CARTESIA_API_KEY: "cartesia-GIZLI" } });
+      return f.sorgu({ ...p, options: o });
+    };
+    const h = await sonucuBekleme(new GercekAjan({ ...bagimlilik(), sorgu }).calistir(istek()));
+    expect(f.gorulen.spawnHatasi?.message).toContain("CARTESIA_API_KEY");
+    expect(f.gorulen.spawnHatasi?.message).not.toContain("GIZLI");
+    expect(h?.message).not.toContain("GIZLI");
+    expect(f.gorulen.pgid).toBeUndefined();
+  });
+
+  it("spawner_komut_denetimi", async () => {
+    const f = sahteSorgu({ surec: { komut: "/bin/bash", argv: ["-c", "exit 0"] } });
+    const h = await sonucuBekleme(new GercekAjan({ ...bagimlilik(), sorgu: f.sorgu }).calistir(istek()));
+    expect(h).toBeInstanceOf(AjanCiktiHatasi);
+    expect(f.gorulen.pgid).toBeUndefined();
+    expect(f.gorulen.spawnHatasi).toBeDefined();
+    expect(geciciKalan()).toEqual([]);
+  });
+
+  it("profil_yazilir_bos: ajan taslağa yazamaz, ajan evi yazılır", async () => {
+    fs.mkdirSync(d("is", "taslak"), { recursive: true });
+    const i = istek({ asama: "kurgu", okunur: [d("is", "is.json"), d("is", "taslak")] });
+    const bag = bagimlilik({ cliYolu: KABUK, ekCalistirilabilir: ["/usr/bin/touch"] });
+    const argv = ["-c", `/usr/bin/touch ${d("is", "taslak", "x")}; /usr/bin/touch ${d("ajanEvi", "y")}`];
+    const { gorulen, sonuc } = calistir({ surec: { komut: KABUK, argv }, mesajlar: [basariMesaji({ x: "a" })] }, bag, i);
+    await sonucuBekleme(sonuc);
+    izle(gorulen);
+    expect(fs.existsSync(d("is", "taslak", "x"))).toBe(false);
+    expect(fs.existsSync(d("ajanEvi", "y"))).toBe(true);
+  });
+});
+
+describe("süreç grubu kapanışı", () => {
+  const uzun = (ek: Partial<SahteSenaryo> = {}): SahteSenaryo => ({ surec: { komut: KABUK, argv: UZUN }, bekle: "abort", ...ek });
+
+  it("iptal_aborterror ve iptal_grubu_bosaltir", async () => {
+    const ac = new AbortController();
+    const i = istek({ sinyal: ac.signal });
+    const { gorulen, sonuc } = calistir(uzun(), bagimlilik(), i);
+    await new Promise((r) => setTimeout(r, 300));
+    izle(gorulen);
+    expect(gorulen.pgid).toBeDefined();
+    expect(grupYasiyor(gorulen.pgid!)).toBe(true);
+    ac.abort();
+    const h = await sonucuBekleme(sonuc);
+    expect(h?.name).toBe("AbortError");
+    expect(h?.message).toBe("istek iptal edildi");
+    expect(grupYasiyor(gorulen.pgid!)).toBe(false);
+    expect(geciciKalan()).toEqual([]);
+  }, 15000);
+
+  it("sure_asimi_sinir_hatasi ve sure_asimi_grubu_bosaltir", async () => {
+    const bag = bagimlilik();
+    bag.sinirlar.metin.sure_sn = 1;
+    const { gorulen, sonuc } = calistir(uzun(), bag);
+    const h = await sonucuBekleme(sonuc);
+    izle(gorulen);
+    expect(h).toBeInstanceOf(AjanSinirHatasi);
+    expect(h?.message).toBe("ajan süre sınırını aştı (metin)");
+    expect(grupYasiyor(gorulen.pgid!)).toBe(false);
+    expect(geciciKalan()).toEqual([]);
+  }, 15000);
+
+  it("kacan_grup_kilitler", async () => {
+    const bag = bagimlilik({ sonlandir: async () => false });
+    const { gorulen, sonuc } = calistir(uzun({ bekle: 200, firlat: new Error("baska hata") }), bag);
+    const h = await sonucuBekleme(sonuc);
+    izle(gorulen);
+    expect(h).toBeInstanceOf(AjanKactiHatasi);
+    expect(h?.message).toBe("ajan süreci sonlanmadı; sunucu kilitlendi");
+    expect(bag.kilitler).toEqual(["ajan süreci sonlanmadı"]);
+    expect(geciciKalan()).toEqual([]);
+    expect(grupYasiyor(gorulen.pgid!)).toBe(true);
+    process.kill(-gorulen.pgid!, "SIGKILL");
+  }, 15000);
+});
