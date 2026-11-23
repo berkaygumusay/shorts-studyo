@@ -44,10 +44,10 @@ func bekciYolu() -> String {
         .appendingPathComponent("sunucu-bekcisi.sh").path
 }
 
-func sahteKomut(_ betik: String, _ args: [String]) -> SunucuKomutu {
+func sahteKomut(_ betik: String, _ args: [String], yorumlayici: String = "/bin/bash") -> SunucuKomutu {
     SunucuKomutu(
         calistirilabilir: URL(fileURLWithPath: "/bin/bash"),
-        argumanlar: [bekciYolu(), sahteYolu(betik)] + args,
+        argumanlar: [bekciYolu(), yorumlayici, sahteYolu(betik)] + args,
         ortam: ["PATH": "/usr/bin:/bin", "HOME": NSHomeDirectory()],
         dizin: URL(fileURLWithPath: NSTemporaryDirectory()))
 }
@@ -240,6 +240,105 @@ func gecici(_ ad: String) -> String {
             #expect(await kutu.bekle(5) { kutu.bitti })
             let pgid = try #require(s.pgid)
             #expect(await kutu.bekle(3) { grupBos(pgid) })
+        }
+    }
+
+    @Test func term_bir_kez_gelir_grup_sinyali() async throws {
+        let isaret = gecici("sayac")
+        defer { try? FileManager.default.removeItem(atPath: isaret) }
+        let s = SunucuSureci(komut: sahteKomut("sayac-sunucu.pl", [isaret], yorumlayici: "/usr/bin/perl"), kibarSinir: .seconds(1), terminSinir: .seconds(1))
+        let kutu = OlayKutusu()
+        kutu.tuket(s.baslat())
+        try await temizlikliCalistir(s) {
+            #expect(await kutu.bekle(10) { kutu.hazir != nil })
+            let pgid = try #require(s.pgid)
+            #expect(kill(-pgid, SIGTERM) == 0)
+            #expect(await kutu.bekle(10) { kutu.cikti != nil })
+            #expect(kutu.cikti?.kod == 0)
+            let satirlar = ((try? String(contentsOfFile: isaret, encoding: .utf8)) ?? "").split(separator: "\n")
+            #expect(satirlar.count == 1)
+        }
+    }
+
+    @Test func term_bir_kez_gelir_stdin_eof() async throws {
+        let isaret = gecici("sayac")
+        defer { try? FileManager.default.removeItem(atPath: isaret) }
+        let s = SunucuSureci(komut: sahteKomut("sayac-sunucu.pl", [isaret], yorumlayici: "/usr/bin/perl"), kibarSinir: .seconds(1), terminSinir: .seconds(1))
+        let kutu = OlayKutusu()
+        kutu.tuket(s.baslat())
+        try await temizlikliCalistir(s) {
+            #expect(await kutu.bekle(10) { kutu.hazir != nil })
+            s.stdinKapat()
+            #expect(await kutu.bekle(10) { kutu.cikti != nil })
+            #expect(kutu.cikti?.kod == 0)
+            let satirlar = ((try? String(contentsOfFile: isaret, encoding: .utf8)) ?? "").split(separator: "\n")
+            #expect(satirlar.count == 1)
+        }
+    }
+
+    @Test func zaman_asimindan_sonraki_belirtec_hazir_vermez() async throws {
+        let s = SunucuSureci(komut: sahteKomut("sahte-sunucu.sh", ["gec"]), acilisSiniri: .seconds(1), kibarSinir: .seconds(3), terminSinir: .seconds(1))
+        let kutu = OlayKutusu()
+        kutu.tuket(s.baslat())
+        try await temizlikliCalistir(s) {
+            #expect(await kutu.bekle(15) { kutu.cikti != nil })
+            #expect(kutu.hazir == nil)
+            #expect(kutu.olaylar.count == 1)
+        }
+    }
+
+    @Test func durdur_baslayinca_hazir_vermez() async throws {
+        let s = SunucuSureci(komut: sahteKomut("sahte-sunucu.sh", ["gec"]), kibarSinir: .seconds(3), terminSinir: .seconds(1))
+        let kutu = OlayKutusu()
+        kutu.tuket(s.baslat())
+        try await temizlikliCalistir(s) {
+            #expect(await kutu.bekle(5) { s.pgid != nil })
+            await s.durdur()
+            #expect(await kutu.bekle(5) { kutu.cikti != nil })
+            #expect(kutu.hazir == nil)
+        }
+    }
+
+    @Test func durdur_baslattan_once_surec_baslatmaz() async throws {
+        let s = SunucuSureci(komut: sahteKomut("sahte-sunucu.sh", ["hazir"]))
+        await s.durdur()
+        let kutu = OlayKutusu()
+        kutu.tuket(s.baslat())
+        try await temizlikliCalistir(s) {
+            #expect(await kutu.bekle(5) { kutu.cikti != nil })
+            #expect(s.pgid == nil)
+            #expect(kutu.hazir == nil)
+        }
+    }
+
+    @Test func durdur_baslatla_yarisinca_surec_kalmaz() async throws {
+        for _ in 0..<5 {
+            let s = SunucuSureci(komut: sahteKomut("sahte-sunucu.sh", ["hazir"]), kibarSinir: .seconds(1), terminSinir: .seconds(1))
+            let kutu = OlayKutusu()
+            await withTaskGroup(of: Void.self) { g in
+                g.addTask { kutu.tuket(s.baslat()) }
+                g.addTask { await s.durdur() }
+            }
+            try await temizlikliCalistir(s) {
+                #expect(await kutu.bekle(10) { kutu.cikti != nil })
+                if let pgid = s.pgid {
+                    // spawn durdur'dan önce olduysa grup durdurulmuş olmalı; sonra olduysa hiç başlamamış (pgid nil)
+                    #expect(await kutu.bekle(8) { grupBos(pgid) })
+                }
+            }
+        }
+    }
+
+    @Test func eksik_bekci_betigi_depoYok() async throws {
+        let s = SunucuSureci(komut: SunucuKomutu(
+            calistirilabilir: URL(fileURLWithPath: "/bin/bash"), argumanlar: ["/yok/sunucu-bekcisi.sh", "x"], ortam: [:], dizin: URL(fileURLWithPath: "/tmp")))
+        let kutu = OlayKutusu()
+        kutu.tuket(s.baslat())
+        try await temizlikliCalistir(s) {
+            #expect(await kutu.bekle(5) { kutu.cikti != nil })
+            #expect(kutu.cikti?.kod == 127)
+            let h = acilisHatasiSiniflandir(kod: 127, stderr: kutu.cikti?.kuyruk ?? [])
+            #expect(h.tur == .depoYok)
         }
     }
 }

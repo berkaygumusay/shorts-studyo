@@ -13,8 +13,9 @@ exec 3<&0
 "$@" </dev/null 3<&- &
 cocuk=$!
 
-# Bekçi ölmez: sinyal gelince (grup sinyali çocuğa da ulaşır) çocuk bitene dek beklemeyi sürdürür.
-trap 'kill -TERM "$cocuk" 2>/dev/null' TERM
+# Bekçi ölmez: sinyal gelince çocuk bitene dek beklemeyi sürdürür. Sinyal çocuğa İLETİLMEZ: grup sinyali ona zaten
+# ulaşır; ikinci bir TERM gerçek sunucuyu (npm/tsx zinciri dahil) kapanışın ortasında öldürürdü.
+trap ':' TERM
 trap ':' INT
 
 (

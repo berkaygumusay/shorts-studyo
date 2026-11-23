@@ -20,6 +20,7 @@ struct BelirtecSatiriTestleri {
             "http://127.0.0.1:4317/?b=\(hex) ",
             " http://127.0.0.1:4317/?b=\(hex)",
             "http://127.0.0.1:4317/?b=\(hex)\n",
+            "http://127.0.0.1:4317/?b=\(hex)\r",
             "http://127.0.0.1:4317/?b=\(hex.dropLast())",
             "http://127.0.0.1:4317/?b=\(hex)0",
             "http://127.0.0.1:4317/?b=\(hex.uppercased())",

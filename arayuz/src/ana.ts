@@ -373,12 +373,17 @@ function main(): void {
   if (u.bulunamayanAraclar.length > 0) console.warn(`korunmayan araçlar (PATH'te bulunamadı): ${u.bulunamayanAraclar.join(", ")}`);
   console.log(`açılış: ${u.ozet.isler} iş, ${u.ozet.kesifler} keşif yarıda işaretlendi; okunamayan kayıt: ${u.ozet.okunamayan}`);
   let sunucu: ReturnType<typeof serve> | undefined;
+  let kapaniyor = false;
   const kapat = (kod: number): void => {
+    if (kapaniyor) return; // tekrarlayan sinyaller (grup + npm/tsx iletimi) kapanışı bölmez; ilk çıkış kodu geçerli
+    kapaniyor = true;
     sunucu?.close(); // yeni istek kabul edilmez; sonra çalışan iş iptal edilir ve motor süreçleri durdurulur
     void u.kapat().finally(() => process.exit(kod));
   };
-  process.once("SIGINT", () => kapat(0));
-  process.once("SIGTERM", () => kapat(0));
+  // `on`, `once` değil: aynı sinyal birden çok yoldan gelir (süreç grubu + npm/tsx iletimi); ikincisi varsayılan eylemle
+  // süreci kapanışın ortasında öldürmemeli.
+  process.on("SIGINT", () => kapat(0));
+  process.on("SIGTERM", () => kapat(0));
   sunucu = serve({ fetch: u.app.fetch, hostname: "127.0.0.1", port: u.port }, () => {
     // Belirteç yalnız burada, bir kez yazılır; çerez değeri hiçbir yere yazılmaz.
     console.log(`http://127.0.0.1:${u.port}/?b=${u.oturum.tekKullanimlik}`);

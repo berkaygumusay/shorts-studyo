@@ -52,11 +52,11 @@ struct CocukOrtamiTestleri {
         #expect(c["ARAYUZ_SENARYO"] == "/depo/x/arayuz/test/kayitlar")
     }
 
-    @Test func gecersiz_ortam_portu_ayara_duser() {
+    @Test func gecersiz_ortam_portu_sunucuya_aynen_gecer() {
         var ayar = StudyoAyarlari()
         ayar.port = 4400
-        #expect(ortam(["ARAYUZ_PORT": "abc"], ayar: ayar)["ARAYUZ_PORT"] == "4400")
-        #expect(ortam(["ARAYUZ_PORT": "70000"], ayar: ayar)["ARAYUZ_PORT"] == "4400")
+        #expect(ortam(["ARAYUZ_PORT": "abc"], ayar: ayar)["ARAYUZ_PORT"] == "abc")
+        #expect(ortam(["ARAYUZ_PORT": "70000"], ayar: ayar)["ARAYUZ_PORT"] == "70000")
         #expect(ortam(["ARAYUZ_PORT": ""], ayar: ayar)["ARAYUZ_PORT"] == "4400")
     }
 

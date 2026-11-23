@@ -58,6 +58,10 @@ public final class SunucuSureci: @unchecked Sendable {
     private var halka: [String] = []
     private var hazirVerildi = false
     private var cikisGozlendi = false
+    /// `durdur()` başladı ya da açılış sınırı doldu: yapışkan; `.hazir` düşer, yeni spawn yapılmaz.
+    private var durduruluyor = false
+    private var aktifDurdur = 0
+    private var zamanAsimiSatiri: String?
     private var bitti = false
     private var devam: AsyncStream<SunucuOlayi>.Continuation?
     private let okuyucular = DispatchGroup()
@@ -90,11 +94,15 @@ public final class SunucuSureci: @unchecked Sendable {
 
     private func spawnEt() {
         signal(SIGPIPE, SIG_IGN)   // uygulama SIGPIPE'ı yok sayar; çocuğa SETSIGDEF ile varsayılan olarak verilir
+        if let ilk = komut.argumanlar.first, ilk.hasPrefix("/"), !FileManager.default.fileExists(atPath: ilk) {
+            baslatilamadi(baslatilamadiSatiri, kod: 127)
+            return
+        }
         var stdinBoru: [Int32] = [-1, -1], stdoutBoru: [Int32] = [-1, -1], stderrBoru: [Int32] = [-1, -1]
         func hepsiniKapat() { for fd in stdinBoru + stdoutBoru + stderrBoru where fd >= 0 { close(fd) } }
         guard pipe(&stdinBoru) == 0, pipe(&stdoutBoru) == 0, pipe(&stderrBoru) == 0 else {
             hepsiniKapat()
-            baslatilamadi("sunucu başlatılamadı: boru açılamadı")
+            baslatilamadi("sunucu başlatılamadı (boru açılamadı)", kod: 127)
             return
         }
         // Eşzamanlı başka spawn'lar bu uçları miras almasın (özellikle stdin'in yazma ucu: EOF bekçiyi tetikler).
@@ -129,20 +137,33 @@ public final class SunucuSureci: @unchecked Sendable {
         envp.append(nil)
         defer { for p in argv + envp { free(p) } }
 
+        // Denetim, spawn ve pgid yayımı tek kilit altında: eşzamanlı `durdur()` ya spawn'dan önce (yeni süreç yok)
+        // ya da pgid yayımlandıktan sonra (grubu durdurur) çalışır; arada kalan süreç olmaz.
         var pid: pid_t = 0
-        let sonuc = dizinSonucu == 0 ? posix_spawn(&pid, yol, &eylemler, &nitelik, argv, envp) : dizinSonucu
+        var sonuc: Int32 = 0
+        let durdurulmus = kilit.withLock { () -> Bool in
+            if durduruluyor { return true }
+            sonuc = dizinSonucu == 0 ? posix_spawn(&pid, yol, &eylemler, &nitelik, argv, envp) : dizinSonucu
+            if sonuc == 0, pid > 1 {
+                _pgid = pid
+                pgidAktif = true
+                stdinFd = stdinBoru[1]
+            }
+            return false
+        }
+        if durdurulmus {
+            hepsiniKapat()
+            baslatilamadi("sunucu başlatılmadan durduruldu", kod: 143)
+            return
+        }
         guard sonuc == 0, pid > 1 else {
             hepsiniKapat()
-            baslatilamadi(baslatilamadiSatiri)
+            let satir = (sonuc == ENOENT || sonuc == ENOTDIR) ? baslatilamadiSatiri : "sunucu başlatılamadı (hata \(sonuc))"
+            baslatilamadi(satir, kod: 127)
             return
         }
         // Çocuğun uçlarını kapat; bizimkiler kalır.
         close(stdinBoru[0]); close(stdoutBoru[1]); close(stderrBoru[1])
-        kilit.withLock {
-            _pgid = pid
-            pgidAktif = true
-            stdinFd = stdinBoru[1]
-        }
 
         okuyucular.enter(); okuyucular.enter()
         let stdoutFd = stdoutBoru[0], stderrFd = stderrBoru[0]
@@ -164,12 +185,12 @@ public final class SunucuSureci: @unchecked Sendable {
         DispatchQueue.global().asyncAfter(deadline: .now() + sn) { [self] in acilisSiniriDoldu(sn: sn) }
     }
 
-    private func baslatilamadi(_ satir: String) {
+    private func baslatilamadi(_ satir: String, kod: Int32) {
         let c = kilit.withLock { () -> AsyncStream<SunucuOlayi>.Continuation? in
             bitti = true
             return devam
         }
-        c?.yield(.cikti(kod: 127, stderrKuyrugu: [satir]))
+        c?.yield(.cikti(kod: kod, stderrKuyrugu: [satir]))
         c?.finish()
     }
 
@@ -191,7 +212,7 @@ public final class SunucuSureci: @unchecked Sendable {
         // Satır yalnız belirteç için taranır ve hiçbir yerde tutulmaz.
         guard let b = belirtecSatiriCoz(satir) else { return }
         let c = kilit.withLock { () -> AsyncStream<SunucuOlayi>.Continuation? in
-            if hazirVerildi || cikisGozlendi { return nil }
+            if hazirVerildi || cikisGozlendi || durduruluyor { return nil }
             hazirVerildi = true
             return devam
         }
@@ -200,6 +221,7 @@ public final class SunucuSureci: @unchecked Sendable {
 
     private func stderrSatiri(_ satir: String) {
         // Savunma: belirteç satırı stderr'e düşse bile halkaya girmez.
+        let satir = satir.hasSuffix("\r") ? String(satir.dropLast()) : satir
         let tutulacak = (belirtecSatiriCoz(satir) != nil || satir.contains("?b=")) ? "[belirteç satırı gizlendi]" : satir
         kilit.withLock {
             halka.append(tutulacak)
@@ -210,30 +232,36 @@ public final class SunucuSureci: @unchecked Sendable {
     // MARK: bekleme / bitiş
 
     private func bekle(pid: pid_t) {
+        // Önce toplamadan bekle (WNOWAIT): lider zombi iken pid yeniden kullanılamaz. Toplama ve "grup boş mu"
+        // denetimi, sinyal gönderenlerle aynı kilit altında yapılır.
+        var bilgi = siginfo_t()
+        while waitid(P_PID, id_t(pid), &bilgi, WEXITED | WNOWAIT) == -1 && errno == EINTR {}
         var durum: Int32 = 0
-        while true {
-            let r = waitpid(pid, &durum, 0)
-            if r == pid { break }
-            if r == -1 && errno == EINTR { continue }
-            durum = 0
-            break
-        }
-        let kod: Int32
-        if (durum & 0x7f) == 0 { kod = (durum >> 8) & 0xff }
-        else { kod = 128 + (durum & 0x7f) }
-        // Lider toplandı: grup zaten boşsa pgid'i bir daha kullanma; değilse artıklar temizlenir (aşağıda).
         let artikVar = kilit.withLock { () -> Bool in
+            while true {
+                let r = waitpid(pid, &durum, 0)
+                if r == -1 && errno == EINTR { continue }
+                if r != pid { durum = 0 }
+                break
+            }
             cikisGozlendi = true
             if kill(-pid, 0) == -1 && errno == ESRCH { pgidAktif = false }
             return pgidAktif
         }
+        let kod: Int32 = (durum & 0x7f) == 0 ? (durum >> 8) & 0xff : 128 + (durum & 0x7f)
+        // Grupta artık varsa (sunucu zaten gitti) temizlenir; pgid canlı bırakılmaz.
         if artikVar { Task { await self.artiklariTemizle() } }
         // Torunlar boruları tutuyorsa sonsuza dek beklemeyiz.
         _ = okuyucular.wait(timeout: .now() + 2)
         let (c, kuyruk, fd) = kilit.withLock { () -> (AsyncStream<SunucuOlayi>.Continuation?, [String], Int32) in
             let f = stdinFd
             stdinFd = -1
-            return (devam, halka, f)
+            var k = halka
+            if let z = zamanAsimiSatiri {
+                k.append(z)
+                if k.count > Self.halkaBoyu { k.removeFirst(k.count - Self.halkaBoyu) }
+            }
+            return (devam, k, f)
         }
         if fd >= 0 { close(fd) }
         c?.yield(.cikti(kod: kod, stderrKuyrugu: kuyruk))
@@ -243,9 +271,9 @@ public final class SunucuSureci: @unchecked Sendable {
 
     private func acilisSiniriDoldu(sn: Double) {
         let devamEt = kilit.withLock { () -> Bool in
-            if hazirVerildi || cikisGozlendi || bitti { return false }
-            halka.append("sunucu \(Int(sn.rounded())) sn \(zamanAsimiEki)")
-            if halka.count > Self.halkaBoyu { halka.removeFirst(halka.count - Self.halkaBoyu) }
+            if hazirVerildi || cikisGozlendi || bitti || durduruluyor { return false }
+            durduruluyor = true   // bundan sonra gelen belirteç satırı düşer
+            zamanAsimiSatiri = "sunucu \(Int(sn.rounded())) sn \(zamanAsimiEki)"
             return true
         }
         guard devamEt else { return }
@@ -289,7 +317,11 @@ public final class SunucuSureci: @unchecked Sendable {
 
     /// Lider (bekçi) çıktı ama grupta artık var: sunucu zaten gitti, bu yüzden SIGTERM → SIGKILL; grup boşalınca pgid bırakılır.
     private func artiklariTemizle() async {
+        // Bir `durdur()` sürüyorsa merdiveni o yürütür; çift sinyal gitmez.
+        func durdurSuruyor() -> Bool { kilit.withLock { aktifDurdur > 0 } }
+        if durdurSuruyor() { return }
         for (sinyal, sinir) in [(SIGTERM, terminSinir), (SIGKILL, .seconds(2))] as [(Int32, Duration)] {
+            if durdurSuruyor() { return }
             guard gruptaSinyalVer(sinyal) else { return }
             if await bosalmayiBekle(sinir) { return }
         }
@@ -297,6 +329,8 @@ public final class SunucuSureci: @unchecked Sendable {
 
     /// SIGINT → grup boşalana dek en çok `kibarSinir` → SIGTERM `terminSinir` → SIGKILL; sonra stdin borusu kapanır.
     public func durdur() async {
+        kilit.withLock { durduruluyor = true; aktifDurdur += 1 }
+        defer { kilit.withLock { aktifDurdur -= 1 } }
         let sirasi: [(Int32, Duration)] = [(SIGINT, kibarSinir), (SIGTERM, terminSinir), (SIGKILL, .seconds(2))]
         for (sinyal, sinir) in sirasi {
             guard gruptaSinyalVer(sinyal) else { break }
@@ -320,7 +354,6 @@ extension Duration {
 /// Bayt akışını `\n` ile satırlara böler (`\r` kırpılır); çok uzun satırın fazlası atılır.
 struct SatirAyirici {
     private var tampon: [UInt8] = []
-    private var tasti = false
 
     mutating func besle(_ baytlar: UnsafeBufferPointer<UInt8>, _ satir: (String) -> Void) {
         for b in baytlar {
@@ -328,8 +361,6 @@ struct SatirAyirici {
                 yayinla(satir)
             } else if tampon.count < SunucuSureci.satirSiniri {
                 tampon.append(b)
-            } else {
-                tasti = true
             }
         }
     }
@@ -339,10 +370,8 @@ struct SatirAyirici {
     }
 
     private mutating func yayinla(_ satir: (String) -> Void) {
-        if tampon.last == 0x0D { tampon.removeLast() }
-        // Taşan satır belirteç satırı olamaz (zaten uzun); yine de olduğu gibi (kırpık) iletilir.
+        // `\r` kırpılmaz (belirteç satırı tam eşleşmelidir); stderr gösterimi için `stderrSatiri` kırpar.
         satir(String(decoding: tampon, as: UTF8.self))
         tampon.removeAll(keepingCapacity: true)
-        tasti = false
     }
 }
