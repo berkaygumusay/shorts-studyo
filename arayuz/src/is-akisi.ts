@@ -7,7 +7,7 @@ import { KILIT_ILETISI, type Butunluk, type Izin } from "./butunluk.js";
 import { cekimleriDogrula, cekimleriKur, metniDondur, onayliMetniDogrula, paketiKur, type SureOlcer } from "./dondur.js";
 import { gecis, isListele, isOku, isYaz, sifirla, taslakOku as taslakDosyasiOku, taslakYaz } from "./durum.js";
 import { AjanOturumYokHatasi, Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, KapiIhlali, Kilitli, MotorHatasi, Reddedildi } from "./hatalar.js";
-import { ajanOlayIletisi, okunurYollar } from "./ajan-izinleri.js";
+import { ajanOlaySuzgeci, okunurYollar } from "./ajan-izinleri.js";
 import { kaynaklariSil, type Motor } from "./motor.js";
 import { gizliKarakterVar, KurguBakisiSemasi, KurguCiktisiSemasi, MetinCiktisiSemasi, MetinDenetimiSemasi, type KurguBakisi, type KurguCiktisi, type MetinCiktisi } from "./semalar.js";
 import { kaydetVeYayinla, YAZ_ONEKI, type OlayYayini, type Rezervasyon, type Sira } from "./sira.js";
@@ -37,7 +37,6 @@ const AZAMI_NOT = 500;
 const AZAMI_METIN = 3000;
 const AZAMI_DISK_GB = 2;
 const OLAY_AZAMI = 200;
-const OLAY_ARALIK_MS = 5000;
 const NEDEN_AZAMI = 300;
 const AZAMI_KONTROL_TURU = 3;
 const RAPOR_AZAMI = 20_000;
@@ -634,7 +633,7 @@ export class IsAkisi {
     const dizin = isYolu(this.b.k, ad);
     const izinli: Izin[] = [{ dosya: path.join(dizin, "olaylar.jsonl") }];
     // Ajanın olay metni (gerçek ajanda model çıktısı) hiçbir yere yazılmaz; yalnız sabit bir canlılık satırı.
-    let sonOlay = Number.NEGATIVE_INFINITY;
+    const suzgec = ajanOlaySuzgeci(this.b.saat ?? (() => new Date()), (m) => this.olay(ad, "ajan", m));
     return this.b.butunluk.korumali(izinli, () =>
       this.b.ajan.calistir({
         asama,
@@ -644,12 +643,7 @@ export class IsAkisi {
         okunur: okunurYollar(asama, dizin, { kontrolDahil }),
         oturum,
         sinyal,
-        olay: (m) => {
-          const t = (this.b.saat ?? (() => new Date()))().getTime();
-          if (t - sonOlay < OLAY_ARALIK_MS) return;
-          sonOlay = t;
-          this.olay(ad, "ajan", ajanOlayIletisi(m));
-        },
+        olay: suzgec,
       }),
     );
   }

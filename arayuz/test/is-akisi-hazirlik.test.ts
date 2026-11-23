@@ -170,6 +170,8 @@ const AJAN_METIN: Senaryo = {
 
 type Kurulum = { akis: IsAkisi; ajan: SahteAjan };
 
+let simdi = new Date(2026, 0, 2, 3, 4, 5).getTime();
+
 function kur(senaryo: Senaryo = AJAN_METIN, uretim?: (ad: string) => Promise<void>, ajanOnce?: (asama: string, olay: (ileti: string) => void) => void): Kurulum {
   uretimKancasi = uretim;
   const ajan = new SahteAjan(senaryo);
@@ -183,7 +185,7 @@ function kur(senaryo: Senaryo = AJAN_METIN, uretim?: (ad: string) => Promise<voi
     rezervasyon,
     yayin,
     diskBosGb: () => diskGb,
-    saat: () => new Date(2026, 0, 2, 3, 4, 5),
+    saat: () => new Date(simdi),
     kesifOku: (kimlik) => kesifler[kimlik] ?? null,
   });
   return { akis, ajan };
@@ -706,6 +708,26 @@ describe("metniOnayla", () => {
     await sira.bosalt();
     const iletiler = olaylariOku(k, AD).map((o) => o.ileti);
     expect(iletiler).toContain("ajan izin dışı bir yolu denedi");
+  });
+
+  it("ret satırı kendi süzgecinde: araç satırından 10 ms sonra gelen ret kaybolmaz; art arda retler tek; 5 sn sonra yine geçer (I1)", async () => {
+    simdi = new Date(2026, 0, 2, 3, 4, 5).getTime();
+    const { akis } = kur(AJAN_METIN, undefined, (_asama, olay) => {
+      olay("ajan aracı: Glob");
+      simdi += 10;
+      olay("ajan izin dışı bir yolu denedi");
+      simdi += 10;
+      olay("ajan izin dışı bir yolu denedi");
+      simdi += 5000;
+      olay("ajan izin dışı bir yolu denedi");
+      olay("ajan aracı: Read");
+    });
+    await akis.konuSec(KESIF, ADAY);
+    await sira.bosalt();
+    const iletiler = olaylariOku(k, AD).map((o) => o.ileti);
+    expect(iletiler.filter((i) => i === "ajan aracı: Glob")).toHaveLength(1);
+    expect(iletiler.filter((i) => i === "ajan izin dışı bir yolu denedi")).toHaveLength(2);
+    expect(iletiler.filter((i) => i === "ajan aracı: Read")).toHaveLength(1);
   });
 
   it("metin_duzelt: kayıtlı oturum yoksa alan boşalır, oturumsuz bir kez yeniden denenir (I3)", async () => {

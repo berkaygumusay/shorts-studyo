@@ -91,6 +91,27 @@ export function ajanOlayIletisi(m: unknown): string {
   return "ajan çalışıyor";
 }
 
+const RET_SATIRI = "ajan izin dışı bir yolu denedi";
+const OLAY_ARALIK_MS = 5000;
+
+/** Ajanın `olay` geri çağrısını süzer: etkinlik satırları ve ret satırı ayrı sınırlayıcıdır (araç satırının hemen ardından gelen ret kaybolmaz); her biri koşu başına 5 sn'de en çok bir kez. İleti `ajanOlayIletisi` ile süzülür. */
+export function ajanOlaySuzgeci(saat: () => Date, yaz: (ileti: string) => void): (m: unknown) => void {
+  let sonEtkinlik = Number.NEGATIVE_INFINITY;
+  let sonRet = Number.NEGATIVE_INFINITY;
+  return (m) => {
+    const t = saat().getTime();
+    const ileti = ajanOlayIletisi(m);
+    if (ileti === RET_SATIRI) {
+      if (t - sonRet < OLAY_ARALIK_MS) return;
+      sonRet = t;
+    } else {
+      if (t - sonEtkinlik < OLAY_ARALIK_MS) return;
+      sonEtkinlik = t;
+    }
+    yaz(ileti);
+  };
+}
+
 function alan(girdi: unknown, ad: string): unknown {
   return typeof girdi === "object" && girdi !== null ? (girdi as Record<string, unknown>)[ad] : undefined;
 }

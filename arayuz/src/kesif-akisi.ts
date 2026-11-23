@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import type { Ajan } from "./ajan.js";
-import { ajanOlayIletisi } from "./ajan-izinleri.js";
+import { ajanOlaySuzgeci } from "./ajan-izinleri.js";
 import { adaylariKur, kartlariKur, type VideoKaynagi } from "./adaylar.js";
 import { KILIT_ILETISI, type Butunluk, type Izin } from "./butunluk.js";
 import { isOku, isYaz, kesifListele, kesifOku, kesifYaz } from "./durum.js";
@@ -54,7 +54,6 @@ const AZAMI_SURE = 900;
 const OLAY_AZAMI = 200;
 const KONTROL_KARAKTERI = /[\u0000-\u001f\u007f]/u;
 const YASAKLI_KARAKTER = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
-const OLAY_ARALIK_MS = 5000;
 const DINLENME_DURUMLARI: ReadonlySet<Kesif["durum"]> = new Set(["oyun_bekliyor", "tur_bekliyor", "konu_bekliyor", "hata"]);
 const BASE36 = "0123456789abcdefghijklmnopqrstuvwxyz";
 
@@ -371,8 +370,7 @@ export class KesifAkisi {
 
   private ajanKos<T>(kimlik: string, asama: "tur" | "konu", girdi: unknown, sema: z.ZodType<T>, oturum: string | null, sinyal: AbortSignal) {
     // Ajanın olay metni (gerçek ajanda model çıktısı) hiçbir yere yazılmaz; yalnız sabit bir canlılık satırı.
-    const saat = this.b.saat ?? (() => new Date());
-    let son = Number.NEGATIVE_INFINITY;
+    const suzgec = ajanOlaySuzgeci(this.b.saat ?? (() => new Date()), (m) => this.olay(kimlik, "ajan", m));
     return this.b.butunluk.korumali([this.olayDosyasi(kimlik)], () =>
       this.b.ajan.calistir({
         asama,
@@ -382,12 +380,7 @@ export class KesifAkisi {
         okunur: [],
         oturum,
         sinyal,
-        olay: (m) => {
-          const t = saat().getTime();
-          if (t - son < OLAY_ARALIK_MS) return;
-          son = t;
-          this.olay(kimlik, "ajan", ajanOlayIletisi(m));
-        },
+        olay: suzgec,
       }),
     );
   }

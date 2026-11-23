@@ -320,6 +320,27 @@ describe("baslat ve tür aşaması", () => {
     expect(fs.readFileSync(path.join(k.kesif, `${kimlik}.olaylar.jsonl`), "utf8")).not.toContain("GIZLI");
   });
 
+  it("ret satırı kendi süzgecinde: araç satırından 10 ms sonra gelen ret kaybolmaz; art arda retler tek; 5 sn sonra yine geçer (I1)", async () => {
+    const { akis } = kur({ tur: adim("tur") }, (a) =>
+      new Sarmal(a, (i) => {
+        i.olay("ajan aracı: Glob");
+        simdi += 10;
+        i.olay("ajan izin dışı bir yolu denedi");
+        simdi += 10;
+        i.olay("ajan izin dışı bir yolu denedi");
+        simdi += 5000;
+        i.olay("ajan izin dışı bir yolu denedi");
+        i.olay("ajan aracı: Read");
+      }),
+    );
+    const { kimlik } = akis.baslat("rdr2");
+    await sira.bosalt();
+    const iletiler = kesifOlaylariOku(k, kimlik).map((o) => o.ileti);
+    expect(iletiler.filter((i) => i === "ajan aracı: Glob")).toHaveLength(1);
+    expect(iletiler.filter((i) => i === "ajan izin dışı bir yolu denedi")).toHaveLength(2);
+    expect(iletiler.filter((i) => i === "ajan aracı: Read")).toHaveLength(1);
+  });
+
   it("sıradan düşen keşfin hata kaydı bellekte kalır; sıra boşalınca diske yazılır ve bellekten çıkar", async () => {
     let sarmal!: Sarmal;
     const { akis } = kur({ tur: adim("tur") }, (a) => (sarmal = new Sarmal(a, undefined, true)));
