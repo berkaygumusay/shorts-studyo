@@ -54,6 +54,11 @@ final class SahteAPI: StudyoAPI, @unchecked Sendable {
     private var kuyruklar: [String: [Any]] = [:]
     private var cagrilar: [String: Int] = [:]
     private var bitenler: [String: Int] = [:]
+    private var modelKayitlari: [ModelKaydi] = []
+
+    struct ModelKaydi { var genel: String?; var asamalar: [String: String?]? }
+    /// `ajanModelleriKaydet` çağrılarının bağımsız değişkenleri (sırayla).
+    var modelKaydi: [ModelKaydi] { kilit.withLock { modelKayitlari } }
 
     func ekle<T: Sendable>(_ yontem: String, _ sonuc: ApiSonuc<T>, kapi: Kapi? = nil, iptaliYoksay: Bool = false) {
         kilit.withLock { kuyruklar[yontem, default: []].append(SahteYanit(sonuc: sonuc, kapi: kapi, iptaliYoksay: iptaliYoksay)) }
@@ -92,7 +97,10 @@ final class SahteAPI: StudyoAPI, @unchecked Sendable {
     func surdur(ad: String) async -> ApiSonuc<IsKaydi> { await yanitla("surdur") }
     func medya(ad: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> { await yanitla("medya") }
     func ajanModelleri() async -> ApiSonuc<AjanModelleri> { await yanitla("ajanModelleri") }
-    func ajanModelleriKaydet(genel: String?, asamalar: [String: String?]?) async -> ApiSonuc<AjanModelleri> { await yanitla("ajanModelleriKaydet") }
+    func ajanModelleriKaydet(genel: String?, asamalar: [String: String?]?) async -> ApiSonuc<AjanModelleri> {
+        kilit.withLock { modelKayitlari.append(ModelKaydi(genel: genel, asamalar: asamalar)) }
+        return await yanitla("ajanModelleriKaydet")
+    }
     func olayIstegi(yol: OlayYolu, sonra: Int) -> URLRequest { URLRequest(url: URL(string: "http://127.0.0.1:1/")!) }
     func medyaURL(ad: String, anahtar: MedyaAnahtari) -> URL { URL(string: "http://127.0.0.1:1/")! }
     func medyaCerezi() -> HTTPCookie? { nil }
