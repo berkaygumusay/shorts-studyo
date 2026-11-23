@@ -5,6 +5,7 @@ import { kesifOlaylariOku, olaylariOku } from "./durum.js";
 import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, Kilitli, Reddedildi } from "./hatalar.js";
 import { isEkleriOku } from "./is-ekleri.js";
 import { medyaYaniti, medyaYolu } from "./medya.js";
+import type { AjanModelleri } from "./ajan-modelleri.js";
 import type { IsAkisi } from "./is-akisi.js";
 import type { KesifAkisi, TurTanimi } from "./kesif-akisi.js";
 import type { Oturum } from "./oturum.js";
@@ -21,6 +22,7 @@ export type SunucuBagimliliklari = {
   kesif: KesifArayuzu;
   is: IsArayuzu;
   sira: Sira;
+  modeller: Pick<AjanModelleri, "durum" | "ayarla">;
   yayin: OlayYayini;
   oturum: Oturum;
   port: number;
@@ -47,6 +49,7 @@ const KesifGirdisi = z.strictObject({ oyun_adi: z.string() });
 const OyunGirdisi = z.strictObject({ ad: z.string() });
 const TurGirdisi = z.strictObject({ anahtar: z.string() });
 const KonuGirdisi = z.strictObject({ aday: z.string() });
+const ModelGirdisi = z.strictObject({ genel: z.string().optional(), asamalar: z.record(z.string(), z.string().nullable()).optional() });
 const DuzeltGirdisi = z.strictObject({ not: z.string() });
 const OnayGirdisi = z.strictObject({ metin: z.string(), uyarilari_kabul: z.boolean().optional(), taslak_sha: z.string().regex(SHA_DESENI) });
 
@@ -320,6 +323,13 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
 
   app.post("/api/is/:ad/durdur", (c) => yanit(200, b.is.durdur(ad(c, "ad", "iş adı"))));
   app.post("/api/is/:ad/surdur", (c) => yanit(200, b.is.surdur(ad(c, "ad", "iş adı"))));
+
+  app.get("/api/ajan/modeller", () => yanit(200, b.modeller.durum()));
+  app.post("/api/ajan/modeller", async (c) => {
+    const g = await govdeOku(c, ModelGirdisi);
+    if (g instanceof Response) return g;
+    return yanit(200, b.modeller.ayarla({ ...(g.genel !== undefined ? { genel: g.genel } : {}), ...(g.asamalar !== undefined ? { asamalar: g.asamalar } : {}) }));
+  });
 
   // ---- SSE ----
   // Last-Event-ID başlığı ?sonra=N'yi yener.

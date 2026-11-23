@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AjanModelleri } from "../src/ajan-modelleri.js";
 import { AjanAyariSemasi, kilitAl, uygulamaKur } from "../src/ana.js";
 import { isOku, isYaz, olayEkle, olaylariOku } from "../src/durum.js";
 import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, Kilitli, MotorHatasi, Reddedildi } from "../src/hatalar.js";
@@ -47,6 +48,7 @@ let sira: Sira;
 let kilitli: boolean;
 let kilitNedeni: string | null = null;
 let disk: number;
+let modeller: AjanModelleri;
 let kesif: { [A in keyof KesifArayuzu]: ReturnType<typeof vi.fn> };
 let is: { [A in keyof IsArayuzu]: ReturnType<typeof vi.fn> };
 let oturum: Oturum;
@@ -59,6 +61,7 @@ function sunucu(ek: { kalpAtisiMs?: number; azamiAkis?: number; istemciDizini?: 
     kesif: kesif as unknown as KesifArayuzu,
     is: is as unknown as IsArayuzu,
     sira,
+    modeller,
     yayin,
     oturum,
     port: PORT,
@@ -124,6 +127,7 @@ beforeEach(() => {
   for (const d of [k.depo, k.isler, k.kuyruk, k.inceleme, k.kesif]) fs.mkdirSync(d, { recursive: true });
   yayin = new OlayYayini();
   sira = new Sira();
+  modeller = new AjanModelleri({ isler: k.isler, sira });
   kilitli = false;
   disk = 50;
   acik = [];
@@ -591,7 +595,7 @@ describe("inceleme düzeltmeleri", () => {
   it("gerçek Butunluk kilitliyken okumalar çalışır, her POST 423", async () => {
     const butunluk = new Butunluk(k);
     butunluk.kilitle("deneme");
-    app = sunucuyuKur({ k, kesif: kesif as unknown as KesifArayuzu, is: is as unknown as IsArayuzu, sira, yayin, oturum, port: PORT, diskBosGb: () => disk, ajanTuru: "sahte", turler: {}, butunluk });
+    app = sunucuyuKur({ k, kesif: kesif as unknown as KesifArayuzu, is: is as unknown as IsArayuzu, sira, modeller, yayin, oturum, port: PORT, diskBosGb: () => disk, ajanTuru: "sahte", turler: {}, butunluk });
     const d = await ist("/api/durum");
     expect(d.status).toBe(200);
     expect(((await d.json()) as { kilitli: boolean }).kilitli).toBe(true);
@@ -1217,5 +1221,61 @@ describe("istemci statik", () => {
     expect(() => istemciDenetle(path.join(dist, "yok"))).toThrow("istemci derlenmemiş: önce derle — npm --prefix arayuz run istemci:derle");
     fs.mkdirSync(path.join(dist, "alt", "index.html"), { recursive: true });
     expect(() => istemciDenetle(path.join(dist, "alt"))).toThrow(/istemci derlenmemiş/);
+  });
+});
+
+describe("ajan modelleri", () => {
+  const OPUS = "claude-opus-5-5";
+  const HAIKU = "claude-haiku-5-5";
+
+  it("get_200", async () => {
+    const r = await ist("/api/ajan/modeller");
+    expect(r.status).toBe(200);
+    const d = (await r.json()) as { modeller: unknown[]; genel: string; asamalar: Record<string, unknown>; asama_adlari: Record<string, string>; gecerli: Record<string, string> };
+    expect(d.genel).toBe(OPUS);
+    expect(d.modeller).toHaveLength(3);
+    expect(Object.keys(d.asamalar)).toHaveLength(8);
+    expect(d.asama_adlari.kurgu_bak).toBe("Son bakış");
+    expect(d.gecerli.metin).toBe(OPUS);
+  });
+
+  it("post_200_yeni_durum", async () => {
+    const r = await post("/api/ajan/modeller", { genel: "claude-sonnet-5-5", asamalar: { metin_denetle: HAIKU } });
+    expect(r.status).toBe(200);
+    const d = (await r.json()) as { genel: string; asamalar: Record<string, string | null>; gecerli: Record<string, string> };
+    expect(d.genel).toBe("claude-sonnet-5-5");
+    expect(d.asamalar.metin_denetle).toBe(HAIKU);
+    expect(d.gecerli.metin_denetle).toBe(HAIKU);
+    expect(d.gecerli.metin).toBe("claude-sonnet-5-5");
+    expect(((await (await ist("/api/ajan/modeller")).json()) as { genel: string }).genel).toBe("claude-sonnet-5-5");
+    expect(JSON.parse(fs.readFileSync(path.join(k.isler, ".arayuz-ajan.json"), "utf8")).genel).toBe("claude-sonnet-5-5");
+  });
+
+  it("post_bilinmeyen_400", async () => {
+    expect((await post("/api/ajan/modeller", { genel: "gpt-5" })).status).toBe(400);
+    expect((await post("/api/ajan/modeller", { asamalar: { render: HAIKU } })).status).toBe(400);
+    expect((await post("/api/ajan/modeller", { asamalar: { metin: "gpt-5" } })).status).toBe(400);
+    expect(modeller.durum().genel).toBe(OPUS);
+  });
+
+  it("post_fazla_alan_400", async () => {
+    expect((await post("/api/ajan/modeller", { genel: OPUS, ekstra: 1 })).status).toBe(400);
+  });
+
+  it("post_xarayuz_yok_403", async () => {
+    expect((await post("/api/ajan/modeller", { genel: HAIKU }, { xarayuz: false })).status).toBe(403);
+    expect(modeller.durum().genel).toBe(OPUS);
+  });
+
+  it("kilitliyken_post_423_get_200", async () => {
+    kilitli = true;
+    expect((await post("/api/ajan/modeller", { genel: HAIKU })).status).toBe(423);
+    expect((await ist("/api/ajan/modeller")).status).toBe(200);
+    expect(modeller.durum().genel).toBe(OPUS);
+  });
+
+  it("cerezsiz_403", async () => {
+    expect((await ist("/api/ajan/modeller", { cerez: null })).status).toBe(403);
+    expect((await post("/api/ajan/modeller", { genel: HAIKU }, { cerez: null })).status).toBe(403);
   });
 });

@@ -7,6 +7,7 @@ import type { Hono } from "hono";
 import { z } from "zod";
 import { ytDlpKaynagi } from "./adaylar.js";
 import type { Ajan, AjanSinirlari } from "./ajan.js";
+import { AjanModelleri } from "./ajan-modelleri.js";
 import { Butunluk, KILIT_ISARETI_ADI, nedenTemizle } from "./butunluk.js";
 import type { SureOlcer } from "./dondur.js";
 import { yaridaKalanlariIsaretle } from "./durum.js";
@@ -53,6 +54,7 @@ export type Uygulama = {
   /** Başlangıçta yarıda işaretlenenlerin sayıları (ad/yol yok). */
   ozet: { isler: number; kesifler: number; okunamayan: number };
   sira: Sira;
+  modeller: AjanModelleri;
   yayin: OlayYayini;
   butunluk: Butunluk;
   motor: Motor;
@@ -307,6 +309,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
     const butunluk = new Butunluk(k, { ekKorunanlar: araclar.yollar, yolDizinleri: motorYolDizinleri(k, env) });
     const sira = new Sira();
     const rezervasyon = new Rezervasyon();
+    const modeller = new AjanModelleri({ isler: k.isler, sira });
     const yayin = new OlayYayini();
     const motor = new Motor(
       k,
@@ -348,6 +351,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       kesif,
       is,
       sira,
+      modeller,
       yayin,
       oturum,
       port,
@@ -378,7 +382,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       })();
       return kapanis;
     };
-    return { app, oturum, k, port, ozet, bulunamayanAraclar: araclar.bulunamayan, sira, yayin, butunluk, motor, kesif, is, birak, kapat };
+    return { app, oturum, k, port, ozet, bulunamayanAraclar: araclar.bulunamayan, sira, modeller, yayin, butunluk, motor, kesif, is, birak, kapat };
   } catch (e) {
     birak();
     throw e;
@@ -395,6 +399,7 @@ function main(): void {
     process.exit(1);
   }
   if (u.bulunamayanAraclar.length > 0) console.warn(`korunmayan araçlar (PATH'te bulunamadı): ${u.bulunamayanAraclar.join(", ")}`);
+  if (u.modeller.acilisUyarisi !== null) console.warn(u.modeller.acilisUyarisi);
   console.log(`açılış: ${u.ozet.isler} iş, ${u.ozet.kesifler} keşif yarıda işaretlendi; okunamayan kayıt: ${u.ozet.okunamayan}`);
   let sunucu: ReturnType<typeof serve> | undefined;
   const kapat = (kod: number): void => {
