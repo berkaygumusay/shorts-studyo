@@ -1,11 +1,11 @@
 {
   "modeller": [
-    {"kimlik": "claude-opus-5-5", "ad": "Opus 5.5"},
-    {"kimlik": "claude-sonnet-5-5", "ad": "Sonnet 5.5"},
-    {"kimlik": "claude-haiku-5-5", "ad": "Haiku 5.5"}
+    {"kimlik": "claude-opus-5-5", "ad": "Claude Opus 5.5"},
+    {"kimlik": "claude-sonnet-5-5", "ad": "Claude Sonnet 5.5"},
+    {"kimlik": "claude-haiku-5-5", "ad": "Claude Haiku 5.5"}
   ],
   "genel": "claude-opus-5-5",
   "asamalar": {"tur": null, "konu": null, "metin": null, "metin_duzelt": null, "metin_denetle": null, "kurgu": "claude-sonnet-5-5", "kurgu_duzelt": null, "kurgu_bak": null},
-  "asama_adlari": {"tur": "Tür", "konu": "Konu", "metin": "Metin", "metin_duzelt": "Metin düzeltme", "metin_denetle": "Metin denetimi", "kurgu": "Kurgu", "kurgu_duzelt": "Kurgu düzeltme", "kurgu_bak": "Son bakış"},
-  "gecerli": {"tur": "claude-opus-5-5", "kurgu": "claude-sonnet-5-5"}
+  "asama_adlari": {"tur": "Tür önerisi", "konu": "Konu bulma", "metin": "Metin yazımı", "metin_duzelt": "Metin düzeltme", "metin_denetle": "Metin denetimi", "kurgu": "Kurgu", "kurgu_duzelt": "Kurgu düzeltme", "kurgu_bak": "Son bakış"},
+  "gecerli": {"tur": "claude-opus-5-5", "konu": "claude-opus-5-5", "metin": "claude-opus-5-5", "metin_duzelt": "claude-opus-5-5", "metin_denetle": "claude-opus-5-5", "kurgu": "claude-sonnet-5-5", "kurgu_duzelt": "claude-opus-5-5", "kurgu_bak": "claude-opus-5-5"}
 }

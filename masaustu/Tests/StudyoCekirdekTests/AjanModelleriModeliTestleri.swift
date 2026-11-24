@@ -54,7 +54,7 @@ struct AjanModelleriModeliTestleri {
 
     @Test func asama_sirasi_ada_gore() async {
         let m = await hazirModel(SahteAPI())
-        #expect(m.asamaSirasi.map(\.ad) == ["Konu", "Kurgu", "Kurgu düzeltme", "Metin", "Metin denetimi", "Metin düzeltme", "Son bakış", "Tür"])
+        #expect(m.asamaSirasi.map(\.ad) == ["Konu bulma", "Kurgu", "Kurgu düzeltme", "Metin denetimi", "Metin düzeltme", "Metin yazımı", "Son bakış", "Tür önerisi"])
         // tr yerel ayarı: "Ş" "S"den sonra, "Z"den önce; "I" "ı"/"İ" sırası.
         var a = fikstur()
         a.asamaAdlari = ["a": "Zeta", "b": "Şu", "c": "Sa", "d": "Çay", "e": "Can"]
@@ -143,8 +143,90 @@ struct AjanModelleriModeliTestleri {
         #expect(await bekle { api.cagri("ajanModelleriKaydet") == 1 })
         await yarat()
         #expect(api.cagri("ajanModelleriKaydet") == 1)
+        #expect(m.kayit.bekliyor)
+        #expect(api.modelKaydi.count == 1)
+        #expect(api.modelKaydi[0].genel == "claude-haiku-5-5")
+        #expect(api.modelKaydi[0].asamalar == nil)
         kapi.ac()
         #expect(await bekle { api.biten("ajanModelleriKaydet") == 1 })
+    }
+
+    @Test func gec_gelen_eski_yukleme_yeni_kaydi_ezmez() async {
+        let api = SahteAPI()
+        let m = await hazirModel(api)
+        let kapi = Kapi()
+        api.ekle("ajanModelleri", ApiSonuc<AjanModelleri>.tamam(durum: 200, veri: fikstur()), kapi: kapi)
+        let y = Task { await m.yukle() }
+        #expect(await bekle { api.cagri("ajanModelleri") == 2 })
+        var yeni = fikstur(); yeni.genel = "claude-haiku-5-5"
+        api.ekle("ajanModelleriKaydet", ApiSonuc<AjanModelleri>.tamam(durum: 200, veri: yeni))
+        m.genelSec("claude-haiku-5-5")
+        #expect(await bekle { hazirMi(m)?.genel == "claude-haiku-5-5" })
+        kapi.ac()
+        await y.value
+        #expect(hazirMi(m)?.genel == "claude-haiku-5-5")
+    }
+
+    @Test func gec_gelen_yukleme_hatasi_durumu_bozmaz() async {
+        let api = SahteAPI()
+        let m = await hazirModel(api)
+        let kapi = Kapi()
+        api.ekle("ajanModelleri", ApiSonuc<AjanModelleri>.hata(durum: 500, ileti: "geç hata"), kapi: kapi)
+        let y = Task { await m.yukle() }
+        #expect(await bekle { api.cagri("ajanModelleri") == 2 })
+        var yeni = fikstur(); yeni.genel = "claude-haiku-5-5"
+        api.ekle("ajanModelleriKaydet", ApiSonuc<AjanModelleri>.tamam(durum: 200, veri: yeni))
+        m.genelSec("claude-haiku-5-5")
+        #expect(await bekle { hazirMi(m)?.genel == "claude-haiku-5-5" })
+        kapi.ac()
+        await y.value
+        #expect(hazirMi(m)?.genel == "claude-haiku-5-5")
+    }
+
+    @Test func ust_uste_yuklemelerde_en_yenisi_kazanir() async {
+        let api = SahteAPI()
+        let m = AjanModelleriModeli(api: api)
+        let kapi1 = Kapi()
+        var eski = fikstur(); eski.genel = "claude-haiku-5-5"
+        api.ekle("ajanModelleri", ApiSonuc<AjanModelleri>.tamam(durum: 200, veri: eski), kapi: kapi1)
+        let y1 = Task { await m.yukle() }
+        #expect(await bekle { api.cagri("ajanModelleri") == 1 })
+        api.ekle("ajanModelleri", ApiSonuc<AjanModelleri>.tamam(durum: 200, veri: fikstur()))
+        await m.yukle()
+        #expect(hazirMi(m)?.genel == "claude-opus-5-5")
+        kapi1.ac()
+        await y1.value
+        #expect(hazirMi(m)?.genel == "claude-opus-5-5")
+    }
+
+    @Test func belirsiz_kayit_sonrasi_ayni_secim_yeniden_gonderir() async {
+        let api = SahteAPI()
+        let m = await hazirModel(api)
+        api.ekle("ajanModelleriKaydet", ApiSonuc<AjanModelleri>.hata(durum: 0, ileti: Istemci.ULASILAMIYOR))
+        m.asamaSec("kurgu", nil)
+        #expect(await bekle { m.kayit.hata != nil })
+        // Aynı seçim (şu an gösterilen duruma göre değişiklik yok) yine de yeniden gider.
+        var yeni = fikstur(); yeni.asamalar["kurgu"] = .some(nil)
+        api.ekle("ajanModelleriKaydet", ApiSonuc<AjanModelleri>.tamam(durum: 200, veri: yeni))
+        m.genelSec("claude-opus-5-5")
+        #expect(await bekle { api.biten("ajanModelleriKaydet") == 2 })
+        #expect(await bekle { m.kayit.hata == nil && !m.kayit.bekliyor })
+        #expect(api.modelKaydi.count == 2)
+    }
+
+    @Test func hatadan_sonra_basarili_yeniden_deneme() async {
+        let api = SahteAPI()
+        let m = await hazirModel(api)
+        api.ekle("ajanModelleriKaydet", ApiSonuc<AjanModelleri>.hata(durum: 423, ileti: "kilitli"))
+        m.genelSec("claude-haiku-5-5")
+        #expect(await bekle { m.kayit.hata == "kilitli" })
+        var yeni = fikstur(); yeni.genel = "claude-haiku-5-5"
+        api.ekle("ajanModelleriKaydet", ApiSonuc<AjanModelleri>.tamam(durum: 200, veri: yeni))
+        m.genelSec("claude-haiku-5-5")
+        #expect(await bekle { hazirMi(m)?.genel == "claude-haiku-5-5" })
+        #expect(m.kayit.hata == nil && !m.kayit.bekliyor)
+        #expect(api.modelKaydi.count == 2)
+        #expect(api.modelKaydi[1].genel == "claude-haiku-5-5")
     }
 
     @Test func ardisik_iki_secim_iki_post() async {

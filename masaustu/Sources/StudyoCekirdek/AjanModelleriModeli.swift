@@ -24,8 +24,16 @@ public final class AjanModelleriModeli {
 
     public init(api: any StudyoAPI) { self.api = api }
 
+    /// Her yükleme başlangıcı ve her başarılı kayıt nesli artırır; yalnız en güncel nesle ait yükleme yanıtı uygulanır
+    /// (kayıttan önce başlayıp sonra dönen GET ya da üst üste binen eski yükleme yeni durumu ezmez).
+    @ObservationIgnored private var nesil = 0
+
     public func yukle() async {
-        switch await api.ajanModelleri() {
+        nesil += 1
+        let benim = nesil
+        let sonuc = await api.ajanModelleri()
+        guard benim == nesil else { return }
+        switch sonuc {
         case .tamam(_, let a): gorunum = .hazir(a)
         case .hata(404, _): gorunum = .gizli
         case .hata(_, let ileti): gorunum = .hata(ileti)
@@ -45,15 +53,18 @@ public final class AjanModelleriModeli {
     }
 
     public func genelSec(_ kimlik: String) {
-        guard case .hazir(let a) = gorunum, a.genel != kimlik else { return }
+        guard case .hazir(let a) = gorunum, a.genel != kimlik || kayit.hata != nil else { return }
         gonder(genel: kimlik, asamalar: nil)
     }
 
     /// `kimlik == nil`: "Genel modeli kullan".
     public func asamaSec(_ asama: String, _ kimlik: String?) {
         guard case .hazir(let a) = gorunum else { return }
-        if let mevcut = a.asamalar[asama], mevcut == kimlik { return }
-        if a.asamalar[asama] == nil, kimlik == nil { return }
+        // Sonucu bilinmeyen (hatalı) bir kayıttan sonra aynı seçim yeniden gönderilir.
+        if kayit.hata == nil {
+            if let mevcut = a.asamalar[asama], mevcut == kimlik { return }
+            if a.asamalar[asama] == nil, kimlik == nil { return }
+        }
         gonder(genel: nil, asamalar: [asama: kimlik])
     }
 
@@ -62,6 +73,7 @@ public final class AjanModelleriModeli {
         kayit.gonder({ await api.ajanModelleriKaydet(genel: genel, asamalar: asamalar) }) { [weak self] yeni in
             MainActor.assumeIsolated {
                 guard let self else { return }
+                self.nesil += 1
                 self.gorunum = .hazir(yeni)
                 self.surum += 1
                 self.kayit.anahtarDegisti("s\(self.surum)")
