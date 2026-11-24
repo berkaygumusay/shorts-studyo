@@ -433,7 +433,7 @@ describe("kapanış sırası ve artık ajan", () => {
     const { gorulen, sonuc } = calistir(uzun(), bagimlilik(), istek({ sinyal: ac.signal }));
     await new Promise((r) => setTimeout(r, 300));
     izle(gorulen);
-    const gercekBaslangic = execFileSync("/bin/ps", ["-o", "lstart=", "-p", String(gorulen.pgid)], { encoding: "utf8" }).trim();
+    const gercekBaslangic = execFileSync("/bin/ps", ["-o", "lstart=", "-p", String(gorulen.pgid)], { encoding: "utf8", env: { LC_ALL: "C", TZ: "UTC" } }).trim();
     expect(JSON.parse(fs.readFileSync(kayitYolu(EV(), ISLER()), "utf8"))).toEqual({ pgid: gorulen.pgid, baslangic: gercekBaslangic });
     expect(fs.statSync(kayitYolu(EV(), ISLER())).mode & 0o777).toBe(0o600);
     expect(fs.statSync(kayitDizini(EV())).mode & 0o777).toBe(0o700);
@@ -488,6 +488,92 @@ describe("kapanış sırası ve artık ajan", () => {
     expect(fs.existsSync(path.join(kd, "yazildi"))).toBe(false);
     expect(icerik === null || !icerik.startsWith("X")).toBe(true);
   }, 15000);
+
+  it("baslangicOku: ortamın TZ/yerel ayarından bağımsızdır (LC_ALL=C, TZ=UTC)", () => {
+    const eskiTz = process.env.TZ;
+    process.env.TZ = "Asia/Tokyo";
+    try {
+      const beklenen = execFileSync("/bin/ps", ["-o", "lstart=", "-p", String(process.pid)], { encoding: "utf8", env: { LC_ALL: "C", TZ: "UTC" } }).trim();
+      expect(baslangicOku(process.pid)).toBe(beklenen);
+    } finally {
+      if (eskiTz === undefined) delete process.env.TZ;
+      else process.env.TZ = eskiTz;
+    }
+  });
+
+  describe("ajan evi doğrulaması (N1)", () => {
+    const SABIT = "ajan evi güvenli değil";
+    const reddedilir = async (bag: ReturnType<typeof bagimlilik>) => {
+      const f = sahteSorgu({ mesajlar: [basariMesaji({ x: "a" })] });
+      const h = await sonucuBekleme(new GercekAjan({ ...bag, sorgu: f.sorgu }).calistir(istek()));
+      expect(h?.message).toBe(SABIT);
+      expect(f.gorulen.prompt, "hiçbir şey başlatılmadı").toBeUndefined();
+      expect(geciciKalan()).toEqual([]);
+    };
+
+    it("ajan evi sembolik bağ: reddedilir, hedef değişmez", async () => {
+      fs.rmSync(d("ajanEvi"), { recursive: true });
+      fs.mkdirSync(d("hedef"), { mode: 0o755 });
+      fs.symlinkSync(d("hedef"), d("ajanEvi"));
+      await reddedilir(bagimlilik());
+      expect(fs.readdirSync(d("hedef"))).toEqual([]);
+    });
+
+    it("ajanEvi/claude sembolik bağ: reddedilir, hedefe chmod/mkdir yapılmaz", async () => {
+      fs.mkdirSync(d("hedef"), { mode: 0o755 });
+      fs.symlinkSync(d("hedef"), d("ajanEvi", "claude"));
+      await reddedilir(bagimlilik());
+      expect(fs.statSync(d("hedef")).mode & 0o777).toBe(0o755);
+    });
+
+    it("grup/diğer yazabilir dizin ya da dizin olmayan: reddedilir, mod değişmez", async () => {
+      fs.chmodSync(d("ajanEvi"), 0o775);
+      await reddedilir(bagimlilik());
+      expect(fs.statSync(d("ajanEvi")).mode & 0o777).toBe(0o775);
+      fs.chmodSync(d("ajanEvi"), 0o755);
+      fs.rmSync(d("ajanEvi"), { recursive: true });
+      fs.writeFileSync(d("ajanEvi"), "dosya");
+      await reddedilir(bagimlilik());
+    });
+
+    it("eksikse 0700 ile oluşturulur (ajanEvi ve claude)", async () => {
+      fs.rmSync(d("ajanEvi"), { recursive: true });
+      const f = sahteSorgu({ mesajlar: [basariMesaji({ x: "a" })] });
+      await new GercekAjan({ ...bagimlilik(), sorgu: f.sorgu }).calistir(istek());
+      expect(fs.statSync(d("ajanEvi")).mode & 0o777).toBe(0o700);
+      expect(fs.statSync(d("ajanEvi", "claude")).mode & 0o777).toBe(0o700);
+    });
+
+    it("ajan evi köküne yer değiştirme/bağ denemesi sandbox'ta başarısız olur; claude da korunur", async () => {
+      const bag = bagimlilik({ cliYolu: KABUK, ekCalistirilabilir: ["/bin/mv", "/bin/ln", "/bin/rmdir", "/usr/bin/touch"] });
+      const argv = [
+        "-c",
+        `/bin/mv ${d("ajanEvi")} ${d("gecici", "eski")} 2>/dev/null && /bin/ln -s ${d("ev")} ${d("ajanEvi")} 2>/dev/null; ` +
+          `/bin/mv ${d("ajanEvi", "claude")} ${d("ajanEvi", "claude2")} 2>/dev/null; /bin/rmdir ${d("ajanEvi", "claude")} 2>/dev/null; ` +
+          `/usr/bin/touch ${d("ajanEvi", "tamam")}`,
+      ];
+      const { gorulen, sonuc } = calistir({ surec: { komut: KABUK, argv }, mesajlar: [basariMesaji({ x: "a" })] }, bag);
+      await sonucuBekleme(sonuc);
+      izle(gorulen);
+      expect(fs.lstatSync(d("ajanEvi")).isDirectory()).toBe(true);
+      expect(fs.existsSync(d("ajanEvi", "tamam"))).toBe(true);
+      expect(fs.existsSync(d("ajanEvi", "claude"))).toBe(true);
+      expect(fs.existsSync(d("ajanEvi", "claude2"))).toBe(false);
+    }, 15000);
+
+    it("koşu dizini silinirken içindeki sembolik bağ izlenmez", async () => {
+      fs.mkdirSync(d("hedef"));
+      fs.writeFileSync(d("hedef", "kal"), "x");
+      const bag = bagimlilik({ cliYolu: KABUK, ekCalistirilabilir: ["/bin/ln"] });
+      // koşu dizini adı bilinmez: tmp ve cwd'nin üst dizininde (TMPDIR) bağ kurulur
+      const argv = ["-c", `/bin/ln -s ${d("hedef")} "$TMPDIR/bag"; /bin/ln -s ${d("hedef")} bag2`];
+      const { gorulen, sonuc } = calistir({ surec: { komut: KABUK, argv }, mesajlar: [basariMesaji({ x: "a" })] }, bag);
+      await sonucuBekleme(sonuc);
+      izle(gorulen);
+      expect(fs.readFileSync(d("hedef", "kal"), "utf8")).toBe("x");
+      expect(geciciKalan()).toEqual([]);
+    }, 15000);
+  });
 
   describe("artikAjaniTemizle", () => {
     const BASLANGIC = "Wed Nov 25 01:00:00 2026";
@@ -592,6 +678,14 @@ describe("kapanış sırası ve artık ajan", () => {
       fs.mkdirSync(d("hedefdizin"));
       fs.mkdirSync(path.dirname(kayitDizini(EV())), { recursive: true });
       fs.symlinkSync(d("hedefdizin"), kayitDizini(EV()));
+      expect(() => kayitYaz({ ev: EV(), isler: ISLER(), pgid: 4242, baslangic: BASLANGIC })).toThrow();
+      expect(fs.readdirSync(d("hedefdizin"))).toEqual([]);
+    });
+
+    it("kayıt yazımı sembolik bağlı üst bileşeni (Application Support) reddeder", () => {
+      fs.mkdirSync(d("hedefdizin"));
+      fs.mkdirSync(path.join(EV(), "Library"), { recursive: true });
+      fs.symlinkSync(d("hedefdizin"), path.join(EV(), "Library", "Application Support"));
       expect(() => kayitYaz({ ev: EV(), isler: ISLER(), pgid: 4242, baslangic: BASLANGIC })).toThrow();
       expect(fs.readdirSync(d("hedefdizin"))).toEqual([]);
     });

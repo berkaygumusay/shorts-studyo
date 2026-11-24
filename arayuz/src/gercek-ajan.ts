@@ -2,9 +2,9 @@
 // Ajan çıktısı, stderr ve SDK hata metni hiçbir iletiye girmez; jeton yalnız ajan sürecinin ortamındadır.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, closeSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, statSync, writeSync } from "node:fs";
+import { chmodSync, closeSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeSync } from "node:fs";
 import os from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { query, type HookCallback, type Options, type SDKMessage, type SDKResultMessage } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import type { Ajan, AjanAsamasi, AjanIstegi, AjanSinirlari, AjanSonucu } from "./ajan.js";
@@ -121,7 +121,12 @@ export function kayitYolu(ev: string, isler: string): string {
 
 function psAlani(alan: "lstart" | "command", pid: number): string | null {
   try {
-    const c = execFileSync("/bin/ps", ["-o", `${alan}=`, "-p", String(pid)], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000 }).trim();
+    const c = execFileSync("/bin/ps", ["-o", `${alan}=`, "-p", String(pid)], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 5000,
+      env: { LC_ALL: "C", TZ: "UTC" }, // lstart yerel ayar ve saat dilimine bağlıdır; saklarken ve denetlerken aynı
+    }).trim();
     return c === "" ? null : c;
   } catch {
     return null;
@@ -149,6 +154,15 @@ function sembolikMi(yol: string): boolean {
   }
 }
 
+function dizinGuvenliTur(yol: string): boolean {
+  try {
+    const st = lstatSync(yol);
+    return st.isDirectory() && !st.isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
 /** Kayıt dizini güvenli mi: gerçek dizin (sembolik bağ değil) ve bu kullanıcıya ait. */
 function dizinGuvenli(dizin: string): boolean {
   try {
@@ -163,8 +177,15 @@ function dizinGuvenli(dizin: string): boolean {
 export function kayitYaz(o: { ev: string; isler: string; pgid: number; baslangic: string }): void {
   const dizin = kayitDizini(o.ev);
   const dosya = kayitYolu(o.ev, o.isler);
+  // Sahip olduğumuz üst bileşenler de sembolik bağ olamaz (mkdir -p bağı izlerdi).
+  const ustler = [join(o.ev, "Library"), join(o.ev, "Library", "Application Support")];
+  const ustDenetle = (): void => {
+    for (const u of ustler) if (varMi(u) && !dizinGuvenliTur(u)) throw new Error("kayıt dizini üst bileşeni güvenli değil");
+  };
+  ustDenetle();
   if (sembolikMi(dizin)) throw new Error("kayıt dizini sembolik bağ");
   mkdirSync(dizin, { recursive: true, mode: 0o700 });
+  ustDenetle();
   if (!dizinGuvenli(dizin)) throw new Error("kayıt dizini güvenli değil");
   chmodSync(dizin, 0o700);
   const gecici = `${dosya}.${process.pid}.tmp`;
@@ -254,6 +275,40 @@ export function artikAjaniTemizle(o: {
   return { oldurulen };
 }
 
+const AJAN_EVI_GUVENSIZ = "ajan evi güvenli değil";
+
+/**
+ * Ajanın yazabildiği kök dizin güvenli mi: gerçek dizin (sembolik bağ değil), bu kullanıcıya ait, grup/diğer yazamaz ve
+ * gerçek yolu `realpath(üst) + ad`. Yoksa 0700 ile oluşturulur (son bileşende sembolik bağ izlenmez: mkdir EEXIST verir);
+ * hiçbir durumda chmod yapılmaz. Sorun varsa sabit iletili hata; hiçbir şey başlatılmaz.
+ */
+export function yazilabilirKokuDogrula(yol: string, olustur: boolean): void {
+  const kotu = (): never => {
+    throw new Error(AJAN_EVI_GUVENSIZ);
+  };
+  try {
+    const ust = realpathSync(dirname(yol));
+    if (olustur && !varMi(yol)) mkdirSync(yol, { mode: 0o700 });
+    const st = lstatSync(yol);
+    if (st.isSymbolicLink() || !st.isDirectory()) return kotu();
+    if (typeof process.getuid === "function" && st.uid !== process.getuid()) return kotu();
+    if ((st.mode & 0o022) !== 0) return kotu();
+    if (realpathSync(yol) !== join(ust, basename(yol))) return kotu();
+  } catch (h) {
+    if (h instanceof Error && h.message === AJAN_EVI_GUVENSIZ) throw h;
+    kotu();
+  }
+}
+
+function varMi(yol: string): boolean {
+  try {
+    lstatSync(yol);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function dizinMi(yol: string): boolean {
   try {
     return statSync(yol).isDirectory();
@@ -277,6 +332,10 @@ export class GercekAjan implements Ajan {
     const model = b.modeller.coz(i.asama);
     const sinir = b.sinirlar[i.asama];
     const ev = b.ev ?? os.homedir();
+    // Profil kurulmadan önce: ajan evi ve yapılandırma dizini planted bağ/yabancı sahip/yazılabilir dizin olamaz.
+    mkdirSync(dirname(b.ajanEvi), { recursive: true });
+    yazilabilirKokuDogrula(b.ajanEvi, true);
+    yazilabilirKokuDogrula(join(b.ajanEvi, "claude"), true);
 
     const kok = mkdtempSync(join(b.geciciKok ?? os.tmpdir(), "shorts-ajan-"));
     const pgidler: number[] = [];
@@ -289,10 +348,9 @@ export class GercekAjan implements Ajan {
       const tmp = join(kok, "tmp");
       mkdirSync(cwd, { recursive: true });
       mkdirSync(tmp, { recursive: true });
-      mkdirSync(join(b.ajanEvi, "claude"), { recursive: true, mode: 0o700 });
 
       const profil = profilUret({
-        ev, cwd, tmp, ajanEvi: b.ajanEvi, okunur: i.okunur, yazilir: [], yazmaYasak: [], korunanKokler: [...b.korunanKokler, kayitDizini(ev)],
+        ev, cwd, tmp, ajanEvi: b.ajanEvi, okunur: i.okunur, yazilir: [], yazmaYasak: [join(b.ajanEvi, "claude")], korunanKokler: [...b.korunanKokler, kayitDizini(ev)],
         calistirilabilir: [b.cliYolu, ...CLI_EK_CALISTIRILABILIR, ...(b.ekCalistirilabilir ?? [])],
       });
       const temelOrtam = ajanOrtami({ ev: b.ajanEvi, tmp, yapilandirma: join(b.ajanEvi, "claude"), jeton: b.jeton, kullanici: os.userInfo().username });

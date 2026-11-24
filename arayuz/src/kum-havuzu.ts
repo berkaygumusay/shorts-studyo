@@ -120,7 +120,9 @@ export function profilUret(g: ProfilGirdisi): string {
   for (const p of [cwd, tmp, ajanEvi, ...yazilir]) e(`(allow file-write* ${alt(p)})`);
   e('(allow file-write* (literal "/dev/null") (literal "/dev/dtracehelper") (literal "/dev/zero"))');
 
-  // 7 yazma yasakları
+  // 7 yazma yasakları. Yazılabilir kök dizinlerin kendisi (düğüm) değiştirilemez: `subpath` kuralı düğümü de kapsar;
+  // yeniden adlandırma/silme/bağla değiştirme sonraki koşuda gerçek yolu başka yere çevirirdi. İçerik serbest kalır.
+  for (const p of [cwd, tmp, ajanEvi, ...yazilir]) e(`(deny file-write* ${tam(p)})`);
   for (const p of yazmaYasak) e(`(deny file-write* ${tam(p)})`);
 
   // 8 sert yasaklar (hepsini ezer)

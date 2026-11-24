@@ -354,3 +354,42 @@ describe("ortam", () => {
     expect(env.CARTESIA_API_KEY).toBeUndefined();
   });
 });
+
+describe("yazılabilir kök dizin düğümleri (N1)", () => {
+  const EK = ["/bin/mv", "/bin/rmdir", "/bin/ln", "/bin/chmod", "/bin/rm", "/bin/mkdir"];
+
+  it("kök düğümü yeniden adlandırılamaz, silinemez, bağla değiştirilemez, chmod edilemez; içerik serbest", async () => {
+    const k = kur({ calistirilabilir: [...TEMEL_EXEC, ...EK] });
+    const klasor = path.join(k.kok, "yazilir-ek");
+    const hedef = path.join(k.kok, "hedef");
+    fs.mkdirSync(hedef);
+    // ajanEvi/claude da çağıranın verdiği literal yasakla korunur
+    fs.mkdirSync(path.join(k.ajanEvi, "claude"));
+    fs.mkdirSync(klasor, { recursive: true });
+    const profil2 = profilUret({ ...k.girdi, calistirilabilir: [...TEMEL_EXEC, ...EK], yazilir: [...k.girdi.yazilir, klasor], yazmaYasak: [path.join(k.ajanEvi, "claude")] });
+    for (const kok of [k.cwd, k.tmp, k.ajanEvi, k.ek, klasor, path.join(k.ajanEvi, "claude")]) {
+      const yeni = kok + "-eski";
+      const mv = await kos(k, "/bin/mv", [kok, yeni], profil2);
+      expect(mv.code, `mv ${kok}`).not.toBe(0);
+      expect(fs.existsSync(yeni), `mv ${kok}`).toBe(false);
+      const rd = await kos(k, "/bin/rmdir", [kok], profil2);
+      expect(rd.code, `rmdir ${kok}`).not.toBe(0);
+      expect(fs.existsSync(kok)).toBe(true);
+      const rm = await kos(k, "/bin/rm", ["-rf", kok], profil2);
+      expect(fs.existsSync(kok), `rm -rf ${kok}`).toBe(true);
+      const ch = await kos(k, "/bin/chmod", ["777", kok], profil2);
+      expect(ch.code, `chmod ${kok}`).not.toBe(0);
+      expect(fs.statSync(kok).mode & 0o777, `chmod ${kok}`).not.toBe(0o777);
+      // değiştirme: yer değiştir + bağ
+      await kos(k, "/bin/sh", ["-c", `/bin/mv ${kok} ${yeni} && /bin/ln -s ${hedef} ${kok}`], profil2);
+      expect(fs.lstatSync(kok).isSymbolicLink(), `swap ${kok}`).toBe(false);
+      // içerik serbest (cwd'de çalışma dizini gerekmez; mutlak yollar)
+      const ic = path.join(kok, "alt");
+      expect((await kos(k, "/bin/mkdir", [ic], profil2)).code, `mkdir ${ic}`).toBe(0);
+      expect((await kos(k, "/usr/bin/touch", [path.join(ic, "f")], profil2)).code).toBe(0);
+      expect((await kos(k, "/bin/mv", [path.join(ic, "f"), path.join(ic, "g")], profil2)).code).toBe(0);
+      expect((await kos(k, "/bin/rm", [path.join(ic, "g")], profil2)).code).toBe(0);
+      expect((await kos(k, "/bin/rmdir", [ic], profil2)).code).toBe(0);
+    }
+  }, 120000);
+});
