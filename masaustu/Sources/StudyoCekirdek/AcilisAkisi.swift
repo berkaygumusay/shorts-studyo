@@ -32,6 +32,9 @@ public final class AcilisAkisi {
     public private(set) var asama: Asama = .basliyor
     public private(set) var model: StudyoModeli?
     public private(set) var istemci: StudyoAPI?
+    /// Bu sunucu bağlantısına bağlı tek `AjanModelleriModeli`: sunucu hazır olunca oluşur, aynı bağlantı boyunca aynı nesne kalır,
+    /// durdu/yeniden deneme/kapanışta bırakılır (yeni bağlantıya yeni nesne). Yüklemeyi (`yukle()`) görünüm tetikler.
+    public private(set) var ajanModelleri: AjanModelleriModeli?
     /// Uygulama ömrü boyunca tek depo: sunucu çökse de yeni modeller aynı taslakları görür.
     @ObservationIgnored public let taslaklar: TaslakDeposu
 
@@ -233,6 +236,7 @@ public final class AcilisAkisi {
                 case .tamam:
                     let m = modelUret?(api, taslaklar) ?? StudyoModeli(api: api, taslaklar: taslaklar)
                     istemci = api
+                    ajanModelleri = AjanModelleriModeli(api: api)
                     model = m
                     evre = .hazir
                     asamaAyarla(.hazir)
@@ -281,6 +285,7 @@ public final class AcilisAkisi {
         model?.durdur()
         model = nil
         istemci = nil
+        ajanModelleri = nil
     }
 
     // MARK: bekleyenler

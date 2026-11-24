@@ -1,0 +1,184 @@
+import Foundation
+import Testing
+@testable import StudyoCekirdek
+
+@MainActor
+struct KabukTestleri {
+    // MARK: ekran ve komut kapıları
+
+    @Test func ekran_secimi_asamadan() {
+        let yeniden = AcilisHatasi(tur: .diger, ileti: "x")
+        let kilit = AcilisHatasi(tur: .kilit, ileti: KILIT_PERDESI_ILETISI)
+        #expect(kabukEkrani(asama: .basliyor) == .aciliyor)
+        #expect(kabukEkrani(asama: .hazir) == .ana)
+        #expect(kabukEkrani(asama: .acilamadi(yeniden)) == .hata(yeniden, durdu: false, yenidenDene: true))
+        #expect(kabukEkrani(asama: .durdu(yeniden)) == .hata(yeniden, durdu: true, yenidenDene: true))
+        #expect(kabukEkrani(asama: .acilamadi(kilit)) == .hata(kilit, durdu: false, yenidenDene: false))
+        #expect(kabukEkrani(asama: .durdu(kilit)) == .hata(kilit, durdu: true, yenidenDene: false))
+        // kapanış: hata ekranı ve yeniden deneme yok
+        #expect(kabukEkrani(asama: .kapandi) == .kapaniyor)
+    }
+
+    @Test func komutlar_yalniz_hazir_ve_kilitsizken_acik() {
+        let h = AcilisHatasi(tur: .diger, ileti: "x")
+        let acik = kabukKomutDurumu(asama: .hazir, kilitli: false)
+        #expect(acik.yeniKesifEtkin && acik.paletEtkin && acik.gezinmeEtkin)
+        let kilitli = kabukKomutDurumu(asama: .hazir, kilitli: true)
+        #expect(!kilitli.yeniKesifEtkin && !kilitli.paletEtkin && !kilitli.gezinmeEtkin)
+        for a in [AcilisAkisi.Asama.basliyor, .acilamadi(h), .durdu(h), .kapandi] {
+            let d = kabukKomutDurumu(asama: a, kilitli: false)
+            #expect(!d.yeniKesifEtkin && !d.paletEtkin && !d.gezinmeEtkin)
+        }
+        // ayarlar ve çıkış hiçbir durumda kapanmaz
+        for a in [AcilisAkisi.Asama.basliyor, .hazir, .acilamadi(h), .durdu(h), .kapandi] {
+            for k in [false, true] {
+                let d = kabukKomutDurumu(asama: a, kilitli: k)
+                #expect(d.ayarlarEtkin && d.cikisEtkin)
+            }
+        }
+    }
+
+    @Test func palet_kilitle_kapanir_ve_kilit_kalkinca_acilmaz() {
+        var p = PaletKapisi()
+        p.ac(etkin: false)
+        #expect(!p.acik)
+        p.ac(etkin: true)
+        #expect(p.acik)
+        p.etkinlikDegisti(false)   // kilit geldi
+        #expect(!p.acik)
+        p.etkinlikDegisti(true)    // kilit kalktı
+        #expect(!p.acik)
+        p.degistir(etkin: true)
+        #expect(p.acik)
+        p.degistir(etkin: false)   // açıkken ⌘K kapatır
+        #expect(!p.acik)
+    }
+
+    // MARK: çıkış sırası
+
+    @Test func cikis_sirasi_ilk_suruyor_bitti() {
+        var k = KapanisDurumu()
+        #expect(!k.basladi)
+        #expect(k.basla() == .ilk)
+        #expect(k.basladi)
+        #expect(k.basla() == .suruyor)   // ikinci çıkış isteği: yanıt yok
+        #expect(k.basla() == .suruyor)
+        k.bitir()
+        #expect(k.basla() == .bitti)
+    }
+
+    // MARK: konum
+
+    @Test func konum_basligi_ve_serit_ozetten() throws {
+        let d = try StudyoJSON.coz(DurumYaniti.self, ornek("durum.json"))
+        #expect(konumBasligi(rota: .yeni(oyun: nil), durum: d) == "Yeni keşif")
+        #expect(konumBasligi(rota: .kesif("kesif-20261123-a1"), durum: d) == "RDR2 · konu seçimi")
+        #expect(konumBasligi(rota: .isKaydi("is-rdr2-gizem"), durum: d) == "RDR2 gizemi")
+        #expect(konumBasligi(rota: .isKaydi("yok"), durum: d) == "yok")
+        #expect(konumBasligi(rota: .kesif("yok"), durum: nil) == "Keşif")
+        #expect(seritKonumuOzetten(rota: .yeni(oyun: nil), durum: d) == 0)
+        #expect(seritKonumuOzetten(rota: .kesif("kesif-20261123-a1"), durum: d) == 2)
+        #expect(seritKonumuOzetten(rota: .isKaydi("is-rdr2-gizem"), durum: d) == 4)
+        #expect(seritKonumuOzetten(rota: .isKaydi("yok"), durum: nil) == 4)
+        #expect(SERIT_ADIMLARI.count == 6)
+        #expect(ajanRozeti("sahte") == "sahte ajan" && ajanRozeti("x") == "ajan: x")
+    }
+
+    // MARK: ayarlar
+
+    func gecici() -> UserDefaults {
+        let ad = "studyo.test.\(UUID().uuidString)"
+        let d = UserDefaults(suiteName: ad)!
+        d.removePersistentDomain(forName: ad)
+        return d
+    }
+
+    @Test func ayarlar_varsayilan_ve_kalicilik() {
+        let d = gecici()
+        let depo = URL(fileURLWithPath: "/depo")
+        let a = AyarlarModeli(ortam: [:], defaults: d, depo: depo)
+        #expect(a.ajanKipi == "sahte" && a.port == "4317" && a.senaryoDizini == "/depo/arayuz/test/kayitlar")
+        #expect(!a.ajanAlani.saltOkunur && !a.senaryoAlani.saltOkunur && !a.portAlani.saltOkunur)
+        a.port = "5000"
+        a.senaryoDizini = "/baska/dizin"
+        let oku = StudyoAyarlari.oku(d)
+        #expect(oku.port == 5000 && oku.senaryoDizini == "/baska/dizin" && oku.ajanKipi == "sahte")
+        // yeniden açılışta kalıcı
+        let b = AyarlarModeli(ortam: [:], defaults: d, depo: depo)
+        #expect(b.port == "5000" && b.senaryoDizini == "/baska/dizin")
+        // varsayılana dönmek kaydı siler
+        b.senaryoDizini = "/depo/arayuz/test/kayitlar"
+        b.port = ""
+        let son = StudyoAyarlari.oku(d)
+        #expect(son.senaryoDizini == nil && son.port == nil)
+    }
+
+    @Test func gecersiz_port_yazilmaz() {
+        let d = gecici()
+        let a = AyarlarModeli(ortam: [:], defaults: d, depo: nil)
+        a.port = "5000"
+        a.port = "70000"
+        #expect(a.portHatasi != nil)
+        #expect(StudyoAyarlari.oku(d).port == 5000)
+        a.port = "abc"
+        #expect(a.portHatasi != nil && StudyoAyarlari.oku(d).port == 5000)
+        a.port = "6000"
+        #expect(a.portHatasi == nil && StudyoAyarlari.oku(d).port == 6000)
+    }
+
+    @Test func ortamdan_gelen_alan_salt_okunur_ve_yazilmaz() {
+        let d = gecici()
+        StudyoAyarlari(ajanKipi: "sahte", senaryoDizini: "/kayitli", port: 4000).yaz(d)
+        let ortam = ["ARAYUZ_PORT": "4999", "ARAYUZ_SENARYO": "/ortam/dizin", "ARAYUZ_AJAN": "sahte"]
+        let a = AyarlarModeli(ortam: ortam, defaults: d, depo: nil)
+        #expect(a.portAlani.saltOkunur && a.portAlani.ortamdan == "4999" && a.port == "4999")
+        #expect(a.senaryoAlani.saltOkunur && a.senaryoDizini == "/ortam/dizin")
+        #expect(a.ajanAlani.saltOkunur)
+        // salt okunur alan değişse bile kayıtlı ayar ortam değeriyle ezilmez
+        a.port = "1234"
+        a.senaryoDizini = "/x"
+        let oku = StudyoAyarlari.oku(d)
+        #expect(oku.port == 4000 && oku.senaryoDizini == "/kayitli")
+    }
+
+    @Test func bos_ortam_degiskeni_ortamdan_sayilmaz() {
+        let a = AyarlarModeli(ortam: ["ARAYUZ_PORT": "", "ARAYUZ_SENARYO": ""], defaults: gecici(), depo: nil)
+        #expect(!a.portAlani.saltOkunur && !a.senaryoAlani.saltOkunur)
+    }
+
+    @Test func ortam_portu_ham_gosterilir() {
+        let a = AyarlarModeli(ortam: ["ARAYUZ_PORT": "abc"], defaults: gecici(), depo: nil)
+        #expect(a.portAlani.saltOkunur && a.port == "abc")
+    }
+
+    // MARK: ajan modelleri ömrü
+
+    @Test func ajan_modelleri_bagliyla_dogar_ve_olur() async {
+        let s0 = SahteSurec(), s1 = SahteSurec()
+        let k = AkisKurulumu(surecler: [s0, s1])
+        let a = k.akis()
+        #expect(a.ajanModelleri == nil)
+        k.api.ekle("oturumAc", .tamam(durum: 200, veri: Bos()))
+        k.api.ekle("durum", .tamam(durum: 200, veri: durumYaniti()))
+        let t = Task { @MainActor in await a.baslat() }
+        #expect(await bekle { k.komutlar.count > 0 })
+        s0.hazirVer()
+        await t.value
+        let ilk = a.ajanModelleri
+        #expect(ilk != nil)
+        #expect(a.ajanModelleri === ilk)   // aynı bağlantı boyunca tek nesne
+        #expect(k.api.cagri("ajanModelleri") == 0)   // çekirdek kendiliğinden yüklemez
+        s0.ciktiVer(kod: 1, ["çöktü"])
+        #expect(await bekle { a.asama != .hazir })
+        #expect(a.ajanModelleri == nil)
+        k.api.ekle("oturumAc", .tamam(durum: 200, veri: Bos()))
+        k.api.ekle("durum", .tamam(durum: 200, veri: durumYaniti()))
+        let r = Task { @MainActor in await a.yenidenDene() }
+        #expect(await bekle { k.komutlar.count == 2 })
+        s1.hazirVer()
+        await r.value
+        #expect(a.ajanModelleri != nil && a.ajanModelleri !== ilk)   // yeni bağlantıya yeni nesne
+        await a.kapat()
+        #expect(a.ajanModelleri == nil)
+    }
+}

@@ -1,11 +1,67 @@
 import SwiftUI
+import AppKit
 import StudyoCekirdek
 
+/// `--onizleme` ve `--simge-iconset` hiçbir sunucu ya da uygulama modeli başlatmadan döner.
 @main
-struct ShortsStudyoUygulamasi: App {
-    var body: some Scene {
-        WindowGroup("Shorts Stüdyo") {
-            Color.clear.frame(minWidth: 480, minHeight: 320)
+enum Giris {
+    static func main() {
+        let a = CommandLine.arguments
+        if a.count > 1, a[1] == "--onizleme" {
+            guard a.count == 4 else {
+                FileHandle.standardError.write(Data("kullanım: ShortsStudyo --onizleme <kabuk|kilit|acilamadi|ayarlar|uyari|palet> <cikti.png>\n".utf8))
+                exit(2)
+            }
+            Onizleme.calistir(ad: a[2], cikti: a[3])
         }
+        if a.count > 1, a[1] == "--simge-iconset" {
+            guard a.count == 3 else {
+                FileHandle.standardError.write(Data("kullanım: ShortsStudyo --simge-iconset <dizin>\n".utf8))
+                exit(2)
+            }
+            exit(Simge.yaz(dizin: a[2]) ? 0 : 1)
+        }
+        ShortsStudyoUygulamasi.main()
+    }
+}
+
+struct ShortsStudyoUygulamasi: App {
+    @NSApplicationDelegateAdaptor(UygulamaTemsilcisi.self) private var temsilci
+    private let uygulama = UygulamaModeli.ortak
+
+    var body: some Scene {
+        Window("Shorts Stüdyo", id: "ana") {
+            AnaPencere(uygulama: uygulama)
+        }
+        .windowStyle(.hiddenTitleBar)
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                YeniKesifKomutu(uygulama: uygulama)
+                PaletKomutu(uygulama: uygulama)
+            }
+        }
+
+        Settings {
+            AyarlarSahnesi(uygulama: uygulama)
+        }
+    }
+}
+
+// Her menü düğmesi kendi görünümünde: gözlem (kilit/aşama) bu görünümü yeniler.
+private struct YeniKesifKomutu: View {
+    let uygulama: UygulamaModeli
+    var body: some View {
+        Button { uygulama.yeniKesif() } label: { Text(verbatim: "Yeni keşif") }
+            .keyboardShortcut("n", modifiers: .command)
+            .disabled(!uygulama.komutlar.yeniKesifEtkin)
+    }
+}
+
+private struct PaletKomutu: View {
+    let uygulama: UygulamaModeli
+    var body: some View {
+        Button { uygulama.paletDegistir() } label: { Text(verbatim: "Komut paleti") }
+            .keyboardShortcut("k", modifiers: .command)
+            .disabled(!uygulama.komutlar.paletEtkin)
     }
 }

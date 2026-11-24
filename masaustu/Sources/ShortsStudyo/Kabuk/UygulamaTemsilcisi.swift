@@ -1,0 +1,77 @@
+import AppKit
+import StudyoCekirdek
+
+/// Sunucu ömrü pencereden bağımsızdır: açılış `applicationDidFinishLaunching`'te başlar, çıkış burada kapanır.
+final class UygulamaTemsilcisi: NSObject, NSApplicationDelegate {
+    private var sinyalKaynaklari: [DispatchSourceSignal] = []
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        signal(SIGPIPE, SIG_IGN)
+        NSApp.appearance = NSAppearance(named: .darkAqua)
+        sinyalleriKur()
+        let m = UygulamaModeli.ortak
+        Task { @MainActor in await m.acilis.baslat() }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag {
+            let ana = NSApp.windows.first(where: { $0.canBecomeMain && $0.title == "Shorts Stüdyo" }) ?? NSApp.windows.first(where: { $0.canBecomeMain })
+            ana?.makeKeyAndOrderFront(nil)
+        }
+        return true
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        MainActor.assumeIsolated {
+            let m = UygulamaModeli.ortak
+            // Kapatma zaten sürüyorsa (ikinci ⌘Q ya da sinyal) ikinci bir yanıt verilmez; bitmişse hemen çıkılır.
+            if m.kapanis.basladi {
+                return m.kapanis.basla() == .bitti ? .terminateNow : .terminateLater
+            }
+            if m.acilis.cikisSorulmali && !Self.cikisiOnayla() { return .terminateCancel }
+            _ = m.kapanis.basla()
+            Task { @MainActor in
+                await m.acilis.kapat()
+                m.kapanis.bitir()
+                NSApp.reply(toApplicationShouldTerminate: true)
+            }
+            return .terminateLater
+        }
+    }
+
+    /// İlk düğme "Vazgeç" (varsayılan, Return); ikincisi "Çık".
+    @MainActor private static func cikisiOnayla() -> Bool {
+        let a = NSAlert()
+        a.messageText = CIKIS_SORUSU
+        a.addButton(withTitle: "Vazgeç")
+        a.addButton(withTitle: "Çık")
+        return a.runModal() == .alertSecondButtonReturn
+    }
+
+    /// SIGTERM/SIGINT: sormadan aynı kapanış (alt süreç `kapat()` ile durur), sonra doğrudan çıkış.
+    private func sinyalleriKur() {
+        for s in [SIGTERM, SIGINT] {
+            signal(s, SIG_IGN)
+            let k = DispatchSource.makeSignalSource(signal: s, queue: .main)
+            k.setEventHandler {
+                MainActor.assumeIsolated {
+                    let m = UygulamaModeli.ortak
+                    switch m.kapanis.basla() {
+                    case .bitti: exit(0)
+                    case .suruyor: break   // başka bir yol kapatıyor; o çıkışı tamamlar
+                    case .ilk:
+                        Task { @MainActor in
+                            await m.acilis.kapat()
+                            m.kapanis.bitir()
+                            exit(0)
+                        }
+                    }
+                }
+            }
+            k.resume()
+            sinyalKaynaklari.append(k)
+        }
+    }
+}

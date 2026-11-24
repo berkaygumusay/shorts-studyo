@@ -21,7 +21,7 @@ public enum ApiSonuc<T: Sendable>: Sendable {
 public enum MedyaAnahtari: String, CaseIterable, Sendable { case video, paylas, kareler, kanca }
 
 /// `{"oturum":true}` gibi gövdeler: içerik okunmaz.
-public struct Bos: Decodable, Sendable {}
+public struct Bos: Decodable, Sendable { public init() {} }
 
 public struct IptalYaniti: Codable, Equatable, Sendable { public var iptal: Bool }
 
