@@ -313,6 +313,7 @@ public final class IsOturumu {
     public private(set) var bildirilenHata: String?
     @ObservationIgnored private var hataImzasi: String?
     @ObservationIgnored private var hataYenilendi = false
+    @ObservationIgnored private var hataOkumasi = 0
 
     private func yanitImzasi() -> String? { veri.map { "\($0.kayit.durum.rawValue)|\($0.kayit.asama.rawValue)|\($0.kayit.guncelleme)" } }
 
@@ -320,15 +321,17 @@ public final class IsOturumu {
         bildirilenHata = ileti
         hataImzasi = yanitImzasi()
         hataYenilendi = false
+        hataOkumasi = yukleyici.okumaSayisi
     }
 
     public func bildirilenHatayiKapat() { bildirilenHata = nil }
 
-    /// Görünüm yeni yanıtta çağırır: hatadan sonraki ilk değişiklik hatayı doğuran yeniden okumadır (hata kalır, imza güncellenir);
-    /// ondan sonraki her durum değişikliği hatayı çözülmüş sayar.
+    /// Görünüm her kabul edilen okumada çağırır: hatadan sonraki İLK okuma hatayı doğuran yeniden okumadır (değişmese de sayılır;
+    /// hata kalır, imza güncellenir); ondan sonraki her durum değişikliği hatayı çözülmüş sayar.
     public func yanitGeldi() {
-        guard bildirilenHata != nil, let yeni = yanitImzasi(), yeni != hataImzasi else { return }
-        if hataYenilendi { bildirilenHata = nil } else { hataYenilendi = true; hataImzasi = yeni }
+        guard bildirilenHata != nil, yukleyici.okumaSayisi > hataOkumasi, let yeni = yanitImzasi() else { return }
+        if !hataYenilendi { hataYenilendi = true; hataImzasi = yeni; return }
+        if yeni != hataImzasi { bildirilenHata = nil }
     }
 
     /// Üretim ekranının oturumu (yanıt yüklenmeden de kurulur: ekran "yükleniyor" gösterir); yükleyici bu oturumunkidir.

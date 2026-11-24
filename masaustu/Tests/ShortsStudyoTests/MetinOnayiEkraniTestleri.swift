@@ -183,4 +183,39 @@ struct MetinOnayiEkraniTestleri {
         #expect(!e.o.metinBilesimiAcik && e.o.kancaEtkin && tamEsit(t.string, e.o.durum.metin))
         e.pencere.contentView = nil
     }
+
+    @Test func bilesim_sirasinda_yeni_taslak_alinamaz_commit_ustune_yazmaz() async {
+        let e = await Ekran.kur(yanit("yeni", "Sunucu metni."), kayit: ("eski", "Benim duzenlemem."))
+        let t = e.duzenleyici
+        e.pencere.makeFirstResponder(t)
+        t.setSelectedRange(NSRange(location: 0, length: 0))
+        t.setMarkedText("kan", selectedRange: NSRange(location: 3, length: 0), replacementRange: e.bosKonum)
+        await e.bekle()
+        #expect(e.o.metinBilesimiAcik && e.o.durum.cakisma)
+        e.o.yeniTaslagiAl()                                   // bileşim sürerken yutulur
+        await e.bekle()
+        t.insertText("KAN", replacementRange: e.bosKonum)     // bileşim kesinleşir
+        await e.bekle()
+        #expect(e.o.durum.cakisma && e.o.durum.temel == "eski")   // eski metin yeni taslağın sha'sına taşınmadı
+        #expect(tamEsit(t.string, e.o.durum.metin) && t.string.hasPrefix("KAN"))
+        e.o.yeniTaslagiAl()                                   // bileşim bitti: artık alınabilir
+        await e.bekle()
+        #expect(!e.o.durum.cakisma && e.duzenleyici.string == "Sunucu metni.")
+        e.pencere.contentView = nil
+    }
+
+    @Test func bilesim_sirasinda_kanca_ve_model_degisimi_commiti_ezmez() async {
+        let e = await Ekran.kur(yanit())
+        let t = e.duzenleyici
+        e.pencere.makeFirstResponder(t)
+        t.setSelectedRange(NSRange(location: 0, length: 0))
+        t.setMarkedText("kan", selectedRange: NSRange(location: 3, length: 0), replacementRange: e.bosKonum)
+        await e.bekle()
+        e.o.kancaKullan("Yeni kanca!")                         // bileşim sürerken yutulur
+        await e.bekle()
+        t.insertText("KAN", replacementRange: e.bosKonum)
+        await e.bekle()
+        #expect(tamEsit(t.string, e.o.durum.metin) && t.string.hasPrefix("KAN") && !t.string.contains("Yeni kanca!"))
+        e.pencere.contentView = nil
+    }
 }

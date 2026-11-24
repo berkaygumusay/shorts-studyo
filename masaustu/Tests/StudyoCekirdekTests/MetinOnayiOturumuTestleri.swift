@@ -448,6 +448,64 @@ struct MetinOnayiOturumuTestleri {
         io.durdur()
     }
 
+    @Test func yeni_taslak_bilesim_sirasinda_kapali() async {
+        let m = await modelKur()
+        m.taslaklar.yaz("is-1", sha: "eski", metin: "Benim duzenlemem.")
+        let (io, o) = await kur(m, metinYaniti(sha: "yeni", metin: "Sunucu."))
+        #expect(o.yeniTaslakEtkin)
+        o.bilesimDegisti(metin: true, kimlik: KIM)
+        #expect(!o.yeniTaslakEtkin)
+        o.yeniTaslagiAl()
+        #expect(o.durum.cakisma && o.durum.metin == "Benim duzenlemem." && o.durum.temel == "eski")
+        o.bilesimDegisti(metin: false, kimlik: KIM)
+        o.yeniTaslagiAl()
+        #expect(!o.durum.cakisma && o.durum.metin == "Sunucu.")
+        io.durdur()
+    }
+
+    @Test func yanit_tohumlamasi_bilesim_sirasinda_ertelenir() async {
+        let m = await modelKur()
+        let (io, o) = await kur(m, metinYaniti(taslak: false))
+        o.bilesimDegisti(metin: true, kimlik: KIM)
+        api.ekle("isOku", .tamam(durum: 200, veri: metinYaniti(sha: "s1", metin: "Taslak metni.", guncelleme: "g2")))
+        io.yukleyici.yenile()
+        #expect(await bekle { io.veri?.taslak != nil })
+        o.yanitUygula()
+        #expect(o.durum.metin == "")                 // bileşim sürerken model metni değiştirilmez
+        o.bilesimDegisti(metin: false, kimlik: KIM)
+        #expect(o.durum.metin == "Taslak metni." && !o.durum.cakisma)
+        io.durdur()
+    }
+
+    @Test func bilesim_nedeni_metni_return_esc_der() async {
+        let m = await modelKur()
+        let (io, o) = await kur(m)
+        o.bilesimDegisti(metin: true, kimlik: KIM)
+        let n = o.bilesimNedeni ?? ""
+        #expect(n.contains("Return") && n.contains("Esc") && !n.contains("dışarı tıkla"))
+        io.durdur()
+    }
+
+    @Test func degismeyen_yeniden_okuma_da_409_okumasi_sayilir() async {
+        let m = await modelKur()
+        let (io, o) = await kur(m)
+        o.okudumDegistir(true)
+        api.ekle("metinOnayla", ApiSonuc<IsKaydi>.hata(durum: 409, ileti: "iş metin onayı beklemiyor"))
+        api.ekle("isOku", .tamam(durum: 200, veri: metinYaniti()))        // aynı yanıt: durum değişmedi
+        o.onayla()
+        #expect(await bekle { io.bildirilenHata != nil && api.biten("isOku") == 2 })
+        await yarat()
+        io.yanitGeldi()
+        #expect(io.bildirilenHata != nil)                                    // hata kalır
+        api.ekle("isOku", .tamam(durum: 200, veri: metinYaniti(guncelleme: "g3")))
+        io.yukleyici.yenile()
+        #expect(await bekle { io.veri?.kayit.guncelleme == "g3" })
+        await yarat()
+        io.yanitGeldi()
+        #expect(io.bildirilenHata == nil)                                    // ilk gerçek durum değişikliğinde kalkar
+        io.durdur()
+    }
+
     @Test func canli_metin_kanonik_esdeger_farkli_sayilir() async {
         let m = await modelKur()
         let (io, o) = await kur(m, metinYaniti(metin: "caf\u{e9}"))

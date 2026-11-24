@@ -113,6 +113,6 @@ private struct IsSahnesi: View {
         .onAppear { oturum.baslat() }
         .onDisappear { oturum.durdur() }
         .onChange(of: oturum.imza, initial: true) { _, y in oturum.yukleyici.imzaDegisti(y) }
-        .onChange(of: oturum.veri) { _, _ in oturum.yanitGeldi() }
+        .onChange(of: oturum.yukleyici.okumaSayisi) { _, _ in oturum.yanitGeldi() }
     }
 }

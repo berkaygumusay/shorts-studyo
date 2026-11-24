@@ -34,9 +34,10 @@ public struct MetinOnayiDurumu: Equatable, Sendable {
         kutulariSifirla()
     }
 
-    public mutating func yanitGuncellendi(_ y: IsYaniti) {
+    /// `tohumla`: false iken (bileşim sürüyor) metin/temel yeniden tohumlanmaz; sonra yeniden uygulanır.
+    public mutating func yanitGuncellendi(_ y: IsYaniti, tohumla: Bool = true) {
         // Taslak yokken bağlanıp (okuma hatası) sonra okunduysa ve düzenleme yoksa: taslakla tohumla, sahte çakışma olmasın.
-        if !tohumlu, let t = y.taslak {
+        if tohumla, !tohumlu, let t = y.taslak {
             temel = t.sha
             metin = t.cikti.metin
             uyariMetni = nil

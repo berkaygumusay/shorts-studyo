@@ -96,7 +96,7 @@ public final class MetinOnayiOturumu {
     /// Yalnız kendi yükleyicisini okur: başka bir kaydın geç yanıtı bu oturuma dokunamaz.
     public func yanitUygula() {
         guard let y = yukleyici.veri else { return }
-        durum.yanitGuncellendi(y)
+        durum.yanitGuncellendi(y, tohumla: !metinBilesimiAcik)
         let a = metinIstekAnahtari(ad: ad, yanit: y)
         onay.anahtarDegisti(a)
         duzeltIstegi.anahtarDegisti(a)
@@ -113,7 +113,8 @@ public final class MetinOnayiOturumu {
     /// Metin kutusu bekleme sırasında salt okunurdur.
     public var duzenlemeKilitli: Bool { bekliyor }
     public var kancaEtkin: Bool { !bekliyor && !metinBilesimiAcik && durum.yanit.taslak != nil }
-    public var yeniTaslakEtkin: Bool { !bekliyor && durum.cakisma }
+    /// Bileşim sürerken kapalı: aksi halde bileşimin kesinleşmesi eski metni yeni taslağın üstüne yazardı.
+    public var yeniTaslakEtkin: Bool { !bekliyor && !metinBilesimiAcik && durum.cakisma }
     public var okudumGorunur: Bool { durum.yanit.taslak != nil }
     public var uyariKutusuGorunur: Bool { durum.uyariKutusuGerekli }
     /// Görünür hata: üç kaynaktan (onay, düzeltme, oturum) EN YENİSİ; eski bir hata yenisini gizlemez.
@@ -127,7 +128,9 @@ public final class MetinOnayiOturumu {
     /// kapanışı yenisinin durumunu silmez. Kimlik kaldırılırken `false` ile bırakılır.
     public func bilesimDegisti(metin acik: Bool, kimlik: UUID) {
         if acik { metinBilesimleri.insert(kimlik) } else { metinBilesimleri.remove(kimlik) }
+        let oncekiAcik = metinBilesimiAcik
         metinBilesimiAcik = !metinBilesimleri.isEmpty
+        if oncekiAcik && !metinBilesimiAcik { yanitUygula() }   // bileşim sürerken ertelenen yeniden tohumlama
     }
     public func bilesimDegisti(not acik: Bool, kimlik: UUID) {
         if acik { notBilesimleri.insert(kimlik) } else { notBilesimleri.remove(kimlik) }
@@ -142,8 +145,8 @@ public final class MetinOnayiOturumu {
 
     /// Onay/düzeltme bileşim yüzünden kapalıysa kısa görünür neden (kapı sessizce kapanmasın).
     public var bilesimNedeni: String? {
-        if metinBilesimiAcik { return "Giriş yöntemi bileşimi açık: bitirince (Return ya da dışarı tıkla) onay açılır." }
-        if notBilesimiAcik { return "Not için giriş yöntemi bileşimi açık: bitirince yeniden yaz açılır." }
+        if metinBilesimiAcik { return "Giriş yöntemi bileşimi açık: Return ya da Esc ile bitirince onay ve yeni taslak açılır." }
+        if notBilesimiAcik { return "Not için giriş yöntemi bileşimi açık: Return ya da Esc ile bitirince yeniden yaz açılır." }
         return nil
     }
     public var taslakHatasi: String? { durum.yanit.taslak == nil ? "Taslak okunamadı; işi yeniden oku." : nil }

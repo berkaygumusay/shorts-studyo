@@ -8,6 +8,8 @@ import Observation
 public final class KayitYukleyici<T: Decodable & Sendable> {
     public private(set) var veri: T?
     public private(set) var hata: String?
+    /// Kabul edilen (güncel) başarılı okuma sayısı: değişmeyen yanıt da sayılır (`veri` eşitken gözlem tetiklemez).
+    public private(set) var okumaSayisi = 0
     /// Bir okuma sürüyor (ilk yükleme hatasından sonra "Yeniden oku" ilerleme gösterebilsin).
     public private(set) var okuyor = false
     public var olaylar: [Olay] { akis?.olaylar ?? [] }
@@ -120,6 +122,7 @@ public final class KayitYukleyici<T: Decodable & Sendable> {
         case .tamam(_, let v):
             veri = v
             hata = nil
+            okumaSayisi += 1
         case .hata(_, let ileti):
             hata = ileti
         }
