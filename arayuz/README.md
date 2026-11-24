@@ -94,6 +94,11 @@ Hiçbir dosyaya, günlüğe, olay akışına, HTTP yanıtına ya da tarayıcıya
 Ajan `~/Library/Application Support/shorts-studyo` altında çalışır (`HOME`); yapılandırma `<ajan evi>/claude`
 (`CLAUDE_CONFIG_DIR`). Oturum dökümleri orada kalır; dizini silmek güvenlidir.
 
+Çalışan ajan kaydı (kapanışta silinir) ajan evinde değil, `~/Library/Application Support/shorts-studyo-kayit/<isler kökü özeti>.json`
+altındadır (0700/0600; kum havuzu bu dizini okuyup yazamaz). Sunucu çökerse bir sonraki **gerçek kipte** başlangıç artık grubu
+yalnız komut satırı kendi Claude ikilisi ve kayıtlı başlangıç zamanı eşleşiyorsa öldürür. Sahte kipte açılış bu temizliği
+yapmaz: çöküşten sonra kipi sahteye çevirdiysen artık süreç, gerçek kipe dönene dek kalabilir.
+
 ### Kum havuzu
 
 Ajan `sandbox-exec` profili içinde çalışır: **ağ** yalnız dış adresler (yerel adres yok: `127.0.0.1`/`::1`'e bağlanamaz),
@@ -165,3 +170,7 @@ ve sunucu kilidini sınar.
 ve sahte `tara/topla/seslendir/sik/zaman/yt-dlp` (ağ yok, ücretli çağrı yok; gerçek `onayla/kur/kontrol/paket` yalnız geçici
 köklerde), `127.0.0.1:4390`. Hazır satırı (belirteçli adres) yazılır; uygulama onu okur, tarayıcıda açılmaz.
 SIGINT/SIGTERM'de sunucu kapanır ve geçici dizin silinir. Çalışırken depoda dosya düzenlemeyin (bütünlük kapısı kilitler).
+
+Uygulama ya da sunucu açıkken bu depoda test, kurulum (`npm ci`/`install`), derleme ya da dosya düzenleme çalıştırma: bütünlük kapısı
+`arayuz/` ağacını (node_modules dahil) izler, fark görürse sunucuyu kilitler. Testin vite/vitest önbelleği bu yüzden `arayuz/` dışında
+(`os.tmpdir()`) tutulur; yine de eşzamanlı çalıştırma önerilmez.
