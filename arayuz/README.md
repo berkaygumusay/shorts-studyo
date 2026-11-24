@@ -94,5 +94,5 @@ ve sunucu kilidini sınar.
 
 `npm --prefix arayuz run duman:sunucu` tarayıcıda elle tıklamak için bir duman sunucusu açar: `mkdtemp` ile geçici kökler, sahte ajan
 ve sahte `tara/topla/seslendir/sik/zaman/yt-dlp` (ağ yok, ücretli çağrı yok; gerçek `onayla/kur/kontrol/paket` yalnız geçici
-köklerde), `127.0.0.1:4390`. Giriş adresi (belirteçli) yazılır; önce `npm --prefix arayuz run istemci:derle` gerekir.
+köklerde), `127.0.0.1:4390`. Giriş adresi (belirteçli) yazılır.
 SIGINT/SIGTERM'de sunucu kapanır ve geçici dizin silinir. Çalışırken depoda dosya düzenlemeyin (bütünlük kapısı kilitler).

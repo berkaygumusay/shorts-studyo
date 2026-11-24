@@ -73,6 +73,7 @@ case "$komut" in
              fi
              if [ "$acik" = 1 ]; then
                [ -d "$APP" ] || { echo "arayuz açık (pid $kp); önce kapat" >&2; exit 1; }
+               echo "arayuz açık (pid $kp); derleme atlandı" >&2
              else
                "$M/masaustu/paketle.sh" --guncel-mi || "$M/masaustu/paketle.sh" || exit 1
              fi

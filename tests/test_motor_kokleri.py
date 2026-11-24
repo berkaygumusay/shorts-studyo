@@ -69,14 +69,14 @@ def _masaustu_ortami(tmp_path):
     sahte.mkdir()
     iz = tmp_path / "iz"
     (sahte / "swift").write_text(f"#!/bin/sh\necho swift >> {iz}\n")
-    (sahte / "open").write_text(f'#!/bin/sh\nprintf "open %s\\n" "$*" >> {iz}\n')
+    (sahte / "open").write_text(f'#!/bin/sh\necho OPEN >> {iz}\nprintf "ARG %s\\n" "$@" >> {iz}\n')
     for f in ("swift", "open"):
         (sahte / f).chmod(0o755)
     return kok, cikti, sahte, iz
 
 
-def _masaustu(kok, cikti, sahte):
-    env = {**os.environ, "MOTOR_ISLER": str(kok), "STUDYO_CIKTI": str(cikti)}
+def _masaustu(kok, cikti, sahte, ek=None):
+    env = {**os.environ, "MOTOR_ISLER": str(kok), "STUDYO_CIKTI": str(cikti), **(ek or {})}
     env["PATH"] = f"{sahte}{os.pathsep}{env['PATH']}"
     return subprocess.run([str(DEPO / "motor.sh"), "masaustu"], capture_output=True, text=True, env=env, timeout=30)
 
@@ -94,13 +94,31 @@ def test_masaustu_kilitliyken_acilmaz(tmp_path):
 def test_masaustu_acikken_derlemez(tmp_path):
     kok, cikti, sahte, iz = _masaustu_ortami(tmp_path)
     (kok / ".arayuz.kilit").write_text(str(os.getpid()))  # canlı pid: çalışan sunucu
-    r = _masaustu(kok, cikti, sahte)
+    ek = {"ARAYUZ_SENARYO": "bir iki  üç", "CARTESIA_API_KEY": "gizli-anahtar"}
+    r = _masaustu(kok, cikti, sahte, ek)
     assert r.returncode == 0, r.stderr
+    assert f"arayuz açık (pid {os.getpid()}); derleme atlandı" in r.stderr
     satirlar = iz.read_text().splitlines()
-    assert not any(s.startswith("swift") for s in satirlar)  # derleme denenmedi
-    acilan = [s for s in satirlar if s.startswith("open")]
-    assert len(acilan) == 1 and acilan[0].endswith(".app")
-    assert "--env MOTOR_ISLER=" + str(kok) in acilan[0]
+    assert "swift" not in satirlar  # derleme denenmedi
+    assert satirlar.count("OPEN") == 1
+    argler = [s[4:] for s in satirlar if s.startswith("ARG ")]
+    assert argler[-1].endswith(".app")
+    i = argler.index(f"MOTOR_ISLER={kok}")
+    assert argler[i - 1] == "--env"
+    assert "ARAYUZ_SENARYO=bir iki  üç" in argler  # boşluklu değer tek argüman
+    assert not any("CARTESIA" in a or "gizli-anahtar" in a for a in argler)  # izinli liste dışı geçmez
+
+
+def test_masaustu_olu_pid_kilidi_derler(tmp_path):
+    kok, cikti, sahte, iz = _masaustu_ortami(tmp_path)
+    olu = subprocess.Popen(["true"])
+    olu.wait()
+    (kok / ".arayuz.kilit").write_text(str(olu.pid))
+    r = _masaustu(kok, cikti, sahte)
+    satirlar = iz.read_text().splitlines()
+    assert "swift" in satirlar  # eski kilit derlemeyi engellemez
+    assert "OPEN" not in satirlar  # sahte swift çıktı üretmediği için paketleme düştü
+    assert r.returncode == 1
 
 
 def test_masaustu_acikken_uygulama_yoksa_cikar(tmp_path):

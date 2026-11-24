@@ -32,7 +32,7 @@ function bizimSunucular(): number[] {
   const p = spawnSync("pgrep", ["-f", "test/duman/sunucu.ts"], { encoding: "utf8" });
   const pidler = p.stdout.split("\n").map(Number).filter((n) => Number.isInteger(n) && n > 0 && n !== process.pid);
   return pidler.filter((pid) => {
-    const l = spawnSync("lsof", ["-a", "-d", "cwd", "-Fn", "-p", String(pid)], { encoding: "utf8" });
+    const l = spawnSync("lsof", ["-a", "-d", "cwd", "-Fn", "-p", String(pid)], { encoding: "utf8", env: { ...process.env, LC_ALL: "en_US.UTF-8" } });
     if (!l.stdout.split("\n").includes(`n${path.join(DEPO, "arayuz")}`)) return false;
     const e = spawnSync("ps", ["eww", "-p", String(pid)], { encoding: "utf8" });
     return new RegExp(`(^|\\s)ARAYUZ_PORT=${port}(\\s|$)`).test(e.stdout);
@@ -75,9 +75,11 @@ async function main(): Promise<void> {
   const durdur = (): void => {
     if (!cikti) cocuk.kill("SIGTERM");
   };
+  // Her çıkış yolunda (hata, sinyal) uygulama sahipsiz kalmaz.
+  for (const sinyal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(sinyal, durdur);
+  process.on("exit", durdur);
 
   if (!dene) {
-    for (const s of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(s, durdur);
     const kod = await cikis;
     await sonKontrol();
     process.exit(kod === 0 ? 0 : kod ?? 1);
@@ -95,19 +97,22 @@ async function main(): Promise<void> {
     await bekle(500);
   }
   if (!hazir) {
+    const erkenCikti = cikti; // durdur()'dan ÖNCE: gerçek zaman aşımı "çıktı" diye yanlış raporlanmasın
     durdur();
     await Promise.race([cikis, bekle(15_000)]);
     if (!cikti) cocuk.kill("SIGKILL");
-    hata(cikti ? "uygulama sunucu hazır olmadan çıktı" : "sunucu 90 sn içinde hazır olmadı");
+    await sonKontrol();
+    hata(erkenCikti ? "uygulama sunucu hazır olmadan çıktı" : "sunucu 90 sn içinde hazır olmadı");
   }
   await bekle(3000); // oturum açılsın
   if (cikti) hata("uygulama beklenmedik biçimde çıktı");
   durdur();
-  const kapandi = await Promise.race([cikis.then(() => true), bekle(15_000).then(() => false)]);
-  if (!kapandi) {
+  const sonuc = await Promise.race([cikis, bekle(15_000).then(() => "zaman" as const)]);
+  if (sonuc === "zaman") {
     cocuk.kill("SIGKILL");
     hata("uygulama SIGTERM'den sonra 15 sn içinde çıkmadı");
   }
+  if (sonuc !== 0) hata(`uygulama çıkış kodu ${String(sonuc)} (0 beklenirdi)`);
   await sonKontrol();
   console.log("duman: tamam");
   process.exit(0);

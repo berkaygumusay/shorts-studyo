@@ -17,9 +17,10 @@ ISLER="${MOTOR_ISLER:-$DEPO/isler}"
 # masaustu/ altındaki kaynakların (Package.swift, Sources/**, *.sh, Ornekler/**) sıralı sha256 özeti.
 kaynak_ozeti() {
   (
+    set -o pipefail
     cd "$DEPO/masaustu"
     { printf '%s\n' Package.swift; find Sources Ornekler -type f ! -name '.DS_Store'; find . -maxdepth 1 -type f -name '*.sh' | sed 's|^\./||'; } \
-      | LC_ALL=C sort | while IFS= read -r f; do shasum -a 256 "$f"; done | shasum -a 256 | cut -d' ' -f1
+      | LC_ALL=C sort | while IFS= read -r f; do shasum -a 256 "$f" || exit 1; done | shasum -a 256 | cut -d' ' -f1
   )
 }
 
@@ -32,7 +33,9 @@ case "${1:-}" in
     ;;
   --guncel-mi)
     [ -x "$UYGULAMA/Contents/MacOS/ShortsStudyo" ] && [ -f "$UYGULAMA/Contents/Resources/kaynak-ozeti" ] || exit 1
-    [ "$(cat "$UYGULAMA/Contents/Resources/kaynak-ozeti")" = "$(kaynak_ozeti)" ] || exit 1
+    [ "$(plutil -extract StudyoDepo raw "$UYGULAMA/Contents/Info.plist" 2>/dev/null)" = "$DEPO" ] || exit 1   # depo yolu değiştiyse bayat
+    guncel_ozet="$(kaynak_ozeti)" || exit 1
+    [ -n "$guncel_ozet" ] && [ "$(cat "$UYGULAMA/Contents/Resources/kaynak-ozeti")" = "$guncel_ozet" ] || exit 1
     ;;
   "")
     if [ -f "$ISLER/.arayuz.kilit" ]; then   # çalışan sunucunun bütünlük kapısı altında derleme yapma
@@ -43,12 +46,38 @@ case "${1:-}" in
       fi
     fi
     mkdir -p "$CIKTI"
+    # Aynı çıktı dizinini iki paketle.sh birlikte kullanmaz: mkdir kilidi; ölü pid'li kilit devralınır.
+    KILIT="$CIKTI/.paketle.kilit"
+    kilitle() {
+      local kp
+      if mkdir "$KILIT" 2>/dev/null; then echo $$ > "$KILIT/pid"; return 0; fi
+      sleep 0.2
+      kp="$(tr -dc '0-9' < "$KILIT/pid" 2>/dev/null || true)"
+      if [ -n "$kp" ] && kill -0 "$kp" 2>/dev/null; then
+        echo "başka bir paketle.sh çalışıyor (pid $kp); bitmesini bekle" >&2
+        return 1
+      fi
+      rm -rf "$KILIT"   # sahibi ölmüş kilit
+      mkdir "$KILIT" 2>/dev/null || { echo "paketle kilidi alınamadı: $KILIT" >&2; return 1; }
+      echo $$ > "$KILIT/pid"
+    }
+    kilitle || exit 1
+    T=""
+    temizle() {
+      # Eski uygulama kenara alındıysa ve yenisi yerine geçmediyse geri koy; sonra geçici dizini ve kilidi bırak.
+      if [ -n "$T" ] && [ -e "$T/eski" ] && [ ! -e "$UYGULAMA" ]; then mv "$T/eski" "$UYGULAMA" || true; fi
+      [ -z "$T" ] || rm -rf "$T"
+      [ "$(cat "$KILIT/pid" 2>/dev/null)" != "$$" ] || rm -rf "$KILIT"
+    }
+    trap temizle EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    OZET_KAYNAK="$(kaynak_ozeti)" || { echo "kaynak özeti hesaplanamadı" >&2; exit 1; }   # derlemeden ÖNCE: derleme sırasında değişen kaynak bayat görünür
+    [ -n "$OZET_KAYNAK" ] || { echo "kaynak özeti boş" >&2; exit 1; }
     swift build -c release --package-path "$DEPO/masaustu" --scratch-path "$CIKTI/build"
     BIN="$(swift build -c release --package-path "$DEPO/masaustu" --scratch-path "$CIKTI/build" --show-bin-path)/ShortsStudyo"
     [ -x "$BIN" ] || { echo "derleme çıktısı yok: $BIN" >&2; exit 1; }
-    OZET_KAYNAK="$(kaynak_ozeti)"
     T="$(mktemp -d "$CIKTI/.kurulum.XXXXXX")"
-    trap 'rm -rf "$T"' EXIT
     YENI="$T/Shorts Stüdyo.app"
     mkdir -p "$YENI/Contents/MacOS" "$YENI/Contents/Resources"
     cp "$BIN" "$YENI/Contents/MacOS/ShortsStudyo"
@@ -71,10 +100,8 @@ case "${1:-}" in
     plutil -insert NSAppTransportSecurity.NSAllowsLocalNetworking -bool true "$P"
     plutil -insert StudyoDepo -string "$DEPO" "$P"
     plutil -lint "$P" >/dev/null
-    rm -rf "$UYGULAMA.eski"
-    [ ! -e "$UYGULAMA" ] || mv "$UYGULAMA" "$UYGULAMA.eski"
-    mv "$YENI" "$UYGULAMA"
-    rm -rf "$UYGULAMA.eski"
+    [ ! -e "$UYGULAMA" ] || mv "$UYGULAMA" "$T/eski"
+    mv "$YENI" "$UYGULAMA"   # düşerse EXIT tuzağı eskiyi geri koyar
     echo "kuruldu: $UYGULAMA"
     ;;
   *)
