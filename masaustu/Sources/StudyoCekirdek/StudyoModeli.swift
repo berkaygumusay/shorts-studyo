@@ -52,6 +52,18 @@ public final class StudyoModeli {
     /// Yalnız aynı rotanın kaynağı bırakılır (yeni oturum önce bağlanmış olabilir).
     public func seritKaynagiBirak(rota: Rota) { if seritKaynagi?.rota == rota { seritKaynagi = nil } }
 
+    /// Bağlı işin paketi (yalnız `bitti` ve paketliyse): palet "Finder'da göster" bundan beslenir.
+    private var paketKaynagi: (rota: Rota, paket: @MainActor () -> (ad: String, paket: String)?)?
+
+    public func isPaketiKaynagiBagla(rota: Rota, paket: @escaping @MainActor () -> (ad: String, paket: String)?) { paketKaynagi = (rota, paket) }
+    public func isPaketiKaynagiBirak(rota: Rota) { if paketKaynagi?.rota == rota { paketKaynagi = nil } }
+
+    /// Seçili rotadaki bitmiş işin `(ad, paket)`'i; yoksa nil.
+    public var seciliIsPaketi: (ad: String, paket: String)? {
+        if let k = paketKaynagi, k.rota == rota { return k.paket() }
+        return nil
+    }
+
     /// Adım şeridi: bağlı oturumun ayrıntılı konumu; yoksa (henüz yüklenmedi) durum özetinden.
     public var seritKonumu: Int {
         if let k = seritKaynagi, k.rota == rota, let n = k.konum() { return n }

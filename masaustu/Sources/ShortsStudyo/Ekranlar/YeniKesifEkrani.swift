@@ -213,8 +213,13 @@ private struct SecimKarti: View {
 
 /// Taramanın canlı olay satırları: eş aralıklı, en yenisi altta. Açılışta en alta iner; yeni satır gelince yalnız kullanıcı
 /// zaten en alttaysa iner (yukarı kaydırmış okuyucu geri çekilmez).
-private struct OlayGunlugu: View {
+struct OlayGunlugu: View {
     let olaylar: [Olay]
+    /// Satır başına yerel tarih/saat (motor günlüğü); tarama günlüğünde kapalı.
+    var saatli = false
+    /// nil: verilen alanı doldurur (üretim ekranı).
+    var yukseklik: CGFloat? = 118
+    var etiket = "Tarama günlüğü"
     @State private var altta = true
     private static let son = "olay-gunlugu-son"
 
@@ -225,6 +230,7 @@ private struct OlayGunlugu: View {
                     ForEach(olaylar, id: \.sira) { o in
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             if o.tur == .hata { IsaretGorunumu(isaret: .hata, boyut: 10) }
+                            if saatli { Text(verbatim: tarihBicimi(o.zaman)).font(Tema.gunlukKucuk).foregroundStyle(Tema.soluk) }
                             Text(verbatim: o.ileti).font(Tema.gunlukKucuk).foregroundStyle(Tema.ikincil).textSelection(.enabled)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -239,9 +245,10 @@ private struct OlayGunlugu: View {
             .onAppear { vekil.scrollTo(Self.son, anchor: .bottom) }
             .onChange(of: olaylar.last?.sira) { _, _ in if altta { vekil.scrollTo(Self.son, anchor: .bottom) } }
         }
-        .frame(height: 118)
+        .frame(height: yukseklik)
+        .frame(maxHeight: yukseklik == nil ? .infinity : nil)
         .background(Tema.kenar, in: RoundedRectangle(cornerRadius: 8))
         .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Tema.ustCizgi, lineWidth: 1) }
-        .accessibilityLabel(Text(verbatim: "Tarama günlüğü"))
+        .accessibilityLabel(Text(verbatim: etiket))
     }
 }

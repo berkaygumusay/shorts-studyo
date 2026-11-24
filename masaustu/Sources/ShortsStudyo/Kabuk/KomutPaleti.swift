@@ -10,7 +10,7 @@ struct KomutPaleti: View {
     @FocusState private var odakta: Bool
 
     private var komutlar: [(baslik: String, eylem: PaletEylemi)] {
-        let hepsi = paletKomutlari(durum: model.durum, isPaketi: nil)
+        let hepsi = paletKomutlari(durum: model.durum, isPaketi: model.seciliIsPaketi)
         let q = sorgu.trimmingCharacters(in: .whitespaces)
         return q.isEmpty ? hepsi : hepsi.filter { $0.baslik.localizedCaseInsensitiveContains(q) }
     }

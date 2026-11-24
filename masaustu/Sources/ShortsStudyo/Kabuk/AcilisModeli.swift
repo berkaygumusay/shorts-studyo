@@ -10,6 +10,8 @@ final class UygulamaModeli {
     let ayarlar: AyarlarModeli
     let palet: PaletModeli
     @ObservationIgnored var kapanis = KapanisDurumu()
+    /// Paletten "Finder'da göster" başarısızsa görünür ileti (pencerede HataKutusu); kapatılana ya da bir sonraki başarıya dek durur.
+    var eylemHatasi: String?
 
     init(acilis: AcilisAkisi, ayarlar: AyarlarModeli) {
         self.acilis = acilis
@@ -59,7 +61,13 @@ final class UygulamaModeli {
         switch eylem {
         case .git(let r): git(r)
         case .yeniKesif: yeniKesif()
-        case .finderdaGoster(let yol): NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: yol)])
+        case .finderdaGoster(let yol):
+            if paketKlasoruVar(yol) {
+                eylemHatasi = nil
+                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: yol)])
+            } else {
+                eylemHatasi = "Finder'da gösterilemedi: paket klasörü yok: \(yol)"
+            }
         }
     }
 }

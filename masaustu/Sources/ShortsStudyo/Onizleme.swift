@@ -108,6 +108,18 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
             d.isler[0].durum = .bekliyor
             d.sira = Sira(calisan: nil, bekleyenler: [])
         }
+        if let s = senaryo, !d.isler.isEmpty {
+            switch s {
+            case "bitti", "bitti-dar":
+                d.isler[0].asama = .bitti
+                d.isler[0].durum = .bitti
+                d.sira = Sira(calisan: nil, bekleyenler: [])
+            case "uretim-hata", "rapor":
+                d.isler[0].durum = .hata
+                d.sira = Sira(calisan: nil, bekleyenler: [])
+            default: break
+            }
+        }
         d.isler.append(IsOzeti(ad: "is-rdr2-kanit", aday: "aday-3", baslik: "RDR2 ayak izi", tur: "gizem", oyun: rdr2, kesif: "kesif-20261123-a1",
                                asama: .uretim, durum: .hata, guncelleme: "2026-11-23T10:10:00.000Z"))
         if !d.kesifler.isEmpty { d.kesifler[0].durum = senaryoDurumu }
@@ -140,6 +152,21 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     func konuSec(kimlik: String, aday: String) async -> ApiSonuc<IsKaydi> { .hata(durum: 400, ileti: Self.yok) }
     func kesifIptal(kimlik: String) async -> ApiSonuc<IptalYaniti> { .hata(durum: 400, ileti: Self.yok) }
     func isOku(ad: String) async -> ApiSonuc<IsYaniti> {
+        switch senaryo {
+        case "bitti", "bitti-dar": return oku("is-bitti.json", IsYaniti.self)
+        case "uretim-hata", "rapor":
+            guard case .tamam(let d, var y) = oku("is-uretim.json", IsYaniti.self) else { return oku("is-uretim.json", IsYaniti.self) }
+            y.kayit.durum = .hata
+            y.kayit.adimlar[.kur] = .bitti
+            y.kayit.adimlar[.kontrol] = .hata
+            y.kayit.tukendi = true
+            y.kayit.kontrolTuru = 3
+            y.kayit.hata = IsHatasi(adim: .kontrol, ileti: "kontrol 3 turda geçmedi: ses seviyesi ve kare netliği")
+            y.kontrolRaporu = UretimOrnegi.rapor
+            return .tamam(durum: d, veri: y)
+        case "uretim": return oku("is-uretim.json", IsYaniti.self)
+        default: break
+        }
         guard let s = senaryo, s.hasPrefix("metin") else { return oku("is-uretim.json", IsYaniti.self) }
         guard case .tamam(let d, let y) = oku("is-metin-onayi.json", IsYaniti.self) else { return oku("is-metin-onayi.json", IsYaniti.self) }
         return .tamam(durum: d, veri: MetinOrnegi.yanit(y.kayit, uyari: s == "metin-uyari" || s == "metin-dar",
@@ -156,12 +183,45 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     func olayIstegi(yol: OlayYolu, sonra: Int) -> URLRequest { URLRequest(url: URL(string: "http://127.0.0.1:1/")!) }
     func medyaURL(ad: String, anahtar: MedyaAnahtari) -> URL { URL(string: "http://127.0.0.1:1/")! }
     func medyaCerezi() -> HTTPCookie? { nil }
-    func olayKaynagi(yol: OlayYolu) -> OlayKaynagi? { senaryo == "calisiyor" ? OnizlemeOlayKaynagi() : nil }
+    func olayKaynagi(yol: OlayYolu) -> OlayKaynagi? {
+        switch (senaryo, yol) {
+        case ("calisiyor", _): return OnizlemeOlayKaynagi()
+        case ("uretim", .isKaydi): return OnizlemeOlayKaynagi(ilet: UretimOrnegi.olaylar, tur: "adim", adim: "kur")
+        case ("uretim-hata", .isKaydi), ("rapor", .isKaydi): return OnizlemeOlayKaynagi(ilet: UretimOrnegi.hataOlaylari, tur: "motor")
+        default: return nil
+        }
+    }
+}
+
+/// Üretim önizlemesi: motor günlüğü satırları ve kontrol raporu (uzun, çok satırlı).
+private enum UretimOrnegi {
+    static let olaylar = [
+        "sahne 4/7 · panel katmanı",
+        "sahne 5/7 · sayaç",
+        "ses karıştırılıyor −14 LUFS",
+    ]
+    static let hataOlaylari = [
+        "kontrol turu 3 başladı",
+        "ses seviyesi −9.4 LUFS: hedefin dışında",
+        "kare netliği: 2 kare bulanık",
+    ]
+    static let rapor = """
+    Kontrol turu 3 / 3
+    ✓ süre: 38.2 sn (hedef 30–45 sn)
+    ✓ çözünürlük: 1080×1920
+    ✕ ses seviyesi: −9.4 LUFS (hedef −14 ± 1)
+    ✕ kare netliği: 2 kare bulanık (3.5 sn, 12.1 sn)
+    ✓ altyazı sığması: tüm satırlar güvenli alanda
+    ✓ sessizlik: en uzun boşluk 0.4 sn
+    """
 }
 
 /// Taranırken akan olaylar (yalnız önizleme): bir kez akar, sonra biter.
 private struct OnizlemeOlayKaynagi: OlayKaynagi {
-    static let ilet = [
+    var ilet = Self.tarama
+    var tur = "motor"
+    var adim: String?
+    static let tarama = [
         "Oyun doğrulandı: Red Dead Redemption 2",
         "Kaynaklar taranıyor: video aramaları",
         "18 aday video bulundu",
@@ -170,8 +230,9 @@ private struct OnizlemeOlayKaynagi: OlayKaynagi {
     ]
     func ac(sonra: Int) async throws -> AsyncThrowingStream<[UInt8], Error> {
         AsyncThrowingStream { k in
-            for (i, m) in Self.ilet.enumerated() where i + 1 > sonra {
-                let json = #"{"sira":\#(i + 1),"zaman":"2026-11-23T10:00:0\#(i).000Z","tur":"motor","ileti":"\#(m)"}"#
+            for (i, m) in ilet.enumerated() where i + 1 > sonra {
+                let a = adim.map { #","adim":"\#($0)""# } ?? ""
+                let json = #"{"sira":\#(i + 1),"zaman":"2026-11-23T10:00:0\#(i).000Z","tur":"\#(tur)"\#(a),"ileti":"\#(m)"}"#
                 k.yield(Array("id: \(i + 1)\nevent: olay\ndata: \(json)\n\n".utf8))
             }
             k.finish()
@@ -181,7 +242,7 @@ private struct OnizlemeOlayKaynagi: OlayKaynagi {
 
 enum Onizleme {
     static let ekranlar = ["kabuk", "kilit", "acilamadi", "ayarlar", "uyari", "palet", "yeni-kesif", "tur", "konu", "kesif-calisiyor", "kesif-hata",
-                            "metin", "metin-cakisma", "metin-uyari", "metin-dar"]
+                            "metin", "metin-cakisma", "metin-uyari", "metin-dar", "uretim", "uretim-hata", "rapor", "bitti", "bitti-dar"]
 
     /// Dönmez: PNG yazılınca 0, hatada 1 ile çıkar.
     static func calistir(ad: String, cikti: String) -> Never {
@@ -220,7 +281,8 @@ enum Onizleme {
     static func uret(ad: String, cikti: String) async throws {
         let klasor = try fikstur()
         let senaryo: String? = ["tur": "tur", "kesif-calisiyor": "calisiyor", "kesif-hata": "hata",
-                                "metin": "metin", "metin-cakisma": "metin-cakisma", "metin-uyari": "metin-uyari", "metin-dar": "metin-dar"][ad]
+                                "metin": "metin", "metin-cakisma": "metin-cakisma", "metin-uyari": "metin-uyari", "metin-dar": "metin-dar",
+                                "uretim": "uretim", "uretim-hata": "uretim-hata", "rapor": "rapor", "bitti": "bitti", "bitti-dar": "bitti-dar"][ad]
         let api = OnizlemeAPI(klasor: klasor, kilitli: ad == "kilit", diskGb: ad == "uyari" ? 1.2 : 42.5, senaryo: senaryo)
         let surec = OnizlemeSureci(stderr: ad == "acilamadi" ? [
             "> shorts-arayuz@0.1.0 duman:sunucu",
@@ -258,12 +320,14 @@ enum Onizleme {
                 } else if ad == "metin-cakisma" {
                     m.taslaklar.yaz(MetinOrnegi.ad, sha: MetinOrnegi.sha, metin: MetinOrnegi.duzenlenmis, gonderilen: .some(nil))
                 }
+            } else if ["uretim", "uretim-hata", "rapor", "bitti", "bitti-dar"].contains(ad) {
+                m.rota = .isKaydi(MetinOrnegi.ad)
             } else {
                 m.rota = ad == "yeni-kesif" ? .yeni(oyun: "Red Dead Redemption 2") : .kesif("kesif-20261123-a1")
             }
             try await bekle("durum") { m.durum != nil }
             if ad == "palet" { uyg.palet.ac() }
-            boyut = ad == "metin-dar" ? CGSize(width: 900, height: 600) : CGSize(width: 1200, height: 800)
+            boyut = ad == "metin-dar" || ad == "bitti-dar" ? CGSize(width: 900, height: 600) : CGSize(width: 1200, height: 800)
             govde = AnyView(AnaPencere(uygulama: uyg))
         }
         // Önizlemede kenar malzemesi yok (ekran dışı çizimde yakalanmaz): düz Tema.kenar.
@@ -275,8 +339,13 @@ enum Onizleme {
             default: return nil
             }
         }()
+        // Rapor önizlemesi: üretim ekranı kurulunca kontrol raporu sayfası açık başlar.
+        let uretimKancasi: (@MainActor (UretimOturumu) -> Void)? = {
+            guard ad == "rapor" else { return nil }
+            return { (o: UretimOturumu) in o.rapor.ac() }
+        }()
         let tam = AnyView(govde.environment(\.kenarMalzemeli, false).environment(\.gorselYukle, false)
-            .environment(\.kaynaklarAcik, ad == "konu").environment(\.kesifKancasi, kanca))
+            .environment(\.kaynaklarAcik, ad == "konu").environment(\.kesifKancasi, kanca).environment(\.uretimKancasi, uretimKancasi))
         try await yaz(tam, boyut: boyut, cikti: cikti)
         await akis.kapat()
     }

@@ -4,6 +4,7 @@ import StudyoCekirdek
 private struct GorselYukleAnahtari: EnvironmentKey { static let defaultValue = true }
 private struct KaynaklarAcikAnahtari: EnvironmentKey { static let defaultValue = false }
 private struct KesifKancasiAnahtari: EnvironmentKey { static let defaultValue: (@MainActor (KesifOturumu) -> Void)? = nil }
+private struct UretimKancasiAnahtari: EnvironmentKey { static let defaultValue: (@MainActor (UretimOturumu) -> Void)? = nil }
 
 extension EnvironmentValues {
     /// Uzak küçük resimler yüklensin mi. Ekran dışı önizlemede kapalı: ağa çıkılmaz, nötr yer tutucu çizilir.
@@ -20,6 +21,11 @@ extension EnvironmentValues {
     var kesifKancasi: (@MainActor (KesifOturumu) -> Void)? {
         get { self[KesifKancasiAnahtari.self] }
         set { self[KesifKancasiAnahtari.self] = newValue }
+    }
+    /// Yalnız önizleme: üretim ekranı kurulunca kontrol raporu sayfasını açar (uygulamada nil).
+    var uretimKancasi: (@MainActor (UretimOturumu) -> Void)? {
+        get { self[UretimKancasiAnahtari.self] }
+        set { self[UretimKancasiAnahtari.self] = newValue }
     }
 }
 
@@ -71,7 +77,7 @@ private struct KesifSahnesi: View {
     }
 }
 
-/// İş ekranları: metin onayı bağlı; üretim ve bitmiş video sonraki görevlerde buraya bağlanır. Yükleyici ve adım şeridi kaynağı bağlı.
+/// İş ekranları: metin onayı, üretim ve bitmiş video. Yükleyici ve adım şeridi kaynağı bağlı; ekranı çekirdek seçer.
 private struct IsSahnesi: View {
     @State private var oturum: IsOturumu
 
@@ -86,19 +92,12 @@ private struct IsSahnesi: View {
             switch ekran {
             case .metin:
                 MetinOnayiEkrani(isOturumu: oturum)
-            default:
-                let ad: String = {
-                    switch ekran {
-                    case .yeni: return "yeni keşif"
-                    case .kesif: return "keşif"
-                    case .konu: return "konu seçimi"
-                    case .metin: return "metin onayı"
-                    case .uretim: return "üretim"
-                    case .bitti: return "bitmiş video"
-                    }
-                }()
-                Text(verbatim: "yakında: \(ad)").font(Tema.govde).foregroundStyle(Tema.soluk)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .bitti:
+                BittiEkrani(isOturumu: oturum)
+            case .uretim:
+                UretimEkrani(isOturumu: oturum)
+            case .yeni, .kesif, .konu:
+                EmptyView()   // iş rotasında ekranSec bunları döndürmez
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

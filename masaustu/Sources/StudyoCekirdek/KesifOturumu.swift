@@ -304,11 +304,26 @@ public final class IsOturumu {
         return MetinOnayiOturumu(ad: ad, api: api, model: model, yukleyici: yukleyici, yanit: y)
     }
 
+    /// Üretim ekranının oturumu (yanıt yüklenmeden de kurulur: ekran "yükleniyor" gösterir); yükleyici bu oturumunkidir.
+    public func uretimOturumu() -> UretimOturumu {
+        UretimOturumu(ad: ad, api: api, model: model, yukleyici: yukleyici)
+    }
+
+    /// Bitmiş video ekranının oturumu; Finder/pano işlemleri görünüm hedefinden gelir.
+    public func bittiOturumu(eylemler: BittiEylemleri) -> BittiOturumu {
+        BittiOturumu(ad: ad, api: api, model: model, yukleyici: yukleyici, eylemler: eylemler)
+    }
+
     public var veri: IsYaniti? { yukleyici.veri }
     public var olaylar: [Olay] { yukleyici.olaylar }
     public var imza: String { isImzasi(durum: model.durum, ad: ad) }
     public func baslat() {
         let rota = Rota.isKaydi(ad)
+        // Palet "Finder'da göster": yalnız bitmiş ve paketli işte.
+        model.isPaketiKaynagiBagla(rota: rota) { [weak self] in
+            guard let o = self, let k = o.veri?.kayit, k.durum == .bitti, let p = k.paket, !p.isEmpty else { return nil }
+            return (o.ad, p)
+        }
         model.seritKaynagiBagla(rota: rota) { [weak self] in
             guard let o = self, let y = o.veri else { return nil }
             return adimSeridiKonumu(rota: rota, kesif: nil, is: y)
@@ -317,6 +332,7 @@ public final class IsOturumu {
     }
     public func durdur() {
         model.seritKaynagiBirak(rota: .isKaydi(ad))
+        model.isPaketiKaynagiBirak(rota: .isKaydi(ad))
         yukleyici.durdur()
     }
 }

@@ -75,6 +75,14 @@ private struct Detay: View {
             let u = kabukUyarilari(durum: model.durum, ulasilamiyor: model.ulasilamiyor, hata: model.hata)
             if let d = u.disk { UyariSatiri(metin: d).padding(.horizontal, 16).padding(.bottom, 8) }
             if let b = u.baglanti { UyariSatiri(metin: b).padding(.horizontal, 16).padding(.bottom, 8) }
+            if let e = uygulama.eylemHatasi {
+                HStack(alignment: .top, spacing: 8) {
+                    HataKutusu(ileti: e)
+                    Button { uygulama.eylemHatasi = nil } label: { Text(verbatim: "Kapat") }
+                        .buttonStyle(IkincilDugmeStili()).focusEffectDisabled()
+                }
+                .padding(.horizontal, 16).padding(.bottom, 8)
+            }
             EkranYonlendirici(model: model)
         }
         .background(Tema.zemin)
