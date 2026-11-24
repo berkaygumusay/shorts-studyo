@@ -256,17 +256,19 @@ final class DuzTextView: NSTextView {
         return s
     }
     override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        let once = self.string
         super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
         guard !unmarkIcinde else { return }
         bilesimDegisti?()
-        isaretYok?()   // önceden işaret yokken boş işaret seçimi/aralığı silmiş olabilir: geçiş olmasa da metin yayımlanır
+        if !tamEsit(once, self.string) { isaretYok?() }   // önceden işaret yokken boş işaret seçimi/aralığı silmiş olabilir: yalnız metin değiştiyse yayımlanır
     }
     override func unmarkText() {
+        let once = self.string
         unmarkIcinde = true
         super.unmarkText()
         unmarkIcinde = false
         bilesimDegisti?()   // geçişte metin önce yayımlanır, sonra bilesim(false)
-        isaretYok?()
+        if !tamEsit(once, self.string) { isaretYok?() }
     }
     override func insertText(_ string: Any, replacementRange: NSRange) {
         let oncekiBilesim = hasMarkedText()

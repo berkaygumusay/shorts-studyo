@@ -276,4 +276,26 @@ struct DuzMetinAlaniTestleri {
         #expect(s.m.metin == once && s.m.yazimlar == yazim)
         #expect(!s.m.bilesim)                                    // yalnız kimlik bırakıldı (bileşim kapandı)
     }
+
+    /// `isaretYok` çağrılarını sayar (özgün kanca korunur).
+    private func isaretSayaci(_ tv: DuzTextView) -> () -> Int {
+        var sayi = 0
+        let asil = tv.isaretYok
+        tv.isaretYok = { sayi += 1; asil?() }
+        return { sayi }
+    }
+
+    @Test func unmark_ve_bos_isaret_metin_degismediyse_yayinlamaz() async {
+        let s = await Sahne.kur()
+        let sayi = isaretSayaci(s.editor)
+        s.editor.setSelectedRange(NSRange(location: 3, length: 0))
+        s.editor.unmarkText()                                  // işaret yok, metin aynı
+        s.editor.setMarkedText("", selectedRange: NSRange(location: 0, length: 0), replacementRange: bos)   // boş seçim: silinen yok
+        await s.spin()
+        #expect(sayi() == 0 && s.esit())
+        s.editor.setSelectedRange(NSRange(location: 0, length: 5))
+        s.editor.setMarkedText("", selectedRange: NSRange(location: 0, length: 0), replacementRange: bos)   // seçimi siler: metin değişti
+        await s.spin()
+        #expect(sayi() == 1 && s.editor.string == "text here." && s.esit())
+    }
 }
