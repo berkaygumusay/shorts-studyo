@@ -92,9 +92,9 @@ Set `ayar.oyun` ({ad, kisa_ad, takma_adlar, yayinci}) in the job's `cekimler.jso
 
 Run `./motor.sh` with no arguments for the full list. Command names are Turkish. The [reference](docs/REFERANS.md) explains every command, rule and style key.
 
-## Local web server (preview)
+## Local server (the native app's back end)
 
-`./motor.sh arayuz` starts a local HTTP server on `127.0.0.1` only (default port 4317, `ARAYUZ_PORT` to change it). It drives the same pipeline in two human-gated steps: you choose a topic (that click is the engine's approval), then you approve the script (that click starts the paid voice and render). In this release the agent is a recorded fake (`ARAYUZ_AJAN=sahte ARAYUZ_SENARYO=<dir>`); the real agent comes later. Nothing is uploaded or sent. The browser client is built automatically on first start (and whenever its source changed). Setup, sign-in and the security model: [arayuz/README.md](arayuz/README.md).
+The native macOS app is the only interface; there is no web UI. `./motor.sh arayuz` is the local HTTP/JSON server the app starts and supervises; it listens on `127.0.0.1` only (default port 4317, `ARAYUZ_PORT` to change it). It drives the same pipeline in two human-gated steps: you choose a topic (that click is the engine's approval), then you approve the script (that click starts the paid voice and render). In this release the agent is a recorded fake (`ARAYUZ_AJAN=sahte ARAYUZ_SENARYO=<dir>`); the real agent comes later. Nothing is uploaded or sent. The server serves no pages: `GET /` is a 404 and the one-time token line on stdout is read by the app, not opened in a browser. Setup, sign-in and the security model: [arayuz/README.md](arayuz/README.md).
 
 ## Native macOS app (Shorts Stüdyo)
 

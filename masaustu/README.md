@@ -1,6 +1,6 @@
 # Shorts Stüdyo (yerli macOS uygulaması)
 
-`arayuz/` sunucusunun yerli kabuğu. Sunucuyu kendisi başlatır ve izler; yükleme ya da mesaj göndermez.
+`arayuz/` sunucusunun yerli kabuğu ve tek arayüz (web istemcisi yoktur; sunucu sayfa sunmaz). Sunucuyu kendisi başlatır ve izler; yükleme ya da mesaj göndermez.
 
 - **Çalıştır:** `./motor.sh masaustu` (gerekirse derler, sonra açar). Sunucu kilidi canlıysa derlemez, var olan `.app`'i açar.
 - **Derle:** `masaustu/paketle.sh` (`--guncel-mi` kaynak özetini karşılaştırır, `--test` Swift testlerini çalıştırır).

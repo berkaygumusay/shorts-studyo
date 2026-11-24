@@ -48,14 +48,13 @@ def test_arayuz_acikken_derlemez(tmp_path):
     sahte = tmp_path / "bin"
     sahte.mkdir()
     iz = tmp_path / "calisti"
-    # node "bayat" der (çıkış 1), npm çalışırsa iz bırakır: derleme/başlatma denenirse görünür
-    (sahte / "node").write_text("#!/bin/sh\nexit 1\n")
+    # npm çalışırsa iz bırakır: başlatma denenirse görünür
     (sahte / "npm").write_text(f"#!/bin/sh\necho npm >> {iz}\n")
-    for f in ("node", "npm"):
-        (sahte / f).chmod(0o755)
+    (sahte / "npm").chmod(0o755)
     r = motor("arayuz", isler=str(kok), yol_basi=str(sahte))
     assert r.returncode == 1
-    assert f"arayuz zaten açık (pid {os.getpid()}); yeni derleme yapılmadı" in r.stderr
+    assert f"arayuz zaten açık (pid {os.getpid()})" in r.stderr
+    assert "derleme" not in r.stderr
     assert not iz.exists()  # npm hiç çalışmadı
 
 

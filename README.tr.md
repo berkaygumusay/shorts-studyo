@@ -92,9 +92,9 @@ Varsayılan oyun GTA 6'dır. Başka bir oyun için oyun adı ve içerik türüyl
 
 Tam liste için `./motor.sh`'ı argümansız çalıştır. Her komut, kural ve stil anahtarı [başvuru belgesinde](docs/REFERANS.md) anlatılıyor.
 
-## Yerel web sunucusu (önizleme)
+## Yerel sunucu (native uygulamanın arka ucu)
 
-`./motor.sh arayuz` yalnız `127.0.0.1` üzerinde yerel bir HTTP sunucusu başlatır (varsayılan port 4317, değiştirmek için `ARAYUZ_PORT`). Aynı hattı iki insan kapısıyla sürer: önce konuyu seçersin (bu tıklama motorun onayıdır), sonra metni onaylarsın (bu tıklama ücretli ses ve render'ı başlatır). Bu sürümde ajan kayıtlı bir sahtedir (`ARAYUZ_AJAN=sahte ARAYUZ_SENARYO=<dizin>`); gerçek ajan sonraki planda gelir. Hiçbir şey yüklenmez ya da gönderilmez. Kurulum, giriş ve güvenlik modeli: [arayuz/README.md](arayuz/README.md).
+Tek arayüz native macOS uygulamasıdır; web arayüzü yoktur. `./motor.sh arayuz`, uygulamanın kendisinin başlattığı ve izlediği yerel HTTP/JSON sunucusudur ve yalnız `127.0.0.1` üzerinde dinler (varsayılan port 4317, değiştirmek için `ARAYUZ_PORT`). Aynı hattı iki insan kapısıyla sürer: önce konuyu seçersin (bu tıklama motorun onayıdır), sonra metni onaylarsın (bu tıklama ücretli ses ve render'ı başlatır). Bu sürümde ajan kayıtlı bir sahtedir (`ARAYUZ_AJAN=sahte ARAYUZ_SENARYO=<dizin>`); gerçek ajan sonraki planda gelir. Sunucu sayfa sunmaz: `GET /` 404 verir, stdout'taki tek kullanımlık belirteç satırını tarayıcı değil uygulama okur. Hiçbir şey yüklenmez ya da gönderilmez. Kurulum, giriş ve güvenlik modeli: [arayuz/README.md](arayuz/README.md).
 
 ## Zamanlayıcı (varsayılan kapalı)
 

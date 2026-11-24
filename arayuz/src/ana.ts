@@ -17,7 +17,6 @@ import { Oturum } from "./oturum.js";
 import { SahteAjan, senaryoyuYukle } from "./sahte-ajan.js";
 import { motorSatirlari } from "./motor-gunlugu.js";
 import { kaydetVeYayinla, OlayYayini, Rezervasyon, Sira, YAZ_ONEKI } from "./sira.js";
-import { ISTEMCI_DIZINI, istemciDenetle } from "./statik.js";
 import { sunucuyuKur } from "./sunucu.js";
 import { kokleriCoz, motorAraclariniCoz, motorOrtami, motorYolDizinleri, type Kokler } from "./yollar.js";
 
@@ -39,8 +38,6 @@ export type UygulamaOrtami = {
   /** Test için: anlatım süresi ölçer. */
   sureOlcer?: SureOlcer;
   saat?: () => Date;
-  /** Test için: derlenmiş istemci dizini (varsayılan `ISTEMCI_DIZINI`). */
-  istemciDizini?: string;
 };
 
 export type Uygulama = {
@@ -331,7 +328,6 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       ajanTuru: "sahte",
       turler: ayar.turler,
       butunluk,
-      istemciDizini: o.istemciDizini ?? ISTEMCI_DIZINI,
       ...(o.kalpAtisiMs !== undefined ? { kalpAtisiMs: o.kalpAtisiMs } : {}),
     });
     let kapanis: Promise<void> | null = null;
@@ -364,7 +360,6 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
 function main(): void {
   let u: Uygulama;
   try {
-    istemciDenetle(ISTEMCI_DIZINI);
     u = uygulamaKur({ env: process.env });
   } catch (e) {
     console.error(e instanceof Error ? e.message : "başlatılamadı");

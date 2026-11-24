@@ -11,7 +11,6 @@ import { gercekCalistirici, Motor, type Calistirici } from "../src/motor.js";
 import { Oturum } from "../src/oturum.js";
 import { Butunluk, KILIT_ILETISI } from "../src/butunluk.js";
 import { OlayYayini, Rezervasyon, Sira, isKanali, kesifKanali } from "../src/sira.js";
-import { istemciDenetle } from "../src/statik.js";
 import { sunucuyuKur, type IsArayuzu, type KesifArayuzu } from "../src/sunucu.js";
 import { ADIMLAR, type IsKaydi, type Kesif } from "../src/tipler.js";
 import type { Kokler } from "../src/yollar.js";
@@ -21,7 +20,7 @@ const PORT = 4317;
 const TOKEN = "a1".repeat(32);
 const CEREZ = "b2".repeat(32);
 const SHA = "c3".repeat(32);
-const CSP = "default-src 'self'; img-src 'self' https://i.ytimg.com; media-src 'self'; frame-ancestors 'none'";
+const CSP = "default-src 'none'; frame-ancestors 'none'";
 
 const OYUN = { ad: "Red Dead Redemption 2", kisa_ad: "RDR2", takma_adlar: [], yayinci: null };
 const kesifKaydi = (kimlik = "k-abcdefghij"): Kesif => ({
@@ -53,7 +52,7 @@ let oturum: Oturum;
 let app: ReturnType<typeof sunucuyuKur>;
 let acik: ReadableStreamDefaultReader<Uint8Array>[];
 
-function sunucu(ek: { kalpAtisiMs?: number; azamiAkis?: number; istemciDizini?: string } = {}): void {
+function sunucu(ek: { kalpAtisiMs?: number; azamiAkis?: number } = {}): void {
   app = sunucuyuKur({
     k,
     kesif: kesif as unknown as KesifArayuzu,
@@ -171,10 +170,10 @@ describe("başlıklar ve oturum", () => {
     expect(kesif.baslat).not.toHaveBeenCalled();
   });
 
-  it("yanlış Host 403 (/ dahil); localhost kabul", async () => {
+  it("yanlış Host 403 (/yok dahil); localhost kabul", async () => {
     expect((await ist("/api/durum", { host: "evil.example:4317" })).status).toBe(403);
     expect((await ist("/api/durum", { host: "127.0.0.1:9999" })).status).toBe(403);
-    expect((await ist("/", { host: "evil.example" })).status).toBe(403);
+    expect((await ist("/yok", { host: "evil.example" })).status).toBe(403);
     expect((await ist("/api/durum", { host: "127.0.0.1" })).status).toBe(403);
     expect((await ist("/api/durum", { host: `localhost:${PORT}` })).status).toBe(200);
     const yok = await app.request(`http://127.0.0.1:${PORT}/api/durum`, { headers: { Cookie: `arayuz_oturum=${CEREZ}` } });
@@ -188,7 +187,7 @@ describe("başlıklar ve oturum", () => {
     expect((await post("/api/kesif", { oyun_adi: "x" }, { baslik: { Origin: "http://evil.example" } })).status).toBe(403);
     expect((await ist("/api/durum", { baslik: { Origin: `http://127.0.0.1:${PORT}` } })).status).toBe(200);
     expect((await ist("/api/durum", { baslik: { Origin: `http://localhost:${PORT}` } })).status).toBe(200);
-    expect((await ist("/", { baslik: { Origin: "http://evil.example" } })).status).toBe(403);
+    expect((await ist("/yok", { baslik: { Origin: "http://evil.example" } })).status).toBe(403);
   });
 
   it("Sec-Fetch-Site: cross-site 403", async () => {
@@ -198,7 +197,7 @@ describe("başlıklar ve oturum", () => {
     expect((await ist("/api/durum", { baslik: { "Sec-Fetch-Site": "none" } })).status).toBe(200);
   });
 
-  it("/?b= doğruysa çerez + 302; ikinci kullanım 403 ve çerezsiz; belirteç artık yok", async () => {
+  it("kok_ve_b_artik_404_belirtec_harcanmaz", async () => {
     const taze = new Oturum(
       (() => {
         const d = [TOKEN, CEREZ];
@@ -207,51 +206,29 @@ describe("başlıklar ve oturum", () => {
     );
     oturum = taze;
     sunucu();
-    const yanlis = await ist(`/?b=${"0".repeat(64)}`, { cerez: null });
-    expect(yanlis.status).toBe(403);
-    expect(yanlis.headers.get("set-cookie")).toBeNull();
-
-    const r = await ist(`/?b=${TOKEN}`, { cerez: null });
-    expect(r.status).toBe(302);
-    expect(r.headers.get("location")).toBe("/");
-    expect(r.headers.get("set-cookie")).toBe(`arayuz_oturum=${CEREZ}; HttpOnly; SameSite=Strict; Path=/`);
-    expect(r.headers.get("cache-control")).toBe("no-store");
-
-    const ikinci = await ist(`/?b=${TOKEN}`, { cerez: null });
-    expect(ikinci.status).toBe(403);
-    expect(ikinci.headers.get("set-cookie")).toBeNull();
-    expect(oturum.gecerli(CEREZ)).toBe(true);
-    expect(oturum.gecerli(undefined)).toBe(false);
+    for (const yol of ["/", `/?b=${TOKEN}`, "/assets/a-1.js"]) {
+      const r = await ist(yol, { cerez: null });
+      expect(r.status, yol).toBe(404);
+      expect(r.headers.get("content-type")).toBe("application/json; charset=utf-8");
+      expect(r.headers.get("set-cookie")).toBeNull();
+    }
+    const g = await post("/api/oturum", { belirtec: TOKEN }, { cerez: null });
+    expect(g.status).toBe(200);
+    expect(g.headers.get("set-cookie")).toBe(`arayuz_oturum=${CEREZ}; HttpOnly; SameSite=Strict; Path=/`);
     expect((await ist("/api/durum", { cerez: CEREZ })).status).toBe(200);
-  });
-
-  it("/?b= yanlış Host ya da yabancı Origin ile belirteci harcamaz", async () => {
-    const t = new Oturum(() => "e5".repeat(32));
-    oturum = t;
-    sunucu();
-    expect((await ist(`/?b=${"e5".repeat(32)}`, { cerez: null, host: "evil.example" })).status).toBe(403);
-    expect((await ist(`/?b=${"e5".repeat(32)}`, { cerez: null, baslik: { Origin: "http://evil.example" } })).status).toBe(403);
-    expect((await ist(`/?b=${"e5".repeat(32)}`, { cerez: null })).status).toBe(302);
-  });
-
-  it("/ istemci dizini yokken 503; diğer yollar çerezsiz 404/403 sızdırmaz", async () => {
-    const r = await ist("/", { cerez: null });
-    expect(r.status).toBe(503);
-    expect(r.headers.get("content-type")).toMatch(/^text\/html/);
-    expect((await ist("/baska", { cerez: null })).status).toBe(404);
   });
 });
 
 describe("yanıt başlıkları", () => {
   it("her yanıtta güvenlik başlıkları; /api/* no-store ve tam JSON içerik türü", async () => {
-    const ornekler = [await ist("/api/durum"), await ist("/api/durum", { cerez: null }), await ist("/"), await ist("/yok", { cerez: null }), await ist("/api/is/iyi"), await ist("/api/is/yok"), await ist("/api/is/..%2Fx")];
+    const ornekler = [await ist("/api/durum"), await ist("/api/durum", { cerez: null }), await ist("/yok", { cerez: null }), await ist("/api/is/iyi"), await ist("/api/is/yok"), await ist("/api/is/..%2Fx")];
     for (const r of ornekler) {
       expect(r.headers.get("x-content-type-options")).toBe("nosniff");
       expect(r.headers.get("referrer-policy")).toBe("no-referrer");
       expect(r.headers.get("x-frame-options")).toBe("DENY");
       expect(r.headers.get("content-security-policy")).toBe(CSP);
     }
-    for (const r of [ornekler[0]!, ornekler[1]!, ornekler[4]!, ornekler[5]!, ornekler[6]!]) {
+    for (const r of [ornekler[0]!, ornekler[1]!, ornekler[3]!, ornekler[4]!, ornekler[5]!]) {
       expect(r.headers.get("cache-control")).toBe("no-store");
       expect(r.headers.get("content-type")).toBe("application/json; charset=utf-8");
     }
@@ -547,7 +524,6 @@ describe("native oturum", () => {
     expect(r.status).toBe(403);
     expect(r.headers.get("set-cookie")).toBeNull();
     expect(await r.json()).toEqual({ hata: "geçersiz ya da kullanılmış belirteç" });
-    expect((await ist(`/?b=${TOKEN}`, { cerez: null })).status).toBe(403);
   });
 
   it("oturum_yanlis_belirtec_403_ve_harcamaz", async () => {
@@ -609,6 +585,7 @@ describe("sırlar", () => {
       ["/yok", {}],
       ["/", {}],
       [`/?b=${"0".repeat(64)}`, { cerez: null }],
+      [`/?b=${TOKEN}`, { cerez: null }],
       ["/api/is/iyi/metin-duzelt", { method: "POST", govde: { not: "x", y: 1 } }],
     ] as [string, Secenek][]) {
       yanitlar.push(await ist(yol, s));
@@ -628,21 +605,19 @@ describe("sırlar", () => {
     for (const b of blok) for (const sir of [TOKEN, CEREZ]) expect(JSON.stringify(b)).not.toContain(sir);
   });
 
-  it("başarılı (200) oturum açma ve /?b= 302 yolları da belirteç/çerezi gövdeye ya da Set-Cookie dışı başlığa yazmaz", async () => {
-    // Yukarıdaki tarama belirteç harcanmış olduğundan yalnız 403 yollarını görür: burada taze Oturum ile 200/302 yolları.
-    for (const yol of ["oturum", "b"] as const) {
-      const d = [TOKEN, CEREZ];
-      oturum = new Oturum(() => d.shift()!);
-      sunucu();
-      const r = yol === "oturum" ? await post("/api/oturum", { belirtec: TOKEN }, { cerez: null }) : await ist(`/?b=${TOKEN}`, { cerez: null });
-      expect(r.status).toBe(yol === "oturum" ? 200 : 302);
-      expect(r.headers.get("set-cookie")).toContain(`arayuz_oturum=${CEREZ}`);   // çerez YALNIZ burada
-      const metin = await r.text();
-      const basliklar = [...r.headers].filter(([a]) => a !== "set-cookie").map(([a, v]) => `${a}: ${v}`).join("\n");
-      for (const sir of [TOKEN, CEREZ]) {
-        expect(metin).not.toContain(sir);
-        expect(basliklar).not.toContain(sir);
-      }
+  it("başarılı (200) oturum açma da belirteç/çerezi gövdeye ya da Set-Cookie dışı başlığa yazmaz", async () => {
+    // Yukarıdaki tarama belirteç harcanmış olduğundan yalnız 403 yollarını görür: burada taze Oturum ile 200 yolu.
+    const d = [TOKEN, CEREZ];
+    oturum = new Oturum(() => d.shift()!);
+    sunucu();
+    const r = await post("/api/oturum", { belirtec: TOKEN }, { cerez: null });
+    expect(r.status).toBe(200);
+    expect(r.headers.get("set-cookie")).toContain(`arayuz_oturum=${CEREZ}`);   // çerez YALNIZ burada
+    const metin = await r.text();
+    const basliklar = [...r.headers].filter(([a]) => a !== "set-cookie").map(([a, v]) => `${a}: ${v}`).join("\n");
+    for (const sir of [TOKEN, CEREZ]) {
+      expect(metin).not.toContain(sir);
+      expect(basliklar).not.toContain(sir);
     }
   });
 
@@ -1164,8 +1139,8 @@ describe("uygulamaKur", () => {
     const u = uygulamaKur({ env: ortam(t), calistirici, diskBosGb: () => 9 });
     const host = { Host: `127.0.0.1:${u.port}` };
     expect((await u.app.request("/api/durum", { headers: host })).status).toBe(403);
-    const giris = await u.app.request(`/?b=${u.oturum.tekKullanimlik}`, { headers: host });
-    expect(giris.status).toBe(302);
+    const giris = await u.app.request("/api/oturum", { method: "POST", headers: { ...host, "Content-Type": "application/json", "X-Arayuz": "1" }, body: JSON.stringify({ belirtec: u.oturum.tekKullanimlik }) });
+    expect(giris.status).toBe(200);
     const cerez = /arayuz_oturum=([0-9a-f]{64})/.exec(giris.headers.get("set-cookie") ?? "")![1]!;
     const baslik = { ...host, Cookie: `arayuz_oturum=${cerez}`, "Content-Type": "application/json", "X-Arayuz": "1" };
     const p = await u.app.request("/api/kesif", { method: "POST", headers: baslik, body: JSON.stringify({ oyun_adi: "Red Dead Redemption 2" }) });
@@ -1181,95 +1156,5 @@ describe("uygulamaKur", () => {
     expect(d).toMatchObject({ ajan: "sahte", disk_bos_gb: 9 });
     const tur = (await (await u.app.request("/api/turler", { headers: baslik })).json()) as { anahtar: string }[];
     expect(tur.map((x) => x.anahtar)).toEqual(["gizem", "easter-egg"]);
-  });
-});
-
-describe("istemci statik", () => {
-  let dist: string;
-  beforeEach(() => {
-    dist = path.join(path.dirname(k.depo), "dist");
-    fs.mkdirSync(path.join(dist, "assets"), { recursive: true });
-    fs.writeFileSync(path.join(dist, "index.html"), "<!doctype html><title>x</title>");
-    fs.writeFileSync(path.join(dist, "assets", "a-1.js"), "console.log(1)");
-    oturum = new Oturum(() => TOKEN);
-  });
-
-  it("kok_index_html_cerezsiz_200", async () => {
-    sunucu({ istemciDizini: dist });
-    const r = await ist("/", { cerez: null });
-    expect(r.status).toBe(200);
-    expect(r.headers.get("content-type")).toBe("text/html; charset=utf-8");
-    expect(await r.text()).toContain("<title>x</title>");
-    expect(r.headers.get("set-cookie")).toBeNull();
-  });
-
-  it("assets_js_200_turu_dogru", async () => {
-    fs.writeFileSync(path.join(dist, "assets", "s.css"), "a{}");
-    fs.writeFileSync(path.join(dist, "assets", "f.woff2"), "w");
-    sunucu({ istemciDizini: dist });
-    const r = await ist("/assets/a-1.js", { cerez: null });
-    expect(r.status).toBe(200);
-    expect(r.headers.get("content-type")).toBe("text/javascript");
-    expect(await r.text()).toBe("console.log(1)");
-    expect((await ist("/assets/s.css", { cerez: null })).headers.get("content-type")).toBe("text/css");
-    expect((await ist("/assets/f.woff2", { cerez: null })).headers.get("content-type")).toBe("font/woff2");
-  });
-
-  it("assets_kacis_404", async () => {
-    fs.writeFileSync(path.join(dist, "assets", ".gizli"), "x");
-    fs.writeFileSync(path.join(dist, "assets", "a.map"), "x");
-    sunucu({ istemciDizini: dist });
-    for (const yol of ["/assets/..%2Findex.html", "/assets/.gizli", "/assets/a.map", "/assets/alt/b.js", "/assets/%2e%2e%2findex.html", "/assets/yok.js"]) {
-      expect((await ist(yol, { cerez: null })).status, yol).toBe(404);
-    }
-  });
-
-  it("assets_bag_404 (sembolik ve sert bağ; dizin bağı)", async () => {
-    const dis = path.join(path.dirname(k.depo), "dis");
-    fs.mkdirSync(dis);
-    fs.writeFileSync(path.join(dis, "sir.js"), "gizli");
-    fs.symlinkSync(path.join(dis, "sir.js"), path.join(dist, "assets", "sembol.js"));
-    fs.linkSync(path.join(dis, "sir.js"), path.join(dist, "assets", "sert.js"));
-    sunucu({ istemciDizini: dist });
-    expect((await ist("/assets/sembol.js", { cerez: null })).status).toBe(404);
-    expect((await ist("/assets/sert.js", { cerez: null })).status).toBe(404);
-    // assets dizininin kendisi dışarıya bağ
-    fs.rmSync(path.join(dist, "assets"), { recursive: true });
-    fs.mkdirSync(path.join(dis, "assets"));
-    fs.writeFileSync(path.join(dis, "assets", "a-1.js"), "gizli");
-    fs.symlinkSync(path.join(dis, "assets"), path.join(dist, "assets"));
-    expect((await ist("/assets/a-1.js", { cerez: null })).status).toBe(404);
-  });
-
-  it("dist_yoksa_503_once_derle", async () => {
-    for (const ek of [{}, { istemciDizini: path.join(path.dirname(k.depo), "yok") }]) {
-      sunucu(ek);
-      const r = await ist("/", { cerez: null });
-      expect(r.status).toBe(503);
-      expect(r.headers.get("content-type")).toMatch(/^text\/html/);
-      expect(await r.text()).toContain("önce derle");
-    }
-  });
-
-  it("belirtec_akisi_degismedi", async () => {
-    sunucu({ istemciDizini: dist });
-    const r = await ist(`/?b=${TOKEN}`, { cerez: null });
-    expect(r.status).toBe(302);
-    expect(r.headers.get("location")).toBe("/");
-    expect(r.headers.get("set-cookie")).toMatch(/^arayuz_oturum=/);
-  });
-
-  it("her_yanitta_csp", async () => {
-    sunucu({ istemciDizini: dist });
-    for (const r of [await ist("/", { cerez: null }), await ist("/assets/a-1.js", { cerez: null }), await ist("/api/durum"), await ist("/api/durum", { cerez: null }), await ist("/yok", { cerez: null })]) {
-      expect(r.headers.get("content-security-policy")).toBe(CSP);
-    }
-  });
-
-  it("istemciDenetle_mesaji", () => {
-    expect(() => istemciDenetle(dist)).not.toThrow();
-    expect(() => istemciDenetle(path.join(dist, "yok"))).toThrow("istemci derlenmemiş: önce derle — npm --prefix arayuz run istemci:derle");
-    fs.mkdirSync(path.join(dist, "alt", "index.html"), { recursive: true });
-    expect(() => istemciDenetle(path.join(dist, "alt"))).toThrow(/istemci derlenmemiş/);
   });
 });

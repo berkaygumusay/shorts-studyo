@@ -9,7 +9,6 @@ import type { IsAkisi } from "./is-akisi.js";
 import type { KesifAkisi, TurTanimi } from "./kesif-akisi.js";
 import type { Oturum } from "./oturum.js";
 import { isKanali, kesifKanali, type OlayYayini, type Sira } from "./sira.js";
-import { statikYanit } from "./statik.js";
 import type { Olay } from "./tipler.js";
 import { adGecerli, type Kokler } from "./yollar.js";
 
@@ -33,8 +32,6 @@ export type SunucuBagimliliklari = {
   kalpAtisiMs?: number;
   /** Test için: eşzamanlı SSE akışı sınırı (varsayılan 20). */
   azamiAkis?: number;
-  /** Derlenmiş istemci dizini (`index.html` + `assets/`); yoksa `/` 503 verir. */
-  istemciDizini?: string;
 };
 
 const CEREZ_ADI = "arayuz_oturum";
@@ -52,7 +49,7 @@ const OnayGirdisi = z.strictObject({ metin: z.string(), uyarilari_kabul: z.boole
 
 const OturumGirdisi = z.strictObject({ belirtec: z.string() });
 
-const CSP = "default-src 'self'; img-src 'self' https://i.ytimg.com; media-src 'self'; frame-ancestors 'none'";
+const CSP = "default-src 'none'; frame-ancestors 'none'";
 
 function yanit(durum: number, govde: unknown): Response {
   return new Response(JSON.stringify(govde), { status: durum, headers: { "Content-Type": "application/json; charset=utf-8" } });
@@ -96,7 +93,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
       x.headers.set("Referrer-Policy", "no-referrer");
       x.headers.set("X-Frame-Options", "DENY");
       x.headers.set("Content-Security-Policy", CSP);
-      if (c.req.path === "/api" || c.req.path.startsWith("/api/") || c.req.query("b") !== undefined) x.headers.set("Cache-Control", "no-store");
+      if (c.req.path === "/api" || c.req.path.startsWith("/api/")) x.headers.set("Cache-Control", "no-store");
     };
     try {
       ayarla(r);
@@ -116,23 +113,6 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     if (c.req.header("sec-fetch-site") === "cross-site") return yanit(403, { hata: "çapraz site isteği reddedildi" });
     await next();
   });
-
-  // ---- belirteç değişimi ve istemci sayfası: kimliksiz tek yer ----
-  app.get("/", (c) => {
-    const belirtec = c.req.query("b");
-    if (belirtec !== undefined) {
-      const cerez = b.oturum.degistir(belirtec);
-      if (cerez === null) return yanit(403, { hata: "geçersiz ya da kullanılmış belirteç" });
-      return new Response(null, {
-        status: 302,
-        headers: { Location: "/", "Set-Cookie": `${CEREZ_ADI}=${cerez}; HttpOnly; SameSite=Strict; Path=/` },
-      });
-    }
-    return statikYanit(b.istemciDizini, "index.html");
-  });
-
-  // ---- derlenmiş istemci varlıkları: kimliksiz, yalnız düz dosya ----
-  app.get("/assets/:dosya", (c) => statikYanit(b.istemciDizini, `assets/${c.req.param("dosya")}`));
 
   // ---- /api/*: çerez şart (GET dahil) ----
   app.use("/api/*", async (c, next) => {
@@ -190,7 +170,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     return d;
   };
 
-  // ---- native oturum: belirteç -> çerez (GET /?b= ile aynı tek kullanımlık belirteç) ----
+  // ---- native oturum: tek kullanımlık belirteç -> çerez (belirteç değişiminin tek yolu) ----
   app.post("/api/oturum", async (c) => {
     const g = await govdeOku(c, OturumGirdisi);
     if (g instanceof Response) return g;
