@@ -65,7 +65,7 @@ struct UretimOturumuTestleri {
         k.yield(olayBlogu(1))
         #expect(await bekle { o.gunluk.count == 1 })
         #expect(o.suAn == "o1")
-        #expect(o.gunlukSatiri(o.gunluk[0]).saat == tarihBicimi("2026-11-23T10:00:00.000Z"))
+        #expect(saatBicimi(o.gunluk[0].zaman).count == 8)
         io.durdur()
 
         // Durmuş işte son olay "şu an" diye gösterilmez.
@@ -149,7 +149,70 @@ struct UretimOturumuTestleri {
         io.durdur()
     }
 
+    // MARK: hata önceliği
+
+    @Test func en_yeni_hata_gorunur_ve_basari_eskisini_temizler() async {
+        let m = await modelKur()
+        // Çalışan iş: durdur görünür. durdur hata verir.
+        let (io, o) = await kur(m, isOrnegi(durum: .calisiyor))
+        api.ekle("durdur", ApiSonuc<IsKaydi>.hata(durum: 500, ileti: "durdurma hatası"))
+        o.durdur()
+        #expect(await bekle { o.hata == "durdurma hatası" })
+        io.durdur()
+        // Durmuş iş: sürdür; önceki durdur hatası ayrı oturumda yok, aynı oturumda iki kapı: durdur hatası + sürdür hatası.
+        let (io2, o2) = await kur(m, isOrnegi(durum: .calisiyor), ad: "is-2")
+        api.ekle("durdur", ApiSonuc<IsKaydi>.hata(durum: 500, ileti: "birinci"))
+        o2.durdur()
+        #expect(await bekle { o2.hata == "birinci" })
+        var d = isOrnegi(durum: .durduruldu)
+        d.guncelleme = "2026-11-23T10:55:00.000Z"
+        api.ekle("isOku", .tamam(durum: 200, veri: IsYaniti(kayit: d)))
+        io2.yukleyici.yenile()
+        #expect(await bekle { io2.veri?.kayit.durum == .durduruldu })
+        o2.yanitUygula()
+        api.ekle("surdur", ApiSonuc<IsKaydi>.hata(durum: 500, ileti: "ikinci"))
+        o2.surdur()
+        #expect(await bekle { o2.hata == "ikinci" })     // en yeni; eski "birinci" değil ve sürdür yeni istek: durdur hatası silindi
+        #expect(o2.durdurIstegi.hata == nil)
+        io2.durdur()
+    }
+
+    @Test func basari_sonrasi_bayat_hata_kalmaz() async {
+        let m = await modelKur()
+        let (io, o) = await kur(m, isOrnegi(durum: .durduruldu))
+        api.ekle("surdur", ApiSonuc<IsKaydi>.hata(durum: 500, ileti: "ilk deneme"))
+        o.surdur()
+        #expect(await bekle { o.hata == "ilk deneme" })
+        api.ekle("surdur", .tamam(durum: 202, veri: isOrnegi()))
+        o.surdur()
+        #expect(o.hata == nil)                                      // yeni istek gidince eski hata silinir
+        #expect(await bekle { api.biten("surdur") == 2 })
+        await yarat()
+        #expect(o.hata == nil)
+        io.durdur()
+    }
+
     // MARK: rapor
+
+    @Test func gec_gelen_durum_acik_raporu_kapatir() async {
+        let m = await modelKur()
+        m.rota = .isKaydi("is-1")
+        var k = isOrnegi(durum: .hata, adimlar: adimlarOrnegi(.bitti, [.kontrol: .hata]), tukendi: true)
+        k.hata = IsHatasi(adim: .kontrol, ileti: "x")
+        let (io, o) = await kur(m, k)
+        o.raporuAc()
+        #expect(o.rapor.acik && m.seciliRapor === o.rapor && m.raporAcik)   // kabuk pencere düzeyinde barındırır
+        // Sunucu işi sürdürdü: şerit rapor sunmuyor.
+        var d = isOrnegi(durum: .calisiyor)
+        d.guncelleme = "2026-11-23T10:59:00.000Z"
+        api.ekle("isOku", .tamam(durum: 200, veri: IsYaniti(kayit: d)))
+        io.yukleyici.yenile()
+        #expect(await bekle { io.veri?.kayit.durum == .calisiyor })
+        o.yanitUygula()
+        #expect(!o.rapor.acik && o.rapor.kareler == nil && !m.raporAcik)
+        io.durdur()
+        #expect(m.seciliRapor == nil)
+    }
 
     @Test func rapor_yalniz_tukenen_kontrolde_ve_metin_bilinmiyor() async {
         let m = await modelKur()
@@ -251,6 +314,51 @@ struct BittiOturumuTestleri {
         let (io2, o2) = await kur(IsYaniti(kayit: isOrnegi(asama: .bitti, durum: .bitti, paket: "/p"), ekranYazilari: ["e"], yayin: y), eylemler(k, var_: true))
         #expect(o2.yayinMetinleri == YayinMetinleri(basliklar: ["b1"], aciklama: "a", sabitYorum: "s", ekranYazilari: ["e"], bilinmiyor: false))
         io2.durdur()
+    }
+
+    @Test func kapat_gorselleri_ve_raporu_birakir() async {
+        let k = Kayit()
+        let (io, o) = await kur(IsYaniti(kayit: isOrnegi(asama: .bitti, durum: .bitti, paket: "/p")), eylemler(k, var_: true))
+        let kapi = Kapi(iptalDuyarli: false)
+        api.ekle("medya", .tamam(durum: 200, veri: MedyaYukleyiciTestleri.jpeg), kapi: kapi)
+        o.kanca.baslat()
+        o.raporuAc()
+        await yarat()
+        o.kapat()
+        #expect(o.kanca.durum == .bos && o.kareler.durum == .bos && !o.rapor.acik && o.rapor.kareler == nil)
+        kapi.ac()
+        await yarat()
+        #expect(o.kanca.durum == .bos)                           // geç sonuç yok sayıldı
+        io.durdur()
+    }
+
+    @Test func paketlenmemis_isin_paketi_finder_kopyala_sunmaz() async {
+        let k = Kayit()
+        let (io, o) = await kur(IsYaniti(kayit: isOrnegi(asama: .uretim, durum: .calisiyor, paket: "/p/yarim")), eylemler(k, var_: true))
+        #expect(!o.paketVar && !o.videoAcik && o.videoYokIletisi == "video bulunamadı: iş henüz bitmedi")
+        o.finderdaGoster(); o.yoluKopyala()
+        #expect(k.gosterilen.isEmpty && k.kopyalanan.isEmpty)
+        io.durdur()
+    }
+
+    @Test func finder_hatasi_ve_klasor_denetimi() throws {
+        #expect(finderdaGostermeHatasi("/yok/yok", klasorVar: { _ in false }) == "Finder'da gösterilemedi: paket klasörü yok: /yok/yok")
+        #expect(finderdaGostermeHatasi("/x", klasorVar: { _ in true }) == nil)
+        let d = FileManager.default.temporaryDirectory.appendingPathComponent("paket-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: d) }
+        #expect(paketKlasoruVar(d.path) && finderdaGostermeHatasi(d.path) == nil)
+        let dosya = d.appendingPathComponent("a.txt")
+        try Data("x".utf8).write(to: dosya)
+        #expect(!paketKlasoruVar(dosya.path))                       // dosya klasör değildir
+        #expect(!paketKlasoruVar(d.appendingPathComponent("yok").path))
+    }
+
+    @Test func saat_bicimi_yalniz_saat() {
+        let dilim = TimeZone(identifier: "Europe/Istanbul")!
+        #expect(saatBicimi("2026-11-23T10:00:05.000Z", saatDilimi: dilim) == "13:00:05")
+        #expect(tarihBicimi("2026-11-23T10:00:05.000Z", saatDilimi: dilim) == "23.11.2026 13:00:05")
+        #expect(saatBicimi("bozuk") == "bozuk")
     }
 
     @Test func kilit_oynaticiyi_kapatir() async {

@@ -43,11 +43,15 @@ final class UygulamaModeli {
     // Menü düğmeleri `.disabled` kullanmaz (NSMenuItem'ın etkinliği canlı yenilenmiyor); kapı her eylemin içindedir.
     func yeniKesif() {
         guard komutlar.yeniKesifEtkin else { return }
+        acilis.model?.seciliRapor?.kapat()   // açık rapor sayfası kapanır, sonra eylem çalışır
         acilis.model?.rota = .yeni(oyun: nil)
     }
 
     /// Menü ⌘K'si pencereyi öne getirmeden önce `anaPencereOnde`'yi okur; karar çekirdekte (`PaletModeli.menudenDegistir`).
-    func paletDegistir(anaPencereOnde: Bool = true) { palet.menudenDegistir(anaPencereOnde: anaPencereOnde) }
+    func paletDegistir(anaPencereOnde: Bool = true) {
+        if komutlar.paletEtkin { acilis.model?.seciliRapor?.kapat() }   // ⌘K açık raporu kapatır, sonra palet açılır/kapanır
+        palet.menudenDegistir(anaPencereOnde: anaPencereOnde)
+    }
     func paletKapat() { palet.kapat() }
 
     func git(_ rota: Rota) {
@@ -62,11 +66,11 @@ final class UygulamaModeli {
         case .git(let r): git(r)
         case .yeniKesif: yeniKesif()
         case .finderdaGoster(let yol):
-            if paketKlasoruVar(yol) {
+            if let h = finderdaGostermeHatasi(yol) {
+                eylemHatasi = h
+            } else {
                 eylemHatasi = nil
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: yol)])
-            } else {
-                eylemHatasi = "Finder'da gösterilemedi: paket klasörü yok: \(yol)"
             }
         }
     }

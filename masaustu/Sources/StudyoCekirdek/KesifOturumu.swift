@@ -290,12 +290,15 @@ public final class IsOturumu {
     @ObservationIgnored private let model: StudyoModeli   // güçlü: modelin bu nesneyi sahiplenmesi yok (döngü olmaz); başarı kapanışları da modeli güçlü tutar, böylece oturum bırakılsa da `yenile()` kaybolmaz
 
     @ObservationIgnored private let api: StudyoAPI
+    /// Kontrol raporu sayfası: kayıt başına tek; üretim ve bitti ekranları paylaşır, kabuk (`seciliRapor`) pencere düzeyinde barındırır.
+    public let rapor: RaporOturumu
 
     init(ad: String, api: StudyoAPI, model: StudyoModeli, yukleyici: KayitYukleyici<IsYaniti>) {
         self.ad = ad
         self.api = api
         self.model = model
         self.yukleyici = yukleyici
+        self.rapor = RaporOturumu(ad: ad, api: api, metin: { [weak yukleyici] in yukleyici?.veri?.kontrolRaporu })
     }
 
     /// Metin onayı ekranının oturumu: bu işin yüklü yanıtından kurulur (yanıt yoksa nil); yükleyici bu oturumunkidir.
@@ -310,12 +313,12 @@ public final class IsOturumu {
 
     /// Üretim ekranının oturumu (yanıt yüklenmeden de kurulur: ekran "yükleniyor" gösterir); yükleyici bu oturumunkidir.
     public func uretimOturumu() -> UretimOturumu {
-        UretimOturumu(ad: ad, api: api, model: model, yukleyici: yukleyici)
+        UretimOturumu(ad: ad, api: api, model: model, yukleyici: yukleyici, rapor: rapor)
     }
 
     /// Bitmiş video ekranının oturumu; Finder/pano işlemleri görünüm hedefinden gelir.
     public func bittiOturumu(eylemler: BittiEylemleri) -> BittiOturumu {
-        BittiOturumu(ad: ad, api: api, model: model, yukleyici: yukleyici, eylemler: eylemler)
+        BittiOturumu(ad: ad, api: api, model: model, yukleyici: yukleyici, eylemler: eylemler, rapor: rapor)
     }
 
     public var veri: IsYaniti? { yukleyici.veri }
@@ -332,11 +335,14 @@ public final class IsOturumu {
             guard let o = self, let y = o.veri else { return nil }
             return adimSeridiKonumu(rota: rota, kesif: nil, is: y)
         }
+        model.raporKaynagiBagla(rota: rota, rapor: rapor)
         yukleyici.baslat()
     }
     public func durdur() {
         model.seritKaynagiBirak(rota: .isKaydi(ad))
         model.isPaketiKaynagiBirak(rota: .isKaydi(ad))
+        model.raporKaynagiBirak(rota: .isKaydi(ad))
+        rapor.kapat()
         yukleyici.durdur()
     }
 }

@@ -64,6 +64,18 @@ public final class StudyoModeli {
         return nil
     }
 
+    /// Bağlı işin kontrol raporu sayfası: kabuk pencere düzeyinde (palet gibi) modal barındırır.
+    private var raporKaynagi: (rota: Rota, rapor: RaporOturumu)?
+    public func raporKaynagiBagla(rota: Rota, rapor: RaporOturumu) { raporKaynagi = (rota, rapor) }
+    public func raporKaynagiBirak(rota: Rota) { if raporKaynagi?.rota == rota { raporKaynagi = nil } }
+    /// Seçili rotadaki iş için rapor oturumu (açık ya da kapalı).
+    public var seciliRapor: RaporOturumu? {
+        if let k = raporKaynagi, k.rota == rota { return k.rapor }
+        return nil
+    }
+    /// Açık rapor sayfası var mı (kabuk altını devre dışı bırakır).
+    public var raporAcik: Bool { seciliRapor?.acik == true }
+
     /// Adım şeridi: bağlı oturumun ayrıntılı konumu; yoksa (henüz yüklenmedi) durum özetinden.
     public var seritKonumu: Int {
         if let k = seritKaynagi, k.rota == rota, let n = k.konum() { return n }

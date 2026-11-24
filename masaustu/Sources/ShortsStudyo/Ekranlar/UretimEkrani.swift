@@ -14,16 +14,9 @@ struct UretimEkrani: View {
     var body: some View {
         ZStack {
             if o.kayit == nil {
-                VStack(spacing: 10) {
-                    ProgressView().controlSize(.small)
-                    Text(verbatim: "Yükleniyor…").font(Tema.govde).foregroundStyle(Tema.ikincil)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                IlkYukleme(yukleyici: o.yukleyici)
             } else {
                 icerik
-            }
-            if o.raporGorunur {
-                KontrolRaporu(rapor: o.rapor) { o.raporuKapat() }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -47,6 +40,7 @@ struct UretimEkrani: View {
         .padding(.horizontal, 16).padding(.top, 2).padding(.bottom, 16)
     }
 
+    // (rapor sayfası kabukta barındırılır: `KabukIcerigi`)
     private var ust: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(verbatim: o.baslik).font(.system(size: 12)).foregroundStyle(Tema.ikincil).lineLimit(1)
@@ -156,8 +150,9 @@ private struct AdimListesi: View {
         VStack(alignment: .leading, spacing: 5) {
             ForEach(o.adimlar, id: \.adim) { a in
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        IsaretGorunumu(isaret: a.isaret, boyut: 11)
+                    // Sabit işaret kutusu + ortalı hizalama: ○ ile ✓ aynı eksende, satır yükseklikleri eşit.
+                    HStack(alignment: .center, spacing: 8) {
+                        IsaretGorunumu(isaret: a.isaret, boyut: 11).frame(width: 13, height: 16)
                         Text(verbatim: a.ad).font(.system(size: 12.5, weight: a.suruyor ? .semibold : .regular))
                             .foregroundStyle(a.suruyor ? Tema.parlak : (a.durum == .bitti || a.isaret == .hata ? Tema.metin : Tema.soluk))
                     }
@@ -172,5 +167,23 @@ private struct AdimListesi: View {
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
         .background(Tema.yuzey, in: RoundedRectangle(cornerRadius: 10))
         .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Tema.cizgi, lineWidth: 1) }
+    }
+}
+
+/// İlk yanıt gelene dek: yükleniyor; ilk okuma başarısızsa dönen çark yerine "Yeniden oku" (hata iletisi üstte `IsSahnesi`'nde).
+struct IlkYukleme: View {
+    let yukleyici: KayitYukleyici<IsYaniti>
+    var body: some View {
+        VStack(spacing: 10) {
+            if yukleyici.hata == nil {
+                ProgressView().controlSize(.small)
+                Text(verbatim: "Yükleniyor…").font(Tema.govde).foregroundStyle(Tema.ikincil)
+            } else {
+                Text(verbatim: "iş yüklenemedi").font(Tema.govde).foregroundStyle(Tema.ikincil)
+                Button { yukleyici.yenile() } label: { Text(verbatim: "Yeniden oku") }
+                    .buttonStyle(IkincilDugmeStili()).focusEffectDisabled()
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

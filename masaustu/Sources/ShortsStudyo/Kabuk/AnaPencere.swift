@@ -38,6 +38,8 @@ private struct KabukIcerigi: View {
     var body: some View {
         let kilitli = uygulama.kilitli
         let paletAcik = uygulama.paletGorunur
+        let rapor = kilitli ? nil : model.seciliRapor.flatMap { $0.acik ? $0 : nil }
+        let raporAcik = rapor != nil
         ZStack {
             // Sabit genişlikli kenar + içerik. (`NavigationSplitView`'in AppKit kenar malzemesi ekran dışı çizimde
             // yakalanmıyor ve rengi `Tema`'dan gelmiyor; bu yüzden düz bir HStack.)
@@ -50,12 +52,16 @@ private struct KabukIcerigi: View {
             }
             .ignoresSafeArea()
             // Kilitliyken altındaki her şey (kenar listesi, klavye dahil) devre dışı ve ekran okuyucudan gizli.
-            .disabled(kilitli || paletAcik)
-            .allowsHitTesting(!(kilitli || paletAcik))
-            .accessibilityHidden(kilitli || paletAcik)
+            .disabled(kilitli || paletAcik || raporAcik)
+            .allowsHitTesting(!(kilitli || paletAcik || raporAcik))
+            .accessibilityHidden(kilitli || paletAcik || raporAcik)
 
             if paletAcik && !kilitli {
                 KomutPaleti(uygulama: uygulama, model: model)
+            }
+            // Rapor sayfası kabuk düzeyinde modal (palet gibi): kenar listesi ve üst çubuk dahil altı devre dışı; kilit perdesi üstte.
+            if let r = rapor {
+                KontrolRaporu(rapor: r) { r.kapat() }
             }
             if kilitli {
                 KilitPerdesi(neden: model.durum?.kilitNedeni)

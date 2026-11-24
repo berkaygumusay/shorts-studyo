@@ -30,6 +30,11 @@ public func paketKlasoruVar(_ yol: String) -> Bool {
     return FileManager.default.fileExists(atPath: yol, isDirectory: &klasor) && klasor.boolValue
 }
 
+/// Finder'da göstermeden önce: klasör yoksa görünür ileti (palet ve bitmiş video ekranı aynı iletiyi kullanır), varsa nil.
+public func finderdaGostermeHatasi(_ yol: String, klasorVar: (String) -> Bool = { paketKlasoruVar($0) }) -> String? {
+    klasorVar(yol) ? nil : "Finder'da gösterilemedi: paket klasörü yok: \(yol)"
+}
+
 /// Bir görseli `Istemci.medya` ile bayt olarak okur. Boyut/tür/ağ hatasının hepsi tek kullanıcı iletisi (`GORSEL_YUKLENEMEDI`);
 /// kayıt değişince ya da ekran bırakılınca (`durdur`) yükleme iptal edilir ve sonuç yok sayılır.
 @MainActor @Observable
@@ -90,7 +95,7 @@ public final class RaporOturumu {
     @ObservationIgnored private let ad: String
     @ObservationIgnored private let metinKaynagi: @MainActor () -> String?
 
-    init(ad: String, api: StudyoAPI, metin: @escaping @MainActor () -> String?) {
+    public init(ad: String, api: StudyoAPI, metin: @escaping @MainActor () -> String?) {
         self.ad = ad; self.api = api; self.metinKaynagi = metin
     }
 
@@ -126,13 +131,6 @@ public struct AdimSatiri: Equatable, Sendable {
     public var suruyor: Bool
 }
 
-public struct GunlukSatiri: Equatable, Sendable {
-    public var sira: Int
-    public var saat: String
-    public var ileti: String
-    public var hata: Bool
-}
-
 public struct IlerlemeSatiri: Equatable, Sendable {
     /// Şimdiki adımın adı; adım yoksa (hepsi bitti ama iş bitmedi) nil.
     public var adimAdi: String?
@@ -152,12 +150,12 @@ public final class UretimOturumu {
     @ObservationIgnored private let api: StudyoAPI
     @ObservationIgnored private let model: StudyoModeli   // güçlü: başarı kapanışları oturum bırakılsa da `yenile()`'yi kaybetmesin
 
-    init(ad: String, api: StudyoAPI, model: StudyoModeli, yukleyici: KayitYukleyici<IsYaniti>) {
+    init(ad: String, api: StudyoAPI, model: StudyoModeli, yukleyici: KayitYukleyici<IsYaniti>, rapor: RaporOturumu) {
         self.ad = ad
         self.api = api
         self.model = model
         self.yukleyici = yukleyici
-        self.rapor = RaporOturumu(ad: ad, api: api, metin: { [weak yukleyici] in yukleyici?.veri?.kontrolRaporu })
+        self.rapor = rapor
         // Bağlanırken mevcut yanıtın anahtarı bildirilir (kapılar açık başlar); yanıt henüz yoksa ilk yanıt bildirir.
         yanitUygula()
         // 409: sunucudaki iş değişmiş olabilir; yeniden oku (hata iletisi yine görünür kalır).
@@ -176,6 +174,8 @@ public final class UretimOturumu {
         let a = uretimIstekAnahtari(ad: ad, kayit: k)
         durdurIstegi.anahtarDegisti(a)
         surdurIstegi.anahtarDegisti(a)
+        // Şerit artık raporu sunmuyorsa (iş ilerledi, durum değişti) açık rapor da kapanır; geç gelen durum bile açık bırakmaz.
+        if rapor.acik && serit?.rapor != true { rapor.kapat() }
     }
 
     /// Ekran bırakılırken: açık görsel yüklemesi iptal edilir.
@@ -220,10 +220,6 @@ public final class UretimOturumu {
 
     public var gunluk: [Olay] { yukleyici.olaylar }
 
-    public func gunlukSatiri(_ o: Olay) -> GunlukSatiri {
-        GunlukSatiri(sira: o.sira, saat: tarihBicimi(o.zaman), ileti: o.ileti, hata: o.tur == .hata)
-    }
-
     // MARK: Kapı etkinliği
 
     public var serit: Serit? { kayit.flatMap(uretimSeridi) }
@@ -238,25 +234,34 @@ public final class UretimOturumu {
     public var raporGorunur: Bool { rapor.acik && serit?.rapor == true }
     public var raporDugmesiGorunur: Bool { serit?.rapor == true }
     /// Görünür hata (en son istek).
-    public var hata: String? { durdurIstegi.hata ?? surdurIstegi.hata }
+    /// Görünür hata: iki kapıdan EN YENİSİ (eski bir hata yenisini ya da başarıyı gizlemez/geri getirmez).
+    public var hata: String? {
+        let adaylar: [(no: Int, ileti: String?)] = [(durdurIstegi.hataNo, durdurIstegi.hata), (surdurIstegi.hataNo, surdurIstegi.hata)]
+        return adaylar.filter { $0.ileti != nil }.max { $0.no < $1.no }?.ileti ?? nil
+    }
 
     // MARK: Eylemler (yalnız tıklama)
 
     public func durdur() {
         guard durdurEtkin else { return }
-        gonder(durdurIstegi) { api, ad in await api.durdur(ad: ad) }
+        gonder(durdurIstegi, diger: surdurIstegi) { api, ad in await api.durdur(ad: ad) }
     }
 
     public func surdur() {
         guard surdurEtkin else { return }
-        gonder(surdurIstegi) { api, ad in await api.surdur(ad: ad) }
+        gonder(surdurIstegi, diger: durdurIstegi) { api, ad in await api.surdur(ad: ad) }
     }
 
-    private func gonder(_ kapi: TekIstek, _ cagri: @escaping @Sendable (StudyoAPI, String) async -> ApiSonuc<IsKaydi>) {
+    private func gonder(_ kapi: TekIstek, diger: TekIstek, _ cagri: @escaping @Sendable (StudyoAPI, String) async -> ApiSonuc<IsKaydi>) {
         let api = self.api, ad = self.ad, model = self.model
+        // Yeni istek: öteki kapının eski hatası bayat kalmasın. (`gonder` kapalıysa hiçbir şey olmaz; `etkin` zaten denetlendi.)
+        diger.hatayiTemizle()
         kapi.gonder({ await cagri(api, ad) }) { [weak self] _ in
             model.yenile()
             self?.yukleyici.yenile()
+            // Başarı: iki kapıda da eski hata kalmaz.
+            self?.durdurIstegi.hatayiTemizle()
+            self?.surdurIstegi.hatayiTemizle()
         }
     }
 
@@ -311,13 +316,13 @@ public final class BittiOturumu {
     @ObservationIgnored private let model: StudyoModeli
     @ObservationIgnored private let eylemler: BittiEylemleri
 
-    init(ad: String, api: StudyoAPI, model: StudyoModeli, yukleyici: KayitYukleyici<IsYaniti>, eylemler: BittiEylemleri) {
+    init(ad: String, api: StudyoAPI, model: StudyoModeli, yukleyici: KayitYukleyici<IsYaniti>, eylemler: BittiEylemleri, rapor: RaporOturumu) {
         self.ad = ad
         self.api = api
         self.model = model
         self.yukleyici = yukleyici
         self.eylemler = eylemler
-        self.rapor = RaporOturumu(ad: ad, api: api, metin: { [weak yukleyici] in yukleyici?.veri?.kontrolRaporu })
+        self.rapor = rapor
         self.kanca = MedyaYukleyici(api: api, ad: ad, anahtar: .kanca)
         self.kareler = MedyaYukleyici(api: api, ad: ad, anahtar: .kareler)
     }
@@ -338,19 +343,24 @@ public final class BittiOturumu {
     }
 
     /// Paket yolu; yoksa (ya da boşsa) nil: Finder ve kopyala sunulmaz.
-    public var paket: String? { kayit?.paket.flatMap { $0.isEmpty ? nil : $0 } }
+    /// Yalnız `bitti` işte (paketlenmemiş işin paket yolu Finder/kopyala sunmaz).
+    public var paket: String? {
+        guard let k = kayit, k.durum == .bitti else { return nil }
+        return k.paket.flatMap { $0.isEmpty ? nil : $0 }
+    }
     public var paketVar: Bool { paket != nil }
 
     // MARK: Video
 
     /// Oynatıcı yalnız kilit yokken ve iş yüklüyken açık; kilitte ya da ekran bırakılınca kapatılır.
-    public var videoAcik: Bool { !kilitli && kayit != nil }
+    public var videoAcik: Bool { !kilitli && kayit != nil && videoYokIletisi == nil }
     public var videoURL: URL { api.medyaURL(ad: ad, anahtar: .video) }
     public func videoCerezi() -> HTTPCookie? { api.medyaCerezi() }
     /// `video` dosyasının var olamayacağı açık durum: paketlenmemiş iş.
     public var videoYokIletisi: String? {
-        guard kayit != nil, !paketVar else { return nil }
-        return "video bulunamadı: bu işin paketi yok"
+        guard let k = kayit else { return nil }
+        if k.durum != .bitti { return "video bulunamadı: iş henüz bitmedi" }
+        return paketVar ? nil : "video bulunamadı: bu işin paketi yok"
     }
     public static func videoHataIletisi(_ ayrinti: String?) -> String {
         "video açılamadı ya da sunucuda yok" + (ayrinti.map { ": \($0)" } ?? "")
@@ -369,8 +379,8 @@ public final class BittiOturumu {
 
     public func finderdaGoster() {
         guard let p = paket else { return }
-        guard eylemler.klasorVar(p) else {
-            eylemSonucu = EylemSonucu(tamam: false, ileti: "Finder'da gösterilemedi: paket klasörü yok: \(p)")
+        if let h = finderdaGostermeHatasi(p, klasorVar: eylemler.klasorVar) {
+            eylemSonucu = EylemSonucu(tamam: false, ileti: h)
             return
         }
         eylemSonucu = nil

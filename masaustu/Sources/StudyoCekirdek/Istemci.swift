@@ -80,7 +80,15 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
     private let kilit = NSLock()
     private var cerez: String?
 
-    public init(taban: URL, yapilandirma: URLSessionConfiguration = .ephemeral) {
+    /// Görsel için bayt üst sınırı (testte küçültülebilir).
+    let medyaSiniri: Int
+
+    public convenience init(taban: URL, yapilandirma: URLSessionConfiguration = .ephemeral) {
+        self.init(taban: taban, yapilandirma: yapilandirma, medyaSiniri: GORSEL_EN_COK)
+    }
+
+    init(taban: URL, yapilandirma: URLSessionConfiguration, medyaSiniri: Int) {
+        self.medyaSiniri = medyaSiniri
         self.taban = taban
         self.guvenli = Self.guvenliYapilandirma(yapilandirma)
         self.oturum = URLSession(configuration: guvenli, delegate: YonlendirmeEngeli(), delegateQueue: nil)
@@ -295,11 +303,30 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
         await adli(ad) { await post(IsKaydi.self, "/api/is/\(ad)/surdur", Optional<Bos2>.none) }
     }
 
+    public static let MEDYA_COK_BUYUK = "medya çok büyük"
+
+    /// Akışla okur: `Content-Length` biliniyorsa ve `GORSEL_EN_COK`'u aşıyorsa gövde hiç indirilmez; bilinmiyorsa sınır aşılınca kesilir.
+    /// Hata yanıtlarının gövdesi küçük bir üst sınırla okunur (sunucunun `hata` iletisi için).
     public func medya(ad: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> {
         await adli(ad) {
-            switch await ham(istek("GET", medyaURL(ad: ad, anahtar: anahtar))) {
-            case .hata(let d, let m): return .hata(durum: d, ileti: m)
-            case .tamam(let d, let h): return .tamam(durum: d, veri: h.veri)
+            do {
+                let (akis, y) = try await oturum.bytes(for: istek("GET", medyaURL(ad: ad, anahtar: anahtar)))
+                guard let h = y as? HTTPURLResponse else { return .hata(durum: 0, ileti: Self.ULASILAMIYOR) }
+                let tamam = (200..<300).contains(h.statusCode)
+                let sinir = tamam ? medyaSiniri : 64 * 1024
+                if tamam, h.expectedContentLength > Int64(medyaSiniri) { return .hata(durum: h.statusCode, ileti: Self.MEDYA_COK_BUYUK) }
+                var veri = Data()
+                for try await b in akis {
+                    veri.append(b)
+                    if veri.count > sinir {
+                        if tamam { return .hata(durum: h.statusCode, ileti: Self.MEDYA_COK_BUYUK) }
+                        break
+                    }
+                }
+                if !tamam { return .hata(durum: h.statusCode, ileti: hataIletisi(Ham(durum: h.statusCode, yanit: h, veri: veri))) }
+                return .tamam(durum: h.statusCode, veri: veri)
+            } catch {
+                return .hata(durum: 0, ileti: Self.ULASILAMIYOR)
             }
         }
     }

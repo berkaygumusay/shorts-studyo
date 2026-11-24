@@ -1,12 +1,14 @@
 import SwiftUI
 import StudyoCekirdek
 
-/// Kontrol raporu sayfası: pencerenin üstünde, kapatılabilir panel (Esc ya da "Kapat"). Rapor metni motorun kontrol çıktısıdır;
+/// Kontrol raporu sayfası: kabukta (palet gibi) barındırılan modal panel; altındaki her şey devre dışıdır. Esc ya da "Kapat" kapatır
+/// (`cancelAction`), açılınca odak "Kapat"tadır. Rapor metni motorun kontrol çıktısıdır;
 /// düz `Text(verbatim:)`, seçilebilir, SF Mono. Rapor yoksa "rapor bilinmiyor". Altında kare sayfası görseli.
 struct KontrolRaporu: View {
     let rapor: RaporOturumu
     let kapat: () -> Void
     @State private var yukseklik: CGFloat = 0
+    @FocusState private var kapatOdakta: Bool
 
     var body: some View {
         ZStack {
@@ -19,6 +21,8 @@ struct KontrolRaporu: View {
                     Spacer(minLength: 8)
                     Button { kapat() } label: { Text(verbatim: "Kapat") }
                         .buttonStyle(IkincilDugmeStili()).focusEffectDisabled()
+                        .keyboardShortcut(.cancelAction)
+                        .focused($kapatOdakta)
                 }
                 // İçeriğin ölçüsüne göre yükselir (en çok 440 pt), taşarsa kaydırılır.
                 ScrollView { govde.padding(.trailing, 4).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { yukseklik = $0 } }
@@ -33,6 +37,7 @@ struct KontrolRaporu: View {
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(.isModal)
         }
+        .onAppear { kapatOdakta = true }
         .onExitCommand { kapat() }
     }
 

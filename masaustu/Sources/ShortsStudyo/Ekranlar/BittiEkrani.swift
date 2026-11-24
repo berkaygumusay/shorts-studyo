@@ -27,24 +27,19 @@ struct BittiEkrani: View {
     var body: some View {
         ZStack {
             if o.kayit == nil {
-                VStack(spacing: 10) {
-                    ProgressView().controlSize(.small)
-                    Text(verbatim: "Yükleniyor…").font(Tema.govde).foregroundStyle(Tema.ikincil)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                IlkYukleme(yukleyici: o.yukleyici)
             } else {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(verbatim: o.baslik).font(Tema.baslik).foregroundStyle(Tema.parlak).lineLimit(1)
                         .accessibilityAddTraits(.isHeader)
                     HStack(alignment: .top, spacing: 16) {
-                        VideoAlani(o: o, video: video, agaCik: agaCik)
+                        VideoAlani(o: o, video: video, agaCik: agaCik, yenidenDene: { videoyuAyarla(o.videoAcik) })
                         YanSutun(o: o)
                     }
                     .frame(maxHeight: .infinity)
                 }
                 .padding(.horizontal, 16).padding(.top, 2).padding(.bottom, 16)
             }
-            if o.rapor.acik { KontrolRaporu(rapor: o.rapor) { o.raporuKapat() } }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         // Oynatıcı yalnız kilit yokken açık; kilit perdesi gelince, ekran bırakılınca ya da kayıt değişince kapatılır.
@@ -63,13 +58,22 @@ private struct VideoAlani: View {
     let o: BittiOturumu
     let video: VideoYoneticisi
     let agaCik: Bool
+    let yenidenDene: () -> Void
 
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 12).fill(Tema.yerTutucu)
-            if let m = o.videoYokIletisi ?? video.hata {
+            if let m = o.videoYokIletisi {
                 Text(verbatim: m).font(.system(size: 12)).foregroundStyle(Tema.metin).multilineTextAlignment(.center)
                     .textSelection(.enabled).padding(14)
+            } else if let m = video.hata {
+                VStack(spacing: 10) {
+                    Text(verbatim: m).font(.system(size: 12)).foregroundStyle(Tema.metin).multilineTextAlignment(.center)
+                        .textSelection(.enabled)
+                    Button { yenidenDene() } label: { Text(verbatim: "Yeniden dene") }
+                        .buttonStyle(IkincilDugmeStili()).focusEffectDisabled()
+                }
+                .padding(14)
             } else if agaCik, o.videoAcik {
                 OynaticiGorunumu(oynatici: video.oynatici)
                     .clipShape(RoundedRectangle(cornerRadius: 12))

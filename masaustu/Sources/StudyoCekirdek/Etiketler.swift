@@ -118,21 +118,39 @@ public func iddiaIsareti(_ durum: IddiaDurumu) -> DurumIsareti {
     }
 }
 
+private enum Bicimleyiciler {
+    // ISO8601DateFormatter ve DateFormatter okuma/biçimlemede iş parçacığı güvenlidir; yalnız önbellek sözlüğü kilitlenir.
+    static let ms: ISO8601DateFormatter = { let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f }()
+    static let tam: ISO8601DateFormatter = { let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime]; return f }()
+    private static let kilit = NSLock()
+    nonisolated(unsafe) private static var onbellek: [String: DateFormatter] = [:]
+
+    static func tarih(_ kalip: String, _ dilim: TimeZone) -> DateFormatter {
+        kilit.lock(); defer { kilit.unlock() }
+        let anahtar = "\(kalip)|\(dilim.identifier)"
+        if let f = onbellek[anahtar] { return f }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "tr_TR")
+        f.timeZone = dilim
+        f.dateFormat = kalip
+        onbellek[anahtar] = f
+        return f
+    }
+}
+
 /// Sunucu zaman damgası (ISO 8601, kesirli saniye olsun olmasın); çözülemezse nil.
 func isoTarih(_ iso: String) -> Date? {
-    let ms = ISO8601DateFormatter()
-    ms.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    let s = ISO8601DateFormatter()
-    s.formatOptions = [.withInternetDateTime]
-    return ms.date(from: iso) ?? s.date(from: iso)
+    Bicimleyiciler.ms.date(from: iso) ?? Bicimleyiciler.tam.date(from: iso)
 }
 
 /// Sunucu zaman damgası (ISO 8601) -> `tr_TR` yerel saat; çözülemezse aynen.
 public func tarihBicimi(_ iso: String, saatDilimi: TimeZone = .current) -> String {
     guard let t = isoTarih(iso) else { return iso }
-    let f = DateFormatter()
-    f.locale = Locale(identifier: "tr_TR")
-    f.timeZone = saatDilimi
-    f.dateFormat = "dd.MM.yyyy HH:mm:ss"
-    return f.string(from: t)
+    return Bicimleyiciler.tarih("dd.MM.yyyy HH:mm:ss", saatDilimi).string(from: t)
+}
+
+/// Dar günlük sütunu için yalnız saat (`HH:mm:ss`); tam tarih yardım/erişilebilirlik metninde (`tarihBicimi`). Çözülemezse aynen.
+public func saatBicimi(_ iso: String, saatDilimi: TimeZone = .current) -> String {
+    guard let t = isoTarih(iso) else { return iso }
+    return Bicimleyiciler.tarih("HH:mm:ss", saatDilimi).string(from: t)
 }

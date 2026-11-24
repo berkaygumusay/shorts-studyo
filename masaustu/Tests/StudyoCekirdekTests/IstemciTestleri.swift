@@ -213,6 +213,33 @@ struct IstemciTestleri {
         #expect(r.basliklar["Cookie"] == "arayuz_oturum=\(Self.cerez)")
     }
 
+    @Test func medya_siniri_content_length_ve_akis() async {
+        func istemci(_ c: [SahteProtokol.Cevap]) async -> Istemci {
+            let i = Istemci(taban: Self.taban, yapilandirma: SahteProtokol.yapilandirma(anahtar: anahtar, [
+                SahteProtokol.json(200, #"{"oturum":true}"#, basliklar: ["Set-Cookie": "arayuz_oturum=\(Self.cerez); Path=/"])] + c), medyaSiniri: 10)
+            _ = await i.oturumAc(belirtec: "bel")
+            return i
+        }
+        // Content-Length biliniyor ve sınırı aşıyor.
+        var i = await istemci([.yanit(durum: 200, basliklar: ["Content-Length": "20"], govde: Data(count: 20))])
+        guard case .hata(_, let m1) = await i.medya(ad: "x-1", anahtar: .kareler) else { Issue.record("hata bekleniyordu"); return }
+        #expect(m1 == Istemci.MEDYA_COK_BUYUK)
+        // Content-Length yok: akış sınırı aşınca kesilir.
+        i = await istemci([.yanit(durum: 200, basliklar: [:], govde: Data(count: 20))])
+        guard case .hata(_, let m2) = await i.medya(ad: "x-1", anahtar: .kareler) else { Issue.record("hata bekleniyordu"); return }
+        #expect(m2 == Istemci.MEDYA_COK_BUYUK)
+        // Sınır içinde: tamam.
+        i = await istemci([.yanit(durum: 200, basliklar: [:], govde: Data(count: 10))])
+        #expect(await i.medya(ad: "x-1", anahtar: .kareler).veri == Data(count: 10))
+    }
+
+    @Test func medya_hata_govdesinin_hata_iletisi() async {
+        let i = await oturumlu([SahteProtokol.json(404, #"{"hata":"medya bulunamadı"}"#)])
+        let s = await i.medya(ad: "x-1", anahtar: .video)
+        guard case .hata(let d, let m) = s else { Issue.record("hata bekleniyordu"); return }
+        #expect(d == 404 && m == "medya bulunamadı")
+    }
+
     @Test func yonlendirme_izlenmez() async {
         let i = await oturumlu([.yanit(durum: 302, basliklar: ["Location": "http://evil.example/"], govde: Data())])
         let s = await i.durum()

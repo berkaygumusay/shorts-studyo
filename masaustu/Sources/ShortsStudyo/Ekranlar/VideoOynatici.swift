@@ -13,6 +13,7 @@ final class VideoYoneticisi {
     private(set) var oynatici: AVPlayer?
     private(set) var hata: String?
     @ObservationIgnored private var gozlem: NSKeyValueObservation?
+    @ObservationIgnored private var bildirim: NSObjectProtocol?
 
     func ac(url: URL, cerez: HTTPCookie?) {
         kapat()
@@ -20,18 +21,31 @@ final class VideoYoneticisi {
         let item = AVPlayerItem(asset: AVURLAsset(url: url, options: secenekler))
         gozlem = item.observe(\.status, options: [.new]) { [weak self] item, _ in
             let durum = item.status, ileti = item.error?.localizedDescription
-            Task { @MainActor in self?.durumDegisti(durum, ileti) }
+            Task { @MainActor in self?.durumDegisti(item, durum, ileti) }
         }
-        oynatici = AVPlayer(playerItem: item)
+        // Oynatma ortasında kopma: `status` değişmez, bu bildirim gelir.
+        bildirim = NotificationCenter.default.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main) { [weak self] n in
+            let ileti = (n.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? NSError)?.localizedDescription
+            Task { @MainActor in self?.hataVer(item, ileti) }
+        }
+        let p = AVPlayer(playerItem: item)
+        p.allowsExternalPlayback = false            // AirPlay'e akmaz
+        oynatici = p
     }
 
-    private func durumDegisti(_ durum: AVPlayerItem.Status, _ ileti: String?) {
-        guard oynatici != nil else { return }
-        if durum == .failed { hata = BittiOturumu.videoHataIletisi(ileti) }
+    /// Geç gelen durum yalnız hâlâ geçerli öğe içinse uygulanır (kapat/yeniden aç arasında kalan eski öğe yok sayılır).
+    private func durumDegisti(_ item: AVPlayerItem, _ durum: AVPlayerItem.Status, _ ileti: String?) {
+        if durum == .failed { hataVer(item, ileti) }
+    }
+
+    private func hataVer(_ item: AVPlayerItem, _ ileti: String?) {
+        guard oynatici?.currentItem === item else { return }
+        hata = BittiOturumu.videoHataIletisi(ileti)
     }
 
     func kapat() {
         gozlem?.invalidate(); gozlem = nil
+        if let b = bildirim { NotificationCenter.default.removeObserver(b); bildirim = nil }
         oynatici?.pause()
         oynatici?.replaceCurrentItem(with: nil)
         oynatici = nil
@@ -49,6 +63,7 @@ struct OynaticiGorunumu: NSViewRepresentable {
         v.videoGravity = .resizeAspect
         v.showsFullScreenToggleButton = false
         v.allowsPictureInPicturePlayback = false
+        v.updatesNowPlayingInfoCenter = false       // Now Playing / medya tuşlarına kaydolmaz
         v.player = oynatici
         return v
     }

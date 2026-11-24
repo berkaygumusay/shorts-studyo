@@ -9,7 +9,7 @@ enum Giris {
         let a = CommandLine.arguments
         if a.count > 1, a[1] == "--onizleme" {
             guard a.count == 4 else {
-                FileHandle.standardError.write(Data("kullanım: ShortsStudyo --onizleme <kabuk|kilit|acilamadi|ayarlar|uyari|palet|yeni-kesif|tur|konu|kesif-calisiyor|kesif-hata> <cikti.png>\n".utf8))
+                FileHandle.standardError.write(Data("kullanım: ShortsStudyo --onizleme <\(Onizleme.ekranlar.joined(separator: "|"))> <cikti.png>\n".utf8))
                 exit(2)
             }
             Onizleme.calistir(ad: a[2], cikti: a[3])

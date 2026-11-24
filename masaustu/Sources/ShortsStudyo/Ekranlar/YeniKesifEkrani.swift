@@ -230,7 +230,12 @@ struct OlayGunlugu: View {
                     ForEach(olaylar, id: \.sira) { o in
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             if o.tur == .hata { IsaretGorunumu(isaret: .hata, boyut: 10) }
-                            if saatli { Text(verbatim: tarihBicimi(o.zaman)).font(Tema.gunlukKucuk).foregroundStyle(Tema.soluk) }
+                            if saatli {
+                                // Dar sütun: yalnız saat; tam tarih yardım ve erişilebilirlik metninde.
+                                Text(verbatim: saatBicimi(o.zaman)).font(Tema.gunlukKucuk).foregroundStyle(Tema.soluk)
+                                    .help(Text(verbatim: tarihBicimi(o.zaman)))
+                                    .accessibilityLabel(Text(verbatim: tarihBicimi(o.zaman)))
+                            }
                             Text(verbatim: o.ileti).font(Tema.gunlukKucuk).foregroundStyle(Tema.ikincil).textSelection(.enabled)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)

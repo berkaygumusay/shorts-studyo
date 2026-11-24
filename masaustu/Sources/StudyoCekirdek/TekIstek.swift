@@ -56,6 +56,12 @@ public final class TekIstek {
         hataTepkisi?(durum)
     }
 
+    /// Görünür hatayı siler (başka bir kapıdan yeni istek gidince eski kapının hatası bayat kalmasın). Bekleyen isteği etkilemez.
+    public func hatayiTemizle() {
+        hata = nil
+        hataDurumu = nil
+    }
+
     /// Kayıt değişti: kapı açılır (uçuştaki isteğin hatası yine de görünür). Aynı anahtarla yinelenen çağrı kapıyı açmaz.
     public func anahtarDegisti(_ yeni: String) {
         guard yeni != anahtar else { return }

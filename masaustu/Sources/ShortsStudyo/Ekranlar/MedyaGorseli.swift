@@ -23,8 +23,13 @@ struct MedyaGorseli: View {
                     Image(nsImage: r).resizable().scaledToFit()
                         .accessibilityLabel(Text(verbatim: baslik))
                 } else if cozulemedi || yukleyici.durum == .hata {
-                    Text(verbatim: GORSEL_YUKLENEMEDI).font(.system(size: 11.5)).foregroundStyle(Tema.ikincil)
-                        .multilineTextAlignment(.center).padding(8)
+                    VStack(spacing: 6) {
+                        Text(verbatim: GORSEL_YUKLENEMEDI).font(.system(size: 11.5)).foregroundStyle(Tema.ikincil)
+                            .multilineTextAlignment(.center)
+                        Button { cozulemedi = false; yukleyici.baslat() } label: { Text(verbatim: "Yeniden dene") }
+                            .buttonStyle(IkincilDugmeStili()).focusEffectDisabled().controlSize(.small)
+                    }
+                    .padding(8)
                 } else if yukleyici.durum == .yukleniyor {
                     ProgressView().controlSize(.small)
                 } else {
@@ -38,12 +43,12 @@ struct MedyaGorseli: View {
         }
         .onAppear { if yukle { yukleyici.baslat() } }
         .onDisappear { yukleyici.durdur() }
-        .onChange(of: yukleyici.durum, initial: true) { _, d in
-            if case .hazir(let veri) = d {
-                if let r = NSImage(data: veri) { resim = r; cozulemedi = false } else { resim = nil; cozulemedi = true }
-            } else {
-                resim = nil; cozulemedi = false
-            }
+        // Çözümleme ana iş parçacığı dışında; sonuç yalnız hâlâ aynı veriyse uygulanır (kayıt/ekran değişimi geç sonucu yok sayar).
+        .task(id: yukleyici.durum) {
+            guard case .hazir(let veri) = yukleyici.durum else { resim = nil; cozulemedi = false; return }
+            let r = await Task.detached(priority: .userInitiated) { NSImage(data: veri) }.value
+            guard !Task.isCancelled else { return }
+            if let r { resim = r; cozulemedi = false } else { resim = nil; cozulemedi = true }
         }
     }
 }
