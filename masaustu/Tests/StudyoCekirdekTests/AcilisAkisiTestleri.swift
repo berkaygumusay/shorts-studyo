@@ -25,6 +25,7 @@ final class SahteSurec: SunucuSureciArayuzu, @unchecked Sendable {
         return akis
     }
 
+    func akisiBitir() { kilit.withLock { devam }?.finish() }
     func olayVer(_ o: SunucuOlayi) { kilit.withLock { devam }?.yield(o) }
     func hazirVer(port: Int = 4317) { olayVer(.hazir(port: port, belirtec: String(repeating: "a", count: 64))) }
     func ciktiVer(kod: Int32 = 1, _ satirlar: [String] = []) { olayVer(.cikti(kod: kod, stderrKuyrugu: satirlar)) }
@@ -49,6 +50,7 @@ final class AkisKurulumu {
     var komutlar: [SunucuKomutu] = []
     var adresler: [URL] = []
     var modeller = 0
+    let bekleme = Duration.milliseconds(500)
 
     init(surecler: [SahteSurec] = [SahteSurec()]) { self.surecler = surecler }
 
@@ -60,9 +62,10 @@ final class AkisKurulumu {
                         return surecler[min(komutlar.count, surecler.count) - 1]
                     },
                     istemciUret: { [self] u in adresler.append(u); return api },
-                    modelUret: { [self] a in
+                    ciktiBeklemesi: bekleme, uyu: saat.uyu,
+                    modelUret: { [self] a, t in
                         modeller += 1
-                        return StudyoModeli(api: a, aralik: .seconds(3), zamanAsimi: .seconds(10), uyu: saat.uyu)
+                        return StudyoModeli(api: a, aralik: .seconds(3), zamanAsimi: .seconds(10), uyu: saat.uyu, taslaklar: t)
                     })
     }
 }
@@ -176,8 +179,8 @@ struct AcilisAkisiTestleri {
         await hazirOlana(k, a)
         await a.kapat()
         #expect(k.surecler[0].durdurSayisi == 1)
-        #expect(a.asama != .hazir)
-        #expect(a.model == nil)
+        #expect(a.asama == .kapandi)
+        #expect(a.model == nil && !a.cikisSorulmali)
         await a.kapat()   // idempotent
         #expect(k.surecler[0].durdurSayisi == 1)
     }
@@ -197,24 +200,30 @@ struct AcilisAkisiTestleri {
         kapi.ac()   // oturum yanıtı kapatmadan sonra gelir
         await t.value
         await yarat()
-        #expect(a.asama != .hazir)
+        #expect(a.asama == .kapandi)
         #expect(a.model == nil && a.istemci == nil)
         #expect(k.modeller == 0)
         #expect(k.surecler[0].durdurSayisi == 1)
     }
 
-    @Test func kapat_baslatmadan_once_ve_hemen_sonra() async {
+    @Test func kapattan_sonra_baslat_surec_acmaz() async {
         let k = AkisKurulumu()
         let a = k.akis()
-        let t = Task { @MainActor in await a.baslat() }
+        await a.kapat()
+        await a.baslat()
+        await a.yenidenDene()
+        #expect(k.komutlar.isEmpty)
+        #expect(a.asama == .kapandi)
+    }
+
+    @Test func baslat_gorevi_baslamadan_kapat_surec_acmaz() async {
+        let k = AkisKurulumu()
+        let a = k.akis()
+        let t = Task { @MainActor in await a.baslat() }   // gövde, kapat'ın eşzamanlı kısmından sonra çalışır
         await a.kapat()
         await t.value
-        #expect(a.asama != .hazir && a.model == nil)
-        #expect(k.komutlar.count == k.surecler[0].durdurSayisi)   // süreç açıldıysa durduruldu
-        await a.baslat()   // kapandıktan sonra yeniden başlamaz
-        await a.yenidenDene()
-        #expect(k.komutlar.count <= 1)
-        #expect(a.asama != .hazir)
+        #expect(k.komutlar.isEmpty)
+        #expect(a.asama == .kapandi && a.model == nil)
     }
 
     @Test func eszamanli_kapatlar_hepsi_tamamlanmayi_bekler() async {
@@ -338,17 +347,161 @@ struct AcilisAkisiTestleri {
         #expect(a.model != nil)
     }
 
-    @Test func belirtec_hata_iletisine_girmez() async {
-        let k = AkisKurulumu()
+    // MARK: düzeltme turu 1
+
+    @Test func taslaklar_sunucu_cokunce_korunur() async {
+        let s0 = SahteSurec(), s1 = SahteSurec()
+        let k = AkisKurulumu(surecler: [s0, s1])
+        let a = k.akis()
+        await hazirOlana(k, a)
+        a.model!.taslaklar.yaz("is1", sha: "s1", metin: "düzenlenmiş", gonderilen: "gönderilen")
+        s0.ciktiVer(kod: 1, ["çöktü"])
+        #expect(await bekle { a.asama != .hazir })
+        k.api.ekle("oturumAc", .tamam(durum: 200, veri: Bos()))
+        k.api.ekle("durum", .tamam(durum: 200, veri: durumYaniti()))
+        let r = Task { @MainActor in await a.yenidenDene() }
+        #expect(await bekle { k.komutlar.count == 2 })
+        s1.hazirVer()
+        await r.value
+        #expect(k.modeller == 2)
+        #expect(a.model?.taslaklar.al("is1") == TaslakDeposu.Giris(sha: "s1", metin: "düzenlenmiş", gonderilen: "gönderilen"))
+        #expect(a.model?.taslaklar === a.taslaklar)
+    }
+
+    @Test func kapat_durdur_surerken_merdiven_bir_kez() async {
+        let kapi = Kapi(iptalDuyarli: false)
+        let k = AkisKurulumu(surecler: [SahteSurec(durdurKapisi: kapi)])
         k.api.ekle("oturumAc", ApiSonuc<Bos>.hata(durum: 403, ileti: "reddedildi"))
         let a = k.akis()
         let t = Task { @MainActor in await a.baslat() }
         #expect(await bekle { k.komutlar.count == 1 })
         k.surecler[0].hazirVer()
+        #expect(await bekle { k.surecler[0].durdurSayisi == 1 })   // 403 yolu durdur() içinde
+        let bitti = Sayac()
+        let c = Task { @MainActor in await a.kapat(); bitti.artir() }
+        await yarat()
+        #expect(bitti.deger == 0)   // kapat, sürmekte olan durdurmayı bekler
+        kapi.ac()
+        await c.value; await t.value
+        #expect(k.surecler[0].durdurSayisi == 1)
+        #expect(a.asama == .kapandi)
+    }
+
+    @Test func oturum_ulasilamadi_sonra_cikti_siniflandirilir() async {
+        let k = AkisKurulumu()
+        let kapi = Kapi(iptalDuyarli: false)
+        k.api.ekle("oturumAc", ApiSonuc<Bos>.hata(durum: 0, ileti: "sunucuya ulaşılamıyor"), kapi: kapi)
+        let a = k.akis()
+        let t = Task { @MainActor in await a.baslat() }
+        #expect(await bekle { k.komutlar.count == 1 })
+        k.surecler[0].hazirVer()
+        #expect(await bekle { k.api.cagri("oturumAc") == 1 })
+        kapi.ac()                                       // HTTP hatası önce
+        #expect(await bekle { k.saat.bekleyen(k.bekleme) == 1 })
+        #expect(k.surecler[0].durdurSayisi == 0)        // süre dolmadan durdurulmaz
+        k.surecler[0].ciktiVer(kod: 1, ["isler/.arayuz.kilitli var"])   // süreç kendiliğinden ölmüştü
         await t.value
-        guard case .acilamadi(let h) = a.asama else { Issue.record("beklenen .acilamadi"); return }
-        let belirtec = String(repeating: "a", count: 64)
-        #expect(!h.ileti.contains(belirtec) && !h.satirlar.joined().contains(belirtec))
+        guard case .acilamadi(let h) = a.asama else { Issue.record("beklenen .acilamadi: \(a.asama)"); return }
+        #expect(h.tur == .kilit)
+    }
+
+    @Test func oturum_ulasilamadi_cikti_gelmezse_http_iletisi() async {
+        let k = AkisKurulumu()
+        k.api.ekle("oturumAc", ApiSonuc<Bos>.hata(durum: 0, ileti: "sunucuya ulaşılamıyor"))
+        let a = k.akis()
+        let t = Task { @MainActor in await a.baslat() }
+        #expect(await bekle { k.komutlar.count == 1 })
+        k.surecler[0].hazirVer()
+        #expect(await bekle { k.saat.bekleyen(k.bekleme) == 1 })
+        k.saat.birak(k.bekleme)
+        await t.value
+        // kendi durdurmamızın .cikti(143)'ü yanlış sınıflandırılmaz
+        #expect(a.asama == .acilamadi(AcilisHatasi(tur: .diger, ileti: "sunucuya ulaşılamıyor")))
+        #expect(k.surecler[0].durdurSayisi == 1)
+    }
+
+    @Test func yeniden_dene_eski_sureci_durdurmadan_yenisini_acmaz() async {
+        let kapi = Kapi(iptalDuyarli: false)
+        let s0 = SahteSurec(durdurKapisi: kapi), s1 = SahteSurec()
+        let k = AkisKurulumu(surecler: [s0, s1])
+        let a = k.akis()
+        await hazirOlana(k, a)
+        s0.ciktiVer(kod: 1, ["çöktü"])
+        #expect(await bekle { a.asama != .hazir })
+        k.api.ekle("oturumAc", .tamam(durum: 200, veri: Bos()))
+        k.api.ekle("durum", .tamam(durum: 200, veri: durumYaniti()))
+        let r = Task { @MainActor in await a.yenidenDene() }
+        #expect(await bekle { s0.durdurSayisi == 1 })
+        await yarat()
+        #expect(k.komutlar.count == 1)   // eski grup durmadan yenisi yok
+        kapi.ac()
+        #expect(await bekle { k.komutlar.count == 2 })
+        s1.hazirVer()
+        await r.value
+        #expect(a.asama == .hazir)
+    }
+
+    @Test func yeniden_dene_durdurmasi_surerken_kapat() async {
+        let kapi = Kapi(iptalDuyarli: false)
+        let s0 = SahteSurec(durdurKapisi: kapi)
+        let k = AkisKurulumu(surecler: [s0, SahteSurec()])
+        let a = k.akis()
+        await hazirOlana(k, a)
+        s0.ciktiVer(kod: 1, ["çöktü"])
+        #expect(await bekle { a.asama != .hazir })
+        let r = Task { @MainActor in await a.yenidenDene() }
+        #expect(await bekle { s0.durdurSayisi == 1 })
+        let c = Task { @MainActor in await a.kapat() }
+        await yarat()
+        kapi.ac()
+        await r.value; await c.value
+        #expect(k.komutlar.count == 1)
+        #expect(s0.durdurSayisi == 1)
+        #expect(a.asama == .kapandi)
+    }
+
+    @Test func akis_hicbir_cikti_vermeden_biterse_acilamadi() async {
+        let k = AkisKurulumu()
+        let a = k.akis()
+        let t = Task { @MainActor in await a.baslat() }
+        #expect(await bekle { k.komutlar.count == 1 })
+        k.surecler[0].akisiBitir()
+        await t.value
+        #expect(a.asama == .acilamadi(AcilisHatasi(tur: .diger, ileti: AcilisAkisi.BEKLENMEDIK_KAPANIS)))
+    }
+
+    @Test func akis_hazirken_biterse_durdu() async {
+        let k = AkisKurulumu()
+        let a = k.akis()
+        await hazirOlana(k, a)
+        k.surecler[0].akisiBitir()
+        #expect(await bekle { a.asama != .hazir })
+        #expect(a.asama == .durdu(AcilisHatasi(tur: .diger, ileti: AcilisAkisi.BEKLENMEDIK_KAPANIS)))
+        #expect(a.model == nil)
+    }
+
+    @Test func eszamanli_ve_ikinci_baslat_tek_surec() async {
+        let k = AkisKurulumu()
+        let a = k.akis()
+        k.api.ekle("oturumAc", .tamam(durum: 200, veri: Bos()))
+        k.api.ekle("durum", .tamam(durum: 200, veri: durumYaniti()))
+        let t1 = Task { @MainActor in await a.baslat() }
+        let t2 = Task { @MainActor in await a.baslat() }
+        #expect(await bekle { k.komutlar.count == 1 })
+        k.surecler[0].hazirVer()
+        await t1.value; await t2.value
+        #expect(a.asama == .hazir)
+        await a.baslat()   // hazırken ikinci çağrı hemen döner, süreç açmaz
+        #expect(k.komutlar.count == 1 && k.api.cagri("oturumAc") == 1)
+    }
+
+    @Test func kapattan_sonra_cikisSorulmali_false() async {
+        let k = AkisKurulumu()
+        k.api.ekle("durum", .tamam(durum: 200, veri: durumYaniti(calisan: "is1")))
+        let a = k.akis()
+        await hazirOlana(k, a)
+        #expect(await bekle { a.cikisSorulmali })
+        await a.kapat()
+        #expect(!a.cikisSorulmali)
     }
 }
-

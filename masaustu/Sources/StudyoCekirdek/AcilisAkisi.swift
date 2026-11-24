@@ -23,14 +23,17 @@ public final class AcilisAkisi {
         case hazir
         case acilamadi(AcilisHatasi)
         case durdu(AcilisHatasi)
+        /// `kapat()` sonrası: çıkış sürüyor; hata ekranı ya da yeniden deneme gösterilmez.
+        case kapandi
     }
 
-    public static let KAPATILDI = "Sunucu kapatıldı."
     public static let BEKLENMEDIK_KAPANIS = "Sunucu beklenmedik biçimde kapandı."
 
     public private(set) var asama: Asama = .basliyor
     public private(set) var model: StudyoModeli?
     public private(set) var istemci: StudyoAPI?
+    /// Uygulama ömrü boyunca tek depo: sunucu çökse de yeni modeller aynı taslakları görür.
+    @ObservationIgnored public let taslaklar: TaslakDeposu
 
     /// Çıkışta sorulur mu: yalnız sunucu hazırken ve modelin kendi kuralı söylüyorsa (ikinci bir ilke yok).
     public var cikisSorulmali: Bool { asama == .hazir && (model?.cikisSorulmali ?? false) }
@@ -42,7 +45,10 @@ public final class AcilisAkisi {
     @ObservationIgnored private let dizinVar: (URL) -> Bool
     @ObservationIgnored private let surecUret: (SunucuKomutu) -> SunucuSureciArayuzu
     @ObservationIgnored private let istemciUret: (URL) -> StudyoAPI
-    @ObservationIgnored private let modelUret: ((StudyoAPI) -> StudyoModeli)?
+    @ObservationIgnored private let modelUret: ((StudyoAPI, TaslakDeposu) -> StudyoModeli)?
+    @ObservationIgnored private let uyu: @Sendable (Duration) async -> Void
+    @ObservationIgnored private let ciktiBeklemesi: Duration
+    @ObservationIgnored private var durdurmaGorevi: Task<Void, Never>?
 
     @ObservationIgnored private var nesil = 0
     @ObservationIgnored private var basladi = false
@@ -54,18 +60,29 @@ public final class AcilisAkisi {
 
     public init(depo: URL?, ortam: [String: String], ayarlar: StudyoAyarlari,
                 ev: String = NSHomeDirectory(),
-                dizinVar: @escaping (URL) -> Bool = { var d: ObjCBool = false; return FileManager.default.fileExists(atPath: $0.path, isDirectory: &d) && d.boolValue },
+                dizinVar: ((URL) -> Bool)? = nil,
                 surecUret: @escaping (SunucuKomutu) -> SunucuSureciArayuzu,
                 istemciUret: @escaping (URL) -> StudyoAPI,
-                modelUret: ((StudyoAPI) -> StudyoModeli)? = nil) {
+                taslaklar: TaslakDeposu? = nil,
+                ciktiBeklemesi: Duration = .milliseconds(500),
+                uyu: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
+                modelUret: ((StudyoAPI, TaslakDeposu) -> StudyoModeli)? = nil) {
+        self.taslaklar = taslaklar ?? TaslakDeposu()
+        self.ciktiBeklemesi = ciktiBeklemesi
+        self.uyu = uyu
         self.depo = depo
         self.ortam = ortam
         self.ayarlar = ayarlar
         self.ev = ev
-        self.dizinVar = dizinVar
+        self.dizinVar = dizinVar ?? Self.dizinMi
         self.surecUret = surecUret
         self.istemciUret = istemciUret
         self.modelUret = modelUret
+    }
+
+    private static func dizinMi(_ u: URL) -> Bool {
+        var d: ObjCBool = false
+        return FileManager.default.fileExists(atPath: u.path, isDirectory: &d) && d.boolValue
     }
 
     // MARK: genel
@@ -88,10 +105,18 @@ public final class AcilisAkisi {
             await acilisiBekle()
             return
         }
-        switch asama {
-        case .acilamadi(let h), .durdu(let h):
-            guard h.yenidenDenenebilir, calisGorevi == nil else { return }
-        case .basliyor, .hazir:
+        func uygun() -> Bool {
+            guard !kapaniyor, calisGorevi == nil else { return false }
+            switch asama {
+            case .acilamadi(let h), .durdu(let h): return h.yenidenDenenebilir
+            case .basliyor, .hazir, .kapandi: return false
+            }
+        }
+        guard uygun() else { return }
+        // Eski sürecin (ve artıklarının) durduğundan emin olmadan yenisi açılmaz; bu aralıkta kapat/başka çağrı olabilir.
+        await surecDurdur()
+        guard uygun() else {
+            if calisGorevi != nil, asama == .basliyor { await acilisiBekle() }
             return
         }
         denemeBaslat()
@@ -114,16 +139,19 @@ public final class AcilisAkisi {
         model?.durdur()
         let gorev = calisGorevi
         gorev?.cancel()
-        let surec = aktifSurec
-        await surec?.durdur()
+        await surecDurdur()
         await gorev?.value
         modeliBirak()
-        switch asama {
-        case .basliyor, .hazir: asamaAyarla(.durdu(AcilisHatasi(tur: .diger, ileti: Self.KAPATILDI)))
-        case .acilamadi, .durdu: break
-        }
+        asamaAyarla(.kapandi)
         calisGorevi = nil
         bekleyenleriSal()
+    }
+
+    /// Süreç başına tek, yapılandırılmamış durdurma görevi: iptalden etkilenmez, her yol aynısını bekler (merdiven bir kez).
+    private func surecDurdur() async {
+        guard let surec = aktifSurec else { return }
+        if durdurmaGorevi == nil { durdurmaGorevi = Task { await surec.durdur() } }
+        await durdurmaGorevi?.value
     }
 
     // MARK: deneme
@@ -141,9 +169,10 @@ public final class AcilisAkisi {
         case surec(SunucuOlayi)
         case akisBitti
         case oturum(ApiSonuc<Bos>)
+        case ciktiSuresiDoldu
     }
 
-    private enum Evre { case surecBekliyor, oturum, hazir }
+    private enum Evre { case surecBekliyor, oturum, oturumHatasi, hazir }
 
     private func calis(_ n: Int) async {
         await calisIc(n)
@@ -171,6 +200,7 @@ public final class AcilisAkisi {
 
         let surec = surecUret(komut)
         aktifSurec = surec
+        durdurmaGorevi = nil
         let akis = surec.baslat()
         let (kanal, devam) = AsyncStream.makeStream(of: Ic.self, bufferingPolicy: .unbounded)
         let aktarici = Task {
@@ -178,7 +208,10 @@ public final class AcilisAkisi {
             devam.yield(.akisBitti)
         }
         var oturumGorevi: Task<Void, Never>?
-        defer { aktarici.cancel(); oturumGorevi?.cancel() }
+        var beklemeGorevi: Task<Void, Never>?
+        var bekleyenIleti: String?
+        let uyu = self.uyu, bekleme = ciktiBeklemesi
+        defer { aktarici.cancel(); oturumGorevi?.cancel(); beklemeGorevi?.cancel() }
         var evre = Evre.surecBekliyor
         var aday: StudyoAPI?
 
@@ -198,18 +231,32 @@ public final class AcilisAkisi {
                 guard evre == .oturum, let api = aday else { continue dongu }
                 switch sonuc {
                 case .tamam:
-                    let m = modelUret?(api) ?? StudyoModeli(api: api)
+                    let m = modelUret?(api, taslaklar) ?? StudyoModeli(api: api, taslaklar: taslaklar)
                     istemci = api
                     model = m
                     evre = .hazir
                     asamaAyarla(.hazir)
                     m.baslat()
-                case .hata(_, let ileti):
-                    await surec.durdur()   // belirteç reddedildi: sunucu açık bırakılmaz
-                    bitir(.acilamadi(AcilisHatasi(tur: .diger, ileti: ileti)))
-                    break dongu
+                case .hata(let durum, let ileti):
+                    if durum == 0 {
+                        // Ulaşılamadı: sunucu kendiliğinden ölmüş olabilir; sınıflandırılmış çıkışı kısa süre bekle.
+                        // Süre dolmadan süreç durdurulmaz (kendi durdurmamızın çıkışı yanlış okunmasın).
+                        evre = .oturumHatasi
+                        bekleyenIleti = ileti
+                        beklemeGorevi = Task { await uyu(bekleme); devam.yield(.ciktiSuresiDoldu) }
+                    } else {
+                        await surecDurdur()   // belirteç reddedildi: sunucu açık bırakılmaz
+                        bitir(.acilamadi(AcilisHatasi(tur: .diger, ileti: ileti)))
+                        break dongu
+                    }
                 }
+            case .ciktiSuresiDoldu:
+                guard evre == .oturumHatasi else { continue dongu }
+                await surecDurdur()
+                bitir(.acilamadi(AcilisHatasi(tur: .diger, ileti: bekleyenIleti ?? "")))
+                break dongu
             case .surec(.cikti(let kod, let satirlar)):
+                if evre == .oturumHatasi { await surecDurdur() }   // artıklar temizlenir; süreç zaten kendiliğinden çıktı
                 sonlandir(acilisHatasiSiniflandir(kod: kod, stderr: satirlar), evre: evre, n: n)
                 break dongu
             case .akisBitti:
