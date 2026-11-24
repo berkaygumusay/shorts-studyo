@@ -48,6 +48,12 @@ public protocol StudyoAPI: Sendable {
     func olayIstegi(yol: OlayYolu, sonra: Int) -> URLRequest
     func medyaURL(ad: String, anahtar: MedyaAnahtari) -> URL
     func medyaCerezi() -> HTTPCookie?
+    /// Seçili kaydın SSE kaynağı; kaynağı olmayan uygulamalar (önizleme, testler) nil verir ve akış açılmaz.
+    func olayKaynagi(yol: OlayYolu) -> OlayKaynagi?
+}
+
+public extension StudyoAPI {
+    func olayKaynagi(yol: OlayYolu) -> OlayKaynagi? { nil }
 }
 
 /// Yönlendirmeleri izlemez: `Cookie` başlığını elle eklediğimiz için başka bir adrese sızabilirdi.
@@ -315,6 +321,8 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
         r.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         return r
     }
+
+    public func olayKaynagi(yol: OlayYolu) -> OlayKaynagi? { URLOlayKaynagi(istemci: self, yol: yol) }
 
     public func medyaURL(ad: String, anahtar: MedyaAnahtari) -> URL {
         adres("/api/is/\(Self.yolParcasi(ad))/medya/\(anahtar.rawValue)")

@@ -75,28 +75,8 @@ private struct Detay: View {
             let u = kabukUyarilari(durum: model.durum, ulasilamiyor: model.ulasilamiyor, hata: model.hata)
             if let d = u.disk { UyariSatiri(metin: d).padding(.horizontal, 16).padding(.bottom, 8) }
             if let b = u.baglanti { UyariSatiri(metin: b).padding(.horizontal, 16).padding(.bottom, 8) }
-            EkranYonlendirici(rota: model.rota)
+            EkranYonlendirici(model: model)
         }
         .background(Tema.zemin)
-    }
-}
-
-/// Görev 12–14 gerçek ekranları buraya bağlar.
-struct EkranYonlendirici: View {
-    let rota: Rota
-
-    var body: some View {
-        let ad: String = {
-            switch ekranSec(rota: rota, kesif: nil, is: nil) {
-            case .yeni: return "yeni keşif"
-            case .kesif: return "keşif"
-            case .konu: return "konu seçimi"
-            case .metin: return "metin onayı"
-            case .uretim: return "üretim"
-            case .bitti: return "bitmiş video"
-            }
-        }()
-        Text(verbatim: "yakında: \(ad)").font(Tema.govde).foregroundStyle(Tema.soluk)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

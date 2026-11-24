@@ -74,6 +74,22 @@ public final class StudyoModeli {
 
     public func turAdi(_ anahtar: String) -> String { turler.first { $0.anahtar == anahtar }?.ad ?? anahtar }
 
+    // MARK: Seçili kayıt nesneleri (görünüm sahiplenir; kayıt değişince bırakılır, yükleyici ve akış iptal edilir)
+
+    public func kesifBaslatici() -> KesifBaslatici { KesifBaslatici(api: api, model: self) }
+
+    public func kesifOturumu(_ kimlik: String) -> KesifOturumu {
+        let api = self.api
+        let y = KayitYukleyici<Kesif>(oku: { await api.kesifOku(kimlik: kimlik) }, kaynak: api.olayKaynagi(yol: .kesif(kimlik)))
+        return KesifOturumu(kimlik: kimlik, api: api, model: self, yukleyici: y)
+    }
+
+    public func isOturumu(_ ad: String) -> IsOturumu {
+        let api = self.api
+        let y = KayitYukleyici<IsYaniti>(oku: { await api.isOku(ad: ad) }, kaynak: api.olayKaynagi(yol: .isKaydi(ad)))
+        return IsOturumu(ad: ad, model: self, yukleyici: y)
+    }
+
     public func baslat() {
         guard dongu == nil else { return }
         nesil += 1

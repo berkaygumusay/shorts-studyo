@@ -1,0 +1,297 @@
+import Foundation
+import Observation
+
+// Seçili bir keşif/iş kaydının görünüm ömrü boyunca yaşayan çekirdek nesneleri. Görünümler yalnız bunları gösterir ve çağırır:
+// kayıt yükleyici (SSE dahil, seçili kayıt başına tek akış), kayıt başına tek `TekIstek` kapısı, seçim durumu, konu devamı.
+// Görünüm yeniden kurulsa da (durum değişince alt ekran değişir) nesne üst görünümde yaşar; kayıt değişince bırakılır.
+
+// MARK: Saf yardımcılar
+
+/// Kenar listesindeki satırın imzası (keşif için `durum`); satır yoksa "".
+public func kesifImzasi(durum: DurumYaniti?, kimlik: String) -> String {
+    durum?.kesifler.first { $0.kimlik == kimlik }?.durum.rawValue ?? ""
+}
+
+/// Kenar listesindeki iş satırının imzası (`durum|asama|guncelleme`); satır yoksa "".
+public func isImzasi(durum: DurumYaniti?, ad: String) -> String {
+    guard let i = durum?.isler.first(where: { $0.ad == ad }) else { return "" }
+    return "\(i.durum.rawValue)|\(i.asama.rawValue)|\(i.guncelleme)"
+}
+
+/// `TekIstek` anahtarı: keşif ilerleyince (durum, seçilen tür, oyun) kapı açılır; kayıt henüz yüklenmediyse "".
+public func kesifIstekAnahtari(_ k: Kesif?) -> String {
+    guard let k else { return "" }
+    return "\(k.kimlik)|\(k.durum.rawValue)|\(k.secilenTur ?? "")|\(k.oyun?.ad ?? "")"
+}
+
+/// Sunucu `oyun_adi` için en çok 200 karakter (JS `maxLength` ile aynı birim: UTF-16).
+public let OYUN_ADI_EN_COK = 200
+
+public func oyunAdiSinirla(_ metin: String) -> String {
+    guard metin.utf16.count > OYUN_ADI_EN_COK else { return metin }
+    var sonuc = ""
+    var sayi = 0
+    for k in metin {
+        let n = String(k).utf16.count
+        if sayi + n > OYUN_ADI_EN_COK { break }
+        sonuc.append(k)
+        sayi += n
+    }
+    return sonuc
+}
+
+/// "✓ Tanındı: <ad> (<kısa ad>)" + yayıncı varsa " · <yayıncı>".
+public func tanindiSatiri(_ o: Oyun) -> String {
+    var s = "✓ Tanındı: \(o.ad) (\(o.kisaAd))"
+    if let y = o.yayinci { s += " · \(y)" }
+    return s
+}
+
+/// Konu ekranı başlığı: "<kısa ad> · <tür> — bir konu seç".
+public func konuBasligi(_ k: Kesif) -> String {
+    let tur = k.turler.first { $0.anahtar == k.secilenTur }?.ad ?? k.secilenTur ?? ""
+    return "\(k.oyun?.kisaAd ?? k.girdi) · \(tur) — bir konu seç"
+}
+
+/// Tür kartı alt metni: kilitli türde "yakında".
+public func turKartAciklamasi(_ t: KesifTuru) -> String { t.kilitli ? "yakında" : t.aciklama }
+
+public func tiklanabilirKonuVar(_ k: Kesif) -> Bool { k.konular.contains { $0.tiklanabilir } }
+
+/// İlk geçerli videonun küçük resmi (yalnız `i.ytimg.com`); bozuk kimlikte nil.
+public func konuKucukResmi(_ k: Konu) -> URL? {
+    for v in k.videolar { if let u = kucukResim(v.id) { return u } }
+    return nil
+}
+
+public struct KonuKartMetni: Equatable, Sendable {
+    public var videoSayisi: String
+    public var kanal: String
+    public var ekKaynak: String?
+    public var sure: String
+    /// Rozet metni: "5:13 klip"; süre bilinmiyorsa "süre bilinmiyor".
+    public var sureEtiketi: String
+    /// Yalnız tıklanamayan konuda: sunucunun nedeni ya da "seçilemez".
+    public var neden: String?
+    public var onerilen: Bool
+    public var surprizbozan: Bool
+}
+
+public func konuKartMetni(_ k: Konu) -> KonuKartMetni {
+    let sure = toplamSure(k.videolar)
+    return KonuKartMetni(videoSayisi: "\(k.videolar.count) video", kanal: "\(k.videoKaynak) kanal",
+                  ekKaynak: k.ekKaynaklar.isEmpty ? nil : "+\(k.ekKaynaklar.count) kaynak", sure: sure,
+                  sureEtiketi: sure == "süre bilinmiyor" ? sure : "\(sure) klip",
+                  neden: k.tiklanabilir ? nil : (k.nedenTiklanamaz ?? "seçilemez"),
+                  onerilen: k.onerilen, surprizbozan: k.surprizbozan)
+}
+
+/// Açılır kaynak listesi satırı: `baglanti` varsa `ana` bağlantı, `ek` yanındaki düz metin; yoksa her şey düz metin.
+public struct KaynakSatiri: Equatable, Sendable {
+    public var ana: String
+    public var ek: String?
+    public var baglanti: URL?
+}
+
+public func kaynakSatirlari(_ k: Konu) -> [KaynakSatiri] {
+    var s: [KaynakSatiri] = []
+    for v in k.videolar {
+        if let u = guvenliBaglanti(v.url) {
+            s.append(KaynakSatiri(ana: v.baslik, ek: "· \(v.kanal)", baglanti: u))
+        } else {
+            s.append(KaynakSatiri(ana: "\(v.baslik) · \(v.kanal) · \(v.url)", ek: nil, baglanti: nil))
+        }
+    }
+    for e in k.ekKaynaklar { s.append(KaynakSatiri(ana: e, ek: nil, baglanti: guvenliBaglanti(e))) }
+    return s
+}
+
+// MARK: Yeni keşif (rota .yeni)
+
+/// "Yeni keşif" ekranının tek `TekIstek` kapısı. Başarıda yalnız kullanıcı hâlâ bu ekrandaysa (`aktif`) rotayı değiştirir.
+@MainActor @Observable
+public final class KesifBaslatici {
+    public let istek = TekIstek()
+    @ObservationIgnored private let api: StudyoAPI
+    @ObservationIgnored private let model: StudyoModeli   // güçlü: modelin bu nesneyi sahiplenmesi yok (döngü olmaz); uçuştaki yanıt model bırakılsa da güvenli
+    @ObservationIgnored private var aktif = false
+
+    init(api: StudyoAPI, model: StudyoModeli) {
+        self.api = api
+        self.model = model
+        istek.anahtarDegisti("")
+    }
+
+    public func gorunduYa() { aktif = true }
+    public func ayrildi() { aktif = false }
+
+    public func araEtkin(_ metin: String) -> Bool {
+        StudyoCekirdek.araEtkin(metin: metin, diskAz: model.diskAz, kilitli: model.kilitli, bekliyor: istek.bekliyor)
+    }
+
+    /// Return da "Ara" da buraya gelir; kapı kapalıysa hiçbir şey olmaz.
+    public func ara(_ metin: String) {
+        guard araEtkin(metin) else { return }
+        let ad = kirpilmisOyunAdi(metin)
+        let api = self.api
+        istek.gonder({ await api.kesifBaslat(oyunAdi: ad) }) { [weak self] k in
+            guard let self else { return }
+            self.model.yenile()
+            if self.aktif, case .yeni = self.model.rota { self.model.rota = .kesif(k.kimlik) }
+        }
+    }
+}
+
+// MARK: Keşif (rota .kesif)
+
+@MainActor @Observable
+public final class KesifOturumu {
+    public let kimlik: String
+    public let yukleyici: KayitYukleyici<Kesif>
+    /// oyun seçimi, tür tarama başlatma, iptal: hepsi bu tek kapıdan.
+    public let adimIstegi = TekIstek()
+    public let konuIstegi = TekIstek()
+    /// 202 sonrası iş bulunamadı / durum okunamadı iletisi.
+    public private(set) var kayip: String?
+    /// İşaretlenmiş (henüz gönderilmemiş) tür.
+    public private(set) var isaretliTur: String?
+    public private(set) var konuSecimi = KonuSecimi()
+
+    @ObservationIgnored private let api: StudyoAPI
+    @ObservationIgnored private let model: StudyoModeli   // güçlü: modelin bu nesneyi sahiplenmesi yok (döngü olmaz); uçuştaki yanıt model bırakılsa da güvenli
+
+    init(kimlik: String, api: StudyoAPI, model: StudyoModeli, yukleyici: KayitYukleyici<Kesif>) {
+        self.kimlik = kimlik
+        self.api = api
+        self.model = model
+        self.yukleyici = yukleyici
+    }
+
+    public var veri: Kesif? { yukleyici.veri }
+    public var olaylar: [Olay] { yukleyici.olaylar }
+
+    public func baslat() { yukleyici.baslat() }
+    public func durdur() { yukleyici.durdur() }
+
+    /// Kenar listesi satırının imzası; görünüm `.onChange(of:initial: true)` ile `yukleyici.imzaDegisti`'ye iletir.
+    public var imza: String { kesifImzasi(durum: model.durum, kimlik: kimlik) }
+    /// `TekIstek` anahtarı; görünüm `.onChange(of:initial: true)` ile `anahtarDegisti`'ye iletir.
+    public var istekAnahtari: String { kesifIstekAnahtari(yukleyici.veri) }
+    public func anahtarDegisti(_ a: String) {
+        adimIstegi.anahtarDegisti(a)
+        konuIstegi.anahtarDegisti(a)
+    }
+
+    public var yenidenKapali: Bool { model.kilitli || adimIstegi.bekliyor }
+
+    private func bitti() {
+        model.yenile()
+        yukleyici.yenile()
+    }
+
+    // MARK: oyun / tür / iptal
+
+    public func oyunSec(_ ad: String) {
+        guard !yenidenKapali else { return }
+        let api = self.api, k = kimlik
+        adimIstegi.gonder({ await api.oyunSec(kimlik: k, ad: ad) }) { [weak self] _ in self?.bitti() }
+    }
+
+    /// Tür kartı yalnız işaretler; kilitli tür işaretlenmez. POST "Taramayı başlat" ile gider.
+    public func turIsaretle(_ anahtar: String) {
+        guard let t = veri?.turler.first(where: { $0.anahtar == anahtar }), !t.kilitli else { return }
+        isaretliTur = anahtar
+    }
+
+    public var taramaEtkin: Bool {
+        StudyoCekirdek.taramaEtkin(secilenTur: isaretliTur, turler: veri?.turler ?? [], kilitli: model.kilitli, bekliyor: adimIstegi.bekliyor)
+    }
+
+    public func taramayiBaslat() {
+        guard taramaEtkin, let tur = isaretliTur else { return }
+        let api = self.api, k = kimlik
+        adimIstegi.gonder({ await api.turSec(kimlik: k, anahtar: tur) }) { [weak self] _ in self?.bitti() }
+    }
+
+    public func iptal() {
+        guard !yenidenKapali else { return }
+        let api = self.api, k = kimlik
+        adimIstegi.gonder({ await api.kesifIptal(kimlik: k) }) { [weak self] _ in self?.bitti() }
+    }
+
+    // MARK: konu
+
+    public func konuIsaretle(_ konu: Konu) { konuSecimi.sec(konu) }
+
+    /// Seçili aday yeni listede yoksa ya da tıklanamaz olduysa düşer.
+    public var seciliKonu: String? {
+        guard let k = veri else { return nil }
+        var s = konuSecimi
+        s.kesifGuncellendi(k)
+        return s.secili
+    }
+
+    public var devamEtkin: Bool {
+        guard let k = veri else { return false }
+        var s = konuSecimi
+        s.kesifGuncellendi(k)
+        return s.devamEtkin(kesif: k, kilitli: model.kilitli, diskAz: model.diskAz, bekliyor: konuIstegi.bekliyor)
+    }
+
+    /// 202 → durumu yenile → bu keşif+aday için en yeni işi bul → `.isKaydi`. Kullanıcı bu arada başka yere gittiyse rotaya dokunulmaz.
+    public func devamEt() {
+        guard devamEtkin, let aday = seciliKonu else { return }
+        kayip = nil
+        let api = self.api, k = kimlik
+        konuIstegi.gonder({ await api.konuSec(kimlik: k, aday: aday) }) { [weak self] kayit in
+            self?.konuKabulEdildi(kayit)
+        }
+    }
+
+    private func konuKabulEdildi(_ kayit: IsKaydi) {
+        model.yenile()
+        yukleyici.yenile()
+        let api = self.api, aday = kayit.aday
+        Task { [weak self] in
+            let s = await api.durum()
+            self?.isBulundu(s, aday: aday)
+        }
+    }
+
+    private func isBulundu(_ s: ApiSonuc<DurumYaniti>, aday: String) {
+        switch s {
+        case .hata(_, let ileti): kayip = ileti
+        case .tamam(_, let d):
+            guard let ad = isAdiBul(durum: d, kesif: kimlik, aday: aday) else { kayip = IS_YOK; return }
+            if model.rota == .kesif(kimlik) { model.rota = .isKaydi(ad) }
+        }
+    }
+
+    // MARK: gezinme
+
+    /// "Yeni keşif" / "Aynı oyunla yeni keşif".
+    public func yeniKesif(ayniOyunla: Bool) {
+        model.rota = .yeni(oyun: ayniOyunla ? (veri?.oyun?.ad ?? veri?.girdi) : nil)
+    }
+}
+
+// MARK: İş (rota .isKaydi)
+
+@MainActor @Observable
+public final class IsOturumu {
+    public let ad: String
+    public let yukleyici: KayitYukleyici<IsYaniti>
+    @ObservationIgnored private let model: StudyoModeli   // güçlü: modelin bu nesneyi sahiplenmesi yok (döngü olmaz); uçuştaki yanıt model bırakılsa da güvenli
+
+    init(ad: String, model: StudyoModeli, yukleyici: KayitYukleyici<IsYaniti>) {
+        self.ad = ad
+        self.model = model
+        self.yukleyici = yukleyici
+    }
+
+    public var veri: IsYaniti? { yukleyici.veri }
+    public var olaylar: [Olay] { yukleyici.olaylar }
+    public var imza: String { isImzasi(durum: model.durum, ad: ad) }
+    public func baslat() { yukleyici.baslat() }
+    public func durdur() { yukleyici.durdur() }
+}

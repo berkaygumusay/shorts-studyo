@@ -26,9 +26,20 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     let klasor: URL
     let kilitli: Bool
     let diskGb: Double
+    /// Keşif ekranı senaryosu: nil/"konu" (konu_bekliyor), "tur", "calisiyor" (taraniyor + olaylar), "hata".
+    let senaryo: String?
 
-    init(klasor: URL, kilitli: Bool = false, diskGb: Double = 42.5) {
-        self.klasor = klasor; self.kilitli = kilitli; self.diskGb = diskGb
+    init(klasor: URL, kilitli: Bool = false, diskGb: Double = 42.5, senaryo: String? = nil) {
+        self.klasor = klasor; self.kilitli = kilitli; self.diskGb = diskGb; self.senaryo = senaryo
+    }
+
+    private var senaryoDurumu: KesifDurumu {
+        switch senaryo {
+        case "tur": return .turBekliyor
+        case "calisiyor": return .taraniyor
+        case "hata": return .hata
+        default: return .konuBekliyor
+        }
     }
 
     private func oku<T: Decodable & Sendable>(_ ad: String, _ t: T.Type) -> ApiSonuc<T> {
@@ -51,6 +62,7 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
                                asama: .bitti, durum: .bitti, guncelleme: "2026-11-23T09:30:00.000Z"))
         d.isler.append(IsOzeti(ad: "is-rdr2-kanit", aday: "aday-3", baslik: "RDR2 ayak izi", tur: "gizem", oyun: rdr2, kesif: "kesif-20261123-a1",
                                asama: .uretim, durum: .hata, guncelleme: "2026-11-23T10:10:00.000Z"))
+        if !d.kesifler.isEmpty { d.kesifler[0].durum = senaryoDurumu }
         d.diskBosGb = diskGb
         d.kilitli = kilitli
         d.kilitNedeni = kilitli ? "korunan dosyalar değişti: isler/is-rdr2-gizem/metin.json" : nil
@@ -59,7 +71,22 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
 
     func turler() async -> ApiSonuc<[TurBilgisi]> { oku("turler.json", [TurBilgisi].self) }
     func kesifBaslat(oyunAdi: String) async -> ApiSonuc<Kesif> { .hata(durum: 400, ileti: Self.yok) }
-    func kesifOku(kimlik: String) async -> ApiSonuc<Kesif> { oku("kesif-konu-bekliyor.json", Kesif.self) }
+    func kesifOku(kimlik: String) async -> ApiSonuc<Kesif> {
+        switch senaryo {
+        case "tur", "calisiyor", "hata":
+            guard case .tamam(let d, var k) = oku("kesif-tur-bekliyor.json", Kesif.self) else { return oku("kesif-tur-bekliyor.json", Kesif.self) }
+            k.turler.insert(KesifTuru(anahtar: "easter-egg", ad: "Easter egg", aciklama: "Gizli göndermeler ve saklı ayrıntılar", kilitli: false), at: 0)
+            k.turler.append(KesifTuru(anahtar: "hata", ad: "Hata / glitch", aciklama: "Oyunun garip davrandığı anlar", kilitli: true))
+            if senaryo != "tur" {
+                k.secilenTur = "gizem"
+                k.durum = senaryoDurumu
+                if senaryo == "hata" { k.hata = "Ajan 120 sn içinde yanıt vermedi; keşif yarıda kaldı" }
+            }
+            return .tamam(durum: d, veri: k)
+        default:
+            return oku("kesif-konu-bekliyor.json", Kesif.self)
+        }
+    }
     func oyunSec(kimlik: String, ad: String) async -> ApiSonuc<Kesif> { .hata(durum: 400, ileti: Self.yok) }
     func turSec(kimlik: String, anahtar: String) async -> ApiSonuc<Kesif> { .hata(durum: 400, ileti: Self.yok) }
     func konuSec(kimlik: String, aday: String) async -> ApiSonuc<IsKaydi> { .hata(durum: 400, ileti: Self.yok) }
@@ -75,10 +102,31 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     func olayIstegi(yol: OlayYolu, sonra: Int) -> URLRequest { URLRequest(url: URL(string: "http://127.0.0.1:1/")!) }
     func medyaURL(ad: String, anahtar: MedyaAnahtari) -> URL { URL(string: "http://127.0.0.1:1/")! }
     func medyaCerezi() -> HTTPCookie? { nil }
+    func olayKaynagi(yol: OlayYolu) -> OlayKaynagi? { senaryo == "calisiyor" ? OnizlemeOlayKaynagi() : nil }
+}
+
+/// Taranırken akan olaylar (yalnız önizleme): bir kez akar, sonra biter.
+private struct OnizlemeOlayKaynagi: OlayKaynagi {
+    static let ilet = [
+        "Oyun doğrulandı: Red Dead Redemption 2",
+        "Kaynaklar taranıyor: video aramaları",
+        "18 aday video bulundu",
+        "Başlıklar ve kanallar eleniyor",
+        "Gizem konuları kümeleniyor",
+    ]
+    func ac(sonra: Int) async throws -> AsyncThrowingStream<[UInt8], Error> {
+        AsyncThrowingStream { k in
+            for (i, m) in Self.ilet.enumerated() where i + 1 > sonra {
+                let json = #"{"sira":\#(i + 1),"zaman":"2026-11-23T10:00:0\#(i).000Z","tur":"motor","ileti":"\#(m)"}"#
+                k.yield(Array("id: \(i + 1)\nevent: olay\ndata: \(json)\n\n".utf8))
+            }
+            k.finish()
+        }
+    }
 }
 
 enum Onizleme {
-    static let ekranlar = ["kabuk", "kilit", "acilamadi", "ayarlar", "uyari", "palet"]
+    static let ekranlar = ["kabuk", "kilit", "acilamadi", "ayarlar", "uyari", "palet", "yeni-kesif", "tur", "konu", "kesif-calisiyor", "kesif-hata"]
 
     /// Dönmez: PNG yazılınca 0, hatada 1 ile çıkar.
     static func calistir(ad: String, cikti: String) -> Never {
@@ -116,7 +164,8 @@ enum Onizleme {
     @MainActor
     static func uret(ad: String, cikti: String) async throws {
         let klasor = try fikstur()
-        let api = OnizlemeAPI(klasor: klasor, kilitli: ad == "kilit", diskGb: ad == "uyari" ? 1.2 : 42.5)
+        let senaryo: String? = ["tur": "tur", "kesif-calisiyor": "calisiyor", "kesif-hata": "hata"][ad]
+        let api = OnizlemeAPI(klasor: klasor, kilitli: ad == "kilit", diskGb: ad == "uyari" ? 1.2 : 42.5, senaryo: senaryo)
         let surec = OnizlemeSureci(stderr: ad == "acilamadi" ? [
             "> shorts-arayuz@0.1.0 duman:sunucu",
             "Error: listen EADDRINUSE: address already in use 127.0.0.1:4317",
@@ -145,14 +194,24 @@ enum Onizleme {
             govde = AnyView(AnaPencere(uygulama: uyg))
         default:
             guard let m = akis.model else { throw Hata(description: "sunucu hazır olmadı: \(akis.asama)") }
-            m.rota = .kesif("kesif-20261123-a1")
+            m.rota = ad == "yeni-kesif" ? .yeni(oyun: "Red Dead Redemption 2") : .kesif("kesif-20261123-a1")
             try await bekle("durum") { m.durum != nil }
             if ad == "palet" { uyg.palet.ac() }
             boyut = CGSize(width: 1200, height: 800)
             govde = AnyView(AnaPencere(uygulama: uyg))
         }
         // Önizlemede kenar malzemesi yok (ekran dışı çizimde yakalanmaz): düz Tema.kenar.
-        try await yaz(AnyView(govde.environment(\.kenarMalzemeli, false)), boyut: boyut, cikti: cikti)
+        // Ağa çıkılmaz (küçük resimler yer tutucu); seçim ve açık kaynaklar mockup'taki gibi kurulur.
+        let kanca: (@MainActor (KesifOturumu) -> Void)? = {
+            switch ad {
+            case "tur": return { o in if let t = o.veri?.turler.first(where: { !$0.kilitli }) { o.turIsaretle(t.anahtar) } }
+            case "konu": return { o in if let k = o.veri?.konular.first(where: \.tiklanabilir) { o.konuIsaretle(k) } }
+            default: return nil
+            }
+        }()
+        let tam = AnyView(govde.environment(\.kenarMalzemeli, false).environment(\.gorselYukle, false)
+            .environment(\.kaynaklarAcik, ad == "konu").environment(\.kesifKancasi, kanca))
+        try await yaz(tam, boyut: boyut, cikti: cikti)
         await akis.kapat()
     }
 

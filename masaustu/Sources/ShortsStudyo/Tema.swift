@@ -25,6 +25,11 @@ enum Tema {
     static let gumus = Color(hex: 0xD4D4D8)
     static let hata = Color(hex: 0xE5484D)
     static let golge = Color(hex: 0x000000)
+    // Hata kutusu: hata kırmızısının soluk zemini/çerçevesi ve açık pembe metni (tema-gumus.html, 2. yön).
+    static let hataZemin = Color(hex: 0xE5484D).opacity(0.08)
+    static let hataCerceve = Color(hex: 0xE5484D).opacity(0.35)
+    static let hataMetin = Color(hex: 0xF0A3A5)
+    static let yerTutucu = LinearGradient(colors: [Color(hex: 0x1C1C1F), Color(hex: 0x2A2A2E)], startPoint: .topLeading, endPoint: .bottomTrailing)
 
     // MARK: AppKit karşılıkları (pencere zemini, simge)
     static let zeminNS = NSColor(srgbRed: 0x0A / 255, green: 0x0A / 255, blue: 0x0B / 255, alpha: 1)
