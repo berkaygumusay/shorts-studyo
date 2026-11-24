@@ -55,6 +55,10 @@ final class SahteAPI: StudyoAPI, @unchecked Sendable {
     private var cagrilar: [String: Int] = [:]
     private var bitenler: [String: Int] = [:]
     private var modelKayitlari: [ModelKaydi] = []
+    private var oturumBelirtecleri: [String] = []
+
+    /// `oturumAc` çağrılarının belirteçleri (yalnız testte; üretimde hiçbir yerde tutulmaz).
+    var belirtecler: [String] { kilit.withLock { oturumBelirtecleri } }
 
     struct ModelKaydi { var genel: String?; var asamalar: [String: String?]? }
     /// `ajanModelleriKaydet` çağrılarının bağımsız değişkenleri (sırayla).
@@ -81,7 +85,10 @@ final class SahteAPI: StudyoAPI, @unchecked Sendable {
         return y.sonuc
     }
 
-    func oturumAc(belirtec: String) async -> ApiSonuc<Bos> { await yanitla("oturumAc") }
+    func oturumAc(belirtec: String) async -> ApiSonuc<Bos> {
+        kilit.withLock { oturumBelirtecleri.append(belirtec) }
+        return await yanitla("oturumAc")
+    }
     func durum() async -> ApiSonuc<DurumYaniti> { await yanitla("durum") }
     func turler() async -> ApiSonuc<[TurBilgisi]> { await yanitla("turler") }
     func kesifBaslat(oyunAdi: String) async -> ApiSonuc<Kesif> { await yanitla("kesifBaslat") }
