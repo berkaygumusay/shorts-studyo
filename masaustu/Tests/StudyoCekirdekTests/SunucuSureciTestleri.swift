@@ -44,11 +44,11 @@ func bekciYolu() -> String {
         .appendingPathComponent("sunucu-bekcisi.sh").path
 }
 
-func sahteKomut(_ betik: String, _ args: [String], yorumlayici: String = "/bin/bash") -> SunucuKomutu {
+func sahteKomut(_ betik: String, _ args: [String], yorumlayici: String = "/bin/bash", ekOrtam: [String: String] = [:]) -> SunucuKomutu {
     SunucuKomutu(
         calistirilabilir: URL(fileURLWithPath: "/bin/bash"),
         argumanlar: [bekciYolu(), yorumlayici, sahteYolu(betik)] + args,
-        ortam: ["PATH": "/usr/bin:/bin", "HOME": NSHomeDirectory()],
+        ortam: ["PATH": "/usr/bin:/bin", "HOME": NSHomeDirectory()].merging(ekOrtam) { $1 },
         dizin: URL(fileURLWithPath: NSTemporaryDirectory()))
 }
 
@@ -146,6 +146,32 @@ func gecici(_ ad: String) -> String {
             let pgid = try #require(s.pgid)
             s.stdinKapat()
             #expect(await kutu.bekle(5) { grupBos(pgid) })
+        }
+    }
+
+    @Test func cokme_inatci_sunucuyu_kisa_gecikmeyle_kill_eder() async throws {
+        // Uygulama çöktü (stdin EOF): grup TERM'i inatçı çocuk yok sayar; STUDYO_BEKCI_KILL_SN sonra grup SIGKILL alır.
+        let s = SunucuSureci(komut: sahteKomut("sahte-sunucu.sh", ["inatci"], ekOrtam: ["STUDYO_BEKCI_KILL_SN": "1"]), kibarSinir: .seconds(1), terminSinir: .seconds(1))
+        let kutu = OlayKutusu()
+        kutu.tuket(s.baslat())
+        try await temizlikliCalistir(s) {
+            #expect(await kutu.bekle(10) { kutu.hazir != nil })
+            let pgid = try #require(s.pgid)
+            s.stdinKapat()
+            #expect(await kutu.bekle(8) { grupBos(pgid) })
+            #expect(await kutu.bekle(5) { kutu.cikti != nil })
+        }
+    }
+
+    @Test func kendiliginden_cikan_sunucu_bekleyen_surec_birakmaz() async throws {
+        // Normal yol: çocuk erken çıkar; bekçi (ve izleyicisi) hemen kapanır, grupta uyuyan süreç kalmaz.
+        let s = SunucuSureci(komut: sahteKomut("sahte-sunucu.sh", ["erken"], ekOrtam: ["STUDYO_BEKCI_KILL_SN": "30"]), kibarSinir: .seconds(1), terminSinir: .seconds(1))
+        let kutu = OlayKutusu()
+        kutu.tuket(s.baslat())
+        try await temizlikliCalistir(s) {
+            let pgid = try #require(s.pgid)
+            #expect(await kutu.bekle(10) { kutu.cikti != nil })
+            #expect(await kutu.bekle(3) { grupBos(pgid) })
         }
     }
 
