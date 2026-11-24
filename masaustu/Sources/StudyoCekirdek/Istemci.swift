@@ -305,7 +305,8 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
 
     public static let MEDYA_COK_BUYUK = "medya çok büyük"
 
-    /// Akışla okur: `Content-Length` biliniyorsa ve `GORSEL_EN_COK`'u aşıyorsa gövde hiç indirilmez; bilinmiyorsa sınır aşılınca kesilir.
+    /// Akışla okur: `Content-Length` biliniyorsa ve sınırı aşıyorsa yanıt başlıkları gelir gelmez reddedilir ve gövde okunmadan bırakılır
+    /// (ağda zaten gönderilmiş baytlar olabilir); bilinmiyorsa okunan bayt sınırı aşınca akış kesilir.
     /// Hata yanıtlarının gövdesi küçük bir üst sınırla okunur (sunucunun `hata` iletisi için).
     public func medya(ad: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> {
         await adli(ad) {

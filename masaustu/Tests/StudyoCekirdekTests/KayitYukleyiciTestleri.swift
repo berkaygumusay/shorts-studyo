@@ -28,6 +28,22 @@ struct KayitYukleyiciTestleri {
         y.durdur()
     }
 
+    @Test func okuyor_bayragi_ilk_hatadan_sonra_yeniden_okurken_acik() async {
+        api.ekle("kesifOku", ApiSonuc<Kesif>.hata(durum: 500, ileti: "bozuk"))
+        let y = yukleyici()
+        y.baslat()
+        #expect(await bekle { y.hata == "bozuk" })
+        #expect(!y.okuyor)
+        let kapi = Kapi()
+        api.ekle("kesifOku", kesif(.turBekliyor), kapi: kapi)
+        y.yenile()
+        #expect(y.okuyor && y.hata == "bozuk")
+        kapi.ac()
+        #expect(await bekle { y.veri?.durum == .turBekliyor })
+        #expect(!y.okuyor)
+        y.durdur()
+    }
+
     @Test func olay_gelince_yeniden_okur() async {
         api.ekle("kesifOku", kesif(.calisiyor))
         api.ekle("kesifOku", kesif(.turBekliyor))

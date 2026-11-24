@@ -200,7 +200,7 @@ struct OlayAkisiTestleri {
     @Test func baslat_iki_kez_tek_akis() async {
         let (a, k, _) = kur([])
         a.baslat(); a.baslat()
-        try? await Task.sleep(for: .milliseconds(50))
+        #expect(await bekle { k.sonralar == [0] })     // akış gerçekten bir kez açıldı (sabit uyku yok)
         a.durdur()
         #expect(k.sonralar == [0])
     }
@@ -251,9 +251,17 @@ struct URLOlayKaynagiTestleri {
         // Bağlantı kapanmadan gelen ilk blok akışa hemen düşmeli (satır sınırında boşaltma).
         let k = await kur([.sonsuz(durum: 200, basliklar: ["Content-Type": "text/event-stream"], ilk: Data(olayBlogu(1)))])
         let a = try await k.ac(sonra: 0)
-        var ay = SSEAyristirici()
         var olaylar: [SSEOlayi] = []
-        for try await p in a { olaylar += ay.besle(p); if !olaylar.isEmpty { break } }
+        // Sınırlı bekleme: akış hiç blok vermezse test asılı kalmaz.
+        let okuma = Task { () -> [SSEOlayi] in
+            var ay = SSEAyristirici()
+            var sonuc: [SSEOlayi] = []
+            for try await p in a { sonuc += ay.besle(p); if !sonuc.isEmpty { break } }
+            return sonuc
+        }
+        let zamanAsimi = Task { try? await Task.sleep(for: .seconds(10)); okuma.cancel() }
+        olaylar = (try? await okuma.value) ?? []
+        zamanAsimi.cancel()
         #expect(olaylar.first?.id == "1")
     }
 

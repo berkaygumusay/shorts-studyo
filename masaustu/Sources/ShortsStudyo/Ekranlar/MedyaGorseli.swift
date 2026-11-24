@@ -12,7 +12,8 @@ struct MedyaGorseli: View {
     var enYukseklik: CGFloat = 150
     @Environment(\.gorselYukle) private var yukle
     @State private var resim: NSImage?
-    @State private var cozulemedi = false
+    /// Son sonuç hata mıydı (indirme ya da çözümleme): yeniden deneme sürerken de görünür kalır, yeni başarıyla silinir.
+    @State private var basarisiz = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -22,12 +23,16 @@ struct MedyaGorseli: View {
                 if let r = resim {
                     Image(nsImage: r).resizable().scaledToFit()
                         .accessibilityLabel(Text(verbatim: baslik))
-                } else if cozulemedi || yukleyici.durum == .hata {
+                } else if basarisiz || yukleyici.durum == .hata {
                     VStack(spacing: 6) {
                         Text(verbatim: GORSEL_YUKLENEMEDI).font(.system(size: 11.5)).foregroundStyle(Tema.ikincil)
                             .multilineTextAlignment(.center)
-                        Button { cozulemedi = false; yukleyici.baslat() } label: { Text(verbatim: "Yeniden dene") }
-                            .buttonStyle(IkincilDugmeStili()).focusEffectDisabled().controlSize(.small)
+                        if yukleyici.durum == .yukleniyor {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Button { yukleyici.yenidenYukle() } label: { Text(verbatim: "Yeniden dene") }
+                                .buttonStyle(IkincilDugmeStili()).focusEffectDisabled().controlSize(.small)
+                        }
                     }
                     .padding(8)
                 } else if yukleyici.durum == .yukleniyor {
@@ -43,12 +48,18 @@ struct MedyaGorseli: View {
         }
         .onAppear { if yukle { yukleyici.baslat() } }
         .onDisappear { yukleyici.durdur() }
-        // Çözümleme ana iş parçacığı dışında; sonuç yalnız hâlâ aynı veriyse uygulanır (kayıt/ekran değişimi geç sonucu yok sayar).
+        // Çözümleme ana iş parçacığı dışında (ImageIO, hemen çözülür); geç sonuç iptal edilmiş görevde uygulanmaz.
         .task(id: yukleyici.durum) {
-            guard case .hazir(let veri) = yukleyici.durum else { resim = nil; cozulemedi = false; return }
-            let r = await Task.detached(priority: .userInitiated) { NSImage(data: veri) }.value
-            guard !Task.isCancelled else { return }
-            if let r { resim = r; cozulemedi = false } else { resim = nil; cozulemedi = true }
+            switch yukleyici.durum {
+            case .hazir(let veri):
+                let g = await Task.detached(priority: .userInitiated) { gorselCoz(veri) }.value
+                guard !Task.isCancelled else { return }
+                if let g { resim = NSImage(cgImage: g, size: NSSize(width: g.width, height: g.height)); basarisiz = false } else { resim = nil; basarisiz = true }
+            case .hata:
+                resim = nil; basarisiz = true
+            case .bos, .yukleniyor:
+                break   // eski sonuç (hata ya da görsel) yeni sonuç gelene dek görünür kalır
+            }
         }
     }
 }

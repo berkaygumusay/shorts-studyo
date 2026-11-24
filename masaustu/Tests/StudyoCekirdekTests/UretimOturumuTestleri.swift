@@ -192,6 +192,53 @@ struct UretimOturumuTestleri {
         io.durdur()
     }
 
+    @Test func gec_durdur_basarisi_daha_yeni_surdur_hatasini_silmez() async {
+        let m = await modelKur()
+        let (io, o) = await kur(m, isOrnegi(durum: .calisiyor))
+        let kapi = Kapi()
+        api.ekle("durdur", .tamam(durum: 202, veri: isOrnegi(durum: .durduruldu)), kapi: kapi)
+        o.durdur()
+        #expect(await bekle { api.cagri("durdur") == 1 })
+        // Kayıt ilerledi (kapılar açılır), kullanıcı sürdürmeyi dener ve o hata verir; geç durdur başarısı sonra gelir.
+        var d = isOrnegi(durum: .durduruldu)
+        d.guncelleme = "2026-11-23T10:57:00.000Z"
+        api.ekle("isOku", .tamam(durum: 200, veri: IsYaniti(kayit: d)))
+        io.yukleyici.yenile()
+        #expect(await bekle { io.veri?.kayit.durum == .durduruldu })
+        o.yanitUygula()
+        api.ekle("surdur", ApiSonuc<IsKaydi>.hata(durum: 500, ileti: "sürdür hatası"))
+        o.surdur()
+        #expect(await bekle { o.hata == "sürdür hatası" })
+        kapi.ac()
+        #expect(await bekle { api.biten("durdur") == 1 })
+        await yarat()
+        #expect(o.hata == "sürdür hatası")                          // daha yeni hata silinmedi
+        io.durdur()
+    }
+
+    @Test func iki_kapida_da_hata_varsa_en_yenisi_gorunur() async {
+        let m = await modelKur()
+        let (io, o) = await kur(m, isOrnegi(durum: .calisiyor))
+        let kapi = Kapi()
+        api.ekle("durdur", ApiSonuc<IsKaydi>.hata(durum: 500, ileti: "geç durdur hatası"), kapi: kapi)
+        o.durdur()
+        #expect(await bekle { api.cagri("durdur") == 1 })
+        var d = isOrnegi(durum: .durduruldu)
+        d.guncelleme = "2026-11-23T10:58:00.000Z"
+        api.ekle("isOku", .tamam(durum: 200, veri: IsYaniti(kayit: d)))
+        io.yukleyici.yenile()
+        #expect(await bekle { io.veri?.kayit.durum == .durduruldu })
+        o.yanitUygula()
+        api.ekle("surdur", ApiSonuc<IsKaydi>.hata(durum: 500, ileti: "erken sürdür hatası"))
+        o.surdur()
+        #expect(await bekle { o.hata == "erken sürdür hatası" })
+        kapi.ac()                                                    // durdur hatası SONRA gelir: iki kapıda da hata var
+        #expect(await bekle { o.durdurIstegi.hata != nil })
+        #expect(o.surdurIstegi.hata != nil && o.durdurIstegi.hataNo > o.surdurIstegi.hataNo)
+        #expect(o.hata == "geç durdur hatası")                      // max(hataNo)
+        io.durdur()
+    }
+
     // MARK: rapor
 
     @Test func gec_gelen_durum_acik_raporu_kapatir() async {
@@ -438,6 +485,36 @@ struct MedyaYukleyiciTestleri {
         api.ekle("medya", .tamam(durum: 200, veri: Self.jpeg))
         b.baslat()
         #expect(await bekle { b.durum == .hazir(Self.jpeg) })
+    }
+
+    static let kucukPNG = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")!
+
+    @Test func gorsel_cozme_gecerli_ve_bozuk() {
+        let g = gorselCoz(Self.kucukPNG)
+        #expect(g?.width == 1 && g?.height == 1)
+        // Geçerli imza + bozuk gövde: `NSImage(data:)` bunu tembelce kabul edebilirdi; ImageIO nil verir.
+        let bozukPNG = Self.png + Data(repeating: 0x41, count: 200)
+        let bozukJPEG = Self.jpeg + Data(repeating: 0x41, count: 200)
+        #expect(gorselVerisiGecerli(bozukPNG) && gorselVerisiGecerli(bozukJPEG))      // imza/boyut denetimini geçer
+        #expect(gorselCoz(bozukPNG) == nil)
+        #expect(gorselCoz(bozukJPEG) == nil)
+        #expect(gorselCoz(Data()) == nil)
+        // Büyük görsel küçültülür.
+        #expect((gorselCoz(Self.kucukPNG, enCokPiksel: 1)?.width ?? 9) <= 1)
+    }
+
+    @Test func yeniden_yukle_yuklu_olsa_da_yeniden_ceker() async {
+        api.ekle("medya", .tamam(durum: 200, veri: Self.png + Data(repeating: 0x41, count: 50)))
+        let y = MedyaYukleyici(api: api, ad: "is-1", anahtar: .kanca)
+        y.baslat()
+        #expect(await bekle { if case .hazir = y.durum { return true } else { return false } })
+        y.baslat()                                                  // yüklüyken sessizce hiçbir şey yapmaz
+        #expect(api.cagri("medya") == 1)
+        api.ekle("medya", .tamam(durum: 200, veri: Self.kucukPNG))
+        y.yenidenYukle()
+        #expect(y.durum == .yukleniyor)
+        #expect(await bekle { y.durum == .hazir(Self.kucukPNG) })
+        #expect(api.cagri("medya") == 2)
     }
 
     @Test func durdurma_yuklemeyi_iptal_eder_ve_sonucu_yok_sayar() async {

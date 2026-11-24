@@ -8,6 +8,8 @@ import Observation
 public final class KayitYukleyici<T: Decodable & Sendable> {
     public private(set) var veri: T?
     public private(set) var hata: String?
+    /// Bir okuma sürüyor (ilk yükleme hatasından sonra "Yeniden oku" ilerleme gösterebilsin).
+    public private(set) var okuyor = false
     public var olaylar: [Olay] { akis?.olaylar ?? [] }
 
     @ObservationIgnored private let oku: @Sendable () async -> ApiSonuc<T>
@@ -55,6 +57,7 @@ public final class KayitYukleyici<T: Decodable & Sendable> {
         zamanlayici?.cancel(); zamanlayici = nil
         for g in okumalar.values { g.cancel() }
         okumalar = [:]
+        okuyor = false
         akis?.durdur()
     }
 
@@ -101,6 +104,7 @@ public final class KayitYukleyici<T: Decodable & Sendable> {
         sayac += 1
         let no = sayac
         sonOkuma = simdi()
+        okuyor = true
         let kutu = Zayif(self), oku = self.oku
         okumalar[no] = Task {
             let s = await oku()
@@ -110,6 +114,7 @@ public final class KayitYukleyici<T: Decodable & Sendable> {
 
     private func bitti(_ s: ApiSonuc<T>, _ no: Int) {
         okumalar[no] = nil
+        okuyor = !okumalar.isEmpty
         guard no == sayac, basladi else { return }
         switch s {
         case .tamam(_, let v):

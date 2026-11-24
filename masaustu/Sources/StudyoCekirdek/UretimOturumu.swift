@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import Observation
 
 // Üretim ve bitmiş video ekranlarının çekirdeği. Görünümler karar vermez: kapı etkinliği, etiketler, ilerleme, hata sınıfı,
@@ -35,6 +36,16 @@ public func finderdaGostermeHatasi(_ yol: String, klasorVar: (String) -> Bool = 
     klasorVar(yol) ? nil : "Finder'da gösterilemedi: paket klasörü yok: \(yol)"
 }
 
+/// Görseli ImageIO ile çözer (en uzun kenar `enCokPiksel`'e küçültülür, hemen çözülür: `NSImage(data:)` bozuk JPEG'de tembel ve
+/// sıfır boyutlu bir nesne verebilir). Çözülemeyen ya da sıfır boyutlu görsel nil.
+public func gorselCoz(_ d: Data, enCokPiksel: Int = 1600) -> CGImage? {
+    guard let k = CGImageSourceCreateWithData(d as CFData, nil), CGImageSourceGetCount(k) > 0 else { return nil }
+    let o: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceShouldCacheImmediately: true,
+                              kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: enCokPiksel]
+    guard let g = CGImageSourceCreateThumbnailAtIndex(k, 0, o as CFDictionary), g.width > 0, g.height > 0 else { return nil }
+    return g
+}
+
 /// Bir görseli `Istemci.medya` ile bayt olarak okur. Boyut/tür/ağ hatasının hepsi tek kullanıcı iletisi (`GORSEL_YUKLENEMEDI`);
 /// kayıt değişince ya da ekran bırakılınca (`durdur`) yükleme iptal edilir ve sonuç yok sayılır.
 @MainActor @Observable
@@ -60,6 +71,14 @@ public final class MedyaYukleyici {
         case .yukleniyor, .hazir: return
         case .bos, .hata: break
         }
+        getir()
+    }
+
+    /// Zorla yeniden çeker (çözümleme hatasında da): yüklü bayt da olsa yeniden ister. Eski sonuç yok sayılır.
+    public func yenidenYukle() { getir() }
+
+    private func getir() {
+        gorev?.cancel()
         durum = .yukleniyor
         sayac += 1
         let no = sayac
@@ -256,12 +275,11 @@ public final class UretimOturumu {
         let api = self.api, ad = self.ad, model = self.model
         // Yeni istek: öteki kapının eski hatası bayat kalmasın. (`gonder` kapalıysa hiçbir şey olmaz; `etkin` zaten denetlendi.)
         diger.hatayiTemizle()
+        let no = TekIstek.sonrakiHataNo()   // bu isteğin sırası: yalnız bundan ESKİ hatalar başarıyla silinir
         kapi.gonder({ await cagri(api, ad) }) { [weak self] _ in
             model.yenile()
             self?.yukleyici.yenile()
-            // Başarı: iki kapıda da eski hata kalmaz.
-            self?.durdurIstegi.hatayiTemizle()
-            self?.surdurIstegi.hatayiTemizle()
+            for g in [self?.durdurIstegi, self?.surdurIstegi] { if let g, g.hataNo < no { g.hatayiTemizle() } }
         }
     }
 

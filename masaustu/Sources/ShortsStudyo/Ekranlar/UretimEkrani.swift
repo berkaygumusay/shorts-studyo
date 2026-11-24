@@ -175,7 +175,7 @@ struct IlkYukleme: View {
     let yukleyici: KayitYukleyici<IsYaniti>
     var body: some View {
         VStack(spacing: 10) {
-            if yukleyici.hata == nil {
+            if yukleyici.hata == nil || yukleyici.okuyor {
                 ProgressView().controlSize(.small)
                 Text(verbatim: "Yükleniyor…").font(Tema.govde).foregroundStyle(Tema.ikincil)
             } else {
