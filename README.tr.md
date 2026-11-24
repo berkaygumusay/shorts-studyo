@@ -6,7 +6,7 @@
 
 Bir kabuk + Python hattı ve **Claude Code, Codex ve Antigravity**'de aynı şekilde çalışan bir ajan skill'i. Kesme, render ve kural kontrolünü betikler yapar. Metni ve kurgu planını kodlama ajanın yazar.
 
-[![Checks](https://github.com/fornhere/gta6-easteregg-shorts/actions/workflows/checks.yml/badge.svg)](https://github.com/fornhere/gta6-easteregg-shorts/actions/workflows/checks.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue) ![Agents](https://img.shields.io/badge/agents-Claude%20Code%20%C2%B7%20Codex%20%C2%B7%20Antigravity-6f42c1) ![Status](https://img.shields.io/badge/status-beta-orange)
+[![Checks](https://github.com/berkaygumusay/shorts-studyo/actions/workflows/checks.yml/badge.svg)](https://github.com/berkaygumusay/shorts-studyo/actions/workflows/checks.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue) ![Agents](https://img.shields.io/badge/agents-Claude%20Code%20%C2%B7%20Codex%20%C2%B7%20Antigravity-6f42c1) ![Status](https://img.shields.io/badge/status-beta-orange)
 
 ## Nasıl çalışır
 
@@ -38,7 +38,7 @@ Her paket iki kez **insan kapısından** geçer: aday onayında ve sonucu izleyi
 ## Kurulum (yaklaşık bir dakika)
 
 ```sh
-git clone https://github.com/fornhere/gta6-easteregg-shorts && cd gta6-easteregg-shorts
+git clone https://github.com/berkaygumusay/shorts-studyo && cd shorts-studyo
 ./install.sh
 ```
 
@@ -137,4 +137,4 @@ Zamanlayıcının kurulumu [başvuru belgesinde](docs/REFERANS.md#zamanlayıcı-
 
 ## Lisans ve sorunlar
 
-[MIT](LICENSE). Pakete dahil Montserrat fontu [SIL OFL 1.1](montaj/font/Montserrat-OFL.txt) lisanslıdır. Rockstar Games ile bağlantısı yoktur. Sorun mu buldun? [Issue aç](https://github.com/fornhere/gta6-easteregg-shorts/issues).
+[MIT](LICENSE). fornhere'in MIT lisanslı çalışmasına dayanır (bkz. LICENSE). Pakete dahil Montserrat fontu [SIL OFL 1.1](montaj/font/Montserrat-OFL.txt) lisanslıdır. Rockstar Games ile bağlantısı yoktur. Sorun mu buldun? [Issue aç](https://github.com/berkaygumusay/shorts-studyo/issues).

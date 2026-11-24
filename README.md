@@ -6,7 +6,7 @@
 
 A shell + Python pipeline with an agent skill that works the same way in **Claude Code, Codex and Antigravity**. The scripts do the cutting, rendering and rule checks, and your coding agent writes the script and edit plan.
 
-[![Checks](https://github.com/fornhere/gta6-easteregg-shorts/actions/workflows/checks.yml/badge.svg)](https://github.com/fornhere/gta6-easteregg-shorts/actions/workflows/checks.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue) ![Agents](https://img.shields.io/badge/agents-Claude%20Code%20%C2%B7%20Codex%20%C2%B7%20Antigravity-6f42c1) ![Status](https://img.shields.io/badge/status-beta-orange)
+[![Checks](https://github.com/berkaygumusay/shorts-studyo/actions/workflows/checks.yml/badge.svg)](https://github.com/berkaygumusay/shorts-studyo/actions/workflows/checks.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue) ![Agents](https://img.shields.io/badge/agents-Claude%20Code%20%C2%B7%20Codex%20%C2%B7%20Antigravity-6f42c1) ![Status](https://img.shields.io/badge/status-beta-orange)
 
 ## How it works
 
@@ -38,7 +38,7 @@ Every package goes through a **human gate twice**: once when you approve a candi
 ## Install (about a minute)
 
 ```sh
-git clone https://github.com/fornhere/gta6-easteregg-shorts && cd gta6-easteregg-shorts
+git clone https://github.com/berkaygumusay/shorts-studyo && cd shorts-studyo
 ./install.sh
 ```
 
@@ -137,4 +137,4 @@ The [reference](docs/REFERANS.md#zamanlayıcı-varsayılan-kapalı) covers insta
 
 ## License and issues
 
-[MIT](LICENSE). The bundled Montserrat font is under the [SIL OFL 1.1](montaj/font/Montserrat-OFL.txt). Not affiliated with Rockstar Games. Found a problem? [Open an issue](https://github.com/fornhere/gta6-easteregg-shorts/issues).
+[MIT](LICENSE). Based on the MIT-licensed work of fornhere (see LICENSE). The bundled Montserrat font is under the [SIL OFL 1.1](montaj/font/Montserrat-OFL.txt). Not affiliated with Rockstar Games. Found a problem? [Open an issue](https://github.com/berkaygumusay/shorts-studyo/issues).
