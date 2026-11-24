@@ -504,4 +504,47 @@ struct AcilisAkisiTestleri {
         await a.kapat()
         #expect(!a.cikisSorulmali)
     }
+
+    // MARK: düzeltme turu (10b)
+
+    @Test func cikti_beklemesi_varsayilan_3_sn() async {
+        let k = AkisKurulumu()
+        k.api.ekle("oturumAc", ApiSonuc<Bos>.hata(durum: 0, ileti: "sunucuya ulaşılamıyor"))
+        let a = AcilisAkisi(depo: URL(fileURLWithPath: "/depo"), ortam: [:], ayarlar: StudyoAyarlari(), ev: "/ev",
+                            dizinVar: { _ in true }, surecUret: { _ in k.surecler[0] }, istemciUret: { _ in k.api }, uyu: k.saat.uyu)
+        let t = Task { @MainActor in await a.baslat() }
+        #expect(await bekle { k.surecler[0].baslatSayisi == 1 })
+        k.surecler[0].hazirVer()
+        #expect(await bekle { k.saat.bekleyen(.seconds(3)) == 1 })
+        k.saat.birak(.seconds(3))
+        await t.value
+    }
+
+    @Test func oturum_hatasi_sonrasi_cikti_hatayi_durdurmadan_once_yayinlar() async {
+        let kapi = Kapi(iptalDuyarli: false)
+        let k = AkisKurulumu(surecler: [SahteSurec(durdurKapisi: kapi)])
+        k.api.ekle("oturumAc", ApiSonuc<Bos>.hata(durum: 0, ileti: "sunucuya ulaşılamıyor"))
+        let a = k.akis()
+        let t = Task { @MainActor in await a.baslat() }
+        #expect(await bekle { k.komutlar.count == 1 })
+        k.surecler[0].hazirVer()
+        #expect(await bekle { k.saat.bekleyen(k.bekleme) == 1 })
+        k.surecler[0].ciktiVer(kod: 1, ["isler/.arayuz.kilitli var"])
+        // durdurma kapıda asılı olsa da sınıflandırılmış hata görünür
+        #expect(await bekle { if case .acilamadi(let h) = a.asama { return h.tur == .kilit } else { return false } })
+        kapi.ac()
+        await t.value
+    }
+
+    @Test func kapat_baslar_baslamaz_kapandi() async {
+        let kapi = Kapi(iptalDuyarli: false)
+        let k = AkisKurulumu(surecler: [SahteSurec(durdurKapisi: kapi)])
+        let a = k.akis()
+        await hazirOlana(k, a)
+        let c = Task { @MainActor in await a.kapat() }
+        #expect(await bekle { k.surecler[0].durdurSayisi == 1 })
+        #expect(a.asama == .kapandi)   // durdurma sürerken bile hazır/yeniden deneme görünmez
+        kapi.ac()
+        await c.value
+    }
 }

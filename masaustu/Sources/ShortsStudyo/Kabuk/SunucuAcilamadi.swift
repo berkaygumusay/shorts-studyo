@@ -19,19 +19,23 @@ struct SunucuAcilamadi: View {
             Text(verbatim: hata.ileti).font(Tema.govde).foregroundStyle(Tema.metin).textSelection(.enabled)
             if !hata.satirlar.isEmpty {
                 BolumBasligi(metin: "Sunucu çıktısı (son satırlar)")
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(Array(hata.satirlar.suffix(12).enumerated()), id: \.offset) { _, s in
-                        Text(verbatim: s).font(Tema.gunlukKucuk).foregroundStyle(Tema.orta)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                let satirlar = sonSatirlar(hata.satirlar)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(Array(satirlar.enumerated()), id: \.offset) { _, s in
+                            Text(verbatim: s).font(Tema.gunlukKucuk).foregroundStyle(Tema.orta)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
+                    .padding(10).textSelection(.enabled)
                 }
-                .padding(10).textSelection(.enabled)
+                .frame(height: min(200, CGFloat(satirlar.count) * 17 + 24))
                 .background(Tema.kenar, in: RoundedRectangle(cornerRadius: 8))
                 .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Tema.ustCizgi, lineWidth: 1) }
             }
             if yenidenDene {
                 Button(action: eylem) { Text(verbatim: "Yeniden dene") }
-                    .buttonStyle(BirincilDugmeStili()).focusEffectDisabled()
+                    .buttonStyle(IkincilDugmeStili()).focusEffectDisabled()
                     .keyboardShortcut(.defaultAction)
             }
         }

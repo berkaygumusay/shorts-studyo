@@ -24,8 +24,6 @@ struct AnaPencere: View {
                 Text(verbatim: "Kapanıyor…").font(Tema.govde).foregroundStyle(Tema.ikincil)
             }
         }
-        // Her aşamada bağlı kalır: sunucu durup yeniden açılınca palet kendiliğinden geri gelmez.
-        .onChange(of: uygulama.komutlar.paletEtkin) { uygulama.kilitDegisti() }
         .tint(Tema.gumus)
         .preferredColorScheme(.dark)
         .frame(minWidth: 900, minHeight: 560)
@@ -39,22 +37,24 @@ private struct KabukIcerigi: View {
 
     var body: some View {
         let kilitli = uygulama.kilitli
+        let paletAcik = uygulama.paletGorunur
         ZStack {
             // Sabit genişlikli kenar + içerik. (`NavigationSplitView`'in AppKit kenar malzemesi ekran dışı çizimde
             // yakalanmıyor ve rengi `Tema`'dan gelmiyor; bu yüzden düz bir HStack.)
             HStack(spacing: 0) {
                 KenarListe(uygulama: uygulama, model: model)
                     .frame(width: 214)
+                    .background { KenarArkaplani() }
                 Rectangle().fill(Tema.ustCizgi).frame(width: 1)
                 Detay(uygulama: uygulama, model: model)
             }
             .ignoresSafeArea()
             // Kilitliyken altındaki her şey (kenar listesi, klavye dahil) devre dışı ve ekran okuyucudan gizli.
-            .disabled(kilitli)
-            .allowsHitTesting(!kilitli)
-            .accessibilityHidden(kilitli)
+            .disabled(kilitli || paletAcik)
+            .allowsHitTesting(!(kilitli || paletAcik))
+            .accessibilityHidden(kilitli || paletAcik)
 
-            if uygulama.paletGorunur && !kilitli {
+            if paletAcik && !kilitli {
                 KomutPaleti(uygulama: uygulama, model: model)
             }
             if kilitli {
@@ -72,15 +72,9 @@ private struct Detay: View {
         VStack(spacing: 0) {
             UstCubuk(uygulama: uygulama, model: model)
             AdimSeridi(konum: seritKonumuOzetten(rota: model.rota, durum: model.durum))
-            if model.diskAz, let gb = model.durum?.diskBosGb {
-                UyariSatiri(metin: "Disk az: \(String(format: "%.1f", gb)) GB boş; yeni keşif ve üretim başlatılamaz")
-                    .padding(.horizontal, 16).padding(.bottom, 8)
-            }
-            if model.ulasilamiyor {
-                UyariSatiri(metin: "Sunucuya ulaşılamıyor; yeniden deneniyor").padding(.horizontal, 16).padding(.bottom, 8)
-            } else if let h = model.hata {
-                UyariSatiri(metin: h).padding(.horizontal, 16).padding(.bottom, 8)
-            }
+            let u = kabukUyarilari(durum: model.durum, ulasilamiyor: model.ulasilamiyor, hata: model.hata)
+            if let d = u.disk { UyariSatiri(metin: d).padding(.horizontal, 16).padding(.bottom, 8) }
+            if let b = u.baglanti { UyariSatiri(metin: b).padding(.horizontal, 16).padding(.bottom, 8) }
             EkranYonlendirici(rota: model.rota)
         }
         .background(Tema.zemin)

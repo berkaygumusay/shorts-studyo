@@ -16,17 +16,16 @@ final class UygulamaTemsilcisi: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag {
-            let ana = NSApp.windows.first(where: { $0.canBecomeMain && $0.title == "Shorts Stüdyo" }) ?? NSApp.windows.first(where: { $0.canBecomeMain })
-            ana?.makeKeyAndOrderFront(nil)
-        }
-        return true
+        // Pencere araması yok: görünür pencere yoksa SwiftUI `Window` sahnesini kendisi geri getirir.
+        // (Yalnız Ayarlar açıkken ana pencerenin dönüp dönmediği çalıştırılarak doğrulanmadı.)
+        true
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         MainActor.assumeIsolated {
             let m = UygulamaModeli.ortak
-            // Kapatma zaten sürüyorsa (ikinci ⌘Q ya da sinyal) ikinci bir yanıt verilmez; bitmişse hemen çıkılır.
+            // Kapatma başka bir yoldan başlamışsa bu çağrı ikinci bir `reply` göndermez: sürüyorsa `.terminateLater`
+            // (o yol çıkışı tamamlar), bitmişse `.terminateNow`.
             if m.kapanis.basladi {
                 return m.kapanis.basla() == .bitti ? .terminateNow : .terminateLater
             }

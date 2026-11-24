@@ -33,7 +33,7 @@ public func acilisHatasiSiniflandir(kod: Int32, stderr: [String]) -> AcilisHatas
         return AcilisHatasi(tur: .zatenAcik, ileti: "Başka bir Shorts Stüdyo ya da ./motor.sh arayuz açık; onu kapat.", satirlar: stderr)
     }
     if var_("kullanımda") {
-        return AcilisHatasi(tur: .portKullanimda, ileti: "Port kullanımda; Ayarlar'dan başka port seç.", satirlar: stderr)
+        return AcilisHatasi(tur: .portKullanimda, ileti: "Port kullanımda; Ayarlar'dan başka port seç, sonra uygulamayı kapatıp aç.", satirlar: stderr)
     }
     if var_(zamanAsimiEki) {
         let satir = stderr.last(where: { $0.contains(zamanAsimiEki) }) ?? "sunucu zamanında açılmadı"

@@ -29,29 +29,80 @@ struct KabukTestleri {
             let d = kabukKomutDurumu(asama: a, kilitli: false)
             #expect(!d.yeniKesifEtkin && !d.paletEtkin && !d.gezinmeEtkin)
         }
-        // ayarlar ve çıkış hiçbir durumda kapanmaz
-        for a in [AcilisAkisi.Asama.basliyor, .hazir, .acilamadi(h), .durdu(h), .kapandi] {
-            for k in [false, true] {
-                let d = kabukKomutDurumu(asama: a, kilitli: k)
-                #expect(d.ayarlarEtkin && d.cikisEtkin)
-            }
-        }
     }
 
-    @Test func palet_kilitle_kapanir_ve_kilit_kalkinca_acilmaz() {
-        var p = PaletKapisi()
-        p.ac(etkin: false)
-        #expect(!p.acik)
-        p.ac(etkin: true)
+    @Test func palet_durumun_kendisiyle_kapanir_ve_geri_gelmez() async {
+        let s0 = SahteSurec(), s1 = SahteSurec()
+        let k = AkisKurulumu(surecler: [s0, s1])
+        let a = k.akis()
+        let p = PaletModeli(acilis: a)
+        p.ac()
+        #expect(!p.acik)   // sunucu hazır değilken açılmaz
+        k.api.ekle("oturumAc", .tamam(durum: 200, veri: Bos()))
+        k.api.ekle("durum", .tamam(durum: 200, veri: durumYaniti()))
+        let t = Task { @MainActor in await a.baslat() }
+        #expect(await bekle { k.komutlar.count > 0 })
+        s0.hazirVer()
+        await t.value
+        p.ac()
         #expect(p.acik)
-        p.etkinlikDegisti(false)   // kilit geldi
+        p.degistir()
         #expect(!p.acik)
-        p.etkinlikDegisti(true)    // kilit kalktı
-        #expect(!p.acik)
-        p.degistir(etkin: true)
+        p.degistir()
         #expect(p.acik)
-        p.degistir(etkin: false)   // açıkken ⌘K kapatır
+        s0.ciktiVer(kod: 1, ["çöktü"])   // sunucu durdu: hiçbir görünüm yok, palet yine de kapanır
+        #expect(await bekle { !p.acik })
+        k.api.ekle("oturumAc", .tamam(durum: 200, veri: Bos()))
+        k.api.ekle("durum", .tamam(durum: 200, veri: durumYaniti()))
+        let r = Task { @MainActor in await a.yenidenDene() }
+        #expect(await bekle { k.komutlar.count == 2 })
+        s1.hazirVer()
+        await r.value
+        #expect(!p.acik)   // yeniden açılınca kendiliğinden geri gelmez
+    }
+
+    @Test func palet_kilitle_kapanir() async {
+        let k = AkisKurulumu()
+        let a = k.akis()
+        let p = PaletModeli(acilis: a)
+        k.api.ekle("oturumAc", .tamam(durum: 200, veri: Bos()))
+        k.api.ekle("durum", .tamam(durum: 200, veri: durumYaniti()))
+        let t = Task { @MainActor in await a.baslat() }
+        #expect(await bekle { k.komutlar.count > 0 })
+        k.surecler[0].hazirVer()
+        await t.value
+        #expect(await bekle { a.model?.durum != nil })
+        p.ac()
+        #expect(p.acik)
+        // sonraki yoklama kilitli döner
+        k.api.ekle("durum", .tamam(durum: 200, veri: durumYaniti(kilitli: true)))
+        k.saat.birak(.seconds(3))
+        #expect(await bekle { a.model?.kilitli == true })
+        #expect(await bekle { !p.acik })
+        p.ac()
         #expect(!p.acik)
+    }
+
+    // MARK: uyarılar
+
+    @Test func uyari_satirlari() {
+        var d = durumYaniti(disk: 1.2)
+        #expect(kabukUyarilari(durum: d, ulasilamiyor: false, hata: nil).disk == "Disk az: 1.2 GB boş; yeni keşif ve üretim başlatılamaz")
+        d.diskBosGb = 2.0
+        #expect(kabukUyarilari(durum: d, ulasilamiyor: false, hata: nil).disk == nil)
+        #expect(kabukUyarilari(durum: nil, ulasilamiyor: false, hata: nil) == KabukUyarilari())
+        #expect(kabukUyarilari(durum: d, ulasilamiyor: false, hata: "sunucu hatası").baglanti == "sunucu hatası")
+        // ulaşılamıyor önceliklidir
+        #expect(kabukUyarilari(durum: d, ulasilamiyor: true, hata: "sunucu hatası").baglanti == KabukUyarilari.ULASILAMIYOR)
+        #expect(sonSatirlar((1...20).map(String.init)).count == 12)
+        #expect(sonSatirlar((1...20).map(String.init)).first == "9")
+        #expect(sonSatirlar(["a"]) == ["a"])
+    }
+
+    @Test func port_kullanimda_iletisi_sonraki_acilisi_soyler() {
+        let h = acilisHatasiSiniflandir(kod: 1, stderr: ["arayuz: 4317 portu kullanımda"])
+        #expect(h.tur == .portKullanimda)
+        #expect(h.ileti.contains("kapatıp aç") && !h.ileti.contains("yeniden başlat"))
     }
 
     // MARK: çıkış sırası

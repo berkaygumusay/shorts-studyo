@@ -1,6 +1,24 @@
 import SwiftUI
 import StudyoCekirdek
 
+/// ⌘K çubuğu: sistem odak halkası yerine gümüş çerçeve.
+private struct CubukStili: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Govde(icerik: configuration.label)
+    }
+
+    private struct Govde<I: View>: View {
+        let icerik: I
+        @Environment(\.isFocused) private var odakta
+        var body: some View {
+            icerik
+                .background(Tema.girisZemin, in: RoundedRectangle(cornerRadius: 8))
+                .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(odakta ? Tema.seciliCerceve : Tema.girisCizgi, lineWidth: odakta ? 2 : 1) }
+                .contentShape(Rectangle())
+        }
+    }
+}
+
 /// Solda konum adı, ortada ⌘K çubuğu, sağda ajan rozeti.
 struct UstCubuk: View {
     let uygulama: UygulamaModeli
@@ -20,11 +38,8 @@ struct UstCubuk: View {
                 }
                 .padding(.horizontal, 10).padding(.vertical, 4)
                 .frame(width: 300)
-                .background(Tema.girisZemin, in: RoundedRectangle(cornerRadius: 8))
-                .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Tema.girisCizgi, lineWidth: 1) }
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain).focusEffectDisabled()
+            .buttonStyle(CubukStili()).focusEffectDisabled()
             .accessibilityLabel(Text(verbatim: "Komut paleti"))
             if let ajan = model.durum?.ajan {
                 Etiket(metin: ajanRozeti(ajan)).frame(maxWidth: .infinity, alignment: .trailing)

@@ -67,7 +67,7 @@ public final class AcilisAkisi {
                 surecUret: @escaping (SunucuKomutu) -> SunucuSureciArayuzu,
                 istemciUret: @escaping (URL) -> StudyoAPI,
                 taslaklar: TaslakDeposu? = nil,
-                ciktiBeklemesi: Duration = .milliseconds(500),
+                ciktiBeklemesi: Duration = .seconds(3),
                 uyu: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
                 modelUret: ((StudyoAPI, TaslakDeposu) -> StudyoModeli)? = nil) {
         self.taslaklar = taslaklar ?? TaslakDeposu()
@@ -139,13 +139,13 @@ public final class AcilisAkisi {
 
     private func kapatYap() async {
         nesil += 1   // uçuştaki her denemenin sonucu artık eskidir
+        asamaAyarla(.kapandi)   // çıkış başlar başlamaz: ne hazır ne yeniden deneme görünür
         model?.durdur()
         let gorev = calisGorevi
         gorev?.cancel()
         await surecDurdur()
         await gorev?.value
         modeliBirak()
-        asamaAyarla(.kapandi)
         calisGorevi = nil
         bekleyenleriSal()
     }
@@ -260,8 +260,10 @@ public final class AcilisAkisi {
                 bitir(.acilamadi(AcilisHatasi(tur: .diger, ileti: bekleyenIleti ?? "")))
                 break dongu
             case .surec(.cikti(let kod, let satirlar)):
-                if evre == .oturumHatasi { await surecDurdur() }   // artıklar temizlenir; süreç zaten kendiliğinden çıktı
+                // Sınıflandırılmış hata önce yayınlanır; artıkların temizliği (durdurma) beklenirken kullanıcı hatayı görür.
+                let temizle = evre == .oturumHatasi
                 sonlandir(acilisHatasiSiniflandir(kod: kod, stderr: satirlar), evre: evre, n: n)
+                if temizle { await surecDurdur() }
                 break dongu
             case .akisBitti:
                 sonlandir(AcilisHatasi(tur: .diger, ileti: Self.BEKLENMEDIK_KAPANIS), evre: evre, n: n)

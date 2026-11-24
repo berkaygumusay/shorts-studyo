@@ -147,11 +147,12 @@ enum Onizleme {
             guard let m = akis.model else { throw Hata(description: "sunucu hazır olmadı: \(akis.asama)") }
             m.rota = .kesif("kesif-20261123-a1")
             try await bekle("durum") { m.durum != nil }
-            if ad == "palet" { uyg.palet.ac(etkin: uyg.komutlar.paletEtkin) }
+            if ad == "palet" { uyg.palet.ac() }
             boyut = CGSize(width: 1200, height: 800)
             govde = AnyView(AnaPencere(uygulama: uyg))
         }
-        try await yaz(govde, boyut: boyut, cikti: cikti)
+        // Önizlemede kenar malzemesi yok (ekran dışı çizimde yakalanmaz): düz Tema.kenar.
+        try await yaz(AnyView(govde.environment(\.kenarMalzemeli, false)), boyut: boyut, cikti: cikti)
         await akis.kapat()
     }
 

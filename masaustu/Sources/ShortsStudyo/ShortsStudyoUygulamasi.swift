@@ -47,21 +47,30 @@ struct ShortsStudyoUygulamasi: App {
     }
 }
 
-// Her menü düğmesi kendi görünümünde: gözlem (kilit/aşama) bu görünümü yeniler.
+// Menü düğmeleri `.disabled` kullanmaz: NSMenuItem'ın etkinliği canlı yenilenmiyor (yoklamayla doğrulandı); kapı `UygulamaModeli`
+// eylemlerinin içinde. Pencere kapalıyken de ana pencere öne getirilir.
 private struct YeniKesifKomutu: View {
     let uygulama: UygulamaModeli
+    @Environment(\.openWindow) private var pencereAc
     var body: some View {
-        Button { uygulama.yeniKesif() } label: { Text(verbatim: "Yeni keşif") }
+        Button {
+            pencereAc(id: "ana")
+            NSApp.activate(ignoringOtherApps: true)
+            uygulama.yeniKesif()
+        } label: { Text(verbatim: "Yeni keşif") }
             .keyboardShortcut("n", modifiers: .command)
-            .disabled(!uygulama.komutlar.yeniKesifEtkin)
     }
 }
 
 private struct PaletKomutu: View {
     let uygulama: UygulamaModeli
+    @Environment(\.openWindow) private var pencereAc
     var body: some View {
-        Button { uygulama.paletDegistir() } label: { Text(verbatim: "Komut paleti") }
+        Button {
+            pencereAc(id: "ana")
+            NSApp.activate(ignoringOtherApps: true)
+            uygulama.paletDegistir()
+        } label: { Text(verbatim: "Komut paleti") }
             .keyboardShortcut("k", modifiers: .command)
-            .disabled(!uygulama.komutlar.paletEtkin)
     }
 }

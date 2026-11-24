@@ -15,9 +15,12 @@ struct KenarSatirStili: ButtonStyle {
         @Environment(\.isEnabled) private var etkin
         var body: some View {
             icerik
-                .padding(.horizontal, 8).padding(.vertical, 5)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 8)
+                .frame(maxWidth: .infinity, minHeight: 28, maxHeight: 28, alignment: .leading)
                 .background(secili ? Tema.secimZemin : (basili ? Tema.secimZemin.opacity(0.5) : Color.clear), in: RoundedRectangle(cornerRadius: 6))
+                .overlay(alignment: .leading) {
+                    if secili { Rectangle().fill(Tema.gumus).frame(width: 2).padding(.vertical, 4) }
+                }
                 .overlay { if odakta { RoundedRectangle(cornerRadius: 6).strokeBorder(Tema.seciliCerceve, lineWidth: 1.5) } }
                 .opacity(etkin ? 1 : 0.5)
                 .contentShape(Rectangle())
@@ -55,7 +58,9 @@ struct KenarListe: View {
     private var yeniSecili: Bool { if case .yeni = model.rota { return true } else { return false } }
 
     var body: some View {
-        ScrollView {
+        VStack(spacing: 0) {
+            Color.clear.frame(height: 40)   // trafik ışıkları payı kaydırmanın dışında
+            ScrollView {
             VStack(alignment: .leading, spacing: 2) {
                 Button { uygulama.yeniKesif() } label: {
                     HStack(spacing: 8) {
@@ -88,9 +93,9 @@ struct KenarListe: View {
                 Text(verbatim: "Galeri · Plan 3").font(.system(size: 13)).foregroundStyle(Tema.soluk.opacity(0.7))
                     .padding(.horizontal, 8).padding(.top, 18)
             }
-            .padding(.horizontal, 8).padding(.top, 40).padding(.bottom, 10)
+            .padding(.horizontal, 8).padding(.top, 4).padding(.bottom, 10)
+            }
         }
-        .background(Tema.kenar)
     }
 
     private func bolum(_ ad: String) -> some View {

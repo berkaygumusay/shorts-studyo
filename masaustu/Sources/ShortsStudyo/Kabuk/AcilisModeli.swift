@@ -8,12 +8,13 @@ import StudyoCekirdek
 final class UygulamaModeli {
     let acilis: AcilisAkisi
     let ayarlar: AyarlarModeli
-    var palet = PaletKapisi()
+    let palet: PaletModeli
     @ObservationIgnored var kapanis = KapanisDurumu()
 
     init(acilis: AcilisAkisi, ayarlar: AyarlarModeli) {
         self.acilis = acilis
         self.ayarlar = ayarlar
+        self.palet = PaletModeli(acilis: acilis)
     }
 
     /// Üretim örneği: `Info.plist > StudyoDepo`, yoksa `STUDYO_DEPO`; ayarlar `UserDefaults.standard`'tan.
@@ -29,17 +30,16 @@ final class UygulamaModeli {
 
     var kilitli: Bool { acilis.model?.kilitli ?? false }
     var komutlar: KabukKomutDurumu { kabukKomutDurumu(asama: acilis.asama, kilitli: kilitli) }
-    var paletGorunur: Bool { palet.acik && komutlar.paletEtkin }
+    var paletGorunur: Bool { palet.acik }
 
-    // Her eylem kapıyı kendisi de denetler (menü `.disabled` yenilenmese de kilitliyken gezinilmez).
+    // Menü düğmeleri `.disabled` kullanmaz (NSMenuItem'ın etkinliği canlı yenilenmiyor); kapı her eylemin içindedir.
     func yeniKesif() {
         guard komutlar.yeniKesifEtkin else { return }
         acilis.model?.rota = .yeni(oyun: nil)
     }
 
-    func paletDegistir() { palet.degistir(etkin: komutlar.paletEtkin) }
+    func paletDegistir() { palet.degistir() }
     func paletKapat() { palet.kapat() }
-    func kilitDegisti() { palet.etkinlikDegisti(komutlar.paletEtkin) }
 
     func git(_ rota: Rota) {
         guard komutlar.gezinmeEtkin else { return }

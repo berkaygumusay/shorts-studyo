@@ -24,30 +24,70 @@ public func kabukEkrani(asama: AcilisAkisi.Asama) -> KabukEkrani {
     }
 }
 
-/// Menü ve klavye kısayollarının açıklığı. Kilitliyken ya da sunucu hazır değilken gezinme ve yeni keşif kapalıdır;
-/// ayarlar ve çıkış her zaman açıktır. Hiçbiri onay ya da üretim başlatamaz.
+/// Menü ve klavye kısayollarının açıklığı. Kilitliyken ya da sunucu hazır değilken gezinme ve yeni keşif kapalıdır.
+/// Hiçbiri onay ya da üretim başlatamaz. (Ayarlar ve çıkış kapıya bağlı değildir.)
 public struct KabukKomutDurumu: Equatable, Sendable {
     public var yeniKesifEtkin: Bool
     public var paletEtkin: Bool
     public var gezinmeEtkin: Bool
-    public var ayarlarEtkin: Bool
-    public var cikisEtkin: Bool
 }
 
 public func kabukKomutDurumu(asama: AcilisAkisi.Asama, kilitli: Bool) -> KabukKomutDurumu {
     let acik = asama == .hazir && !kilitli
-    return KabukKomutDurumu(yeniKesifEtkin: acik, paletEtkin: acik, gezinmeEtkin: acik, ayarlarEtkin: true, cikisEtkin: true)
+    return KabukKomutDurumu(yeniKesifEtkin: acik, paletEtkin: acik, gezinmeEtkin: acik)
 }
 
-/// Palet açık durumu: kilit gelince kapanır ve kilit kalkınca kendiliğinden yeniden açılmaz.
-public struct PaletKapisi: Equatable, Sendable {
+/// Palet açık durumu. Durumun kendisi kapatır: açıkken kilit gelir ya da aşama hazırdan çıkarsa (sunucu durdu, kapanış)
+/// bayrak düşer; pencere/görünüm bağlı olmasa da. Kilit kalkınca ya da yeniden açılınca kendiliğinden geri gelmez.
+@MainActor @Observable
+public final class PaletModeli {
     public private(set) var acik = false
-    public init() {}
-    public mutating func ac(etkin: Bool) { if etkin { acik = true } }
-    public mutating func kapat() { acik = false }
-    public mutating func degistir(etkin: Bool) { if acik { acik = false } else { ac(etkin: etkin) } }
-    public mutating func etkinlikDegisti(_ etkin: Bool) { if !etkin { acik = false } }
+    @ObservationIgnored private let etkin: @MainActor () -> Bool
+
+    public init(acilis: AcilisAkisi) {
+        etkin = { [unowned acilis] in kabukKomutDurumu(asama: acilis.asama, kilitli: acilis.model?.kilitli ?? false).paletEtkin }
+        izle()
+    }
+
+    public func ac() { if etkin() { acik = true } }
+    public func kapat() { acik = false }
+    public func degistir() { if acik { acik = false } else { ac() } }
+    /// Açık ve etkin değilse bayrağı düşürür (gözlem düzeneği ve testler çağırır).
+    public func esitle() { if acik && !etkin() { acik = false } }
+
+    private func izle() {
+        withObservationTracking {
+            _ = etkin()
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let s = self else { return }
+                s.esitle()
+                s.izle()
+            }
+        }
+    }
 }
+
+// MARK: Uyarı satırları
+
+public struct KabukUyarilari: Equatable, Sendable {
+    public var disk: String?
+    /// Ulaşılamıyor varsa sunucu hatası gösterilmez (ulaşılamıyor önceliklidir); ikisi aynı anda gelmez.
+    public var baglanti: String?
+    public static let ULASILAMIYOR = "Sunucuya ulaşılamıyor; yeniden deneniyor"
+}
+
+public func kabukUyarilari(durum: DurumYaniti?, ulasilamiyor: Bool, hata: String?) -> KabukUyarilari {
+    var u = KabukUyarilari()
+    if let gb = durum?.diskBosGb, gb < DISK_ESIGI_GB {
+        u.disk = "Disk az: \(String(format: "%.1f", gb)) GB boş; yeni keşif ve üretim başlatılamaz"
+    }
+    u.baglanti = ulasilamiyor ? KabukUyarilari.ULASILAMIYOR : hata
+    return u
+}
+
+/// Hata ekranında gösterilen son satırlar.
+public func sonSatirlar(_ satirlar: [String], en: Int = 12) -> [String] { Array(satirlar.suffix(en)) }
 
 // MARK: Çıkış sırası
 
