@@ -14,6 +14,9 @@ final class DenemeModeli {
     var salt = false
     var kutu = false
     var bilesim = false
+    var goster = true
+    /// Bileşim kapanırken (bilesim(false)) modelin yeniden tohumlanması taklidi: bu metin modele yazılır.
+    var reseed: String?
     @ObservationIgnored var yazimlar = 0
     func yaz(_ s: String) {
         yazimlar += 1
@@ -28,8 +31,14 @@ private struct DenemeGorunumu: View {
     let m: DenemeModeli
     var body: some View {
         VStack {
-            DuzMetinAlani(metin: m.metin, saltOkunur: m.salt, yaz: { m.yaz($0) }, etiket: "a", modelMetni: { m.metin }, bilesim: { _, a in m.bilesim = a })
-                .frame(height: 100)
+            if m.goster {
+                DuzMetinAlani(metin: m.metin, saltOkunur: m.salt, yaz: { m.yaz($0) }, etiket: "a", modelMetni: { m.metin },
+                              bilesim: { _, a in
+                                  m.bilesim = a
+                                  if !a, let r = m.reseed { m.metin = r; m.reseed = nil }
+                              })
+                    .frame(height: 100)
+            }
             DuzMetinAlani(metin: m.not, saltOkunur: m.salt, yaz: { m.notYaz($0) }, enCok: 10, etiket: "n", modelMetni: { m.not })
                 .frame(height: 50)
             Text(verbatim: m.kutu ? "acik" : "kapali")
@@ -195,5 +204,40 @@ struct DuzMetinAlaniTestleri {
         #expect(t.textLayoutManager == nil)
         #expect(!t.isAutomaticQuoteSubstitutionEnabled && !t.isAutomaticDashSubstitutionEnabled && !t.isAutomaticTextReplacementEnabled)
         #expect(!t.isAutomaticSpellingCorrectionEnabled && !t.isRichText && t.allowsUndo)
+    }
+
+    @Test func ertelenmis_yeniden_tohumlama_bilesim_bitiminde_kazanir_model_gorunum_esit() async {
+        let s = await Sahne.kur()
+        s.editor.setSelectedRange(NSRange(location: 0, length: 0))
+        s.editor.setMarkedText("kan", selectedRange: NSRange(location: 3, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        await s.spin()
+        s.m.reseed = "SUNUCU TASLAGI"        // bilesim(false) anında model yeniden tohumlanır
+        s.editor.insertText("KAN", replacementRange: NSRange(location: NSNotFound, length: 0))
+        await s.spin()
+        #expect(s.m.metin == "SUNUCU TASLAGI")                   // bileşen metin yeniden tohumlamanın üstüne yazılmadı
+        #expect(s.esit() && s.editor.string == "SUNUCU TASLAGI")
+    }
+
+    @Test func duzenleyici_kaldirilirken_model_degistiyse_eski_gorunum_ustune_yazmaz() async {
+        let s = await Sahne.kur()
+        let yazim = s.m.yazimlar
+        s.m.metin = "ALINAN TASLAK"              // model ve düzenleyici kaldırılışı aynı güncellemede
+        s.m.goster = false
+        await s.spin()
+        #expect(s.m.metin == "ALINAN TASLAK")
+        #expect(s.m.yazimlar == yazim)
+    }
+
+    @Test func bilesim_sirasinda_kaldirilirsa_kesinlesmemis_metin_modele_gitmez() async {
+        let s = await Sahne.kur()
+        let once = s.m.metin
+        s.editor.setSelectedRange(NSRange(location: 0, length: 0))
+        s.editor.setMarkedText("kan", selectedRange: NSRange(location: 3, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        await s.spin()
+        let yazim = s.m.yazimlar
+        s.m.goster = false
+        await s.spin()
+        #expect(s.m.metin == once && s.m.yazimlar == yazim)
+        #expect(!s.m.bilesim)                                    // yalnız kimlik bırakıldı (bileşim kapandı)
     }
 }

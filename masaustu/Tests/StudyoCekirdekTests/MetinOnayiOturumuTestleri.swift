@@ -486,8 +486,10 @@ struct MetinOnayiOturumuTestleri {
         #expect(await bekle { io.veri?.taslak != nil })
         o.yanitUygula()
         #expect(o.durum.metin == "")                 // bileşim sürerken model metni değiştirilmez
+        o.yaz("KANBilesen")                          // görünüm bileşimi kesinleştirir (önce yayımlar), sonra bilesim(false)
         o.bilesimDegisti(metin: false, kimlik: KIM)
-        #expect(o.durum.metin == "Taslak metni." && !o.durum.cakisma)
+        #expect(o.durum.metin == "Taslak metni." && !o.durum.cakisma && o.durum.temel == "s1")   // taslak kazanır
+        #expect(m.taslaklar.al("is-1") == nil)                                                     // bileşen metin depoda kalmaz
         io.durdur()
     }
 
@@ -497,6 +499,7 @@ struct MetinOnayiOturumuTestleri {
         o.bilesimDegisti(metin: true, kimlik: KIM)
         let n = o.bilesimNedeni ?? ""
         #expect(n.contains("Return") && n.contains("Esc") && !n.contains("dışarı tıkla"))
+        #expect(n.contains("onay") && n.contains("yeni taslak") && n.contains("kanca") && n.contains("yeniden yaz"))   // kapanan her eylem adıyla
         io.durdur()
     }
 

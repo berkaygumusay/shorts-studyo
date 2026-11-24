@@ -49,6 +49,19 @@ public struct MetinOnayiDurumu: Equatable, Sendable {
         yanit = y
     }
 
+    /// Taslak var ama düzenleme henüz taslakla tohumlanmadı (tohumlama ertelenmişti).
+    public var tohumlanmayiBekliyor: Bool { !tohumlu && yanit.taslak != nil }
+
+    /// Ertelenmiş tohumlama: taslak metni her zaman kazanır (bileşimin kesinleşen metni taslağın üstüne yazılmış olabilir).
+    public mutating func tohumlaZorla() {
+        guard let t = yanit.taslak else { return }
+        temel = t.sha
+        metin = t.cikti.metin
+        uyariMetni = nil
+        tohumlu = true
+        kutulariSifirla()
+    }
+
     public mutating func yeniTaslagiAl(bekliyor: Bool) {
         guard !bekliyor, let t = yanit.taslak else { return }
         temel = t.sha

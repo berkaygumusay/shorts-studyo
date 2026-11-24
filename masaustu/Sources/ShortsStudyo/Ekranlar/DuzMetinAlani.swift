@@ -110,7 +110,6 @@ struct DuzMetinAlani: NSViewRepresentable {
         k.geriAlma.removeAllActions()
         k.ust.baglan?(k.kimlik, nil)
         if let tv = kaydirma.documentView as? DuzTextView {
-            k.yayinla(tv)   // bileşim kapanmadan önce bekleyen metin modele iner (bilesim(false) onayı açar)
             tv.delegate = nil
             tv.textStorage?.delegate = nil
             tv.odakDegisti = nil
@@ -183,12 +182,16 @@ struct DuzMetinAlani: NSViewRepresentable {
             yayinla(tv)
         }
 
-        /// Bileşim işareti gerçekte ne ise ona göre güncellenir; kapanmışsa biriken metin modele işlenir ve hizalanır.
+        /// Bileşim işareti gerçekte ne ise ona göre güncellenir.
         func bilesimDegisti() {
             guard let tv else { return }
             let acik = tv.hasMarkedText()
-            if acik != bilesimAcik { bilesimAcik = acik; ust.bilesim?(kimlik, acik) }
+            // Yalnız geçişte: kapanan bileşimin metni ÖNCE modele iner, SONRA `bilesim(false)` (ertelenmiş yeniden tohumlama ya da
+            // kapılar bundan sonra çalışır, metin onların üstüne yazılmaz). Normal yazımı depolama gözlemi zaten yayımlar.
+            guard acik != bilesimAcik else { return }
+            bilesimAcik = acik
             if !acik { yayinla(tv) }
+            ust.bilesim?(kimlik, acik)
         }
 
         /// İşareti her olaydan SONRA okur (olay sırasında henüz güncellenmemiş olabilir).
@@ -198,7 +201,7 @@ struct DuzMetinAlani: NSViewRepresentable {
 
         func textViewDidChangeSelection(_ n: Notification) { yenidenDegerlendir() }
 
-        func yayinla(_ tv: DuzTextView) {
+        private func yayinla(_ tv: DuzTextView) {
             let metin = tv.string
             if !tamEsit(metin, model) { ust.yaz(metin) }
             // Model metni farklı kabul ettiyse (kısaltma, ret) görünüm modele hizalanır; yeniden girişten kaçınmak için sonraya.

@@ -28,6 +28,7 @@ final class OlayKutusu: @unchecked Sendable {
         let son = Date().addingTimeInterval(sn)
         while Date() < son {
             if kosul() { return true }
+            if Task.isCancelled { break }            // iptalde yoklama döngüsü hemen çıkar (uyku iptalde anında döner)
             try? await Task.sleep(for: .milliseconds(25))
         }
         return kosul()
@@ -170,6 +171,7 @@ func gecici(_ ad: String) -> String {
         kutu.tuket(s.baslat())
         try await temizlikliCalistir(s) {
             let pgid = try #require(s.pgid)
+            s.stdinKapat()   // bekçinin EOF yolu da çalışsın: çocuk gitmiş olsa da grupta bekleyen süreç kalmamalı
             #expect(await kutu.bekle(10) { kutu.cikti != nil })
             #expect(await kutu.bekle(3) { grupBos(pgid) })
         }

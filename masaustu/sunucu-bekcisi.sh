@@ -4,7 +4,8 @@
 # Uygulama bekçiyi kendi süreç grubunun lideri olarak başlatır ve bekçinin stdin'ine bağlı boruyu tutar.
 # - Komut arka planda, stdin'i /dev/null olarak çalışır (ve bu borunun tanımlayıcısını miras almaz).
 # - Bir izleyici bekçinin stdin'ini okur; EOF (uygulama öldü ya da boruyu kapattı) → gruba SIGTERM; komut
-#   STUDYO_BEKCI_KILL_SN (varsayılan 15) sn sonra hâlâ canlıysa gruba SIGKILL (takılan sunucu çöken uygulamadan uzun yaşamaz).
+#   komut (çocuk) hâlâ yaşıyorsa STUDYO_BEKCI_KILL_SN (varsayılan 15) sn sonra gruba SIGKILL (takılan sunucu çöken uygulamadan
+#   uzun yaşamaz); çocuk TERM'le gitmişse beklemeden biter.
 #   Bu değişken uygulamanın çocuk ortamı izin listesinde YOKTUR; yalnız testler (doğrudan spawn ortamı) kısaltır.
 # - Komut kendiliğinden biterse izleyici temizlenir ve bekçi komutun çıkış koduyla çıkar.
 # Arka plan işlerinde SIGINT kalıtımla yok sayılır; sözleşme ve sahte betikler SIGTERM'e dayanır
@@ -30,8 +31,10 @@ trap ':' INT
   limit="${STUDYO_BEKCI_KILL_SN:-15}"
   case "$limit" in ''|*[!0-9]*) limit=15 ;; esac
   basla=$SECONDS
+  # SECONDS tam saniye sayar (başlangıç saniyenin ortasında olabilir): fark `limit`e ulaştığında gerçek bekleme limit-1 sn kadar
+  # olabilirdi; bu yüzden eşik limit+1 (bekleme hiçbir zaman limitten kısa olmaz).
   while kill -0 "$cocuk" 2>/dev/null; do
-    if [ $((SECONDS - basla)) -ge "$limit" ]; then kill -KILL -- "-$$" 2>/dev/null; break; fi
+    if [ $((SECONDS - basla)) -ge $((limit + 1)) ]; then kill -KILL -- "-$$" 2>/dev/null; break; fi
     sleep 0.2
   done
 ) &
