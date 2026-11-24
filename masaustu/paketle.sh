@@ -49,11 +49,15 @@ case "${1:-}" in
       fi
     fi
     mkdir -p "$CIKTI"
-    # Aynı çıktı dizinini iki paketle.sh birlikte kullanmaz: mkdir kilidi; ölü pid'li kilit devralınır.
+    # Aynı çıktı dizinini iki paketle.sh birlikte kullanmaz: mkdir kilidi; ölü pid'li kilit devralınmaz (yarışsız tek yol: elle silmek).
     KILIT="$CIKTI/.paketle.kilit"
     kilitle() {
       local kp
-      if mkdir "$KILIT" 2>/dev/null; then echo $$ > "$KILIT/pid"; return 0; fi
+      if mkdir "$KILIT" 2>/dev/null; then
+        # pid yazılamazsa (disk dolu vb.) kilidi sahipsiz bırakma: kendi dizinini kaldırıp vazgeç.
+        if ! printf '%s\n' "$$" > "$KILIT/pid" 2>/dev/null; then rm -rf "$KILIT"; echo "paketle kilidine pid yazılamadı: $KILIT" >&2; return 1; fi
+        return 0
+      fi
       sleep 0.2
       kp="$(tr -dc '0-9' < "$KILIT/pid" 2>/dev/null || true)"
       if [ -z "$kp" ]; then
@@ -65,11 +69,10 @@ case "${1:-}" in
         echo "başka bir paketle.sh çalışıyor (pid $kp); bitmesini bekle (kilit: $KILIT)" >&2
         return 1
       fi
-      # Sahibi ölmüş kilit: ATOMİK devralma. `mv` yalnız bir yarışçıda başarılır; kaybeden kilidi alamaz.
-      if ! mv "$KILIT" "$KILIT.eski.$$" 2>/dev/null; then echo "paketle kilidi başka bir süreç tarafından devralındı: $KILIT" >&2; return 1; fi
-      rm -rf "$KILIT.eski.$$"
-      mkdir "$KILIT" 2>/dev/null || { echo "paketle kilidi alınamadı: $KILIT" >&2; return 1; }
-      echo $$ > "$KILIT/pid"
+      # Ölü pid'li kilit: otomatik devralma YARIŞLIDIR (kontrol ile mv arasında başka biri kilidi silip yeniden alabilir),
+      # bu yüzden devralınmaz; kullanıcı kilidi elle siler. Yanlışlıkla canlı kilidi çalmaktansa durmak güvenlidir.
+      echo "paketle kilidi eski bir sürecten kalmış (pid $kp ölü). Elle sil: $KILIT" >&2
+      return 1
     }
     kilitle || exit 1
     T=""

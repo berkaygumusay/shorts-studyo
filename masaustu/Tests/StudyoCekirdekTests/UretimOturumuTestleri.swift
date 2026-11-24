@@ -1,4 +1,6 @@
 import Foundation
+import CoreGraphics
+import ImageIO
 import Testing
 @testable import StudyoCekirdek
 
@@ -489,6 +491,17 @@ struct MedyaYukleyiciTestleri {
 
     static let kucukPNG = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")!
 
+    static func buyukPNG(genislik: Int, yukseklik: Int) -> Data? {
+        guard let b = CGContext(data: nil, width: genislik, height: yukseklik, bitsPerComponent: 8, bytesPerRow: 0,
+                                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let g = { b.setFillColor(CGColor(red: 0.2, green: 0.4, blue: 0.8, alpha: 1)); b.fill(CGRect(x: 0, y: 0, width: genislik, height: yukseklik)); return b.makeImage() }()
+        else { return nil }
+        let veri = NSMutableData()
+        guard let h = CGImageDestinationCreateWithData(veri, "public.png" as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(h, g, nil)
+        return CGImageDestinationFinalize(h) ? veri as Data : nil
+    }
+
     @Test func gorsel_cozme_gecerli_ve_bozuk() {
         let g = gorselCoz(Self.kucukPNG)
         #expect(g?.width == 1 && g?.height == 1)
@@ -499,8 +512,12 @@ struct MedyaYukleyiciTestleri {
         #expect(gorselCoz(bozukPNG) == nil)
         #expect(gorselCoz(bozukJPEG) == nil)
         #expect(gorselCoz(Data()) == nil)
-        // Büyük görsel küçültülür.
-        #expect((gorselCoz(Self.kucukPNG, enCokPiksel: 1)?.width ?? 9) <= 1)
+        // Büyük görsel küçültülür: üretilmiş 2400×1200 görsel varsayılan sınıra (1600 px) iner, en-boy oranı korunur.
+        let buyuk = Self.buyukPNG(genislik: 2400, yukseklik: 1200)
+        #expect(buyuk != nil)
+        let kucuk = gorselCoz(buyuk ?? Data())
+        #expect(kucuk != nil && max(kucuk!.width, kucuk!.height) <= 1600 && max(kucuk!.width, kucuk!.height) > 1000)
+        #expect(kucuk?.width == 1600 && kucuk?.height == 800)
     }
 
     @Test func yeniden_yukle_yuklu_olsa_da_yeniden_ceker() async {

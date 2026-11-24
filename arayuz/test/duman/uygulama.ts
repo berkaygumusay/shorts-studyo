@@ -112,12 +112,19 @@ async function main(): Promise<void> {
   }
   await bekle(3000); // oturum açılsın
   if (kesildi) {
+    // Kesinti uygulamaya SIGTERM'i zaten yolladı (sinyal işleyicisi); kibarca kapanması için aynı süre tanınır, sonra SIGKILL.
+    await Promise.race([cikis, bekle(15_000)]);
     if (!cikti) cocuk.kill("SIGKILL");
     await bitir(`kesildi (${kesildi})`, true);
   }
   if (cikti) await bitir("uygulama beklenmedik biçimde çıktı");
   durdur();
   const sonuc = await Promise.race([cikis, bekle(15_000).then(() => "zaman" as const)]);
+  if (kesildi) {
+    // Son beklemede gelen kesinti: çıkış kodu/zaman aşımı "başarısız uygulama" diye yanlış raporlanmaz.
+    if (!cikti) cocuk.kill("SIGKILL");
+    await bitir(`kesildi (${kesildi})`, true);
+  }
   if (sonuc === "zaman") {
     cocuk.kill("SIGKILL");
     await bitir("uygulama SIGTERM'den sonra 15 sn içinde çıkmadı");
