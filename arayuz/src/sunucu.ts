@@ -98,7 +98,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     try {
       ayarla(r);
     } catch {
-      r = new Response(r.body, r); // değiştirilemez başlıklı yanıt (ör. yönlendirme) kopyalanır
+      r = new Response(r.body, r); // savunma: başlıkları değiştirilemez bir yanıt (ör. Response.error()) gelirse kopyalanır; bugün hiçbir uç nokta yönlendirme ya da böyle bir yanıt vermez
       ayarla(r);
       c.res = r;
     }

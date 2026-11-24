@@ -5,7 +5,7 @@ import path from "node:path";
 import { uygulamaKur } from "../../src/ana.js";
 import { geciciKurulum, karmaCalistirici } from "../yardimci/karma.js";
 
-// Tarayıcı duman sunucusu: yalnız geçici kökler, sahte ajan, sahte tara/topla/seslendir/sik/zaman/yt-dlp (ağ ve ücretli çağrı yok).
+// Native uygulama duman sunucusu (STUDYO_SUNUCU=duman): yalnız geçici kökler, sahte ajan, sahte tara/topla/seslendir/sik/zaman/yt-dlp (ağ ve ücretli çağrı yok).
 // Gerçek onayla/kur/kontrol/paket yalnız geçici köklerde çalışır. Gerçek isler/ kuyruk/ inceleme/ kesif/ dokunulmaz.
 
 // Sahte ajanın gerçek depoya yazma korumasını (ARAYUZ_TEST) ve çevrimdışı uv'yi açar. Okuma çağrı anında yapılır; npm betiği de ayarlar.

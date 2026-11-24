@@ -16,9 +16,38 @@ import Testing
         return cikti
     }
 
-    /// `UserDefaults`'a dokunan dosyalar yalnız ayar hattıdır (StudyoAyarlari + onu taşıyan Ayarlar modeli ve kurucuları).
-    /// Belirteç ve çerez bu dosyalara hiç girmez (bkz. `BelirtecSatiriTestleri`, `IstemciTestleri`).
-    static let ayarHatti: Set<String> = ["StudyoAyarlari.swift", "Kabuk.swift", "AcilisModeli.swift", "Onizleme.swift"]
+    /// Satır yorumları atılmış kod (tam satır `//` ve satır sonu ` // …`; tırnak içinde `//` taşıyan satıra dokunulmaz).
+    static func kod(_ metin: String) -> String {
+        metin.split(separator: "\n", omittingEmptySubsequences: false).compactMap { satir -> String? in
+            if satir.drop(while: { $0 == " " }).hasPrefix("//") { return nil }
+            if !satir.contains("\"//"), let r = satir.range(of: " //") { return String(satir[..<r.lowerBound]) }
+            return String(satir)
+        }.joined(separator: "\n")
+    }
+
+    // Kalıcı depo kuralı. Adlar dosya adıdır.
+    /// `UserDefaults` türü yalnız ayar hattında anılır (bir model parametresi ve açılış kuruculari dahil).
+    static let userDefaultsDosyalari: Set<String> = ["StudyoAyarlari.swift", "Kabuk.swift", "Onizleme.swift"]
+    /// `.standard` kısayolu (örn. `StudyoAyarlari.oku(.standard)`) yalnız uygulama açılışında.
+    static let standardDosyalari: Set<String> = ["AcilisModeli.swift"]
+    /// Yazma (`set`/`setValue(forKey:)`/`removeObject`/`register(defaults:)`) yalnız burada, yalnız üç anahtarla.
+    static let yazanDosya = "StudyoAyarlari.swift"
+    static let izinliAnahtarlar: Set<String> = ["ajanKipi", "senaryoDizini", "port"]
+
+    /// Ayar hattı kuralının ihlalleri (boş = temiz).
+    static func depoIhlalleri(ad: String, metin: String) -> [String] {
+        let kod = Self.kod(metin)
+        var ihlal: [String] = []
+        for yasak in ["@AppStorage", "@SceneStorage", "SecItem", "CFPreferences"] where kod.contains(yasak) { ihlal.append("yasak: \(yasak)") }
+        if kod.contains("UserDefaults"), !Self.userDefaultsDosyalari.contains(ad) { ihlal.append("UserDefaults ayar hattı dışında") }
+        if !Self.eslesmeler(#"(?<![A-Za-z0-9_])(\.standard)\b"#, kod).isEmpty, !Self.standardDosyalari.contains(ad) { ihlal.append(".standard ayar hattı dışında") }
+        if ad != Self.yazanDosya {
+            for desen in [#"(\.set)\("#, #"(\.setValue)\([^)]*forKey"#, #"(removeObject)\("#, #"(\.register)\(defaults"#] where !Self.eslesmeler(desen, kod).isEmpty {
+                ihlal.append("varsayılanlara yazma: \(desen)")
+            }
+        }
+        return ihlal
+    }
 
     @Test func kaynakta_markdown_yorumu_yok() throws {
         let d = try Self.dosyalar()
@@ -26,10 +55,66 @@ import Testing
         for (ad, metin) in d {
             #expect(!metin.contains("AttributedString(markdown"), "\(ad): markdown yorumu")
             #expect(!metin.contains("LocalizedStringKey("), "\(ad): LocalizedStringKey")
-            let kod = metin.split(separator: "\n", omittingEmptySubsequences: false).filter { !$0.drop(while: { $0 == " " }).hasPrefix("//") }.joined(separator: "\n")
-            if kod.contains("UserDefaults") { #expect(Self.ayarHatti.contains(ad), "\(ad): UserDefaults ayar hattı dışında") }
         }
-        #expect(d.contains { $0.ad == "StudyoAyarlari.swift" && $0.metin.contains("UserDefaults") })
-        #expect(d.contains { $0.ad == "TaslakDeposu.swift" })   // yalnız yorumunda geçer; kod taramasına girmez
+    }
+
+    @Test func kalici_depo_yalniz_ayar_hattinda() throws {
+        let d = try Self.dosyalar()
+        for (ad, metin) in d { #expect(Self.depoIhlalleri(ad: ad, metin: metin).isEmpty, "\(ad): \(Self.depoIhlalleri(ad: ad, metin: metin))") }
+        // Hat gerçekten var (tarayıcı boşa dönmüyor).
+        #expect(d.contains { $0.ad == "StudyoAyarlari.swift" && Self.kod($0.metin).contains("UserDefaults") })
+        // Bu dosya yalnız yorumunda UserDefaults'tan söz eder; kod taramasında görünmemelidir.
+        let taslak = try #require(d.first { $0.ad == "TaslakDeposu.swift" })
+        #expect(!Self.kod(taslak.metin).contains("UserDefaults"))
+    }
+
+    @Test func ayar_yazimi_yalniz_uc_anahtarla() throws {
+        let metin = try #require(try Self.dosyalar().first { $0.ad == Self.yazanDosya }?.metin)
+        let kod = Self.kod(metin)
+        let yazilan = Set(Self.eslesmeler(#"(?:\.set\(|removeObject\(forKey:)[^\n]*?Anahtar\.(\w+)"#, kod))
+        #expect(yazilan == Self.izinliAnahtarlar)
+        let tanimlar = Set(Self.eslesmeler(#"static let (\w+) = "studyo\.\w+""#, kod))
+        #expect(tanimlar == Self.izinliAnahtarlar)
+        // Her yazma/silme çağrısı `Anahtar.` sabitiyle yapılır (düz yazı anahtarı üçüncü anahtar sayılmaz, kaçamaz).
+        let cagrilar = Self.eslesmeler(#"(?:\.set\(|removeObject\()([^()\n]*)\)"#, kod)
+        #expect(cagrilar.count == Self.eslesmeler(#"(\.set\(|removeObject\()"#, kod).count, "çağrı biçimi tanınmadı")
+        #expect(cagrilar.count >= 5)
+        for c in cagrilar { #expect(c.contains("forKey: Anahtar."), "düz anahtarla yazma: \(c)") }
+    }
+
+    @Test func tarayici_zararli_ornekleri_yakalar() {
+        let kotu: [(String, String)] = [
+            ("X.swift", "@AppStorage(\"a\") var a = 1"),
+            ("X.swift", "@SceneStorage(\"a\") var a = 1"),
+            ("X.swift", "SecItemAdd(q, nil)"),
+            ("X.swift", "CFPreferencesSetAppValue(k, v, id)"),
+            ("X.swift", "let d = UserDefaults.standard"),
+            ("X.swift", "UserDefaults(suiteName: x)!.set(1, forKey: \"k\")"),
+            ("X.swift", "ayarlar.set(token, forKey: \"t\")"),
+            ("AcilisModeli.swift", "d.setValue(1, forKey: \"k\")"),
+            ("AcilisModeli.swift", "d.removeObject(forKey: \"k\")"),
+            ("X.swift", "StudyoAyarlari.oku(.standard)"),
+            ("Kabuk.swift", "let d: UserDefaults = .standard"),
+            ("Kabuk.swift", "d.register(defaults: [:])"),
+            ("Kabuk.swift", "d.set(1, forKey: \"k\") // yorum"),
+        ]
+        for (ad, metin) in kotu { #expect(!Self.depoIhlalleri(ad: ad, metin: metin).isEmpty, "\(ad): \(metin)") }
+        let temiz: [(String, String)] = [
+            ("X.swift", "// UserDefaults.standard.set(1, forKey: \"k\")"),
+            ("X.swift", "FileHandle.standardError.write(Data())"),
+            ("X.swift", "r.setValue(\"1\", forHTTPHeaderField: \"X-Arayuz\")"),
+            ("Kabuk.swift", "let defaults: UserDefaults"),
+            ("AcilisModeli.swift", "StudyoAyarlari.oku(.standard)"),
+            ("StudyoAyarlari.swift", "d.set(port, forKey: Anahtar.port)"),
+        ]
+        for (ad, metin) in temiz { #expect(Self.depoIhlalleri(ad: ad, metin: metin).isEmpty, "\(ad): \(metin)") }
+    }
+
+    static func eslesmeler(_ desen: String, _ metin: String) -> [String] {
+        guard let re = try? NSRegularExpression(pattern: desen) else { return [] }
+        let ns = metin as NSString
+        return re.matches(in: metin, range: NSRange(location: 0, length: ns.length)).compactMap {
+            $0.numberOfRanges > 1 ? ns.substring(with: $0.range(at: 1)) : nil
+        }
     }
 }

@@ -109,7 +109,7 @@ struct CocukOrtamiTestleri {
         let zaten = acilisHatasiSiniflandir(kod: 1, stderr: ["sunucu zaten çalışıyor (pid 9): /x/.arayuz.kilit"])
         #expect(zaten.tur == .zatenAcik)
         #expect(zaten.yenidenDenenebilir)
-        let zaten2 = acilisHatasiSiniflandir(kod: 1, stderr: ["arayuz zaten açık (pid 9); yeni derleme yapılmadı"])
+        let zaten2 = acilisHatasiSiniflandir(kod: 1, stderr: ["arayuz zaten açık (pid 9)"])
         #expect(zaten2.tur == .zatenAcik)
         let port = acilisHatasiSiniflandir(kod: 1, stderr: ["port 4317 kullanımda; ARAYUZ_PORT ile başka bir port seçin"])
         #expect(port.tur == .portKullanimda)

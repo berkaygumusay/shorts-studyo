@@ -74,8 +74,8 @@ Testler: `npm --prefix arayuz test` (sunucu projesi, node); `npm --prefix arayuz
 ## Bilinen sınır
 
 HTTP katmanı, **aynı kullanıcıyla çalışan bir kabuk ajanına karşı koruma sağlayamaz**: aynı kullanıcı `motor.sh onayla`'yı,
-`npm`/`node`'u ya da dosyaları doğrudan çalıştırabilir, tarayıcı profilindeki çerezi okuyabilir, `127.0.0.1`'e bağlanabilir.
-Bu yüzden gerçek ajan (Plan 2b) **kum havuzunda** çalışmalıdır: `127.0.0.1`'e, terminale, tarayıcı profillerine ve bu depodaki
+`npm`/`node`'u ya da dosyaları doğrudan çalıştırabilir, `127.0.0.1`'e bağlanabilir.
+Bu yüzden gerçek ajan (Plan 2b) **kum havuzunda** çalışmalıdır: `127.0.0.1`'e, terminale ve bu depodaki
 `motor.sh` / `npm` / `node`'a erişimi olmadan. Sahte ajan bu sınırı sınamak için bilerek serbest yazar; bütünlük kapısı bunu yakalar.
 
 ## Testler
@@ -91,5 +91,5 @@ ve sunucu kilidini sınar.
 
 `npm --prefix arayuz run duman:sunucu` native uygulamayı (`STUDYO_SUNUCU=duman`) elle denemek için bir duman sunucusu açar: `mkdtemp` ile geçici kökler, sahte ajan
 ve sahte `tara/topla/seslendir/sik/zaman/yt-dlp` (ağ yok, ücretli çağrı yok; gerçek `onayla/kur/kontrol/paket` yalnız geçici
-köklerde), `127.0.0.1:4390`. Giriş adresi (belirteçli) yazılır.
+köklerde), `127.0.0.1:4390`. Hazır satırı (belirteçli adres) yazılır; uygulama onu okur, tarayıcıda açılmaz.
 SIGINT/SIGTERM'de sunucu kapanır ve geçici dizin silinir. Çalışırken depoda dosya düzenlemeyin (bütünlük kapısı kilitler).
