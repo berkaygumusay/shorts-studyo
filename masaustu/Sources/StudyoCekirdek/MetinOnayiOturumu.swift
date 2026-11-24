@@ -49,13 +49,24 @@ public final class MetinOnayiOturumu {
     public let onay = TekIstek()
     public let duzeltIstegi = TekIstek()
     public let yukleyici: KayitYukleyici<IsYaniti>
+    /// Oturumun kendi (istek dışı) görünür iletisi: örn. düzenleyici ile model ayrıştı.
+    public private(set) var yerelHata: String?
+    /// Giriş yöntemi (IME) bileşimi açıkken onay kapalıdır: bileşen metin henüz modele işlenmemiştir.
+    public private(set) var metinBilesimiAcik = false
+    public private(set) var notBilesimiAcik = false
+    /// Düzenleyicideki canlı metin (görünüm bağlar; ekran yoksa nil): tıklama anında modelle bayt bayt karşılaştırılır.
+    @ObservationIgnored public var canliMetin: (@MainActor () -> String?)?
 
     @ObservationIgnored private let api: StudyoAPI
     @ObservationIgnored private let model: StudyoModeli   // güçlü: model bu nesneyi sahiplenmez; başarı kapanışları `yenile()` kaybolmasın diye modeli güçlü tutar
     @ObservationIgnored private let depo: TaslakDeposu
+    @ObservationIgnored private let kayitHatasi: (@MainActor (String?) -> Void)?
+    @ObservationIgnored private var yerelHataNo = 0
 
     /// `yanit`: bağlanma anındaki yanıt; kayıtlı düzenleme (sha, metin, gönderilen) depodan geri yüklenir.
-    init(ad: String, api: StudyoAPI, model: StudyoModeli, yukleyici: KayitYukleyici<IsYaniti>, yanit: IsYaniti) {
+    init(ad: String, api: StudyoAPI, model: StudyoModeli, yukleyici: KayitYukleyici<IsYaniti>, yanit: IsYaniti,
+         kayitHatasi: (@MainActor (String?) -> Void)? = nil) {
+        self.kayitHatasi = kayitHatasi
         self.ad = ad
         self.api = api
         self.model = model
@@ -71,6 +82,8 @@ public final class MetinOnayiOturumu {
             guard d == 409 else { return }
             model.yenile()
             self?.yukleyici.yenile()
+            // Yeniden okuma ekranı değiştirirse (iş ilerledi) bu ekranla birlikte iletisi de gitmesin: kayıt satırına da bildirilir.
+            if let h = self?.hata { kayitHatasi?(h) }
         }
         onay.hataTepkisi = yenile
         duzeltIstegi.hataTepkisi = yenile
@@ -92,16 +105,26 @@ public final class MetinOnayiOturumu {
 
     public var kilitli: Bool { model.kilitli }
     public var bekliyor: Bool { onay.bekliyor || duzeltIstegi.bekliyor }
-    public var onaylaEtkin: Bool { durum.onaylaEtkin(kilitli: kilitli, bekliyor: bekliyor) }
-    public var duzeltEtkin: Bool { durum.duzeltEtkin(not: not, kilitli: kilitli, bekliyor: bekliyor) }
+    public var onaylaEtkin: Bool { !metinBilesimiAcik && durum.onaylaEtkin(kilitli: kilitli, bekliyor: bekliyor) }
+    public var duzeltEtkin: Bool { !notBilesimiAcik && durum.duzeltEtkin(not: not, kilitli: kilitli, bekliyor: bekliyor) }
+    /// Not kutusu: bekleme sırasında ve taslak okunamadığında salt okunur.
+    public var notKilitli: Bool { bekliyor || durum.yanit.taslak == nil }
     /// Metin kutusu bekleme sırasında salt okunurdur.
     public var duzenlemeKilitli: Bool { bekliyor }
     public var kancaEtkin: Bool { !bekliyor && durum.yanit.taslak != nil }
     public var yeniTaslakEtkin: Bool { !bekliyor && durum.cakisma }
     public var okudumGorunur: Bool { durum.yanit.taslak != nil }
     public var uyariKutusuGorunur: Bool { durum.uyariKutusuGerekli }
-    /// Görünür hata (en son istek); taslak okunamadıysa kendi iletisi ayrıca `taslakHatasi`'nda.
-    public var hata: String? { onay.hata ?? duzeltIstegi.hata }
+    /// Görünür hata: üç kaynaktan (onay, düzeltme, oturum) EN YENİSİ; eski bir hata yenisini gizlemez.
+    /// Taslak okunamadıysa kendi iletisi ayrıca `taslakHatasi`'nda.
+    public var hata: String? {
+        let adaylar: [(no: Int, ileti: String?)] = [(onay.hataNo, onay.hata), (duzeltIstegi.hataNo, duzeltIstegi.hata), (yerelHataNo, yerelHata)]
+        return adaylar.filter { $0.ileti != nil }.max { $0.no < $1.no }?.ileti ?? nil
+    }
+
+    /// Görünüm: düzenleyici bileşim (IME) durumunu bildirir.
+    public func bilesimDegisti(metin acik: Bool) { metinBilesimiAcik = acik }
+    public func bilesimDegisti(not acik: Bool) { notBilesimiAcik = acik }
     public var taslakHatasi: String? { durum.yanit.taslak == nil ? "Taslak okunamadı; işi yeniden oku." : nil }
 
     // MARK: Metinler
@@ -156,7 +179,7 @@ public final class MetinOnayiOturumu {
 
     /// Düzeltme notu: en çok `NOT_EN_COK` UTF-16 birimi (sunucuyla aynı sayım); aşan kısım kesilir.
     public func notYaz(_ yeni: String) {
-        guard !bekliyor else { return }
+        guard !notKilitli else { return }
         not = utf16Sinirla(yeni, enCok: NOT_EN_COK)
     }
 
@@ -165,17 +188,28 @@ public final class MetinOnayiOturumu {
     /// "Onayla ve üret". İstek tıklama anında alınır; gönderilen odur (sonradan düzenlenen değil). Kapalıysa hiçbir şey olmaz.
     public func onayla() {
         guard onaylaEtkin else { return }
+        // Son savunma: düzenleyicideki canlı metin modelle bayt bayt aynı değilse (ör. geri alma/giriş yöntemi ayrıştırdı)
+        // ASLA gönderilmez; model canlı metne çekilir (kutular sıfırlanır) ve ileti görünür.
+        if let canli = canliMetin?(), !tamEsit(canli, durum.metin) {
+            yaz(canli)
+            yerelHataYaz("Metin kutusu ile onaylanacak metin ayrışmıştı; onay gönderilmedi. Kutular sıfırlandı: metni okuyup yeniden işaretle.")
+            return
+        }
+        yerelHata = nil
+        kayitHatasi?(nil)
         let istek = durum.onayIstegi()
         let api = self.api, ad = self.ad, model = self.model, depo = self.depo
         onay.gonder({ await api.metinOnayla(ad: ad, metin: istek.metin, taslakSha: istek.taslakSha, uyarilariKabul: istek.uyarilariKabul) }) { [weak self] _ in
+            // Gönderilen metin yalnız hâlâ aynı taslağa dayanan düzenlemeye işlenir (yeni taslak alındıysa dokunulmaz); bu arada
+            // düzenlendiyse kutular yeniden gerekir (`onayBasarili` sıfırlar) ve yalnız `gonderilen` güncellenir, metin ezilmez.
             if let self {
-                // Sunucuya giden metin kaydedilir; bu arada düzenlendiyse uyarı kapısı yeniden gerekir (`onayBasarili` kutuları sıfırlar).
-                self.durum.onayBasarili(gonderilen: istek.metin)
-                depo.yaz(ad, sha: self.durum.temel, metin: self.durum.metin, gonderilen: .some(self.durum.uyariMetni))
+                if self.durum.temel == istek.taslakSha {
+                    self.durum.onayBasarili(gonderilen: istek.metin)
+                    depo.yaz(ad, sha: self.durum.temel, metin: self.durum.metin, gonderilen: .some(self.durum.uyariMetni))
+                }
                 self.yukleyici.yenile()
             } else if let g = depo.al(ad) {
-                // Ekran bu arada bırakıldı: düzenleme olduğu gibi kalır, yalnız gönderilen metin işlenir.
-                depo.yaz(ad, sha: g.sha, metin: g.metin, gonderilen: .some(istek.metin))
+                if g.sha == istek.taslakSha { depo.yaz(ad, sha: g.sha, metin: g.metin, gonderilen: .some(istek.metin)) }
             } else {
                 depo.yaz(ad, sha: istek.taslakSha, metin: istek.metin, gonderilen: .some(istek.metin))
             }
@@ -183,9 +217,16 @@ public final class MetinOnayiOturumu {
         }
     }
 
+    private func yerelHataYaz(_ ileti: String) {
+        yerelHata = ileti
+        yerelHataNo = TekIstek.sonrakiHataNo()
+    }
+
     /// "Notla yeniden yaz": başarıda düzenleme deposu silinir.
     public func yenidenYaz() {
         guard duzeltEtkin else { return }
+        yerelHata = nil
+        kayitHatasi?(nil)
         let gonderilecek = jsKirp(not)
         let api = self.api, ad = self.ad, model = self.model, depo = self.depo
         duzeltIstegi.gonder({ await api.metinDuzelt(ad: ad, not: gonderilecek) }) { [weak self] _ in

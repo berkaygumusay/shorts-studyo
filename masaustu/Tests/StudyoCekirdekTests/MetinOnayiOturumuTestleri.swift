@@ -59,7 +59,7 @@ struct MetinOnayiOturumuTestleri {
         #expect(api.onaylar == [SahteAPI.Onay(ad: "is-1", metin: ILK, taslakSha: "s1", uyarilariKabul: false)])
         #expect(o.durum.metin == ILK && o.not == "")
         kapi.ac()
-        #expect(await bekle { api.biten("metinOnayla") == 1 })
+        #expect(await bekle { api.biten("metinOnayla") == 1 && o.durum.uyariMetni == ILK })   // başarı kapanışı yanıttan sonra çalışır
         await yarat()
         #expect(api.cagri("metinOnayla") == 1)
         // Başarı: gönderilen metin kapıya ve depoya işlenir; kutular sıfırlanır; depo gonderilen'i taşır.
@@ -115,7 +115,7 @@ struct MetinOnayiOturumuTestleri {
         #expect(!o.bekliyor)
         o.yaz("Duzenlendi. Ikinci cumle.")
         kapi.ac()
-        #expect(await bekle { api.biten("metinOnayla") == 1 })
+        #expect(await bekle { api.biten("metinOnayla") == 1 && o.durum.uyariMetni == ILK })
         await yarat()
         #expect(o.durum.uyariMetni == ILK)                       // sunucuya giden metin
         #expect(!o.durum.okudum && !o.durum.uyariyiGordum)       // kutular yeniden gerekir
@@ -129,24 +129,28 @@ struct MetinOnayiOturumuTestleri {
         let m = await modelKur()
         let (io, o) = await kur(m)
         o.okudumDegistir(true)
-        api.ekle("metinOnayla", .tamam(durum: 202, veri: isOrnegi()))
-        o.onayla()
-        #expect(await bekle { api.biten("metinOnayla") == 1 })
-        #expect(api.onaylar[0].uyarilariKabul == false)
-        // Sunucu denetledi, metin geri geldi: uyarılar + yeni güncelleme.
+        let kapi = Kapi()
+        api.ekle("metinOnayla", .tamam(durum: 202, veri: isOrnegi()), kapi: kapi)
+        // Başarı kapanışı `yukleyici.yenile()` yapar: uyarılı yanıt ONDAN ÖNCE kuyruğa konur (kapı açılana dek hiçbir okuma gitmez).
         api.ekle("isOku", .tamam(durum: 200, veri: metinYaniti(uyarilar: ["Ikinci cumle."], guncelleme: "g2")))
-        io.yukleyici.yenile()
-        #expect(await bekle { io.veri?.kayit.guncelleme == "g2" })
+        o.onayla()
+        #expect(await bekle { api.cagri("metinOnayla") == 1 })
+        kapi.ac()
+        #expect(await bekle { api.biten("metinOnayla") == 1 && io.veri?.kayit.guncelleme == "g2" })
+        #expect(api.onaylar[0].uyarilariKabul == false)
         o.yanitUygula()
         #expect(o.uyariKutusuGorunur && !o.durum.okudum && !o.durum.uyariyiGordum)
         o.okudumDegistir(true)
         #expect(!o.onaylaEtkin)
         o.uyariyiGordumDegistir(true)
         #expect(o.onaylaEtkin)
-        api.ekle("metinOnayla", .tamam(durum: 202, veri: isOrnegi()))
+        let kapi2 = Kapi()
+        api.ekle("metinOnayla", .tamam(durum: 202, veri: isOrnegi()), kapi: kapi2)
         o.onayla()
-        #expect(await bekle { api.biten("metinOnayla") == 2 })
+        #expect(await bekle { api.cagri("metinOnayla") == 2 })
         #expect(api.onaylar[1].uyarilariKabul)
+        kapi2.ac()
+        #expect(await bekle { api.biten("metinOnayla") == 2 })
         io.durdur()
     }
 
@@ -218,7 +222,7 @@ struct MetinOnayiOturumuTestleri {
         kapi.ac()
         #expect(await bekle { api.biten("metinOnayla") == 1 })
         #expect(await bekle { api.cagri("durum") == once + 1 })   // model.yenile() kaybolmadı
-        #expect(m.taslaklar.al("is-1") == TaslakDeposu.Giris(sha: "s1", metin: ILK, gonderilen: ILK))
+        #expect(await bekle { m.taslaklar.al("is-1") == TaslakDeposu.Giris(sha: "s1", metin: ILK, gonderilen: ILK) })
     }
 
     @Test func baska_kaydin_gec_yaniti_bu_kaydi_etkilemez() async {
@@ -233,7 +237,7 @@ struct MetinOnayiOturumuTestleri {
         let (ioB, b) = await kur(m, metinYaniti(sha: "sb", metin: "B metni."), ad: "is-b")
         b.yaz("B düzenlendi.")
         kapi.ac()                              // A'nın geç yanıtı
-        #expect(await bekle { api.biten("metinOnayla") == 1 })
+        #expect(await bekle { api.biten("metinOnayla") == 1 && m.taslaklar.al("is-a")?.gonderilen == ILK })
         await yarat()
         #expect(b.durum.metin == "B düzenlendi." && b.durum.uyariMetni == nil && !b.bekliyor)
         #expect(m.taslaklar.al("is-b") == TaslakDeposu.Giris(sha: "sb", metin: "B düzenlendi.", gonderilen: nil))
@@ -302,8 +306,7 @@ struct MetinOnayiOturumuTestleri {
         await yarat()
         #expect(api.cagri("metinDuzelt") == 1 && api.duzeltmeler == ["kancayı güçlendir"])
         kapi.ac()
-        #expect(await bekle { api.biten("metinDuzelt") == 1 })
-        #expect(m.taslaklar.al("is-1") == nil)
+        #expect(await bekle { api.biten("metinDuzelt") == 1 && m.taslaklar.al("is-1") == nil })   // başarı kapanışı yanıttan sonra çalışır
         io.durdur()
     }
 
@@ -342,6 +345,157 @@ struct MetinOnayiOturumuTestleri {
         #expect(!o.bekliyor && !o.durum.okudum)
         kapi.ac()
         #expect(await bekle { api.biten("metinOnayla") == 1 })
+        io.durdur()
+    }
+
+    // MARK: inceleme düzeltmeleri
+
+    @Test func hata_en_yenisi_gorunur() async {
+        let m = await modelKur()
+        let (io, o) = await kur(m)
+        o.okudumDegistir(true)
+        o.notYaz("not")
+        api.ekle("metinOnayla", ApiSonuc<IsKaydi>.hata(durum: 422, ileti: "onay hatası"))
+        o.onayla()
+        #expect(await bekle { o.hata == "onay hatası" })
+        api.ekle("metinDuzelt", ApiSonuc<IsKaydi>.hata(durum: 500, ileti: "düzeltme hatası"))
+        o.yenidenYaz()
+        #expect(await bekle { o.duzeltIstegi.hata == "düzeltme hatası" })
+        #expect(o.hata == "düzeltme hatası")                      // eski onay hatası yenisini gizlemez
+        api.ekle("metinOnayla", ApiSonuc<IsKaydi>.hata(durum: 422, ileti: "yeni onay hatası"))
+        o.onayla()
+        #expect(await bekle { o.onay.hata == "yeni onay hatası" })
+        #expect(o.hata == "yeni onay hatası")
+        io.durdur()
+    }
+
+    @Test func tiklama_aninda_canli_metin_ayrisirsa_onay_gitmez() async {
+        let m = await modelKur()
+        let (io, o) = await kur(m)
+        o.okudumDegistir(true)
+        o.canliMetin = { "Düzenleyicide başka metin" }
+        o.onayla()
+        await yarat()
+        #expect(api.cagri("metinOnayla") == 0)
+        #expect(o.hata?.contains("onay gönderilmedi") == true)
+        #expect(o.durum.metin == "Düzenleyicide başka metin" && !o.durum.okudum)   // model canlı metne çekildi, kutular sıfırlandı
+        // Aynı metin (bayt bayt) olunca gider; NFD ≠ NFC.
+        o.okudumDegistir(true)
+        o.canliMetin = { "Düzenleyicide başka metin" }
+        api.ekle("metinOnayla", .tamam(durum: 202, veri: isOrnegi()))
+        o.onayla()
+        #expect(await bekle { api.cagri("metinOnayla") == 1 })
+        #expect(o.hata == nil)
+        io.durdur()
+    }
+
+    @Test func canli_metin_kanonik_esdeger_farkli_sayilir() async {
+        let m = await modelKur()
+        let (io, o) = await kur(m, metinYaniti(metin: "caf\u{e9}"))
+        o.okudumDegistir(true)
+        o.canliMetin = { "cafe\u{301}" }
+        o.onayla()
+        await yarat()
+        #expect(api.cagri("metinOnayla") == 0)
+        io.durdur()
+    }
+
+    @Test func bilesim_acikken_onay_ve_duzeltme_kapali() async {
+        let m = await modelKur()
+        let (io, o) = await kur(m)
+        o.okudumDegistir(true)
+        o.notYaz("n")
+        #expect(o.onaylaEtkin && o.duzeltEtkin)
+        o.bilesimDegisti(metin: true)
+        #expect(!o.onaylaEtkin && o.duzeltEtkin)
+        o.onayla()
+        await yarat()
+        #expect(api.cagri("metinOnayla") == 0)
+        o.bilesimDegisti(metin: false)
+        o.bilesimDegisti(not: true)
+        #expect(o.onaylaEtkin && !o.duzeltEtkin)
+        io.durdur()
+    }
+
+    @Test func gec_202_yeni_taslak_alindiktan_sonra_gonderileni_yeniden_yazmaz() async {
+        let m2 = await modelKur()
+        let (io2, p) = await kur(m2, metinYaniti(sha: "s1"), ad: "is-2")
+        p.okudumDegistir(true)
+        let kapi = Kapi()
+        api.ekle("metinOnayla", .tamam(durum: 202, veri: isOrnegi()), kapi: kapi)
+        p.onayla()
+        #expect(await bekle { api.cagri("metinOnayla") == 1 })
+        // Sunucu taslağı değiştirdi: yeni anahtar kapıyı açar, çakışma çıkar, kullanıcı yeni taslağı alır.
+        api.ekle("isOku", .tamam(durum: 200, veri: metinYaniti(sha: "s2", metin: ILK, guncelleme: "g2")))
+        io2.yukleyici.yenile()
+        #expect(await bekle { io2.veri?.taslak?.sha == "s2" })
+        p.yanitUygula()
+        p.yeniTaslagiAl()
+        #expect(p.durum.temel == "s2" && p.durum.uyariMetni == nil)
+        kapi.ac()
+        #expect(await bekle { api.biten("metinOnayla") == 1 })
+        await yarat()
+        #expect(p.durum.uyariMetni == nil)                                        // aynı metin olsa da yeni taslağa gönderilen işlenmez
+        #expect(m2.taslaklar.al("is-2") == TaslakDeposu.Giris(sha: "s2", metin: ILK, gonderilen: nil))
+        io2.durdur()
+    }
+
+    @Test func gec_202_ekran_birakilmisken_yeni_duzenlemeyi_ezmez() async {
+        let m = await modelKur()
+        let kapi = Kapi()
+        var (io, o): (IsOturumu?, MetinOnayiOturumu?) = (nil, nil)
+        do { let (a, b) = await kur(m); io = a; o = b }
+        o?.okudumDegistir(true)
+        api.ekle("metinOnayla", .tamam(durum: 202, veri: isOrnegi()), kapi: kapi)
+        o?.onayla()
+        #expect(await bekle { api.cagri("metinOnayla") == 1 })
+        io?.durdur(); io = nil; o = nil
+        await yarat()
+        // Kullanıcı döndü, yeni oturumda düzenledi (depo yeni metni taşır).
+        m.taslaklar.yaz("is-1", sha: "s1", metin: "Daha yeni duzenleme.")
+        kapi.ac()
+        #expect(await bekle { api.biten("metinOnayla") == 1 && m.taslaklar.al("is-1")?.gonderilen == ILK })
+        #expect(m.taslaklar.al("is-1") == TaslakDeposu.Giris(sha: "s1", metin: "Daha yeni duzenleme.", gonderilen: ILK))
+    }
+
+    @Test func taslaksiz_baglanip_sonra_okununca_sahte_cakisma_olmaz() async {
+        let m = await modelKur()
+        let (io, o) = await kur(m, metinYaniti(taslak: false))
+        #expect(o.taslakHatasi != nil && !o.duzeltEtkin && o.notKilitli)
+        o.notYaz("not")
+        #expect(o.not == "")
+        api.ekle("isOku", .tamam(durum: 200, veri: metinYaniti(sha: "s1", metin: "Taslak metni.", guncelleme: "g2")))
+        io.yukleyici.yenile()
+        #expect(await bekle { io.veri?.taslak != nil })
+        o.yanitUygula()
+        #expect(!o.durum.cakisma && o.durum.metin == "Taslak metni." && o.durum.temel == "s1")
+        o.okudumDegistir(true)
+        #expect(o.onaylaEtkin)
+        io.durdur()
+    }
+
+    @Test func taslaksiz_baglanip_kayitli_duzenleme_varsa_tohumlanmaz() async {
+        let m = await modelKur()
+        m.taslaklar.yaz("is-1", sha: "eski", metin: "Benim duzenlemem.")
+        let (io, o) = await kur(m, metinYaniti(taslak: false))
+        api.ekle("isOku", .tamam(durum: 200, veri: metinYaniti(sha: "yeni", metin: "Sunucu.", guncelleme: "g2")))
+        io.yukleyici.yenile()
+        #expect(await bekle { io.veri?.taslak != nil })
+        o.yanitUygula()
+        #expect(o.durum.cakisma && o.durum.metin == "Benim duzenlemem.")   // gerçek çakışma korunur
+        io.durdur()
+    }
+
+    @Test func ileti_409_kayit_duzeyinde_kalir() async {
+        let m = await modelKur()
+        let (io, o) = await kur(m)
+        o.okudumDegistir(true)
+        api.ekle("metinOnayla", ApiSonuc<IsKaydi>.hata(durum: 409, ileti: "iş metin onayı beklemiyor"))
+        api.ekle("isOku", .tamam(durum: 200, veri: metinYaniti(guncelleme: "g2")))
+        o.onayla()
+        #expect(await bekle { io.bildirilenHata == "iş metin onayı beklemiyor" })
+        // Ekran değişse (oturum bırakılsa) de kayıt düzeyindeki ileti kalır; yeni onay denemesi temizler.
+        #expect(o.hata == "iş metin onayı beklemiyor")
         io.durdur()
     }
 

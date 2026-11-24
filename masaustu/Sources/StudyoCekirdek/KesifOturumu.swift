@@ -301,8 +301,12 @@ public final class IsOturumu {
     /// Metin onayı ekranının oturumu: bu işin yüklü yanıtından kurulur (yanıt yoksa nil); yükleyici bu oturumunkidir.
     public func metinOturumu() -> MetinOnayiOturumu? {
         guard let y = veri else { return nil }
-        return MetinOnayiOturumu(ad: ad, api: api, model: model, yukleyici: yukleyici, yanit: y)
+        return MetinOnayiOturumu(ad: ad, api: api, model: model, yukleyici: yukleyici, yanit: y,
+                                 kayitHatasi: { [weak self] in self?.bildirilenHata = $0 })
     }
+
+    /// Ekran değişse de (ör. 409 sonrası yeniden okuma işi ilerletti) kaybolmayan, kayıt düzeyinde görünür ileti.
+    public private(set) var bildirilenHata: String?
 
     /// Üretim ekranının oturumu (yanıt yüklenmeden de kurulur: ekran "yükleniyor" gösterir); yükleyici bu oturumunkidir.
     public func uretimOturumu() -> UretimOturumu {

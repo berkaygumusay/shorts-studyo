@@ -14,9 +14,12 @@ public struct MetinOnayiDurumu: Equatable, Sendable {
     public var okudum = false
     public var uyariyiGordum = false
     public private(set) var yanit: IsYaniti
+    /// `temel`/`metin` gerçek bir taslaktan ya da kayıtlı düzenlemeden geldi mi (taslaksız bağlanıp sonra okununca tohumlanır).
+    private var tohumlu: Bool
 
     public init(yanit: IsYaniti, kayitli: TaslakDeposu.Giris?) {
         self.yanit = yanit
+        self.tohumlu = kayitli != nil || yanit.taslak != nil
         self.temel = kayitli?.sha ?? yanit.taslak?.sha ?? ""
         self.metin = kayitli?.metin ?? yanit.taslak?.cikti.metin ?? ""
         self.uyariMetni = kayitli?.gonderilen
@@ -27,10 +30,19 @@ public struct MetinOnayiDurumu: Equatable, Sendable {
     public mutating func yaz(_ yeni: String, bekliyor: Bool) {
         if bekliyor { return }
         metin = yeni
+        tohumlu = true
         kutulariSifirla()
     }
 
     public mutating func yanitGuncellendi(_ y: IsYaniti) {
+        // Taslak yokken bağlanıp (okuma hatası) sonra okunduysa ve düzenleme yoksa: taslakla tohumla, sahte çakışma olmasın.
+        if !tohumlu, let t = y.taslak {
+            temel = t.sha
+            metin = t.cikti.metin
+            uyariMetni = nil
+            tohumlu = true
+            kutulariSifirla()
+        }
         if y.taslak?.sha != yanit.taslak?.sha || y.kayit.guncelleme != yanit.kayit.guncelleme
             || y.kayit.metinUyarilari != yanit.kayit.metinUyarilari { kutulariSifirla() }
         yanit = y
@@ -89,7 +101,7 @@ public struct MetinOnayiDurumu: Equatable, Sendable {
     }
 
     public func duzeltEtkin(not: String, kilitli: Bool, bekliyor: Bool) -> Bool {
-        !kilitli && !bekliyor && !jsKirp(not).isEmpty
+        yanit.taslak != nil && !kilitli && !bekliyor && !jsKirp(not).isEmpty
     }
 
     /// Her yazımda depoya yazılır (`gonderilen` ile birlikte; `yeniTaslagiAl` sonrası nil -> depoda açıkça temizlenmeli).

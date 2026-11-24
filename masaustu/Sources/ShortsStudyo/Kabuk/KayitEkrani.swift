@@ -89,6 +89,8 @@ private struct IsSahnesi: View {
         let ekran = ekranSec(rota: .isKaydi(oturum.ad), kesif: nil, is: oturum.veri)
         VStack(spacing: 8) {
             if let h = oturum.yukleyici.hata { HataKutusu(ileti: h).padding(.horizontal, 16) }
+            // Kayıt düzeyindeki ileti (ör. 409 sonrası ekran değişti): metin ekranı kendi iletisini gösterir, diğerlerinde bu satır kalır.
+            if ekran != .metin, let h = oturum.bildirilenHata { HataKutusu(ileti: h).padding(.horizontal, 16) }
             switch ekran {
             case .metin:
                 MetinOnayiEkrani(isOturumu: oturum)

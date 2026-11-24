@@ -8,6 +8,11 @@ public final class TekIstek {
     public private(set) var bekliyor = false
     public private(set) var hata: String?
     public private(set) var hataDurumu: Int?
+    /// Hatanın genel (kapılar arası) sırası: iki kapının hatası varsa en yenisi görünsün diye karşılaştırılır.
+    public private(set) var hataNo = 0
+    private static var sonHataNo = 0
+    /// Ortak sıra sayacı: oturumların kendi iletileri de aynı sırada karşılaştırılır.
+    public static func sonrakiHataNo() -> Int { sonHataNo += 1; return sonHataNo }
 
     /// Son isteğin hatası görünür olduktan sonra çağrılır (HTTP durumuyla; ağ hatasında 0). Eski isteğin hatası çağrılmaz.
     @ObservationIgnored public var hataTepkisi: (@MainActor (Int) -> Void)?
@@ -47,6 +52,7 @@ public final class TekIstek {
         bekliyor = false
         hata = ileti
         hataDurumu = durum
+        hataNo = Self.sonrakiHataNo()
         hataTepkisi?(durum)
     }
 

@@ -1,0 +1,199 @@
+import SwiftUI
+import AppKit
+import Observation
+import Testing
+import StudyoCekirdek
+@testable import ShortsStudyo
+
+/// GERÇEK `DuzMetinAlani` (ekran dışı pencere + NSHostingView) ile görünüm ↔ model eşitliği.
+/// Model, oturumun `yaz` anlamını taklit eder: aynı metin yok sayılır, farklı metin kutuyu sıfırlar.
+@MainActor @Observable
+final class DenemeModeli {
+    var metin = "Base text here."
+    var not = ""
+    var salt = false
+    var kutu = false
+    var bilesim = false
+    @ObservationIgnored var yazimlar = 0
+    func yaz(_ s: String) {
+        yazimlar += 1
+        if salt || tamEsit(s, metin) { return }
+        metin = s
+        kutu = false
+    }
+    func notYaz(_ s: String) { not = utf16Sinirla(s, enCok: 10) }
+}
+
+private struct DenemeGorunumu: View {
+    let m: DenemeModeli
+    var body: some View {
+        VStack {
+            DuzMetinAlani(metin: m.metin, saltOkunur: m.salt, yaz: { m.yaz($0) }, etiket: "a", modelMetni: { m.metin }, bilesim: { m.bilesim = $0 })
+                .frame(height: 100)
+            DuzMetinAlani(metin: m.not, saltOkunur: m.salt, yaz: { m.notYaz($0) }, enCok: 10, etiket: "n", modelMetni: { m.not })
+                .frame(height: 50)
+            Text(verbatim: m.kutu ? "acik" : "kapali")
+        }
+    }
+}
+
+@MainActor
+private final class Sahne {
+    let m: DenemeModeli
+    let pencere: NSWindow
+    let editor: DuzTextView
+    let not: DuzTextView
+
+    init(m: DenemeModeli, pencere: NSWindow, editor: DuzTextView, not: DuzTextView) {
+        self.m = m; self.pencere = pencere; self.editor = editor; self.not = not
+    }
+
+    static func kur() async -> Sahne {
+        _ = NSApplication.shared
+        let m = DenemeModeli()
+        let pencere = NSWindow(contentRect: NSRect(x: -5000, y: -5000, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        pencere.isReleasedWhenClosed = false
+        let host = NSHostingView(rootView: DenemeGorunumu(m: m))
+        pencere.contentView = host
+        pencere.orderBack(nil)
+        for _ in 0..<5 { try? await Task.sleep(for: .milliseconds(30)) }
+        var bulunan: [DuzTextView] = []
+        func tara(_ v: NSView) { if let t = v as? DuzTextView { bulunan.append(t) }; v.subviews.forEach(tara) }
+        tara(host)
+        let editor = bulunan.first { $0.string.hasPrefix("Base") }!
+        let not = bulunan.first { $0 !== editor }!
+        pencere.makeFirstResponder(editor)
+        return Sahne(m: m, pencere: pencere, editor: editor, not: not)
+    }
+
+    func spin() async { for _ in 0..<4 { try? await Task.sleep(for: .milliseconds(25)) } }
+
+    func yaz(_ s: String, _ tv: DuzTextView? = nil) async {
+        let t = tv ?? editor
+        pencere.makeFirstResponder(t)
+        t.insertText(s, replacementRange: t.selectedRange())
+        await spin()
+    }
+
+    func esit() -> Bool { tamEsit(editor.string, m.metin) }
+}
+
+@MainActor
+struct DuzMetinAlaniTestleri {
+    @Test func yazma_geri_alma_yineleme_gorunum_model_esit_ve_kutu_sifirlanir() async {
+        let s = await Sahne.kur()
+        s.editor.setSelectedRange(NSRange(location: (s.editor.string as NSString).length, length: 0))
+        await s.yaz(" ok")
+        #expect(s.m.metin == "Base text here. ok" && s.esit())
+        s.m.kutu = true
+        s.editor.undoManager?.undo()
+        await s.spin()
+        #expect(s.m.metin == "Base text here." && s.esit())   // geri alma modele de gider
+        #expect(!s.m.kutu)                                      // kutu sıfırlandı
+        s.m.kutu = true
+        s.editor.undoManager?.redo()
+        await s.spin()
+        #expect(s.m.metin == "Base text here. ok" && s.esit() && !s.m.kutu)
+    }
+
+    @Test func iki_yazim_arka_arkaya_geri_alma_hep_esit() async {
+        let s = await Sahne.kur()
+        s.editor.setSelectedRange(NSRange(location: 0, length: 0))
+        await s.yaz("A")
+        await s.yaz("B")
+        for _ in 0..<3 { s.editor.undoManager?.undo(); await s.spin(); #expect(s.esit()) }
+        for _ in 0..<3 { s.editor.undoManager?.redo(); await s.spin(); #expect(s.esit()) }
+    }
+
+    @Test func bunu_kullan_programatik_sonra_geri_alma() async {
+        let s = await Sahne.kur()
+        await s.yaz("x")
+        s.m.metin = "HOOK text"          // "Bunu kullan"
+        await s.spin()
+        #expect(s.editor.string == "HOOK text")
+        s.editor.undoManager?.undo()
+        await s.spin()
+        #expect(s.esit())                  // geri alma ne yaparsa yapsın görünüm = model
+        s.editor.undoManager?.redo()
+        await s.spin()
+        #expect(s.esit())
+    }
+
+    @Test func salt_okunurken_geri_alma_etkisiz() async {
+        let s = await Sahne.kur()
+        await s.yaz("q")
+        let once = s.m.metin
+        s.m.salt = true
+        await s.spin()
+        s.editor.undoManager?.undo()
+        await s.spin()
+        #expect(s.editor.string == once && s.m.metin == once)
+        #expect(s.editor.undoManager?.canUndo != true)
+        s.m.salt = false
+        await s.spin()
+        #expect(s.esit())
+    }
+
+    @Test func giris_yontemi_bilesimi_modele_sizmaz_bitince_islenir() async {
+        let s = await Sahne.kur()
+        s.editor.setSelectedRange(NSRange(location: 4, length: 0))
+        let once = s.m.metin
+        s.editor.setMarkedText("kan", selectedRange: NSRange(location: 3, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        await s.spin()
+        #expect(s.editor.hasMarkedText() && s.m.bilesim)
+        #expect(s.m.metin == once)            // bileşen metin modele işlenmedi
+        s.m.metin = "Model degisti"           // bileşim sürerken model→görünüm yazımı ertelenir
+        await s.spin()
+        #expect(s.editor.string.contains("kan"))
+        s.editor.insertText("KAN", replacementRange: NSRange(location: NSNotFound, length: 0))
+        await s.spin()
+        #expect(!s.m.bilesim && !s.editor.hasMarkedText())
+        #expect(s.esit())
+    }
+
+    @Test func sinir_bilesim_ve_geri_alma_cokmez() async {
+        let s = await Sahne.kur()
+        await s.yaz("012345678", s.not)
+        s.not.setMarkedText("kanji", selectedRange: NSRange(location: 5, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        await s.spin()
+        s.not.insertText("KANJI", replacementRange: NSRange(location: NSNotFound, length: 0))
+        await s.spin()
+        #expect(s.m.not.utf16.count <= 10 && tamEsit(s.not.string, s.m.not))
+        s.not.undoManager?.undo(); await s.spin()
+        #expect(tamEsit(s.not.string, s.m.not))
+        s.not.undoManager?.redo(); await s.spin()
+        #expect(tamEsit(s.not.string, s.m.not))
+        await s.yaz(String(repeating: "z", count: 50), s.not)       // yapıştırma kısaltılır
+        #expect(s.m.not.utf16.count <= 10 && tamEsit(s.not.string, s.m.not))
+    }
+
+    @Test func nfd_ve_crlf_bayt_bayt_korunur() async {
+        let s = await Sahne.kur()
+        let ozel = "e\u{301}x\r\ny\u{301} “q” -- ...\n"
+        s.m.metin = ozel
+        await s.spin()
+        #expect(tamEsit(s.editor.string, ozel))
+        s.editor.setSelectedRange(NSRange(location: (s.editor.string as NSString).length, length: 0))
+        await s.yaz("Z")
+        #expect(tamEsit(s.m.metin, ozel + "Z") && s.esit())
+    }
+
+    @Test func ayni_metin_guncellemesi_imleci_oynatmaz() async {
+        let s = await Sahne.kur()
+        s.editor.setSelectedRange(NSRange(location: 3, length: 2))
+        s.m.kutu.toggle()                // ilgisiz güncelleme: görünüm yeniden değerlendirilir
+        await s.spin()
+        #expect(s.editor.selectedRange() == NSRange(location: 3, length: 2))
+        s.m.metin = s.m.metin + " sonu"  // imleçten sonra programatik ekleme
+        await s.spin()
+        #expect(s.editor.selectedRange() == NSRange(location: 3, length: 2) && s.esit())
+    }
+
+    @Test func sistem_degistirmeleri_kapali_ve_textkit1() async {
+        let s = await Sahne.kur()
+        let t = s.editor
+        #expect(t.textLayoutManager == nil)
+        #expect(!t.isAutomaticQuoteSubstitutionEnabled && !t.isAutomaticDashSubstitutionEnabled && !t.isAutomaticTextReplacementEnabled)
+        #expect(!t.isAutomaticSpellingCorrectionEnabled && !t.isRichText && t.allowsUndo)
+    }
+}

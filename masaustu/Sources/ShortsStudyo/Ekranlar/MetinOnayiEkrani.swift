@@ -5,16 +5,25 @@ import StudyoCekirdek
 /// Hiçbir düğmeye kısayol ya da varsayılan eylem bağlı değildir: "Onayla ve üret" yalnız tıklamayla (ya da odaktaki düğmeye Space ile) gider.
 /// Yerleşim: üst başlık, orta iki sütun (her biri kendi kaydırmasıyla), altta HER ZAMAN görünen düzeltme/onay çubuğu.
 struct MetinOnayiEkrani: View {
-    @State private var o: MetinOnayiOturumu
+    let isOturumu: IsOturumu
+    /// Ekran görününce bir kez kurulur (üst görünümün her çiziminde yeniden kurulmaz); yanıt yoksa kurulmaz.
+    @State private var o: MetinOnayiOturumu?
 
     init(isOturumu: IsOturumu) {
-        // `metinOturumu()` yalnız yanıt yüklüyken çağrılır (ekran seçimi yanıta bağlı); yoksa ekran hiç kurulmaz.
-        _o = State(initialValue: isOturumu.metinOturumu()!)
+        self.isOturumu = isOturumu
     }
 
     var body: some View {
+        Group {
+            if let o { icerik(o) } else { Color.clear }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onAppear { if o == nil { o = isOturumu.metinOturumu() } }
+    }
+
+    private func icerik(_ o: MetinOnayiOturumu) -> some View {
         VStack(spacing: 0) {
-            ust
+            ust(o)
             if let h = o.taslakHatasi {
                 VStack(alignment: .leading, spacing: 10) {
                     HataKutusu(ileti: h)
@@ -33,12 +42,11 @@ struct MetinOnayiEkrani: View {
             }
             AltCubuk(o: o)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         // Bağlanırken ve her yeni yanıtta: önce kapı durumu, sonra aynı yanıtın anahtarıyla istek kapıları.
         .onChange(of: o.yukleyici.veri, initial: true) { _, _ in o.yanitUygula() }
     }
 
-    private var ust: some View {
+    private func ust(_ o: MetinOnayiOturumu) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(verbatim: o.baslik).font(Tema.baslik).foregroundStyle(Tema.parlak).lineLimit(1)
@@ -140,7 +148,8 @@ private struct Duzenleyici: View {
     let yukseklik: CGFloat
     let etiket: String
     var body: some View {
-        DuzenleyiciKutusu(metin: o.durum.metin, saltOkunur: o.duzenlemeKilitli, yukseklik: yukseklik, etiket: etiket, yaz: { o.yaz($0) })
+        DuzenleyiciKutusu(metin: o.durum.metin, saltOkunur: o.duzenlemeKilitli, yukseklik: yukseklik, etiket: etiket, yaz: { o.yaz($0) },
+                          modelMetni: { o.durum.metin }, baglan: { o.canliMetin = $0 }, bilesim: { o.bilesimDegisti(metin: $0) })
     }
 }
 
@@ -150,10 +159,14 @@ private struct DuzenleyiciKutusu: View {
     let yukseklik: CGFloat
     let etiket: String
     let yaz: (String) -> Void
+    var modelMetni: (() -> String)?
+    var baglan: ((@escaping () -> String?) -> Void)?
+    var bilesim: ((Bool) -> Void)?
     @State private var odakta = false
 
     var body: some View {
-        DuzMetinAlani(metin: metin, saltOkunur: saltOkunur, yaz: yaz, etiket: etiket, odakDegisti: { odakta = $0 })
+        DuzMetinAlani(metin: metin, saltOkunur: saltOkunur, yaz: yaz, etiket: etiket, odakDegisti: { odakta = $0 },
+                      modelMetni: modelMetni, baglan: baglan, bilesim: bilesim)
             .frame(height: yukseklik)
             .background(Tema.girisZemin, in: RoundedRectangle(cornerRadius: 8))
             .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(odakta ? Tema.seciliCerceve : Tema.girisCizgi, lineWidth: 1) }
@@ -273,8 +286,9 @@ private struct NotAlani: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            DuzMetinAlani(metin: o.not, saltOkunur: o.duzenlemeKilitli, yaz: { o.notYaz($0) }, font: .systemFont(ofSize: 12.5),
-                          enCok: NOT_EN_COK, etiket: "Düzeltme notu", odakDegisti: { odakta = $0 })
+            DuzMetinAlani(metin: o.not, saltOkunur: o.notKilitli, yaz: { o.notYaz($0) }, font: .systemFont(ofSize: 12.5),
+                          enCok: NOT_EN_COK, etiket: "Düzeltme notu", odakDegisti: { odakta = $0 },
+                          modelMetni: { o.not }, bilesim: { o.bilesimDegisti(not: $0) })
             if o.not.isEmpty {
                 Text(verbatim: "Kancayı biraz daha merak uyandırıcı yap…").font(.system(size: 12.5)).foregroundStyle(Tema.soluk)
                     .padding(.horizontal, 13).padding(.vertical, 8).allowsHitTesting(false).accessibilityHidden(true)

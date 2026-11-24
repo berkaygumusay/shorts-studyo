@@ -2,9 +2,15 @@ import SwiftUI
 import AppKit
 import StudyoCekirdek
 
-/// Düz metin düzenleyici (`NSTextView`): ajanın metni bayt bayt korunmalı, bu yüzden sistemin sessiz değiştirmeleri kapalıdır
-/// (akıllı tırnak/tire, otomatik düzeltme, metin değiştirme, bağlantı/veri algılama, yazım denetimi, yazma araçları, öngörü).
-/// Geri alma çalışır. Modelden gelen metin değişimi yalnız değişen aralığı yazar (imleç gereksiz oynamaz) ve `yaz`'ı çağırmaz.
+/// Düz metin düzenleyici (`NSTextView`, TextKit 1): ajanın metni bayt bayt korunmalı, bu yüzden sistemin sessiz değiştirmeleri
+/// kapalıdır (akıllı tırnak/tire, otomatik düzeltme, metin değiştirme, bağlantı/veri algılama, yazım denetimi, yazma araçları, öngörü).
+///
+/// Görünüm ile model her zaman aynı metni taşır:
+/// - Her depolama düzenlemesi (yazma, yapıştırma, geri alma, yineleme) `NSTextStorage` temsilcisinden `yaz`'a gider. TextKit 2'de
+///   geri alma/yineleme `textDidChange`/`shouldChangeText` göndermediği için bu yol TextKit 1 + depolama gözlemidir.
+/// - Giriş yöntemi bileşimi (marked text) açıkken modele HİÇBİR ŞEY işlenmez ve model→görünüm yazımı ertelenir; bileşim bitince işlenir.
+/// - Model→görünüm yazımı `string` atamasıyla DEĞİL, yalnız değişen aralığın değiştirilmesiyle yapılır; ardından geri alma geçmişi silinir
+///   (bayat aralıklar çökmesin / yineleme bozulmasın). Her düzenleyicinin kendi `UndoManager`'ı vardır; salt okunurken geçmiş boştur.
 struct DuzMetinAlani: NSViewRepresentable {
     let metin: String
     let saltOkunur: Bool
@@ -15,6 +21,12 @@ struct DuzMetinAlani: NSViewRepresentable {
     var enCok: Int?
     var etiket: String
     var odakDegisti: ((Bool) -> Void)?
+    /// Modelin O ANKİ metni (yazımdan sonra görünümü yeniden hizalamak için); verilmezse `metin`.
+    var modelMetni: (() -> String)?
+    /// Canlı düzenleyici metnini veren işlevi bağlar (kaldırılırken nil döner); tıklama anı denetimi için.
+    var baglan: ((@escaping () -> String?) -> Void)?
+    /// Giriş yöntemi bileşimi açıldı/kapandı.
+    var bilesim: ((Bool) -> Void)?
 
     func makeCoordinator() -> Koordinator { Koordinator(self) }
 
@@ -26,7 +38,7 @@ struct DuzMetinAlani: NSViewRepresentable {
         kaydirma.autohidesScrollers = true
         kaydirma.appearance = NSAppearance(named: .darkAqua)
 
-        let tv = DuzTextView(frame: .zero)
+        let tv = DuzTextView(usingTextLayoutManager: false)   // TextKit 1
         tv.minSize = NSSize(width: 0, height: 0)
         tv.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         tv.isVerticallyResizable = true
@@ -59,29 +71,61 @@ struct DuzMetinAlani: NSViewRepresentable {
         tv.insertionPointColor = Tema.imlecNS
         tv.selectedTextAttributes = [.backgroundColor: Tema.secimNS, .foregroundColor: Tema.imlecNS]
         tv.setAccessibilityLabel(etiket)
-        tv.delegate = context.coordinator
-        tv.odakDegisti = { [weak koordinator = context.coordinator] acik in koordinator?.ust.odakDegisti?(acik) }
-        context.coordinator.stilUygula(tv, font: font)
-        tv.string = metin
-        context.coordinator.stilUygula(tv, font: font)
+
+        let k = context.coordinator
+        k.tv = tv
+        tv.delegate = k
+        tv.textStorage?.delegate = k
+        tv.odakDegisti = { [weak k] acik in k?.ust.odakDegisti?(acik) }
+        tv.bilesimDegisti = { [weak k] in k?.bilesimDegisti() }
+        k.stilUygula(tv, font: font)
+        k.programatikYaz(tv, metin)
+        tv.setSelectedRange(NSRange(location: 0, length: 0))
+        tv.scrollRangeToVisible(NSRange(location: 0, length: 0))
         tv.isEditable = !saltOkunur
         tv.isSelectable = true
+        k.sonSaltOkunur = saltOkunur
         kaydirma.documentView = tv
+        baglan?({ [weak tv] in tv?.string })
         return kaydirma
     }
 
     func updateNSView(_ kaydirma: NSScrollView, context: Context) {
         guard let tv = kaydirma.documentView as? DuzTextView else { return }
-        context.coordinator.ust = self
+        let k = context.coordinator
+        k.ust = self
         tv.isEditable = !saltOkunur
+        if k.sonSaltOkunur != saltOkunur {   // salt okunurken geri alınacak bir şey kalmaz
+            k.sonSaltOkunur = saltOkunur
+            k.geriAlma.removeAllActions()
+        }
         tv.setAccessibilityLabel(etiket)
-        if !tamEsit(tv.string, metin) { context.coordinator.programatikYaz(tv, metin) }
+        k.senkronla(tv, hedef: metin)
     }
 
-    final class Koordinator: NSObject, NSTextViewDelegate {
+    static func dismantleNSView(_ kaydirma: NSScrollView, coordinator k: Koordinator) {
+        k.geriAlma.removeAllActions()
+        k.ust.baglan?({ nil })
+        if let tv = kaydirma.documentView as? DuzTextView {
+            tv.delegate = nil
+            tv.textStorage?.delegate = nil
+            tv.odakDegisti = nil
+            tv.bilesimDegisti = nil
+        }
+        if k.bilesimAcik { k.bilesimAcik = false; k.ust.bilesim?(false) }
+    }
+
+    final class Koordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
         var ust: DuzMetinAlani
+        weak var tv: DuzTextView?
+        /// Bu düzenleyiciye özel geri alma yöneticisi (paylaşılan pencere yöneticisi değil).
+        let geriAlma = UndoManager()
+        var sonSaltOkunur = false
+        var bilesimAcik = false
         private var guncelleniyor = false
         init(_ u: DuzMetinAlani) { ust = u }
+
+        func undoManager(for view: NSTextView) -> UndoManager? { geriAlma }
 
         func stilUygula(_ tv: NSTextView, font: NSFont) {
             let paragraf = NSMutableParagraphStyle()
@@ -95,42 +139,62 @@ struct DuzMetinAlani: NSViewRepresentable {
             }
         }
 
-        /// Yalnız değişen orta aralık yazılır: imleç/seçim gereksiz yere oynamaz; geri alma kaydı tutulur; `yaz` çağrılmaz.
-        func programatikYaz(_ tv: NSTextView, _ yeni: String) {
+        private var model: String { ust.modelMetni?() ?? ust.metin }
+
+        /// Görünüm ≠ hedef ise hizalar; bileşim sürerken ertelenir (bileşim bitince `bilesimDegisti` işler).
+        func senkronla(_ tv: DuzTextView, hedef: String) {
+            guard !tv.hasMarkedText(), !tamEsit(tv.string, hedef) else { return }
+            programatikYaz(tv, hedef)
+        }
+
+        /// Yalnız değişen orta aralık yazılır (imleç/seçim gereksiz oynamaz); `string` atanmaz; `yaz` çağrılmaz;
+        /// ardından geri alma geçmişi silinir.
+        func programatikYaz(_ tv: DuzTextView, _ yeni: String) {
             let eski = tv.string as NSString
             let yeniNS = yeni as NSString
             var bas = 0
-            let enUzunBas = min(eski.length, yeniNS.length)
-            while bas < enUzunBas, eski.character(at: bas) == yeniNS.character(at: bas) { bas += 1 }
+            let enUzun = min(eski.length, yeniNS.length)
+            while bas < enUzun, eski.character(at: bas) == yeniNS.character(at: bas) { bas += 1 }
             var son = 0
-            while son < enUzunBas - bas, eski.character(at: eski.length - 1 - son) == yeniNS.character(at: yeniNS.length - 1 - son) { son += 1 }
+            while son < enUzun - bas, eski.character(at: eski.length - 1 - son) == yeniNS.character(at: yeniNS.length - 1 - son) { son += 1 }
             let degisen = NSRange(location: bas, length: eski.length - bas - son)
             let ek = yeniNS.substring(with: NSRange(location: bas, length: yeniNS.length - bas - son))
+            guard degisen.length > 0 || !ek.isEmpty else { return }
             guncelleniyor = true
-            defer { guncelleniyor = false }
-            if tv.shouldChangeText(in: degisen, replacementString: ek) {
-                tv.textStorage?.replaceCharacters(in: degisen, with: ek)
-                tv.didChangeText()
-            } else {
-                tv.string = yeni
-            }
+            geriAlma.disableUndoRegistration()
+            tv.textStorage?.replaceCharacters(in: degisen, with: ek)
             stilUygula(tv, font: ust.font)
+            geriAlma.enableUndoRegistration()
+            geriAlma.removeAllActions()
+            guncelleniyor = false
         }
 
-        func textDidChange(_ n: Notification) {
-            guard !guncelleniyor, let tv = n.object as? NSTextView else { return }
-            if let en = ust.enCok, !tv.hasMarkedText(), tv.string.utf16.count > en {
-                // Yapıştırma dışı bir yoldan (ör. giriş yöntemi) sınır aşıldıysa kısaltılır.
-                let kisa = utf16Sinirla(tv.string, enCok: en)
-                guncelleniyor = true
-                tv.string = kisa
-                guncelleniyor = false
-                stilUygula(tv, font: ust.font)
+        /// Her depolama düzenlemesi (kullanıcı, yapıştırma, geri alma, yineleme) buradan geçer; programatik yazım ve bileşim hariç.
+        func textStorage(_ ts: NSTextStorage, didProcessEditing mask: NSTextStorageEditActions, range: NSRange, changeInLength delta: Int) {
+            guard mask.contains(.editedCharacters), !guncelleniyor, let tv, !tv.hasMarkedText() else { return }
+            yayinla(tv)
+        }
+
+        /// Bileşim açıldı/kapandı. Kapanınca biriken metin modele işlenir ve model/görünüm hizalanır.
+        func bilesimDegisti() {
+            guard let tv else { return }
+            let acik = tv.hasMarkedText()
+            if acik != bilesimAcik { bilesimAcik = acik; ust.bilesim?(acik) }
+            if !acik { yayinla(tv) }
+        }
+
+        private func yayinla(_ tv: DuzTextView) {
+            let metin = tv.string
+            if !tamEsit(metin, model) { ust.yaz(metin) }
+            // Model metni farklı kabul ettiyse (kısaltma, ret) görünüm modele hizalanır; yeniden girişten kaçınmak için sonraya.
+            DispatchQueue.main.async { [weak self, weak tv] in
+                guard let self, let tv else { return }
+                self.senkronla(tv, hedef: self.model)
             }
-            ust.yaz(tv.string)
         }
 
-        /// Sınır: yapıştırma/yazma sığan kısma kısaltılır (sunucu `not.trim().length <= 500`, JS UTF-16).
+        /// Sınır: yapıştırma/yazma sığan kısma kısaltılır (sunucu `not.trim().length <= 500`, JS UTF-16). Bileşim sırasında uygulanmaz
+        /// (model sınırlar, bileşim bitince görünüm hizalanır).
         func textView(_ tv: NSTextView, shouldChangeTextIn aralik: NSRange, replacementString yeni: String?) -> Bool {
             guard let en = ust.enCok, let yeni, !tv.hasMarkedText() else { return true }
             let mevcut = tv.string.utf16.count
@@ -143,9 +207,11 @@ struct DuzMetinAlani: NSViewRepresentable {
     }
 }
 
-/// Odak halkası için odak değişimini bildirir.
+/// Odak halkası için odak değişimini, IME bileşimi için bileşim değişimini bildirir.
 final class DuzTextView: NSTextView {
     var odakDegisti: ((Bool) -> Void)?
+    var bilesimDegisti: (() -> Void)?
+
     override func becomeFirstResponder() -> Bool {
         let s = super.becomeFirstResponder()
         if s { odakDegisti?(true) }
@@ -155,5 +221,18 @@ final class DuzTextView: NSTextView {
         let s = super.resignFirstResponder()
         if s { odakDegisti?(false) }
         return s
+    }
+    override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
+        bilesimDegisti?()
+    }
+    override func unmarkText() {
+        super.unmarkText()
+        bilesimDegisti?()
+    }
+    override func insertText(_ string: Any, replacementRange: NSRange) {
+        let oncekiBilesim = hasMarkedText()
+        super.insertText(string, replacementRange: replacementRange)
+        if oncekiBilesim { bilesimDegisti?() }   // bileşimi kesinleştirir
     }
 }
