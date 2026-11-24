@@ -71,7 +71,7 @@ private struct KesifSahnesi: View {
     }
 }
 
-/// İş ekranları (metin onayı, üretim, bitmiş video) sonraki görevlerde buraya bağlanır; yükleyici şimdiden bağlı.
+/// İş ekranları: metin onayı bağlı; üretim ve bitmiş video sonraki görevlerde buraya bağlanır. Yükleyici ve adım şeridi kaynağı bağlı.
 private struct IsSahnesi: View {
     @State private var oturum: IsOturumu
 
@@ -80,19 +80,26 @@ private struct IsSahnesi: View {
     }
 
     var body: some View {
-        let ad: String = {
-            switch ekranSec(rota: .isKaydi(oturum.ad), kesif: nil, is: oturum.veri) {
-            case .yeni: return "yeni keşif"
-            case .kesif: return "keşif"
-            case .konu: return "konu seçimi"
-            case .metin: return "metin onayı"
-            case .uretim: return "üretim"
-            case .bitti: return "bitmiş video"
-            }
-        }()
+        let ekran = ekranSec(rota: .isKaydi(oturum.ad), kesif: nil, is: oturum.veri)
         VStack(spacing: 8) {
-            if let h = oturum.yukleyici.hata { HataKutusu(ileti: h) }
-            Text(verbatim: "yakında: \(ad)").font(Tema.govde).foregroundStyle(Tema.soluk)
+            if let h = oturum.yukleyici.hata { HataKutusu(ileti: h).padding(.horizontal, 16) }
+            switch ekran {
+            case .metin:
+                MetinOnayiEkrani(isOturumu: oturum)
+            default:
+                let ad: String = {
+                    switch ekran {
+                    case .yeni: return "yeni keşif"
+                    case .kesif: return "keşif"
+                    case .konu: return "konu seçimi"
+                    case .metin: return "metin onayı"
+                    case .uretim: return "üretim"
+                    case .bitti: return "bitmiş video"
+                    }
+                }()
+                Text(verbatim: "yakında: \(ad)").font(Tema.govde).foregroundStyle(Tema.soluk)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear { oturum.baslat() }

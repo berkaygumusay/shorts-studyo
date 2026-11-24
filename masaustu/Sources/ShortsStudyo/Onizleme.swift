@@ -21,6 +21,49 @@ private final class OnizlemeSureci: SunucuSureciArayuzu, @unchecked Sendable {
     func durdur() async {}
 }
 
+/// Metin onayı önizlemesi için gerçekçi (uzun, İngilizce) metin, iddia, kanca ve uyarılar; fikstürün kısa Türkçe metni yerine geçer.
+private enum MetinOrnegi {
+    static let ad = "is-rdr2-gizem"
+    static let sha = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    static let metin = """
+    There is a spot in Red Dead Redemption 2 that almost nobody ever finds. High above Lake Isabella, past the frozen pass, a lone cabin sits with its door half open. \
+    Players who wait there at exactly midnight hear a low humming that is not part of the soundtrack. The sound grows louder the closer you walk, and it stops completely when you step inside. \
+    The floorboards are scratched with the same symbol seen near the Annesburg mine. Dataminers found a hidden audio file that matches the humming, but the game never plays it on its own. \
+    Nobody at Rockstar has explained why it exists. So is it a leftover from a cut mission, or something the developers wanted us to hunt for? Watch the full clip and judge for yourself.
+    """
+    static let uyarilar = [
+        MetinUyarisi(cumle: "Players who wait there at exactly midnight hear a low humming that is not part of the soundtrack.", neden: "saat bilgisi kaynakta yok"),
+        MetinUyarisi(cumle: "Nobody at Rockstar has explained why it exists.", neden: "tek kaynak; resmi açıklama doğrulanamadı"),
+    ]
+    static let iddialar = [
+        Iddia(iddia: "The cabin sits above Lake Isabella, past the frozen pass", kaynak: "abcdefghijk", zaman: 12.5, durum: .kanit),
+        Iddia(iddia: "A low humming is heard near the cabin and stops when you enter", kaynak: "abcdefghijk", zaman: 47, durum: .kanit),
+        Iddia(iddia: "The floor carries the same symbol as the Annesburg mine", kaynak: "lmnopqrstuv", zaman: 183.4, durum: .kanit),
+        Iddia(iddia: "A hidden audio file matches the humming", kaynak: "lmnopqrstuv", zaman: 305, durum: .kanit),
+        Iddia(iddia: "It only happens at exactly midnight", kaynak: nil, zaman: nil, durum: .bilinmiyor),
+        Iddia(iddia: "Rockstar has never explained the file", kaynak: nil, zaman: nil, durum: .bilinmiyor),
+    ]
+    static let kancalar = [
+        "There is a spot in Red Dead Redemption 2 that almost nobody ever finds.",
+        "A humming cabin Rockstar never explained.",
+        "You can hear this cabin before you can see it.",
+    ]
+    /// Çakışma önizlemesi: kullanıcı ilk cümleyi değiştirmiş ve sona bir satır eklemiş; sunucudaki taslak başka.
+    static let duzenlenmis = metin.replacingOccurrences(of: "almost nobody ever finds.", with: "only a handful of players ever find.") + " Like and follow for more."
+    static let yeniTaslak = "Most players ride straight past this cabin in Red Dead Redemption 2, and that is exactly why the humming went unnoticed for years. Wait at the door at midnight and listen closely. Then step inside and compare the scratches on the floor with the symbol from the Annesburg mine. Same shape, different place. Is it a clue, or a leftover? Watch the full clip."
+
+    static func yanit(_ k: IsKaydi, uyari: Bool, taslakMetni: String = metin, sha: String = sha) -> IsYaniti {
+        var k = k
+        k.baslik = "RDR2 gizemi"
+        k.asama = .metinOnayi
+        k.durum = .bekliyor
+        k.geriDonusNedeni = "kurgu ilk cümleyi daha kısa istedi"
+        k.metinUyarilari = uyari ? uyarilar : []
+        let cikti = MetinCiktisi(metin: taslakMetni, iddialar: iddialar, kancaVaryantlari: kancalar)
+        return IsYaniti(kayit: k, taslak: Taslak(cikti: cikti, sha: sha))
+    }
+}
+
 /// Fikstürden okuyan sahte API; ağ yok. Ek kayıtlar (hatalı iş, ikinci keşif) kodda eklenir ki kenar listesi gerçekçi dolsun.
 private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     let klasor: URL
@@ -60,6 +103,11 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         d.kesifler.append(KesifOzeti(kimlik: "kesif-20261123-b2", girdi: "gta 6", durum: .turBekliyor, oyun: gta, olusturma: "2026-11-23T09:00:00.000Z"))
         d.isler.append(IsOzeti(ad: "is-gta6-ufo", aday: "aday-2", baslik: "GTA 6 UFO", tur: "ufo", oyun: gta, kesif: "kesif-20261123-b2",
                                asama: .bitti, durum: .bitti, guncelleme: "2026-11-23T09:30:00.000Z"))
+        if let s = senaryo, s.hasPrefix("metin"), !d.isler.isEmpty {
+            d.isler[0].asama = .metinOnayi
+            d.isler[0].durum = .bekliyor
+            d.sira = Sira(calisan: nil, bekleyenler: [])
+        }
         d.isler.append(IsOzeti(ad: "is-rdr2-kanit", aday: "aday-3", baslik: "RDR2 ayak izi", tur: "gizem", oyun: rdr2, kesif: "kesif-20261123-a1",
                                asama: .uretim, durum: .hata, guncelleme: "2026-11-23T10:10:00.000Z"))
         if !d.kesifler.isEmpty { d.kesifler[0].durum = senaryoDurumu }
@@ -91,7 +139,13 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     func turSec(kimlik: String, anahtar: String) async -> ApiSonuc<Kesif> { .hata(durum: 400, ileti: Self.yok) }
     func konuSec(kimlik: String, aday: String) async -> ApiSonuc<IsKaydi> { .hata(durum: 400, ileti: Self.yok) }
     func kesifIptal(kimlik: String) async -> ApiSonuc<IptalYaniti> { .hata(durum: 400, ileti: Self.yok) }
-    func isOku(ad: String) async -> ApiSonuc<IsYaniti> { oku("is-uretim.json", IsYaniti.self) }
+    func isOku(ad: String) async -> ApiSonuc<IsYaniti> {
+        guard let s = senaryo, s.hasPrefix("metin") else { return oku("is-uretim.json", IsYaniti.self) }
+        guard case .tamam(let d, let y) = oku("is-metin-onayi.json", IsYaniti.self) else { return oku("is-metin-onayi.json", IsYaniti.self) }
+        return .tamam(durum: d, veri: MetinOrnegi.yanit(y.kayit, uyari: s == "metin-uyari" || s == "metin-dar",
+                                                       taslakMetni: s == "metin-cakisma" ? MetinOrnegi.yeniTaslak : MetinOrnegi.metin,
+                                                       sha: s == "metin-cakisma" ? String(repeating: "ab", count: 32) : MetinOrnegi.sha))
+    }
     func metinDuzelt(ad: String, not: String) async -> ApiSonuc<IsKaydi> { .hata(durum: 400, ileti: Self.yok) }
     func metinOnayla(ad: String, metin: String, taslakSha: String, uyarilariKabul: Bool) async -> ApiSonuc<IsKaydi> { .hata(durum: 400, ileti: Self.yok) }
     func durdur(ad: String) async -> ApiSonuc<IsKaydi> { .hata(durum: 400, ileti: Self.yok) }
@@ -126,7 +180,8 @@ private struct OnizlemeOlayKaynagi: OlayKaynagi {
 }
 
 enum Onizleme {
-    static let ekranlar = ["kabuk", "kilit", "acilamadi", "ayarlar", "uyari", "palet", "yeni-kesif", "tur", "konu", "kesif-calisiyor", "kesif-hata"]
+    static let ekranlar = ["kabuk", "kilit", "acilamadi", "ayarlar", "uyari", "palet", "yeni-kesif", "tur", "konu", "kesif-calisiyor", "kesif-hata",
+                            "metin", "metin-cakisma", "metin-uyari", "metin-dar"]
 
     /// Dönmez: PNG yazılınca 0, hatada 1 ile çıkar.
     static func calistir(ad: String, cikti: String) -> Never {
@@ -164,7 +219,8 @@ enum Onizleme {
     @MainActor
     static func uret(ad: String, cikti: String) async throws {
         let klasor = try fikstur()
-        let senaryo: String? = ["tur": "tur", "kesif-calisiyor": "calisiyor", "kesif-hata": "hata"][ad]
+        let senaryo: String? = ["tur": "tur", "kesif-calisiyor": "calisiyor", "kesif-hata": "hata",
+                                "metin": "metin", "metin-cakisma": "metin-cakisma", "metin-uyari": "metin-uyari", "metin-dar": "metin-dar"][ad]
         let api = OnizlemeAPI(klasor: klasor, kilitli: ad == "kilit", diskGb: ad == "uyari" ? 1.2 : 42.5, senaryo: senaryo)
         let surec = OnizlemeSureci(stderr: ad == "acilamadi" ? [
             "> shorts-arayuz@0.1.0 duman:sunucu",
@@ -194,10 +250,20 @@ enum Onizleme {
             govde = AnyView(AnaPencere(uygulama: uyg))
         default:
             guard let m = akis.model else { throw Hata(description: "sunucu hazır olmadı: \(akis.asama)") }
-            m.rota = ad == "yeni-kesif" ? .yeni(oyun: "Red Dead Redemption 2") : .kesif("kesif-20261123-a1")
+            if ad.hasPrefix("metin") {
+                m.rota = .isKaydi(MetinOrnegi.ad)
+                // Kayıtlı düzenlemeler: uyarı önizlemesinde son gönderilen metin = şimdiki metin (iki kutu); çakışmada eski sha.
+                if ad == "metin-uyari" || ad == "metin-dar" {
+                    m.taslaklar.yaz(MetinOrnegi.ad, sha: MetinOrnegi.sha, metin: MetinOrnegi.metin, gonderilen: .some(MetinOrnegi.metin))
+                } else if ad == "metin-cakisma" {
+                    m.taslaklar.yaz(MetinOrnegi.ad, sha: MetinOrnegi.sha, metin: MetinOrnegi.duzenlenmis, gonderilen: .some(nil))
+                }
+            } else {
+                m.rota = ad == "yeni-kesif" ? .yeni(oyun: "Red Dead Redemption 2") : .kesif("kesif-20261123-a1")
+            }
             try await bekle("durum") { m.durum != nil }
             if ad == "palet" { uyg.palet.ac() }
-            boyut = CGSize(width: 1200, height: 800)
+            boyut = ad == "metin-dar" ? CGSize(width: 900, height: 600) : CGSize(width: 1200, height: 800)
             govde = AnyView(AnaPencere(uygulama: uyg))
         }
         // Önizlemede kenar malzemesi yok (ekran dışı çizimde yakalanmaz): düz Tema.kenar.

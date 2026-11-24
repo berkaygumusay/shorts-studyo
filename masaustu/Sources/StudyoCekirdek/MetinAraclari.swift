@@ -78,3 +78,32 @@ public func kelimeSayisi(_ metin: String) -> Int {
 public func tahminiSaniye(_ metin: String) -> Int {
     Int((Double(kelimeSayisi(metin)) / 2.8).rounded())
 }
+
+// MARK: Uzunluk sınırı (JS `length` = UTF-16 birimi; sunucu ile aynı sayım)
+
+/// En çok `enCok` UTF-16 birimi; bir karakter (grafem) asla ortadan bölünmez.
+public func utf16Sinirla(_ metin: String, enCok: Int) -> String {
+    guard metin.utf16.count > enCok else { return metin }
+    var sonuc = ""
+    var sayi = 0
+    for k in metin {
+        let n = String(k).utf16.count
+        if sayi + n > enCok { break }
+        sonuc.append(k)
+        sayi += n
+    }
+    return sonuc
+}
+
+/// Bir düzenleme (yapıştırma dahil) sınırı aşacaksa eklenecek metnin sığan kısmı: sonuç `enCok`'u geçmez.
+/// `mevcut` ve `silinen` UTF-16 birimi sayısıdır (değiştirilen aralığın uzunluğu).
+public func sinirliEkleme(mevcut: Int, silinen: Int, yeni: String, enCok: Int) -> String {
+    let yer = enCok - (mevcut - silinen)
+    return yer <= 0 ? "" : utf16Sinirla(yeni, enCok: yer)
+}
+
+/// m:ss (saniye aşağı yuvarlanır; negatif ya da sonsuz değer 0:00).
+public func dakikaSaniye(_ saniye: Double) -> String {
+    let s = saniye.isFinite && saniye > 0 ? Int(saniye.rounded(.down)) : 0
+    return "\(s / 60):\(s % 60 < 10 ? "0" : "")\(s % 60)"
+}

@@ -101,7 +101,7 @@ public final class StudyoModeli {
     public func isOturumu(_ ad: String) -> IsOturumu {
         let api = self.api
         let y = KayitYukleyici<IsYaniti>(oku: { await api.isOku(ad: ad) }, kaynak: api.olayKaynagi(yol: .isKaydi(ad)))
-        return IsOturumu(ad: ad, model: self, yukleyici: y)
+        return IsOturumu(ad: ad, api: api, model: self, yukleyici: y)
     }
 
     public func baslat() {

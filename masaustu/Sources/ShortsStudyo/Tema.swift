@@ -37,6 +37,15 @@ enum Tema {
     static let simgeAltNS = NSColor(srgbRed: 0xC4 / 255, green: 0xC4 / 255, blue: 0xC9 / 255, alpha: 1)
     static let simgeZeminNS = NSColor(srgbRed: 0x06 / 255, green: 0x06 / 255, blue: 0x07 / 255, alpha: 1)
 
+    // Düzenleyici (NSTextView): metin, imleç ve seçim rengi; belge yazısı New York 15 pt.
+    static let metinNS = NSColor(srgbRed: 0xE4 / 255, green: 0xE4 / 255, blue: 0xE7 / 255, alpha: 1)
+    static let imlecNS = NSColor(srgbRed: 0xF4 / 255, green: 0xF4 / 255, blue: 0xF5 / 255, alpha: 1)
+    static let secimNS = NSColor(srgbRed: 0xA1 / 255, green: 0xA1 / 255, blue: 0xAA / 255, alpha: 0.35)
+    static var belgeNS: NSFont {
+        let taban = NSFont.systemFont(ofSize: 15)
+        return taban.fontDescriptor.withDesign(.serif).flatMap { NSFont(descriptor: $0, size: 15) } ?? taban
+    }
+
     // MARK: Yazı tipleri
     static let baslik = Font.system(size: 15, weight: .semibold)
     static let govde = Font.system(size: 13)

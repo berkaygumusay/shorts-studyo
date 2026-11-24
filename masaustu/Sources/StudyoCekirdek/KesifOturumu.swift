@@ -27,18 +27,7 @@ public func kesifIstekAnahtari(_ k: Kesif?) -> String {
 /// Sunucu `oyun_adi` için en çok 200 karakter (JS `maxLength` ile aynı birim: UTF-16).
 public let OYUN_ADI_EN_COK = 200
 
-public func oyunAdiSinirla(_ metin: String) -> String {
-    guard metin.utf16.count > OYUN_ADI_EN_COK else { return metin }
-    var sonuc = ""
-    var sayi = 0
-    for k in metin {
-        let n = String(k).utf16.count
-        if sayi + n > OYUN_ADI_EN_COK { break }
-        sonuc.append(k)
-        sayi += n
-    }
-    return sonuc
-}
+public func oyunAdiSinirla(_ metin: String) -> String { utf16Sinirla(metin, enCok: OYUN_ADI_EN_COK) }
 
 /// "✓ Tanındı: <ad> (<kısa ad>)" + yayıncı varsa " · <yayıncı>".
 public func tanindiSatiri(_ o: Oyun) -> String {
@@ -300,10 +289,19 @@ public final class IsOturumu {
     public let yukleyici: KayitYukleyici<IsYaniti>
     @ObservationIgnored private let model: StudyoModeli   // güçlü: modelin bu nesneyi sahiplenmesi yok (döngü olmaz); başarı kapanışları da modeli güçlü tutar, böylece oturum bırakılsa da `yenile()` kaybolmaz
 
-    init(ad: String, model: StudyoModeli, yukleyici: KayitYukleyici<IsYaniti>) {
+    @ObservationIgnored private let api: StudyoAPI
+
+    init(ad: String, api: StudyoAPI, model: StudyoModeli, yukleyici: KayitYukleyici<IsYaniti>) {
         self.ad = ad
+        self.api = api
         self.model = model
         self.yukleyici = yukleyici
+    }
+
+    /// Metin onayı ekranının oturumu: bu işin yüklü yanıtından kurulur (yanıt yoksa nil); yükleyici bu oturumunkidir.
+    public func metinOturumu() -> MetinOnayiOturumu? {
+        guard let y = veri else { return nil }
+        return MetinOnayiOturumu(ad: ad, api: api, model: model, yukleyici: yukleyici, yanit: y)
     }
 
     public var veri: IsYaniti? { yukleyici.veri }

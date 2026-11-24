@@ -9,6 +9,9 @@ public final class TekIstek {
     public private(set) var hata: String?
     public private(set) var hataDurumu: Int?
 
+    /// Son isteğin hatası görünür olduktan sonra çağrılır (HTTP durumuyla; ağ hatasında 0). Eski isteğin hatası çağrılmaz.
+    @ObservationIgnored public var hataTepkisi: (@MainActor (Int) -> Void)?
+
     @ObservationIgnored private var kapali = false
     @ObservationIgnored private var anahtar: String?
     /// Yalnız `gonder` artırır (anahtar değişimi değil): en son isteğin hatası her zaman görünür, eskisininki yutulur.
@@ -44,6 +47,7 @@ public final class TekIstek {
         bekliyor = false
         hata = ileti
         hataDurumu = durum
+        hataTepkisi?(durum)
     }
 
     /// Kayıt değişti: kapı açılır (uçuştaki isteğin hatası yine de görünür). Aynı anahtarla yinelenen çağrı kapıyı açmaz.
