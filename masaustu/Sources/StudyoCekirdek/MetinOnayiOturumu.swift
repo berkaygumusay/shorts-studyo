@@ -54,8 +54,9 @@ public final class MetinOnayiOturumu {
     /// Giriş yöntemi (IME) bileşimi açıkken onay kapalıdır: bileşen metin henüz modele işlenmemiştir.
     public private(set) var metinBilesimiAcik = false
     public private(set) var notBilesimiAcik = false
-    /// Düzenleyicideki canlı metin (görünüm bağlar; ekran yoksa nil): tıklama anında modelle bayt bayt karşılaştırılır.
-    @ObservationIgnored public var canliMetin: (@MainActor () -> String?)?
+    @ObservationIgnored private var canliKaynak: (kimlik: UUID, oku: @MainActor () -> String?)?
+    @ObservationIgnored private var metinBilesimleri: Set<UUID> = []
+    @ObservationIgnored private var notBilesimleri: Set<UUID> = []
 
     @ObservationIgnored private let api: StudyoAPI
     @ObservationIgnored private let model: StudyoModeli   // güçlü: model bu nesneyi sahiplenmez; başarı kapanışları `yenile()` kaybolmasın diye modeli güçlü tutar
@@ -111,7 +112,7 @@ public final class MetinOnayiOturumu {
     public var notKilitli: Bool { bekliyor || durum.yanit.taslak == nil }
     /// Metin kutusu bekleme sırasında salt okunurdur.
     public var duzenlemeKilitli: Bool { bekliyor }
-    public var kancaEtkin: Bool { !bekliyor && durum.yanit.taslak != nil }
+    public var kancaEtkin: Bool { !bekliyor && !metinBilesimiAcik && durum.yanit.taslak != nil }
     public var yeniTaslakEtkin: Bool { !bekliyor && durum.cakisma }
     public var okudumGorunur: Bool { durum.yanit.taslak != nil }
     public var uyariKutusuGorunur: Bool { durum.uyariKutusuGerekli }
@@ -122,9 +123,29 @@ public final class MetinOnayiOturumu {
         return adaylar.filter { $0.ileti != nil }.max { $0.no < $1.no }?.ileti ?? nil
     }
 
-    /// Görünüm: düzenleyici bileşim (IME) durumunu bildirir.
-    public func bilesimDegisti(metin acik: Bool) { metinBilesimiAcik = acik }
-    public func bilesimDegisti(not acik: Bool) { notBilesimiAcik = acik }
+    /// Görünüm: düzenleyici bileşim (IME) durumunu bildirir. Her düzenleyici kendi kimliğiyle bildirir; eski (kaldırılan) düzenleyicinin
+    /// kapanışı yenisinin durumunu silmez. Kimlik kaldırılırken `false` ile bırakılır.
+    public func bilesimDegisti(metin acik: Bool, kimlik: UUID) {
+        if acik { metinBilesimleri.insert(kimlik) } else { metinBilesimleri.remove(kimlik) }
+        metinBilesimiAcik = !metinBilesimleri.isEmpty
+    }
+    public func bilesimDegisti(not acik: Bool, kimlik: UUID) {
+        if acik { notBilesimleri.insert(kimlik) } else { notBilesimleri.remove(kimlik) }
+        notBilesimiAcik = !notBilesimleri.isEmpty
+    }
+
+    /// Düzenleyicideki canlı metin kaynağı. Yalnız aynı kimlik bırakabilir (yeni düzenleyici önce bağlanmış olabilir).
+    public func canliBagla(_ kimlik: UUID, _ oku: @escaping @MainActor () -> String?) { canliKaynak = (kimlik, oku) }
+    public func canliBirak(_ kimlik: UUID) { if canliKaynak?.kimlik == kimlik { canliKaynak = nil } }
+    /// Canlı metin; düzenleyici bağlı değilse nil (onay bu durumda GİTMEZ).
+    public var canliMetin: String? { canliKaynak?.oku() }
+
+    /// Onay/düzeltme bileşim yüzünden kapalıysa kısa görünür neden (kapı sessizce kapanmasın).
+    public var bilesimNedeni: String? {
+        if metinBilesimiAcik { return "Giriş yöntemi bileşimi açık: bitirince (Return ya da dışarı tıkla) onay açılır." }
+        if notBilesimiAcik { return "Not için giriş yöntemi bileşimi açık: bitirince yeniden yaz açılır." }
+        return nil
+    }
     public var taslakHatasi: String? { durum.yanit.taslak == nil ? "Taslak okunamadı; işi yeniden oku." : nil }
 
     // MARK: Metinler
@@ -190,7 +211,12 @@ public final class MetinOnayiOturumu {
         guard onaylaEtkin else { return }
         // Son savunma: düzenleyicideki canlı metin modelle bayt bayt aynı değilse (ör. geri alma/giriş yöntemi ayrıştırdı)
         // ASLA gönderilmez; model canlı metne çekilir (kutular sıfırlanır) ve ileti görünür.
-        if let canli = canliMetin?(), !tamEsit(canli, durum.metin) {
+        // Canlı metin okunamıyorsa (düzenleyici bağlı değil) da gönderilmez: denetim sessizce atlanmaz (kapalı başarısız).
+        guard let canli = canliMetin else {
+            yerelHataYaz("Metin kutusu okunamadı; onay gönderilmedi. Ekranı yeniden aç.")
+            return
+        }
+        if !tamEsit(canli, durum.metin) {
             yaz(canli)
             yerelHataYaz("Metin kutusu ile onaylanacak metin ayrışmıştı; onay gönderilmedi. Kutular sıfırlandı: metni okuyup yeniden işaretle.")
             return

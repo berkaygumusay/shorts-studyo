@@ -1,6 +1,15 @@
 import SwiftUI
 import StudyoCekirdek
 
+private struct MetinOturumuKancasiAnahtari: EnvironmentKey { static let defaultValue: (@MainActor (MetinOnayiOturumu) -> Void)? = nil }
+extension EnvironmentValues {
+    /// Yalnız test/önizleme: ekran kendi oturumunu kurunca bildirilir (uygulamada nil).
+    var metinOturumuKancasi: (@MainActor (MetinOnayiOturumu) -> Void)? {
+        get { self[MetinOturumuKancasiAnahtari.self] }
+        set { self[MetinOturumuKancasiAnahtari.self] = newValue }
+    }
+}
+
 /// Metin onayı (ücretli kapı). Bütün kararlar `MetinOnayiOturumu`'ndadır; burada yalnız çizilir ve çağrılır.
 /// Hiçbir düğmeye kısayol ya da varsayılan eylem bağlı değildir: "Onayla ve üret" yalnız tıklamayla (ya da odaktaki düğmeye Space ile) gider.
 /// Yerleşim: üst başlık, orta iki sütun (her biri kendi kaydırmasıyla), altta HER ZAMAN görünen düzeltme/onay çubuğu.
@@ -8,6 +17,7 @@ struct MetinOnayiEkrani: View {
     let isOturumu: IsOturumu
     /// Ekran görününce bir kez kurulur (üst görünümün her çiziminde yeniden kurulmaz); yanıt yoksa kurulmaz.
     @State private var o: MetinOnayiOturumu?
+    @Environment(\.metinOturumuKancasi) private var kanca
 
     init(isOturumu: IsOturumu) {
         self.isOturumu = isOturumu
@@ -18,7 +28,7 @@ struct MetinOnayiEkrani: View {
             if let o { icerik(o) } else { Color.clear }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .onAppear { if o == nil { o = isOturumu.metinOturumu() } }
+        .onAppear { if o == nil { o = isOturumu.metinOturumu(); if let o { kanca?(o) } } }
     }
 
     private func icerik(_ o: MetinOnayiOturumu) -> some View {
@@ -66,12 +76,28 @@ struct MetinOnayiEkrani: View {
 private struct SolSutun: View {
     let o: MetinOnayiOturumu
 
+    /// TEK düzenleyici örneği: çakışmaya girip çıkarken yalnız çevresi değişir (kimlik sabit), böylece odak, geri alma ve bileşim korunur.
     var body: some View {
+        let cakisma = o.durum.cakisma
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                if o.durum.cakisma { cakisma } else {
-                    BolumBasligi(metin: "Metin")
-                    Duzenleyici(o: o, yukseklik: 190, etiket: "Metin")
+                if cakisma { UyariSatiri(metin: "metin bu arada değişti") }
+                HStack(alignment: .top, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        BolumBasligi(metin: cakisma ? "Senin düzenlemen" : "Metin")
+                        Duzenleyici(o: o, yukseklik: 190, etiket: cakisma ? "Senin düzenlemen" : "Metin")
+                    }
+                    if cakisma {
+                        VStack(alignment: .leading, spacing: 6) {
+                            BolumBasligi(metin: "Yeni taslak")
+                            DuzenleyiciKutusu(metin: o.yeniTaslakMetni ?? "", saltOkunur: true, yukseklik: 190, etiket: "Yeni taslak", yaz: { _ in })
+                        }
+                    }
+                }
+                if cakisma {
+                    Button { o.yeniTaslagiAl() } label: { Text(verbatim: "Yeni taslağı al") }
+                        .buttonStyle(IkincilDugmeStili()).focusEffectDisabled()
+                        .disabled(!o.yeniTaslakEtkin)
                 }
                 BolumBasligi(metin: "Önizleme").padding(.top, 6)
                 onizleme
@@ -79,25 +105,6 @@ private struct SolSutun: View {
             }
             .padding(.bottom, 12)
             .padding(.trailing, 4)
-        }
-    }
-
-    private var cakisma: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            UyariSatiri(metin: "metin bu arada değişti")
-            HStack(alignment: .top, spacing: 10) {
-                VStack(alignment: .leading, spacing: 6) {
-                    BolumBasligi(metin: "Senin düzenlemen")
-                    Duzenleyici(o: o, yukseklik: 170, etiket: "Senin düzenlemen")
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    BolumBasligi(metin: "Yeni taslak")
-                    DuzenleyiciKutusu(metin: o.yeniTaslakMetni ?? "", saltOkunur: true, yukseklik: 170, etiket: "Yeni taslak", yaz: { _ in })
-                }
-            }
-            Button { o.yeniTaslagiAl() } label: { Text(verbatim: "Yeni taslağı al") }
-                .buttonStyle(IkincilDugmeStili()).focusEffectDisabled()
-                .disabled(!o.yeniTaslakEtkin)
         }
     }
 
@@ -149,7 +156,9 @@ private struct Duzenleyici: View {
     let etiket: String
     var body: some View {
         DuzenleyiciKutusu(metin: o.durum.metin, saltOkunur: o.duzenlemeKilitli, yukseklik: yukseklik, etiket: etiket, yaz: { o.yaz($0) },
-                          modelMetni: { o.durum.metin }, baglan: { o.canliMetin = $0 }, bilesim: { o.bilesimDegisti(metin: $0) })
+                          modelMetni: { o.durum.metin },
+                          baglan: { kimlik, f in if let f { o.canliBagla(kimlik, f) } else { o.canliBirak(kimlik) } },
+                          bilesim: { o.bilesimDegisti(metin: $1, kimlik: $0) })
     }
 }
 
@@ -160,8 +169,8 @@ private struct DuzenleyiciKutusu: View {
     let etiket: String
     let yaz: (String) -> Void
     var modelMetni: (() -> String)?
-    var baglan: ((@escaping () -> String?) -> Void)?
-    var bilesim: ((Bool) -> Void)?
+    var baglan: ((UUID, (() -> String?)?) -> Void)?
+    var bilesim: ((UUID, Bool) -> Void)?
     @State private var odakta = false
 
     var body: some View {
@@ -267,6 +276,7 @@ private struct AltCubuk: View {
                     }
                 }
                 Spacer(minLength: 8)
+                if let n = o.bilesimNedeni { Text(verbatim: n).font(.system(size: 12)).foregroundStyle(Tema.ikincil).multilineTextAlignment(.trailing) }
                 if o.bekliyor { Text(verbatim: "Sunucu yanıtı bekleniyor…").font(.system(size: 12)).foregroundStyle(Tema.ikincil) }
                 Button { o.onayla() } label: { Text(verbatim: "Onayla ve üret") }
                     .buttonStyle(BirincilDugmeStili()).focusEffectDisabled()
@@ -288,7 +298,7 @@ private struct NotAlani: View {
         ZStack(alignment: .topLeading) {
             DuzMetinAlani(metin: o.not, saltOkunur: o.notKilitli, yaz: { o.notYaz($0) }, font: .systemFont(ofSize: 12.5),
                           enCok: NOT_EN_COK, etiket: "Düzeltme notu", odakDegisti: { odakta = $0 },
-                          modelMetni: { o.not }, bilesim: { o.bilesimDegisti(not: $0) })
+                          modelMetni: { o.not }, bilesim: { o.bilesimDegisti(not: $1, kimlik: $0) })
             if o.not.isEmpty {
                 Text(verbatim: "Kancayı biraz daha merak uyandırıcı yap…").font(.system(size: 12.5)).foregroundStyle(Tema.soluk)
                     .padding(.horizontal, 13).padding(.vertical, 8).allowsHitTesting(false).accessibilityHidden(true)

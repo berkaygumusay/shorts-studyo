@@ -90,7 +90,14 @@ private struct IsSahnesi: View {
         VStack(spacing: 8) {
             if let h = oturum.yukleyici.hata { HataKutusu(ileti: h).padding(.horizontal, 16) }
             // Kayıt düzeyindeki ileti (ör. 409 sonrası ekran değişti): metin ekranı kendi iletisini gösterir, diğerlerinde bu satır kalır.
-            if ekran != .metin, let h = oturum.bildirilenHata { HataKutusu(ileti: h).padding(.horizontal, 16) }
+            if ekran != .metin, let h = oturum.bildirilenHata {
+                HStack(alignment: .top, spacing: 8) {
+                    HataKutusu(ileti: h)
+                    Button { oturum.bildirilenHatayiKapat() } label: { Text(verbatim: "Kapat") }
+                        .buttonStyle(IkincilDugmeStili()).focusEffectDisabled()
+                }
+                .padding(.horizontal, 16)
+            }
             switch ekran {
             case .metin:
                 MetinOnayiEkrani(isOturumu: oturum)
@@ -106,5 +113,6 @@ private struct IsSahnesi: View {
         .onAppear { oturum.baslat() }
         .onDisappear { oturum.durdur() }
         .onChange(of: oturum.imza, initial: true) { _, y in oturum.yukleyici.imzaDegisti(y) }
+        .onChange(of: oturum.veri) { _, _ in oturum.yanitGeldi() }
     }
 }

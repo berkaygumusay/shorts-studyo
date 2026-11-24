@@ -23,10 +23,11 @@ struct DuzMetinAlani: NSViewRepresentable {
     var odakDegisti: ((Bool) -> Void)?
     /// Modelin O ANKİ metni (yazımdan sonra görünümü yeniden hizalamak için); verilmezse `metin`.
     var modelMetni: (() -> String)?
-    /// Canlı düzenleyici metnini veren işlevi bağlar (kaldırılırken nil döner); tıklama anı denetimi için.
-    var baglan: ((@escaping () -> String?) -> Void)?
-    /// Giriş yöntemi bileşimi açıldı/kapandı.
-    var bilesim: ((Bool) -> Void)?
+    /// Canlı düzenleyici metnini veren işlevi bu düzenleyicinin kimliğiyle bağlar; kaldırılırken işlev nil gelir.
+    /// Alıcı yalnız AYNI kimlikle bırakılanı bırakır (yeni düzenleyici eskisinden önce bağlanmış olabilir).
+    var baglan: ((UUID, (() -> String?)?) -> Void)?
+    /// Giriş yöntemi bileşimi açıldı/kapandı (düzenleyici kimliğiyle).
+    var bilesim: ((UUID, Bool) -> Void)?
 
     func makeCoordinator() -> Koordinator { Koordinator(self) }
 
@@ -86,7 +87,7 @@ struct DuzMetinAlani: NSViewRepresentable {
         tv.isSelectable = true
         k.sonSaltOkunur = saltOkunur
         kaydirma.documentView = tv
-        baglan?({ [weak tv] in tv?.string })
+        baglan?(k.kimlik, { [weak tv] in tv?.string })
         return kaydirma
     }
 
@@ -100,19 +101,22 @@ struct DuzMetinAlani: NSViewRepresentable {
             k.geriAlma.removeAllActions()
         }
         tv.setAccessibilityLabel(etiket)
+        baglan?(k.kimlik, { [weak tv] in tv?.string })   // her güncellemede yeniden bağlanır: bırakma yalnız kimlikle yapıldığı için zararsız
         k.senkronla(tv, hedef: metin)
+        if tv.hasMarkedText() != k.bilesimAcik { k.yenidenDegerlendir() }
     }
 
     static func dismantleNSView(_ kaydirma: NSScrollView, coordinator k: Koordinator) {
         k.geriAlma.removeAllActions()
-        k.ust.baglan?({ nil })
+        k.ust.baglan?(k.kimlik, nil)
         if let tv = kaydirma.documentView as? DuzTextView {
             tv.delegate = nil
             tv.textStorage?.delegate = nil
             tv.odakDegisti = nil
             tv.bilesimDegisti = nil
         }
-        if k.bilesimAcik { k.bilesimAcik = false; k.ust.bilesim?(false) }
+        k.bilesimAcik = false
+        k.ust.bilesim?(k.kimlik, false)
     }
 
     final class Koordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
@@ -120,6 +124,7 @@ struct DuzMetinAlani: NSViewRepresentable {
         weak var tv: DuzTextView?
         /// Bu düzenleyiciye özel geri alma yöneticisi (paylaşılan pencere yöneticisi değil).
         let geriAlma = UndoManager()
+        let kimlik = UUID()
         var sonSaltOkunur = false
         var bilesimAcik = false
         private var guncelleniyor = false
@@ -171,17 +176,26 @@ struct DuzMetinAlani: NSViewRepresentable {
 
         /// Her depolama düzenlemesi (kullanıcı, yapıştırma, geri alma, yineleme) buradan geçer; programatik yazım ve bileşim hariç.
         func textStorage(_ ts: NSTextStorage, didProcessEditing mask: NSTextStorageEditActions, range: NSRange, changeInLength delta: Int) {
-            guard mask.contains(.editedCharacters), !guncelleniyor, let tv, !tv.hasMarkedText() else { return }
+            guard mask.contains(.editedCharacters), !guncelleniyor, let tv else { return }
+            yenidenDegerlendir()   // geri alma/silme bileşimi sessizce kaldırmış olabilir: işaret yeniden okunur
+            guard !tv.hasMarkedText() else { return }
             yayinla(tv)
         }
 
-        /// Bileşim açıldı/kapandı. Kapanınca biriken metin modele işlenir ve model/görünüm hizalanır.
+        /// Bileşim işareti gerçekte ne ise ona göre güncellenir; kapanmışsa biriken metin modele işlenir ve hizalanır.
         func bilesimDegisti() {
             guard let tv else { return }
             let acik = tv.hasMarkedText()
-            if acik != bilesimAcik { bilesimAcik = acik; ust.bilesim?(acik) }
+            if acik != bilesimAcik { bilesimAcik = acik; ust.bilesim?(kimlik, acik) }
             if !acik { yayinla(tv) }
         }
+
+        /// İşareti her olaydan SONRA okur (olay sırasında henüz güncellenmemiş olabilir).
+        func yenidenDegerlendir() {
+            DispatchQueue.main.async { [weak self] in self?.bilesimDegisti() }
+        }
+
+        func textViewDidChangeSelection(_ n: Notification) { yenidenDegerlendir() }
 
         private func yayinla(_ tv: DuzTextView) {
             let metin = tv.string
@@ -219,7 +233,10 @@ final class DuzTextView: NSTextView {
     }
     override func resignFirstResponder() -> Bool {
         let s = super.resignFirstResponder()
-        if s { odakDegisti?(false) }
+        if s {
+            odakDegisti?(false)
+            DispatchQueue.main.async { [weak self] in self?.bilesimDegisti?() }   // odak kaybı bileşimi kesinleştirir ya da atar
+        }
         return s
     }
     override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {

@@ -305,11 +305,31 @@ public final class IsOturumu {
     public func metinOturumu() -> MetinOnayiOturumu? {
         guard let y = veri else { return nil }
         return MetinOnayiOturumu(ad: ad, api: api, model: model, yukleyici: yukleyici, yanit: y,
-                                 kayitHatasi: { [weak self] in self?.bildirilenHata = $0 })
+                                 kayitHatasi: { [weak self] in self?.hataBildir($0) })
     }
 
     /// Ekran değişse de (ör. 409 sonrası yeniden okuma işi ilerletti) kaybolmayan, kayıt düzeyinde görünür ileti.
+    /// Kapatılabilir; yeniden okumadan sonra gelen BİR SONRAKİ durum değişikliğinde (iş ilerledi) kendiliğinden kalkar.
     public private(set) var bildirilenHata: String?
+    @ObservationIgnored private var hataImzasi: String?
+    @ObservationIgnored private var hataYenilendi = false
+
+    private func yanitImzasi() -> String? { veri.map { "\($0.kayit.durum.rawValue)|\($0.kayit.asama.rawValue)|\($0.kayit.guncelleme)" } }
+
+    func hataBildir(_ ileti: String?) {
+        bildirilenHata = ileti
+        hataImzasi = yanitImzasi()
+        hataYenilendi = false
+    }
+
+    public func bildirilenHatayiKapat() { bildirilenHata = nil }
+
+    /// Görünüm yeni yanıtta çağırır: hatadan sonraki ilk değişiklik hatayı doğuran yeniden okumadır (hata kalır, imza güncellenir);
+    /// ondan sonraki her durum değişikliği hatayı çözülmüş sayar.
+    public func yanitGeldi() {
+        guard bildirilenHata != nil, let yeni = yanitImzasi(), yeni != hataImzasi else { return }
+        if hataYenilendi { bildirilenHata = nil } else { hataYenilendi = true; hataImzasi = yeni }
+    }
 
     /// Üretim ekranının oturumu (yanıt yüklenmeden de kurulur: ekran "yükleniyor" gösterir); yükleyici bu oturumunkidir.
     public func uretimOturumu() -> UretimOturumu {

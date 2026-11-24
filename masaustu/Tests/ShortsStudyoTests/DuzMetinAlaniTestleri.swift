@@ -28,7 +28,7 @@ private struct DenemeGorunumu: View {
     let m: DenemeModeli
     var body: some View {
         VStack {
-            DuzMetinAlani(metin: m.metin, saltOkunur: m.salt, yaz: { m.yaz($0) }, etiket: "a", modelMetni: { m.metin }, bilesim: { m.bilesim = $0 })
+            DuzMetinAlani(metin: m.metin, saltOkunur: m.salt, yaz: { m.yaz($0) }, etiket: "a", modelMetni: { m.metin }, bilesim: { _, a in m.bilesim = a })
                 .frame(height: 100)
             DuzMetinAlani(metin: m.not, saltOkunur: m.salt, yaz: { m.notYaz($0) }, enCok: 10, etiket: "n", modelMetni: { m.not })
                 .frame(height: 50)
