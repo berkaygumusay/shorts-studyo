@@ -201,6 +201,53 @@ struct KabukTestleri {
         #expect(acilisHatasiSiniflandir(kod: 1, stderr: ["bilinmeyen"]).tur == .diger)
     }
 
+    @Test func ajan_kosulu_satiri_sinirlanir_ve_denetim_karakterleri_atilir() {
+        let uzun = "Claude jetonu Anahtar Zinciri'nde yok " + String(repeating: "x", count: 5000)
+        let h = acilisHatasiSiniflandir(kod: 1, stderr: [uzun])
+        #expect(h.tur == .ajanKosulu && h.ileti.count == 300 && h.ileti.hasPrefix("Claude jetonu Anahtar Zinciri'nde yok "))
+        let kirli = "sandbox-exec bulunamadı\u{1B}[31m\u{07}\r\t son"
+        #expect(acilisHatasiSiniflandir(kod: 1, stderr: [kirli]).ileti == "sandbox-exec bulunamadı[31m son")
+        #expect(acilisHatasiSiniflandir(kod: 1, stderr: [kirli]).satirlar == [kirli], "ham satırlar değişmez")
+    }
+
+    @Test func ajan_kipi_etiketi_insan_okunur_degerler_ayni() {
+        #expect(AyarlarModeli.ajanKipiEtiketi("gercek") == "Gerçek ajan (Claude aboneliğinden harcar)")
+        #expect(AyarlarModeli.ajanKipiEtiketi("sahte") == "Sahte ajan (kayıtlı yanıtlar)")
+        #expect(AyarlarModeli.AJAN_KIPLERI == ["sahte", "gercek"])
+    }
+
+    /// Sözleşme: Swift'in tanıdığı ön koşul parçaları `arayuz/src/ana.ts`'deki gerçek iletilerle birebir aynı kalmalı;
+    /// sunucu iletiyi değiştirirse sınıflandırma sessizce `.diger`'e düşerdi.
+    @Test func ajan_kosulu_iletileri_ana_ts_ile_eslesir() throws {
+        let depo = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let ana = try String(contentsOf: depo.appendingPathComponent("arayuz/src/ana.ts"), encoding: .utf8)
+        func atilanlar(_ metin: String) -> [String] {
+            var cikti: [String] = []
+            var kalan = Substring(metin)
+            while let r = kalan.range(of: "throw new Error(\"") {
+                kalan = kalan[r.upperBound...]
+                guard let son = kalan.firstIndex(of: "\"") else { break }
+                cikti.append(String(kalan[..<son]))
+                kalan = kalan[son...]
+            }
+            return cikti
+        }
+        // ileri: her parça ana.ts'de atılan bir iletinin başında yer alır
+        let tumu = atilanlar(ana)
+        for parca in ajanKosuluIletileri {
+            #expect(tumu.contains { $0.hasPrefix(parca) }, "ana.ts'de yok: \(parca)")
+        }
+        // geri: gercekOnKosullari içinde atılan her ileti bir parçayla başlar
+        let bas = try #require(ana.range(of: "export function gercekOnKosullari"))
+        let govde = String(ana[bas.upperBound...].prefix(upTo: try #require(ana[bas.upperBound...].range(of: "\n}\n")).lowerBound))
+        let onKosulIletileri = atilanlar(govde)
+        #expect(onKosulIletileri.count >= 5)
+        for ileti in onKosulIletileri {
+            #expect(ajanKosuluIletileri.contains { ileti.hasPrefix($0) }, "Swift listesinde yok: \(ileti)")
+        }
+    }
+
     @Test func gecersiz_port_yazilmaz() {
         let d = gecici()
         let a = AyarlarModeli(ortam: [:], defaults: d, depo: nil)

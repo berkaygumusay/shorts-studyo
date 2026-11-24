@@ -172,8 +172,9 @@ public final class PaketOturumu: BittiKaynagi {
     public var paketVar: Bool { paket != nil }
     public var eylemSonucu: EylemSonucu? { dosya.sonuc }
 
-    /// Yayın metni paketin YAYIN.md'sinden; yoksa "bilinmiyor". Ekran yazısı bu paketlerde yoktur (bölüm gösterilmez).
+    /// Bu paketlerde kare uyarısı yoktur (bölüm gösterilmez).
     public var kareUyarilari: [String] { [] }
+    /// Yayın metni paketin YAYIN.md'sinden; yoksa "bilinmiyor". Ekran yazısı bu paketlerde yoktur (bölüm gösterilmez).
     public var yayinMetinleri: YayinMetinleri {
         let y = veri?.yayin
         return YayinMetinleri(basliklar: y?.basliklar, aciklama: y?.aciklama, sabitYorum: y?.sabitYorum, ekranYazilari: [], bilinmiyor: y == nil)

@@ -31,6 +31,13 @@ let ajanKosuluIletileri = [
     "ARAYUZ_AJAN sahte ya da gercek olmalı",
 ]
 
+/// Kullanıcıya gösterilen tek stderr satırı: denetim karakterleri atılır, en çok 300 karakter.
+let gosterilenAzamiKarakter = 300
+func gosterilecekSatir(_ satir: String) -> String {
+    let temiz = String(String.UnicodeScalarView(satir.unicodeScalars.filter { $0.properties.generalCategory != .control }))
+    return String(temiz.prefix(gosterilenAzamiKarakter))
+}
+
 /// `SunucuSureci` bu satırı halkaya, açılış sınırı dolunca ekler (sınıflandırma buna bakar).
 let zamanAsimiEki = "içinde açılmadı"
 /// Süreç hiç başlatılamadıysa halkadaki tek satır.
@@ -54,7 +61,7 @@ public func acilisHatasiSiniflandir(kod: Int32, stderr: [String], hazirdiktanSon
         return AcilisHatasi(tur: .portKullanimda, ileti: "Port kullanımda; Ayarlar'dan başka port seç, sonra uygulamayı kapatıp aç.", satirlar: stderr)
     }
     if let satir = stderr.suffix(siniflandirmaSatiri).last(where: { s in ajanKosuluIletileri.contains { s.contains($0) } }) {
-        return AcilisHatasi(tur: .ajanKosulu, ileti: satir, satirlar: stderr)
+        return AcilisHatasi(tur: .ajanKosulu, ileti: gosterilecekSatir(satir), satirlar: stderr)
     }
     if var_(zamanAsimiEki) {
         let satir = stderr.last(where: { $0.contains(zamanAsimiEki) }) ?? "sunucu zamanında açılmadı"

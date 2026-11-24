@@ -185,6 +185,14 @@ public struct AyarAlani: Equatable, Sendable {
 public final class AyarlarModeli {
     public static let NOT = "Değişiklik uygulamanın bir sonraki açılışında geçerli"
     public static let AJAN_KIPLERI = ["sahte", "gercek"]
+    /// Seçicide gösterilen insan okunur ad; saklanan değer (`sahte`/`gercek`) değişmez.
+    public static func ajanKipiEtiketi(_ kip: String) -> String {
+        switch kip {
+        case "gercek": return "Gerçek ajan (Claude aboneliğinden harcar)"
+        case "sahte": return "Sahte ajan (kayıtlı yanıtlar)"
+        default: return kip
+        }
+    }
 
     public var ajanKipi: String { didSet { kaydet() } }
     public var senaryoDizini: String { didSet { kaydet() } }

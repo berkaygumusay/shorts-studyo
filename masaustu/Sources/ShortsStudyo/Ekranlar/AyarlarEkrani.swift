@@ -14,9 +14,9 @@ struct AyarlarEkrani: View {
                     BolumBasligi(metin: "Sunucu")
                     alanSatiri("Ajan kipi", alan: ayarlar.ajanAlani) {
                         Picker(selection: $ayarlar.ajanKipi) {
-                            ForEach(AyarlarModeli.AJAN_KIPLERI, id: \.self) { Text(verbatim: $0).tag($0) }
+                            ForEach(AyarlarModeli.AJAN_KIPLERI, id: \.self) { Text(verbatim: AyarlarModeli.ajanKipiEtiketi($0)).tag($0) }
                         } label: { Text(verbatim: "Ajan kipi") }
-                        .labelsHidden().frame(width: 160, alignment: .leading)
+                        .labelsHidden().frame(width: 320, alignment: .leading)
                         .disabled(ayarlar.ajanAlani.saltOkunur)
                     }
                     alanSatiri("Senaryo dizini", alan: ayarlar.senaryoAlani) {
