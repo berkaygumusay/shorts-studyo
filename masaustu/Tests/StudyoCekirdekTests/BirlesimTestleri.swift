@@ -9,7 +9,7 @@ struct BirlesimTestleri {
     static let depo = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
-    /// Çekirdek sunucu tüketicisi için ortak kutu.
+    /// Keşif olay akışından ayrıştırılan SSE olaylarını toplayan kutu.
     final class OlayKutusuSSE: @unchecked Sendable {
         private let kilit = NSLock()
         private var _olaylar: [SSEOlayi] = []
@@ -34,14 +34,22 @@ struct BirlesimTestleri {
         return Int(UInt16(bigEndian: a.sin_port))
     }
 
-    /// Koşul sağlanana ya da süre dolana dek yoklar.
-    static func yokla<T>(_ sn: Double, _ al: () async -> T?) async -> T? {
-        let son = Date().addingTimeInterval(sn)
-        while true {
+    /// Bütün testin ortak son tarihi (`.timeLimit(.minutes(5))`in altında kalır): her bekleme kalan süreyle sınırlanır.
+    struct Sinir: Sendable {
+        let son: Date
+        init(sn: Double = 270) { son = Date().addingTimeInterval(sn) }
+        var kalan: Double { son.timeIntervalSinceNow }
+    }
+
+    /// Koşul sağlanana, kendi süresi / ortak sınır dolana ya da görev iptal edilene dek yoklar (iptal yutulmaz).
+    static func yokla<T>(_ sinir: Sinir, _ sn: Double, _ al: () async -> T?) async -> T? {
+        let son = min(Date().addingTimeInterval(sn), sinir.son)
+        while !Task.isCancelled {
             if let d = await al() { return d }
             if Date() >= son { return nil }
             try? await Task.sleep(for: .milliseconds(250))
         }
+        return nil
     }
 
     @Test(.timeLimit(.minutes(5)))
@@ -52,30 +60,36 @@ struct BirlesimTestleri {
         try fm.createDirectory(at: cocukTmp, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: taban) }
         let port = try #require(Self.bosPort())
+        let sinir = Sinir()
 
         let ortam = cocukOrtami(
-            surec: ["ARAYUZ_TEST": "1", "UV_OFFLINE": "1", "ARAYUZ_PORT": String(port), "HOME": NSHomeDirectory(), "TMPDIR": cocukTmp.path + "/"],
+            surec: ["ARAYUZ_TEST": "1", "UV_OFFLINE": "1", "ARAYUZ_PORT": String(port), "HOME": NSHomeDirectory(), "TMPDIR": cocukTmp.path + "/"]
+                .merging(ProcessInfo.processInfo.environment["UV_CACHE_DIR"].map { ["UV_CACHE_DIR": $0] } ?? [:]) { $1 },
             ayarlar: StudyoAyarlari(), depo: Self.depo, ev: NSHomeDirectory(), kip: .duman)
         let sunucu = SunucuSureci(komut: .duman(depo: Self.depo, ortam: ortam))
         let kutu = OlayKutusu()
         kutu.tuket(sunucu.baslat())
 
         // Başarısız da olsa sunucu her zaman durdurulur.
-        await govde(sunucu: sunucu, kutu: kutu, port: port, cocukTmp: cocukTmp)
+        await govde(sunucu: sunucu, kutu: kutu, port: port, cocukTmp: cocukTmp, sinir: sinir)
+        // İptal edilmiş (zaman sınırı) görevde de durdurma tam çalışsın diye ayrı görevde.
         let pgid = sunucu.pgid
-        await sunucu.durdur()
-        if let g = pgid { #expect(grupBos(g), "sunucu süreç grubu boşalmadı") }
+        await Task.detached { await sunucu.durdur() }.value
+        if let g = pgid { #expect(grupBos(g), "sunucu süreç grubu boşalmadı") } else { Issue.record("sunucu hiç başlamadı (pgid yok)") }
         #expect(await kutu.bekle(10) { kutu.cikti != nil })
-        let kalan = ((try? fm.contentsOfDirectory(atPath: cocukTmp.path)) ?? []).filter { $0.hasPrefix("duman-") }
+        let kalan = try fm.contentsOfDirectory(atPath: cocukTmp.path).filter { $0.hasPrefix("duman-") }
         #expect(kalan.isEmpty, "sunucunun geçici dizini kaldı: \(kalan)")
     }
 
-    func govde(sunucu: SunucuSureci, kutu: OlayKutusu, port: Int, cocukTmp: URL) async {
-        guard await kutu.bekle(90, { kutu.hazir != nil || kutu.cikti != nil }), let hazir = kutu.hazir else {
+    func govde(sunucu: SunucuSureci, kutu: OlayKutusu, port: Int, cocukTmp: URL, sinir: Sinir) async {
+        guard await kutu.bekle(min(90, max(sinir.kalan, 0)), { kutu.hazir != nil || kutu.cikti != nil }), let hazir = kutu.hazir else {
             Issue.record("sunucu hazır olmadı: \(kutu.cikti?.kuyruk.suffix(10).joined(separator: " | ") ?? "zaman aşımı")")
             return
         }
         #expect(hazir.port == port)
+        // TMPDIR denetimi boş geçmesin: sunucu kendi geçici dizinini tam olarak bizim TMPDIR'ımızın altında açmış olmalı.
+        let acik = ((try? FileManager.default.contentsOfDirectory(atPath: cocukTmp.path)) ?? []).filter { $0.hasPrefix("duman-") }
+        #expect(acik.count == 1, "TMPDIR altında tam bir duman-* beklenirdi: \(acik)")
         let taban = URL(string: "http://127.0.0.1:\(port)")!
         let api = Istemci(taban: taban)
 
@@ -100,10 +114,15 @@ struct BirlesimTestleri {
         defer { akisGorevi.cancel() }
 
         func kesif(_ d: KesifDurumu) async -> Kesif? {
-            await Self.yokla(60) { () async -> Kesif? in
-                if case .tamam(_, let k) = await api.kesifOku(kimlik: k0.kimlik), k.durum == d { return k }
+            var hataVar = false
+            let k = await Self.yokla(sinir, 60) { () async -> Kesif? in
+                if case .tamam(_, let k) = await api.kesifOku(kimlik: k0.kimlik) {
+                    if k.durum == d { return k }
+                    if k.durum == .hata { hataVar = true; Issue.record("keşif hata verdi (\(d.rawValue) beklenirken): \(k.hata ?? "?")"); return k }
+                }
                 return nil
             }
+            return hataVar ? nil : k
         }
         guard let tur = await kesif(.turBekliyor) else { Issue.record("tur_bekliyor'a ulaşılamadı"); return }
         #expect(tur.turler.contains { $0.anahtar == "gizem" })
@@ -112,19 +131,19 @@ struct BirlesimTestleri {
         guard let konular = await kesif(.konuBekliyor) else { Issue.record("konu_bekliyor'a ulaşılamadı"); return }
         let tiklanabilir = konular.konular.filter(\.tiklanabilir)
         #expect(tiklanabilir.map(\.baslik) == ["The Ghost Train"])
-        guard let konu = tiklanabilir.first else { return }
-        #expect(await Self.yokla(20) { akis.olaylar.isEmpty ? nil : true } != nil, "keşif akışından olay gelmedi")
+        guard let konu = tiklanabilir.first else { Issue.record("tıklanabilir konu yok"); return }
+        #expect(await Self.yokla(sinir, 20) { akis.olaylar.isEmpty ? nil : true } != nil, "keşif akışından olay gelmedi")
 
         // Konu seçimi -> iş.
         guard case .tamam(202, _) = await api.konuSec(kimlik: k0.kimlik, aday: konu.aday) else { Issue.record("konuSec 202 değil"); return }
-        let ad = await Self.yokla(30) { () async -> String? in
+        let ad = await Self.yokla(sinir, 30) { () async -> String? in
             if case .tamam(_, let d) = await api.durum() { return isAdiBul(durum: d, kesif: k0.kimlik, aday: konu.aday) }
             return nil
         }
         guard let isAdi = ad else { Issue.record("iş adı bulunamadı"); return }
 
         // Metin onayı kapısı.
-        let onayYaniti = await Self.yokla(120) { () async -> IsYaniti? in
+        let onayYaniti = await Self.yokla(sinir, 120) { () async -> IsYaniti? in
             if case .tamam(_, let y) = await api.isOku(ad: isAdi) {
                 if y.kayit.durum == .hata { return y }
                 if y.kayit.asama == .metinOnayi, y.kayit.durum == .bekliyor, y.taslak != nil { return y }
@@ -143,7 +162,7 @@ struct BirlesimTestleri {
         else { Issue.record("metinOnayla 202 değil"); return }
 
         // Üretim: bitti'ye dek.
-        let sonuc = await Self.yokla(240) { () async -> (IsYaniti?, String?)? in
+        let sonuc = await Self.yokla(sinir, 240) { () async -> (IsYaniti?, String?)? in
             if case .tamam(_, let y) = await api.isOku(ad: isAdi) {
                 if y.kayit.durum == .bitti || y.kayit.durum == .hata || y.kayit.durum == .goruntuYetersiz { return (y, nil) }
             }
@@ -152,11 +171,13 @@ struct BirlesimTestleri {
         }
         guard let sonuc else { Issue.record("üretim bitmedi (zaman aşımı)"); return }
         if let kilit = sonuc.1 { Issue.record("sunucu kilitlendi: \(kilit)"); return }
-        guard let bitis = sonuc.0 else { return }
+        guard let bitis = sonuc.0 else { Issue.record("üretim sonucu yok"); return }
         guard bitis.kayit.durum == .bitti else {
             Issue.record("iş bitmedi: durum=\(bitis.kayit.durum) hata=\(bitis.kayit.hata?.ileti ?? "-") adim=\(bitis.kayit.hata?.adim.map { $0.rawValue } ?? "-")")
             return
         }
+
+        if case .tamam(_, let d) = await api.durum() { #expect(!d.kilitli, "iş bittikten sonra sunucu kilitli: \(d.kilitNedeni ?? "?")") } else { Issue.record("bitişte durum okunamadı") }
 
         // Medya.
         if case .tamam(200, let v) = await api.medya(ad: isAdi, anahtar: .video) { #expect(!v.isEmpty) } else { Issue.record("medya(video) 200 değil") }
@@ -166,10 +187,14 @@ struct BirlesimTestleri {
             r.setValue("bytes=0-99", forHTTPHeaderField: "Range")
             let c = URLSessionConfiguration.ephemeral
             c.httpShouldSetCookies = false; c.httpCookieStorage = nil
-            if let (veri, y) = try? await URLSession(configuration: c).data(for: r), let h = y as? HTTPURLResponse {
+            let oturum = URLSession(configuration: c)
+            defer { oturum.invalidateAndCancel() }
+            do {
+                let (veri, y) = try await oturum.data(for: r)
+                guard let h = y as? HTTPURLResponse else { Issue.record("Range yanıtı HTTP değil"); return }
                 #expect(h.statusCode == 206)
                 #expect(veri.count == 100)
-            } else { Issue.record("Range isteği başarısız") }
+            } catch { Issue.record("Range isteği başarısız: \(error)") }
         } else { Issue.record("medyaCerezi yok") }
 
         // Ajan modelleri bu sunucuda yok.

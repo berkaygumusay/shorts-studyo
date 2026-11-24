@@ -110,6 +110,7 @@ struct DuzMetinAlani: NSViewRepresentable {
         k.geriAlma.removeAllActions()
         k.ust.baglan?(k.kimlik, nil)
         if let tv = kaydirma.documentView as? DuzTextView {
+            k.yayinla(tv)   // bileşim kapanmadan önce bekleyen metin modele iner (bilesim(false) onayı açar)
             tv.delegate = nil
             tv.textStorage?.delegate = nil
             tv.odakDegisti = nil
@@ -197,7 +198,7 @@ struct DuzMetinAlani: NSViewRepresentable {
 
         func textViewDidChangeSelection(_ n: Notification) { yenidenDegerlendir() }
 
-        private func yayinla(_ tv: DuzTextView) {
+        func yayinla(_ tv: DuzTextView) {
             let metin = tv.string
             if !tamEsit(metin, model) { ust.yaz(metin) }
             // Model metni farklı kabul ettiyse (kısaltma, ret) görünüm modele hizalanır; yeniden girişten kaçınmak için sonraya.

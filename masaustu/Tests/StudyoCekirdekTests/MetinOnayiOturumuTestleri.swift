@@ -421,6 +421,20 @@ struct MetinOnayiOturumuTestleri {
         io.durdur()
     }
 
+    @Test func metin_bilesimi_acikken_duzelt_de_kapali() async {
+        let m = await modelKur()
+        m.taslaklar.yaz("is-1", sha: "s1", metin: "elle")
+        let (io, o) = await kur(m)
+        let kim = UUID()
+        o.notYaz("kancayı güçlendir")
+        #expect(o.duzeltEtkin)
+        o.bilesimDegisti(metin: true, kimlik: kim)
+        #expect(!o.duzeltEtkin)
+        o.bilesimDegisti(metin: false, kimlik: kim)
+        #expect(o.duzeltEtkin)
+        io.durdur()
+    }
+
     @Test func bildirilen_hata_kapatilir_ve_sonraki_durum_degisikliginde_kalkar() async {
         let m = await modelKur()
         let (io, o) = await kur(m)
@@ -524,7 +538,7 @@ struct MetinOnayiOturumuTestleri {
         o.notYaz("n")
         #expect(o.onaylaEtkin && o.duzeltEtkin)
         o.bilesimDegisti(metin: true, kimlik: KIM)
-        #expect(!o.onaylaEtkin && o.duzeltEtkin)
+        #expect(!o.onaylaEtkin && !o.duzeltEtkin)
         o.onayla()
         await yarat()
         #expect(api.cagri("metinOnayla") == 0)

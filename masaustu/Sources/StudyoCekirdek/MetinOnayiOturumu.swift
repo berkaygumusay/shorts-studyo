@@ -107,7 +107,7 @@ public final class MetinOnayiOturumu {
     public var kilitli: Bool { model.kilitli }
     public var bekliyor: Bool { onay.bekliyor || duzeltIstegi.bekliyor }
     public var onaylaEtkin: Bool { !metinBilesimiAcik && durum.onaylaEtkin(kilitli: kilitli, bekliyor: bekliyor) }
-    public var duzeltEtkin: Bool { !notBilesimiAcik && durum.duzeltEtkin(not: not, kilitli: kilitli, bekliyor: bekliyor) }
+    public var duzeltEtkin: Bool { !notBilesimiAcik && !metinBilesimiAcik && durum.duzeltEtkin(not: not, kilitli: kilitli, bekliyor: bekliyor) }
     /// Not kutusu: bekleme sırasında ve taslak okunamadığında salt okunur.
     public var notKilitli: Bool { bekliyor || durum.yanit.taslak == nil }
     /// Metin kutusu bekleme sırasında salt okunurdur.
