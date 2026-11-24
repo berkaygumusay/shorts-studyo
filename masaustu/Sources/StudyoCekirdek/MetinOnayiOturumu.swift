@@ -57,8 +57,6 @@ public final class MetinOnayiOturumu {
     @ObservationIgnored private var canliKaynak: (kimlik: UUID, oku: @MainActor () -> String?)?
     @ObservationIgnored private var metinBilesimleri: Set<UUID> = []
     @ObservationIgnored private var notBilesimleri: Set<UUID> = []
-    /// Bileşim sürerken ertelenen yeniden tohumlama: bileşim bitince taslak metni kazanır.
-    @ObservationIgnored private var tohumBekliyor = false
 
     @ObservationIgnored private let api: StudyoAPI
     @ObservationIgnored private let model: StudyoModeli   // güçlü: model bu nesneyi sahiplenmez; başarı kapanışları `yenile()` kaybolmasın diye modeli güçlü tutar
@@ -99,7 +97,6 @@ public final class MetinOnayiOturumu {
     public func yanitUygula() {
         guard let y = yukleyici.veri else { return }
         durum.yanitGuncellendi(y, tohumla: !metinBilesimiAcik)
-        if metinBilesimiAcik, durum.tohumlanmayiBekliyor { tohumBekliyor = true }
         let a = metinIstekAnahtari(ad: ad, yanit: y)
         onay.anahtarDegisti(a)
         duzeltIstegi.anahtarDegisti(a)
@@ -131,17 +128,7 @@ public final class MetinOnayiOturumu {
     /// kapanışı yenisinin durumunu silmez. Kimlik kaldırılırken `false` ile bırakılır.
     public func bilesimDegisti(metin acik: Bool, kimlik: UUID) {
         if acik { metinBilesimleri.insert(kimlik) } else { metinBilesimleri.remove(kimlik) }
-        let oncekiAcik = metinBilesimiAcik
         metinBilesimiAcik = !metinBilesimleri.isEmpty
-        if oncekiAcik && !metinBilesimiAcik {
-            // Bileşim sürerken ertelenen yeniden tohumlama: kesinleşen bileşen metin (az önce `yaz` ile işlenmiş olabilir) taslağın üstüne yazılmaz.
-            if tohumBekliyor {
-                tohumBekliyor = false
-                durum.tohumlaZorla()
-                depo.sil(ad)
-            }
-            yanitUygula()
-        }
     }
     public func bilesimDegisti(not acik: Bool, kimlik: UUID) {
         if acik { notBilesimleri.insert(kimlik) } else { notBilesimleri.remove(kimlik) }

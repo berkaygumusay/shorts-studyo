@@ -15,11 +15,12 @@ final class DenemeModeli {
     var kutu = false
     var bilesim = false
     var goster = true
-    /// Bileşim kapanırken (bilesim(false)) modelin yeniden tohumlanması taklidi: bu metin modele yazılır.
-    var reseed: String?
+    /// Çağrı sırası günlüğü: "yaz", "bilesim:true/false".
+    @ObservationIgnored var gunluk: [String] = []
     @ObservationIgnored var yazimlar = 0
     func yaz(_ s: String) {
         yazimlar += 1
+        gunluk.append("yaz")
         if salt || tamEsit(s, metin) { return }
         metin = s
         kutu = false
@@ -35,7 +36,7 @@ private struct DenemeGorunumu: View {
                 DuzMetinAlani(metin: m.metin, saltOkunur: m.salt, yaz: { m.yaz($0) }, etiket: "a", modelMetni: { m.metin },
                               bilesim: { _, a in
                                   m.bilesim = a
-                                  if !a, let r = m.reseed { m.metin = r; m.reseed = nil }
+                                  m.gunluk.append("bilesim:\(a)")
                               })
                     .frame(height: 100)
             }
@@ -206,16 +207,51 @@ struct DuzMetinAlaniTestleri {
         #expect(!t.isAutomaticSpellingCorrectionEnabled && !t.isRichText && t.allowsUndo)
     }
 
-    @Test func ertelenmis_yeniden_tohumlama_bilesim_bitiminde_kazanir_model_gorunum_esit() async {
+    private var bos: NSRange { NSRange(location: NSNotFound, length: 0) }
+
+    @Test func onceden_isaret_yokken_bos_isaret_secimi_siler_model_esit() async {
+        let s = await Sahne.kur()
+        s.editor.setSelectedRange(NSRange(location: 0, length: 5))
+        s.editor.setMarkedText("", selectedRange: NSRange(location: 0, length: 0), replacementRange: bos)
+        await s.spin()
+        #expect(s.editor.string == "text here." && s.esit() && !s.m.bilesim)
+    }
+
+    @Test func onceden_isaret_yokken_bos_isaret_replacementRange_ile_siler_model_esit() async {
+        let s = await Sahne.kur()
+        s.editor.setMarkedText("", selectedRange: NSRange(location: 0, length: 0), replacementRange: NSRange(location: 0, length: 5))
+        await s.spin()
+        #expect(s.editor.string == "text here." && s.esit())
+    }
+
+    @Test func unmark_ile_kesinlesme_once_yaz_sonra_bilesim_false() async {
         let s = await Sahne.kur()
         s.editor.setSelectedRange(NSRange(location: 0, length: 0))
-        s.editor.setMarkedText("kan", selectedRange: NSRange(location: 3, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        s.editor.setMarkedText("kan", selectedRange: NSRange(location: 3, length: 0), replacementRange: bos)
         await s.spin()
-        s.m.reseed = "SUNUCU TASLAGI"        // bilesim(false) anında model yeniden tohumlanır
-        s.editor.insertText("KAN", replacementRange: NSRange(location: NSNotFound, length: 0))
+        s.m.gunluk = []
+        s.editor.unmarkText()
         await s.spin()
-        #expect(s.m.metin == "SUNUCU TASLAGI")                   // bileşen metin yeniden tohumlamanın üstüne yazılmadı
-        #expect(s.esit() && s.editor.string == "SUNUCU TASLAGI")
+        #expect(s.esit() && s.editor.string.hasPrefix("kan"))
+        let yazIdx = s.m.gunluk.firstIndex(of: "yaz"), bilIdx = s.m.gunluk.firstIndex(of: "bilesim:false")
+        #expect(yazIdx != nil && bilIdx != nil && yazIdx! < bilIdx!)
+        #expect(!s.m.bilesim)
+    }
+
+    @Test func baska_yere_tiklama_ve_hepsini_sec_sil_bilesimi_kapatir_model_esit() async {
+        let s = await Sahne.kur()
+        s.editor.setSelectedRange(NSRange(location: 0, length: 0))
+        s.editor.setMarkedText("kan", selectedRange: NSRange(location: 3, length: 0), replacementRange: bos)
+        await s.spin()
+        s.editor.setSelectedRange(NSRange(location: 4, length: 0))      // başka yere tıklama
+        await s.spin()
+        #expect(s.esit() && !s.m.bilesim)
+        s.editor.setMarkedText("zz", selectedRange: NSRange(location: 2, length: 0), replacementRange: bos)
+        await s.spin()
+        s.editor.selectAll(nil)
+        s.editor.deleteBackward(nil)
+        await s.spin()
+        #expect(s.esit() && !s.m.bilesim)
     }
 
     @Test func duzenleyici_kaldirilirken_model_degistiyse_eski_gorunum_ustune_yazmaz() async {

@@ -477,7 +477,7 @@ struct MetinOnayiOturumuTestleri {
         io.durdur()
     }
 
-    @Test func yanit_tohumlamasi_bilesim_sirasinda_ertelenir() async {
+    @Test func yanit_tohumlamasi_bilesim_sirasinda_yapilmaz() async {
         let m = await modelKur()
         let (io, o) = await kur(m, metinYaniti(taslak: false))
         o.bilesimDegisti(metin: true, kimlik: KIM)
@@ -485,11 +485,11 @@ struct MetinOnayiOturumuTestleri {
         io.yukleyici.yenile()
         #expect(await bekle { io.veri?.taslak != nil })
         o.yanitUygula()
-        #expect(o.durum.metin == "")                 // bileşim sürerken model metni değiştirilmez
-        o.yaz("KANBilesen")                          // görünüm bileşimi kesinleştirir (önce yayımlar), sonra bilesim(false)
+        #expect(o.durum.metin == "")                 // bileşim sürerken model metni değiştirilmez (tohumsuz kalır)
+        o.yaz("KANBilesen")                          // bileşim kesinleşir
         o.bilesimDegisti(metin: false, kimlik: KIM)
-        #expect(o.durum.metin == "Taslak metni." && !o.durum.cakisma && o.durum.temel == "s1")   // taslak kazanır
-        #expect(m.taslaklar.al("is-1") == nil)                                                     // bileşen metin depoda kalmaz
+        #expect(o.durum.metin == "KANBilesen")       // tohumlama yapılmadı: kesinleşen metin ezilmedi
+        #expect(o.durum.cakisma && !o.onaylaEtkin)   // taslaksız bir düzenleme çakışma sayılır: kapı kapalı, kullanıcı yeni taslağı alır
         io.durdur()
     }
 

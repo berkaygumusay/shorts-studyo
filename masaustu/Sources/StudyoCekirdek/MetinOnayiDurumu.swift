@@ -34,7 +34,7 @@ public struct MetinOnayiDurumu: Equatable, Sendable {
         kutulariSifirla()
     }
 
-    /// `tohumla`: false iken (bileşim sürüyor) metin/temel yeniden tohumlanmaz; sonra yeniden uygulanır.
+    /// `tohumla`: false iken (bileşim sürüyor) tohumlanmaz; tohumsuz kalır, bir sonraki yanıtta (bileşimsiz) tohumlanır.
     public mutating func yanitGuncellendi(_ y: IsYaniti, tohumla: Bool = true) {
         // Taslak yokken bağlanıp (okuma hatası) sonra okunduysa ve düzenleme yoksa: taslakla tohumla, sahte çakışma olmasın.
         if tohumla, !tohumlu, let t = y.taslak {
@@ -47,19 +47,6 @@ public struct MetinOnayiDurumu: Equatable, Sendable {
         if y.taslak?.sha != yanit.taslak?.sha || y.kayit.guncelleme != yanit.kayit.guncelleme
             || y.kayit.metinUyarilari != yanit.kayit.metinUyarilari { kutulariSifirla() }
         yanit = y
-    }
-
-    /// Taslak var ama düzenleme henüz taslakla tohumlanmadı (tohumlama ertelenmişti).
-    public var tohumlanmayiBekliyor: Bool { !tohumlu && yanit.taslak != nil }
-
-    /// Ertelenmiş tohumlama: taslak metni her zaman kazanır (bileşimin kesinleşen metni taslağın üstüne yazılmış olabilir).
-    public mutating func tohumlaZorla() {
-        guard let t = yanit.taslak else { return }
-        temel = t.sha
-        metin = t.cikti.metin
-        uyariMetni = nil
-        tohumlu = true
-        kutulariSifirla()
     }
 
     public mutating func yeniTaslagiAl(bekliyor: Bool) {

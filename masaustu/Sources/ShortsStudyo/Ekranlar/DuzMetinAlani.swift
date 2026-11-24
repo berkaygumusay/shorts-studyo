@@ -79,6 +79,7 @@ struct DuzMetinAlani: NSViewRepresentable {
         tv.textStorage?.delegate = k
         tv.odakDegisti = { [weak k] acik in k?.ust.odakDegisti?(acik) }
         tv.bilesimDegisti = { [weak k] in k?.bilesimDegisti() }
+        tv.isaretYok = { [weak k] in k?.isaretYoksaYayinla() }
         k.stilUygula(tv, font: font)
         k.programatikYaz(tv, metin)
         tv.setSelectedRange(NSRange(location: 0, length: 0))
@@ -114,6 +115,7 @@ struct DuzMetinAlani: NSViewRepresentable {
             tv.textStorage?.delegate = nil
             tv.odakDegisti = nil
             tv.bilesimDegisti = nil
+            tv.isaretYok = nil
         }
         k.bilesimAcik = false
         k.ust.bilesim?(k.kimlik, false)
@@ -186,8 +188,8 @@ struct DuzMetinAlani: NSViewRepresentable {
         func bilesimDegisti() {
             guard let tv else { return }
             let acik = tv.hasMarkedText()
-            // Yalnız geçişte: kapanan bileşimin metni ÖNCE modele iner, SONRA `bilesim(false)` (ertelenmiş yeniden tohumlama ya da
-            // kapılar bundan sonra çalışır, metin onların üstüne yazılmaz). Normal yazımı depolama gözlemi zaten yayımlar.
+            // Yalnız geçişte: kapanan bileşimin metni ÖNCE modele iner, SONRA `bilesim(false)` (kapılar bundan sonra açılır).
+            // Normal yazımı depolama gözlemi zaten yayımlar.
             guard acik != bilesimAcik else { return }
             bilesimAcik = acik
             if !acik { yayinla(tv) }
@@ -200,6 +202,13 @@ struct DuzMetinAlani: NSViewRepresentable {
         }
 
         func textViewDidChangeSelection(_ n: Notification) { yenidenDegerlendir() }
+
+        /// Bileşim işareti kalmadıysa (bileşimsiz boş işaret, seçimi/aralığı silen `setMarkedText`) görünümdeki metin modele iner;
+        /// eşitse hiçbir şey yapmaz.
+        func isaretYoksaYayinla() {
+            guard let tv, !tv.hasMarkedText() else { return }
+            yayinla(tv)
+        }
 
         private func yayinla(_ tv: DuzTextView) {
             let metin = tv.string
@@ -229,6 +238,9 @@ struct DuzMetinAlani: NSViewRepresentable {
 final class DuzTextView: NSTextView {
     var odakDegisti: ((Bool) -> Void)?
     var bilesimDegisti: (() -> Void)?
+    var isaretYok: (() -> Void)?
+    /// `unmarkText` içindeki iç `setMarkedText` çağrısı ayrıca yayımlanmaz (kesinleşme tek kez, doğru sırayla yayımlanır).
+    private var unmarkIcinde = false
 
     override func becomeFirstResponder() -> Bool {
         let s = super.becomeFirstResponder()
@@ -245,11 +257,16 @@ final class DuzTextView: NSTextView {
     }
     override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
         super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
+        guard !unmarkIcinde else { return }
         bilesimDegisti?()
+        isaretYok?()   // önceden işaret yokken boş işaret seçimi/aralığı silmiş olabilir: geçiş olmasa da metin yayımlanır
     }
     override func unmarkText() {
+        unmarkIcinde = true
         super.unmarkText()
-        bilesimDegisti?()
+        unmarkIcinde = false
+        bilesimDegisti?()   // geçişte metin önce yayımlanır, sonra bilesim(false)
+        isaretYok?()
     }
     override func insertText(_ string: Any, replacementRange: NSRange) {
         let oncekiBilesim = hasMarkedText()

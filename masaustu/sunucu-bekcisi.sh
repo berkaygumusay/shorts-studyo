@@ -3,8 +3,8 @@
 #   sunucu-bekcisi.sh <komut> [arg…]
 # Uygulama bekçiyi kendi süreç grubunun lideri olarak başlatır ve bekçinin stdin'ine bağlı boruyu tutar.
 # - Komut arka planda, stdin'i /dev/null olarak çalışır (ve bu borunun tanımlayıcısını miras almaz).
-# - Bir izleyici bekçinin stdin'ini okur; EOF (uygulama öldü ya da boruyu kapattı) → gruba SIGTERM; komut
-#   komut (çocuk) hâlâ yaşıyorsa STUDYO_BEKCI_KILL_SN (varsayılan 15) sn sonra gruba SIGKILL (takılan sunucu çöken uygulamadan
+# - Bir izleyici bekçinin stdin'ini okur; EOF (uygulama öldü ya da boruyu kapattı) → gruba SIGTERM; komut (çocuk)
+#   hâlâ yaşıyorsa STUDYO_BEKCI_KILL_SN (varsayılan 15) sn sonra gruba SIGKILL (takılan sunucu çöken uygulamadan
 #   uzun yaşamaz); çocuk TERM'le gitmişse beklemeden biter.
 #   Bu değişken uygulamanın çocuk ortamı izin listesinde YOKTUR; yalnız testler (doğrudan spawn ortamı) kısaltır.
 # - Komut kendiliğinden biterse izleyici temizlenir ve bekçi komutun çıkış koduyla çıkar.
@@ -30,6 +30,7 @@ trap ':' INT
   # Çocuk gitmişse hemen biter (uzun uyuyan süreç bırakılmaz: 0,2 sn'lik dilimler; TERM'le kesilen dilim döngüyü bozmaz).
   limit="${STUDYO_BEKCI_KILL_SN:-15}"
   case "$limit" in ''|*[!0-9]*) limit=15 ;; esac
+  limit=$((10#$limit))   # 08/09 sekizlik sayılmasın
   basla=$SECONDS
   # SECONDS tam saniye sayar (başlangıç saniyenin ortasında olabilir): fark `limit`e ulaştığında gerçek bekleme limit-1 sn kadar
   # olabilirdi; bu yüzden eşik limit+1 (bekleme hiçbir zaman limitten kısa olmaz).
