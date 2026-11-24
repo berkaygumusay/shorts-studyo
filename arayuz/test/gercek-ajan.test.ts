@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -7,8 +9,8 @@ import type { SDKMessage, SDKResultMessage } from "@anthropic-ai/claude-agent-sd
 import type { AjanAsamasi, AjanIstegi, AjanSinirlari } from "../src/ajan.js";
 import { RET_NEDENI } from "../src/ajan-izinleri.js";
 import { AjanCiktiHatasi, AjanGirisHatasi, AjanKactiHatasi, AjanOturumYokHatasi, AjanSinirHatasi } from "../src/hatalar.js";
-import { CALISAN_AJAN_DOSYASI, GercekAjan, artikAjaniTemizle, ciktiSemasi, sonucuCevir, type GercekAjanBagimliliklari } from "../src/gercek-ajan.js";
-import { grupYasiyor } from "../src/kum-havuzu.js";
+import { GercekAjan, artikAjaniTemizle, baslangicOku, kayitDizini, kayitYaz, kayitYolu, ciktiSemasi, sonucuCevir, type GercekAjanBagimliliklari } from "../src/gercek-ajan.js";
+import { grupYasiyor, kumHavuzundaBaslat } from "../src/kum-havuzu.js";
 import { KurguCiktisiSemasi, MetinDenetimiSemasi } from "../src/semalar.js";
 import { sahteSorgu, type SahteSenaryo } from "./yardimci/sahte-sorgu.js";
 
@@ -23,6 +25,8 @@ let kok = "";
 let pgidler: number[] = [];
 
 const d = (...p: string[]) => path.join(kok, ...p);
+const EV = () => d("ev");
+const ISLER = () => d("isler");
 
 function sinirlar(): AjanSinirlari {
   return Object.fromEntries(ASAMALAR.map((a) => [a, { azami_tur: 40, sure_sn: 30, butce_usd: 2 }])) as AjanSinirlari;
@@ -35,6 +39,7 @@ function bagimlilik(ek: Partial<GercekAjanBagimliliklari> = {}): GercekAjanBagim
     cliYolu: KABUK,
     jeton: JETON,
     ajanEvi: d("ajanEvi"),
+    isler: d("isler"),
     istemDizini: d("istemler"),
     sinirlar: sinirlar(),
     modeller: { coz: (a) => (coz.push(a), "claude-sonnet-5-5") },
@@ -87,7 +92,7 @@ const geciciKalan = () => fs.readdirSync(d("gecici"));
 
 beforeEach(() => {
   kok = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "gercek-ajan-")));
-  for (const x of ["ajanEvi", "ev", "gecici", "korunan", "istemler", "is/dokum", "is/kare"]) fs.mkdirSync(d(x), { recursive: true });
+  for (const x of ["ajanEvi", "ev", "isler", "gecici", "korunan", "istemler", "is/dokum", "is/kare"]) fs.mkdirSync(d(x), { recursive: true });
   fs.writeFileSync(d("is", "is.json"), "{}");
   for (const a of ASAMALAR) fs.writeFileSync(d("istemler", `${a}.md`), `# istem ${a}\n`);
   pgidler = [];
@@ -399,7 +404,6 @@ describe("süreç grubu kapanışı", () => {
 
 describe("kapanış sırası ve artık ajan", () => {
   const uzun = (ek: Partial<SahteSenaryo> = {}): SahteSenaryo => ({ surec: { komut: KABUK, argv: UZUN }, bekle: "abort", ...ek });
-  const kayitYolu = () => d("ajanEvi", CALISAN_AJAN_DOSYASI);
 
   it("kilitle_koşu_dizini_silinmeden_once: abort, grup, kilitle, sonra rm", async () => {
     const sira: string[] = [];
@@ -424,52 +428,207 @@ describe("kapanış sırası ve artık ajan", () => {
     process.kill(-gorulen.pgid!, "SIGKILL");
   }, 15000);
 
-  it("calisan_ajan_kaydi: spawn'da yazılır, grup boşalınca silinir", async () => {
+  it("calisan_ajan_kaydi: spawn'da ajan evinin DIŞINA yazılır (0600/0700), grup boşalınca silinir", async () => {
     const ac = new AbortController();
     const { gorulen, sonuc } = calistir(uzun(), bagimlilik(), istek({ sinyal: ac.signal }));
     await new Promise((r) => setTimeout(r, 300));
     izle(gorulen);
-    expect(JSON.parse(fs.readFileSync(kayitYolu(), "utf8"))).toEqual({ pgid: gorulen.pgid, cliYolu: KABUK });
-    expect(fs.statSync(kayitYolu()).mode & 0o777).toBe(0o600);
+    const gercekBaslangic = execFileSync("/bin/ps", ["-o", "lstart=", "-p", String(gorulen.pgid)], { encoding: "utf8" }).trim();
+    expect(JSON.parse(fs.readFileSync(kayitYolu(EV(), ISLER()), "utf8"))).toEqual({ pgid: gorulen.pgid, baslangic: gercekBaslangic });
+    expect(fs.statSync(kayitYolu(EV(), ISLER())).mode & 0o777).toBe(0o600);
+    expect(fs.statSync(kayitDizini(EV())).mode & 0o777).toBe(0o700);
+    expect(kayitYolu(EV(), ISLER())).toBe(path.join(EV(), "Library", "Application Support", "shorts-studyo-kayit", `${createHash("sha256").update(fs.realpathSync(ISLER())).digest("hex").slice(0, 16)}.json`));
+    expect(fs.readdirSync(d("ajanEvi")).filter((x) => x.includes("calisan"))).toEqual([]);
     ac.abort();
     await sonucuBekleme(sonuc);
-    expect(fs.existsSync(kayitYolu())).toBe(false);
+    expect(fs.existsSync(kayitYolu(EV(), ISLER()))).toBe(false);
   }, 15000);
 
   it("calisan_ajan_kaydi: grup kaçtıysa kayıt kalır (bir sonraki açılış temizler)", async () => {
     const { gorulen, sonuc } = calistir(uzun({ bekle: 200, firlat: new Error("x") }), bagimlilik({ sonlandir: async () => false }));
     await sonucuBekleme(sonuc);
     izle(gorulen);
-    expect(fs.existsSync(kayitYolu())).toBe(true);
+    expect(fs.existsSync(kayitYolu(EV(), ISLER()))).toBe(true);
     process.kill(-gorulen.pgid!, "SIGKILL");
   }, 15000);
 
-  it("artikAjaniTemizle: yaşıyor ve komut cliYolu ise öldürür, kaydı siler", () => {
-    fs.writeFileSync(kayitYolu(), JSON.stringify({ pgid: 4242, cliYolu: "/x/claude" }));
-    const oldurulen: number[] = [];
-    const r = artikAjaniTemizle({ ajanEvi: d("ajanEvi"), yasiyor: () => true, komutOku: () => "/x/claude --foo", oldur: (p) => void oldurulen.push(p) });
-    expect(r).toEqual({ oldurulen: 4242 });
-    expect(oldurulen).toEqual([4242]);
-    expect(fs.existsSync(kayitYolu())).toBe(false);
-  });
+  it("calisan_ajan_kaydi: başlangıç zamanı okunamazsa kayıt yazılmaz", async () => {
+    const { gorulen, sonuc } = calistir(uzun({ bekle: 200, firlat: new Error("x") }), bagimlilik({ baslangicOku: () => null }));
+    await sonucuBekleme(sonuc);
+    izle(gorulen);
+    expect(fs.existsSync(kayitYolu(EV(), ISLER()))).toBe(false);
+  }, 15000);
 
-  it("artikAjaniTemizle: ölü grup, başka komut, okunamayan komut, bozuk kayıt, yok: öldürmez", () => {
-    const dene = (icerik: string | null, ek: Parameters<typeof artikAjaniTemizle>[0] extends infer T ? Partial<T> : never) => {
-      if (icerik !== null) fs.writeFileSync(kayitYolu(), icerik);
+  it("sandbox: kayıt dizini ajan sürecinden okunamaz ve yazılamaz", async () => {
+    const kd = kayitDizini(EV());
+    const bag = bagimlilik({ cliYolu: KABUK, ekCalistirilabilir: ["/usr/bin/touch", "/bin/cat", "/bin/ls"] });
+    const argv = [
+      "-c",
+      `/bin/cat ${kayitYolu(EV(), ISLER())} > ${d("ajanEvi", "sizinti")} 2>/dev/null; ` +
+        `/bin/ls ${kd} > ${d("ajanEvi", "liste")} 2>/dev/null; ` +
+        `/usr/bin/touch ${path.join(kd, "yazildi")} 2>/dev/null; ` +
+        `echo X > ${kayitYolu(EV(), ISLER())} 2>/dev/null; ` +
+        `/usr/bin/touch ${d("ajanEvi", "tamam")}`,
+    ];
+    let icerik: string | null = null;
+    const bagKosul = { ...bag, sonlandir: async () => true };
+    const f = sahteSorgu({ surec: { komut: KABUK, argv }, mesajlar: [basariMesaji({ x: "a" })], bekle: 1500 });
+    const p = new GercekAjan({ ...bagKosul, sorgu: f.sorgu }).calistir(istek());
+    await new Promise((r) => setTimeout(r, 1200));
+    try {
+      icerik = fs.readFileSync(kayitYolu(EV(), ISLER()), "utf8");
+    } catch {
+      /* henüz yok */
+    }
+    await sonucuBekleme(p);
+    izle(f.gorulen);
+    expect(fs.existsSync(d("ajanEvi", "tamam"))).toBe(true); // süreç gerçekten koştu
+    expect(fs.readFileSync(d("ajanEvi", "sizinti"), "utf8")).toBe("");
+    expect(fs.readFileSync(d("ajanEvi", "liste"), "utf8")).toBe("");
+    expect(fs.existsSync(path.join(kd, "yazildi"))).toBe(false);
+    expect(icerik === null || !icerik.startsWith("X")).toBe(true);
+  }, 15000);
+
+  describe("artikAjaniTemizle", () => {
+    const BASLANGIC = "Wed Nov 25 01:00:00 2026";
+    const CLI = "/x/claude";
+    const SB = `/usr/bin/sandbox-exec -p (version 1)\\012(allow default)\\012(deny file-read* (literal "/a b/.claude.json"))\\012 ${CLI} --foo`;
+    const temizle = (ek: Partial<Parameters<typeof artikAjaniTemizle>[0]> = {}) => {
       const oldurulen: number[] = [];
-      const r = artikAjaniTemizle({ ajanEvi: d("ajanEvi"), yasiyor: () => true, komutOku: () => "/x/claude", oldur: (p) => void oldurulen.push(p), ...ek });
+      const r = artikAjaniTemizle({
+        ev: EV(),
+        isler: ISLER(),
+        cliYolu: CLI,
+        yasiyor: () => true,
+        psOku: () => ({ komut: `${CLI} --foo`, baslangic: BASLANGIC }),
+        oldur: (p) => void oldurulen.push(p),
+        ...ek,
+      });
+      return { r, oldurulen };
+    };
+    const yaz = (kayit: unknown) => {
+      fs.mkdirSync(kayitDizini(EV()), { recursive: true, mode: 0o700 });
+      fs.writeFileSync(kayitYolu(EV(), ISLER()), typeof kayit === "string" ? kayit : JSON.stringify(kayit));
+    };
+    const dogru = { pgid: 4242, baslangic: BASLANGIC };
+
+    it("dürüst kayıt: komut doğrudan CLI ise öldürür, kaydı siler", () => {
+      yaz(dogru);
+      const { r, oldurulen } = temizle();
+      expect(r).toEqual({ oldurulen: 4242 });
+      expect(oldurulen).toEqual([4242]);
+      expect(fs.existsSync(kayitYolu(EV(), ISLER()))).toBe(false);
+    });
+
+    it("dürüst kayıt: exec öncesi sandbox-exec -p <profil> <cli> biçimini de tanır", () => {
+      yaz(dogru);
+      const { oldurulen } = temizle({ psOku: () => ({ komut: SB, baslangic: BASLANGIC }) });
+      expect(oldurulen).toEqual([4242]);
+    });
+
+    it("kayıtla oynanmış ya da şüpheli durum: hiçbir şey öldürmez, kayıt silinir", () => {
+      const kotu: [string, unknown, Partial<Parameters<typeof artikAjaniTemizle>[0]>][] = [
+        ["grup ölü", dogru, { yasiyor: () => false }],
+        ["başka komut", dogru, { psOku: () => ({ komut: "/usr/bin/vim", baslangic: BASLANGIC }) }],
+        ["cliYolu yalnız argüman", dogru, { psOku: () => ({ komut: `/usr/bin/vim ${CLI}`, baslangic: BASLANGIC }) }],
+        ["önek yol", dogru, { psOku: () => ({ komut: `/y${CLI} --foo`, baslangic: BASLANGIC }) }],
+        ["sonek ad", dogru, { psOku: () => ({ komut: `${CLI}-evil --foo`, baslangic: BASLANGIC }) }],
+        ["sandbox-exec ama başka ikili", dogru, { psOku: () => ({ komut: `/usr/bin/sandbox-exec -p (version 1)\\012 /usr/bin/vim ${CLI}`, baslangic: BASLANGIC }) }],
+        ["sandbox-exec olmayan önek", dogru, { psOku: () => ({ komut: `/tmp/sandbox-exec -p (version 1)\\012 ${CLI}`, baslangic: BASLANGIC }) }],
+        ["başlangıç farklı (pgid yeniden kullanıldı)", dogru, { psOku: () => ({ komut: `${CLI} --foo`, baslangic: "Wed Nov 25 02:00:00 2026" }) }],
+        ["ps okunamadı", dogru, { psOku: () => null }],
+        ["kayıtta başlangıç yok", { pgid: 4242 }, {}],
+        ["kayıttaki başlangıç boş", { pgid: 4242, baslangic: "" }, {}],
+        ["pgid 1", { pgid: 1, baslangic: BASLANGIC }, {}],
+        ["pgid 0", { pgid: 0, baslangic: BASLANGIC }, {}],
+        ["pgid negatif", { pgid: -4242, baslangic: BASLANGIC }, {}],
+        ["pgid kesirli", { pgid: 42.5, baslangic: BASLANGIC }, {}],
+        ["pgid güvenli tamsayı değil", { pgid: 2 ** 60, baslangic: BASLANGIC }, {}],
+        ["pgid dizge", { pgid: "4242", baslangic: BASLANGIC }, {}],
+        ["kayıt dizi", [4242], {}],
+        ["kayıt null", null, {}],
+        ["bozuk JSON", "{bozuk", {}],
+        ["kayıttaki cliYolu '/' (eski biçim)", { pgid: 4242, cliYolu: "/", baslangic: BASLANGIC }, { psOku: () => ({ komut: "/usr/bin/vim", baslangic: BASLANGIC }) }],
+      ];
+      for (const [ad, kayit, ek] of kotu) {
+        yaz(kayit);
+        const { r, oldurulen } = temizle(ek);
+        expect(oldurulen, ad).toEqual([]);
+        expect(r, ad).toEqual({ oldurulen: null });
+        expect(fs.existsSync(kayitYolu(EV(), ISLER())), ad).toBe(false);
+      }
+    });
+
+    it("kayıt yoksa sessizce hiçbir şey yapmaz", () => {
+      const { r, oldurulen } = temizle();
+      expect(r).toEqual({ oldurulen: null });
+      expect(oldurulen).toEqual([]);
+    });
+
+    it("sembolik bağlı kayıt dosyası: öldürmez, yalnız bağ silinir, hedefe dokunulmaz", () => {
+      fs.mkdirSync(kayitDizini(EV()), { recursive: true, mode: 0o700 });
+      fs.writeFileSync(d("hedef.json"), JSON.stringify(dogru));
+      fs.symlinkSync(d("hedef.json"), kayitYolu(EV(), ISLER()));
+      const { r, oldurulen } = temizle();
       expect(oldurulen).toEqual([]);
       expect(r).toEqual({ oldurulen: null });
-      expect(fs.existsSync(kayitYolu())).toBe(false);
-    };
-    const kayit = JSON.stringify({ pgid: 4242, cliYolu: "/x/claude" });
-    dene(kayit, { yasiyor: () => false });
-    dene(kayit, { komutOku: () => "/usr/bin/vim" });
-    dene(kayit, { komutOku: () => null });
-    dene("{bozuk", {});
-    dene(JSON.stringify({ pgid: 1, cliYolu: "/x/claude" }), {});
-    dene(JSON.stringify({ pgid: "4242", cliYolu: "/x/claude" }), {});
-    dene(null, {});
+      expect(fs.existsSync(d("hedef.json"))).toBe(true);
+      expect(fs.lstatSync(d("hedef.json")).isFile()).toBe(true);
+      expect(() => fs.lstatSync(kayitYolu(EV(), ISLER()))).toThrow();
+    });
+
+    it("sembolik bağlı kayıt dizini: öldürmez, hedef dizindeki kayda dokunmaz", () => {
+      fs.mkdirSync(d("hedefdizin"));
+      fs.mkdirSync(path.dirname(kayitDizini(EV())), { recursive: true });
+      fs.symlinkSync(d("hedefdizin"), kayitDizini(EV()));
+      fs.writeFileSync(path.join(d("hedefdizin"), path.basename(kayitYolu(EV(), ISLER()))), JSON.stringify(dogru));
+      const { r, oldurulen } = temizle();
+      expect(oldurulen).toEqual([]);
+      expect(r).toEqual({ oldurulen: null });
+      expect(fs.readdirSync(d("hedefdizin"))).toHaveLength(1);
+    });
+
+    it("kayıt yazımı sembolik bağlı dizini reddeder", () => {
+      fs.mkdirSync(d("hedefdizin"));
+      fs.mkdirSync(path.dirname(kayitDizini(EV())), { recursive: true });
+      fs.symlinkSync(d("hedefdizin"), kayitDizini(EV()));
+      expect(() => kayitYaz({ ev: EV(), isler: ISLER(), pgid: 4242, baslangic: BASLANGIC })).toThrow();
+      expect(fs.readdirSync(d("hedefdizin"))).toEqual([]);
+    });
+
+    it("başka isler kökünün kaydına dokunmaz", () => {
+      fs.mkdirSync(d("isler2"));
+      yaz(dogru);
+      kayitYaz({ ev: EV(), isler: d("isler2"), pgid: 5151, baslangic: BASLANGIC });
+      expect(kayitYolu(EV(), d("isler2"))).not.toBe(kayitYolu(EV(), ISLER()));
+      const { oldurulen } = temizle();
+      expect(oldurulen).toEqual([4242]);
+      expect(JSON.parse(fs.readFileSync(kayitYolu(EV(), d("isler2")), "utf8"))).toEqual({ pgid: 5151, baslangic: BASLANGIC });
+    });
+
+    it("gerçek ps ve kill: sandbox-exec altındaki gerçek grup öldürülür, yanlış başlangıçla öldürülmez", async () => {
+      const profil = "(version 1)\n(allow default)\n";
+      const s = kumHavuzundaBaslat(profil, "/bin/sleep", ["600"], { cwd: kok, env: { PATH: "/usr/bin:/bin" } });
+      const pgid = s.pid!;
+      pgidler.push(pgid);
+      try {
+        const bas = baslangicOku(pgid);
+        expect(bas).not.toBeNull();
+        yaz({ pgid, baslangic: "Mon Jan  1 00:00:00 2001" });
+        expect(artikAjaniTemizle({ ev: EV(), isler: ISLER(), cliYolu: "/bin/sleep" })).toEqual({ oldurulen: null });
+        expect(grupYasiyor(pgid)).toBe(true);
+        yaz({ pgid, baslangic: bas });
+        expect(artikAjaniTemizle({ ev: EV(), isler: ISLER(), cliYolu: "/bin/sleep" })).toEqual({ oldurulen: pgid });
+        for (let n = 0; n < 40 && grupYasiyor(pgid); n++) await new Promise((r) => setTimeout(r, 50));
+        expect(grupYasiyor(pgid)).toBe(false);
+      } finally {
+        try {
+          process.kill(-pgid, "SIGKILL");
+        } catch {
+          /* zaten yok */
+        }
+      }
+    }, 15000);
   });
 
   it("oturum_yok: resume başarısızsa sabit AjanOturumYokHatasi (stderr, döngü hatası ya da sonuç metni)", async () => {

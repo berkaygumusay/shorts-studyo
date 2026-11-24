@@ -1,7 +1,8 @@
 // Gerçek ajan: Claude Agent SDK + Seatbelt kum havuzu + süreç grubu kapanışı.
 // Ajan çıktısı, stderr ve SDK hata metni hiçbir iletiye girmez; jeton yalnız ajan sürecinin ortamındadır.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { chmodSync, closeSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, statSync, writeSync } from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
 import { query, type HookCallback, type Options, type SDKMessage, type SDKResultMessage } from "@anthropic-ai/claude-agent-sdk";
@@ -12,6 +13,7 @@ import type { AjanModelleri } from "./ajan-modelleri.js";
 import { AjanCiktiHatasi, AjanGirisHatasi, AjanKactiHatasi, AjanOturumYokHatasi, AjanSinirHatasi } from "./hatalar.js";
 import {
   CLI_EK_CALISTIRILABILIR,
+  SANDBOX_EXEC,
   ajanOrtami,
   ataylaGercekYol,
   grubuSonlandir,
@@ -35,6 +37,8 @@ export type GercekAjanBagimliliklari = {
   cliYolu: string;
   jeton: string;
   ajanEvi: string;
+  /** Kayıt dosyası bu kökün gerçek yolundan türetilir (kök başına ayrı kayıt). */
+  isler: string;
   istemDizini: string;
   sinirlar: AjanSinirlari;
   modeller: Pick<AjanModelleri, "coz">;
@@ -46,6 +50,8 @@ export type GercekAjanBagimliliklari = {
   /** Yalnız testler. */
   ekCalistirilabilir?: string[];
   sonlandirma?: { terimMs: number; azamiMs: number };
+  /** Yalnız testler. */
+  baslangicOku?: (pid: number) => string | null;
   /** Yalnız testler. */
   sonlandir?: (pgid: number) => Promise<boolean>;
 };
@@ -97,29 +103,121 @@ export function sonucuCevir<T>(
   return { cikti: r.data, oturum: sonuc.session_id };
 }
 
-export const CALISAN_AJAN_DOSYASI = "calisan-ajan.json";
+/**
+ * Çalışan ajan kaydı: kum havuzundaki ajanın yazabildiği ajan evinin DIŞINDA durur
+ * (`<ev>/Library/Application Support/shorts-studyo-kayit/<sha256(realpath isler)[0:16]>.json`, dizin 0700, dosya 0600).
+ * Kayıt `isler` köküne göre ayrıdır: başka köklerde çalışan ikinci bir sunucu birincininkine dokunmaz.
+ */
+export const KAYIT_DIZIN_ADI = "shorts-studyo-kayit";
+
+export function kayitDizini(ev: string): string {
+  return join(ev, "Library", "Application Support", KAYIT_DIZIN_ADI);
+}
+
+export function kayitYolu(ev: string, isler: string): string {
+  const ozet = createHash("sha256").update(ataylaGercekYol(isler)).digest("hex").slice(0, 16);
+  return join(kayitDizini(ev), `${ozet}.json`);
+}
+
+function psAlani(alan: "lstart" | "command", pid: number): string | null {
+  try {
+    const c = execFileSync("/bin/ps", ["-o", `${alan}=`, "-p", String(pid)], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000 }).trim();
+    return c === "" ? null : c;
+  } catch {
+    return null;
+  }
+}
+
+/** `ps -o lstart=`: süreç başlangıç zamanı (pgid yeniden kullanımını ayırt etmek için). */
+export function baslangicOku(pid: number): string | null {
+  return psAlani("lstart", pid);
+}
+
+export type PsBilgisi = { komut: string; baslangic: string };
+
+function psOkuVarsayilan(pgid: number): PsBilgisi | null {
+  const komut = psAlani("command", pgid);
+  const baslangic = psAlani("lstart", pgid);
+  return komut === null || baslangic === null ? null : { komut, baslangic };
+}
+
+function sembolikMi(yol: string): boolean {
+  try {
+    return lstatSync(yol).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
+/** Kayıt dizini güvenli mi: gerçek dizin (sembolik bağ değil) ve bu kullanıcıya ait. */
+function dizinGuvenli(dizin: string): boolean {
+  try {
+    const st = lstatSync(dizin);
+    return st.isDirectory() && !st.isSymbolicLink() && (typeof process.getuid !== "function" || st.uid === process.getuid());
+  } catch {
+    return false;
+  }
+}
+
+/** Atomik yazım (0600, dizin 0700). Sembolik bağlı dizin ya da dosya reddedilir (fırlatır). */
+export function kayitYaz(o: { ev: string; isler: string; pgid: number; baslangic: string }): void {
+  const dizin = kayitDizini(o.ev);
+  const dosya = kayitYolu(o.ev, o.isler);
+  if (sembolikMi(dizin)) throw new Error("kayıt dizini sembolik bağ");
+  mkdirSync(dizin, { recursive: true, mode: 0o700 });
+  if (!dizinGuvenli(dizin)) throw new Error("kayıt dizini güvenli değil");
+  chmodSync(dizin, 0o700);
+  const gecici = `${dosya}.${process.pid}.tmp`;
+  rmSync(gecici, { force: true });
+  const fd = openSync(gecici, "wx", 0o600);
+  try {
+    writeSync(fd, JSON.stringify({ pgid: o.pgid, baslangic: o.baslangic }));
+  } finally {
+    closeSync(fd);
+  }
+  renameSync(gecici, dosya);
+}
+
+/** Kaydı siler; kayıt dizini sembolik bağ ya da yabancıysa hiçbir şeye dokunmaz. Dosya sembolik bağsa yalnız bağ silinir. */
+export function kayitSil(ev: string, isler: string): void {
+  try {
+    if (!dizinGuvenli(kayitDizini(ev))) return;
+    rmSync(kayitYolu(ev, isler), { force: true });
+  } catch {
+    /* silinemedi */
+  }
+}
 
 /**
- * Önceki sunucu çökerse ya da zorla kapanırsa ajan süreç grubu yaşıyor olabilir: kayıtlı grup hâlâ CLI ise
- * (`ps` komut satırı `cliYolu` içerir) SIGKILL ile öldürülür; kayıt her durumda silinir. En iyi çaba, hata fırlatmaz.
+ * `ps -o command=` çıktısı sunucunun kendi `cliYolu` ikilisinin komut satırı mı: exec sonrası satır `<cliYolu> …`,
+ * exec öncesi `/usr/bin/sandbox-exec -p <profil> <cliYolu> …` (profil `)` ile biter; ps satır sonunu `\012` gösterir).
+ * Yürütülebilir yol tam eşleşir; argüman konumundaki ya da önek/sonek benzeri yollar eşleşmez.
+ */
+export function komutCliMi(komut: string, cliYolu: string): boolean {
+  const k = komut.trim();
+  const kacis = cliYolu.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (new RegExp(`^${kacis}(?:\\s|$)`).test(k)) return true;
+  const on = `${SANDBOX_EXEC} -p `;
+  if (!k.startsWith(on)) return false;
+  return new RegExp(`\\)(?:\\\\012|\\s)+${kacis}(?:\\s|$)`).test(k.slice(on.length));
+}
+
+/**
+ * Önceki sunucu çökerse ya da zorla kapanırsa ajan süreç grubu yaşıyor olabilir. Kayıttan yalnız `pgid` ve başlangıç
+ * zamanı okunur (kayıttan yol alınmaz): grup yaşıyorsa, `ps` komut satırı bu sunucunun kendi `cliYolu` ikilisiyse ve
+ * kayıttaki başlangıç zamanı `ps -o lstart=` ile aynıysa SIGKILL gönderilir. Her kuşkuda öldürülmez; kayıt silinir.
+ * En iyi çaba, hata fırlatmaz.
  */
 export function artikAjaniTemizle(o: {
-  ajanEvi: string;
+  ev: string;
+  isler: string;
+  cliYolu: string;
   yasiyor?: (pgid: number) => boolean;
-  komutOku?: (pgid: number) => string | null;
+  psOku?: (pgid: number) => PsBilgisi | null;
   oldur?: (pgid: number) => void;
 }): { oldurulen: number | null } {
-  const dosya = join(o.ajanEvi, CALISAN_AJAN_DOSYASI);
   const yasiyor = o.yasiyor ?? grupYasiyor;
-  const komutOku =
-    o.komutOku ??
-    ((pgid: number): string | null => {
-      try {
-        return execFileSync("/bin/ps", ["-o", "command=", "-p", String(pgid)], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000 });
-      } catch {
-        return null;
-      }
-    });
+  const psOku = o.psOku ?? psOkuVarsayilan;
   const oldur =
     o.oldur ??
     ((pgid: number): void => {
@@ -127,23 +225,28 @@ export function artikAjaniTemizle(o: {
     });
   let oldurulen: number | null = null;
   try {
-    const ham = JSON.parse(readFileSync(dosya, "utf8")) as { pgid?: unknown; cliYolu?: unknown };
-    const { pgid, cliYolu } = ham;
-    if (typeof pgid === "number" && Number.isInteger(pgid) && pgid > 1 && typeof cliYolu === "string" && cliYolu !== "" && yasiyor(pgid)) {
-      const komut = komutOku(pgid);
-      if (komut !== null && komut.includes(cliYolu)) {
-        try {
-          oldur(pgid);
-          oldurulen = pgid;
-        } catch {
-          /* grup bu arada bitti ya da izin yok */
+    if (!dizinGuvenli(kayitDizini(o.ev))) return { oldurulen };
+    const dosya = kayitYolu(o.ev, o.isler);
+    try {
+      if (!lstatSync(dosya).isFile()) throw new Error("düz dosya değil"); // sembolik bağ da buraya düşer
+      const ham: unknown = JSON.parse(readFileSync(dosya, "utf8"));
+      if (typeof ham === "object" && ham !== null && !Array.isArray(ham)) {
+        const { pgid, baslangic } = ham as { pgid?: unknown; baslangic?: unknown };
+        if (typeof pgid === "number" && Number.isSafeInteger(pgid) && pgid > 1 && typeof baslangic === "string" && baslangic !== "" && yasiyor(pgid)) {
+          const ps = psOku(pgid);
+          if (ps !== null && ps.baslangic === baslangic && komutCliMi(ps.komut, o.cliYolu)) {
+            try {
+              oldur(pgid);
+              oldurulen = pgid;
+            } catch {
+              /* grup bu arada bitti ya da izin yok */
+            }
+          }
         }
       }
+    } catch {
+      /* dosya yok, bozuk ya da sembolik bağ */
     }
-  } catch {
-    /* dosya yok ya da bozuk */
-  }
-  try {
     rmSync(dosya, { force: true });
   } catch {
     /* silinemedi */
@@ -189,7 +292,7 @@ export class GercekAjan implements Ajan {
       mkdirSync(join(b.ajanEvi, "claude"), { recursive: true, mode: 0o700 });
 
       const profil = profilUret({
-        ev, cwd, tmp, ajanEvi: b.ajanEvi, okunur: i.okunur, yazilir: [], yazmaYasak: [], korunanKokler: b.korunanKokler,
+        ev, cwd, tmp, ajanEvi: b.ajanEvi, okunur: i.okunur, yazilir: [], yazmaYasak: [], korunanKokler: [...b.korunanKokler, kayitDizini(ev)],
         calistirilabilir: [b.cliYolu, ...CLI_EK_CALISTIRILABILIR, ...(b.ekCalistirilabilir ?? [])],
       });
       const temelOrtam = ajanOrtami({ ev: b.ajanEvi, tmp, yapilandirma: join(b.ajanEvi, "claude"), jeton: b.jeton, kullanici: os.userInfo().username });
@@ -250,8 +353,10 @@ export class GercekAjan implements Ajan {
           if (surec.pid !== undefined) {
             pgidler.push(surec.pid);
             try {
-              // Sunucu çökerse bir sonraki açılış bu kayıttan artık grubu bulur (artikAjaniTemizle).
-              writeFileSync(join(b.ajanEvi, CALISAN_AJAN_DOSYASI), JSON.stringify({ pgid: surec.pid, cliYolu: b.cliYolu }), { mode: 0o600 });
+              // Sunucu çökerse bir sonraki açılış bu kayıttan artık grubu bulur (artikAjaniTemizle). Kayıt ajanın
+              // yazabildiği ajan evinde DEĞİL, ayrı bir dizinde tutulur; başlangıç zamanı pgid yeniden kullanımını ayırır.
+              const baslangic = (b.baslangicOku ?? baslangicOku)(surec.pid);
+              if (baslangic !== null) kayitYaz({ ev, isler: b.isler, pgid: surec.pid, baslangic });
             } catch {
               /* kayıt yazılamadı; çalışma etkilenmez */
             }
@@ -310,11 +415,7 @@ export class GercekAjan implements Ajan {
       // Sıra (Global Constraint): abort → grup sonlandırma → boşalmadıysa kilitle → koşu dizini silinir.
       if (kacti) b.kilitle("ajan süreci sonlanmadı");
       else if (pgidler.length > 0) {
-        try {
-          rmSync(join(b.ajanEvi, CALISAN_AJAN_DOSYASI), { force: true });
-        } catch {
-          /* kayıt silinemedi; bir sonraki açılış yine denetler */
-        }
+        kayitSil(ev, b.isler);
       }
       try {
         rmSync(kok, { recursive: true, force: true });

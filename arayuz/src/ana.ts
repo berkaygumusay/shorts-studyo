@@ -368,11 +368,12 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       if (onKosul === null || ayar.ajan === undefined) throw new Error("ayar.json > ajan gerekli (gerçek ajan)");
       const ajanEvi = ajanEviYolu(os.homedir());
       // Önceki sunucu çöktüyse artık ajan grubunu öldür (yalnız hâlâ CLI ise); tek örnek kilidi alındı.
-      artikAjaniTemizle({ ajanEvi });
+      artikAjaniTemizle({ ev: os.homedir(), isler: k.isler, cliYolu: onKosul.cliYolu });
       ajan = new GercekAjan({
         cliYolu: onKosul.cliYolu,
         jeton: onKosul.jeton,
         ajanEvi,
+        isler: k.isler,
         istemDizini: path.join(k.depo, "istemler", "sunucu"),
         sinirlar: ayar.ajan.sinirlar,
         modeller,
