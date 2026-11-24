@@ -628,6 +628,24 @@ describe("sırlar", () => {
     for (const b of blok) for (const sir of [TOKEN, CEREZ]) expect(JSON.stringify(b)).not.toContain(sir);
   });
 
+  it("başarılı (200) oturum açma ve /?b= 302 yolları da belirteç/çerezi gövdeye ya da Set-Cookie dışı başlığa yazmaz", async () => {
+    // Yukarıdaki tarama belirteç harcanmış olduğundan yalnız 403 yollarını görür: burada taze Oturum ile 200/302 yolları.
+    for (const yol of ["oturum", "b"] as const) {
+      const d = [TOKEN, CEREZ];
+      oturum = new Oturum(() => d.shift()!);
+      sunucu();
+      const r = yol === "oturum" ? await post("/api/oturum", { belirtec: TOKEN }, { cerez: null }) : await ist(`/?b=${TOKEN}`, { cerez: null });
+      expect(r.status).toBe(yol === "oturum" ? 200 : 302);
+      expect(r.headers.get("set-cookie")).toContain(`arayuz_oturum=${CEREZ}`);   // çerez YALNIZ burada
+      const metin = await r.text();
+      const basliklar = [...r.headers].filter(([a]) => a !== "set-cookie").map(([a, v]) => `${a}: ${v}`).join("\n");
+      for (const sir of [TOKEN, CEREZ]) {
+        expect(metin).not.toContain(sir);
+        expect(basliklar).not.toContain(sir);
+      }
+    }
+  });
+
   function gunlukOlay(): void {
     olayEkle(k, "iyi", { tur: "durum", ileti: "başladı" });
   }

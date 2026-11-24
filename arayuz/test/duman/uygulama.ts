@@ -75,20 +75,27 @@ async function main(): Promise<void> {
   const durdur = (): void => {
     if (!cikti) cocuk.kill("SIGTERM");
   };
-  // Her çıkış yolunda (hata, sinyal) uygulama sahipsiz kalmaz.
-  for (const sinyal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(sinyal, durdur);
+  // Her çıkış yolunda (hata, sinyal) uygulama sahipsiz kalmaz. Kesilen koşu "başarısız uygulama" diye yanlış raporlanmaz.
+  let kesildi: string | undefined;
+  for (const sinyal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+    process.on(sinyal, () => {
+      kesildi ??= sinyal;
+      durdur();
+    });
+  }
   process.on("exit", durdur);
 
   if (!dene) {
     const kod = await cikis;
-    await sonKontrol();
+    const kalinti = await sonKontrol();
+    if (kalinti) hata(kalinti);
     process.exit(kod === 0 ? 0 : kod ?? 1);
   }
 
   // --dene: 403 "oturum gerekli" dönene dek (≤ 90 sn)
   const son = Date.now() + 90_000;
   let hazir = false;
-  while (Date.now() < son && !cikti) {
+  while (Date.now() < son && !cikti && !kesildi) {
     const d = await durumKodu();
     if (d?.kod === 403 && d.govde.includes("oturum gerekli")) {
       hazir = true;
@@ -101,30 +108,43 @@ async function main(): Promise<void> {
     durdur();
     await Promise.race([cikis, bekle(15_000)]);
     if (!cikti) cocuk.kill("SIGKILL");
-    await sonKontrol();
-    hata(erkenCikti ? "uygulama sunucu hazır olmadan çıktı" : "sunucu 90 sn içinde hazır olmadı");
+    await bitir(kesildi ? `kesildi (${kesildi})` : erkenCikti ? "uygulama sunucu hazır olmadan çıktı" : "sunucu 90 sn içinde hazır olmadı", kesildi !== undefined);
   }
   await bekle(3000); // oturum açılsın
-  if (cikti) hata("uygulama beklenmedik biçimde çıktı");
+  if (kesildi) {
+    if (!cikti) cocuk.kill("SIGKILL");
+    await bitir(`kesildi (${kesildi})`, true);
+  }
+  if (cikti) await bitir("uygulama beklenmedik biçimde çıktı");
   durdur();
   const sonuc = await Promise.race([cikis, bekle(15_000).then(() => "zaman" as const)]);
   if (sonuc === "zaman") {
     cocuk.kill("SIGKILL");
-    hata("uygulama SIGTERM'den sonra 15 sn içinde çıkmadı");
+    await bitir("uygulama SIGTERM'den sonra 15 sn içinde çıkmadı");
   }
-  if (sonuc !== 0) hata(`uygulama çıkış kodu ${String(sonuc)} (0 beklenirdi)`);
-  await sonKontrol();
+  if (sonuc !== 0) await bitir(`uygulama çıkış kodu ${String(sonuc)} (0 beklenirdi)`);
+  const kalinti = await sonKontrol();
+  if (kalinti) hata(kalinti);
   console.log("duman: tamam");
   process.exit(0);
 }
 
-async function sonKontrol(): Promise<void> {
+/** Başarısızlık: ASIL neden ilk yazılır, kalıntı denetimi sonra (kalıntı nedeni gölgelemez); her çıkış yolunda kalıntıya bakılır. */
+async function bitir(neden: string, kesilme = false): Promise<never> {
+  console.error(`duman: ${neden}`);
+  const kalinti = await sonKontrol();
+  if (kalinti) console.error(`duman: ${kalinti}`);
+  return process.exit(kesilme ? 130 : 1);
+}
+
+async function sonKontrol(): Promise<string | undefined> {
   // Uygulama çıktıktan sonra sunucu grubunun kapanması için kısa süre tanı.
   const son = Date.now() + 5000;
   while (Date.now() < son && (bizimSunucular().length > 0 || (await portAcik()))) await bekle(250);
   const kalan = bizimSunucular();
-  if (kalan.length > 0) hata(`uygulama çıktı ama duman sunucusu kaldı (pid ${kalan.join(", ")})`);
-  if (await portAcik()) hata(`uygulama çıktı ama port ${port} hâlâ açık`);
+  if (kalan.length > 0) return `uygulama çıktı ama duman sunucusu kaldı (pid ${kalan.join(", ")})`;
+  if (await portAcik()) return `uygulama çıktı ama port ${port} hâlâ açık`;
+  return undefined;
 }
 
 void main();

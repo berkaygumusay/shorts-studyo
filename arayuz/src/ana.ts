@@ -375,12 +375,12 @@ function main(): void {
   let sunucu: ReturnType<typeof serve> | undefined;
   let kapaniyor = false;
   const kapat = (kod: number): void => {
-    if (kapaniyor) return; // tekrarlayan sinyaller (grup + npm/tsx iletimi) kapanışı bölmez; ilk çıkış kodu geçerli
+    if (kapaniyor) return; // tekrarlayan sinyaller (süreç grubu + üst süreç iletimi) kapanışı bölmez; ilk çıkış kodu geçerli
     kapaniyor = true;
     sunucu?.close(); // yeni istek kabul edilmez; sonra çalışan iş iptal edilir ve motor süreçleri durdurulur
     void u.kapat().finally(() => process.exit(kod));
   };
-  // `on`, `once` değil: aynı sinyal birden çok yoldan gelir (süreç grubu + npm/tsx iletimi); ikincisi varsayılan eylemle
+  // `on`, `once` değil: aynı sinyal birden çok yoldan gelir (süreç grubu + üst süreç iletimi); ikincisi varsayılan eylemle
   // süreci kapanışın ortasında öldürmemeli.
   process.on("SIGINT", () => kapat(0));
   process.on("SIGTERM", () => kapat(0));

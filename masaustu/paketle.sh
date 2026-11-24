@@ -19,7 +19,10 @@ kaynak_ozeti() {
   (
     set -o pipefail
     cd "$DEPO/masaustu"
-    { printf '%s\n' Package.swift; find Sources Ornekler -type f ! -name '.DS_Store'; find . -maxdepth 1 -type f -name '*.sh' | sed 's|^\./||'; } \
+    # `find` hataları (izin, eksik dizin) boru hattında kaybolmasın: önce ayrı toplanır, hata -> özet yok.
+    agac="$(find Sources Ornekler -type f ! -name '.DS_Store')" || exit 1
+    kok="$(find . -maxdepth 1 -type f -name '*.sh')" || exit 1
+    { printf '%s\n' Package.swift; printf '%s\n' "$agac"; printf '%s\n' "$kok" | sed 's|^\./||'; } | grep -v '^$' \
       | LC_ALL=C sort | while IFS= read -r f; do shasum -a 256 "$f" || exit 1; done | shasum -a 256 | cut -d' ' -f1
   )
 }
@@ -53,11 +56,18 @@ case "${1:-}" in
       if mkdir "$KILIT" 2>/dev/null; then echo $$ > "$KILIT/pid"; return 0; fi
       sleep 0.2
       kp="$(tr -dc '0-9' < "$KILIT/pid" 2>/dev/null || true)"
-      if [ -n "$kp" ] && kill -0 "$kp" 2>/dev/null; then
-        echo "başka bir paketle.sh çalışıyor (pid $kp); bitmesini bekle" >&2
+      if [ -z "$kp" ]; then
+        # Sahip pid'i henüz yazmamış olabilir (ya da yazmadan düşmüş): canlı kilit sanılır, devralınmaz.
+        echo "paketle kilidi sahibi belirsiz (pid yok); başka bir paketle.sh başlıyor olabilir. Emin değilsen sil: $KILIT" >&2
         return 1
       fi
-      rm -rf "$KILIT"   # sahibi ölmüş kilit
+      if kill -0 "$kp" 2>/dev/null; then
+        echo "başka bir paketle.sh çalışıyor (pid $kp); bitmesini bekle (kilit: $KILIT)" >&2
+        return 1
+      fi
+      # Sahibi ölmüş kilit: ATOMİK devralma. `mv` yalnız bir yarışçıda başarılır; kaybeden kilidi alamaz.
+      if ! mv "$KILIT" "$KILIT.eski.$$" 2>/dev/null; then echo "paketle kilidi başka bir süreç tarafından devralındı: $KILIT" >&2; return 1; fi
+      rm -rf "$KILIT.eski.$$"
       mkdir "$KILIT" 2>/dev/null || { echo "paketle kilidi alınamadı: $KILIT" >&2; return 1; }
       echo $$ > "$KILIT/pid"
     }
@@ -65,7 +75,10 @@ case "${1:-}" in
     T=""
     temizle() {
       # Eski uygulama kenara alındıysa ve yenisi yerine geçmediyse geri koy; sonra geçici dizini ve kilidi bırak.
-      if [ -n "$T" ] && [ -e "$T/eski" ] && [ ! -e "$UYGULAMA" ]; then mv "$T/eski" "$UYGULAMA" || true; fi
+      if [ -n "$T" ] && [ -e "$T/eski" ] && [ ! -e "$UYGULAMA" ]; then
+        # Eskinin tek kopyası burada: geri konamazsa geçici dizin SİLİNMEZ (kullanıcı elle kurtarır).
+        if ! mv "$T/eski" "$UYGULAMA"; then echo "eski uygulama geri konamadı; tek kopya: $T/eski" >&2; T=""; fi
+      fi
       [ -z "$T" ] || rm -rf "$T"
       [ "$(cat "$KILIT/pid" 2>/dev/null)" != "$$" ] || rm -rf "$KILIT"
     }
