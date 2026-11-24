@@ -1,0 +1,21 @@
+{
+  "kimlik": "kesif-20261123-a1", "girdi": "rdr2", "durum": "konu_bekliyor",
+  "oyun": {"ad": "Red Dead Redemption 2", "kisa_ad": "RDR2", "takma_adlar": ["Red Dead 2"], "yayinci": "Rockstar Games"},
+  "belirsiz": [],
+  "turler": [{"anahtar": "gizem", "ad": "Gizem", "aciklama": "Çözülmemiş gizemler", "kilitli": false}],
+  "secilen_tur": "gizem",
+  "konular": [
+    {"aday": "aday-1", "baslik": "Gizemli Dağ Sesi", "aciklama": "Dağın tepesinde duyulan tuhaf ses yıllardır çözülemedi.",
+     "videolar": [{"id": "abcdefghijk", "url": "https://www.youtube.com/watch?v=abcdefghijk", "baslik": "Mountain sound", "kanal": "Kanal A", "kanal_kimligi": "UC111", "sure": 312.5}],
+     "ek_kaynaklar": ["https://example.com/makale"], "video_kaynak": 2, "tiklanabilir": true, "neden_tiklanamaz": null, "surprizbozan": false, "onerilen": true},
+    {"aday": "aday-2", "baslik": "Terk Edilmiş Kabin", "aciklama": "Kabinin içindeki notlar bir hikaye anlatıyor olabilir.",
+     "videolar": [{"id": "lmnopqrstuv", "url": "https://www.youtube.com/watch?v=lmnopqrstuv", "baslik": "Cabin notes", "kanal": "Kanal B", "kanal_kimligi": null, "sure": null}],
+     "ek_kaynaklar": [], "video_kaynak": 1, "tiklanabilir": false, "neden_tiklanamaz": "yalnız bir kaynak var", "surprizbozan": true, "onerilen": false},
+    {"aday": "aday-3", "baslik": "Kötü Kimlikli Konu", "aciklama": "Bu konunun video kimliği ve kaynağı güvensiz görünüyor.",
+     "videolar": [{"id": "kötü id", "url": "https://www.youtube.com/watch?v=x", "baslik": "Bad id", "kanal": "Kanal C", "kanal_kimligi": null, "sure": 60}],
+     "ek_kaynaklar": ["javascript:alert(1)"], "video_kaynak": 1, "tiklanabilir": false, "neden_tiklanamaz": "tek kaynak", "surprizbozan": false, "onerilen": false}
+  ],
+  "reddedilen": [{"baslik": "Eski Konu", "neden": "zaten işlendi"}],
+  "oturum": "oturum-1", "hata": null,
+  "olusturma": "2026-11-23T10:00:00.000Z"
+}

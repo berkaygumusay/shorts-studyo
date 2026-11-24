@@ -1,0 +1,265 @@
+import Foundation
+import Observation
+
+/// Döngülerin ve görevlerin nesneyi sahiplenmemesi için zayıf referans (`OlayAkisi`, modeller).
+final class Zayif<T: AnyObject>: @unchecked Sendable {
+    weak var nesne: T?
+    init(_ n: T) { nesne = n }
+}
+
+enum OkumaSonucu<T: Sendable>: Sendable {
+    case yanit(ApiSonuc<T>)
+    case zamanAsimi
+    /// Görev iptal edildi (`durdur`): sonuç sahibi değildir, `ULASILAMIYOR` olarak gösterilmemeli.
+    case iptal
+}
+
+/// `oku` ile `zamanAsimi` süren `uyu` yarışır; kaybeden iptal edilir. `oku` iptale uymalıdır (`Istemci` uyar; URLSession
+/// görevi iptalde döner): uymayan bir API zaman aşımından sonra da grubu (ve `sirada` bayrağını) tutar. `Istemci` iptali `ULASILAMIYOR` diye bildirdiği için
+/// görev iptal edilmişse hangi çocuk kazanmış olursa olsun sonuç `.iptal` sayılır.
+func zamanAsimliOku<T: Sendable>(zamanAsimi: Duration, uyu: @escaping @Sendable (Duration) async -> Void,
+                                 _ oku: @escaping @Sendable () async -> ApiSonuc<T>) async -> OkumaSonucu<T> {
+    let s = await withTaskGroup(of: OkumaSonucu<T>.self) { g in
+        g.addTask { .yanit(await oku()) }
+        g.addTask { await uyu(zamanAsimi); return .zamanAsimi }
+        let ilk = await g.next() ?? .iptal
+        g.cancelAll()
+        return ilk
+    }
+    return Task.isCancelled ? .iptal : s
+}
+
+/// `/api/durum` yoklaması (React `useDurum`): aynı anda tek istek, 10 sn zaman aşımı, elle yenileme sürerken gelirse
+/// bitince bir kez daha okur. Döngü ve istekler modeli sahiplenmez; model bırakılınca iptal edilir.
+@MainActor @Observable
+public final class StudyoModeli {
+    public private(set) var durum: DurumYaniti?
+    public private(set) var ulasilamiyor = false
+    public private(set) var hata: String?
+    public private(set) var turler: [TurBilgisi] = []
+    public var rota: Rota = .yeni(oyun: nil)
+    @ObservationIgnored public let taslaklar: TaslakDeposu
+    /// "Önceki videolar" bölümü: yoklamaya katılmaz (sunucu hazır olunca, bir iş bitince ve pencere öne gelince okunur).
+    public let paketListesi: PaketListesiModeli
+
+    public var kilitli: Bool { durum?.kilitli == true }
+    public var diskAz: Bool { durum.map { $0.diskBosGb < DISK_ESIGI_GB } ?? false }
+    public var cikisSorulmali: Bool { cikisOnayiGerekli(durum) }
+
+    /// Bağlı (görünür) oturumun şerit konumu kaynağı; oturum `baslat`/`durdur` ile bağlar/bırakır. Gözlemlenir: bağlanınca şerit yenilenir.
+    private var seritKaynagi: (rota: Rota, konum: @MainActor () -> Int?)?
+
+    public func seritKaynagiBagla(rota: Rota, konum: @escaping @MainActor () -> Int?) { seritKaynagi = (rota, konum) }
+
+    /// Yalnız aynı rotanın kaynağı bırakılır (yeni oturum önce bağlanmış olabilir).
+    public func seritKaynagiBirak(rota: Rota) { if seritKaynagi?.rota == rota { seritKaynagi = nil } }
+
+    /// Adım şeridi önceki video ekranında gizlidir (kararı çekirdek verir).
+    public var seritGorunur: Bool { adimSeridiGorunur(rota: rota) }
+
+    /// Bağlı işin paketi (yalnız `bitti` ve paketliyse): palet "Finder'da göster" bundan beslenir.
+    private var paketKaynagi: (rota: Rota, paket: @MainActor () -> (ad: String, paket: String)?)?
+
+    public func isPaketiKaynagiBagla(rota: Rota, paket: @escaping @MainActor () -> (ad: String, paket: String)?) { paketKaynagi = (rota, paket) }
+    public func isPaketiKaynagiBirak(rota: Rota) { if paketKaynagi?.rota == rota { paketKaynagi = nil } }
+
+    /// Seçili rotadaki bitmiş işin `(ad, paket)`'i; yoksa nil.
+    public var seciliIsPaketi: (ad: String, paket: String)? {
+        if let k = paketKaynagi, k.rota == rota { return k.paket() }
+        return nil
+    }
+
+    /// Açık önceki videonun klasörü: palet "Finder'da göster" bundan beslenir (iş paketinden ayrı yol).
+    private var paketDizinKaynagi: (rota: Rota, dizin: @MainActor () -> String?)?
+    public func paketDizinKaynagiBagla(rota: Rota, dizin: @escaping @MainActor () -> String?) { paketDizinKaynagi = (rota, dizin) }
+    public func paketDizinKaynagiBirak(rota: Rota) { if paketDizinKaynagi?.rota == rota { paketDizinKaynagi = nil } }
+    public var seciliPaketDizini: String? {
+        if let k = paketDizinKaynagi, k.rota == rota { return k.dizin() }
+        return nil
+    }
+
+    /// Bağlı işin kontrol raporu sayfası: kabuk pencere düzeyinde (palet gibi) modal barındırır.
+    private var raporKaynagi: (rota: Rota, rapor: RaporOturumu)?
+    public func raporKaynagiBagla(rota: Rota, rapor: RaporOturumu) { raporKaynagi = (rota, rapor) }
+    public func raporKaynagiBirak(rota: Rota) { if raporKaynagi?.rota == rota { raporKaynagi = nil } }
+    /// Seçili rotadaki iş için rapor oturumu (açık ya da kapalı).
+    public var seciliRapor: RaporOturumu? {
+        if let k = raporKaynagi, k.rota == rota { return k.rapor }
+        return nil
+    }
+    /// Açık rapor sayfası var mı (kabuk altını devre dışı bırakır).
+    public var raporAcik: Bool { seciliRapor?.acik == true }
+
+    /// Adım şeridi: bağlı oturumun ayrıntılı konumu; yoksa (henüz yüklenmedi) durum özetinden.
+    public var seritKonumu: Int {
+        if let k = seritKaynagi, k.rota == rota, let n = k.konum() { return n }
+        return seritKonumuOzetten(rota: rota, durum: durum)
+    }
+
+    @ObservationIgnored private let api: StudyoAPI
+    @ObservationIgnored private let aralik: Duration
+    @ObservationIgnored private let zamanAsimi: Duration
+    @ObservationIgnored private let uyu: @Sendable (Duration) async -> Void
+    @ObservationIgnored private var nesil = 0
+    @ObservationIgnored private var sirada = false
+    @ObservationIgnored private var tekrar = false
+    @ObservationIgnored private var turlerOkundu = false
+    @ObservationIgnored nonisolated(unsafe) private var dongu: Task<Void, Never>?
+    @ObservationIgnored nonisolated(unsafe) private var okuma: Task<Void, Never>?
+    @ObservationIgnored nonisolated(unsafe) private var turGorevi: Task<Void, Never>?
+
+    public init(api: StudyoAPI, aralik: Duration = .seconds(3), zamanAsimi: Duration = .seconds(10),
+                uyu: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
+                taslaklar: TaslakDeposu? = nil) {
+        self.api = api
+        self.aralik = aralik
+        self.zamanAsimi = zamanAsimi
+        self.uyu = uyu
+        self.taslaklar = taslaklar ?? TaslakDeposu()
+        self.paketListesi = PaketListesiModeli(api: api)
+    }
+
+    deinit {
+        dongu?.cancel()
+        okuma?.cancel()
+        turGorevi?.cancel()
+    }
+
+    public func turAdi(_ anahtar: String) -> String { turler.first { $0.anahtar == anahtar }?.ad ?? anahtar }
+
+    // MARK: Seçili kayıt nesneleri (görünüm sahiplenir; kayıt değişince bırakılır, yükleyici ve akış iptal edilir)
+
+    public func kesifBaslatici() -> KesifBaslatici { KesifBaslatici(api: api, model: self) }
+
+    public func kesifOturumu(_ kimlik: String) -> KesifOturumu {
+        let api = self.api
+        let y = KayitYukleyici<Kesif>(oku: { await api.kesifOku(kimlik: kimlik) }, kaynak: api.olayKaynagi(yol: .kesif(kimlik)))
+        return KesifOturumu(kimlik: kimlik, api: api, model: self, yukleyici: y)
+    }
+
+    /// Önceki video ekranının oturumu (salt okunur; Finder/pano işlemleri görünüm hedefinden gelir).
+    public func paketOturumu(_ kimlik: String, eylemler: BittiEylemleri) -> PaketOturumu {
+        PaketOturumu(kimlik: kimlik, api: api, model: self, eylemler: eylemler)
+    }
+
+    public func isOturumu(_ ad: String) -> IsOturumu {
+        let api = self.api
+        let y = KayitYukleyici<IsYaniti>(oku: { await api.isOku(ad: ad) }, kaynak: api.olayKaynagi(yol: .isKaydi(ad)))
+        return IsOturumu(ad: ad, api: api, model: self, yukleyici: y)
+    }
+
+    public func baslat() {
+        guard dongu == nil else { return }
+        nesil += 1
+        let benim = nesil
+        paketListesi.baslat()   // sunucu hazır: ilk okuma (yoklamanın parçası değil)
+        let kutu = Zayif(self), uyu = self.uyu, aralik = self.aralik
+        dongu = Task { await Self.dongu(kutu: kutu, uyu: uyu, aralik: aralik, benim: benim) }
+    }
+
+    /// Durdurulduktan sonra hiçbir sonuç (zaman aşımı dahil) gösterilmez.
+    public func durdur() {
+        nesil += 1
+        dongu?.cancel(); dongu = nil
+        okuma?.cancel(); okuma = nil
+        turGorevi?.cancel(); turGorevi = nil
+        paketListesi.durdur()
+        sirada = false
+        tekrar = false
+    }
+
+    public func yenile() {
+        guard dongu != nil else { return }
+        tetikle(elle: true)
+    }
+
+    /// Pencere öne gelince: önceki videolar listesi yeniden okunur (durum yoklamasına dokunmaz; durmuşken etkisiz).
+    public func pencereOneGeldi() {
+        guard dongu != nil else { return }
+        paketListesi.yenile()
+    }
+
+    // Güçlü referans yalnız eşzamanlı `tikla` içinde tutulur; uykunun (await) üstünden taşınmaz.
+    private static func dongu(kutu: Zayif<StudyoModeli>, uyu: @Sendable (Duration) async -> Void, aralik: Duration, benim: Int) async {
+        while tikla(kutu, benim) { await uyu(aralik) }
+    }
+
+    private static func tikla(_ kutu: Zayif<StudyoModeli>, _ benim: Int) -> Bool {
+        guard let s = kutu.nesne, s.nesil == benim, !Task.isCancelled else { return false }
+        s.tetikle(elle: false)
+        return true
+    }
+
+    private func tetikle(elle: Bool) {
+        if sirada {
+            if elle { tekrar = true }
+            return
+        }
+        sirada = true
+        let benim = nesil
+        let kutu = Zayif(self), api = self.api, uyu = self.uyu, sure = zamanAsimi
+        okuma = Task {
+            let s = await zamanAsimliOku(zamanAsimi: sure, uyu: uyu) { await api.durum() }
+            kutu.nesne?.okumaBitti(s, benim)
+        }
+    }
+
+    private func okumaBitti(_ s: OkumaSonucu<DurumYaniti>, _ benim: Int) {
+        guard benim == nesil else { return }
+        sirada = false
+        okuma = nil
+        switch s {
+        case .iptal:
+            tekrar = false
+            return
+        case .zamanAsimi:
+            ulasilamiyor = true
+            hata = nil
+        case .yanit(.tamam(_, let v)):
+            // Bir iş `bitti`'ye geçtiyse paketi artık o işindir: önceki videolar listesi bir kez yeniden okunur.
+            if let onceki = durum, yeniBitenIsVar(onceki: onceki, yeni: v) { paketListesi.yenile() }
+            durum = v
+            ulasilamiyor = false
+            hata = nil
+            turleriOku()
+        case .yanit(.hata(let d, let ileti)):
+            if d == 0 {
+                ulasilamiyor = true
+                hata = nil
+            } else {
+                ulasilamiyor = false
+                hata = ileti
+            }
+        }
+        if tekrar {
+            tekrar = false
+            tetikle(elle: false)
+        }
+    }
+
+    /// Katalog bir kez okunur; başarısızsa sonraki başarılı durum okumasında yeniden denenir.
+    private func turleriOku() {
+        guard !turlerOkundu, turGorevi == nil else { return }
+        let benim = nesil
+        let kutu = Zayif(self), api = self.api
+        turGorevi = Task {
+            let s = await api.turler()
+            kutu.nesne?.turlerBitti(s, benim)
+        }
+    }
+
+    private func turlerBitti(_ s: ApiSonuc<[TurBilgisi]>, _ benim: Int) {
+        guard benim == nesil else { return }
+        turGorevi = nil
+        if case .tamam(_, let v) = s {
+            turler = v
+            turlerOkundu = true
+        }
+    }
+}
+
+/// Önceki durumda `bitti` olmayan (ya da hiç görülmeyen) bir iş yenisinde `bitti` mi.
+func yeniBitenIsVar(onceki: DurumYaniti, yeni: DurumYaniti) -> Bool {
+    let eskiBitenler = Set(onceki.isler.filter { $0.durum == .bitti }.map(\.ad))
+    return yeni.isler.contains { $0.durum == .bitti && !eskiBitenler.contains($0.ad) }
+}

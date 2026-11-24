@@ -1,0 +1,79 @@
+import SwiftUI
+import AppKit
+import StudyoCekirdek
+
+/// Uygulama ömrü boyunca tek: açılış akışı (sunucu, modeller), ayarlar, palet ve çıkış durumu. Pencere kapansa da yaşar.
+/// Görünümler bunu parametre olarak alır; ön izleme kendi örneğini sahte süreç ve sahte API ile kurar.
+@MainActor @Observable
+final class UygulamaModeli {
+    let acilis: AcilisAkisi
+    let ayarlar: AyarlarModeli
+    let palet: PaletModeli
+    @ObservationIgnored var kapanis = KapanisDurumu()
+    /// Paletten "Finder'da göster" başarısızsa görünür ileti (pencerede HataKutusu); kapatılana ya da bir sonraki başarıya dek durur.
+    var eylemHatasi: String?
+
+    init(acilis: AcilisAkisi, ayarlar: AyarlarModeli) {
+        self.acilis = acilis
+        self.ayarlar = ayarlar
+        self.palet = PaletModeli(acilis: acilis)
+    }
+
+    /// Üretim örneği: `Info.plist > StudyoDepo`, yoksa `STUDYO_DEPO`; ayarlar `UserDefaults.standard`'tan.
+    static let ortak: UygulamaModeli = {
+        let ortam = ProcessInfo.processInfo.environment
+        let yol = (Bundle.main.object(forInfoDictionaryKey: "StudyoDepo") as? String).flatMap { $0.isEmpty ? nil : $0 }
+            ?? ortam["STUDYO_DEPO"].flatMap { $0.isEmpty ? nil : $0 }
+        let depo = yol.map { URL(fileURLWithPath: $0) }
+        let akis = AcilisAkisi(depo: depo, ortam: ortam, ayarlar: StudyoAyarlari.oku(.standard),
+                               surecUret: { SunucuSureci(komut: $0) }, istemciUret: { Istemci(taban: $0) })
+        return UygulamaModeli(acilis: akis, ayarlar: AyarlarModeli(ortam: ortam, defaults: .standard, depo: depo))
+    }()
+
+    var kilitli: Bool { acilis.model?.kilitli ?? false }
+    var komutlar: KabukKomutDurumu { kabukKomutDurumu(asama: acilis.asama, kilitli: kilitli) }
+    var paletGorunur: Bool { palet.acik }
+
+    /// Ana pencere görünür ve anahtar mı (kapalıyken ya da Ayarlar öndeyken hayır).
+    static var anaPencereOnde: Bool {
+        guard let w = NSApp.keyWindow else { return false }
+        return w.isVisible && w.title == ANA_PENCERE_BASLIGI
+    }
+
+    // Menü düğmeleri `.disabled` kullanmaz (NSMenuItem'ın etkinliği canlı yenilenmiyor); kapı her eylemin içindedir.
+    func yeniKesif() {
+        guard komutlar.yeniKesifEtkin else { return }
+        eylemHatasi = nil
+        acilis.model?.seciliRapor?.kapat()   // açık rapor sayfası kapanır, sonra eylem çalışır
+        acilis.model?.rota = .yeni(oyun: nil)
+    }
+
+    /// Menü ⌘K'si pencereyi öne getirmeden önce `anaPencereOnde`'yi okur; karar çekirdekte (`PaletModeli.menudenDegistir`).
+    func paletDegistir(anaPencereOnde: Bool = true) {
+        if komutlar.paletEtkin { acilis.model?.seciliRapor?.kapat() }   // ⌘K açık raporu kapatır, sonra palet açılır/kapanır
+        palet.menudenDegistir(anaPencereOnde: anaPencereOnde)
+    }
+    func paletKapat() { palet.kapat() }
+
+    func git(_ rota: Rota) {
+        guard komutlar.gezinmeEtkin else { return }
+        eylemHatasi = nil
+        acilis.model?.rota = rota
+    }
+
+    func calistir(_ eylem: PaletEylemi) {
+        guard komutlar.paletEtkin else { return }
+        palet.kapat()
+        switch eylem {
+        case .git(let r): git(r)
+        case .yeniKesif: yeniKesif()
+        case .finderdaGoster(let yol):
+            if let h = finderdaGostermeHatasi(yol) {
+                eylemHatasi = h
+            } else {
+                eylemHatasi = nil
+                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: yol)])
+            }
+        }
+    }
+}

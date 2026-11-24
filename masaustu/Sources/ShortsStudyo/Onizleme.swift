@@ -1,0 +1,403 @@
+import SwiftUI
+import AppKit
+import StudyoCekirdek
+
+// `ShortsStudyo --onizleme <ad> <png>`: bir ekranı fikstürle ekran dışı pencerede çizip PNG'ye yazar.
+// Gerçek sunucu, `Istemci` ya da `UserDefaults.standard` yoktur; fikstür `<depo>/masaustu/Ornekler`'den okunur.
+
+/// Önizleme sahte süreci: hemen `.hazir` (ya da verilen çıktıyla `.cikti`) olayı verir.
+private final class OnizlemeSureci: SunucuSureciArayuzu, @unchecked Sendable {
+    let stderr: [String]?
+    init(stderr: [String]? = nil) { self.stderr = stderr }
+    func baslat() -> AsyncStream<SunucuOlayi> {
+        let (akis, c) = AsyncStream.makeStream(of: SunucuOlayi.self)
+        if let stderr {
+            c.yield(.cikti(kod: 1, stderrKuyrugu: stderr))
+        } else {
+            c.yield(.hazir(port: 4317, belirtec: String(repeating: "0", count: 64)))
+        }
+        return akis
+    }
+    func durdur() async {}
+}
+
+/// Metin onayı önizlemesi için gerçekçi (uzun, İngilizce) metin, iddia, kanca ve uyarılar; fikstürün kısa Türkçe metni yerine geçer.
+private enum MetinOrnegi {
+    static let ad = "is-rdr2-gizem"
+    static let sha = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    static let metin = """
+    There is a spot in Red Dead Redemption 2 that almost nobody ever finds. High above Lake Isabella, past the frozen pass, a lone cabin sits with its door half open. \
+    Players who wait there at exactly midnight hear a low humming that is not part of the soundtrack. The sound grows louder the closer you walk, and it stops completely when you step inside. \
+    The floorboards are scratched with the same symbol seen near the Annesburg mine. Dataminers found a hidden audio file that matches the humming, but the game never plays it on its own. \
+    Nobody at Rockstar has explained why it exists. So is it a leftover from a cut mission, or something the developers wanted us to hunt for? Watch the full clip and judge for yourself.
+    """
+    static let uyarilar = [
+        MetinUyarisi(cumle: "Players who wait there at exactly midnight hear a low humming that is not part of the soundtrack.", neden: "saat bilgisi kaynakta yok"),
+        MetinUyarisi(cumle: "Nobody at Rockstar has explained why it exists.", neden: "tek kaynak; resmi açıklama doğrulanamadı"),
+    ]
+    static let iddialar = [
+        Iddia(iddia: "The cabin sits above Lake Isabella, past the frozen pass", kaynak: "abcdefghijk", zaman: 12.5, durum: .kanit),
+        Iddia(iddia: "A low humming is heard near the cabin and stops when you enter", kaynak: "abcdefghijk", zaman: 47, durum: .kanit),
+        Iddia(iddia: "The floor carries the same symbol as the Annesburg mine", kaynak: "lmnopqrstuv", zaman: 183.4, durum: .kanit),
+        Iddia(iddia: "A hidden audio file matches the humming", kaynak: "lmnopqrstuv", zaman: 305, durum: .kanit),
+        Iddia(iddia: "It only happens at exactly midnight", kaynak: nil, zaman: nil, durum: .bilinmiyor),
+        Iddia(iddia: "Rockstar has never explained the file", kaynak: nil, zaman: nil, durum: .bilinmiyor),
+    ]
+    static let kancalar = [
+        "There is a spot in Red Dead Redemption 2 that almost nobody ever finds.",
+        "A humming cabin Rockstar never explained.",
+        "You can hear this cabin before you can see it.",
+    ]
+    /// Çakışma önizlemesi: kullanıcı ilk cümleyi değiştirmiş ve sona bir satır eklemiş; sunucudaki taslak başka.
+    static let duzenlenmis = metin.replacingOccurrences(of: "almost nobody ever finds.", with: "only a handful of players ever find.") + " Like and follow for more."
+    static let yeniTaslak = "Most players ride straight past this cabin in Red Dead Redemption 2, and that is exactly why the humming went unnoticed for years. Wait at the door at midnight and listen closely. Then step inside and compare the scratches on the floor with the symbol from the Annesburg mine. Same shape, different place. Is it a clue, or a leftover? Watch the full clip."
+
+    static func yanit(_ k: IsKaydi, uyari: Bool, taslakMetni: String = metin, sha: String = sha) -> IsYaniti {
+        var k = k
+        k.baslik = "RDR2 gizemi"
+        k.asama = .metinOnayi
+        k.durum = .bekliyor
+        k.geriDonusNedeni = "kurgu ilk cümleyi daha kısa istedi"
+        k.metinUyarilari = uyari ? uyarilar : []
+        let cikti = MetinCiktisi(metin: taslakMetni, iddialar: iddialar, kancaVaryantlari: kancalar)
+        return IsYaniti(kayit: k, taslak: Taslak(cikti: cikti, sha: sha))
+    }
+}
+
+/// Fikstürden okuyan sahte API; ağ yok. Ek kayıtlar (hatalı iş, ikinci keşif) kodda eklenir ki kenar listesi gerçekçi dolsun.
+private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
+    let klasor: URL
+    let kilitli: Bool
+    let diskGb: Double
+    /// Keşif ekranı senaryosu: nil/"konu" (konu_bekliyor), "tur", "calisiyor" (taraniyor + olaylar), "hata".
+    let senaryo: String?
+
+    init(klasor: URL, kilitli: Bool = false, diskGb: Double = 42.5, senaryo: String? = nil) {
+        self.klasor = klasor; self.kilitli = kilitli; self.diskGb = diskGb; self.senaryo = senaryo
+    }
+
+    private var senaryoDurumu: KesifDurumu {
+        switch senaryo {
+        case "tur": return .turBekliyor
+        case "calisiyor": return .taraniyor
+        case "hata": return .hata
+        default: return .konuBekliyor
+        }
+    }
+
+    private func oku<T: Decodable & Sendable>(_ ad: String, _ t: T.Type) -> ApiSonuc<T> {
+        do {
+            let v = try Data(contentsOf: klasor.appendingPathComponent(ad))
+            return .tamam(durum: 200, veri: try StudyoJSON.coz(t, v))
+        } catch { return .hata(durum: 500, ileti: "önizleme fikstürü okunamadı: \(ad)") }
+    }
+
+    private static let yok = "önizlemede bu istek yok"
+
+    func oturumAc(belirtec: String) async -> ApiSonuc<Bos> { .tamam(durum: 200, veri: Bos()) }
+
+    func durum() async -> ApiSonuc<DurumYaniti> {
+        guard case .tamam(_, var d) = oku("durum.json", DurumYaniti.self) else { return oku("durum.json", DurumYaniti.self) }
+        let rdr2 = Oyun(ad: "Red Dead Redemption 2", kisaAd: "RDR2", takmaAdlar: [], yayinci: nil)
+        let gta = Oyun(ad: "Grand Theft Auto VI", kisaAd: "GTA 6", takmaAdlar: [], yayinci: "Rockstar Games")
+        d.kesifler.append(KesifOzeti(kimlik: "kesif-20261123-b2", girdi: "gta 6", durum: .turBekliyor, oyun: gta, olusturma: "2026-11-23T09:00:00.000Z"))
+        d.isler.append(IsOzeti(ad: "is-gta6-ufo", aday: "aday-2", baslik: "GTA 6 UFO", tur: "ufo", oyun: gta, kesif: "kesif-20261123-b2",
+                               asama: .bitti, durum: .bitti, guncelleme: "2026-11-23T09:30:00.000Z"))
+        if let s = senaryo, s.hasPrefix("metin"), !d.isler.isEmpty {
+            d.isler[0].asama = .metinOnayi
+            d.isler[0].durum = .bekliyor
+            d.sira = Sira(calisan: nil, bekleyenler: [])
+        }
+        if let s = senaryo, !d.isler.isEmpty {
+            switch s {
+            case "bitti", "bitti-dar":
+                d.isler[0].asama = .bitti
+                d.isler[0].durum = .bitti
+                d.sira = Sira(calisan: nil, bekleyenler: [])
+            case "uretim-hata", "rapor":
+                d.isler[0].durum = .hata
+                d.sira = Sira(calisan: nil, bekleyenler: [])
+            default: break
+            }
+        }
+        d.isler.append(IsOzeti(ad: "is-rdr2-kanit", aday: "aday-3", baslik: "RDR2 ayak izi", tur: "gizem", oyun: rdr2, kesif: "kesif-20261123-a1",
+                               asama: .uretim, durum: .hata, guncelleme: "2026-11-23T10:10:00.000Z"))
+        if !d.kesifler.isEmpty { d.kesifler[0].durum = senaryoDurumu }
+        d.diskBosGb = diskGb
+        d.kilitli = kilitli
+        d.kilitNedeni = kilitli ? "korunan dosyalar değişti: isler/is-rdr2-gizem/metin.json" : nil
+        return .tamam(durum: 200, veri: d)
+    }
+
+    func turler() async -> ApiSonuc<[TurBilgisi]> { oku("turler.json", [TurBilgisi].self) }
+    func kesifBaslat(oyunAdi: String) async -> ApiSonuc<Kesif> { .hata(durum: 400, ileti: Self.yok) }
+    func kesifOku(kimlik: String) async -> ApiSonuc<Kesif> {
+        switch senaryo {
+        case "tur", "calisiyor", "hata":
+            guard case .tamam(let d, var k) = oku("kesif-tur-bekliyor.json", Kesif.self) else { return oku("kesif-tur-bekliyor.json", Kesif.self) }
+            k.turler.insert(KesifTuru(anahtar: "easter-egg", ad: "Easter egg", aciklama: "Gizli göndermeler ve saklı ayrıntılar", kilitli: false), at: 0)
+            k.turler.append(KesifTuru(anahtar: "hata", ad: "Hata / glitch", aciklama: "Oyunun garip davrandığı anlar", kilitli: true))
+            if senaryo != "tur" {
+                k.secilenTur = "gizem"
+                k.durum = senaryoDurumu
+                if senaryo == "hata" { k.hata = "Ajan 120 sn içinde yanıt vermedi; keşif yarıda kaldı" }
+            }
+            return .tamam(durum: d, veri: k)
+        default:
+            return oku("kesif-konu-bekliyor.json", Kesif.self)
+        }
+    }
+    func oyunSec(kimlik: String, ad: String) async -> ApiSonuc<Kesif> { .hata(durum: 400, ileti: Self.yok) }
+    func turSec(kimlik: String, anahtar: String) async -> ApiSonuc<Kesif> { .hata(durum: 400, ileti: Self.yok) }
+    func konuSec(kimlik: String, aday: String) async -> ApiSonuc<IsKaydi> { .hata(durum: 400, ileti: Self.yok) }
+    func kesifIptal(kimlik: String) async -> ApiSonuc<IptalYaniti> { .hata(durum: 400, ileti: Self.yok) }
+    func isOku(ad: String) async -> ApiSonuc<IsYaniti> {
+        switch senaryo {
+        case "bitti", "bitti-dar": return oku("is-bitti.json", IsYaniti.self)
+        case "uretim-hata", "rapor":
+            guard case .tamam(let d, var y) = oku("is-uretim.json", IsYaniti.self) else { return oku("is-uretim.json", IsYaniti.self) }
+            y.kayit.durum = .hata
+            y.kayit.adimlar[.kur] = .bitti
+            y.kayit.adimlar[.kontrol] = .hata
+            y.kayit.tukendi = true
+            y.kayit.kontrolTuru = 3
+            y.kayit.hata = IsHatasi(adim: .kontrol, ileti: "kontrol 3 turda geçmedi: ses seviyesi ve kare netliği")
+            y.kontrolRaporu = UretimOrnegi.rapor
+            return .tamam(durum: d, veri: y)
+        case "uretim": return oku("is-uretim.json", IsYaniti.self)
+        default: break
+        }
+        guard let s = senaryo, s.hasPrefix("metin") else { return oku("is-uretim.json", IsYaniti.self) }
+        guard case .tamam(let d, let y) = oku("is-metin-onayi.json", IsYaniti.self) else { return oku("is-metin-onayi.json", IsYaniti.self) }
+        return .tamam(durum: d, veri: MetinOrnegi.yanit(y.kayit, uyari: s == "metin-uyari" || s == "metin-dar",
+                                                       taslakMetni: s == "metin-cakisma" ? MetinOrnegi.yeniTaslak : MetinOrnegi.metin,
+                                                       sha: s == "metin-cakisma" ? String(repeating: "ab", count: 32) : MetinOrnegi.sha))
+    }
+    func metinDuzelt(ad: String, not: String) async -> ApiSonuc<IsKaydi> { .hata(durum: 400, ileti: Self.yok) }
+    func metinOnayla(ad: String, metin: String, taslakSha: String, uyarilariKabul: Bool) async -> ApiSonuc<IsKaydi> { .hata(durum: 400, ileti: Self.yok) }
+    func durdur(ad: String) async -> ApiSonuc<IsKaydi> { .hata(durum: 400, ileti: Self.yok) }
+    func surdur(ad: String) async -> ApiSonuc<IsKaydi> { .hata(durum: 400, ileti: Self.yok) }
+    func medya(ad: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> { .hata(durum: 404, ileti: Self.yok) }
+    func paketler() async -> ApiSonuc<PaketListesi> { oku("paketler.json", PaketListesi.self) }
+    func paketOku(kimlik: String) async -> ApiSonuc<PaketAyrintisi> {
+        guard case .tamam(let d, var p) = oku("paket.json", PaketAyrintisi.self) else { return oku("paket.json", PaketAyrintisi.self) }
+        if senaryo == "paket-eksik" {
+            p.yayin = nil; p.kontrolRaporu = nil; p.medya = PaketMedya(video: true, paylas: false, kareler: false, kanca: false)
+        }
+        return .tamam(durum: d, veri: p)
+    }
+    func paketMedya(kimlik: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> { .hata(durum: 404, ileti: Self.yok) }
+    func ajanModelleri() async -> ApiSonuc<AjanModelleri> { oku("ajan-modeller.json", AjanModelleri.self) }
+    func ajanModelleriKaydet(genel: String?, asamalar: [String: String?]?) async -> ApiSonuc<AjanModelleri> { .hata(durum: 400, ileti: Self.yok) }
+    func olayIstegi(yol: OlayYolu, sonra: Int) -> URLRequest { URLRequest(url: URL(string: "http://127.0.0.1:1/")!) }
+    func medyaURL(ad: String, anahtar: MedyaAnahtari) -> URL { URL(string: "http://127.0.0.1:1/")! }
+    func paketMedyaURL(kimlik: String, anahtar: MedyaAnahtari) -> URL { URL(string: "http://127.0.0.1:1/")! }
+    func medyaCerezi() -> HTTPCookie? { nil }
+    func olayKaynagi(yol: OlayYolu) -> OlayKaynagi? {
+        switch (senaryo, yol) {
+        case ("calisiyor", _): return OnizlemeOlayKaynagi()
+        case ("uretim", .isKaydi): return OnizlemeOlayKaynagi(ilet: UretimOrnegi.olaylar, tur: "adim", adim: "kur")
+        case ("uretim-hata", .isKaydi), ("rapor", .isKaydi): return OnizlemeOlayKaynagi(ilet: UretimOrnegi.hataOlaylari, tur: "motor")
+        default: return nil
+        }
+    }
+}
+
+/// Üretim önizlemesi: motor günlüğü satırları ve kontrol raporu (uzun, çok satırlı).
+private enum UretimOrnegi {
+    static let olaylar = [
+        "sahne 4/7 · panel katmanı",
+        "sahne 5/7 · sayaç",
+        "ses karıştırılıyor −14 LUFS",
+    ]
+    static let hataOlaylari = [
+        "kontrol turu 3 başladı",
+        "ses seviyesi −9.4 LUFS: hedefin dışında",
+        "kare netliği: 2 kare bulanık",
+    ]
+    static let rapor = """
+    Kontrol turu 3 / 3
+    ✓ süre: 38.2 sn (hedef 30–45 sn)
+    ✓ çözünürlük: 1080×1920
+    ✕ ses seviyesi: −9.4 LUFS (hedef −14 ± 1)
+    ✕ kare netliği: 2 kare bulanık (3.5 sn, 12.1 sn)
+    ✓ altyazı sığması: tüm satırlar güvenli alanda
+    ✓ sessizlik: en uzun boşluk 0.4 sn
+    """
+}
+
+/// Taranırken akan olaylar (yalnız önizleme): bir kez akar, sonra biter.
+private struct OnizlemeOlayKaynagi: OlayKaynagi {
+    var ilet = Self.tarama
+    var tur = "motor"
+    var adim: String?
+    static let tarama = [
+        "Oyun doğrulandı: Red Dead Redemption 2",
+        "Kaynaklar taranıyor: video aramaları",
+        "18 aday video bulundu",
+        "Başlıklar ve kanallar eleniyor",
+        "Gizem konuları kümeleniyor",
+    ]
+    func ac(sonra: Int) async throws -> AsyncThrowingStream<[UInt8], Error> {
+        AsyncThrowingStream { k in
+            for (i, m) in ilet.enumerated() where i + 1 > sonra {
+                let a = adim.map { #","adim":"\#($0)""# } ?? ""
+                let json = #"{"sira":\#(i + 1),"zaman":"2026-11-23T10:00:0\#(i).000Z","tur":"\#(tur)"\#(a),"ileti":"\#(m)"}"#
+                k.yield(Array("id: \(i + 1)\nevent: olay\ndata: \(json)\n\n".utf8))
+            }
+            k.finish()
+        }
+    }
+}
+
+enum Onizleme {
+    static let ekranlar = ["kabuk", "kilit", "acilamadi", "ayarlar", "uyari", "palet", "yeni-kesif", "tur", "konu", "kesif-calisiyor", "kesif-hata",
+                            "metin", "metin-cakisma", "metin-uyari", "metin-dar", "uretim", "uretim-hata", "rapor", "bitti", "bitti-dar", "paket", "paket-eksik"]
+
+    /// Dönmez: PNG yazılınca 0, hatada 1 ile çıkar.
+    static func calistir(ad: String, cikti: String) -> Never {
+        guard ekranlar.contains(ad) else {
+            FileHandle.standardError.write(Data("bilinmeyen ekran: \(ad) (\(ekranlar.joined(separator: ", ")))\n".utf8))
+            exit(2)
+        }
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.prohibited)
+        Task { @MainActor in
+            do {
+                try await uret(ad: ad, cikti: cikti)
+                exit(0)
+            } catch {
+                FileHandle.standardError.write(Data("önizleme başarısız: \(error)\n".utf8))
+                exit(1)
+            }
+        }
+        RunLoop.main.run()
+        exit(1)
+    }
+
+    struct Hata: Error, CustomStringConvertible { let description: String }
+
+    /// Fikstür klasörü: `STUDYO_DEPO` ya da çalışma dizini + `masaustu/Ornekler`.
+    static func fikstur() throws -> URL {
+        let kok = ProcessInfo.processInfo.environment["STUDYO_DEPO"].flatMap { $0.isEmpty ? nil : $0 } ?? FileManager.default.currentDirectoryPath
+        let k = URL(fileURLWithPath: kok).appendingPathComponent("masaustu/Ornekler")
+        guard FileManager.default.fileExists(atPath: k.appendingPathComponent("durum.json").path) else {
+            throw Hata(description: "fikstür bulunamadı: \(k.path) (STUDYO_DEPO ya da depo kökünde çalıştır)")
+        }
+        return k
+    }
+
+    @MainActor
+    static func uret(ad: String, cikti: String) async throws {
+        let klasor = try fikstur()
+        let senaryo: String? = ["tur": "tur", "kesif-calisiyor": "calisiyor", "kesif-hata": "hata",
+                                "metin": "metin", "metin-cakisma": "metin-cakisma", "metin-uyari": "metin-uyari", "metin-dar": "metin-dar",
+                                "uretim": "uretim", "uretim-hata": "uretim-hata", "rapor": "rapor", "bitti": "bitti", "bitti-dar": "bitti-dar",
+                                "paket": "paket", "paket-eksik": "paket-eksik"][ad]
+        let api = OnizlemeAPI(klasor: klasor, kilitli: ad == "kilit", diskGb: ad == "uyari" ? 1.2 : 42.5, senaryo: senaryo)
+        let surec = OnizlemeSureci(stderr: ad == "acilamadi" ? [
+            "> shorts-arayuz@0.1.0 duman:sunucu",
+            "Error: listen EADDRINUSE: address already in use 127.0.0.1:4317",
+            "    at Server.setupListenHandle [as _listen2] (node:net:1908:16)",
+            "arayuz: 4317 portu kullanımda",
+        ] : nil)
+        // Ayar önizlemesi `UserDefaults.standard`'a yazmaz: geçici bir alan.
+        let alan = "studyo.onizleme.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: alan)!
+        defer { defaults.removePersistentDomain(forName: alan) }
+        let ortam = ad == "ayarlar" ? ["ARAYUZ_PORT": "4317"] : [:]
+        let akis = AcilisAkisi(depo: klasor.deletingLastPathComponent().deletingLastPathComponent(), ortam: [:], ayarlar: StudyoAyarlari(),
+                               surecUret: { _ in surec }, istemciUret: { _ in api })
+        let uyg = UygulamaModeli(acilis: akis, ayarlar: AyarlarModeli(ortam: ortam, defaults: defaults, depo: URL(fileURLWithPath: "/Users/ornek/depo")))
+        await akis.baslat()
+
+        let boyut: CGSize
+        let govde: AnyView
+        switch ad {
+        case "ayarlar":
+            await akis.ajanModelleri?.yukle()
+            boyut = CGSize(width: 560, height: 700)
+            govde = AnyView(AyarlarSahnesi(uygulama: uyg))
+        case "acilamadi":
+            boyut = CGSize(width: 1200, height: 800)
+            govde = AnyView(AnaPencere(uygulama: uyg))
+        default:
+            guard let m = akis.model else { throw Hata(description: "sunucu hazır olmadı: \(akis.asama)") }
+            if ad.hasPrefix("metin") {
+                m.rota = .isKaydi(MetinOrnegi.ad)
+                // Kayıtlı düzenlemeler: uyarı önizlemesinde son gönderilen metin = şimdiki metin (iki kutu); çakışmada eski sha.
+                if ad == "metin-uyari" || ad == "metin-dar" {
+                    m.taslaklar.yaz(MetinOrnegi.ad, sha: MetinOrnegi.sha, metin: MetinOrnegi.metin, gonderilen: .some(MetinOrnegi.metin))
+                } else if ad == "metin-cakisma" {
+                    m.taslaklar.yaz(MetinOrnegi.ad, sha: MetinOrnegi.sha, metin: MetinOrnegi.duzenlenmis, gonderilen: .some(nil))
+                }
+            } else if ["uretim", "uretim-hata", "rapor", "bitti", "bitti-dar"].contains(ad) {
+                m.rota = .isKaydi(MetinOrnegi.ad)
+            } else if ad.hasPrefix("paket") {
+                m.rota = .paket("2026-11-21-bigfoot")
+            } else {
+                m.rota = ad == "yeni-kesif" ? .yeni(oyun: "Red Dead Redemption 2") : .kesif("kesif-20261123-a1")
+            }
+            try await bekle("durum") { m.durum != nil }
+            try await bekle("önceki videolar") { m.paketListesi.yuklendi }
+            if ad == "palet" { uyg.palet.ac() }
+            boyut = ad == "metin-dar" || ad == "bitti-dar" ? CGSize(width: 900, height: 600) : CGSize(width: 1200, height: 800)
+            govde = AnyView(AnaPencere(uygulama: uyg))
+        }
+        // Önizlemede kenar malzemesi yok (ekran dışı çizimde yakalanmaz): düz Tema.kenar.
+        // Ağa çıkılmaz (küçük resimler yer tutucu); seçim ve açık kaynaklar mockup'taki gibi kurulur.
+        let kanca: (@MainActor (KesifOturumu) -> Void)? = {
+            switch ad {
+            case "tur": return { o in if let t = o.veri?.turler.first(where: { !$0.kilitli }) { o.turIsaretle(t.anahtar) } }
+            case "konu": return { o in if let k = o.veri?.konular.first(where: \.tiklanabilir) { o.konuIsaretle(k) } }
+            default: return nil
+            }
+        }()
+        // Rapor önizlemesi: üretim ekranı kurulunca kontrol raporu sayfası açık başlar.
+        let uretimKancasi: (@MainActor (UretimOturumu) -> Void)? = {
+            guard ad == "rapor" else { return nil }
+            return { (o: UretimOturumu) in o.rapor.ac() }
+        }()
+        let tam = AnyView(govde.environment(\.kenarMalzemeli, false).environment(\.gorselYukle, false)
+            .environment(\.kaynaklarAcik, ad == "konu").environment(\.kesifKancasi, kanca).environment(\.uretimKancasi, uretimKancasi))
+        try await yaz(tam, boyut: boyut, cikti: cikti)
+        await akis.kapat()
+    }
+
+    @MainActor
+    static func bekle(_ ne: String, _ kosul: () -> Bool) async throws {
+        for _ in 0..<500 {
+            if kosul() { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        throw Hata(description: "beklenen koşul gerçekleşmedi: \(ne)")
+    }
+
+    @MainActor
+    static func yaz(_ gorunum: AnyView, boyut: CGSize, cikti: String) async throws {
+        let pencere = NSWindow(contentRect: CGRect(x: -30000, y: -30000, width: boyut.width, height: boyut.height),
+                               styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
+        pencere.appearance = NSAppearance(named: .darkAqua)
+        pencere.backgroundColor = Tema.zeminNS
+        pencere.titlebarAppearsTransparent = true
+        pencere.titleVisibility = .hidden
+        pencere.setContentSize(boyut)
+        let host = NSHostingView(rootView: gorunum.preferredColorScheme(.dark))
+        host.frame = CGRect(origin: .zero, size: boyut)
+        pencere.contentView = host
+        pencere.orderBack(nil)
+        // Düzen ve asenkron görev sonuçları için birkaç çizim turu.
+        for _ in 0..<12 {
+            try await Task.sleep(for: .milliseconds(50))
+            host.layoutSubtreeIfNeeded()
+            host.displayIfNeeded()
+        }
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { throw Hata(description: "bitmap açılamadı") }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        guard let png = rep.representation(using: .png, properties: [:]) else { throw Hata(description: "PNG üretilemedi") }
+        let hedef = URL(fileURLWithPath: cikti)
+        try FileManager.default.createDirectory(at: hedef.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try png.write(to: hedef)
+        pencere.orderOut(nil)
+    }
+}

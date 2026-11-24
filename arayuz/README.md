@@ -1,7 +1,8 @@
-# arayuz — yerel web sunucusu
+# arayuz — yerel sunucu (native uygulamanın arka ucu)
 
-Motorun (`motor.sh` + `bin/*.py` + `montaj/kur.py`) üstünde çalışan, yalnız bu bilgisayarda dinleyen küçük bir HTTP sunucusu
-(Node 22 + TypeScript + Hono). Hattı aşamalı sürer ve iki yerde durup insanı bekler:
+Motorun (`motor.sh` + `bin/*.py` + `montaj/kur.py`) üstünde çalışan, yalnız bu bilgisayarda dinleyen küçük bir HTTP/JSON sunucusu
+(Node 22 + TypeScript + Hono). Tek arayüzü native macOS uygulaması "Shorts Stüdyo"dur (`masaustu/`, `./motor.sh masaustu`); uygulama bu sunucuyu kendisi başlatır ve
+izler. Sunucuda web istemcisi ya da statik sunum yoktur. Hattı aşamalı sürer ve iki yerde durup insanı bekler:
 
 1. **Konu seç.** Oyun adı -> tür -> tarama -> konu kartları. Bir kartı tıklamak motorun `onayla` adımıdır (insan kapısı 1).
 2. **Metni onayla.** Ajanın yazdığı metin senin görmenle dondurulur; bu onay ücretli sesi ve render'ı başlatır (insan kapısı 2).
@@ -11,6 +12,8 @@ Ajan bir arayüzün arkasındadır ve **güvenilmezdir**: her çalışmanın ön
 İki ajan vardır: kayıtlı çıktılarla çalışan **sahte ajan** ve Claude Agent SDK ile çalışan **gerçek ajan** (aşağıda).
 
 ## Başlatma
+
+Uygulama bu komutu kendisi çalıştırır (`./motor.sh masaustu`); elle başlatmak isteyen için (sunucu ve API denemesi):
 
 ```sh
 ARAYUZ_AJAN=sahte ARAYUZ_SENARYO=$PWD/arayuz/test/kayitlar ./motor.sh arayuz
@@ -23,24 +26,24 @@ ARAYUZ_AJAN=sahte ARAYUZ_SENARYO=$PWD/arayuz/test/kayitlar ./motor.sh arayuz
 | `ARAYUZ_PORT` | varsayılan 4317 |
 | `MOTOR_DEPO`, `MOTOR_ISLER`, `MOTOR_KUYRUK`, `MOTOR_INCELEME`, `MOTOR_KESIF`, `MOTOR_ISLENEN` | kökleri değiştirir (varsayılan: depo içinde `isler/`, `kuyruk/`, `inceleme/`, `kesif/`, `islenen.jsonl`) |
 
-Başlayınca iki satır yazar: yarıda kalan iş/keşif sayıları ve **tek kullanımlık giriş adresi**:
+Başlayınca iki satır yazar: yarıda kalan iş/keşif sayıları ve **tek kullanımlık belirteç satırı** (biçim değişmez):
 
 ```
 açılış: 0 iş, 0 keşif yarıda işaretlendi; okunamayan kayıt: 0
 http://127.0.0.1:4317/?b=<belirteç>
 ```
 
-Adresi tarayıcıda bir kez aç: belirteç çereze çevrilir ve geçersiz olur (aynı adres ikinci kez 403 verir). Belirteç yalnız
-belleğe ve bu satıra yazılır; dosyaya, günlüğe ya da API yanıtına girmez. Sunucuyu `Ctrl+C` ile durdur.
-Sunucu derlenmiş istemciyi (`istemci/dist`) `/` altında sunar; `/api/...` uç noktaları `src/sunucu.ts`'tedir. İstemci kabuğu ve ekranları (yeni keşif, konu kartları, metin onayı, üretim, bitmiş iş) `istemci/` altındadır.
+Native uygulama bu satırı okur ve belirteci `POST /api/oturum` ile çereze çevirir; belirteç bir kez geçerlidir (ikinci kullanım 403).
+Satır tarayıcıda açılmak için değildir: `GET /` ve `/?b=` 404 JSON verir ve belirteci harcamaz; statik dosya sunulmaz.
+Belirteç yalnız belleğe ve bu satıra yazılır; dosyaya, günlüğe ya da API yanıtına girmez. Sunucuyu `Ctrl+C` ile durdur.
+`/api/...` uç noktaları `src/sunucu.ts`'tedir. Her yanıtta `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`.
 
-### İstemci (React 19 + Vite)
+Önceki videolar (salt okunur): `GET /api/paketler`, `GET /api/paket/:kimlik`, `GET /api/paket/:kimlik/medya/:anahtar`
+(`video|paylas|kareler|kanca`, Range destekli). `inceleme/<yyyy-aa-gg>-<ad>/` altındaki, uygulamanın bir işine ait olmayan
+(`paket` alanı aynı gerçek yolu göstermeyen) paketleri listeler; bağ ve sert bağ reddedilir, hiçbir uç yazmaz. `YAYIN.md`
+bölümleri eksik ya da bozuksa `yayin: null` döner (uydurma yok); metinler güvenilmez ajan çıktısıdır.
 
-İstemci `istemci/` altındadır; derlenmiş hâli `istemci/dist/` (git'te yok) sunucu tarafından sunulur. `./motor.sh arayuz` başlamadan
-önce `istemci/guncel-mi.mjs` ile kaynağın özetini (`dist/.kaynak-ozeti`) karşılaştırır; eskiyse ya da `dist` yoksa kendisi
-`npm --prefix arayuz run istemci:derle` çalıştırır. Elle derlemek için aynı komut. **Sunucu çalışırken derleme yapma** (bütünlük
-kapısı değişikliği görüp sunucuyu kilitler); önce sunucuyu durdur, derle, sonra aç. Vite geliştirme sunucusu kullanılmaz.
-Testler: `npm --prefix arayuz test` hem sunucu (node) hem istemci (jsdom) projesini çalıştırır; `denetle` iki tsconfig'i de denetler.
+Testler: `npm --prefix arayuz test` (sunucu projesi, node); `npm --prefix arayuz run denetle` = `tsc --noEmit`.
 
 ## Gerçek ajan
 
@@ -49,6 +52,10 @@ Başlatma (yalnız macOS; `sandbox-exec` gerekir):
 ```sh
 ARAYUZ_AJAN=gercek ./motor.sh arayuz
 ```
+
+Uygulamadan: Ayarlar > Sunucu > Ajan kipi = `gercek` (varsayılan `sahte` kalır; değişiklik uygulamanın bir sonraki açılışında geçerlidir). Ön koşul eksikse sunucu
+açılmaz ve uygulama aynı Türkçe iletiyi "Sunucu açılamadı" ekranında gösterir; jetonu kurup "Yeniden dene" yeter. Gerçek kipte uygulamanın çocuk ortamına
+`HOME`/`USER`/`PATH` geçer; jeton ve `ANTHROPIC_*`/Cartesia anahtarları geçmez (jetonu sunucu Anahtar Zinciri'nden kendisi okur).
 
 `ARAYUZ_SENARYO` gerekmez. Sunucu başlamadan önce şunları denetler (eksikse tek satırlık Türkçe hata verip çıkar, kilit almaz):
 test kipi kapalı, macOS, `sandbox-exec`, Claude Code ikilisi (`npm --prefix arayuz ci` kurar), Anahtar Zinciri'nde jeton,
@@ -110,6 +117,8 @@ süreç grubundan kaçan bir torun süreç, kapanış dizisi tarafından görül
 - **Yalnız `127.0.0.1`.** Başka bir adresten (ör. yerel ağ IP'si) bağlantı kurulamaz. `Host`, `Origin` ve `Sec-Fetch-Site`
   her istekte denetlenir; DNS rebinding ve başka sitelerden gelen istekler 403 alır.
 - **Tek kullanımlık belirteç -> HttpOnly çerez.** `/api/*` çerezsiz (GET dahil) 403. Çerez `SameSite=Strict`.
+  Belirteç `POST /api/oturum` (`{"belirtec": ...}`) ile değiştirilir; bu tek uç çerez ve kilit aramaz
+  (yalnız `POST` + tam yol), Host/Origin/`Sec-Fetch-Site`, `X-Arayuz`, JSON ve 64 KB kurallarını aynen uygular.
 - **`X-Arayuz: 1` başlığı + JSON.** Her POST bu başlığı ve `Content-Type: application/json` ister; basit form gönderimi geçmez.
 - **Tek örnek kilidi.** `isler/.arayuz.kilit` (pid içerir). Aynı köklerde ikinci sunucu başlamaz ve hiçbir işin durumunu
   değiştirmez; ölü pid'li bayat kilit güvenle yenilenir. Kilit kapanışta silinir.
@@ -117,7 +126,7 @@ süreç grubundan kaçan bir torun süreç, kapanış dizisi tarafından görül
   `arayuz/` …), depo kökünün girdi listesi ve kökteki düzey dosyalar (yeni `pyproject.toml` gibi), motorun PATH'inde
   çalıştırdığı araçlar (`bash`, `python3`, `uv`, `ffmpeg`, `ffprobe`, `yt-dlp`, `node`, `npm`, `npx`) ve PATH dizinlerinin girdi
   listesi (öne yeni bir ikili konması) ile işin onaylı metni / çekim tablosu korunur. Biri değişirse iş `hata` olur ve sunucu
-  **kilitlenir**: durum `kilitli: true`, tüm POST'lar 423. Keşif ajanının izinli tek yolu kendi olay günlüğüdür: onun her
+  **kilitlenir**: durum `kilitli: true`, `POST /api/oturum` dışındaki tüm POST'lar 423. Keşif ajanının izinli tek yolu kendi olay günlüğüdür: onun her
   ihlali de kilitler. Ajan başka bir işin dosyasına dokunduysa o iş de `kurcalandi` + `hata` olur.
   Kilit **kalıcıdır**: `isler/.arayuz.kilitli` (`{neden, zaman}`) yazılır ve sunucu, korunan dosyaları denetleyip bu dosyayı
   elle silene kadar yeniden **açılmaz**.
@@ -137,7 +146,7 @@ süreç grubundan kaçan bir torun süreç, kapanış dizisi tarafından görül
 ## Bilinen sınır
 
 HTTP katmanı, **aynı kullanıcıyla çalışan bir kabuk ajanına karşı koruma sağlayamaz**: aynı kullanıcı `motor.sh onayla`'yı,
-`npm`/`node`'u ya da dosyaları doğrudan çalıştırabilir, tarayıcı profilindeki çerezi okuyabilir, `127.0.0.1`'e bağlanabilir.
+`npm`/`node`'u ya da dosyaları doğrudan çalıştırabilir, `127.0.0.1`'e bağlanabilir.
 Bu yüzden gerçek ajan **kum havuzunda** çalışmalıdır: `127.0.0.1`'e, terminale, tarayıcı profillerine ve bu depodaki
 `motor.sh` / `npm` / `node`'a erişimi olmadan. Sahte ajan bu sınırı sınamak için bilerek serbest yazar; bütünlük kapısı bunu yakalar.
 
@@ -152,7 +161,7 @@ npm --prefix arayuz run denetle # tsc --noEmit
 (gerçek render), sahte `tara/topla/seslendir/sik/zaman/yt-dlp` ve kayıtlı ajan; ikinci test motor kopyasında bütünlük ihlalini
 ve sunucu kilidini sınar.
 
-`npm --prefix arayuz run duman` tarayıcıda elle tıklamak için bir duman sunucusu açar: `mkdtemp` ile geçici kökler, sahte ajan
+`npm --prefix arayuz run duman:sunucu` native uygulamayı (`STUDYO_SUNUCU=duman`) elle denemek için bir duman sunucusu açar: `mkdtemp` ile geçici kökler, sahte ajan
 ve sahte `tara/topla/seslendir/sik/zaman/yt-dlp` (ağ yok, ücretli çağrı yok; gerçek `onayla/kur/kontrol/paket` yalnız geçici
-köklerde), `127.0.0.1:4390`. Giriş adresi (belirteçli) yazılır; önce `npm --prefix arayuz run istemci:derle` gerekir.
+köklerde), `127.0.0.1:4390`. Hazır satırı (belirteçli adres) yazılır; uygulama onu okur, tarayıcıda açılmaz.
 SIGINT/SIGTERM'de sunucu kapanır ve geçici dizin silinir. Çalışırken depoda dosya düzenlemeyin (bütünlük kapısı kilitler).

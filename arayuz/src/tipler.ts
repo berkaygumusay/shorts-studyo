@@ -151,3 +151,13 @@ export type Kesif = z.infer<typeof KesifSemasi>;
 export type Yayin = { basliklar: string[]; aciklama: string; sabit_yorum: string };
 /** `GET /api/is/:ad` ekleri: salt okuma, her alan ≤ 64 KB. */
 export type IsEkleri = { kontrol_raporu: string | null; ekran_yazilari: string[]; yayin: Yayin | null };
+
+/** `GET /api/paketler` satırı: uygulamanın işi olmayan bir `inceleme/<tarih>-<ad>/` paketi. */
+export type PaketOzeti = { kimlik: string; ad: string; tarih: string };
+/** `GET /api/paket/:kimlik`: salt okuma; eksik bölüm `null` (uydurma yok); metinler güvenilmez ajan metnidir. */
+export type PaketAyrintisi = PaketOzeti & {
+  dizin: string;
+  yayin: Yayin | null;
+  kontrol_raporu: string | null;
+  medya: { video: true; paylas: boolean; kareler: boolean; kanca: boolean };
+};

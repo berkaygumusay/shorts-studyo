@@ -4,34 +4,53 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { Bulunamadi, Reddedildi } from "./hatalar.js";
 import type { IsKaydi } from "./tipler.js";
-import { gercekYol, icinde, isYolu, type Kokler } from "./yollar.js";
+import { gercekYol as gercekYolHam, icinde, isYolu, type Kokler } from "./yollar.js";
 
 export type MedyaAnahtari = "video" | "paylas" | "kareler" | "kanca";
 
 const REDDEDILDI = "medya reddedildi";
 
-export function medyaYolu(k: Kokler, ad: string, kayit: IsKaydi, anahtar: string): { yol: string; tur: "video/mp4" | "image/jpeg" } {
-  const paketli = kayit.durum === "bitti" && kayit.paket !== null;
-  let altYol: string;
-  let tur: "video/mp4" | "image/jpeg";
+/** Bağ döngüsü (ELOOP) ya da dizin olmayan ara bileşen: sunucu hatası değil, reddedilen medya. */
+function gercekYol(p: string): string {
+  try {
+    return gercekYolHam(p);
+  } catch (e) {
+    const kod = (e as NodeJS.ErrnoException).code;
+    if (kod === "ELOOP" || kod === "ENOTDIR" || kod === "ENAMETOOLONG") throw new Reddedildi(REDDEDILDI);
+    throw e;
+  }
+}
+
+type Esleme = { altYol: string; tur: "video/mp4" | "image/jpeg" };
+
+/** Anahtar → paket içi alt yol (iş ve inceleme paketi için ortak). `videoVar`: video/paylas anahtarları geçerli mi. */
+function anahtarEsle(anahtar: string, ad: string, videoVar: boolean): Esleme {
   switch (anahtar) {
     case "video":
     case "paylas":
-      if (!paketli) throw new Bulunamadi("medya bulunamadı");
-      altYol = anahtar === "video" ? `${ad}.mp4` : `${ad}-paylas.mp4`;
-      tur = "video/mp4";
-      break;
+      if (!videoVar) throw new Bulunamadi("medya bulunamadı");
+      return { altYol: anahtar === "video" ? `${ad}.mp4` : `${ad}-paylas.mp4`, tur: "video/mp4" };
     case "kareler":
-      altYol = path.join("kontrol", "kareler.jpg");
-      tur = "image/jpeg";
-      break;
+      return { altYol: path.join("kontrol", "kareler.jpg"), tur: "image/jpeg" };
     case "kanca":
-      altYol = path.join("kontrol", "kanca-3sn.jpg");
-      tur = "image/jpeg";
-      break;
+      return { altYol: path.join("kontrol", "kanca-3sn.jpg"), tur: "image/jpeg" };
     default:
       throw new Bulunamadi("medya bulunamadı");
   }
+}
+
+/** Kök (gerçek yolu doğrulanmış) altında dosya yolu; üst dizinin gerçek yolu beklenen dizin değilse (ara bağ) reddedilir. */
+function koktenYol(kok: string, kokGercek: string, { altYol, tur }: Esleme): { yol: string; tur: "video/mp4" | "image/jpeg" } {
+  const yol = path.join(kok, altYol);
+  const ustGercek = gercekYol(path.dirname(yol));
+  const izinli = altYol.includes(path.sep) ? path.join(kokGercek, "kontrol") : kokGercek;
+  if (ustGercek !== izinli) throw new Reddedildi(REDDEDILDI);
+  return { yol, tur };
+}
+
+export function medyaYolu(k: Kokler, ad: string, kayit: IsKaydi, anahtar: string): { yol: string; tur: "video/mp4" | "image/jpeg" } {
+  const paketli = kayit.durum === "bitti" && kayit.paket !== null;
+  const e = anahtarEsle(anahtar, ad, paketli);
 
   let kok: string;
   let kokGercek: string;
@@ -45,12 +64,19 @@ export function medyaYolu(k: Kokler, ad: string, kayit: IsKaydi, anahtar: string
     kokGercek = gercekYol(kok);
     if (kokGercek !== path.join(gercekYol(k.isler), ad)) throw new Reddedildi(REDDEDILDI);
   }
+  return koktenYol(kok, kokGercek, e);
+}
 
-  const yol = path.join(kok, altYol);
-  const ustGercek = gercekYol(path.dirname(yol));
-  const izinli = altYol.includes(path.sep) ? path.join(kokGercek, "kontrol") : kokGercek;
-  if (ustGercek !== izinli) throw new Reddedildi(REDDEDILDI);
-  return { yol, tur };
+/**
+ * Uygulamanın işi olmayan `inceleme/<kimlik>/` paketinin medyası. Paket dizini `inceleme`nin doğrudan çocuğu olmalı
+ * (kendisi bağ olamaz); gerisi iş paketiyle aynı kurallardır (üst dizin gerçek yolu, bağ ve sert bağ reddi: `medyaYaniti`).
+ */
+export function paketMedyaYolu(k: Kokler, kimlik: string, ad: string, anahtar: string): { yol: string; tur: "video/mp4" | "image/jpeg" } {
+  const e = anahtarEsle(anahtar, ad, true);
+  const kok = path.join(path.resolve(k.inceleme), kimlik);
+  const kokGercek = gercekYol(kok);
+  if (kokGercek !== path.join(gercekYol(k.inceleme), kimlik)) throw new Reddedildi(REDDEDILDI);
+  return koktenYol(kok, kokGercek, e);
 }
 
 type Aralik = { bas: number; son: number } | "gecersiz" | "karsilanamaz";

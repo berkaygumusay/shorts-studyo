@@ -1,16 +1,17 @@
+import path from "node:path";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { KILIT_ILETISI, type Butunluk } from "./butunluk.js";
 import { kesifOlaylariOku, olaylariOku } from "./durum.js";
 import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, Kilitli, Reddedildi } from "./hatalar.js";
 import { isEkleriOku } from "./is-ekleri.js";
-import { medyaYaniti, medyaYolu } from "./medya.js";
 import type { AjanModelleri } from "./ajan-modelleri.js";
+import { medyaYaniti, medyaYolu, paketMedyaYolu } from "./medya.js";
+import { kimlikCoz, paketBul, paketleriListele, paketOku, tamAdVar, uygulamaPaketleri, type Dislama } from "./paketler.js";
 import type { IsAkisi } from "./is-akisi.js";
 import type { KesifAkisi, TurTanimi } from "./kesif-akisi.js";
 import type { Oturum } from "./oturum.js";
 import { isKanali, kesifKanali, type OlayYayini, type Sira } from "./sira.js";
-import { statikYanit } from "./statik.js";
 import type { Olay } from "./tipler.js";
 import { adGecerli, type Kokler } from "./yollar.js";
 
@@ -35,8 +36,6 @@ export type SunucuBagimliliklari = {
   kalpAtisiMs?: number;
   /** Test için: eşzamanlı SSE akışı sınırı (varsayılan 20). */
   azamiAkis?: number;
-  /** Derlenmiş istemci dizini (`index.html` + `assets/`); yoksa `/` 503 verir. */
-  istemciDizini?: string;
 };
 
 const CEREZ_ADI = "arayuz_oturum";
@@ -53,7 +52,9 @@ const ModelGirdisi = z.strictObject({ genel: z.string().optional(), asamalar: z.
 const DuzeltGirdisi = z.strictObject({ not: z.string() });
 const OnayGirdisi = z.strictObject({ metin: z.string(), uyarilari_kabul: z.boolean().optional(), taslak_sha: z.string().regex(SHA_DESENI) });
 
-const CSP = "default-src 'self'; img-src 'self' https://i.ytimg.com; media-src 'self'; frame-ancestors 'none'";
+const OturumGirdisi = z.strictObject({ belirtec: z.string() });
+
+const CSP = "default-src 'none'; frame-ancestors 'none'";
 
 function yanit(durum: number, govde: unknown): Response {
   return new Response(JSON.stringify(govde), { status: durum, headers: { "Content-Type": "application/json; charset=utf-8" } });
@@ -97,12 +98,12 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
       x.headers.set("Referrer-Policy", "no-referrer");
       x.headers.set("X-Frame-Options", "DENY");
       x.headers.set("Content-Security-Policy", CSP);
-      if (c.req.path === "/api" || c.req.path.startsWith("/api/") || c.req.query("b") !== undefined) x.headers.set("Cache-Control", "no-store");
+      if (c.req.path === "/api" || c.req.path.startsWith("/api/")) x.headers.set("Cache-Control", "no-store");
     };
     try {
       ayarla(r);
     } catch {
-      r = new Response(r.body, r); // değiştirilemez başlıklı yanıt (ör. yönlendirme) kopyalanır
+      r = new Response(r.body, r); // savunma: başlıkları değiştirilemez bir yanıt (ör. Response.error()) gelirse kopyalanır; bugün hiçbir uç nokta yönlendirme ya da böyle bir yanıt vermez
       ayarla(r);
       c.res = r;
     }
@@ -118,33 +119,19 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     await next();
   });
 
-  // ---- belirteç değişimi ve istemci sayfası: kimliksiz tek yer ----
-  app.get("/", (c) => {
-    const belirtec = c.req.query("b");
-    if (belirtec !== undefined) {
-      const cerez = b.oturum.degistir(belirtec);
-      if (cerez === null) return yanit(403, { hata: "geçersiz ya da kullanılmış belirteç" });
-      return new Response(null, {
-        status: 302,
-        headers: { Location: "/", "Set-Cookie": `${CEREZ_ADI}=${cerez}; HttpOnly; SameSite=Strict; Path=/` },
-      });
-    }
-    return statikYanit(b.istemciDizini, "index.html");
-  });
-
-  // ---- derlenmiş istemci varlıkları: kimliksiz, yalnız düz dosya ----
-  app.get("/assets/:dosya", (c) => statikYanit(b.istemciDizini, `assets/${c.req.param("dosya")}`));
-
   // ---- /api/*: çerez şart (GET dahil) ----
   app.use("/api/*", async (c, next) => {
-    if (!b.oturum.gecerli(cerezOku(c.req.header("cookie")))) return yanit(403, { hata: "oturum gerekli" });
+    // Tek istisna: belirteç değişimi (native istemci). Yalnız POST + tam yol; çerez ve kilit aranmaz,
+    // ama X-Arayuz, Sec-Fetch-Site, JSON türü ve gövde sınırı (govdeOku) aynen uygulanır.
+    const oturumAcma = c.req.method === "POST" && c.req.path === "/api/oturum";
+    if (!oturumAcma && !b.oturum.gecerli(cerezOku(c.req.header("cookie")))) return yanit(403, { hata: "oturum gerekli" });
     // Hono HEAD'i GET işleyicisiyle çalıştırıp gövdeyi atar; iptal edilmeyen SSE akışı sızardı.
     if (c.req.method === "HEAD") return new Response(null, { status: 405, headers: { Allow: "GET, POST" } });
     const site = c.req.header("sec-fetch-site");
     if (site !== undefined && site !== "same-origin" && site !== "none") return yanit(403, { hata: "yalnız aynı kökenden istek kabul edilir" });
     if (c.req.method !== "GET") {
       if (c.req.header("x-arayuz") !== "1") return yanit(403, { hata: "X-Arayuz başlığı gerekli" });
-      if (b.butunluk.kilitli) return yanit(423, { hata: KILIT_ILETISI });
+      if (!oturumAcma && b.butunluk.kilitli) return yanit(423, { hata: KILIT_ILETISI });
     }
     await next();
   });
@@ -187,6 +174,17 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     if (!adGecerli(d)) throw new GecersizGirdi(`geçersiz ${tur}: ${d.slice(0, 80)}`);
     return d;
   };
+
+  // ---- native oturum: tek kullanımlık belirteç -> çerez (belirteç değişiminin tek yolu) ----
+  app.post("/api/oturum", async (c) => {
+    const g = await govdeOku(c, OturumGirdisi);
+    if (g instanceof Response) return g;
+    const cerez = b.oturum.degistir(g.belirtec);
+    if (cerez === null) return yanit(403, { hata: "geçersiz ya da kullanılmış belirteç" });
+    const r = yanit(200, { oturum: true });
+    r.headers.set("Set-Cookie", `${CEREZ_ADI}=${cerez}; HttpOnly; SameSite=Strict; Path=/`);
+    return r;
+  });
 
   // ---- durum ----
   app.get("/api/durum", (c) => {
@@ -296,6 +294,42 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     const kayit = b.is.oku(isAdi);
     if (kayit === null) throw new Bulunamadi(`iş bulunamadı: ${isAdi}`);
     const { yol, tur } = medyaYolu(b.k, isAdi, kayit, c.req.param("anahtar") ?? "");
+    return medyaYaniti(yol, tur, c.req.header("range"));
+  });
+
+  // ---- önceki videolar: uygulamanın üretmediği inceleme paketleri (salt okunur) ----
+  // Uygulamanın bir işinin `paket` alanı aynı gerçek yolu gösteriyorsa o paket burada yoktur (iş ekranı gösterir).
+  const dislama = (): Dislama => {
+    const yollar: (string | null)[] = [];
+    for (const adi of b.is.listele()) {
+      try {
+        yollar.push(b.is.oku(adi)?.paket ?? null);
+      } catch {
+        /* bozuk iş kaydı listeyi bozmaz */
+      }
+    }
+    return { yollar: uygulamaPaketleri(yollar), kayit: (ad) => b.is.oku(ad) };
+  };
+  const paketKimligi = (c: Context): string => {
+    const kimlik = c.req.param("kimlik") ?? "";
+    if (kimlikCoz(kimlik) === null) throw new Bulunamadi("paket bulunamadı");
+    return kimlik;
+  };
+
+  app.get("/api/paketler", () => yanit(200, { paketler: paketleriListele(b.k, dislama()) }));
+
+  app.get("/api/paket/:kimlik", (c) => {
+    const p = paketOku(b.k, paketKimligi(c), dislama());
+    if (p === null) throw new Bulunamadi("paket bulunamadı");
+    return yanit(200, p);
+  });
+
+  app.get("/api/paket/:kimlik/medya/:anahtar", (c) => {
+    const kimlik = paketKimligi(c);
+    const p = paketBul(b.k, kimlik, dislama());
+    if (p === null) throw new Bulunamadi("paket bulunamadı");
+    const { yol, tur } = paketMedyaYolu(b.k, kimlik, p.ad, c.req.param("anahtar") ?? "");
+    if (!tamAdVar(path.dirname(yol), path.basename(yol))) throw new Bulunamadi("medya bulunamadı"); // harf büyüklüğü uyuşmayan ad sayılmaz
     return medyaYaniti(yol, tur, c.req.header("range"));
   });
 

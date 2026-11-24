@@ -1,10 +1,10 @@
 # Plan 2c — kararlar ve ertelenenler
 
-Plan 2c (ekranlar) yürütülürken ana oturumun kullanıcı adına verdiği kararlar ve sonraki planlara devredilen bulgular. Kaynak: yürütme defteri (silindi; git geçmişi kayıttır). Dal `arayuz`, plan aralığı `fa67050..64ef0e4`.
+Plan 2c (ekranlar) yürütülürken ana oturumun kullanıcı adına verdiği kararlar ve sonraki planlara devredilen bulgular. Kaynak: yürütme defteri (silindi; git geçmişi kayıttır). Dal `arayuz`, plan aralığı `38cb2ac..e0d99a5`.
 
 ## Sonuç
 
-13 görev; her görev Sonnet ile yazıldı, Opus ile denetlendi (görev 7–11 ve 13'te 1–2 düzeltme turu). Son dal denetimi (Opus): kritik yok, 1 önemli + 6 küçük → tek düzeltme dalgası (`64ef0e4`), yeniden denetim temiz.
+13 görev; her görev Sonnet ile yazıldı, Opus ile denetlendi (görev 7–11 ve 13'te 1–2 düzeltme turu). Son dal denetimi (Opus): kritik yok, 1 önemli + 6 küçük → tek düzeltme dalgası (`e0d99a5`), yeniden denetim temiz.
 Son doğrulama (ana oturum): 655 TS testi, 129 Python testi geçti; `denetle` temiz; `./motor.sh kontrol bigfoot` 0; istemci derlemesi güncel; gerçek klasörlerde değişiklik yok.
 Tarayıcı denemesi (ana oturum, geçici kökler, sahte ajan): oyun adı → tür → konu → metin onayı → üretim → paket; video oynadı (readyState 4), kare/kanca görselleri yüklendi, konsolda CSP ihlali yok.
 

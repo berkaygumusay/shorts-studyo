@@ -8,7 +8,7 @@ import { senaryoyuYukle, type SahteAdim } from "../../src/sahte-ajan.js";
 import { kelimeZamanlari, sentetikIs, type SentetikIs } from "./sentetik.js";
 
 // Karma çalıştırıcı: gerçek motor (kimlik, dogrula, onayla, muzik-gecici, kur, kontrol, paket), sahte ağ/ücretli adımlar
-// (tara, topla, seslendir, sik, zaman, yt-dlp). Uçtan uca test ve tarayıcı duman sunucusu ortak kullanır.
+// (tara, topla, seslendir, sik, zaman, yt-dlp). Uçtan uca test ve native uygulama duman sunucusu ortak kullanır.
 
 const SAYFA = path.dirname(fileURLToPath(import.meta.url));
 export const GERCEK_DEPO = path.resolve(SAYFA, "..", "..", "..");

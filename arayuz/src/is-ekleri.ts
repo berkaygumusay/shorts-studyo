@@ -10,14 +10,14 @@ export const EK_AZAMI = 64 * 1024;
 
 const YayinSemasi = z.object({ basliklar: z.array(z.string()), aciklama: z.string(), sabit_yorum: z.string() });
 
-function kes(s: string): string {
+export function kes(s: string): string {
   const b = Buffer.from(s, "utf8");
   return b.length <= EK_AZAMI ? s : b.subarray(0, EK_AZAMI).toString("utf8").replace(/�+$/, "");
 }
 
-function duzOku(yol: string): Buffer | null {
+export function duzOku(yol: string, enFazla?: number): Buffer | null {
   try {
-    const o = duzDosyaOku(yol);
+    const o = duzDosyaOku(yol, undefined, enFazla);
     return o.tur === "dosya" ? o.bytes : null;
   } catch {
     return null;

@@ -1,0 +1,409 @@
+import Foundation
+
+// Yerel arayüz sunucusunun (arayuz/src/sunucu.ts) HTTP istemcisi.
+// Oturum çerezi yalnız bu nesnenin belleğinde durur: URLSession çerez deposu kapalı, `Cookie`
+// başlığını istemci kendisi ekler. Çerez değeri diske, günlüğe ya da hata iletisine girmez.
+
+public enum ApiSonuc<T: Sendable>: Sendable {
+    case tamam(durum: Int, veri: T)
+    case hata(durum: Int, ileti: String)
+
+    public var veri: T? {
+        if case .tamam(_, let v) = self { return v }
+        return nil
+    }
+    public var hataIletisi: String? {
+        if case .hata(_, let m) = self { return m }
+        return nil
+    }
+}
+
+public enum MedyaAnahtari: String, CaseIterable, Sendable { case video, paylas, kareler, kanca }
+
+/// Medyanın sahibi: uygulamanın işi (`/api/is/<ad>/medya/…`) ya da önceki video paketi (`/api/paket/<kimlik>/medya/…`).
+/// Yükleyiciler, video adresi ve raporun kare sayfası bu değerle tek yoldan çalışır.
+public enum MedyaKaynagi: Hashable, Sendable { case isKaydi(String), paket(String) }
+
+/// `{"oturum":true}` gibi gövdeler: içerik okunmaz.
+public struct Bos: Decodable, Sendable { public init() {} }
+
+public struct IptalYaniti: Codable, Equatable, Sendable { public var iptal: Bool }
+
+public enum OlayYolu: Equatable, Sendable { case kesif(String), isKaydi(String) }
+
+public protocol StudyoAPI: Sendable {
+    func oturumAc(belirtec: String) async -> ApiSonuc<Bos>
+    func durum() async -> ApiSonuc<DurumYaniti>
+    func turler() async -> ApiSonuc<[TurBilgisi]>
+    func kesifBaslat(oyunAdi: String) async -> ApiSonuc<Kesif>
+    func kesifOku(kimlik: String) async -> ApiSonuc<Kesif>
+    func oyunSec(kimlik: String, ad: String) async -> ApiSonuc<Kesif>
+    func turSec(kimlik: String, anahtar: String) async -> ApiSonuc<Kesif>
+    func konuSec(kimlik: String, aday: String) async -> ApiSonuc<IsKaydi>
+    func kesifIptal(kimlik: String) async -> ApiSonuc<IptalYaniti>
+    func isOku(ad: String) async -> ApiSonuc<IsYaniti>
+    func metinDuzelt(ad: String, not: String) async -> ApiSonuc<IsKaydi>
+    func metinOnayla(ad: String, metin: String, taslakSha: String, uyarilariKabul: Bool) async -> ApiSonuc<IsKaydi>
+    func durdur(ad: String) async -> ApiSonuc<IsKaydi>
+    func surdur(ad: String) async -> ApiSonuc<IsKaydi>
+    func medya(ad: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data>
+    /// Önceki videolar (uygulamanın üretmediği inceleme paketleri): yalnız GET.
+    func paketler() async -> ApiSonuc<PaketListesi>
+    func paketOku(kimlik: String) async -> ApiSonuc<PaketAyrintisi>
+    func paketMedya(kimlik: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data>
+    func ajanModelleri() async -> ApiSonuc<AjanModelleri>
+    func ajanModelleriKaydet(genel: String?, asamalar: [String: String?]?) async -> ApiSonuc<AjanModelleri>
+    func olayIstegi(yol: OlayYolu, sonra: Int) -> URLRequest
+    func medyaURL(ad: String, anahtar: MedyaAnahtari) -> URL
+    func paketMedyaURL(kimlik: String, anahtar: MedyaAnahtari) -> URL
+    func medyaCerezi() -> HTTPCookie?
+    /// Seçili kaydın SSE kaynağı; kaynağı olmayan uygulamalar (önizleme, testler) nil verir ve akış açılmaz.
+    func olayKaynagi(yol: OlayYolu) -> OlayKaynagi?
+}
+
+public extension StudyoAPI {
+    func olayKaynagi(yol: OlayYolu) -> OlayKaynagi? { nil }
+
+    /// İş ve paket medyası için tek giriş: görsel baytları ve video adresi buradan, kaynağa göre doğru uca gider.
+    func medya(kaynak: MedyaKaynagi, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> {
+        switch kaynak {
+        case .isKaydi(let ad): return await medya(ad: ad, anahtar: anahtar)
+        case .paket(let kimlik): return await paketMedya(kimlik: kimlik, anahtar: anahtar)
+        }
+    }
+
+    func medyaURL(kaynak: MedyaKaynagi, anahtar: MedyaAnahtari) -> URL {
+        switch kaynak {
+        case .isKaydi(let ad): return medyaURL(ad: ad, anahtar: anahtar)
+        case .paket(let kimlik): return paketMedyaURL(kimlik: kimlik, anahtar: anahtar)
+        }
+    }
+}
+
+/// Yönlendirmeleri izlemez: `Cookie` başlığını elle eklediğimiz için başka bir adrese sızabilirdi.
+final class YonlendirmeEngeli: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+public final class Istemci: StudyoAPI, @unchecked Sendable {
+    public static let ULASILAMIYOR = "sunucuya ulaşılamıyor"
+    public static let OTURUM_YOK = "oturum yok: uygulamayı kapatıp yeniden aç"
+    public static let COZULEMEDI = "sunucu yanıtı çözülemedi"
+    public static let GECERSIZ_AD = "geçersiz ad"
+
+    static let cerezAdi = "arayuz_oturum"
+    static let istekSuresi: TimeInterval = 10
+    static let olaySuresi: TimeInterval = 45
+
+    private let taban: URL
+    private let oturum: URLSession
+    private let guvenli: URLSessionConfiguration
+    private let kilit = NSLock()
+    private var cerez: String?
+
+    /// Görsel için bayt üst sınırı (testte küçültülebilir).
+    let medyaSiniri: Int
+
+    public convenience init(taban: URL, yapilandirma: URLSessionConfiguration = .ephemeral) {
+        self.init(taban: taban, yapilandirma: yapilandirma, medyaSiniri: GORSEL_EN_COK)
+    }
+
+    init(taban: URL, yapilandirma: URLSessionConfiguration, medyaSiniri: Int) {
+        self.medyaSiniri = medyaSiniri
+        self.taban = taban
+        self.guvenli = Self.guvenliYapilandirma(yapilandirma)
+        self.oturum = URLSession(configuration: guvenli, delegate: YonlendirmeEngeli(), delegateQueue: nil)
+    }
+
+    deinit { oturum.finishTasksAndInvalidate() }
+
+    /// Bu istemcinin gerçekte kullandığı (sertleştirilmiş) oturum yapılandırması; testler için.
+    var kullanilanYapilandirma: URLSessionConfiguration { oturum.configuration }
+
+    /// Uzun ömürlü bir olay akışı için yeni oturum: aynı sertleştirilmiş yapılandırma ve yönlendirme engeli.
+    /// Çağıran, akış bitince `invalidateAndCancel()` ile kapatır.
+    func olayOturumuYap() -> URLSession {
+        URLSession(configuration: guvenli.copy() as! URLSessionConfiguration, delegate: YonlendirmeEngeli(), delegateQueue: nil)
+    }
+
+    /// Verilen yapılandırmanın kopyası: çerez deposu ve önbellek kapalı.
+    static func guvenliYapilandirma(_ y: URLSessionConfiguration) -> URLSessionConfiguration {
+        let k = y.copy() as! URLSessionConfiguration
+        k.httpCookieAcceptPolicy = .never
+        k.httpShouldSetCookies = false
+        k.httpCookieStorage = nil
+        k.urlCache = nil
+        k.requestCachePolicy = .reloadIgnoringLocalCacheData
+        k.connectionProxyDictionary = [:]
+        return k
+    }
+
+    // MARK: - Çerez
+
+    private var cerezDegeri: String? {
+        kilit.lock(); defer { kilit.unlock() }
+        return cerez
+    }
+
+    private func cerezKaydet(_ deger: String) {
+        kilit.lock(); defer { kilit.unlock() }
+        cerez = deger
+    }
+
+    public func medyaCerezi() -> HTTPCookie? {
+        guard let d = cerezDegeri else { return nil }
+        return HTTPCookie(properties: [.name: Self.cerezAdi, .value: d, .domain: "127.0.0.1", .path: "/"])
+    }
+
+    /// `Set-Cookie` başlıklarından `arayuz_oturum` değerini ayıklar.
+    private static func cerezOku(_ y: HTTPURLResponse) -> String? {
+        guard let baslik = y.value(forHTTPHeaderField: "Set-Cookie") else { return nil }
+        for parca in baslik.split(separator: ",") {
+            let ilk = parca.split(separator: ";", maxSplits: 1).first ?? ""
+            guard let esit = ilk.firstIndex(of: "=") else { continue }
+            let ad = ilk[..<esit].trimmingCharacters(in: .whitespaces)
+            let deger = ilk[ilk.index(after: esit)...].trimmingCharacters(in: .whitespaces)
+            if ad == cerezAdi, !deger.isEmpty { return deger }
+        }
+        return nil
+    }
+
+    // MARK: - Adres ve istek kurma
+
+    /// Geçersiz ad için sabit, sunucunun desenine uymayan (alt çizgi) ve bu yüzden 404 alan parça: `..` gibi parçalar adrese girmez.
+    static let gecersizParca = "_gecersiz"
+
+    private static func yolParcasi(_ s: String) -> String { adGecerli(s) ? s : gecersizParca }
+
+    /// Sunucudaki desen: `^[a-z0-9][a-z0-9-]{0,63}$` (yalnız ASCII).
+    private static func adGecerli(_ ad: String) -> Bool {
+        let b = Array(ad.utf8)
+        guard (1...64).contains(b.count) else { return false }
+        func harf(_ c: UInt8) -> Bool { (97...122).contains(c) || (48...57).contains(c) }
+        return harf(b[0]) && b.dropFirst().allSatisfy { harf($0) || $0 == 45 }
+    }
+
+    private func adres(_ yol: String, sorgu: String? = nil) -> URL {
+        var b = URLComponents(url: taban, resolvingAgainstBaseURL: false) ?? URLComponents()
+        b.percentEncodedPath = yol
+        b.percentEncodedQuery = sorgu
+        return b.url ?? taban
+    }
+
+    private func istek(_ metot: String, _ url: URL, govde: Data? = nil, sure: TimeInterval = Istemci.istekSuresi, cerezle: Bool = true) -> URLRequest {
+        var r = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: sure)
+        r.httpMethod = metot
+        r.httpShouldHandleCookies = false
+        if metot == "POST" {
+            r.setValue("1", forHTTPHeaderField: "X-Arayuz")
+            r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            r.httpBody = govde ?? Data("{}".utf8)
+        }
+        if cerezle, let d = cerezDegeri { r.setValue("\(Self.cerezAdi)=\(d)", forHTTPHeaderField: "Cookie") }
+        return r
+    }
+
+    // MARK: - Aktarım
+
+    private struct Ham { var durum: Int; var yanit: HTTPURLResponse; var veri: Data }
+
+    private func gonder(_ r: URLRequest) async -> Ham? {
+        do {
+            let (veri, y) = try await oturum.data(for: r)
+            guard let h = y as? HTTPURLResponse else { return nil }
+            return Ham(durum: h.statusCode, yanit: h, veri: veri)
+        } catch {
+            return nil
+        }
+    }
+
+    private func hataIletisi(_ h: Ham) -> String {
+        if let g = try? StudyoJSON.coz(HataGovdesi.self, h.veri), !g.hata.isEmpty {
+            if h.durum == 403, g.hata == "oturum gerekli" { return Self.OTURUM_YOK }
+            return g.hata
+        }
+        return "sunucu hatası (\(h.durum))"
+    }
+
+    private func ham(_ r: URLRequest) async -> ApiSonuc<Ham> {
+        guard let h = await gonder(r) else { return .hata(durum: 0, ileti: Self.ULASILAMIYOR) }
+        guard (200..<300).contains(h.durum) else { return .hata(durum: h.durum, ileti: hataIletisi(h)) }
+        return .tamam(durum: h.durum, veri: h)
+    }
+
+    private func coz<T: Decodable & Sendable>(_ tur: T.Type, _ r: URLRequest) async -> ApiSonuc<T> {
+        switch await ham(r) {
+        case .hata(let d, let m): return .hata(durum: d, ileti: m)
+        case .tamam(let d, let h):
+            guard let v = try? StudyoJSON.coz(tur, h.veri) else { return .hata(durum: d, ileti: Self.COZULEMEDI) }
+            return .tamam(durum: d, veri: v)
+        }
+    }
+
+    private func get<T: Decodable & Sendable>(_ tur: T.Type, _ yol: String) async -> ApiSonuc<T> {
+        await coz(tur, istek("GET", adres(yol)))
+    }
+
+    private func post<T: Decodable & Sendable, G: Encodable>(_ tur: T.Type, _ yol: String, _ govde: G?) async -> ApiSonuc<T> {
+        let veri: Data?
+        if let govde { guard let v = try? StudyoJSON.kodla(govde) else { return .hata(durum: 0, ileti: Self.COZULEMEDI) }; veri = v } else { veri = nil }
+        return await coz(tur, istek("POST", adres(yol), govde: veri))
+    }
+
+    private func adli<T: Sendable>(_ ad: String, _ f: () async -> ApiSonuc<T>) async -> ApiSonuc<T> {
+        guard Self.adGecerli(ad) else { return .hata(durum: 400, ileti: Self.GECERSIZ_AD) }
+        return await f()
+    }
+
+    private struct BelirtecGovdesi: Encodable { var belirtec: String }
+    private struct OyunAdiGovdesi: Encodable { var oyunAdi: String; enum CodingKeys: String, CodingKey { case oyunAdi = "oyun_adi" } }
+    private struct AdGovdesi: Encodable { var ad: String }
+    private struct AnahtarGovdesi: Encodable { var anahtar: String }
+    private struct AdayGovdesi: Encodable { var aday: String }
+    private struct NotGovdesi: Encodable { var not: String }
+    private struct OnayGovdesi: Encodable {
+        var metin: String
+        var taslakSha: String
+        var uyarilariKabul: Bool?
+        enum CodingKeys: String, CodingKey { case metin, taslakSha = "taslak_sha", uyarilariKabul = "uyarilari_kabul" }
+    }
+    private struct ModelGovdesi: Encodable { var genel: String?; var asamalar: [String: String?]? }
+
+    // MARK: - StudyoAPI
+
+    public func oturumAc(belirtec: String) async -> ApiSonuc<Bos> {
+        let r = istek("POST", adres("/api/oturum"), govde: try? StudyoJSON.kodla(BelirtecGovdesi(belirtec: belirtec)), cerezle: false)
+        switch await ham(r) {
+        case .hata(let d, let m): return .hata(durum: d, ileti: m)
+        case .tamam(let d, let h):
+            guard let v = try? StudyoJSON.coz(Bos.self, h.veri), let c = Self.cerezOku(h.yanit) else {
+                return .hata(durum: d, ileti: Self.COZULEMEDI)
+            }
+            cerezKaydet(c)
+            return .tamam(durum: d, veri: v)
+        }
+    }
+
+    public func durum() async -> ApiSonuc<DurumYaniti> { await get(DurumYaniti.self, "/api/durum") }
+    public func turler() async -> ApiSonuc<[TurBilgisi]> { await get([TurBilgisi].self, "/api/turler") }
+
+    public func kesifBaslat(oyunAdi: String) async -> ApiSonuc<Kesif> {
+        await post(Kesif.self, "/api/kesif", OyunAdiGovdesi(oyunAdi: oyunAdi))
+    }
+    public func kesifOku(kimlik: String) async -> ApiSonuc<Kesif> {
+        await adli(kimlik) { await get(Kesif.self, "/api/kesif/\(kimlik)") }
+    }
+    public func oyunSec(kimlik: String, ad: String) async -> ApiSonuc<Kesif> {
+        await adli(kimlik) { await post(Kesif.self, "/api/kesif/\(kimlik)/oyun", AdGovdesi(ad: ad)) }
+    }
+    public func turSec(kimlik: String, anahtar: String) async -> ApiSonuc<Kesif> {
+        await adli(kimlik) { await post(Kesif.self, "/api/kesif/\(kimlik)/tur", AnahtarGovdesi(anahtar: anahtar)) }
+    }
+    public func konuSec(kimlik: String, aday: String) async -> ApiSonuc<IsKaydi> {
+        await adli(kimlik) { await post(IsKaydi.self, "/api/kesif/\(kimlik)/konu", AdayGovdesi(aday: aday)) }
+    }
+    public func kesifIptal(kimlik: String) async -> ApiSonuc<IptalYaniti> {
+        await adli(kimlik) { await post(IptalYaniti.self, "/api/kesif/\(kimlik)/iptal", Optional<Bos2>.none) }
+    }
+    public func isOku(ad: String) async -> ApiSonuc<IsYaniti> {
+        await adli(ad) { await get(IsYaniti.self, "/api/is/\(ad)") }
+    }
+    public func metinDuzelt(ad: String, not: String) async -> ApiSonuc<IsKaydi> {
+        await adli(ad) { await post(IsKaydi.self, "/api/is/\(ad)/metin-duzelt", NotGovdesi(not: not)) }
+    }
+    public func metinOnayla(ad: String, metin: String, taslakSha: String, uyarilariKabul: Bool) async -> ApiSonuc<IsKaydi> {
+        await adli(ad) {
+            await post(IsKaydi.self, "/api/is/\(ad)/metin-onayla",
+                       OnayGovdesi(metin: metin, taslakSha: taslakSha, uyarilariKabul: uyarilariKabul ? true : nil))
+        }
+    }
+    public func durdur(ad: String) async -> ApiSonuc<IsKaydi> {
+        await adli(ad) { await post(IsKaydi.self, "/api/is/\(ad)/durdur", Optional<Bos2>.none) }
+    }
+    public func surdur(ad: String) async -> ApiSonuc<IsKaydi> {
+        await adli(ad) { await post(IsKaydi.self, "/api/is/\(ad)/surdur", Optional<Bos2>.none) }
+    }
+
+    public static let MEDYA_COK_BUYUK = "medya çok büyük"
+
+    /// İş ve paket medyasının TEK okuma yolu. Akışla okur: `Content-Length` biliniyorsa ve sınırı aşıyorsa yanıt başlıkları gelir gelmez
+    /// reddedilir ve gövde okunmadan bırakılır (ağda zaten gönderilmiş baytlar olabilir); bilinmiyorsa okunan bayt sınırı aşınca akış kesilir.
+    /// Hata yanıtlarının gövdesi küçük bir üst sınırla okunur (sunucunun `hata` iletisi için). Yönlendirme izlenmez (oturum delegesi).
+    private func medyaOku(_ url: URL) async -> ApiSonuc<Data> {
+        do {
+            let (akis, y) = try await oturum.bytes(for: istek("GET", url))
+            guard let h = y as? HTTPURLResponse else { return .hata(durum: 0, ileti: Self.ULASILAMIYOR) }
+            let tamam = (200..<300).contains(h.statusCode)
+            let sinir = tamam ? medyaSiniri : 64 * 1024
+            if tamam, h.expectedContentLength > Int64(medyaSiniri) { return .hata(durum: h.statusCode, ileti: Self.MEDYA_COK_BUYUK) }
+            var veri = Data()
+            for try await b in akis {
+                veri.append(b)
+                if veri.count > sinir {
+                    if tamam { return .hata(durum: h.statusCode, ileti: Self.MEDYA_COK_BUYUK) }
+                    break
+                }
+            }
+            if !tamam { return .hata(durum: h.statusCode, ileti: hataIletisi(Ham(durum: h.statusCode, yanit: h, veri: veri))) }
+            return .tamam(durum: h.statusCode, veri: veri)
+        } catch {
+            return .hata(durum: 0, ileti: Self.ULASILAMIYOR)
+        }
+    }
+
+    public func medya(ad: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> {
+        await adli(ad) { await medyaOku(medyaURL(ad: ad, anahtar: anahtar)) }
+    }
+
+    // MARK: Önceki videolar
+
+    public func paketler() async -> ApiSonuc<PaketListesi> { await get(PaketListesi.self, "/api/paketler") }
+
+    public func paketOku(kimlik: String) async -> ApiSonuc<PaketAyrintisi> {
+        await paketli(kimlik) { await get(PaketAyrintisi.self, "/api/paket/\(kimlik)") }
+    }
+
+    public func paketMedya(kimlik: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> {
+        await paketli(kimlik) { await medyaOku(paketMedyaURL(kimlik: kimlik, anahtar: anahtar)) }
+    }
+
+    /// Paket kimliği iş adından uzundur (`<tarih>-<ad>`, ≤ 75 bayt): kendi doğrulaması (`paketKimligiGecerli`).
+    private func paketli<T: Sendable>(_ kimlik: String, _ f: () async -> ApiSonuc<T>) async -> ApiSonuc<T> {
+        guard paketKimligiGecerli(kimlik) else { return .hata(durum: 400, ileti: Self.GECERSIZ_AD) }
+        return await f()
+    }
+
+    public func ajanModelleri() async -> ApiSonuc<AjanModelleri> { await get(AjanModelleri.self, "/api/ajan/modeller") }
+    public func ajanModelleriKaydet(genel: String?, asamalar: [String: String?]?) async -> ApiSonuc<AjanModelleri> {
+        await post(AjanModelleri.self, "/api/ajan/modeller", ModelGovdesi(genel: genel, asamalar: asamalar))
+    }
+
+    // MARK: - Akış ve medya için istek/URL
+
+    public func olayIstegi(yol: OlayYolu, sonra: Int) -> URLRequest {
+        let p: String
+        switch yol {
+        case .kesif(let k): p = "/api/kesif/\(Self.yolParcasi(k))/olaylar"
+        case .isKaydi(let a): p = "/api/is/\(Self.yolParcasi(a))/olaylar"
+        }
+        var r = istek("GET", adres(p, sorgu: "sonra=\(sonra)"), sure: Self.olaySuresi)
+        r.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        return r
+    }
+
+    public func olayKaynagi(yol: OlayYolu) -> OlayKaynagi? { URLOlayKaynagi(istemci: self, yol: yol) }
+
+    public func medyaURL(ad: String, anahtar: MedyaAnahtari) -> URL {
+        adres("/api/is/\(Self.yolParcasi(ad))/medya/\(anahtar.rawValue)")
+    }
+
+    public func paketMedyaURL(kimlik: String, anahtar: MedyaAnahtari) -> URL {
+        adres("/api/paket/\(paketKimligiGecerli(kimlik) ? kimlik : Self.gecersizParca)/medya/\(anahtar.rawValue)")
+    }
+}
+
+/// Gövdesiz POST için tür yer tutucusu (`{}` gönderilir).
+private struct Bos2: Encodable {}

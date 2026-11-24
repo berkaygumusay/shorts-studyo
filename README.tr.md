@@ -6,7 +6,7 @@
 
 Bir kabuk + Python hattı ve **Claude Code, Codex ve Antigravity**'de aynı şekilde çalışan bir ajan skill'i. Kesme, render ve kural kontrolünü betikler yapar. Metni ve kurgu planını kodlama ajanın yazar.
 
-[![Checks](https://github.com/fornhere/gta6-easteregg-shorts/actions/workflows/checks.yml/badge.svg)](https://github.com/fornhere/gta6-easteregg-shorts/actions/workflows/checks.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue) ![Agents](https://img.shields.io/badge/agents-Claude%20Code%20%C2%B7%20Codex%20%C2%B7%20Antigravity-6f42c1) ![Status](https://img.shields.io/badge/status-beta-orange)
+[![Checks](https://github.com/berkaygumusay/shorts-studyo/actions/workflows/checks.yml/badge.svg)](https://github.com/berkaygumusay/shorts-studyo/actions/workflows/checks.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue) ![Agents](https://img.shields.io/badge/agents-Claude%20Code%20%C2%B7%20Codex%20%C2%B7%20Antigravity-6f42c1) ![Status](https://img.shields.io/badge/status-beta-orange)
 
 ## Nasıl çalışır
 
@@ -38,7 +38,7 @@ Her paket iki kez **insan kapısından** geçer: aday onayında ve sonucu izleyi
 ## Kurulum (yaklaşık bir dakika)
 
 ```sh
-git clone https://github.com/fornhere/gta6-easteregg-shorts && cd gta6-easteregg-shorts
+git clone https://github.com/berkaygumusay/shorts-studyo && cd shorts-studyo
 ./install.sh
 ```
 
@@ -92,9 +92,13 @@ Varsayılan oyun GTA 6'dır. Başka bir oyun için oyun adı ve içerik türüyl
 
 Tam liste için `./motor.sh`'ı argümansız çalıştır. Her komut, kural ve stil anahtarı [başvuru belgesinde](docs/REFERANS.md) anlatılıyor.
 
-## Yerel web sunucusu (önizleme)
+## Yerel sunucu (native uygulamanın arka ucu)
 
-`./motor.sh arayuz` yalnız `127.0.0.1` üzerinde yerel bir HTTP sunucusu başlatır (varsayılan port 4317, değiştirmek için `ARAYUZ_PORT`). Aynı hattı iki insan kapısıyla sürer: önce konuyu seçersin (bu tıklama motorun onayıdır), sonra metni onaylarsın (bu tıklama ücretli ses ve render'ı başlatır). Bu sürümde ajan kayıtlı bir sahtedir (`ARAYUZ_AJAN=sahte ARAYUZ_SENARYO=<dizin>`); gerçek ajan sonraki planda gelir. Hiçbir şey yüklenmez ya da gönderilmez. Kurulum, giriş ve güvenlik modeli: [arayuz/README.md](arayuz/README.md).
+Tek arayüz native macOS uygulamasıdır; web arayüzü yoktur. `./motor.sh arayuz`, uygulamanın kendisinin başlattığı ve izlediği yerel HTTP/JSON sunucusudur ve yalnız `127.0.0.1` üzerinde dinler (varsayılan port 4317, değiştirmek için `ARAYUZ_PORT`). Aynı hattı iki insan kapısıyla sürer: önce konuyu seçersin (bu tıklama motorun onayıdır), sonra metni onaylarsın (bu tıklama ücretli ses ve render'ı başlatır). Ajan ya kayıtlı bir sahtedir (`ARAYUZ_AJAN=sahte ARAYUZ_SENARYO=<dizin>`, varsayılan) ya da kum havuzunda çalışan gerçek Claude ajanıdır (`ARAYUZ_AJAN=gercek`; yalnız macOS, Anahtar Zinciri'nde jeton ister, bkz. [arayuz/README.md](arayuz/README.md)); uygulamanın Ayarlar'ı bir sonraki açılış için kipi seçer. Sunucu sayfa sunmaz: `GET /` 404 verir, stdout'taki tek kullanımlık belirteç satırını tarayıcı değil uygulama okur. Hiçbir şey yüklenmez ya da gönderilmez. Kurulum, giriş ve güvenlik modeli: [arayuz/README.md](arayuz/README.md).
+
+## Native macOS uygulaması (Shorts Stüdyo)
+
+`./motor.sh masaustu`, "Shorts Stüdyo" adlı native macOS uygulamasını (yalnız kaynaklar değiştiyse) derler ve açar; uygulama `./motor.sh arayuz`'u kendisi başlatır ve izler. Uygulama depoya değil `~/Library/Caches/shorts-studyo/<depo yolunun özeti>/` altına derlenir (`STUDYO_CIKTI` ile değişir). `./motor.sh arayuz` ya da uygulama zaten açıksa yeniden derlenmez, var olan uygulama açılır. Kabuğundaki `ARAYUZ_*`, `MOTOR_*`, `UV_OFFLINE` ve `STUDYO_SUNUCU` uygulamaya aktarılır (`open --env`). `STUDYO_SUNUCU=duman` (`ARAYUZ_TEST=1 UV_OFFLINE=1` ile) gerçek motor yerine sahte tanıtım sunucusunu çalıştırır; paketlenmiş `Info.plist` olmadan çalıştırırsan `STUDYO_DEPO` depoyu belirtir. Hiçbir şey yüklenmez ya da gönderilmez. Ayrıntılar: [masaustu/README.md](masaustu/README.md).
 
 ## Zamanlayıcı (varsayılan kapalı)
 
@@ -133,4 +137,4 @@ Zamanlayıcının kurulumu [başvuru belgesinde](docs/REFERANS.md#zamanlayıcı-
 
 ## Lisans ve sorunlar
 
-[MIT](LICENSE). Pakete dahil Montserrat fontu [SIL OFL 1.1](montaj/font/Montserrat-OFL.txt) lisanslıdır. Rockstar Games ile bağlantısı yoktur. Sorun mu buldun? [Issue aç](https://github.com/fornhere/gta6-easteregg-shorts/issues).
+[MIT](LICENSE). fornhere'in MIT lisanslı çalışmasına dayanır (bkz. LICENSE). Pakete dahil Montserrat fontu [SIL OFL 1.1](montaj/font/Montserrat-OFL.txt) lisanslıdır. Rockstar Games ile bağlantısı yoktur. Sorun mu buldun? [Issue aç](https://github.com/berkaygumusay/shorts-studyo/issues).

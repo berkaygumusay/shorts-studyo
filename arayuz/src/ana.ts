@@ -22,7 +22,6 @@ import { Oturum } from "./oturum.js";
 import { SahteAjan, senaryoyuYukle } from "./sahte-ajan.js";
 import { motorSatirlari } from "./motor-gunlugu.js";
 import { kaydetVeYayinla, OlayYayini, Rezervasyon, Sira, YAZ_ONEKI } from "./sira.js";
-import { ISTEMCI_DIZINI, istemciDenetle } from "./statik.js";
 import { sunucuyuKur } from "./sunucu.js";
 import { kokleriCoz, motorAraclariniCoz, motorOrtami, motorYolDizinleri, type Kokler } from "./yollar.js";
 
@@ -46,8 +45,6 @@ export type UygulamaOrtami = {
   /** Test için: kaynak video boyutu ölçer (kanıt kartı denetimi). */
   boyutOlcer?: BoyutOlcer;
   saat?: () => Date;
-  /** Test için: derlenmiş istemci dizini (varsayılan `ISTEMCI_DIZINI`). */
-  istemciDizini?: string;
   /** Test için: gerçek ajan ön koşul bağımlılıkları (varsayılan: gerçek sistem). */
   onKosul?: OnKosulBagimliliklari;
 };
@@ -433,7 +430,6 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       ajanTuru: tur,
       turler: ayar.turler,
       butunluk,
-      istemciDizini: o.istemciDizini ?? ISTEMCI_DIZINI,
       ...(o.kalpAtisiMs !== undefined ? { kalpAtisiMs: o.kalpAtisiMs } : {}),
     });
     let kapanis: Promise<void> | null = null;
@@ -466,7 +462,6 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
 function main(): void {
   let u: Uygulama;
   try {
-    istemciDenetle(ISTEMCI_DIZINI);
     u = uygulamaKur({ env: process.env });
   } catch (e) {
     console.error(e instanceof Error ? e.message : "başlatılamadı");
@@ -476,12 +471,17 @@ function main(): void {
   if (u.modeller.acilisUyarisi !== null) console.warn(u.modeller.acilisUyarisi);
   console.log(`açılış: ${u.ozet.isler} iş, ${u.ozet.kesifler} keşif yarıda işaretlendi; okunamayan kayıt: ${u.ozet.okunamayan}`);
   let sunucu: ReturnType<typeof serve> | undefined;
+  let kapaniyor = false;
   const kapat = (kod: number): void => {
+    if (kapaniyor) return; // tekrarlayan sinyaller (süreç grubu + üst süreç iletimi) kapanışı bölmez; ilk çıkış kodu geçerli
+    kapaniyor = true;
     sunucu?.close(); // yeni istek kabul edilmez; sonra çalışan iş iptal edilir ve motor süreçleri durdurulur
     void u.kapat().finally(() => process.exit(kod));
   };
-  process.once("SIGINT", () => kapat(0));
-  process.once("SIGTERM", () => kapat(0));
+  // `on`, `once` değil: aynı sinyal birden çok yoldan gelir (süreç grubu + üst süreç iletimi); ikincisi varsayılan eylemle
+  // süreci kapanışın ortasında öldürmemeli.
+  process.on("SIGINT", () => kapat(0));
+  process.on("SIGTERM", () => kapat(0));
   sunucu = serve({ fetch: u.app.fetch, hostname: "127.0.0.1", port: u.port }, () => {
     // Belirteç yalnız burada, bir kez yazılır; çerez değeri hiçbir yere yazılmaz.
     console.log(`http://127.0.0.1:${u.port}/?b=${u.oturum.tekKullanimlik}`);

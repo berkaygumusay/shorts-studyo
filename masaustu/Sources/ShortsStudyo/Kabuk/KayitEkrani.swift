@@ -1,0 +1,140 @@
+import SwiftUI
+import StudyoCekirdek
+
+private struct GorselYukleAnahtari: EnvironmentKey { static let defaultValue = true }
+private struct KaynaklarAcikAnahtari: EnvironmentKey { static let defaultValue = false }
+private struct KesifKancasiAnahtari: EnvironmentKey { static let defaultValue: (@MainActor (KesifOturumu) -> Void)? = nil }
+private struct UretimKancasiAnahtari: EnvironmentKey { static let defaultValue: (@MainActor (UretimOturumu) -> Void)? = nil }
+
+extension EnvironmentValues {
+    /// Uzak küçük resimler yüklensin mi. Ekran dışı önizlemede kapalı: ağa çıkılmaz, nötr yer tutucu çizilir.
+    var gorselYukle: Bool {
+        get { self[GorselYukleAnahtari.self] }
+        set { self[GorselYukleAnahtari.self] = newValue }
+    }
+    /// Yalnız önizleme: ek kaynağı olan konu kartları açık başlar.
+    var kaynaklarAcik: Bool {
+        get { self[KaynaklarAcikAnahtari.self] }
+        set { self[KaynaklarAcikAnahtari.self] = newValue }
+    }
+    /// Yalnız önizleme: keşif verisi yüklenince seçim gibi başlangıç durumunu kurar (uygulamada nil).
+    var kesifKancasi: (@MainActor (KesifOturumu) -> Void)? {
+        get { self[KesifKancasiAnahtari.self] }
+        set { self[KesifKancasiAnahtari.self] = newValue }
+    }
+    /// Yalnız önizleme: üretim ekranı kurulunca kontrol raporu sayfasını açar (uygulamada nil).
+    var uretimKancasi: (@MainActor (UretimOturumu) -> Void)? {
+        get { self[UretimKancasiAnahtari.self] }
+        set { self[UretimKancasiAnahtari.self] = newValue }
+    }
+}
+
+/// Seçili rotaya göre ekranı kurar. Ekran seçimi çekirdekten gelir (`ekranSec`); her kayıt kendi sahne görünümünde yaşar:
+/// kayıt değişince (`.id`) sahne, onunla yükleyici, SSE akışı ve istek kapıları bırakılır.
+struct EkranYonlendirici: View {
+    let model: StudyoModeli
+
+    var body: some View {
+        switch model.rota {
+        case .yeni(let oyun):
+            YeniKesifEkrani(model: model, onek: oyun).id(model.rota)
+        case .kesif(let kimlik):
+            KesifSahnesi(model: model, kimlik: kimlik).id(model.rota)
+        case .isKaydi(let ad):
+            IsSahnesi(model: model, ad: ad).id(model.rota)
+        case .paket(let kimlik):
+            PaketSahnesi(model: model, kimlik: kimlik).id(model.rota)
+        }
+    }
+}
+
+/// Önceki video (uygulamanın üretmediği inceleme paketi): tek GET, olay akışı ve yoklama yok; ekran bitmiş video düzenidir.
+private struct PaketSahnesi: View {
+    @State private var oturum: PaketOturumu
+
+    init(model: StudyoModeli, kimlik: String) {
+        _oturum = State(initialValue: model.paketOturumu(kimlik, eylemler: .sistem))
+    }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if let h = oturum.yukleyici.hata { HataKutusu(ileti: h).padding(.horizontal, 16) }
+            BittiEkrani(paketOturumu: oturum)
+        }
+        .padding(.top, 8)   // adım şeridi yok: başlık üst çubuğa yapışmasın
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear { oturum.baslat() }
+        .onDisappear { oturum.durdur() }
+    }
+}
+
+private struct KesifSahnesi: View {
+    @State private var oturum: KesifOturumu
+    @Environment(\.kesifKancasi) private var kanca
+
+    init(model: StudyoModeli, kimlik: String) {
+        _oturum = State(initialValue: model.kesifOturumu(kimlik))
+        self.model = model
+    }
+    let model: StudyoModeli
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let h = oturum.yukleyici.hata { HataKutusu(ileti: h).padding(.horizontal, 16).padding(.bottom, 8) }
+            if let k = oturum.veri {
+                switch ekranSec(rota: .kesif(oturum.kimlik), kesif: k, is: nil) {
+                case .konu: KonuKartlariEkrani(oturum: oturum, kesif: k)
+                default: KesifSurecEkrani(oturum: oturum, model: model, kesif: k)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onAppear { oturum.baslat() }
+        .onDisappear { oturum.durdur() }
+        // Bağlanırken mevcut değer bildirilir ("" = satır/kayıt henüz yok): yükleyici ve istek kapısı temel çizgiyi bilir.
+        .onChange(of: oturum.imza, initial: true) { _, y in oturum.yukleyici.imzaDegisti(y) }
+        .onChange(of: oturum.istekAnahtari, initial: true) { _, a in oturum.anahtarDegisti(a) }
+        .onChange(of: oturum.veri, initial: true) { _, v in if v != nil { kanca?(oturum) } }
+    }
+}
+
+/// İş ekranları: metin onayı, üretim ve bitmiş video. Yükleyici ve adım şeridi kaynağı bağlı; ekranı çekirdek seçer.
+private struct IsSahnesi: View {
+    @State private var oturum: IsOturumu
+
+    init(model: StudyoModeli, ad: String) {
+        _oturum = State(initialValue: model.isOturumu(ad))
+    }
+
+    var body: some View {
+        let ekran = ekranSec(rota: .isKaydi(oturum.ad), kesif: nil, is: oturum.veri)
+        VStack(spacing: 8) {
+            if let h = oturum.yukleyici.hata { HataKutusu(ileti: h).padding(.horizontal, 16) }
+            // Kayıt düzeyindeki ileti (ör. 409 sonrası ekran değişti): metin ekranı kendi iletisini gösterir, diğerlerinde bu satır kalır.
+            if ekran != .metin, let h = oturum.bildirilenHata {
+                HStack(alignment: .top, spacing: 8) {
+                    HataKutusu(ileti: h)
+                    Button { oturum.bildirilenHatayiKapat() } label: { Text(verbatim: "Kapat") }
+                        .buttonStyle(IkincilDugmeStili()).focusEffectDisabled()
+                }
+                .padding(.horizontal, 16)
+            }
+            switch ekran {
+            case .metin:
+                MetinOnayiEkrani(isOturumu: oturum)
+            case .bitti:
+                BittiEkrani(isOturumu: oturum)
+            case .uretim:
+                UretimEkrani(isOturumu: oturum)
+            case .yeni, .kesif, .konu, .paket:
+                EmptyView()   // iş rotasında ekranSec bunları döndürmez
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear { oturum.baslat() }
+        .onDisappear { oturum.durdur() }
+        .onChange(of: oturum.imza, initial: true) { _, y in oturum.yukleyici.imzaDegisti(y) }
+        .onChange(of: oturum.yukleyici.okumaSayisi) { _, _ in oturum.yanitGeldi() }
+    }
+}

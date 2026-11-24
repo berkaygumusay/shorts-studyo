@@ -61,8 +61,12 @@ function istemci(u: Uygulama) {
   let cerez = "";
   return {
     async oturumAc(): Promise<void> {
-      const r = await u.app.request(`http://${host}/?b=${u.oturum.tekKullanimlik}`, { headers: { Host: host } });
-      expect(r.status).toBe(302);
+      const r = await u.app.request(`http://${host}/api/oturum`, {
+        method: "POST",
+        headers: { Host: host, "X-Arayuz": "1", "Content-Type": "application/json" },
+        body: JSON.stringify({ belirtec: u.oturum.tekKullanimlik }),
+      });
+      expect(r.status).toBe(200);
       const ham = r.headers.get("set-cookie") ?? "";
       expect(ham).toMatch(/^arayuz_oturum=[0-9a-f]{64}; HttpOnly; SameSite=Strict/);
       cerez = ham.split(";")[0]!;

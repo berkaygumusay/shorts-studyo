@@ -1,0 +1,13 @@
+{
+  "kimlik": "2026-11-21-bigfoot",
+  "ad": "bigfoot",
+  "tarih": "2026-11-21",
+  "dizin": "/Users/ornek/depo/inceleme/2026-11-21-bigfoot",
+  "yayin": {
+    "basliklar": ["Bigfoot GTA 6 içinde mi?", "GTA 6'daki gizli ayak izi", "Bu ayak izi ne anlama geliyor?"],
+    "aciklama": "Fragmanda görülen ayak izi hakkında ne biliniyor ve ne bilinmiyor.\n\nClips:\n- Örnek Kanal (@ornek): https://example.test/video",
+    "sabit_yorum": "Sence bu bir gönderme mi, yoksa tesadüf mü?"
+  },
+  "kontrol_raporu": "Kontrol turu 1 / 3\n✓ süre: 38.2 sn (hedef 30–45 sn)\n✓ çözünürlük: 1080×1920\n✓ ses seviyesi: −14.1 LUFS\n✓ altyazı sığması: tüm satırlar güvenli alanda",
+  "medya": {"video": true, "paylas": true, "kareler": true, "kanca": true}
+}

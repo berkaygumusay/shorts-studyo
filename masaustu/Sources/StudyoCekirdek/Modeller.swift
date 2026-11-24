@@ -1,0 +1,419 @@
+import Foundation
+
+// Sunucu (arayuz/src/tipler.ts, semalar.ts, sunucu.ts) JSON sözleşmesinin Swift karşılığı.
+// Alan adları camelCase; JSON adları açık CodingKeys ile (anahtar stratejisi varsayılan).
+
+public struct Oyun: Codable, Equatable, Sendable {
+    public var ad: String
+    public var kisaAd: String
+    public var takmaAdlar: [String]
+    public var yayinci: String?
+    public init(ad: String, kisaAd: String, takmaAdlar: [String], yayinci: String?) {
+        self.ad = ad; self.kisaAd = kisaAd; self.takmaAdlar = takmaAdlar; self.yayinci = yayinci
+    }
+    enum CodingKeys: String, CodingKey { case ad, kisaAd = "kisa_ad", takmaAdlar = "takma_adlar", yayinci }
+}
+
+public struct Video: Codable, Equatable, Sendable {
+    public var id: String
+    public var url: String
+    public var baslik: String
+    public var kanal: String
+    public var kanalKimligi: String?
+    public var sure: Double?
+    public init(id: String, url: String, baslik: String, kanal: String, kanalKimligi: String? = nil, sure: Double? = nil) {
+        self.id = id; self.url = url; self.baslik = baslik; self.kanal = kanal; self.kanalKimligi = kanalKimligi; self.sure = sure
+    }
+    enum CodingKeys: String, CodingKey { case id, url, baslik, kanal, kanalKimligi = "kanal_kimligi", sure }
+}
+
+public enum KesifDurumu: String, Codable, Equatable, Sendable {
+    case calisiyor
+    case oyunBekliyor = "oyun_bekliyor"
+    case turBekliyor = "tur_bekliyor"
+    case taraniyor
+    case konuBekliyor = "konu_bekliyor"
+    case hata
+}
+
+public struct Konu: Codable, Equatable, Sendable {
+    public var aday: String
+    public var baslik: String
+    public var aciklama: String
+    public var videolar: [Video]
+    public var ekKaynaklar: [String]
+    public var videoKaynak: Int
+    public var tiklanabilir: Bool
+    public var nedenTiklanamaz: String?
+    public var surprizbozan: Bool
+    public var onerilen: Bool
+    public init(aday: String, baslik: String, aciklama: String, videolar: [Video], ekKaynaklar: [String], videoKaynak: Int,
+                tiklanabilir: Bool, nedenTiklanamaz: String?, surprizbozan: Bool, onerilen: Bool) {
+        self.aday = aday; self.baslik = baslik; self.aciklama = aciklama; self.videolar = videolar; self.ekKaynaklar = ekKaynaklar
+        self.videoKaynak = videoKaynak; self.tiklanabilir = tiklanabilir; self.nedenTiklanamaz = nedenTiklanamaz
+        self.surprizbozan = surprizbozan; self.onerilen = onerilen
+    }
+    enum CodingKeys: String, CodingKey {
+        case aday, baslik, aciklama, videolar
+        case ekKaynaklar = "ek_kaynaklar", videoKaynak = "video_kaynak", tiklanabilir
+        case nedenTiklanamaz = "neden_tiklanamaz", surprizbozan, onerilen
+    }
+}
+
+public struct Belirsiz: Codable, Equatable, Sendable {
+    public var ad: String
+    public var aciklama: String
+    public init(ad: String, aciklama: String) { self.ad = ad; self.aciklama = aciklama }
+}
+
+public struct KesifTuru: Codable, Equatable, Sendable {
+    public var anahtar: String
+    public var ad: String
+    public var aciklama: String
+    public var kilitli: Bool
+    public init(anahtar: String, ad: String, aciklama: String, kilitli: Bool) {
+        self.anahtar = anahtar; self.ad = ad; self.aciklama = aciklama; self.kilitli = kilitli
+    }
+}
+
+public struct Reddedilen: Codable, Equatable, Sendable {
+    public var baslik: String
+    public var neden: String
+    public init(baslik: String, neden: String) { self.baslik = baslik; self.neden = neden }
+}
+
+public struct Kesif: Codable, Equatable, Sendable {
+    public var kimlik: String
+    public var girdi: String
+    public var durum: KesifDurumu
+    public var oyun: Oyun?
+    public var belirsiz: [Belirsiz]
+    public var turler: [KesifTuru]
+    public var secilenTur: String?
+    public var konular: [Konu]
+    public var reddedilen: [Reddedilen]
+    public var oturum: String?
+    public var hata: String?
+    public var olusturma: String
+    public init(kimlik: String, girdi: String, durum: KesifDurumu, oyun: Oyun? = nil, belirsiz: [Belirsiz] = [], turler: [KesifTuru] = [],
+                secilenTur: String? = nil, konular: [Konu] = [], reddedilen: [Reddedilen] = [], oturum: String? = nil,
+                hata: String? = nil, olusturma: String) {
+        self.kimlik = kimlik; self.girdi = girdi; self.durum = durum; self.oyun = oyun; self.belirsiz = belirsiz; self.turler = turler
+        self.secilenTur = secilenTur; self.konular = konular; self.reddedilen = reddedilen; self.oturum = oturum
+        self.hata = hata; self.olusturma = olusturma
+    }
+    enum CodingKeys: String, CodingKey {
+        case kimlik, girdi, durum, oyun, belirsiz, turler, secilenTur = "secilen_tur", konular, reddedilen, oturum, hata, olusturma
+    }
+}
+
+public enum Asama: String, Codable, Equatable, Sendable {
+    case hazirlik
+    case metinOnayi = "metin_onayi"
+    case uretim
+    case bitti
+}
+
+public enum IsDurumu: String, Codable, Equatable, Sendable {
+    case sirada, calisiyor, bekliyor, bitti, hata
+    case goruntuYetersiz = "goruntu_yetersiz"
+    case durduruldu, yarida
+}
+
+/// `ADIMLAR` sırası (arayuz/src/tipler.ts).
+public enum Adim: String, Codable, Equatable, Sendable, CaseIterable, CodingKeyRepresentable {
+    case onay, topla, metin, seslendir, sik, zaman, muzik, kurgu, kur, kontrol, paket, temizlik
+}
+
+public enum AdimDurumu: String, Codable, Equatable, Sendable {
+    case bekliyor, suruyor, bitti, hata
+}
+
+public struct MetinUyarisi: Codable, Equatable, Sendable {
+    public var cumle: String
+    public var neden: String
+    public init(cumle: String, neden: String) { self.cumle = cumle; self.neden = neden }
+}
+
+public struct KareUyarisi: Codable, Equatable, Sendable {
+    public var zaman: Double
+    public var neden: String
+    public init(zaman: Double, neden: String) { self.zaman = zaman; self.neden = neden }
+}
+
+public struct IsHatasi: Codable, Equatable, Sendable {
+    public var adim: Adim?
+    public var ileti: String
+    public init(adim: Adim?, ileti: String) { self.adim = adim; self.ileti = ileti }
+}
+
+public struct IsKaydi: Codable, Equatable, Sendable {
+    public var aday: String
+    public var oyun: Oyun
+    public var tur: String
+    public var baslik: String
+    public var kartVideolari: [String]?
+    public var kesif: String
+    public var asama: Asama
+    public var durum: IsDurumu
+    public var adimlar: [Adim: AdimDurumu]
+    public var onayliMetinSha: String?
+    public var cekimlerSha: String?
+    public var metinUyarilari: [MetinUyarisi]
+    public var geriDonusNedeni: String?
+    public var kareUyarilari: [KareUyarisi]
+    public var oturum: String?
+    public var kontrolTuru: Int
+    public var tukendi: Bool?
+    public var sonRed: String?
+    public var hata: IsHatasi?
+    public var olusturma: String
+    public var guncelleme: String
+    public var paket: String?
+    public var kurcalandi: Bool?
+    public init(aday: String, oyun: Oyun, tur: String, baslik: String, kartVideolari: [String]? = nil, kesif: String, asama: Asama,
+                durum: IsDurumu, adimlar: [Adim: AdimDurumu], onayliMetinSha: String? = nil, cekimlerSha: String? = nil,
+                metinUyarilari: [MetinUyarisi] = [], geriDonusNedeni: String? = nil, kareUyarilari: [KareUyarisi] = [],
+                oturum: String? = nil, kontrolTuru: Int = 0, tukendi: Bool? = nil, sonRed: String? = nil, hata: IsHatasi? = nil,
+                olusturma: String, guncelleme: String, paket: String? = nil, kurcalandi: Bool? = nil) {
+        self.aday = aday; self.oyun = oyun; self.tur = tur; self.baslik = baslik; self.kartVideolari = kartVideolari
+        self.kesif = kesif; self.asama = asama; self.durum = durum; self.adimlar = adimlar; self.onayliMetinSha = onayliMetinSha
+        self.cekimlerSha = cekimlerSha; self.metinUyarilari = metinUyarilari; self.geriDonusNedeni = geriDonusNedeni
+        self.kareUyarilari = kareUyarilari; self.oturum = oturum; self.kontrolTuru = kontrolTuru; self.tukendi = tukendi
+        self.sonRed = sonRed; self.hata = hata; self.olusturma = olusturma; self.guncelleme = guncelleme
+        self.paket = paket; self.kurcalandi = kurcalandi
+    }
+    enum CodingKeys: String, CodingKey {
+        case aday, oyun, tur, baslik, kartVideolari = "kart_videolari", kesif, asama, durum, adimlar
+        case onayliMetinSha = "onayli_metin_sha", cekimlerSha = "cekimler_sha", metinUyarilari = "metin_uyarilari"
+        case geriDonusNedeni = "geri_donus_nedeni", kareUyarilari = "kare_uyarilari", oturum, kontrolTuru = "kontrol_turu"
+        case tukendi, sonRed = "son_red", hata, olusturma, guncelleme, paket, kurcalandi
+    }
+}
+
+public enum IddiaDurumu: String, Codable, Equatable, Sendable {
+    case kanit
+    case bilinmiyor
+}
+
+public struct Iddia: Codable, Equatable, Sendable {
+    public var iddia: String
+    public var kaynak: String?
+    public var zaman: Double?
+    public var durum: IddiaDurumu
+    public init(iddia: String, kaynak: String?, zaman: Double?, durum: IddiaDurumu) {
+        self.iddia = iddia; self.kaynak = kaynak; self.zaman = zaman; self.durum = durum
+    }
+}
+
+public struct Neden: Codable, Equatable, Sendable {
+    public var neden: String
+    public init(neden: String) { self.neden = neden }
+}
+
+public struct MetinCiktisi: Codable, Equatable, Sendable {
+    public var goruntuYetersiz: Neden?
+    public var metin: String
+    public var iddialar: [Iddia]
+    public var kancaVaryantlari: [String]
+    public init(goruntuYetersiz: Neden? = nil, metin: String, iddialar: [Iddia], kancaVaryantlari: [String]) {
+        self.goruntuYetersiz = goruntuYetersiz; self.metin = metin; self.iddialar = iddialar; self.kancaVaryantlari = kancaVaryantlari
+    }
+    enum CodingKeys: String, CodingKey {
+        case goruntuYetersiz = "goruntu_yetersiz", metin, iddialar, kancaVaryantlari = "kanca_varyantlari"
+    }
+}
+
+public struct Taslak: Codable, Equatable, Sendable {
+    public var cikti: MetinCiktisi
+    public var sha: String
+    public init(cikti: MetinCiktisi, sha: String) { self.cikti = cikti; self.sha = sha }
+}
+
+public struct Yayin: Codable, Equatable, Sendable {
+    public var basliklar: [String]
+    public var aciklama: String
+    public var sabitYorum: String
+    public init(basliklar: [String], aciklama: String, sabitYorum: String) {
+        self.basliklar = basliklar; self.aciklama = aciklama; self.sabitYorum = sabitYorum
+    }
+    enum CodingKeys: String, CodingKey { case basliklar, aciklama, sabitYorum = "sabit_yorum" }
+}
+
+public struct IsYaniti: Codable, Equatable, Sendable {
+    public var kayit: IsKaydi
+    public var taslak: Taslak?
+    public var taslakOkunamadi: Bool?
+    public var onayliMetin: String?
+    public var kontrolRaporu: String?
+    public var ekranYazilari: [String]
+    public var yayin: Yayin?
+    public init(kayit: IsKaydi, taslak: Taslak? = nil, taslakOkunamadi: Bool? = nil, onayliMetin: String? = nil,
+                kontrolRaporu: String? = nil, ekranYazilari: [String] = [], yayin: Yayin? = nil) {
+        self.kayit = kayit; self.taslak = taslak; self.taslakOkunamadi = taslakOkunamadi; self.onayliMetin = onayliMetin
+        self.kontrolRaporu = kontrolRaporu; self.ekranYazilari = ekranYazilari; self.yayin = yayin
+    }
+    enum CodingKeys: String, CodingKey {
+        case kayit, taslak, taslakOkunamadi = "taslak_okunamadi", onayliMetin = "onayli_metin"
+        case kontrolRaporu = "kontrol_raporu", ekranYazilari = "ekran_yazilari", yayin
+    }
+}
+
+public struct KesifOzeti: Codable, Equatable, Sendable {
+    public var kimlik: String
+    public var girdi: String
+    public var durum: KesifDurumu
+    public var oyun: Oyun?
+    public var olusturma: String
+    public init(kimlik: String, girdi: String, durum: KesifDurumu, oyun: Oyun?, olusturma: String) {
+        self.kimlik = kimlik; self.girdi = girdi; self.durum = durum; self.oyun = oyun; self.olusturma = olusturma
+    }
+}
+
+public struct IsOzeti: Codable, Equatable, Sendable {
+    public var ad: String
+    public var aday: String
+    public var baslik: String
+    public var tur: String
+    public var oyun: Oyun
+    public var kesif: String
+    public var asama: Asama
+    public var durum: IsDurumu
+    public var guncelleme: String
+    public init(ad: String, aday: String, baslik: String, tur: String, oyun: Oyun, kesif: String, asama: Asama, durum: IsDurumu, guncelleme: String) {
+        self.ad = ad; self.aday = aday; self.baslik = baslik; self.tur = tur; self.oyun = oyun; self.kesif = kesif
+        self.asama = asama; self.durum = durum; self.guncelleme = guncelleme
+    }
+}
+
+public struct Sira: Codable, Equatable, Sendable {
+    public var calisan: String?
+    public var bekleyenler: [String]
+    public init(calisan: String?, bekleyenler: [String]) { self.calisan = calisan; self.bekleyenler = bekleyenler }
+}
+
+public struct DurumYaniti: Codable, Equatable, Sendable {
+    public var kesifler: [KesifOzeti]
+    public var isler: [IsOzeti]
+    public var sira: Sira
+    public var diskBosGb: Double
+    public var ajan: String
+    public var kilitli: Bool
+    public var kilitNedeni: String?
+    public init(kesifler: [KesifOzeti], isler: [IsOzeti], sira: Sira, diskBosGb: Double, ajan: String, kilitli: Bool, kilitNedeni: String? = nil) {
+        self.kesifler = kesifler; self.isler = isler; self.sira = sira; self.diskBosGb = diskBosGb
+        self.ajan = ajan; self.kilitli = kilitli; self.kilitNedeni = kilitNedeni
+    }
+    enum CodingKeys: String, CodingKey {
+        case kesifler, isler, sira, diskBosGb = "disk_bos_gb", ajan, kilitli, kilitNedeni = "kilit_nedeni"
+    }
+}
+
+public enum OlayTuru: String, Codable, Equatable, Sendable {
+    case adim, ajan, motor, durum, kapi, hata
+}
+
+public struct Olay: Codable, Equatable, Sendable {
+    public var sira: Int
+    public var zaman: String
+    public var tur: OlayTuru
+    public var adim: Adim?
+    public var ileti: String
+    public init(sira: Int, zaman: String, tur: OlayTuru, adim: Adim? = nil, ileti: String) {
+        self.sira = sira; self.zaman = zaman; self.tur = tur; self.adim = adim; self.ileti = ileti
+    }
+}
+
+public struct TurBilgisi: Codable, Equatable, Sendable {
+    public var anahtar: String
+    public var ad: String
+    public var aciklama: String
+    public var uretilebilir: Bool
+    public init(anahtar: String, ad: String, aciklama: String, uretilebilir: Bool) {
+        self.anahtar = anahtar; self.ad = ad; self.aciklama = aciklama; self.uretilebilir = uretilebilir
+    }
+}
+
+public struct HataGovdesi: Codable, Equatable, Sendable {
+    public var hata: String
+    public init(hata: String) { self.hata = hata }
+}
+
+public struct ModelSecenegi: Codable, Equatable, Sendable {
+    public var kimlik: String
+    public var ad: String
+    public init(kimlik: String, ad: String) { self.kimlik = kimlik; self.ad = ad }
+}
+
+public struct AjanModelleri: Codable, Equatable, Sendable {
+    public var modeller: [ModelSecenegi]
+    public var genel: String
+    /// aşama -> model kimliği; `nil` değer = genel modeli kullan (JSON `null`).
+    public var asamalar: [String: String?]
+    /// aşama -> görünen ad.
+    public var asamaAdlari: [String: String]
+    /// aşama -> geçerli model kimliği; çözülemezse `nil` (hoşgörülü).
+    public var gecerli: [String: String]?
+    public init(modeller: [ModelSecenegi], genel: String, asamalar: [String: String?], asamaAdlari: [String: String], gecerli: [String: String]? = nil) {
+        self.modeller = modeller; self.genel = genel; self.asamalar = asamalar; self.asamaAdlari = asamaAdlari; self.gecerli = gecerli
+    }
+    enum CodingKeys: String, CodingKey { case modeller, genel, asamalar, asamaAdlari = "asama_adlari", gecerli }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        modeller = try c.decode([ModelSecenegi].self, forKey: .modeller)
+        genel = try c.decode(String.self, forKey: .genel)
+        asamalar = try c.decode([String: String?].self, forKey: .asamalar)
+        asamaAdlari = try c.decode([String: String].self, forKey: .asamaAdlari)
+        gecerli = (try? c.decodeIfPresent([String: String].self, forKey: .gecerli)) ?? nil
+    }
+}
+
+public enum StudyoJSON {
+    public static func coz<T: Decodable>(_ tur: T.Type, _ veri: Data) throws -> T {
+        try JSONDecoder().decode(tur, from: veri)
+    }
+    public static func kodla<T: Encodable>(_ deger: T) throws -> Data {
+        let k = JSONEncoder()
+        k.outputFormatting = [.sortedKeys]
+        return try k.encode(deger)
+    }
+}
+
+// MARK: Önceki videolar (inceleme paketleri; salt okunur)
+
+/// Uygulamanın üretmediği bir `inceleme/<tarih>-<ad>/` paketi (`GET /api/paketler` satırı).
+public struct PaketOzeti: Codable, Equatable, Hashable, Sendable {
+    public var kimlik: String
+    public var ad: String
+    public var tarih: String
+    public init(kimlik: String, ad: String, tarih: String) { self.kimlik = kimlik; self.ad = ad; self.tarih = tarih }
+}
+
+public struct PaketListesi: Codable, Equatable, Sendable {
+    public var paketler: [PaketOzeti]
+    public init(paketler: [PaketOzeti]) { self.paketler = paketler }
+}
+
+/// Paketteki görsel/video dosyaları var mı (sunucu düz, tek bağlı dosya olarak doğrular).
+public struct PaketMedya: Codable, Equatable, Sendable {
+    public var video: Bool
+    public var paylas: Bool
+    public var kareler: Bool
+    public var kanca: Bool
+    public init(video: Bool, paylas: Bool, kareler: Bool, kanca: Bool) { self.video = video; self.paylas = paylas; self.kareler = kareler; self.kanca = kanca }
+}
+
+/// `GET /api/paket/:kimlik`: yayın metni ve rapor eksikse nil (uydurma yok); metinler güvenilmez ajan çıktısıdır.
+public struct PaketAyrintisi: Codable, Equatable, Sendable {
+    public var kimlik: String
+    public var ad: String
+    public var tarih: String
+    public var dizin: String
+    public var yayin: Yayin?
+    public var kontrolRaporu: String?
+    public var medya: PaketMedya
+    public init(kimlik: String, ad: String, tarih: String, dizin: String, yayin: Yayin?, kontrolRaporu: String?, medya: PaketMedya) {
+        self.kimlik = kimlik; self.ad = ad; self.tarih = tarih; self.dizin = dizin; self.yayin = yayin; self.kontrolRaporu = kontrolRaporu; self.medya = medya
+    }
+    enum CodingKeys: String, CodingKey { case kimlik, ad, tarih, dizin, yayin, kontrolRaporu = "kontrol_raporu", medya }
+}

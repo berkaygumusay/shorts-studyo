@@ -39,11 +39,14 @@ Kareleri ayrıca gözle kontrol et.
 ./motor.sh izin <iş>            # klip sahiplerine izin metni; GÖNDERMEZ
 ./motor.sh durum                # onay kuyruğu + inceleme klasörleri
 ./motor.sh sunucu <iş> [dil]    # sunucu kipi tek komut
-./motor.sh arayuz             # yerel web sunucusu (yalnız 127.0.0.1; port ARAYUZ_PORT, varsayılan 4317); ARAYUZ_AJAN=sahte ARAYUZ_SENARYO=<dizin> gerekir; ayrıntı arayuz/README.md
+./motor.sh arayuz             # native uygulamanın başlattığı yerel sunucu, web arayüzü yok (yalnız 127.0.0.1; port ARAYUZ_PORT, varsayılan 4317); ARAYUZ_AJAN=sahte ARAYUZ_SENARYO=<dizin> gerekir; ayrıntı arayuz/README.md
+./motor.sh masaustu           # yerli macOS uygulaması "Shorts Stüdyo": gerekirse derler (masaustu/paketle.sh), açar; arayuz sunucusunu kendisi başlatır; ARAYUZ_* MOTOR_* UV_OFFLINE STUDYO_SUNUCU ortamı `open --env` ile geçer
 ./motor.sh kimlik --oyun "<ad>" [--konu "<metin>"]   # tek satır JSON: oyun_slug, varsayilan, kuyruk_dizini, aday (motorun slug/kimlik kuralı)
 ./motor.sh oto                  # zamanlayıcı koşusunun aynısı, elle
 ```
 `tara`, `topla` ve `oto` ağ kullanır (yt-dlp); `./motor.sh` argümansız yalnız kullanımı basar.
+
+`STUDYO_*` değişkenleri (masaüstü uygulaması): `STUDYO_CIKTI` derleme çıktı dizini (varsayılan `~/Library/Caches/shorts-studyo/<depo yolu özeti>`; içinde `build/` ve `Shorts Stüdyo.app`), `STUDYO_SUNUCU=duman` sahte duman sunucusu (yalnız `ARAYUZ_TEST=1 UV_OFFLINE=1` ile; yoksa uygulama açılamadı ekranı gösterir), `STUDYO_DEPO` depo yolu (yalnız paketsiz çalıştırmada; pakette `Info.plist > StudyoDepo`), `DUMAN_KILITLE_SN=N` duman sunucusunda N sn sonra bütünlük kilidini elle tetikler. `masaustu/paketle.sh [--guncel-mi | --derleme-yolu | --uygulama-yolu | --test]`; sunucu kilidi canlıyken derlemez.
 
 ## İnsan kapıları
 1. Aday onayı (`motor.sh onayla`). 2. Son izleme + ses (müzik/ton/miks senin kulağınla). 3. İzin mesajlarını sen gönderirsin;
