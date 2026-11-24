@@ -6,7 +6,7 @@
     "basla": "node --import tsx src/ana.ts",
     "duman:sunucu": "ARAYUZ_TEST=1 UV_OFFLINE=1 node --import tsx test/duman/sunucu.ts",
     "duman": "ARAYUZ_TEST=1 UV_OFFLINE=1 node --import tsx test/duman/uygulama.ts",
-    "test": "vitest run",
+    "test": "vitest run --configLoader runner",
     "denetle": "tsc --noEmit"
   },
   "dependencies": {
