@@ -45,13 +45,19 @@ public final class PaletModeli {
     @ObservationIgnored private let etkin: @MainActor () -> Bool
 
     public init(acilis: AcilisAkisi) {
-        etkin = { [unowned acilis] in kabukKomutDurumu(asama: acilis.asama, kilitli: acilis.model?.kilitli ?? false).paletEtkin }
+        // Güçlü yakalama: akış paletten uzun yaşar (uygulama ömrü); sahibi olmayan referans ömür sırasına bağlı olurdu.
+        etkin = { [acilis] in kabukKomutDurumu(asama: acilis.asama, kilitli: acilis.model?.kilitli ?? false).paletEtkin }
         izle()
     }
 
     public func ac() { if etkin() { acik = true } }
     public func kapat() { acik = false }
     public func degistir() { if acik { acik = false } else { ac() } }
+    /// Menü/⌘K: ana pencere öndeyse değiştirir. Ana pencere kapalıyken ya da Ayarlar öndeyken gelen ⌘K pencereyi geri getirir;
+    /// palet zaten açıksa açık kalır (pencere dönünce kapanmış bulunmaz), kapalıysa açılır.
+    public func menudenDegistir(anaPencereOnde: Bool) {
+        if anaPencereOnde { degistir() } else { ac() }
+    }
     /// Açık ve etkin değilse bayrağı düşürür (gözlem düzeneği ve testler çağırır).
     public func esitle() { if acik && !etkin() { acik = false } }
 

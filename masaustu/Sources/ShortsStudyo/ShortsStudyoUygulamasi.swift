@@ -67,9 +67,10 @@ private struct PaletKomutu: View {
     @Environment(\.openWindow) private var pencereAc
     var body: some View {
         Button {
+            let onde = UygulamaModeli.anaPencereOnde   // pencereyi öne getirmeden önce
             pencereAc(id: "ana")
             NSApp.activate(ignoringOtherApps: true)
-            uygulama.paletDegistir()
+            uygulama.paletDegistir(anaPencereOnde: onde)
         } label: { Text(verbatim: "Komut paleti") }
             .keyboardShortcut("k", modifiers: .command)
     }

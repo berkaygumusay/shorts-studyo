@@ -232,4 +232,45 @@ struct KabukTestleri {
         await a.kapat()
         #expect(a.ajanModelleri == nil)
     }
+
+    @Test func palet_acilis_akisi_birakilsa_da_cokmez() async {
+        var akis: AcilisAkisi? = AkisKurulumu().akis()
+        let p = PaletModeli(acilis: akis!)
+        akis = nil
+        p.ac()          // sahipsiz referans olsaydı çökerdi; güçlü yakalama akışı canlı tutar
+        #expect(!p.acik)   // sunucu hazır değil
+        p.esitle()
+        #expect(!p.acik)
+    }
+
+    @Test func palet_menuden_pencere_onde_degilken_acik_kalir() async {
+        let k = AkisKurulumu()
+        let a = k.akis()
+        let p = PaletModeli(acilis: a)
+        k.api.ekle("oturumAc", .tamam(durum: 200, veri: Bos()))
+        k.api.ekle("durum", .tamam(durum: 200, veri: durumYaniti()))
+        let t = Task { @MainActor in await a.baslat() }
+        #expect(await bekle { k.komutlar.count > 0 })
+        k.surecler[0].hazirVer()
+        await t.value
+        // Pencere öndeyken ⌘K değiştirir.
+        p.menudenDegistir(anaPencereOnde: true)
+        #expect(p.acik)
+        p.menudenDegistir(anaPencereOnde: true)
+        #expect(!p.acik)
+        // Ana pencere kapalıyken (ya da Ayarlar öndeyken) ⌘K: palet açıksa açık kalır, kapalıysa açılır.
+        p.menudenDegistir(anaPencereOnde: false)
+        #expect(p.acik)
+        p.menudenDegistir(anaPencereOnde: false)
+        #expect(p.acik)
+        p.menudenDegistir(anaPencereOnde: true)   // pencere döndükten sonra kapatır
+        #expect(!p.acik)
+    }
+
+    @Test func palet_menuden_kapaliyken_etkin_degilse_acilmaz() {
+        let a = AkisKurulumu().akis()
+        let p = PaletModeli(acilis: a)
+        p.menudenDegistir(anaPencereOnde: false)
+        #expect(!p.acik)
+    }
 }

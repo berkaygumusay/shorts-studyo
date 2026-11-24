@@ -32,13 +32,20 @@ final class UygulamaModeli {
     var komutlar: KabukKomutDurumu { kabukKomutDurumu(asama: acilis.asama, kilitli: kilitli) }
     var paletGorunur: Bool { palet.acik }
 
+    /// Ana pencere görünür ve anahtar mı (kapalıyken ya da Ayarlar öndeyken hayır).
+    static var anaPencereOnde: Bool {
+        guard let w = NSApp.keyWindow else { return false }
+        return w.isVisible && w.title == "Shorts Stüdyo"
+    }
+
     // Menü düğmeleri `.disabled` kullanmaz (NSMenuItem'ın etkinliği canlı yenilenmiyor); kapı her eylemin içindedir.
     func yeniKesif() {
         guard komutlar.yeniKesifEtkin else { return }
         acilis.model?.rota = .yeni(oyun: nil)
     }
 
-    func paletDegistir() { palet.degistir() }
+    /// Menü ⌘K'si pencereyi öne getirmeden önce `anaPencereOnde`'yi okur; karar çekirdekte (`PaletModeli.menudenDegistir`).
+    func paletDegistir(anaPencereOnde: Bool = true) { palet.menudenDegistir(anaPencereOnde: anaPencereOnde) }
     func paletKapat() { palet.kapat() }
 
     func git(_ rota: Rota) {

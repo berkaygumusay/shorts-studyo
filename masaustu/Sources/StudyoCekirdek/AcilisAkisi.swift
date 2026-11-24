@@ -108,13 +108,15 @@ public final class AcilisAkisi {
             await acilisiBekle()
             return
         }
-        func uygun() -> Bool {
-            guard !kapaniyor, calisGorevi == nil else { return false }
+        func yenidenDenenebilir() -> Bool {
             switch asama {
             case .acilamadi(let h), .durdu(let h): return h.yenidenDenenebilir
             case .basliyor, .hazir, .kapandi: return false
             }
         }
+        func uygun() -> Bool { !kapaniyor && calisGorevi == nil && yenidenDenenebilir() }
+        // Hata zaten görünür ama eski deneme hâlâ sürecini durduruyor: tıklama düşmez, o görev bitince sürer.
+        if let eski = calisGorevi, yenidenDenenebilir() { await eski.value }
         guard uygun() else { return }
         // Eski sürecin (ve artıklarının) durduğundan emin olmadan yenisi açılmaz; bu aralıkta kapat/başka çağrı olabilir.
         await surecDurdur()

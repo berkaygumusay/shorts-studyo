@@ -547,4 +547,52 @@ struct AcilisAkisiTestleri {
         kapi.ac()
         await c.value
     }
+
+    @Test func yeniden_dene_durdurma_surerken_gelen_tiklama_dusmez() async {
+        let kapi = Kapi(iptalDuyarli: false)
+        let k = AkisKurulumu(surecler: [SahteSurec(durdurKapisi: kapi), SahteSurec()])
+        k.api.ekle("oturumAc", ApiSonuc<Bos>.hata(durum: 0, ileti: "sunucuya ulaşılamıyor"))
+        let a = k.akis()
+        let t = Task { @MainActor in await a.baslat() }
+        #expect(await bekle { k.komutlar.count == 1 })
+        k.surecler[0].hazirVer()
+        #expect(await bekle { k.saat.bekleyen(k.bekleme) == 1 })
+        k.surecler[0].ciktiVer(kod: 1, ["arayuz zaten açık"])   // yeniden denenebilir hata, durdurma kapıda asılı
+        #expect(await bekle { if case .acilamadi(let h) = a.asama { return h.tur == .zatenAcik } else { return false } })
+        #expect(await bekle { k.surecler[0].durdurSayisi == 1 })
+        await t.value
+        k.api.ekle("oturumAc", .tamam(durum: 200, veri: Bos()))
+        k.api.ekle("durum", .tamam(durum: 200, veri: durumYaniti()))
+        let r = Task { @MainActor in await a.yenidenDene() }   // hata görünür, eski görev hâlâ durduruyor
+        await yarat()
+        #expect(k.komutlar.count == 1)   // eski grup durmadan yenisi yok
+        kapi.ac()
+        #expect(await bekle { k.komutlar.count == 2 })   // tıklama sessizce düşmedi
+        k.surecler[1].hazirVer()
+        await r.value
+        #expect(a.asama == .hazir)
+        #expect(k.surecler[0].durdurSayisi == 1)
+    }
+
+    @Test func yeniden_dene_durdurma_surerken_kapat_yeni_surec_acmaz() async {
+        let kapi = Kapi(iptalDuyarli: false)
+        let k = AkisKurulumu(surecler: [SahteSurec(durdurKapisi: kapi), SahteSurec()])
+        k.api.ekle("oturumAc", ApiSonuc<Bos>.hata(durum: 0, ileti: "sunucuya ulaşılamıyor"))
+        let a = k.akis()
+        let t = Task { @MainActor in await a.baslat() }
+        #expect(await bekle { k.komutlar.count == 1 })
+        k.surecler[0].hazirVer()
+        #expect(await bekle { k.saat.bekleyen(k.bekleme) == 1 })
+        k.surecler[0].ciktiVer(kod: 1, ["arayuz zaten açık"])
+        #expect(await bekle { k.surecler[0].durdurSayisi == 1 })
+        await t.value
+        let r = Task { @MainActor in await a.yenidenDene() }
+        await yarat()
+        let c = Task { @MainActor in await a.kapat() }
+        await yarat()
+        kapi.ac()
+        await r.value; await c.value
+        #expect(k.komutlar.count == 1)
+        #expect(a.asama == .kapandi)
+    }
 }
