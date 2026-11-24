@@ -1,0 +1,9 @@
+# Shorts Stüdyo (yerli macOS uygulaması)
+
+`arayuz/` sunucusunun yerli kabuğu. Sunucuyu kendisi başlatır ve izler; yükleme ya da mesaj göndermez.
+
+- **Çalıştır:** `./motor.sh masaustu` (gerekirse derler, sonra açar). Sunucu kilidi canlıysa derlemez, var olan `.app`'i açar.
+- **Derle:** `masaustu/paketle.sh` (`--guncel-mi` kaynak özetini karşılaştırır, `--test` Swift testlerini çalıştırır).
+- **Duman:** `npm --prefix arayuz run duman -- --dene` (uygulama + sahte sunucu; `ARAYUZ_PORT` ile port, varsayılan 4390). `npm --prefix arayuz run duman:sunucu` yalnız sahte sunucuyu açar.
+- **Yollar:** çıktı `${STUDYO_CIKTI:-~/Library/Caches/shorts-studyo/<depo yolu sha1'i ilk 12>}` altında `build/` ve `Shorts Stüdyo.app`; `masaustu/.build` oluşmaz. Depo yolu `Info.plist > StudyoDepo`'dadır.
+- **Ortam:** `ARAYUZ_*`, `MOTOR_*`, `UV_OFFLINE`, `STUDYO_SUNUCU` değişkenleri `open --env` ile uygulamaya geçer. Ayrıntı: `docs/REFERANS.md`.

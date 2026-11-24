@@ -64,9 +64,26 @@ case "$komut" in
              fi
              node "$M/arayuz/istemci/guncel-mi.mjs" || npm --prefix "$M/arayuz" run istemci:derle || exit 1   # istemci eskiyse sunucudan önce derle
              exec npm --prefix "$M/arayuz" run basla -- "$@" ;;   # yerel web arayüzü (127.0.0.1)
+  masaustu)  [ -e "$ISLER/.arayuz.kilitli" ] && { echo "arayuz kilitli: $ISLER/.arayuz.kilitli dosyasını incele, sil, sonra aç" >&2; exit 1; }
+             APP="$("$M/masaustu/paketle.sh" --uygulama-yolu)"
+             kp=""; acik=0
+             if [ -f "$ISLER/.arayuz.kilit" ]; then   # sunucu açıksa derleme yapma (bütünlük kapısı); var olan uygulama açılır
+               kp=$(tr -dc '0-9' < "$ISLER/.arayuz.kilit" 2>/dev/null || true)
+               [ -n "$kp" ] && kill -0 "$kp" 2>/dev/null && acik=1
+             fi
+             if [ "$acik" = 1 ]; then
+               [ -d "$APP" ] || { echo "arayuz açık (pid $kp); önce kapat" >&2; exit 1; }
+             else
+               "$M/masaustu/paketle.sh" --guncel-mi || "$M/masaustu/paketle.sh" || exit 1
+             fi
+             ek=()
+             while IFS= read -r ad; do
+               case "$ad" in ARAYUZ_*|MOTOR_*|UV_OFFLINE|STUDYO_SUNUCU) ek+=(--env "$ad=${!ad}") ;; esac
+             done < <(compgen -e)
+             exec open ${ek[@]+"${ek[@]}"} "$APP" ;;   # yerli macOS uygulaması (Shorts Stüdyo); sunucuyu kendisi başlatır
   kimlik)    "$B/oyun.py" kimlik "$@" ;;                            # oyun slug'ı / kuyruk dizini / aday kimliği (tek JSON satırı)
   oto)       exec "$M/zamanlayici/calistir.sh" "$@" ;;             # tara+dogrula; GTA6_AJAN/GTA6_OTO_KOMUT varsa ajanla üretim (taslak)
   durum)     echo "== onay kuyruğu"; sed -n '1,40p' "$M/kuyruk/ONAY.md" 2>/dev/null || echo "(yok)"
              echo "== inceleme"; ls -1 "$M/inceleme" 2>/dev/null ;;
-  *) sed -n '/## Komutlar/,/## İnsan kapıları/p' "$M/docs/REFERANS.md" 2>/dev/null || echo "kullanım: motor.sh tara|dogrula|onayla|topla|sik|zaman|kare|kur|kontrol|izin|muzik-gecici|paket|bitir|sunucu|arayuz|kimlik|oto|durum" ;;
+  *) sed -n '/## Komutlar/,/## İnsan kapıları/p' "$M/docs/REFERANS.md" 2>/dev/null || echo "kullanım: motor.sh tara|dogrula|onayla|topla|sik|zaman|kare|kur|kontrol|izin|muzik-gecici|paket|bitir|sunucu|arayuz|masaustu|kimlik|oto|durum" ;;
 esac

@@ -3,7 +3,6 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { uygulamaKur } from "../../src/ana.js";
-import { ISTEMCI_DIZINI, istemciDenetle } from "../../src/statik.js";
 import { geciciKurulum, karmaCalistirici } from "../yardimci/karma.js";
 
 // Tarayıcı duman sunucusu: yalnız geçici kökler, sahte ajan, sahte tara/topla/seslendir/sik/zaman/yt-dlp (ağ ve ücretli çağrı yok).
@@ -13,7 +12,7 @@ import { geciciKurulum, karmaCalistirici } from "../yardimci/karma.js";
 process.env.ARAYUZ_TEST = "1";
 process.env.UV_OFFLINE = "1";
 
-const PORT = 4390;
+const PORT = Number(process.env.ARAYUZ_PORT ?? "4390");
 const t = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "duman-")));
 const sil = (): void => {
   try {
@@ -35,7 +34,6 @@ process.on("unhandledRejection", (e) => {
 });
 
 try {
-  istemciDenetle(ISTEMCI_DIZINI);
   const { env, medya } = geciciKurulum(t, PORT);
   if (process.env.ARAYUZ_TEST !== "1" || process.env.UV_OFFLINE !== "1" || env.ARAYUZ_TEST !== "1" || env.UV_OFFLINE !== "1") {
     throw new Error("duman: ARAYUZ_TEST=1 ve UV_OFFLINE=1 olmadan başlamaz");
@@ -45,10 +43,7 @@ try {
   let sunucu: ReturnType<typeof serve> | undefined;
   let kapaniyor = false;
   const kapat = (kod: number): void => {
-    if (kapaniyor) {
-      sil();
-      process.exit(130);
-    }
+    if (kapaniyor) return; // tekrarlayan sinyaller kapanışı bölmez; temizlik tamamlanır (arayuz/src/ana.ts ile aynı kural)
     kapaniyor = true;
     sunucu?.close();
     void u.kapat().finally(() => {
@@ -61,6 +56,11 @@ try {
     console.log(`geçici dizin: ${t}`);
     console.log(`http://127.0.0.1:${u.port}/?b=${u.oturum.tekKullanimlik}`);
   });
+  const kilitSn = Number(process.env.DUMAN_KILITLE_SN ?? "0");
+  if (Number.isFinite(kilitSn) && kilitSn > 0) {
+    // Kilit perdesi denemesi: bütünlük kapısı elle kilitlenir.
+    setTimeout(() => u.butunluk.kilitle("duman: elle tetiklenen kilit"), kilitSn * 1000).unref();
+  }
   sunucu.on("error", (e: NodeJS.ErrnoException) => {
     console.error(e.code === "EADDRINUSE" ? `port ${u.port} kullanımda` : "sunucu dinlemeye başlayamadı");
     kapat(1);

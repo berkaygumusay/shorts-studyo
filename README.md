@@ -96,6 +96,10 @@ Run `./motor.sh` with no arguments for the full list. Command names are Turkish.
 
 `./motor.sh arayuz` starts a local HTTP server on `127.0.0.1` only (default port 4317, `ARAYUZ_PORT` to change it). It drives the same pipeline in two human-gated steps: you choose a topic (that click is the engine's approval), then you approve the script (that click starts the paid voice and render). In this release the agent is a recorded fake (`ARAYUZ_AJAN=sahte ARAYUZ_SENARYO=<dir>`); the real agent comes later. Nothing is uploaded or sent. The browser client is built automatically on first start (and whenever its source changed). Setup, sign-in and the security model: [arayuz/README.md](arayuz/README.md).
 
+## Native macOS app (Shorts Stüdyo)
+
+`./motor.sh masaustu` builds (only when the sources changed) and opens the native macOS app "Shorts Stüdyo", which starts and supervises `./motor.sh arayuz` itself. The app is built into `~/Library/Caches/shorts-studyo/<hash of the repo path>/` (override with `STUDYO_CIKTI`), never into the repo. If `./motor.sh arayuz` or the app is already running, nothing is rebuilt and the existing app is opened. `ARAYUZ_*`, `MOTOR_*`, `UV_OFFLINE` and `STUDYO_SUNUCU` from your shell are passed on (`open --env`). `STUDYO_SUNUCU=duman` (with `ARAYUZ_TEST=1 UV_OFFLINE=1`) runs the fake demo server instead of the real engine; `STUDYO_DEPO` names the repo when the app is run without the packaged `Info.plist`. Nothing is uploaded or sent. Details: [masaustu/README.md](masaustu/README.md).
+
 ## Scheduler (off by default)
 
 A systemd timer template scans three times a day. It produces videos only if you pick an agent:
