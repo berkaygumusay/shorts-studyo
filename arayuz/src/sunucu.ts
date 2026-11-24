@@ -4,7 +4,8 @@ import { KILIT_ILETISI, type Butunluk } from "./butunluk.js";
 import { kesifOlaylariOku, olaylariOku } from "./durum.js";
 import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, Kilitli, Reddedildi } from "./hatalar.js";
 import { isEkleriOku } from "./is-ekleri.js";
-import { medyaYaniti, medyaYolu } from "./medya.js";
+import { medyaYaniti, medyaYolu, paketMedyaYolu } from "./medya.js";
+import { kimlikCoz, paketBul, paketleriListele, paketOku, uygulamaPaketleri } from "./paketler.js";
 import type { IsAkisi } from "./is-akisi.js";
 import type { KesifAkisi, TurTanimi } from "./kesif-akisi.js";
 import type { Oturum } from "./oturum.js";
@@ -289,6 +290,41 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     const kayit = b.is.oku(isAdi);
     if (kayit === null) throw new Bulunamadi(`iş bulunamadı: ${isAdi}`);
     const { yol, tur } = medyaYolu(b.k, isAdi, kayit, c.req.param("anahtar") ?? "");
+    return medyaYaniti(yol, tur, c.req.header("range"));
+  });
+
+  // ---- önceki videolar: uygulamanın üretmediği inceleme paketleri (salt okunur) ----
+  // Uygulamanın bir işinin `paket` alanı aynı gerçek yolu gösteriyorsa o paket burada yoktur (iş ekranı gösterir).
+  const dislanan = (): Set<string> => {
+    const yollar: (string | null)[] = [];
+    for (const adi of b.is.listele()) {
+      try {
+        yollar.push(b.is.oku(adi)?.paket ?? null);
+      } catch {
+        /* bozuk iş kaydı listeyi bozmaz */
+      }
+    }
+    return uygulamaPaketleri(yollar);
+  };
+  const paketKimligi = (c: Context): string => {
+    const kimlik = c.req.param("kimlik") ?? "";
+    if (kimlikCoz(kimlik) === null) throw new Bulunamadi("paket bulunamadı");
+    return kimlik;
+  };
+
+  app.get("/api/paketler", () => yanit(200, { paketler: paketleriListele(b.k, dislanan()) }));
+
+  app.get("/api/paket/:kimlik", (c) => {
+    const p = paketOku(b.k, paketKimligi(c), dislanan());
+    if (p === null) throw new Bulunamadi("paket bulunamadı");
+    return yanit(200, p);
+  });
+
+  app.get("/api/paket/:kimlik/medya/:anahtar", (c) => {
+    const kimlik = paketKimligi(c);
+    const p = paketBul(b.k, kimlik, dislanan());
+    if (p === null) throw new Bulunamadi("paket bulunamadı");
+    const { yol, tur } = paketMedyaYolu(b.k, kimlik, p.ad, c.req.param("anahtar") ?? "");
     return medyaYaniti(yol, tur, c.req.header("range"));
   });
 

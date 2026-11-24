@@ -136,6 +136,8 @@ public func konumBasligi(rota: Rota, durum: DurumYaniti?) -> String {
         return "\(e.oyun?.kisaAd ?? e.girdi) · \(kesifEtiketi(e.durum))"
     case .isKaydi(let ad):
         return durum?.isler.first(where: { $0.ad == ad })?.baslik ?? ad
+    case .paket(let kimlik):
+        return paketAdi(kimlik: kimlik)   // yalnız kimlikten: liste henüz yüklenmeden de çalışır
     }
 }
 
@@ -158,6 +160,7 @@ public func seritKonumuOzetten(rota: Rota, durum: DurumYaniti?) -> Int {
         case .bitti?: return 5
         case .uretim?, nil: return 4
         }
+    case .paket: return 5
     }
 }
 

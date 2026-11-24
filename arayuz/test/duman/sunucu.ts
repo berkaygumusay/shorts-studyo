@@ -38,6 +38,41 @@ try {
   if (process.env.ARAYUZ_TEST !== "1" || process.env.UV_OFFLINE !== "1" || env.ARAYUZ_TEST !== "1" || env.UV_OFFLINE !== "1") {
     throw new Error("duman: ARAYUZ_TEST=1 ve UV_OFFLINE=1 olmadan başlamaz");
   }
+  // "Önceki videolar" denemesi: uygulamanın üretmediği tek sahte paket (yalnız bu geçici dizinde; gerçek inceleme/ dokunulmaz).
+  // Video: sentetik kaynak klibin kopyası (ağ yok). Metinler bilerek "SAHTE" diye işaretlidir.
+  const onceki = path.join(env.MOTOR_INCELEME!, "2026-11-21-onceki-ornek");
+  fs.mkdirSync(onceki);
+  fs.copyFileSync(medya.kaynakA, path.join(onceki, "onceki-ornek.mp4"));
+  fs.writeFileSync(
+    path.join(onceki, "YAYIN.md"),
+    [
+      "# YAYIN — onceki-ornek (SAHTE duman paketi)",
+      "",
+      "## Başlık önerileri",
+      "",
+      "1. SAHTE başlık bir",
+      "2. SAHTE başlık iki",
+      "3. SAHTE başlık üç",
+      "",
+      "## Açıklama taslağı",
+      "",
+      "```",
+      "SAHTE açıklama.",
+      "",
+      "Clips:",
+      "- Örnek kanal: https://example.test/video",
+      "```",
+      "",
+      "## Sabit yorum önerisi",
+      "",
+      "```",
+      "SAHTE sabit yorum.",
+      "```",
+      "",
+    ].join("\n"),
+  );
+  fs.writeFileSync(path.join(onceki, "KONTROL.md"), "# Kontrol (SAHTE duman paketi)\n\nBu rapor yalnız deneme içindir.\n");
+
   const u = uygulamaKur({ env, calistirici: karmaCalistirici(medya, []), diskBosGb: () => 50 });
   if (u.bulunamayanAraclar.length > 0) console.warn(`korunmayan araçlar (PATH'te bulunamadı): ${u.bulunamayanAraclar.join(", ")}`);
   let sunucu: ReturnType<typeof serve> | undefined;

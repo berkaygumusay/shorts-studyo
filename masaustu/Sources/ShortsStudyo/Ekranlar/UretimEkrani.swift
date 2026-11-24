@@ -170,17 +170,31 @@ private struct AdimListesi: View {
     }
 }
 
-/// İlk yanıt gelene dek: yükleniyor; ilk okuma başarısızsa dönen çark yerine "Yeniden oku" (hata iletisi üstte `IsSahnesi`'nde).
+/// İlk yanıt gelene dek: yükleniyor; ilk okuma başarısızsa dönen çark yerine "Yeniden oku" (hata iletisi üstte sahnede).
+/// Durum her çizimde okunur (gözlem bu görünümde izlenir); iş ve önceki video ekranları ortak kullanır.
 struct IlkYukleme: View {
-    let yukleyici: KayitYukleyici<IsYaniti>
+    let durum: @MainActor () -> (hata: String?, okuyor: Bool)
+    let yenile: @MainActor () -> Void
+    var yuklenemedi = "iş yüklenemedi"
+
+    init<T: Decodable & Sendable>(yukleyici: KayitYukleyici<T>) {
+        durum = { (yukleyici.hata, yukleyici.okuyor) }
+        yenile = { yukleyici.yenile() }
+    }
+
+    init(durum: @escaping @MainActor () -> (hata: String?, okuyor: Bool), yenile: @escaping @MainActor () -> Void, yuklenemedi: String) {
+        self.durum = durum; self.yenile = yenile; self.yuklenemedi = yuklenemedi
+    }
+
     var body: some View {
+        let d = durum()
         VStack(spacing: 10) {
-            if yukleyici.hata == nil || yukleyici.okuyor {
+            if d.hata == nil || d.okuyor {
                 ProgressView().controlSize(.small)
                 Text(verbatim: "Yükleniyor…").font(Tema.govde).foregroundStyle(Tema.ikincil)
             } else {
-                Text(verbatim: "iş yüklenemedi").font(Tema.govde).foregroundStyle(Tema.ikincil)
-                Button { yukleyici.yenile() } label: { Text(verbatim: "Yeniden oku") }
+                Text(verbatim: yuklenemedi).font(Tema.govde).foregroundStyle(Tema.ikincil)
+                Button { yenile() } label: { Text(verbatim: "Yeniden oku") }
                     .buttonStyle(IkincilDugmeStili()).focusEffectDisabled()
             }
         }

@@ -82,6 +82,17 @@ import Testing
         for c in cagrilar { #expect(c.contains("forKey: Anahtar."), "düz anahtarla yazma: \(c)") }
     }
 
+    /// Önceki videolar çekirdeği yalnız okur: yazan API çağrısı, istek kapısı (`TekIstek`) ya da POST yolu içermez.
+    @Test func onceki_videolar_cekirdegi_yazan_cagri_icermez() throws {
+        let d = try Self.dosyalar()
+        let paket = try #require(d.first { $0.ad == "PaketModeli.swift" })
+        let kod = Self.kod(paket.metin)
+        for yasak in ["TekIstek", ".durdur(ad", ".surdur(", "metinOnayla", "metinDuzelt", "konuSec", "kesifBaslat", "oyunSec", "turSec", "kesifIptal",
+                      "ajanModelleriKaydet", "isOku(", "onayla", "POST", "URLSession", "UserDefaults"] {
+            #expect(!kod.contains(yasak), "PaketModeli.swift: \(yasak)")
+        }
+    }
+
     @Test func tarayici_zararli_ornekleri_yakalar() {
         let kotu: [(String, String)] = [
             ("X.swift", "@AppStorage(\"a\") var a = 1"),

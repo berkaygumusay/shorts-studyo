@@ -77,7 +77,7 @@ private struct Detay: View {
     var body: some View {
         VStack(spacing: 0) {
             UstCubuk(uygulama: uygulama, model: model)
-            AdimSeridi(konum: model.seritKonumu)
+            if model.seritGorunur { AdimSeridi(konum: model.seritKonumu) }
             let u = kabukUyarilari(durum: model.durum, ulasilamiyor: model.ulasilamiyor, hata: model.hata)
             if let d = u.disk { UyariSatiri(metin: d).padding(.horizontal, 16).padding(.bottom, 8) }
             if let b = u.baglanti { UyariSatiri(metin: b).padding(.horizontal, 16).padding(.bottom, 8) }

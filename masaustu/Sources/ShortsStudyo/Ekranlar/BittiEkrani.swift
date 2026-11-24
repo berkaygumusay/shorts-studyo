@@ -14,9 +14,10 @@ extension BittiEylemleri {
 }
 
 /// Bitmiş video: solda dikey oynatıcı (no autoplay), sağda Finder/kopyala/rapor, onaydan geçmeyen yayın metinleri ve görseller.
-/// Karar çekirdekte (`BittiOturumu`); burada yalnız çizilir ve çağrılır. Yükleme düğmesi yok.
+/// Karar çekirdekte (`BittiKaynagi`: uygulamanın bitmiş işi ya da önceki video paketi); burada yalnız çizilir ve çağrılır.
+/// Yükleme düğmesi yok; her iki kaynak da salt okunurdur.
 struct BittiEkrani: View {
-    @State private var o: BittiOturumu
+    @State private var o: any BittiKaynagi
     @State private var video = VideoYoneticisi()
     @Environment(\.gorselYukle) private var agaCik
 
@@ -24,14 +25,25 @@ struct BittiEkrani: View {
         _o = State(initialValue: isOturumu.bittiOturumu(eylemler: .sistem))
     }
 
+    /// Önceki video: aynı gövde, üstte `<ad> · <tarih> · uygulama kaydı yok`.
+    init(paketOturumu: PaketOturumu) {
+        _o = State(initialValue: paketOturumu)
+    }
+
     var body: some View {
         ZStack {
-            if o.kayit == nil {
-                IlkYukleme(yukleyici: o.yukleyici)
+            if !o.yuklendi {
+                IlkYukleme(durum: { (o.yuklemeHatasi, o.okuyor) }, yenile: { o.yenidenOku() }, yuklenemedi: o.yuklenemediIletisi)
             } else {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(verbatim: o.baslik).font(Tema.baslik).foregroundStyle(Tema.parlak).lineLimit(1)
-                        .accessibilityAddTraits(.isHeader)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(verbatim: o.baslik).font(Tema.baslik).foregroundStyle(Tema.parlak).lineLimit(1)
+                            .accessibilityAddTraits(.isHeader)
+                        if let n = o.baslikNotu {
+                            Text(verbatim: n).font(.system(size: 12, weight: .semibold)).foregroundStyle(Tema.ikincil).lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                    }
                     HStack(alignment: .top, spacing: 16) {
                         VideoAlani(o: o, video: video, agaCik: agaCik, yenidenDene: { videoyuAyarla(o.videoAcik) })
                         YanSutun(o: o)
@@ -55,7 +67,7 @@ struct BittiEkrani: View {
 
 /// 9:16 oynatıcı alanı. Önizlemede çizilmiş yer tutucu; videosu olmayan işte açık ileti; oynatma hatası görünür.
 private struct VideoAlani: View {
-    let o: BittiOturumu
+    let o: any BittiKaynagi
     let video: VideoYoneticisi
     let agaCik: Bool
     let yenidenDene: () -> Void
@@ -91,7 +103,7 @@ private struct VideoAlani: View {
 }
 
 private struct YanSutun: View {
-    let o: BittiOturumu
+    let o: any BittiKaynagi
 
     var body: some View {
         ScrollView {
@@ -113,8 +125,8 @@ private struct YanSutun: View {
                 BolumBasligi(metin: "Ajanın yazdığı, onaydan geçmeyen metinler").padding(.top, 4)
                 YayinKutusu(m: o.yayinMetinleri)
                 HStack(alignment: .top, spacing: 12) {
-                    MedyaGorseli(baslik: "Kanca karesi", yukleyici: o.kanca, enYukseklik: 150).frame(maxWidth: 110)
-                    MedyaGorseli(baslik: "Kare sayfası", yukleyici: o.kareler, enYukseklik: 150)
+                    GorselAlani(baslik: "Kanca karesi", yukleyici: o.kancaGorseli, enYukseklik: 150).frame(maxWidth: 110)
+                    GorselAlani(baslik: "Kare sayfası", yukleyici: o.karelerGorseli, enYukseklik: 150)
                 }
                 .padding(.top, 2)
             }

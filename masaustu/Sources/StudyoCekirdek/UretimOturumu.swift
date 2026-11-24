@@ -54,13 +54,17 @@ public final class MedyaYukleyici {
 
     public private(set) var durum: Durum = .bos
     public let anahtar: MedyaAnahtari
+    public let kaynak: MedyaKaynagi
     @ObservationIgnored private let api: StudyoAPI
-    @ObservationIgnored private let ad: String
     @ObservationIgnored private var sayac = 0
     @ObservationIgnored nonisolated(unsafe) private var gorev: Task<Void, Never>?
 
-    public init(api: StudyoAPI, ad: String, anahtar: MedyaAnahtari) {
-        self.api = api; self.ad = ad; self.anahtar = anahtar
+    public init(api: StudyoAPI, kaynak: MedyaKaynagi, anahtar: MedyaAnahtari) {
+        self.api = api; self.kaynak = kaynak; self.anahtar = anahtar
+    }
+
+    public convenience init(api: StudyoAPI, ad: String, anahtar: MedyaAnahtari) {
+        self.init(api: api, kaynak: .isKaydi(ad), anahtar: anahtar)
     }
 
     deinit { gorev?.cancel() }
@@ -82,10 +86,10 @@ public final class MedyaYukleyici {
         durum = .yukleniyor
         sayac += 1
         let no = sayac
-        let api = self.api, ad = self.ad, anahtar = self.anahtar
+        let api = self.api, kaynak = self.kaynak, anahtar = self.anahtar
         let kutu = Zayif(self)
         gorev = Task {
-            let s = await api.medya(ad: ad, anahtar: anahtar)
+            let s = await api.medya(kaynak: kaynak, anahtar: anahtar)
             kutu.nesne?.bitti(s, no)
         }
     }
@@ -111,12 +115,22 @@ public final class RaporOturumu {
     public private(set) var acik = false
     public private(set) var kareler: MedyaYukleyici?
     @ObservationIgnored private let api: StudyoAPI
-    @ObservationIgnored private let ad: String
+    @ObservationIgnored private let kaynak: MedyaKaynagi
     @ObservationIgnored private let metinKaynagi: @MainActor () -> String?
+    @ObservationIgnored private let karelerVar: @MainActor () -> Bool
 
-    public init(ad: String, api: StudyoAPI, metin: @escaping @MainActor () -> String?) {
-        self.ad = ad; self.api = api; self.metinKaynagi = metin
+    /// `karelerVar`: kare sayfası görseli var mı. Yoksa yükleyici hiç kurulmaz (istek yok) ve "görsel bilinmiyor" gösterilir;
+    /// işte (varsayılan) sunucu cevaplar, yokluğu hata olarak görünür.
+    public init(kaynak: MedyaKaynagi, api: StudyoAPI, metin: @escaping @MainActor () -> String?, karelerVar: @escaping @MainActor () -> Bool = { true }) {
+        self.kaynak = kaynak; self.api = api; self.metinKaynagi = metin; self.karelerVar = karelerVar
     }
+
+    public convenience init(ad: String, api: StudyoAPI, metin: @escaping @MainActor () -> String?) {
+        self.init(kaynak: .isKaydi(ad), api: api, metin: metin)
+    }
+
+    /// Açık rapor sayfasında kare sayfası görseli yok (paket görseli bilinmiyor).
+    public var karelerBilinmiyor: Bool { acik && kareler == nil }
 
     public static let BILINMIYOR = "rapor bilinmiyor"
 
@@ -128,7 +142,7 @@ public final class RaporOturumu {
     public func ac() {
         guard !acik else { return }
         acik = true
-        kareler = MedyaYukleyici(api: api, ad: ad, anahtar: .kareler)
+        kareler = karelerVar() ? MedyaYukleyici(api: api, kaynak: kaynak, anahtar: .kareler) : nil
     }
 
     public func kapat() {
@@ -312,6 +326,37 @@ public struct EylemSonucu: Equatable, Sendable {
     public var ileti: String
 }
 
+/// Finder'da göster ve yolu kopyala: bitmiş iş ekranı ile önceki video ekranının ORTAK kodu. Yalnız klasör denetimi, pano ve Finder;
+/// ağ çağrısı yoktur. Sonuç (`sonuc`) görünür iletidir.
+@MainActor @Observable
+public final class DosyaEylemleri {
+    public private(set) var sonuc: EylemSonucu?
+    @ObservationIgnored private let eylemler: BittiEylemleri
+
+    public init(_ eylemler: BittiEylemleri) { self.eylemler = eylemler }
+
+    public func goster(paket: String?) {
+        guard let p = paket else { return }
+        if let h = finderdaGostermeHatasi(p, klasorVar: eylemler.klasorVar) {
+            sonuc = EylemSonucu(tamam: false, ileti: h)
+            return
+        }
+        sonuc = nil
+        eylemler.goster(URL(fileURLWithPath: p))
+    }
+
+    public func kopyala(paket: String?) {
+        guard let p = paket else { return }
+        guard eylemler.klasorVar(p) else {
+            sonuc = EylemSonucu(tamam: false, ileti: "Kopyalanamadı: paket klasörü yok: \(p)")
+            return
+        }
+        sonuc = eylemler.kopyala(p)
+            ? EylemSonucu(tamam: true, ileti: "Kopyalandı")
+            : EylemSonucu(tamam: false, ileti: "Kopyalanamadı: pano yazılamadı; yolu elle seçip kopyala")
+    }
+}
+
 public struct YayinMetinleri: Equatable, Sendable {
     public var basliklar: [String]?
     public var aciklama: String?
@@ -321,25 +366,55 @@ public struct YayinMetinleri: Equatable, Sendable {
     public var bilinmiyor: Bool
 }
 
+/// Bitmiş bir videonun SALT OKUNUR kaynağı: uygulamanın bitmiş işi (`BittiOturumu`) ya da önceki video paketi (`PaketOturumu`).
+/// Bitmiş video ekranı yalnız bunu bilir (video, Finder, yol kopyala, rapor, görseller, yayın metinleri); durdur/sürdür/onay hiçbir
+/// yerden çağrılamaz. Görsel yoksa (`nil`) yükleyici kurulmaz ve "görsel bilinmiyor" gösterilir.
+@MainActor
+public protocol BittiKaynagi: AnyObject {
+    var baslik: String { get }
+    /// Başlığın yanındaki not (önceki videoda "uygulama kaydı yok"); işte nil.
+    var baslikNotu: String? { get }
+    var yuklendi: Bool { get }
+    var yuklemeHatasi: String? { get }
+    var yuklenemediIletisi: String { get }
+    var okuyor: Bool { get }
+    func yenidenOku()
+    var videoAcik: Bool { get }
+    var videoURL: URL { get }
+    func videoCerezi() -> HTTPCookie?
+    var videoYokIletisi: String? { get }
+    var paket: String? { get }
+    var paketVar: Bool { get }
+    var eylemSonucu: EylemSonucu? { get }
+    var yayinMetinleri: YayinMetinleri { get }
+    var kancaGorseli: MedyaYukleyici? { get }
+    var karelerGorseli: MedyaYukleyici? { get }
+    func finderdaGoster()
+    func yoluKopyala()
+    func raporuAc()
+    /// Ekran bırakılırken: görsel yüklemeleri ve açık rapor kapatılır.
+    func kapat()
+}
+
 @MainActor @Observable
-public final class BittiOturumu {
+public final class BittiOturumu: BittiKaynagi {
     public let ad: String
     public let yukleyici: KayitYukleyici<IsYaniti>
     public let rapor: RaporOturumu
-    public private(set) var eylemSonucu: EylemSonucu?
+    @ObservationIgnored private let dosya: DosyaEylemleri
+    public var eylemSonucu: EylemSonucu? { dosya.sonuc }
     public private(set) var kanca: MedyaYukleyici
     public private(set) var kareler: MedyaYukleyici
 
     @ObservationIgnored private let api: StudyoAPI
     @ObservationIgnored private let model: StudyoModeli
-    @ObservationIgnored private let eylemler: BittiEylemleri
 
     init(ad: String, api: StudyoAPI, model: StudyoModeli, yukleyici: KayitYukleyici<IsYaniti>, eylemler: BittiEylemleri, rapor: RaporOturumu) {
         self.ad = ad
         self.api = api
         self.model = model
         self.yukleyici = yukleyici
-        self.eylemler = eylemler
+        self.dosya = DosyaEylemleri(eylemler)
         self.rapor = rapor
         self.kanca = MedyaYukleyici(api: api, ad: ad, anahtar: .kanca)
         self.kareler = MedyaYukleyici(api: api, ad: ad, anahtar: .kareler)
@@ -395,27 +470,20 @@ public final class BittiOturumu {
 
     // MARK: Eylemler
 
-    public func finderdaGoster() {
-        guard let p = paket else { return }
-        if let h = finderdaGostermeHatasi(p, klasorVar: eylemler.klasorVar) {
-            eylemSonucu = EylemSonucu(tamam: false, ileti: h)
-            return
-        }
-        eylemSonucu = nil
-        eylemler.goster(URL(fileURLWithPath: p))
-    }
-
-    public func yoluKopyala() {
-        guard let p = paket else { return }
-        guard eylemler.klasorVar(p) else {
-            eylemSonucu = EylemSonucu(tamam: false, ileti: "Kopyalanamadı: paket klasörü yok: \(p)")
-            return
-        }
-        eylemSonucu = eylemler.kopyala(p)
-            ? EylemSonucu(tamam: true, ileti: "Kopyalandı")
-            : EylemSonucu(tamam: false, ileti: "Kopyalanamadı: pano yazılamadı; yolu elle seçip kopyala")
-    }
+    public func finderdaGoster() { dosya.goster(paket: paket) }
+    public func yoluKopyala() { dosya.kopyala(paket: paket) }
 
     public func raporuAc() { rapor.ac() }
     public func raporuKapat() { rapor.kapat() }
+
+    // MARK: BittiKaynagi
+
+    public var baslikNotu: String? { nil }
+    public var yuklendi: Bool { kayit != nil }
+    public var yuklemeHatasi: String? { yukleyici.hata }
+    public var yuklenemediIletisi: String { "iş yüklenemedi" }
+    public var okuyor: Bool { yukleyici.okuyor }
+    public func yenidenOku() { yukleyici.yenile() }
+    public var kancaGorseli: MedyaYukleyici? { kanca }
+    public var karelerGorseli: MedyaYukleyici? { kareler }
 }

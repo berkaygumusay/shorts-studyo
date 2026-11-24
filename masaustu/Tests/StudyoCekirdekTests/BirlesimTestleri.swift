@@ -197,6 +197,35 @@ struct BirlesimTestleri {
             } catch { Issue.record("Range isteği başarısız: \(error)") }
         } else { Issue.record("medyaCerezi yok") }
 
+        // Önceki videolar: sunucunun geçici inceleme/ dizinindeki tek sahte paket listelenir; biten işin paketi (uygulamanın işi) listelenmez.
+        guard case .tamam(200, let paketler) = await api.paketler() else { Issue.record("paketler 200 değil"); return }
+        #expect(paketler.paketler.map(\.kimlik) == ["2026-11-21-onceki-ornek"])
+        #expect(!paketler.paketler.contains { $0.kimlik.hasSuffix("-\(isAdi)") }, "biten işin paketi önceki videolarda görünmemeli")
+        guard case .tamam(200, let paket) = await api.paketOku(kimlik: "2026-11-21-onceki-ornek") else { Issue.record("paketOku 200 değil"); return }
+        #expect(paket.ad == "onceki-ornek" && paket.tarih == "2026-11-21" && paket.medya.video && !paket.medya.kareler)
+        #expect(paket.yayin?.basliklar.count == 3 && paket.kontrolRaporu?.contains("SAHTE") == true)
+        // Biten işin kendi kimliğiyle paket ucu 404 (iş ekranı onu gösterir).
+        if let bitenKimlik = bitis.kayit.paket.map({ URL(fileURLWithPath: $0).lastPathComponent }) {
+            if case .hata(let d, _) = await api.paketOku(kimlik: bitenKimlik) { #expect(d == 404) } else { Issue.record("iş paketi önceki videolarda açılabildi") }
+        } else { Issue.record("biten işin paketi yok") }
+        if let cerez = api.medyaCerezi() {
+            var r = URLRequest(url: api.paketMedyaURL(kimlik: "2026-11-21-onceki-ornek", anahtar: .video))
+            r.setValue("\(cerez.name)=\(cerez.value)", forHTTPHeaderField: "Cookie")
+            r.setValue("bytes=0-99", forHTTPHeaderField: "Range")
+            let c = URLSessionConfiguration.ephemeral
+            c.httpShouldSetCookies = false; c.httpCookieStorage = nil
+            let oturum = URLSession(configuration: c)
+            defer { oturum.invalidateAndCancel() }
+            do {
+                let (veri, y) = try await oturum.data(for: r)
+                guard let h = y as? HTTPURLResponse else { Issue.record("paket Range yanıtı HTTP değil"); return }
+                #expect(h.statusCode == 206)
+                #expect(veri.count == 100)
+            } catch { Issue.record("paket Range isteği başarısız: \(error)") }
+        } else { Issue.record("medyaCerezi yok (paket)") }
+        // Var olmayan görsel 404 (bilinmeyen görsel hata değil: istemci yükleyici kurmaz).
+        if case .hata(let d, _) = await api.paketMedya(kimlik: "2026-11-21-onceki-ornek", anahtar: .kareler) { #expect(d == 404) } else { Issue.record("paket kareler 404 değil") }
+
         // Ajan modelleri bu sunucuda yok.
         if case .hata(let d, _) = await api.ajanModelleri() { #expect(d == 404) } else { Issue.record("ajanModelleri 404 değil") }
     }

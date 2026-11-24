@@ -20,6 +20,10 @@ public enum ApiSonuc<T: Sendable>: Sendable {
 
 public enum MedyaAnahtari: String, CaseIterable, Sendable { case video, paylas, kareler, kanca }
 
+/// Medyanın sahibi: uygulamanın işi (`/api/is/<ad>/medya/…`) ya da önceki video paketi (`/api/paket/<kimlik>/medya/…`).
+/// Yükleyiciler, video adresi ve raporun kare sayfası bu değerle tek yoldan çalışır.
+public enum MedyaKaynagi: Hashable, Sendable { case isKaydi(String), paket(String) }
+
 /// `{"oturum":true}` gibi gövdeler: içerik okunmaz.
 public struct Bos: Decodable, Sendable { public init() {} }
 
@@ -43,10 +47,15 @@ public protocol StudyoAPI: Sendable {
     func durdur(ad: String) async -> ApiSonuc<IsKaydi>
     func surdur(ad: String) async -> ApiSonuc<IsKaydi>
     func medya(ad: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data>
+    /// Önceki videolar (uygulamanın üretmediği inceleme paketleri): yalnız GET.
+    func paketler() async -> ApiSonuc<PaketListesi>
+    func paketOku(kimlik: String) async -> ApiSonuc<PaketAyrintisi>
+    func paketMedya(kimlik: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data>
     func ajanModelleri() async -> ApiSonuc<AjanModelleri>
     func ajanModelleriKaydet(genel: String?, asamalar: [String: String?]?) async -> ApiSonuc<AjanModelleri>
     func olayIstegi(yol: OlayYolu, sonra: Int) -> URLRequest
     func medyaURL(ad: String, anahtar: MedyaAnahtari) -> URL
+    func paketMedyaURL(kimlik: String, anahtar: MedyaAnahtari) -> URL
     func medyaCerezi() -> HTTPCookie?
     /// Seçili kaydın SSE kaynağı; kaynağı olmayan uygulamalar (önizleme, testler) nil verir ve akış açılmaz.
     func olayKaynagi(yol: OlayYolu) -> OlayKaynagi?
@@ -54,6 +63,21 @@ public protocol StudyoAPI: Sendable {
 
 public extension StudyoAPI {
     func olayKaynagi(yol: OlayYolu) -> OlayKaynagi? { nil }
+
+    /// İş ve paket medyası için tek giriş: görsel baytları ve video adresi buradan, kaynağa göre doğru uca gider.
+    func medya(kaynak: MedyaKaynagi, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> {
+        switch kaynak {
+        case .isKaydi(let ad): return await medya(ad: ad, anahtar: anahtar)
+        case .paket(let kimlik): return await paketMedya(kimlik: kimlik, anahtar: anahtar)
+        }
+    }
+
+    func medyaURL(kaynak: MedyaKaynagi, anahtar: MedyaAnahtari) -> URL {
+        switch kaynak {
+        case .isKaydi(let ad): return medyaURL(ad: ad, anahtar: anahtar)
+        case .paket(let kimlik): return paketMedyaURL(kimlik: kimlik, anahtar: anahtar)
+        }
+    }
 }
 
 /// Yönlendirmeleri izlemez: `Cookie` başlığını elle eklediğimiz için başka bir adrese sızabilirdi.
@@ -305,31 +329,51 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
 
     public static let MEDYA_COK_BUYUK = "medya çok büyük"
 
-    /// Akışla okur: `Content-Length` biliniyorsa ve sınırı aşıyorsa yanıt başlıkları gelir gelmez reddedilir ve gövde okunmadan bırakılır
-    /// (ağda zaten gönderilmiş baytlar olabilir); bilinmiyorsa okunan bayt sınırı aşınca akış kesilir.
-    /// Hata yanıtlarının gövdesi küçük bir üst sınırla okunur (sunucunun `hata` iletisi için).
-    public func medya(ad: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> {
-        await adli(ad) {
-            do {
-                let (akis, y) = try await oturum.bytes(for: istek("GET", medyaURL(ad: ad, anahtar: anahtar)))
-                guard let h = y as? HTTPURLResponse else { return .hata(durum: 0, ileti: Self.ULASILAMIYOR) }
-                let tamam = (200..<300).contains(h.statusCode)
-                let sinir = tamam ? medyaSiniri : 64 * 1024
-                if tamam, h.expectedContentLength > Int64(medyaSiniri) { return .hata(durum: h.statusCode, ileti: Self.MEDYA_COK_BUYUK) }
-                var veri = Data()
-                for try await b in akis {
-                    veri.append(b)
-                    if veri.count > sinir {
-                        if tamam { return .hata(durum: h.statusCode, ileti: Self.MEDYA_COK_BUYUK) }
-                        break
-                    }
+    /// İş ve paket medyasının TEK okuma yolu. Akışla okur: `Content-Length` biliniyorsa ve sınırı aşıyorsa yanıt başlıkları gelir gelmez
+    /// reddedilir ve gövde okunmadan bırakılır (ağda zaten gönderilmiş baytlar olabilir); bilinmiyorsa okunan bayt sınırı aşınca akış kesilir.
+    /// Hata yanıtlarının gövdesi küçük bir üst sınırla okunur (sunucunun `hata` iletisi için). Yönlendirme izlenmez (oturum delegesi).
+    private func medyaOku(_ url: URL) async -> ApiSonuc<Data> {
+        do {
+            let (akis, y) = try await oturum.bytes(for: istek("GET", url))
+            guard let h = y as? HTTPURLResponse else { return .hata(durum: 0, ileti: Self.ULASILAMIYOR) }
+            let tamam = (200..<300).contains(h.statusCode)
+            let sinir = tamam ? medyaSiniri : 64 * 1024
+            if tamam, h.expectedContentLength > Int64(medyaSiniri) { return .hata(durum: h.statusCode, ileti: Self.MEDYA_COK_BUYUK) }
+            var veri = Data()
+            for try await b in akis {
+                veri.append(b)
+                if veri.count > sinir {
+                    if tamam { return .hata(durum: h.statusCode, ileti: Self.MEDYA_COK_BUYUK) }
+                    break
                 }
-                if !tamam { return .hata(durum: h.statusCode, ileti: hataIletisi(Ham(durum: h.statusCode, yanit: h, veri: veri))) }
-                return .tamam(durum: h.statusCode, veri: veri)
-            } catch {
-                return .hata(durum: 0, ileti: Self.ULASILAMIYOR)
             }
+            if !tamam { return .hata(durum: h.statusCode, ileti: hataIletisi(Ham(durum: h.statusCode, yanit: h, veri: veri))) }
+            return .tamam(durum: h.statusCode, veri: veri)
+        } catch {
+            return .hata(durum: 0, ileti: Self.ULASILAMIYOR)
         }
+    }
+
+    public func medya(ad: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> {
+        await adli(ad) { await medyaOku(medyaURL(ad: ad, anahtar: anahtar)) }
+    }
+
+    // MARK: Önceki videolar
+
+    public func paketler() async -> ApiSonuc<PaketListesi> { await get(PaketListesi.self, "/api/paketler") }
+
+    public func paketOku(kimlik: String) async -> ApiSonuc<PaketAyrintisi> {
+        await paketli(kimlik) { await get(PaketAyrintisi.self, "/api/paket/\(kimlik)") }
+    }
+
+    public func paketMedya(kimlik: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> {
+        await paketli(kimlik) { await medyaOku(paketMedyaURL(kimlik: kimlik, anahtar: anahtar)) }
+    }
+
+    /// Paket kimliği iş adından uzundur (`<tarih>-<ad>`, ≤ 75 bayt): kendi doğrulaması (`paketKimligiGecerli`).
+    private func paketli<T: Sendable>(_ kimlik: String, _ f: () async -> ApiSonuc<T>) async -> ApiSonuc<T> {
+        guard paketKimligiGecerli(kimlik) else { return .hata(durum: 400, ileti: Self.GECERSIZ_AD) }
+        return await f()
     }
 
     public func ajanModelleri() async -> ApiSonuc<AjanModelleri> { await get(AjanModelleri.self, "/api/ajan/modeller") }
@@ -354,6 +398,10 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
 
     public func medyaURL(ad: String, anahtar: MedyaAnahtari) -> URL {
         adres("/api/is/\(Self.yolParcasi(ad))/medya/\(anahtar.rawValue)")
+    }
+
+    public func paketMedyaURL(kimlik: String, anahtar: MedyaAnahtari) -> URL {
+        adres("/api/paket/\(paketKimligiGecerli(kimlik) ? kimlik : Self.gecersizParca)/medya/\(anahtar.rawValue)")
     }
 }
 

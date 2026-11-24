@@ -63,3 +63,26 @@ struct MedyaGorseli: View {
         }
     }
 }
+
+/// Görsel pakette yoksa (`yukleyici == nil`) hata değil "görsel bilinmiyor": yükleyici kurulmaz, istek atılmaz.
+struct GorselAlani: View {
+    let baslik: String
+    let yukleyici: MedyaYukleyici?
+    var enYukseklik: CGFloat = 150
+
+    var body: some View {
+        if let y = yukleyici {
+            MedyaGorseli(baslik: baslik, yukleyici: y, enYukseklik: enYukseklik)
+        } else {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(verbatim: baslik).font(Tema.kucuk).foregroundStyle(Tema.ikincil)
+                Text(verbatim: "görsel bilinmiyor").font(.system(size: 11.5)).foregroundStyle(Tema.soluk)
+                    .multilineTextAlignment(.center)
+                    .frame(minWidth: 60, maxWidth: .infinity, minHeight: 60, maxHeight: min(enYukseklik, 90))
+                    .background(Tema.yerTutucu, in: RoundedRectangle(cornerRadius: 6))
+                    .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Tema.cizgi, lineWidth: 1) }
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+}

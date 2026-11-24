@@ -36,10 +36,14 @@ private final class EkranAPI: StudyoAPI, @unchecked Sendable {
     func durdur(ad: String) async -> ApiSonuc<IsKaydi> { .hata(durum: 400, ileti: Self.yok) }
     func surdur(ad: String) async -> ApiSonuc<IsKaydi> { .hata(durum: 400, ileti: Self.yok) }
     func medya(ad: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> { .hata(durum: 404, ileti: Self.yok) }
+    func paketler() async -> ApiSonuc<PaketListesi> { .hata(durum: 404, ileti: Self.yok) }
+    func paketOku(kimlik: String) async -> ApiSonuc<PaketAyrintisi> { .hata(durum: 404, ileti: Self.yok) }
+    func paketMedya(kimlik: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> { .hata(durum: 404, ileti: Self.yok) }
     func ajanModelleri() async -> ApiSonuc<AjanModelleri> { .hata(durum: 404, ileti: Self.yok) }
     func ajanModelleriKaydet(genel: String?, asamalar: [String: String?]?) async -> ApiSonuc<AjanModelleri> { .hata(durum: 400, ileti: Self.yok) }
     func olayIstegi(yol: OlayYolu, sonra: Int) -> URLRequest { URLRequest(url: URL(string: "http://127.0.0.1:1/")!) }
     func medyaURL(ad: String, anahtar: MedyaAnahtari) -> URL { URL(string: "http://127.0.0.1:1/")! }
+    func paketMedyaURL(kimlik: String, anahtar: MedyaAnahtari) -> URL { URL(string: "http://127.0.0.1:1/")! }
     func medyaCerezi() -> HTTPCookie? { nil }
 }
 

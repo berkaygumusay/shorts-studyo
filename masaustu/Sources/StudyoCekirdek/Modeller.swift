@@ -378,3 +378,42 @@ public enum StudyoJSON {
         return try k.encode(deger)
     }
 }
+
+// MARK: Önceki videolar (inceleme paketleri; salt okunur)
+
+/// Uygulamanın üretmediği bir `inceleme/<tarih>-<ad>/` paketi (`GET /api/paketler` satırı).
+public struct PaketOzeti: Codable, Equatable, Hashable, Sendable {
+    public var kimlik: String
+    public var ad: String
+    public var tarih: String
+    public init(kimlik: String, ad: String, tarih: String) { self.kimlik = kimlik; self.ad = ad; self.tarih = tarih }
+}
+
+public struct PaketListesi: Codable, Equatable, Sendable {
+    public var paketler: [PaketOzeti]
+    public init(paketler: [PaketOzeti]) { self.paketler = paketler }
+}
+
+/// Paketteki görsel/video dosyaları var mı (sunucu düz, tek bağlı dosya olarak doğrular).
+public struct PaketMedya: Codable, Equatable, Sendable {
+    public var video: Bool
+    public var paylas: Bool
+    public var kareler: Bool
+    public var kanca: Bool
+    public init(video: Bool, paylas: Bool, kareler: Bool, kanca: Bool) { self.video = video; self.paylas = paylas; self.kareler = kareler; self.kanca = kanca }
+}
+
+/// `GET /api/paket/:kimlik`: yayın metni ve rapor eksikse nil (uydurma yok); metinler güvenilmez ajan çıktısıdır.
+public struct PaketAyrintisi: Codable, Equatable, Sendable {
+    public var kimlik: String
+    public var ad: String
+    public var tarih: String
+    public var dizin: String
+    public var yayin: Yayin?
+    public var kontrolRaporu: String?
+    public var medya: PaketMedya
+    public init(kimlik: String, ad: String, tarih: String, dizin: String, yayin: Yayin?, kontrolRaporu: String?, medya: PaketMedya) {
+        self.kimlik = kimlik; self.ad = ad; self.tarih = tarih; self.dizin = dizin; self.yayin = yayin; self.kontrolRaporu = kontrolRaporu; self.medya = medya
+    }
+    enum CodingKeys: String, CodingKey { case kimlik, ad, tarih, dizin, yayin, kontrolRaporu = "kontrol_raporu", medya }
+}

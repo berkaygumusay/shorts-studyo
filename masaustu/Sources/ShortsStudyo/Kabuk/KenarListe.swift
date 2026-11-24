@@ -90,6 +90,21 @@ struct KenarListe: View {
                                 secili: model.rota == .isKaydi(i.ad)) { uygulama.git(.isKaydi(i.ad)) }
                 }
 
+                let onceki = model.paketListesi
+                if onceki.gorunur {
+                    bolum("Önceki videolar")
+                    if let h = onceki.hata {
+                        Text(verbatim: "önceki videolar okunamadı: \(h)").font(.system(size: 11.5)).foregroundStyle(Tema.hataMetin)
+                            .lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .accessibilityLabel(Text(verbatim: "Hata: önceki videolar okunamadı: \(h)"))
+                    }
+                    ForEach(onceki.paketler, id: \.kimlik) { p in
+                        KenarSatiri(isaret: .bitti, ad: p.ad, etiket: paketTarihiBicimi(p.tarih),
+                                    secili: model.rota == .paket(p.kimlik)) { uygulama.git(.paket(p.kimlik)) }
+                    }
+                }
+
                 Text(verbatim: "Galeri · Plan 3").font(.system(size: 13)).foregroundStyle(Tema.soluk.opacity(0.7))
                     .padding(.horizontal, 8).padding(.top, 18)
             }

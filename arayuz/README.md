@@ -38,6 +38,11 @@ Satır tarayıcıda açılmak için değildir: `GET /` ve `/?b=` 404 JSON verir 
 Belirteç yalnız belleğe ve bu satıra yazılır; dosyaya, günlüğe ya da API yanıtına girmez. Sunucuyu `Ctrl+C` ile durdur.
 `/api/...` uç noktaları `src/sunucu.ts`'tedir. Her yanıtta `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`.
 
+Önceki videolar (salt okunur): `GET /api/paketler`, `GET /api/paket/:kimlik`, `GET /api/paket/:kimlik/medya/:anahtar`
+(`video|paylas|kareler|kanca`, Range destekli). `inceleme/<yyyy-aa-gg>-<ad>/` altındaki, uygulamanın bir işine ait olmayan
+(`paket` alanı aynı gerçek yolu göstermeyen) paketleri listeler; bağ ve sert bağ reddedilir, hiçbir uç yazmaz. `YAYIN.md`
+bölümleri eksik ya da bozuksa `yayin: null` döner (uydurma yok); metinler güvenilmez ajan çıktısıdır.
+
 Testler: `npm --prefix arayuz test` (sunucu projesi, node); `npm --prefix arayuz run denetle` = `tsc --noEmit`.
 
 ## Güvenlik modeli (kısaca)

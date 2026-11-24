@@ -178,10 +178,20 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     func durdur(ad: String) async -> ApiSonuc<IsKaydi> { .hata(durum: 400, ileti: Self.yok) }
     func surdur(ad: String) async -> ApiSonuc<IsKaydi> { .hata(durum: 400, ileti: Self.yok) }
     func medya(ad: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> { .hata(durum: 404, ileti: Self.yok) }
+    func paketler() async -> ApiSonuc<PaketListesi> { oku("paketler.json", PaketListesi.self) }
+    func paketOku(kimlik: String) async -> ApiSonuc<PaketAyrintisi> {
+        guard case .tamam(let d, var p) = oku("paket.json", PaketAyrintisi.self) else { return oku("paket.json", PaketAyrintisi.self) }
+        if senaryo == "paket-eksik" {
+            p.yayin = nil; p.kontrolRaporu = nil; p.medya = PaketMedya(video: true, paylas: false, kareler: false, kanca: false)
+        }
+        return .tamam(durum: d, veri: p)
+    }
+    func paketMedya(kimlik: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> { .hata(durum: 404, ileti: Self.yok) }
     func ajanModelleri() async -> ApiSonuc<AjanModelleri> { oku("ajan-modeller.json", AjanModelleri.self) }
     func ajanModelleriKaydet(genel: String?, asamalar: [String: String?]?) async -> ApiSonuc<AjanModelleri> { .hata(durum: 400, ileti: Self.yok) }
     func olayIstegi(yol: OlayYolu, sonra: Int) -> URLRequest { URLRequest(url: URL(string: "http://127.0.0.1:1/")!) }
     func medyaURL(ad: String, anahtar: MedyaAnahtari) -> URL { URL(string: "http://127.0.0.1:1/")! }
+    func paketMedyaURL(kimlik: String, anahtar: MedyaAnahtari) -> URL { URL(string: "http://127.0.0.1:1/")! }
     func medyaCerezi() -> HTTPCookie? { nil }
     func olayKaynagi(yol: OlayYolu) -> OlayKaynagi? {
         switch (senaryo, yol) {
@@ -242,7 +252,7 @@ private struct OnizlemeOlayKaynagi: OlayKaynagi {
 
 enum Onizleme {
     static let ekranlar = ["kabuk", "kilit", "acilamadi", "ayarlar", "uyari", "palet", "yeni-kesif", "tur", "konu", "kesif-calisiyor", "kesif-hata",
-                            "metin", "metin-cakisma", "metin-uyari", "metin-dar", "uretim", "uretim-hata", "rapor", "bitti", "bitti-dar"]
+                            "metin", "metin-cakisma", "metin-uyari", "metin-dar", "uretim", "uretim-hata", "rapor", "bitti", "bitti-dar", "paket", "paket-eksik"]
 
     /// Dönmez: PNG yazılınca 0, hatada 1 ile çıkar.
     static func calistir(ad: String, cikti: String) -> Never {
@@ -282,7 +292,8 @@ enum Onizleme {
         let klasor = try fikstur()
         let senaryo: String? = ["tur": "tur", "kesif-calisiyor": "calisiyor", "kesif-hata": "hata",
                                 "metin": "metin", "metin-cakisma": "metin-cakisma", "metin-uyari": "metin-uyari", "metin-dar": "metin-dar",
-                                "uretim": "uretim", "uretim-hata": "uretim-hata", "rapor": "rapor", "bitti": "bitti", "bitti-dar": "bitti-dar"][ad]
+                                "uretim": "uretim", "uretim-hata": "uretim-hata", "rapor": "rapor", "bitti": "bitti", "bitti-dar": "bitti-dar",
+                                "paket": "paket", "paket-eksik": "paket-eksik"][ad]
         let api = OnizlemeAPI(klasor: klasor, kilitli: ad == "kilit", diskGb: ad == "uyari" ? 1.2 : 42.5, senaryo: senaryo)
         let surec = OnizlemeSureci(stderr: ad == "acilamadi" ? [
             "> shorts-arayuz@0.1.0 duman:sunucu",
@@ -322,10 +333,13 @@ enum Onizleme {
                 }
             } else if ["uretim", "uretim-hata", "rapor", "bitti", "bitti-dar"].contains(ad) {
                 m.rota = .isKaydi(MetinOrnegi.ad)
+            } else if ad.hasPrefix("paket") {
+                m.rota = .paket("2026-11-21-bigfoot")
             } else {
                 m.rota = ad == "yeni-kesif" ? .yeni(oyun: "Red Dead Redemption 2") : .kesif("kesif-20261123-a1")
             }
             try await bekle("durum") { m.durum != nil }
+            try await bekle("önceki videolar") { m.paketListesi.yuklendi }
             if ad == "palet" { uyg.palet.ac() }
             boyut = ad == "metin-dar" || ad == "bitti-dar" ? CGSize(width: 900, height: 600) : CGSize(width: 1200, height: 800)
             govde = AnyView(AnaPencere(uygulama: uyg))

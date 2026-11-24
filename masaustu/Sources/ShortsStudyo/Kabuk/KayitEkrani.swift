@@ -42,7 +42,29 @@ struct EkranYonlendirici: View {
             KesifSahnesi(model: model, kimlik: kimlik).id(model.rota)
         case .isKaydi(let ad):
             IsSahnesi(model: model, ad: ad).id(model.rota)
+        case .paket(let kimlik):
+            PaketSahnesi(model: model, kimlik: kimlik).id(model.rota)
         }
+    }
+}
+
+/// Önceki video (uygulamanın üretmediği inceleme paketi): tek GET, olay akışı ve yoklama yok; ekran bitmiş video düzenidir.
+private struct PaketSahnesi: View {
+    @State private var oturum: PaketOturumu
+
+    init(model: StudyoModeli, kimlik: String) {
+        _oturum = State(initialValue: model.paketOturumu(kimlik, eylemler: .sistem))
+    }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if let h = oturum.yukleyici.hata { HataKutusu(ileti: h).padding(.horizontal, 16) }
+            BittiEkrani(paketOturumu: oturum)
+        }
+        .padding(.top, 8)   // adım şeridi yok: başlık üst çubuğa yapışmasın
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear { oturum.baslat() }
+        .onDisappear { oturum.durdur() }
     }
 }
 
@@ -105,7 +127,7 @@ private struct IsSahnesi: View {
                 BittiEkrani(isOturumu: oturum)
             case .uretim:
                 UretimEkrani(isOturumu: oturum)
-            case .yeni, .kesif, .konu:
+            case .yeni, .kesif, .konu, .paket:
                 EmptyView()   // iş rotasında ekranSec bunları döndürmez
             }
         }

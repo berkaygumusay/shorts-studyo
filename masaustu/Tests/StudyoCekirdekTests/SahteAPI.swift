@@ -59,6 +59,7 @@ final class SahteAPI: StudyoAPI, @unchecked Sendable {
     private var _kaynak: OlayKaynagi?
     private var _onaylar: [Onay] = []
     private var _duzeltmeler: [String] = []
+    private var _paketMedya: [String] = []
 
     /// SSE kaynağı (yalnız testte): `olayKaynagi` bunu verir; nil ise SSE yoktur.
     var kaynak: OlayKaynagi? { get { kilit.withLock { _kaynak } } set { kilit.withLock { _kaynak = newValue } } }
@@ -67,6 +68,9 @@ final class SahteAPI: StudyoAPI, @unchecked Sendable {
     var onaylar: [Onay] { kilit.withLock { _onaylar } }
     /// `metinDuzelt` notları (sırayla).
     var duzeltmeler: [String] { kilit.withLock { _duzeltmeler } }
+
+    /// `paketMedya` çağrılarının `kimlik/anahtar` değerleri (sırayla).
+    var paketMedyaIstekleri: [String] { kilit.withLock { _paketMedya } }
 
     /// `oturumAc` çağrılarının belirteçleri (yalnız testte; üretimde hiçbir yerde tutulmaz).
     var belirtecler: [String] { kilit.withLock { oturumBelirtecleri } }
@@ -120,6 +124,12 @@ final class SahteAPI: StudyoAPI, @unchecked Sendable {
     func durdur(ad: String) async -> ApiSonuc<IsKaydi> { await yanitla("durdur") }
     func surdur(ad: String) async -> ApiSonuc<IsKaydi> { await yanitla("surdur") }
     func medya(ad: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> { await yanitla("medya") }
+    func paketler() async -> ApiSonuc<PaketListesi> { await yanitla("paketler") }
+    func paketOku(kimlik: String) async -> ApiSonuc<PaketAyrintisi> { await yanitla("paketOku") }
+    func paketMedya(kimlik: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> {
+        kilit.withLock { _paketMedya.append("\(kimlik)/\(anahtar.rawValue)") }
+        return await yanitla("paketMedya")
+    }
     func ajanModelleri() async -> ApiSonuc<AjanModelleri> { await yanitla("ajanModelleri") }
     func ajanModelleriKaydet(genel: String?, asamalar: [String: String?]?) async -> ApiSonuc<AjanModelleri> {
         kilit.withLock { modelKayitlari.append(ModelKaydi(genel: genel, asamalar: asamalar)) }
@@ -127,6 +137,7 @@ final class SahteAPI: StudyoAPI, @unchecked Sendable {
     }
     func olayIstegi(yol: OlayYolu, sonra: Int) -> URLRequest { URLRequest(url: URL(string: "http://127.0.0.1:1/")!) }
     func medyaURL(ad: String, anahtar: MedyaAnahtari) -> URL { URL(string: "http://127.0.0.1:1/")! }
+    func paketMedyaURL(kimlik: String, anahtar: MedyaAnahtari) -> URL { URL(string: "http://127.0.0.1:1/paket/\(kimlik)/\(anahtar.rawValue)")! }
     func medyaCerezi() -> HTTPCookie? { nil }
     func olayKaynagi(yol: OlayYolu) -> OlayKaynagi? { kaynak }
 }

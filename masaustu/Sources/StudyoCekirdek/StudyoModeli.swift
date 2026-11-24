@@ -39,6 +39,8 @@ public final class StudyoModeli {
     public private(set) var turler: [TurBilgisi] = []
     public var rota: Rota = .yeni(oyun: nil)
     @ObservationIgnored public let taslaklar: TaslakDeposu
+    /// "Önceki videolar" bölümü: yoklamaya katılmaz (sunucu hazır olunca, bir iş bitince ve pencere öne gelince okunur).
+    public let paketListesi: PaketListesiModeli
 
     public var kilitli: Bool { durum?.kilitli == true }
     public var diskAz: Bool { durum.map { $0.diskBosGb < DISK_ESIGI_GB } ?? false }
@@ -52,6 +54,9 @@ public final class StudyoModeli {
     /// Yalnız aynı rotanın kaynağı bırakılır (yeni oturum önce bağlanmış olabilir).
     public func seritKaynagiBirak(rota: Rota) { if seritKaynagi?.rota == rota { seritKaynagi = nil } }
 
+    /// Adım şeridi önceki video ekranında gizlidir (kararı çekirdek verir).
+    public var seritGorunur: Bool { adimSeridiGorunur(rota: rota) }
+
     /// Bağlı işin paketi (yalnız `bitti` ve paketliyse): palet "Finder'da göster" bundan beslenir.
     private var paketKaynagi: (rota: Rota, paket: @MainActor () -> (ad: String, paket: String)?)?
 
@@ -61,6 +66,15 @@ public final class StudyoModeli {
     /// Seçili rotadaki bitmiş işin `(ad, paket)`'i; yoksa nil.
     public var seciliIsPaketi: (ad: String, paket: String)? {
         if let k = paketKaynagi, k.rota == rota { return k.paket() }
+        return nil
+    }
+
+    /// Açık önceki videonun klasörü: palet "Finder'da göster" bundan beslenir (iş paketinden ayrı yol).
+    private var paketDizinKaynagi: (rota: Rota, dizin: @MainActor () -> String?)?
+    public func paketDizinKaynagiBagla(rota: Rota, dizin: @escaping @MainActor () -> String?) { paketDizinKaynagi = (rota, dizin) }
+    public func paketDizinKaynagiBirak(rota: Rota) { if paketDizinKaynagi?.rota == rota { paketDizinKaynagi = nil } }
+    public var seciliPaketDizini: String? {
+        if let k = paketDizinKaynagi, k.rota == rota { return k.dizin() }
         return nil
     }
 
@@ -102,6 +116,7 @@ public final class StudyoModeli {
         self.zamanAsimi = zamanAsimi
         self.uyu = uyu
         self.taslaklar = taslaklar ?? TaslakDeposu()
+        self.paketListesi = PaketListesiModeli(api: api)
     }
 
     deinit {
@@ -122,6 +137,11 @@ public final class StudyoModeli {
         return KesifOturumu(kimlik: kimlik, api: api, model: self, yukleyici: y)
     }
 
+    /// Önceki video ekranının oturumu (salt okunur; Finder/pano işlemleri görünüm hedefinden gelir).
+    public func paketOturumu(_ kimlik: String, eylemler: BittiEylemleri) -> PaketOturumu {
+        PaketOturumu(kimlik: kimlik, api: api, model: self, eylemler: eylemler)
+    }
+
     public func isOturumu(_ ad: String) -> IsOturumu {
         let api = self.api
         let y = KayitYukleyici<IsYaniti>(oku: { await api.isOku(ad: ad) }, kaynak: api.olayKaynagi(yol: .isKaydi(ad)))
@@ -132,6 +152,7 @@ public final class StudyoModeli {
         guard dongu == nil else { return }
         nesil += 1
         let benim = nesil
+        paketListesi.baslat()   // sunucu hazır: ilk okuma (yoklamanın parçası değil)
         let kutu = Zayif(self), uyu = self.uyu, aralik = self.aralik
         dongu = Task { await Self.dongu(kutu: kutu, uyu: uyu, aralik: aralik, benim: benim) }
     }
@@ -142,6 +163,7 @@ public final class StudyoModeli {
         dongu?.cancel(); dongu = nil
         okuma?.cancel(); okuma = nil
         turGorevi?.cancel(); turGorevi = nil
+        paketListesi.durdur()
         sirada = false
         tekrar = false
     }
@@ -149,6 +171,12 @@ public final class StudyoModeli {
     public func yenile() {
         guard dongu != nil else { return }
         tetikle(elle: true)
+    }
+
+    /// Pencere öne gelince: önceki videolar listesi yeniden okunur (durum yoklamasına dokunmaz; durmuşken etkisiz).
+    public func pencereOneGeldi() {
+        guard dongu != nil else { return }
+        paketListesi.yenile()
     }
 
     // Güçlü referans yalnız eşzamanlı `tikla` içinde tutulur; uykunun (await) üstünden taşınmaz.
@@ -188,6 +216,8 @@ public final class StudyoModeli {
             ulasilamiyor = true
             hata = nil
         case .yanit(.tamam(_, let v)):
+            // Bir iş `bitti`'ye geçtiyse paketi artık o işindir: önceki videolar listesi bir kez yeniden okunur.
+            if let onceki = durum, yeniBitenIsVar(onceki: onceki, yeni: v) { paketListesi.yenile() }
             durum = v
             ulasilamiyor = false
             hata = nil
@@ -226,4 +256,10 @@ public final class StudyoModeli {
             turlerOkundu = true
         }
     }
+}
+
+/// Önceki durumda `bitti` olmayan (ya da hiç görülmeyen) bir iş yenisinde `bitti` mi.
+func yeniBitenIsVar(onceki: DurumYaniti, yeni: DurumYaniti) -> Bool {
+    let eskiBitenler = Set(onceki.isler.filter { $0.durum == .bitti }.map(\.ad))
+    return yeni.isler.contains { $0.durum == .bitti && !eskiBitenler.contains($0.ad) }
 }

@@ -13,6 +13,11 @@ final class UygulamaTemsilcisi: NSObject, NSApplicationDelegate {
         Task { @MainActor in await m.acilis.baslat() }
     }
 
+    /// Pencere öne gelince önceki videolar listesi yeniden okunur (3 sn'lik yoklamadan bağımsız).
+    func applicationDidBecomeActive(_ notification: Notification) {
+        MainActor.assumeIsolated { UygulamaModeli.ortak.acilis.model?.pencereOneGeldi() }
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

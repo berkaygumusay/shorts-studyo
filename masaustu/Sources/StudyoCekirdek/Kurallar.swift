@@ -8,14 +8,17 @@ public enum Rota: Hashable, Sendable {
     case yeni(oyun: String?)
     case kesif(String)
     case isKaydi(String)
+    /// Önceki video: uygulamanın üretmediği `inceleme/<tarih>-<ad>/` paketi (kimlik = klasör adı).
+    case paket(String)
 }
 
-public enum EkranAdi: Equatable, Sendable { case yeni, kesif, konu, metin, uretim, bitti }
+public enum EkranAdi: Equatable, Sendable { case yeni, kesif, konu, metin, uretim, bitti, paket }
 
 public func ekranSec(rota: Rota, kesif: Kesif?, is yanit: IsYaniti?) -> EkranAdi {
     switch rota {
     case .yeni: return .yeni
     case .kesif: return kesif?.durum == .konuBekliyor ? .konu : .kesif
+    case .paket: return .paket
     case .isKaydi:
         guard let k = yanit?.kayit else { return .uretim }
         if k.asama == .metinOnayi && k.durum == .bekliyor { return .metin }
@@ -24,10 +27,17 @@ public func ekranSec(rota: Rota, kesif: Kesif?, is yanit: IsYaniti?) -> EkranAdi
     }
 }
 
+/// Adım şeridi önceki video ekranında gösterilmez (paketin adım bilgisi yok); kararı çekirdek verir, görünüm uyar.
+public func adimSeridiGorunur(rota: Rota) -> Bool {
+    if case .paket = rota { return false }
+    return true
+}
+
 /// 0 Oyun · 1 Tür · 2 Konu · 3 Metin · 4 Üretim · 5 Video.
 public func adimSeridiKonumu(rota: Rota, kesif: Kesif?, is yanit: IsYaniti?) -> Int {
     switch rota {
     case .yeni: return 0
+    case .paket: return 5
     case .kesif:
         guard let k = kesif else { return 0 }
         switch k.durum {
@@ -194,7 +204,9 @@ public enum PaletEylemi: Hashable, Sendable {
 }
 
 /// Palet yalnız gezinir ya da Finder açar; onay/üretim eylemi tanımlı değildir.
-public func paletKomutlari(durum: DurumYaniti?, isPaketi: (ad: String, paket: String)?) -> [(baslik: String, eylem: PaletEylemi)] {
+/// `paketler`: önceki videolar (gezinme komutu); `paketDizini`: açık önceki videonun klasörü ("Finder'da göster" onda da çalışır).
+public func paletKomutlari(durum: DurumYaniti?, isPaketi: (ad: String, paket: String)?, paketler: [PaketOzeti] = [],
+                           paketDizini: String? = nil) -> [(baslik: String, eylem: PaletEylemi)] {
     var k: [(baslik: String, eylem: PaletEylemi)] = [("Yeni keşif", .yeniKesif)]
     for e in durum?.kesifler ?? [] {
         k.append(("\(e.oyun?.kisaAd ?? e.girdi) · \(kesifEtiketi(e.durum))", .git(.kesif(e.kimlik))))
@@ -202,6 +214,8 @@ public func paletKomutlari(durum: DurumYaniti?, isPaketi: (ad: String, paket: St
     for i in durum?.isler ?? [] {
         k.append(("\(i.baslik) · \(isEtiketi(durum: i.durum, asama: i.asama))", .git(.isKaydi(i.ad))))
     }
+    for p in paketler { k.append(("\(p.ad) · önceki video · \(paketTarihiBicimi(p.tarih))", .git(.paket(p.kimlik)))) }
     if let p = isPaketi, !p.paket.isEmpty, durum?.isler.contains(where: { $0.ad == p.ad && $0.durum == .bitti }) == true { k.append(("Finder'da göster", .finderdaGoster(p.paket))) }
+    if let d = paketDizini, !d.isEmpty { k.append(("Finder'da göster", .finderdaGoster(d))) }
     return k
 }
