@@ -4,11 +4,22 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { Bulunamadi, Reddedildi } from "./hatalar.js";
 import type { IsKaydi } from "./tipler.js";
-import { gercekYol, icinde, isYolu, type Kokler } from "./yollar.js";
+import { gercekYol as gercekYolHam, icinde, isYolu, type Kokler } from "./yollar.js";
 
 export type MedyaAnahtari = "video" | "paylas" | "kareler" | "kanca";
 
 const REDDEDILDI = "medya reddedildi";
+
+/** Bağ döngüsü (ELOOP) ya da dizin olmayan ara bileşen: sunucu hatası değil, reddedilen medya. */
+function gercekYol(p: string): string {
+  try {
+    return gercekYolHam(p);
+  } catch (e) {
+    const kod = (e as NodeJS.ErrnoException).code;
+    if (kod === "ELOOP" || kod === "ENOTDIR" || kod === "ENAMETOOLONG") throw new Reddedildi(REDDEDILDI);
+    throw e;
+  }
+}
 
 type Esleme = { altYol: string; tur: "video/mp4" | "image/jpeg" };
 

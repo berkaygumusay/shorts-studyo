@@ -40,7 +40,7 @@ struct BittiEkrani: View {
                         Text(verbatim: o.baslik).font(Tema.baslik).foregroundStyle(Tema.parlak).lineLimit(1)
                             .accessibilityAddTraits(.isHeader)
                         if let n = o.baslikNotu {
-                            Text(verbatim: n).font(.system(size: 12, weight: .semibold)).foregroundStyle(Tema.ikincil).lineLimit(1)
+                            Text(verbatim: "· \(n)").font(.system(size: 12, weight: .semibold)).foregroundStyle(Tema.ikincil).lineLimit(1)
                         }
                         Spacer(minLength: 0)
                     }

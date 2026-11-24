@@ -11,7 +11,7 @@ struct KomutPaleti: View {
 
     private var komutlar: [(baslik: String, eylem: PaletEylemi)] {
         let hepsi = paletKomutlari(durum: model.durum, isPaketi: model.seciliIsPaketi,
-                                   paketler: model.paketListesi.gizli ? [] : model.paketListesi.paketler, paketDizini: model.seciliPaketDizini)
+                                   paketler: model.paketListesi.paketler, paketDizini: model.seciliPaketDizini)
         let q = sorgu.trimmingCharacters(in: .whitespaces)
         return q.isEmpty ? hepsi : hepsi.filter { $0.baslik.localizedCaseInsensitiveContains(q) }
     }

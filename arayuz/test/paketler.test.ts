@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Butunluk } from "../src/butunluk.js";
 import { Oturum } from "../src/oturum.js";
 import { yayinAyristir } from "../src/paketler.js";
 import { OlayYayini, Sira } from "../src/sira.js";
@@ -17,6 +18,7 @@ const VIDEO = Buffer.from("0123456789abcdefghijklmnopqrstuvwxyz");
 let t: string;
 let k: Kokler;
 let kilitli: boolean;
+let butunluk: Butunluk | null;
 let uygulamaIsleri: Record<string, Partial<IsKaydi>>;
 let app: ReturnType<typeof sunucuyuKur>;
 
@@ -89,6 +91,7 @@ beforeEach(() => {
   k = { depo: path.join(t, "depo"), isler: path.join(t, "isler"), kuyruk: path.join(t, "kuyruk"), inceleme: path.join(t, "inceleme"), kesif: path.join(t, "kesif"), islenen: path.join(t, "islenen.jsonl") };
   for (const d of [k.depo, k.isler, k.kuyruk, k.inceleme, k.kesif]) fs.mkdirSync(d, { recursive: true });
   kilitli = false;
+  butunluk = null;
   uygulamaIsleri = {};
   const is = {
     listele: vi.fn(() => Object.keys(uygulamaIsleri)),
@@ -108,7 +111,7 @@ beforeEach(() => {
     diskBosGb: () => 50,
     ajanTuru: "sahte",
     turler: {},
-    butunluk: { get kilitli() { return kilitli; }, get kilitNedeni() { return null; } },
+    butunluk: { get kilitli() { return butunluk?.kilitli ?? kilitli; }, get kilitNedeni() { return butunluk?.kilitNedeni ?? null; } },
   });
 });
 afterEach(() => {
@@ -166,6 +169,21 @@ describe("GET /api/paketler", () => {
     });
   });
 
+  it("gercek_butunluk_kilidi_ve_cerez", async () => {
+    paketYap("2026-11-21-iyi", { ekler: true });
+    butunluk = new Butunluk(k);
+    butunluk.kilitle("deneme: elle kilit");
+    expect(butunluk.kilitli).toBe(true);
+    expect((await ist("/api/durum")).status).toBe(200);
+    expect((await ist("/api/paketler")).status).toBe(200);
+    expect((await ist("/api/paketler", { cerez: null })).status).toBe(403); // kilit çerez denetimini gevşetmez
+    expect((await ist("/api/paket/2026-11-21-iyi", { cerez: null })).status).toBe(403);
+    expect((await ist("/api/paket/2026-11-21-iyi/medya/video", { cerez: "yanlis" })).status).toBe(403);
+    expect((await ist("/api/paket/2026-11-21-iyi")).status).toBe(200);
+    expect((await ist("/api/paket/2026-11-21-iyi/medya/kareler")).status).toBe(200);
+    expect((await ist("/api/kesif", { method: "POST", baslik: { "X-Arayuz": "1", "Content-Type": "application/json" } })).status).toBe(423); // yazma kilitli
+  });
+
   it("kilitliyken_ayrinti_ve_medya_da_okunur", async () => {
     paketYap("2026-11-21-iyi", { ekler: true });
     kilitli = true;
@@ -208,6 +226,84 @@ describe("GET /api/paketler", () => {
     expect((await ist("/api/paketler", { cerez: null })).status).toBe(403);
     expect((await ist("/api/paket/2026-11-21-iyi", { cerez: null })).status).toBe(403);
     expect((await ist("/api/paket/2026-11-21-iyi/medya/video", { cerez: null })).status).toBe(403);
+  });
+});
+
+const yerelOgle = (y: number, a: number, g: number): string => new Date(y, a - 1, g, 12, 0, 0).toISOString();
+
+describe("yarım kalmış uygulama paketi", () => {
+  const durumlar: [string, Partial<IsKaydi>][] = [
+    ["uretimde", { durum: "calisiyor", asama: "uretim" } as Partial<IsKaydi>],
+    ["hatali", { durum: "hata", asama: "uretim" } as Partial<IsKaydi>],
+    ["durduruldu", { durum: "durduruldu", asama: "uretim" } as Partial<IsKaydi>],
+  ];
+  for (const [ad, ek] of durumlar) {
+    it(`${ad}_liste_ayrinti_ve_medyada_yok`, async () => {
+      paketYap(`2026-11-24-${ad}`, { ekler: true });
+      paketYap("2026-11-24-baska", { ekler: true });
+      // kayıt yerel 24 Kasım 12:00'de oluşturulmuş, paket günü 24 Kasım: eşit gün dışlanır
+      uygulamaIsleri = { [ad]: { ...ek, paket: null, olusturma: yerelOgle(2026, 11, 24) } };
+      const l = (await (await ist("/api/paketler")).json()) as { paketler: { ad: string }[] };
+      expect(l.paketler.map((p) => p.ad)).toEqual(["baska"]);
+      expect((await ist(`/api/paket/2026-11-24-${ad}`)).status).toBe(404);
+      expect((await ist(`/api/paket/2026-11-24-${ad}/medya/video`)).status).toBe(404);
+      expect((await ist(`/api/paket/2026-11-24-${ad}/medya/kareler`)).status).toBe(404);
+    });
+  }
+
+  it("kayit_daha_eskiyse_dislanir_paket_daha_eskiyse_kalir", async () => {
+    paketYap("2026-11-24-gece"); // iş 23'ünde başladı, paket 24'ünde yazıldı (gece yarısı geçti): dışlanır
+    paketYap("2026-11-10-eski"); // aynı adlı eski komut satırı paketi, kayıt sonradan oluşmuş: kalır
+    paketYap("2026-11-20-kayitsiz"); // uygulama kaydı yok: kalır
+    uygulamaIsleri = {
+      gece: { durum: "calisiyor", paket: null, olusturma: yerelOgle(2026, 11, 23) } as Partial<IsKaydi>,
+      eski: { durum: "hata", paket: null, olusturma: yerelOgle(2026, 11, 24) } as Partial<IsKaydi>,
+    };
+    const l = (await (await ist("/api/paketler")).json()) as { paketler: { ad: string }[] };
+    expect(l.paketler.map((p) => p.ad)).toEqual(["kayitsiz", "eski"]);
+  });
+
+  it("paketi_yazilmis_is_ad_kuraliyla_dislanmaz_okunamayan_kayit_dislamaz", async () => {
+    paketYap("2026-11-24-bitmis");
+    paketYap("2026-11-24-bozuk");
+    uygulamaIsleri = { bitmis: { durum: "bitti", paket: path.join(t, "baska-yer"), olusturma: yerelOgle(2026, 11, 24) } as Partial<IsKaydi> };
+    const l = (await (await ist("/api/paketler")).json()) as { paketler: { ad: string }[] };
+    expect(l.paketler.map((p) => p.ad)).toEqual(["bitmis", "bozuk"]);
+  });
+});
+
+describe("harf duyarlı ad, büyük dosya, bağ döngüsü", () => {
+  it("video_adi_harfi_harfine_olmali", async () => {
+    const d = path.join(k.inceleme, "2026-11-21-bigfoot");
+    fs.mkdirSync(d);
+    fs.writeFileSync(path.join(d, "Bigfoot.mp4"), VIDEO); // büyük/küçük harfi duyarsız diskte `bigfoot.mp4` olarak açılabilir
+    expect((await (await ist("/api/paketler")).json()) as { paketler: unknown[] }).toEqual({ paketler: [] });
+    expect((await ist("/api/paket/2026-11-21-bigfoot")).status).toBe(404);
+  });
+
+  it("diger_dosya_adlari_da_harfi_harfine", async () => {
+    const d = paketYap("2026-11-21-iyi");
+    fs.writeFileSync(path.join(d, "Iyi-paylas.mp4"), "x");
+    fs.writeFileSync(path.join(d, "kontrol", "Kareler.jpg"), "x");
+    const g = (await (await ist("/api/paket/2026-11-21-iyi")).json()) as { medya: unknown };
+    expect(g.medya).toEqual({ video: true, paylas: false, kareler: false, kanca: false });
+    expect((await ist("/api/paket/2026-11-21-iyi/medya/paylas")).status).toBe(404);
+    expect((await ist("/api/paket/2026-11-21-iyi/medya/kareler")).status).toBe(404);
+  });
+
+  it("dev_yayin_okunmaz_dev_kontrol_ilk_64kb", async () => {
+    const d = paketYap("2026-11-21-dev", { rapor: "r".repeat(3 * 1024 * 1024) });
+    fs.writeFileSync(path.join(d, "YAYIN.md"), yayinMd("dev", "x".repeat(2 * 1024 * 1024)));
+    const g = (await (await ist("/api/paket/2026-11-21-dev")).json()) as { yayin: unknown; kontrol_raporu: string };
+    expect(g.yayin).toBeNull(); // 1 MB üstü: ayrıştırılmaz
+    expect(Buffer.byteLength(g.kontrol_raporu)).toBe(64 * 1024);
+  });
+
+  it("baglanti_dongusu_422_sunucu_hatasi_degil", async () => {
+    const d = paketYap("2026-11-21-iyi", { ekler: true });
+    fs.rmSync(path.join(d, "kontrol"), { recursive: true });
+    fs.symlinkSync(path.join(d, "kontrol"), path.join(d, "kontrol")); // kendine bağ: ELOOP
+    expect((await ist("/api/paket/2026-11-21-iyi/medya/kareler")).status).toBe(422);
   });
 });
 
@@ -356,6 +452,13 @@ describe("yayinAyristir", () => {
   it("aciklamada_cit_gecerse_son_cit_kapanistir", () => {
     const ac = "Önce\n```js\nkod\n```\nSonra";
     expect(yayinAyristir(yayinMd("x", ac))?.aciklama).toBe(ac);
+  });
+
+  it("bilinen_bolumler_arasinda_bilinmeyen_baslik_null", () => {
+    const tam = yayinMd("x");
+    expect(yayinAyristir(tam.replace("## Sabit yorum önerisi", "## Araya giren\n\nmetin\n\n## Sabit yorum önerisi"))).toBeNull();
+    expect(yayinAyristir(tam.replace("## Açıklama taslağı", "## Başka\n\n## Açıklama taslağı"))).toBeNull();
+    expect(yayinAyristir("## Önce\n\ntext\n" + tam)?.sabit_yorum).toBe("Sabit yorum metni"); // bilinen bölümlerin dışında olan başlıklar serbest
   });
 
   it("notlar_bolumu_ve_sonraki_baslik_sonlandirir", () => {

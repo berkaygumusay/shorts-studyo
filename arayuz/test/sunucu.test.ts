@@ -842,6 +842,13 @@ describe("medya", () => {
     expect(await r.text()).not.toContain("BASKA");
   });
 
+  it("baglanti_dongusu_422_is_medyasi", async () => {
+    fs.mkdirSync(path.join(k.isler, "x"), { recursive: true });
+    fs.symlinkSync(path.join(k.isler, "x", "kontrol"), path.join(k.isler, "x", "kontrol")); // ELOOP
+    kur({ durum: "hata", paket: null });
+    expect((await ist("/api/is/x/medya/kareler")).status).toBe(422);
+  });
+
   it("paket_inceleme_disinda_reddedilir", async () => {
     const dis = path.join(k.depo, "dis-paket");
     yaz(path.join(dis, "x.mp4"), ICERIK);

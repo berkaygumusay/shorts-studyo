@@ -1,3 +1,4 @@
+import path from "node:path";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { KILIT_ILETISI, type Butunluk } from "./butunluk.js";
@@ -5,7 +6,7 @@ import { kesifOlaylariOku, olaylariOku } from "./durum.js";
 import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, Kilitli, Reddedildi } from "./hatalar.js";
 import { isEkleriOku } from "./is-ekleri.js";
 import { medyaYaniti, medyaYolu, paketMedyaYolu } from "./medya.js";
-import { kimlikCoz, paketBul, paketleriListele, paketOku, uygulamaPaketleri } from "./paketler.js";
+import { kimlikCoz, paketBul, paketleriListele, paketOku, tamAdVar, uygulamaPaketleri, type Dislama } from "./paketler.js";
 import type { IsAkisi } from "./is-akisi.js";
 import type { KesifAkisi, TurTanimi } from "./kesif-akisi.js";
 import type { Oturum } from "./oturum.js";
@@ -295,7 +296,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
 
   // ---- önceki videolar: uygulamanın üretmediği inceleme paketleri (salt okunur) ----
   // Uygulamanın bir işinin `paket` alanı aynı gerçek yolu gösteriyorsa o paket burada yoktur (iş ekranı gösterir).
-  const dislanan = (): Set<string> => {
+  const dislama = (): Dislama => {
     const yollar: (string | null)[] = [];
     for (const adi of b.is.listele()) {
       try {
@@ -304,7 +305,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
         /* bozuk iş kaydı listeyi bozmaz */
       }
     }
-    return uygulamaPaketleri(yollar);
+    return { yollar: uygulamaPaketleri(yollar), kayit: (ad) => b.is.oku(ad) };
   };
   const paketKimligi = (c: Context): string => {
     const kimlik = c.req.param("kimlik") ?? "";
@@ -312,19 +313,20 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     return kimlik;
   };
 
-  app.get("/api/paketler", () => yanit(200, { paketler: paketleriListele(b.k, dislanan()) }));
+  app.get("/api/paketler", () => yanit(200, { paketler: paketleriListele(b.k, dislama()) }));
 
   app.get("/api/paket/:kimlik", (c) => {
-    const p = paketOku(b.k, paketKimligi(c), dislanan());
+    const p = paketOku(b.k, paketKimligi(c), dislama());
     if (p === null) throw new Bulunamadi("paket bulunamadı");
     return yanit(200, p);
   });
 
   app.get("/api/paket/:kimlik/medya/:anahtar", (c) => {
     const kimlik = paketKimligi(c);
-    const p = paketBul(b.k, kimlik, dislanan());
+    const p = paketBul(b.k, kimlik, dislama());
     if (p === null) throw new Bulunamadi("paket bulunamadı");
     const { yol, tur } = paketMedyaYolu(b.k, kimlik, p.ad, c.req.param("anahtar") ?? "");
+    if (!tamAdVar(path.dirname(yol), path.basename(yol))) throw new Bulunamadi("medya bulunamadı"); // harf büyüklüğü uyuşmayan ad sayılmaz
     return medyaYaniti(yol, tur, c.req.header("range"));
   });
 

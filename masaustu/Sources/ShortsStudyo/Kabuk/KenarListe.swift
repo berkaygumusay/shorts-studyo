@@ -95,7 +95,7 @@ struct KenarListe: View {
                     bolum("Önceki videolar")
                     if let h = onceki.hata {
                         Text(verbatim: "önceki videolar okunamadı: \(h)").font(.system(size: 11.5)).foregroundStyle(Tema.hataMetin)
-                            .lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                            .lineLimit(1).truncationMode(.tail)
                             .padding(.horizontal, 8).padding(.vertical, 3)
                             .accessibilityLabel(Text(verbatim: "Hata: önceki videolar okunamadı: \(h)"))
                     }

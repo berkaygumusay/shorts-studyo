@@ -2,7 +2,8 @@
 // Hiçbir yol dosya yazmaz, oluşturmaz, taşımaz; paket içeriği güvenilmez ajan çıktısıdır.
 import fs from "node:fs";
 import path from "node:path";
-import { duzOku, kes } from "./is-ekleri.js";
+import { duzDosyaOku } from "./duz-dosya.js";
+import { duzOku, EK_AZAMI, kes } from "./is-ekleri.js";
 import { paketMedyaYolu } from "./medya.js";
 import type { PaketAyrintisi, PaketOzeti, Yayin } from "./tipler.js";
 import { gercekYol, type Kokler } from "./yollar.js";
@@ -22,7 +23,16 @@ export function kimlikCoz(kimlik: string): { tarih: string; ad: string } | null 
   return { tarih: `${y}-${a}-${g}`, ad };
 }
 
-/** Uygulamanın işlerinin `paket` alanlarının gerçek yolları (bu paketler iş ekranından görünür, burada listelenmez). */
+/**
+ * Uygulamanın işleri iş ekranında görünür, burada değil: (1) işin `paket` alanı aynı gerçek yolu gösteriyorsa; (2) paket henüz
+ * yazılmamışken (üretimde, hatalı, durdurulmuş) aynı `ad`lı OKUNAKLI bir iş kaydı var ve kaydın YEREL oluşturma günü paket gününden
+ * eski ya da eşitse (paket.py yerel bugünün tarihini kullanır). Daha eski tarihli komut satırı paketi ya da kaydı olmayan paket kalır.
+ */
+export type Dislama = {
+  yollar: Set<string>;
+  kayit: (ad: string) => { paket: string | null; olusturma: string } | null;
+};
+
 export function uygulamaPaketleri(paketler: (string | null)[]): Set<string> {
   const s = new Set<string>();
   for (const p of paketler) {
@@ -36,17 +46,46 @@ export function uygulamaPaketleri(paketler: (string | null)[]): Set<string> {
   return s;
 }
 
+/** ISO zaman damgasının YEREL takvim günü (`yyyy-aa-gg`); çözülemezse null. */
+export function yerelGun(iso: string): string | null {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const iki = (n: number): string => String(n).padStart(2, "0");
+  return `${String(d.getFullYear()).padStart(4, "0")}-${iki(d.getMonth() + 1)}-${iki(d.getDate())}`;
+}
+
+function yarimPaketMi(dislama: Dislama, ad: string, paketGunu: string): boolean {
+  let r: { paket: string | null; olusturma: string } | null = null;
+  try {
+    r = dislama.kayit(ad);
+  } catch {
+    return false; // okunamayan kayıt hiçbir şeyi dışlamaz
+  }
+  if (r === null || r.paket !== null) return false;
+  const g = yerelGun(r.olusturma);
+  return g !== null && g <= paketGunu;
+}
+
+/** Dizin içinde bu ad HARFİ HARFİNE var mı (büyük/küçük harfi duyarsız dosya sistemi `Bigfoot.mp4`'ü `bigfoot.mp4` saymasın). */
+export function tamAdVar(dizin: string, ad: string): boolean {
+  try {
+    return fs.readdirSync(dizin).includes(ad);
+  } catch {
+    return false;
+  }
+}
+
 function duzDosyaMi(yol: string): boolean {
   try {
     const st = fs.lstatSync(yol);
-    return st.isFile() && st.nlink === 1;
+    return st.isFile() && st.nlink === 1 && tamAdVar(path.dirname(yol), path.basename(yol));
   } catch {
     return false;
   }
 }
 
 /** Listeleme kurallarını sağlayan paket (gerçek yolu `dislanan` içinde olmayan, kendisi bağ olmayan, düz `<ad>.mp4`'lü); yoksa null. */
-export function paketBul(k: Kokler, kimlik: string, dislanan: Set<string>): (PaketOzeti & { dizin: string }) | null {
+export function paketBul(k: Kokler, kimlik: string, dislama: Dislama): (PaketOzeti & { dizin: string }) | null {
   const c = kimlikCoz(kimlik);
   if (c === null) return null;
   try {
@@ -54,7 +93,7 @@ export function paketBul(k: Kokler, kimlik: string, dislanan: Set<string>): (Pak
     const dizin = path.join(kok, kimlik);
     const st = fs.lstatSync(dizin);
     if (!st.isDirectory()) return null; // bağ, dosya vb. değil
-    if (gercekYol(dizin) !== dizin || dislanan.has(dizin)) return null;
+    if (gercekYol(dizin) !== dizin || dislama.yollar.has(dizin) || yarimPaketMi(dislama, c.ad, c.tarih)) return null;
     if (!duzDosyaMi(path.join(dizin, `${c.ad}.mp4`))) return null;
     return { kimlik, ad: c.ad, tarih: c.tarih, dizin };
   } catch {
@@ -62,7 +101,7 @@ export function paketBul(k: Kokler, kimlik: string, dislanan: Set<string>): (Pak
   }
 }
 
-export function paketleriListele(k: Kokler, dislanan: Set<string>): PaketOzeti[] {
+export function paketleriListele(k: Kokler, dislama: Dislama): PaketOzeti[] {
   let adlar: string[];
   try {
     adlar = fs.readdirSync(gercekYol(k.inceleme));
@@ -73,7 +112,7 @@ export function paketleriListele(k: Kokler, dislanan: Set<string>): PaketOzeti[]
   }
   const liste: PaketOzeti[] = [];
   for (const a of adlar) {
-    const p = paketBul(k, a, dislanan);
+    const p = paketBul(k, a, dislama);
     if (p !== null) liste.push({ kimlik: p.kimlik, ad: p.ad, tarih: p.tarih });
   }
   const sirala = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -90,20 +129,31 @@ function medyaVar(k: Kokler, kimlik: string, ad: string, anahtar: string): boole
   }
 }
 
-export function paketOku(k: Kokler, kimlik: string, dislanan: Set<string>): PaketAyrintisi | null {
-  const p = paketBul(k, kimlik, dislanan);
+export function paketOku(k: Kokler, kimlik: string, dislama: Dislama): PaketAyrintisi | null {
+  const p = paketBul(k, kimlik, dislama);
   if (p === null) return null;
-  const rapor = duzOku(path.join(p.dizin, "KONTROL.md"));
-  const yayin = duzOku(path.join(p.dizin, "YAYIN.md"));
+  // Boyut okumadan önce sınırlanır: KONTROL.md'nin yalnız ilk 64 KB'ı, YAYIN.md en çok YAYIN_AZAMI okunur.
+  const rapor = duzOku(path.join(p.dizin, "KONTROL.md"), EK_AZAMI + 4);
+  const yayin = duzOkuSinirli(path.join(p.dizin, "YAYIN.md"), YAYIN_AZAMI);
   return {
     kimlik: p.kimlik,
     ad: p.ad,
     tarih: p.tarih,
     dizin: p.dizin,
-    yayin: yayin === null || yayin.length > YAYIN_AZAMI ? null : yayinAyristir(yayin.toString("utf8")),
+    yayin: yayin === null ? null : yayinAyristir(yayin.toString("utf8")),
     kontrol_raporu: rapor === null ? null : kes(rapor.toString("utf8")),
     medya: { video: true, paylas: medyaVar(k, kimlik, p.ad, "paylas"), kareler: medyaVar(k, kimlik, p.ad, "kareler"), kanca: medyaVar(k, kimlik, p.ad, "kanca") },
   };
+}
+
+/** `enFazla` bayttan büyük dosya okunmaz (null): ayrıştırma yarım metinle yapılmaz. */
+function duzOkuSinirli(yol: string, enFazla: number): Buffer | null {
+  try {
+    const o = duzDosyaOku(yol, undefined, enFazla);
+    return o.tur === "dosya" && o.kesik !== true ? o.bytes : null;
+  } catch {
+    return null;
+  }
 }
 
 const BASLIKLAR = "## Başlık önerileri";
@@ -119,6 +169,7 @@ export function yayinAyristir(metin: string): Yayin | null {
   const satirlar = metin.split(/\r?\n/);
   const bolumler = new Map<string, string[]>();
   let simdiki: string[] | null = null;
+  const sira: boolean[] = []; // başlıkların bilinen (true) / bilinmeyen (false) sırası
   for (const s of satirlar) {
     if (s.startsWith("## ")) {
       const baslik = s.trimEnd();
@@ -126,13 +177,18 @@ export function yayinAyristir(metin: string): Yayin | null {
         if (bolumler.has(baslik)) return null; // yinelenen bölüm belirsizdir
         simdiki = [];
         bolumler.set(baslik, simdiki);
+        sira.push(true);
       } else {
         simdiki = null;
+        sira.push(false);
       }
       continue;
     }
     simdiki?.push(s);
   }
+  // Bilinen bölümlerin arasına giren bilinmeyen `## ` başlığı bölümü bölerdi (içerik eksik kalır): belirsiz, null.
+  const ilk = sira.indexOf(true), son = sira.lastIndexOf(true);
+  if (ilk >= 0 && sira.slice(ilk, son + 1).includes(false)) return null;
   const bs = bolumler.get(BASLIKLAR);
   const ac = bolumler.get(ACIKLAMA);
   const yr = bolumler.get(YORUM);

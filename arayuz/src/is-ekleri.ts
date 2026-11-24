@@ -15,9 +15,9 @@ export function kes(s: string): string {
   return b.length <= EK_AZAMI ? s : b.subarray(0, EK_AZAMI).toString("utf8").replace(/�+$/, "");
 }
 
-export function duzOku(yol: string): Buffer | null {
+export function duzOku(yol: string, enFazla?: number): Buffer | null {
   try {
-    const o = duzDosyaOku(yol);
+    const o = duzDosyaOku(yol, undefined, enFazla);
     return o.tur === "dosya" ? o.bytes : null;
   } catch {
     return null;

@@ -48,7 +48,7 @@ struct KontrolRaporu: View {
                 .padding(10)
                 .background(Tema.kenar, in: RoundedRectangle(cornerRadius: 8))
                 .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Tema.ustCizgi, lineWidth: 1) }
-            if rapor.acik { GorselAlani(baslik: "Kare sayfası", yukleyici: rapor.kareler, enYukseklik: 220) }
+            if rapor.kareler != nil || rapor.karelerBilinmiyor { GorselAlani(baslik: "Kare sayfası", yukleyici: rapor.kareler, enYukseklik: 220) }
         }
     }
 }
