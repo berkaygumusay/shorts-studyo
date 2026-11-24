@@ -25,12 +25,15 @@ enum Giris {
     }
 }
 
+/// Ana pencerenin başlığı: pencereyi tanıyan kod (`UygulamaModeli.anaPencereOnde`) ile aynı sabit.
+let ANA_PENCERE_BASLIGI = "Shorts Stüdyo"
+
 struct ShortsStudyoUygulamasi: App {
     @NSApplicationDelegateAdaptor(UygulamaTemsilcisi.self) private var temsilci
     private let uygulama = UygulamaModeli.ortak
 
     var body: some Scene {
-        Window("Shorts Stüdyo", id: "ana") {
+        Window(ANA_PENCERE_BASLIGI, id: "ana") {
             AnaPencere(uygulama: uygulama)
         }
         .windowStyle(.hiddenTitleBar)

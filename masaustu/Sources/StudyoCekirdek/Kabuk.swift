@@ -139,7 +139,7 @@ public func konumBasligi(rota: Rota, durum: DurumYaniti?) -> String {
     }
 }
 
-/// Şerit konumu yalnız durum özetlerinden (ekranlar kendi ayrıntı yanıtlarıyla `adimSeridiKonumu`'nu kullanır).
+/// Şerit konumu yalnız durum özetlerinden; bağlı oturum varsa `StudyoModeli.seritKonumu` onun `adimSeridiKonumu`'nu kullanır, bu yalnız yedektir.
 public func seritKonumuOzetten(rota: Rota, durum: DurumYaniti?) -> Int {
     switch rota {
     case .yeni: return 0
@@ -147,7 +147,10 @@ public func seritKonumuOzetten(rota: Rota, durum: DurumYaniti?) -> Int {
         switch durum?.kesifler.first(where: { $0.kimlik == k })?.durum {
         case .turBekliyor?, .taraniyor?: return 1
         case .konuBekliyor?: return 2
-        case .calisiyor?, .oyunBekliyor?, .hata?, nil: return 0
+        case .hata?:
+            // Başarısız keşif "Oyun"a geri atlamaz: oyun tanınmışsa en az "Tür" (ayrıntıyı bağlı oturum bilir).
+            return durum?.kesifler.first(where: { $0.kimlik == k })?.oyun == nil ? 0 : 1
+        case .calisiyor?, .oyunBekliyor?, nil: return 0
         }
     case .isKaydi(let ad):
         switch durum?.isler.first(where: { $0.ad == ad })?.asama {

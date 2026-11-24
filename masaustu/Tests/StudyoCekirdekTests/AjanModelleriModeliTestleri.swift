@@ -100,6 +100,22 @@ struct AjanModelleriModeliTestleri {
         #expect(k.asamalar?["kurgu"] == .some(nil))
     }
 
+    @Test func asama_hatadan_sonra_ayni_secim_yeniden_gonderilir() async {
+        let api = SahteAPI()
+        let m = await hazirModel(api)
+        api.ekle("ajanModelleriKaydet", ApiSonuc<AjanModelleri>.hata(durum: 500, ileti: "yazılamadı"))
+        m.asamaSec("kurgu", "claude-sonnet-5-5")   // mevcutla aynı: normalde istek atmaz
+        await yarat()
+        #expect(api.cagri("ajanModelleriKaydet") == 0)
+        m.asamaSec("kurgu", "claude-haiku-5-5")
+        #expect(await bekle { m.kayit.hata == "yazılamadı" })
+        api.ekle("ajanModelleriKaydet", ApiSonuc<AjanModelleri>.tamam(durum: 200, veri: fikstur()))
+        m.asamaSec("kurgu", "claude-haiku-5-5")   // sonucu bilinmeyen kayıttan sonra aynı seçim yeniden gider
+        #expect(await bekle { api.biten("ajanModelleriKaydet") == 2 })
+        #expect(api.modelKaydi.count == 2)
+        #expect(api.modelKaydi[1].asamalar?["kurgu"] == .some("claude-haiku-5-5"))
+    }
+
     @Test func asama_secimi_kimlik_gonderir() async {
         let api = SahteAPI()
         let m = await hazirModel(api)

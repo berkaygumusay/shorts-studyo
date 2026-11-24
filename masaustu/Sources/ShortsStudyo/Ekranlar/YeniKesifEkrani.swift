@@ -205,30 +205,39 @@ private struct SecimKarti: View {
         }
         .buttonStyle(KartDugmeStili()).focusEffectDisabled()
         .disabled(kilitli)
-        .accessibilityElement(children: .ignore)
+        // `.ignore` düğmenin basma eylemini de düşürürdü: yalnız etiket verilir, eylem korunur.
         .accessibilityLabel(Text(verbatim: kilitli ? "\(baslik), yakında, kilitli" : "\(baslik). \(aciklama)"))
         .accessibilityAddTraits(secili ? [.isButton, .isSelected] : .isButton)
     }
 }
 
-/// Taramanın canlı olay satırları: eş aralıklı, en yenisi altta (yeni satır gelince kendiliğinden kayar).
+/// Taramanın canlı olay satırları: eş aralıklı, en yenisi altta. Açılışta en alta iner; yeni satır gelince yalnız kullanıcı
+/// zaten en alttaysa iner (yukarı kaydırmış okuyucu geri çekilmez).
 private struct OlayGunlugu: View {
     let olaylar: [Olay]
+    @State private var altta = true
+    private static let son = "olay-gunlugu-son"
+
     var body: some View {
         ScrollViewReader { vekil in
             ScrollView {
-                VStack(alignment: .leading, spacing: 2) {
+                LazyVStack(alignment: .leading, spacing: 2) {
                     ForEach(olaylar, id: \.sira) { o in
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             if o.tur == .hata { IsaretGorunumu(isaret: .hata, boyut: 10) }
                             Text(verbatim: o.ileti).font(Tema.gunlukKucuk).foregroundStyle(Tema.ikincil).textSelection(.enabled)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading).id(o.sira)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    // Alt işaretçi: görünürse kullanıcı en alttadır.
+                    Color.clear.frame(height: 1).id(Self.son)
+                        .onAppear { altta = true }
+                        .onDisappear { altta = false }
                 }
                 .padding(.horizontal, 10).padding(.vertical, 8)
             }
-            .onChange(of: olaylar.last?.sira) { _, son in if let son { vekil.scrollTo(son, anchor: .bottom) } }
+            .onAppear { vekil.scrollTo(Self.son, anchor: .bottom) }
+            .onChange(of: olaylar.last?.sira) { _, _ in if altta { vekil.scrollTo(Self.son, anchor: .bottom) } }
         }
         .frame(height: 118)
         .background(Tema.kenar, in: RoundedRectangle(cornerRadius: 8))

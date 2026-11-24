@@ -56,6 +56,17 @@ final class SahteAPI: StudyoAPI, @unchecked Sendable {
     private var bitenler: [String: Int] = [:]
     private var modelKayitlari: [ModelKaydi] = []
     private var oturumBelirtecleri: [String] = []
+    private var _kaynak: OlayKaynagi?
+    private var _onaylar: [Onay] = []
+    private var _duzeltmeler: [String] = []
+
+    /// SSE kaynağı (yalnız testte): `olayKaynagi` bunu verir; nil ise SSE yoktur.
+    var kaynak: OlayKaynagi? { get { kilit.withLock { _kaynak } } set { kilit.withLock { _kaynak = newValue } } }
+    struct Onay: Equatable { var ad: String; var metin: String; var taslakSha: String; var uyarilariKabul: Bool }
+    /// `metinOnayla` çağrılarının bağımsız değişkenleri (sırayla).
+    var onaylar: [Onay] { kilit.withLock { _onaylar } }
+    /// `metinDuzelt` notları (sırayla).
+    var duzeltmeler: [String] { kilit.withLock { _duzeltmeler } }
 
     /// `oturumAc` çağrılarının belirteçleri (yalnız testte; üretimde hiçbir yerde tutulmaz).
     var belirtecler: [String] { kilit.withLock { oturumBelirtecleri } }
@@ -98,8 +109,14 @@ final class SahteAPI: StudyoAPI, @unchecked Sendable {
     func konuSec(kimlik: String, aday: String) async -> ApiSonuc<IsKaydi> { await yanitla("konuSec") }
     func kesifIptal(kimlik: String) async -> ApiSonuc<IptalYaniti> { await yanitla("kesifIptal") }
     func isOku(ad: String) async -> ApiSonuc<IsYaniti> { await yanitla("isOku") }
-    func metinDuzelt(ad: String, not: String) async -> ApiSonuc<IsKaydi> { await yanitla("metinDuzelt") }
-    func metinOnayla(ad: String, metin: String, taslakSha: String, uyarilariKabul: Bool) async -> ApiSonuc<IsKaydi> { await yanitla("metinOnayla") }
+    func metinDuzelt(ad: String, not: String) async -> ApiSonuc<IsKaydi> {
+        kilit.withLock { _duzeltmeler.append(not) }
+        return await yanitla("metinDuzelt")
+    }
+    func metinOnayla(ad: String, metin: String, taslakSha: String, uyarilariKabul: Bool) async -> ApiSonuc<IsKaydi> {
+        kilit.withLock { _onaylar.append(Onay(ad: ad, metin: metin, taslakSha: taslakSha, uyarilariKabul: uyarilariKabul)) }
+        return await yanitla("metinOnayla")
+    }
     func durdur(ad: String) async -> ApiSonuc<IsKaydi> { await yanitla("durdur") }
     func surdur(ad: String) async -> ApiSonuc<IsKaydi> { await yanitla("surdur") }
     func medya(ad: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> { await yanitla("medya") }
@@ -111,6 +128,7 @@ final class SahteAPI: StudyoAPI, @unchecked Sendable {
     func olayIstegi(yol: OlayYolu, sonra: Int) -> URLRequest { URLRequest(url: URL(string: "http://127.0.0.1:1/")!) }
     func medyaURL(ad: String, anahtar: MedyaAnahtari) -> URL { URL(string: "http://127.0.0.1:1/")! }
     func medyaCerezi() -> HTTPCookie? { nil }
+    func olayKaynagi(yol: OlayYolu) -> OlayKaynagi? { kaynak }
 }
 
 /// Enjekte saat: `uyu` çağrıları kaydedilir ve `birak` ile (ya da iptalle) döner; gerçek bekleme yoktur.

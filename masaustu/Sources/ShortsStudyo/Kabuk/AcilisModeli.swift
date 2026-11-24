@@ -35,7 +35,7 @@ final class UygulamaModeli {
     /// Ana pencere görünür ve anahtar mı (kapalıyken ya da Ayarlar öndeyken hayır).
     static var anaPencereOnde: Bool {
         guard let w = NSApp.keyWindow else { return false }
-        return w.isVisible && w.title == "Shorts Stüdyo"
+        return w.isVisible && w.title == ANA_PENCERE_BASLIGI
     }
 
     // Menü düğmeleri `.disabled` kullanmaz (NSMenuItem'ın etkinliği canlı yenilenmiyor); kapı her eylemin içindedir.

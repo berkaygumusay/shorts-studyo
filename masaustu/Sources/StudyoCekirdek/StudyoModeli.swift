@@ -44,6 +44,20 @@ public final class StudyoModeli {
     public var diskAz: Bool { durum.map { $0.diskBosGb < DISK_ESIGI_GB } ?? false }
     public var cikisSorulmali: Bool { cikisOnayiGerekli(durum) }
 
+    /// Bağlı (görünür) oturumun şerit konumu kaynağı; oturum `baslat`/`durdur` ile bağlar/bırakır. Gözlemlenir: bağlanınca şerit yenilenir.
+    private var seritKaynagi: (rota: Rota, konum: @MainActor () -> Int?)?
+
+    public func seritKaynagiBagla(rota: Rota, konum: @escaping @MainActor () -> Int?) { seritKaynagi = (rota, konum) }
+
+    /// Yalnız aynı rotanın kaynağı bırakılır (yeni oturum önce bağlanmış olabilir).
+    public func seritKaynagiBirak(rota: Rota) { if seritKaynagi?.rota == rota { seritKaynagi = nil } }
+
+    /// Adım şeridi: bağlı oturumun ayrıntılı konumu; yoksa (henüz yüklenmedi) durum özetinden.
+    public var seritKonumu: Int {
+        if let k = seritKaynagi, k.rota == rota, let n = k.konum() { return n }
+        return seritKonumuOzetten(rota: rota, durum: durum)
+    }
+
     @ObservationIgnored private let api: StudyoAPI
     @ObservationIgnored private let aralik: Duration
     @ObservationIgnored private let zamanAsimi: Duration

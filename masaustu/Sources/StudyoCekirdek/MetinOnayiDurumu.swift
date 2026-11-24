@@ -1,10 +1,10 @@
 import Foundation
 
+/// Swift `String ==` kanonik eşdeğerliği sayar (é == e+U+0301); kapı kararlarında bayt bayt karşılaştırılır.
+func tamEsit(_ a: String, _ b: String) -> Bool { a.utf8.elementsEqual(b.utf8) }
+
 /// İnsan kapısı 2: ücretli üretimden önce metin onayı. Bütün kararlar burada; görünüm yalnız gösterir.
 /// Hata durumunda kapalı kalır: taslak yok, çakışma, kilit, bekleyen istek ya da eksik kutu -> `onaylaEtkin` false.
-/// Swift `String ==` kanonik eşdeğerliği sayar (é == e+U+0301); kapı kararlarında bayt bayt karşılaştırılır.
-private func tamEsit(_ a: String, _ b: String) -> Bool { a.utf8.elementsEqual(b.utf8) }
-
 public struct MetinOnayiDurumu: Equatable, Sendable {
     public private(set) var metin: String
     /// Düzenlemenin dayandığı taslak sha'sı; onay isteğinde `taslak_sha` olarak gider.

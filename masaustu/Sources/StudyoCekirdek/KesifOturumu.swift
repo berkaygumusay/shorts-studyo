@@ -50,7 +50,8 @@ public func tanindiSatiri(_ o: Oyun) -> String {
 /// Konu ekranı başlığı: "<kısa ad> · <tür> — bir konu seç".
 public func konuBasligi(_ k: Kesif) -> String {
     let tur = k.turler.first { $0.anahtar == k.secilenTur }?.ad ?? k.secilenTur ?? ""
-    return "\(k.oyun?.kisaAd ?? k.girdi) · \(tur) — bir konu seç"
+    let oyun = k.oyun?.kisaAd ?? k.girdi
+    return (tur.isEmpty ? oyun : "\(oyun) · \(tur)") + " — bir konu seç"
 }
 
 /// Tür kartı alt metni: kilitli türde "yakında".
@@ -113,7 +114,7 @@ public func kaynakSatirlari(_ k: Konu) -> [KaynakSatiri] {
 public final class KesifBaslatici {
     public let istek = TekIstek()
     @ObservationIgnored private let api: StudyoAPI
-    @ObservationIgnored private let model: StudyoModeli   // güçlü: modelin bu nesneyi sahiplenmesi yok (döngü olmaz); uçuştaki yanıt model bırakılsa da güvenli
+    @ObservationIgnored private let model: StudyoModeli   // güçlü: modelin bu nesneyi sahiplenmesi yok (döngü olmaz); başarı kapanışları da modeli güçlü tutar, böylece oturum bırakılsa da `yenile()` kaybolmaz
     @ObservationIgnored private var aktif = false
 
     init(api: StudyoAPI, model: StudyoModeli) {
@@ -134,10 +135,10 @@ public final class KesifBaslatici {
         guard araEtkin(metin) else { return }
         let ad = kirpilmisOyunAdi(metin)
         let api = self.api
+        let model = self.model   // güçlü: oturum bırakılsa da kenar listesi yenilensin
         istek.gonder({ await api.kesifBaslat(oyunAdi: ad) }) { [weak self] k in
-            guard let self else { return }
-            self.model.yenile()
-            if self.aktif, case .yeni = self.model.rota { self.model.rota = .kesif(k.kimlik) }
+            model.yenile()
+            if self?.aktif == true, case .yeni = model.rota { model.rota = .kesif(k.kimlik) }
         }
     }
 }
@@ -158,7 +159,10 @@ public final class KesifOturumu {
     public private(set) var konuSecimi = KonuSecimi()
 
     @ObservationIgnored private let api: StudyoAPI
-    @ObservationIgnored private let model: StudyoModeli   // güçlü: modelin bu nesneyi sahiplenmesi yok (döngü olmaz); uçuştaki yanıt model bırakılsa da güvenli
+    @ObservationIgnored private let model: StudyoModeli   // güçlü: modelin bu nesneyi sahiplenmesi yok (döngü olmaz); başarı kapanışları da modeli güçlü tutar, böylece oturum bırakılsa da `yenile()` kaybolmaz
+    /// Ekran görünür (baslat..durdur). `nesil` her `durdur`da artar: ayrılıp dönen kullanıcı, uçuştaki eski yanıtla rotadan çekilmez.
+    @ObservationIgnored private var aktif = false
+    @ObservationIgnored private var nesil = 0
 
     init(kimlik: String, api: StudyoAPI, model: StudyoModeli, yukleyici: KayitYukleyici<Kesif>) {
         self.kimlik = kimlik
@@ -170,8 +174,21 @@ public final class KesifOturumu {
     public var veri: Kesif? { yukleyici.veri }
     public var olaylar: [Olay] { yukleyici.olaylar }
 
-    public func baslat() { yukleyici.baslat() }
-    public func durdur() { yukleyici.durdur() }
+    public func baslat() {
+        aktif = true
+        let rota = Rota.kesif(kimlik)
+        model.seritKaynagiBagla(rota: rota) { [weak self] in
+            guard let o = self, let k = o.veri else { return nil }
+            return adimSeridiKonumu(rota: rota, kesif: k, is: nil)
+        }
+        yukleyici.baslat()
+    }
+    public func durdur() {
+        aktif = false
+        nesil += 1
+        model.seritKaynagiBirak(rota: .kesif(kimlik))
+        yukleyici.durdur()
+    }
 
     /// Kenar listesi satırının imzası; görünüm `.onChange(of:initial: true)` ile `yukleyici.imzaDegisti`'ye iletir.
     public var imza: String { kesifImzasi(durum: model.durum, kimlik: kimlik) }
@@ -184,17 +201,18 @@ public final class KesifOturumu {
 
     public var yenidenKapali: Bool { model.kilitli || adimIstegi.bekliyor }
 
-    private func bitti() {
+    /// Başarı kapanışı: oturum bu arada bırakılsa da model yenilenir (güçlü `model`), oturum yalnız yaşıyorsa yenilenir.
+    private static func bitti(_ model: StudyoModeli, _ oturum: KesifOturumu?) {
         model.yenile()
-        yukleyici.yenile()
+        oturum?.yukleyici.yenile()
     }
 
     // MARK: oyun / tür / iptal
 
     public func oyunSec(_ ad: String) {
         guard !yenidenKapali else { return }
-        let api = self.api, k = kimlik
-        adimIstegi.gonder({ await api.oyunSec(kimlik: k, ad: ad) }) { [weak self] _ in self?.bitti() }
+        let api = self.api, k = kimlik, model = self.model
+        adimIstegi.gonder({ await api.oyunSec(kimlik: k, ad: ad) }) { [weak self] _ in Self.bitti(model, self) }
     }
 
     /// Tür kartı yalnız işaretler; kilitli tür işaretlenmez. POST "Taramayı başlat" ile gider.
@@ -209,14 +227,14 @@ public final class KesifOturumu {
 
     public func taramayiBaslat() {
         guard taramaEtkin, let tur = isaretliTur else { return }
-        let api = self.api, k = kimlik
-        adimIstegi.gonder({ await api.turSec(kimlik: k, anahtar: tur) }) { [weak self] _ in self?.bitti() }
+        let api = self.api, k = kimlik, model = self.model
+        adimIstegi.gonder({ await api.turSec(kimlik: k, anahtar: tur) }) { [weak self] _ in Self.bitti(model, self) }
     }
 
     public func iptal() {
         guard !yenidenKapali else { return }
-        let api = self.api, k = kimlik
-        adimIstegi.gonder({ await api.kesifIptal(kimlik: k) }) { [weak self] _ in self?.bitti() }
+        let api = self.api, k = kimlik, model = self.model
+        adimIstegi.gonder({ await api.kesifIptal(kimlik: k) }) { [weak self] _ in Self.bitti(model, self) }
     }
 
     // MARK: konu
@@ -242,23 +260,22 @@ public final class KesifOturumu {
     public func devamEt() {
         guard devamEtkin, let aday = seciliKonu else { return }
         kayip = nil
-        let api = self.api, k = kimlik
+        let api = self.api, k = kimlik, model = self.model, bu = nesil
         konuIstegi.gonder({ await api.konuSec(kimlik: k, aday: aday) }) { [weak self] kayit in
-            self?.konuKabulEdildi(kayit)
+            // Oturum bırakılmış olsa da kenar listesi yenilenir; rota yalnız hâlâ aynı görünüm ömründeyse değişir.
+            model.yenile()
+            guard let self else { return }
+            self.yukleyici.yenile()
+            let aday = kayit.aday
+            Task { [weak self] in
+                let s = await api.durum()
+                self?.isBulundu(s, aday: aday, nesil: bu)
+            }
         }
     }
 
-    private func konuKabulEdildi(_ kayit: IsKaydi) {
-        model.yenile()
-        yukleyici.yenile()
-        let api = self.api, aday = kayit.aday
-        Task { [weak self] in
-            let s = await api.durum()
-            self?.isBulundu(s, aday: aday)
-        }
-    }
-
-    private func isBulundu(_ s: ApiSonuc<DurumYaniti>, aday: String) {
+    private func isBulundu(_ s: ApiSonuc<DurumYaniti>, aday: String, nesil bu: Int) {
+        guard aktif, bu == nesil else { return }
         switch s {
         case .hata(_, let ileti): kayip = ileti
         case .tamam(_, let d):
@@ -281,7 +298,7 @@ public final class KesifOturumu {
 public final class IsOturumu {
     public let ad: String
     public let yukleyici: KayitYukleyici<IsYaniti>
-    @ObservationIgnored private let model: StudyoModeli   // güçlü: modelin bu nesneyi sahiplenmesi yok (döngü olmaz); uçuştaki yanıt model bırakılsa da güvenli
+    @ObservationIgnored private let model: StudyoModeli   // güçlü: modelin bu nesneyi sahiplenmesi yok (döngü olmaz); başarı kapanışları da modeli güçlü tutar, böylece oturum bırakılsa da `yenile()` kaybolmaz
 
     init(ad: String, model: StudyoModeli, yukleyici: KayitYukleyici<IsYaniti>) {
         self.ad = ad
@@ -292,6 +309,16 @@ public final class IsOturumu {
     public var veri: IsYaniti? { yukleyici.veri }
     public var olaylar: [Olay] { yukleyici.olaylar }
     public var imza: String { isImzasi(durum: model.durum, ad: ad) }
-    public func baslat() { yukleyici.baslat() }
-    public func durdur() { yukleyici.durdur() }
+    public func baslat() {
+        let rota = Rota.isKaydi(ad)
+        model.seritKaynagiBagla(rota: rota) { [weak self] in
+            guard let o = self, let y = o.veri else { return nil }
+            return adimSeridiKonumu(rota: rota, kesif: nil, is: y)
+        }
+        yukleyici.baslat()
+    }
+    public func durdur() {
+        model.seritKaynagiBirak(rota: .isKaydi(ad))
+        yukleyici.durdur()
+    }
 }

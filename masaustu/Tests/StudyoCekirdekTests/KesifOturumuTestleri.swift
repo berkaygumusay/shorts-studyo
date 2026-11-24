@@ -45,7 +45,7 @@ struct KesifSafTestleri {
         let t = [KesifTuru(anahtar: "gizem", ad: "Gizem", aciklama: "a", kilitli: false)]
         #expect(konuBasligi(kesifOrnegi(.konuBekliyor, turler: t, secilenTur: "gizem")) == "RDR2 · Gizem — bir konu seç")
         #expect(konuBasligi(kesifOrnegi(.konuBekliyor, oyun: nil, secilenTur: "x")) == "rdr2 · x — bir konu seç")
-        #expect(konuBasligi(kesifOrnegi(.konuBekliyor)) == "RDR2 ·  — bir konu seç")
+        #expect(konuBasligi(kesifOrnegi(.konuBekliyor)) == "RDR2 — bir konu seç")   // tür yoksa çift boşluk ya da sarkık "·" yok
     }
 
     func konu(id: String = "abcdefghijk", url: String = "https://www.youtube.com/watch?v=abcdefghijk", ek: [String] = [],
@@ -375,14 +375,87 @@ struct KesifOturumuTestleri {
     @Test func kayit_degisince_eski_oturum_birakilir_ve_okumaz() async {
         let m = await modelKur()
         api.ekle("kesifOku", .tamam(durum: 200, veri: kesifOrnegi(.calisiyor)))
+        let sonlandi = Sayac()
+        let (akis, c) = AsyncThrowingStream<[UInt8], Error>.makeStream()
+        c.onTermination = { _ in sonlandi.artir() }
+        let kaynak = SahteKaynak([.akis(akis)])
+        api.kaynak = kaynak
         var o: KesifOturumu? = m.kesifOturumu("k1")
         weak var zayif = o
         o?.baslat()
         #expect(await bekle { o?.veri != nil })
+        #expect(await bekle { kaynak.sonralar.count == 1 })   // SSE açıldı
+        o?.durdur()
+        o = nil
+        // Akış sonlandı (bağlantı kapandı) ve geç gelen olay yeni okuma doğurmaz.
+        #expect(await bekle { sonlandi.deger == 1 })
+        c.yield(olayBlogu(1))
+        await yarat()
+        #expect(api.cagri("kesifOku") == 1)
+        #expect(kaynak.sonralar.count == 1)   // yeniden bağlanma da yok
+        #expect(zayif == nil)   // yükleyici ve akış nesneyi sahiplenmez
+    }
+
+    @Test func basari_oturum_birakilsa_da_durum_yenilenir() async {
+        let m = await modelKur(durum: durumYaniti())
+        api.ekle("kesifOku", .tamam(durum: 200, veri: kesifOrnegi(.oyunBekliyor)))
+        var o: KesifOturumu? = m.kesifOturumu("k1")
+        weak var zayif = o
+        o?.baslat()
+        #expect(await bekle { o?.veri != nil })
+        o?.anahtarDegisti(o?.istekAnahtari ?? "")
+        let kapi = Kapi()
+        api.ekle("oyunSec", .tamam(durum: 200, veri: kesifOrnegi(.calisiyor)), kapi: kapi)
+        o?.oyunSec("A")
+        #expect(await bekle { api.cagri("oyunSec") == 1 })
         o?.durdur()
         o = nil
         await yarat()
-        #expect(zayif == nil)   // yükleyici ve akış nesneyi sahiplenmez
+        #expect(zayif == nil)
+        let once = api.cagri("durum")
+        api.ekle("durum", .tamam(durum: 200, veri: durumYaniti()))
+        kapi.ac()
+        #expect(await bekle { api.cagri("durum") == once + 1 })   // model.yenile() kaybolmadı
+    }
+
+    @Test func devam_ayrilip_donunce_eski_yanit_rotayi_cekmez() async {
+        let m = await modelKur()
+        let o = await konuOturumu(m, konular: [konuOrnegi("a")])
+        o.konuIsaretle(konuOrnegi("a"))
+        let kapi = Kapi()
+        api.ekle("konuSec", .tamam(durum: 202, veri: isOrnegi()))
+        api.ekle("durum", .tamam(durum: 200, veri: durumOrnegi(isler: [isOzetiOrnegi(ad: "yeni", aday: "aday-1")])), kapi: kapi)
+        o.devamEt()
+        #expect(await bekle { api.cagri("durum") == 1 })
+        o.durdur()        // kullanıcı ayrıldı
+        o.baslat()        // ve aynı keşfe geri döndü (rota aynı)
+        #expect(m.rota == .kesif("k1"))
+        kapi.ac()
+        #expect(await bekle { api.biten("durum") == 1 })
+        await yarat()
+        #expect(m.rota == .kesif("k1"))
+        #expect(o.kayip == nil)
+        o.durdur()
+    }
+
+    @Test func serit_konumu_bagli_oturumdan_yoksa_ozetten() async {
+        let ozet = durumOrnegi(kesifler: [KesifOzeti(kimlik: "k1", girdi: "x", durum: .hata, oyun: ornekOyun, olusturma: "t")])
+        let m = await modelKur(durum: ozet)
+        m.rota = .kesif("k1")
+        #expect(m.seritKonumu == 1)   // bağlı oturum yok: özet; başarısız keşif "Oyun"a geri atlamaz
+        let o = await oturum(m, kesif: kesifOrnegi(.hata, oyun: ornekOyun, secilenTur: "gizem", hata: "x"))
+        #expect(m.seritKonumu == 2)   // ayrıntı: oyun + tür var
+        o.durdur()
+        #expect(m.seritKonumu == 1)   // bırakıldı
+        m.rota = .isKaydi("is-1")
+        api.ekle("isOku", .tamam(durum: 200, veri: isYanitiOrnegi(isOrnegi(asama: .bitti, durum: .bitti))))
+        let i = m.isOturumu("is-1")
+        i.baslat()
+        #expect(await bekle { i.veri != nil })
+        #expect(m.seritKonumu == 5)
+        i.durdur()
+        m.rota = .kesif("baska")
+        #expect(m.seritKonumu == 0)
     }
 
     @Test func is_oturumu_yukleyiciyi_baglar() async {

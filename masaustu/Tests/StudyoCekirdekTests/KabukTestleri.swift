@@ -131,6 +131,12 @@ struct KabukTestleri {
         #expect(seritKonumuOzetten(rota: .kesif("kesif-20261123-a1"), durum: d) == 2)
         #expect(seritKonumuOzetten(rota: .isKaydi("is-rdr2-gizem"), durum: d) == 4)
         #expect(seritKonumuOzetten(rota: .isKaydi("yok"), durum: nil) == 4)
+        // Başarısız keşif "Oyun"a geri atlamaz: oyun tanınmışsa en az "Tür".
+        func hata(_ oyun: Oyun?) -> DurumYaniti {
+            durumOrnegi(kesifler: [KesifOzeti(kimlik: "k", girdi: "x", durum: .hata, oyun: oyun, olusturma: "t")])
+        }
+        #expect(seritKonumuOzetten(rota: .kesif("k"), durum: hata(ornekOyun)) == 1)
+        #expect(seritKonumuOzetten(rota: .kesif("k"), durum: hata(nil)) == 0)
         #expect(SERIT_ADIMLARI.count == 6)
         #expect(ajanRozeti("sahte") == "sahte ajan" && ajanRozeti("x") == "ajan: x")
     }

@@ -63,7 +63,7 @@ struct KonuKarti: View {
             }
             .buttonStyle(KartDugmeStili(soluklastir: false)).focusEffectDisabled()   // soluklaştırma kart düzeyinde
             .disabled(!konu.tiklanabilir)
-            .accessibilityElement(children: .ignore)
+            // `.ignore` düğmenin basma eylemini de düşürürdü: yalnız etiket verilir, eylem korunur.
             .accessibilityLabel(Text(verbatim: erisilebilirEtiket(m)))
             .accessibilityAddTraits(secili ? [.isButton, .isSelected] : .isButton)
 
