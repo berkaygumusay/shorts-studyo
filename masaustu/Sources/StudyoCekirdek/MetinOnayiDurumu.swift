@@ -104,7 +104,4 @@ public struct MetinOnayiDurumu: Equatable, Sendable {
     public func duzeltEtkin(not: String, kilitli: Bool, bekliyor: Bool) -> Bool {
         yanit.taslak != nil && !kilitli && !bekliyor && !jsKirp(not).isEmpty
     }
-
-    /// Her yazımda depoya yazılır (`gonderilen` ile birlikte; `yeniTaslagiAl` sonrası nil -> depoda açıkça temizlenmeli).
-    public func depoGirisi() -> TaslakDeposu.Giris { TaslakDeposu.Giris(sha: temel, metin: metin, gonderilen: uyariMetni) }
 }

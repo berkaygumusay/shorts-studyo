@@ -14,6 +14,8 @@ public final class TaslakDeposu {
     }
 
     private var girisler: [String: Giris] = [:]
+    /// Gönderilmemiş düzeltme notu (kayıt adına göre): sunucu yeniden denemesinde yeni oturum aynı notu bulur.
+    private var notlar: [String: String] = [:]
 
     public init() {}
 
@@ -25,5 +27,10 @@ public final class TaslakDeposu {
         girisler[ad] = Giris(sha: sha, metin: metin, gonderilen: g)
     }
 
-    public func sil(_ ad: String) { girisler[ad] = nil }
+    public func notAl(_ ad: String) -> String? { notlar[ad] }
+    /// Boş not saklanmaz.
+    public func notYaz(_ ad: String, _ not: String) { notlar[ad] = not.isEmpty ? nil : not }
+
+    /// Düzenlemeyi ve gönderilmemiş notu birlikte siler (not yalnız o düzenlemeye aittir).
+    public func sil(_ ad: String) { girisler[ad] = nil; notlar[ad] = nil }
 }

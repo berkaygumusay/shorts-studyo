@@ -102,6 +102,19 @@ struct CocukOrtamiTestleri {
         #expect(d.argumanlar == ["/depo/x/masaustu/sunucu-bekcisi.sh", "npm", "--prefix", "/depo/x/arayuz", "run", "duman:sunucu"])
     }
 
+    @Test func siniflandirma_yalniz_son_satirlara_bakar() {
+        let eski = ["eski: port 4317 kullanımda"] + (0..<12).map { "satır \($0)" }
+        #expect(acilisHatasiSiniflandir(kod: 1, stderr: eski).tur == .diger)          // 13. satır geride kaldı
+        #expect(acilisHatasiSiniflandir(kod: 1, stderr: Array(eski.dropFirst()) + ["port kullanımda"]).tur == .portKullanimda)
+    }
+
+    @Test func hazirdiktan_sonra_cokme_port_cakismasi_degildir() {
+        let h = acilisHatasiSiniflandir(kod: 1, stderr: ["port 4317 kullanımda"], hazirdiktanSonra: true)
+        #expect(h.tur == .diger)
+        #expect(acilisHatasiSiniflandir(kod: 1, stderr: ["arayuz zaten açık"], hazirdiktanSonra: true).tur == .diger)
+        #expect(acilisHatasiSiniflandir(kod: 1, stderr: ["x/.arayuz.kilitli"], hazirdiktanSonra: true).tur == .kilit)
+    }
+
     @Test func acilis_siniflandirma() {
         let kilit = acilisHatasiSiniflandir(kod: 1, stderr: ["arayuz kilitli: /x/.arayuz.kilitli dosyasını incele, sil, sonra aç"])
         #expect(kilit.tur == .kilit)

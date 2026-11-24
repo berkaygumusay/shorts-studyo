@@ -43,6 +43,7 @@ final class UygulamaModeli {
     // Menü düğmeleri `.disabled` kullanmaz (NSMenuItem'ın etkinliği canlı yenilenmiyor); kapı her eylemin içindedir.
     func yeniKesif() {
         guard komutlar.yeniKesifEtkin else { return }
+        eylemHatasi = nil
         acilis.model?.seciliRapor?.kapat()   // açık rapor sayfası kapanır, sonra eylem çalışır
         acilis.model?.rota = .yeni(oyun: nil)
     }
@@ -56,6 +57,7 @@ final class UygulamaModeli {
 
     func git(_ rota: Rota) {
         guard komutlar.gezinmeEtkin else { return }
+        eylemHatasi = nil
         acilis.model?.rota = rota
     }
 

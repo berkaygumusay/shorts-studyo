@@ -66,8 +66,8 @@ public final class SunucuSureci: @unchecked Sendable {
     private var devam: AsyncStream<SunucuOlayi>.Continuation?
     private let okuyucular = DispatchGroup()
 
-    /// `kibarSinir` (SIGINT → SIGTERM) ve `terminSinir` (SIGTERM → SIGKILL) üretimde 8 ve 3 sn'dir; testler kısaltabilir.
-    public init(komut: SunucuKomutu, acilisSiniri: Duration = .seconds(60), kibarSinir: Duration = .seconds(8), terminSinir: Duration = .seconds(3)) {
+    /// `kibarSinir` (SIGINT → SIGTERM) ve `terminSinir` (SIGTERM → SIGKILL) üretimde 12 ve 3 sn'dir; testler kısaltabilir.
+    public init(komut: SunucuKomutu, acilisSiniri: Duration = .seconds(60), kibarSinir: Duration = .seconds(12), terminSinir: Duration = .seconds(3)) {
         self.komut = komut
         self.acilisSiniri = acilisSiniri
         self.kibarSinir = kibarSinir

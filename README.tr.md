@@ -96,6 +96,10 @@ Tam liste için `./motor.sh`'ı argümansız çalıştır. Her komut, kural ve s
 
 Tek arayüz native macOS uygulamasıdır; web arayüzü yoktur. `./motor.sh arayuz`, uygulamanın kendisinin başlattığı ve izlediği yerel HTTP/JSON sunucusudur ve yalnız `127.0.0.1` üzerinde dinler (varsayılan port 4317, değiştirmek için `ARAYUZ_PORT`). Aynı hattı iki insan kapısıyla sürer: önce konuyu seçersin (bu tıklama motorun onayıdır), sonra metni onaylarsın (bu tıklama ücretli ses ve render'ı başlatır). Bu sürümde ajan kayıtlı bir sahtedir (`ARAYUZ_AJAN=sahte ARAYUZ_SENARYO=<dizin>`); gerçek ajan sonraki planda gelir. Sunucu sayfa sunmaz: `GET /` 404 verir, stdout'taki tek kullanımlık belirteç satırını tarayıcı değil uygulama okur. Hiçbir şey yüklenmez ya da gönderilmez. Kurulum, giriş ve güvenlik modeli: [arayuz/README.md](arayuz/README.md).
 
+## Native macOS uygulaması (Shorts Stüdyo)
+
+`./motor.sh masaustu`, "Shorts Stüdyo" adlı native macOS uygulamasını (yalnız kaynaklar değiştiyse) derler ve açar; uygulama `./motor.sh arayuz`'u kendisi başlatır ve izler. Uygulama depoya değil `~/Library/Caches/shorts-studyo/<depo yolunun özeti>/` altına derlenir (`STUDYO_CIKTI` ile değişir). `./motor.sh arayuz` ya da uygulama zaten açıksa yeniden derlenmez, var olan uygulama açılır. Kabuğundaki `ARAYUZ_*`, `MOTOR_*`, `UV_OFFLINE` ve `STUDYO_SUNUCU` uygulamaya aktarılır (`open --env`). `STUDYO_SUNUCU=duman` (`ARAYUZ_TEST=1 UV_OFFLINE=1` ile) gerçek motor yerine sahte tanıtım sunucusunu çalıştırır; paketlenmiş `Info.plist` olmadan çalıştırırsan `STUDYO_DEPO` depoyu belirtir. Hiçbir şey yüklenmez ya da gönderilmez. Ayrıntılar: [masaustu/README.md](masaustu/README.md).
+
 ## Zamanlayıcı (varsayılan kapalı)
 
 Bir systemd zamanlayıcı şablonu günde üç kez tarama yapar. Video üretimine yalnız sen bir ajan seçersen geçer:

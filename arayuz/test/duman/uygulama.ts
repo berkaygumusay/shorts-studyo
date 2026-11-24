@@ -106,20 +106,20 @@ async function main(): Promise<void> {
   if (!hazir) {
     const erkenCikti = cikti; // durdur()'dan ÖNCE: gerçek zaman aşımı "çıktı" diye yanlış raporlanmasın
     durdur();
-    await Promise.race([cikis, bekle(15_000)]);
+    await Promise.race([cikis, bekle(20_000)]);
     if (!cikti) cocuk.kill("SIGKILL");
     await bitir(kesildi ? `kesildi (${kesildi})` : erkenCikti ? "uygulama sunucu hazır olmadan çıktı" : "sunucu 90 sn içinde hazır olmadı", kesildi !== undefined);
   }
   await bekle(3000); // oturum açılsın
   if (kesildi) {
     // Kesinti uygulamaya SIGTERM'i zaten yolladı (sinyal işleyicisi); kibarca kapanması için aynı süre tanınır, sonra SIGKILL.
-    await Promise.race([cikis, bekle(15_000)]);
+    await Promise.race([cikis, bekle(20_000)]);
     if (!cikti) cocuk.kill("SIGKILL");
     await bitir(`kesildi (${kesildi})`, true);
   }
   if (cikti) await bitir("uygulama beklenmedik biçimde çıktı");
   durdur();
-  const sonuc = await Promise.race([cikis, bekle(15_000).then(() => "zaman" as const)]);
+  const sonuc = await Promise.race([cikis, bekle(20_000).then(() => "zaman" as const)]);
   if (kesildi) {
     // Son beklemede gelen kesinti: çıkış kodu/zaman aşımı "başarısız uygulama" diye yanlış raporlanmaz.
     if (!cikti) cocuk.kill("SIGKILL");
@@ -127,7 +127,7 @@ async function main(): Promise<void> {
   }
   if (sonuc === "zaman") {
     cocuk.kill("SIGKILL");
-    await bitir("uygulama SIGTERM'den sonra 15 sn içinde çıkmadı");
+    await bitir("uygulama SIGTERM'den sonra 20 sn içinde çıkmadı");
   }
   if (sonuc !== 0) await bitir(`uygulama çıkış kodu ${String(sonuc)} (0 beklenirdi)`);
   const kalinti = await sonKontrol();

@@ -23,16 +23,21 @@ let zamanAsimiEki = "içinde açılmadı"
 /// Süreç hiç başlatılamadıysa halkadaki tek satır.
 let baslatilamadiSatiri = "sunucu başlatılamadı: betik ya da dizin bulunamadı"
 
-public func acilisHatasiSiniflandir(kod: Int32, stderr: [String]) -> AcilisHatasi {
-    let hepsi = stderr.joined(separator: "\n")
+/// Sınıflandırmanın baktığı son stderr satırı sayısı: eski uyarı satırları (örn. bir önceki çalışmanın "kullanımda" iletisi) kararı bozmasın.
+let siniflandirmaSatiri = 12
+
+/// `hazirdiktanSonra`: sunucu `.hazir` olduktan sonra çöktü; o zaman port/başka-örnek iletileri açılış çakışması değildir
+/// (çöken sunucu kendi portunu tuttuğu için "kullanımda" yanlış sınıf olurdu), yalnız kilit ve genel sınıflar kalır.
+public func acilisHatasiSiniflandir(kod: Int32, stderr: [String], hazirdiktanSonra: Bool = false) -> AcilisHatasi {
+    let hepsi = stderr.suffix(siniflandirmaSatiri).joined(separator: "\n")
     func var_(_ parca: String) -> Bool { hepsi.contains(parca) }
     if var_(".arayuz.kilitli") {
         return AcilisHatasi(tur: .kilit, ileti: KILIT_PERDESI_ILETISI, satirlar: stderr)
     }
-    if var_("zaten çalışıyor") || var_("zaten açık") {
+    if !hazirdiktanSonra, var_("zaten çalışıyor") || var_("zaten açık") {
         return AcilisHatasi(tur: .zatenAcik, ileti: "Başka bir Shorts Stüdyo ya da ./motor.sh arayuz açık; onu kapat.", satirlar: stderr)
     }
-    if var_("kullanımda") {
+    if !hazirdiktanSonra, var_("kullanımda") {
         return AcilisHatasi(tur: .portKullanimda, ileti: "Port kullanımda; Ayarlar'dan başka port seç, sonra uygulamayı kapatıp aç.", satirlar: stderr)
     }
     if var_(zamanAsimiEki) {

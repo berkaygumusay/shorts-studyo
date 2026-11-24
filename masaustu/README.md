@@ -8,4 +8,5 @@
 - **Yollar:** çıktı `${STUDYO_CIKTI:-~/Library/Caches/shorts-studyo/<depo yolu sha1'i ilk 12>}` altında `build/` ve `Shorts Stüdyo.app`; `masaustu/.build` oluşmaz. Depo yolu `Info.plist > StudyoDepo`'dadır.
 - **Ortam:** `ARAYUZ_*`, `MOTOR_*`, `UV_OFFLINE`, `STUDYO_SUNUCU` değişkenleri `open --env` ile uygulamaya geçer. Ayrıntı: `docs/REFERANS.md`.
 - **Açıkken:** uygulama zaten çalışıyorsa `open` onu yalnız öne getirir; yeni ortam değişkenleri ya da yeni derleme etkili olmaz. Önce uygulamayı kapat (⌘Q), sonra `./motor.sh masaustu`.
+- **Dikkat:** sunucu bir ajan çalıştırırken depoyu Xcode'da ya da Swift dizinleyen bir düzenleyicide açma; `masaustu/.build` oluşabilir ve sunucunun bütünlük kapısı kalıcı kilit koyar.
 - **Eşzamanlılık:** `paketle.sh` çıktı dizininde `.paketle.kilit` alır; derleme sırasında eski uygulama korunur, kurulum düşerse geri konur.

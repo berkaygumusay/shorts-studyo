@@ -60,6 +60,7 @@ final class SahteAPI: StudyoAPI, @unchecked Sendable {
     private var _onaylar: [Onay] = []
     private var _duzeltmeler: [String] = []
     private var _paketMedya: [String] = []
+    private var _medyaCerezi: HTTPCookie?
 
     /// SSE kaynağı (yalnız testte): `olayKaynagi` bunu verir; nil ise SSE yoktur.
     var kaynak: OlayKaynagi? { get { kilit.withLock { _kaynak } } set { kilit.withLock { _kaynak = newValue } } }
@@ -138,7 +139,8 @@ final class SahteAPI: StudyoAPI, @unchecked Sendable {
     func olayIstegi(yol: OlayYolu, sonra: Int) -> URLRequest { URLRequest(url: URL(string: "http://127.0.0.1:1/")!) }
     func medyaURL(ad: String, anahtar: MedyaAnahtari) -> URL { URL(string: "http://127.0.0.1:1/")! }
     func paketMedyaURL(kimlik: String, anahtar: MedyaAnahtari) -> URL { URL(string: "http://127.0.0.1:1/paket/\(kimlik)/\(anahtar.rawValue)")! }
-    func medyaCerezi() -> HTTPCookie? { nil }
+    func medyaCerezi() -> HTTPCookie? { kilit.withLock { _medyaCerezi } }
+    func medyaCereziAyarla(_ c: HTTPCookie?) { kilit.withLock { _medyaCerezi = c } }
     func olayKaynagi(yol: OlayYolu) -> OlayKaynagi? { kaynak }
 }
 

@@ -98,7 +98,6 @@ struct MetinOnayiDurumuTestleri {
         d.yeniTaslagiAl(bekliyor: false)
         #expect(d.temel == "s2" && d.metin == "Yeni taslak." && !d.cakisma)
         #expect(d.uyariMetni == nil && !d.okudum)
-        #expect(d.depoGirisi() == TaslakDeposu.Giris(sha: "s2", metin: "Yeni taslak.", gonderilen: nil))
     }
 
     @Test func farkli_sha_kayitli_duzenleme_kaybolmaz() {
@@ -160,10 +159,10 @@ struct MetinOnayiDurumuTestleri {
     @Test func onay_basarili_ve_depo_girisi() {
         var d = MetinOnayiDurumu(yanit: yanitOrnegi(uyarilar: ["Ikinci cumle."]), kayitli: nil)
         d.yaz("Yeni.", bekliyor: false)
-        #expect(d.depoGirisi() == TaslakDeposu.Giris(sha: "s1", metin: "Yeni.", gonderilen: nil))
+        #expect(d.temel == "s1" && d.metin == "Yeni." && d.uyariMetni == nil)
         d.okudum = true
         d.onayBasarili(gonderilen: "Yeni.")
-        #expect(d.depoGirisi().gonderilen == "Yeni.")
+        #expect(d.uyariMetni == "Yeni.")
         #expect(d.uyariKutusuGerekli)
         #expect(!d.okudum && !d.uyariyiGordum)
         #expect(!d.onaylaEtkin(kilitli: false, bekliyor: false))

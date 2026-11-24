@@ -54,6 +54,8 @@ public final class AcilisAkisi {
     @ObservationIgnored private var durdurmaGorevi: Task<Void, Never>?
 
     @ObservationIgnored private var nesil = 0
+    /// Sunucu çökünce bırakılan modelin açık rotası: yeniden denemede yeni model aynı ekranda açılır.
+    @ObservationIgnored private var tasinanRota: Rota?
     @ObservationIgnored private var basladi = false
     @ObservationIgnored private var kapaniyor = false
     @ObservationIgnored private var calisGorevi: Task<Void, Never>?
@@ -239,6 +241,7 @@ public final class AcilisAkisi {
                     let m = modelUret?(api, taslaklar) ?? StudyoModeli(api: api, taslaklar: taslaklar)
                     istemci = api
                     ajanModelleri = AjanModelleriModeli(api: api)
+                    if let r = tasinanRota { m.rota = r; tasinanRota = nil }
                     model = m
                     evre = .hazir
                     asamaAyarla(.hazir)
@@ -264,7 +267,7 @@ public final class AcilisAkisi {
             case .surec(.cikti(let kod, let satirlar)):
                 // Sınıflandırılmış hata önce yayınlanır; artıkların temizliği (durdurma) beklenirken kullanıcı hatayı görür.
                 let temizle = evre == .oturumHatasi
-                sonlandir(acilisHatasiSiniflandir(kod: kod, stderr: satirlar), evre: evre, n: n)
+                sonlandir(acilisHatasiSiniflandir(kod: kod, stderr: satirlar, hazirdiktanSonra: evre == .hazir), evre: evre, n: n)
                 if temizle { await surecDurdur() }
                 break dongu
             case .akisBitti:
@@ -286,6 +289,7 @@ public final class AcilisAkisi {
     }
 
     private func modeliBirak() {
+        if let r = model?.rota { tasinanRota = r }
         model?.durdur()
         model = nil
         istemci = nil

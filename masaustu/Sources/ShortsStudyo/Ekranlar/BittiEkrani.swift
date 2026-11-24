@@ -56,6 +56,9 @@ struct BittiEkrani: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         // Oynatıcı yalnız kilit yokken açık; kilit perdesi gelince, ekran bırakılınca ya da kayıt değişince kapatılır.
         .onChange(of: o.videoAcik, initial: true) { _, acik in videoyuAyarla(acik) }
+        // Pencere kapanıp açılınca `onDisappear` oynatıcıyı kapatmıştır ama `videoAcik` değişmediği için onChange tetiklenmez:
+        // görününce (zaten açık değilse) yeniden aç; boş oynatıcı kalmaz.
+        .onAppear { if video.oynatici == nil { videoyuAyarla(o.videoAcik) } }
         .onDisappear { video.kapat(); o.kapat() }
     }
 

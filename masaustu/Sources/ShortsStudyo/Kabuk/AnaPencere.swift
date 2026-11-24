@@ -92,5 +92,8 @@ private struct Detay: View {
             EkranYonlendirici(model: model)
         }
         .background(Tema.zemin)
+        // Eylem hatası yalnız gösterildiği ekrana aittir: gezinme ya da model değişimi (sunucu yeniden denemesi) onu siler.
+        .onChange(of: model.rota) { _, _ in uygulama.eylemHatasi = nil }
+        .onChange(of: ObjectIdentifier(model)) { _, _ in uygulama.eylemHatasi = nil }
     }
 }

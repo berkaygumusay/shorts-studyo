@@ -74,6 +74,7 @@ public final class MetinOnayiOturumu {
         self.depo = model.taslaklar
         self.yukleyici = yukleyici
         self.durum = MetinOnayiDurumu(yanit: yanit, kayitli: model.taslaklar.al(ad))
+        self.not = model.taslaklar.notAl(ad).map { utf16Sinirla($0, enCok: NOT_EN_COK) } ?? ""
         // Bağlanırken mevcut anahtar bildirilir (görünümün `initial: true` davranışı): kapılar açık başlar.
         let a = metinIstekAnahtari(ad: ad, yanit: yanit)
         onay.anahtarDegisti(a)
@@ -203,6 +204,7 @@ public final class MetinOnayiOturumu {
     public func notYaz(_ yeni: String) {
         guard !notKilitli else { return }
         not = utf16Sinirla(yeni, enCok: NOT_EN_COK)
+        depo.notYaz(ad, not)
     }
 
     // MARK: Gönderme

@@ -268,11 +268,11 @@ struct UretimOturumuTestleri {
         var k = isOrnegi(durum: .hata, adimlar: adimlarOrnegi(.bitti, [.kontrol: .hata]), tukendi: true)
         k.hata = IsHatasi(adim: .kontrol, ileti: "x")
         let (io, o) = await kur(m, k)
-        #expect(o.raporDugmesiGorunur && !o.raporGorunur)
+        #expect(o.raporDugmesiGorunur && !o.rapor.acik)
         o.raporuAc()
-        #expect(o.raporGorunur && o.rapor.metin == "satir 1\nsatir 2" && o.rapor.kareler?.anahtar == .kareler)
+        #expect(o.rapor.acik && o.rapor.metin == "satir 1\nsatir 2" && o.rapor.kareler?.anahtar == .kareler)
         o.raporuKapat()
-        #expect(!o.raporGorunur && o.rapor.kareler == nil)
+        #expect(!o.rapor.acik && o.rapor.kareler == nil)
         io.durdur()
 
         api.ekle("isOku", .tamam(durum: 200, veri: IsYaniti(kayit: k)))
@@ -284,7 +284,7 @@ struct UretimOturumuTestleri {
 
         let (io3, o3) = await kur(m, isOrnegi(durum: .durduruldu), ad: "is-3")
         o3.raporuAc()
-        #expect(!o3.raporGorunur)                              // şerit rapor sunmuyorsa açılmaz
+        #expect(!o3.rapor.acik)                              // şerit rapor sunmuyorsa açılmaz
         io3.durdur()
     }
 }

@@ -159,6 +159,7 @@ function duzOkuSinirli(yol: string, enFazla: number): Buffer | null {
 const BASLIKLAR = "## Başlık önerileri";
 const ACIKLAMA = "## Açıklama taslağı";
 const YORUM = "## Sabit yorum önerisi";
+const NOTLAR = "## Notlar";
 
 /**
  * `bin/paket.py`'nin yazdığı YAYIN.md: numaralı başlık listesi + iki çitli blok. Bölüm sonu bir sonraki `## ` satırıdır;
@@ -169,7 +170,7 @@ export function yayinAyristir(metin: string): Yayin | null {
   const satirlar = metin.split(/\r?\n/);
   const bolumler = new Map<string, string[]>();
   let simdiki: string[] | null = null;
-  const sira: boolean[] = []; // başlıkların bilinen (true) / bilinmeyen (false) sırası
+  const sira: { baslik: string; bilinen: boolean }[] = []; // `## ` başlıkları, görüldükleri sırayla
   for (const s of satirlar) {
     if (s.startsWith("## ")) {
       const baslik = s.trimEnd();
@@ -177,18 +178,25 @@ export function yayinAyristir(metin: string): Yayin | null {
         if (bolumler.has(baslik)) return null; // yinelenen bölüm belirsizdir
         simdiki = [];
         bolumler.set(baslik, simdiki);
-        sira.push(true);
+        sira.push({ baslik, bilinen: true });
       } else {
         simdiki = null;
-        sira.push(false);
+        sira.push({ baslik, bilinen: false });
       }
       continue;
     }
     simdiki?.push(s);
   }
   // Bilinen bölümlerin arasına giren bilinmeyen `## ` başlığı bölümü bölerdi (içerik eksik kalır): belirsiz, null.
-  const ilk = sira.indexOf(true), son = sira.lastIndexOf(true);
-  if (ilk >= 0 && sira.slice(ilk, son + 1).includes(false)) return null;
+  // Son bilinen bölümden sonra yalnız `## Notlar` gelebilir (başka başlık, bölümün gövdesini ikiye bölerdi).
+  let ilk = -1, son = -1;
+  sira.forEach((h, i) => {
+    if (!h.bilinen) return;
+    if (ilk < 0) ilk = i;
+    son = i;
+  });
+  if (ilk >= 0 && sira.slice(ilk, son + 1).some((h) => !h.bilinen)) return null;
+  if (son >= 0 && sira.slice(son + 1).some((h) => h.baslik !== NOTLAR)) return null;
   const bs = bolumler.get(BASLIKLAR);
   const ac = bolumler.get(ACIKLAMA);
   const yr = bolumler.get(YORUM);
@@ -223,4 +231,3 @@ function citliBlok(satirlar: string[]): string | null {
   if (kapanis < 0 || satirlar.slice(kapanis + 1).some((s) => s.trim() !== "")) return null;
   return satirlar.slice(acilis + 1, kapanis).join("\n");
 }
-

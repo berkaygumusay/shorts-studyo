@@ -44,6 +44,23 @@ struct MetinOnayiOturumuTestleri {
         return (io, o)
     }
 
+    @Test func gonderilmemis_not_yeni_oturumda_geri_gelir_ve_yeniden_yazimda_silinir() async {
+        let depo = TaslakDeposu()
+        let m = StudyoModeli(api: api, uyu: saat.uyu, taslaklar: depo)
+        let (_, o) = await kur(m)
+        o.notYaz("kısa tut")
+        // sunucu çöktü, yeni model aynı depoyla: not geri gelir
+        let m2 = StudyoModeli(api: api, uyu: saat.uyu, taslaklar: depo)
+        let (_, o2) = await kur(m2)
+        #expect(o2.not == "kısa tut")
+        #expect(depo.notAl("is-1") == "kısa tut")
+        o2.notYaz("")
+        #expect(depo.notAl("is-1") == nil)
+        o2.notYaz("yine")
+        depo.sil("is-1")
+        #expect(depo.notAl("is-1") == nil)
+    }
+
     // MARK: tek istek
 
     @Test func tik_yigini_tek_post_ve_istek_tiklama_aninda_alinir() async {

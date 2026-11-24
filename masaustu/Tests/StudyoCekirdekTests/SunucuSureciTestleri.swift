@@ -117,7 +117,7 @@ func gecici(_ ad: String) -> String {
             let pgid = try #require(s.pgid)
             let t0 = Date()
             await s.durdur()
-            #expect(Date().timeIntervalSince(t0) <= 12)
+            #expect(Date().timeIntervalSince(t0) <= 16)   // kibarSinir 12 + SIGTERM sonrası
             #expect(FileManager.default.fileExists(atPath: isaret))
             #expect(grupBos(pgid))
             #expect(kutu.cikti != nil)
@@ -133,7 +133,7 @@ func gecici(_ ad: String) -> String {
             let pgid = try #require(s.pgid)
             let t0 = Date()
             await s.durdur()
-            #expect(Date().timeIntervalSince(t0) <= 13)
+            #expect(Date().timeIntervalSince(t0) <= 17)   // 12 + 3 + SIGKILL payı
             #expect(grupBos(pgid))
         }
     }

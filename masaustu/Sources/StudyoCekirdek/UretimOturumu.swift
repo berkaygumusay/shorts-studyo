@@ -264,9 +264,7 @@ public final class UretimOturumu {
     public var surdurEtkin: Bool { surdurGorunur && !kapali }
     public var yeniKesifGorunur: Bool { serit?.eylem == .yeniKesif }
     public var yeniKesifEtkin: Bool { yeniKesifGorunur && !kilitli }
-    public var raporGorunur: Bool { rapor.acik && serit?.rapor == true }
     public var raporDugmesiGorunur: Bool { serit?.rapor == true }
-    /// Görünür hata (en son istek).
     /// Görünür hata: iki kapıdan EN YENİSİ (eski bir hata yenisini ya da başarıyı gizlemez/geri getirmez).
     public var hata: String? {
         let adaylar: [(no: Int, ileti: String?)] = [(durdurIstegi.hataNo, durdurIstegi.hata), (surdurIstegi.hataNo, surdurIstegi.hata)]

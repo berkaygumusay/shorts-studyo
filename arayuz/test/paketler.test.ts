@@ -461,6 +461,13 @@ describe("yayinAyristir", () => {
     expect(yayinAyristir("## Önce\n\ntext\n" + tam)?.sabit_yorum).toBe("Sabit yorum metni"); // bilinen bölümlerin dışında olan başlıklar serbest
   });
 
+  it("son_bilinen_bolumden_sonra_yalniz_notlar", () => {
+    const govde = (yorum: string): string => yayinMd("x").replace("Sabit yorum metni", yorum);
+    expect(yayinAyristir(govde("A\n```\n## X\nB"))).toBeNull();
+    expect(yayinAyristir(yayinMd("x", undefined, "\n## Başka\n\nmetin"))).toBeNull();
+    expect(yayinAyristir(yayinMd("x", undefined, "\n## Notlar\n\nmetin"))?.sabit_yorum).toBe("Sabit yorum metni");
+  });
+
   it("notlar_bolumu_ve_sonraki_baslik_sonlandirir", () => {
     const ek = "\n## Notlar\n\n- ```bir not```\n```\nnot çiti\n```";
     const y = yayinAyristir(yayinMd("x", undefined, ek));

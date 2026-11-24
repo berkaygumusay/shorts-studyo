@@ -173,6 +173,34 @@ struct AcilisAkisiTestleri {
         _ = model
     }
 
+    @Test func hazirken_cokme_port_cakismasi_sayilmaz() async {
+        let k = AkisKurulumu()
+        k.api.ekle("durum", .tamam(durum: 200, veri: durumYaniti()))
+        let a = k.akis()
+        await hazirOlana(k, a)
+        k.surecler[0].ciktiVer(kod: 1, ["fetch failed: kullanımda"])
+        #expect(await bekle { a.asama != .hazir })
+        guard case .durdu(let h) = a.asama else { Issue.record("beklenen .durdu: \(a.asama)"); return }
+        #expect(h.tur == .diger)
+    }
+
+    @Test func cokme_ve_yeniden_deneme_acik_rotayi_tasir() async {
+        let k = AkisKurulumu(surecler: [SahteSurec(), SahteSurec()])
+        let a = k.akis()
+        await hazirOlana(k, a)
+        a.model?.rota = .isKaydi("is-1")
+        k.surecler[0].ciktiVer(kod: 9, ["çöktü"])
+        #expect(await bekle { if case .durdu = a.asama { return true } else { return false } })
+        k.api.ekle("oturumAc", .tamam(durum: 200, veri: Bos()))
+        k.api.ekle("durum", .tamam(durum: 200, veri: durumYaniti()))
+        let r = Task { @MainActor in await a.yenidenDene() }
+        #expect(await bekle { k.komutlar.count == 2 })
+        k.surecler[1].hazirVer()
+        await r.value
+        #expect(a.asama == .hazir)
+        #expect(a.model?.rota == .isKaydi("is-1"))
+    }
+
     @Test func kapat_sureci_durdurur() async {
         let k = AkisKurulumu()
         let a = k.akis()
