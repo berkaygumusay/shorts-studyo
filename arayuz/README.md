@@ -42,7 +42,7 @@ Belirteç yalnız belleğe ve bu satıra yazılır; dosyaya, günlüğe ya da AP
 (`paket` alanı aynı gerçek yolu göstermeyen) paketleri listeler; bağ ve sert bağ reddedilir, hiçbir uç yazmaz. `YAYIN.md`
 bölümleri eksik ya da bozuksa `yayin: null` döner (uydurma yok); metinler güvenilmez ajan çıktısıdır.
 
-Eski sahte kipten kalan kayıtlı oturum kimlikleri (`sahte-<aşama>`) gerçek ajanda "oturum bulunamadı" olur; keşif ve iş akışı bunu oturumsuz bir kez yeniden dener (`AjanOturumYokHatasi`).
+Eski sahte kipten kalan kayıtlı oturum kimlikleri (`sahte-<aşama>`) gerçek ajanda geçerli bir UUID olmadığından CLI'ya gitmeden "oturum bulunamadı" sayılır (`GercekAjan.calistir`); keşif ve iş akışı bunu oturumsuz bir kez yeniden dener (`AjanOturumYokHatasi`).
 
 Testler: `npm --prefix arayuz test` (sunucu projesi, node); `npm --prefix arayuz run denetle` = `tsc --noEmit`.
 

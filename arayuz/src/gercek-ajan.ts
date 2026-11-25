@@ -317,12 +317,17 @@ function dizinMi(yol: string): boolean {
   }
 }
 
+/** CLI `--resume` yalnız UUID oturum kimliği ya da başlık kabul eder; sahte kipten kalan `sahte-<aşama>` gibi değerler bu denetimden geçmez. */
+export const gecerliOturumKimligiMi = (o: string): boolean => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(o);
+
 export class GercekAjan implements Ajan {
   constructor(private readonly b: GercekAjanBagimliliklari) {}
 
   async calistir<T>(i: AjanIstegi<T>): Promise<AjanSonucu<T>> {
     const b = this.b;
     if (i.sinyal.aborted) throw iptalHatasi();
+    // UUID olmayan kayıtlı kimlik (örn. eski sahte kipten kalan `sahte-konu`) CLI'ya hiç gitmez: akışlar kimliği boşaltıp bir kez oturumsuz dener.
+    if (i.oturum !== null && !gecerliOturumKimligiMi(i.oturum)) throw new AjanOturumYokHatasi();
     let istem: string;
     try {
       istem = readFileSync(join(b.istemDizini, `${i.asama}.md`), "utf8");

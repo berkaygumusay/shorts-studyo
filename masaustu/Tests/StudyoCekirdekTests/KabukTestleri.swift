@@ -180,7 +180,7 @@ struct KabukTestleri {
         }
         #expect(!fm.fileExists(atPath: hatali.path), "hata fırlatılsa da geçici dizin silinir")
         // Kullanıcının Preferences klasörüne yeni `studyo.test.*` alanı eklenmez (başka süreçlerin dosyaları sayılmaz).
-        let yeniler = Set((try? fm.contentsOfDirectory(atPath: tercihler.path)) ?? []).subtracting(oncekiAlanlar).filter { $0.hasPrefix("studyo-test-ayar") || $0.contains("/studyo-test-ayar") }
+        let yeniler = Set((try? fm.contentsOfDirectory(atPath: tercihler.path)) ?? []).subtracting(oncekiAlanlar).filter { $0.hasPrefix("studyo.test.") || $0.hasPrefix("studyo-test-ayar") }
         #expect(yeniler.isEmpty, "\(yeniler)")
     }
 

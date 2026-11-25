@@ -55,6 +55,8 @@ function bagimlilik(ek: Partial<GercekAjanBagimliliklari> = {}): GercekAjanBagim
   };
 }
 
+const U1 = "3f2b8c1e-9a4d-4e7b-8c55-0a1b2c3d4e5f";
+
 function istek(ek: Partial<AjanIstegi<{ x: string }>> = {}): AjanIstegi<{ x: string }> & { olaylar: string[] } {
   const olaylar: string[] = [];
   return {
@@ -156,17 +158,17 @@ describe("GercekAjan.secenekler", () => {
     await taze.sonuc;
     expect(taze.gorulen.options!.systemPrompt).toEqual({ type: "custom", prompt: "# istem metin\n", snapshot: false });
     // Başka aşamanın başlattığı oturumu sürdüren aşama (ör. kurgu_bak): SDK varsayılanı eski istemi korurdu.
-    const surdur = calistir({ mesajlar: [basariMesaji()] }, bag, istek({ asama: "kurgu_bak", oturum: "s1" }));
+    const surdur = calistir({ mesajlar: [basariMesaji()] }, bag, istek({ asama: "kurgu_bak", oturum: U1 }));
     await surdur.sonuc;
-    expect(surdur.gorulen.options!.resume).toBe("s1");
+    expect(surdur.gorulen.options!.resume).toBe(U1);
     expect(surdur.gorulen.options!.systemPrompt).toEqual({ type: "custom", prompt: "# istem kurgu_bak\n", snapshot: false });
   });
 
   it("oturum varsa resume verir ve modeli her koşuda çözer", async () => {
     const bag = bagimlilik();
-    const a = calistir({ mesajlar: [basariMesaji()] }, bag, istek({ oturum: "s1" }));
+    const a = calistir({ mesajlar: [basariMesaji()] }, bag, istek({ oturum: U1 }));
     await a.sonuc;
-    expect(a.gorulen.options!.resume).toBe("s1");
+    expect(a.gorulen.options!.resume).toBe(U1);
     const b = calistir({ mesajlar: [basariMesaji()] }, bag);
     await b.sonuc;
     expect(bag.coz).toEqual(["metin", "metin"]);
@@ -738,25 +740,30 @@ describe("kapanış sırası ve artık ajan", () => {
   });
 
   it("oturum_yok: resume başarısızsa sabit AjanOturumYokHatasi (stderr, döngü hatası ya da sonuç metni)", async () => {
-    const yok = "No conversation found with session ID: s1";
+    const yok = `No conversation found with session ID: ${U1}`;
     for (const s of [
       { firlat: new Error("Claude Code process exited with code 1"), stderr: yok },
       { firlat: new Error(yok) },
       { mesajlar: [hataMesaji("error_during_execution", [yok])] },
     ] as SahteSenaryo[]) {
-      const i = istek({ oturum: "s1" });
+      const i = istek({ oturum: U1 });
       const h = (await sonucuBekleme(calistir(s, bagimlilik(), i).sonuc)) as Error;
       expect(h).toBeInstanceOf(AjanOturumYokHatasi);
       expect(h.message).toBe("ajan oturumu bulunamadı");
-      expect(h.message).not.toContain("s1");
+      expect(h.message).not.toContain(U1);
     }
-    // Sahte kipten kalan kayıtlı oturum kimlikleri ("sahte-<aşama>") gerçek CLI'da yoktur: aynı sabit hata, akış oturumsuz yeniden dener.
-    const sahteKalinti = istek({ oturum: "sahte-konu" });
-    const k = (await sonucuBekleme(calistir({ firlat: new Error("Claude Code process exited with code 1"), stderr: "No conversation found with session ID: sahte-konu" }, bagimlilik(), sahteKalinti).sonuc)) as Error;
-    expect(k).toBeInstanceOf(AjanOturumYokHatasi);
-    expect(k.message).not.toContain("sahte-konu");
     // oturum verilmediyse aynı metin oturum hatası sayılmaz
     const h = (await sonucuBekleme(calistir({ firlat: new Error(yok), stderr: yok }, bagimlilik(), istek()).sonuc)) as Error;
     expect(h).toBeInstanceOf(AjanCiktiHatasi);
+  });
+
+  it("UUID olmayan kayıtlı oturum (eski sahte kipten kalan sahte-*) CLI'ya hiç gitmez: sabit AjanOturumYokHatasi", async () => {
+    for (const eski of ["sahte-konu", "sahte-tur", "s1", "", "3f2b8c1e-9a4d-4e7b-8c55-0a1b2c3d4e5"]) {
+      const c = calistir({ mesajlar: [basariMesaji()] }, bagimlilik(), istek({ oturum: eski }));
+      const h = (await sonucuBekleme(c.sonuc)) as Error;
+      expect(h, eski).toBeInstanceOf(AjanOturumYokHatasi);
+      expect(h.message).not.toContain("sahte");
+      expect(c.gorulen.options, `sorgu çağrılmadı: ${eski}`).toBeUndefined();
+    }
   });
 });

@@ -1231,7 +1231,7 @@ describe("uygulamaKur", () => {
     expect(g.status).toBe(200);
     const kayit = (await g.json()) as Kesif;
     expect(kayit).toMatchObject({ kimlik, durum: "tur_bekliyor", oyun: { kisa_ad: "RDR2" } });
-    const d = (await (await u.app.request("/api/durum", { headers: baslik })).json()) as { kesifler: { kimlik: string }[]; ajan: string; disk_bos_gb: number };
+    const d = (await (await u.app.request("/api/durum", { headers: baslik })).json()) as { kesifler: { kimlik: string }[]; disk_bos_gb: number };
     expect(d.kesifler.map((x) => x.kimlik)).toEqual([kimlik]);
     expect(d).toMatchObject({ disk_bos_gb: 9 });
     expect(d).not.toHaveProperty("ajan");

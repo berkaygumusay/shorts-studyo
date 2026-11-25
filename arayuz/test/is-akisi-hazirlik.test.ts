@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Butunluk } from "../src/butunluk.js";
 import { isOku, isYaz, kesifYaz, olaylariOku, taslakOku } from "../src/durum.js";
 import { AjanOturumYokHatasi, Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, Kilitli, Reddedildi } from "../src/hatalar.js";
+import { gecerliOturumKimligiMi } from "../src/gercek-ajan.js";
 import { IsAkisi } from "../src/is-akisi.js";
 import { Motor, type Calistirici } from "../src/motor.js";
 import { SahteAjan, type SahteAdim, type Senaryo } from "./yardimci/sahte-ajan.js";
@@ -172,10 +173,10 @@ type Kurulum = { akis: IsAkisi; ajan: SahteAjan };
 
 let simdi = new Date(2026, 0, 2, 3, 4, 5).getTime();
 
-function kur(senaryo: Senaryo = AJAN_METIN, uretim?: (ad: string) => Promise<void>, ajanOnce?: (asama: string, olay: (ileti: string) => void) => void): Kurulum {
+function kur(senaryo: Senaryo = AJAN_METIN, uretim?: (ad: string) => Promise<void>, ajanOnce?: (asama: string, olay: (ileti: string) => void, oturum: string | null) => void): Kurulum {
   uretimKancasi = uretim;
   const ajan = new SahteAjan(senaryo);
-  const ajanSarmal = ajanOnce === undefined ? ajan : { calistir: async (i: Parameters<SahteAjan["calistir"]>[0]) => { ajanOnce(i.asama, i.olay); return ajan.calistir(i); } };
+  const ajanSarmal = ajanOnce === undefined ? ajan : { calistir: async (i: Parameters<SahteAjan["calistir"]>[0]) => { ajanOnce(i.asama, i.olay, i.oturum); return ajan.calistir(i); } };
   const akis = new IsAkisi({
     k,
     motor,
@@ -728,6 +729,20 @@ describe("metniOnayla", () => {
     expect(iletiler.filter((i) => i === "ajan aracı: Glob")).toHaveLength(1);
     expect(iletiler.filter((i) => i === "ajan izin dışı bir yolu denedi")).toHaveLength(2);
     expect(iletiler.filter((i) => i === "ajan aracı: Read")).toHaveLength(1);
+  });
+
+  it("metin_duzelt: kayıtlı eski sahte oturum kimliği (sahte-konu) tam bir oturumsuz yeniden denemeyle başarır", async () => {
+    await metinOnayinda();
+    const eski = isOku(k, AD)!;
+    isYaz(k, AD, { ...eski, oturum: "sahte-konu" });
+    // GercekAjan korumasının aynısı: UUID olmayan kimlik CLI'ya gitmeden AjanOturumYokHatasi olur.
+    const x = kur(AJAN_METIN, undefined, (asama, _olay, oturum) => {
+      if (oturum !== null && !gecerliOturumKimligiMi(oturum)) throw new AjanOturumYokHatasi();
+    });
+    x.akis.metniDuzelt(AD, "kısalt");
+    await sira.bosalt();
+    expect(x.ajan.cagrilar.filter((c) => c.asama === "metin_duzelt").map((c) => c.oturum)).toEqual([null]);
+    expect(isOku(k, AD)).toMatchObject({ durum: "bekliyor", hata: null, oturum: "sahte-metin_duzelt" });
   });
 
   it("metin_duzelt: kayıtlı oturum yoksa alan boşalır, oturumsuz bir kez yeniden denenir (I3)", async () => {

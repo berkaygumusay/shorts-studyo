@@ -5,8 +5,9 @@ import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Ajan, AjanIstegi } from "../src/ajan.js";
 import { Butunluk, KILIT_ILETISI } from "../src/butunluk.js";
-import { kesifOku, kesifOlaylariOku } from "../src/durum.js";
+import { kesifOku, kesifOlaylariOku, kesifYaz } from "../src/durum.js";
 import { AjanOturumYokHatasi, Cakisma, GecersizGirdi, Bulunamadi, Reddedildi } from "../src/hatalar.js";
+import { gecerliOturumKimligiMi } from "../src/gercek-ajan.js";
 import { KesifAkisi, type KesifAyari } from "../src/kesif-akisi.js";
 import { Motor, type Calistirici } from "../src/motor.js";
 import { SahteAjan, senaryoyuYukle, type SahteAdim, type Senaryo } from "./yardimci/sahte-ajan.js";
@@ -459,6 +460,26 @@ describe("keşif ajanı başka işe dokunursa", () => {
 });
 
 describe("turSec ve konu aşaması", () => {
+  it("kayıtlı eski sahte oturum kimliği (sahte-konu) konu aşamasında tam bir oturumsuz yeniden denemeyle başarır", async () => {
+    const { akis, ajan } = kur(
+      { tur: adim("tur"), konu: adim("konu") },
+      (a) =>
+        new Sarmal(a, (i) => {
+          // GercekAjan korumasının aynısı: UUID olmayan kimlik CLI'ya gitmeden AjanOturumYokHatasi olur.
+          if (i.oturum !== null && !gecerliOturumKimligiMi(i.oturum)) throw new AjanOturumYokHatasi();
+        }),
+    );
+    const { kimlik } = akis.baslat("Red Dead Redemption 2");
+    await sira.bosalt();
+    kesifYaz(k, kimlik, { ...kesifOku(k, kimlik)!, oturum: "sahte-konu" });
+    akis.turSec(kimlik, "gizem");
+    await sira.bosalt();
+    const son = kesifOku(k, kimlik)!;
+    expect(son.durum).toBe("konu_bekliyor");
+    expect(ajan.cagrilar.filter((c) => c.asama === "konu").map((c) => c.oturum)).toEqual([null]);
+    expect(son.oturum).toBe("sahte-konu");
+  });
+
   it("kayıtlı oturum yoksa konu aşaması oturumu boşaltıp bir kez oturumsuz yeniden dener (I3)", async () => {
     const { akis, ajan } = kur(
       { tur: adim("tur"), konu: adim("konu") },

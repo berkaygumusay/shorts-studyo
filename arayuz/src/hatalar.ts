@@ -100,7 +100,7 @@ export class AjanSinirHatasi extends Error {
   }
 }
 
-/** Kayıtlı oturum kimliği CLI'da yok (silindi, budandı ya da sahte kipten kalma); akış oturumsuz bir kez yeniden dener. */
+/** Kayıtlı oturum kimliği CLI'da yok (silindi, budandı) ya da UUID değil (eski sahte kipten kalan `sahte-*`; `GercekAjan` CLI'ya gitmeden bunu fırlatır); akış oturumsuz bir kez yeniden dener. */
 export class AjanOturumYokHatasi extends Error {
   constructor() {
     super("ajan oturumu bulunamadı");

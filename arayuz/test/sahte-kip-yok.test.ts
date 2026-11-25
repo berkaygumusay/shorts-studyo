@@ -2,11 +2,17 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { uygulamaKur } from "../src/ana.js";
 import type { Ajan } from "../src/ajan.js";
 
 // Sahte ajan KİPİ ürün kodundan kaldırıldı: sahte ajan yalnız test koduna aittir ve yalnız `o.ajan` ile enjekte edilir.
+
+const temizleCagrilari = vi.hoisted(() => [] as unknown[]);
+vi.mock("../src/gercek-ajan.js", async (orijinal) => {
+  const m = await orijinal<typeof import("../src/gercek-ajan.js")>();
+  return { ...m, artikAjaniTemizle: (o: unknown) => void temizleCagrilari.push(o) };
+});
 
 const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "src");
 const GERCEK_AYAR = path.join(SRC, "..", "..", "ayar.json");
@@ -31,11 +37,14 @@ function kokKur(): { t: string; env: Record<string, string> } {
 }
 
 describe("sahte ajan kipi kaldırıldı", () => {
-  it("üretim kodu (src) sahte ajanı içermez ve içe aktarmaz", () => {
+  it("üretim kodu (src, alt dizinler dahil) sahte ajanı içermez, içe aktarmaz ve test/ dizininden hiçbir şey almaz", () => {
     expect(fs.existsSync(path.join(SRC, "sahte-ajan.ts"))).toBe(false);
-    for (const ad of fs.readdirSync(SRC).filter((a) => a.endsWith(".ts"))) {
+    const dosyalar = (fs.readdirSync(SRC, { recursive: true }) as string[]).filter((a) => a.endsWith(".ts"));
+    expect(dosyalar.length).toBeGreaterThan(10);
+    for (const ad of dosyalar) {
       const metin = fs.readFileSync(path.join(SRC, ad), "utf8");
       expect(metin, ad).not.toMatch(/SahteAjan|senaryoyuYukle|sahte-ajan|ARAYUZ_SENARYO/);
+      expect(metin, ad).not.toMatch(/(?:from\s+|import\s*\(\s*|require\s*\(\s*|import\s+)["'][^"']*\/test\//);
     }
   });
 
@@ -82,6 +91,14 @@ describe("sahte ajan kipi kaldırıldı", () => {
     };
     const u = uygulamaKur({ env: { ...env, ARAYUZ_TEST: "1" }, ajan: ENJEKTE, onKosul, diskBosGb: () => 9 });
     u.birak();
+  });
+
+  it("enjekte edilmiş ajanla artık ajan temizliği (artikAjaniTemizle) çalıştırılmaz", () => {
+    const { env } = kokKur();
+    temizleCagrilari.length = 0;
+    const u = uygulamaKur({ env: { ...env, ARAYUZ_TEST: "1" }, ajan: ENJEKTE, diskBosGb: () => 9 });
+    u.birak();
+    expect(temizleCagrilari).toHaveLength(0);
   });
 
   it("ajan enjekte edilmezse varsayılan yol gerçek ajandır; ARAYUZ_AJAN verilmese de ön koşullar kilitten önce denetlenir", () => {
