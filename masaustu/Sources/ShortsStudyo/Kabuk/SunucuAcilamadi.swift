@@ -25,7 +25,7 @@ struct SunucuAcilamadi: View {
                 VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
                     BolumBasligi(metin: "Sunucu çıktısı (son satırlar)")
                     let satirlar = sonSatirlar(hata.satirlar)
-                    ScrollView {
+                    KaydirmaAlani {
                         VStack(alignment: .leading, spacing: 2) {
                             ForEach(Array(satirlar.enumerated()), id: \.offset) { _, s in
                                 Text(verbatim: s).font(Tema.gunlukKucuk).foregroundStyle(Tema.ortaGumus)

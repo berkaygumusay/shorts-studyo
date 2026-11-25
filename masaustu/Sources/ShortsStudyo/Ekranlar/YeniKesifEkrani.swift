@@ -6,7 +6,7 @@ private struct TekSutun<I: View>: View {
     @Environment(\.sayfaPayi) private var sayfaPayi
     @ViewBuilder let icerik: () -> I
     var body: some View {
-        ScrollView {
+        KaydirmaAlani {
             VStack(alignment: .leading, spacing: 0) { icerik() }
                 .frame(maxWidth: 520, alignment: .leading)
                 .padding(.horizontal, sayfaPayi).padding(.top, 4).padding(.bottom, 20)
@@ -226,7 +226,7 @@ struct OlayGunlugu: View {
 
     var body: some View {
         ScrollViewReader { vekil in
-            ScrollView {
+            KaydirmaAlani {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     ForEach(olaylar, id: \.sira) { o in
                         HStack(alignment: .firstTextBaseline, spacing: 6) {

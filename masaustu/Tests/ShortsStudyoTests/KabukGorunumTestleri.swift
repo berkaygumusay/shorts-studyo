@@ -148,6 +148,57 @@ struct KabukGorunumTestleri {
         #expect(kabukUyarilari(durum: az, ulasilamiyor: false, hata: nil).disk?.contains("1,2 GB boş") == true)
     }
 
+    // MARK: T2c: kenar kaydırma, palet duyuru ve solma, kaydırma çubuğu
+
+    @Test func kenarKaydirmaSatirGecGirinceBirKezKaydirir() {
+        var k = KenarKaydirma()
+        let r = Rota.kesif("k9")
+        let birinci = k.gerekli(rota: r, satirVar: false)      // satır henüz listede yok: kaydırılmaz
+        let ikinci = k.gerekli(rota: r, satirVar: true)        // listeye girdi: bir kez
+        let ucuncu = k.gerekli(rota: r, satirVar: true)        // yeniden kaydırılmaz (kullanıcının kaydırmasına karışmaz)
+        let dorduncu = k.gerekli(rota: .ana, satirVar: true)   // rota değişti: yeni kayıt
+        let besinci = k.gerekli(rota: r, satirVar: true)       // geri dönüş: yeniden
+        #expect(!birinci && ikinci && !ucuncu && dorduncu && besinci)
+    }
+
+    @Test func kenarDipSenaryosuSeciliKayitEnAltta() {
+        let b = kenarBolumleri(durum: OnizlemeVerileri.anaDurum(senaryo: "kenar-uzun"), paketler: OnizlemeVerileri.anaPaketler(senaryo: "kenar-uzun")?.paketler ?? [])
+        #expect(b.tumu.last?.rota == .kesif("kesif-0"))
+        #expect(Onizleme.ekranlar.contains("kenar-dip"))
+    }
+
+    @Test func paletDuyurusuKayitDurumVeSira() {
+        let s = PaletSirasi(ham)
+        for i in s.duz.indices { #expect(s.duyuru(i) == "\(s.duz[i].baslik), \(s.duz[i].sag), \(i + 1) / \(s.duz.count)") }
+        #expect(PaletSirasi([]).duyuru(0) == "Sonuç yok")
+        // Aynı indekste farklı kayıt farklı duyuru üretir (kimlik değişimi duyurulur).
+        let a = PaletSirasi(ham), b = PaletSirasi(Array(ham.dropFirst()))
+        #expect(a.duyuru(0) != b.duyuru(0))
+    }
+
+    @Test func paletSolmasiGercekKaydirmayaBagli() {
+        #expect(PaletSirasi.altaDevamVar(icerikAlt: 700, gorunurYukseklik: 380))      // üstte: devam var
+        #expect(PaletSirasi.altaDevamVar(icerikAlt: 400, gorunurYukseklik: 380))      // az kaldı
+        #expect(!PaletSirasi.altaDevamVar(icerikAlt: 380, gorunurYukseklik: 380))     // son satır görünür
+        #expect(!PaletSirasi.altaDevamVar(icerikAlt: 380.5, gorunurYukseklik: 380))   // yuvarlama payı
+        #expect(!PaletSirasi.altaDevamVar(icerikAlt: 200, gorunurYukseklik: 380))     // sığıyor
+    }
+
+    @Test func ekranlardaCiplakScrollViewYokKaydirmaOverlay() throws {
+        let kok = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/ShortsStudyo")
+        for alt in ["Ekranlar", "Kabuk/SunucuAcilamadi.swift"] {
+            let url = kok.appendingPathComponent(alt)
+            let dosyalar = alt.hasSuffix(".swift") ? [url] : try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil).filter { $0.pathExtension == "swift" }
+            for d in dosyalar where d.lastPathComponent != "DuzMetinAlani.swift" {
+                let metin = try String(contentsOf: d, encoding: .utf8)
+                #expect(!metin.contains("ScrollView {"), "\(d.lastPathComponent): dikey kaydırma KaydirmaAlani ile (overlay çubuk)")
+            }
+        }
+        let tanim = try String(contentsOf: kok.appendingPathComponent("Tasarim/KaydirmaAlani.swift"), encoding: .utf8)
+        #expect(tanim.contains(".overlay"))
+    }
+
     // MARK: Kaynak taraması
 
     @Test func kabukDosyalarindaHamRenkYok() throws {
@@ -159,8 +210,8 @@ struct KabukGorunumTestleri {
         for d in dosyalar {
             let metin = try String(contentsOf: d, encoding: .utf8)
             for y in yasak { #expect(!metin.contains(y), "\(d.lastPathComponent): \(y)") }
-            // Ham yazı boyutu da yalnız Tema'da (Ortak.swift eski durum işareti ve alan stili: kapsam dışı).
-            if d.lastPathComponent != "Ortak.swift" { #expect(!metin.contains(".font(.system(size:"), "\(d.lastPathComponent): ham yazı boyutu") }
+            // Ham yazı boyutu da yalnız Tema'da (Ortak.swift dahil).
+            #expect(!metin.contains(".font(.system(size:"), "\(d.lastPathComponent): ham yazı boyutu")
         }
     }
 

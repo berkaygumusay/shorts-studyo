@@ -30,9 +30,10 @@ public enum KenarBolumu: CaseIterable, Equatable, Sendable {
     }
 }
 
-/// `isiVar`: bu keşfin kimliğiyle bir iş başlamış (`IsOzeti.kesif == kimlik`); her durumda geçmiş keşiftir.
+/// `isiVar`: bu keşfin kimliğiyle bir iş başlamış (`IsOzeti.kesif == kimlik`). Yalnız konu seçilmiş (`konu_bekliyor`) ve işi başlamış keşif
+/// geçmişe düşer; öteki durumlar (tür seçimi, oyun seçimi, hata...) işi olsa da kendi bölümünde kalır.
 public func kesifBolumu(_ durum: KesifDurumu, isiVar: Bool = false) -> KenarBolumu {
-    if isiVar { return .gecmis }
+    if isiVar && durum == .konuBekliyor { return .gecmis }
     switch durum {
     case .oyunBekliyor, .turBekliyor, .konuBekliyor: return .bekleyen
     case .calisiyor, .taraniyor: return .suren
@@ -151,6 +152,12 @@ func paketTarihiZamani(_ tarih: String) -> Date? {
     return c.year == y && c.month == a && c.day == g ? d : nil   // 2026-13-45 gibi taşan tarih geçersiz
 }
 
+/// Kenar ve palet aynı yazıyı kullanır: "sırada · 2".
+public func siraYazisi(_ n: Int) -> String { "sırada · \(n)" }
+
+/// Geçmiş keşif satırının durumu (kenar ve palet).
+public let KESIF_GECMIS_ETIKETI = "konu seçildi"
+
 public func kenarBolumleri(durum: DurumYaniti?, paketler: [PaketOzeti]) -> KenarBolumleri {
     var r = KenarBolumleri()
     // Sıra: yazma kayıtları (`yaz:`) listeye girmez; iş/keşif sırası 1'den sayılır.
@@ -175,13 +182,13 @@ public func kenarBolumleri(durum: DurumYaniti?, paketler: [PaketOzeti]) -> Kenar
         guard kesifGoruldu.insert(e.kimlik).inserted else { continue }   // aynı keşif iki kez listelenmişse tek satır
         let anahtar = "kesif:\(e.kimlik)"
         let b = kesifBolumu(e.durum, isiVar: isliKesifler.contains(e.kimlik))
-        var yazi = kesifEtiketi(e.durum)
-        var oncelik = Int.max
+        var yazi = b == .gecmis ? KESIF_GECMIS_ETIKETI : kesifEtiketi(e.durum)
+        var oncelik = Int.max, sirada = false
         if b == .suren {
             if calisan == anahtar { oncelik = 0 }
-            else if let n = sirasi(anahtar) { oncelik = n; yazi = "sırada · \(n)" }
+            else if let n = sirasi(anahtar) { oncelik = n; sirada = true; yazi = siraYazisi(n) }
         }
-        ekle(KenarKaydi(rota: .kesif(e.kimlik), ad: e.oyun?.kisaAd ?? e.girdi, durum: yazi, isaret: kesifIsareti(e.durum), kayitIsareti: kesifKayitIsareti(e.durum, bolum: b, sirada: yazi.hasPrefix("sırada")), bolum: b,
+        ekle(KenarKaydi(rota: .kesif(e.kimlik), ad: e.oyun?.kisaAd ?? e.girdi, durum: yazi, isaret: kesifIsareti(e.durum), kayitIsareti: kesifKayitIsareti(e.durum, bolum: b, sirada: sirada), bolum: b,
                         oyunAdi: e.oyun?.kisaAd, kare: nil, adim: nil, zaman: isoTarih(e.olusturma)), oncelik: oncelik)
     }
     var goruldu = Set<String>()
@@ -190,12 +197,12 @@ public func kenarBolumleri(durum: DurumYaniti?, paketler: [PaketOzeti]) -> Kenar
         let anahtar = "is:\(i.ad)"
         let b = isBolumu(durum: i.durum, asama: i.asama)
         var yazi = isEtiketi(durum: i.durum, asama: i.asama)
-        var oncelik = Int.max
+        var oncelik = Int.max, sirada = false
         if b == .suren {
             if calisan == anahtar { oncelik = 0 }
-            else if let n = sirasi(anahtar) { oncelik = n; yazi = "sırada · \(n)" }
+            else if let n = sirasi(anahtar) { oncelik = n; sirada = true; yazi = siraYazisi(n) }
         }
-        ekle(KenarKaydi(rota: .isKaydi(i.ad), ad: i.baslik, durum: yazi, isaret: isIsareti(i.durum), kayitIsareti: isKayitIsareti(i.durum, bolum: b, sirada: yazi.hasPrefix("sırada")), bolum: b, oyunAdi: i.oyun.kisaAd,
+        ekle(KenarKaydi(rota: .isKaydi(i.ad), ad: i.baslik, durum: yazi, isaret: isIsareti(i.durum), kayitIsareti: isKayitIsareti(i.durum, bolum: b, sirada: sirada), bolum: b, oyunAdi: i.oyun.kisaAd,
                         kare: b == .video ? .isKaydi(i.ad) : nil, adim: i.adim, zaman: isoTarih(i.guncelleme)), oncelik: oncelik)
     }
     // Önceki videolar: sunucu uygulamanın kendi işlerinin paketlerini bu listeden çıkarır; aynı kimlik yine de tek satır.

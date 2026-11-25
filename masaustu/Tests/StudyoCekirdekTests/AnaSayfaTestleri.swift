@@ -17,7 +17,8 @@ struct KenarBolumTestleri {
         ]
         #expect(beklenen.count == Self.tumKesifDurumlari.count)
         for d in Self.tumKesifDurumlari { #expect(kesifBolumu(d) == beklenen[d], "\(d)") }
-        for d in Self.tumKesifDurumlari { #expect(kesifBolumu(d, isiVar: true) == .gecmis, "\(d)") }
+        // İşi başlamış keşif yalnız konu seçilmişse (konu_bekliyor) geçmişe düşer; diğer durumlar kendi bölümünde kalır.
+        for d in Self.tumKesifDurumlari { #expect(kesifBolumu(d, isiVar: true) == (d == .konuBekliyor ? .gecmis : beklenen[d]), "\(d)") }
     }
 
     @Test func isDurumlari_bolumlere_ve_tuhaf_birlesim() {
@@ -71,7 +72,33 @@ struct KenarBolumTestleri {
         let a = anaSayfa(durum: d, paketler: [])
         #expect(a.bekleyenler.isEmpty && !a.bos == true)
         #expect(!(a.bekleyenler + a.surenler + a.tamamlanmayanlar + a.sonVideolar).contains { $0.rota == .kesif("k1") })
-        #expect(paletKayitlari(durum: d, isPaketi: nil).contains { $0.eylem == .git(.kesif("k1")) && $0.grup == .isler })
+        #expect(paletKayitlari(durum: d, isPaketi: nil).contains { $0.eylem == .git(.kesif("k1")) && $0.grup == .gecmis })   // ayrı "Geçmiş keşifler" grubu
+    }
+
+    @Test func isi_olan_tur_bekleyen_kesif_bekleyende_kalir_gecmis_etiketi_konu_secildi() {
+        func k(_ id: String, _ d: KesifDurumu) -> KesifOzeti { KesifOzeti(kimlik: id, girdi: "x", durum: d, oyun: ornekOyun, olusturma: "2026-11-23T10:00:00.000Z") }
+        let d = durumOrnegi(kesifler: [k("t", .turBekliyor), k("o", .oyunBekliyor), k("e", .hata), k("g", .konuBekliyor)],
+                            isler: ["t", "o", "e", "g"].map { isOzetiOrnegi(ad: "is-\($0)", kesif: $0) })
+        let b = kenarBolumleri(durum: d, paketler: [])
+        #expect(Set(b.bekleyen.map(\.rota)) == [.kesif("t"), .kesif("o")])
+        #expect(b.tamamlanmayan.contains { $0.rota == .kesif("e") })
+        #expect(b.gecmis.map(\.rota) == [.kesif("g")] && b.gecmis[0].durum == "konu seçildi")
+        // Palet: aynı durum yazısı, ayrı "Geçmiş keşifler" grubu.
+        let p = paletKayitlari(durum: d, isPaketi: nil)
+        let g = p.first { $0.eylem == .git(.kesif("g")) }
+        #expect(g?.grup == .gecmis && g?.sag == "konu seçildi" && PaletGrubu.gecmis.baslik == "Geçmiş keşifler")
+        #expect(p.first { $0.eylem == .git(.kesif("t")) }?.grup == .bekleyen)
+        #expect(paletGruplari(p).map(\.grup).contains(.gecmis))
+    }
+
+    @Test func palet_durum_yazisi_kenarla_ayni_kaynaktan_sira_dahil() {
+        let d = durumOrnegi(isler: [isOzetiOrnegi(ad: "is-a", durum: .calisiyor), isOzetiOrnegi(ad: "is-b", durum: .sirada), isOzetiOrnegi(ad: "is-c", durum: .sirada)],
+                            calisan: "is:is-a", bekleyenler: ["yaz:x", "is:is-b", "is:is-c"])
+        let kenar = kenarBolumleri(durum: d, paketler: []).tumu
+        let palet = paletKayitlari(durum: d, isPaketi: nil)
+        for k in kenar { #expect(palet.first { $0.eylem == k.eylem }?.sag == k.durum, "\(k.rota)") }
+        #expect(palet.first { $0.eylem == .git(.isKaydi("is-c")) }?.sag == siraYazisi(2) && siraYazisi(2) == "sırada · 2")
+        #expect(kenar.first { $0.rota == .isKaydi("is-c") }?.kayitIsareti == .sirada)
     }
 
     @Test func yinelenen_kesif_ve_palet_kayitlari_tek_satir() {
@@ -383,6 +410,15 @@ struct YetenekOkumaTestleri {
         // Durum okumaları 1..5: yetenek okumaları 1. ve 2. durumda (3 sn sonra), sonra 4 durum atlanarak: toplam 3'ü geçmez.
         #expect(api.cagri("yetenekler") <= 3)
         m.durdur()
+    }
+
+    @Test func yetenek_atlama_ussu_sinirli_64_ustu_hatada_cokmez() {
+        #expect(StudyoModeli.yetenekAtlama(hata: 0) == 0)
+        #expect((1...5).map { StudyoModeli.yetenekAtlama(hata: $0) } == [0, 1, 3, 7, 9])
+        for n in [6, 63, 64, 65, 100, 1_000, Int.max] {
+            let a = StudyoModeli.yetenekAtlama(hata: n)
+            #expect((0...9).contains(a))
+        }
     }
 
     @Test func notFound_kesin_bos_yeniden_denenmez() async {

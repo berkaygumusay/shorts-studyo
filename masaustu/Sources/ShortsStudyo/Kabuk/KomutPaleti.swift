@@ -54,6 +54,23 @@ struct PaletSirasi {
     }
 }
 
+extension PaletSirasi {
+    /// Seçim duyurusu (saf): kayıt, durum ve sıra. Aynı metin art arda duyurulmaz.
+    func duyuru(_ i: Int) -> String {
+        guard let k = komut(i) else { return "Sonuç yok" }
+        return "\(k.baslik), \(k.sag), \(i + 1) / \(duz.count)"
+    }
+
+    /// Alta solma: gerçek kaydırma konumuna bağlı. İçeriğin alt kenarı görünür alanın altında kaldıkça sürer; son satır görününce yok.
+    /// `icerikAlt`: içeriğin alt kenarı, kaydırma alanının üst kenarına göre (kaydırdıkça küçülür).
+    static func altaDevamVar(icerikAlt: CGFloat, gorunurYukseklik: CGFloat) -> Bool { icerikAlt - gorunurYukseklik > 1 }
+}
+
+private struct PaletIcerikAnahtari: PreferenceKey {
+    static let defaultValue: CGFloat? = nil
+    static func reduce(value: inout CGFloat?, nextValue: () -> CGFloat?) { value = nextValue() ?? value }
+}
+
 /// Palet satırı zemini: seçili satırda yüzey3 + playhead (satırlar arasında kayar), hover'da hafif aydınlık. Satır klavye odağı almaz:
 /// odak aramadadır, ↑↓ seçimi taşır; VoiceOver düğme eylemi korunur.
 private struct PaletSatirStili: ButtonStyle {
@@ -93,6 +110,8 @@ struct KomutPaleti: View {
     @State private var sorgu = ""
     @State private var secim: PaletEylemi?
     @State private var sonIndeks = 0
+    @State private var icerikAlt: CGFloat?
+    @State private var sonDuyuru: String?
     @FocusState private var odakta: Bool
     @Namespace private var oynatma
     @Environment(\.onizlemePaletSorgusu) private var onizlemeSorgusu
@@ -127,28 +146,31 @@ struct KomutPaleti: View {
         .onAppear {
             if let q = onizlemeSorgusu { sorgu = q } else { odakta = true }   // önizlemede odak yok: yazı seçili görünmesin
         }
-        // Sorgu değişince seçim ilk satıra döner.
+        // Sorgu değişince seçim ilk satıra döner ve sonuç duyurulur.
         .onChange(of: sorgu) { _, _ in
             let yeni = sira
             secim = yeni.duz.first?.eylem
             sonIndeks = 0
+            duyur(yeni.duyuru(0))
+        }
+        // Kayıt kimliği değişince (indeks aynı kalsa da) seçim güncellenir ve duyurulur.
+        .onChange(of: s.komut(i)?.eylem) { _, yeni in
+            sonIndeks = i
+            if let yeni, secim != yeni { secim = yeni }
+            duyur(s.duyuru(i))
         }
         .onChange(of: i) { _, yeni in
             sonIndeks = yeni
-            if let k = s.komut(yeni) {
-                if secim != k.eylem { secim = k.eylem }
-                AccessibilityNotification.Announcement("\(k.baslik), \(k.sag), \(yeni + 1) / \(s.duz.count)").post()
-            }
-        }
-        .onChange(of: s.duz.isEmpty) { _, bosOldu in
-            if bosOldu { AccessibilityNotification.Announcement("Sonuç yok").post() }
+            if let k = s.komut(yeni), secim != k.eylem { secim = k.eylem }
+            duyur(s.duyuru(yeni))
         }
         .onExitCommand { uygulama.paletKapat() }
     }
 
-    private func degeri(_ s: PaletSirasi, _ i: Int) -> String {
-        guard let k = s.komut(i) else { return "Sonuç yok" }
-        return "\(k.baslik), \(i + 1) / \(s.duz.count)"
+    private func duyur(_ metin: String) {
+        guard metin != sonDuyuru else { return }
+        sonDuyuru = metin
+        AccessibilityNotification.Announcement(metin).post()
     }
 
     private func git(_ s: PaletSirasi, _ i: Int, _ d: Int) {
@@ -165,7 +187,7 @@ struct KomutPaleti: View {
                 .textFieldStyle(.plain).font(Tema.Yazi.paletArama).foregroundStyle(Tema.parlak)
                 .focused($odakta).focusEffectDisabled()
                 .accessibilityLabel(Text(verbatim: "Komut ara"))
-                .accessibilityValue(Text(verbatim: degeri(s, i)))
+                .accessibilityHint(Text(verbatim: s.duyuru(i)))   // yazılan metni gölgelemez (değer değil, ipucu)
                 .onSubmit { if let k = s.komut(i) { uygulama.calistir(k.eylem) } }
                 .onKeyPress(.downArrow) { git(s, i, 1); return .handled }
                 .onKeyPress(.upArrow) { git(s, i, -1); return .handled }
@@ -190,12 +212,17 @@ struct KomutPaleti: View {
                     }
                 }
                 .padding(Tema.Bosluk.s)
+                .background {
+                    GeometryReader { g in Color.clear.preference(key: PaletIcerikAnahtari.self, value: g.frame(in: .named(Self.kaydirmaAdi)).maxY) }
+                }
             }
+            .coordinateSpace(name: Self.kaydirmaAdi)
+            .onPreferenceChange(PaletIcerikAnahtari.self) { icerikAlt = $0 }
             .scrollIndicators(.never)
             .frame(height: s.listeYuksekligi())
             .overlay(alignment: .bottom) {
-                // Altta daha fazla satır varken yumuşak solma; sondaki seçili satırda kalkar.
-                if s.listeYuksekligi() < s.icerikYuksekligi, i < s.duz.count - 1 {
+                // Altta daha fazla satır varken yumuşak solma; gerçek kaydırma konumuna bağlı (son satır görününce kalkar).
+                if PaletSirasi.altaDevamVar(icerikAlt: icerikAlt ?? s.icerikYuksekligi, gorunurYukseklik: s.listeYuksekligi()) {
                     LinearGradient(colors: [Tema.yuzey2.opacity(0), Tema.yuzey2], startPoint: .top, endPoint: .bottom)
                         .frame(height: Tema.Boy.paletSolma).allowsHitTesting(false).accessibilityHidden(true)
                 }
@@ -207,6 +234,8 @@ struct KomutPaleti: View {
             .onChange(of: sorgu) { okuyucu.scrollTo(PaletKimligi.ust, anchor: .top) }
         }
     }
+
+    private static let kaydirmaAdi = "paletKaydirma"
 
     private func satir(_ k: PaletKaydi, secili: Bool) -> some View {
         Button { uygulama.calistir(k.eylem) } label: {

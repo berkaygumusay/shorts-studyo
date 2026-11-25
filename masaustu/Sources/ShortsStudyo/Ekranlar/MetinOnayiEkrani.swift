@@ -80,7 +80,7 @@ private struct SolSutun: View {
     /// TEK düzenleyici örneği: çakışmaya girip çıkarken yalnız çevresi değişir (kimlik sabit), böylece odak, geri alma ve bileşim korunur.
     var body: some View {
         let cakisma = o.durum.cakisma
-        ScrollView {
+        KaydirmaAlani {
             VStack(alignment: .leading, spacing: 8) {
                 if cakisma { UyariSatiri(metin: "metin bu arada değişti") }
                 HStack(alignment: .top, spacing: 10) {
@@ -190,7 +190,7 @@ private struct SagSutun: View {
     let o: MetinOnayiOturumu
 
     var body: some View {
-        ScrollView {
+        KaydirmaAlani {
             VStack(alignment: .leading, spacing: 8) {
                 BolumBasligi(metin: "İddia → kanıt")
                 VStack(alignment: .leading, spacing: 10) {

@@ -17,7 +17,7 @@ struct AnaSayfaEkrani: View {
                                    paketlerYuklendi: paketler.yuklendi, paketler: paketler.paketler)
         GeometryReader { g in
             let en = max(0, g.size.width - 2 * pay)
-            ScrollView {
+            KaydirmaAlani {
                 VStack(alignment: .leading, spacing: 0) {
                     switch durum {
                     case .yukleniyor:

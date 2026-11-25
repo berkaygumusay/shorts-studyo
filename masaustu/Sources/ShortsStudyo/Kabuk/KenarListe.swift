@@ -134,17 +134,31 @@ struct KenarAlti: View {
 /// Kenar listesindeki kaydırma kimlikleri.
 enum KenarKimligi: Hashable { case ana, yeni, kayit(Rota) }
 
+/// Seçili satıra kaydırma kararı (saf): her rota için, satırı listede ilk göründüğü anda bir kez. Satır listeye geç girerse
+/// (durum ya da önceki videolar sonradan gelir) ilk görünüşünde kaydırılır; aynı rota için yeniden kaydırılmaz (kullanıcı kaydırmasına karışmaz).
+struct KenarKaydirma: Equatable {
+    private(set) var kaydirilan: Rota?
+    mutating func gerekli(rota: Rota, satirVar: Bool) -> Bool {
+        guard satirVar, kaydirilan != rota else { return false }
+        kaydirilan = rota
+        return true
+    }
+}
+
 struct KenarListe: View {
     let uygulama: UygulamaModeli
     let model: StudyoModeli
     /// Bir kez hesaplanıp kenar ve üst çubuk arasında paylaşılır.
     let bolumler: KenarBolumleri
     @Namespace private var oynatma
+    @State private var kaydirma = KenarKaydirma()
 
     private var anaSecili: Bool { model.rota == .ana }
     private var yeniSecili: Bool { if case .yeni = model.rota { return true } else { return false } }
 
     private var seciliKimlik: KenarKimligi { anaSecili ? .ana : (yeniSecili ? .yeni : .kayit(model.rota)) }
+    /// Seçili satır listede mi (ana sayfa ve yeni video her zaman; kayıtlar yalnız veri gelince).
+    private var seciliSatirVar: Bool { anaSecili || yeniSecili || bolumler.tumu.contains { $0.rota == model.rota } }
 
     var body: some View {
         let paketler = model.paketListesi
@@ -175,12 +189,17 @@ struct KenarListe: View {
                     .padding(.horizontal, Tema.Bosluk.s).padding(.bottom, Tema.Bosluk.m)
                 }
                 .scrollIndicators(.never)
-                // Seçili satır kaydırma alanının dışındaysa görünür kılınır: rota değişince ve ilk açılışta.
-                .onChange(of: model.rota) { okuyucu.scrollTo(seciliKimlik) }
-                .onAppear { okuyucu.scrollTo(seciliKimlik) }
+                // Seçili satır kaydırma alanının dışındaysa görünür kılınır: rota değişince, ilk açılışta ve satır listeye geç girince (bir kez).
+                .onChange(of: model.rota) { kaydir(okuyucu) }
+                .onChange(of: seciliSatirVar) { kaydir(okuyucu) }
+                .onAppear { kaydir(okuyucu) }
             }
             KenarAlti(uygulama: uygulama, model: model, alan: oynatma)
         }
+    }
+
+    private func kaydir(_ okuyucu: ScrollViewProxy) {
+        if kaydirma.gerekli(rota: model.rota, satirVar: seciliSatirVar) { okuyucu.scrollTo(seciliKimlik) }
     }
 
     private func bolum(_ ad: String, adet: Int) -> some View {

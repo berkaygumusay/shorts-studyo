@@ -110,7 +110,7 @@ private struct YanSutun: View {
     let o: any BittiKaynagi
 
     var body: some View {
-        ScrollView {
+        KaydirmaAlani {
             VStack(alignment: .leading, spacing: 10) {
                 dugmeler
                 if let p = o.paket {

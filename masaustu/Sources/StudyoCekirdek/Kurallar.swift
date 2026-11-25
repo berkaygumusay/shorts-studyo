@@ -211,7 +211,7 @@ public enum PaletEylemi: Hashable, Sendable {
 }
 
 public enum PaletGrubu: CaseIterable, Equatable, Sendable {
-    case git, bekleyen, isler, videolar, komutlar
+    case git, bekleyen, isler, videolar, gecmis, komutlar
 
     public var baslik: String {
         switch self {
@@ -219,6 +219,7 @@ public enum PaletGrubu: CaseIterable, Equatable, Sendable {
         case .bekleyen: return "Senden bekleyen"
         case .isler: return "İşler"
         case .videolar: return "Videolar"
+        case .gecmis: return "Geçmiş keşifler"
         case .komutlar: return "Komutlar"
         }
     }
@@ -237,8 +238,9 @@ public struct PaletKaydi: Equatable, Sendable {
 func paletGrubu(_ b: KenarBolumu) -> PaletGrubu {
     switch b {
     case .bekleyen: return .bekleyen
-    case .suren, .tamamlanmayan, .gecmis: return .isler
+    case .suren, .tamamlanmayan: return .isler
     case .video: return .videolar
+    case .gecmis: return .gecmis
     }
 }
 
@@ -251,20 +253,16 @@ public func paletKayitlari(durum: DurumYaniti?, isPaketi: (ad: String, paket: St
         PaletKaydi(baslik: "Ana sayfa", eylem: .git(.ana), grup: .git, sag: "⌘0", simge: "house"),
         PaletKaydi(baslik: "Yeni video", eylem: .yeniKesif, grup: .git, sag: "⌘N", simge: "plus"),
     ]
-    let isliKesifler = Set((durum?.isler ?? []).map(\.kesif))
-    var kesifGoruldu = Set<String>(), isGoruldu = Set<String>(), paketGoruldu = Set<String>()
-    for e in durum?.kesifler ?? [] where kesifGoruldu.insert(e.kimlik).inserted {
-        k.append(PaletKaydi(baslik: e.oyun?.kisaAd ?? e.girdi, eylem: .git(.kesif(e.kimlik)),
-                            grup: paletGrubu(kesifBolumu(e.durum, isiVar: isliKesifler.contains(e.kimlik))), sag: kesifEtiketi(e.durum), simge: "sparkle.magnifyingglass"))
+    // Bölüm ve durum yazısı kenar listesiyle aynı kaynaktan (`kenarBolumleri`) gelir; sıra: keşifler, işler, önceki videolar.
+    let kenar = Dictionary(kenarBolumleri(durum: durum, paketler: paketler).tumu.map { ($0.rota, $0) }, uniquingKeysWith: { a, _ in a })
+    func ekle(_ rota: Rota, _ simge: String) {
+        guard let kayit = kenar[rota] else { return }
+        k.append(PaletKaydi(baslik: kayit.ad, eylem: kayit.eylem, grup: paletGrubu(kayit.bolum), sag: kayit.durum, simge: simge))
     }
-    for i in durum?.isler ?? [] where isGoruldu.insert(i.ad).inserted {
-        k.append(PaletKaydi(baslik: i.baslik, eylem: .git(.isKaydi(i.ad)),
-                            grup: paletGrubu(isBolumu(durum: i.durum, asama: i.asama)), sag: isEtiketi(durum: i.durum, asama: i.asama), simge: "film"))
-    }
-    for p in paketler where paketGoruldu.insert(p.kimlik).inserted {
-        k.append(PaletKaydi(baslik: p.ad, eylem: .git(.paket(p.kimlik)), grup: .videolar,
-                            sag: paketTarihiBicimi(p.tarih), simge: "play.rectangle"))
-    }
+    var goruldu = Set<Rota>()
+    for e in durum?.kesifler ?? [] where goruldu.insert(.kesif(e.kimlik)).inserted { ekle(.kesif(e.kimlik), "sparkle.magnifyingglass") }
+    for i in durum?.isler ?? [] where goruldu.insert(.isKaydi(i.ad)).inserted { ekle(.isKaydi(i.ad), "film") }
+    for p in paketler where goruldu.insert(.paket(p.kimlik)).inserted { ekle(.paket(p.kimlik), "play.rectangle") }
     if let p = isPaketi, !p.paket.isEmpty, durum?.isler.contains(where: { $0.ad == p.ad && $0.durum == .bitti }) == true {
         k.append(PaletKaydi(baslik: "Finder'da göster", eylem: .finderdaGoster(p.paket), grup: .komutlar, sag: "Finder", simge: "folder"))
     }
@@ -291,7 +289,7 @@ public func paletSuz(_ kayitlar: [PaletKaydi], sorgu: String) -> [PaletKaydi] {
     return kayitlar.filter { ham($0.baslik).contains(aranan) || (!$0.sag.hasPrefix("⌘") && ham($0.sag).contains(aranan)) }
 }
 
-/// Gruplu görünüm: grup sırası sabit (Git, Senden bekleyen, İşler, Videolar, Komutlar); boş grup yok; grup içi sıra korunur.
+/// Gruplu görünüm: grup sırası sabit (Git, Senden bekleyen, İşler, Videolar, Geçmiş keşifler, Komutlar); boş grup yok; grup içi sıra korunur.
 public func paletGruplari(_ kayitlar: [PaletKaydi]) -> [(grup: PaletGrubu, kayitlar: [PaletKaydi])] {
     PaletGrubu.allCases.compactMap { g in
         let l = kayitlar.filter { $0.grup == g }

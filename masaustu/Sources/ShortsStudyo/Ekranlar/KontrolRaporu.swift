@@ -25,7 +25,7 @@ struct KontrolRaporu: View {
                         .focused($kapatOdakta)
                 }
                 // İçeriğin ölçüsüne göre yükselir (en çok 440 pt), taşarsa kaydırılır.
-                ScrollView { govde.padding(.trailing, 4).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { yukseklik = $0 } }
+                KaydirmaAlani { govde.padding(.trailing, 4).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { yukseklik = $0 } }
                     .frame(height: min(max(yukseklik, 1), 440))
             }
             .padding(16)

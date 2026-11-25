@@ -130,6 +130,31 @@ struct KesifOturumuTestleri {
         #expect(api.cagri("kesifBaslat") == 1)
     }
 
+    @Test func ara_ana_sayfadayken_basarida_kesfe_gecer() async {
+        let m = await modelKur()
+        m.rota = .ana
+        let b = m.kesifBaslatici()
+        b.gorunduYa()
+        api.ekle("kesifBaslat", .tamam(durum: 202, veri: kesifOrnegi(.calisiyor, kimlik: "kesif-ana")))
+        b.ara("rdr2")
+        #expect(await bekle { m.rota == .kesif("kesif-ana") })
+    }
+
+    @Test func ara_ana_sayfadan_baslayip_baska_yere_gidilirse_gecmez() async {
+        let m = await modelKur()
+        m.rota = .ana
+        let b = m.kesifBaslatici()
+        b.gorunduYa()
+        let kapi = Kapi()
+        api.ekle("kesifBaslat", .tamam(durum: 202, veri: kesifOrnegi(.calisiyor, kimlik: "kesif-ana")), kapi: kapi)
+        b.ara("rdr2")
+        m.rota = .isKaydi("baska")
+        kapi.ac()
+        #expect(await bekle { api.biten("kesifBaslat") == 1 })
+        await yarat()
+        #expect(m.rota == .isKaydi("baska"))
+    }
+
     @Test func ara_kullanici_ayrildiysa_rotaya_dokunmaz() async {
         let m = await modelKur()
         let b = m.kesifBaslatici()

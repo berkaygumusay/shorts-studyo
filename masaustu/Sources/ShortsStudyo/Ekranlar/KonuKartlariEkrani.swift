@@ -13,7 +13,7 @@ struct KonuKartlariEkrani: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollView {
+            KaydirmaAlani {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(verbatim: konuBasligi(kesif)).font(Tema.baslik).foregroundStyle(Tema.parlak)
                         .accessibilityAddTraits(.isHeader)

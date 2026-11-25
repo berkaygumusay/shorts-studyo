@@ -141,7 +141,7 @@ private struct AdimListesi: View {
             BolumBasligi(metin: "Adımlar")
             ViewThatFits(in: .vertical) {
                 liste
-                ScrollView { liste }
+                KaydirmaAlani { liste }
             }
             Spacer(minLength: 0)
         }

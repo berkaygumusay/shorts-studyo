@@ -79,7 +79,12 @@ enum Tema {
     }
 
     // MARK: Yazı: SF Pro (görüntü başlıkları genişletilmiş), belge New York, günlük SF Mono; en küçük 12
+    /// Kenar zemininin malzeme üstündeki opaklığı (siyaha yakın kalır).
+    static let kenarMalzemeOpakligi = 0.88
+
     enum Yazi {
+        /// Eski durum işareti glifi (boyut çağıranın verdiği ölçüdür).
+        static func eskiIsaret(_ boyut: CGFloat) -> Font { Font.system(size: boyut) }
         static let goruntu = Font.system(size: 30, weight: .semibold).width(.expanded)
         static let kutuBasHarf = Font.system(size: 17, weight: .semibold).width(.expanded)
         static let kutuBasHarfBuyuk = Font.system(size: 26, weight: .semibold).width(.expanded)
@@ -141,6 +146,10 @@ enum Tema {
         static let adimIz: CGFloat = 1, adimBitenIz: CGFloat = 2, adimTik: CGFloat = 6, adimPlayhead: CGFloat = 16
         static let paletEn: CGFloat = 640, paletArama: CGFloat = 52, paletSatir: CGFloat = 40, paletBaslik: CGFloat = 34
         static let paletEnCokListe: CGFloat = 380, paletIpucu: CGFloat = 36, paletUstPay: CGFloat = 72, paletBosYuk: CGFloat = 140, paletKesikSatir: CGFloat = 20, acilisIz: CGFloat = 120, paletSolma: CGFloat = 16
+        // Eski durum işareti ve metin alanı (Ortak.swift)
+        static let eskiIsaretHalkaOrani: CGFloat = 0.8, eskiIsaretYukOrani: CGFloat = 1.2, eskiIsaretCizgi: CGFloat = 1.3
+        static let eskiIsaretKesik: [CGFloat] = [2, 1.6]
+        static let alanCerceve: CGFloat = 1, alanCerceveOdak: CGFloat = 1.5, alanHalka: CGFloat = 3
         static let isaretNokta: CGFloat = 6, isaretHalka: CGFloat = 8, isaretCizgi: CGFloat = 2, isaretHalkaCizgi: CGFloat = 1.5
         // Ana sayfa
         static let anaKutu: CGFloat = 56, anaKutuBuyuk: CGFloat = 72, anaKutuKucuk: CGFloat = 28, kahramanEnCok: CGFloat = 760, afisEnAz: CGFloat = 128, anaIkiSutun: CGFloat = 900, anaKartKutu: CGFloat = 96, anaKartEnAz: CGFloat = 260, anaCanliKutu: CGFloat = 112

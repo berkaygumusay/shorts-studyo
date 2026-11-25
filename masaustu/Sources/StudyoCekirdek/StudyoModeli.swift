@@ -169,6 +169,8 @@ public final class StudyoModeli {
         guard dongu == nil else { return }
         nesil += 1
         let benim = nesil
+        yetenekHatalari = 0
+        yetenekAtla = 0
         paketListesi.baslat()   // sunucu hazır: ilk okuma (yoklamanın parçası değil)
         anaSayfa.baslat()
         let kutu = Zayif(self), uyu = self.uyu, aralik = self.aralik
@@ -182,6 +184,8 @@ public final class StudyoModeli {
         okuma?.cancel(); okuma = nil
         turGorevi?.cancel(); turGorevi = nil
         yetenekGorevi?.cancel(); yetenekGorevi = nil
+        yetenekHatalari = 0
+        yetenekAtla = 0
         paketListesi.durdur()
         anaSayfa.durdur()
         sirada = false
@@ -209,6 +213,9 @@ public final class StudyoModeli {
         s.tetikle(elle: false)
         return true
     }
+
+    /// Bir durum okuması uçuşta ve sonucu henüz işlenmedi (testler, yoklama turunun düşmeyeceğini bunla bekler).
+    var okumaSurerken: Bool { sirada }
 
     private func tetikle(elle: Bool) {
         if sirada {
@@ -283,6 +290,12 @@ public final class StudyoModeli {
         }
     }
 
+    /// n. ardışık hatadan sonra atlanacak durum okuması (üs sınırlı: taşma yok, hep 0...9).
+    static func yetenekAtlama(hata n: Int) -> Int {
+        guard n > 0 else { return 0 }
+        return min(10, 1 << min(n - 1, 8)) - 1
+    }
+
     private func yeteneklerBitti(_ s: ApiSonuc<Yetenekler>, _ benim: Int) {
         guard benim == nesil else { return }
         yetenekGorevi = nil
@@ -290,8 +303,8 @@ public final class StudyoModeli {
         case .tamam(_, let v): yetenekler = v; yeteneklerOkundu = true
         case .hata(404, _): yetenekler = .bos; yeteneklerOkundu = true
         case .hata:
-            yetenekHatalari += 1
-            yetenekAtla = min(10, 1 << (yetenekHatalari - 1)) - 1
+            yetenekHatalari = min(yetenekHatalari + 1, 64)
+            yetenekAtla = Self.yetenekAtlama(hata: yetenekHatalari)
         }
     }
 

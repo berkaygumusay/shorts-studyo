@@ -15,15 +15,15 @@ struct IsaretGorunumu: View {
             if halka {
                 // ◌ kesikli, ○ düz halka: ● ile aynı görsel boyut (yazı tipindeki küçük glif yerine çizilir).
                 Circle()
-                    .strokeBorder(Tema.orta, style: StrokeStyle(lineWidth: 1.3, dash: cizgili ? [2, 1.6] : []))
-                    .frame(width: boyut * 0.8, height: boyut * 0.8)
+                    .strokeBorder(Tema.orta, style: StrokeStyle(lineWidth: Tema.Boy.eskiIsaretCizgi, dash: cizgili ? Tema.Boy.eskiIsaretKesik : []))
+                    .frame(width: boyut * Tema.Boy.eskiIsaretHalkaOrani, height: boyut * Tema.Boy.eskiIsaretHalkaOrani)
             } else {
                 Text(verbatim: isaret.sembol)
-                    .font(.system(size: boyut))
+                    .font(Tema.Yazi.eskiIsaret(boyut))
                     .foregroundStyle(isaret.kirmizi ? Tema.hata : Tema.parlak)
             }
         }
-        .frame(minWidth: boyut, minHeight: boyut * 1.2)
+        .frame(minWidth: boyut, minHeight: boyut * Tema.Boy.eskiIsaretYukOrani)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: isaret.erisilebilirlik))
     }
@@ -56,7 +56,7 @@ struct KenarArkaplani: View {
     var body: some View {
         ZStack {
             if malzemeli { MalzemeGorunumu() }
-            Tema.kenar.opacity(malzemeli ? 0.88 : 1)
+            Tema.kenar.opacity(malzemeli ? Tema.kenarMalzemeOpakligi : 1)
         }
         .ignoresSafeArea()
     }
@@ -73,8 +73,8 @@ struct AlanBicimi: ViewModifier {
             .font(Tema.Yazi.ikincil).foregroundStyle(Tema.parlak)
             .padding(.horizontal, Tema.Bosluk.m).frame(minHeight: Tema.Boy.dugmeOrta)
             .background(Tema.yuzey2, in: RoundedRectangle(cornerRadius: Tema.Kose.kontrol))
-            .overlay { RoundedRectangle(cornerRadius: Tema.Kose.kontrol).strokeBorder(odakta ? Tema.parlak : (uzerinde ? Tema.cizgiHover : Tema.cizgiBelirgin), lineWidth: odakta ? 1.5 : 1) }
-            .overlay { if odakta { RoundedRectangle(cornerRadius: Tema.Kose.kontrol + 3).strokeBorder(Tema.halkaSoluk, lineWidth: 3).padding(-3) } }
+            .overlay { RoundedRectangle(cornerRadius: Tema.Kose.kontrol).strokeBorder(odakta ? Tema.parlak : (uzerinde ? Tema.cizgiHover : Tema.cizgiBelirgin), lineWidth: odakta ? Tema.Boy.alanCerceveOdak : Tema.Boy.alanCerceve) }
+            .overlay { if odakta { RoundedRectangle(cornerRadius: Tema.Kose.kontrol + Tema.Boy.alanHalka).strokeBorder(Tema.halkaSoluk, lineWidth: Tema.Boy.alanHalka).padding(-Tema.Boy.alanHalka) } }
             .focused($odakta)
             .onHover { uzerinde = $0 }
     }

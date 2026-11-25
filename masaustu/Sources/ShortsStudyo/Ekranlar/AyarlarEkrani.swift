@@ -7,7 +7,7 @@ struct AyarlarEkrani: View {
     let ajanModelleri: AjanModelleriModeli?
 
     var body: some View {
-        ScrollView {
+        KaydirmaAlani {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 12) {
                     BolumBasligi(metin: "Sunucu")

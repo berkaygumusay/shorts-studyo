@@ -98,7 +98,7 @@ public func kaynakSatirlari(_ k: Konu) -> [KaynakSatiri] {
 
 // MARK: Yeni keşif (rota .yeni)
 
-/// "Yeni keşif" ekranının tek `TekIstek` kapısı. Başarıda yalnız kullanıcı hâlâ bu ekrandaysa (`aktif`) rotayı değiştirir.
+/// "Yeni video" ekranının ve ana sayfa kahramanının tek `TekIstek` kapısı. Başarıda yalnız kullanıcı hâlâ bu ekrandaysa (`aktif`; rota `.yeni` ya da `.ana`) rotayı değiştirir.
 @MainActor @Observable
 public final class KesifBaslatici {
     public let istek = TekIstek()
@@ -127,7 +127,11 @@ public final class KesifBaslatici {
         let model = self.model   // güçlü: oturum bırakılsa da kenar listesi yenilensin
         istek.gonder({ await api.kesifBaslat(oyunAdi: ad) }) { [weak self] k in
             model.yenile()
-            if self?.aktif == true, case .yeni = model.rota { model.rota = .kesif(k.kimlik) }
+            guard self?.aktif == true else { return }
+            switch model.rota {
+            case .yeni, .ana: model.rota = .kesif(k.kimlik)   // arama ana sayfadan da başlar
+            default: break                                    // kullanıcı bu arada başka yere gittiyse rota çekilmez
+            }
         }
     }
 }

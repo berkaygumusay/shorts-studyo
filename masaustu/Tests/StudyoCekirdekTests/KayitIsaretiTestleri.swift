@@ -54,10 +54,10 @@ struct KayitIsaretiTestleri {
         let k = paletKayitlari(durum: d, isPaketi: nil, paketler: [PaketOzeti(kimlik: "2026-11-21-bigfoot", ad: "bigfoot", tarih: "2026-11-21")])
         for r in k { #expect(!r.baslik.contains(" · ") && !["İş", "Keşif", "Video"].contains(r.sag), "\(r.baslik)") }
         let kesif = k.first { $0.eylem == .git(.kesif("k1")) }
-        #expect(kesif?.simge == "sparkle.magnifyingglass" && kesif?.sag == "konu seçimi")
+        #expect(kesif?.simge == "sparkle.magnifyingglass" && kesif?.sag == "konu seçildi")   // işi başlamış keşif: geçmiş (bilinçli değişti)
         #expect(k.first { $0.eylem == .git(.paket("2026-11-21-bigfoot")) }?.sag == "21.11.2026")
         // Durum yazısı aranır; kısayol aranmaz.
-        #expect(paletSuz(k, sorgu: "konu seçimi").map(\.baslik) == [kesif!.baslik])
+        #expect(paletSuz(k, sorgu: "konu seçildi").map(\.baslik) == [kesif!.baslik])
         #expect(paletSuz(k, sorgu: "⌘").isEmpty)
     }
 }
