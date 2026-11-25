@@ -172,7 +172,7 @@ meta = json.load(open(os.path.join(d, "meta.json")))
 m = meta.get(url)
 if "-j" in a:
     if m is None:
-        print("ERROR: unavailable", file=sys.stderr)
+        print("ERROR: [youtube] x: Video unavailable", file=sys.stderr)
         sys.exit(1)
     print(json.dumps(m))
     sys.exit(0)
@@ -511,7 +511,15 @@ def _topla_modul():
     ("Video unavailable (ERROR: satırı yok)", False),                       # yalnız ERROR: satırları sayılır
     ("WARNING: private\nERROR: something odd", False),
     ("ERROR: [youtube] x: Sign in to confirm you're not a bot. Video unavailable", False),
-    ("ERROR: unavailable. HTTP Error 403: Forbidden", False),
+    ("ERROR: Video unavailable. HTTP Error 403: Forbidden", False),
+    ("ERROR: unable to write /private/tmp/x: No space left on device", False),
+    ("ERROR: Unable to open /private/tmp/ham/x.mp4", False),
+    ("ERROR: server unavailable", False),
+    ("ERROR: ffmpeg not found at /private/var/x", False),
+    ("ERROR: service temporarily unavailable, video unavailable", False),
+    ("ERROR: This video is no longer available", True),
+    ("ERROR: This video is not available in your country", True),
+    ("ERROR: unavailable", False),                                      # tam kalıp değil: kuşkuda geçici
     ("ERROR: Video unavailable. Please try again later", False),
     ("ERROR: Unable to download webpage: HTTP Error 503: Service Unavailable", False),
     ("ERROR: <urlopen error timed out>", False),

@@ -81,10 +81,11 @@ def video_saglam_mi(yol):
         raise IncelemeAraciYok(f"{e.__class__.__name__}: {e}")
 
 
-_KALICI = re.compile(r"\b(private|removed|unavailable|terminated|members[- ]only)\b", re.I)
-_GECICI = re.compile(r"HTTP Error (403|5\d\d|429)|timed out|Temporary failure|Connection|Unable to download|"
+_KALICI = re.compile(r"private video|video unavailable|has been removed|video is (no longer|not) available|"
+                     r"account .* terminated|members[- ]only", re.I)
+_GECICI = re.compile(r"HTTP Error (403|5\d\d|429)|timed out|Temporary failure|temporarily|Connection|Unable to download|"
                      r"Network is unreachable|try again later|Sign in to confirm|not a bot|rate[- ]?limit|"
-                     r"Too Many Requests|captcha|proxy|SSL|certificate|HTTP Error", re.I)
+                     r"Too Many Requests|captcha|proxy|SSL|certificate|HTTP Error|No space left|server unavailable", re.I)
 
 
 def kalici_hata_mi(stderr):

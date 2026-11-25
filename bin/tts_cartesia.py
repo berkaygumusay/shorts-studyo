@@ -178,7 +178,7 @@ def main():
             sys.exit(f"hata: {cikti} var ama {sebep} (başkasının ya da elle konmuş ses olabilir); "
                      "yeniden ücret ödemeden/ezmeden durdum, üretmek için --force")
         if bizim and not a.force and {k: v for k, v in mevcut.items() if k != "mp3_sha256"} == ozet:
-            if iz.exists():
+            if iz.exists() and not iz_tmp:   # tmp'de ödenmiş bekleyen ses varsa iz/tmp'ye dokunma (özet B'ye dönülünce ücretsiz tamamlanır)
                 iz.unlink()
             print(f"önbellekte (değişiklik yok): {cikti}")
             return

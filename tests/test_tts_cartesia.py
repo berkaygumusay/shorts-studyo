@@ -366,3 +366,22 @@ def test_eski_bicim_meta_gecerli_sayilir(monkeypatch, tmp_path):
     (ham(tmp_path) / "ham.json").write_text(json.dumps(ozet))
     cagri, hata = uret(monkeypatch, tmp_path, "vamp", "--voice", "v")
     assert hata is None and cagri == []
+
+
+def test_onbellek_dali_bekleyen_odenmis_sesi_silmez_ve_b_ye_donunce_ucretsiz_tamamlanir(monkeypatch, tmp_path):
+    eski = b"ESKI-BIZIM" * 50
+    hazirla(tmp_path, mp3=False)
+    d = ham(tmp_path)
+    (d / "ham.mp3").write_bytes(eski)
+    (d / "ham.json").write_text(json.dumps({**istenen_ozet("v"), "mp3_sha256": hashlib.sha256(eski).hexdigest()}))   # A: geçerli
+    (d / "ham.mp3.tmp").write_bytes(SES_YENI)                                      # B için ödenmiş ses bekliyor
+    iz_yaz(tmp_path, istenen_ozet("baska"), hashlib.sha256(SES_YENI).hexdigest())
+    cagri, hata = uret(monkeypatch, tmp_path, "vamp", "--voice", "v")              # A istendi: önbellek isabeti
+    assert hata is None and cagri == []
+    assert (d / "ham.mp3.tmp").read_bytes() == SES_YENI and (d / "ham.uretiliyor").exists()
+    assert (d / "ham.mp3").read_bytes() == eski
+    cagri, hata = uret(monkeypatch, tmp_path, "vamp", "--voice", "baska")          # B'ye dönüldü: ücretsiz
+    assert hata is None and cagri == []
+    assert (d / "ham.mp3").read_bytes() == SES_YENI
+    assert json.loads((d / "ham.json").read_text())["ses"] == "baska"
+    assert sorted(p.name for p in d.iterdir()) == ["ham.json", "ham.mp3"]
