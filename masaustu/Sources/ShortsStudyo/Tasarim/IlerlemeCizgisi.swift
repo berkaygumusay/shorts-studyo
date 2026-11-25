@@ -5,7 +5,9 @@ struct IlerlemeCizgisi: View {
     let deger: Double?
     var etiket = "İlerleme"
 
-    private var temiz: Double? { deger.flatMap { $0.isFinite ? min(max($0, 0), 1) : 0 } }
+    /// NaN ve sonsuz değerler 0'a, aralık dışı değerler 0...1'e sıkıştırılır; nil belirsizdir.
+    static func temizle(_ d: Double?) -> Double? { d.map { $0.isFinite ? min(max($0, 0), 1) : 0 } }
+    private var temiz: Double? { Self.temizle(deger) }
 
     var body: some View {
         GeometryReader { g in
@@ -20,7 +22,7 @@ struct IlerlemeCizgisi: View {
                     Capsule().fill(Tema.acik).frame(width: x - Tema.Boy.ilerlemeAralik, height: kalin).opacity(temiz == nil ? 0 : 1)
                 }
                 Capsule().fill(Tema.parlak).frame(width: pk, height: tepe).offset(x: x).opacity(temiz == nil ? 0 : 1)
-                Belirsiz(genislik: w, kalin: kalin).opacity(temiz == nil ? 1 : 0)
+                if temiz == nil { Belirsiz(genislik: w, kalin: kalin).transition(.opacity) }
             }
             .frame(width: w, height: g.size.height, alignment: .leading)
             .clipped()

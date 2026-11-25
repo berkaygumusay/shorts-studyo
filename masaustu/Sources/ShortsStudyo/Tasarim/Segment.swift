@@ -5,10 +5,11 @@ struct Segment<Deger: Hashable>: View {
     let secenekler: [(deger: Deger, baslik: String)]
     @Binding var secim: Deger
     var etiket = "Seçenekler"
+    /// Yalnız önizleme: zorlanan hâlin uygulanacağı parça (varsayılan seçili parça).
+    var onizlemeParcasi: Int?
     @Namespace private var alan
     @Environment(\.accessibilityReduceMotion) private var azalt
     @Environment(\.zorlaHal) private var zorla
-    @Environment(\.isEnabled) private var etkin
 
     private var kose: CGFloat { Tema.Kose.kontrol - 2 }
 
@@ -24,7 +25,7 @@ struct Segment<Deger: Hashable>: View {
                 }
                 .buttonStyle(SegmentStili(secili: secili, kose: kose)).focusEffectDisabled()
                 // Önizlemede zorlanan hâl yalnız seçili parçaya uygulanır (hepsi birden yanmasın).
-                .environment(\.zorlaHal, secili ? zorla : nil)
+                .environment(\.zorlaHal, i == (onizlemeParcasi ?? secenekler.firstIndex { $0.deger == secim }) ? zorla : nil)
                 .accessibilityAddTraits(secili ? .isSelected : [])
             }
         }
@@ -33,7 +34,6 @@ struct Segment<Deger: Hashable>: View {
         .overlay { RoundedRectangle(cornerRadius: Tema.Kose.kontrol).strokeBorder(Tema.cizgi, lineWidth: 1) }
         .animation(azalt ? .linear(duration: Tema.Sure.hover) : Tema.Hareket.yay, value: secim)
         .fixedSize()
-        .opacity(etkin ? 1 : 0.5)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: etiket))
     }

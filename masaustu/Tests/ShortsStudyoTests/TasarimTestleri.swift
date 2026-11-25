@@ -62,3 +62,25 @@ struct TasarimTestleri {
         #expect(Tema.ikincil == Tema.ortaGumus && Tema.soluk == Tema.solukGumus && Tema.seciliCerceve == Tema.acik)
     }
 }
+
+@Suite("Tasarım sistemi: davranış")
+struct TasarimDavranisTestleri {
+    @Test func ilerlemeSayisalOlmayanDegerleriTemizler() {
+        #expect(IlerlemeCizgisi.temizle(nil) == nil)
+        #expect(IlerlemeCizgisi.temizle(.nan) == 0)
+        #expect(IlerlemeCizgisi.temizle(.infinity) == 0)
+        #expect(IlerlemeCizgisi.temizle(-0.5) == 0)
+        #expect(IlerlemeCizgisi.temizle(1.7) == 1)
+        #expect(IlerlemeCizgisi.temizle(0.4) == 0.4)
+    }
+
+    @Test func kaliciHataBilgiyleEzilmez() {
+        let hata = ToastMesaji(metin: "Kaydedilemedi", tur: .hata)
+        let bilgi = ToastMesaji(metin: "Kopyalandı", tur: .basari)
+        #expect(ToastMesaji.birlestir(mevcut: hata, yeni: bilgi) == hata)
+        #expect(ToastMesaji.birlestir(mevcut: hata, yeni: nil) == nil)
+        let yeniHata = ToastMesaji(metin: "Kaydedilemedi", tur: .hata)
+        #expect(ToastMesaji.birlestir(mevcut: hata, yeni: yeniHata) == yeniHata)
+        #expect(ToastMesaji.birlestir(mevcut: bilgi, yeni: hata) == hata)
+    }
+}

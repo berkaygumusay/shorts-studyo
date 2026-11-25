@@ -35,19 +35,22 @@ struct AkisDuzeni: Layout {
 struct KartDugmeStili: ButtonStyle {
     /// Devre dışıyken düğmenin kendisi soluklaşır; kartın tamamını başka biri soluklaştırıyorsa kapatılır (çift soluklaşma olmasın).
     var soluklastir = true
+    /// Seçili kart zaten koyu zeminde; hover yüzeyi eklenmez.
+    var secili = false
     func makeBody(configuration: Configuration) -> some View {
-        Govde(icerik: configuration.label, basili: configuration.isPressed, soluklastir: soluklastir)
+        Govde(icerik: configuration.label, basili: configuration.isPressed, soluklastir: soluklastir, secili: secili)
     }
     private struct Govde<I: View>: View {
         let icerik: I
         let basili: Bool
         let soluklastir: Bool
+        let secili: Bool
         @Environment(\.isFocused) private var odakta
         @Environment(\.isEnabled) private var etkin
         @State private var uzerinde = false
         var body: some View {
             icerik
-                .background { RoundedRectangle(cornerRadius: Tema.Kose.kontrol).fill(Tema.yuzey2).padding(-6).opacity(uzerinde && etkin ? 1 : 0) }
+                .background { RoundedRectangle(cornerRadius: Tema.Kose.kontrol).fill(Tema.yuzey2).opacity(uzerinde && etkin && !secili ? 1 : 0) }
                 .onHover { uzerinde = $0 }
                 .hareket(deger: uzerinde)
                 .opacity(etkin || !soluklastir ? (basili ? 0.8 : 1) : 0.5)

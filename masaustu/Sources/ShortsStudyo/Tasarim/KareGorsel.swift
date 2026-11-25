@@ -33,12 +33,14 @@ struct KareGorsel: View {
         case .hazir(let r):
             r.resizable().scaledToFill().allowsHitTesting(false)
         case .yukleniyor:
-            ZStack(alignment: .bottomLeading) {
-                Tema.yuzey2
-                VStack(alignment: .leading, spacing: Tema.Bosluk.xs + 2) {
-                    Capsule().fill(Tema.yuzey3).frame(width: 56, height: 6)
-                    Capsule().fill(Tema.yuzey3).frame(width: 34, height: 6)
-                }.padding(Tema.Bosluk.m)
+            GeometryReader { g in
+                ZStack(alignment: .bottomLeading) {
+                    Tema.yuzey3
+                    VStack(alignment: .leading, spacing: Tema.Bosluk.xs + 2) {
+                        Capsule().fill(Tema.cizgiBelirgin).frame(width: g.size.width * 0.5, height: 6)
+                        Capsule().fill(Tema.cizgiBelirgin).frame(width: g.size.width * 0.3, height: 6)
+                    }.padding(min(Tema.Bosluk.m, g.size.width * 0.12))
+                }
             }
         case .bos:
             ZStack { Tema.yuzey1; simge("film", "Kare yok") }
@@ -75,12 +77,10 @@ private struct OranDuzeni: Layout {
     let oran: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        switch (proposal.width, proposal.height) {
-        case let (w?, h?): return w / h > oran ? CGSize(width: h * oran, height: h) : CGSize(width: w, height: w / oran)
-        case let (w?, nil): return CGSize(width: w, height: w / oran)
-        case let (nil, h?): return CGSize(width: h * oran, height: h)
-        default: return CGSize(width: 160, height: 160 / oran)
-        }
+        // Genişlik verilmişse yükseklik ondan türer (yükseklik önerisi ne olursa olsun); yoksa yükseklikten.
+        if let w = proposal.width { return CGSize(width: w, height: w / oran) }
+        if let h = proposal.height { return CGSize(width: h * oran, height: h) }
+        return CGSize(width: 160, height: 160 / oran)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {

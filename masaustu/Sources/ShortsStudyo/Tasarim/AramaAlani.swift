@@ -19,6 +19,8 @@ struct AramaAlani: View {
     var gonder: (() -> Void)?
     /// Dışarıdan odak yönetimi (örn. ekran açılınca alana odaklan); verilmezse alan kendi odağını tutar.
     var odak: FocusState<Bool>.Binding?
+    /// Aynı hata metni yeniden geldiğinde de duyurulsun diye artan sayaç.
+    var hataSayaci = 0
 
     @FocusState private var icOdak: Bool
     @State private var uzerinde = false
@@ -44,11 +46,11 @@ struct AramaAlani: View {
     private var yazi: Font { boy == .kahraman ? Font.system(size: 18) : (boy == .orta ? Tema.Yazi.govde : Tema.Yazi.ikincil) }
     private var simgeBoyu: CGFloat { boy == .kahraman ? 20 : (boy == .orta ? 15 : 13) }
     private var yanPay: CGFloat { boy == .kahraman ? Tema.Bosluk.l + 4 : (boy == .orta ? Tema.Bosluk.m : Tema.Bosluk.s + 2) }
-    private var zemin: Color { boy == .kahraman && (uzerinde || odakta) ? Tema.yuzey3 : Tema.yuzey2 }
-    private var cerceveRengi: Color {
+    private func zemin(_ h: EtkilesimHali) -> Color { boy == .kahraman && (h.hover || h.odak) ? Tema.yuzey3 : Tema.yuzey2 }
+    private func cerceveRengi(_ h: EtkilesimHali) -> Color {
         if hata != nil { return Tema.hata }
-        if odakta { return Tema.parlak }
-        if uzerinde { return Tema.cizgiHover }
+        if h.odak { return Tema.parlak }
+        if h.hover { return boy == .kahraman ? Tema.cizgiKahramanHover : Tema.cizgiHover }
         return boy == .kahraman ? Tema.cizgiKahraman : Tema.cizgiBelirgin
     }
 
@@ -63,8 +65,8 @@ struct AramaAlani: View {
                 .accessibilityHidden(true)
             }
         }
-        .onChange(of: hata) { _, yeni in
-            if let yeni { AccessibilityNotification.Announcement("Hata: \(yeni)").post() }
+        .onChange(of: HataAnahtari(metin: hata, sayac: hataSayaci)) { _, yeni in
+            if let m = yeni.metin { AccessibilityNotification.Announcement("Hata: \(m)").post() }
         }
     }
 
@@ -84,7 +86,7 @@ struct AramaAlani: View {
                     .focusEffectDisabled()
                     .onSubmit { if gonderilebilir { (gonder ?? eylem?.calistir)?() } }
                     .accessibilityLabel(Text(verbatim: yerTutucu))
-                    .accessibilityValue(Text(verbatim: yukleniyor ? "yükleniyor" : (hata.map { "Hata: \($0)" } ?? "")))
+                    .accessibilityHint(Text(verbatim: yukleniyor ? "Yükleniyor" : (hata.map { "Hata: \($0)" } ?? "")))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if yukleniyor {
@@ -107,8 +109,8 @@ struct AramaAlani: View {
         .padding(.leading, yanPay)
         .padding(.trailing, eylem == nil ? yanPay : pay)
         .frame(height: yukseklik)
-        .background(zemin, in: RoundedRectangle(cornerRadius: kose))
-        .overlay { RoundedRectangle(cornerRadius: kose).strokeBorder(cerceveRengi, lineWidth: h.odak ? 1.5 : 1) }
+        .background(zemin(h), in: RoundedRectangle(cornerRadius: kose))
+        .overlay { RoundedRectangle(cornerRadius: kose).strokeBorder(cerceveRengi(h), lineWidth: h.odak ? 1.5 : 1) }
         .overlay {
             if h.odak { RoundedRectangle(cornerRadius: kose + 4).strokeBorder(Tema.halkaSoluk, lineWidth: 4).padding(-4) }
         }
@@ -119,6 +121,8 @@ struct AramaAlani: View {
         .hareket(deger: h)
     }
 }
+
+private struct HataAnahtari: Equatable { let metin: String?; let sayac: Int }
 
 private struct TemizleStili: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {

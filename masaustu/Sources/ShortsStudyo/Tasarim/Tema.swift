@@ -12,10 +12,10 @@ enum Tema {
     static let cizgiBelirgin = Color.white.opacity(0.16)
     static let cizgiHover = Color.white.opacity(0.28)
     static let cizgiKahraman = Color.white.opacity(0.36)
+    static let cizgiKahramanHover = Color.white.opacity(0.5)
     static let yuzeBasili = Color(hex: 0x29292C)
 
     // MARK: Gümüş (soluk siyahta ≥ 4,5:1)
-    static let beyaz = Color(hex: 0xFFFFFF)
     static let parlak = Color(hex: 0xF5F5F6)
     static let acik = Color(hex: 0xD6D6D9)
     static let ortaGumus = Color(hex: 0xA3A3A8)
@@ -34,7 +34,7 @@ enum Tema {
     static let hataCerceve = Color(hex: 0xE5484D).opacity(0.35)
 
     static let halka = Color(hex: 0xF5F5F6)
-    static let halkaSoluk = Color(hex: 0xF5F5F6).opacity(0.22)
+    static let halkaSoluk = Color.white.opacity(0.16)
     static let golge = Color(hex: 0x000000)
 
     // MARK: Eski adlar (F2 ekranları): yeni değerlere takma ad
@@ -72,7 +72,6 @@ enum Tema {
 
     // MARK: Yazı: SF Pro (görüntü başlıkları genişletilmiş), belge New York, günlük SF Mono; en küçük 12
     enum Yazi {
-        static let goruntu = Font.system(size: 30, weight: .semibold).width(.expanded)
         static let baslik1 = Font.system(size: 22, weight: .semibold).width(.expanded)
         static let baslik2 = Font.system(size: 17, weight: .semibold)
         static let govde = Font.system(size: 14)
@@ -95,17 +94,16 @@ enum Tema {
 
     // MARK: Boşluk, köşe, boy
     enum Bosluk {
-        static let xs: CGFloat = 4, s: CGFloat = 8, m: CGFloat = 12, l: CGFloat = 16, xl: CGFloat = 24, xxl: CGFloat = 32, xxxl: CGFloat = 48
+        static let xs: CGFloat = 4, s: CGFloat = 8, m: CGFloat = 12, l: CGFloat = 16, xl: CGFloat = 24, xxl: CGFloat = 32
     }
     enum Kose {
         static let kontrol: CGFloat = 8, kart: CGFloat = 12, kahraman: CGFloat = 16, kare: CGFloat = 8, tus: CGFloat = 5
-        static let aramaOrta: CGFloat = 10, aramaKucuk: CGFloat = 9, icOrta: CGFloat = 5, icKucuk: CGFloat = 5
+        static let aramaOrta: CGFloat = 10, aramaKucuk: CGFloat = 9, icOrta: CGFloat = 5
     }
     enum Boy {
         static let dugmeBuyuk: CGFloat = 44, dugmeOrta: CGFloat = 34, dugmeKucuk: CGFloat = 28
         static let aramaKahraman: CGFloat = 60, aramaOrta: CGFloat = 40, aramaKucuk: CGFloat = 32
         static let rozet: CGFloat = 22, cip: CGFloat = 28, segment: CGFloat = 28
-        static let aramaIcOrta: CGFloat = 30, aramaIcKucuk: CGFloat = 24
         static let aramaPayKahraman: CGFloat = 8, aramaPayOrta: CGFloat = 5, aramaPayKucuk: CGFloat = 4
         static let ilerlemeCubuk: CGFloat = 3, ilerlemePlayheadYuk: CGFloat = 11, ilerlemeAralik: CGFloat = 2
         static let kareSimge: CGFloat = 20, bosSimge: CGFloat = 28, bosMetinEn: CGFloat = 360, tusEn: CGFloat = 20

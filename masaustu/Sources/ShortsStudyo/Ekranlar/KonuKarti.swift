@@ -65,7 +65,7 @@ struct KonuKarti: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(KartDugmeStili(soluklastir: false)).focusEffectDisabled()   // soluklaştırma kart düzeyinde
+            .buttonStyle(KartDugmeStili(soluklastir: false, secili: secili)).focusEffectDisabled()   // soluklaştırma kart düzeyinde
             .disabled(!konu.tiklanabilir)
             // `.ignore` düğmenin basma eylemini de düşürürdü: yalnız etiket verilir, eylem korunur.
             .accessibilityLabel(Text(verbatim: erisilebilirEtiket(m)))

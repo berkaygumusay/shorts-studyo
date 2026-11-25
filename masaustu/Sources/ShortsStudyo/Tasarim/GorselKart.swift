@@ -26,7 +26,7 @@ struct GorselKartStili: ButtonStyle {
                 .clipShape(sekil)
                 .overlay { sekil.strokeBorder(secili ? Tema.acik : (h.hover ? Tema.cizgiHover : Tema.cizgi), lineWidth: secili ? 2 : 1) }
                 .overlay(alignment: .leading) {
-                    if secili { OynatmaCizgisi().padding(.vertical, Tema.Bosluk.m).offset(x: -Tema.Bosluk.s + 1) }
+                    if secili { OynatmaCizgisi().padding(.vertical, Tema.Bosluk.m) }
                 }
                 .overlay {
                     if h.odak { RoundedRectangle(cornerRadius: Tema.Kose.kart + 4).strokeBorder(Tema.halka, lineWidth: Tema.Boy.halkaKalinlik).padding(-4) }
@@ -52,7 +52,7 @@ struct KartStili: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding(Tema.Bosluk.m)
-                        .background(secili ? Tema.yuzey3 : Tema.yuzey1, in: RoundedRectangle(cornerRadius: Tema.Kose.kart))
+            .background(secili ? Tema.yuzey3 : Tema.yuzey1, in: RoundedRectangle(cornerRadius: Tema.Kose.kart))
             .overlay { RoundedRectangle(cornerRadius: Tema.Kose.kart).strokeBorder(secili ? Tema.acik : Tema.cizgi, lineWidth: secili ? 2 : 1) }
     }
 }

@@ -67,7 +67,9 @@ struct DugmeStili: ButtonStyle {
             .overlay {
                 if h.odak && !kapali {
                     if stil.halkaIcte {
-                        sekil.strokeBorder(Tema.halka, lineWidth: Tema.Boy.halkaKalinlik)
+                        // Açık dolgu üstünde siyah iç halka.
+                        RoundedRectangle(cornerRadius: max(kose - 2, 2)).strokeBorder(a == .birincil ? Tema.siyahMetin : Tema.halka, lineWidth: Tema.Boy.halkaKalinlik)
+                            .padding(2)
                     } else {
                         RoundedRectangle(cornerRadius: kose + Tema.Boy.halkaAralik + Tema.Boy.halkaKalinlik)
                             .strokeBorder(Tema.halka, lineWidth: Tema.Boy.halkaKalinlik)

@@ -163,7 +163,7 @@ struct BilesenKatalogu: View {
                 }
                 HStack(spacing: Tema.Bosluk.l) {
                     SegmentOrnegi()
-                    SegmentOrnegi(basla: 1).environment(\.zorlaHal, .hover)
+                    SegmentOrnegi(parca: 1).environment(\.zorlaHal, .hover)
                     SegmentOrnegi().environment(\.zorlaHal, .odak)
                     SegmentOrnegi().disabled(true)
                 }
@@ -226,8 +226,6 @@ struct BilesenKatalogu: View {
                 BosDurum(simge: "film", baslik: "Henüz video yok", aciklama: "Bir oyun seç, Shorts için konular burada çıksın.",
                          eylem: AramaEylemi(baslik: "Yeni video") { })
                     .frame(width: 340)
-                    .background(Tema.yuzey1, in: RoundedRectangle(cornerRadius: Tema.Kose.kart))
-                    .overlay { RoundedRectangle(cornerRadius: Tema.Kose.kart).strokeBorder(Tema.cizgi, lineWidth: 1) }
             }
             bolum("Yükleniyor durumu") {
                 YukleniyorDurumu(satir: 4, kareli: true).frame(width: 340)
@@ -270,9 +268,10 @@ private struct AramaOrnegi: View {
 
 private struct SegmentOrnegi: View {
     @State var secim: Int
-    init(basla: Int = 0) { _secim = State(initialValue: basla) }
+    var parca: Int?
+    init(basla: Int = 0, parca: Int? = nil) { _secim = State(initialValue: basla); self.parca = parca }
     var body: some View {
-        Segment(secenekler: [(0, "Hepsi"), (1, "Seçilebilir")], secim: $secim, etiket: "Konu süzgeci")
+        Segment(secenekler: [(0, "Hepsi"), (1, "Seçilebilir")], secim: $secim, etiket: "Konu süzgeci", onizlemeParcasi: parca)
     }
 }
 

@@ -40,8 +40,8 @@ struct CipStili: ButtonStyle {
                 .foregroundStyle(secili ? Tema.siyahMetin : (h.hover || h.basili ? Tema.parlak : Tema.acik))
                 .padding(.horizontal, Tema.Bosluk.m)
                 .frame(height: Tema.Boy.cip)
-                .background(secili ? Tema.parlak : (h.basili ? Tema.yuzey3 : (h.hover ? Tema.yuzey3 : Tema.yuzey2)), in: kapsul)
-                .overlay { kapsul.strokeBorder(secili ? Color.clear : (h.hover ? Tema.cizgiHover : Tema.cizgiBelirgin), lineWidth: 1) }
+                .background { kapsul.inset(by: 0.5).fill(secili ? Tema.parlak : (h.basili ? Tema.yuzey3 : (h.hover ? Tema.yuzey3 : Tema.yuzey2))) }
+                .overlay { kapsul.inset(by: 0.5).stroke(secili ? Color.clear : (h.hover ? Tema.cizgiHover : Tema.cizgiBelirgin), lineWidth: 1) }
                 .overlay {
                     if h.odak { RoundedRectangle(cornerRadius: Tema.Boy.cip / 2 + 4).strokeBorder(Tema.halka, lineWidth: Tema.Boy.halkaKalinlik).padding(-4) }
                 }

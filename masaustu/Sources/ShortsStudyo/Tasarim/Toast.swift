@@ -8,6 +8,11 @@ struct ToastMesaji: Equatable, Identifiable {
 
     /// Hata kalıcıdır (kapat düğmesiyle kapanır); diğerleri 4 sn sonra söner.
     var kalici: Bool { tur == .hata }
+    /// Kalıcı bir hata görünürken gelen bilgi/başarı mesajı onu ezmez.
+    static func birlestir(mevcut: ToastMesaji?, yeni: ToastMesaji?) -> ToastMesaji? {
+        if let m = mevcut, m.kalici, let y = yeni, !y.kalici { return m }
+        return yeni
+    }
     var duyuru: String { tur == .hata ? "Hata: \(metin)" : metin }
 }
 
@@ -57,6 +62,10 @@ private struct ToastKatmani: ViewModifier {
                         if !Task.isCancelled, mesaj?.id == m.id { mesaj = nil }
                     }
             }
+        }
+        .onChange(of: mesaj) { eski, yeni in
+            let sonuc = ToastMesaji.birlestir(mevcut: eski, yeni: yeni)
+            if sonuc != yeni { mesaj = sonuc }
         }
         .animation(azalt ? .linear(duration: Tema.Sure.hover) : Tema.Hareket.yay, value: mesaj)
     }

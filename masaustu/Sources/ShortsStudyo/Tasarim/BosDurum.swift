@@ -40,11 +40,11 @@ struct YukleniyorDurumu: View {
             ForEach(0..<satir, id: \.self) { i in
                 HStack(spacing: Tema.Bosluk.m) {
                     if kareli {
-                        RoundedRectangle(cornerRadius: Tema.Kose.kare).fill(Tema.yuzey2).aspectRatio(16.0 / 9.0, contentMode: .fit).frame(width: 64)
+                        RoundedRectangle(cornerRadius: Tema.Kose.kare).fill(Tema.yuzey3).aspectRatio(16.0 / 9.0, contentMode: .fit).frame(width: 64)
                     }
                     GeometryReader { g in
                         VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
-                            Capsule().fill(Tema.yuzey2).frame(width: g.size.width * genislikler[i % genislikler.count], height: 10)
+                            Capsule().fill(Tema.yuzey3).frame(width: g.size.width * genislikler[i % genislikler.count], height: 10)
                             Capsule().fill(Tema.yuzey1).overlay { Capsule().strokeBorder(Tema.cizgi, lineWidth: 1) }
                                 .frame(width: g.size.width * genislikler[(i + 2) % genislikler.count] * 0.7, height: 8)
                         }
