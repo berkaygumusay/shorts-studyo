@@ -397,7 +397,9 @@ export class GercekAjan implements Ajan {
         pathToClaudeCodeExecutable: b.cliYolu,
         permissionMode: "dontAsk",
         settingSources: [],
-        systemPrompt: istem,
+        // snapshot:false — SDK varsayılanı istemi oturumun ilk isteğinde kaydeder ve resume'da farklı istemi yok sayar;
+        // başka aşamanın oturumunu sürdüren aşamalar kendi istemini ancak böyle alır.
+        systemPrompt: { type: "custom", prompt: istem, snapshot: false },
         ...(i.oturum !== null ? { resume: i.oturum } : {}),
         hooks: { PreToolUse: [{ hooks: [kanca], onFailure: "block" }] },
         stderr: (d: string) => {

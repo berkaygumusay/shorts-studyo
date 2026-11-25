@@ -131,7 +131,7 @@ describe("GercekAjan.secenekler", () => {
     expect(o.maxTurns).toBe(40);
     expect(o.maxBudgetUsd).toBe(2);
     expect(o.model).toBe("claude-sonnet-5-5");
-    expect(o.systemPrompt).toBe("# istem metin\n");
+    expect(o.systemPrompt).toEqual({ type: "custom", prompt: "# istem metin\n", snapshot: false });
     const sema = o.outputFormat!.schema as Record<string, unknown>;
     expect(sema.type).toBe("object");
     expect("$schema" in sema).toBe(false);
@@ -148,6 +148,18 @@ describe("GercekAjan.secenekler", () => {
     expect(o.env!.TMPDIR).toBe(o.env!.CLAUDE_CODE_TMPDIR);
     expect(o.env!.TMPDIR!.startsWith(d("gecici"))).toBe(true);
     delete process.env.ARAYUZ_TEST;
+  });
+
+  it("sürdürülen oturumda da aşamanın kendi istemi snapshot'sız verilir", async () => {
+    const bag = bagimlilik();
+    const taze = calistir({ mesajlar: [basariMesaji()] }, bag, istek({ asama: "metin" }));
+    await taze.sonuc;
+    expect(taze.gorulen.options!.systemPrompt).toEqual({ type: "custom", prompt: "# istem metin\n", snapshot: false });
+    // Başka aşamanın başlattığı oturumu sürdüren aşama (ör. kurgu_bak): SDK varsayılanı eski istemi korurdu.
+    const surdur = calistir({ mesajlar: [basariMesaji()] }, bag, istek({ asama: "kurgu_bak", oturum: "s1" }));
+    await surdur.sonuc;
+    expect(surdur.gorulen.options!.resume).toBe("s1");
+    expect(surdur.gorulen.options!.systemPrompt).toEqual({ type: "custom", prompt: "# istem kurgu_bak\n", snapshot: false });
   });
 
   it("oturum varsa resume verir ve modeli her koşuda çözer", async () => {
