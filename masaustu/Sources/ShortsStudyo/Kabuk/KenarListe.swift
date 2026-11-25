@@ -56,58 +56,48 @@ struct KenarListe: View {
     let uygulama: UygulamaModeli
     let model: StudyoModeli
 
+    private var anaSecili: Bool { model.rota == .ana }
     private var yeniSecili: Bool { if case .yeni = model.rota { return true } else { return false } }
 
+    private func gezinme(_ ad: String, kisayol: String, secili: Bool, eylem: @escaping () -> Void) -> some View {
+        Button(action: eylem) {
+            HStack(spacing: 8) {
+                Text(verbatim: ad).font(.system(size: 13)).foregroundStyle(secili ? Tema.parlak : Tema.orta)
+                Spacer(minLength: 4)
+                KisayolRozeti(metin: kisayol)
+            }
+        }
+        .buttonStyle(KenarSatirStili(secili: secili)).focusEffectDisabled()
+        .accessibilityLabel(Text(verbatim: ad))
+        .accessibilityAddTraits(secili ? .isSelected : [])
+    }
+
     var body: some View {
+        let paketler = model.paketListesi
+        let bolumler = kenarBolumleri(durum: model.durum, paketler: paketler.paketler)
         VStack(spacing: 0) {
             Color.clear.frame(height: 40)   // trafik ışıkları payı kaydırmanın dışında
             ScrollView {
             VStack(alignment: .leading, spacing: 2) {
-                Button { uygulama.yeniKesif() } label: {
-                    HStack(spacing: 8) {
-                        Text(verbatim: "＋ Yeni keşif").font(.system(size: 13)).foregroundStyle(yeniSecili ? Tema.parlak : Tema.orta)
-                        Spacer(minLength: 4)
-                        KisayolRozeti(metin: "⌘N")
+                gezinme("Ana sayfa", kisayol: "⌘0", secili: anaSecili) { uygulama.git(.ana) }
+                gezinme("Yeni video", kisayol: "⌘N", secili: yeniSecili) { uygulama.yeniKesif() }
+
+                if bolumler.bos && model.durum != nil && paketler.yuklendi && paketler.hata == nil {
+                    bos("Başlamak için Yeni video").padding(.top, 12)
+                }
+                ForEach(bolumler.dolular, id: \.bolum) { b in
+                    bolum(b.bolum.baslik)
+                    ForEach(b.kayitlar) { k in
+                        KenarSatiri(isaret: k.isaret, ad: k.ad, etiket: k.durum, secili: model.rota == k.rota) { uygulama.git(k.rota) }
+                            .help(Text(verbatim: "\(k.ad) · \(k.durum)"))
                     }
                 }
-                .buttonStyle(KenarSatirStili(secili: yeniSecili)).focusEffectDisabled()
-                .accessibilityLabel(Text(verbatim: "Yeni keşif"))
-                .accessibilityAddTraits(yeniSecili ? .isSelected : [])
-                .padding(.bottom, 4)
-
-                bolum("Keşifler")
-                let kesifler = model.durum?.kesifler ?? []
-                if kesifler.isEmpty { bos("Henüz keşif yok") }
-                ForEach(kesifler, id: \.kimlik) { k in
-                    KenarSatiri(isaret: kesifIsareti(k.durum), ad: k.oyun?.kisaAd ?? k.girdi, etiket: kesifEtiketi(k.durum),
-                                secili: model.rota == .kesif(k.kimlik)) { uygulama.git(.kesif(k.kimlik)) }
+                if let h = paketler.hata {
+                    Text(verbatim: "önceki videolar okunamadı: \(h)").font(.system(size: 11.5)).foregroundStyle(Tema.hataMetin)
+                        .lineLimit(1).truncationMode(.tail)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .accessibilityLabel(Text(verbatim: "Hata: önceki videolar okunamadı: \(h)"))
                 }
-
-                bolum("İşler")
-                let isler = model.durum?.isler ?? []
-                if isler.isEmpty { bos("Henüz iş yok") }
-                ForEach(isler, id: \.ad) { i in
-                    KenarSatiri(isaret: isIsareti(i.durum), ad: i.baslik, etiket: isEtiketi(durum: i.durum, asama: i.asama),
-                                secili: model.rota == .isKaydi(i.ad)) { uygulama.git(.isKaydi(i.ad)) }
-                }
-
-                let onceki = model.paketListesi
-                if onceki.gorunur {
-                    bolum("Önceki videolar")
-                    if let h = onceki.hata {
-                        Text(verbatim: "önceki videolar okunamadı: \(h)").font(.system(size: 11.5)).foregroundStyle(Tema.hataMetin)
-                            .lineLimit(1).truncationMode(.tail)
-                            .padding(.horizontal, 8).padding(.vertical, 3)
-                            .accessibilityLabel(Text(verbatim: "Hata: önceki videolar okunamadı: \(h)"))
-                    }
-                    ForEach(onceki.paketler, id: \.kimlik) { p in
-                        KenarSatiri(isaret: .bitti, ad: p.ad, etiket: paketTarihiBicimi(p.tarih),
-                                    secili: model.rota == .paket(p.kimlik)) { uygulama.git(.paket(p.kimlik)) }
-                    }
-                }
-
-                Text(verbatim: "Galeri · Plan 3").font(.system(size: 13)).foregroundStyle(Tema.soluk.opacity(0.7))
-                    .padding(.horizontal, 8).padding(.top, 18)
             }
             .padding(.horizontal, 8).padding(.top, 4).padding(.bottom, 10)
             }

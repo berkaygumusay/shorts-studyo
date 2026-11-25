@@ -87,7 +87,7 @@ struct KabukTestleri {
 
     @Test func uyari_satirlari() {
         var d = durumYaniti(disk: 1.2)
-        #expect(kabukUyarilari(durum: d, ulasilamiyor: false, hata: nil).disk == "Disk az: 1.2 GB boş; yeni keşif ve üretim başlatılamaz")
+        #expect(kabukUyarilari(durum: d, ulasilamiyor: false, hata: nil).disk == "Disk az: 1.2 GB boş; yeni video ve üretim başlatılamaz")
         d.diskBosGb = 2.0
         #expect(kabukUyarilari(durum: d, ulasilamiyor: false, hata: nil).disk == nil)
         #expect(kabukUyarilari(durum: nil, ulasilamiyor: false, hata: nil) == KabukUyarilari())
@@ -122,7 +122,8 @@ struct KabukTestleri {
 
     @Test func konum_basligi_ve_serit_ozetten() throws {
         let d = try StudyoJSON.coz(DurumYaniti.self, ornek("durum.json"))
-        #expect(konumBasligi(rota: .yeni(oyun: nil), durum: d) == "Yeni keşif")
+        #expect(konumBasligi(rota: .yeni(oyun: nil), durum: d) == "Yeni video")
+        #expect(konumBasligi(rota: .ana, durum: d) == "Ana sayfa")
         #expect(konumBasligi(rota: .kesif("kesif-20261123-a1"), durum: d) == "RDR2 · konu seçimi")
         #expect(konumBasligi(rota: .isKaydi("is-rdr2-gizem"), durum: d) == "RDR2 gizemi")
         #expect(konumBasligi(rota: .isKaydi("yok"), durum: d) == "yok")

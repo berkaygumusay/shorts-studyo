@@ -90,6 +90,7 @@ struct KesifOturumuTestleri {
 
     func modelKur(durum: DurumYaniti? = nil, baslat: Bool = false) async -> StudyoModeli {
         let m = StudyoModeli(api: api, uyu: saat.uyu)
+        m.rota = .yeni(oyun: nil)   // bu testler yeni video ekranından başlar (uygulama varsayılanı artık ana sayfa)
         if let d = durum {
             api.ekle("durum", .tamam(durum: 200, veri: d))
             api.ekle("turler", ApiSonuc<[TurBilgisi]>.tamam(durum: 200, veri: []))

@@ -19,7 +19,7 @@ struct KonuKartlariEkrani: View {
                     if !tiklanabilirKonuVar(kesif) {
                         VStack(alignment: .leading, spacing: 10) {
                             BilgiKutusu(metin: "İki kaynaklı konu bulunamadı.")
-                            Button { oturum.yeniKesif(ayniOyunla: true) } label: { Text(verbatim: "Aynı oyunla yeni keşif") }
+                            Button { oturum.yeniKesif(ayniOyunla: true) } label: { Text(verbatim: "Aynı oyunla yeni video") }
                                 .buttonStyle(IkincilDugmeStili()).focusEffectDisabled()
                         }
                     }

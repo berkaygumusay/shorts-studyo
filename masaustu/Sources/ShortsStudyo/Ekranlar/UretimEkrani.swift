@@ -2,7 +2,7 @@ import SwiftUI
 import StudyoCekirdek
 
 /// Üretim: solda şimdiki adım, ilerleme, "Şu an" ve motor günlüğü; sağda bütün adımlar. Bütün kararlar `UretimOturumu`'nda;
-/// "Durdur", "Sürdür" ve "Yeni keşif" yalnız tıklamayla gider (kısayol ya da varsayılan eylem yok).
+/// "Durdur", "Sürdür" ve "Yeni video" yalnız tıklamayla gider (kısayol ya da varsayılan eylem yok).
 struct UretimEkrani: View {
     @State private var o: UretimOturumu
     @Environment(\.uretimKancasi) private var kanca
@@ -80,7 +80,7 @@ private struct SeritGorunumu: View {
                     .disabled(!o.surdurEtkin)
             }
             if o.yeniKesifGorunur {
-                Button { o.yeniKesif() } label: { Text(verbatim: "Yeni keşif") }
+                Button { o.yeniKesif() } label: { Text(verbatim: "Yeni video") }
                     .buttonStyle(IkincilDugmeStili()).focusEffectDisabled()
                     .disabled(!o.yeniKesifEtkin)
             }

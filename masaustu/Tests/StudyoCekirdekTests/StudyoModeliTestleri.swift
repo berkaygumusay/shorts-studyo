@@ -168,7 +168,7 @@ struct StudyoModeliTestleri {
 
     @Test func varsayilan_rota_ve_taslaklar() {
         let m = model()
-        #expect(m.rota == .yeni(oyun: nil))
+        #expect(m.rota == .ana)   // uygulama ana sayfayla açılır
         m.taslaklar.yaz("is", sha: "s", metin: "m")
         #expect(m.taslaklar.al("is")?.metin == "m")
     }

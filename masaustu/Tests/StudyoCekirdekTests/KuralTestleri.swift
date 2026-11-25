@@ -140,20 +140,22 @@ struct KuralTestleri {
             kesifler: [KesifOzeti(kimlik: "k1", girdi: "rdr2", durum: .konuBekliyor, oyun: ornekOyun, olusturma: "x")],
             isler: [isOzetiOrnegi(ad: "is-a", durum: .bekliyor, asama: .metinOnayi), isOzetiOrnegi(ad: "is-b", durum: .bitti, asama: .bitti)])
         let k = paletKomutlari(durum: d, isPaketi: (ad: "is-b", paket: "kuyruk/is-b"))
-        #expect(k.map(\.baslik) == ["Yeni keşif", "RDR2 · konu seçimi", "B is-a · metin onayı", "B is-b · paketlendi", "Finder'da göster"])
-        #expect(k[0].eylem == .yeniKesif)
-        #expect(k[1].eylem == .git(.kesif("k1")))
-        #expect(k[2].eylem == .git(.isKaydi("is-a")))
-        #expect(k[3].eylem == .git(.isKaydi("is-b")))
-        #expect(k[4].eylem == .finderdaGoster("kuyruk/is-b"))
-        // Onay ya da üretim eylemi yok: eylemler yalnız gezinme, yeni keşif ve Finder.
+        #expect(k.map(\.baslik) == ["Ana sayfa", "Yeni video", "RDR2 · konu seçimi", "B is-a · metin onayı", "B is-b · paketlendi", "Finder'da göster", "Ayarlar"])
+        #expect(k[0].eylem == .git(.ana))
+        #expect(k[1].eylem == .yeniKesif)
+        #expect(k[2].eylem == .git(.kesif("k1")))
+        #expect(k[3].eylem == .git(.isKaydi("is-a")))
+        #expect(k[4].eylem == .git(.isKaydi("is-b")))
+        #expect(k[5].eylem == .finderdaGoster("kuyruk/is-b"))
+        #expect(k[6].eylem == .ayarlar)
+        // Onay ya da üretim eylemi yok: eylemler yalnız gezinme, yeni video, Ayarlar ve Finder.
         for (_, e) in k {
             switch e {   // kapsamlı: yeni bir eylem eklenirse derleme burada durur
-            case .git, .yeniKesif, .finderdaGoster: break
+            case .git, .yeniKesif, .finderdaGoster, .ayarlar: break
             }
         }
         let yalin = paletKomutlari(durum: nil, isPaketi: nil)
-        #expect(yalin.map(\.baslik) == ["Yeni keşif"])
+        #expect(yalin.map(\.baslik) == ["Ana sayfa", "Yeni video", "Ayarlar"])
     }
 
     @Test func palet_finder_yalniz_biten_isde() {

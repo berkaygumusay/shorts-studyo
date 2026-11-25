@@ -176,7 +176,7 @@ struct KesifSurecEkrani: View {
     }
 
     private var yeniKesifDugmesi: some View {
-        Button { oturum.yeniKesif(ayniOyunla: false) } label: { Text(verbatim: "Yeni keşif") }
+        Button { oturum.yeniKesif(ayniOyunla: false) } label: { Text(verbatim: "Yeni video") }
             .buttonStyle(IkincilDugmeStili()).focusEffectDisabled().padding(.top, 12)
     }
 }

@@ -61,6 +61,7 @@ struct PaketOturumuTestleri {
         let m = model()
         m.baslat()
         #expect(await bekle { api.cagri("paketler") == 1 })
+        #expect(await bekle { api.biten("durum") == 1 })   // ilk okuma bitmeden tik yeni istek açmaz (yük altında yarış)
         await tik()                                   // çalışıyor -> çalışıyor
         #expect(await bekle { api.biten("durum") == 2 })
         await yarat()

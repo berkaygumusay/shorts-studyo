@@ -104,8 +104,17 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
 
     func oturumAc(belirtec: String) async -> ApiSonuc<Bos> { .tamam(durum: 200, veri: Bos()) }
 
+    /// Ana sayfa ailesi: "yükleniyor" yanıt hiç dönmez (iptale duyarlı); "hata" sunucu hatası verir.
+    private func asilKal<T: Sendable>() async -> ApiSonuc<T> {
+        try? await Task.sleep(for: .seconds(3600))
+        return .hata(durum: 0, ileti: "sunucuya ulaşılamıyor")
+    }
+
     func durum() async -> ApiSonuc<DurumYaniti> {
         if kesildi.deger { return .hata(durum: 0, ileti: "sunucuya ulaşılamıyor") }
+        if senaryo == "ana-yukleniyor" { return await asilKal() }
+        if senaryo == "ana-hata" { return .hata(durum: 500, ileti: "sunucu hatası (500)") }
+        if var d = OnizlemeVerileri.anaDurum(senaryo: senaryo) { d.diskBosGb = diskGb; return .tamam(durum: 200, veri: d) }
         guard case .tamam(_, var d) = oku("durum.json", DurumYaniti.self) else { return oku("durum.json", DurumYaniti.self) }
         let rdr2 = Oyun(ad: "Red Dead Redemption 2", kisaAd: "RDR2", takmaAdlar: [], yayinci: nil)
         let gta = Oyun(ad: "Grand Theft Auto VI", kisaAd: "GTA 6", takmaAdlar: [], yayinci: "Rockstar Games")
@@ -194,7 +203,12 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     func durdur(ad: String) async -> ApiSonuc<IsKaydi> { .hata(durum: 400, ileti: Self.yok) }
     func surdur(ad: String) async -> ApiSonuc<IsKaydi> { .hata(durum: 400, ileti: Self.yok) }
     func medya(ad: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> { .hata(durum: 404, ileti: Self.yok) }
-    func paketler() async -> ApiSonuc<PaketListesi> { oku("paketler.json", PaketListesi.self) }
+    func paketler() async -> ApiSonuc<PaketListesi> {
+        if senaryo == "ana-yukleniyor" { return await asilKal() }
+        if senaryo == "ana-hata" { return .hata(durum: 500, ileti: "sunucu hatası (500)") }
+        if let l = OnizlemeVerileri.anaPaketler(senaryo: senaryo) { return .tamam(durum: 200, veri: l) }
+        return oku("paketler.json", PaketListesi.self)
+    }
     func paketOku(kimlik: String) async -> ApiSonuc<PaketAyrintisi> {
         guard case .tamam(let d, var p) = oku("paket.json", PaketAyrintisi.self) else { return oku("paket.json", PaketAyrintisi.self) }
         if senaryo == "paket-eksik" {
@@ -205,6 +219,7 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     func paketMedya(kimlik: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> { .hata(durum: 404, ileti: Self.yok) }
     func ajanModelleri() async -> ApiSonuc<AjanModelleri> { oku("ajan-modeller.json", AjanModelleri.self) }
     func ajanModelleriKaydet(genel: String?, asamalar: [String: String?]?) async -> ApiSonuc<AjanModelleri> { .hata(durum: 400, ileti: Self.yok) }
+    func yetenekler() async -> ApiSonuc<Yetenekler> { .hata(durum: 404, ileti: Self.yok) }
     func olayIstegi(yol: OlayYolu, sonra: Int) -> URLRequest { URLRequest(url: URL(string: "http://127.0.0.1:1/")!) }
     func medyaURL(ad: String, anahtar: MedyaAnahtari) -> URL { URL(string: "http://127.0.0.1:1/")! }
     func paketMedyaURL(kimlik: String, anahtar: MedyaAnahtari) -> URL { URL(string: "http://127.0.0.1:1/")! }
@@ -269,7 +284,7 @@ private struct OnizlemeOlayKaynagi: OlayKaynagi {
 enum Onizleme {
     static let ekranlar = ["kabuk", "kilit", "acilamadi", "ayarlar", "uyari", "palet", "yeni-kesif", "tur", "konu", "kesif-calisiyor", "kesif-hata",
                             "metin", "metin-cakisma", "metin-uyari", "metin-dar", "uretim", "uretim-hata", "rapor", "bitti", "bitti-dar", "paket", "paket-eksik",
-                            "tur-uzun", "konu-cok", "konu-bos", "oyun-secimi", "sirada", "ulasilamiyor", "gorsel-galeri", "bilesenler"]
+                            "tur-uzun", "konu-cok", "konu-bos", "oyun-secimi", "sirada", "ulasilamiyor", "gorsel-galeri", "bilesenler"] + OnizlemeVerileri.anaSenaryolari
 
     static let varsayilanBoyut = CGSize(width: 1200, height: 800)
 
@@ -360,6 +375,7 @@ enum Onizleme {
                                 "uretim": "uretim", "uretim-hata": "uretim-hata", "rapor": "rapor", "bitti": "bitti", "bitti-dar": "bitti-dar",
                                 "paket": "paket", "paket-eksik": "paket-eksik", "tur-uzun": "tur-uzun", "konu-cok": "konu-cok", "konu-bos": "konu-bos",
                                 "oyun-secimi": "oyun-secimi", "sirada": "sirada", "ulasilamiyor": "ulasilamiyor"][ad]
+            ?? (OnizlemeVerileri.anaSenaryolari.contains(ad) ? ad : nil)
         let api = OnizlemeAPI(klasor: klasor, kilitli: ad == "kilit", diskGb: ad == "uyari" ? 1.2 : 42.5, senaryo: senaryo)
         let surec = OnizlemeSureci(stderr: ad == "acilamadi" ? [
             "> shorts-arayuz@0.1.0 duman:sunucu",
@@ -401,18 +417,27 @@ enum Onizleme {
                 m.rota = .isKaydi(MetinOrnegi.ad)
             } else if ad.hasPrefix("paket") {
                 m.rota = .paket("2026-11-21-bigfoot")
+            } else if OnizlemeVerileri.anaSenaryolari.contains(ad) {
+                m.rota = .ana
             } else {
                 m.rota = ad == "yeni-kesif" ? .yeni(oyun: "Red Dead Redemption 2") : .kesif("kesif-20261123-a1")
             }
-            try await bekle("durum") { m.durum != nil }
-            try await bekle("önceki videolar") { m.paketListesi.yuklendi }
-            if ad == "palet" { uyg.palet.ac() }
+            if ad == "ana-yukleniyor" {
+                try await Task.sleep(for: .milliseconds(300))   // yanıt hiç gelmez: iskelet görünür
+            } else if ad == "ana-hata" {
+                try await bekle("hata") { m.hata != nil }
+            } else {
+                try await bekle("durum") { m.durum != nil }
+                try await bekle("önceki videolar") { m.paketListesi.yuklendi }
+                if m.durum?.sira.calisan != nil, OnizlemeVerileri.anaSenaryolari.contains(ad) { try await bekle("ilerleme") { m.anaSayfa.ilerleme != nil } }
+            }
+            if ad == "palet" || ad.hasPrefix("palet-") { uyg.palet.ac() }
             if ad == "ulasilamiyor" {
                 api.baglantiyiKes()
                 m.yenile()
                 try await bekle("ulaşılamıyor") { m.ulasilamiyor }
             }
-            let varsayilan = ad == "metin-dar" || ad == "bitti-dar" ? CGSize(width: 900, height: 600) : varsayilanBoyut
+            let varsayilan = ad == "metin-dar" || ad == "bitti-dar" ? CGSize(width: 900, height: 600) : (ad == "ana-uzun" ? CGSize(width: 900, height: 720) : varsayilanBoyut)
             boyut = CGSize(width: s.genislik ?? Int(varsayilan.width), height: s.yukseklik ?? Int(varsayilan.height))
             govde = AnyView(AnaPencere(uygulama: uyg))
         }
@@ -433,6 +458,7 @@ enum Onizleme {
         }()
         let tam = AnyView(govde.environment(\.kenarMalzemeli, false).environment(\.gorselYukle, false)
             .environment(\.onizlemeGorseli, { OnizlemeGorselleri.resim(anahtar: $0, oran: $1) }).environment(\.zorlaHal, s.hal)
+            .environment(\.onizlemePaletSorgusu, ad == "palet-sonuc" ? "gizem" : (ad == "palet-bos" ? "zzz" : nil))
             .environment(\.kaynaklarAcik, ad == "konu").environment(\.kesifKancasi, kanca).environment(\.uretimKancasi, uretimKancasi))
         try await yaz(tam, boyut: boyut, cikti: cikti)
         await akis.kapat()

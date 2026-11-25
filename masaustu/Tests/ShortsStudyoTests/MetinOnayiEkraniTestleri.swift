@@ -40,6 +40,7 @@ private final class EkranAPI: StudyoAPI, @unchecked Sendable {
     func paketOku(kimlik: String) async -> ApiSonuc<PaketAyrintisi> { .hata(durum: 404, ileti: Self.yok) }
     func paketMedya(kimlik: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> { .hata(durum: 404, ileti: Self.yok) }
     func ajanModelleri() async -> ApiSonuc<AjanModelleri> { .hata(durum: 404, ileti: Self.yok) }
+    func yetenekler() async -> ApiSonuc<Yetenekler> { .hata(durum: 404, ileti: Self.yok) }
     func ajanModelleriKaydet(genel: String?, asamalar: [String: String?]?) async -> ApiSonuc<AjanModelleri> { .hata(durum: 400, ileti: Self.yok) }
     func olayIstegi(yol: OlayYolu, sonra: Int) -> URLRequest { URLRequest(url: URL(string: "http://127.0.0.1:1/")!) }
     func medyaURL(ad: String, anahtar: MedyaAnahtari) -> URL { URL(string: "http://127.0.0.1:1/")! }

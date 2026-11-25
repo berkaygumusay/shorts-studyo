@@ -151,6 +151,7 @@ struct PaketTestleri {
         #expect(ekranSec(rota: r, kesif: nil, is: nil) == .paket)
         #expect(!adimSeridiGorunur(rota: r))
         #expect(adimSeridiGorunur(rota: .yeni(oyun: nil)) && adimSeridiGorunur(rota: .kesif("k")) && adimSeridiGorunur(rota: .isKaydi("x")))
+        #expect(!adimSeridiGorunur(rota: .ana))
         // Başlık yalnız kimlikten: liste henüz yüklenmeden de çalışır.
         #expect(konumBasligi(rota: r, durum: nil) == "bigfoot")
         #expect(konumBasligi(rota: .paket("bozuk"), durum: nil) == "bozuk")

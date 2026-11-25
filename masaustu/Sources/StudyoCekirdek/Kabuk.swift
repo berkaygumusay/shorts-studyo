@@ -24,7 +24,7 @@ public func kabukEkrani(asama: AcilisAkisi.Asama) -> KabukEkrani {
     }
 }
 
-/// Menü ve klavye kısayollarının açıklığı. Kilitliyken ya da sunucu hazır değilken gezinme ve yeni keşif kapalıdır.
+/// Menü ve klavye kısayollarının açıklığı. Kilitliyken ya da sunucu hazır değilken gezinme ve yeni video kapalıdır.
 /// Hiçbiri onay ya da üretim başlatamaz. (Ayarlar ve çıkış kapıya bağlı değildir.)
 public struct KabukKomutDurumu: Equatable, Sendable {
     public var yeniKesifEtkin: Bool
@@ -86,7 +86,7 @@ public struct KabukUyarilari: Equatable, Sendable {
 public func kabukUyarilari(durum: DurumYaniti?, ulasilamiyor: Bool, hata: String?) -> KabukUyarilari {
     var u = KabukUyarilari()
     if let gb = durum?.diskBosGb, gb < DISK_ESIGI_GB {
-        u.disk = "Disk az: \(String(format: "%.1f", gb)) GB boş; yeni keşif ve üretim başlatılamaz"
+        u.disk = "Disk az: \(String(format: "%.1f", gb)) GB boş; yeni video ve üretim başlatılamaz"
     }
     u.baglanti = ulasilamiyor ? KabukUyarilari.ULASILAMIYOR : hata
     return u
@@ -127,7 +127,8 @@ public let SERIT_ADIMLARI = ["Oyun", "Tür", "Konu", "Metin", "Üretim", "Video"
 
 public func konumBasligi(rota: Rota, durum: DurumYaniti?) -> String {
     switch rota {
-    case .yeni: return "Yeni keşif"
+    case .ana: return "Ana sayfa"
+    case .yeni: return "Yeni video"
     case .kesif(let k):
         guard let e = durum?.kesifler.first(where: { $0.kimlik == k }) else { return "Keşif" }
         return "\(e.oyun?.kisaAd ?? e.girdi) · \(kesifEtiketi(e.durum))"
@@ -141,7 +142,7 @@ public func konumBasligi(rota: Rota, durum: DurumYaniti?) -> String {
 /// Şerit konumu yalnız durum özetlerinden; bağlı oturum varsa `StudyoModeli.seritKonumu` onun `adimSeridiKonumu`'nu kullanır, bu yalnız yedektir.
 public func seritKonumuOzetten(rota: Rota, durum: DurumYaniti?) -> Int {
     switch rota {
-    case .yeni: return 0
+    case .ana, .yeni: return 0
     case .kesif(let k):
         switch durum?.kesifler.first(where: { $0.kimlik == k })?.durum {
         case .turBekliyor?, .taraniyor?: return 1

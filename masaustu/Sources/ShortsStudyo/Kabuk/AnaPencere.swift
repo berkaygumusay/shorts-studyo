@@ -89,7 +89,7 @@ private struct Detay: View {
                 }
                 .padding(.horizontal, 16).padding(.bottom, 8)
             }
-            EkranYonlendirici(model: model)
+            EkranYonlendirici(model: model) { uygulama.git($0) }
         }
         .background(Tema.zemin)
         // Eylem hatası yalnız gösterildiği ekrana aittir: gezinme ya da model değişimi (sunucu yeniden denemesi) onu siler.

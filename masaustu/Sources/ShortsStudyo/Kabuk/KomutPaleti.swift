@@ -8,12 +8,12 @@ struct KomutPaleti: View {
     @State private var sorgu = ""
     @State private var secim = 0
     @FocusState private var odakta: Bool
+    @Environment(\.onizlemePaletSorgusu) private var onizlemeSorgusu
 
-    private var komutlar: [(baslik: String, eylem: PaletEylemi)] {
-        let hepsi = paletKomutlari(durum: model.durum, isPaketi: model.seciliIsPaketi,
+    private var komutlar: [PaletKaydi] {
+        let hepsi = paletKayitlari(durum: model.durum, isPaketi: model.seciliIsPaketi,
                                    paketler: model.paketListesi.paketler, paketDizini: model.seciliPaketDizini)
-        let q = sorgu.trimmingCharacters(in: .whitespaces)
-        return q.isEmpty ? hepsi : hepsi.filter { $0.baslik.localizedCaseInsensitiveContains(q) }
+        return paletSuz(hepsi, sorgu: sorgu)
     }
 
     var body: some View {
@@ -56,7 +56,10 @@ struct KomutPaleti: View {
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(.isModal)
         }
-        .onAppear { odakta = true }
+        .onAppear {
+            odakta = true
+            if let q = onizlemeSorgusu { sorgu = q }
+        }
         .onChange(of: sorgu) { secim = 0 }
         .onExitCommand { uygulama.paletKapat() }
     }

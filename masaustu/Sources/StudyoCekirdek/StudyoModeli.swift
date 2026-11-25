@@ -37,10 +37,20 @@ public final class StudyoModeli {
     public private(set) var ulasilamiyor = false
     public private(set) var hata: String?
     public private(set) var turler: [TurBilgisi] = []
-    public var rota: Rota = .yeni(oyun: nil)
+    /// Ana sayfa dışına çıkınca ilerleme okuması durur (imza sıfırlanır); döndüğünde güncel durumla yeniden başlar.
+    public var rota: Rota = .ana {
+        didSet { if rota != oldValue { anaSayfa.durumDegisti(rota == .ana ? durum : nil) } }
+    }
+    /// API v3 yetenekleri (`/api/yetenekler`). Okunamadı/404 ise boş küme: özellik gizli.
+    public private(set) var yetenekler: Yetenekler = .bos
+    /// Ana sayfanın canlı verisi (yalnız çalışan işin ilerlemesi ve görünür kareler).
+    public let anaSayfa: AnaSayfaModeli
     @ObservationIgnored public let taslaklar: TaslakDeposu
     /// "Önceki videolar" bölümü: yoklamaya katılmaz (sunucu hazır olunca, bir iş bitince ve pencere öne gelince okunur).
     public let paketListesi: PaketListesiModeli
+
+    /// Sunucu bu özelliği bildiriyor mu (`model.yetenek("galeri")`).
+    public func yetenek(_ anahtar: String) -> Bool { yetenekler.iceriyor(anahtar) }
 
     public var kilitli: Bool { durum?.kilitli == true }
     public var diskAz: Bool { durum.map { $0.diskBosGb < DISK_ESIGI_GB } ?? false }
@@ -104,6 +114,8 @@ public final class StudyoModeli {
     @ObservationIgnored private var sirada = false
     @ObservationIgnored private var tekrar = false
     @ObservationIgnored private var turlerOkundu = false
+    @ObservationIgnored private var yeteneklerOkundu = false
+    @ObservationIgnored nonisolated(unsafe) private var yetenekGorevi: Task<Void, Never>?
     @ObservationIgnored nonisolated(unsafe) private var dongu: Task<Void, Never>?
     @ObservationIgnored nonisolated(unsafe) private var okuma: Task<Void, Never>?
     @ObservationIgnored nonisolated(unsafe) private var turGorevi: Task<Void, Never>?
@@ -117,12 +129,14 @@ public final class StudyoModeli {
         self.uyu = uyu
         self.taslaklar = taslaklar ?? TaslakDeposu()
         self.paketListesi = PaketListesiModeli(api: api)
+        self.anaSayfa = AnaSayfaModeli(api: api)
     }
 
     deinit {
         dongu?.cancel()
         okuma?.cancel()
         turGorevi?.cancel()
+        yetenekGorevi?.cancel()
     }
 
     public func turAdi(_ anahtar: String) -> String { turler.first { $0.anahtar == anahtar }?.ad ?? anahtar }
@@ -153,6 +167,7 @@ public final class StudyoModeli {
         nesil += 1
         let benim = nesil
         paketListesi.baslat()   // sunucu hazır: ilk okuma (yoklamanın parçası değil)
+        anaSayfa.baslat()
         let kutu = Zayif(self), uyu = self.uyu, aralik = self.aralik
         dongu = Task { await Self.dongu(kutu: kutu, uyu: uyu, aralik: aralik, benim: benim) }
     }
@@ -163,7 +178,9 @@ public final class StudyoModeli {
         dongu?.cancel(); dongu = nil
         okuma?.cancel(); okuma = nil
         turGorevi?.cancel(); turGorevi = nil
+        yetenekGorevi?.cancel(); yetenekGorevi = nil
         paketListesi.durdur()
+        anaSayfa.durdur()
         sirada = false
         tekrar = false
     }
@@ -222,6 +239,8 @@ public final class StudyoModeli {
             ulasilamiyor = false
             hata = nil
             turleriOku()
+            yetenekleriOku()
+            anaSayfa.durumDegisti(rota == .ana ? v : nil)
         case .yanit(.hata(let d, let ileti)):
             if d == 0 {
                 ulasilamiyor = true
@@ -245,6 +264,28 @@ public final class StudyoModeli {
         turGorevi = Task {
             let s = await api.turler()
             kutu.nesne?.turlerBitti(s, benim)
+        }
+    }
+
+    /// Bir kez okunur (sunucu hazır olunca, ilk başarılı durumdan sonra). 404 (eski sunucu) kesindir: boş küme, yeniden denenmez;
+    /// başka hata ya da ulaşılamama sonraki başarılı durum okumasında yeniden denenir.
+    private func yetenekleriOku() {
+        guard !yeteneklerOkundu, yetenekGorevi == nil else { return }
+        let benim = nesil
+        let kutu = Zayif(self), api = self.api
+        yetenekGorevi = Task {
+            let s = await api.yetenekler()
+            kutu.nesne?.yeteneklerBitti(s, benim)
+        }
+    }
+
+    private func yeteneklerBitti(_ s: ApiSonuc<Yetenekler>, _ benim: Int) {
+        guard benim == nesil else { return }
+        yetenekGorevi = nil
+        switch s {
+        case .tamam(_, let v): yetenekler = v; yeteneklerOkundu = true
+        case .hata(404, _): yetenekler = .bos; yeteneklerOkundu = true
+        case .hata: break
         }
     }
 

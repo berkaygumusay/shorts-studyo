@@ -39,6 +39,7 @@ struct ShortsStudyoUygulamasi: App {
         .windowStyle(.hiddenTitleBar)
         .commands {
             CommandGroup(replacing: .newItem) {
+                AnaSayfaKomutu(uygulama: uygulama)
                 YeniKesifKomutu(uygulama: uygulama)
                 PaletKomutu(uygulama: uygulama)
             }
@@ -60,8 +61,21 @@ private struct YeniKesifKomutu: View {
             pencereAc(id: "ana")
             NSApp.activate(ignoringOtherApps: true)
             uygulama.yeniKesif()
-        } label: { Text(verbatim: "Yeni keşif") }
+        } label: { Text(verbatim: "Yeni video") }
             .keyboardShortcut("n", modifiers: .command)
+    }
+}
+
+private struct AnaSayfaKomutu: View {
+    let uygulama: UygulamaModeli
+    @Environment(\.openWindow) private var pencereAc
+    var body: some View {
+        Button {
+            pencereAc(id: "ana")
+            NSApp.activate(ignoringOtherApps: true)
+            uygulama.anaSayfa()
+        } label: { Text(verbatim: "Ana sayfa") }
+            .keyboardShortcut("0", modifiers: .command)
     }
 }
 

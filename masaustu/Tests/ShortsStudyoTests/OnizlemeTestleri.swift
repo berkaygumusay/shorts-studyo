@@ -25,6 +25,25 @@ struct OnizlemeTestleri {
         for ad in ["tur-uzun", "konu-cok", "konu-bos", "oyun-secimi", "sirada", "ulasilamiyor"] { #expect(Onizleme.ekranlar.contains(ad)) }
     }
 
+    @Test func anaSayfaSenaryolariKayitliVeVerisiTutarli() {
+        for ad in ["ana", "ana-bos", "ana-yukleniyor", "ana-hata", "ana-uzun", "palet-sonuc", "palet-bos", "kenar-uzun"] {
+            #expect(Onizleme.ekranlar.contains(ad), "\(ad)")
+            #expect(OnizlemeVerileri.anaSenaryolari.contains(ad), "\(ad)")
+        }
+        // Dolu ana sayfa dört bölümün hepsini ve en az beş oyunu gösterir.
+        let dolu = OnizlemeVerileri.anaDurum(senaryo: "ana")
+        let paket = PaketOzeti(kimlik: "2026-11-21-bigfoot", ad: "bigfoot", tarih: "2026-11-21")
+        let b = kenarBolumleri(durum: dolu, paketler: [paket])
+        #expect(b.dolular.map(\.bolum) == KenarBolumu.allCases)
+        #expect(sonOyunlar(durum: dolu).count >= 5)
+        #expect(dolu?.sira.calisan == "is:is-rdr2-gizem")
+        // Boş senaryo gerçekten boş, uzun kenar listesi 20+ kayıt.
+        #expect(kenarBolumleri(durum: OnizlemeVerileri.anaDurum(senaryo: "ana-bos"), paketler: []).bos)
+        let uzun = kenarBolumleri(durum: OnizlemeVerileri.anaDurum(senaryo: "kenar-uzun"), paketler: OnizlemeVerileri.anaPaketler(senaryo: "kenar-uzun")?.paketler ?? [PaketOzeti]())
+        #expect(uzun.tumu.count >= 20)
+        #expect(OnizlemeVerileri.anaDurum(senaryo: "tur") == nil)   // ana ailesi dışı: fikstür dosyası
+    }
+
     @Test(arguments: 0..<OnizlemeGorselleri.sahneSayisi) func sahneCizilirVeBosDegildir(n: Int) throws {
         for yatay in [true, false] {
             let r = try #require(OnizlemeGorselleri.ciz(sahne: n, tohum: 42, yatay: yatay))
