@@ -284,7 +284,7 @@ private struct OnizlemeOlayKaynagi: OlayKaynagi {
 enum Onizleme {
     static let ekranlar = ["kabuk", "kilit", "acilamadi", "ayarlar", "uyari", "palet", "yeni-kesif", "tur", "konu", "kesif-calisiyor", "kesif-hata",
                             "metin", "metin-cakisma", "metin-uyari", "metin-dar", "uretim", "uretim-hata", "rapor", "bitti", "bitti-dar", "paket", "paket-eksik",
-                            "tur-uzun", "konu-cok", "konu-bos", "oyun-secimi", "sirada", "ulasilamiyor", "gorsel-galeri", "bilesenler"] + OnizlemeVerileri.anaSenaryolari
+                            "tur-uzun", "konu-cok", "konu-bos", "oyun-secimi", "sirada", "ulasilamiyor", "aciliyor", "konum-uzun", "gorsel-galeri", "bilesenler"] + OnizlemeVerileri.anaSenaryolari
 
     static let varsayilanBoyut = CGSize(width: 1200, height: 800)
 
@@ -374,7 +374,7 @@ enum Onizleme {
                                 "metin": "metin", "metin-cakisma": "metin-cakisma", "metin-uyari": "metin-uyari", "metin-dar": "metin-dar",
                                 "uretim": "uretim", "uretim-hata": "uretim-hata", "rapor": "rapor", "bitti": "bitti", "bitti-dar": "bitti-dar",
                                 "paket": "paket", "paket-eksik": "paket-eksik", "tur-uzun": "tur-uzun", "konu-cok": "konu-cok", "konu-bos": "konu-bos",
-                                "oyun-secimi": "oyun-secimi", "sirada": "sirada", "ulasilamiyor": "ulasilamiyor"][ad]
+                                "oyun-secimi": "oyun-secimi", "sirada": "sirada", "ulasilamiyor": "ulasilamiyor", "konum-uzun": "ana-uzun"][ad]
             ?? (OnizlemeVerileri.anaSenaryolari.contains(ad) ? ad : nil)
         let api = OnizlemeAPI(klasor: klasor, kilitli: ad == "kilit", diskGb: ad == "uyari" ? 1.2 : 42.5, senaryo: senaryo)
         let surec = OnizlemeSureci(stderr: ad == "acilamadi" ? [
@@ -391,7 +391,7 @@ enum Onizleme {
         let akis = AcilisAkisi(depo: klasor.deletingLastPathComponent().deletingLastPathComponent(), ortam: [:], ayarlar: StudyoAyarlari(),
                                surecUret: { _ in surec }, istemciUret: { _ in api })
         let uyg = UygulamaModeli(acilis: akis, ayarlar: AyarlarModeli(ortam: ortam, defaults: defaults))
-        await akis.baslat()
+        if ad != "aciliyor" { await akis.baslat() }   // açılıyor: sunucu hiç hazır olmaz, ilk aşamada kalır
 
         let boyut: CGSize
         let govde: AnyView
@@ -400,7 +400,7 @@ enum Onizleme {
             await akis.ajanModelleri?.yukle()
             boyut = CGSize(width: s.genislik ?? 560, height: s.yukseklik ?? 700)
             govde = AnyView(AyarlarSahnesi(uygulama: uyg))
-        case "acilamadi":
+        case "acilamadi", "aciliyor":
             boyut = CGSize(width: s.genislik ?? 1200, height: s.yukseklik ?? 800)
             govde = AnyView(AnaPencere(uygulama: uyg))
         default:
@@ -417,6 +417,8 @@ enum Onizleme {
                 m.rota = .isKaydi(MetinOrnegi.ad)
             } else if ad.hasPrefix("paket") {
                 m.rota = .paket("2026-11-21-bigfoot")
+            } else if ad == "konum-uzun" {
+                m.rota = .isKaydi("is-uzun-1")   // üst çubukta çok uzun konum: dar pencerede kesilir, ⌘K kalır
             } else if OnizlemeVerileri.anaSenaryolari.contains(ad) {
                 m.rota = .ana
             } else {
@@ -437,7 +439,7 @@ enum Onizleme {
                 m.yenile()
                 try await bekle("ulaşılamıyor") { m.ulasilamiyor }
             }
-            let varsayilan = ad == "metin-dar" || ad == "bitti-dar" ? CGSize(width: 900, height: 600) : (ad == "ana-uzun" ? CGSize(width: 900, height: 720) : varsayilanBoyut)
+            let varsayilan = ad == "metin-dar" || ad == "bitti-dar" ? CGSize(width: 900, height: 600) : (ad == "ana-uzun" || ad == "konum-uzun" ? CGSize(width: 900, height: 720) : varsayilanBoyut)
             boyut = CGSize(width: s.genislik ?? Int(varsayilan.width), height: s.yukseklik ?? Int(varsayilan.height))
             govde = AnyView(AnaPencere(uygulama: uyg))
         }

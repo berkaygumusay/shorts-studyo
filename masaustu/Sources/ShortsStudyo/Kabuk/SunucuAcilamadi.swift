@@ -1,7 +1,7 @@
 import SwiftUI
 import StudyoCekirdek
 
-/// Sunucu açılamadı ya da durdu. "Yeniden dene" yalnız çekirdek yeniden denemeye izin veriyorsa görünür.
+/// Sunucu açılamadı ya da durdu. "Yeniden dene" yalnız çekirdek yeniden denemeye izin veriyorsa görünür; ekranın tek birincil düğmesidir.
 struct SunucuAcilamadi: View {
     let hata: AcilisHatasi
     let durdu: Bool
@@ -9,37 +9,43 @@ struct SunucuAcilamadi: View {
     let eylem: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 10) {
-                IsaretGorunumu(isaret: .hata, boyut: 20)
+        VStack(alignment: .leading, spacing: Tema.Bosluk.l) {
+            HStack(spacing: Tema.Bosluk.m) {
+                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 14, weight: .medium)).foregroundStyle(Tema.hata)
+                    .frame(width: Tema.Boy.durumRozetiKucuk, height: Tema.Boy.durumRozetiKucuk)
+                    .background(Tema.hataZemin, in: Circle())
+                    .overlay { Circle().strokeBorder(Tema.hataCerceve, lineWidth: 1) }
+                    .accessibilityLabel(Text(verbatim: "hata"))
                 Text(verbatim: durdu ? "Sunucu durdu" : "Sunucu açılamadı")
-                    .font(.system(size: 20, weight: .semibold)).foregroundStyle(Tema.parlak)
+                    .font(Tema.Yazi.baslik1).foregroundStyle(Tema.parlak)
                     .accessibilityAddTraits(.isHeader)
             }
-            Text(verbatim: hata.ileti).font(Tema.govde).foregroundStyle(Tema.metin).textSelection(.enabled)
+            Text(verbatim: hata.ileti).font(Tema.Yazi.govde).foregroundStyle(Tema.acik).textSelection(.enabled)
             if !hata.satirlar.isEmpty {
-                BolumBasligi(metin: "Sunucu çıktısı (son satırlar)")
-                let satirlar = sonSatirlar(hata.satirlar)
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 2) {
-                        ForEach(Array(satirlar.enumerated()), id: \.offset) { _, s in
-                            Text(verbatim: s).font(Tema.gunlukKucuk).foregroundStyle(Tema.orta)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+                    BolumBasligi(metin: "Sunucu çıktısı (son satırlar)")
+                    let satirlar = sonSatirlar(hata.satirlar)
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 2) {
+                            ForEach(Array(satirlar.enumerated()), id: \.offset) { _, s in
+                                Text(verbatim: s).font(Tema.gunlukKucuk).foregroundStyle(Tema.ortaGumus)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
                         }
+                        .padding(Tema.Bosluk.m - 2).textSelection(.enabled)
                     }
-                    .padding(10).textSelection(.enabled)
+                    .frame(height: min(200, CGFloat(satirlar.count) * 17 + 24))
+                    .background(Tema.yuzey1, in: RoundedRectangle(cornerRadius: Tema.Kose.kontrol))
+                    .overlay { RoundedRectangle(cornerRadius: Tema.Kose.kontrol).strokeBorder(Tema.cizgiBelirgin, lineWidth: 1) }
                 }
-                .frame(height: min(200, CGFloat(satirlar.count) * 17 + 24))
-                .background(Tema.kenar, in: RoundedRectangle(cornerRadius: 8))
-                .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Tema.ustCizgi, lineWidth: 1) }
             }
             if yenidenDene {
                 Button(action: eylem) { Text(verbatim: "Yeniden dene") }
-                    .buttonStyle(IkincilDugmeStili()).focusEffectDisabled()
+                    .dugme(.birincil, .orta)
                     .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(32).frame(maxWidth: 620, alignment: .leading)
+        .padding(Tema.Bosluk.xxl).frame(maxWidth: 620, alignment: .leading)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

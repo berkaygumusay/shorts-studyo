@@ -10,9 +10,9 @@ struct AnaPencere: View {
             Tema.zemin.ignoresSafeArea()
             switch kabukEkrani(asama: uygulama.acilis.asama) {
             case .aciliyor:
-                VStack(spacing: 12) {
-                    ProgressView().controlSize(.small).tint(Tema.gumus)
-                    Text(verbatim: "Sunucu açılıyor…").font(Tema.govde).foregroundStyle(Tema.ikincil)
+                VStack(spacing: Tema.Bosluk.m) {
+                    IlerlemeCizgisi(deger: nil, etiket: "Sunucu açılıyor").frame(width: 120)
+                    Text(verbatim: "Sunucu açılıyor…").font(Tema.Yazi.govde).foregroundStyle(Tema.ortaGumus)
                 }
             case .hata(let h, let durdu, let yenidenDene):
                 SunucuAcilamadi(hata: h, durdu: durdu, yenidenDene: yenidenDene) {
@@ -21,7 +21,7 @@ struct AnaPencere: View {
             case .ana:
                 if let m = uygulama.acilis.model { KabukIcerigi(uygulama: uygulama, model: m) }
             case .kapaniyor:
-                Text(verbatim: "Kapanıyor…").font(Tema.govde).foregroundStyle(Tema.ikincil)
+                Text(verbatim: "Kapanıyor…").font(Tema.Yazi.govde).foregroundStyle(Tema.ortaGumus)
             }
         }
         .tint(Tema.gumus)
@@ -45,9 +45,9 @@ private struct KabukIcerigi: View {
             // yakalanmıyor ve rengi `Tema`'dan gelmiyor; bu yüzden düz bir HStack.)
             HStack(spacing: 0) {
                 KenarListe(uygulama: uygulama, model: model)
-                    .frame(width: 232)
+                    .frame(width: Tema.Boy.kenarGenislik)
                     .background { KenarArkaplani() }
-                Rectangle().fill(Tema.ustCizgi).frame(width: 1)
+                Rectangle().fill(Tema.cizgi).frame(width: 1)
                 Detay(uygulama: uygulama, model: model)
             }
             .ignoresSafeArea()
@@ -79,15 +79,15 @@ private struct Detay: View {
             UstCubuk(uygulama: uygulama, model: model)
             if model.seritGorunur { AdimSeridi(konum: model.seritKonumu) }
             let u = kabukUyarilari(durum: model.durum, ulasilamiyor: model.ulasilamiyor, hata: model.hata)
-            if let d = u.disk { UyariSatiri(metin: d).padding(.horizontal, 16).padding(.bottom, 8) }
-            if let b = u.baglanti { UyariSatiri(metin: b).padding(.horizontal, 16).padding(.bottom, 8) }
+            if let d = u.disk { UyariSatiri(metin: d).padding(.horizontal, Tema.Boy.kabukPayi).padding(.top, Tema.Bosluk.m).padding(.bottom, Tema.Bosluk.s) }
+            if let b = u.baglanti { UyariSatiri(metin: b).padding(.horizontal, Tema.Boy.kabukPayi).padding(.top, Tema.Bosluk.m).padding(.bottom, Tema.Bosluk.s) }
             if let e = uygulama.eylemHatasi {
                 HStack(alignment: .top, spacing: 8) {
                     HataKutusu(ileti: e)
                     Button { uygulama.eylemHatasi = nil } label: { Text(verbatim: "Kapat") }
-                        .buttonStyle(IkincilDugmeStili()).focusEffectDisabled()
+                        .dugme(.ikincil, .kucuk)
                 }
-                .padding(.horizontal, 16).padding(.bottom, 8)
+                .padding(.horizontal, Tema.Boy.kabukPayi).padding(.top, Tema.Bosluk.m).padding(.bottom, Tema.Bosluk.s)
             }
             EkranYonlendirici(model: model) { uygulama.git($0) }
         }
