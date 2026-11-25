@@ -7,4 +7,8 @@ const torun = spawn("sleep", ["12"], { detached: true, stdio: ["ignore", 1, 2] }
 writeFileSync(process.argv[3], String(torun.pid));
 torun.unref();
 writeFileSync(process.argv[2], String(process.pid));
-setInterval(() => {}, 1000);
+// Sızıntı güvencesi: üst süreç ölürse (ppid 1) ya da ~30 sn sonra kendiliğinden çıkar.
+const bas = Date.now();
+setInterval(() => {
+  if (process.ppid === 1 || Date.now() - bas > 30_000) process.exit(0);
+}, 1000);

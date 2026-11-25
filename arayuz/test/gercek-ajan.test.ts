@@ -715,6 +715,29 @@ describe("kapanış sırası ve artık ajan", () => {
         expect(fs.existsSync(kayitYolu(EV(), ISLER(), "bekle"))).toBe(false);
       });
 
+      it("grup yaşıyor ama ps okuyamıyor (lider ölü): beklenir, öldürülmez, kayıt silinmez; sinyal gelince bekleme kesilir", async () => {
+        kayit();
+        expect(oksuzSeslendirVarMi({ ...taban(), yasiyor: () => true, psOku: () => null })).toBe(true);
+        const oldurulen: number[] = [];
+        const ac = new AbortController();
+        let say = 0;
+        const r = await oksuzSeslendirBitsin({
+          ...taban(),
+          yasiyor: () => true,
+          psOku: () => null,
+          oldur: (p) => void oldurulen.push(p),
+          sinyal: ac.signal,
+          uyu: async () => {
+            if (++say === 2) ac.abort();
+          },
+        });
+        expect(r).toBe("zaman_asimi");
+        expect(oldurulen).toEqual([]);
+        expect(fs.existsSync(kayitYolu(EV(), ISLER(), "bekle"))).toBe(true);
+        // başlangıç uyuşmazsa grup bizim değildir
+        expect(oksuzSeslendirVarMi({ ...taban(), yasiyor: () => true, psOku: () => ({ komut: `bash ${MS} x`, baslangic: "başka" }) })).toBe(false);
+      });
+
       it("doğrulanamayan grup (başka komut) beklenmez ve öldürülmez; kayıt yok/eski ise 'yok'", async () => {
         kayit();
         const oldurulen: number[] = [];

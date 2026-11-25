@@ -189,3 +189,29 @@ def test_gec_baslayan_goruntude_fps_sure_bos_degil(tmp_path):
     k = _zaman_listesi(v, fps=4.0, sure=3.0)
     assert len(k) == 12 and k[0] == pytest.approx(5.0, abs=0.05)         # görüntünün İLK 3 sn'si
     assert k[-1] < 8.0
+
+
+def _cpu_user(*cmd):
+    import resource
+    once = resource.getrusage(resource.RUSAGE_CHILDREN).ru_utime
+    subprocess.run([str(c) for c in cmd], check=True, capture_output=True)
+    return resource.getrusage(resource.RUSAGE_CHILDREN).ru_utime - once
+
+
+def test_fps_sure_uzun_dosyada_cozmeyi_durdurur(tmp_path):
+    v = tmp_path / "uzun.mp4"
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30:d=59",
+                    "-f", "lavfi", "-i", "sine=d=59", "-pix_fmt", "yuv420p", "-shortest", str(v)], check=True)
+    ortak = ["--kare", "160x90", "--izgara", "6x6"]
+    kisa = _cpu_user(BETIK, v, "--cikti", tmp_path / "a.jpg", "--fps", "4", "--sure", "3", *ortak)
+    tam = _cpu_user(BETIK, v, "--cikti", tmp_path / "b_%02d.jpg", "--aralik", "1", *ortak)
+    assert kisa < 0.4 * tam, (kisa, tam)         # 3 sn'lik pencere için 59 sn'nin tamamı çözülmez
+
+
+def test_fps_sure_gec_baslayan_ve_normal_sonuc_ayni_kalir(tmp_path):
+    v = tmp_path / "gec.mp4"
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-itsoffset", "5", "-f", "lavfi", "-i",
+                    "testsrc=s=160x90:r=25:d=40", "-f", "lavfi", "-i", "sine=f=300:d=45", "-pix_fmt", "yuv420p",
+                    "-c:a", "aac", str(v)], check=True)
+    k = _zaman_listesi(v, fps=4.0, sure=3.0)
+    assert len(k) == 12 and k[0] == pytest.approx(5.0, abs=0.05) and k[-1] < 8.0

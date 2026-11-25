@@ -117,10 +117,14 @@ describe("kontrolAyristir: düşman girdi", () => {
     ];
     for (const g of girdiler) {
       expect(g.length).toBeLessThanOrEqual(256 * 1024 + 64);
-      const t0 = performance.now();
-      const r = kontrolAyristir(g);
-      expect(performance.now() - t0).toBeLessThan(100);
-      expect(r.var).toBe(false);
+      // Yüklü makinede tek ölçüm gürültülüdür: üç denemenin en iyisi (geri izleme patlaması her denemede saniyeler sürerdi).
+      let en = Infinity;
+      for (let i = 0; i < 3; i++) {
+        const t0 = performance.now();
+        expect(kontrolAyristir(g).var).toBe(false);
+        en = Math.min(en, performance.now() - t0);
+      }
+      expect(en).toBeLessThan(100);
     }
   });
 

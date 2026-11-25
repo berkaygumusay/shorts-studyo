@@ -78,7 +78,7 @@ export const AdimSuresiSemasi = z.object({
   baslangic: z.string(),
   bitis: z.string().nullable(),
   sure_ms: z.number().int().min(0).nullable(),
-  /** suruyor | bitti | hata | iptal | tekrar | yarida */
+  /** suruyor | bitti | hata | iptal | tekrar | yarida | taslaktan (ajansız kurulan kurgu; süre tahminine girmez) */
   sonuc: z.string(),
 });
 export type AdimSuresi = z.infer<typeof AdimSuresiSemasi>;

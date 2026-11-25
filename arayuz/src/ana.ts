@@ -46,6 +46,8 @@ export type UygulamaOrtami = {
   saat?: () => Date;
   /** Test için: gerçek ajan ön koşul bağımlılıkları (varsayılan: gerçek sistem). */
   onKosul?: OnKosulBagimliliklari;
+  /** Test için: açılışta öksüz `seslendir` beklemesi (varsayılan: gerçek süreç kaydı). Ortam değişkeniyle açılamaz; `main()` veremez. */
+  oksuz?: { varMi: () => boolean; bitsin: (sinyal: AbortSignal) => Promise<unknown> };
 };
 
 export type Uygulama = {
@@ -352,8 +354,8 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
     // aşımından (masaüstü: 60 sn) uzun sürebilir; bu yüzden sıranın İLK işi olarak yapılır: sunucu hemen açılır, hiçbir
     // iş ya da ajan bekleme (ve yarıda işaretleme) bitmeden başlamaz.
     const oksuzSecenek = { ev: os.homedir(), isler: k.isler, komutDogru: (komut: string) => komutMotorMu(komut, motorSh) };
-    const oksuzBekliyor = gercekSurec && oksuzSeslendirVarMi(oksuzSecenek);
-    if (gercekSurec && !oksuzBekliyor) kayitSil(os.homedir(), k.isler, "bekle");
+    const oksuzBekliyor = o.oksuz !== undefined ? o.oksuz.varMi() : gercekSurec && oksuzSeslendirVarMi(oksuzSecenek);
+    if (o.oksuz === undefined && gercekSurec && !oksuzBekliyor) kayitSil(os.homedir(), k.isler, "bekle");
     const ozet = { isler: 0, kesifler: 0, okunamayan: 0 };
     const yaridaIsaretle = (): void => {
       const yarida = yaridaKalanlariIsaretle(k);
@@ -374,7 +376,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       console.warn("öksüz seslendir grubu yaşıyor: bitmesi bekleniyor (en çok 200 sn); iş ve ajan bundan sonra başlar");
       void sira.ekle("baslangic:oksuz-seslendir", async (sinyal) => {
         try {
-          await oksuzSeslendirBitsin({ ...oksuzSecenek, sinyal });
+          if (!sinyal.aborted) await (o.oksuz !== undefined ? o.oksuz.bitsin(sinyal) : oksuzSeslendirBitsin({ ...oksuzSecenek, sinyal })); // kapanış beklemeden önce geldiyse bekleme atlanır, kayıt durur
         } catch (h) {
           console.warn(`öksüz seslendir beklemesi başarısız: ${(h as Error).message}`);
         } finally {

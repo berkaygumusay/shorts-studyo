@@ -17,6 +17,7 @@ Kullanım:
   aşan kaynak karesidir (tek ffmpeg geçişi) ve damga o karenin gerçek zamanıdır. Üretilemezse çıkış kodu != 0, neden stderr'de.
 """
 import argparse
+import json
 import re
 import subprocess
 import sys
@@ -71,6 +72,18 @@ def ffmpeg(args, olumcul=True, ek_secenek=("-v", "error")):
     return r
 
 
+def gecikme(video):
+    """Görüntü akışının kap başlangıcına göre gecikmesi (sn); ölçülemezse None."""
+    try:
+        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                            "stream=start_time:format=start_time", "-of", "json", video],
+                           capture_output=True, text=True, errors="replace", timeout=60)
+        d = json.loads(r.stdout)
+        return max(0.0, float(d["streams"][0]["start_time"]) - float(d["format"]["start_time"]))
+    except (OSError, ValueError, KeyError, IndexError, TypeError, subprocess.TimeoutExpired):
+        return None
+
+
 def kareleri_cikar(a, g, y, tmp):
     """-> [(zaman, dosya)]"""
     olcek = f"scale={g}:{y}"
@@ -93,9 +106,13 @@ def kareleri_cikar(a, g, y, tmp):
             print("kare_sayfasi: kare çıkmayan zaman atlandı: " + ", ".join(f"{t:g}" for t in atlanan),
                   file=sys.stderr)
         return cikan
+    giris_sinir = []
     if a.aralik:
         adim, sinir = a.aralik, ""
     else:
+        g = gecikme(a.video)   # pencere dışını çözme (girdi -t); ölçülemezse sınırsız
+        if g is not None:
+            giris_sinir = ["-t", f"{g + a.sure + 1:g}"]
         # ilk SEÇİLEN karenin zamanından (geç başlayan görüntü dahil) itibaren --sure sn; -t çıkış zamanıyla sayıp
         # görüntü sesten geç başlayınca sıfır kare verirdi
         adim, sinir = 1 / a.fps, f"*lt(t,ld(0)+{a.sure:g}-0.002)"
@@ -106,7 +123,7 @@ def kareleri_cikar(a, g, y, tmp):
     ilk = "st(0,if(isnan(prev_selected_t),t,ld(0)))*0+" if sinir else ""
     suzgec = (f"select='{ilk}(isnan(prev_selected_t)+gte(t,(floor((prev_selected_t+0.002)/{ad})+1)*{ad}-0.002)){sinir}',"
               f"{olcek},showinfo")
-    r = ffmpeg(["-i", a.video, "-vf", suzgec, "-fps_mode", "passthrough", "-q:v", "2", str(tmp / "%05d.jpg")],
+    r = ffmpeg([*giris_sinir, "-i", a.video, "-vf", suzgec, "-fps_mode", "passthrough", "-q:v", "2", str(tmp / "%05d.jpg")],
                ek_secenek=["-v", "info", "-nostats"])
     gercek = [float(m.group(1)) for m in (re.search(r"pts_time:\s*(-?[\d.]+)", x) for x in r.stderr.splitlines()
                                           if "Parsed_showinfo" in x) if m]

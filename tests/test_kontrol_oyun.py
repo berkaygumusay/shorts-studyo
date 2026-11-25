@@ -143,6 +143,39 @@ def test_rapor_hucreleri_tek_satir_ve_borusuz(rdr_is):
     assert "| EVET |" in kanca and "¦" in kanca and 'ilk cümle: "There\'s a vampire in Red Dead Redemption 2 ¦ at night."' in kanca
 
 
+def _sonuc_sutunu(d):
+    sat = satirlar(d)
+    govde = sat[sat.index("|---|---|---|") + 1:sat.index("## SENTEZ §6 yayın öncesi listesi") - 1]
+    return [tuple(x[2:-2].split(" | ", 2))[:2] for x in govde]
+
+
+def _dusen(r):
+    return [x for x in r.stderr.splitlines() if x.startswith("DÜŞEN MADDE")]
+
+
+@pytest.mark.parametrize("duz,bozuk,kod", [
+    # geçen: ilk cümlede oyun adı var
+    ("There's a vampire in Red Dead Redemption 2, at night. More.",
+     "There's a vampire in\nRed Dead Redemption 2 | at night.\nMore.", 0),
+    # düşen: ilk cümlede oyun adı yok (ikinci cümlede)
+    ("There's a vampire at night. It is in Red Dead Redemption 2.",
+     "There's a vampire\nat night | wow.\nIt is in Red Dead Redemption 2.", 1),
+])
+def test_hucre_temizligi_karari_degistirmez(rdr_is, duz, bozuk, kod):
+    """Hücre temizliği yalnız yazımı etkiler: SONUÇ sütunu, DÜŞEN MADDE stderr'i ve çıkış kodu satır sonu/`|`lu metinle aynıdır."""
+    d = rdr_is
+    (d / "metin.txt").write_text(duz)
+    a = calis(KONTROL, d)
+    sonuc_a = _sonuc_sutunu(d)
+    (d / "metin.txt").write_text(bozuk)
+    b = calis(KONTROL, d)
+    sonuc_b = _sonuc_sutunu(d)
+    assert a.returncode == b.returncode == kod, (a.stderr[-800:], b.stderr[-800:])
+    assert sonuc_a == sonuc_b                     # madde adı + SONUÇ sütunu birebir
+    assert _dusen(a) == _dusen(b)                 # DÜŞEN MADDE satırı aynı
+    assert (kod == 1) == bool(_dusen(a))
+
+
 def test_gta_bandi_baska_oyunda_gecmez(rdr_is):
     """Başlık metni GTA 6 ise RDR2 işinde band maddesi düşer."""
     d = rdr_is

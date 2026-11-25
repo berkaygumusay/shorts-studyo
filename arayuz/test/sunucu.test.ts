@@ -161,6 +161,19 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
+// Gerçek süreç grubu başlatan testlerin sızıntı güvencesi: test düşse/zaman aşsa da grup SIGKILL edilir.
+const sunucuPgidleri: number[] = [];
+afterEach(() => {
+  for (const p of sunucuPgidleri.splice(0)) {
+    if (!Number.isSafeInteger(p) || p <= 1) continue;
+    try {
+      process.kill(-p, "SIGKILL");
+    } catch {
+      /* zaten yok */
+    }
+  }
+});
+
 describe("başlıklar ve oturum", () => {
   it("Host, Cookie, Origin ve Sec-Fetch-Site işleyiciye ulaşır; çerezle 200, çerezsiz 403", async () => {
     expect((await ist("/api/durum")).status).toBe(200);
@@ -1201,7 +1214,8 @@ describe("uygulamaKur", () => {
     const t = kokKur();
     const pidDosyasi = path.join(t, "uyu.pid");
     const uyu = path.resolve(import.meta.dirname, "sahte-motor", "uyu.sh");
-    const calistirici = (_k: string, _a: string[], s: Parameters<Calistirici>[2]) => gercekCalistirici(uyu, [pidDosyasi], s);
+    const calistirici = (_k: string, _a: string[], s: Parameters<Calistirici>[2]) =>
+      gercekCalistirici(uyu, [pidDosyasi], { ...s, basladi: (p) => (sunucuPgidleri.push(p), s.basladi?.(p)) }); // test düşse de afterEach grubu öldürür
     const u = uygulamaKur({ env: ortam(t), calistirici, diskBosGb: () => 9 });
     const motor = new Motor(u.k, calistirici, { HOME: "/h" });
     let ikinciCalisti = false;

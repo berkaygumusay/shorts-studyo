@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -441,14 +441,30 @@ describe("gercekCalistirici", () => {
   });
 
   const ortam = { PATH: "/usr/bin:/bin" };
+  // Bu testlerde başlatılan HER süreç grubu, test düşse ya da zaman aşsa bile sonunda SIGKILL edilir (sızıntı yok).
+  const baslatilan = new Set<number>();
+  const izle = (pid: number): void => {
+    if (Number.isSafeInteger(pid) && pid > 1) baslatilan.add(pid);
+  };
+  afterEach(() => {
+    for (const pid of baslatilan) {
+      try {
+        process.kill(-pid, "SIGKILL");
+      } catch {
+        /* zaten yok */
+      }
+    }
+    baslatilan.clear();
+  });
   const sahteYol = (ad: string) => path.resolve(import.meta.dirname, "sahte-motor", ad);
 
   async function iptalDene(betik: string, sinirMs: number): Promise<void> {
     const pidDosyasi = path.join(k.depo, `${betik}.pid`);
     const ac = new AbortController();
-    const p = gercekCalistirici(sahteYol(betik), [pidDosyasi], { cwd: k.depo, env: ortam, sinyal: ac.signal });
+    const p = gercekCalistirici(sahteYol(betik), [pidDosyasi], { cwd: k.depo, env: ortam, sinyal: ac.signal, basladi: izle });
     const e = p.catch((x) => x);
     const pid = Number((await dosyaIcerigiBekle(pidDosyasi, (y) => fs.readFileSync(y, "utf8"))).trim());
+    izle(pid);
     expect(pid).toBeGreaterThan(1);
     ac.abort();
     const hata = await e;
@@ -481,7 +497,7 @@ describe("gercekCalistirici", () => {
     const pidDosyasi = path.join(k.depo, "torun-tutar.pid");
     const torunDosyasi = path.join(k.depo, "torun-tutar.torun.pid");
     const ac = new AbortController();
-    const p = gercekCalistirici(process.execPath, [sahteYol("torun-tutar.mjs"), pidDosyasi, torunDosyasi], { cwd: k.depo, env: ortam, sinyal: ac.signal });
+    const p = gercekCalistirici(process.execPath, [sahteYol("torun-tutar.mjs"), pidDosyasi, torunDosyasi], { cwd: k.depo, env: ortam, sinyal: ac.signal, basladi: izle });
     const e = p.catch((x) => x);
     try {
       await dosyaIcerigiBekle(pidDosyasi, (y) => fs.readFileSync(y, "utf8"));

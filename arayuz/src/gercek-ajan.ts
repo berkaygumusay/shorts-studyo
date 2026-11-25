@@ -332,7 +332,9 @@ export function oksuzSeslendirVarMi(o: BekleSecenekleri): boolean {
   if (k === null) return false;
   if (!(o.yasiyor ?? grupYasiyor)(k.pgid)) return false;
   const ps = (o.psOku ?? psOkuVarsayilan)(k.pgid);
-  return ps !== null && ps.baslangic === k.baslangic && o.komutDogru(ps.komut);
+  // Lider ölmüş ama grup yaşıyor (ps okuyamıyor): kimliği doğrulanamaz ama sentez sürüyor olabilir: BEKLENİR (öldürülmez,
+  // kayıt silinmez). Yalnız okunan başlangıç/komut uyuşmuyorsa grup bizim değildir.
+  return ps === null || (ps.baslangic === k.baslangic && o.komutDogru(ps.komut));
 }
 
 /**
