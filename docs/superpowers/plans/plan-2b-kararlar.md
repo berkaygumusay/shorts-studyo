@@ -62,3 +62,9 @@ RDR2 / easter-egg, Sonnet 5.5, `tur` + `konu`, geçici kökler. Liste fiyatı ta
 - **Açık kalite sorunu:** 38 satırdan yalnız 1 konu döndü. "Spider Web" gizemi (taramada 3 video) ve UFO gibi adaylar, `onerilen: false` olarak bile listelenmedi; ajan 8 aramanın 1'ini kullandı. Tek koşu, tek model; genelleme yapılmadı.
 - Gerçek ajanla hâlâ koşulmadı: `metin_duzelt`, `metin_denetle`, `kurgu`, `kurgu_duzelt`, `kurgu_bak`.
 - Denetimden ertelenen küçükler: istemler "geçerli `okunur` son iletidekidir" demiyor (kanca zaten engelliyor); istem değişimi önbelleği ve önceki düşünmeyi bozar, `kurgu_*` bütçesi izlenmeli; sınama yeni örnek yerine aynı örneği yeniden kullanabilir.
+
+### Konu talimatı ayarı ve son deneme (25 Kasım)
+
+- `c4b1a1b` + `2ffe04e`: aynı easter egg satırlar arasında birleştirilir (başlıklar açıkça aynıysa), geçerli konular `onerilen: false` olarak da listelenir, arama bütçesi adaylara sırayla harcanır. Opus'un ilk denetimindeki iki orta bulgu `2ffe04e` ile giderildi; `2ffe04e` ayrıca Opus'a denetletilmedi. TS 711/711.
+- RDR2 / easter-egg, Sonnet 5.5, geçici kökler, tahmini 0,21 $: 38 satırdan 6 konu (2 önerilen ve seçilebilir; 4'ü "tek kaynak" olduğu için seçilemez), 2 WebSearch. Başka oyun konusu yok. Önerilenlerin kaynak adresleri arama sonuçlarında var. Sunucu kilitlenmedi, artık süreç/kayıt yok, jeton bulunmadı.
+- Kalan kalite notları: "Red Harlow göndermeleri" hem çoğul (şemsiyeye yakın) hem de bir videosu başlığına göre RDR1'den olabilir ("RDR (Redemption) Red Harlow Reference"); örümcek ağı kaynağı hayran sitesi, çözümün sahte olduğu iddiası `aciklama`da belirtilmiş. İki kanal kuralını metin aşaması ve insan onayı ayrıca süzer.
