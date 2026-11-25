@@ -1,0 +1,17 @@
+{
+ "basliklar": [
+  "Bir",
+  "İki",
+  "Üç"
+ ],
+ "aciklama": "Satır 1\nSatır 2 ✓",
+ "sabit_yorum": "Kaynaklar: A ve B.",
+ "hashtag": [
+  "#rdr2",
+  "#shorts_2"
+ ],
+ "notlar": [
+  "Not 1",
+  "Not | 2"
+ ]
+}
