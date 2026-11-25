@@ -4,6 +4,7 @@ import SwiftUI
 struct IlerlemeCizgisi: View {
     let deger: Double?
     var etiket = "İlerleme"
+    var kalin: CGFloat = Tema.Boy.ilerlemeCubuk
 
     /// NaN ve sonsuz değerler 0'a, aralık dışı değerler 0...1'e sıkıştırılır; nil belirsizdir.
     static func temizle(_ d: Double?) -> Double? { d.map { $0.isFinite ? min(max($0, 0), 1) : 0 } }
@@ -12,7 +13,7 @@ struct IlerlemeCizgisi: View {
     var body: some View {
         GeometryReader { g in
             let w = g.size.width
-            let kalin = Tema.Boy.ilerlemeCubuk, tepe = Tema.Boy.ilerlemePlayheadYuk, pk = Tema.Boy.playheadKalinlik
+            let kalin = self.kalin, tepe = max(Tema.Boy.ilerlemePlayheadYuk, self.kalin + 6), pk = Tema.Boy.playheadKalinlik
             ZStack(alignment: .leading) {
                 Capsule().fill(Tema.yuzey3).frame(height: kalin)
                 let d = temiz ?? 0
@@ -27,7 +28,7 @@ struct IlerlemeCizgisi: View {
             .frame(width: w, height: g.size.height, alignment: .leading)
             .clipped()
         }
-        .frame(height: Tema.Boy.ilerlemePlayheadYuk)
+        .frame(height: max(Tema.Boy.ilerlemePlayheadYuk, kalin + 6))
         .animation(.easeOut(duration: Tema.Sure.hover), value: temiz == nil)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: etiket))

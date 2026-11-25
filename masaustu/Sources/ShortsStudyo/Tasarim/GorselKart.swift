@@ -26,7 +26,7 @@ struct GorselKartStili: ButtonStyle {
                 .clipShape(sekil)
                 .overlay(alignment: .top) { if !secili { IsikCizgisi() } }
                 .clipShape(sekil)
-                .overlay { sekil.strokeBorder(secili ? Tema.ortaGumus : (h.hover ? Tema.cizgiHover : Tema.cizgi), lineWidth: secili ? Tema.Boy.kartSeciliCerceve : 1) }
+                .overlay { sekil.strokeBorder(secili ? Tema.ortaGumus : (h.hover ? Tema.cizgiHover : Tema.kartCizgi), lineWidth: secili ? Tema.Boy.kartSeciliCerceve : 1) }
                 .overlay(alignment: .leading) {
                     if secili { KartPlayhead().padding(.vertical, Tema.Bosluk.m - 2).padding(.leading, Tema.Bosluk.xs + 1) }
                 }
@@ -73,7 +73,7 @@ struct KartStili: ViewModifier {
             .background(secili ? Tema.yuzey3 : Tema.kartZemin, in: RoundedRectangle(cornerRadius: Tema.Kose.kart))
             .overlay(alignment: .top) { if !secili { IsikCizgisi() } }
             .clipShape(RoundedRectangle(cornerRadius: Tema.Kose.kart))
-            .overlay { RoundedRectangle(cornerRadius: Tema.Kose.kart).strokeBorder(secili ? Tema.acik : Tema.cizgi, lineWidth: secili ? 2 : 1) }
+            .overlay { RoundedRectangle(cornerRadius: Tema.Kose.kart).strokeBorder(secili ? Tema.acik : Tema.kartCizgi, lineWidth: secili ? 2 : 1) }
     }
 }
 

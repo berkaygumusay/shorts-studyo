@@ -631,15 +631,21 @@ struct AnaSayfaModeliTestleri {
 // MARK: Yalnız gezinme: kaynak taraması
 
 struct AnaSayfaKaynakTestleri {
+    /// Ana sayfanın bütün görünüm dosyaları: gezinme dışında çağrı yok (çağrı desenleri).
+    static let ekranDosyalari = ["AnaSayfaEkrani.swift", "AnaSayfaSatirlari.swift", "AnaSayfaAdimlari.swift", "AnaSayfaYardimcilari.swift", "OyunKahramani.swift"]
+    static let yasakCagrilar = ["TekIstek", "konuSec(", "metinOnayla(", "metinDuzelt(", "kesifBaslat(", "oyunSec(", "turSec(", "kesifIptal(", ".durdur(ad", ".surdur(", "isOku(",
+                                "ajanModelleriKaydet(", "onayla(", "devamEt(", "taramayiBaslat(", "konuIsaretle(", "yeniKesif(", "POST", "URLSession", "UserDefaults"]
+
     @Test func ana_sayfa_cekirdegi_kapi_ya_da_yazma_cagrisi_icermez() throws {
         let d = try KaynakTestleri.dosyalar()
         let f = try #require(d.first { $0.ad == "AnaSayfa.swift" })
         let kod = KaynakTestleri.kod(f.metin)
-        let ekran = try #require(d.first { $0.ad == "AnaSayfaEkrani.swift" })
-        let ekranKodu = KaynakTestleri.kod(ekran.metin)
-        for yasak in ["TekIstek", "konuSec", "metinOnayla", "metinDuzelt", "kesifBaslat", "oyunSec", "turSec", "kesifIptal", ".durdur(ad", ".surdur(", "isOku(",
-                      "ajanModelleriKaydet", "onayla", "POST", "URLSession", "UserDefaults", "yeniKesif()", "konuIsaretle"] {
-            #expect(!ekranKodu.contains(yasak), "AnaSayfaEkrani.swift: \(yasak)")
+        for ad in Self.ekranDosyalari {
+            let ekran = try #require(d.first { $0.ad == ad }, "\(ad) yok")
+            let ekranKodu = KaynakTestleri.kod(ekran.metin)
+            for yasak in Self.yasakCagrilar { #expect(!ekranKodu.contains(yasak), "\(ad): \(yasak)") }
+            // Arama çağrısı yalnız kahramanda (çip, satır, kart ya da sayfa aramayı başlatamaz).
+            if ad != "OyunKahramani.swift" { #expect(!ekranKodu.contains(".ara("), "\(ad): .ara(") }
         }
         for yasak in ["TekIstek", "konuSec", "metinOnayla", "metinDuzelt", "kesifBaslat", "oyunSec", "turSec", "kesifIptal", ".durdur(ad", ".surdur(",
                       "ajanModelleriKaydet", "onayla", "POST", "URLSession", "UserDefaults"] {
@@ -647,5 +653,49 @@ struct AnaSayfaKaynakTestleri {
         }
         // Okuma çağrısı yalnız çalışan işin `isOku`'su ve kare medyası.
         #expect(kod.components(separatedBy: "isOku(").count == 2)
+    }
+
+    @Test func arama_cagrisi_tek_yerde_ve_kahraman_ana_sayfada_switch_disinda() throws {
+        let d = try KaynakTestleri.dosyalar()
+        let kahraman = KaynakTestleri.kod(try #require(d.first { $0.ad == "OyunKahramani.swift" }).metin)
+        #expect(kahraman.components(separatedBy: "g.ara(").count == 2)
+        let sayfa = KaynakTestleri.kod(try #require(d.first { $0.ad == "AnaSayfaEkrani.swift" }).metin)
+        #expect(sayfa.components(separatedBy: "OyunKahramani(").count == 2)   // tek kimlik
+        let govde = try #require(sayfa.range(of: "switch durum {"))
+        let kahramanYeri = try #require(sayfa.range(of: "OyunKahramani("))
+        #expect(kahramanYeri.lowerBound < govde.lowerBound)   // switch'ten önce
+    }
+}
+
+struct AnaSayfaKareTestleri {
+    private let gta = Oyun(ad: "Grand Theft Auto VI", kisaAd: "GTA 6", takmaAdlar: [], yayinci: nil)
+    private let zelda = Oyun(ad: "The Legend of Zelda", kisaAd: "TotK", takmaAdlar: [], yayinci: nil)
+
+    private func is_(_ ad: String, _ oyun: Oyun, _ durum: IsDurumu, _ asama: Asama, _ zaman: String) -> IsOzeti {
+        IsOzeti(ad: ad, aday: "a", baslik: ad, tur: "t", oyun: oyun, kesif: "kx", asama: asama, durum: durum, guncelleme: zaman)
+    }
+
+    @Test func oyun_karesi_en_yeni_bitmis_isten_gelir_ve_yoksa_nil() {
+        let d = DurumYaniti(
+            kesifler: [KesifOzeti(kimlik: "k1", girdi: "gta", durum: .turBekliyor, oyun: gta, olusturma: "2026-11-25T09:00:00.000Z"),
+                       KesifOzeti(kimlik: "k2", girdi: "zelda", durum: .turBekliyor, oyun: zelda, olusturma: "2026-11-25T08:00:00.000Z")],
+            isler: [is_("eski", gta, .bitti, .bitti, "2026-11-20T10:00:00.000Z"),
+                    is_("yeni", Oyun(ad: " grand theft auto vi ", kisaAd: "GTA 6", takmaAdlar: [], yayinci: nil), .bitti, .bitti, "2026-11-24T10:00:00.000Z"),
+                    is_("suren", gta, .calisiyor, .uretim, "2026-11-25T10:00:00.000Z"),
+                    is_("hatali", zelda, .hata, .uretim, "2026-11-25T11:00:00.000Z")],
+            sira: Sira(calisan: "is:suren", bekleyenler: []), diskBosGb: 40, kilitli: false)
+        let b = kenarBolumleri(durum: d, paketler: [])
+        let k1 = b.bekleyen.first { $0.rota == .kesif("k1") }
+        #expect(k1?.oyunKaresi == .isKaydi("yeni"))        // en yeni bitmiş iş, ad büyük/küçük harf ve boşluk duyarsız
+        #expect(k1?.oyunTamAd == "Grand Theft Auto VI")
+        #expect(b.bekleyen.first { $0.rota == .kesif("k2") }?.oyunKaresi == nil)   // zelda'nın bitmiş işi yok: kare uydurulmaz
+        #expect(b.suren.first?.oyunKaresi == .isKaydi("yeni"))
+        #expect(b.videolar.allSatisfy { $0.oyunKaresi == nil })
+    }
+
+    @Test func son_video_toplami_kirpilmamis_sayidir() {
+        let paketler = (1...15).map { PaketOzeti(kimlik: "2026-10-\(String(format: "%02d", $0))-v\($0)", ad: "v\($0)", tarih: "2026-10-\(String(format: "%02d", $0))") }
+        let s = anaSayfa(durum: nil, paketler: paketler)
+        #expect(s.sonVideolar.count == SON_VIDEO_EN_COK && s.sonVideoToplam == 15)
     }
 }

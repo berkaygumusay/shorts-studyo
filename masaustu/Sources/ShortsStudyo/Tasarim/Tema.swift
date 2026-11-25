@@ -9,12 +9,17 @@ enum Tema {
     static let yuzey2 = Color(hex: 0x151516)
     static let yuzey3 = Color(hex: 0x1F1F21)
     static let cizgi = Color.white.opacity(0.09)
-    /// Yükselti: kart zemini yuzey2 (tuval siyah), üstte 1 pt beyaz %8 ışık çizgisi, çevrede `cizgi`; gölge yok.
+    /// Yükselti: kart zemini yuzey2 (tuval siyah), üstte 1 pt beyaz %14 ışık çizgisi, çevrede %7; gölge yok.
     static let kartZemin = yuzey2
-    static let isikCizgisi = Color.white.opacity(0.08)
+    static let isikCizgisi = Color.white.opacity(0.14)
+    /// Kartın çevre çizgisi (üst ışık çizgisi `isikCizgisi`).
+    static let kartCizgi = Color.white.opacity(0.07)
+    /// Kart içi eylem çağrısı çerçevesi.
+    static let cizgiEylem = Color.white.opacity(0.24)
+    static let kareKarartma = Color.black.opacity(0.35)
     static let cizgiBelirgin = Color.white.opacity(0.16)
     static let cizgiHover = Color.white.opacity(0.28)
-    static let cizgiKahraman = Color.white.opacity(0.36)
+    static let cizgiKahraman = Color.white.opacity(0.28)
     static let cizgiKahramanHover = Color.white.opacity(0.5)
     static let yuzeBasili = Color(hex: 0x29292C)
     /// Opak kartın üstüne binen hover tonu.
@@ -51,7 +56,6 @@ enum Tema {
     static let yuzey = yuzey1
     static let girisZemin = yuzey1
     static let girisCizgi = cizgiBelirgin
-    static let secimZemin = yuzey3
     static let dugmeZemin = yuzey2
     static let dugmeCizgi = cizgiBelirgin
     static let ustCizgi = cizgi
@@ -86,9 +90,12 @@ enum Tema {
         /// Eski durum işareti glifi (boyut çağıranın verdiği ölçüdür).
         static func eskiIsaret(_ boyut: CGFloat) -> Font { Font.system(size: boyut) }
         static let goruntu = Font.system(size: 30, weight: .semibold).width(.expanded)
-        static let kutuBasHarf = Font.system(size: 17, weight: .semibold).width(.expanded)
-        static let kutuBasHarfBuyuk = Font.system(size: 26, weight: .semibold).width(.expanded)
-        static let kutuBasHarfKucuk = Font.system(size: 12, weight: .semibold).width(.expanded)
+        static let oynat = Font.system(size: 15, weight: .semibold)
+        static let kutuAd = Font.system(size: 15, weight: .semibold).width(.expanded)
+        static let canliAd = Font.system(size: 22, weight: .semibold)
+        static let canliAdim = Font.system(size: 17)
+        static let canliSayac = Font.system(size: 17).monospacedDigit()
+        static let eylemCagrisi = Font.system(size: 13, weight: .semibold)
         static let baslik1 = Font.system(size: 22, weight: .semibold).width(.expanded)
         static let baslik2 = Font.system(size: 17, weight: .semibold)
         static let govde = Font.system(size: 14)
@@ -151,8 +158,12 @@ enum Tema {
         static let eskiIsaretKesik: [CGFloat] = [2, 1.6]
         static let alanCerceve: CGFloat = 1, alanCerceveOdak: CGFloat = 1.5, alanHalka: CGFloat = 3
         static let isaretNokta: CGFloat = 6, isaretHalka: CGFloat = 8, isaretCizgi: CGFloat = 2, isaretHalkaCizgi: CGFloat = 1.5
-        // Ana sayfa
-        static let anaKutu: CGFloat = 56, anaKutuBuyuk: CGFloat = 72, anaKutuKucuk: CGFloat = 28, kahramanEnCok: CGFloat = 760, afisEnAz: CGFloat = 128, anaIkiSutun: CGFloat = 900, anaKartKutu: CGFloat = 96, anaKartEnAz: CGFloat = 260, anaCanliKutu: CGFloat = 112
+        // Ana sayfa: 12 sütunlu ızgara (oluk 16), kart 84, kare kutusu 72, canlı kart 176
+        static let oynatDaire: CGFloat = 44
+        static let oluk: CGFloat = 16, kahramanEnCok: CGFloat = 760, kahramanUstPay: CGFloat = 20, bolumAra: CGFloat = 24
+        static let anaKart: CGFloat = 84, anaSatirKart: CGFloat = 72, anaKutu: CGFloat = 72, anaKartEnAz: CGFloat = 240, anaIkiSutun: CGFloat = 700
+        static let canliKart: CGFloat = 176, canliKare: CGFloat = 99, canliCubuk: CGFloat = 5, sSatir: CGFloat = 32
+        static let afisEnAz: CGFloat = 128, afisEnCok: CGFloat = 200, eylemCagrisi: CGFloat = 30, adimKart: CGFloat = 168
         static let kenarDisk: CGFloat = 24, simgeSutunu: CGFloat = 16, durumRozeti: CGFloat = 56, durumRozetiKucuk: CGFloat = 36
     }
     enum Sure {

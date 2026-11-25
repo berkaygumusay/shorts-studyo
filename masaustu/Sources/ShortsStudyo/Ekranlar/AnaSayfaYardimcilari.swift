@@ -1,9 +1,11 @@
 import Foundation
+import CoreGraphics
+import Observation
 import StudyoCekirdek
 
-/// Ana sayfa satırlarının saf metin türetimleri (görünüm dosyalarından ayrı, test edilebilir).
+/// Ana sayfa görünümlerinin saf türetimleri (metin, ızgara, kapalı nedeni); görünüm dosyalarından ayrı, test edilebilir.
 enum AnaMetin {
-    /// Oyunun baş harfleri (The/A/An/of atlanır): çok sözcükte ilk iki sözcüğün başı ("Elden Ring" -> "ER"), tek sözcükte ilk iki harf ("RDR2" -> "RD"); boşsa "?".
+    /// Oyunun baş harfleri (The/A/An/of atlanır): çok sözcükte ilk iki sözcüğün başı, tek sözcükte ilk iki harf; boşsa "?".
     static func basHarfler(_ ad: String) -> String {
         let tum = ad.split(whereSeparator: { $0.isWhitespace })
         let anlamli = tum.filter { !["the", "a", "an", "of"].contains($0.lowercased()) }
@@ -14,22 +16,34 @@ enum AnaMetin {
         return ham.isEmpty ? "?" : ham.uppercased(with: Locale(identifier: "tr_TR"))
     }
 
-    /// "az önce", "5 dakika önce", "2 saat önce", "dün", "3 gün önce", sonra "24 Kasım"; zaman yoksa nil.
-    static func yas(_ zaman: Date?, simdi: Date = Date()) -> String? {
-        guard let z = zaman else { return nil }
-        let f = simdi.timeIntervalSince(z)
-        if f < 0 { return tarih(z) }
-        if f < 60 { return "az önce" }
-        if f < 3600 { return "\(Int(f / 60)) dakika önce" }
-        if f < 86400 { return "\(Int(f / 3600)) saat önce" }
-        if f < 2 * 86400 { return "dün" }
-        if f < 7 * 86400 { return "\(Int(f / 86400)) gün önce" }
-        return tarih(z, yilli: !Calendar.current.isDate(z, equalTo: simdi, toGranularity: .year))
+    /// Karesi olmayan kutunun yazısı: kısa ad olduğu gibi ("TotK", "RDR2"), uzunsa baş harfler.
+    static func kutuYazisi(_ kisaAd: String) -> String {
+        let a = kisaAd.trimmingCharacters(in: .whitespacesAndNewlines)
+        return a.isEmpty ? "?" : (a.count <= 10 ? a : basHarfler(a))
     }
 
-    static func tarih(_ z: Date, yilli: Bool = false) -> String {
+    /// Takvim gününe göre yaş: bugün saat/dakika, dün, 2-6 gün, sonra "24 Kasım" (başka yılsa yılla). Zaman yoksa nil.
+    static func yas(_ zaman: Date?, simdi: Date = Date(), takvim: Calendar = .current) -> String? {
+        guard let z = zaman else { return nil }
+        let f = simdi.timeIntervalSince(z)
+        if f < 0 { return tarih(z, takvim: takvim) }
+        let gun = takvim.dateComponents([.day], from: takvim.startOfDay(for: z), to: takvim.startOfDay(for: simdi)).day ?? 0
+        switch gun {
+        case 0:
+            if f < 60 { return "az önce" }
+            if f < 3600 { return "\(Int(f / 60)) dakika önce" }
+            return "\(Int(f / 3600)) saat önce"
+        case 1: return "dün"
+        case 2...6: return "\(gun) gün önce"
+        default: return tarih(z, yilli: !takvim.isDate(z, equalTo: simdi, toGranularity: .year), takvim: takvim)
+        }
+    }
+
+    static func tarih(_ z: Date, yilli: Bool = false, takvim: Calendar = .current) -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "tr_TR")
+        f.calendar = takvim
+        f.timeZone = takvim.timeZone
         f.dateFormat = yilli ? "d MMMM yyyy" : "d MMMM"
         return f.string(from: z)
     }
@@ -47,11 +61,8 @@ enum AnaMetin {
         }
     }
 
-    /// "sırada · 2" -> "2. sırada"; çözülemezse yalnız "Sırada".
-    static func sirada(_ k: KenarKaydi) -> String {
-        if let n = k.durum.split(separator: "·").last.flatMap({ Int($0.trimmingCharacters(in: .whitespaces)) }) { return "\(n). sırada" }
-        return "Sırada"
-    }
+    /// Kuyruk sırası çekirdek alanından ("2. sırada"); alan yoksa yalnız "Sırada".
+    static func sirada(_ k: KenarKaydi) -> String { k.sira.map { "\($0). sırada" } ?? "Sırada" }
 
     /// Süren kayıt için canlı durumun adı (ilerleme okunmadıysa sunucunun bildirdiği adım ya da kısa durum).
     static func surenAdi(_ k: KenarKaydi, ilerleme: IsIlerlemesi?) -> String {
@@ -68,9 +79,60 @@ enum AnaMetin {
         return k.durum.prefix(1).uppercased(with: Locale(identifier: "tr_TR")) + k.durum.dropFirst()
     }
 
-    /// Sığan afiş sayısı ve genişliği (gerçek 9:16 afişler satırı tam doldurur).
-    static func afisler(genislik: CGFloat, enAz: CGFloat, aralik: CGFloat) -> (adet: Int, en: CGFloat) {
-        let n = max(2, Int(((genislik + aralik) / (enAz + aralik)).rounded(.down)))
-        return (n, ((genislik - CGFloat(n - 1) * aralik) / CGFloat(n)).rounded(.down))
+    /// Öksüz kart bırakmayan sütun sayısı: `adet`i tam bölen, `genislik`e `enAz` ile sığan en büyük sayı (en az 1).
+    static func sutunlar(adet: Int, genislik: CGFloat, enAz: CGFloat, aralik: CGFloat) -> Int {
+        guard adet > 1 else { return 1 }
+        for c in stride(from: adet, through: 2, by: -1) where adet % c == 0 {
+            if CGFloat(c) * enAz + CGFloat(c - 1) * aralik <= genislik { return c }
+        }
+        return 1
+    }
+
+    /// 12 sütunlu ızgarada `k` sütunluk genişlik.
+    static func izgaraGenisligi(_ k: Int, toplam: CGFloat, oluk: CGFloat) -> CGFloat {
+        let kol = (toplam - 11 * oluk) / 12
+        return (CGFloat(k) * kol + CGFloat(k - 1) * oluk).rounded(.down)
+    }
+
+    /// Sığan afiş sayısı ve genişliği: en az `enAz` ile sığan kadar; az video varsa `enCok`a dek genişler.
+    static func afisler(genislik: CGFloat, adet: Int, enAz: CGFloat, enCok: CGFloat, aralik: CGFloat) -> (sigan: Int, en: CGFloat) {
+        let sigan = max(2, Int(((genislik + aralik) / (enAz + aralik)).rounded(.down)))
+        let n = max(1, min(sigan, adet))
+        return (sigan, min(enCok, max(enAz, ((genislik - CGFloat(n - 1) * aralik) / CGFloat(n)).rounded(.down))))
+    }
+
+    /// Aramanın neden kapalı olduğu (tek kaynak; kahramanın altında bir kez yazılır).
+    static func kapaliNedeni(kilitli: Bool, diskAz: Bool, diskGb: Double?, ulasilamiyor: Bool) -> String? {
+        if kilitli { return "Kilit dosyası var; kilit kalkana dek yeni video başlatılamaz." }
+        if diskAz { return "Diskte yalnız \(diskBicimi(diskGb ?? 0)) kaldı (en az \(diskBicimi(DISK_ESIGI_GB)) gerekir); yer açılana dek yeni video başlatılamaz." }
+        if ulasilamiyor { return "Sunucuya ulaşılamıyor; bağlantı dönünce arama açılır." }
+        return nil
+    }
+}
+
+/// Kahraman arama mantığı (görünümden bağımsız, test edilebilir): çip yalnız metni yazar, arama yalnız `ara()` ile ve kapı açıkken.
+@MainActor @Observable
+final class KahramanModeli {
+    var metin: String
+    @ObservationIgnored private let nedeni: () -> String?
+    @ObservationIgnored private let etkin: (String) -> Bool
+    @ObservationIgnored private let aramaYap: (String) -> Void
+
+    init(metin: String = "", nedeni: @escaping () -> String?, etkin: @escaping (String) -> Bool, aramaYap: @escaping (String) -> Void) {
+        self.metin = oyunAdiSinirla(metin)
+        self.nedeni = nedeni
+        self.etkin = etkin
+        self.aramaYap = aramaYap
+    }
+
+    var kapaliNedeni: String? { nedeni() }
+    var kapali: Bool { nedeni() != nil }
+
+    /// Çip: yalnız alana yazar, aramaz; kapalıyken de hiçbir şey olmaz.
+    func cipSec(_ tamAd: String) { if !kapali { metin = oyunAdiSinirla(tamAd) } }
+
+    func ara() {
+        guard !kapali, etkin(metin) else { return }
+        aramaYap(metin)
     }
 }

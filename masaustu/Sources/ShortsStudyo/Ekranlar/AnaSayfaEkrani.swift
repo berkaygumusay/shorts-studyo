@@ -1,60 +1,62 @@
 import SwiftUI
 import StudyoCekirdek
 
-/// Ana sayfa. Üst çubuk konumu "Ana sayfa" der; sayfada ayrı başlık yok, kahraman sorusu başlıktır. Yalnız gezinir: satırlar ve afişler
-/// `git(rota)` çağırır, hiçbir kapıyı geçmez; tek başlatma kahramandaki arama ("Oyunu bul") içindir.
-/// İçerik `anaSayfa(durum:paketler:)` saf türetiminden gelir.
+/// Ana sayfa. Üst çubuk konumu "Ana sayfa" der; sayfada ayrı başlık yok, kahraman sorusu başlıktır. Yalnız gezinir: kartlar ve afişler
+/// `git(rota)` çağırır, hiçbir kapıyı geçmez; tek başlatma kahramandaki arama içindir. Kahraman `switch` dışındadır: yükleniyor, dolu ve boş
+/// hâller arasında kimliği, yazılan metni, odağı ve isteği korunur. İçerik `anaSayfa(durum:paketler:)` saf türetiminden gelir.
+/// Düzen 12 sütunlu ızgara (oluk 16); içerik genişliği tam dolar.
 struct AnaSayfaEkrani: View {
     let model: StudyoModeli
     let git: (Rota) -> Void
     @Environment(\.sayfaPayi) private var pay
 
     private static let bekleyenEnCok = 4
+    private static let ornekler = ["GTA 6", "Red Dead Redemption 2", "Zelda", "Elden Ring"]
+    private var oluk: CGFloat { Tema.Boy.oluk }
 
     var body: some View {
         let paketler = model.paketListesi
         let durum = anaSayfaDurumu(durum: model.durum, ulasilamiyor: model.ulasilamiyor, hata: model.hata,
                                    paketlerYuklendi: paketler.yuklendi, paketler: paketler.paketler)
+        let sayfa: AnaSayfa? = durum == .dolu ? anaSayfa(durum: model.durum, paketler: paketler.paketler) : nil
         GeometryReader { g in
             let en = max(0, g.size.width - 2 * pay)
             KaydirmaAlani {
                 VStack(alignment: .leading, spacing: 0) {
+                    OyunKahramani(model: model, sonOyunlar: sayfa?.sonOyunlar ?? [], ornekler: durum == .bos ? Self.ornekler : [])
+                        .padding(.top, ustPay(g.size.height, bos: durum == .bos))
                     switch durum {
                     case .yukleniyor:
-                        OyunKahramani(model: model).padding(.top, ustPay(g.size.height, bos: false))
-                        Iskelet(en: en).padding(.top, Tema.Bosluk.xxl + Tema.Bosluk.l)
-                    case .hata:
-                        OyunKahramani(model: model).padding(.top, ustPay(g.size.height, bos: false))
-                        hataBlogu.padding(.top, Tema.Bosluk.xxl + Tema.Bosluk.l)
+                        Iskelet(en: en).padding(.top, Tema.Boy.bolumAra)
+                    case .hata(let ileti):
+                        hataBlogu(ileti).padding(.top, Tema.Boy.bolumAra + Tema.Bosluk.s)
                     case .bos:
-                        OyunKahramani(model: model, ornekler: ["GTA 6", "Red Dead Redemption 2", "Zelda", "Elden Ring"]).padding(.top, ustPay(g.size.height, bos: true))
-                        AnaSayfaAdimlari().padding(.top, Tema.Bosluk.xxl + Tema.Bosluk.xl)
+                        AnaSayfaAdimlari().padding(.top, Tema.Bosluk.xxl + Tema.Bosluk.s)
                     case .dolu:
-                        let s = anaSayfa(durum: model.durum, paketler: paketler.paketler)
-                        OyunKahramani(model: model, sonOyunlar: s.sonOyunlar).padding(.top, ustPay(g.size.height, bos: false))
-                        icerik(s, en: en).padding(.top, Tema.Bosluk.xxl + Tema.Bosluk.s)
+                        if let s = sayfa { icerik(s, en: en).padding(.top, Tema.Boy.bolumAra) }
                     }
                 }
                 .padding(.horizontal, pay)
-                .padding(.bottom, Tema.Bosluk.xxl + Tema.Bosluk.s)
+                .padding(.bottom, Tema.Bosluk.xxl)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// Boş hâlde kahraman dikeyde üst üçte birde; dolu hâlde içerik görünsün diye daha yukarıda.
+    /// Boş hâlde kahraman dikeyde üst üçte birde; dolu hâlde 20 pt.
     private func ustPay(_ yukseklik: CGFloat, bos: Bool) -> CGFloat {
-        bos ? max(Tema.Bosluk.xxl, yukseklik / 3 - 96) : Tema.Bosluk.xl + Tema.Bosluk.xs
+        bos ? max(Tema.Bosluk.xxl, yukseklik / 3 - 96) : Tema.Boy.kahramanUstPay
     }
 
-    private var hataBlogu: some View {
+    /// Hata hâli: ulaşılamıyorsa neden kahramanın altında (tek yer), burada yalnız yeniden deneme; başka hatada ileti burada bir kez.
+    private func hataBlogu(_ ileti: String) -> some View {
         HStack(alignment: .top, spacing: Tema.Bosluk.m) {
             Image(systemName: "exclamationmark.triangle.fill").font(Tema.Yazi.durumSimgesiKucuk).foregroundStyle(Tema.hata).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Tema.Bosluk.xs + 2) {
                 Text(verbatim: "Kayıtlar okunamadı").font(Tema.Yazi.baslik2).foregroundStyle(Tema.parlak).accessibilityAddTraits(.isHeader)
-                Text(verbatim: "Sunucu birkaç saniyede bir yeniden denenir; ayrıntı üstteki uyarıda.").font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: model.ulasilamiyor ? "Sunucu birkaç saniyede bir yeniden denenir." : "\(ileti). Sunucu birkaç saniyede bir yeniden denenir.")
+                    .font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus).fixedSize(horizontal: false, vertical: true)
                 Button { model.yenile() } label: { Text(verbatim: "Şimdi dene") }.dugme(.ikincil, .orta).padding(.top, Tema.Bosluk.s)
             }
         }
@@ -66,20 +68,20 @@ struct AnaSayfaEkrani: View {
     @ViewBuilder
     private func icerik(_ s: AnaSayfa, en: CGFloat) -> some View {
         let bekleyen = Array(s.bekleyenler.prefix(Self.bekleyenEnCok))
-        let fazla = s.bekleyenler.count - bekleyen.count
         let iki = en >= Tema.Boy.anaIkiSutun && !bekleyen.isEmpty && !s.surenler.isEmpty
-        VStack(alignment: .leading, spacing: Tema.Bosluk.xxl) {
+        VStack(alignment: .leading, spacing: Tema.Boy.bolumAra) {
             if iki {
-                HStack(alignment: .top, spacing: Tema.Bosluk.xl) {
-                    bekleyenBolumu(bekleyen, fazla: fazla, sutun: 1).frame(maxWidth: .infinity, alignment: .topLeading).layoutPriority(1)
-                    surenBolumu(s.surenler).frame(width: min(440, max(340, en * 0.4)), alignment: .topLeading)
+                // bekleyen:canlı = 7:5 sütun
+                HStack(alignment: .top, spacing: oluk) {
+                    bekleyenBolumu(bekleyen, toplam: s.bekleyenler.count, genislik: AnaMetin.izgaraGenisligi(7, toplam: en, oluk: oluk))
+                    surenBolumu(s.surenler, genislik: AnaMetin.izgaraGenisligi(5, toplam: en, oluk: oluk))
                 }
             } else {
-                if !bekleyen.isEmpty { bekleyenBolumu(bekleyen, fazla: fazla, sutun: en >= 860 ? 3 : 2) }
-                if !s.surenler.isEmpty { surenBolumu(s.surenler).frame(maxWidth: s.bekleyenler.isEmpty ? 960 : .infinity, alignment: .topLeading) }
+                if !bekleyen.isEmpty { bekleyenBolumu(bekleyen, toplam: s.bekleyenler.count, genislik: en) }
+                if !s.surenler.isEmpty { surenBolumu(s.surenler, genislik: en) }
             }
-            if !s.sonVideolar.isEmpty { videoRafi(s.sonVideolar, en: en) }
-            if !s.tamamlanmayanlar.isEmpty { tamamlanmayanBolumu(s.tamamlanmayanlar) }
+            if !s.sonVideolar.isEmpty { videoRafi(s.sonVideolar, toplam: s.sonVideoToplam, en: en) }
+            if !s.tamamlanmayanlar.isEmpty { tamamlanmayanBolumu(s.tamamlanmayanlar, genislik: en) }
         }
     }
 
@@ -90,64 +92,55 @@ struct AnaSayfaEkrani: View {
         }
     }
 
-    private func izgara(sutun: Int) -> [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: Tema.Bosluk.m, alignment: .top), count: sutun)
-    }
-
-    /// `sutun` 1: yan yana yerleşimde sütun genişliğine göre en çok iki kart yan yana (dar sütunda tek).
-    private func bekleyenBolumu(_ k: [KenarKaydi], fazla: Int, sutun: Int) -> some View {
-        VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
-            baslik("Senden bekleyen", k.count + fazla)
-            LazyVGrid(columns: sutun == 1 ? [GridItem(.adaptive(minimum: Tema.Boy.anaKartEnAz, maximum: 420), spacing: Tema.Bosluk.m, alignment: .top)] : izgara(sutun: sutun),
-                      alignment: .leading, spacing: Tema.Bosluk.m) {
-                ForEach(k) { BekleyenKarti(kayit: $0, git: git) }
-            }
-            if fazla > 0 {
-                Text(verbatim: "\(fazla) kayıt daha kenar listesinde.").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
-            }
+    /// Kart ızgarası: sütun sayısı kayıt sayısını tam bölen ve genişliğe sığan en büyüğü (öksüz kart yok).
+    /// Tek sütunda (satır düzeni) kart 72 pt, çok sütunda 84 pt.
+    private func kartlar<K: Identifiable, V: View>(_ k: [K], genislik: CGFloat, @ViewBuilder _ kart: @escaping (K, CGFloat) -> V) -> some View {
+        let c = AnaMetin.sutunlar(adet: k.count, genislik: genislik, enAz: Tema.Boy.anaKartEnAz, aralik: oluk)
+        let yuk = c == 1 ? Tema.Boy.anaSatirKart : Tema.Boy.anaKart
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: oluk, alignment: .top), count: c), alignment: .leading, spacing: c == 1 ? Tema.Bosluk.m : oluk) {
+            ForEach(k) { kart($0, yuk) }
         }
     }
 
-    private func surenBolumu(_ k: [KenarKaydi]) -> some View {
+    private func bekleyenBolumu(_ k: [KenarKaydi], toplam: Int, genislik: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: Tema.Bosluk.s + 2) {
+            baslik("Senden bekleyen", toplam)
+            kartlar(k, genislik: genislik) { BekleyenKarti(model: model, kayit: $0, yukseklik: $1, git: git) }
+            if toplam > k.count {
+                Text(verbatim: "\(toplam - k.count) kayıt daha kenar listesinde.").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
+            }
+        }
+        .frame(width: genislik, alignment: .topLeading)
+    }
+
+    private func surenBolumu(_ k: [KenarKaydi], genislik: CGFloat) -> some View {
         let canli = k.first { $0.kayitIsareti == .suruyor }
-        let sirada = k.filter { $0.id != canli?.id }
-        return VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
+        return VStack(alignment: .leading, spacing: Tema.Bosluk.s + 2) {
             baslik("Sürüyor", k.count)
-            if let c = canli { CanliKart(kayit: c, ilerleme: ilerleme(c), git: git) }
-            if !sirada.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(sirada.prefix(3)) { SiradaSatiri(kayit: $0, git: git) }
-                    if sirada.count > 3 {
-                        Text(verbatim: "\(sirada.count - 3) kayıt daha sırada.").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
-                            .padding(.horizontal, Tema.Bosluk.s).padding(.top, Tema.Bosluk.xs)
-                    }
-                }
-                .padding(.horizontal, -Tema.Bosluk.s)
-            }
+            SurenKarti(model: model, canli: canli, ilerleme: canli.flatMap { ilerleme($0) }, sirada: k.filter { $0.id != canli?.id }, git: git)
         }
+        .frame(width: genislik, alignment: .topLeading)
     }
 
-    private func tamamlanmayanBolumu(_ k: [KenarKaydi]) -> some View {
-        VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
+    private func tamamlanmayanBolumu(_ k: [KenarKaydi], genislik: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: Tema.Bosluk.s + 2) {
             baslik("Tamamlanmayan", k.count)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: Tema.Boy.anaKartEnAz, maximum: 420), spacing: Tema.Bosluk.m, alignment: .top)],
-                      alignment: .leading, spacing: Tema.Bosluk.m) {
-                ForEach(k) { TamamlanmayanKarti(kayit: $0, git: git) }
-            }
+            kartlar(k, genislik: genislik) { TamamlanmayanKarti(model: model, kayit: $0, yukseklik: $1, git: git) }
         }
+        .frame(width: genislik, alignment: .topLeading)
     }
 
-    private func videoRafi(_ v: [KenarKaydi], en: CGFloat) -> some View {
-        let d = AnaMetin.afisler(genislik: en, enAz: Tema.Boy.afisEnAz, aralik: Tema.Bosluk.l)
-        return VStack(alignment: .leading, spacing: Tema.Bosluk.m + 2) {
-            baslik("Son videolar", v.count)
+    private func videoRafi(_ v: [KenarKaydi], toplam: Int, en: CGFloat) -> some View {
+        let d = AnaMetin.afisler(genislik: en, adet: v.count, enAz: Tema.Boy.afisEnAz, enCok: Tema.Boy.afisEnCok, aralik: oluk)
+        return VStack(alignment: .leading, spacing: Tema.Bosluk.s + 2) {
+            baslik("Son videolar", toplam)
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: Tema.Bosluk.l) {
+                LazyHStack(alignment: .top, spacing: oluk) {
                     ForEach(v) { VideoAfisi(model: model, kayit: $0, en: d.en, git: git) }
                 }
-                .padding(.vertical, Tema.Bosluk.xs).padding(.horizontal, Tema.Bosluk.xs)
+                .padding(Tema.Bosluk.xs)
             }
-            .padding(.horizontal, -Tema.Bosluk.xs)
+            .padding(-Tema.Bosluk.xs)
             .scrollClipDisabled()
         }
     }
@@ -159,30 +152,44 @@ struct AnaSayfaEkrani: View {
     }
 }
 
-/// Yükleniyor iskeleti: gerçek düzenin satır ve afiş izleri (parlama yok).
+/// Yükleniyor iskeleti: gerçek düzenin izi (7:5 bölünmüş iki bölüm, 84 pt kartlar, 176 pt canlı kart, afiş rafı); parlama yok.
 private struct Iskelet: View {
     let en: CGFloat
+    private var oluk: CGFloat { Tema.Boy.oluk }
+
+    private func kart(_ yukseklik: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: Tema.Kose.kart).fill(Tema.kartZemin).frame(height: yukseklik)
+            .overlay { RoundedRectangle(cornerRadius: Tema.Kose.kart).strokeBorder(Tema.kartCizgi, lineWidth: 1) }
+    }
+
+    private func baslik(_ en: CGFloat) -> some View { Capsule().fill(Tema.yuzey3).frame(width: en, height: 14) }
+
     var body: some View {
-        let d = AnaMetin.afisler(genislik: en, enAz: Tema.Boy.afisEnAz, aralik: Tema.Bosluk.l)
-        VStack(alignment: .leading, spacing: Tema.Bosluk.xxl) {
-            VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
-                Capsule().fill(Tema.yuzey3).frame(width: 140, height: 14)
-                HStack(spacing: Tema.Bosluk.m) {
-                    ForEach(0..<2, id: \.self) { _ in
-                        RoundedRectangle(cornerRadius: Tema.Kose.kart).fill(Tema.kartZemin).frame(height: Tema.Boy.anaKartKutu)
-                            .overlay { RoundedRectangle(cornerRadius: Tema.Kose.kart).strokeBorder(Tema.cizgi, lineWidth: 1) }
-                    }
+        let iki = en >= Tema.Boy.anaIkiSutun
+        let sol = iki ? AnaMetin.izgaraGenisligi(7, toplam: en, oluk: oluk) : en
+        let sag = iki ? AnaMetin.izgaraGenisligi(5, toplam: en, oluk: oluk) : en
+        let d = AnaMetin.afisler(genislik: en, adet: 12, enAz: Tema.Boy.afisEnAz, enCok: Tema.Boy.afisEnCok, aralik: oluk)
+        VStack(alignment: .leading, spacing: Tema.Boy.bolumAra) {
+            HStack(alignment: .top, spacing: oluk) {
+                VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
+                    baslik(150)
+                    HStack(spacing: oluk) { kart(Tema.Boy.anaKart); kart(Tema.Boy.anaKart) }
+                }.frame(width: sol)
+                if iki {
+                    VStack(alignment: .leading, spacing: Tema.Bosluk.m) { baslik(90); kart(Tema.Boy.canliKart) }.frame(width: sag)
                 }
             }
             VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
-                Capsule().fill(Tema.yuzey3).frame(width: 120, height: 14)
-                HStack(spacing: Tema.Bosluk.l) {
-                    ForEach(0..<min(d.adet, 5), id: \.self) { _ in
+                baslik(120)
+                HStack(spacing: oluk) {
+                    ForEach(0..<d.sigan, id: \.self) { _ in
                         RoundedRectangle(cornerRadius: Tema.Kose.kare).fill(Tema.yuzey2).frame(width: d.en, height: d.en * 16 / 9)
                     }
                 }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .clipped()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "Yükleniyor"))
     }

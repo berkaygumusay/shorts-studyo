@@ -108,6 +108,12 @@ public struct KenarKaydi: Equatable, Sendable, Identifiable {
     public let adim: Adim?
     /// Sıralama için zaman; çözülemezse nil.
     public let zaman: Date?
+    /// Kuyruk sırası (1'den); yalnız sıradaki kayıtta.
+    public var sira: Int? = nil
+    /// Oyunun tam adı (`oyun.ad`).
+    public var oyunTamAd: String? = nil
+    /// Aynı oyunun en yeni bitmiş işinin kanca karesi (varsa); kaydın kendi karesi değil, görsel yer tutucudur.
+    public var oyunKaresi: MedyaKaynagi? = nil
     public var id: Rota { rota }
 
     /// Satırın tek eylemi gezinmedir: tür bunun dışında bir eylem taşıyamaz.
@@ -158,8 +164,32 @@ public func siraYazisi(_ n: Int) -> String { "sırada · \(n)" }
 /// Geçmiş keşif satırının durumu (kenar ve palet).
 public let KESIF_GECMIS_ETIKETI = "konu seçildi"
 
+/// Oyun adı karşılaştırma anahtarı (büyük/küçük harf, aksan ve kenar boşluğu duyarsız).
+func oyunAnahtari(_ ad: String) -> String {
+    ad.trimmingCharacters(in: .whitespacesAndNewlines).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+}
+
+/// Oyun adına göre en yeni bitmiş işin kanca karesi kaynağı: yalnız var olan `MedyaKaynagi` (uydurulmaz).
+public func oyunKaresiKaynagi(durum: DurumYaniti?) -> (String) -> MedyaKaynagi? {
+    var en: [String: (zaman: Date?, ad: String)] = [:]
+    for i in durum?.isler ?? [] where i.durum == .bitti {
+        let k = oyunAnahtari(i.oyun.ad), z = isoTarih(i.guncelleme)
+        if let eski = en[k] {
+            switch (z, eski.zaman) {
+            case let (a?, b?): if a <= b { continue }
+            case (nil, _?): continue
+            case (nil, nil): continue
+            case (_?, nil): break
+            }
+        }
+        en[k] = (z, i.ad)
+    }
+    return { ad in en[oyunAnahtari(ad)].map { .isKaydi($0.ad) } }
+}
+
 public func kenarBolumleri(durum: DurumYaniti?, paketler: [PaketOzeti]) -> KenarBolumleri {
     var r = KenarBolumleri()
+    let oyunKaresi = oyunKaresiKaynagi(durum: durum)
     // Sıra: yazma kayıtları (`yaz:`) listeye girmez; iş/keşif sırası 1'den sayılır.
     let sirali = (durum?.sira.bekleyenler ?? []).filter { !$0.hasPrefix("yaz:") }
     func sirasi(_ anahtar: String) -> Int? { sirali.firstIndex(of: anahtar).map { $0 + 1 } }
@@ -183,13 +213,14 @@ public func kenarBolumleri(durum: DurumYaniti?, paketler: [PaketOzeti]) -> Kenar
         let anahtar = "kesif:\(e.kimlik)"
         let b = kesifBolumu(e.durum, isiVar: isliKesifler.contains(e.kimlik))
         var yazi = b == .gecmis ? KESIF_GECMIS_ETIKETI : kesifEtiketi(e.durum)
-        var oncelik = Int.max, sirada = false
+        var oncelik = Int.max, sirada = false, siraNo: Int?
         if b == .suren {
             if calisan == anahtar { oncelik = 0 }
-            else if let n = sirasi(anahtar) { oncelik = n; sirada = true; yazi = siraYazisi(n) }
+            else if let n = sirasi(anahtar) { oncelik = n; sirada = true; siraNo = n; yazi = siraYazisi(n) }
         }
         ekle(KenarKaydi(rota: .kesif(e.kimlik), ad: e.oyun?.kisaAd ?? e.girdi, durum: yazi, isaret: kesifIsareti(e.durum), kayitIsareti: kesifKayitIsareti(e.durum, bolum: b, sirada: sirada), bolum: b,
-                        oyunAdi: e.oyun?.kisaAd, kare: nil, adim: nil, zaman: isoTarih(e.olusturma)), oncelik: oncelik)
+                        oyunAdi: e.oyun?.kisaAd, kare: nil, adim: nil, zaman: isoTarih(e.olusturma),
+                        sira: siraNo, oyunTamAd: e.oyun?.ad, oyunKaresi: e.oyun.flatMap { oyunKaresi($0.ad) }), oncelik: oncelik)
     }
     var goruldu = Set<String>()
     for i in durum?.isler ?? [] {
@@ -197,13 +228,14 @@ public func kenarBolumleri(durum: DurumYaniti?, paketler: [PaketOzeti]) -> Kenar
         let anahtar = "is:\(i.ad)"
         let b = isBolumu(durum: i.durum, asama: i.asama)
         var yazi = isEtiketi(durum: i.durum, asama: i.asama)
-        var oncelik = Int.max, sirada = false
+        var oncelik = Int.max, sirada = false, siraNo: Int?
         if b == .suren {
             if calisan == anahtar { oncelik = 0 }
-            else if let n = sirasi(anahtar) { oncelik = n; sirada = true; yazi = siraYazisi(n) }
+            else if let n = sirasi(anahtar) { oncelik = n; sirada = true; siraNo = n; yazi = siraYazisi(n) }
         }
         ekle(KenarKaydi(rota: .isKaydi(i.ad), ad: i.baslik, durum: yazi, isaret: isIsareti(i.durum), kayitIsareti: isKayitIsareti(i.durum, bolum: b, sirada: sirada), bolum: b, oyunAdi: i.oyun.kisaAd,
-                        kare: b == .video ? .isKaydi(i.ad) : nil, adim: i.adim, zaman: isoTarih(i.guncelleme)), oncelik: oncelik)
+                        kare: b == .video ? .isKaydi(i.ad) : nil, adim: i.adim, zaman: isoTarih(i.guncelleme),
+                        sira: siraNo, oyunTamAd: i.oyun.ad, oyunKaresi: b == .video ? nil : oyunKaresi(i.oyun.ad)), oncelik: oncelik)
     }
     // Önceki videolar: sunucu uygulamanın kendi işlerinin paketlerini bu listeden çıkarır; aynı kimlik yine de tek satır.
     var paketGoruldu = Set<String>()
@@ -271,6 +303,8 @@ public struct AnaSayfa: Equatable, Sendable {
     public var surenler: [KenarKaydi]
     public var tamamlanmayanlar: [KenarKaydi]
     public var sonVideolar: [KenarKaydi]
+    /// Gerçek video sayısı (`sonVideolar` kırpılmıştır).
+    public var sonVideoToplam: Int = 0
     public var bos: Bool { bekleyenler.isEmpty && surenler.isEmpty && tamamlanmayanlar.isEmpty && sonVideolar.isEmpty }
 }
 
@@ -279,7 +313,7 @@ public let SON_VIDEO_EN_COK = 12
 public func anaSayfa(durum: DurumYaniti?, paketler: [PaketOzeti], sonVideoEnCok: Int = SON_VIDEO_EN_COK) -> AnaSayfa {
     let b = kenarBolumleri(durum: durum, paketler: paketler)
     return AnaSayfa(sonOyunlar: sonOyunlar(durum: durum), bekleyenler: b.bekleyen, surenler: b.suren, tamamlanmayanlar: b.tamamlanmayan,
-                    sonVideolar: Array(b.videolar.prefix(sonVideoEnCok)))
+                    sonVideolar: Array(b.videolar.prefix(sonVideoEnCok)), sonVideoToplam: b.videolar.count)
 }
 
 public enum AnaSayfaDurumu: Equatable, Sendable {
