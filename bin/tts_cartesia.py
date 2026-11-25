@@ -47,7 +47,7 @@ def api_key():
     servis = AYAR.get("anahtar_zinciri", "sliverstudio-cartesia")
     try:
         return subprocess.run(["security", "find-generic-password", "-s", servis, "-w"],
-                              capture_output=True, text=True, check=True).stdout.strip()
+                              capture_output=True, text=True, errors="replace", check=True).stdout.strip()
     except Exception:
         sys.exit(f"Cartesia API anahtarı yok: CARTESIA_API_KEY ya da Anahtar Zinciri servisi '{servis}'")
 
@@ -150,17 +150,29 @@ def main():
         mevcut, izd = json_oku(meta), json_oku(iz)
         if izd is not None and not (isinstance(izd.get("ozet"), dict) and isinstance(izd.get("mp3_sha256"), str)):
             izd = None
-        mp3_sha = hashlib.sha256(cikti.read_bytes()).hexdigest() if cikti.exists() else None
-        # "bizim eski ses": geçerli metası olan ve (sha'lıysa) özeti tutan mp3; sha'sız eski biçim de geçerli
-        bizim = (mp3_sha is not None and mevcut is not None
+        ara_mp3 = cikti.with_name(cikti.name + ".tmp")
+
+        def sha_dosya(yol):
+            return hashlib.sha256(yol.read_bytes()).hexdigest() if yol.exists() else None
+        mp3_sha, tmp_sha = sha_dosya(cikti), sha_dosya(ara_mp3)
+        iz_mp3 = izd is not None and mp3_sha == izd["mp3_sha256"]          # mp3 zaten iz'in işaret ettiği YENİ ses
+        iz_tmp = izd is not None and tmp_sha == izd["mp3_sha256"]          # yeni ses tmp'de, henüz yerine konmadı
+        # "bizim eski ses": geçerli metası olan ve (sha'lıysa) özeti tutan mp3. iz'in işaret ettiği mp3 eski metaya
+        # dayanarak geçerli sayılmaz (meta o sesin değil, öncekinin).
+        bizim = (not iz_mp3 and mp3_sha is not None and mevcut is not None
                  and ("mp3_sha256" not in mevcut or mevcut["mp3_sha256"] == mp3_sha))
-        if izd is not None and mp3_sha == izd["mp3_sha256"] and izd["ozet"] == ozet and not a.force:
-            # önceki koşu parayı ödeyip mp3'ü yazmış, meta'yı yazamadan kesilmiş: ücretsiz tamamla
-            atomik(meta, json.dumps({**ozet, "mp3_sha256": mp3_sha}, ensure_ascii=False, indent=1))
+        if izd is not None and izd["ozet"] == ozet and not a.force and (iz_mp3 or iz_tmp):
+            # önceki koşu parayı ödemiş, yerleştirmeyi bitirememiş: ücretsiz tamamla
+            if not iz_mp3:
+                if mp3_sha is not None and not bizim:
+                    sys.exit(f"hata: {cikti} var ve bizim değil (elle konmuş olabilir); bekleyen yeni ses "
+                             f"{ara_mp3.name} içinde duruyor, ezmeden durdum; üretmek/ezmek için --force")
+                os.replace(ara_mp3, cikti)
+            atomik(meta, json.dumps({**ozet, "mp3_sha256": izd["mp3_sha256"]}, ensure_ascii=False, indent=1))
             iz.unlink()
             print(f"yarım kalan üretim tamamlandı (ücretsiz): {cikti}")
             return
-        if mp3_sha is not None and not bizim and not (izd is not None and mp3_sha == izd["mp3_sha256"]) and not a.force:
+        if mp3_sha is not None and not bizim and not iz_mp3 and not a.force:
             sebep = (f"{meta.name} yok" if not meta.exists() else f"{meta.name} bozuk" if mevcut is None
                      else f"{meta.name} içindeki mp3 özeti tutmuyor")
             sys.exit(f"hata: {cikti} var ama {sebep} (başkasının ya da elle konmuş ses olabilir); "
@@ -170,22 +182,24 @@ def main():
                 iz.unlink()
             print(f"önbellekte (değişiklik yok): {cikti}")
             return
-        # Sıra: sentez (hata = hiçbir dosya değişmez) -> iz -> mp3 -> meta -> iz silinir. İz sentezden SONRA yazılır;
-        # kesilirse sonraki koşu iz'deki özetten meta'yı ücretsiz tamamlar ya da (özet farklıysa) yeniden üretir.
+        # Sıra: sentez (hata = hiçbir dosya değişmez) -> ham.mp3.tmp (fsync) -> iz -> os.replace -> meta -> iz silinir.
+        # iz, yeni sesin tmp'de TAM olduğunu kanıtlar (sha); her adımda SIGKILL'den sonra sonraki koşu ücretsiz tamamlar.
         veri = sentez(metin, a.voice, a.model, a.speed, a.emotion)
         yeni_sha = hashlib.sha256(veri).hexdigest()
-        atomik(iz, json.dumps({"ozet": ozet, "mp3_sha256": yeni_sha}))
-        ara_mp3 = cikti.with_name(cikti.name + ".tmp")
         try:
-            ara_mp3.write_bytes(veri)
+            with open(ara_mp3, "wb") as f:
+                f.write(veri)
+                f.flush()
+                os.fsync(f.fileno())
+            atomik(iz, json.dumps({"ozet": ozet, "mp3_sha256": yeni_sha}))
             os.replace(ara_mp3, cikti)
         finally:
-            if ara_mp3.exists():
+            if ara_mp3.exists() and not iz.exists():   # iz yoksa tmp'nin kanıtı yok: sil; iz varsa sonraki koşu kullanır
                 ara_mp3.unlink()
         atomik(meta, json.dumps({**ozet, "mp3_sha256": yeni_sha}, ensure_ascii=False, indent=1))
         iz.unlink()
         sure = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(cikti)],
-                              capture_output=True, text=True).stdout.strip()
+                              capture_output=True, text=True, errors="replace").stdout.strip()
         print(json.dumps({"cikti": str(cikti), "sure_sn": float(sure or 0), "kelime": len(metin.split()), **ozet},
                          ensure_ascii=False))
 

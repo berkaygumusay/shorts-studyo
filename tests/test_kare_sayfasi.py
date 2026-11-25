@@ -179,3 +179,13 @@ def test_gec_baslayan_video_ve_sesli_dosya(tmp_path):
 
 def test_fps4_sure3_oniki_kare(zaman_videosu):
     assert len(_zaman_listesi(zaman_videosu, fps=4.0, sure=3.0)) == 12
+
+
+def test_gec_baslayan_goruntude_fps_sure_bos_degil(tmp_path):
+    v = tmp_path / "gec5.mp4"
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-itsoffset", "5", "-f", "lavfi", "-i",
+                    "testsrc=s=160x90:r=25:d=20", "-f", "lavfi", "-i", "sine=f=300:d=25", "-pix_fmt", "yuv420p",
+                    "-c:a", "aac", str(v)], check=True)
+    k = _zaman_listesi(v, fps=4.0, sure=3.0)
+    assert len(k) == 12 and k[0] == pytest.approx(5.0, abs=0.05)         # görüntünün İLK 3 sn'si
+    assert k[-1] < 8.0

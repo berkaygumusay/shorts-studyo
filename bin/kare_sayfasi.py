@@ -94,16 +94,19 @@ def kareleri_cikar(a, g, y, tmp):
                   file=sys.stderr)
         return cikan
     if a.aralik:
-        adim, ek = a.aralik, []
+        adim, sinir = a.aralik, ""
     else:
-        adim, ek = 1 / a.fps, ["-t", f"{a.sure:g}"]
+        # ilk SEÇİLEN karenin zamanından (geç başlayan görüntü dahil) itibaren --sure sn; -t çıkış zamanıyla sayıp
+        # görüntü sesten geç başlayınca sıfır kare verirdi
+        adim, sinir = 1 / a.fps, f"*lt(t,ld(0)+{a.sure:g}-0.002)"
     # Tek geçiş: bir kare, önceki seçilenden sonraki ızgara noktasını (k*adım, 2 ms payla) ilk aşan kaynak karesidir;
     # boşluklu/VFR videoda art arda kopya seçmez, geç başlayan videoda ilk kare ilk kare olarak alınır (fps süzgeci
     # ~yarım adım erken kare seçerdi). Damga, showinfo'nun bildirdiği o karenin gerçek zamanıdır.
     ad = f"{adim:.9g}"
-    suzgec = (f"select='isnan(prev_selected_t)+gte(t,(floor((prev_selected_t+0.002)/{ad})+1)*{ad}-0.002)',"
+    ilk = "st(0,if(isnan(prev_selected_t),t,ld(0)))*0+" if sinir else ""
+    suzgec = (f"select='{ilk}(isnan(prev_selected_t)+gte(t,(floor((prev_selected_t+0.002)/{ad})+1)*{ad}-0.002)){sinir}',"
               f"{olcek},showinfo")
-    r = ffmpeg(["-i", a.video, *ek, "-vf", suzgec, "-fps_mode", "passthrough", "-q:v", "2", str(tmp / "%05d.jpg")],
+    r = ffmpeg(["-i", a.video, "-vf", suzgec, "-fps_mode", "passthrough", "-q:v", "2", str(tmp / "%05d.jpg")],
                ek_secenek=["-v", "info", "-nostats"])
     gercek = [float(m.group(1)) for m in (re.search(r"pts_time:\s*(-?[\d.]+)", x) for x in r.stderr.splitlines()
                                           if "Parsed_showinfo" in x) if m]

@@ -96,7 +96,7 @@ def main():
         if r.returncode:
             sys.exit(f"sesi_sik: ffmpeg {cikti} dosyasını yazamadı: {ffmpeg_son(r)}")
         p = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(ara)],
-                           capture_output=True, text=True)
+                           capture_output=True, text=True, errors="replace")
         try:
             son = float(p.stdout)
         except ValueError:

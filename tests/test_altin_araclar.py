@@ -507,6 +507,12 @@ def _topla_modul():
     ("ERROR: This video has been removed by the uploader", True),
     ("ERROR: account associated with this video has been terminated", True),
     ("ERROR: Join this channel to get access to members-only content", True),
+    ("WARNING: x\nERROR: [youtube] abc: Video unavailable", True),
+    ("Video unavailable (ERROR: satırı yok)", False),                       # yalnız ERROR: satırları sayılır
+    ("WARNING: private\nERROR: something odd", False),
+    ("ERROR: [youtube] x: Sign in to confirm you're not a bot. Video unavailable", False),
+    ("ERROR: unavailable. HTTP Error 403: Forbidden", False),
+    ("ERROR: Video unavailable. Please try again later", False),
     ("ERROR: Unable to download webpage: HTTP Error 503: Service Unavailable", False),
     ("ERROR: <urlopen error timed out>", False),
     ("ERROR: something odd", False),
@@ -543,3 +549,27 @@ def test_topla_ffprobe_yoksa_silmez_anlasilir_cikar(tmp_path, ornek_video):
     r = topla(env, "f1", URL + "vid00000001", "--whisper-yok")
     assert r.returncode != 0 and "Traceback" not in r.stderr and "ffprobe" in r.stderr
     assert (ham / "vid00000001.mp4").stat().st_size == ornek_video.stat().st_size   # bozuk sanılıp silinmedi
+
+
+@pytest.mark.parametrize("video_sn,ses_sn", [(20, 20), (6, 40), (40, 6), (1.2, 1.2)])
+def test_saglam_mp4_ses_suresi_ne_olursa_olsun_saglam(tmp_path, video_sn, ses_sn):
+    topla = _topla_modul()
+    v = tmp_path / "v.mp4"
+    ff("-f", "lavfi", "-i", f"testsrc2=s=160x90:r=15:d={video_sn}", "-f", "lavfi", "-i", f"sine=d={ses_sn}",
+       "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(v))
+    assert topla.video_saglam_mi(v) is True
+    veri = v.read_bytes()
+    if video_sn > 5:
+        (tmp_path / "y.mp4").write_bytes(veri[:int(len(veri) * 0.6)])
+        assert topla.video_saglam_mi(tmp_path / "y.mp4") is False
+
+
+def test_text_true_cagrilari_errors_replace_ile():
+    """bin/ (kontrol.py hariç) ve montaj/kur.py: text=True kullanan her subprocess çağrısı errors= verir."""
+    import ast
+    for yol in [*sorted(BIN.glob("*.py")), DEPO / "montaj" / "kur.py"]:
+        if yol.name == "kontrol.py":
+            continue
+        for n in ast.walk(ast.parse(yol.read_text())):
+            if isinstance(n, ast.Call) and any(k.arg == "text" and getattr(k.value, "value", None) is True for k in n.keywords):
+                assert any(k.arg == "errors" for k in n.keywords), f"{yol.name}:{n.lineno}"

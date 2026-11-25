@@ -299,3 +299,42 @@ def test_sahipsiz_yarim_dosya_silinir_yasayan_kalir(tmp_path):
     r = calis(KUR, "cekimler.json", cwd=tmp_path)
     assert r.returncode == 0, r.stderr[-800:]
     assert not olu.exists() and yasayan.exists()
+
+
+# ---------------------------------------------------------------- 3. tur: marj, kısa aralık, dönme
+def test_kare_son_gecerli_zaman_sure_reddedilmez(tmp_path):
+    is_kur(tmp_path, None, sade=True)
+    r = calis(KUR, "cekimler.json", "--kare", "6.0", cwd=tmp_path)
+    assert r.returncode == 0, r.stderr[-800:]
+    assert (tmp_path / "kontrol" / "kare_006.00.png").exists()
+
+
+def test_cok_kisa_aralik_calisir_ya_da_anlasilir_hata(tmp_path):
+    is_kur(tmp_path, None, sade=True)
+    r = calis(KUR, "cekimler.json", "--bas", "5.9", "--son", "7", "--cikti", "cikti/kisa.mp4", cwd=tmp_path)
+    assert "Traceback" not in r.stderr, r.stderr[-800:]
+    assert r.returncode == 0 or r.stderr.strip().count("\n") == 0
+    if r.returncode == 0:
+        assert (tmp_path / "cikti" / "kisa.mp4").stat().st_size > 0
+
+
+def test_sunucu_sure_payi_sifir_iki_sn_ve_fark_uyarisi(tmp_path):
+    # gereken: 6 sn. 5.9 sn'lik sunucu: 0,2 sn payın içinde -> durmaz, fark UYARI
+    sunucu_isi(tmp_path, 5.9)
+    r = calis(KUR, "cekimler.json", cwd=tmp_path)
+    assert r.returncode == 0, r.stderr[-800:]
+    assert "UYARI: sunucu videosu" in r.stderr
+    sunucu_isi(tmp_path, 5.7)                                          # 0,3 sn kısa: durur
+    assert "kısa" in tek_satir_hata(calis(KUR, "cekimler.json", cwd=tmp_path))
+
+
+def test_donme_bilgisi_olan_kaynakta_boyut_yer_degistirir(tmp_path):
+    ff("-f", "lavfi", "-i", "testsrc2=s=320x180:r=15:d=3", "-pix_fmt", "yuv420p", str(tmp_path / "d.mp4"))
+    ff("-display_rotation", "90", "-i", str(tmp_path / "d.mp4"), "-c", "copy", str(tmp_path / "r.mp4"))
+    w, h, _ = kur.kaynak_bilgi(tmp_path / "d.mp4")
+    assert (w, h) == (320, 180)
+    w, h, _ = kur.kaynak_bilgi(tmp_path / "r.mp4")
+    assert (w, h) == (180, 320)                                         # ffmpeg otomatik döndürür: kare 180x320 gelir
+    o = kur.KesitOkur(tmp_path / "r.mp4", 0, 1, 1.0, 15)
+    assert o.kare().shape == (320, 180, 3)
+    o.kapat()

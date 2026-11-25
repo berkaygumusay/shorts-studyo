@@ -229,23 +229,120 @@ def test_eszamanli_kosu_kilitle_reddedilir(monkeypatch, tmp_path):
     assert not (ham(tmp_path) / "ham.mp3").exists()
 
 
-def test_mp3_yazimi_kesilirse_eski_mp3_korunur_gecici_silinir(monkeypatch, tmp_path):
-    hazirla(tmp_path, mp3=True, ozet={"metin_sha": "x"})
+def test_mp3_yerlestirme_kesilirse_eski_mp3_korunur_ve_ucretsiz_tamamlanir(monkeypatch, tmp_path):
+    hazirla(tmp_path, mp3=True, ozet={"metin_sha": "x"})          # ESKI-SES + sha'sız eski biçim meta (bizim)
     sys.path.insert(0, str(BIN))
     import tts_cartesia
     gercek = tts_cartesia.os.replace
+    n = {"i": 0}
 
     def kesil(a, b):
-        raise OSError("disk dolu")
+        n["i"] += 1
+        if str(b).endswith("ham.mp3"):                              # iz yazıldı, mp3 yerine konamadı
+            raise OSError("disk dolu")
+        return gercek(a, b)
     monkeypatch.setattr(tts_cartesia.os, "replace", kesil)
     with pytest.raises(OSError):
         uret(monkeypatch, tmp_path, "vamp", "--voice", "v")
     monkeypatch.setattr(tts_cartesia.os, "replace", gercek)
     d = ham(tmp_path)
     assert (d / "ham.mp3").read_bytes() == b"ESKI-SES"
-    assert not [p for p in d.iterdir() if p.name.endswith(".tmp")]
+    assert (d / "ham.mp3.tmp").read_bytes() == SES_YENI and (d / "ham.uretiliyor").exists()   # ödenen ses kaybolmadı
+    cagri, hata = uret(monkeypatch, tmp_path, "vamp", "--voice", "v")
+    assert hata is None and cagri == []                                                       # ücretsiz tamamlandı
+    assert (d / "ham.mp3").read_bytes() == SES_YENI
+    assert sorted(p.name for p in d.iterdir()) == ["ham.json", "ham.mp3"]
 
 
+def test_tmp_bekliyor_ama_mp3_elle_konmus_ezilmez(monkeypatch, tmp_path):
+    hazirla(tmp_path, mp3=True)                                    # ESKI-SES, metasız: elle konmuş
+    d = ham(tmp_path)
+    (d / "ham.mp3.tmp").write_bytes(SES_YENI)
+    iz_yaz(tmp_path, istenen_ozet(), hashlib.sha256(SES_YENI).hexdigest())
+    cagri, hata = uret(monkeypatch, tmp_path, "vamp", "--voice", "v")
+    assert isinstance(hata, str) and "--force" in hata and cagri == []
+    assert (d / "ham.mp3").read_bytes() == b"ESKI-SES" and (d / "ham.mp3.tmp").exists()
+
+
+def test_iz_isaret_ettigi_mp3_eski_sha_siz_metayla_gecerli_sayilmaz(monkeypatch, tmp_path):
+    """Eski biçim meta (ozet ISTENENLE aynı) + mp3 iz'in işaret ettiği YENİ ses (özet farklı): önbellek isabeti sayılmaz."""
+    hazirla(tmp_path, mp3=False)
+    d = ham(tmp_path)
+    (d / "ham.mp3").write_bytes(SES_YENI)
+    (d / "ham.json").write_text(json.dumps(istenen_ozet()))                      # sha'sız eski meta = istenen
+    iz_yaz(tmp_path, istenen_ozet("baska-ses"), hashlib.sha256(SES_YENI).hexdigest())   # mp3 başka ses için üretilmişti
+    cagri, hata = uret(monkeypatch, tmp_path, "vamp", "--voice", "v")
+    assert hata is None and len(cagri) == 1                                          # yeniden üretildi, isabet sayılmadı
+
+
+KILL_KOSUCU = r"""
+import hashlib, os, signal, sys, pathlib
+sys.path.insert(0, sys.argv[1])
+import tts_cartesia
+sayac, kill = pathlib.Path(sys.argv[2]), int(sys.argv[3])
+YENI = b"YENI-SES" * 200
+durum = {"sentez": False, "i": 0}
+
+def sentez(*a, **k):
+    sayac.write_text(str(int(sayac.read_text() or 0) + 1) if sayac.exists() else "1")
+    durum["sentez"] = True
+    return YENI
+
+def nokta():
+    if durum["sentez"]:
+        if durum["i"] == kill:
+            os.kill(os.getpid(), signal.SIGKILL)
+        durum["i"] += 1
+
+tts_cartesia.sentez = sentez
+g_fsync, g_replace, g_wt, g_unlink = os.fsync, os.replace, pathlib.Path.write_text, pathlib.Path.unlink
+os.fsync = lambda fd: (nokta(), g_fsync(fd))[1]
+os.replace = lambda a, b: (nokta(), g_replace(a, b))[1]
+pathlib.Path.write_text = lambda self, *a, **k: (nokta(), g_wt(self, *a, **k))[1]
+pathlib.Path.unlink = lambda self, *a, **k: (nokta(), g_unlink(self, *a, **k))[1]
+sys.argv = ["tts_cartesia.py", "vamp", "--voice", "v"]
+tts_cartesia.main()
+"""
+
+
+@pytest.mark.parametrize("onceki", ["yok", "bizim_sha", "bizim_eski_bicim"])
+def test_sigkill_her_adimda_ucret_tekrar_odenmez(tmp_path, onceki):
+    """Sentezden sonra her dosya adımından önce SIGKILL: sonraki koşu tutarlı bitirir; iz/tmp varsa ücretsiz."""
+    yeni = b"YENI-SES" * 200
+    for k in range(0, 40):
+        d = tmp_path / f"k{k}"
+        kok = d / "isler" / "vamp" / "ses" / "anlatim"
+        kok.mkdir(parents=True)
+        (d / "isler" / "vamp" / "metin.txt").write_text("Hello there.")
+        eski = b"ESKI-BIZIM" * 50
+        if onceki != "yok":
+            (kok / "ham.mp3").write_bytes(eski)
+            meta = {"metin_sha": "eski-ayar"}
+            if onceki == "bizim_sha":
+                meta["mp3_sha256"] = hashlib.sha256(eski).hexdigest()
+            (kok / "ham.json").write_text(json.dumps(meta))
+        env = {**os.environ, "MOTOR_ISLER": str(d / "isler")}
+        calis = lambda kill: subprocess.run([sys.executable, "-c", KILL_KOSUCU, str(BIN), str(d / "sayac"), str(kill)],
+                                            capture_output=True, text=True, env=env)
+        r1 = calis(k)
+        sayac = lambda: int((d / "sayac").read_text()) if (d / "sayac").exists() else 0
+        if r1.returncode == 0:
+            assert sayac() == 1 and k > 3, k                     # tüm adımlar bitti: daha ileri k yok
+            break
+        assert r1.returncode == -9, (k, r1.stderr[-400:])
+        c1 = sayac()
+        odenmis = (kok / "ham.uretiliyor").exists() or (kok / "ham.mp3").exists() and (kok / "ham.mp3").read_bytes() == yeni
+        r2 = calis(10 ** 6)
+        assert r2.returncode == 0, (k, r2.stderr[-600:])
+        beklenen = c1 if odenmis else c1 + 1
+        assert sayac() == beklenen, (k, odenmis, c1, sayac())
+        assert sayac() <= 2
+        assert (kok / "ham.mp3").read_bytes() == yeni
+        m = json.loads((kok / "ham.json").read_text())
+        assert m["mp3_sha256"] == hashlib.sha256(yeni).hexdigest() and m["metin_sha"] != "eski-ayar"
+        assert sorted(p.name for p in kok.iterdir()) == ["ham.json", "ham.mp3"], (k, sorted(p.name for p in kok.iterdir()))
+    else:
+        pytest.fail("koşu 40 adımda bitmedi")
 @pytest.mark.parametrize("meta_durumu", ["yok", "bozuk", "sha_tutmuyor"])
 def test_elle_konmus_mp3_iz_yoksa_ezilmez(monkeypatch, tmp_path, meta_durumu):
     d = hazirla(tmp_path, mp3=True)

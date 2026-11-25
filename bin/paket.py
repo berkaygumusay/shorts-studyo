@@ -58,7 +58,7 @@ def kodla(video, hedef, maxrate, bufsize):
     r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(video), "-vf", "scale=720:1280",
                         "-c:v", "libx264", "-preset", "slow", "-crf", "26", "-maxrate", maxrate, "-bufsize", bufsize,
                         "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(hedef)],
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, errors="replace")
     if r.returncode:
         sys.exit("paylaşım kopyası: ffmpeg başarısız: " + (" | ".join(r.stderr.strip().splitlines()[-3:]) or "?"))
 

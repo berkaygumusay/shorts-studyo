@@ -48,7 +48,7 @@ def main():
     if muzik.exists() and not gecici_mi(is_klasoru) and not a.uzerine_yaz:
         sys.exit(f"{muzik} bu betiğin ürettiği geçici parça değil (lisanslı müzik olabilir ya da elle değiştirilmiş); ezmek için --uzerine-yaz")
     r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(anlatim)],
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, errors="replace")
     try:
         sure = float(r.stdout) + 2.5
     except ValueError:
@@ -59,7 +59,7 @@ def main():
     try:
         r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi",
                             "-i", f"aevalsrc='{sol}|{sag}':s=48000:d={sure:.3f}", "-c:a", "pcm_s16le", str(ara_wav)],
-                           capture_output=True, text=True)
+                           capture_output=True, text=True, errors="replace")
         if r.returncode:
             sys.exit(f"ffmpeg geçici müziği üretemedi: {' | '.join(r.stderr.strip().splitlines()[-3:]) or '?'}")
         ara_json.write_text(json.dumps({"gecici": True, **ozet(ara_wav)}) + "\n")   # özet, yerine geçecek dosyanınkiyle aynı

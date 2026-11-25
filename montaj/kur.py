@@ -93,13 +93,23 @@ def kaynak_bilgi(dosya):
     if anahtar in _BOYUT:
         return _BOYUT[anahtar]
     r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
-                        "stream=width,height:format=duration", "-of", "json", str(dosya)], capture_output=True, text=True)
+                        "stream=width,height:stream_tags=rotate:stream_side_data=rotation:format=duration",
+                        "-of", "json", str(dosya)], capture_output=True, text=True, errors="replace")
     try:
         d = json.loads(r.stdout or "{}")
         st = d["streams"][0]
         w, h = int(st["width"]), int(st["height"])
         if w <= 0 or h <= 0:
             raise ValueError("boyut 0")
+        # ffmpeg döndürme bilgisini (display matrix / rotate etiketi) çözerken otomatik uygular: kare dönmüş boyutta gelir
+        donme = [st.get("tags", {}).get("rotate")] + [x.get("rotation") for x in st.get("side_data_list", [])]
+        for v in donme:
+            try:
+                if v is not None and round(float(v)) % 180 == 90:
+                    w, h = h, w
+                    break
+            except (TypeError, ValueError):
+                pass
         try:
             sure = float(d["format"]["duration"])
         except (KeyError, TypeError, ValueError):
@@ -878,15 +888,25 @@ def sinirla(x, tavan, w_ms=20.0):
     return x * g[:, None]
 
 
+def _ayni(x, k):
+    """np.convolve(x, k, 'same') ama çekirdek sinyalden uzun olsa da çıktı len(x) uzunluğunda
+    (numpy 'same' o durumda max(len) döndürür; çok kısa --bas/--son aralığı patlıyordu)."""
+    if len(x) >= len(k):
+        return np.convolve(x, k, mode="same")
+    tam = np.convolve(x, k, mode="full")
+    bas = (len(k) - 1) // 2
+    return tam[bas:bas + len(x)]
+
+
 def konusma_kisma(nar, kis):
     e = np.abs(nar.mean(axis=1))
     w = int(0.05 * SR)
-    e = np.sqrt(np.convolve(e * e, np.ones(w, np.float32) / w, mode="same"))
+    e = np.sqrt(_ayni(e * e, np.ones(w, np.float32) / w))
     aktif = (e > 10 ** (-40 / 20)).astype(np.float32)
     g = int(0.25 * SR)
-    aktif = np.minimum(np.convolve(aktif, np.ones(g, np.float32), mode="same"), 1)
+    aktif = np.minimum(_ayni(aktif, np.ones(g, np.float32)), 1)
     s = int(0.08 * SR)
-    aktif = np.convolve(aktif, np.ones(s, np.float32) / s, mode="same")
+    aktif = _ayni(aktif, np.ones(s, np.float32) / s)
     return (1 - aktif * (1 - 10 ** (kis / 20))).astype(np.float32)
 
 
@@ -1151,7 +1171,7 @@ def main():
     # render'dan önce, bir kez: yalnız bu koşuda kullanılacak çekimlerin kaynakları (--kare/--bas/--son aralığı)
     if a.kare:
         secili = [cekimler[cekim_index(t)] for t in kare_zamanlari]
-        sunucu_gerekli = max(kare_zamanlari) + 0.1
+        sunucu_gerekli = max(kare_zamanlari)
     else:
         b_, s_ = a.bas, min(a.son if a.son is not None else sure, sure)
         secili = [c for c in cekimler if c.son > b_ and c.bas < s_]
@@ -1167,8 +1187,11 @@ def main():
     if sunucu:
         ssure = kaynak_bilgi(sunucu.dosya)[2]
         gerek = float(sunucu.cfg.get("bas", 0.0)) + sunucu_gerekli
-        if ssure and ssure < gerek - 0.05:
+        if ssure and ssure < gerek - 0.2:
             sys.exit(f"sunucu videosu {sunucu.cfg['dosya']} ({ssure:.2f} sn) gereken süreden kısa ({gerek:.2f} sn gerekiyor)")
+        if ssure and ssure < gerek - 1e-6:
+            print(f"UYARI: sunucu videosu {sunucu.cfg['dosya']} ({ssure:.2f} sn) gereken süreden {gerek - ssure:.2f} sn kısa; "
+                  "sonu donabilir", file=sys.stderr)
 
     if a.kare:
         out = KOK / "kontrol"

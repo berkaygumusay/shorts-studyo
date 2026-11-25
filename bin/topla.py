@@ -54,11 +54,13 @@ _YARIM = re.compile(r"partial file|truncat|Invalid data|moov atom|end of file|co
 
 
 def video_saglam_mi(yol):
-    """True/False. ffprobe: görüntü akışı var ve süre > 0; ayrıca SON bölümden (-sseof) bir kare çözülebilmeli
-    (başı tam, gövdesi eksik faststart mp4 sağlam sayılmaz). Araç yok/zaman aşımı -> IncelemeAraciYok."""
+    """True/False. ffprobe: görüntü akışı var ve süre > 0; ayrıca SON bölümden bir kare çözülebilmeli (başı tam,
+    gövdesi eksik faststart mp4 sağlam sayılmaz). Son konum görüntü akışının KENDİ süresinden alınır (-ss d-2):
+    sesi görüntüden uzun/kısa dosyada dosya sonuna göre (-sseof) bakmak yanıltırdı; akış süresi yoksa -sseof.
+    Araç yok/zaman aşımı -> IncelemeAraciYok (dosya bozuk sayılmaz)."""
     try:
-        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "format=duration",
-                            "-show_entries", "stream=codec_type", "-of", "json", str(yol)],
+        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                            "format=duration:stream=codec_type,duration", "-of", "json", str(yol)],
                            capture_output=True, text=True, errors="replace", timeout=60)
         try:
             d = json.loads(r.stdout or "{}")
@@ -66,7 +68,12 @@ def video_saglam_mi(yol):
                 return False
         except (ValueError, KeyError, TypeError):
             return False
-        t = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-sseof", "-2", "-i", str(yol), "-map", "0:v:0",
+        try:
+            akis_sure = float(d["streams"][0].get("duration"))
+        except (TypeError, ValueError):
+            akis_sure = None
+        konum = ["-ss", f"{max(0.0, akis_sure - 2):.3f}"] if akis_sure and akis_sure > 0 else ["-sseof", "-2"]
+        t = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", *konum, "-i", str(yol), "-map", "0:v:0",
                             "-vf", "scale=16:16", "-pix_fmt", "gray", "-frames:v", "1", "-f", "rawvideo", "-"],
                            capture_output=True, timeout=120)
         return t.returncode == 0 and len(t.stdout) >= 256 and not _YARIM.search(t.stderr.decode(errors="replace"))
@@ -75,13 +82,19 @@ def video_saglam_mi(yol):
 
 
 _KALICI = re.compile(r"\b(private|removed|unavailable|terminated|members[- ]only)\b", re.I)
-_GECICI = re.compile(r"HTTP Error (5\d\d|429)|timed out|Temporary failure|Connection|Unable to download|Network is unreachable", re.I)
+_GECICI = re.compile(r"HTTP Error (403|5\d\d|429)|timed out|Temporary failure|Connection|Unable to download|"
+                     r"Network is unreachable|try again later|Sign in to confirm|not a bot|rate[- ]?limit|"
+                     r"Too Many Requests|captcha|proxy|SSL|certificate|HTTP Error", re.I)
 
 
 def kalici_hata_mi(stderr):
-    """yt-dlp stderr'i videonun kalıcı olarak alınamadığını söylüyor mu (özel/silinmiş/hesap kapalı/üyelere özel)?
-    Ağ/geçici/bilinmeyen hata False (tekrar denenebilir)."""
-    return bool(_KALICI.search(stderr or "")) and not _GECICI.search(stderr or "")
+    """yt-dlp'nin `ERROR:` satırları videonun kalıcı olarak alınamadığını söylüyor mu (özel/silinmiş/hesap kapalı/
+    üyelere özel)? YALNIZ ERROR satırlarına bakılır; geçici/ağ/bot-doğrulama izi ya da kuşku varsa False (tekrar denenir)."""
+    satirlar = [x for x in (stderr or "").splitlines() if x.lstrip().startswith("ERROR:")]
+    if not satirlar:
+        return False
+    metin = "\n".join(satirlar)
+    return bool(_KALICI.search(metin)) and not _GECICI.search(stderr)
 
 
 def is_json_yaz(J, aday, kayit):
@@ -145,7 +158,7 @@ def main():
     for url in urller:
         if len(kaynaklar) >= a.azami:
             break
-        r = subprocess.run(["yt-dlp", "-j", "--skip-download", "--no-warnings", url], capture_output=True, text=True)
+        r = subprocess.run(["yt-dlp", "-j", "--skip-download", "--no-warnings", url], capture_output=True, text=True, errors="replace")
         m = None
         kalici = False
         if r.returncode:
@@ -202,11 +215,11 @@ def main():
                         "baslik": m.get("title")}
         kr = calis([str(MOTOR / "bin" / "kare_sayfasi.py"), str(hedef), "--aralik", "4", "--kare", "384x-1",
                     "--izgara", "6x6", "--damga", "hms", "--cikti", str(J / "kare" / f"{vid}_%02d.jpg")],
-                   capture_output=True, text=True)
+                   capture_output=True, text=True, errors="replace")
         if kr.returncode:
             print(f"UYARI: kare sayfası üretilemedi ({vid}): {kr.stderr.strip()}", file=sys.stderr)
         r = subprocess.run(["ffmpeg", "-nostdin", "-i", str(hedef), "-vf", "select='gt(scene,0.3)',showinfo", "-an",
-                            "-f", "null", "-"], capture_output=True, text=True)
+                            "-f", "null", "-"], capture_output=True, text=True, errors="replace")
         sahne = [s.split("pts_time:")[1].split()[0] for s in r.stderr.splitlines() if "pts_time:" in s]
         (J / "kare" / f"{vid}_sahne.txt").write_text("\n".join(sahne) + "\n")
         if not a.whisper_yok:
