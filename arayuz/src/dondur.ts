@@ -5,7 +5,8 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { KapiIhlali, Reddedildi, type Ihlal } from "./hatalar.js";
+import { bantSorunu, BANT_VARSAYILAN, type BantStili } from "./bant.js";
+import { AltyapiHatasi, KapiIhlali, Reddedildi, type Ihlal } from "./hatalar.js";
 import type { MetinCiktisi } from "./semalar.js";
 import type { IsKaydi } from "./tipler.js";
 import { isYolu, type Kokler } from "./yollar.js";
@@ -39,8 +40,22 @@ const CEKIM_ANAHTARLARI = [
 const CEKIM_ANAHTAR_KUMESI: ReadonlySet<string> = new Set(CEKIM_ANAHTARLARI);
 
 export type SureOlcer = (wavYolu: string) => number;
-/** Kaynak videonun ilk görüntü akışının piksel boyutu (montaj/kur.py `KesitOkur._boyut` ile aynı ölçüm). */
-export type BoyutOlcer = (videoYolu: string) => { w: number; h: number };
+/**
+ * Kaynak videonun ilk görüntü akışının piksel boyutu (montaj/kur.py `KesitOkur._boyut` ile aynı ölçüm) ve süresi (sn).
+ * `sure` yoksa/null ise süre denetimi atlanır. Ölçülemezse `AltyapiHatasi` fırlatır (ajanın hatası değildir).
+ */
+export type KaynakOlcusu = { w: number; h: number; sure?: number | null };
+export type BoyutOlcer = (videoYolu: string) => KaynakOlcusu;
+
+const OLCUM_ZAMAN_ASIMI_MS = 30_000;
+const KAYNAK_SURE_PAYI = 0.05;
+const GECICI_MUZIK_PAYI = 2.5; // bin/gecici_muzik.py: anlatım süresi + 2,5 sn
+// bin/kontrol.py ile AYNI sabitler (kontrol gevşemez; burada yalnız daha erken yakalanır)
+const CEKIM_AZAMI_SN = 4.0;
+const CEKIM_EPS = 1e-6;
+const KAYNAK_PAY_AZAMI = 0.55;
+const SERI_VARSAYILAN_SN = 4.0;
+const BULANIK_KART = 15;
 
 // ---------------------------------------------------------------- yardımcılar
 
@@ -142,10 +157,11 @@ export const ffprobeSure: SureOlcer = (wav) => {
   const r = spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", wav], {
     shell: false,
     encoding: "utf8",
+    timeout: OLCUM_ZAMAN_ASIMI_MS,
   });
   const d = Number.parseFloat(String(r.stdout ?? "").trim());
   if (r.status !== 0 || !Number.isFinite(d) || d <= 0) {
-    throw new Reddedildi(`anlatım süresi ölçülemedi: ${path.basename(wav)}`);
+    throw new AltyapiHatasi(`ses süresi ölçülemedi (ffprobe): ${path.basename(wav)}`);
   }
   return d;
 };
@@ -153,14 +169,25 @@ export const ffprobeSure: SureOlcer = (wav) => {
 export const ffprobeBoyut: BoyutOlcer = (video) => {
   const r = spawnSync(
     "ffprobe",
-    ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", video],
-    { shell: false, encoding: "utf8" },
+    ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration", "-of", "json", video],
+    { shell: false, encoding: "utf8", timeout: OLCUM_ZAMAN_ASIMI_MS },
   );
-  const [w, h] = String(r.stdout ?? "").trim().split(",").map((x) => Number.parseInt(x, 10));
-  if (r.status !== 0 || !Number.isInteger(w) || !Number.isInteger(h) || w! <= 0 || h! <= 0) {
-    throw new Reddedildi(`kaynak boyutu ölçülemedi: ${path.basename(video)}`);
+  let w = Number.NaN;
+  let h = Number.NaN;
+  let sure: number | null = null;
+  try {
+    const j = JSON.parse(String(r.stdout ?? "")) as { streams?: { width?: unknown; height?: unknown }[]; format?: { duration?: unknown } };
+    w = Number(j.streams?.[0]?.width);
+    h = Number(j.streams?.[0]?.height);
+    const d = Number.parseFloat(String(j.format?.duration ?? ""));
+    sure = Number.isFinite(d) && d > 0 ? d : null;
+  } catch {
+    /* aşağıda altyapı hatası */
   }
-  return { w: w!, h: h! };
+  if (r.status !== 0 || !Number.isInteger(w) || !Number.isInteger(h) || w <= 0 || h <= 0) {
+    throw new AltyapiHatasi(`kaynak boyutu ölçülemedi (ffprobe): ${path.basename(video)}`);
+  }
+  return { w, h, sure };
 };
 
 const SAYI_ASGARI = 0;
@@ -211,7 +238,7 @@ const KADRAJ_ALANLARI = new Map<string, Alan>([
   ["t", sayiAlan(SAYI_ASGARI, SAYI_AZAMI)],
   ["x", sayiAlan(-1, 2)],
   ["y", sayiAlan(-1, 2)],
-  ["z", sayiAlan(0.5, 4)],
+  ["z", sayiAlan(1, 4)], // kur.py z'yi zaten 1'e kırpar; <1 yazmak etkisizdir, açıkça reddedilir
   ["egri", secenekAlan("io", "o", "i")],
 ]);
 
@@ -513,35 +540,173 @@ function ayariSusle(ham: unknown): Record<string, unknown> {
 
 function kaynaklariOku(dizin: string): Record<string, unknown> {
   const b = baytOku(path.join(dizin, "kaynaklar.json"));
-  if (b === null) throw new Reddedildi("kaynaklar.json yok");
+  if (b === null) throw new AltyapiHatasi("kaynaklar.json yok (motor sorunu; iş sürdürülünce yeniden denenir)");
   let v: unknown;
   try {
     v = JSON.parse(b.toString("utf8"));
   } catch {
-    throw new Reddedildi("kaynaklar.json okunamadı");
+    throw new AltyapiHatasi("kaynaklar.json okunamadı (motor sorunu; iş sürdürülünce yeniden denenir)");
   }
-  if (!duzObje(v) || Object.keys(v).length === 0) throw new Reddedildi("kaynaklar.json boş ya da nesne değil");
+  if (!duzObje(v) || Object.keys(v).length === 0) throw new AltyapiHatasi("kaynaklar.json boş ya da nesne değil (motor sorunu)");
   return v;
 }
 
-function kartlariOlc(dizin: string, cekimler: Record<string, unknown>[], kaynaklar: Record<string, unknown>, boyutOlc: BoyutOlcer): void {
-  const olculen = new Map<string, { w: number; h: number }>();
-  cekimler.forEach((c, i) => {
-    if (c.kart === undefined) return;
-    const harf = c.kaynak as string;
-    let b = olculen.get(harf);
+/** Kaynak başına bir kez ölçer (kart ve kural denetimleri aynı önbelleği kullanır). */
+function olcucuKur(dizin: string, kaynaklar: Record<string, unknown>, boyutOlc: BoyutOlcer): (harf: string) => KaynakOlcusu {
+  const onbellek = new Map<string, KaynakOlcusu>();
+  return (harf) => {
+    let b = onbellek.get(harf);
     if (b === undefined) {
       const kay = kaynaklar[harf];
       const dosya = duzObje(kay) ? kay.dosya : undefined;
-      if (typeof dosya !== "string" || dosya === "") throw new Reddedildi(`kaynaklar.json ${harf}.dosya yok`);
+      if (typeof dosya !== "string" || dosya === "") throw new AltyapiHatasi(`kaynaklar.json ${harf}.dosya yok (motor sorunu)`);
       b = boyutOlc(path.resolve(dizin, dosya));
-      olculen.set(harf, b);
+      onbellek.set(harf, b);
     }
+    return b;
+  };
+}
+
+function kartlariOlc(cekimler: Record<string, unknown>[], olc: (harf: string) => KaynakOlcusu): void {
+  cekimler.forEach((c, i) => {
+    if (c.kart === undefined) return;
+    const harf = c.kaynak as string;
+    const b = olc(harf);
     const k = c.kart as Record<string, number>;
     if (k.x1! > b.w || k.y1! > b.h) {
       throw new Reddedildi(`cekimler[${i}].kart bölgesi kaynak ${harf} boyutunu (${b.w}×${b.h}) aşıyor: x1=${k.x1}, y1=${k.y1}`);
     }
   });
+}
+
+type AyarYolu = { stil: BantStili; seriAzami: number };
+
+/** Deponun ayar.json'undan yalnız kontrolle ortak değerleri okur; dosya yoksa montajın varsayılanları. */
+function ayarOku(depo: string): AyarYolu {
+  const sonuc: AyarYolu = { stil: { ...BANT_VARSAYILAN }, seriAzami: SERI_VARSAYILAN_SN };
+  const b = baytOku(path.join(depo, "ayar.json"));
+  if (b === null) return sonuc;
+  let v: unknown;
+  try {
+    v = JSON.parse(b.toString("utf8"));
+  } catch {
+    throw new AltyapiHatasi("ayar.json okunamadı (motor sorunu)");
+  }
+  if (!duzObje(v)) return sonuc;
+  const kurgu = v.kurgu;
+  if (duzObje(kurgu) && sonlu(kurgu.tek_kaynak_seri_azami_sn)) sonuc.seriAzami = kurgu.tek_kaynak_seri_azami_sn;
+  const stil = duzObje(v.stil) && duzObje(v.stil.ust_baslik) ? v.stil.ust_baslik : null;
+  if (stil !== null) {
+    for (const a of ["boyut", "kontur", "azami_genislik"] as const) {
+      if (sonlu(stil[a])) sonuc.stil[a] = stil[a];
+    }
+  }
+  return sonuc;
+}
+
+const sn = (x: number) => String(Math.round(x * 100) / 100).replace(".", ",");
+
+/**
+ * bin/kontrol.py'nin render sonrası ölçtüğü kurallar, AYNI formüllerle (bitişiklik ve süre çekmesi SONRASI değerler).
+ * Yalnız erken yakalar; kontrol gevşemez. İletiler ajana ne yapacağını söyler; hepsi bir arada döner.
+ */
+function kuralSorunlari(cekimler: Record<string, unknown>[], sure: number, seriAzami: number): string[] {
+  const sorunlar: string[] = [];
+  const bas = (c: Record<string, unknown>) => c.bas as number;
+  const son = (c: Record<string, unknown>) => c.son as number;
+  const bulanik = (c: Record<string, unknown>) => (c.bulanik === undefined ? 0 : (c.bulanik as number));
+
+  const uzun = cekimler
+    .map((c, i) => ({ i, d: son(c) - bas(c) }))
+    .filter((x) => x.d > CEKIM_AZAMI_SN + CEKIM_EPS);
+  if (uzun.length > 0) {
+    const sonIndis = cekimler.length - 1;
+    const ayrinti = uzun
+      .slice(0, 4)
+      .map((x) => `cekimler[${x.i}] ${sn(x.d)} sn${x.i === sonIndis ? ` (son çekim anlatım süresine ${sn(sure)} sn'ye çekilince)` : ""}`)
+      .join(", ");
+    sorunlar.push(`çekim 4,0 sn'yi aşamaz, en çok 3,9 sn yaz: ${ayrinti}; uzun çekimi böl, araya başka kaynak ya da bulanik≥15 kart koy`);
+  }
+
+  const pay = new Map<string, number>();
+  for (const c of cekimler) pay.set(c.kaynak as string, (pay.get(c.kaynak as string) ?? 0) + son(c) - bas(c));
+  const toplam = [...pay.values()].reduce((a, b) => a + b, 0);
+  if (pay.size < 2) sorunlar.push("en az 2 kaynak kullan (şu an yalnız " + [...pay.keys()].join(", ") + ")");
+  const enBuyuk = [...pay.entries()].reduce((a, b) => (b[1] > a[1] ? b : a));
+  if (enBuyuk[1] / toplam > KAYNAK_PAY_AZAMI) {
+    sorunlar.push(`kaynak ${enBuyuk[0]} süreyi %${Math.round((enBuyuk[1] / toplam) * 100)} kaplıyor, en çok %55; ${enBuyuk[0]} çekimlerinin bir kısmını başka kaynakla değiştir`);
+  }
+
+  let seri = 0;
+  let seriBas = 0;
+  let onceki: string | null = null;
+  let en: { sure: number; kaynak: string; bas: number } = { sure: 0, kaynak: "", bas: 0 };
+  for (const c of cekimler) {
+    if (bulanik(c) >= BULANIK_KART) {
+      onceki = null;
+      seri = 0;
+      continue;
+    }
+    if (c.kaynak === onceki) seri += son(c) - bas(c);
+    else {
+      seri = son(c) - bas(c);
+      seriBas = bas(c);
+    }
+    onceki = c.kaynak as string;
+    if (seri > en.sure) en = { sure: seri, kaynak: onceki, bas: seriBas };
+  }
+  if (en.sure > seriAzami + CEKIM_EPS) {
+    sorunlar.push(
+      `kaynak ${en.kaynak} art arda ${sn(en.sure)} sn (${sn(en.bas)}. sn'den), en çok ${sn(seriAzami)} sn: araya başka kaynak koy ya da bulanik≥15 analiz kartı ekle`,
+    );
+  }
+  return sorunlar;
+}
+
+function kaynakSorunlari(cekimler: Record<string, unknown>[], olc: (harf: string) => KaynakOlcusu): string[] {
+  const sorunlar: string[] = [];
+  cekimler.forEach((c, i) => {
+    const harf = c.kaynak as string;
+    const o = olc(harf);
+    const hiz = c.hiz === undefined ? 1 : (c.hiz as number);
+    const kt = c.kt as number;
+    const bitis = kt + hiz * ((c.son as number) - (c.bas as number));
+    if (typeof o.sure === "number" && bitis > o.sure + KAYNAK_SURE_PAYI) {
+      const enCok = Math.max(0, o.sure - hiz * ((c.son as number) - (c.bas as number)));
+      sorunlar.push(
+        `cekimler[${i}] kaynak ${harf} yalnız ${sn(o.sure)} sn: kt ${sn(kt)} + hiz ${sn(hiz)} × ${sn((c.son as number) - (c.bas as number))} sn = ${sn(bitis)} sn kaynağı aşıyor; kt'yi en çok ${sn(enCok)} yap ya da çekimi kısalt`,
+      );
+    }
+    const dis = (ad: string, sx: unknown, sy: unknown) => {
+      if (sonlu(sx) && sonlu(sy) && (sx < 0 || sx > o.w || sy < 0 || sy > o.h)) {
+        sorunlar.push(`cekimler[${i}].${ad} (${sx}, ${sy}) kaynak ${harf} boyutunun (${o.w}×${o.h}) dışında; koordinatı 0–${o.w} × 0–${o.h} içine al`);
+      }
+    };
+    for (const [j, m] of ((c.isaret as Record<string, unknown>[] | undefined) ?? []).entries()) dis(`isaret[${j}]`, m.sx, m.sy);
+    for (const [j, m] of ((c.katman as Record<string, unknown>[] | undefined) ?? []).entries()) {
+      if (m.tur === "pin" || m.tur === "ok") dis(`katman[${j}]`, m.sx, m.sy);
+    }
+  });
+  return sorunlar;
+}
+
+function muzikSorunu(dizin: string, sure: number, ofset: number, sureOlc: SureOlcer): string | null {
+  const wav = path.join(dizin, "ses", "muzik.wav");
+  let muzikSure: number;
+  let gecici = false;
+  try {
+    const bilgi = JSON.parse(baytOku(path.join(dizin, "ses", "muzik.json"))?.toString("utf8") ?? "null") as unknown;
+    gecici = duzObje(bilgi) && bilgi.gecici === true;
+  } catch {
+    gecici = false;
+  }
+  if (gecici) muzikSure = sure + GECICI_MUZIK_PAYI;
+  else if (fs.existsSync(wav)) muzikSure = sureOlc(wav);
+  else return null; // müzik dosyası yok: bugünkü davranış
+  if (ofset + sure > muzikSure + SURE_TOLERANSI) {
+    return `ayar.muzik.ofset ${sn(ofset)} fazla: müzik ${sn(muzikSure)} sn, anlatım ${sn(sure)} sn; ofset en çok ${sn(Math.max(0, muzikSure - sure))} olabilir (ya da ofset verme)`;
+  }
+  return null;
 }
 
 export function cekimleriKur(
@@ -562,7 +727,8 @@ export function cekimleriKur(
   const kaynaklar = kaynaklariOku(dizin);
   const harfler = new Set(Object.keys(kaynaklar));
   const cekimler = taslak.cekimler.map((c, i) => cekimiSusle(c, i, harfler));
-  kartlariOlc(dizin, cekimler, kaynaklar, boyutOlc);
+  const olc = olcucuKur(dizin, kaynaklar, boyutOlc);
+  kartlariOlc(cekimler, olc);
 
   let onceki = 0;
   cekimler.forEach((c, i) => {
@@ -587,6 +753,22 @@ export function cekimleriKur(
   }
 
   const susulu = ayariSusle(taslak.ayar);
+
+  // Kural denetimleri (bin/kontrol.py ile aynı formüller): ücretli render'dan önce, ajana düzeltme yönüyle.
+  const ayarYolu = ayarOku(k.depo);
+  const sorunlar: string[] = [];
+  if (susulu.konu === undefined) {
+    sorunlar.push(`ayar.konu zorunlu: üst başlık bandı konusu, 1–40 karakter (örnek "UFO"); bant "<KONU> IN ${kayit.oyun.kisa_ad.toUpperCase()}?" olur`);
+  } else {
+    const b = bantSorunu(susulu.konu as string, kayit.oyun.kisa_ad, ayarYolu.stil);
+    if (b !== null) sorunlar.push(b);
+  }
+  sorunlar.push(...kuralSorunlari(cekimler, sure, ayarYolu.seriAzami));
+  sorunlar.push(...kaynakSorunlari(cekimler, olc));
+  const muzik = susulu.muzik as Record<string, unknown> | undefined;
+  const mz = muzikSorunu(dizin, sure, sonlu(muzik?.ofset) ? muzik.ofset : 0, sureOlc);
+  if (mz !== null) sorunlar.push(mz);
+  if (sorunlar.length > 0) throw new Reddedildi(sorunlar.join(" | "));
   const ayar: Record<string, unknown> = {
     cikti: `cikti/${is}.mp4`,
     sure,

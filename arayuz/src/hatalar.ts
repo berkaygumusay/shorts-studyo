@@ -30,6 +30,17 @@ export class Reddedildi extends Error {
   }
 }
 
+/**
+ * Motor/ortam sorunu: ölçüm aracı çalışmadı, kaynaklar.json yok ya da bozuk. Ajanın hatası DEĞİLDİR: `Reddedildi`
+ * olmadığı için kurgu turu yakmaz, iş `hata` olur ve sürdür yeniden dener. `durum` taşımaz (HTTP'ye ajan hatası gibi çıkmaz).
+ */
+export class AltyapiHatasi extends Error {
+  constructor(mesaj: string) {
+    super(mesaj);
+    this.name = "AltyapiHatasi";
+  }
+}
+
 export class DiskDolu extends Error {
   readonly durum = 507;
   constructor(mesaj: string) {

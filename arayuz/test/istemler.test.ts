@@ -65,6 +65,36 @@ describe("sunucu kipi istemleri", () => {
       expect(m, a).toContain("Donma kuralı");
     }
   });
+  it("kurgu_kurallari_sunucuyla_uyumlu: konu zorunlu, süre kaynağı duration, 3,9 sn, kaynak süresi/boyutu, z 1–4, donma ve muafiyet", () => {
+    for (const a of KURGU_AILESI) {
+      const m = okuyucu(a);
+      expect(m, a).toMatch(/`konu` \(ZORUNLU/);
+      expect(m, a).toContain("`duration`");
+      expect(m, a).toContain("3,9 sn");
+      expect(m, a).toContain("`olculen_sure`");
+      expect(m, a).toMatch(/`boyut`[^\n]*\{ "w", "h" \}|`boyut: \{ w, h \}|boyut: \{ w, h \}/);
+      expect(m, a).toMatch(/`kt` \+ `hiz` × \(`son` − `bas`\)/);
+      expect(m, a).toMatch(/`z` \(1\.\.4/);
+      expect(m, a).not.toContain("0,5..4");
+      expect(m, a).toContain("`z`'yi değiştir");
+      expect(m, a).toMatch(/Muafiyet yalnız `bulanik` 15/);
+      expect(m, a).toContain("`ofset`");
+    }
+  });
+  it("kurgu_duzelt: kanca/süre/metin kaynaklı madde kurguyla düzelmez, metin_degismeli verilir; bakis tanımlıdır", () => {
+    const m = okuyucu("kurgu_duzelt");
+    expect(m).toMatch(/Kanca[^\n]*59 sn[^\n]*kurguyla düzelmez[^\n]*`metin_degismeli/);
+    expect(m).toContain("`bakis`");
+    expect(m).toContain("`kaynaklar`");
+    expect(okuyucu("kurgu_bak")).toContain("metin kaynaklı");
+  });
+  it("metin_istemleri: 200 kelime tavanı; metin_duzelt oyun adını girdi.oyun'dan alır", () => {
+    for (const a of ["metin", "metin_duzelt"] as const) expect(okuyucu(a), a).toContain("en çok 200 kelime");
+    const m = okuyucu("metin_duzelt");
+    expect(m).toContain("`girdi.oyun`");
+    expect(m).toMatch(/"oyun": \{ ad, kisa_ad, takma_adlar, yayinci \}/);
+    expect(m).not.toContain("`is.json`dadır");
+  });
   it("kurgu_duzelt: onaylı metin girdi.metin'dir; konuşma başı ya da taslak/metin.json'a dayanmaz", () => {
     const m = okuyucu("kurgu_duzelt");
     expect(m).toContain("girdi.metin");

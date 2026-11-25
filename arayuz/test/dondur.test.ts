@@ -13,7 +13,7 @@ import {
   paketiKur,
   type BoyutOlcer,
 } from "../src/dondur.js";
-import { KapiIhlali, Reddedildi } from "../src/hatalar.js";
+import { AltyapiHatasi, KapiIhlali, Reddedildi } from "../src/hatalar.js";
 import type { IsKaydi, Oyun } from "../src/tipler.js";
 import { sentetikIs, type SentetikIs } from "./yardimci/sentetik.js";
 
@@ -57,7 +57,7 @@ function taslak(degis: (t: any) => void): unknown {
   degis(t);
   return t;
 }
-function kur(t: unknown = TASLAK, oyun: Oyun = GTA, sure = 6, boyutOlc: BoyutOlcer = () => { throw new Error("boyut ölçülmemeliydi"); }) {
+function kur(t: unknown = TASLAK, oyun: Oyun = GTA, sure = 6, boyutOlc: BoyutOlcer = () => ({ w: 1920, h: 1080, sure: 60 })) {
   const h = cekimleriKur(s.koklar, s.ad, kayit(oyun), t, sabitSure(sure), boyutOlc);
   return { h, cikti: JSON.parse(readFileSync(join(s.is, "cekimler.json"), "utf8")) as any };
 }
@@ -233,9 +233,126 @@ describe("cekimleriKur", () => {
     expect(() => kur(TASLAK, GTA, 6.2)).toThrow(Reddedildi);
   });
 
-  it("kaynaklar.json yoksa Reddedildi", () => {
+  it("kaynaklar.json yoksa ya da bozuksa AltyapiHatasi (Reddedildi değil: ajan turu yanmaz)", () => {
     rmSync(join(s.is, "kaynaklar.json"));
-    expect(() => kur()).toThrow(Reddedildi);
+    expect(() => kur()).toThrow(AltyapiHatasi);
+    expect(() => kur()).not.toThrow(Reddedildi);
+    writeFileSync(join(s.is, "kaynaklar.json"), "{bozuk");
+    expect(() => kur()).toThrow(AltyapiHatasi);
+  });
+});
+
+describe("kontrol.py ile aynı kurallar (render'dan önce)", () => {
+  const ayar = (a: Record<string, unknown>) => taslak((x) => (x.ayar = { ...x.ayar, ...a }));
+  const hata = (t: unknown, sure = 6, olc?: BoyutOlcer): string => {
+    try {
+      kur(t, GTA, sure, olc);
+    } catch (e) {
+      expect(e).toBeInstanceOf(Reddedildi);
+      return (e as Error).message;
+    }
+    throw new Error("reddedilmedi");
+  };
+  const dizi = (...c: [number, number, string, number?][]) =>
+    taslak((x) => (x.cekimler = c.map(([bas, son, kaynak, kt = 0]) => ({ bas, son, kaynak, kt }))));
+
+  it("konu zorunlu", () => {
+    expect(hata(taslak((x) => (x.ayar = {})))).toMatch(/ayar\.konu zorunlu/);
+    expect(hata(taslak((x) => delete x.ayar))).toMatch(/ayar\.konu zorunlu/);
+  });
+
+  it("bant genişliği: kısa konu sığar, uzun konu sığmaz ve kısaltma söylenir", () => {
+    expect(() => kur(ayar({ konu: "UFO" }))).not.toThrow();
+    expect(() => kur(ayar({ konu: "SECRET GHOST TRAIN HIDDEN" }))).not.toThrow();
+    expect(hata(ayar({ konu: "MMMMMMMMMMMMMMMMMMMMMMMMMMMM" }))).toMatch(/konuyu kısalt/);
+    expect(hata(ayar({ konu: "WWWWWWWWWWWWWWWWWWWWWWWWW" }))).toMatch(/px/);
+    // uzun kısa ad bantı genişletir
+    const uzun = { ad: "Some Long Game Name", kisa_ad: "LONGGAMENAMEHERE", takma_adlar: [], yayinci: null };
+    expect(() => kur(ayar({ konu: "GHOST TRAIN" }), uzun)).not.toThrow();
+    expect(() => kur(ayar({ konu: "SECRET GHOST TRAIN HIDDEN" }), uzun)).toThrow(/konuyu kısalt/);
+  });
+
+  it("çekim 4,0 sn'yi aşamaz; anlatıma çekilen son çekim anlaşılır reddedilir", () => {
+    expect(hata(dizi([0, 4.2, "A"], [4.2, 6, "B"]))).toMatch(/cekimler\[0\] 4,2 sn/);
+    expect(() => kur(dizi([0, 4, "A"], [4, 8, "B"]), GTA, 8)).not.toThrow(); // tam 4,0 geçer
+    // 3,98 + çekme (0,03) = 4,01 > 4,0
+    const m = hata(dizi([0, 4, "A"], [4, 7.98, "B"]), 8.01);
+    expect(m).toMatch(/son çekim anlatım süresine 8,01 sn/);
+  });
+
+  it("tek kaynaktan art arda tavan; bulanik>=15 seriyi böler; ≥2 kaynak; %55 payı", () => {
+    expect(hata(dizi([0, 2.5, "A"], [2.5, 5, "A"], [5, 6, "B"]))).toMatch(/kaynak A art arda 5 sn/);
+    const bol = taslak((x) => {
+      x.cekimler = [
+        { bas: 0, son: 2.5, kaynak: "A", kt: 0 },
+        { bas: 2.5, son: 5.5, kaynak: "B", kt: 0, bulanik: 20 },
+        { bas: 5.5, son: 8, kaynak: "A", kt: 3 },
+        { bas: 8, son: 10, kaynak: "B", kt: 10 },
+      ];
+    });
+    expect(() => kur(bol, GTA, 10)).not.toThrow();
+    expect(hata(dizi([0, 3, "A"], [3, 6, "A", 3]))).toMatch(/en az 2 kaynak/);
+    expect(hata(dizi([0, 2, "A"], [2, 2.6, "B"], [2.6, 4.6, "A", 2], [4.6, 6, "B", 1]))).toMatch(/kaynak A süreyi %6\d/);
+    // bulanik kart da paya sayılır
+    const kart = taslak((x) => (x.cekimler = [{ bas: 0, son: 3.5, kaynak: "A", kt: 0, bulanik: 30 }, { bas: 3.5, son: 6, kaynak: "B", kt: 0 }]));
+    expect(hata(kart)).toMatch(/kaynak A süreyi %58/);
+  });
+
+  it("seri tavanı ayar.json'dan okunur", () => {
+    mkdirSync(s.koklar.depo, { recursive: true });
+    writeFileSync(join(s.koklar.depo, "ayar.json"), JSON.stringify({ kurgu: { tek_kaynak_seri_azami_sn: 2 } }));
+    expect(hata(dizi([0, 1.5, "A"], [1.5, 3, "A", 2], [3, 6, "B"]))).toMatch(/en çok 2 sn/);
+  });
+
+  it("kaynak süresi: kt + hiz×süre ölçülen süreyi aşamaz; ölçüm kaynak başına bir kez", () => {
+    const sayim: string[] = [];
+    const olc: BoyutOlcer = (y) => (sayim.push(y), { w: 1920, h: 1080, sure: 3 });
+    const m = hata(dizi([0, 2, "A", 2], [2, 4, "B", 0], [4, 6, "A", 0]), 6, olc);
+    expect(m).toMatch(/cekimler\[0\] kaynak A yalnız 3 sn.*kt'yi en çok 1/);
+    expect(sayim).toHaveLength(2);
+    // hiz süreyi çarpar
+    const hizli = taslak((x) => (x.cekimler = [{ bas: 0, son: 3, kaynak: "A", kt: 0, hiz: 2 }, { bas: 3, son: 6, kaynak: "B", kt: 0 }]));
+    expect(hata(hizli, 6, olc)).toMatch(/hiz 2/);
+    // süre ölçülemediyse (null) denetim atlanır
+    expect(() => kur(TASLAK, GTA, 6, () => ({ w: 1920, h: 1080, sure: null }))).not.toThrow();
+  });
+
+  it("isaret/pin/ok koordinatı kaynak boyutu içinde olmalı", () => {
+    const olc: BoyutOlcer = () => ({ w: 1280, h: 720, sure: 60 });
+    for (const [alan, v] of [
+      ["isaret", [{ sx: 1300, sy: 10, r: 5 }]],
+      ["isaret", [{ sx: 10, sy: -1, r: 5 }]],
+      ["katman", [{ tur: "pin", sx: 5, sy: 721 }]],
+      ["katman", [{ tur: "ok", sx: 1281, sy: 5 }]],
+    ] as [string, unknown][]) {
+      const m = hata(taslak((x) => (x.cekimler[0][alan] = v)), 6, olc);
+      expect(m, JSON.stringify(v)).toMatch(/1280×720/);
+    }
+    expect(() => kur(taslak((x) => (x.cekimler[0].isaret = [{ sx: 1280, sy: 720, r: 5 }])), GTA, 6, olc)).not.toThrow();
+  });
+
+  it("kadraj z < 1 reddedilir", () => {
+    expect(() => kur(taslak((x) => (x.cekimler[0].kadraj = [{ x: 0.5, y: 0.5, z: 0.9 }])))).toThrow(Reddedildi);
+    expect(() => kur(taslak((x) => (x.cekimler[0].kadraj = [{ x: 0.5, y: 0.5, z: 1 }])))).not.toThrow();
+  });
+
+  it("müzik ofseti: geçici müzik (anlatım+2,5) ve ölçülen müzik süresi", () => {
+    const ofset = (o: number) => ayar({ muzik: { ofset: o } });
+    // müzik dosyası yok: bugünkü davranış
+    expect(() => kur(ofset(100))).not.toThrow();
+    writeFileSync(join(s.is, "ses", "muzik.wav"), "x");
+    writeFileSync(join(s.is, "ses", "muzik.json"), JSON.stringify({ gecici: true }));
+    expect(() => kur(ofset(2.5))).not.toThrow();
+    expect(hata(ofset(3))).toMatch(/ofset en çok 2,5/);
+    // geçici değilse dosya ölçülür (sabitSure 6 → ofset 0 geçer, 1 geçmez)
+    rmSync(join(s.is, "ses", "muzik.json"));
+    expect(() => kur(ofset(0))).not.toThrow();
+    expect(hata(ofset(1))).toMatch(/müzik 6 sn/);
+  });
+
+  it("birden çok sorun tek iletide, düzeltme yönüyle gelir", () => {
+    const m = hata(taslak((x) => { x.ayar = {}; x.cekimler = [{ bas: 0, son: 6, kaynak: "A", kt: 0 }]; }));
+    expect(m).toMatch(/konu zorunlu.*4,0.*en az 2 kaynak/s);
   });
 });
 
@@ -287,16 +404,16 @@ describe("değer doğrulama", () => {
     const KART = { x0: 1500, y0: 40, x1: 1900, y1: 160 };
     beforeEach(() => (olculen.length = 0));
 
-    it("geçerli kart geçer; çekimin kaynağı ölçülür, kartsız kaynak ölçülmez", () => {
+    it("geçerli kart geçer; her kaynak yalnız bir kez ölçülür", () => {
       const k = { ...KART, bas: 0.3, pop: 0.22, karart: 0.45, genislik: 980, orta_y: 800 };
       const { cikti } = kur(kartli(k, { altyazi: false }), GTA, 6, olc);
       expect(cikti.cekimler[0].kart).toEqual(k);
-      expect(olculen).toEqual([join(s.is, "kaynak", "A.mp4")]);
+      expect(olculen).toEqual([join(s.is, "kaynak", "A.mp4"), join(s.is, "kaynak", "B.mp4")]);
     });
 
-    it("kartsız taslak boyut ölçmez", () => {
+    it("kartsız taslakta da kaynaklar (süre/koordinat için) birer kez ölçülür", () => {
       expect(() => kur(TASLAK, GTA, 6, olc)).not.toThrow();
-      expect(olculen).toEqual([]);
+      expect(olculen).toHaveLength(2);
     });
 
     it("bölge kaynak boyutunu aşarsa gerçek boyutu söyleyerek reddedilir", () => {
@@ -329,11 +446,15 @@ describe("değer doğrulama", () => {
       for (const k of [null, [], "kart", 1]) expect(() => kur(kartli(k), GTA, 6, olc), JSON.stringify(k)).toThrow(Reddedildi);
     });
 
-    it("ölçülemeyen kaynak Reddedildi olur", () => {
+    it("ölçülemeyen kaynak AltyapiHatasi olur, Reddedildi değil", () => {
       const bozuk: BoyutOlcer = () => {
-        throw new Reddedildi("kaynak boyutu ölçülemedi: A.mp4");
+        throw new AltyapiHatasi("kaynak boyutu ölçülemedi: A.mp4");
       };
-      expect(() => kur(kartli(KART), GTA, 6, bozuk)).toThrow(Reddedildi);
+      let e: unknown;
+      try { kur(kartli(KART), GTA, 6, bozuk); } catch (x) { e = x; }
+      expect(e).toBeInstanceOf(AltyapiHatasi);
+      expect(e).not.toBeInstanceOf(Reddedildi);
+      expect(existsSync(join(s.is, "cekimler.json"))).toBe(false);
     });
   });
 
@@ -450,7 +571,7 @@ describe("kalıtsal anahtar adları, biçim karakterleri, çekim sayısı", () =
   it("61 çekim reddedilir", () => {
     const cek = Array.from({ length: 61 }, (_, i) => ({ bas: i * 0.1, son: (i + 1) * 0.1, kaynak: "A", kt: 0 }));
     expect(() => kur({ ayar: { konu: "X" }, cekimler: cek }, GTA, 6.1)).toThrow(Reddedildi);
-    const altmis = Array.from({ length: 60 }, (_, i) => ({ bas: i * 0.1, son: (i + 1) * 0.1, kaynak: "A", kt: 0 }));
+    const altmis = Array.from({ length: 60 }, (_, i) => ({ bas: i * 0.1, son: (i + 1) * 0.1, kaynak: i % 2 ? "A" : "B", kt: 0 }));
     expect(() => kur({ ayar: { konu: "X" }, cekimler: altmis }, GTA, 6)).not.toThrow();
   });
 });

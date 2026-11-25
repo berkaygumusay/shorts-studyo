@@ -4,7 +4,8 @@ import path from "node:path";
 import { z } from "zod";
 import { type Ajan, type AjanAsamasi } from "./ajan.js";
 import { KILIT_ILETISI, type Butunluk, type Izin } from "./butunluk.js";
-import { cekimleriDogrula, cekimleriKur, metniDondur, onayliMetniDogrula, paketiKur, type BoyutOlcer, type SureOlcer } from "./dondur.js";
+import { cekimleriDogrula, cekimleriKur, ffprobeBoyut, metniDondur, onayliMetniDogrula, paketiKur, type BoyutOlcer, type SureOlcer } from "./dondur.js";
+import { metinSorunu } from "./kanca.js";
 import { gecis, isListele, isOku, isYaz, sifirla, taslakOku as taslakDosyasiOku, taslakYaz } from "./durum.js";
 import { AjanOturumYokHatasi, Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, KapiIhlali, Kilitli, MotorHatasi, Reddedildi } from "./hatalar.js";
 import { ajanOlaySuzgeci, okunurYollar } from "./ajan-izinleri.js";
@@ -247,6 +248,9 @@ export class IsAkisi {
     if (kayit.asama !== "metin_onayi" || kayit.durum !== "bekliyor") throw new Cakisma("iş metin onayı beklemiyor");
     // İnsanın gördüğü taslak ile şu anki taslak aynı olmalı.
     if (this.taslakOku(ad)?.sha !== taslakSha) throw new Cakisma("taslak değişti; yeniden oku");
+    // Kanca ve süre kuralları (kontrol.py ile aynı): ücretli ses/render'dan ÖNCE, hiçbir şey yazılmadan.
+    const sorun = metinSorunu(duzgun, kayit.oyun);
+    if (sorun !== null) throw new Reddedildi(sorun);
     const rez = "onay:" + ad;
     if (!this.b.rezervasyon.al(rez)) throw new Cakisma("bu iş için metin onayı zaten sürüyor");
     try {
@@ -650,6 +654,34 @@ export class IsAkisi {
     );
   }
 
+  /**
+   * Kurgu ajanının girdisi için kaynaklar: her harfe gerçek `boyut` ({w,h}) ve `olculen_sure` (sn) eklenir;
+   * ölçülemeyen kaynakta ikisi de null (ajan turu yanmaz; asıl denetim cekimleriKur'da, ölçüm orada altyapı hatasıdır).
+   */
+  private olculuKaynaklar(ad: string): Record<string, unknown> {
+    const kaynaklar = this.kaynaklariOku(ad);
+    const olc = this.b.boyutOlcer ?? ffprobeBoyut;
+    const dizin = isYolu(this.b.k, ad);
+    const sonuc: Record<string, unknown> = {};
+    for (const [harf, k] of Object.entries(kaynaklar)) {
+      let boyut: { w: number; h: number } | null = null;
+      let sure: number | null = null;
+      try {
+        const dosya = typeof k === "object" && k !== null ? (k as { dosya?: unknown }).dosya : undefined;
+        if (typeof dosya === "string" && dosya !== "") {
+          const o = olc(path.resolve(dizin, dosya));
+          boyut = { w: o.w, h: o.h };
+          sure = typeof o.sure === "number" && Number.isFinite(o.sure) ? Math.round(o.sure * 100) / 100 : null;
+        }
+      } catch {
+        boyut = null;
+        sure = null;
+      }
+      sonuc[harf] = { ...(typeof k === "object" && k !== null ? (k as object) : {}), boyut, olculen_sure: sure };
+    }
+    return sonuc;
+  }
+
   private kaynaklariOku(ad: string): Record<string, unknown> {
     const yol = path.join(isYolu(this.b.k, ad), "kaynaklar.json");
     let ham: unknown;
@@ -821,7 +853,7 @@ export class IsAkisi {
     const kayit = this.yaz(ad, { ...this.varOlan(ad), durum: "calisiyor" });
     const taslak = this.taslakMetni(ad);
     this.olay(ad, "ajan", "metin düzeltme için ajan başlıyor");
-    const { cikti, oturum } = await this.ajanCalistir(ad, "metin_duzelt", { taslak, not }, MetinCiktisiSemasi, kayit.oturum, sinyal);
+    const { cikti, oturum } = await this.ajanCalistir(ad, "metin_duzelt", { oyun: kayit.oyun, taslak, not }, MetinCiktisiSemasi, kayit.oturum, sinyal);
     if (sinyal.aborted) throw iptalHatasi();
     if (cikti.goruntu_yetersiz !== null) throw new Error(`düzeltme ajanı görüntüyü yetersiz buldu: ${ajanMetniTemizle(cikti.goruntu_yetersiz.neden)}`);
     taslakYaz(k, ad, "metin.json", JSON.stringify(cikti, null, 1) + "\n");
@@ -969,6 +1001,8 @@ export class IsAkisi {
   /** Kurgu ajanı bir tur çalışır: oturum ve (temizlenmiş) kare uyarıları kayda yazılır. */
   private async kurguAjani(ad: string, asama: "kurgu" | "kurgu_duzelt", girdi: unknown, sinyal: AbortSignal, takip: Takip, kontrolDahil = false): Promise<KurguCiktisi> {
     const oturum = asama === "kurgu" ? null : (this.varOlan(ad).kurgu_oturum ?? null);
+    // Kaynak boyutu ve süresi her kurgu girdisinde (üç düzeltme çağrısı dahil) gerçek ölçümle verilir.
+    girdi = { ...(girdi as Record<string, unknown>), kaynaklar: this.olculuKaynaklar(ad) };
     // Onaylı metin her düzeltme girdisinde de verilir: oturum yeniden kurulsa da ajan metni kaybetmez.
     if (asama === "kurgu_duzelt") {
       const metin = fs.readFileSync(path.join(isYolu(this.b.k, ad), "onay", "metin.txt"), "utf8");

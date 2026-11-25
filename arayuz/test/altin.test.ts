@@ -123,18 +123,18 @@ describe("cekimleriKur: sabit girdi -> sabit bayt", () => {
   });
 
   it("asgari taslak: yalnız sunucu alanları ve varsayılanlar", () => {
-    const h = cekimleriKur(k, "deneme", kayit(GTA), { cekimler: [{ bas: 0, son: 6, kaynak: "A", kt: 0 }] }, () => 6.0, boyut);
+    const h = cekimleriKur(k, "deneme", kayit(GTA), { ayar: { konu: "UFO" }, cekimler: [{ bas: 0, son: 3, kaynak: "A", kt: 0 }, { bas: 3, son: 6, kaynak: "B", kt: 0 }] }, () => 6.0, boyut);
     const yazilan = fs.readFileSync(path.join(is, "cekimler.json"), "utf8");
     expect(JSON.parse(yazilan).ayar).toEqual({
-      cikti: "cikti/deneme.mp4", sure: 6, kelimeler: "zaman/anlatim.json", anlatim: "ses/anlatim.wav",
+      cikti: "cikti/deneme.mp4", sure: 6, konu: "UFO", kelimeler: "zaman/anlatim.json", anlatim: "ses/anlatim.wav",
       altyazi: { birlestir: [] }, kunye: { y: 392 }, muzik: { dosya: "ses/muzik.wav" }, kaynak_ses_db: null,
     });
-    expect(Object.keys(JSON.parse(yazilan).ayar)).toEqual(["cikti", "sure", "kelimeler", "anlatim", "altyazi", "kunye", "muzik", "kaynak_ses_db"]);
+    expect(Object.keys(JSON.parse(yazilan).ayar)).toEqual(["cikti", "sure", "konu", "kelimeler", "anlatim", "altyazi", "kunye", "muzik", "kaynak_ses_db"]);
     expect(sha(yazilan)).toBe(h);
   });
 
   it("son çekim ölçülen süreye çekilir (tolerans içinde), başlangıçlar bitişik yapılır", () => {
-    cekimleriKur(k, "deneme", kayit(GTA), { cekimler: [{ bas: 0, son: 3, kaynak: "A", kt: 0 }, { bas: 3.0004, son: 5.97, kaynak: "B", kt: 1 }] }, () => 6.0, boyut);
+    cekimleriKur(k, "deneme", kayit(GTA), { ayar: { konu: "UFO" }, cekimler: [{ bas: 0, son: 3, kaynak: "A", kt: 0 }, { bas: 3.0004, son: 5.97, kaynak: "B", kt: 1 }] }, () => 6.0, boyut);
     const c = JSON.parse(fs.readFileSync(path.join(is, "cekimler.json"), "utf8"));
     expect(c.cekimler.map((x: { bas: number; son: number }) => [x.bas, x.son])).toEqual([[0, 3], [3, 6]]);
     expect(c.ayar.sure).toBe(6);
@@ -187,7 +187,7 @@ const ADAY = "red-dead-redemption-2--the-ghost-train";
 const OYUN = { ad: "Red Dead Redemption 2", kisa_ad: "RDR2", takma_adlar: [], yayinci: null };
 const METIN = {
   goruntu_yetersiz: null,
-  metin: "Geceleri raylarda hayalet bir tren belirir. Kimse neden orada olduğunu bilmiyor.",
+  metin: "There's a ghost train in RDR2, and it only shows up at night. Nobody knows why it is there.",
   iddialar: [{ iddia: "Tren geceleri görünür", kaynak: "A", zaman: 1.5, durum: "kanit" as const }],
   kanca_varyantlari: ["Bir.", "İki.", "Üç."],
 };
@@ -274,7 +274,7 @@ describe("üretim koşusu: tam diziler", () => {
       saat: () => new Date(2026, 0, 2, 3, 4, 5),
       kesifOku: () => null,
       sureOlcer: () => 6,
-      boyutOlcer: () => ({ w: 1920, h: 1080 }),
+      boyutOlcer: () => ({ w: 1920, h: 1080, sure: 60 }),
     });
     const adimlar = Object.fromEntries(ADIMLAR.map((a) => [a, ["onay", "topla", "metin"].includes(a) ? "bitti" : "bekliyor"])) as IsKaydi["adimlar"];
     const metinSha = metniDondur(ur, AD, METIN.metin, METIN.iddialar);

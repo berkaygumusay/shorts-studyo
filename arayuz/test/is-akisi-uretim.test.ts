@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { Butunluk } from "../src/butunluk.js";
 import { metniDondur } from "../src/dondur.js";
 import { isOku, isYaz, taslakYaz, yaridaKalanlariIsaretle } from "../src/durum.js";
-import { AjanOturumYokHatasi, Kilitli } from "../src/hatalar.js";
+import { AjanOturumYokHatasi, AltyapiHatasi, Kilitli } from "../src/hatalar.js";
 import { IsAkisi } from "../src/is-akisi.js";
 import { Motor, type Calistirici } from "../src/motor.js";
 import { SahteAjan, senaryoyuYukle, type SahteAdim, type Senaryo } from "./yardimci/sahte-ajan.js";
@@ -23,7 +23,7 @@ const ADAY = "red-dead-redemption-2--the-ghost-train";
 const OYUN = { ad: "Red Dead Redemption 2", kisa_ad: "RDR2", takma_adlar: [], yayinci: null };
 const METIN = {
   goruntu_yetersiz: null,
-  metin: "Geceleri raylarda hayalet bir tren belirir. Kimse neden orada olduğunu bilmiyor.",
+  metin: "There's a ghost train in RDR2, and it only shows up at night. Nobody knows why it is there.",
   iddialar: [{ iddia: "Tren geceleri görünür", kaynak: "A", zaman: 1.5, durum: "kanit" as const }],
   kanca_varyantlari: ["Bir.", "İki.", "Üç."],
 };
@@ -119,6 +119,8 @@ const BAK_SORUNLU: SahteAdim = { cikti: { sorun: { neden: "kanca karesi karanlı
 
 const ILK_SENARYO = (duzelt: SahteAdim[] = []): Senaryo => ({ kurgu: [kurguAdimi(), kurguAdimi()], kurgu_duzelt: duzelt });
 
+let boyutOlcuHook: (yol: string) => { w: number; h: number; sure?: number | null } = () => ({ w: 1920, h: 1080, sure: 60 });
+
 type Kurulum = { akis: IsAkisi; ajan: SahteAjan };
 
 function kur(senaryo: Senaryo = ILK_SENARYO([kurguAdimi(), kurguAdimi()])): Kurulum {
@@ -145,7 +147,7 @@ function kur(senaryo: Senaryo = ILK_SENARYO([kurguAdimi(), kurguAdimi()])): Kuru
     saat: () => new Date(2026, 0, 2, 3, 4, 5),
     kesifOku: () => null,
     sureOlcer: () => 6,
-    boyutOlcer: () => ({ w: 1920, h: 1080 }),
+    boyutOlcer: (y) => boyutOlcuHook(y),
   });
   return { akis, ajan };
 }
@@ -366,6 +368,7 @@ describe("üretim: reddedilen taslak ve kontrol turları", () => {
     kayitHazirla();
     const kartli = (x1: number) =>
       JSON.stringify({
+        ayar: (JSON.parse(TASLAK_KURGU) as { ayar: unknown }).ayar,
         cekimler: (JSON.parse(TASLAK_KURGU) as { cekimler: Record<string, unknown>[] }).cekimler.map((c, i) =>
           i === 0 ? { ...c, hiz: 0.02, vurus: 0, altyazi: false, kart: { x0: 1500, y0: 40, x1, y1: 160 } } : c,
         ),
@@ -377,6 +380,45 @@ describe("üretim: reddedilen taslak ve kontrol turları", () => {
     expect(son).toMatchObject({ asama: "bitti", durum: "bitti" });
     const tablo = JSON.parse(fs.readFileSync(path.join(is(), "cekimler.json"), "utf8")) as { cekimler: Record<string, unknown>[] };
     expect(tablo.cekimler[0]).toMatchObject({ hiz: 0.02, vurus: 0, altyazi: false, kart: { x0: 1500, y0: 40, x1: 1900, y1: 160 } });
+  });
+
+  it("kurgu girdisi: kaynaklar gerçek boyut ve süreyle gelir; ölçülemeyen kaynak null (tur yanmaz)", async () => {
+    kayitHazirla();
+    boyutOlcuHook = (yol) => {
+      if (yol.endsWith("B.mp4")) throw new Error("ölçülemedi");
+      return { w: 1280, h: 720, sure: 12.345 };
+    };
+    try {
+      const { akis, ajan } = kur();
+      await kos(akis);
+      const kaynaklar = (ajan.cagrilar[0]!.girdi as { kaynaklar: Record<string, { boyut: unknown; olculen_sure: unknown }> }).kaynaklar;
+      expect(kaynaklar.A).toMatchObject({ boyut: { w: 1280, h: 720 }, olculen_sure: 12.35 });
+      expect(kaynaklar.B).toMatchObject({ boyut: null, olculen_sure: null });
+    } finally {
+      boyutOlcuHook = () => ({ w: 1920, h: 1080, sure: 60 });
+    }
+  });
+
+  it("altyapı hatası (ölçüm başarısız) Reddedildi değildir: ajan turu ve son_red yanmaz, iş hata olur, sürdür yineler", async () => {
+    kayitHazirla();
+    boyutOlcuHook = () => {
+      throw new AltyapiHatasi("kaynak boyutu ölçülemedi (ffprobe): A.mp4");
+    };
+    try {
+      const { akis, ajan } = kur();
+      const son = await kos(akis);
+      expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu"]); // kurgu_duzelt turu harcanmadı
+      expect(son).toMatchObject({ durum: "hata", kontrol_turu: 0 });
+      expect(son.tukendi ?? false).toBe(false);
+      expect(son.son_red ?? null).toBeNull();
+      expect(son.hata?.ileti).toContain("ölçülemedi");
+      boyutOlcuHook = () => ({ w: 1920, h: 1080, sure: 60 });
+      akis.surdur(AD);
+      await sira.bosalt();
+      expect(isOku(k, AD)).toMatchObject({ asama: "bitti", durum: "bitti" });
+    } finally {
+      boyutOlcuHook = () => ({ w: 1920, h: 1080, sure: 60 });
+    }
   });
 
   it("üç ardışık reddedilen taslak: kurgu adımı hata, render yok", async () => {
@@ -486,7 +528,7 @@ describe("üretim: son bakış (kurgu_bak)", () => {
     const { akis, ajan } = kur({ ...ILK_SENARYO([kurguAdimi()]), kurgu_bak: [BAK_SORUNLU, BAK_TEMIZ] });
     const son = await kos(akis);
     expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu", "kurgu_bak", "kurgu_duzelt", "kurgu_bak"]);
-    expect(ajan.cagrilar[2]!.girdi).toEqual({ rapor: null, red: null, bakis: "kanca karesi karanlık", metin: fs.readFileSync(path.join(is(), "onay", "metin.txt"), "utf8") });
+    expect(ajan.cagrilar[2]!.girdi).toEqual({ rapor: null, red: null, bakis: "kanca karesi karanlık", kaynaklar: expect.objectContaining({ A: expect.objectContaining({ boyut: { w: 1920, h: 1080 }, olculen_sure: 60 }) }), metin: fs.readFileSync(path.join(is(), "onay", "metin.txt"), "utf8") });
     expect(son).toMatchObject({ asama: "bitti", durum: "bitti", kontrol_turu: 1, kare_uyarilari: [] });
     expect(sayim("kur")).toBe(2);
     expect(sayim("paket")).toBe(1);

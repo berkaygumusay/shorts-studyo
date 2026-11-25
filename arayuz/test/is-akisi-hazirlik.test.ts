@@ -39,7 +39,7 @@ const KESIF = "k-abcdefghij";
 
 const METIN = {
   goruntu_yetersiz: null,
-  metin: "Geceleri raylarda hayalet bir tren belirir. Kimse neden orada olduğunu bilmiyor.",
+  metin: "There's a ghost train in RDR2, and it only shows up at night. Nobody knows why it is there.",
   iddialar: [
     { iddia: "Tren geceleri görünür", kaynak: "A", zaman: 1.5, durum: "kanit" },
     { iddia: "Hikayede açıklaması yok", kaynak: "B", zaman: 0.5, durum: "kanit" },
@@ -511,7 +511,7 @@ describe("metniDuzelt", () => {
     expect(donen.durum).toBe("sirada");
     expect(() => akis.metniDuzelt(AD, "ikinci")).toThrow(Cakisma);
     await sira.bosalt();
-    expect(ajan.cagrilar.at(-1)).toMatchObject({ asama: "metin_duzelt", girdi: { taslak: METIN, not: "daha kısa olsun" } });
+    expect(ajan.cagrilar.at(-1)).toMatchObject({ asama: "metin_duzelt", girdi: { oyun: OYUN, taslak: METIN, not: "daha kısa olsun" } });
     expect(JSON.parse(taslakOku(k, AD, "metin.json")!)).toMatchObject({ metin: expect.stringContaining("Düzeltilmiş") });
     expect(isOku(k, AD)).toMatchObject({ durum: "bekliyor", asama: "metin_onayi", metin_uyarilari: [] });
   });
@@ -657,7 +657,27 @@ describe("metniOnayla", () => {
     const { akis } = await metinOnayinda();
     expect(await dene(() => akis.metniOnayla(AD, "  \n ", false, taslakSha(akis)))).toBeInstanceOf(GecersizGirdi);
     expect(await dene(() => akis.metniOnayla(AD, "a".repeat(3001), false, taslakSha(akis)))).toBeInstanceOf(GecersizGirdi);
-    await onayla(akis, "a".repeat(3000), true, taslakSha(akis));
+    await onayla(akis, `There's a ghost in RDR2. ${"a".repeat(2970)}`, true, taslakSha(akis));
+    await sira.bosalt();
+    expect(uretimCagrilari).toEqual([AD]);
+  });
+
+  it("kanca ve kelime kuralı: ihlalde Reddedildi (Türkçe yönlendirme), hiçbir şey yazılmaz, ücretli adım ve rezervasyon yok", async () => {
+    const { akis, ajan } = await metinOnayinda();
+    const sha = taslakSha(akis);
+    const once = isOku(k, AD)!;
+    const cagri = ajan.cagrilar.length;
+    const adsiz = await dene(() => akis.metniOnayla(AD, "There's a ghost train. It is in RDR2.", false, sha));
+    expect(adsiz).toBeInstanceOf(Reddedildi);
+    expect((adsiz as Error).message).toMatch(/ilk cümle oyun adını içermiyor.*RDR2/);
+    const uzun = await dene(() => akis.metniOnayla(AD, `There's a ghost in RDR2, ${"word ".repeat(210)}`, false, sha));
+    expect(uzun).toBeInstanceOf(Reddedildi);
+    expect((uzun as Error).message).toMatch(/kelime.*kısalt/);
+    expect(isOku(k, AD)).toEqual(once);
+    expect(ajan.cagrilar.length).toBe(cagri); // denetim ajanı bile çağrılmadı
+    expect(fs.existsSync(path.join(k.isler, AD, "onay"))).toBe(false);
+    expect(uretimCagrilari).toEqual([]);
+    await onayla(akis, "There's a ghost in RDR2. Wait.", true, sha); // rezervasyon tutulmamıştı
     await sira.bosalt();
     expect(uretimCagrilari).toEqual([AD]);
   });
@@ -669,7 +689,7 @@ describe("metniOnayla", () => {
       expect(await dene(() => akis.metniOnayla(AD, `Metin ${kotu} sonu`, true, sha)), JSON.stringify(kotu)).toBeInstanceOf(GecersizGirdi);
     }
     expect(uretimCagrilari).toEqual([]);
-    await onayla(akis, "Birinci satır.\nİkinci satır.", true, sha); // rezervasyon bırakılmış, \n serbest
+    await onayla(akis, "There's a ghost in RDR2.\nİkinci satır.", true, sha); // rezervasyon bırakılmış, \n serbest
     await sira.bosalt();
     expect(uretimCagrilari).toEqual([AD]);
   });
@@ -773,7 +793,7 @@ describe("metniOnayla", () => {
 
   it("denetim ajanı çalışırken durdur: iş metin_onayi'nda bekliyor kalır, dondurulmaz", async () => {
     const { akis } = await metinOnayinda({ ...AJAN_METIN, metin_denetle: { cikti: { dayanaksiz: [] }, gecikmeMs: 5000 } });
-    await akis.metniOnayla(AD, "başka bir metin", false, taslakSha(akis));
+    await akis.metniOnayla(AD, "There's a ghost in RDR2, başka bir metin", false, taslakSha(akis));
     await beklePencere(() => sira.calisan() === "is:" + AD);
     await new Promise((r) => setTimeout(r, 20));
     akis.durdur(AD);
@@ -905,7 +925,7 @@ describe("kapı ihlali sonrası güven (inceleme 1)", () => {
 
   it("metin_denetle de kapıdan geçer: korunan dosyaya yazarsa hata + kurcalandi", async () => {
     const { akis } = await metinOnayinda({ ...AJAN_METIN, metin_denetle: { cikti: { dayanaksiz: [] }, dosyalar: { "kaynaklar.json": "{}" } } });
-    const son = await onayla(akis, "elle yazılmış başka metin", false, taslakSha(akis));
+    const son = await onayla(akis, "There's a ghost in RDR2, elle yazılmış başka metin", false, taslakSha(akis));
     expect(son).toMatchObject({ durum: "hata", kurcalandi: true, asama: "metin_onayi" });
     expect(fs.existsSync(path.join(ac(AD), "metin.txt"))).toBe(false);
     expect(uretimCagrilari).toEqual([]);
@@ -1133,7 +1153,7 @@ describe("taslak kimliği (inceleme 1)", () => {
     await sira.bosalt();
     expect(akis.taslakOku(AD)!.sha).not.toBe(t.sha);
     expect(await dene(() => akis.metniOnayla(AD, METIN.metin, false, t.sha))).toBeInstanceOf(Cakisma);
-    const son = await onayla(akis, "düz metin", true, akis.taslakOku(AD)!.sha);
+    const son = await onayla(akis, "There's a ghost in RDR2, düz metin", true, akis.taslakOku(AD)!.sha);
     expect(son.asama).toBe("uretim");
   });
 });
