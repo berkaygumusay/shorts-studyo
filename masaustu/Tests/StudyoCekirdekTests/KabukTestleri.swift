@@ -87,7 +87,7 @@ struct KabukTestleri {
 
     @Test func uyari_satirlari() {
         var d = durumYaniti(disk: 1.2)
-        #expect(kabukUyarilari(durum: d, ulasilamiyor: false, hata: nil).disk == "Disk az: 1.2 GB boş; yeni video ve üretim başlatılamaz")
+        #expect(kabukUyarilari(durum: d, ulasilamiyor: false, hata: nil).disk == "Disk az: 1,2 GB boş; yeni video ve üretim başlatılamaz")
         d.diskBosGb = 2.0
         #expect(kabukUyarilari(durum: d, ulasilamiyor: false, hata: nil).disk == nil)
         #expect(kabukUyarilari(durum: nil, ulasilamiyor: false, hata: nil) == KabukUyarilari())

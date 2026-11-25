@@ -1,14 +1,15 @@
 import SwiftUI
 
-/// Yüzen katman (⌘K paneli, toast): gölge yalnız burada. macOS 26+ cam; reduce transparency ve önizlemede düz yüzey.
+/// Yüzen katman (⌘K paneli, toast): gölge yalnız burada. `cam` açıksa macOS 26+ cam (reduce transparency ve önizlemede düz yüzey), değilse düz yüzey2.
 private struct YuzenKatman: ViewModifier {
     let kose: CGFloat
+    let cam: Bool
     @Environment(\.accessibilityReduceTransparency) private var seffafAzalt
     @Environment(\.onizlemede) private var onizlemede
 
     func body(content: Content) -> some View {
         let sekil = RoundedRectangle(cornerRadius: kose)
-        if #available(macOS 26, *), !seffafAzalt, !onizlemede {
+        if cam, #available(macOS 26, *), !seffafAzalt, !onizlemede {
             content.glassEffect(.regular, in: sekil)
                 .shadow(color: Tema.golge.opacity(0.4), radius: 24, y: 8)
         } else {
@@ -21,5 +22,6 @@ private struct YuzenKatman: ViewModifier {
 }
 
 extension View {
-    func yuzenKatman(kose: CGFloat = Tema.Kose.kart) -> some View { modifier(YuzenKatman(kose: kose)) }
+    /// `cam`: yalnız bildirimde (Toast) macOS 26 camı; palet gibi paneller her yerde düz yüzey2.
+    func yuzenKatman(kose: CGFloat = Tema.Kose.kart, cam: Bool = false) -> some View { modifier(YuzenKatman(kose: kose, cam: cam)) }
 }

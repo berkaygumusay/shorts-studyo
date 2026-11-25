@@ -12,20 +12,37 @@ struct KabukGorunumTestleri {
 
     // MARK: Palet sırası
 
-    @Test func paletDuzSirasiGrupSirasinaGoreVeCizilenSiradir() {
+    @Test func paletDuzSirasiGrupSirasinaGore() {
         // Ham listeyi ters çevirerek grup sırasını bozarız: çizilen sıra yine Git, Senden bekleyen, İşler, Videolar, Komutlar.
         let karisik = Array(ham.reversed())
-        #expect(karisik.map(\.grup) != karisik.map(\.grup).sorted { PaletGrubu.allCases.firstIndex(of: $0)! < PaletGrubu.allCases.firstIndex(of: $1)! })
+        #expect(karisik.first?.grup != .git)
         let s = PaletSirasi(karisik)
         let siralar = s.duz.map { PaletGrubu.allCases.firstIndex(of: $0.grup)! }
         #expect(siralar == siralar.sorted())
-        #expect(s.duz.count == karisik.count)
-        // Return, vurgulanan (çizilen) satırı çalıştırır: ham listedeki aynı sıradakini değil.
-        for i in s.duz.indices { #expect(s.komut(i) == s.duz[i]) }
-        #expect(s.komut(s.duz.count) == nil && s.komut(-1) == nil)
+        #expect(s.duz.count == karisik.count && s.komut(s.duz.count) == nil && s.komut(-1) == nil)
         #expect(s.komut(0)?.grup == .git)
-        // Grup başlangıçları düz sırayla uyumlu.
         for g in s.gruplar { #expect(Array(s.duz[g.ilk..<(g.ilk + g.kayitlar.count)]) == g.kayitlar) }
+    }
+
+    @Test func paletSecimiEylemKimligiyleTutulur() {
+        let s = PaletSirasi(ham)
+        let hedef = s.duz[4].eylem
+        #expect(s.indeks(secim: hedef, sonIndeks: 0) == 4)
+        // Liste süzülüp yeniden dizilince aynı eylem seçili kalır (indeks değişse de).
+        let dar = PaletSirasi(paletSuz(ham, sorgu: s.duz[4].baslik))
+        #expect(dar.indeks(secim: hedef, sonIndeks: 4) == dar.duz.firstIndex { $0.eylem == hedef })
+        // Seçili kayıt yok olursa en yakın geçerli satır; boş listede 0; seçim hiç yoksa son bilinen yere sıkıştırılır.
+        let yok = PaletSirasi(ham.filter { $0.eylem != hedef })
+        #expect(yok.indeks(secim: hedef, sonIndeks: 4) == 4)
+        #expect(yok.indeks(secim: hedef, sonIndeks: 999) == yok.duz.count - 1)
+        #expect(yok.indeks(secim: nil, sonIndeks: -3) == 0)
+        #expect(PaletSirasi([]).indeks(secim: hedef, sonIndeks: 7) == 0)
+    }
+
+    @Test func paletAyniEylemiBirKezCizer() {
+        let ikili = ham + ham
+        #expect(PaletSirasi(ikili).duz.count == ham.count)
+        #expect(Set(PaletSirasi(ham).duz.map(\.eylem)).count == PaletSirasi(ham).duz.count)
     }
 
     @Test func paletSecimiUclardaSarar() {
@@ -35,13 +52,27 @@ struct KabukGorunumTestleri {
         #expect(PaletSirasi.ilerle(3, 1, adet: 0) == 0)
     }
 
-    @Test func paletListeYuksekligiSinirli() {
-        #expect(PaletSirasi([]).listeYuksekligi == 2 * Tema.Bosluk.s)
-        #expect(PaletSirasi(ham).duz.count > 8)
-        #expect(PaletSirasi(ham).listeYuksekligi == Tema.Boy.paletEnCokListe)
+    @Test func paletListeYuksekligiYetimBaslikBirakmaz() {
+        let uzun = PaletSirasi(paletKayitlari(durum: OnizlemeVerileri.anaDurum(senaryo: "kenar-uzun"), isPaketi: nil,
+                                              paketler: OnizlemeVerileri.anaPaketler(senaryo: "kenar-uzun")?.paketler ?? []))
+        #expect(uzun.duz.count > 20)
+        #expect(PaletSirasi([]).listeYuksekligi() == 2 * Tema.Bosluk.s)
         let az = PaletSirasi(ham.filter { $0.grup == .git })
-        #expect(az.duz.count == 2)
-        #expect(az.listeYuksekligi == 2 * Tema.Boy.paletSatir + Tema.Boy.paletBaslik + 2 * Tema.Bosluk.s)
+        #expect(az.listeYuksekligi() == 2 * Tema.Boy.paletSatir + Tema.Boy.paletBaslik + 2 * Tema.Bosluk.s)
+        let pay = Tema.Bosluk.s
+        for en in stride(from: CGFloat(120), through: 520, by: 7) {
+            let h = uzun.listeYuksekligi(en: en)
+            #expect(h <= max(en, 3 * pay + Tema.Boy.paletBaslik + Tema.Boy.paletSatir), "en \(en)")
+            // Düzen: başlık, satırlar... ; hiçbir grup başlığı görünüp ilk satırı görünmez kalamaz.
+            var y = pay
+            for g in uzun.gruplar {
+                let baslikBasi = y
+                y += Tema.Boy.paletBaslik
+                // Başlık yazısı 34 pt'lik çerçevenin altındaki ~16 pt'tedir; görünür kesimde yazı varsa ilk satır da görünür olmalı.
+                if h > baslikBasi + Tema.Boy.paletBaslik - 16 { #expect(y < h, "yetim başlık: en \(en), h \(h), grup \(g.grup)") }
+                y += CGFloat(g.kayitlar.count) * Tema.Boy.paletSatir
+            }
+        }
     }
 
     @Test func paletGercekVeriyleHerKayitTekSatirdir() {
@@ -66,6 +97,33 @@ struct KabukGorunumTestleri {
         #expect(SERIT_ADIMLARI.count == 6)
     }
 
+    @Test func tamamlanmisIsteCetvelYuzdeYuzVePlayheadSagUcta() {
+        #expect(SeritGeometrisi.bitenGenislik(5, tamam: true, toplam: 600, adet: 6) == 600)
+        #expect(SeritGeometrisi.bitenGenislik(5, tamam: false, toplam: 600, adet: 6) == 500)
+        #expect(SeritGeometrisi.playheadX(5, tamam: true, toplam: 600, adet: 6, kalinlik: 2) == 598)
+        #expect(SeritGeometrisi.playheadX(2, tamam: false, toplam: 600, adet: 6, kalinlik: 2) == 200)
+        let d = OnizlemeVerileri.anaDurum(senaryo: "ana")
+        let biten = d?.isler.first { $0.durum == .bitti }
+        let suren = d?.isler.first { $0.durum == .calisiyor }
+        #expect(biten != nil && suren != nil)
+        #expect(seritTamam(rota: .isKaydi(biten!.ad), durum: d))
+        #expect(!seritTamam(rota: .isKaydi(suren!.ad), durum: d) && !seritTamam(rota: .ana, durum: d) && !seritTamam(rota: .kesif("x"), durum: d))
+    }
+
+    @Test func seritEtiketiAdimVeToplamiSoyler() {
+        #expect(SeritGeometrisi.etiket(2, tamam: false, adimlar: SERIT_ADIMLARI) == "Adım 3 / 6, Konu")
+        #expect(SeritGeometrisi.etiket(5, tamam: true, adimlar: SERIT_ADIMLARI) == "Adım 6 / 6, Video, tamamlandı")
+        #expect(SeritGeometrisi.etiket(9, tamam: false, adimlar: SERIT_ADIMLARI) == "Adım 6 / 6, Video")
+        #expect(SeritGeometrisi.etiket(0, tamam: false, adimlar: []) == "")
+    }
+
+    @Test func sayfaPayiTekKaynak() {
+        #expect(sayfaPayi(genislik: 768) == 24 && sayfaPayi(genislik: 1047) == 24)
+        #expect(sayfaPayi(genislik: 1100) == 32 && sayfaPayi(genislik: 1344) == 32)
+        #expect(sayfaPayi(genislik: 1496) == CGFloat(108))      // geniş pencerede içerik 1280'de ortalı kalır
+        #expect(sayfaPayi(genislik: 2000) == CGFloat(360))
+    }
+
     // MARK: Konum, disk
 
     @Test func konumKayitlaKenarSatiriylaAyniAdVeDurumdur() {
@@ -74,19 +132,20 @@ struct KabukGorunumTestleri {
         let tum = kenarBolumleri(durum: d, paketler: [p]).tumu
         #expect(!tum.isEmpty)
         for kayit in tum {
-            let c = konumParcalari(rota: kayit.rota, durum: d, paketler: [p])
+            let c = konumParcalari(rota: kayit.rota, durum: d, bolumler: kenarBolumleri(durum: d, paketler: [p]))
             #expect(c.ad == kayit.ad && c.durum == kayit.durum, "\(kayit.rota)")
         }
-        #expect(konumParcalari(rota: .ana, durum: d, paketler: []) == ("Ana sayfa", nil))
-        #expect(konumParcalari(rota: .yeni(oyun: nil), durum: d, paketler: []) == ("Yeni video", nil))
+        #expect(konumParcalari(rota: .ana, durum: d, bolumler: kenarBolumleri(durum: d, paketler: [])) == ("Ana sayfa", nil))
+        #expect(konumParcalari(rota: .yeni(oyun: nil), durum: d, bolumler: kenarBolumleri(durum: d, paketler: [])) == ("Yeni video", nil))
         // Listede olmayan kayıt çekirdeğin yedek başlığına düşer, durum uydurulmaz.
-        #expect(konumParcalari(rota: .kesif("yok"), durum: d, paketler: []) == ("Keşif", nil))
+        #expect(konumParcalari(rota: .kesif("yok"), durum: d, bolumler: kenarBolumleri(durum: d, paketler: [])) == ("Keşif", nil))
     }
 
-    @Test func diskMetniTurkceVirgulluDur() {
-        #expect(diskMetni(42.5) == "42,5 GB boş")
-        #expect(diskMetni(1.24) == "1,2 GB boş")
-        #expect(diskMetni(120) == "120,0 GB boş")
+    @Test func diskBicimiHerYerdeTek() {
+        #expect(diskBicimi(42.5) == "42,5 GB" && diskBicimi(1.2) == "1,2 GB")
+        let d = OnizlemeVerileri.anaDurum(senaryo: "ana")
+        var az = d!; az.diskBosGb = 1.2
+        #expect(kabukUyarilari(durum: az, ulasilamiyor: false, hata: nil).disk?.contains("1,2 GB boş") == true)
     }
 
     // MARK: Kaynak taraması
@@ -100,6 +159,8 @@ struct KabukGorunumTestleri {
         for d in dosyalar {
             let metin = try String(contentsOf: d, encoding: .utf8)
             for y in yasak { #expect(!metin.contains(y), "\(d.lastPathComponent): \(y)") }
+            // Ham yazı boyutu da yalnız Tema'da (Ortak.swift eski durum işareti ve alan stili: kapsam dışı).
+            if d.lastPathComponent != "Ortak.swift" { #expect(!metin.contains(".font(.system(size:"), "\(d.lastPathComponent): ham yazı boyutu") }
         }
     }
 

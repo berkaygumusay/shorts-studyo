@@ -3,6 +3,7 @@ import StudyoCekirdek
 
 /// Konu seçimi: iki sütunlu kartlar + altta tek birincil "Bu konuyla devam". Kart yalnız seçer; hiçbir kısayol devam ettirmez.
 struct KonuKartlariEkrani: View {
+    @Environment(\.sayfaPayi) private var sayfaPayi
     let oturum: KesifOturumu
     let kesif: Kesif
     @State private var acik: Set<String> = []
@@ -33,7 +34,7 @@ struct KonuKartlariEkrani: View {
                     if let h = oturum.konuIstegi.hata { HataKutusu(ileti: h) }
                     if let k = oturum.kayip { HataKutusu(ileti: k) }
                 }
-                .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 16)
+                .padding(.horizontal, sayfaPayi).padding(.top, 4).padding(.bottom, 16)
             }
             altCubuk
         }
@@ -69,7 +70,7 @@ struct KonuKartlariEkrani: View {
                 .buttonStyle(BirincilDugmeStili()).focusEffectDisabled()
                 .disabled(!oturum.devamEtkin)
         }
-        .padding(.horizontal, 16).padding(.vertical, 10)
+        .padding(.horizontal, sayfaPayi).padding(.vertical, 10)
         .background(Tema.zemin)
         .overlay(alignment: .top) { Rectangle().fill(Tema.ustCizgi).frame(height: 1) }
     }

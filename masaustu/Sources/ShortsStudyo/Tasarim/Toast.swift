@@ -33,7 +33,7 @@ struct ToastGorunumu: View {
         }
         .padding(.leading, Tema.Bosluk.l).padding(.vertical, Tema.Bosluk.m - 1)
         .padding(.trailing, mesaj.kalici && kapat != nil ? Tema.Bosluk.s : Tema.Bosluk.l)
-        .yuzenKatman(kose: Tema.Kose.kart)
+        .yuzenKatman(kose: Tema.Kose.kart, cam: true)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: mesaj.duyuru))
     }

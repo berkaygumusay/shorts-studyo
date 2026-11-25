@@ -54,6 +54,7 @@ struct EkranYonlendirici: View {
 
 /// Önceki video (uygulamanın üretmediği inceleme paketi): tek GET, olay akışı ve yoklama yok; ekran bitmiş video düzenidir.
 private struct PaketSahnesi: View {
+    @Environment(\.sayfaPayi) private var sayfaPayi
     @State private var oturum: PaketOturumu
 
     init(model: StudyoModeli, kimlik: String) {
@@ -62,7 +63,7 @@ private struct PaketSahnesi: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            if let h = oturum.yukleyici.hata { HataKutusu(ileti: h).padding(.horizontal, 16) }
+            if let h = oturum.yukleyici.hata { HataKutusu(ileti: h).padding(.horizontal, sayfaPayi) }
             BittiEkrani(paketOturumu: oturum)
         }
         .padding(.top, 8)   // adım şeridi yok: başlık üst çubuğa yapışmasın
@@ -73,6 +74,7 @@ private struct PaketSahnesi: View {
 }
 
 private struct KesifSahnesi: View {
+    @Environment(\.sayfaPayi) private var sayfaPayi
     @State private var oturum: KesifOturumu
     @Environment(\.kesifKancasi) private var kanca
 
@@ -84,7 +86,7 @@ private struct KesifSahnesi: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let h = oturum.yukleyici.hata { HataKutusu(ileti: h).padding(.horizontal, 16).padding(.bottom, 8) }
+            if let h = oturum.yukleyici.hata { HataKutusu(ileti: h).padding(.horizontal, sayfaPayi).padding(.bottom, 8) }
             if let k = oturum.veri {
                 switch ekranSec(rota: .kesif(oturum.kimlik), kesif: k, is: nil) {
                 case .konu: KonuKartlariEkrani(oturum: oturum, kesif: k)
@@ -105,6 +107,7 @@ private struct KesifSahnesi: View {
 
 /// İş ekranları: metin onayı, üretim ve bitmiş video. Yükleyici ve adım şeridi kaynağı bağlı; ekranı çekirdek seçer.
 private struct IsSahnesi: View {
+    @Environment(\.sayfaPayi) private var sayfaPayi
     @State private var oturum: IsOturumu
 
     init(model: StudyoModeli, ad: String) {
@@ -114,7 +117,7 @@ private struct IsSahnesi: View {
     var body: some View {
         let ekran = ekranSec(rota: .isKaydi(oturum.ad), kesif: nil, is: oturum.veri)
         VStack(spacing: 8) {
-            if let h = oturum.yukleyici.hata { HataKutusu(ileti: h).padding(.horizontal, 16) }
+            if let h = oturum.yukleyici.hata { HataKutusu(ileti: h).padding(.horizontal, sayfaPayi) }
             // Kayıt düzeyindeki ileti (ör. 409 sonrası ekran değişti): metin ekranı kendi iletisini gösterir, diğerlerinde bu satır kalır.
             if ekran != .metin, let h = oturum.bildirilenHata {
                 HStack(alignment: .top, spacing: 8) {
@@ -122,7 +125,7 @@ private struct IsSahnesi: View {
                     Button { oturum.bildirilenHatayiKapat() } label: { Text(verbatim: "Kapat") }
                         .buttonStyle(IkincilDugmeStili()).focusEffectDisabled()
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, sayfaPayi)
             }
             switch ekran {
             case .metin:

@@ -11,7 +11,7 @@ struct SunucuAcilamadi: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Tema.Bosluk.l) {
             HStack(spacing: Tema.Bosluk.m) {
-                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 14, weight: .medium)).foregroundStyle(Tema.hata)
+                Image(systemName: "exclamationmark.triangle.fill").font(Tema.Yazi.durumSimgesiKucuk).foregroundStyle(Tema.hata)
                     .frame(width: Tema.Boy.durumRozetiKucuk, height: Tema.Boy.durumRozetiKucuk)
                     .background(Tema.hataZemin, in: Circle())
                     .overlay { Circle().strokeBorder(Tema.hataCerceve, lineWidth: 1) }

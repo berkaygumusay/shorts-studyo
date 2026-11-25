@@ -111,11 +111,11 @@ private struct AnaSatir: View {
         }
         .buttonStyle(KartDugmeStili(kose: Tema.Kose.kontrol)).focusEffectDisabled()
         .overlay { RoundedRectangle(cornerRadius: Tema.Kose.kontrol).strokeBorder(Tema.cizgi, lineWidth: 1).allowsHitTesting(false) }
-        .help(Text(verbatim: "\(kayit.ad) · \(altSatir)"))
+        .help(Text(verbatim: kayit.ad))
         .accessibilityLabel(Text(verbatim: etiket))
     }
 
-    private var altSatir: String { [kayit.oyunAdi, kayit.durum].compactMap { $0 }.joined(separator: " · ") }
+    private var altSatir: String { kayit.durum }
     private var etiket: String {
         [kayit.isaret.erisilebilirlik, kayit.ad, altSatir, ilerleme?.yazi].compactMap { $0 }.joined(separator: ", ")
     }
@@ -144,7 +144,7 @@ private struct VideoKarti: View {
             .padding(Tema.Bosluk.s)
         }
         .buttonStyle(KartDugmeStili(kose: Tema.Kose.kart)).focusEffectDisabled()
-        .help(Text(verbatim: "\(kayit.ad) · \(kayit.durum)"))
+        .help(Text(verbatim: kayit.ad))
         .accessibilityLabel(Text(verbatim: "\(kayit.ad), \(kayit.durum)"))
     }
 }

@@ -84,6 +84,13 @@ enum Tema {
         static let ikincil = Font.system(size: 13)
         static let ikincilKalin = Font.system(size: 13, weight: .semibold)
         static let kucuk = Font.system(size: 12)
+        static let paletSimge = Font.system(size: 17, weight: .medium)
+        static let boslukSimgesi = Font.system(size: 24, weight: .thin)
+        static let durumSimgesi = Font.system(size: 20, weight: .medium)
+        static let durumSimgesiKucuk = Font.system(size: 14, weight: .medium)
+        static let isaretX = Font.system(size: 9, weight: .bold)
+        static let simge13 = Font.system(size: 13, weight: .medium)
+        static let simge14 = Font.system(size: 14)
         static let paletArama = Font.system(size: 17)
         static let kucukKalin = Font.system(size: 12, weight: .medium)
     }
@@ -123,10 +130,11 @@ enum Tema {
         // Kabuk: kenar listesi, üst çubuk, adım şeridi, palet
         static let kenarGenislik: CGFloat = 232, trafikPayi: CGFloat = 44
         static let kenarSatir: CGFloat = 32, kenarSatirIki: CGFloat = 40
-        static let ustCubuk: CGFloat = 52, komutCubugu: CGFloat = 260, kabukPayi: CGFloat = 16
-        static let adimIz: CGFloat = 12, adimTik: CGFloat = 6
+        static let ustCubuk: CGFloat = 52, komutCubugu: CGFloat = 260
+        static let adimIz: CGFloat = 1, adimBitenIz: CGFloat = 2, adimTik: CGFloat = 6, adimPlayhead: CGFloat = 16
         static let paletEn: CGFloat = 640, paletArama: CGFloat = 52, paletSatir: CGFloat = 40, paletBaslik: CGFloat = 34
-        static let paletEnCokListe: CGFloat = 380, paletIpucu: CGFloat = 36, paletUstPay: CGFloat = 72, paletBosYuk: CGFloat = 140
+        static let paletEnCokListe: CGFloat = 380, paletIpucu: CGFloat = 36, paletUstPay: CGFloat = 72, paletBosYuk: CGFloat = 140, paletKesikSatir: CGFloat = 20, acilisIz: CGFloat = 120, paletSolma: CGFloat = 16
+        static let isaretNokta: CGFloat = 6, isaretHalka: CGFloat = 8, isaretCizgi: CGFloat = 2, isaretHalkaCizgi: CGFloat = 1.5
         static let kenarDisk: CGFloat = 24, simgeSutunu: CGFloat = 16, durumRozeti: CGFloat = 56, durumRozetiKucuk: CGFloat = 36
     }
     enum Sure {

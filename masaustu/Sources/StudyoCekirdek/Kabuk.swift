@@ -86,7 +86,7 @@ public struct KabukUyarilari: Equatable, Sendable {
 public func kabukUyarilari(durum: DurumYaniti?, ulasilamiyor: Bool, hata: String?) -> KabukUyarilari {
     var u = KabukUyarilari()
     if let gb = durum?.diskBosGb, gb < DISK_ESIGI_GB {
-        u.disk = "Disk az: \(String(format: "%.1f", gb)) GB boş; yeni video ve üretim başlatılamaz"
+        u.disk = "Disk az: \(diskBicimi(gb)) boş; yeni video ve üretim başlatılamaz"
     }
     u.baglanti = ulasilamiyor ? KabukUyarilari.ULASILAMIYOR : hata
     return u

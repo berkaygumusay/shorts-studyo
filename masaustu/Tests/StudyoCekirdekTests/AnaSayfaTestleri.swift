@@ -250,10 +250,10 @@ struct PaletKayitTestleri {
         let k = paletKayitlari(durum: d, isPaketi: nil, paketler: p)
         #expect(paletSuz(k, sorgu: "").count == k.count)
         #expect(paletSuz(k, sorgu: "  ").count == k.count)
-        #expect(paletSuz(k, sorgu: "rdr").map(\.baslik) == ["RDR2 · konu seçimi"])
+        #expect(paletSuz(k, sorgu: "rdr").map(\.baslik) == ["RDR2"])
         #expect(paletSuz(k, sorgu: "konu secimi").count == 1)       // ç/ş aksan duyarsız
         #expect(paletSuz(k, sorgu: "ANA SAYFA").map(\.baslik) == ["Ana sayfa"])
-        #expect(paletSuz(k, sorgu: "oncekı").count == 1)            // ı/i ve ö/o
+        #expect(paletSuz(k, sorgu: "konu seçımı").count == 1)        // ı/i
         #expect(paletSuz(k, sorgu: "zzzz").isEmpty)
     }
 

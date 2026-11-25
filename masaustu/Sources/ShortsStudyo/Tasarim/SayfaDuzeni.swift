@@ -1,21 +1,29 @@
 import SwiftUI
 
-private struct SayfaGenisligi: PreferenceKey {
-    static let defaultValue: CGFloat = Tema.Boy.sayfaEnCok
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
-}
-
-/// İçerik en çok 1280 pt, ortalı; kenar payı 32 (1100 altında 24).
+/// İçerik en çok 1280 pt, ortalı; kenar payı 32 (1100 altında 24). Pay kabuğun tek kaynağından (`sayfaPayi`) gelir: üst çubuk,
+/// adım şeridi ve ekran içerikleri ile ana sayfa aynı sol kenara oturur.
 struct SayfaDuzeni<I: View>: View {
     @ViewBuilder let icerik: I
-    @State private var genislik = Tema.Boy.sayfaEnCok
+    @Environment(\.sayfaPayi) private var pay
 
     var body: some View {
         icerik
-            .frame(maxWidth: Tema.Boy.sayfaEnCok, alignment: .leading)
-            .padding(.horizontal, genislik < Tema.Boy.darSayfa ? Tema.Boy.darKenarPayi : Tema.Boy.kenarPayi)
-            .frame(maxWidth: .infinity)
-            .background(GeometryReader { g in Color.clear.preference(key: SayfaGenisligi.self, value: g.size.width) })
-            .onPreferenceChange(SayfaGenisligi.self) { genislik = $0 }
+            .padding(.horizontal, pay)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Sayfa yatay payı (tek kaynak): 32 (1100 altında 24); içerik en çok 1280 pt, ortalı, yani geniş pencerede pay büyür.
+/// Üst çubuk, adım şeridi ve ekran içerikleri aynı sol kenara oturur.
+func sayfaPayi(genislik: CGFloat) -> CGFloat {
+    let pay = genislik < Tema.Boy.darSayfa ? Tema.Boy.darKenarPayi : Tema.Boy.kenarPayi
+    return pay + max(0, (genislik - (Tema.Boy.sayfaEnCok + 2 * pay)) / 2)
+}
+
+private struct SayfaPayiAnahtari: EnvironmentKey { static let defaultValue: CGFloat = Tema.Boy.kenarPayi }
+extension EnvironmentValues {
+    var sayfaPayi: CGFloat {
+        get { self[SayfaPayiAnahtari.self] }
+        set { self[SayfaPayiAnahtari.self] = newValue }
     }
 }

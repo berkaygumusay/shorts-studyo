@@ -1,7 +1,8 @@
 import SwiftUI
 import StudyoCekirdek
 
-/// Kenar satırı zemini: seçili satırda yüzey3 ve soldaki playhead (satırlar arasında kayar), hover'da yüzey2, odakta ince halka.
+/// Kenar satırı zemini: seçili satırda yüzey3 ve soldaki playhead (satırlar arasında kayar), hover'da yüzey2, odakta 2 pt halka.
+/// Devre dışı (palet açık) satır soluklaşmaz: karartmayı palet perdesi yapar.
 struct KenarSatirStili: ButtonStyle {
     let secili: Bool
     let alan: Namespace.ID
@@ -15,7 +16,6 @@ struct KenarSatirStili: ButtonStyle {
         let alan: Namespace.ID
         let basili: Bool
         @Environment(\.isFocused) private var odakta
-        @Environment(\.isEnabled) private var etkin
         @Environment(\.zorlaHal) private var zorla
         @State private var uzerinde = false
 
@@ -26,9 +26,8 @@ struct KenarSatirStili: ButtonStyle {
                 .padding(.horizontal, Tema.Bosluk.s)
                 .frame(maxWidth: .infinity, minHeight: Tema.Boy.kenarSatir, alignment: .leading)
                 .background(zemin(h), in: sekil)
-                .overlay { if h.odak { sekil.strokeBorder(Tema.acik, lineWidth: 1.5) } }
+                .overlay { if h.odak { sekil.strokeBorder(Tema.acik, lineWidth: Tema.Boy.halkaKalinlik) } }
                 .oynatmaKenari(aktif: secili, alan: alan)
-                .opacity(etkin ? 1 : 0.5)
                 .contentShape(sekil)
                 .onHover { uzerinde = $0 }
                 .hareket(deger: h)
@@ -48,7 +47,7 @@ private struct SimgeSutunu<I: View>: View {
     var body: some View { icerik.frame(width: Tema.Boy.simgeSutunu, height: Tema.Boy.simgeSutunu) }
 }
 
-/// Gezinme satırı (Ana sayfa, Yeni video, Ayarlar): simge, ad, sağda düz kısayol yazısı.
+/// Gezinme satırı (Ana sayfa, Yeni video, Ayarlar): 32 pt, simge, ad, sağda düz kısayol yazısı.
 private struct GezinmeSatiri: View {
     let simge: String
     let ad: String
@@ -60,7 +59,7 @@ private struct GezinmeSatiri: View {
     var body: some View {
         Button(action: eylem) {
             HStack(spacing: Tema.Bosluk.s) {
-                SimgeSutunu { Image(systemName: simge).font(.system(size: 13, weight: .medium)).foregroundStyle(secili ? Tema.parlak : Tema.ortaGumus) }
+                SimgeSutunu { Image(systemName: simge).font(Tema.Yazi.simge13).foregroundStyle(secili ? Tema.parlak : Tema.ortaGumus) }
                 Text(verbatim: ad).font(Tema.Yazi.ikincil).foregroundStyle(secili ? Tema.parlak : Tema.acik).lineLimit(1)
                 Spacer(minLength: Tema.Bosluk.xs)
                 Text(verbatim: kisayol).font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus).accessibilityHidden(true)
@@ -73,41 +72,31 @@ private struct GezinmeSatiri: View {
     }
 }
 
-/// Kayıt satırı: ad her zaman önceliklidir. Ad ve durum birlikte tam sığıyorsa tek satır (32 pt); sığmıyorsa durum adın altına,
-/// ikinci satıra iner (40 pt) ve ad kısalır. Durum yazısı hiçbir zaman kırpılmaz.
+/// Kayıt satırı: hepsi 40 pt, iki satır (ad 13, durum 12); ad satırın tam genişliğini kullanır, uzunsa sonu kesilir.
+/// Seçili satırda durum A3A3A8 (yüzey3 üstünde okunur).
 private struct KayitSatiri: View {
-    let isaret: DurumIsareti
-    let ad: String
-    let durum: String
+    let kayit: KenarKaydi
     let secili: Bool
     let alan: Namespace.ID
     let eylem: () -> Void
 
-    private var adRengi: Color { secili ? Tema.parlak : Tema.acik }
-
     var body: some View {
         Button(action: eylem) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: Tema.Bosluk.s) {
-                    SimgeSutunu { IsaretGorunumu(isaret: isaret) }
-                    Text(verbatim: ad).font(Tema.Yazi.ikincil).foregroundStyle(adRengi).fixedSize()
-                    Spacer(minLength: Tema.Bosluk.s)
-                    Text(verbatim: durum).font(Tema.Yazi.kucuk).monospacedDigit().foregroundStyle(Tema.solukGumus).fixedSize()
+            HStack(spacing: Tema.Bosluk.s) {
+                SimgeSutunu { KayitIsaretiGorunumu(isaret: kayit.kayitIsareti) }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: kayit.ad).font(Tema.Yazi.ikincil).foregroundStyle(secili ? Tema.parlak : Tema.acik)
+                        .lineLimit(1).truncationMode(.tail)
+                    Text(verbatim: kayit.durum).font(Tema.Yazi.kucuk).monospacedDigit()
+                        .foregroundStyle(secili ? Tema.ortaGumus : Tema.solukGumus).lineLimit(1)
                 }
-                HStack(spacing: Tema.Bosluk.s) {
-                    SimgeSutunu { IsaretGorunumu(isaret: isaret) }
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(verbatim: ad).font(Tema.Yazi.ikincil).foregroundStyle(adRengi).lineLimit(1).truncationMode(.tail)
-                        Text(verbatim: durum).font(Tema.Yazi.kucuk).monospacedDigit().foregroundStyle(Tema.solukGumus).lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .frame(minHeight: Tema.Boy.kenarSatirIki)
+                Spacer(minLength: 0)
             }
+            .frame(minHeight: Tema.Boy.kenarSatirIki)
         }
         .buttonStyle(KenarSatirStili(secili: secili, alan: alan)).focusEffectDisabled()
-        .help(Text(verbatim: "\(ad) · \(durum)"))
-        .accessibilityLabel(Text(verbatim: [isaret.erisilebilirlik, ad, durum].joined(separator: ", ")))
+        .help(Text(verbatim: kayit.ad))
+        .accessibilityLabel(Text(verbatim: "\(kayit.ad), \(kayit.durum)"))
         .accessibilityAddTraits(secili ? .isSelected : [])
     }
 }
@@ -131,9 +120,9 @@ struct KenarAlti: View {
 
     private func disk(_ gb: Double) -> some View {
         let az = gb < DISK_ESIGI_GB
-        let metin = diskMetni(gb)
+        let metin = "\(diskBicimi(gb)) boş"
         return HStack(spacing: Tema.Bosluk.s) {
-            SimgeSutunu { Image(systemName: "internaldrive").font(.system(size: 12)).foregroundStyle(az ? Tema.hata : Tema.solukGumus) }
+            SimgeSutunu { Image(systemName: "internaldrive").font(Tema.Yazi.kucuk).foregroundStyle(az ? Tema.hata : Tema.solukGumus) }
             Text(verbatim: metin).font(Tema.Yazi.kucuk).monospacedDigit().foregroundStyle(az ? Tema.hataMetin : Tema.solukGumus).lineLimit(1)
         }
         .padding(.horizontal, Tema.Bosluk.s).frame(height: Tema.Boy.kenarDisk)
@@ -142,52 +131,54 @@ struct KenarAlti: View {
     }
 }
 
-/// "42,5 GB boş": Türkçe ondalık virgül; bir hane.
-func diskMetni(_ gb: Double) -> String {
-    let f = NumberFormatter()
-    f.locale = Locale(identifier: "tr_TR")
-    f.minimumFractionDigits = 1
-    f.maximumFractionDigits = 1
-    return "\(f.string(from: NSNumber(value: gb)) ?? String(format: "%.1f", gb)) GB boş"
-}
+/// Kenar listesindeki kaydırma kimlikleri.
+enum KenarKimligi: Hashable { case ana, yeni, kayit(Rota) }
 
 struct KenarListe: View {
     let uygulama: UygulamaModeli
     let model: StudyoModeli
+    /// Bir kez hesaplanıp kenar ve üst çubuk arasında paylaşılır.
+    let bolumler: KenarBolumleri
     @Namespace private var oynatma
 
     private var anaSecili: Bool { model.rota == .ana }
     private var yeniSecili: Bool { if case .yeni = model.rota { return true } else { return false } }
 
+    private var seciliKimlik: KenarKimligi { anaSecili ? .ana : (yeniSecili ? .yeni : .kayit(model.rota)) }
+
     var body: some View {
         let paketler = model.paketListesi
-        let bolumler = kenarBolumleri(durum: model.durum, paketler: paketler.paketler)
         VStack(spacing: 0) {
             Color.clear.frame(height: Tema.Boy.trafikPayi)   // trafik ışıkları payı kaydırmanın dışında
-            ScrollView {
-                VStack(alignment: .leading, spacing: 2) {
-                    GezinmeSatiri(simge: "house", ad: "Ana sayfa", kisayol: "⌘0", secili: anaSecili, alan: oynatma) { uygulama.git(.ana) }
-                    GezinmeSatiri(simge: "plus", ad: "Yeni video", kisayol: "⌘N", secili: yeniSecili, alan: oynatma) { uygulama.yeniKesif() }
+            ScrollViewReader { okuyucu in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        GezinmeSatiri(simge: "house", ad: "Ana sayfa", kisayol: "⌘0", secili: anaSecili, alan: oynatma) { uygulama.git(.ana) }.id(KenarKimligi.ana)
+                        GezinmeSatiri(simge: "plus", ad: "Yeni video", kisayol: "⌘N", secili: yeniSecili, alan: oynatma) { uygulama.yeniKesif() }.id(KenarKimligi.yeni)
 
-                    if bolumler.bos && model.durum != nil && paketler.yuklendi && paketler.hata == nil {
-                        Text(verbatim: "Başlamak için Yeni video").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
-                            .padding(.horizontal, Tema.Bosluk.s).padding(.top, Tema.Bosluk.l)
-                    }
-                    ForEach(bolumler.dolular, id: \.bolum) { b in
-                        bolum(b.bolum.baslik, adet: b.kayitlar.count)
-                        ForEach(b.kayitlar) { k in
-                            KayitSatiri(isaret: k.isaret, ad: k.ad, durum: k.durum, secili: model.rota == k.rota, alan: oynatma) { uygulama.git(k.rota) }
+                        if bolumler.bos && model.durum != nil && paketler.yuklendi && paketler.hata == nil {
+                            Text(verbatim: "Başlamak için Yeni video").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
+                                .padding(.horizontal, Tema.Bosluk.s).padding(.top, Tema.Bosluk.l)
+                        }
+                        ForEach(bolumler.dolular, id: \.bolum) { b in
+                            bolum(b.bolum.baslik, adet: b.kayitlar.count)
+                            ForEach(b.kayitlar) { k in
+                                KayitSatiri(kayit: k, secili: model.rota == k.rota, alan: oynatma) { uygulama.git(k.rota) }.id(KenarKimligi.kayit(k.rota))
+                            }
+                        }
+                        if let h = paketler.hata {
+                            Text(verbatim: "önceki videolar okunamadı: \(h)").font(Tema.Yazi.kucuk).foregroundStyle(Tema.hataMetin)
+                                .lineLimit(2).padding(.horizontal, Tema.Bosluk.s).padding(.vertical, Tema.Bosluk.xs)
+                                .accessibilityLabel(Text(verbatim: "Hata: önceki videolar okunamadı: \(h)"))
                         }
                     }
-                    if let h = paketler.hata {
-                        Text(verbatim: "önceki videolar okunamadı: \(h)").font(Tema.Yazi.kucuk).foregroundStyle(Tema.hataMetin)
-                            .lineLimit(2).padding(.horizontal, Tema.Bosluk.s).padding(.vertical, Tema.Bosluk.xs)
-                            .accessibilityLabel(Text(verbatim: "Hata: önceki videolar okunamadı: \(h)"))
-                    }
+                    .padding(.horizontal, Tema.Bosluk.s).padding(.bottom, Tema.Bosluk.m)
                 }
-                .padding(.horizontal, Tema.Bosluk.s).padding(.bottom, Tema.Bosluk.m)
+                .scrollIndicators(.never)
+                // Seçili satır kaydırma alanının dışındaysa görünür kılınır: rota değişince ve ilk açılışta.
+                .onChange(of: model.rota) { okuyucu.scrollTo(seciliKimlik) }
+                .onAppear { okuyucu.scrollTo(seciliKimlik) }
             }
-            .scrollIndicators(.never)
             KenarAlti(uygulama: uygulama, model: model, alan: oynatma)
         }
     }

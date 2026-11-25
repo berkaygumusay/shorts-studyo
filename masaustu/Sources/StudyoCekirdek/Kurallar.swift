@@ -228,7 +228,7 @@ public struct PaletKaydi: Equatable, Sendable {
     public let baslik: String
     public let eylem: PaletEylemi
     public let grup: PaletGrubu
-    /// Satırın sağında görünen tür ya da kısayol ("Keşif", "İş", "Video", "⌘N").
+    /// Satırın sağında görünen durum, tarih ya da kısayol ("konu seçimi", "21.11.2026", "⌘N").
     public let sag: String
     /// SF Symbols adı.
     public let simge: String
@@ -254,16 +254,16 @@ public func paletKayitlari(durum: DurumYaniti?, isPaketi: (ad: String, paket: St
     let isliKesifler = Set((durum?.isler ?? []).map(\.kesif))
     var kesifGoruldu = Set<String>(), isGoruldu = Set<String>(), paketGoruldu = Set<String>()
     for e in durum?.kesifler ?? [] where kesifGoruldu.insert(e.kimlik).inserted {
-        k.append(PaletKaydi(baslik: "\(e.oyun?.kisaAd ?? e.girdi) · \(kesifEtiketi(e.durum))", eylem: .git(.kesif(e.kimlik)),
-                            grup: paletGrubu(kesifBolumu(e.durum, isiVar: isliKesifler.contains(e.kimlik))), sag: "Keşif", simge: "magnifyingglass"))
+        k.append(PaletKaydi(baslik: e.oyun?.kisaAd ?? e.girdi, eylem: .git(.kesif(e.kimlik)),
+                            grup: paletGrubu(kesifBolumu(e.durum, isiVar: isliKesifler.contains(e.kimlik))), sag: kesifEtiketi(e.durum), simge: "sparkle.magnifyingglass"))
     }
     for i in durum?.isler ?? [] where isGoruldu.insert(i.ad).inserted {
-        k.append(PaletKaydi(baslik: "\(i.baslik) · \(isEtiketi(durum: i.durum, asama: i.asama))", eylem: .git(.isKaydi(i.ad)),
-                            grup: paletGrubu(isBolumu(durum: i.durum, asama: i.asama)), sag: "İş", simge: "film"))
+        k.append(PaletKaydi(baslik: i.baslik, eylem: .git(.isKaydi(i.ad)),
+                            grup: paletGrubu(isBolumu(durum: i.durum, asama: i.asama)), sag: isEtiketi(durum: i.durum, asama: i.asama), simge: "film"))
     }
     for p in paketler where paketGoruldu.insert(p.kimlik).inserted {
-        k.append(PaletKaydi(baslik: "\(p.ad) · önceki video · \(paketTarihiBicimi(p.tarih))", eylem: .git(.paket(p.kimlik)), grup: .videolar,
-                            sag: "Video", simge: "play.rectangle"))
+        k.append(PaletKaydi(baslik: p.ad, eylem: .git(.paket(p.kimlik)), grup: .videolar,
+                            sag: paketTarihiBicimi(p.tarih), simge: "play.rectangle"))
     }
     if let p = isPaketi, !p.paket.isEmpty, durum?.isler.contains(where: { $0.ad == p.ad && $0.durum == .bitti }) == true {
         k.append(PaletKaydi(baslik: "Finder'da göster", eylem: .finderdaGoster(p.paket), grup: .komutlar, sag: "Finder", simge: "folder"))
@@ -287,7 +287,8 @@ public func paletSuz(_ kayitlar: [PaletKaydi], sorgu: String) -> [PaletKaydi] {
     let tr = Locale(identifier: "tr_TR")
     func ham(_ s: String) -> String { s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: tr).replacingOccurrences(of: "ı", with: "i") }
     let aranan = ham(q)
-    return kayitlar.filter { ham($0.baslik).contains(aranan) }
+    // Başlık ve durum/tarih yazısı aranır; klavye kısayolu ("⌘N") aranmaz.
+    return kayitlar.filter { ham($0.baslik).contains(aranan) || (!$0.sag.hasPrefix("⌘") && ham($0.sag).contains(aranan)) }
 }
 
 /// Gruplu görünüm: grup sırası sabit (Git, Senden bekleyen, İşler, Videolar, Komutlar); boş grup yok; grup içi sıra korunur.

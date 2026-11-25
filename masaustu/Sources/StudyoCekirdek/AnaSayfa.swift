@@ -50,6 +50,46 @@ public func isBolumu(durum: IsDurumu, asama: Asama) -> KenarBolumu {
     }
 }
 
+// MARK: Kayıt işareti (kenar satırının işaret dili)
+
+/// Kenar satırının işareti: bekleyen (senden), sırada, sürüyor, durmuş (durduruldu/yarıda), biten, hata. Sırada olan her kayıt aynı işareti taşır.
+public enum KayitIsareti: Equatable, Sendable, CaseIterable {
+    case bekleyen, sirada, suruyor, durmus, biten, hata
+
+    public var erisilebilirlik: String {
+        switch self {
+        case .bekleyen: return "senden bekliyor"
+        case .sirada: return "sırada"
+        case .suruyor: return "sürüyor"
+        case .durmus: return "durdu"
+        case .biten: return "bitti"
+        case .hata: return "hata"
+        }
+    }
+    public var kirmizi: Bool { self == .hata }
+}
+
+func kesifKayitIsareti(_ d: KesifDurumu, bolum: KenarBolumu, sirada: Bool) -> KayitIsareti {
+    if d == .hata { return .hata }
+    switch bolum {
+    case .bekleyen: return .bekleyen
+    case .suren: return sirada ? .sirada : .suruyor
+    case .tamamlanmayan: return .hata
+    case .video, .gecmis: return .biten
+    }
+}
+
+func isKayitIsareti(_ d: IsDurumu, bolum: KenarBolumu, sirada: Bool) -> KayitIsareti {
+    switch d {
+    case .bekliyor: return bolum == .bekleyen ? .bekleyen : (sirada ? .sirada : .suruyor)
+    case .sirada: return .sirada
+    case .calisiyor: return sirada ? .sirada : .suruyor
+    case .durduruldu, .yarida: return .durmus
+    case .bitti: return .biten
+    case .hata, .goruntuYetersiz: return .hata
+    }
+}
+
 // MARK: Kayıt satırı
 
 public struct KenarKaydi: Equatable, Sendable, Identifiable {
@@ -58,6 +98,7 @@ public struct KenarKaydi: Equatable, Sendable, Identifiable {
     /// Kısa durum yazısı ("konu seçimi", "üretimde", "sırada · 2", "21.11.2026").
     public let durum: String
     public let isaret: DurumIsareti
+    public let kayitIsareti: KayitIsareti
     public let bolum: KenarBolumu
     public let oyunAdi: String?
     /// Bitmiş iş ya da önceki video: kanca karesinin kaynağı (yoksa nil).
@@ -140,7 +181,7 @@ public func kenarBolumleri(durum: DurumYaniti?, paketler: [PaketOzeti]) -> Kenar
             if calisan == anahtar { oncelik = 0 }
             else if let n = sirasi(anahtar) { oncelik = n; yazi = "sırada · \(n)" }
         }
-        ekle(KenarKaydi(rota: .kesif(e.kimlik), ad: e.oyun?.kisaAd ?? e.girdi, durum: yazi, isaret: kesifIsareti(e.durum), bolum: b,
+        ekle(KenarKaydi(rota: .kesif(e.kimlik), ad: e.oyun?.kisaAd ?? e.girdi, durum: yazi, isaret: kesifIsareti(e.durum), kayitIsareti: kesifKayitIsareti(e.durum, bolum: b, sirada: yazi.hasPrefix("sırada")), bolum: b,
                         oyunAdi: e.oyun?.kisaAd, kare: nil, adim: nil, zaman: isoTarih(e.olusturma)), oncelik: oncelik)
     }
     var goruldu = Set<String>()
@@ -154,14 +195,14 @@ public func kenarBolumleri(durum: DurumYaniti?, paketler: [PaketOzeti]) -> Kenar
             if calisan == anahtar { oncelik = 0 }
             else if let n = sirasi(anahtar) { oncelik = n; yazi = "sırada · \(n)" }
         }
-        ekle(KenarKaydi(rota: .isKaydi(i.ad), ad: i.baslik, durum: yazi, isaret: isIsareti(i.durum), bolum: b, oyunAdi: i.oyun.kisaAd,
+        ekle(KenarKaydi(rota: .isKaydi(i.ad), ad: i.baslik, durum: yazi, isaret: isIsareti(i.durum), kayitIsareti: isKayitIsareti(i.durum, bolum: b, sirada: yazi.hasPrefix("sırada")), bolum: b, oyunAdi: i.oyun.kisaAd,
                         kare: b == .video ? .isKaydi(i.ad) : nil, adim: i.adim, zaman: isoTarih(i.guncelleme)), oncelik: oncelik)
     }
     // Önceki videolar: sunucu uygulamanın kendi işlerinin paketlerini bu listeden çıkarır; aynı kimlik yine de tek satır.
     var paketGoruldu = Set<String>()
     for p in paketler {
         guard paketGoruldu.insert(p.kimlik).inserted else { continue }
-        ekle(KenarKaydi(rota: .paket(p.kimlik), ad: p.ad, durum: paketTarihiBicimi(p.tarih), isaret: .bitti, bolum: .video, oyunAdi: nil,
+        ekle(KenarKaydi(rota: .paket(p.kimlik), ad: p.ad, durum: paketTarihiBicimi(p.tarih), isaret: .bitti, kayitIsareti: .biten, bolum: .video, oyunAdi: nil,
                         kare: .paket(p.kimlik), adim: nil, zaman: paketTarihiZamani(p.tarih)))
     }
 

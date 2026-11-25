@@ -4,6 +4,7 @@ import StudyoCekirdek
 /// Üretim: solda şimdiki adım, ilerleme, "Şu an" ve motor günlüğü; sağda bütün adımlar. Bütün kararlar `UretimOturumu`'nda;
 /// "Durdur", "Sürdür" ve "Yeni video" yalnız tıklamayla gider (kısayol ya da varsayılan eylem yok).
 struct UretimEkrani: View {
+    @Environment(\.sayfaPayi) private var sayfaPayi
     @State private var o: UretimOturumu
     @Environment(\.uretimKancasi) private var kanca
 
@@ -37,7 +38,7 @@ struct UretimEkrani: View {
             }
             .frame(maxHeight: .infinity)
         }
-        .padding(.horizontal, 16).padding(.top, 2).padding(.bottom, 16)
+        .padding(.horizontal, sayfaPayi).padding(.top, 2).padding(.bottom, 16)
     }
 
     // (rapor sayfası kabukta barındırılır: `KabukIcerigi`)

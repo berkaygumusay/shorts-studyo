@@ -140,7 +140,7 @@ struct KuralTestleri {
             kesifler: [KesifOzeti(kimlik: "k1", girdi: "rdr2", durum: .konuBekliyor, oyun: ornekOyun, olusturma: "x")],
             isler: [isOzetiOrnegi(ad: "is-a", durum: .bekliyor, asama: .metinOnayi), isOzetiOrnegi(ad: "is-b", durum: .bitti, asama: .bitti)])
         let k = paletKomutlari(durum: d, isPaketi: (ad: "is-b", paket: "kuyruk/is-b"))
-        #expect(k.map(\.baslik) == ["Ana sayfa", "Yeni video", "RDR2 · konu seçimi", "B is-a · metin onayı", "B is-b · paketlendi", "Finder'da göster", "Ayarlar"])
+        #expect(k.map(\.baslik) == ["Ana sayfa", "Yeni video", "RDR2", "B is-a", "B is-b", "Finder'da göster", "Ayarlar"])
         #expect(k[0].eylem == .git(.ana))
         #expect(k[1].eylem == .yeniKesif)
         #expect(k[2].eylem == .git(.kesif("k1")))

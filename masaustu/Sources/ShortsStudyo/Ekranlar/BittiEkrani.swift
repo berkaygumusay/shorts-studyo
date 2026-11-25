@@ -17,6 +17,7 @@ extension BittiEylemleri {
 /// Karar çekirdekte (`BittiKaynagi`: uygulamanın bitmiş işi ya da önceki video paketi); burada yalnız çizilir ve çağrılır.
 /// Yükleme düğmesi yok; her iki kaynak da salt okunurdur.
 struct BittiEkrani: View {
+    @Environment(\.sayfaPayi) private var sayfaPayi
     @State private var o: any BittiKaynagi
     @State private var video = VideoYoneticisi()
     @Environment(\.gorselYukle) private var agaCik
@@ -50,7 +51,7 @@ struct BittiEkrani: View {
                     }
                     .frame(maxHeight: .infinity)
                 }
-                .padding(.horizontal, 16).padding(.top, 2).padding(.bottom, 16)
+                .padding(.horizontal, sayfaPayi).padding(.top, 2).padding(.bottom, 16)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

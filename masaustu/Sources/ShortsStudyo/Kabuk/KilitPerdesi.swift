@@ -7,9 +7,9 @@ struct KilitPerdesi: View {
 
     var body: some View {
         ZStack {
-            Tema.zemin.opacity(0.97)
+            Tema.zemin   // opak: arkadaki içerik hiç sızmaz
             VStack(spacing: Tema.Bosluk.l) {
-                Image(systemName: "lock.fill").font(.system(size: 20, weight: .medium)).foregroundStyle(Tema.hata)
+                Image(systemName: "lock.fill").font(Tema.Yazi.durumSimgesi).foregroundStyle(Tema.hata)
                     .frame(width: Tema.Boy.durumRozeti, height: Tema.Boy.durumRozeti)
                     .background(Tema.hataZemin, in: Circle())
                     .overlay { Circle().strokeBorder(Tema.hataCerceve, lineWidth: 1) }

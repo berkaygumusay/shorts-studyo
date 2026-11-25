@@ -3,12 +3,13 @@ import StudyoCekirdek
 
 /// Tek sütun, en çok 520 pt: mockup'taki `.pad` (ekranlar-native.html, 1).
 private struct TekSutun<I: View>: View {
+    @Environment(\.sayfaPayi) private var sayfaPayi
     @ViewBuilder let icerik: () -> I
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) { icerik() }
                 .frame(maxWidth: 520, alignment: .leading)
-                .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 20)
+                .padding(.horizontal, sayfaPayi).padding(.top, 4).padding(.bottom, 20)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
