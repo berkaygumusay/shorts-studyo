@@ -19,3 +19,9 @@ Sözleşme: `docs/api-v3.md`. Spec: `../specs/2026-11-25-plan-3-superapp.md`. Da
 - Ruling: GTA takma adlarına yalnız 4 sabit yazım eklenir (Grand Theft Auto VI/6, GTA VI/6).
 - Bulgu: ilk tam test koşusundaki tek düşüş motor.test iptal testiydi (pid dosyası boş okunup süreç sızdı, pid 26813, 2 sa yaşadı; öldürüldü). afterEach grup öldürme + sahte betiklerin kendiliğinden çıkışı eklendi.
 - Ertelenen (B2+): flas `guc` en büyük değerle çarpılıyor; altyazi_parcala son parça bas>son olabiliyor; kontrol.py ayar.json kurgu eşiklerini okumuyor (kural değişikliği gerektirmez, bilgi); `kaynak_pay_azami` vb. ölü ayar; motor.sh paket --tarih geçmiyor.
+
+## B1 düzeltme turu (ana oturum denetimi)
+- Geri alındı: GTA takma adlarına ad/kısa ad yazımı eklemek (bin/oyun.py, kanca.ts) — kontrol.py kanca kuralını gevşetiyordu. **Kullanıcıya öneri:** `oyun.ad` "Grand Theft Auto VI" yazılan GTA işinde ilk cümlede tam bu yazım bugün kuralı geçmez; kabul edilsin mi? (Kabul edilirse yalnız sabit 4 yazım: Grand Theft Auto VI/6, GTA VI/6.)
+- Ruling: motor komut süre sınırı boşta kalma süresine göre (çıktı geldikçe uzar) + geniş mutlak tavan; topla dökümü/kareleri yeniden kullanır.
+- Ruling: ön kapı retleri ayrı bütçe (`on_kapi_turu` ≤ 3), kontrol turu yemez; kontrol.py/kur.py karşılığı olmayan denetimler uyarı; z<1 kırpılır; kelime sınırı = hedef_wps × 59.
+- Ruling: kurgu_bak hatası eskisi gibi iş `hata` (sessiz paketleme yok).
