@@ -45,3 +45,12 @@ Ruling (ana oturum): `KonuCiktisiSemasi.konular` üzerindeki `min(1)` kaldırıl
 - Doğrulama (ana oturum, `b1963e0`): TS 710/710 üç kez, denetle temiz, Swift 456, duman tamam, Python 132 + bigfoot testi ayrı koşuda, kontrol bigfoot 0; test koşusu `arayuz/` altında hiçbir dosyayı değiştirmedi.
 - Gerçek CLI bu hâliyle koşulmadı: kök dizin yasaklarının Claude Code 2.1.330'u bozmadığı bir gerçek koşuyla doğrulanmalı. Masaüstünde "gercek" seçimi ve Anahtar Zinciri okuması da denenmedi.
 - Ertelenen küçükler: ilk koşuda iki sunucu aynı anda açılırsa mkdir EEXIST; ajan evi üst dizini oluşturma hatası ham yol gösterir; grup yazılabilir eski ajan evi iletisi çözümü söylemez; sembolik bağlı Library'de kayıt sessizce yazılmaz; sahte kipte bayat ajan temizlenmez; kilitli Anahtar Zinciri "jeton yok" görünür.
+
+## Gerçek ajan denemesi, 25 Kasım (birleştirme sonrası)
+
+RDR2 / easter-egg, Sonnet 5.5, `tur` + `konu`, geçici kökler. Liste fiyatı tahmini toplam 0,13 $ (`cost-state`).
+
+- Sıkılaşan kum havuzu gerçek CLI ile çalıştı: iki aşama da bitti, sunucu kilitlenmedi, artık süreç yok, kapanışta artık ajan kaydı boş, jeton çalışma köklerinde, ajan evinde ve kaynakta bulunmadı.
+- **Açık hata (düzeltilmedi):** `resume` ile sürdürülen oturumda CLI, ilk aşamanın kaydedilmiş sistem istemini kullanıyor (SDK `systemPrompt` `snapshot` varsayılanı). Transkriptteki `api-request-shape` kayıtları `konu` çağrısının sistem isteminin `Aşama: TÜR` olduğunu gösteriyor; 24 Kasım denemesinde de öyleydi. Yani `istemler/sunucu/konu.md` gerçek ajana hiç ulaşmadı; `metin` yeni oturumla başladığı için etkilenmedi. Aynı oturumu sürdüren diğer aşamalar da etkilenmeli (gerçek ajanla koşulmadı).
+- Sonuç: arama yapılmadı, `ek_kaynaklar` hep boş, "GTA 6'da şapka" ve "Arc Raiders" gibi başka oyun konuları döndü. Önceki `konu` talimatı değerlendirmesi ve sıkılaştırması bu yüzden geçersizdir; yeniden denenmeli.
+- Aday düzeltme: `systemPrompt: { type: "custom", prompt: istem, snapshot: false }` ve istemin sürdürülen oturumda değiştiğini gösteren sınama.
