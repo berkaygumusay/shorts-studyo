@@ -19,7 +19,7 @@ private struct CubukStili: ButtonStyle {
     }
 }
 
-/// Solda konum adı, ortada ⌘K çubuğu, sağda ajan rozeti.
+/// Solda konum adı, ortada ⌘K çubuğu, sağ tarafı boş (⌘K çubuğu ortalı kalsın).
 struct UstCubuk: View {
     let uygulama: UygulamaModeli
     let model: StudyoModeli
@@ -41,11 +41,7 @@ struct UstCubuk: View {
             }
             .buttonStyle(CubukStili()).focusEffectDisabled()
             .accessibilityLabel(Text(verbatim: "Komut paleti"))
-            if let ajan = model.durum?.ajan {
-                Etiket(metin: ajanRozeti(ajan)).frame(maxWidth: .infinity, alignment: .trailing)
-            } else {
-                Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
-            }
+            Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
         .overlay(alignment: .bottom) { Rectangle().fill(Tema.ustCizgi).frame(height: 1) }

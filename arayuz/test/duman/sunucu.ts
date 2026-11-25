@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { uygulamaKur } from "../../src/ana.js";
-import { geciciKurulum, karmaCalistirici } from "../yardimci/karma.js";
+import { geciciKurulum, karmaCalistirici, kayitliSahteAjan } from "../yardimci/karma.js";
 
 // Native uygulama duman sunucusu (STUDYO_SUNUCU=duman): yalnız geçici kökler, sahte ajan, sahte tara/topla/seslendir/sik/zaman/yt-dlp (ağ ve ücretli çağrı yok).
 // Gerçek onayla/kur/kontrol/paket yalnız geçici köklerde çalışır. Gerçek isler/ kuyruk/ inceleme/ kesif/ dokunulmaz.
@@ -73,7 +73,7 @@ try {
   );
   fs.writeFileSync(path.join(onceki, "KONTROL.md"), "# Kontrol (SAHTE duman paketi)\n\nBu rapor yalnız deneme içindir.\n");
 
-  const u = uygulamaKur({ env, calistirici: karmaCalistirici(medya, []), diskBosGb: () => 50 });
+  const u = uygulamaKur({ env, ajan: kayitliSahteAjan(), calistirici: karmaCalistirici(medya, []), diskBosGb: () => 50 });
   if (u.bulunamayanAraclar.length > 0) console.warn(`korunmayan araçlar (PATH'te bulunamadı): ${u.bulunamayanAraclar.join(", ")}`);
   let sunucu: ReturnType<typeof serve> | undefined;
   let kapaniyor = false;

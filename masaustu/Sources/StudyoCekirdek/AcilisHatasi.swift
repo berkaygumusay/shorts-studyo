@@ -28,7 +28,7 @@ let ajanKosuluIletileri = [
     "Claude jetonu Anahtar Zinciri'nde yok",
     "ayar.json > ajan gerekli",
     "ayar.json biçimi geçersiz (ajan)",
-    "ARAYUZ_AJAN sahte ya da gercek olmalı",
+    "sahte ajan kipi kaldırıldı",
 ]
 
 /// Kullanıcıya gösterilen tek stderr satırı: denetim karakterleri atılır, en çok 300 karakter.

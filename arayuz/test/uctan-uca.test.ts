@@ -4,8 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { uygulamaKur, type Uygulama } from "../src/ana.js";
-import { SahteAjan, senaryoyuYukle, type SahteAdim } from "../src/sahte-ajan.js";
-import { GERCEK_DEPO, geciciKurulum, karmaCalistirici, KAYITLAR, ONAYLI_METIN } from "./yardimci/karma.js";
+import { SahteAjan, senaryoyuYukle, type SahteAdim } from "./yardimci/sahte-ajan.js";
+import { GERCEK_DEPO, geciciKurulum, karmaCalistirici, kayitliSahteAjan, KAYITLAR, ONAYLI_METIN } from "./yardimci/karma.js";
 import type { SentetikIs } from "./yardimci/sentetik.js";
 
 // Uçtan uca: gerçek motor (kimlik, dogrula, onayla, muzik-gecici, kur, kontrol, paket) + gerçek render,
@@ -46,7 +46,7 @@ function kur(depoKaynagi: "gercek" | "kopya", senaryo?: ConstructorParameters<ty
     env,
     calistirici: karmaCalistirici(medya, argvler),
     diskBosGb: () => 50,
-    ...(senaryo !== undefined ? { ajan: new SahteAjan(senaryo) } : {}),
+    ajan: senaryo !== undefined ? new SahteAjan(senaryo) : kayitliSahteAjan(),
   });
   kapatilacak.push(u);
   return { t, depo, k: u.k, u, medya, argvler };

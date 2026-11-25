@@ -308,7 +308,7 @@ enum Onizleme {
         let ortam = ad == "ayarlar" ? ["ARAYUZ_PORT": "4317"] : [:]
         let akis = AcilisAkisi(depo: klasor.deletingLastPathComponent().deletingLastPathComponent(), ortam: [:], ayarlar: StudyoAyarlari(),
                                surecUret: { _ in surec }, istemciUret: { _ in api })
-        let uyg = UygulamaModeli(acilis: akis, ayarlar: AyarlarModeli(ortam: ortam, defaults: defaults, depo: URL(fileURLWithPath: "/Users/ornek/depo")))
+        let uyg = UygulamaModeli(acilis: akis, ayarlar: AyarlarModeli(ortam: ortam, defaults: defaults))
         await akis.baslat()
 
         let boyut: CGSize

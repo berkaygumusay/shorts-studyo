@@ -9,7 +9,7 @@ import { isOku, isYaz, taslakYaz, yaridaKalanlariIsaretle } from "../src/durum.j
 import { AjanOturumYokHatasi, Kilitli } from "../src/hatalar.js";
 import { IsAkisi } from "../src/is-akisi.js";
 import { Motor, type Calistirici } from "../src/motor.js";
-import { SahteAjan, senaryoyuYukle, type SahteAdim, type Senaryo } from "../src/sahte-ajan.js";
+import { SahteAjan, senaryoyuYukle, type SahteAdim, type Senaryo } from "./yardimci/sahte-ajan.js";
 import { OlayYayini, Rezervasyon, Sira } from "../src/sira.js";
 import { ADIMLAR, type IsKaydi } from "../src/tipler.js";
 import type { Kokler } from "../src/yollar.js";

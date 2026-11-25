@@ -27,7 +27,7 @@ final class UygulamaModeli {
         let depo = yol.map { URL(fileURLWithPath: $0) }
         let akis = AcilisAkisi(depo: depo, ortam: ortam, ayarlar: StudyoAyarlari.oku(.standard),
                                surecUret: { SunucuSureci(komut: $0) }, istemciUret: { Istemci(taban: $0) })
-        return UygulamaModeli(acilis: akis, ayarlar: AyarlarModeli(ortam: ortam, defaults: .standard, depo: depo))
+        return UygulamaModeli(acilis: akis, ayarlar: AyarlarModeli(ortam: ortam, defaults: .standard))
     }()
 
     var kilitli: Bool { acilis.model?.kilitli ?? false }

@@ -44,12 +44,15 @@ struct ModelTestleri {
         #expect(k.reddedilen.count == 1)
     }
 
-    @Test func durum_gercek_ajanla_cozulur() throws {
-        let ham = String(decoding: ornek("durum.json"), as: UTF8.self).replacingOccurrences(of: "\"ajan\": \"sahte\"", with: "\"ajan\": \"gercek\"")
-        #expect(ham.contains("\"gercek\""))
-        let d = try StudyoJSON.coz(DurumYaniti.self, Data(ham.utf8))
-        #expect(d.ajan == "gercek")
-        #expect(ajanRozeti(d.ajan) == "gerçek ajan")
+    /// `ajan` alanı sunucudan kaldırıldı; eski bir sunucunun hâlâ gönderdiği alan (ne değer olursa olsun) yok sayılır.
+    @Test func durum_eski_sunucunun_ajan_alani_yok_sayilir() throws {
+        let yeni = try StudyoJSON.coz(DurumYaniti.self, ornek("durum.json"))
+        #expect(!String(decoding: ornek("durum.json"), as: UTF8.self).contains("\"ajan\""), "fikstür yeni sunucu biçiminde")
+        for deger in ["sahte", "gercek", "x"] {
+            let ham = String(decoding: ornek("durum.json"), as: UTF8.self).replacingOccurrences(of: "\"kilitli\"", with: "\"ajan\": \"\(deger)\", \"kilitli\"")
+            #expect(ham.contains("\"ajan\": \"\(deger)\""))
+            #expect(try StudyoJSON.coz(DurumYaniti.self, Data(ham.utf8)) == yeni, "ajan=\(deger)")
+        }
     }
 
     @Test func metin_onayi_isi() throws {

@@ -7,7 +7,7 @@ import { z } from "zod";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AjanCiktiHatasi } from "../src/hatalar.js";
 import { ADIMLAR, IsKaydiSemasi } from "../src/tipler.js";
-import { SahteAjan, senaryoyuYukle } from "../src/sahte-ajan.js";
+import { SahteAjan, senaryoyuYukle } from "./yardimci/sahte-ajan.js";
 import {
   KonuCiktisiSemasi,
   KurguBakisiSemasi,

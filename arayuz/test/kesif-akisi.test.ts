@@ -9,7 +9,7 @@ import { kesifOku, kesifOlaylariOku } from "../src/durum.js";
 import { AjanOturumYokHatasi, Cakisma, GecersizGirdi, Bulunamadi, Reddedildi } from "../src/hatalar.js";
 import { KesifAkisi, type KesifAyari } from "../src/kesif-akisi.js";
 import { Motor, type Calistirici } from "../src/motor.js";
-import { SahteAjan, senaryoyuYukle, type SahteAdim, type Senaryo } from "../src/sahte-ajan.js";
+import { SahteAjan, senaryoyuYukle, type SahteAdim, type Senaryo } from "./yardimci/sahte-ajan.js";
 import { OlayYayini, Rezervasyon, Sira } from "../src/sira.js";
 import { DogrulamaKaydiSemasi, type Video } from "../src/tipler.js";
 import { adGecerli, type Kokler } from "../src/yollar.js";

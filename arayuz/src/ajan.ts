@@ -10,7 +10,7 @@ export type AjanIstegi<T> = {
   girdi: unknown;
   sema: z.ZodType<T>;
   calismaDizini: string;
-  /** Okunabilir mutlak yollar (gerçek ajan; sahte ajan yok sayar). */
+  /** Okunabilir mutlak yollar (gerçek ajan; test sahtesi yok sayabilir). */
   okunur: string[];
   oturum: string | null;
   sinyal: AbortSignal;

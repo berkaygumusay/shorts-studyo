@@ -27,25 +27,38 @@ struct CocukOrtamiTestleri {
         #expect(o["TMPDIR"] == "/t/")
     }
 
-    @Test func gercek_kip_ortami() {
-        var ayar = StudyoAyarlari()
-        ayar.ajanKipi = "gercek"
+    @Test func sunucu_ortami_ve_sirlar() {
         // Süreçte sır olsa bile çocuğa geçmez: jetonu sunucu kendisi Anahtar Zinciri'nden okur.
         let surec = ["HOME": "/Users/ben", "USER": "ben", "LOGNAME": "ben", "ANTHROPIC_API_KEY": "gizli", "CLAUDE_CODE_OAUTH_TOKEN": "gizli",
-                     "CARTESIA_API_KEY": "gizli", "ANTHROPIC_AUTH_TOKEN": "gizli", "ARAYUZ_SENARYO": ""]
-        let o = ortam(surec, ayar: ayar)
-        #expect(o["ARAYUZ_AJAN"] == "gercek")
+                     "CARTESIA_API_KEY": "gizli", "ANTHROPIC_AUTH_TOKEN": "gizli"]
+        let o = ortam(surec)
         #expect(o["HOME"] == "/Users/ben" && o["USER"] == "ben" && o["LOGNAME"] == "ben")
         #expect(o["PATH"]?.contains("/usr/bin") == true && o["PATH"]?.contains("/opt/homebrew/bin") == true)
         #expect(o["ARAYUZ_TEST"] == nil, "test kipi kendiliğinden açılmaz; gerçek ajan onu reddeder")
         for ad in ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "CARTESIA_API_KEY", "ANTHROPIC_AUTH_TOKEN"] { #expect(o[ad] == nil, "\(ad)") }
         #expect(!o.values.contains("gizli"))
-        // ARAYUZ_SENARYO her kipte dolu gelir (gerçek ajan onu yok sayar); HOME eksikse ev dizini verilir
-        #expect(o["ARAYUZ_SENARYO"] == "/depo/x/arayuz/test/kayitlar")
-        #expect(ortam([:], ayar: ayar)["HOME"] == "/Users/ben")
-        // kayıtlı kip varsayılan "sahte"yi ezer; ortamdaki dolu değer kayıtlıyı ezer
-        #expect(ortam(["ARAYUZ_AJAN": "sahte"], ayar: ayar)["ARAYUZ_AJAN"] == "sahte")
-        #expect(ortam([:])["ARAYUZ_AJAN"] == "sahte")
+        // HOME eksikse ev dizini verilir
+        #expect(ortam([:])["HOME"] == "/Users/ben")
+    }
+
+    /// Sahte kip kaldırıldı: üst süreçte tanımlı olsa bile çocuğa ne ARAYUZ_AJAN ne ARAYUZ_SENARYO geçer; ayarda da karşılığı yoktur.
+    @Test func sahte_kip_degiskenleri_cocuga_gecmez() {
+        for surec in [["ARAYUZ_AJAN": "sahte", "ARAYUZ_SENARYO": "/ortam/senaryo"], ["ARAYUZ_AJAN": "gercek", "ARAYUZ_SENARYO": ""],
+                      ["ARAYUZ_AJAN": "", "ARAYUZ_SENARYO": "/x"], ["ARAYUZ_AJAN": "sahte2"], [:]] {
+            for kip in [SunucuKipi.motor, .duman] {
+                let o = ortam(surec, kip: kip)
+                #expect(o["ARAYUZ_AJAN"] == nil, "\(surec) \(kip)")
+                #expect(o["ARAYUZ_SENARYO"] == nil, "\(surec) \(kip)")
+            }
+        }
+        // eski ayar değeri ("sahte") StudyoAyarlari'nda artık yoktur; okunan ayar hiçbir ortam değişkeni üretmez
+        let geriKalan = geciciAlan { d -> [String: String] in
+            d.set("sahte", forKey: "studyo.ajanKipi")
+            d.set("/eski", forKey: "studyo.senaryoDizini")
+            return ortam([:], ayar: StudyoAyarlari.oku(d))
+        }
+        #expect(geriKalan["ARAYUZ_AJAN"] == nil && geriKalan["ARAYUZ_SENARYO"] == nil)
+        #expect(!geriKalan.values.contains("sahte"))
     }
 
     @Test func duman_kilitle_yalniz_duman_kipinde() {
@@ -57,20 +70,9 @@ struct CocukOrtamiTestleri {
     @Test func oncelik_ortam_ayar_varsayilan() {
         var ayar = StudyoAyarlari()
         ayar.port = 4400
-        ayar.ajanKipi = "gercek"
-        ayar.senaryoDizini = "/ayar/senaryo"
-        let a = ortam(["ARAYUZ_PORT": "5000", "ARAYUZ_AJAN": "sahte2", "ARAYUZ_SENARYO": "/ortam/senaryo"], ayar: ayar)
-        #expect(a["ARAYUZ_PORT"] == "5000")
-        #expect(a["ARAYUZ_AJAN"] == "sahte2")
-        #expect(a["ARAYUZ_SENARYO"] == "/ortam/senaryo")
-        let b = ortam([:], ayar: ayar)
-        #expect(b["ARAYUZ_PORT"] == "4400")
-        #expect(b["ARAYUZ_AJAN"] == "gercek")
-        #expect(b["ARAYUZ_SENARYO"] == "/ayar/senaryo")
-        let c = ortam([:])
-        #expect(c["ARAYUZ_PORT"] == "4317")
-        #expect(c["ARAYUZ_AJAN"] == "sahte")
-        #expect(c["ARAYUZ_SENARYO"] == "/depo/x/arayuz/test/kayitlar")
+        #expect(ortam(["ARAYUZ_PORT": "5000"], ayar: ayar)["ARAYUZ_PORT"] == "5000")
+        #expect(ortam([:], ayar: ayar)["ARAYUZ_PORT"] == "4400")
+        #expect(ortam([:])["ARAYUZ_PORT"] == "4317")
     }
 
     @Test func gecersiz_ortam_portu_sunucuya_aynen_gecer() {
@@ -94,22 +96,17 @@ struct CocukOrtamiTestleri {
         #expect(h.tur == .dumanKosulu)
     }
 
-    @Test func ayarlar_gidis_donus() throws {
-        let ad = "studyo.test.\(UUID().uuidString)"
-        let d = try #require(UserDefaults(suiteName: ad))
-        defer { d.removePersistentDomain(forName: ad) }
-        #expect(StudyoAyarlari.oku(d) == StudyoAyarlari())
-        #expect(StudyoAyarlari().ajanKipi == "sahte")
-        var a = StudyoAyarlari()
-        a.ajanKipi = "gercek"; a.senaryoDizini = "/x"; a.port = 4400
-        a.yaz(d)
-        #expect(d.string(forKey: "studyo.ajanKipi") == "gercek")
-        #expect(d.string(forKey: "studyo.senaryoDizini") == "/x")
-        #expect(d.integer(forKey: "studyo.port") == 4400)
-        #expect(StudyoAyarlari.oku(d) == a)
-        StudyoAyarlari().yaz(d)
-        #expect(d.object(forKey: "studyo.port") == nil)
-        #expect(d.object(forKey: "studyo.senaryoDizini") == nil)
+    @Test func ayarlar_gidis_donus() {
+        geciciAlan { d in
+            #expect(StudyoAyarlari.oku(d) == StudyoAyarlari())
+            var a = StudyoAyarlari()
+            a.port = 4400
+            a.yaz(d)
+            #expect(d.integer(forKey: "studyo.port") == 4400)
+            #expect(StudyoAyarlari.oku(d) == a)
+            StudyoAyarlari().yaz(d)
+            #expect(d.object(forKey: "studyo.port") == nil)
+        }
     }
 
     @Test func komutlar() {

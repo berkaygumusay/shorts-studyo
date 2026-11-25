@@ -30,9 +30,9 @@ import Testing
     static let userDefaultsDosyalari: Set<String> = ["StudyoAyarlari.swift", "Kabuk.swift", "Onizleme.swift"]
     /// `.standard` kısayolu (örn. `StudyoAyarlari.oku(.standard)`) yalnız uygulama açılışında.
     static let standardDosyalari: Set<String> = ["AcilisModeli.swift"]
-    /// Yazma (`set`/`setValue(forKey:)`/`removeObject`/`register(defaults:)`) yalnız burada, yalnız üç anahtarla.
+    /// Yazma (`set`/`setValue(forKey:)`/`removeObject`/`register(defaults:)`) yalnız burada, yalnız `port` anahtarıyla.
     static let yazanDosya = "StudyoAyarlari.swift"
-    static let izinliAnahtarlar: Set<String> = ["ajanKipi", "senaryoDizini", "port"]
+    static let izinliAnahtarlar: Set<String> = ["port"]
 
     /// Ayar hattı kuralının ihlalleri (boş = temiz).
     static func depoIhlalleri(ad: String, metin: String) -> [String] {
@@ -68,7 +68,7 @@ import Testing
         #expect(!Self.kod(taslak.metin).contains("UserDefaults"))
     }
 
-    @Test func ayar_yazimi_yalniz_uc_anahtarla() throws {
+    @Test func ayar_yazimi_yalniz_port_anahtariyla() throws {
         let metin = try #require(try Self.dosyalar().first { $0.ad == Self.yazanDosya }?.metin)
         let kod = Self.kod(metin)
         let yazilan = Set(Self.eslesmeler(#"(?:\.set\(|removeObject\(forKey:)[^\n]*?Anahtar\.(\w+)"#, kod))
@@ -78,7 +78,7 @@ import Testing
         // Her yazma/silme çağrısı `Anahtar.` sabitiyle yapılır (düz yazı anahtarı üçüncü anahtar sayılmaz, kaçamaz).
         let cagrilar = Self.eslesmeler(#"(?:\.set\(|removeObject\()([^()\n]*)\)"#, kod)
         #expect(cagrilar.count == Self.eslesmeler(#"(\.set\(|removeObject\()"#, kod).count, "çağrı biçimi tanınmadı")
-        #expect(cagrilar.count >= 5)
+        #expect(cagrilar.count >= 2)
         for c in cagrilar { #expect(c.contains("forKey: Anahtar."), "düz anahtarla yazma: \(c)") }
     }
 

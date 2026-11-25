@@ -2,9 +2,9 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { existsSync, lstatSync, readFileSync, readlinkSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { z } from "zod";
-import type { Ajan, AjanAsamasi, AjanIstegi, AjanSonucu } from "./ajan.js";
-import { AjanCiktiHatasi } from "./hatalar.js";
-import { gercekDepoIcinde, gercekYol } from "./yollar.js";
+import type { Ajan, AjanAsamasi, AjanIstegi, AjanSonucu } from "../../src/ajan.js";
+import { AjanCiktiHatasi } from "../../src/hatalar.js";
+import { gercekDepoIcinde, gercekYol } from "../../src/yollar.js";
 
 export type SahteAdim = {
   cikti: unknown;
@@ -57,7 +57,10 @@ function baglariIzle(hedef: string): string[] {
   return yollar;
 }
 
-/** Kayıtlı çıktıları yeniden oynatan ajan; testlerde gerçek ajanın yerini alır. */
+/**
+ * Kayıtlı çıktıları yeniden oynatan ajan. YALNIZ TEST KODU: ürün kodu (`src/`) bunu içe aktarmaz; sahte kip kaldırıldı.
+ * Testler ve duman sunucusu onu `uygulamaKur({ ajan })` ile enjekte eder.
+ */
 export class SahteAjan implements Ajan {
   cagrilar: { asama: AjanAsamasi; girdi: unknown; oturum: string | null }[] = [];
   private readonly sira = new Map<AjanAsamasi, number>();

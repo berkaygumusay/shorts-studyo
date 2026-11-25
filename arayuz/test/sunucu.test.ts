@@ -5,18 +5,18 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AjanModelleri } from "../src/ajan-modelleri.js";
-import { AjanAyariSemasi, kilitAl, uygulamaKur } from "../src/ana.js";
+import { AjanAyariSemasi, kilitAl, uygulamaKur as uygulamaKurHam, type UygulamaOrtami } from "../src/ana.js";
 import { isOku, isYaz, olayEkle, olaylariOku } from "../src/durum.js";
 import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, Kilitli, MotorHatasi, Reddedildi } from "../src/hatalar.js";
 import { gercekCalistirici, Motor, type Calistirici } from "../src/motor.js";
 import { Oturum } from "../src/oturum.js";
 import { Butunluk, KILIT_ILETISI } from "../src/butunluk.js";
 import { OlayYayini, Rezervasyon, Sira, isKanali, kesifKanali } from "../src/sira.js";
+import { kayitliSahteAjan } from "./yardimci/karma.js";
 import { sunucuyuKur, type IsArayuzu, type KesifArayuzu } from "../src/sunucu.js";
 import { ADIMLAR, type IsKaydi, type Kesif } from "../src/tipler.js";
 import type { Kokler } from "../src/yollar.js";
 
-const KAYITLAR = path.join(path.dirname(fileURLToPath(import.meta.url)), "kayitlar");
 const PORT = 4317;
 const TOKEN = "a1".repeat(32);
 const CEREZ = "b2".repeat(32);
@@ -65,7 +65,6 @@ function sunucu(ek: { kalpAtisiMs?: number; azamiAkis?: number } = {}): void {
     oturum,
     port: PORT,
     diskBosGb: () => disk,
-    ajanTuru: "sahte",
     turler: { gizem: { ad: "Gizem", aciklama: "açıklama", uretilebilir: true, sorgular: ["{oyun} mystery"] } },
     butunluk: { get kilitli() { return kilitli; }, get kilitNedeni() { return kilitNedeni; } },
     ...ek,
@@ -297,7 +296,8 @@ describe("uç noktalar", () => {
     disk = 12.5;
     kilitli = true;
     const d = (await (await ist("/api/durum")).json()) as Record<string, unknown>;
-    expect(d).toMatchObject({ disk_bos_gb: 12.5, ajan: "sahte", kilitli: true, sira: { calisan: "is:bir", bekleyenler: ["is:iki"] } });
+    expect(d).toMatchObject({ disk_bos_gb: 12.5, kilitli: true, sira: { calisan: "is:bir", bekleyenler: ["is:iki"] } });
+    expect(d).not.toHaveProperty("ajan");
     expect(d.kesifler).toEqual([expect.objectContaining({ kimlik: "k-abcdefghij", durum: "tur_bekliyor" })]);
     expect(d.isler).toEqual([expect.objectContaining({ ad: "iyi", asama: "metin_onayi", durum: "bekliyor", baslik: "Baslik" })]);
     const t = (await (await ist("/api/turler")).json()) as { anahtar: string }[];
@@ -662,7 +662,7 @@ describe("inceleme düzeltmeleri", () => {
   it("gerçek Butunluk kilitliyken okumalar çalışır, her POST 423", async () => {
     const butunluk = new Butunluk(k);
     butunluk.kilitle("deneme");
-    app = sunucuyuKur({ k, kesif: kesif as unknown as KesifArayuzu, is: is as unknown as IsArayuzu, sira, modeller, yayin, oturum, port: PORT, diskBosGb: () => disk, ajanTuru: "sahte", turler: {}, butunluk });
+    app = sunucuyuKur({ k, kesif: kesif as unknown as KesifArayuzu, is: is as unknown as IsArayuzu, sira, modeller, yayin, oturum, port: PORT, diskBosGb: () => disk, turler: {}, butunluk });
     const d = await ist("/api/durum");
     expect(d.status).toBe(200);
     expect(((await d.json()) as { kilitli: boolean }).kilitli).toBe(true);
@@ -897,13 +897,14 @@ describe("medya", () => {
   });
 });
 
+// Ürün kodunda sahte kip yok: bu dosyadaki kurulumlar sahte ajanı `o.ajan` ile enjekte eder; gerçek-ajan yolu `uygulamaKurHam` ile sınanır.
+const uygulamaKur = (o: UygulamaOrtami): ReturnType<typeof uygulamaKurHam> => uygulamaKurHam({ ajan: kayitliSahteAjan(), ...o });
+
 describe("uygulamaKur", () => {
   function ortam(t: string): Record<string, string> {
     const kok = (a: string): string => path.join(t, a);
     return {
       ARAYUZ_TEST: "1",
-      ARAYUZ_AJAN: "sahte",
-      ARAYUZ_SENARYO: KAYITLAR,
       MOTOR_DEPO: kok("depo"),
       MOTOR_ISLER: kok("isler"),
       MOTOR_KUYRUK: kok("kuyruk"),
@@ -942,7 +943,7 @@ describe("uygulamaKur", () => {
     expect(Object.keys(s.sinirlar)).toHaveLength(8);
   });
 
-  it("ajan_yoksa_sahte_acilir: ajan bölümü silinmişse sahte kipte açılır", () => {
+  it("ajan_bolumu_yoksa_enjekte_ajanla_acilir: ajan bölümü silinmişse enjekte (test) ajanıyla açılır", () => {
     const t = kokKur();
     ajanAyariYaz(t, (a) => delete a.ajan);
     const u = uygulamaKur({ env: ortam(t), diskBosGb: () => 9 });
@@ -999,15 +1000,7 @@ describe("uygulamaKur", () => {
 
   it("ARAYUZ_AJAN gercek iken test kipinde reddedilir", () => {
     const t = kokKur();
-    expect(() => uygulamaKur({ env: { ...ortam(t), ARAYUZ_AJAN: "gercek" } })).toThrow("test kipinde gerçek ajan başlatılamaz");
-  });
-
-  it("bilinmeyen_ajan_turu", () => {
-    const t = kokKur();
-    expect(() => uygulamaKur({ env: { ...ortam(t), ARAYUZ_AJAN: "x" } })).toThrow("ARAYUZ_AJAN sahte ya da gercek olmalı");
-    const e = ortam(t);
-    delete e.ARAYUZ_AJAN;
-    expect(() => uygulamaKur({ env: e })).toThrow("ARAYUZ_AJAN sahte ya da gercek olmalı");
+    expect(() => uygulamaKurHam({ env: { ...ortam(t), ARAYUZ_AJAN: "gercek" } })).toThrow("test kipinde gerçek ajan başlatılamaz");
   });
 
   it("gercek_kilit_almadan_reddedilir", () => {
@@ -1018,7 +1011,7 @@ describe("uygulamaKur", () => {
     const eski = process.env.ARAYUZ_TEST;
     delete process.env.ARAYUZ_TEST;
     try {
-      expect(() => uygulamaKur({ env, onKosul })).toThrow("yalnız macOS'ta");
+      expect(() => uygulamaKurHam({ env, onKosul })).toThrow("yalnız macOS'ta");
     } finally {
       if (eski !== undefined) process.env.ARAYUZ_TEST = eski;
     }
@@ -1032,14 +1025,14 @@ describe("uygulamaKur", () => {
     const eski = process.env.ARAYUZ_TEST;
     delete process.env.ARAYUZ_TEST;
     try {
-      expect(() => uygulamaKur({ env, onKosul: { platform: "darwin", varMi: () => true, jetonOku: () => "j" } })).toThrow("ayar.json > ajan gerekli (gerçek ajan)");
+      expect(() => uygulamaKurHam({ env, onKosul: { platform: "darwin", varMi: () => true, jetonOku: () => "j" } })).toThrow("ayar.json > ajan gerekli (gerçek ajan)");
     } finally {
       if (eski !== undefined) process.env.ARAYUZ_TEST = eski;
     }
     expect(fs.existsSync(path.join(t, "isler", ".arayuz.kilit"))).toBe(false);
   });
 
-  it("sahte_kipte_modeller_ucu", async () => {
+  it("enjekte_ajanla_modeller_ucu", async () => {
     const t = kokKur();
     const u = uygulamaKur({ env: ortam(t), diskBosGb: () => 9 });
     const host = { Host: `127.0.0.1:${u.port}` };
@@ -1048,13 +1041,6 @@ describe("uygulamaKur", () => {
     const r = await u.app.request("/api/ajan/modeller", { headers: { ...host, Cookie: `arayuz_oturum=${cerez}` } });
     expect(r.status).toBe(200);
     u.birak();
-  });
-
-  it("ARAYUZ_SENARYO göreli yol INIT_CWD'ye göre çözülür", () => {
-    const t = kokKur();
-    const e = { ...ortam(t), ARAYUZ_SENARYO: "kayitlar", INIT_CWD: path.dirname(KAYITLAR) };
-    expect(() => uygulamaKur({ env: e })).not.toThrow();
-    expect(() => uygulamaKur({ env: { ...e, ARAYUZ_SENARYO: "yok-boyle-dizin" } })).toThrow();
   });
 
   it("ikinci örnek aynı köklerde başlamaz ve hiçbir işin durumunu değiştirmez; ölü pid'li kilit yenilenir", () => {
@@ -1247,7 +1233,8 @@ describe("uygulamaKur", () => {
     expect(kayit).toMatchObject({ kimlik, durum: "tur_bekliyor", oyun: { kisa_ad: "RDR2" } });
     const d = (await (await u.app.request("/api/durum", { headers: baslik })).json()) as { kesifler: { kimlik: string }[]; ajan: string; disk_bos_gb: number };
     expect(d.kesifler.map((x) => x.kimlik)).toEqual([kimlik]);
-    expect(d).toMatchObject({ ajan: "sahte", disk_bos_gb: 9 });
+    expect(d).toMatchObject({ disk_bos_gb: 9 });
+    expect(d).not.toHaveProperty("ajan");
     const tur = (await (await u.app.request("/api/turler", { headers: baslik })).json()) as { anahtar: string }[];
     expect(tur.map((x) => x.anahtar)).toEqual(["gizem", "easter-egg"]);
   });

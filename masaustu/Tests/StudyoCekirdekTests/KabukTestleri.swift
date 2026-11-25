@@ -138,53 +138,65 @@ struct KabukTestleri {
         #expect(seritKonumuOzetten(rota: .kesif("k"), durum: hata(ornekOyun)) == 1)
         #expect(seritKonumuOzetten(rota: .kesif("k"), durum: hata(nil)) == 0)
         #expect(SERIT_ADIMLARI.count == 6)
-        #expect(ajanRozeti("sahte") == "sahte ajan" && ajanRozeti("x") == "ajan: x")
-        #expect(ajanRozeti("gercek") == "gerçek ajan")
     }
 
     // MARK: ayarlar
 
-    func gecici() -> UserDefaults {
-        let ad = "studyo.test.\(UUID().uuidString)"
-        let d = UserDefaults(suiteName: ad)!
-        d.removePersistentDomain(forName: ad)
-        return d
-    }
-
     @Test func ayarlar_varsayilan_ve_kalicilik() {
-        let d = gecici()
-        let depo = URL(fileURLWithPath: "/depo")
-        let a = AyarlarModeli(ortam: [:], defaults: d, depo: depo)
-        #expect(a.ajanKipi == "sahte" && a.port == "4317" && a.senaryoDizini == "/depo/arayuz/test/kayitlar")
-        #expect(!a.ajanAlani.saltOkunur && !a.senaryoAlani.saltOkunur && !a.portAlani.saltOkunur)
-        a.port = "5000"
-        a.senaryoDizini = "/baska/dizin"
-        let oku = StudyoAyarlari.oku(d)
-        #expect(oku.port == 5000 && oku.senaryoDizini == "/baska/dizin" && oku.ajanKipi == "sahte")
-        // yeniden açılışta kalıcı
-        let b = AyarlarModeli(ortam: [:], defaults: d, depo: depo)
-        #expect(b.port == "5000" && b.senaryoDizini == "/baska/dizin")
-        // varsayılana dönmek kaydı siler
-        b.senaryoDizini = "/depo/arayuz/test/kayitlar"
-        b.port = ""
-        let son = StudyoAyarlari.oku(d)
-        #expect(son.senaryoDizini == nil && son.port == nil)
+        geciciAlan { d in
+            let a = AyarlarModeli(ortam: [:], defaults: d)
+            #expect(a.port == "4317")
+            #expect(!a.portAlani.saltOkunur)
+            a.port = "5000"
+            #expect(StudyoAyarlari.oku(d).port == 5000)
+            // yeniden açılışta kalıcı
+            let b = AyarlarModeli(ortam: [:], defaults: d)
+            #expect(b.port == "5000")
+            // varsayılana dönmek kaydı siler
+            b.port = ""
+            #expect(StudyoAyarlari.oku(d).port == nil)
+        }
     }
 
-    @Test func ajan_kipi_secenekleri_ve_varsayilan() {
-        #expect(AyarlarModeli.AJAN_KIPLERI == ["sahte", "gercek"])
-        #expect(StudyoAyarlari.varsayilanAjanKipi == "sahte")
-        let d = gecici()
-        let a = AyarlarModeli(ortam: [:], defaults: d, depo: nil)
-        #expect(a.ajanKipi == "sahte", "gerçek ajan yalnız kullanıcı seçince açılır")
-        a.ajanKipi = "gercek"
-        #expect(StudyoAyarlari.oku(d).ajanKipi == "gercek")
-        // ortamdan gelen kip salt okunurdur ve kayda yazılmaz
-        let d2 = gecici()
-        let e = AyarlarModeli(ortam: ["ARAYUZ_AJAN": "sahte"], defaults: d2, depo: nil)
-        #expect(e.ajanAlani.saltOkunur && e.ajanKipi == "sahte")
-        e.ajanKipi = "gercek"
-        #expect(StudyoAyarlari.oku(d2).ajanKipi == "sahte")
+    @Test func gecici_alan_isi_bitince_kaldirilir_ve_tercihlere_yazmaz() throws {
+        let fm = FileManager.default
+        let tercihler = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Preferences")
+        let oncekiAlanlar = Set((try? fm.contentsOfDirectory(atPath: tercihler.path)) ?? [])
+        let dizin = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("studyo-test-ayar-\(UUID().uuidString)")
+        geciciAlan(dizin: dizin) { d in
+            d.set(4000, forKey: "studyo.port")
+            d.synchronize()
+            #expect(StudyoAyarlari.oku(d).port == 4000)
+            #expect(fm.fileExists(atPath: dizin.path), "alan geçici dizindedir")
+        }
+        #expect(!fm.fileExists(atPath: dizin.path), "bitince geçici dizin silinir")
+        struct Hata: Error {}
+        let hatali = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("studyo-test-ayar-\(UUID().uuidString)")
+        #expect(throws: Hata.self) {
+            try geciciAlan(dizin: hatali) { d in
+                d.set(1, forKey: "studyo.port")
+                throw Hata()
+            }
+        }
+        #expect(!fm.fileExists(atPath: hatali.path), "hata fırlatılsa da geçici dizin silinir")
+        // Kullanıcının Preferences klasörüne yeni `studyo.test.*` alanı eklenmez (başka süreçlerin dosyaları sayılmaz).
+        let yeniler = Set((try? fm.contentsOfDirectory(atPath: tercihler.path)) ?? []).subtracting(oncekiAlanlar).filter { $0.hasPrefix("studyo-test-ayar") || $0.contains("/studyo-test-ayar") }
+        #expect(yeniler.isEmpty, "\(yeniler)")
+    }
+
+    /// Sahte kip kaldırıldı: eski sürümlerin yazdığı anahtarlar okunmaz, ayarı etkilemez ve yazımda ezilmez/üretilmez.
+    @Test func eski_ajan_kipi_ve_senaryo_anahtarlari_yok_sayilir() {
+        geciciAlan { d in
+            d.set("sahte", forKey: "studyo.ajanKipi")
+            d.set("/eski/senaryo", forKey: "studyo.senaryoDizini")
+            d.set(4400, forKey: "studyo.port")
+            #expect(StudyoAyarlari.oku(d) == StudyoAyarlari(port: 4400))
+            let a = AyarlarModeli(ortam: [:], defaults: d)
+            #expect(a.port == "4400")
+            let o = cocukOrtami(surec: [:], ayarlar: StudyoAyarlari.oku(d), depo: URL(fileURLWithPath: "/depo"), ev: "/ev", kip: .motor)
+            #expect(o["ARAYUZ_AJAN"] == nil && o["ARAYUZ_SENARYO"] == nil)
+            #expect(o["ARAYUZ_PORT"] == "4400")
+        }
     }
 
     @Test func ajan_kosulu_hatasi_sunucu_iletisiyle_gosterilir() {
@@ -193,7 +205,8 @@ struct KabukTestleri {
         #expect(h.tur == .ajanKosulu && h.ileti == ileti && h.yenidenDenenebilir)
         #expect(h.satirlar == ["uyarı", ileti])
         for satir in ["test kipinde gerçek ajan başlatılamaz", "gerçek ajan yalnız macOS'ta çalışır (sandbox-exec)", "sandbox-exec bulunamadı",
-                      "Claude Code ikilisi bulunamadı; npm --prefix arayuz ci", "ayar.json > ajan gerekli (gerçek ajan)", "ayar.json biçimi geçersiz (ajan)"] {
+                      "Claude Code ikilisi bulunamadı; npm --prefix arayuz ci", "ayar.json > ajan gerekli (gerçek ajan)", "ayar.json biçimi geçersiz (ajan)",
+                      "sahte ajan kipi kaldırıldı; ARAYUZ_AJAN ortam değişkenini kaldırın"] {
             #expect(acilisHatasiSiniflandir(kod: 1, stderr: [satir]) == AcilisHatasi(tur: .ajanKosulu, ileti: satir, satirlar: [satir]), "\(satir)")
         }
         // kilit ve port sınıfları ajan koşulundan önce gelir; ilgisiz hata genel kalır
@@ -208,12 +221,6 @@ struct KabukTestleri {
         let kirli = "sandbox-exec bulunamadı\u{1B}[31m\u{07}\r\t son"
         #expect(acilisHatasiSiniflandir(kod: 1, stderr: [kirli]).ileti == "sandbox-exec bulunamadı[31m son")
         #expect(acilisHatasiSiniflandir(kod: 1, stderr: [kirli]).satirlar == [kirli], "ham satırlar değişmez")
-    }
-
-    @Test func ajan_kipi_etiketi_insan_okunur_degerler_ayni() {
-        #expect(AyarlarModeli.ajanKipiEtiketi("gercek") == "Gerçek ajan (Claude aboneliğinden harcar)")
-        #expect(AyarlarModeli.ajanKipiEtiketi("sahte") == "Sahte ajan (kayıtlı yanıtlar)")
-        #expect(AyarlarModeli.AJAN_KIPLERI == ["sahte", "gercek"])
     }
 
     /// Sözleşme: Swift'in tanıdığı ön koşul parçaları `arayuz/src/ana.ts`'deki gerçek iletilerle birebir aynı kalmalı;
@@ -249,41 +256,50 @@ struct KabukTestleri {
     }
 
     @Test func gecersiz_port_yazilmaz() {
-        let d = gecici()
-        let a = AyarlarModeli(ortam: [:], defaults: d, depo: nil)
-        a.port = "5000"
-        a.port = "70000"
-        #expect(a.portHatasi != nil)
-        #expect(StudyoAyarlari.oku(d).port == 5000)
-        a.port = "abc"
-        #expect(a.portHatasi != nil && StudyoAyarlari.oku(d).port == 5000)
-        a.port = "6000"
-        #expect(a.portHatasi == nil && StudyoAyarlari.oku(d).port == 6000)
+        geciciAlan { d in
+            let a = AyarlarModeli(ortam: [:], defaults: d)
+            a.port = "5000"
+            a.port = "70000"
+            #expect(a.portHatasi != nil)
+            #expect(StudyoAyarlari.oku(d).port == 5000)
+            a.port = "abc"
+            #expect(a.portHatasi != nil && StudyoAyarlari.oku(d).port == 5000)
+            a.port = "6000"
+            #expect(a.portHatasi == nil && StudyoAyarlari.oku(d).port == 6000)
+        }
     }
 
     @Test func ortamdan_gelen_alan_salt_okunur_ve_yazilmaz() {
-        let d = gecici()
-        StudyoAyarlari(ajanKipi: "sahte", senaryoDizini: "/kayitli", port: 4000).yaz(d)
-        let ortam = ["ARAYUZ_PORT": "4999", "ARAYUZ_SENARYO": "/ortam/dizin", "ARAYUZ_AJAN": "sahte"]
-        let a = AyarlarModeli(ortam: ortam, defaults: d, depo: nil)
-        #expect(a.portAlani.saltOkunur && a.portAlani.ortamdan == "4999" && a.port == "4999")
-        #expect(a.senaryoAlani.saltOkunur && a.senaryoDizini == "/ortam/dizin")
-        #expect(a.ajanAlani.saltOkunur)
-        // salt okunur alan değişse bile kayıtlı ayar ortam değeriyle ezilmez
-        a.port = "1234"
-        a.senaryoDizini = "/x"
-        let oku = StudyoAyarlari.oku(d)
-        #expect(oku.port == 4000 && oku.senaryoDizini == "/kayitli")
+        geciciAlan { d in
+            StudyoAyarlari(port: 4000).yaz(d)
+            let a = AyarlarModeli(ortam: ["ARAYUZ_PORT": "4999"], defaults: d)
+            #expect(a.portAlani.saltOkunur && a.portAlani.ortamdan == "4999" && a.port == "4999")
+            // salt okunur alan değişse bile kayıtlı ayar ortam değeriyle ezilmez
+            a.port = "1234"
+            #expect(StudyoAyarlari.oku(d).port == 4000)
+        }
+    }
+
+    @Test func eski_ajan_ortam_degiskenleri_ayar_alani_yapmaz() {
+        // ARAYUZ_AJAN/ARAYUZ_SENARYO artık Ayarlar'da alan değildir; ortamda olsalar da port alanı etkilenmez.
+        geciciAlan { d in
+            let a = AyarlarModeli(ortam: ["ARAYUZ_AJAN": "sahte", "ARAYUZ_SENARYO": "/x"], defaults: d)
+            #expect(!a.portAlani.saltOkunur && a.port == "4317")
+        }
     }
 
     @Test func bos_ortam_degiskeni_ortamdan_sayilmaz() {
-        let a = AyarlarModeli(ortam: ["ARAYUZ_PORT": "", "ARAYUZ_SENARYO": ""], defaults: gecici(), depo: nil)
-        #expect(!a.portAlani.saltOkunur && !a.senaryoAlani.saltOkunur)
+        geciciAlan { d in
+            let a = AyarlarModeli(ortam: ["ARAYUZ_PORT": ""], defaults: d)
+            #expect(!a.portAlani.saltOkunur)
+        }
     }
 
     @Test func ortam_portu_ham_gosterilir() {
-        let a = AyarlarModeli(ortam: ["ARAYUZ_PORT": "abc"], defaults: gecici(), depo: nil)
-        #expect(a.portAlani.saltOkunur && a.port == "abc")
+        geciciAlan { d in
+            let a = AyarlarModeli(ortam: ["ARAYUZ_PORT": "abc"], defaults: d)
+            #expect(a.portAlani.saltOkunur && a.port == "abc")
+        }
     }
 
     // MARK: ajan modelleri ömrü

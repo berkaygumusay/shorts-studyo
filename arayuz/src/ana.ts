@@ -19,7 +19,6 @@ import { KesifAkisi, type KesifAyari } from "./kesif-akisi.js";
 import { SANDBOX_EXEC } from "./kum-havuzu.js";
 import { gercekCalistirici, Motor, type Calistirici } from "./motor.js";
 import { Oturum } from "./oturum.js";
-import { SahteAjan, senaryoyuYukle } from "./sahte-ajan.js";
 import { motorSatirlari } from "./motor-gunlugu.js";
 import { kaydetVeYayinla, OlayYayini, Rezervasyon, Sira, YAZ_ONEKI } from "./sira.js";
 import { sunucuyuKur } from "./sunucu.js";
@@ -32,7 +31,7 @@ export type UygulamaOrtami = {
   env: Ortam;
   /** Test için: motor ve yt-dlp süreç çalıştırıcısı (varsayılan gerçek). */
   calistirici?: Calistirici;
-  /** Test için: ajan (varsayılan: `ARAYUZ_SENARYO` dizininden SahteAjan). */
+  /** Test için: ajan (varsayılan: gerçek ajan). Verilirse jeton/sandbox ön koşulu aranmaz; `main()` bunu hiçbir yoldan veremez. */
   ajan?: Ajan;
   /** Test için: boş disk (GB); varsayılan `statfsSync(isler)`. */
   diskBosGb?: () => number;
@@ -164,17 +163,6 @@ function ayarOku(k: Kokler): KesifAyari & { ajan?: { sinirlar: AjanSinirlari } }
     throw new Error("ayar.json biçimi geçersiz (turler/kara_liste)");
   }
   return s.data;
-}
-
-function senaryoDizini(env: Ortam): string {
-  const ham = env.ARAYUZ_SENARYO;
-  if (ham === undefined || ham === "") throw new Error("ARAYUZ_SENARYO gerekli (sahte ajan senaryo dizini)");
-  if (path.isAbsolute(ham)) return ham;
-  // npm betiği `arayuz/` içinde çalışır; kullanıcının yazdığı yol çağrıldığı dizine göredir.
-  const adaylar = [env.INIT_CWD, process.cwd()].filter((d): d is string => d !== undefined && d !== "").map((d) => path.resolve(d, ham));
-  const var_ = adaylar.find((a) => fs.existsSync(a));
-  if (var_ === undefined) throw new Error("ARAYUZ_SENARYO dizini bulunamadı");
-  return var_;
 }
 
 function varsayilanDisk(k: Kokler): () => number {
@@ -333,18 +321,19 @@ function portCoz(env: Ortam): number {
 /** Dinlemek dışında her şeyi yapar: kökler, yarıda kalanlar, akışlar, uygulama. Hata fırlatır (çıkış `main`de). */
 export function uygulamaKur(o: UygulamaOrtami): Uygulama {
   const env = o.env;
-  const tur = env.ARAYUZ_AJAN;
-  if (tur !== "sahte" && tur !== "gercek") throw new Error("ARAYUZ_AJAN sahte ya da gercek olmalı");
+  // Sahte kip kaldırıldı: boş/gercek dışında dolu değer, sahte bir koşunun ücretsiz sanılmasın diye en başta reddedilir
+  // (port, kök, ön koşul, kilit ve jeton okumasından önce). Eski senaryo değişkeni artık anlamsızdır ve okunmaz.
+  const tur = env.ARAYUZ_AJAN ?? "";
+  if (tur !== "" && tur !== "gercek") throw new Error("sahte ajan kipi kaldırıldı; ARAYUZ_AJAN ortam değişkenini kaldırın (yalnız gerçek ajan vardır ve Claude aboneliğinden harcar)");
   const port = portCoz(env);
   const k = kokleriCoz(env);
-  // Gerçek kipte ön koşullar kilitten ÖNCE denetlenir: reddedilen başlangıç kilit bırakmaz.
+  // Ajan enjekte edilmediyse (üretimin tek yolu) gerçek ajan ön koşulları kilitten ÖNCE denetlenir: reddedilen başlangıç kilit bırakmaz.
   const onKosul =
-    tur === "gercek"
+    o.ajan === undefined
       ? gercekOnKosullari(env, k, o.onKosul ?? { platform: process.platform, varMi: (p) => fs.existsSync(p), jetonOku: varsayilanJetonOku })
       : null;
   const ayar = ayarOku(k);
-  if (tur === "gercek" && ayar.ajan === undefined) throw new Error("ayar.json > ajan gerekli (gerçek ajan)");
-  const sahteAjan = tur === "sahte" && o.ajan === undefined ? new SahteAjan(senaryoyuYukle(senaryoDizini(env))) : null;
+  if (o.ajan === undefined && ayar.ajan === undefined) throw new Error("ayar.json > ajan gerekli (gerçek ajan)");
 
   // Yarıda işaretleme diske yazar: önce tek örnek olduğumuz kesinleşmeli.
   const birak = kilitAl(k);
@@ -363,7 +352,6 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
     const modeller = new AjanModelleri({ isler: k.isler, sira });
     let ajan: Ajan;
     if (o.ajan !== undefined) ajan = o.ajan;
-    else if (sahteAjan !== null) ajan = sahteAjan;
     else {
       if (onKosul === null || ayar.ajan === undefined) throw new Error("ayar.json > ajan gerekli (gerçek ajan)");
       const ajanEvi = ajanEviYolu(os.homedir());
@@ -428,7 +416,6 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       oturum,
       port,
       diskBosGb,
-      ajanTuru: tur,
       turler: ayar.turler,
       butunluk,
       ...(o.kalpAtisiMs !== undefined ? { kalpAtisiMs: o.kalpAtisiMs } : {}),

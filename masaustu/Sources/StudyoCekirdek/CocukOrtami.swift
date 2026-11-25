@@ -22,7 +22,8 @@ private let aynenGecenler = [
 ]
 
 /// Çocuk sürecin ortamı: yalnız izinli değişkenler. `PATH` sabittir (Finder'dan açılan uygulamanın PATH'i `npm`'i bulmaz).
-/// `ARAYUZ_AJAN/SENARYO/PORT` önceliği: ortam (boş değil) > `ayarlar` > varsayılan.
+/// `ARAYUZ_PORT` önceliği: ortam (boş değil) > `ayarlar` > varsayılan. Sunucu hep gerçek ajanla açılır: sahte kip kaldırıldı,
+/// `ARAYUZ_AJAN` ve `ARAYUZ_SENARYO` üst süreçte tanımlı olsa bile çocuğa geçmez (aynenGecenler listesinde değildir).
 public func cocukOrtami(surec: [String: String], ayarlar: StudyoAyarlari, depo: URL, ev: String, kip: SunucuKipi) -> [String: String] {
     var o: [String: String] = [:]
     for ad in aynenGecenler { if let d = surec[ad] { o[ad] = d } }
@@ -31,9 +32,6 @@ public func cocukOrtami(surec: [String: String], ayarlar: StudyoAyarlari, depo: 
     if kip == .duman, let d = surec["DUMAN_KILITLE_SN"] { o["DUMAN_KILITLE_SN"] = d }
 
     func dolu(_ ad: String) -> String? { surec[ad].flatMap { $0.isEmpty ? nil : $0 } }
-    o["ARAYUZ_AJAN"] = dolu("ARAYUZ_AJAN") ?? (ayarlar.ajanKipi.isEmpty ? StudyoAyarlari.varsayilanAjanKipi : ayarlar.ajanKipi)
-    o["ARAYUZ_SENARYO"] = dolu("ARAYUZ_SENARYO") ?? ayarlar.senaryoDizini.flatMap { $0.isEmpty ? nil : $0 }
-        ?? depo.appendingPathComponent("arayuz/test/kayitlar").path
     // Ortamdaki dolu değer olduğu gibi geçer: geçersizse sunucunun kendisi "ARAYUZ_PORT geçersiz" der (sessizce ayara düşmez).
     let ayarPortu = ayarlar.port.flatMap { (1...65535).contains($0) ? $0 : nil }
     o["ARAYUZ_PORT"] = dolu("ARAYUZ_PORT") ?? String(ayarPortu ?? 4317)

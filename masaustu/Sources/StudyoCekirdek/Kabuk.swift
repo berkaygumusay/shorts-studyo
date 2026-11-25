@@ -123,15 +123,6 @@ public struct KapanisDurumu: Equatable, Sendable {
 
 // MARK: Konum başlığı ve adım şeridi
 
-/// Üst çubuktaki ajan rozeti.
-public func ajanRozeti(_ ajan: String) -> String {
-    switch ajan {
-    case "sahte": return "sahte ajan"
-    case "gercek": return "gerçek ajan"
-    default: return "ajan: \(ajan)"
-    }
-}
-
 public let SERIT_ADIMLARI = ["Oyun", "Tür", "Konu", "Metin", "Üretim", "Video"]
 
 public func konumBasligi(rota: Rota, durum: DurumYaniti?) -> String {
@@ -184,43 +175,22 @@ public struct AyarAlani: Equatable, Sendable {
 @MainActor @Observable
 public final class AyarlarModeli {
     public static let NOT = "Değişiklik uygulamanın bir sonraki açılışında geçerli"
-    public static let AJAN_KIPLERI = ["sahte", "gercek"]
-    /// Seçicide gösterilen insan okunur ad; saklanan değer (`sahte`/`gercek`) değişmez.
-    public static func ajanKipiEtiketi(_ kip: String) -> String {
-        switch kip {
-        case "gercek": return "Gerçek ajan (Claude aboneliğinden harcar)"
-        case "sahte": return "Sahte ajan (kayıtlı yanıtlar)"
-        default: return kip
-        }
-    }
-
-    public var ajanKipi: String { didSet { kaydet() } }
-    public var senaryoDizini: String { didSet { kaydet() } }
     public var port: String { didSet { kaydet() } }
     public private(set) var portHatasi: String?
 
-    public let ajanAlani: AyarAlani
-    public let senaryoAlani: AyarAlani
     public let portAlani: AyarAlani
-    public let varsayilanSenaryo: String
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var kayitta = true
     @ObservationIgnored private var son: StudyoAyarlari
 
-    public init(ortam: [String: String], defaults: UserDefaults, depo: URL?) {
+    public init(ortam: [String: String], defaults: UserDefaults) {
         func dolu(_ a: String) -> String? { ortam[a].flatMap { $0.isEmpty ? nil : $0 } }
         let kayitli = StudyoAyarlari.oku(defaults)
-        let varsSenaryo = depo?.appendingPathComponent("arayuz/test/kayitlar").path ?? "arayuz/test/kayitlar"
         self.defaults = defaults
         self.son = kayitli
-        self.varsayilanSenaryo = varsSenaryo
-        let ajanOrtam = dolu("ARAYUZ_AJAN"), senOrtam = dolu("ARAYUZ_SENARYO"), portOrtam = dolu("ARAYUZ_PORT")
-        ajanAlani = AyarAlani(deger: ajanOrtam ?? kayitli.ajanKipi, ortamdan: ajanOrtam)
-        senaryoAlani = AyarAlani(deger: senOrtam ?? kayitli.senaryoDizini ?? varsSenaryo, ortamdan: senOrtam)
+        let portOrtam = dolu("ARAYUZ_PORT")
         portAlani = AyarAlani(deger: portOrtam ?? String(kayitli.port ?? 4317), ortamdan: portOrtam)
-        ajanKipi = ajanAlani.deger
-        senaryoDizini = senaryoAlani.deger
         port = portAlani.deger
         kayitta = false
     }
@@ -228,11 +198,6 @@ public final class AyarlarModeli {
     private func kaydet() {
         guard !kayitta else { return }
         var yeni = son
-        if !ajanAlani.saltOkunur { yeni.ajanKipi = ajanKipi.isEmpty ? StudyoAyarlari.varsayilanAjanKipi : ajanKipi }
-        if !senaryoAlani.saltOkunur {
-            let s = senaryoDizini.trimmingCharacters(in: .whitespaces)
-            yeni.senaryoDizini = (s.isEmpty || s == varsayilanSenaryo) ? nil : s
-        }
         if !portAlani.saltOkunur {
             let p = port.trimmingCharacters(in: .whitespaces)
             if p.isEmpty { yeni.port = nil; portHatasi = nil }

@@ -30,10 +30,27 @@ func isOrnegi(asama: Asama = .uretim, durum: IsDurumu = .calisiyor, adimlar: [Ad
 func isYanitiOrnegi(_ k: IsKaydi) -> IsYaniti { IsYaniti(kayit: k) }
 
 func durumOrnegi(kesifler: [KesifOzeti] = [], isler: [IsOzeti] = [], calisan: String? = nil, bekleyenler: [String] = []) -> DurumYaniti {
-    DurumYaniti(kesifler: kesifler, isler: isler, sira: Sira(calisan: calisan, bekleyenler: bekleyenler), diskBosGb: 50, ajan: "sahte", kilitli: false)
+    DurumYaniti(kesifler: kesifler, isler: isler, sira: Sira(calisan: calisan, bekleyenler: bekleyenler), diskBosGb: 50, kilitli: false)
 }
 
 func isOzetiOrnegi(ad: String, kesif: String = "k1", aday: String = "aday-1", guncelleme: String = "2026-11-23T10:00:00.000Z",
                    durum: IsDurumu = .calisiyor, asama: Asama = .uretim) -> IsOzeti {
     IsOzeti(ad: ad, aday: aday, baslik: "B \(ad)", tur: "gizem", oyun: ornekOyun, kesif: kesif, asama: asama, durum: durum, guncelleme: guncelleme)
+}
+
+/// Geçici `UserDefaults` alanı. Alan adı geçici dizindeki bir plist yoludur (CFPreferences mutlak yolu dosya olarak
+/// kullanır): hiçbir şey `~/Library/Preferences`'a yazılmaz, yani kullanıcının Mac'inde `studyo.test.<UUID>` tercih
+/// alanı oluşmaz. İş (başarı ya da hata) bitince alan `removePersistentDomain` ile silinir ve geçici dizin kaldırılır.
+/// Makinedeki mevcut tercih alanlarına dokunulmaz.
+func geciciAlan<T>(dizin: URL = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("studyo-test-ayar-\(UUID().uuidString)"),
+                   _ govde: (UserDefaults) throws -> T) rethrows -> T {
+    try? FileManager.default.createDirectory(at: dizin, withIntermediateDirectories: true)
+    let adi = dizin.appendingPathComponent("ayar").path
+    let d = UserDefaults(suiteName: adi)!
+    d.removePersistentDomain(forName: adi)
+    defer {
+        d.removePersistentDomain(forName: adi)
+        try? FileManager.default.removeItem(at: dizin)
+    }
+    return try govde(d)
 }

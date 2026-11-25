@@ -11,7 +11,6 @@
   ],
   "sira": {"calisan": "is:is-rdr2-gizem", "bekleyenler": ["yaz:is-rdr2-gizem"]},
   "disk_bos_gb": 42.5,
-  "ajan": "sahte",
   "kilitli": false,
   "kilit_nedeni": null
 }

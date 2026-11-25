@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { gercekCalistirici, type Calistirici } from "../../src/motor.js";
-import { senaryoyuYukle, type SahteAdim } from "../../src/sahte-ajan.js";
+import { SahteAjan, senaryoyuYukle, type SahteAdim } from "./sahte-ajan.js";
 import { kelimeZamanlari, sentetikIs, type SentetikIs } from "./sentetik.js";
 
 // Karma çalıştırıcı: gerçek motor (kimlik, dogrula, onayla, muzik-gecici, kur, kontrol, paket), sahte ağ/ücretli adımlar
@@ -15,6 +15,9 @@ export const GERCEK_DEPO = path.resolve(SAYFA, "..", "..", "..");
 export const KAYITLAR = path.join(SAYFA, "..", "kayitlar");
 const OYUN_KLASORU = "red-dead-redemption-2";
 export const ONAYLI_METIN = (senaryoyuYukle(KAYITLAR).metin as SahteAdim).cikti as { metin: string };
+
+/** Kayıtlı yanıtlarla çalışan sahte ajan; `uygulamaKur({ ajan })` ile enjekte edilir (ürün kodunda sahte kip yoktur). */
+export const kayitliSahteAjan = (): SahteAjan => new SahteAjan(senaryoyuYukle(KAYITLAR));
 
 const GERCEK_KOMUTLAR = new Set(["kimlik", "dogrula", "onayla", "muzik-gecici", "kur", "kontrol", "paket"]);
 
@@ -123,8 +126,6 @@ export function geciciKurulum(t: string, port: number): { env: Record<string, st
   const medya = sentetikIs(path.join(t, "medya"), "medya", ONAYLI_METIN.metin);
   const env: Record<string, string> = {
     ARAYUZ_TEST: "1",
-    ARAYUZ_AJAN: "sahte",
-    ARAYUZ_SENARYO: KAYITLAR,
     MOTOR_DEPO: GERCEK_DEPO,
     MOTOR_ISLER: kokler.isler,
     MOTOR_KUYRUK: kokler.kuyruk,

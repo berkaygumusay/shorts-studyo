@@ -9,20 +9,19 @@ izler. Sunucuda web istemcisi ya da statik sunum yoktur. Hattı aşamalı sürer
    Sonrası: ses, kurgu (ajan), `kur`, `kontrol`, `paket` -> `inceleme/<tarih>-<iş>/`. Hiçbir şey yüklenmez ya da gönderilmez.
 
 Ajan bir arayüzün arkasındadır ve **güvenilmezdir**: her çalışmanın öncesi ve sonrası korunan dosyalar karşılaştırılır.
-İki ajan vardır: kayıtlı çıktılarla çalışan **sahte ajan** ve Claude Agent SDK ile çalışan **gerçek ajan** (aşağıda).
+Ajan, Claude Agent SDK ile çalışan **gerçek ajandır** (aşağıda). Sahte ajan kipi kaldırıldı: sahte ajan yalnız test koduna aittir (`test/yardimci/sahte-ajan.ts`), ürün kodu onu içermez ve sunucu hiçbir ortam değişkeniyle ya da seçenekle ona geçmez.
 
 ## Başlatma
 
 Uygulama bu komutu kendisi çalıştırır (`./motor.sh masaustu`); elle başlatmak isteyen için (sunucu ve API denemesi):
 
 ```sh
-ARAYUZ_AJAN=sahte ARAYUZ_SENARYO=$PWD/arayuz/test/kayitlar ./motor.sh arayuz
+./motor.sh arayuz
 ```
 
 | Değişken | Anlamı |
 |---|---|
-| `ARAYUZ_AJAN` | zorunlu: `sahte` ya da `gercek` |
-| `ARAYUZ_SENARYO` | zorunlu: sahte ajanın kayıtlı çıktıları (`tur.json`, `konu.json`, `metin.json`, `metin_denetle.json`, `kurgu.json`, `kurgu_bak.json`); göreli yol çağırdığın dizine göredir |
+| `ARAYUZ_AJAN` | kullanma. Boş ya da `gercek` zararsızdır (yok sayılır); başka dolu değer, sahte koşu ücretsiz sanılmasın diye başlatmayı "sahte ajan kipi kaldırıldı" iletisiyle reddeder. `ARAYUZ_SENARYO` da yok sayılır |
 | `ARAYUZ_PORT` | varsayılan 4317 |
 | `MOTOR_DEPO`, `MOTOR_ISLER`, `MOTOR_KUYRUK`, `MOTOR_INCELEME`, `MOTOR_KESIF`, `MOTOR_ISLENEN` | kökleri değiştirir (varsayılan: depo içinde `isler/`, `kuyruk/`, `inceleme/`, `kesif/`, `islenen.jsonl`) |
 
@@ -43,6 +42,8 @@ Belirteç yalnız belleğe ve bu satıra yazılır; dosyaya, günlüğe ya da AP
 (`paket` alanı aynı gerçek yolu göstermeyen) paketleri listeler; bağ ve sert bağ reddedilir, hiçbir uç yazmaz. `YAYIN.md`
 bölümleri eksik ya da bozuksa `yayin: null` döner (uydurma yok); metinler güvenilmez ajan çıktısıdır.
 
+Eski sahte kipten kalan kayıtlı oturum kimlikleri (`sahte-<aşama>`) gerçek ajanda "oturum bulunamadı" olur; keşif ve iş akışı bunu oturumsuz bir kez yeniden dener (`AjanOturumYokHatasi`).
+
 Testler: `npm --prefix arayuz test` (sunucu projesi, node); `npm --prefix arayuz run denetle` = `tsc --noEmit`.
 
 ## Gerçek ajan
@@ -50,14 +51,14 @@ Testler: `npm --prefix arayuz test` (sunucu projesi, node); `npm --prefix arayuz
 Başlatma (yalnız macOS; `sandbox-exec` gerekir):
 
 ```sh
-ARAYUZ_AJAN=gercek ./motor.sh arayuz
+./motor.sh arayuz
 ```
 
-Uygulamadan: Ayarlar > Sunucu > Ajan kipi = `gercek` (varsayılan `sahte` kalır; değişiklik uygulamanın bir sonraki açılışında geçerlidir). Ön koşul eksikse sunucu
-açılmaz ve uygulama aynı Türkçe iletiyi "Sunucu açılamadı" ekranında gösterir; jetonu kurup "Yeniden dene" yeter. Gerçek kipte uygulamanın çocuk ortamına
+Uygulama sunucuyu hep bu yolla açar (Ayarlar'da ajan seçimi yoktur). Ön koşul eksikse sunucu
+açılmaz ve uygulama aynı Türkçe iletiyi "Sunucu açılamadı" ekranında gösterir; jetonu kurup "Yeniden dene" yeter. Uygulamanın çocuk ortamına
 `HOME`/`USER`/`PATH` geçer; jeton ve `ANTHROPIC_*`/Cartesia anahtarları geçmez (jetonu sunucu Anahtar Zinciri'nden kendisi okur).
 
-`ARAYUZ_SENARYO` gerekmez. Sunucu başlamadan önce şunları denetler (eksikse tek satırlık Türkçe hata verip çıkar, kilit almaz):
+Sunucu başlamadan önce şunları denetler (eksikse tek satırlık Türkçe hata verip çıkar, kilit almaz):
 test kipi kapalı, macOS, `sandbox-exec`, Claude Code ikilisi (`npm --prefix arayuz ci` kurar), Anahtar Zinciri'nde jeton,
 `ayar.json > ajan`.
 
@@ -95,9 +96,8 @@ Ajan `~/Library/Application Support/shorts-studyo` altında çalışır (`HOME`)
 (`CLAUDE_CONFIG_DIR`). Oturum dökümleri orada kalır; dizini silmek güvenlidir.
 
 Çalışan ajan kaydı (kapanışta silinir) ajan evinde değil, `~/Library/Application Support/shorts-studyo-kayit/<isler kökü özeti>.json`
-altındadır (0700/0600; kum havuzu bu dizini okuyup yazamaz). Sunucu çökerse bir sonraki **gerçek kipte** başlangıç artık grubu
-yalnız komut satırı kendi Claude ikilisi ve kayıtlı başlangıç zamanı eşleşiyorsa öldürür. Sahte kipte açılış bu temizliği
-yapmaz: çöküşten sonra kipi sahteye çevirdiysen artık süreç, gerçek kipe dönene dek kalabilir.
+altındadır (0700/0600; kum havuzu bu dizini okuyup yazamaz). Sunucu çökerse bir sonraki başlangıç artık grubu
+yalnız komut satırı kendi Claude ikilisi ve kayıtlı başlangıç zamanı eşleşiyorsa öldürür.
 
 ### Kum havuzu
 
@@ -153,7 +153,7 @@ süreç grubundan kaçan bir torun süreç, kapanış dizisi tarafından görül
 HTTP katmanı, **aynı kullanıcıyla çalışan bir kabuk ajanına karşı koruma sağlayamaz**: aynı kullanıcı `motor.sh onayla`'yı,
 `npm`/`node`'u ya da dosyaları doğrudan çalıştırabilir, `127.0.0.1`'e bağlanabilir.
 Bu yüzden gerçek ajan **kum havuzunda** çalışmalıdır: `127.0.0.1`'e, terminale, tarayıcı profillerine ve bu depodaki
-`motor.sh` / `npm` / `node`'a erişimi olmadan. Sahte ajan bu sınırı sınamak için bilerek serbest yazar; bütünlük kapısı bunu yakalar.
+`motor.sh` / `npm` / `node`'a erişimi olmadan. Testlerdeki sahte ajan bu sınırı sınamak için bilerek serbest yazar (ARAYUZ_TEST=1 iken gerçek depoya yazması engellidir); bütünlük kapısı bunu yakalar.
 
 ## Testler
 
@@ -166,7 +166,7 @@ npm --prefix arayuz run denetle # tsc --noEmit
 (gerçek render), sahte `tara/topla/seslendir/sik/zaman/yt-dlp` ve kayıtlı ajan; ikinci test motor kopyasında bütünlük ihlalini
 ve sunucu kilidini sınar.
 
-`npm --prefix arayuz run duman:sunucu` native uygulamayı (`STUDYO_SUNUCU=duman`) elle denemek için bir duman sunucusu açar: `mkdtemp` ile geçici kökler, sahte ajan
+`npm --prefix arayuz run duman:sunucu` native uygulamayı (`STUDYO_SUNUCU=duman`) elle denemek için bir duman sunucusu açar: `mkdtemp` ile geçici kökler, test sahtesi ajan (`o.ajan` ile enjekte; ürün yolunda yoktur)
 ve sahte `tara/topla/seslendir/sik/zaman/yt-dlp` (ağ yok, ücretli çağrı yok; gerçek `onayla/kur/kontrol/paket` yalnız geçici
 köklerde), `127.0.0.1:4390`. Hazır satırı (belirteçli adres) yazılır; uygulama onu okur, tarayıcıda açılmaz.
 SIGINT/SIGTERM'de sunucu kapanır ve geçici dizin silinir. Çalışırken depoda dosya düzenlemeyin (bütünlük kapısı kilitler).

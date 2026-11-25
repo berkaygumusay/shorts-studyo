@@ -112,7 +112,6 @@ beforeEach(() => {
     oturum,
     port: PORT,
     diskBosGb: () => 50,
-    ajanTuru: "sahte",
     turler: {},
     butunluk: { get kilitli() { return butunluk?.kilitli ?? kilitli; }, get kilitNedeni() { return butunluk?.kilitNedeni ?? null; } },
   });

@@ -328,7 +328,7 @@
   }
  },
  "ajan": {
-  "_aciklama": "Gerçek ajan (ARAYUZ_AJAN=gercek) aşama sınırları: en çok tur, süre (sn), tahmini bütçe (USD; abonelikte liste fiyatından tahmindir, fatura değil). Arayüzden değiştirilmez.",
+  "_aciklama": "Gerçek ajanın aşama sınırları: en çok tur, süre (sn), tahmini bütçe (USD; abonelikte liste fiyatından tahmindir, fatura değil). Arayüzden değiştirilmez.",
   "sinirlar": {
    "tur": { "azami_tur": 15, "sure_sn": 180, "butce_usd": 0.5 },
    "konu": { "azami_tur": 40, "sure_sn": 600, "butce_usd": 2 },

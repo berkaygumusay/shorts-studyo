@@ -750,6 +750,11 @@ describe("kapanış sırası ve artık ajan", () => {
       expect(h.message).toBe("ajan oturumu bulunamadı");
       expect(h.message).not.toContain("s1");
     }
+    // Sahte kipten kalan kayıtlı oturum kimlikleri ("sahte-<aşama>") gerçek CLI'da yoktur: aynı sabit hata, akış oturumsuz yeniden dener.
+    const sahteKalinti = istek({ oturum: "sahte-konu" });
+    const k = (await sonucuBekleme(calistir({ firlat: new Error("Claude Code process exited with code 1"), stderr: "No conversation found with session ID: sahte-konu" }, bagimlilik(), sahteKalinti).sonuc)) as Error;
+    expect(k).toBeInstanceOf(AjanOturumYokHatasi);
+    expect(k.message).not.toContain("sahte-konu");
     // oturum verilmediyse aynı metin oturum hatası sayılmaz
     const h = (await sonucuBekleme(calistir({ firlat: new Error(yok), stderr: yok }, bagimlilik(), istek()).sonuc)) as Error;
     expect(h).toBeInstanceOf(AjanCiktiHatasi);

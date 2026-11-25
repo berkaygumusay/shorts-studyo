@@ -28,7 +28,6 @@ export type SunucuBagimliliklari = {
   oturum: Oturum;
   port: number;
   diskBosGb: () => number;
-  ajanTuru: "sahte" | "gercek";
   turler: Record<string, TurTanimi>;
   /** Yalnız `kilitli` ve `kilitNedeni` okunur (durum uç noktası için). */
   butunluk: Pick<Butunluk, "kilitli" | "kilitNedeni">;
@@ -213,7 +212,6 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
       isler,
       sira: { calisan: b.sira.calisan(), bekleyenler: b.sira.bekleyenler() },
       disk_bos_gb: b.diskBosGb(),
-      ajan: b.ajanTuru,
       kilitli: b.butunluk.kilitli,
       kilit_nedeni: b.butunluk.kilitNedeni,
     });
