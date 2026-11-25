@@ -51,9 +51,7 @@ struct KomutPaleti: View {
                 .frame(height: min(300, CGFloat(max(liste.count, 1)) * 30 + 14))
             }
             .frame(width: 520)
-            .background(Tema.yuzey, in: RoundedRectangle(cornerRadius: 12))
-            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Tema.dugmeCizgi, lineWidth: 1) }
-            .shadow(color: Tema.golge.opacity(0.5), radius: 24, y: 8)
+            .yuzenKatman(kose: Tema.Kose.kart)
             .padding(.top, 70)
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(.isModal)

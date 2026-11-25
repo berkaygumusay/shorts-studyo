@@ -62,65 +62,21 @@ struct KenarArkaplani: View {
     }
 }
 
-/// Kırmızı ✕ + metin: hata, kilit ve uyarı satırlarında tek kırmızı yer işarettir, metin değil.
-struct UyariSatiri: View {
-    let metin: String
-    var body: some View {
-        HStack(spacing: 8) {
-            IsaretGorunumu(isaret: .hata)
-            Text(verbatim: metin).font(.system(size: 12)).foregroundStyle(Tema.metin).textSelection(.enabled)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(Tema.yuzey, in: RoundedRectangle(cornerRadius: 8))
-        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Tema.dugmeCizgi, lineWidth: 1) }
-        .accessibilityElement(children: .combine)
-    }
-}
-
-struct KisayolRozeti: View {
-    let metin: String
-    var body: some View {
-        Text(verbatim: metin)
-            .font(Tema.kisayol).foregroundStyle(Tema.ikincil)
-            .padding(.horizontal, 5).padding(.vertical, 1)
-            .background(Tema.ustCizgi, in: RoundedRectangle(cornerRadius: 4))
-            .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(Tema.girisCizgi, lineWidth: 1) }
-    }
-}
-
-struct Etiket: View {
-    let metin: String
-    var body: some View {
-        Text(verbatim: metin)
-            .font(.system(size: 11)).foregroundStyle(Tema.orta)
-            .padding(.horizontal, 8).padding(.vertical, 1)
-            .background(Tema.dugmeZemin, in: Capsule())
-            .overlay { Capsule().strokeBorder(Tema.girisCizgi, lineWidth: 1) }
-    }
-}
-
-struct BolumBasligi: View {
-    let metin: String
-    var body: some View {
-        Text(verbatim: metin.uppercased(with: Locale(identifier: "tr")))
-            .font(Tema.etiket).tracking(0.5).foregroundStyle(Tema.soluk)
-            .accessibilityAddTraits(.isHeader)
-    }
-}
-
-/// Metin alanı: sistem odak halkası yerine gümüş çerçeve.
+/// Metin alanı: sistem odak halkası yerine parlak çerçeve + soluk dış halka.
 struct AlanBicimi: ViewModifier {
     @FocusState private var odakta: Bool
+    @State private var uzerinde = false
     func body(content: Content) -> some View {
         content
             .textFieldStyle(.plain)
             .focusEffectDisabled()
-            .font(Tema.govde).foregroundStyle(Tema.metin)
-            .padding(.horizontal, 10).padding(.vertical, 7)
-            .background(Tema.girisZemin, in: RoundedRectangle(cornerRadius: 8))
-            .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(odakta ? Tema.seciliCerceve : Tema.girisCizgi, lineWidth: 1) }
+            .font(Tema.Yazi.ikincil).foregroundStyle(Tema.parlak)
+            .padding(.horizontal, Tema.Bosluk.m).frame(minHeight: Tema.Boy.dugmeOrta)
+            .background(Tema.yuzey2, in: RoundedRectangle(cornerRadius: Tema.Kose.kontrol))
+            .overlay { RoundedRectangle(cornerRadius: Tema.Kose.kontrol).strokeBorder(odakta ? Tema.parlak : (uzerinde ? Tema.cizgiHover : Tema.cizgiBelirgin), lineWidth: odakta ? 1.5 : 1) }
+            .overlay { if odakta { RoundedRectangle(cornerRadius: Tema.Kose.kontrol + 3).strokeBorder(Tema.halkaSoluk, lineWidth: 3).padding(-3) } }
             .focused($odakta)
+            .onHover { uzerinde = $0 }
     }
 }
 

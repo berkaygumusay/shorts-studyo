@@ -1,35 +1,6 @@
 import SwiftUI
 import StudyoCekirdek
 
-/// Gerçek hata (sunucu iletisi ya da sunucunun `hata` metni): soluk kırmızı kutu. Kırmızı yalnız gerçek hatadır.
-struct HataKutusu: View {
-    let ileti: String
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            IsaretGorunumu(isaret: .hata)
-            Text(verbatim: ileti).font(.system(size: 12)).foregroundStyle(Tema.hataMetin).textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(Tema.hataZemin, in: RoundedRectangle(cornerRadius: 8))
-        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Tema.hataCerceve, lineWidth: 1) }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text(verbatim: "Hata: \(ileti)"))
-    }
-}
-
-/// Hata olmayan bilgi/iptal notu: gri, kırmızı yok.
-struct BilgiKutusu: View {
-    let metin: String
-    var body: some View {
-        Text(verbatim: metin).font(.system(size: 12)).foregroundStyle(Tema.ikincil)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 12).padding(.vertical, 8)
-            .background(Tema.yuzey, in: RoundedRectangle(cornerRadius: 8))
-            .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Tema.cizgi, lineWidth: 1) }
-    }
-}
-
 /// Satır dolunca alta kayan yerleşim (rozet satırı).
 struct AkisDuzeni: Layout {
     var aralik: CGFloat = 6
@@ -77,7 +48,7 @@ struct KartDugmeStili: ButtonStyle {
             icerik
                 .opacity(etkin || !soluklastir ? (basili ? 0.8 : 1) : 0.5)
                 .contentShape(Rectangle())
-                .overlay { if odakta { RoundedRectangle(cornerRadius: 6).strokeBorder(Tema.seciliCerceve, lineWidth: 1.5).padding(-4) } }
+                .overlay { if odakta { RoundedRectangle(cornerRadius: 10).strokeBorder(Tema.halka, lineWidth: Tema.Boy.halkaKalinlik).padding(-4) } }
         }
     }
 }

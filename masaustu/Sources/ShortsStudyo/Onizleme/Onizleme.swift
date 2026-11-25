@@ -269,7 +269,7 @@ private struct OnizlemeOlayKaynagi: OlayKaynagi {
 enum Onizleme {
     static let ekranlar = ["kabuk", "kilit", "acilamadi", "ayarlar", "uyari", "palet", "yeni-kesif", "tur", "konu", "kesif-calisiyor", "kesif-hata",
                             "metin", "metin-cakisma", "metin-uyari", "metin-dar", "uretim", "uretim-hata", "rapor", "bitti", "bitti-dar", "paket", "paket-eksik",
-                            "tur-uzun", "konu-cok", "konu-bos", "oyun-secimi", "sirada", "ulasilamiyor", "gorsel-galeri"]
+                            "tur-uzun", "konu-cok", "konu-bos", "oyun-secimi", "sirada", "ulasilamiyor", "gorsel-galeri", "bilesenler"]
 
     static let varsayilanBoyut = CGSize(width: 1200, height: 800)
 
@@ -347,6 +347,11 @@ enum Onizleme {
         let ad = s.ad, cikti = s.cikti
         if ad == "gorsel-galeri" {
             try await yaz(AnyView(GorselGalerisi()), boyut: CGSize(width: s.genislik ?? 1500, height: s.yukseklik ?? 1000), cikti: cikti)
+            return
+        }
+        if ad == "bilesenler" {
+            let tam = AnyView(BilesenKatalogu().environment(\.onizlemeGorseli, { OnizlemeGorselleri.resim(anahtar: $0, oran: $1) }).environment(\.zorlaHal, s.hal))
+            try await yaz(tam, boyut: CGSize(width: s.genislik ?? 1280, height: s.yukseklik ?? 1800), cikti: cikti)
             return
         }
         let klasor = try fikstur()

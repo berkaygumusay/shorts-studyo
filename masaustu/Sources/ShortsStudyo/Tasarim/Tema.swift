@@ -1,0 +1,115 @@
+import SwiftUI
+import AppKit
+
+/// Tasarım belirteçleri: ham renk ve ölçü yalnız burada yaşar. Uygulama renksizdir; rengi yalnız videonun karesi verir.
+enum Tema {
+    // MARK: Yüzeyler (mavi tonsuz nötr)
+    static let tuval = Color(hex: 0x000000)
+    static let yuzey1 = Color(hex: 0x0C0C0D)
+    static let yuzey2 = Color(hex: 0x151516)
+    static let yuzey3 = Color(hex: 0x1F1F21)
+    static let cizgi = Color.white.opacity(0.09)
+    static let cizgiBelirgin = Color.white.opacity(0.16)
+    static let cizgiHover = Color.white.opacity(0.28)
+
+    // MARK: Gümüş (soluk siyahta ≥ 4,5:1)
+    static let beyaz = Color(hex: 0xFFFFFF)
+    static let parlak = Color(hex: 0xF5F5F6)
+    static let acik = Color(hex: 0xD6D6D9)
+    static let ortaGumus = Color(hex: 0xA3A3A8)
+    static let solukGumus = Color(hex: 0x85858B)
+    static let gumusHover = Color(hex: 0xE6E6E8)
+    static let siyahMetin = Color(hex: 0x000000)
+
+    // MARK: Hata (kırmızı yalnız hata, kilit ve uyarı)
+    static let hata = Color(hex: 0xE5484D)
+    static let hataMetin = Color(hex: 0xF0A3A5)
+    static let hataZemin = Color(hex: 0xE5484D).opacity(0.10)
+    static let hataCerceve = Color(hex: 0xE5484D).opacity(0.35)
+
+    static let halka = Color(hex: 0xF5F5F6)
+    static let halkaSoluk = Color(hex: 0xF5F5F6).opacity(0.22)
+    static let golge = Color(hex: 0x000000)
+
+    // MARK: Eski adlar (F2 ekranları): yeni değerlere takma ad
+    static let zemin = tuval
+    static let kenar = yuzey1
+    static let yuzey = yuzey1
+    static let girisZemin = yuzey1
+    static let girisCizgi = cizgiBelirgin
+    static let secimZemin = yuzey3
+    static let dugmeZemin = yuzey2
+    static let dugmeCizgi = cizgiBelirgin
+    static let ustCizgi = cizgi
+    static let gumusAcik = parlak
+    static let birincilMetin = siyahMetin
+    static let metin = acik
+    static let orta = ortaGumus
+    static let ikincil = solukGumus
+    static let soluk = solukGumus
+    static let seciliCerceve = parlak
+    static let gumus = acik
+    static let yerTutucu = yuzey2
+
+    // MARK: AppKit karşılıkları (pencere zemini, simge, düzenleyici)
+    static let zeminNS = NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 1)
+    static let simgeUstNS = NSColor(srgbRed: 0xF5 / 255, green: 0xF5 / 255, blue: 0xF6 / 255, alpha: 1)
+    static let simgeAltNS = NSColor(srgbRed: 0xC4 / 255, green: 0xC4 / 255, blue: 0xC9 / 255, alpha: 1)
+    static let simgeZeminNS = NSColor(srgbRed: 0x06 / 255, green: 0x06 / 255, blue: 0x07 / 255, alpha: 1)
+    static let metinNS = NSColor(srgbRed: 0xD6 / 255, green: 0xD6 / 255, blue: 0xD9 / 255, alpha: 1)
+    static let imlecNS = NSColor(srgbRed: 0xF5 / 255, green: 0xF5 / 255, blue: 0xF6 / 255, alpha: 1)
+    static let secimNS = NSColor(srgbRed: 0xA3 / 255, green: 0xA3 / 255, blue: 0xA8 / 255, alpha: 0.35)
+    static var belgeNS: NSFont {
+        let taban = NSFont.systemFont(ofSize: 15)
+        return taban.fontDescriptor.withDesign(.serif).flatMap { NSFont(descriptor: $0, size: 15) } ?? taban
+    }
+
+    // MARK: Yazı: SF Pro (görüntü başlıkları genişletilmiş), belge New York, günlük SF Mono; en küçük 12
+    enum Yazi {
+        static let goruntu = Font.system(size: 30, weight: .semibold).width(.expanded)
+        static let baslik1 = Font.system(size: 22, weight: .semibold).width(.expanded)
+        static let baslik2 = Font.system(size: 17, weight: .semibold)
+        static let govde = Font.system(size: 14)
+        static let govdeKalin = Font.system(size: 14, weight: .semibold)
+        static let ikincil = Font.system(size: 13)
+        static let ikincilKalin = Font.system(size: 13, weight: .semibold)
+        static let kucuk = Font.system(size: 12)
+        static let kucukKalin = Font.system(size: 12, weight: .medium)
+    }
+    static let baslik = Yazi.baslik2
+    static let govde = Yazi.ikincil
+    static let govdeKalin = Yazi.ikincilKalin
+    static let kucuk = Yazi.kucuk
+    static let etiket = Font.system(size: 12, weight: .semibold)
+    static let kisayol = Yazi.kucuk
+    static let belge = Font.system(size: 15, design: .serif)
+    static let gunluk = Font.system(.body, design: .monospaced)
+    static let gunlukKucuk = Font.system(size: 12, design: .monospaced)
+    static let isaret = Font.system(size: 12)
+
+    // MARK: Boşluk, köşe, boy
+    enum Bosluk {
+        static let xs: CGFloat = 4, s: CGFloat = 8, m: CGFloat = 12, l: CGFloat = 16, xl: CGFloat = 24, xxl: CGFloat = 32, xxxl: CGFloat = 48
+    }
+    enum Kose {
+        static let kontrol: CGFloat = 8, kart: CGFloat = 12, kahraman: CGFloat = 16, kare: CGFloat = 8, tus: CGFloat = 5
+    }
+    enum Boy {
+        static let dugmeBuyuk: CGFloat = 44, dugmeOrta: CGFloat = 34, dugmeKucuk: CGFloat = 28
+        static let aramaKahraman: CGFloat = 60, aramaOrta: CGFloat = 40, aramaKucuk: CGFloat = 32
+        static let rozet: CGFloat = 22, cip: CGFloat = 28, segment: CGFloat = 28
+        static let halkaKalinlik: CGFloat = 2, halkaAralik: CGFloat = 2
+        static let playheadKalinlik: CGFloat = 2
+        static let sayfaEnCok: CGFloat = 1280, darSayfa: CGFloat = 1100
+        static let kenarPayi: CGFloat = 32, darKenarPayi: CGFloat = 24
+    }
+    enum Sure {
+        static let hover = 0.12, secim = 0.22
+    }
+}
+
+extension Color {
+    init(hex: UInt32) {
+        self.init(.sRGB, red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255, opacity: 1)
+    }
+}
