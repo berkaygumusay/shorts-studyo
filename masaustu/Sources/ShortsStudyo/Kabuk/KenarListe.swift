@@ -187,7 +187,7 @@ struct KenarListe: View {
                 }
                 .padding(.horizontal, Tema.Bosluk.s).padding(.bottom, Tema.Bosluk.m)
             }
-            .scrollIndicators(.hidden)
+            .scrollIndicators(.never)
             KenarAlti(uygulama: uygulama, model: model, alan: oynatma)
         }
     }

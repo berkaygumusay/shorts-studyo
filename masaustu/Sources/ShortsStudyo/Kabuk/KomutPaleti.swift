@@ -41,14 +41,16 @@ private struct PaletSatirStili: ButtonStyle {
         let secili: Bool
         let basili: Bool
         @Environment(\.zorlaHal) private var zorla
+        @Environment(\.isFocused) private var odakta
         @State private var uzerinde = false
         var body: some View {
-            let h = EtkilesimHali(hover: uzerinde, basili: basili, odak: false, zorla: zorla)
+            let h = EtkilesimHali(hover: uzerinde, basili: basili, odak: odakta, zorla: zorla)
             let sekil = RoundedRectangle(cornerRadius: Tema.Kose.kontrol)
             icerik
                 .padding(.horizontal, Tema.Bosluk.m)
                 .frame(maxWidth: .infinity, minHeight: Tema.Boy.paletSatir, maxHeight: Tema.Boy.paletSatir, alignment: .leading)
-                .background(h.basili ? Tema.yuzeBasili : (secili ? Tema.yuzey3 : (h.hover ? Tema.yuzey1 : Color.clear)), in: sekil)
+                .background(h.basili ? Tema.yuzeBasili : (secili ? Tema.yuzey3 : (h.hover ? Tema.satirHover : Color.clear)), in: sekil)
+                .overlay { if h.odak { sekil.strokeBorder(Tema.acik, lineWidth: 1.5) } }
                 .overlay(alignment: .leading) {
                     if secili { OynatmaCizgisi().padding(.vertical, Tema.Bosluk.s).padding(.leading, 1) }
                 }
@@ -122,7 +124,8 @@ struct KomutPaleti: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(s.gruplar.enumerated()), id: \.offset) { _, g in
                         KenarBasligi(metin: g.grup.baslik)
-                            .padding(.horizontal, Tema.Bosluk.m).frame(height: Tema.Boy.paletBaslik, alignment: .bottomLeading).padding(.bottom, Tema.Bosluk.xs)
+                            .padding(.horizontal, Tema.Bosluk.m).padding(.bottom, Tema.Bosluk.xs)
+                            .frame(height: Tema.Boy.paletBaslik, alignment: .bottomLeading)
                         ForEach(g.kayitlar.indices, id: \.self) { j in
                             satir(g.kayitlar[j], secili: g.ilk + j == secim).id(g.ilk + j)
                         }
@@ -130,7 +133,7 @@ struct KomutPaleti: View {
                 }
                 .padding(Tema.Bosluk.s)
             }
-            .scrollIndicators(.hidden)
+            .scrollIndicators(.never)
             .frame(height: s.listeYuksekligi)
             .onChange(of: secim) { _, yeni in okuyucu.scrollTo(yeni) }
         }

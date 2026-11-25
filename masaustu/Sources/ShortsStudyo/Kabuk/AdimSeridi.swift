@@ -51,7 +51,7 @@ struct AdimSeridi: View {
                 }
             }
         }
-        .padding(.horizontal, Tema.Boy.kabukPayi).padding(.top, Tema.Bosluk.s + 2).padding(.bottom, Tema.Bosluk.s)
+        .padding(.horizontal, Tema.Boy.kabukPayi).padding(.top, Tema.Bosluk.s - 2).padding(.bottom, Tema.Bosluk.xs)
         .accessibilityElement(children: .contain)
     }
 }

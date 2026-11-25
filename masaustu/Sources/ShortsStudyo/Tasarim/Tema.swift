@@ -16,6 +16,8 @@ enum Tema {
     static let yuzeBasili = Color(hex: 0x29292C)
     /// Opak kartın üstüne binen hover tonu.
     static let kartHover = Color.white.opacity(0.06)
+    /// Yüzen panel satırı hover tonu: panel yüzeyinden hafif açık, seçili satırdan (yüzey3) koyu.
+    static let satirHover = Color.white.opacity(0.035)
 
     // MARK: Gümüş (soluk siyahta ≥ 4,5:1)
     static let parlak = Color(hex: 0xF5F5F6)
@@ -121,7 +123,7 @@ enum Tema {
         static let kenarSatir: CGFloat = 32, kenarSatirIki: CGFloat = 40
         static let ustCubuk: CGFloat = 52, komutCubugu: CGFloat = 260, kabukPayi: CGFloat = 16
         static let adimIz: CGFloat = 12, adimTik: CGFloat = 6
-        static let paletEn: CGFloat = 640, paletArama: CGFloat = 52, paletSatir: CGFloat = 40, paletBaslik: CGFloat = 30
+        static let paletEn: CGFloat = 640, paletArama: CGFloat = 52, paletSatir: CGFloat = 40, paletBaslik: CGFloat = 34
         static let paletEnCokListe: CGFloat = 380, paletIpucu: CGFloat = 36, paletUstPay: CGFloat = 72, paletBosYuk: CGFloat = 140
         static let kenarDisk: CGFloat = 24, simgeSutunu: CGFloat = 16, durumRozeti: CGFloat = 56, durumRozetiKucuk: CGFloat = 36
     }
