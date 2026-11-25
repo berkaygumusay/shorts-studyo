@@ -127,6 +127,31 @@ describe("isOku / isYaz", () => {
     expect(fs.readdirSync(path.join(k.isler, "is1")).sort()).toEqual(["is.json", "is.json.bozuk"]);
   });
 
+  it("bozuk is.json kopyalanarak kenara alınır; yazım başarısızsa asıl dosya yerinde kalır (kayıt kaybolmaz)", () => {
+    fs.mkdirSync(path.join(k.isler, "is1"), { recursive: true });
+    fs.writeFileSync(isJson("is1"), '{"kesik": ');
+    const bozukRename = { ...fs, renameSync: () => { throw new Error("rename çöktü"); } } as unknown as typeof fs;
+    expect(() => isYaz(k, "is1", kayit(), bozukRename)).toThrow(/rename çöktü/);
+    expect(fs.readFileSync(isJson("is1"), "utf8")).toBe('{"kesik": '); // yerinde (taşınmadı)
+    expect(fs.readFileSync(isJson("is1") + ".bozuk", "utf8")).toBe('{"kesik": ');
+    expect(fs.readdirSync(path.join(k.isler, "is1")).sort()).toEqual(["is.json", "is.json.bozuk"]); // geçici dosya kalmaz
+  });
+
+  it("yarıda işaretlenen işte açık süre kaydı 'yarida' olur (bitiş ve süre null); kapalı kayıtlar korunur", () => {
+    const kapali = { adim: "seslendir" as const, baslangic: "2026-01-01T00:00:00.000Z", bitis: "2026-01-01T00:00:01.000Z", sure_ms: 1000, sonuc: "bitti" };
+    const acik = { adim: "sik" as const, baslangic: "2026-01-01T00:00:02.000Z", bitis: null, sure_ms: null, sonuc: "suruyor" };
+    isYaz(k, "is1", kayit({ durum: "calisiyor", asama: "uretim", adimlar: adimlar({ seslendir: "bitti", sik: "suruyor" }), adim_sureleri: [kapali, acik] }));
+    yaridaKalanlariIsaretle(k);
+    expect(isOku(k, "is1")!.adim_sureleri).toEqual([kapali, { ...acik, sonuc: "yarida", bitis: null, sure_ms: null }]);
+  });
+
+  it("eski is.json (adim_sureleri yok) okunur ve yarıda işaretlenince alan eklenmez", () => {
+    isYaz(k, "is2", kayit({ durum: "calisiyor" }));
+    expect(isOku(k, "is2")!.adim_sureleri).toBeUndefined();
+    yaridaKalanlariIsaretle(k);
+    expect(isOku(k, "is2")!.adim_sureleri).toBeUndefined();
+  });
+
   it("is.json okunamıyorsa (JSON hatası değil, okuma hatası) kenara alınmaz, hata yükselir", () => {
     fs.mkdirSync(path.join(k.isler, "is1", "is.json"), { recursive: true }); // dizin: readFileSync EISDIR
     expect(() => isYaz(k, "is1", kayit())).toThrow();

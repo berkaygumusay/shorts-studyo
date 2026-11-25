@@ -38,7 +38,15 @@ export const VARSAYILAN_SURE_MS = 10 * DAKIKA_MS;
 const KAYITSIZ_KOMUTLAR = new Set(["kimlik", "onayla"]);
 
 export type SurecKaydi = { basladi: (pid: number) => void; bitti: () => void };
-export type MotorSecenekleri = { sureSinirlari?: Readonly<Record<string, number>>; surecKaydi?: SurecKaydi };
+export type MotorSecenekleri = {
+  sureSinirlari?: Readonly<Record<string, number>>;
+  surecKaydi?: SurecKaydi;
+  /**
+   * Ücretli `seslendir` için ayrı ("bekle" türü) kayıt: çöküş sonrası açılışta bu grup öldürülmez, bitmesi sınırlı süre
+   * beklenir (ödenmiş sentez boşa gitmesin); `surecKaydi` seslendir'i hiç görmez.
+   */
+  bekleKaydi?: SurecKaydi;
+};
 
 const OLDURME_BEKLEME_MS = 2000;
 // İptalde süreç çıktıktan sonra stdio'nun kapanması için en çok bu kadar beklenir (kaçan torun borunun ucunu tutabilir).
@@ -223,7 +231,7 @@ export class Motor {
     }, sinirMs);
     zamanlayici.unref?.();
     const sinyal = sec.sinyal !== undefined ? AbortSignal.any([sec.sinyal, sureIptali.signal]) : sureIptali.signal;
-    const kayit = KAYITSIZ_KOMUTLAR.has(komut) ? undefined : this.secenek.surecKaydi;
+    const kayit = komut === "seslendir" ? this.secenek.bekleKaydi : KAYITSIZ_KOMUTLAR.has(komut) ? undefined : this.secenek.surecKaydi;
     try {
       return await this.c(path.join(this.k.depo, "motor.sh"), arg, {
         cwd: this.k.depo,
@@ -302,7 +310,7 @@ export class Motor {
     return yol;
   }
 
-  async dogrula(oyun: Oyun, taramaYolu: string, ekKaynak: Record<string, string[]>): Promise<DogrulamaKaydi[]> {
+  async dogrula(oyun: Oyun, taramaYolu: string, ekKaynak: Record<string, string[]>, sinyal?: AbortSignal): Promise<DogrulamaKaydi[]> {
     // --ek-kaynak nargs="*": "--" ile başlayan öğe seçenek sayılır (ör. --onayla); süreçten önce doğrula.
     const ek: string[] = [];
     for (const [id, urller] of Object.entries(ekKaynak)) {
@@ -314,7 +322,7 @@ export class Motor {
     }
     const arg = ["dogrula", `--oyun=${oyun.ad}`, `--tarama=${taramaYolu}`];
     if (ek.length > 0) arg.push("--ek-kaynak", ...ek);
-    await this.basarili(arg);
+    await this.basarili(arg, { sinyal });
 
     const bozuk = (ileti: string): MotorHatasi => new MotorHatasi("dogrula", 0, [ileti]);
     const kimlikler = new Set<string>();

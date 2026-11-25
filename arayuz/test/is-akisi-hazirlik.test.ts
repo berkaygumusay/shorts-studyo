@@ -289,6 +289,8 @@ describe("konuSec", () => {
     expect(kayit).toMatchObject({ aday: ADAY, asama: "hazirlik", durum: "sirada", kesif: KESIF, baslik: "The Ghost Train", tur: "gizem" });
     expect(Object.values(kayit.adimlar).every((d) => d === "bekliyor")).toBe(true);
     expect(isOku(k, AD)?.durum).toBe("sirada");
+    expect(kayit.adim_sureleri).toEqual([]); // süre kaydı baştan boş dizi (eski kayıtta alan yoktu)
+    expect(isOku(k, AD)?.adim_sureleri).toBeDefined();
     await sira.bosalt();
     expect(olaylaraBak()).toContain("onay başlıyor");
   });
@@ -776,6 +778,21 @@ describe("metniOnayla", () => {
     expect(fs.existsSync(path.join(k.isler, AD, "onay"))).toBe(false);
     expect(uretimCagrilari).toEqual([]);
     await onayla(akis, "There's a ghost in RDR2. Wait.", true, sha); // rezervasyon tutulmamıştı
+    await sira.bosalt();
+    expect(uretimCagrilari).toEqual([AD]);
+  });
+
+  it("kanca kuralı kontrolün okuduğu oyunla (diskteki is.json > oyun) ölçülür", async () => {
+    const { akis } = await metinOnayinda();
+    const sha = taslakSha(akis);
+    const yol = path.join(k.isler, AD, "is.json");
+    const j = JSON.parse(fs.readFileSync(yol, "utf8")) as Record<string, unknown>;
+    j.oyun = { ad: "GTA 6", kisa_ad: "GTA 6", takma_adlar: ["GTA VI"], yayinci: null }; // kontrol bunu okur (kayıt RDR2 diyor)
+    fs.writeFileSync(yol, JSON.stringify(j));
+    const rdr = await dene(() => akis.metniOnayla(AD, "There's a ghost in RDR2. Wait.", false, sha));
+    expect(rdr).toBeInstanceOf(Reddedildi);
+    expect((rdr as Error).message).toMatch(/GTA 6/);
+    await onayla(akis, "There's a ghost in GTA 6. Wait.", true, sha);
     await sira.bosalt();
     expect(uretimCagrilari).toEqual([AD]);
   });

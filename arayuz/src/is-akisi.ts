@@ -5,15 +5,16 @@ import { z } from "zod";
 import { type Ajan, type AjanAsamasi } from "./ajan.js";
 import { KILIT_ILETISI, type Butunluk, type Izin } from "./butunluk.js";
 import { cekimleriDogrula, cekimleriKur, ffprobeBoyut, ffprobeSure, metniDondur, onayliMetniDogrula, paketiKur, type BoyutOlcer, type SureOlcer } from "./dondur.js";
-import { metinSorunu } from "./kanca.js";
+import { metinSorunu, oyunBilgisi, type OyunHam } from "./kanca.js";
 import { gecis, isListele, isOku, isYaz, sifirla, taslakOku as taslakDosyasiOku, taslakYaz } from "./durum.js";
-import { AjanCiktiHatasi, AjanOturumYokHatasi, AjanSinirHatasi, Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, KapiIhlali, Kilitli, MotorHatasi, Reddedildi } from "./hatalar.js";
+import { AjanCiktiHatasi, AjanOturumYokHatasi, AjanSinirHatasi, AltyapiHatasi, Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, KapiIhlali, Kilitli, MotorHatasi, Reddedildi } from "./hatalar.js";
 import { ajanOlaySuzgeci, okunurYollar } from "./ajan-izinleri.js";
 import { araSil, kaynaklariSil, type Motor } from "./motor.js";
 import { gizliKarakterVar, KurguBakisiSemasi, KurguCiktisiSemasi, MetinCiktisiSemasi, MetinDenetimiSemasi, type KurguBakisi, type KurguCiktisi, type MetinCiktisi } from "./semalar.js";
 import { kaydetVeYayinla, YAZ_ONEKI, type OlayYayini, type Rezervasyon, type Sira } from "./sira.js";
-import { ADIMLAR, type Adim, type IsKaydi, type Kesif, type Olay } from "./tipler.js";
+import { ADIMLAR, ADIM_SURELERI_AZAMI, type Adim, type AdimSuresi, type IsKaydi, type Kesif, type Olay } from "./tipler.js";
 import { duzDosyaOku } from "./duz-dosya.js";
+import { ayiracMi, maddeSatiri, SATIR_BAYT_AZAMI } from "./kontrol-raporu.js";
 import { ihlaliSinifla, kurbanKaydi, KURBAN_ILETISI } from "./ihlal.js";
 import { adGecerli, gercekYol, isYolu, type Kokler } from "./yollar.js";
 
@@ -46,7 +47,9 @@ const NEDEN_AZAMI = 300;
 const AZAMI_KONTROL_TURU = 3;
 const RAPOR_AZAMI = 20_000;
 const KARE_UYARI_AZAMI = 20;
-const SON_RED_AZAMI = 500;
+/** Kurgu reddi ajana kırpılmadan (4000) gider; ekranda/olayda kısa kalır. Son bakış nedeni 500'de kalır. */
+const SON_RED_AZAMI = 4000;
+const BAKIS_AZAMI = 500;
 const KARE_NEDEN_AZAMI = 200;
 const KONU_DEGISTI = "konu değişti; keşfi yenile";
 const YASAKLI_KARAKTER = /[\p{Cc}\p{Cf}\u2028\u2029]/gu;
@@ -87,15 +90,17 @@ const METIN_MADDELERI = [/^Süre <= 59/u, /^Kanca kuralı:/u];
 
 function dusenMaddeler(rapor: string): { madde: string; ayrinti: string }[] {
   const sonuc: { madde: string; ayrinti: string }[] = [];
-  let tablo = false;
-  for (const satir of rapor.split("\n")) {
-    if (!satir.startsWith("|")) {
-      if (tablo) break; // yalnız ilk tablo (SENTEZ tablosundaki "HAYIR (tablo)" maddeler değildir)
-      continue;
-    }
-    tablo = true;
-    const h = satir.split("|").map((x) => x.trim());
-    if (h[2] === "HAYIR") sonuc.push({ madde: h[1] ?? "", ayrinti: h[3] ?? "" });
+  const satirlar = rapor.split("\n");
+  if (satirlar.some((x) => x.length > SATIR_BAYT_AZAMI)) return [];
+  const bas = satirlar.findIndex((x) => maddeSatiri(x)?.madde === "Madde");
+  if (bas < 0) return [];
+  for (const satir of satirlar.slice(bas + 1)) {
+    if (satir.startsWith("## SENTEZ")) break; // SENTEZ tablosundaki "HAYIR (tablo)" maddeler değildir
+    if (satir.trim() === "" || ayiracMi(satir)) continue;
+    // Tablo ile SENTEZ başlığı arasında başka satır varsa rapor ayrıştırılamaz: kurgu düzeltme yolu (metne dönüş yok).
+    const m = maddeSatiri(satir);
+    if (m === null) return [];
+    if (m.sonuc === "HAYIR") sonuc.push({ madde: m.madde, ayrinti: m.ayrinti });
   }
   return sonuc;
 }
@@ -223,6 +228,7 @@ export class IsAkisi {
         kurgu_oturum: null,
         kontrol_turu: 0,
         hata: null,
+        adim_sureleri: [],
         olusturma: simdi,
         guncelleme: simdi,
         paket: null,
@@ -269,7 +275,7 @@ export class IsAkisi {
     // İnsanın gördüğü taslak ile şu anki taslak aynı olmalı.
     if (this.taslakOku(ad)?.sha !== taslakSha) throw new Cakisma("taslak değişti; yeniden oku");
     // Kanca ve süre kuralları (kontrol.py ile aynı): ücretli ses/render'dan ÖNCE, hiçbir şey yazılmadan.
-    const sorun = metinSorunu(duzgun, kayit.oyun);
+    const sorun = metinSorunu(duzgun, this.kontrolOyunu(ad, kayit));
     if (sorun !== null) throw new Reddedildi(sorun);
     // Üretim girişi: ücretli seslendirme ve render için yer yoksa hiçbir şey yazılmadan reddedilir.
     this.diskDenetle();
@@ -316,7 +322,7 @@ export class IsAkisi {
       return structuredClone(yeni);
     }
     if (kayit.asama === "uretim" && kayit.onayli_metin_sha === null) throw new Reddedildi("onaylı metin yok; metni yeniden onayla");
-    this.diskDenetle(); // indirme ve render yer ister
+    if (ilkBitmeyen(kayit) !== "temizlik") this.diskDenetle(); // indirme ve render yer ister (temizlik yer açar: atlanır)
     let yeni = kayit;
     // Eski oturum, silinmiş kaynakların görüntüleriyle kurulmuştu: yeni indirmeyle yeni oturum.
     if (yetersiz) yeni = { ...sifirla(kayit, ["topla"]), oturum: null };
@@ -458,8 +464,8 @@ export class IsAkisi {
   }
 
   /** Sıranın içinden: bellek ve disk birlikte. Yazım başarısızsa kayıt bellekte kalır. */
-  private yaz(ad: string, kayit: IsKaydi, ilkDisk = false): IsKaydi {
-    const yeni = { ...kayit, guncelleme: this.simdi() };
+  private yaz(ad: string, kayit: IsKaydi, ilkDisk = false, sureTutarla = true): IsKaydi {
+    const yeni = { ...(sureTutarla ? this.sureTutarla(ad, kayit) : kayit), guncelleme: this.simdi() };
     if (ilkDisk) {
       // Disk yazımı başarısızsa bellek eski kayıtta kalır (işin kaydı hiç uretim aşamasına geçmiş görünmez).
       isYaz(this.b.k, ad, yeni);
@@ -473,8 +479,54 @@ export class IsAkisi {
     return yeni;
   }
 
-  private olay(ad: string, tur: Olay["tur"], ileti: string, adim?: Adim): void {
-    kaydetVeYayinla(this.b.k, this.b.yayin, ad, { tur, ileti, ...(adim !== undefined ? { adim } : {}) });
+  private olay(ad: string, tur: Olay["tur"], ileti: string, adim?: Adim, sureMs?: number | null): void {
+    kaydetVeYayinla(this.b.k, this.b.yayin, ad, {
+      tur,
+      ileti,
+      ...(adim !== undefined ? { adim } : {}),
+      ...(sureMs !== undefined && sureMs !== null ? { sure_ms: sureMs } : {}),
+    });
+  }
+
+  // ---- iç: adım süre kayıtları ----
+
+  /** Yeni süre kaydı açar ("suruyor"); aynı adımın unutulmuş açık kaydı "tekrar" ile kapanır. En çok son 200 kayıt tutulur. */
+  private sureAc(kayit: IsKaydi, adim: Adim): IsKaydi {
+    const kapali = this.sureKapat(kayit, (a) => a === adim, "tekrar").kayit;
+    const yeni: AdimSuresi = { adim, baslangic: this.simdi(), bitis: null, sure_ms: null, sonuc: "suruyor" };
+    return { ...kapali, adim_sureleri: [...(kapali.adim_sureleri ?? []), yeni].slice(-ADIM_SURELERI_AZAMI) };
+  }
+
+  /** Seçilen adımların açık ("suruyor") kayıtlarını kapatır; kapananların toplam süresini (en son kapanan) döner. */
+  private sureKapat(kayit: IsKaydi, secilen: (a: Adim) => boolean, sonuc: string): { kayit: IsKaydi; sureMs: number | null } {
+    const liste = kayit.adim_sureleri;
+    if (liste === undefined || !liste.some((e) => e.sonuc === "suruyor" && secilen(e.adim))) return { kayit, sureMs: null };
+    const bitis = this.simdi();
+    let sureMs: number | null = null;
+    const yeni = liste.map((e) => {
+      if (e.sonuc !== "suruyor" || !secilen(e.adim)) return e;
+      const fark = Date.parse(bitis) - Date.parse(e.baslangic);
+      sureMs = Number.isFinite(fark) ? Math.max(0, Math.round(fark)) : null;
+      return { ...e, bitis, sure_ms: sureMs, sonuc };
+    });
+    return { kayit: { ...kayit, adim_sureleri: yeni }, sureMs };
+  }
+
+  /** Adımı artık "suruyor" olmayan açık kayıtlar (adım bitmeden sıfırlandı) "tekrar" ile kapanır; kayıt yazılmadan hemen önce. */
+  private sureTutarla(ad: string, kayit: IsKaydi): IsKaydi {
+    return this.sureKapat(kayit, (a) => kayit.adimlar[a] !== "suruyor" && !this.ajanSureleri.has(`${ad}:${a}`), "tekrar").kayit;
+  }
+
+  /** Düzeltme ajanı sürerken süresi `kurgu` kaydına yazılır; adım durum makinesi (kontrol/kurgu) değişmediği için tutarlama bu kayıtları kapatmaz. */
+  private readonly ajanSureleri = new Set<string>();
+
+  /** Adımın açık süre kaydını kapatır (yazım hatası yutulur: asıl hata ya da akış bozulmasın). */
+  private sureyiKapat(ad: string, adim: Adim, sonuc: string): void {
+    try {
+      this.yaz(ad, this.sureKapat(this.varOlan(ad), (a) => a === adim, sonuc).kayit);
+    } catch {
+      /* kayıt bellekte kalır; sonraki yazım tutarlar */
+    }
   }
 
   private etiket(ad: string): string {
@@ -588,7 +640,15 @@ export class IsAkisi {
 
     let yeni: IsKaydi;
     let olayIletisi: string;
-    if (h instanceof Error && h.name === "AbortError") {
+    let sureMs: number | null = null;
+    const iptal = h instanceof Error && h.name === "AbortError";
+    // Koşu bu adımda kesildi: açık süre kaydı (adım başka bir yerde sıfırlanmış olsa da) kapanır.
+    if (adim !== null) {
+      const kapanan = this.sureKapat(kayit, (a) => a === adim, iptal ? "iptal" : "hata");
+      kayit = kapanan.kayit;
+      sureMs = kapanan.sureMs;
+    }
+    if (iptal) {
       yeni = { ...adimiYap(kayit, "bekliyor"), durum: tur === "yan" ? "bekliyor" : "durduruldu", hata: null };
       olayIletisi = `${takip.asama} iptal edildi`;
     } else if (h instanceof KapiIhlali) {
@@ -614,7 +674,7 @@ export class IsAkisi {
       olayIletisi = kisalt(ileti);
     }
     try {
-      this.olay(ad, "hata", olayIletisi);
+      this.olay(ad, "hata", olayIletisi, adim ?? undefined, sureMs); // tur "hata" kalır; adım ve süre ek bilgidir
     } catch {
       /* olay günlüğü yazılamıyorsa kayıt yine de güncellenir */
     }
@@ -630,17 +690,18 @@ export class IsAkisi {
   private adimBasla(ad: string, adim: Adim, takip: Takip): IsKaydi {
     takip.adim = adim;
     takip.asama = adim;
-    const kayit = this.yaz(ad, { ...gecis(this.varOlan(ad), adim, "suruyor"), durum: "calisiyor" });
+    const kayit = this.yaz(ad, { ...this.sureAc(gecis(this.varOlan(ad), adim, "suruyor"), adim), durum: "calisiyor" });
     this.olay(ad, "adim", `${adim} başlıyor`, adim);
     return kayit;
   }
 
-  private adimBitir(ad: string, adim: Adim, ek: Partial<IsKaydi> = {}, olayHatasiniYut = false): IsKaydi {
-    const kayit = this.yaz(ad, { ...gecis(this.varOlan(ad), adim, "bitti"), ...ek });
-    if (!olayHatasiniYut) this.olay(ad, "adim", `${adim} bitti`, adim);
+  private adimBitir(ad: string, adim: Adim, ek: Partial<IsKaydi> = {}, olayHatasiniYut = false, sureSonucu = "bitti"): IsKaydi {
+    const kapanan = this.sureKapat(gecis(this.varOlan(ad), adim, "bitti"), (a) => a === adim, sureSonucu);
+    const kayit = this.yaz(ad, { ...kapanan.kayit, ...ek });
+    if (!olayHatasiniYut) this.olay(ad, "adim", `${adim} bitti`, adim, kapanan.sureMs);
     else {
       try {
-        this.olay(ad, "adim", `${adim} bitti`, adim);
+        this.olay(ad, "adim", `${adim} bitti`, adim, kapanan.sureMs);
       } catch {
         /* kayıt zaten yazıldı; günlük yazılamadı */
       }
@@ -652,8 +713,9 @@ export class IsAkisi {
   private adimiSonlandir(ad: string, adim: Adim, durum: IsKaydi["durum"], ileti: string): IsKaydi {
     const kayit = this.varOlan(ad);
     const k = kayit.adimlar[adim] === "suruyor" ? gecis(kayit, adim, "hata") : kayit;
-    const yeni = this.yaz(ad, { ...k, durum, hata: { adim, ileti } });
-    this.olay(ad, "durum", kisalt(ileti));
+    const kapanan = this.sureKapat(k, (a) => a === adim, "hata");
+    const yeni = this.yaz(ad, { ...kapanan.kayit, durum, hata: { adim, ileti } });
+    this.olay(ad, "durum", kisalt(ileti), undefined, kapanan.sureMs);
     return yeni;
   }
 
@@ -694,7 +756,7 @@ export class IsAkisi {
 
   /**
    * Kurgu ajanının girdisi için kaynaklar: her harfe gerçek `boyut` ({w,h}) ve `olculen_sure` (sn) eklenir;
-   * ölçülemeyen kaynakta ikisi de null (ajan turu yanmaz; asıl denetim cekimleriKur'da, ölçüm orada altyapı hatasıdır).
+   * ölçüm altyapı hatasıyla (`AltyapiHatasi`) biterse hata yükselir (ajan çalıştırılmaz); başka beklenmeyen hatada null.
    */
   private olculuKaynaklar(ad: string): Record<string, unknown> {
     const kaynaklar = this.kaynaklariOku(ad);
@@ -707,11 +769,13 @@ export class IsAkisi {
       try {
         const dosya = typeof k === "object" && k !== null ? (k as { dosya?: unknown }).dosya : undefined;
         if (typeof dosya === "string" && dosya !== "") {
-          const o = olc(path.resolve(dizin, dosya));
+          const o = olc(path.resolve(dizin, dosya), dizin);
           boyut = { w: o.w, h: o.h };
           sure = typeof o.sure === "number" && Number.isFinite(o.sure) ? Math.round(o.sure * 100) / 100 : null;
         }
-      } catch {
+      } catch (h) {
+        // Altyapı sorunu (ffprobe yok/zaman aşımı, bağ, iş dışı yol): kurgu ajanı çalışmadan iş hata olur, sürdürülünce yeniden denenir.
+        if (h instanceof AltyapiHatasi) throw h;
         boyut = null;
         sure = null;
       }
@@ -804,6 +868,27 @@ export class IsAkisi {
 
   private konuAciklamasi(kayit: IsKaydi): string {
     return this.b.kesifOku(kayit.kesif)?.konular.find((c) => c.aday === kayit.aday)?.aciklama ?? "";
+  }
+
+  /**
+   * bin/kontrol.py'nin okuduğu oyun (oyun.py `is_oyunu`): diskteki is.json > oyun; yoksa ya da çözülemiyorsa kayıttaki.
+   * `isYaz` sunucu kaydını diskin üstüne yazdığı için ikisi normalde aynıdır; ayrışırsa kontrol'ün gördüğü esastır.
+   */
+  private kontrolOyunu(ad: string, kayit: IsKaydi): OyunHam {
+    try {
+      const r = duzDosyaOku(path.join(isYolu(this.b.k, ad), "is.json"));
+      if (r.tur === "dosya") {
+        const j = JSON.parse(r.bytes.toString("utf8")) as { oyun?: unknown };
+        const o = j.oyun;
+        if (typeof o === "object" && o !== null && !Array.isArray(o)) {
+          oyunBilgisi(o as OyunHam); // geçersizse (boş ad) fırlatır: kayıttaki oyuna düşülür
+          return o as OyunHam;
+        }
+      }
+    } catch {
+      /* okunamadı ya da geçersiz: kayıttaki oyun */
+    }
+    return kayit.oyun;
   }
 
   private taslakMetni(ad: string): MetinCiktisi {
@@ -918,7 +1003,8 @@ export class IsAkisi {
     if (uyarilariKabul && kayit.metin_uyarilari.length > 0 && kayit.metin_uyarilari_sha === metinSha) {
       // Kabul, uyarıların üretildiği tam metin için: yeniden denetim yok (ajan her seferinde aynı sonucu vermeyebilir).
       uyarilar = kayit.metin_uyarilari;
-    } else if (metin !== normalles(taslak.metin)) {
+    } else if (metin !== normalles(taslak.metin) || kayit.geri_donus_nedeni !== null) {
+      // Taslakla aynı metin yalnız metne dönüş olmamışsa denetimsiz geçer: metneDon sonrası insanın metni "ajan metni" sayılmaz.
       takip.asama = "ajan (metin denetimi)";
       this.olay(ad, "ajan", "metin denetimi için ajan başlıyor");
       const s = await this.ajanCalistir(ad, "metin_denetle", { metin, iddialar: taslak.iddialar }, MetinDenetimiSemasi, null, sinyal); // her zaman yeni oturum; dönen oturum yazar oturumunu ezmez
@@ -1015,6 +1101,7 @@ export class IsAkisi {
       ajanHatasi = h;
     }
     const metinSonra = duzDosyaOku(metinYolu);
+    if (ajanHatasi instanceof KapiIhlali) throw ajanHatasi; // ajanın kendi kapı ihlali, taslak karşılaştırmasından önce
     const ayni =
       (metinOnce.tur === "yok" && metinSonra.tur === "yok") ||
       (metinOnce.tur === "dosya" && metinSonra.tur === "dosya" && metinOnce.bytes.equals(metinSonra.bytes));
@@ -1055,6 +1142,7 @@ export class IsAkisi {
     girdi = { ...(girdi as Record<string, unknown>), kaynaklar: this.olculuKaynaklar(ad) };
     // Onaylı metin her düzeltme girdisinde de verilir: oturum yeniden kurulsa da ajan metni kaybetmez.
     if (asama === "kurgu_duzelt") {
+      girdi = { ...(girdi as Record<string, unknown>), oyun: this.varOlan(ad).oyun }; // kısa ad bandın yarısıdır; istemdeki `girdi.oyun`
       const metin = fs.readFileSync(path.join(isYolu(this.b.k, ad), "onay", "metin.txt"), "utf8");
       girdi = { ...(girdi as Record<string, unknown>), metin };
     }
@@ -1079,8 +1167,21 @@ export class IsAkisi {
 
   /** `kurgu_duzelt` turu; ajan metnin değişmesini isterse iş metne döner ve `null` gelir. */
   private async duzeltTuru(ad: string, girdi: unknown, tur: number, sinyal: AbortSignal, takip: Takip): Promise<KurguCiktisi | null> {
-    // Tur, taslak işaretiyle aynı yazımda harcanır; kurgu adımı da aynı yazımda sıfırlanır (render'a geçilmesi için).
-    const cikti = await this.kurguAjani(ad, "kurgu_duzelt", girdi, sinyal, takip, true, (k) => ({ ...sifirla(k, ["kurgu"]), kontrol_turu: tur + 1 }));
+    // Ajan süresi kurgu kaydına yazılır: kontrol kaydı kapanır ("tekrar"), kurgu kaydı açılır; adım durumları değişmez.
+    const anahtar = `${ad}:kurgu`;
+    this.ajanSureleri.add(anahtar);
+    let cikti: KurguCiktisi;
+    try {
+      this.yaz(ad, this.sureAc(this.sureKapat(this.varOlan(ad), (a) => a === "kontrol", "tekrar").kayit, "kurgu"), false, false);
+      // Tur, taslak işaretiyle aynı yazımda harcanır; kurgu adımı da aynı yazımda sıfırlanır (render'a geçilmesi için).
+      cikti = await this.kurguAjani(ad, "kurgu_duzelt", girdi, sinyal, takip, true, (k) => ({ ...sifirla(k, ["kurgu"]), kontrol_turu: tur + 1 }));
+    } catch (h) {
+      this.ajanSureleri.delete(anahtar);
+      this.sureyiKapat(ad, "kurgu", h instanceof Error && h.name === "AbortError" ? "iptal" : "hata");
+      throw h;
+    }
+    this.ajanSureleri.delete(anahtar);
+    this.sureyiKapat(ad, "kurgu", "bitti");
     if (cikti.metin_degismeli !== null) {
       this.metneDon(ad, cikti.metin_degismeli.neden);
       return null;
@@ -1176,14 +1277,24 @@ export class IsAkisi {
     }
   }
 
-  /** Anlatımın süresi (sn, 1 ondalık); ölçülemezse null (denetim atlanır, kontrol aşaması zaten ölçer). */
+  /** Anlatımın ham süresi (sn, yuvarlanmaz); ölçülemezse null (denetim atlanır, kontrol aşaması zaten ölçer). */
   private anlatimSuresi(ad: string): number | null {
     try {
       const sn = (this.b.sureOlcer ?? ffprobeSure)(path.join(isYolu(this.b.k, ad), "ses", "anlatim.wav"));
-      return Number.isFinite(sn) ? Math.round(sn * 10) / 10 : null;
+      return Number.isFinite(sn) ? sn : null;
     } catch {
       return null;
     }
+  }
+
+  /** Anlatım 59 sn'yi aşıyorsa metne döner ve true; ölçülemezse false. */
+  private anlatimAsildi(ad: string): boolean {
+    const sn = this.anlatimSuresi(ad);
+    if (sn === null || !(sn > AZAMI_ANLATIM_SN)) return false;
+    const yuvarlak = Math.round(sn * 10) / 10;
+    const gosterim = yuvarlak > AZAMI_ANLATIM_SN ? yuvarlak : Math.round(sn * 100) / 100;
+    this.metneDon(ad, `anlatım ${gosterim} sn; ${AZAMI_ANLATIM_SN} sn'yi aşıyor: metni kısalt`, "anlatım süresi aşıldı: metin onayı bekleniyor");
+    return true;
   }
 
   /**
@@ -1192,7 +1303,8 @@ export class IsAkisi {
    */
   private async kontrolKos(ad: string, sinyal: AbortSignal): Promise<{ gecti: boolean; rapor: string }> {
     const sifirlaVeFirlat = (h: unknown): never => {
-      this.yaz(ad, sifirla(this.varOlan(ad), ["kur"]));
+      // kontrol kaydı açık kalır (tutarlama kapalı): koşu hatası ('basarisiz') onu "hata" olarak, süresiyle kapatır.
+      this.yaz(ad, sifirla(this.varOlan(ad), ["kur"]), false, false);
       throw h;
     };
     let sonuc: { gecti: boolean; rapor: string };
@@ -1214,7 +1326,7 @@ export class IsAkisi {
     const { motor, k } = this.b;
     takip.asama = "üretim";
     this.uretimKapisi(ad, false);
-    this.diskDenetle(); // ücretli seslendirmeden ve renderdan önce: sırada beklerken disk dolmuş olabilir
+    if (ilkBitmeyen(this.varOlan(ad)) !== "temizlik") this.diskDenetle(); // ücretli seslendirmeden ve renderdan önce: sırada beklerken disk dolmuş olabilir (temizlik atlanır)
     this.yaz(ad, { ...this.varOlan(ad), durum: "calisiyor", hata: null });
     try {
       this.olay(ad, "durum", "üretim başlıyor");
@@ -1249,36 +1361,40 @@ export class IsAkisi {
           if (adim === "sik") await motor.sik(ad, sinyal);
           else if (adim === "zaman") await motor.zaman(ad, sinyal);
           else await motor.muzikGecici(ad, sinyal);
-          this.adimBitir(ad, adim);
           if (adim === "sik") {
-            // Anlatım 59 sn'yi aşıyorsa kurguya (ajan + render) geçmeden metne dönülür.
-            const sn = this.anlatimSuresi(ad);
-            if (sn !== null && sn > AZAMI_ANLATIM_SN) {
-              this.metneDon(ad, `anlatım ${sn} sn; ${AZAMI_ANLATIM_SN} sn'yi aşıyor: metni kısalt`, "anlatım süresi aşıldı: metin onayı bekleniyor");
-              return;
-            }
+            // Anlatım 59 sn'yi aşıyorsa kurguya (ajan + render) geçmeden metne dönülür. Ham süre, adım bitmeden ÖNCE
+            // ölçülür ve yuvarlanmadan karşılaştırılır (59,04 sn 59,0'a yuvarlanıp geçmesin; ölçüm ile bitiş arasında çökme aralığı kalmasın).
+            if (this.anlatimAsildi(ad)) return;
           }
+          this.adimBitir(ad, adim);
           break;
         }
         case "kurgu": {
+          // sik bitti ile bu noktaya gelen koşu arasında çökme olmuş olabilir: 59 sn denetimi kurgu girişinde yinelenir.
+          if (this.anlatimAsildi(ad)) return;
           this.adimBasla(ad, adim, takip);
           this.uretimKapisi(ad, false);
           this.yaz(ad, { ...this.varOlan(ad), cekimler_sha: null });
           // null: taslak diskte hazır (önceki koşudan) ya da ajan hâlâ çalıştırılacak; ikincisinde aşağıda ajan koşar.
           let cikti: KurguCiktisi | null = bekleyenKurgu;
           bekleyenKurgu = null;
+          let ajanKostu = false; // bu adımda ajan koştu mu (ajan süresi kayıtta ayrı: düzeltme turunda ya da önceki koşuda)
           if (cikti === null && this.varOlan(ad).taslak_hazir !== true) {
             const kayit = this.varOlan(ad);
             const red = kayit.son_red === null || kayit.son_red === undefined ? null : ajanMetniTemizle(kayit.son_red, SON_RED_AZAMI);
-            const bakis = kayit.bakis === null || kayit.bakis === undefined ? null : ajanMetniTemizle(kayit.bakis, SON_RED_AZAMI);
+            const bakis = kayit.bakis === null || kayit.bakis === undefined ? null : ajanMetniTemizle(kayit.bakis, BAKIS_AZAMI);
             // Düzeltme girdisi: red > bakis > son rapor. Üçü de yoksa ajana boş girdi gönderilmez; kurgu yeniden.
             const rapor = kayit.kontrol_turu !== 0 && red === null && bakis === null ? this.eskiRapor(ad) : null;
             if (red !== null || bakis !== null || rapor !== null) {
               const girdi = red === null && bakis !== null ? { rapor: null, red: null, bakis } : { rapor, red };
-              cikti = await this.kurguAjani(ad, "kurgu_duzelt", girdi, sinyal, takip, red === null);
+              // red/bakis ile sürdürülen düzeltme bir tur sayılır (rapor yolu hariç: o tur duzeltTuru'nda zaten harcanmıştı).
+              const tur = kayit.kontrol_turu;
+              ajanKostu = true;
+              cikti = await this.kurguAjani(ad, "kurgu_duzelt", girdi, sinyal, takip, red === null, rapor === null ? (kk) => ({ ...kk, kontrol_turu: tur + 1 }) : undefined);
             } else {
               const metin = fs.readFileSync(path.join(isYolu(k, ad), "onay", "metin.txt"), "utf8");
               const girdi = { oyun: kayit.oyun, tur: kayit.tur, baslik: kayit.baslik, metin, kaynaklar: this.kaynaklariOku(ad), is_dizini: isYolu(k, ad) };
+              ajanKostu = true;
               cikti = await this.kurguAjani(ad, "kurgu", girdi, sinyal, takip);
             }
           }
@@ -1304,10 +1420,12 @@ export class IsAkisi {
               // Reddedilen taslak artık hazır sayılmaz ve neden kalıcıdır: ajan çökse de sürdürmede kaybolmaz.
               this.yaz(ad, { ...kayit, son_red: red, bakis: null, taslak_hazir: false });
               // Tur, ajan döndükten sonra harcanır (iptal/çökme tur yemez); taslak işaretiyle aynı yazımda.
+              ajanKostu = true;
               cikti = await this.kurguAjani(ad, "kurgu_duzelt", { rapor: null, red }, sinyal, takip, false, (kk) => ({ ...kk, kontrol_turu: kayit.kontrol_turu + 1 }));
             }
           }
-          this.adimBitir(ad, adim, { cekimler_sha: sha, son_red: null, bakis: null, taslak_hazir: false });
+          // Ajansız (taslaktan kurulan) kurgu kaydı "taslaktan" kapanır: süre tahminine girmez.
+          this.adimBitir(ad, adim, { cekimler_sha: sha, son_red: null, bakis: null, taslak_hazir: false }, false, ajanKostu ? "bitti" : "taslaktan");
           break;
         }
         case "kur": {
@@ -1347,7 +1465,7 @@ export class IsAkisi {
             const kareler = this.kareleriTemizle(bakis.emin_olunmayan_kareler, bakis.sorun === null ? KARE_UYARI_AZAMI : KARE_UYARI_AZAMI - 1);
             const tur = this.varOlan(ad).kontrol_turu;
             if (bakis.sorun !== null && tur + 1 < AZAMI_KONTROL_TURU) {
-              const neden = ajanMetniTemizle(bakis.sorun.neden, SON_RED_AZAMI);
+              const neden = ajanMetniTemizle(bakis.sorun.neden, BAKIS_AZAMI);
               // Düzeltme turu çökerse sürdürme kontrol/bakışı yeniden koşmadan kurgu'dan başlar ve bu nedeni ajana verir.
               this.yaz(ad, { ...sifirla(this.varOlan(ad), ["kurgu"]), bakis: neden });
               const cikti = await this.duzeltTuru(ad, { rapor: null, red: null, bakis: neden }, tur, sinyal, takip);
@@ -1355,7 +1473,7 @@ export class IsAkisi {
               bekleyenKurgu = cikti;
               break;
             }
-            if (bakis.sorun !== null) kareler.push({ zaman: 0, neden: ajanMetniTemizle("son bakış: " + ajanMetniTemizle(bakis.sorun.neden, SON_RED_AZAMI), KARE_NEDEN_AZAMI) });
+            if (bakis.sorun !== null) kareler.push({ zaman: 0, neden: ajanMetniTemizle("son bakış: " + ajanMetniTemizle(bakis.sorun.neden, BAKIS_AZAMI), KARE_NEDEN_AZAMI) });
             this.yaz(ad, { ...this.varOlan(ad), kare_uyarilari: kareler });
             this.adimBitir(ad, adim);
             break;

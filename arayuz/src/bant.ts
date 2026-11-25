@@ -38,10 +38,16 @@ export function ustBaslik(konu: string, kisaAd: string): string {
   return `${konu.toUpperCase()} IN ${kisaAd.toUpperCase()}?`;
 }
 
-/** Bant sığıyorsa null; sığmıyorsa ajana ne yapacağını söyleyen ileti. */
-export function bantSorunu(konu: string, kisaAd: string, stil: BantStili): string | null {
+/** kur.py: ayar.oyun'suz GTA 6 işinde bant yalnız tuval genişliğini (1080) aşınca durur. */
+export const TUVAL_GENISLIGI = 1080;
+
+/**
+ * Bant sığıyorsa null; sığmıyorsa ajana ne yapacağını söyleyen ileti. `sinir` verilmezse `azami_genislik`
+ * (varsayılan oyun dışındaki işler); GTA 6 işinde çağıran `TUVAL_GENISLIGI` verir (kur.py ile aynı).
+ */
+export function bantSorunu(konu: string, kisaAd: string, stil: BantStili, sinir: number = stil.azami_genislik): string | null {
   const bant = ustBaslik(konu, kisaAd);
   const genislik = bantGenisligi(bant, stil);
-  if (genislik <= stil.azami_genislik) return null;
-  return `ayar.konu çok uzun: "${bant}" bandı yaklaşık ${genislik} px, en çok ${stil.azami_genislik} px sığar; konuyu kısalt (örnek: "UFO", "GHOST TRAIN")`;
+  if (genislik <= sinir) return null;
+  return `ayar.konu çok uzun: "${bant}" bandı yaklaşık ${genislik} px, en çok ${sinir} px sığar; konuyu kısalt (örnek: "UFO", "GHOST TRAIN")`;
 }

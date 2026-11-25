@@ -322,6 +322,7 @@ describe("Motor: iptal sinyali, süre sınırı, süreç kaydı", () => {
       ["kontrol", (a) => m.kontrol("is1", a)],
       ["paket", (a) => m.paket("is1", a)],
       ["seslendir", (a) => m.seslendir("is1", a)],
+      ["dogrula", (a) => m.dogrula(oyun, path.join(k.kuyruk, "tarama-x.jsonl"), {}, a)],
       ["topla", (a) => m.topla("is1", "a--b", a)],
       ["kur", (a) => m.kur("is1", a)],
     ];
@@ -373,6 +374,18 @@ describe("Motor: iptal sinyali, süre sınırı, süreç kaydı", () => {
     await m.kimlik("Bigfoot");
     await m.onayla("a--b");
     expect(olaylar).toEqual([]);
+    await m.seslendir("is1"); // ücretli sentez genel motor kaydına girmez (açılış temizliği öldürmesin); ayrı "bekle" kaydına girer
+    expect(olaylar).toEqual([]);
+    const bekle: string[] = [];
+    const m2 = new Motor(k, async (_k, _a, s) => (s.basladi?.(77), { kod: 0, out: "", err: "" }), { HOME: "/h" }, undefined, {
+      surecKaydi: kayit,
+      bekleKaydi: { basladi: (p) => void bekle.push(`basladi:${p}`), bitti: () => void bekle.push("bitti") },
+    });
+    await m2.seslendir("is1");
+    await m2.zaman("is1");
+    expect(bekle).toEqual(["basladi:77", "bitti"]); // yalnız seslendir
+    expect(olaylar).toEqual(["basladi:77", "bitti"]);
+    olaylar.length = 0;
     await m.zaman("is1");
     expect(olaylar).toEqual(["basladi:4321", "bitti"]);
     await expect(m.kur("is1")).rejects.toBeInstanceOf(MotorHatasi);

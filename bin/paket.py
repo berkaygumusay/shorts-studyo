@@ -14,6 +14,7 @@ import datetime as dt
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -76,7 +77,23 @@ def paylasim_kopyasi(video, ara, sure):
     sys.exit(f"paylaşım kopyası {mb:.1f} MB (>= {AZAMI_MB}); düşük maxrate ({dusuk} bit/sn) ile de sığmadı")
 
 
+def sahipsiz_temizle(klasorler, ad):
+    """Bu işin önceki (öldürülmüş) koşusundan kalan `.<ad>-paylas.yarim-<pid>.mp4` geçicilerini sil (pid yaşamıyorsa)."""
+    onek, son = f".{ad}-paylas.yarim-", ".mp4"
+    for k in klasorler:
+        if not k.is_dir():
+            continue
+        for f in k.glob(f"{onek}*{son}"):
+            try:
+                os.kill(int(f.name[len(onek):-len(son)]), 0)
+            except ProcessLookupError:
+                f.unlink(missing_ok=True)
+            except (ValueError, OSError):
+                pass
+
+
 def main():
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))   # iptalde finally çalışsın: geçici silinir
     ap = argparse.ArgumentParser()
     ap.add_argument("is_klasoru")
     ap.add_argument("--tarih", default=dt.date.today().isoformat())
@@ -98,6 +115,7 @@ def main():
         if s["url"] not in aciklama:
             sys.exit(f"açıklamada kaynak linki eksik: {s['url']}")
     kok.mkdir(parents=True, exist_ok=True)
+    sahipsiz_temizle([kok, hedef], ad)
     ara_paylas = kok / f".{ad}-paylas.yarim-{os.getpid()}.mp4"
     try:
         # ÖNCE paylaşım kopyası kodlanır: düşerse paket dizinine hiç dokunulmamış olur (eski paket bütünüyle eski kalır)

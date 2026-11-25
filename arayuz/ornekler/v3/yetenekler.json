@@ -2,6 +2,10 @@
  "surum": 3,
  "ozellikler": [
   "onceki_videolar",
-  "ajan_modelleri"
+  "ajan_modelleri",
+  "asama_sureleri",
+  "kontrol_yapisal",
+  "cekimler",
+  "bakim"
  ]
 }

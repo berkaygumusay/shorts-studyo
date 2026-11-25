@@ -7,6 +7,8 @@ export type OyunHam = { ad: string; kisa_ad?: string | null; takma_adlar?: strin
 
 const VARSAYILAN = { ad: "GTA 6", kisa_ad: "GTA 6", takma_adlar: ["GTA VI"], yayinci: "Rockstar Games" };
 const GTA_KISA = new Set(["gta-6", "gta-vi", "gta6", "gtavi", "grand-theft-auto-vi", "grand-theft-auto-6"]);
+// bin/oyun.py `_GTA_YAZIMLARI`: yalnız bu sabit yazımlar ham ad/kısa ad olarak takma ada eklenir.
+const GTA_YAZIMLARI = ["Grand Theft Auto VI", "Grand Theft Auto 6", "GTA VI", "GTA 6"];
 const KESME = "'’";
 const SOZ = "[\\p{L}\\p{N}_]"; // Python `\w` (Unicode harf, rakam, alt çizgi)
 
@@ -21,15 +23,26 @@ export function kisa(metin: string): string {
 /** oyun.py `oyun_bilgisi({"oyun": ham})`; ham yoksa varsayılan GTA 6. Boş ad `Error`. */
 export type OyunBilgisi = { ad: string; kisa_ad: string; takma_adlar: string[]; yayinci: string | null };
 
+/** oyun.py `varsayilan_mi`: ad GTA 6'nın kabul edilen yazımlarından biri. */
+export function varsayilanMi(ad: string): boolean {
+  try {
+    return GTA_KISA.has(kisa(ad));
+  } catch {
+    return false;
+  }
+}
+
 export function oyunBilgisi(ham: OyunHam | Oyun | null | undefined): OyunBilgisi {
   if (ham === null || ham === undefined) return { ...VARSAYILAN, takma_adlar: [...VARSAYILAN.takma_adlar] };
   const ad = (ham.ad ?? "").trim();
   if (ad === "") throw new Error("ayar.oyun.ad boş olamaz");
   if (GTA_KISA.has(kisa(ad))) {
     const takma = [...VARSAYILAN.takma_adlar];
-    // Yazılış ne olursa olsun (ör. "Grand Theft Auto VI") ham ad ve kısa ad da kabul edilen takma ad olur.
-    for (const t of [...(ham.takma_adlar ?? []), ad, (ham.kisa_ad ?? "").trim()]) {
-      if (t !== "" && t !== VARSAYILAN.ad && !takma.includes(t)) takma.push(t);
+    // oyun.py ile aynı: ham takma adlar olduğu gibi (yalnız mevcutlarda yoksa); ad/kısa ad yalnız bilinen GTA yazımıysa.
+    const mevcut = [...takma];
+    for (const t of ham.takma_adlar ?? []) if (!mevcut.includes(t)) takma.push(t);
+    for (const t of [ad, (ham.kisa_ad ?? "").trim()]) {
+      if (GTA_YAZIMLARI.includes(t) && !takma.includes(t) && t !== VARSAYILAN.ad && t !== VARSAYILAN.kisa_ad) takma.push(t);
     }
     return { ...VARSAYILAN, takma_adlar: takma, yayinci: ham.yayinci || VARSAYILAN.yayinci };
   }
@@ -77,8 +90,8 @@ export function ilkCumleGecer(metin: string, oyun: Parameters<typeof adDeseni>[0
   return [desen.test(ilk), ilk];
 }
 
-/** 59 sn tavanı ve ~3,5 kelime/sn: 200 kelimeyi aşan metin sığmaz. */
-export const KELIME_AZAMI = 200;
+/** 59 sn tavanı ve ~3,3 kelime/sn (59 × 3,3 ≈ 195): 190 kelimeyi aşan metin sığmaz. */
+export const KELIME_AZAMI = 190;
 
 export function kelimeSayisi(metin: string): number {
   return metin.split(/\s+/u).filter((x) => x !== "").length;
@@ -88,7 +101,7 @@ export function kelimeSayisi(metin: string): number {
 export function metinSorunu(metin: string, ham: OyunHam | Oyun): string | null {
   const n = kelimeSayisi(metin);
   if (n > KELIME_AZAMI) {
-    return `metin ${n} kelime; Shorts 59 sn'yi aşamaz (3,5 kelime/sn), en çok ${KELIME_AZAMI} kelime olmalı: metni ${n - KELIME_AZAMI} kelime kısalt`;
+    return `metin ${n} kelime; Shorts 59 sn'yi aşamaz (3,3 kelime/sn), en çok ${KELIME_AZAMI} kelime olmalı: metni ${n - KELIME_AZAMI} kelime kısalt`;
   }
   const oyun = oyunBilgisi(ham);
   const [gecer, ilk] = ilkCumleGecer(metin, oyun);

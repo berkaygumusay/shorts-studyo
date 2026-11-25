@@ -73,6 +73,17 @@ export type Adim = z.infer<typeof AdimSemasi>;
 export const AdimDurumuSemasi = z.enum(["bekliyor", "suruyor", "bitti", "hata"]);
 export type AdimDurumu = z.infer<typeof AdimDurumuSemasi>;
 
+export const AdimSuresiSemasi = z.object({
+  adim: AdimSemasi,
+  baslangic: z.string(),
+  bitis: z.string().nullable(),
+  sure_ms: z.number().int().min(0).nullable(),
+  /** suruyor | bitti | hata | iptal | tekrar | yarida */
+  sonuc: z.string(),
+});
+export type AdimSuresi = z.infer<typeof AdimSuresiSemasi>;
+export const ADIM_SURELERI_AZAMI = 200;
+
 export const IsKaydiSemasi = z.object({
   aday: z.string(),
   oyun: OyunSemasi,
@@ -104,6 +115,8 @@ export const IsKaydiSemasi = z.object({
   /** Kurgu ajanının taslağı (kurgu.json + paket.json) diske yazıldı ve henüz kabul edilmedi: sürdürmede ajan yeniden koşmaz, taslaktan kurulur. */
   taslak_hazir: z.boolean().optional(),
   hata: z.object({ adim: AdimSemasi.nullable(), ileti: z.string() }).nullable(),
+  /** Adım süre kayıtları (en çok son 200); eski kayıtta yok. */
+  adim_sureleri: z.array(AdimSuresiSemasi).optional(),
   olusturma: z.string(),
   guncelleme: z.string(),
   paket: z.string().nullable(),
@@ -118,6 +131,8 @@ export const OlaySemasi = z.object({
   tur: z.enum(["adim", "ajan", "motor", "durum", "kapi", "hata"]),
   adim: AdimSemasi.optional(),
   ileti: z.string(),
+  /** Adım bitti/hata olaylarında: adımın süresi (ms). */
+  sure_ms: z.number().int().min(0).optional(),
 });
 export type Olay = z.infer<typeof OlaySemasi>;
 

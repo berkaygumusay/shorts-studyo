@@ -22,11 +22,11 @@ uygulanırken yalnız **eklenebilir**.
 |---|---|
 | Oturum | `POST /api/oturum` dışında her `/api/*` (GET dahil) `arayuz_oturum` çerezi ister; yoksa 403 |
 | POST | `X-Arayuz: 1` (yoksa 403). Gövdeli uçlarda `Content-Type: application/json`, gövde ≤ 64 KB (413); bilinmeyen alan 400. Gövdesiz uçlar (§3'te "gövde yok") gövdeyi okumaz |
-| Yöntem | Yalnız GET ve POST (v3'ün hepsi). HEAD `/api/*` 405 |
+| Yöntem | Yalnız GET ve POST (v3'ün hepsi). Çerezli HEAD `/api/*` 405; öbür yöntemler 404 (`X-Arayuz` yoksa 403) |
 | Köken | `Host` `127.0.0.1:<port>`/`localhost:<port>`; `Origin` varsa aynı; `Sec-Fetch-Site` yalnız `same-origin`/`none` |
 | Kilit | Bütünlük kilidi varken `POST /api/oturum` dışındaki POST'lar 423; GET'ler sürer |
-| Hata gövdesi | `{ "hata": "<Türkçe ileti>" }`; v3 uçları ayrıca `"kod"` verebilir (açık küme, §6). Örnek `hata.json` |
-| Kodlar | 400 geçersiz girdi · 403 oturum/köken · 404 yok · 405 · 409 çakışma · 413 · 416 aralık · 422 kural gereği reddedildi · 423 kilitli · 429 çok akış (20) · 500 · 507 disk < 2 GB |
+| Hata gövdesi | `{ "hata": "<Türkçe ileti>" }`; yalnız §4 uçları ayrıca `"kod"` verebilir (açık küme, §6; [VAR] uçları vermez). Örnek `hata.json` |
+| Kodlar | 400 geçersiz girdi · 403 oturum/köken · 404 yok · 405 · 409 çakışma · 413 · 416 aralık · 422 kural gereği reddedildi · 423 kilitli · 429 çok akış (20) · 500 · 507 disk < 2 GB (`konu`, `metin-onayla`, `surdur`) |
 | Ad biçimi | iş adı, keşif kimliği, v3 kimlikleri `^[a-z0-9][a-z0-9-]{0,63}$`; paket kimliği `yyyy-aa-gg-<ad>` |
 | Sıra | Tek yazma sırası. Ajan/render sürerken POST ile verilen kayıt bellekte tutulur, yanıt ve GET güncel hâli döner; diske sırası gelince yazılır |
 | 202 | İstek kabul edildi ve sıraya girdi; sonuç SSE ile ya da GET ile izlenir |
@@ -50,8 +50,9 @@ varyant, kısayol ya da toplu işlem bunları geçemez. Ücretli çağrı doğur
 | `POST /api/kesif/:kimlik/iptal` | gövde yok | 200 `{iptal:true}`; süren yoksa 409 |
 | `GET /api/is/:ad` | | `{kayit, taslak, taslak_okunamadi?, onayli_metin, kontrol_raporu, ekran_yazilari, yayin}` → `is.json`. `taslak` = `{cikti, sha}` ya da `null` |
 | `POST /api/is/:ad/metin-duzelt` | `{not}` (1–500) | 200 iş kaydı |
-| `POST /api/is/:ad/metin-onayla` | `{metin, taslak_sha, uyarilari_kabul?}` | 202 iş kaydı — **insan kapısı 2**, ücretli ses + render başlatır |
-| `POST /api/is/:ad/durdur`, `/surdur` | gövde yok | 200 iş kaydı |
+| `POST /api/is/:ad/metin-onayla` | `{metin (1–3000), taslak_sha (64 hex), uyarilari_kabul?}` | 202 iş kaydı — **insan kapısı 2**, ücretli ses + render başlatır. 422: ilk cümlede oyun adı yok ya da > 190 kelime (ileti ne yapılacağını söyler; metin korunur, yeniden gönderilebilir) |
+| `POST /api/is/:ad/durdur` | gövde yok | 200 iş kaydı; süren/bekleyen yoksa 409 |
+| `POST /api/is/:ad/surdur` | gövde yok | 200 iş kaydı. `hata`, `durduruldu`, `yarida` ve hazırlıkta `goruntu_yetersiz` (topla'dan yeniden) için; başkası 409. `metin_onayi` aşamasında koşu başlatmaz, `bekliyor`a döner |
 | `GET /api/is/:ad/medya/:anahtar` | `Range` | `video`, `paylas` (iş bittiyse), `kareler`, `kanca` → mp4/jpeg, 200/206/416 |
 | `GET /api/paketler` | | `{paketler:[{kimlik, ad, tarih}]}` (uygulamanın işi olmayan paketler) → `paketler.json` |
 | `GET /api/paket/:kimlik` | | `{kimlik, ad, tarih, dizin, yayin, kontrol_raporu, medya}` → `paket.json` |
@@ -89,10 +90,11 @@ varyant, kısayol ya da toplu işlem bunları geçemez. Ücretli çağrı doğur
 ### 4.2 Aşama süreleri — `asama_sureleri`
 `GET /api/is/:ad/sureler` → `is-sureler.json`
 `{adimlar: [{adim, deneme, baslangic, bitis, sure_ms, sonuc}], toplam_ms, tahmin: [{adim, ortanca_ms, ornek}]}`.
-`sonuc`: `bitti | hata | iptal | suruyor` (açık küme); sürerken `bitis` ve `sure_ms` `null`. `deneme` adım başına 1'den artar
+`sonuc`: `bitti | hata | iptal | suruyor` (açık küme); sürerken `bitis` ve `sure_ms` `null`. (`tekrar`: adım yeniden kurgu için bırakıldı; `yarida`: sunucu kapandı.) `deneme` adım başına 1'den artar
 (kurgu turları, yeniden deneme). `toplam_ms` bitmiş kayıtların toplamıdır (insan beklemesi dahil değil). `tahmin`: bu bilgisayardaki
 diğer işlerin **bitmiş** aynı adımlarının ortancası; `ornek` kaç ölçüm; hiç ölçüm yoksa adım listede yoktur. Eski işte diziler boştur.
-SSE: bir koşunun sonunu bildiren `tur: "adim"` olayı isteğe bağlı `sure_ms` taşır.
+`taslaktan`: kurgu ajan koşmadan diskteki taslaktan kuruldu (tahmine girmez). Kayıt son 200 denemeyle sınırlıdır; aşılınca `deneme` kalanlardan sayılır.
+SSE: bir adımın sonunu bildiren `adim`, `hata` ya da `durum` olayı isteğe bağlı `adim` ve `sure_ms` taşır.
 
 ### 4.3 Kontrol raporu — `kontrol_yapisal`
 `GET /api/is/:ad/kontrol`, `GET /api/paket/:kimlik/kontrol` → `kontrol.json`
@@ -159,15 +161,16 @@ Video: `GET /api/is/:ad/varyant/:kimlik/medya/video`.
 `GET /api/is/:ad/kanit` → `kanit.json` `{iddialar: [{iddia, durum, kaynak, zaman, url, cumleler: number[]}], cumleler: string[]}`. `cumleler` dizinleri onaylı metnin (yoksa taslağın) cümle sırasıdır; eşleşme yoksa boş.
 
 ### 4.13 Bakım — `bakim`, `bakim_temizle`
-`GET /api/bakim` → `bakim.json` `{disk_bos, toplam, kalemler: [{anahtar, ad, boyut, adet, silinebilir, aciklama}], isler: [{ad, boyut, kaynak_boyut, durum}]}` (bayt).
-`anahtar`: `kaynaklar, ara, onbellek, paketler, isler` (açık küme). `kaynaklar` ve `ara`, `isler`in alt kümesidir; `toplam` iki kez saymaz (`isler + onbellek + paketler`).
+`GET /api/bakim` → `bakim.json` `{disk_bos, toplam, eksik?, kalemler: [{anahtar, ad, boyut, adet, silinebilir, aciklama}], isler: [{ad, boyut, kaynak_boyut, durum}]}` (bayt).
+`anahtar`: `kaynaklar, ara, onbellek, paketler, isler` (açık küme). `kaynaklar` ve `ara`, `isler`in alt kümesidir; `ara` render ara dosyalarıdır. `eksik:true` yalnız sayım sınırı aşıldıysa vardır; `disk_bos` ölçülemezse `null`. `toplam` iki kez saymaz (`isler + onbellek + paketler`).
 `POST /api/bakim/temizle` `{anahtarlar: string[]}` → 202 `{kabul: true}`. Yalnız `silinebilir:true` kalemler; paketler, onaylar, sesler ve süren/sürdürülebilir işin kaynakları silinmez.
 
 ## 5. Bugünkü gövdelere eklenen isteğe bağlı alanlar
 
 | Yer | Alan | Yetenek |
 |---|---|---|
-| `olay` | `sure_ms` | `asama_sureleri` |
+| `olay` | `sure_ms` (`olay.json` bunu taşır) | `asama_sureleri` |
+| iş kaydı | `adim_sureleri` (ham kayıt; arayüz 4.2'yi kullanır), `taslak_hazir`, `bakis` (iç durum) | `asama_sureleri` |
 | `GET /api/is/:ad` | `stil`, `muzik` | `stil_hazir`, `muzik_degistir` |
 | `GET /api/durum` iş satırı | `adim: string \| null`, `paketli: boolean` | `galeri` |
 
@@ -176,3 +179,4 @@ Video: `GET /api/is/:ad/varyant/:kimlik/medya/video`.
 
 ## Sürüm notu
 2026-11-25: ilk sözleşme. Değişiklikler bu listeye tarihle eklenir.
+- 2026-11-26: §2–3 gerçek davranışa göre düzeltildi; `surdur` `goruntu_yetersiz`i kabul eder; `metin-onayla` 422 koşulları; 4.13 `eksik`.

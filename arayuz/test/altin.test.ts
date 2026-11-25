@@ -315,7 +315,8 @@ describe("üretim koşusu: tam diziler", () => {
 
   it("adım olayları: tam dizi (tur, ileti, adım) ve sıra numaraları", async () => {
     await kos();
-    const dizi = (o: Olay[]) => o.map((x) => [x.tur, x.ileti, x.adim ?? null]);
+    // sure_ms: yalnız "bitti" olaylarında; saat enjekte (sabit) olduğundan 0'dır. Başka olayda alan yoktur.
+    const dizi = (o: Olay[]) => o.map((x) => [x.tur, x.ileti, x.adim ?? null, x.sure_ms ?? null]);
     expect(dizi(olaylariOku(ur, AD))).toEqual(BEKLENEN_OLAYLAR);
     expect(dizi(canliOlaylar)).toEqual(BEKLENEN_OLAYLAR);        // yayın ile günlük aynı dizi
     expect(olaylariOku(ur, AD).map((o) => o.sira)).toEqual(BEKLENEN_OLAYLAR.map((_, i) => i + 1));
@@ -331,32 +332,32 @@ describe("üretim koşusu: tam diziler", () => {
   });
 });
 
-const BEKLENEN_OLAYLAR: (string | null)[][] = [
-  ["durum", "üretim başlıyor", null],
-  ["adim", "seslendir başlıyor", "seslendir"],
-  ["adim", "seslendir bitti", "seslendir"],
-  ["adim", "sik başlıyor", "sik"],
-  ["adim", "sik bitti", "sik"],
-  ["adim", "zaman başlıyor", "zaman"],
-  ["adim", "zaman bitti", "zaman"],
-  ["adim", "muzik başlıyor", "muzik"],
-  ["adim", "muzik bitti", "muzik"],
-  ["adim", "kurgu başlıyor", "kurgu"],
-  ["ajan", "kurgu için ajan başlıyor", null],
-  ["ajan", "ajan çalışıyor", null],
-  ["ajan", "kurgu için ajan bitti", null],
-  ["adim", "kurgu bitti", "kurgu"],
-  ["adim", "kur başlıyor", "kur"],
-  ["adim", "kur bitti", "kur"],
-  ["adim", "kontrol başlıyor", "kontrol"],
-  ["ajan", "kurgu_bak için ajan başlıyor", null],
-  ["ajan", "ajan çalışıyor", null],
-  ["ajan", "kurgu_bak için ajan bitti", null],
-  ["adim", "kontrol bitti", "kontrol"],
-  ["adim", "paket başlıyor", "paket"],
-  ["adim", "paket bitti", "paket"],
-  ["adim", "temizlik başlıyor", "temizlik"],
-  ["adim", "temizlik bitti", "temizlik"],
-  ["durum", "iş bitti: paket incelemede", null],
+const BEKLENEN_OLAYLAR: (string | number | null)[][] = [
+  ["durum", "üretim başlıyor", null, null],
+  ["adim", "seslendir başlıyor", "seslendir", null],
+  ["adim", "seslendir bitti", "seslendir", 0],
+  ["adim", "sik başlıyor", "sik", null],
+  ["adim", "sik bitti", "sik", 0],
+  ["adim", "zaman başlıyor", "zaman", null],
+  ["adim", "zaman bitti", "zaman", 0],
+  ["adim", "muzik başlıyor", "muzik", null],
+  ["adim", "muzik bitti", "muzik", 0],
+  ["adim", "kurgu başlıyor", "kurgu", null],
+  ["ajan", "kurgu için ajan başlıyor", null, null],
+  ["ajan", "ajan çalışıyor", null, null],
+  ["ajan", "kurgu için ajan bitti", null, null],
+  ["adim", "kurgu bitti", "kurgu", 0],
+  ["adim", "kur başlıyor", "kur", null],
+  ["adim", "kur bitti", "kur", 0],
+  ["adim", "kontrol başlıyor", "kontrol", null],
+  ["ajan", "kurgu_bak için ajan başlıyor", null, null],
+  ["ajan", "ajan çalışıyor", null, null],
+  ["ajan", "kurgu_bak için ajan bitti", null, null],
+  ["adim", "kontrol bitti", "kontrol", 0],
+  ["adim", "paket başlıyor", "paket", null],
+  ["adim", "paket bitti", "paket", 0],
+  ["adim", "temizlik başlıyor", "temizlik", null],
+  ["adim", "temizlik bitti", "temizlik", 0],
+  ["durum", "iş bitti: paket incelemede", null, null],
 ];
 const CEKIMLER_SHA = "4d54a8479ecd44335e1cb59791cfec4d40d3b76e2c18b15b1c71414586b4f047";

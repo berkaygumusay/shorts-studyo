@@ -11,6 +11,11 @@ const GTA_HAM: OyunHam = { ad: "Grand Theft Auto VI", kisa_ad: "GTA VI", takma_a
 const RDR2: OyunHam = { ad: "Red Dead Redemption 2", kisa_ad: "RDR2", takma_adlar: ["Red Dead 2"], yayinci: null };
 const KESME: OyunHam = { ad: "Assassin's Creed", kisa_ad: "AC", takma_adlar: [], yayinci: null };
 const NOKTA: OyunHam = { ad: "S.T.A.L.K.E.R. 2", kisa_ad: "STALKER 2", takma_adlar: ["S.T.A.L.K.E.R."], yayinci: null };
+const GTA_THE: OyunHam = { ad: "GTA 6", kisa_ad: "the", takma_adlar: [], yayinci: null };
+const GTA_KUCUK: OyunHam = { ad: "gta 6", kisa_ad: "gta 6", takma_adlar: [], yayinci: null };
+const GTA_BITISIK: OyunHam = { ad: "GTA6", kisa_ad: "GTA6", takma_adlar: [], yayinci: null };
+const GTA_TAKMA: OyunHam = { ad: "GTA 6", kisa_ad: "GTA 6", takma_adlar: ["GTA 6", "", "Vice", "Vice"], yayinci: null };
+const GTA_AUTO6: OyunHam = { ad: "Grand Theft Auto 6", kisa_ad: " GTA VI ", takma_adlar: [], yayinci: null };
 const TURKCE: OyunHam = { ad: "Çılgın Oyun", kisa_ad: "Çılgın", takma_adlar: [], yayinci: null };
 
 // [metin, oyun]: Python oyun.py ile birebir aynı sonucu vermeli
@@ -45,6 +50,14 @@ const VAKALAR: [string, OyunHam | null][] = [
   ["There's a UFO. Nothing here.", GTA],
   ["  \n There's a UFO in GTA 6.  ", GTA],
   ["", GTA],
+  ["There's a UFO in the, and it hides.", GTA_THE],
+  ["There's a UFO in GTA 6, and it hides.", GTA_THE],
+  ["There's a UFO in gta 6, and it hides.", GTA_KUCUK],
+  ["There's a UFO in GTA6, and it hides.", GTA_BITISIK],
+  ["There's a UFO in GTA 6, and it hides.", GTA_BITISIK],
+  ["There's a UFO in Vice, and it hides.", GTA_TAKMA],
+  ["There's a UFO in Grand Theft Auto 6, and it hides.", GTA_AUTO6],
+  ["There's a UFO in GTA VI, and it hides.", GTA_AUTO6],
   ["There's a UFO in GTA 6", null],
   ["There's a UFO in GTA VI. Wow.", null],
 ];
@@ -90,13 +103,13 @@ describe("metinSorunu", () => {
     expect(m).toContain("GTA 6");
     expect(m).toContain("kalıbında yaz");
   });
-  it("200 kelime geçer, 201 reddedilir", () => {
+  it("190 kelime geçer, 191 reddedilir", () => {
     const giris = "There's a UFO in GTA 6,";
     const gövde = (n: number) => `${giris} ${Array(n - 6).fill("word").join(" ")}.`;
-    expect(kelimeSayisi(gövde(200))).toBe(200);
-    expect(metinSorunu(gövde(200), GTA)).toBeNull();
-    const m = metinSorunu(gövde(201), GTA)!;
-    expect(m).toContain("201 kelime");
+    expect(kelimeSayisi(gövde(190))).toBe(190);
+    expect(metinSorunu(gövde(190), GTA)).toBeNull();
+    const m = metinSorunu(gövde(191), GTA)!;
+    expect(m).toContain("191 kelime");
     expect(m).toContain("kısalt");
   });
 });

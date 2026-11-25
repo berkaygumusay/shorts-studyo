@@ -88,12 +88,25 @@ describe("sunucu kipi istemleri", () => {
     expect(m).toContain("`kaynaklar`");
     expect(okuyucu("kurgu_bak")).toContain("metin kaynaklı");
   });
-  it("metin_istemleri: 200 kelime tavanı; metin_duzelt oyun adını girdi.oyun'dan alır", () => {
-    for (const a of ["metin", "metin_duzelt"] as const) expect(okuyucu(a), a).toContain("en çok 200 kelime");
+  it("metin_istemleri: 190 kelime tavanı; metin_duzelt oyun adını girdi.oyun'dan alır", () => {
+    for (const a of ["metin", "metin_duzelt"] as const) expect(okuyucu(a), a).toContain("en çok 190 kelime");
     const m = okuyucu("metin_duzelt");
     expect(m).toContain("`girdi.oyun`");
     expect(m).toMatch(/"oyun": \{ ad, kisa_ad, takma_adlar, yayinci \}/);
     expect(m).not.toContain("`is.json`dadır");
+  });
+  it("kurgu istemleri: ayar için çelişki yok (konu zorunlu), birleştirme en çok 3 kelime, kaynak kuyruk payı; kurgu_duzelt girdisinde oyun", () => {
+    for (const a of KURGU_AILESI) {
+      const m = okuyucu(a);
+      expect(m, a).not.toContain("hepsi isteğe bağlı");
+      expect(m, a).toMatch(/`ayar` \(nesne; `konu` ZORUNLUDUR/);
+      expect(m, a).toContain("EN ÇOK 3 KELİME");
+      expect(m, a).toMatch(/`kt` ≤ `olculen_sure` − 0,1/);
+    }
+    const d = okuyucu("kurgu_duzelt");
+    expect(d).toMatch(/`girdi` = `\{ "oyun": \{ ad, kisa_ad, takma_adlar, yayinci \}/);
+    expect(d).toMatch(/- `oyun`: /);
+    expect(d).toMatch(/Süre maddesi \(59 sn\)[^\n]*kurguyla düzelmez/);
   });
   it("kurgu_duzelt: onaylı metin girdi.metin'dir; konuşma başı ya da taslak/metin.json'a dayanmaz", () => {
     const m = okuyucu("kurgu_duzelt");

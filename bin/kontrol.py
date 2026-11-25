@@ -210,7 +210,10 @@ def main():
     # rapor
     md = [f"# KONTROL — {video.name}", "", "Makine ölçümü (`bin/kontrol.py`). Ses dinlenmedi; yalnız ölçüldü.", "",
           "| Madde | Sonuç | Ayrıntı |", "|---|---|---|"]
-    md += [f"| {m} | {d} | {ay} |" for m, d, ay in sonuc]
+    # hücreler tek satır ve `|`siz yazılır (ilk cümlede satır sonu / ayrıntıda `|` tabloyu bozmasın); ölçüm ve karar aynen
+    def hucre(x):
+        return " ".join(str(x).split()).replace("|", "¦")
+    md += [f"| {hucre(m)} | {hucre(d)} | {hucre(ay)} |" for m, d, ay in sonuc]
     md += ["", "## SENTEZ §6 yayın öncesi listesi", "",
            "| # | Soru | Cevap |", "|---|---|---|",
            "| 1 | 0,2 sn karesi (ses ve yazı kapalı) sıradan olmayan bir şey gösteriyor mu? | İNSAN/AJAN: `kontrol/kare-0.2.png` |",

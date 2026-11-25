@@ -376,3 +376,40 @@ def test_kanca_yarim_dosyasi_pakete_girmez(tmp_path):
     (k / "k1.yarim-123.mp4").write_bytes(b"x")
     p = paket_calistir(j, tmp_path / "inc")
     assert sorted(x.name for x in (p / "kancalar").iterdir()) == ["k1.mp4"]
+
+
+def test_paket_sahipsiz_yarim_gecicileri_siler_yalniz_kendi_isi(tmp_path):
+    j = is_kur(tmp_path / "ps", anlatim=False)
+    inc = tmp_path / "inc"
+    (inc / "2026-01-02-ps").mkdir(parents=True)
+    olu = inc / ".ps-paylas.yarim-999999.mp4"
+    olu2 = inc / "2026-01-02-ps" / ".ps-paylas.yarim-999998.mp4"
+    yasayan = inc / f".ps-paylas.yarim-{os.getppid()}.mp4"
+    baska_is = inc / ".baska-paylas.yarim-999997.mp4"
+    for f in (olu, olu2, yasayan, baska_is):
+        f.write_bytes(b"x")
+    paket_calistir(j, inc)
+    assert not olu.exists() and not olu2.exists()
+    assert yasayan.exists() and baska_is.exists()
+
+
+def test_paket_sigterm_temizler_ve_143(tmp_path):
+    import signal
+    import time
+    j = is_kur(tmp_path / "pt", anlatim=False)
+    sahte = tmp_path / "sahte"
+    sahte.mkdir()
+    (sahte / "ffmpeg").write_text("#!/bin/sh\nlast=; for a; do last=$a; done\necho yarim > \"$last\"\nsleep 30\n")
+    (sahte / "ffmpeg").chmod(0o755)
+    inc = tmp_path / "inc"
+    env = {**os.environ, "PATH": f"{sahte}:{os.environ['PATH']}", "MOTOR_INCELEME": str(inc)}
+    p = subprocess.Popen([sys.executable, str(BIN / "paket.py"), str(j), "--tarih", "2026-01-02"], env=env,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    for _ in range(100):                      # geçici dosya oluşana kadar bekle
+        if inc.exists() and any(".yarim" in x.name for x in inc.iterdir()):
+            break
+        time.sleep(0.1)
+    p.send_signal(signal.SIGTERM)
+    p.communicate(timeout=30)
+    assert p.returncode == 143
+    assert artik(inc) == []

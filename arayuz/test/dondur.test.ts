@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, symlinkSync, utimesSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,6 +11,8 @@ import {
   metniDondur,
   onayliMetniDogrula,
   paketiKur,
+  boyutOnbelleginiTemizle,
+  ffprobeBoyut,
   type BoyutOlcer,
 } from "../src/dondur.js";
 import { AltyapiHatasi, KapiIhlali, Reddedildi } from "../src/hatalar.js";
@@ -336,18 +338,74 @@ describe("kontrol.py ile aynı kurallar (render'dan önce)", () => {
     expect(() => kur(taslak((x) => (x.cekimler[0].kadraj = [{ x: 0.5, y: 0.5, z: 1 }])))).not.toThrow();
   });
 
-  it("müzik ofseti: geçici müzik (anlatım+2,5) ve ölçülen müzik süresi", () => {
+  it("müzik ofseti: dosya varsa her zaman ölçülür (gecici işareti sayılmaz); ofset 0 iken kısa müzik reddedilmez", () => {
     const ofset = (o: number) => ayar({ muzik: { ofset: o } });
     // müzik dosyası yok: bugünkü davranış
     expect(() => kur(ofset(100))).not.toThrow();
     writeFileSync(join(s.is, "ses", "muzik.wav"), "x");
     writeFileSync(join(s.is, "ses", "muzik.json"), JSON.stringify({ gecici: true }));
-    expect(() => kur(ofset(2.5))).not.toThrow();
-    expect(hata(ofset(3))).toMatch(/ofset en çok 2,5/);
-    // geçici değilse dosya ölçülür (sabitSure 6 → ofset 0 geçer, 1 geçmez)
-    rmSync(join(s.is, "ses", "muzik.json"));
+    // sabitSure 6: geçici işareti olsa da ölçülen 6 sn esastır (eski: anlatım+2,5)
     expect(() => kur(ofset(0))).not.toThrow();
-    expect(hata(ofset(1))).toMatch(/müzik 6 sn/);
+    expect(hata(ofset(2.5))).toMatch(/müzik 6 sn.*ofset en çok 0/);
+    // ofset 0 iken müzik anlatımdan kısa olsa da red yok
+    const kisa = (p: string) => (p.endsWith("muzik.wav") ? 3 : 6);
+    expect(() => cekimleriKur(s.koklar, s.ad, kayit(GTA), TASLAK, kisa, () => ({ w: 1920, h: 1080, sure: 60 }))).not.toThrow();
+    expect(() => cekimleriKur(s.koklar, s.ad, kayit(GTA), ayar({ muzik: { ofset: 1 } }), kisa, () => ({ w: 1920, h: 1080, sure: 60 }))).toThrow(/ofset 1 fazla/);
+    // ölçüm hatası altyapı hatasıdır
+    const bozuk = (p: string) => {
+      if (p.endsWith("muzik.wav")) throw new AltyapiHatasi("ölçülemedi");
+      return 6;
+    };
+    expect(() => cekimleriKur(s.koklar, s.ad, kayit(GTA), TASLAK, bozuk, () => ({ w: 1920, h: 1080, sure: 60 }))).toThrow(AltyapiHatasi);
+  });
+
+  it("kaynak süresi: kt, kaynak süresinden en az 0,1 sn önce olmalı", () => {
+    const olc: BoyutOlcer = () => ({ w: 1920, h: 1080, sure: 10 });
+    const t = taslak((x) => (x.cekimler = [{ bas: 0, son: 0.05, kaynak: "A", kt: 9.95 }, { bas: 0.05, son: 3, kaynak: "B", kt: 0 }, { bas: 3, son: 6, kaynak: "A", kt: 0 }]));
+    expect(hata(t, 6, olc)).toMatch(/cekimler\[0\].*kt 9,95.*en çok 9,9/);
+  });
+
+  it("aynı türden çok sorun: 6 örnek ve 'N tane daha'", () => {
+    const olc: BoyutOlcer = () => ({ w: 1920, h: 1080, sure: 1 });
+    const t = taslak((x) => (x.cekimler = Array.from({ length: 10 }, (_, i) => ({ bas: i * 0.6, son: (i + 1) * 0.6, kaynak: i % 2 ? "B" : "A", kt: 5 }))));
+    const m = hata(t, 6, olc);
+    expect(m).toContain("cekimler[5]");
+    expect(m).not.toContain("cekimler[6] kaynak");
+    expect(m).toMatch(/ve 4 tane daha/);
+  });
+
+  it("altyazı birleştirme: yerine geçen metin en çok 3 kelime", () => {
+    expect(() => kur(ayar({ altyazi: { birlestir: [["a", "b", "c", "d", "a b c d"]] } }))).toThrow(/en çok 3 kelime/);
+    expect(() => kur(ayar({ altyazi: { birlestir: [["a", "b", "c", "a b c"]] } }))).not.toThrow();
+  });
+
+  it("bant: ayar.oyun'suz GTA 6'da sınır tuval (1080), ayar.oyun'lu işte azami_genislik", () => {
+    mkdirSync(s.koklar.depo, { recursive: true });
+    writeFileSync(join(s.koklar.depo, "ayar.json"), JSON.stringify({ stil: { ust_baslik: { azami_genislik: 700 } } }));
+    const konu = ayar({ konu: "MYSTERIOUS GHOST TRAIN" }); // ~789 px
+    expect(() => kur(konu)).not.toThrow(); // GTA 6: 1080
+    const rdr2 = { ad: "Red Dead Redemption 2", kisa_ad: "RDR2", takma_adlar: [], yayinci: null };
+    expect(() => kur(konu, rdr2)).toThrow(/en çok 700 px/);
+  });
+
+  it("bant ölçümü kayıttaki ham kısa ad değil oyun bilgisinin kısa adıdır", () => {
+    mkdirSync(s.koklar.depo, { recursive: true });
+    writeFileSync(join(s.koklar.depo, "ayar.json"), JSON.stringify({ stil: { ust_baslik: { azami_genislik: 700 } } }));
+    const ham = { ad: "Grand Theft Auto VI", kisa_ad: "WWWWWWWWWWWWWWWWWWWW", takma_adlar: [], yayinci: null };
+    // oyun.py: GTA yazımının kısa adı "GTA 6"; ayar.oyun yazıldığı için sınır azami_genislik (kur.py ile aynı)
+    expect(() => kur(ayar({ konu: "MYSTERIOUS GHOST TRAIN" }), ham)).toThrow(/IN GTA 6\?.*en çok 700 px/);
+    expect(() => kur(ayar({ konu: "UFO" }), ham)).not.toThrow();
+  });
+
+  it("kaynaklar.json'da boş etiket ya da url AltyapiHatasi (künye kuralı)", () => {
+    const k = JSON.parse(readFileSync(join(s.is, "kaynaklar.json"), "utf8"));
+    k.B.etiket = "";
+    writeFileSync(join(s.is, "kaynaklar.json"), JSON.stringify(k));
+    expect(() => kur()).toThrow(AltyapiHatasi);
+    k.B.etiket = "@l";
+    delete k.A.url;
+    writeFileSync(join(s.is, "kaynaklar.json"), JSON.stringify(k));
+    expect(() => kur()).toThrow(AltyapiHatasi);
   });
 
   it("birden çok sorun tek iletide, düzeltme yönüyle gelir", () => {
@@ -690,6 +748,38 @@ describe("paketiKur", () => {
     expect(() => paketiKur(s.koklar, s.ad, { ...PAKET, aciklama: undefined })).toThrow(Reddedildi);
     expect(() => paketiKur(s.koklar, s.ad, "x")).toThrow(Reddedildi);
     expect(existsSync(join(s.is, "paket.json"))).toBe(false);
+  });
+});
+
+describe("ffprobeBoyut: yol denetimi, akış süresi, önbellek", () => {
+  it("iş dizini dışındaki ya da bağ olan kaynak AltyapiHatasi; gerçek dosya ölçülür ve önbelleğe girer", { timeout: 60_000 }, () => {
+    boyutOnbelleginiTemizle();
+    const g = sentetikIs(tmp, "yol");
+    const sabit = new Date(1_700_000_000_000);
+    utimesSync(g.kaynakA, sabit, sabit); // ns duyarlığı kaybolmasın: test mtime'ı tam saniyeye sabitler
+    const o = ffprobeBoyut(g.kaynakA, g.is);
+    expect(o).toMatchObject({ w: 1280, h: 720 });
+    expect(o.sure).toBeGreaterThan(5.5);
+    // iş dışı gerçek dosya
+    const dis = join(tmp, "dis.mp4");
+    writeFileSync(dis, "x");
+    expect(() => ffprobeBoyut(dis, g.is)).toThrow(AltyapiHatasi);
+    // iş içinden dışarıyı gösteren bağ
+    const bag = join(g.is, "kaynak", "bag.mp4");
+    symlinkSync(dis, bag);
+    expect(() => ffprobeBoyut(bag, g.is)).toThrow(AltyapiHatasi); // bağ çözülünce iş dışı
+    // dizin düz dosya değil
+    expect(() => ffprobeBoyut(join(g.is, "kaynak"), g.is)).toThrow(AltyapiHatasi);
+    // önbellek: aynı mtime+boyutla bozulan dosya yine eski sonucu verir; mtime değişince yeniden ölçülür
+    const yedek = readFileSync(g.kaynakA);
+    writeFileSync(g.kaynakA, Buffer.alloc(yedek.length));
+    utimesSync(g.kaynakA, sabit, sabit);
+    expect(ffprobeBoyut(g.kaynakA, g.is)).toEqual(o);
+    utimesSync(g.kaynakA, sabit, new Date(sabit.getTime() + 5000));
+    expect(() => ffprobeBoyut(g.kaynakA, g.is)).toThrow(AltyapiHatasi);
+    // başarısızlık önbelleğe girmez
+    writeFileSync(g.kaynakA, yedek);
+    expect(ffprobeBoyut(g.kaynakA, g.is)).toMatchObject({ w: 1280, h: 720 });
   });
 });
 

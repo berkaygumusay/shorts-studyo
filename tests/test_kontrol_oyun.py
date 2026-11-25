@@ -130,6 +130,19 @@ def test_baska_oyun_gecer_ve_duser(rdr_is):
     assert dusen.returncode == 1
 
 
+def test_rapor_hucreleri_tek_satir_ve_borusuz(rdr_is):
+    """İlk cümlede satır sonu ve `|` olsa da tablo bozulmaz; ölçüm ve çıkış kodu aynı kalır."""
+    d = rdr_is
+    (d / "metin.txt").write_text("There's a vampire in\nRed Dead Redemption 2 | at night.\nMore.")
+    r = calis(KONTROL, d)
+    assert r.returncode == 0, r.stderr[-1500:]
+    sat = satirlar(d)
+    govde = sat[sat.index("|---|---|---|") + 1:sat.index("## SENTEZ §6 yayın öncesi listesi") - 1]
+    assert govde and all(x.startswith("| ") and x.endswith(" |") and x.count(" | ") == 2 for x in govde), govde
+    kanca = next(x for x in govde if x.startswith("| Kanca kuralı"))
+    assert "| EVET |" in kanca and "¦" in kanca and 'ilk cümle: "There\'s a vampire in Red Dead Redemption 2 ¦ at night."' in kanca
+
+
 def test_gta_bandi_baska_oyunda_gecmez(rdr_is):
     """Başlık metni GTA 6 ise RDR2 işinde band maddesi düşer."""
     d = rdr_is
