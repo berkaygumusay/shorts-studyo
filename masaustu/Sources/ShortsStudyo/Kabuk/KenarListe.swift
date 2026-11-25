@@ -40,8 +40,9 @@ private struct KenarSatiri: View {
             HStack(spacing: 8) {
                 if let isaret { IsaretGorunumu(isaret: isaret).frame(width: 14) }
                 Text(verbatim: ad).font(.system(size: 13)).foregroundStyle(secili ? Tema.parlak : Tema.orta).lineLimit(1).truncationMode(.tail)
+                    .layoutPriority(2)
                 Spacer(minLength: 4)
-                if let etiket { Text(verbatim: etiket).font(Tema.kisayol).foregroundStyle(Tema.soluk).lineLimit(1) }
+                if let etiket { Text(verbatim: etiket).font(Tema.kisayol).foregroundStyle(Tema.soluk).lineLimit(1).layoutPriority(1) }
             }
         }
         .buttonStyle(KenarSatirStili(secili: secili))
@@ -114,7 +115,7 @@ struct KenarListe: View {
     }
 
     private func bolum(_ ad: String) -> some View {
-        BolumBasligi(metin: ad).padding(.horizontal, 8).padding(.top, 12).padding(.bottom, 4)
+        KenarBasligi(metin: ad).padding(.horizontal, 8).padding(.top, 12).padding(.bottom, 4)
     }
 
     private func bos(_ metin: String) -> some View {

@@ -6,7 +6,7 @@ struct AramaEylemi {
 }
 
 /// Arama alanı: solda büyüteç, temizle düğmesi, sağda alanın İÇİNDE eylem düğmesi.
-/// Odakta parlak çerçeve + 4 pt soluk dış halka; yer tutucu soluk gümüş (yüzey2 üstünde ≥ 4,5:1).
+/// Odakta parlak çerçeve + 4 pt soluk dış halka; yer tutucu soluk gümüş (yüzey2 ve yüzey3 üstünde ≥ 4,5:1).
 struct AramaAlani: View {
     enum Boy { case kahraman, orta, kucuk }
 
@@ -17,80 +17,106 @@ struct AramaAlani: View {
     var hata: String?
     var eylem: AramaEylemi?
     var gonder: (() -> Void)?
+    /// Dışarıdan odak yönetimi (örn. ekran açılınca alana odaklan); verilmezse alan kendi odağını tutar.
+    var odak: FocusState<Bool>.Binding?
 
-    @FocusState private var odakta: Bool
+    @FocusState private var icOdak: Bool
     @State private var uzerinde = false
     @Environment(\.isEnabled) private var etkin
     @Environment(\.zorlaHal) private var zorla
 
+    private var odakta: Bool { odak?.wrappedValue ?? icOdak }
+    private var odakBagi: FocusState<Bool>.Binding { odak ?? $icOdak }
+    /// Return ve eylem düğmesi tek koşulda: boş, yükleniyor ya da devre dışıyken gönderilmez.
+    private var gonderilebilir: Bool { !metin.trimmingCharacters(in: .whitespaces).isEmpty && !yukleniyor && etkin }
+
     private var yukseklik: CGFloat {
         switch boy { case .kahraman: Tema.Boy.aramaKahraman; case .orta: Tema.Boy.aramaOrta; case .kucuk: Tema.Boy.aramaKucuk }
     }
-    private var kose: CGFloat { boy == .kahraman ? Tema.Kose.kahraman : Tema.Kose.kontrol + (boy == .orta ? 2 : 0) }
+    private var kose: CGFloat {
+        switch boy { case .kahraman: Tema.Kose.kahraman; case .orta: Tema.Kose.aramaOrta; case .kucuk: Tema.Kose.aramaKucuk }
+    }
+    private var pay: CGFloat {
+        switch boy { case .kahraman: Tema.Boy.aramaPayKahraman; case .orta: Tema.Boy.aramaPayOrta; case .kucuk: Tema.Boy.aramaPayKucuk }
+    }
+    private var icYukseklik: CGFloat { yukseklik - 2 * pay }
+    private var icKose: CGFloat { boy == .kahraman ? Tema.Kose.kontrol : Tema.Kose.icOrta }
     private var yazi: Font { boy == .kahraman ? Font.system(size: 18) : (boy == .orta ? Tema.Yazi.govde : Tema.Yazi.ikincil) }
     private var simgeBoyu: CGFloat { boy == .kahraman ? 20 : (boy == .orta ? 15 : 13) }
     private var yanPay: CGFloat { boy == .kahraman ? Tema.Bosluk.l + 4 : (boy == .orta ? Tema.Bosluk.m : Tema.Bosluk.s + 2) }
-    private var eylemBoyu: DugmeStili.Boy { boy == .kahraman ? .buyuk : .kucuk }
-    private var eylemPayi: CGFloat { (yukseklik - (boy == .kahraman ? Tema.Boy.dugmeBuyuk : Tema.Boy.dugmeKucuk)) / 2 }
+    private var zemin: Color { boy == .kahraman && (uzerinde || odakta) ? Tema.yuzey3 : Tema.yuzey2 }
+    private var cerceveRengi: Color {
+        if hata != nil { return Tema.hata }
+        if odakta { return Tema.parlak }
+        if uzerinde { return Tema.cizgiHover }
+        return boy == .kahraman ? Tema.cizgiKahraman : Tema.cizgiBelirgin
+    }
 
     var body: some View {
         let h = EtkilesimHali(hover: uzerinde, basili: false, odak: odakta, zorla: zorla)
         VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
-            HStack(spacing: Tema.Bosluk.s + 2) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: simgeBoyu, weight: .medium))
-                    .foregroundStyle(h.odak ? Tema.parlak : Tema.solukGumus)
-                    .accessibilityHidden(true)
-                ZStack(alignment: .leading) {
-                    if metin.isEmpty {
-                        Text(verbatim: yerTutucu).font(yazi).foregroundStyle(Tema.solukGumus).lineLimit(1).allowsHitTesting(false)
-                    }
-                    TextField("", text: $metin)
-                        .textFieldStyle(.plain).font(yazi).foregroundStyle(Tema.parlak)
-                        .focused($odakta)
-                        .focusEffectDisabled()
-                        .onSubmit { (gonder ?? eylem?.calistir)?() }
-                        .accessibilityLabel(Text(verbatim: yerTutucu))
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if yukleniyor {
-                    DonenIsaret(renk: Tema.ortaGumus, boyut: simgeBoyu - 3)
-                } else if !metin.isEmpty {
-                    Button { metin = "" } label: {
-                        Image(systemName: "xmark.circle.fill").font(.system(size: simgeBoyu)).frame(width: 24, height: 24)
-                    }
-                    .buttonStyle(TemizleStili()).focusEffectDisabled()
-                    .accessibilityLabel(Text(verbatim: "Temizle"))
-                }
-                if let eylem {
-                    Button(action: eylem.calistir) { Text(verbatim: eylem.baslik) }
-                        .dugme(.birincil, eylemBoyu)
-                        .disabled(metin.trimmingCharacters(in: .whitespaces).isEmpty || yukleniyor)
-                }
-            }
-            .padding(.leading, yanPay)
-            .padding(.trailing, eylem == nil ? yanPay : eylemPayi)
-            .frame(height: yukseklik)
-            .background(Tema.yuzey2, in: RoundedRectangle(cornerRadius: kose))
-            .overlay {
-                RoundedRectangle(cornerRadius: kose)
-                    .strokeBorder(hata != nil ? Tema.hata : (h.odak ? Tema.parlak : (h.hover ? Tema.cizgiHover : Tema.cizgiBelirgin)), lineWidth: h.odak ? 1.5 : 1)
-            }
-            .overlay {
-                if h.odak {
-                    RoundedRectangle(cornerRadius: kose + 4).strokeBorder(Tema.halkaSoluk, lineWidth: 4).padding(-4)
-                }
-            }
-            .opacity(etkin ? 1 : 0.4)
-            .onHover { uzerinde = $0 }
-            .hareket(deger: h)
+            alan(h)
             if let hata {
                 Label { Text(verbatim: hata).font(Tema.Yazi.kucuk).foregroundStyle(Tema.hataMetin) } icon: {
                     Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Tema.hata)
                 }
-                .accessibilityLabel(Text(verbatim: "Hata: \(hata)"))
+                .accessibilityHidden(true)
             }
         }
+        .onChange(of: hata) { _, yeni in
+            if let yeni { AccessibilityNotification.Announcement("Hata: \(yeni)").post() }
+        }
+    }
+
+    private func alan(_ h: EtkilesimHali) -> some View {
+        HStack(spacing: Tema.Bosluk.s + 2) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: simgeBoyu, weight: .medium))
+                .foregroundStyle(h.odak ? Tema.parlak : Tema.solukGumus)
+                .accessibilityHidden(true)
+            ZStack(alignment: .leading) {
+                if metin.isEmpty {
+                    Text(verbatim: yerTutucu).font(yazi).foregroundStyle(Tema.solukGumus).lineLimit(1).allowsHitTesting(false)
+                }
+                TextField("", text: $metin)
+                    .textFieldStyle(.plain).font(yazi).foregroundStyle(Tema.parlak)
+                    .focused(odakBagi)
+                    .focusEffectDisabled()
+                    .onSubmit { if gonderilebilir { (gonder ?? eylem?.calistir)?() } }
+                    .accessibilityLabel(Text(verbatim: yerTutucu))
+                    .accessibilityValue(Text(verbatim: yukleniyor ? "yükleniyor" : (hata.map { "Hata: \($0)" } ?? "")))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if yukleniyor {
+                DonenIsaret(renk: Tema.ortaGumus, boyut: simgeBoyu - 3)
+            } else if !metin.isEmpty {
+                Button { metin = ""; odakBagi.wrappedValue = true } label: {
+                    Image(systemName: "xmark.circle.fill").font(.system(size: simgeBoyu)).frame(width: 24, height: 24)
+                }
+                .buttonStyle(TemizleStili()).focusEffectDisabled()
+                .accessibilityLabel(Text(verbatim: "Temizle"))
+            }
+            if let eylem {
+                Button(action: eylem.calistir) { Text(verbatim: eylem.baslik) }
+                    .buttonStyle(DugmeStili(aile: .birincil, boy: boy == .kahraman ? .buyuk : .kucuk, ozelYukseklik: icYukseklik, ozelKose: icKose,
+                                            halkaIcte: true, zeminsizDevreDisi: true))
+                    .focusEffectDisabled()
+                    .disabled(!gonderilebilir)
+            }
+        }
+        .padding(.leading, yanPay)
+        .padding(.trailing, eylem == nil ? yanPay : pay)
+        .frame(height: yukseklik)
+        .background(zemin, in: RoundedRectangle(cornerRadius: kose))
+        .overlay { RoundedRectangle(cornerRadius: kose).strokeBorder(cerceveRengi, lineWidth: h.odak ? 1.5 : 1) }
+        .overlay {
+            if h.odak { RoundedRectangle(cornerRadius: kose + 4).strokeBorder(Tema.halkaSoluk, lineWidth: 4).padding(-4) }
+        }
+        .contentShape(RoundedRectangle(cornerRadius: kose))
+        .onTapGesture { odakBagi.wrappedValue = true }
+        .opacity(etkin ? 1 : 0.4)
+        .onHover { uzerinde = $0 }
+        .hareket(deger: h)
     }
 }
 

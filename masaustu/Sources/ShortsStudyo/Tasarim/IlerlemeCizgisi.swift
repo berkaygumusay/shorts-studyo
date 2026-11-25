@@ -1,42 +1,52 @@
 import SwiftUI
 
-/// İlerleme: belirli (deger 0...1) ucunda playhead taşır; belirsiz (nil) kayan kısa bir parça.
+/// İlerleme: belirli (deger 0...1) ucunda playhead taşır; belirsiz (nil) kayan kısa bir parça. İki hâl arası solarak geçer.
 struct IlerlemeCizgisi: View {
     let deger: Double?
     var etiket = "İlerleme"
-    @Environment(\.accessibilityReduceMotion) private var azalt
-    @Environment(\.onizlemede) private var onizlemede
-    @State private var faz = false
-    private let kalinlik: CGFloat = 4
+
+    private var temiz: Double? { deger.flatMap { $0.isFinite ? min(max($0, 0), 1) : 0 } }
 
     var body: some View {
         GeometryReader { g in
             let w = g.size.width
+            let kalin = Tema.Boy.ilerlemeCubuk, tepe = Tema.Boy.ilerlemePlayheadYuk, pk = Tema.Boy.playheadKalinlik
             ZStack(alignment: .leading) {
-                Capsule().fill(Tema.yuzey3)
-                if let d = deger {
-                    let x = w * min(max(d, 0), 1)
-                    Capsule().fill(Tema.acik).frame(width: max(x, kalinlik))
-                    Capsule().fill(Tema.parlak).frame(width: Tema.Boy.playheadKalinlik, height: kalinlik + 8)
-                        .offset(x: min(max(x - 1, 0), w - Tema.Boy.playheadKalinlik))
-                } else {
-                    let parca = w * 0.3
-                    Capsule().fill(Tema.acik).frame(width: parca)
-                        .offset(x: onizlemede || azalt ? w * 0.35 : (faz ? w - parca : 0))
-                        .opacity(azalt && faz ? 0.45 : 1)
+                Capsule().fill(Tema.yuzey3).frame(height: kalin)
+                let d = temiz ?? 0
+                let x = (w - pk) * d
+                // Dolgu playhead'e 2 pt kala biter; %0'da dolgu yok.
+                if x - Tema.Boy.ilerlemeAralik > kalin / 2 {
+                    Capsule().fill(Tema.acik).frame(width: x - Tema.Boy.ilerlemeAralik, height: kalin).opacity(temiz == nil ? 0 : 1)
                 }
+                Capsule().fill(Tema.parlak).frame(width: pk, height: tepe).offset(x: x).opacity(temiz == nil ? 0 : 1)
+                Belirsiz(genislik: w, kalin: kalin).opacity(temiz == nil ? 1 : 0)
             }
-            .frame(height: kalinlik + 8)
+            .frame(width: w, height: g.size.height, alignment: .leading)
             .clipped()
-            .frame(maxHeight: .infinity, alignment: .center)
         }
-        .frame(height: kalinlik + 8)
-        .onAppear {
-            guard deger == nil, !onizlemede else { return }
-            withAnimation(.easeInOut(duration: azalt ? 1.2 : 1.1).repeatForever(autoreverses: true)) { faz = true }
-        }
+        .frame(height: Tema.Boy.ilerlemePlayheadYuk)
+        .animation(.easeOut(duration: Tema.Sure.hover), value: temiz == nil)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: etiket))
-        .accessibilityValue(Text(verbatim: deger.map { "yüzde \(Int(($0 * 100).rounded()))" } ?? "sürüyor"))
+        .accessibilityValue(Text(verbatim: temiz.map { "yüzde \(Int(($0 * 100).rounded()))" } ?? "sürüyor"))
+    }
+
+    /// Sürekli hareket yalnız bu çocuğun içinde animasyonlanır; üst yerleşime sızmaz.
+    private struct Belirsiz: View {
+        let genislik: CGFloat
+        let kalin: CGFloat
+        @Environment(\.accessibilityReduceMotion) private var azalt
+        @Environment(\.onizlemede) private var onizlemede
+        @State private var faz = false
+
+        var body: some View {
+            let parca = genislik * 0.3
+            Capsule().fill(Tema.acik).frame(width: parca, height: kalin)
+                .offset(x: onizlemede || azalt ? genislik * 0.35 : (faz ? genislik - parca : 0))
+                .opacity(azalt && !onizlemede ? (faz ? 0.45 : 1) : 1)
+                .animation(onizlemede ? nil : .easeInOut(duration: 1.1).repeatForever(autoreverses: true), value: faz)
+                .onAppear { if !onizlemede { faz = true } }
+        }
     }
 }

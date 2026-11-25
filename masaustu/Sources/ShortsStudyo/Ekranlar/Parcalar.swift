@@ -44,8 +44,12 @@ struct KartDugmeStili: ButtonStyle {
         let soluklastir: Bool
         @Environment(\.isFocused) private var odakta
         @Environment(\.isEnabled) private var etkin
+        @State private var uzerinde = false
         var body: some View {
             icerik
+                .background { RoundedRectangle(cornerRadius: Tema.Kose.kontrol).fill(Tema.yuzey2).padding(-6).opacity(uzerinde && etkin ? 1 : 0) }
+                .onHover { uzerinde = $0 }
+                .hareket(deger: uzerinde)
                 .opacity(etkin || !soluklastir ? (basili ? 0.8 : 1) : 0.5)
                 .contentShape(Rectangle())
                 .overlay { if odakta { RoundedRectangle(cornerRadius: 10).strokeBorder(Tema.halka, lineWidth: Tema.Boy.halkaKalinlik).padding(-4) } }

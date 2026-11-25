@@ -10,11 +10,11 @@ struct BilesenKatalogu: View {
 
     var body: some View {
         SayfaDuzeni {
-            VStack(alignment: .leading, spacing: Tema.Bosluk.xl - 4) {
+            VStack(alignment: .leading, spacing: Tema.Bosluk.l + 2) {
                 Text(verbatim: "Tasarım sistemi").font(Tema.Yazi.baslik1).foregroundStyle(Tema.parlak)
                 HStack(alignment: .top, spacing: Tema.Bosluk.xl) {
                     dugmeler
-                    VStack(alignment: .leading, spacing: Tema.Bosluk.xl - 4) { bildirimler; kutular }
+                    VStack(alignment: .leading, spacing: Tema.Bosluk.l + 2) { bildirimler; kutular }
                 }
                 arama
                 gorseller
@@ -22,7 +22,7 @@ struct BilesenKatalogu: View {
                 HStack(alignment: .top, spacing: Tema.Bosluk.xxl) { kucukler; ilerleme }
                 durumlar
             }
-            .padding(.vertical, Tema.Bosluk.xl - 4)
+            .padding(.vertical, Tema.Bosluk.l + 2)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Tema.tuval)
@@ -99,7 +99,7 @@ struct BilesenKatalogu: View {
             HStack(alignment: .top, spacing: Tema.Bosluk.xxl) {
                 ForEach(0..<4, id: \.self) { i in
                     VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
-                        KareGorsel(oran: .dikey, durum: [.hazir(d), .yukleniyor, .bos, .hata("Yüklenemedi")][i]).frame(width: 84)
+                        KareGorsel(oran: .dikey, durum: [.hazir(d), .yukleniyor, .bos, .hata("Yüklenemedi")][i]).frame(width: 68)
                         Text(verbatim: ["Hazır", "Yükleniyor", "Boş", "Hata"][i]).font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
                     }
                 }
@@ -134,12 +134,15 @@ struct BilesenKatalogu: View {
 
     private func kart(_ hal: ZorlananHal?, secili: Bool) -> some View {
         Button { } label: {
-            VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
-                KareGorsel(oran: .yatay, durum: .hazir(gorsel("kart", 16.0 / 9.0)))
-                Text(verbatim: "Sisli kabin").font(Tema.Yazi.ikincilKalin).foregroundStyle(Tema.parlak).lineLimit(1)
-                Rozet(metin: "2 kaynak")
+            VStack(alignment: .leading, spacing: 0) {
+                KareGorsel(oran: .yatay, durum: .hazir(gorsel("dag-gol", 16.0 / 9.0)), kose: 0, etiket: "Sisli kabin karesi")
+                VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+                    Text(verbatim: "Sisli kabin").font(Tema.Yazi.ikincilKalin).foregroundStyle(Tema.parlak).lineLimit(1)
+                    Rozet(metin: "2 kaynak")
+                }
+                .padding(Tema.Bosluk.m)
             }
-            .frame(width: kolon - 24, alignment: .leading)
+            .frame(width: kolon, alignment: .leading)
         }
         .gorselKart(secili: secili)
         .environment(\.zorlaHal, hal ?? genelHal)
@@ -149,7 +152,7 @@ struct BilesenKatalogu: View {
         bolum("Rozet, çip, segment, kısayol") {
             VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
                 HStack(spacing: Tema.Bosluk.s) {
-                    Rozet(metin: "Kanıtlı"); Rozet(metin: "Önerilen", tur: .parlak); Rozet(metin: "Kaynak yok", tur: .bilinmiyor)
+                    Rozet(metin: "Kanıtlı"); Rozet(metin: "Önerilen", tur: .parlak); Rozet(metin: "Süre", tur: .bilinmiyor)
                     Rozet(metin: "Doğrulanamadı", tur: .hata, simge: "exclamationmark.triangle.fill"); Rozet(metin: "11:42", simge: "clock")
                 }
                 HStack(spacing: Tema.Bosluk.s) {
@@ -162,6 +165,7 @@ struct BilesenKatalogu: View {
                     SegmentOrnegi()
                     SegmentOrnegi(basla: 1).environment(\.zorlaHal, .hover)
                     SegmentOrnegi().environment(\.zorlaHal, .odak)
+                    SegmentOrnegi().disabled(true)
                 }
             }
         }
@@ -182,13 +186,7 @@ struct BilesenKatalogu: View {
                         Text(verbatim: "Belirsiz").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
                     }
                 }
-                VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
-                    ForEach([true, false], id: \.self) { a in
-                        Text(verbatim: a ? "Seçili satır" : "Seçili değil").font(Tema.Yazi.ikincil).foregroundStyle(a ? Tema.parlak : Tema.ortaGumus)
-                            .padding(.leading, Tema.Bosluk.m).padding(.vertical, Tema.Bosluk.s).frame(width: 120, alignment: .leading)
-                            .oynatmaKenari(aktif: a)
-                    }
-                }
+                OynatmaOrnegi()
             }
         }
     }
@@ -198,7 +196,7 @@ struct BilesenKatalogu: View {
             VStack(alignment: .leading, spacing: Tema.Bosluk.s + 2) {
                 ToastGorunumu(mesaj: ToastMesaji(metin: "Metin kopyalandı", tur: .basari))
                 ToastGorunumu(mesaj: ToastMesaji(metin: "Sunucu yeniden başlatıldı"))
-                ToastGorunumu(mesaj: ToastMesaji(metin: "Kare kaydedilemedi", tur: .hata))
+                ToastGorunumu(mesaj: ToastMesaji(metin: "Kare kaydedilemedi", tur: .hata)) { }
             }
         }
     }
@@ -210,21 +208,29 @@ struct BilesenKatalogu: View {
                 UyariSatiri(metin: "Diskte 1,2 GB kaldı")
                 BilgiKutusu(metin: "Keşif iptal edildi")
             }
-            .frame(width: 310)
+            .frame(width: 286)
         }
     }
 
     private var durumlar: some View {
         HStack(alignment: .top, spacing: Tema.Bosluk.xxl) {
-            bolum("Boş durum") {
+            bolum("Başlıklar") {
+            VStack(alignment: .leading, spacing: Tema.Bosluk.s + 2) {
+                SayfaBolumu(metin: "Senden bekleyen")
+                BolumBasligi(metin: "Önceki videolar")
+                KenarBasligi(metin: "Keşifler")
+            }
+            .frame(width: 150, alignment: .leading)
+        }
+        bolum("Boş durum") {
                 BosDurum(simge: "film", baslik: "Henüz video yok", aciklama: "Bir oyun seç, Shorts için konular burada çıksın.",
                          eylem: AramaEylemi(baslik: "Yeni video") { })
-                    .frame(width: 380).padding(.vertical, Tema.Bosluk.s)
+                    .frame(width: 340)
                     .background(Tema.yuzey1, in: RoundedRectangle(cornerRadius: Tema.Kose.kart))
                     .overlay { RoundedRectangle(cornerRadius: Tema.Kose.kart).strokeBorder(Tema.cizgi, lineWidth: 1) }
             }
             bolum("Yükleniyor durumu") {
-                YukleniyorDurumu(satir: 4, kareli: true).frame(width: 380)
+                YukleniyorDurumu(satir: 4, kareli: true).frame(width: 340)
             }
         }
     }
@@ -266,6 +272,24 @@ private struct SegmentOrnegi: View {
     @State var secim: Int
     init(basla: Int = 0) { _secim = State(initialValue: basla) }
     var body: some View {
-        Segment(secenekler: [(0, "Hepsi"), (1, "Seçilebilir"), (2, "Kilitli")], secim: $secim)
+        Segment(secenekler: [(0, "Hepsi"), (1, "Seçilebilir")], secim: $secim, etiket: "Konu süzgeci")
+    }
+}
+
+private struct OynatmaOrnegi: View {
+    @State private var secili = 0
+    @Namespace private var alan
+    var body: some View {
+        VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+            ForEach(0..<3, id: \.self) { i in
+                Button { secili = i } label: {
+                    Text(verbatim: ["Konu seç", "Metni onayla", "Üretim"][i]).font(Tema.Yazi.ikincil)
+                        .foregroundStyle(secili == i ? Tema.parlak : Tema.ortaGumus)
+                        .padding(.leading, Tema.Bosluk.m).frame(width: 130, height: 28, alignment: .leading)
+                        .oynatmaKenari(aktif: secili == i, alan: alan)
+                }
+                .dugme(.sessiz, .kucuk)
+            }
+        }
     }
 }

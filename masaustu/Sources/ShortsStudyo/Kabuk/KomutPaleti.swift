@@ -22,7 +22,7 @@ struct KomutPaleti: View {
                 .onTapGesture { uygulama.paletKapat() }
                 .accessibilityHidden(true)
             VStack(spacing: 0) {
-                TextField("", text: $sorgu, prompt: Text(verbatim: "Komut ya da kayıt ara…").foregroundStyle(Tema.ikincil))
+                TextField("", text: $sorgu, prompt: Text(verbatim: "Komut ya da kayıt ara…").foregroundStyle(Tema.solukGumus))
                     .alan().focused($odakta)
                     .accessibilityLabel(Text(verbatim: "Komut ara"))
                     .padding(10)

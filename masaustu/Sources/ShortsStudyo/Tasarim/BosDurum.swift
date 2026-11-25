@@ -9,18 +9,14 @@ struct BosDurum: View {
 
     var body: some View {
         VStack(spacing: Tema.Bosluk.l) {
-            Image(systemName: simge)
-                .font(.system(size: 18, weight: .regular)).foregroundStyle(Tema.ortaGumus)
-                .frame(width: 44, height: 44)
-                .background(Tema.yuzey1, in: RoundedRectangle(cornerRadius: Tema.Kose.kart))
-                .overlay { RoundedRectangle(cornerRadius: Tema.Kose.kart).strokeBorder(Tema.cizgi, lineWidth: 1) }
+            Image(systemName: simge).font(.system(size: Tema.Boy.bosSimge, weight: .thin)).foregroundStyle(Tema.ortaGumus)
                 .accessibilityHidden(true)
             VStack(spacing: Tema.Bosluk.xs + 2) {
                 Text(verbatim: baslik).font(Tema.Yazi.baslik2).foregroundStyle(Tema.parlak).multilineTextAlignment(.center)
                     .accessibilityAddTraits(.isHeader)
                 if let aciklama {
                     Text(verbatim: aciklama).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus).multilineTextAlignment(.center)
-                        .frame(maxWidth: 360)
+                        .frame(maxWidth: Tema.Boy.bosMetinEn)
                 }
             }
             if let eylem {
@@ -28,7 +24,7 @@ struct BosDurum: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, Tema.Bosluk.xxl)
+        .padding(.vertical, Tema.Bosluk.xl)
         .accessibilityElement(children: .contain)
     }
 }

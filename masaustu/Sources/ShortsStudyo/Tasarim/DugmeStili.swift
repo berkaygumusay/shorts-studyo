@@ -8,13 +8,19 @@ struct DugmeStili: ButtonStyle {
     var aile: Aile = .ikincil
     var boy: Boy = .orta
     var yukleniyor = false
+    /// Arama alanı gibi kapsayıcılar için: özel yükseklik/köşe, halka içeride, devre dışıyken zeminsiz.
+    var ozelYukseklik: CGFloat?
+    var ozelKose: CGFloat?
+    var halkaIcte = false
+    var zeminsizDevreDisi = false
 
     func makeBody(configuration: Configuration) -> some View {
         Govde(stil: self, icerik: configuration.label, basili: configuration.isPressed)
     }
 
     fileprivate var yukseklik: CGFloat {
-        switch boy { case .buyuk: Tema.Boy.dugmeBuyuk; case .orta: Tema.Boy.dugmeOrta; case .kucuk: Tema.Boy.dugmeKucuk }
+        if let ozelYukseklik { return ozelYukseklik }
+        switch boy { case .buyuk: return Tema.Boy.dugmeBuyuk; case .orta: return Tema.Boy.dugmeOrta; case .kucuk: return Tema.Boy.dugmeKucuk }
     }
     fileprivate var yazi: Font {
         switch boy { case .buyuk: Tema.Yazi.govdeKalin; case .orta: Font.system(size: 13, weight: .medium); case .kucuk: Tema.Yazi.kucukKalin }
@@ -30,33 +36,47 @@ struct DugmeStili: ButtonStyle {
         @Environment(\.isEnabled) private var etkin
         @Environment(\.isFocused) private var odakta
         @Environment(\.zorlaHal) private var zorla
+        @Environment(\.accessibilityReduceMotion) private var azalt
         @State private var uzerinde = false
 
+        /// Yükleniyor sırasında düğme devre dışıdır ama soluk görünmez.
+        private var kapali: Bool { !etkin && !stil.yukleniyor }
         private var hal: EtkilesimHali { EtkilesimHali(hover: uzerinde, basili: basili, odak: odakta, zorla: zorla) }
-        private var kose: CGFloat { Tema.Kose.kontrol }
+        private var kose: CGFloat { stil.ozelKose ?? Tema.Kose.kontrol }
 
         var body: some View {
             let h = hal, a = stil.aile
+            let sekil = RoundedRectangle(cornerRadius: kose)
             ZStack {
-                icerik.opacity(stil.yukleniyor ? 0 : 1)
+                icerik.opacity(stil.yukleniyor ? 0 : 1).lineLimit(1)
                 if stil.yukleniyor { DonenIsaret(renk: yazi(h)) }
             }
             .font(stil.yazi)
             .foregroundStyle(yazi(h))
             .padding(.horizontal, a == .simge ? 0 : stil.yatayPay)
-            .frame(width: a == .simge ? stil.yukseklik : nil, height: stil.yukseklik)
-            .background(zemin(h), in: RoundedRectangle(cornerRadius: kose))
-            .overlay { RoundedRectangle(cornerRadius: kose).strokeBorder(cerceve(h), lineWidth: 1) }
+            .frame(width: a == .simge ? stil.yukseklik : nil)
+            .frame(minHeight: stil.yukseklik, maxHeight: stil.ozelYukseklik)
+            .background(zemin(h), in: sekil)
             .overlay {
-                if h.odak && etkin {
-                    RoundedRectangle(cornerRadius: kose + Tema.Boy.halkaAralik + Tema.Boy.halkaKalinlik)
-                        .strokeBorder(Tema.halka, lineWidth: Tema.Boy.halkaKalinlik)
-                        .padding(-(Tema.Boy.halkaAralik + Tema.Boy.halkaKalinlik))
+                if a == .birincil && !kapali {
+                    sekil.strokeBorder(h.basili ? AnyShapeStyle(Color.clear) : AnyShapeStyle(Tema.metalParilti), lineWidth: 1)
+                } else {
+                    sekil.strokeBorder(cerceve(h), lineWidth: 1)
                 }
             }
-            .scaleEffect(h.basili && etkin ? 0.98 : 1)
-            .opacity(etkin || a == .birincil ? 1 : 0.4)
-            .contentShape(RoundedRectangle(cornerRadius: kose))
+            .overlay {
+                if h.odak && !kapali {
+                    if stil.halkaIcte {
+                        sekil.strokeBorder(Tema.halka, lineWidth: Tema.Boy.halkaKalinlik)
+                    } else {
+                        RoundedRectangle(cornerRadius: kose + Tema.Boy.halkaAralik + Tema.Boy.halkaKalinlik)
+                            .strokeBorder(Tema.halka, lineWidth: Tema.Boy.halkaKalinlik)
+                            .padding(-(Tema.Boy.halkaAralik + Tema.Boy.halkaKalinlik))
+                    }
+                }
+            }
+            .scaleEffect(h.basili && etkin && !azalt ? 0.98 : 1)
+            .contentShape(sekil)
             .allowsHitTesting(!stil.yukleniyor)
             .onHover { uzerinde = $0 }
             .hareket(deger: h)
@@ -64,30 +84,35 @@ struct DugmeStili: ButtonStyle {
         }
 
         private func yazi(_ h: EtkilesimHali) -> Color {
+            if kapali { return Tema.solukGumus }
             switch stil.aile {
-            case .birincil: etkin ? Tema.siyahMetin : Tema.solukGumus
-            case .ikincil: h.hover || h.basili ? Tema.parlak : Tema.acik
-            case .sessiz, .simge: h.hover || h.basili ? Tema.parlak : Tema.ortaGumus
-            case .tehlike: Tema.hata
+            case .birincil: return Tema.siyahMetin
+            case .ikincil: return h.hover || h.basili ? Tema.parlak : Tema.acik
+            case .sessiz, .simge: return h.hover || h.basili ? Tema.parlak : Tema.ortaGumus
+            case .tehlike: return h.basili ? Tema.hataMetin : Tema.hata
             }
         }
 
-        private func zemin(_ h: EtkilesimHali) -> Color {
-            guard etkin else { return stil.aile == .birincil ? Tema.yuzey3 : Color.clear }
+        private func zemin(_ h: EtkilesimHali) -> AnyShapeStyle {
+            if kapali {
+                if stil.aile == .birincil && !stil.zeminsizDevreDisi { return AnyShapeStyle(Tema.yuzey3) }
+                return AnyShapeStyle(stil.aile == .ikincil ? Tema.yuzey1 : Color.clear)
+            }
             switch stil.aile {
-            case .birincil: return h.basili ? Tema.acik : (h.hover ? Tema.gumusHover : Tema.parlak)
-            case .ikincil: return h.basili ? Tema.yuzey1 : (h.hover ? Tema.yuzey3 : Tema.yuzey2)
-            case .sessiz, .simge: return h.basili ? Tema.yuzey3 : (h.hover ? Tema.yuzey2 : Color.clear)
-            case .tehlike: return h.basili ? Tema.hata.opacity(0.22) : (h.hover ? Tema.hata.opacity(0.12) : Color.clear)
+            case .birincil: return h.basili ? AnyShapeStyle(Tema.gumusBasili) : (h.hover ? AnyShapeStyle(Tema.metalHover) : AnyShapeStyle(Tema.metal))
+            case .ikincil: return AnyShapeStyle(h.basili ? Tema.yuzey1 : (h.hover ? Tema.yuzey3 : Tema.yuzey2))
+            case .sessiz, .simge: return AnyShapeStyle(h.basili ? Tema.yuzey3 : (h.hover ? Tema.yuzey2 : Color.clear))
+            case .tehlike: return AnyShapeStyle(h.basili ? Tema.hata.opacity(0.22) : (h.hover ? Tema.hata.opacity(0.12) : Color.clear))
             }
         }
 
         private func cerceve(_ h: EtkilesimHali) -> Color {
+            if kapali { return stil.aile == .ikincil ? Tema.cizgi : Color.clear }
             switch stil.aile {
-            case .birincil, .sessiz: Color.clear
-            case .ikincil: h.hover ? Tema.cizgiHover : Tema.cizgiBelirgin
-            case .simge: h.hover ? Tema.cizgiBelirgin : Tema.cizgi
-            case .tehlike: Tema.hataCerceve
+            case .birincil, .sessiz: return Color.clear
+            case .ikincil: return h.hover ? Tema.cizgiHover : Tema.cizgiBelirgin
+            case .simge: return h.hover ? Tema.cizgiBelirgin : Tema.cizgi
+            case .tehlike: return Tema.hataCerceve
             }
         }
     }
@@ -106,18 +131,16 @@ struct DonenIsaret: View {
             .stroke(renk, style: StrokeStyle(lineWidth: 2, lineCap: .round))
             .frame(width: boyut, height: boyut)
             .rotationEffect(.degrees(aci))
-            .onAppear {
-                guard !azalt, !onizlemede else { return }
-                withAnimation(.linear(duration: 0.9).repeatForever(autoreverses: false)) { aci = 360 }
-            }
+            .animation(azalt || onizlemede ? nil : .linear(duration: 0.9).repeatForever(autoreverses: false), value: aci)
+            .onAppear { if !azalt && !onizlemede { aci = 360 } }
             .accessibilityHidden(true)
     }
 }
 
 extension View {
-    /// Düğmeye aile ve boy verir; sistem odak halkasını kapatır (yerine kendi 2 pt halkası var).
+    /// Düğmeye aile ve boy verir; sistem odak halkasını kapatır. `yukleniyor` klavye, VoiceOver ve kısayolu da kapatır.
     func dugme(_ aile: DugmeStili.Aile = .ikincil, _ boy: DugmeStili.Boy = .orta, yukleniyor: Bool = false) -> some View {
-        buttonStyle(DugmeStili(aile: aile, boy: boy, yukleniyor: yukleniyor)).focusEffectDisabled()
+        buttonStyle(DugmeStili(aile: aile, boy: boy, yukleniyor: yukleniyor)).focusEffectDisabled().disabled(yukleniyor)
     }
 }
 

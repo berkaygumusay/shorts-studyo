@@ -1,19 +1,18 @@
 import SwiftUI
 
-/// Görüntülü nesne için kart: hover'da yüzey + çizgi, seçili 2 pt parlak çerçeve. Gölge yok.
+/// Görüntülü nesne için kart: içerik kenardan kenara (görsel üstte, metin payı kendi içinde); gölge yok.
+/// Hover yüzey3, basılı yüzey4; seçili: yüzey3 zemin + 2 pt gümüş çerçeve + solda playhead; odak: ayrık dış halka.
 struct GorselKartStili: ButtonStyle {
     var secili = false
-    var bosluk: CGFloat = Tema.Bosluk.m
 
     func makeBody(configuration: Configuration) -> some View {
-        Govde(icerik: configuration.label, basili: configuration.isPressed, secili: secili, bosluk: bosluk)
+        Govde(icerik: configuration.label, basili: configuration.isPressed, secili: secili)
     }
 
     private struct Govde<I: View>: View {
         let icerik: I
         let basili: Bool
         let secili: Bool
-        let bosluk: CGFloat
         @Environment(\.isEnabled) private var etkin
         @Environment(\.isFocused) private var odakta
         @Environment(\.zorlaHal) private var zorla
@@ -21,20 +20,19 @@ struct GorselKartStili: ButtonStyle {
 
         var body: some View {
             let h = EtkilesimHali(hover: uzerinde, basili: basili, odak: odakta, zorla: zorla)
+            let sekil = RoundedRectangle(cornerRadius: Tema.Kose.kart)
             icerik
-                .padding(bosluk)
-                .background(h.basili ? Tema.yuzey3 : (h.hover ? Tema.yuzey2 : Tema.yuzey1), in: RoundedRectangle(cornerRadius: Tema.Kose.kart))
-                .overlay {
-                    RoundedRectangle(cornerRadius: Tema.Kose.kart)
-                        .strokeBorder(secili ? Tema.parlak : (h.hover ? Tema.cizgiHover : Tema.cizgi), lineWidth: secili ? 2 : 1)
+                .background(h.basili ? Tema.yuzeBasili : (secili || h.hover ? Tema.yuzey3 : Tema.yuzey1))
+                .clipShape(sekil)
+                .overlay { sekil.strokeBorder(secili ? Tema.acik : (h.hover ? Tema.cizgiHover : Tema.cizgi), lineWidth: secili ? 2 : 1) }
+                .overlay(alignment: .leading) {
+                    if secili { OynatmaCizgisi().padding(.vertical, Tema.Bosluk.m).offset(x: -Tema.Bosluk.s + 1) }
                 }
                 .overlay {
-                    if h.odak {
-                        RoundedRectangle(cornerRadius: Tema.Kose.kart + 4).strokeBorder(Tema.halka, lineWidth: Tema.Boy.halkaKalinlik).padding(-4)
-                    }
+                    if h.odak { RoundedRectangle(cornerRadius: Tema.Kose.kart + 4).strokeBorder(Tema.halka, lineWidth: Tema.Boy.halkaKalinlik).padding(-4) }
                 }
                 .opacity(etkin ? 1 : 0.45)
-                .contentShape(RoundedRectangle(cornerRadius: Tema.Kose.kart))
+                .contentShape(sekil)
                 .onHover { uzerinde = $0 }
                 .hareket(deger: h)
                 .accessibilityAddTraits(secili ? .isSelected : [])
@@ -54,8 +52,8 @@ struct KartStili: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding(Tema.Bosluk.m)
-            .background(Tema.yuzey1, in: RoundedRectangle(cornerRadius: Tema.Kose.kart))
-            .overlay { RoundedRectangle(cornerRadius: Tema.Kose.kart).strokeBorder(secili ? Tema.parlak : Tema.cizgi, lineWidth: secili ? 2 : 1) }
+                        .background(secili ? Tema.yuzey3 : Tema.yuzey1, in: RoundedRectangle(cornerRadius: Tema.Kose.kart))
+            .overlay { RoundedRectangle(cornerRadius: Tema.Kose.kart).strokeBorder(secili ? Tema.acik : Tema.cizgi, lineWidth: secili ? 2 : 1) }
     }
 }
 

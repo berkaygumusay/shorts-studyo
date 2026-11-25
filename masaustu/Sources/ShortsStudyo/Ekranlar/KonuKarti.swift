@@ -101,10 +101,11 @@ struct KonuKarti: View {
                 Text(verbatim: m.kanal)
                 Image(systemName: acik ? "chevron.down" : "chevron.right").font(.system(size: 7, weight: .bold)).accessibilityHidden(true)
             }
-            .font(.system(size: 11)).foregroundStyle(Tema.gumus)
-            .padding(.horizontal, 8).padding(.vertical, 1)
-            .background(Tema.dugmeZemin, in: Capsule())
-            .overlay { Capsule().strokeBorder(Tema.dugmeCizgi, lineWidth: 1) }
+            .font(Tema.Yazi.kucukKalin).foregroundStyle(Tema.acik)
+            .padding(.horizontal, Tema.Bosluk.s)
+            .frame(height: Tema.Boy.rozet)
+            .background(Tema.yuzey2, in: RoundedRectangle(cornerRadius: Tema.Boy.rozet / 2))
+            .overlay { RoundedRectangle(cornerRadius: Tema.Boy.rozet / 2).strokeBorder(Tema.cizgiBelirgin, lineWidth: 1) }
         }
         .buttonStyle(KartDugmeStili()).focusEffectDisabled()
         .accessibilityLabel(Text(verbatim: "\(m.kanal), kaynakları göster"))

@@ -60,7 +60,7 @@ struct YeniKesifEkrani: View {
             KaynakTuruSatiri()
             bolum("Oyun")
             HStack(spacing: 8) {
-                TextField("", text: $metin, prompt: Text(verbatim: "Oyun adı").foregroundStyle(Tema.ikincil))
+                TextField("", text: $metin, prompt: Text(verbatim: "Oyun adı").foregroundStyle(Tema.solukGumus))
                     .alan().focused($odakta)
                     .accessibilityLabel(Text(verbatim: "Oyun adı"))
                     .onSubmit { giris.ara(metin) }   // Return yalnız aramayı başlatır

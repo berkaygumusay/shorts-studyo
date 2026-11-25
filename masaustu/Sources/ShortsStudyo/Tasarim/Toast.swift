@@ -5,21 +5,32 @@ struct ToastMesaji: Equatable, Identifiable {
     let id = UUID()
     var metin: String
     var tur: Tur = .bilgi
+
+    /// Hata kalıcıdır (kapat düğmesiyle kapanır); diğerleri 4 sn sonra söner.
+    var kalici: Bool { tur == .hata }
+    var duyuru: String { tur == .hata ? "Hata: \(metin)" : metin }
 }
 
 /// Alt ortada kısa bildirim. Eylem adı süreç boyunca aynı kalır ("Kopyala" -> "Kopyalandı").
 struct ToastGorunumu: View {
     let mesaj: ToastMesaji
+    var kapat: (() -> Void)?
 
     var body: some View {
         HStack(spacing: Tema.Bosluk.s + 2) {
             Image(systemName: simge).font(.system(size: 14, weight: .semibold)).foregroundStyle(renk).accessibilityHidden(true)
             Text(verbatim: mesaj.metin).font(Tema.Yazi.ikincil).foregroundStyle(Tema.parlak).lineLimit(2)
+            if mesaj.kalici, let kapat {
+                Button(action: kapat) { Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)) }
+                    .dugme(.simge, .kucuk)
+                    .accessibilityLabel(Text(verbatim: "Kapat"))
+            }
         }
-        .padding(.horizontal, Tema.Bosluk.l).padding(.vertical, Tema.Bosluk.m - 1)
+        .padding(.leading, Tema.Bosluk.l).padding(.vertical, Tema.Bosluk.m - 1)
+        .padding(.trailing, mesaj.kalici && kapat != nil ? Tema.Bosluk.s : Tema.Bosluk.l)
         .yuzenKatman(kose: Tema.Kose.kart)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: mesaj.tur == .hata ? "Hata: \(mesaj.metin)" : mesaj.metin))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: mesaj.duyuru))
     }
 
     private var simge: String {
@@ -36,11 +47,12 @@ private struct ToastKatmani: ViewModifier {
     func body(content: Content) -> some View {
         content.overlay(alignment: .bottom) {
             if let m = mesaj {
-                ToastGorunumu(mesaj: m)
+                ToastGorunumu(mesaj: m, kapat: { mesaj = nil })
                     .padding(.bottom, Tema.Bosluk.xl)
                     .transition(azalt ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                     .task(id: m.id) {
-                        AccessibilityNotification.Announcement(m.metin).post()
+                        AccessibilityNotification.Announcement(m.duyuru).post()
+                        guard !m.kalici else { return }
                         try? await Task.sleep(for: sure)
                         if !Task.isCancelled, mesaj?.id == m.id { mesaj = nil }
                     }

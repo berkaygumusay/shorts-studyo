@@ -11,14 +11,20 @@ enum Tema {
     static let cizgi = Color.white.opacity(0.09)
     static let cizgiBelirgin = Color.white.opacity(0.16)
     static let cizgiHover = Color.white.opacity(0.28)
+    static let cizgiKahraman = Color.white.opacity(0.36)
+    static let yuzeBasili = Color(hex: 0x29292C)
 
     // MARK: Gümüş (soluk siyahta ≥ 4,5:1)
     static let beyaz = Color(hex: 0xFFFFFF)
     static let parlak = Color(hex: 0xF5F5F6)
     static let acik = Color(hex: 0xD6D6D9)
     static let ortaGumus = Color(hex: 0xA3A3A8)
-    static let solukGumus = Color(hex: 0x85858B)
-    static let gumusHover = Color(hex: 0xE6E6E8)
+    static let solukGumus = Color(hex: 0x86868C)
+    static let gumusBasili = Color(hex: 0xC4C4C9)
+    // Birincil düğme: hafif dikey gümüş geçiş (metal), abartısız.
+    static let metal = LinearGradient(colors: [Color(hex: 0xFFFFFF), Color(hex: 0xD2D2D6)], startPoint: .top, endPoint: .bottom)
+    static let metalHover = LinearGradient(colors: [Color(hex: 0xF0F0F2), Color(hex: 0xBEBEC3)], startPoint: .top, endPoint: .bottom)
+    static let metalParilti = LinearGradient(colors: [Color.white, Color.white.opacity(0)], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.5))
     static let siyahMetin = Color(hex: 0x000000)
 
     // MARK: Hata (kırmızı yalnız hata, kilit ve uyarı)
@@ -45,9 +51,9 @@ enum Tema {
     static let birincilMetin = siyahMetin
     static let metin = acik
     static let orta = ortaGumus
-    static let ikincil = solukGumus
+    static let ikincil = ortaGumus
     static let soluk = solukGumus
-    static let seciliCerceve = parlak
+    static let seciliCerceve = acik
     static let gumus = acik
     static let yerTutucu = yuzey2
 
@@ -93,11 +99,16 @@ enum Tema {
     }
     enum Kose {
         static let kontrol: CGFloat = 8, kart: CGFloat = 12, kahraman: CGFloat = 16, kare: CGFloat = 8, tus: CGFloat = 5
+        static let aramaOrta: CGFloat = 10, aramaKucuk: CGFloat = 9, icOrta: CGFloat = 5, icKucuk: CGFloat = 5
     }
     enum Boy {
         static let dugmeBuyuk: CGFloat = 44, dugmeOrta: CGFloat = 34, dugmeKucuk: CGFloat = 28
         static let aramaKahraman: CGFloat = 60, aramaOrta: CGFloat = 40, aramaKucuk: CGFloat = 32
         static let rozet: CGFloat = 22, cip: CGFloat = 28, segment: CGFloat = 28
+        static let aramaIcOrta: CGFloat = 30, aramaIcKucuk: CGFloat = 24
+        static let aramaPayKahraman: CGFloat = 8, aramaPayOrta: CGFloat = 5, aramaPayKucuk: CGFloat = 4
+        static let ilerlemeCubuk: CGFloat = 3, ilerlemePlayheadYuk: CGFloat = 11, ilerlemeAralik: CGFloat = 2
+        static let kareSimge: CGFloat = 20, bosSimge: CGFloat = 28, bosMetinEn: CGFloat = 360, tusEn: CGFloat = 20
         static let halkaKalinlik: CGFloat = 2, halkaAralik: CGFloat = 2
         static let playheadKalinlik: CGFloat = 2
         static let sayfaEnCok: CGFloat = 1280, darSayfa: CGFloat = 1100

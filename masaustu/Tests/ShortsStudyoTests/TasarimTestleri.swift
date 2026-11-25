@@ -16,7 +16,7 @@ struct TasarimTestleri {
     }
 
     @Test func solukGumusYuzeylerdeOkunur() {
-        for yuzey in [Tema.tuval, Tema.yuzey1, Tema.yuzey2] { #expect(oran(Tema.solukGumus, yuzey) >= 4.5) }
+        for yuzey in [Tema.tuval, Tema.yuzey1, Tema.yuzey2, Tema.yuzey3] { #expect(oran(Tema.solukGumus, yuzey) >= 4.5) }
     }
 
     @Test func birincilDugmeMetniOkunur() {
@@ -42,5 +42,23 @@ struct TasarimTestleri {
 
     @Test func eskiAdlarYeniDegerlereBagli() {
         #expect(Tema.zemin == Tema.tuval && Tema.yuzey == Tema.yuzey1 && Tema.dugmeZemin == Tema.yuzey2)
+    }
+
+    @Test func tusVeTehlikeMetniOkunur() {
+        #expect(oran(Tema.ortaGumus, Tema.yuzey3) >= 4.5)   // KisayolRozeti
+        #expect(oran(Tema.hataMetin, Tema.yuzey1) >= 4.5)   // tehlike basılı
+        #expect(oran(Tema.hata, Tema.tuval) >= 4.5)
+        #expect(oran(Tema.acik, Tema.yuzeBasili) >= 4.5)    // basılı kart
+    }
+
+    @Test func hataBildirimiKaliciVeDuyurusuHataIleBaslar() {
+        let h = ToastMesaji(metin: "Kare kaydedilemedi", tur: .hata)
+        #expect(h.kalici && h.duyuru == "Hata: Kare kaydedilemedi")
+        let b = ToastMesaji(metin: "Kopyalandı", tur: .basari)
+        #expect(!b.kalici && b.duyuru == "Kopyalandı")
+    }
+
+    @Test func eskiHiyerarsiAdlari() {
+        #expect(Tema.ikincil == Tema.ortaGumus && Tema.soluk == Tema.solukGumus && Tema.seciliCerceve == Tema.acik)
     }
 }

@@ -32,6 +32,7 @@ struct CipStili: ButtonStyle {
         @Environment(\.isFocused) private var odakta
         @Environment(\.zorlaHal) private var zorla
         @State private var uzerinde = false
+        private var kapsul: RoundedRectangle { RoundedRectangle(cornerRadius: Tema.Boy.cip / 2) }
         var body: some View {
             let h = EtkilesimHali(hover: uzerinde, basili: basili, odak: odakta, zorla: zorla)
             icerik
@@ -39,13 +40,13 @@ struct CipStili: ButtonStyle {
                 .foregroundStyle(secili ? Tema.siyahMetin : (h.hover || h.basili ? Tema.parlak : Tema.acik))
                 .padding(.horizontal, Tema.Bosluk.m)
                 .frame(height: Tema.Boy.cip)
-                .background(secili ? Tema.parlak : (h.basili ? Tema.yuzey3 : (h.hover ? Tema.yuzey3 : Tema.yuzey2)), in: Capsule())
-                .overlay { Capsule().strokeBorder(secili ? Color.clear : (h.hover ? Tema.cizgiHover : Tema.cizgiBelirgin), lineWidth: 1) }
+                .background(secili ? Tema.parlak : (h.basili ? Tema.yuzey3 : (h.hover ? Tema.yuzey3 : Tema.yuzey2)), in: kapsul)
+                .overlay { kapsul.strokeBorder(secili ? Color.clear : (h.hover ? Tema.cizgiHover : Tema.cizgiBelirgin), lineWidth: 1) }
                 .overlay {
-                    if h.odak { Capsule().strokeBorder(Tema.halka, lineWidth: Tema.Boy.halkaKalinlik).padding(-4) }
+                    if h.odak { RoundedRectangle(cornerRadius: Tema.Boy.cip / 2 + 4).strokeBorder(Tema.halka, lineWidth: Tema.Boy.halkaKalinlik).padding(-4) }
                 }
                 .opacity(etkin ? 1 : 0.4)
-                .contentShape(Capsule())
+                .contentShape(kapsul)
                 .onHover { uzerinde = $0 }
                 .hareket(deger: h)
         }

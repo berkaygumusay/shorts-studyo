@@ -45,7 +45,7 @@ private struct KabukIcerigi: View {
             // yakalanmıyor ve rengi `Tema`'dan gelmiyor; bu yüzden düz bir HStack.)
             HStack(spacing: 0) {
                 KenarListe(uygulama: uygulama, model: model)
-                    .frame(width: 214)
+                    .frame(width: 232)
                     .background { KenarArkaplani() }
                 Rectangle().fill(Tema.ustCizgi).frame(width: 1)
                 Detay(uygulama: uygulama, model: model)
