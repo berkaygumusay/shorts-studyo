@@ -104,10 +104,9 @@ struct KonuKarti: View {
             .font(Tema.Yazi.kucukKalin).foregroundStyle(Tema.acik)
             .padding(.horizontal, Tema.Bosluk.s)
             .frame(height: Tema.Boy.rozet)
-            .background(Tema.yuzey2, in: RoundedRectangle(cornerRadius: Tema.Boy.rozet / 2))
-            .overlay { RoundedRectangle(cornerRadius: Tema.Boy.rozet / 2).strokeBorder(Tema.cizgiBelirgin, lineWidth: 1) }
+            .kapsulZemin(yukseklik: Tema.Boy.rozet, dolgu: Tema.yuzey2, cizgi: Tema.cizgiBelirgin)
         }
-        .buttonStyle(KartDugmeStili()).focusEffectDisabled()
+        .buttonStyle(KartDugmeStili(kose: Tema.Boy.rozet / 2)).focusEffectDisabled()
         .accessibilityLabel(Text(verbatim: "\(m.kanal), kaynakları göster"))
         .accessibilityValue(Text(verbatim: acik ? "açık" : "kapalı"))
     }

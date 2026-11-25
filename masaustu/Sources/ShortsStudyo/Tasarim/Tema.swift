@@ -14,6 +14,8 @@ enum Tema {
     static let cizgiKahraman = Color.white.opacity(0.36)
     static let cizgiKahramanHover = Color.white.opacity(0.5)
     static let yuzeBasili = Color(hex: 0x29292C)
+    /// Opak kartın üstüne binen hover tonu.
+    static let kartHover = Color.white.opacity(0.06)
 
     // MARK: Gümüş (soluk siyahta ≥ 4,5:1)
     static let parlak = Color(hex: 0xF5F5F6)
@@ -33,6 +35,7 @@ enum Tema {
     static let hataZemin = Color(hex: 0xE5484D).opacity(0.10)
     static let hataCerceve = Color(hex: 0xE5484D).opacity(0.35)
 
+    static let playheadPay = Color.black.opacity(0.55)
     static let halka = Color(hex: 0xF5F5F6)
     static let halkaSoluk = Color.white.opacity(0.16)
     static let golge = Color(hex: 0x000000)
@@ -109,6 +112,7 @@ enum Tema {
         static let kareSimge: CGFloat = 20, bosSimge: CGFloat = 28, bosMetinEn: CGFloat = 360, tusEn: CGFloat = 20
         static let halkaKalinlik: CGFloat = 2, halkaAralik: CGFloat = 2
         static let playheadKalinlik: CGFloat = 2
+        static let kartPlayhead: CGFloat = 3, kartSeciliCerceve: CGFloat = 1.5
         static let sayfaEnCok: CGFloat = 1280, darSayfa: CGFloat = 1100
         static let kenarPayi: CGFloat = 32, darKenarPayi: CGFloat = 24
     }

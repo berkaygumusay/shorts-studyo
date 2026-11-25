@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Görüntülü nesne için kart: içerik kenardan kenara (görsel üstte, metin payı kendi içinde); gölge yok.
-/// Hover yüzey3, basılı yüzey4; seçili: yüzey3 zemin + 2 pt gümüş çerçeve + solda playhead; odak: ayrık dış halka.
+/// Hover yüzey3, basılı yüzey4; seçili: yüzey3 zemin + 1,5 pt orta gümüş çerçeve + içte solda 3 pt playhead; odak: ayrık dış halka.
 struct GorselKartStili: ButtonStyle {
     var secili = false
 
@@ -24,9 +24,9 @@ struct GorselKartStili: ButtonStyle {
             icerik
                 .background(h.basili ? Tema.yuzeBasili : (secili || h.hover ? Tema.yuzey3 : Tema.yuzey1))
                 .clipShape(sekil)
-                .overlay { sekil.strokeBorder(secili ? Tema.acik : (h.hover ? Tema.cizgiHover : Tema.cizgi), lineWidth: secili ? 2 : 1) }
+                .overlay { sekil.strokeBorder(secili ? Tema.ortaGumus : (h.hover ? Tema.cizgiHover : Tema.cizgi), lineWidth: secili ? Tema.Boy.kartSeciliCerceve : 1) }
                 .overlay(alignment: .leading) {
-                    if secili { OynatmaCizgisi().padding(.vertical, Tema.Bosluk.m) }
+                    if secili { KartPlayhead().padding(.vertical, Tema.Bosluk.m - 2).padding(.leading, Tema.Bosluk.xs + 1) }
                 }
                 .overlay {
                     if h.odak { RoundedRectangle(cornerRadius: Tema.Kose.kart + 4).strokeBorder(Tema.halka, lineWidth: Tema.Boy.halkaKalinlik).padding(-4) }
@@ -37,6 +37,17 @@ struct GorselKartStili: ButtonStyle {
                 .hareket(deger: h)
                 .accessibilityAddTraits(secili ? .isSelected : [])
         }
+    }
+}
+
+/// Görsel üstünde de okunur playhead: 3 pt parlak çizgi, arkasında ince koyu pay.
+struct KartPlayhead: View {
+    var body: some View {
+        ZStack {
+            Capsule().fill(Tema.playheadPay).frame(width: Tema.Boy.kartPlayhead + 2)
+            Capsule().fill(Tema.parlak).frame(width: Tema.Boy.kartPlayhead)
+        }
+        .accessibilityHidden(true)
     }
 }
 

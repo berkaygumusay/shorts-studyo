@@ -23,6 +23,9 @@ final class EkransizPencere: NSWindow {
     override func orderFrontRegardless() {}
     override func makeKeyAndOrderFront(_ sender: Any?) {}
     override func order(_ place: NSWindow.OrderingMode, relativeTo otherWin: Int) {}
+    override func setIsVisible(_ flag: Bool) {}
+    override func beginSheet(_ sheetWindow: NSWindow, completionHandler handler: ((NSApplication.ModalResponse) -> Void)? = nil) {}
+    override func addChildWindow(_ childWin: NSWindow, ordered place: NSWindow.OrderingMode) {}
 
     /// Çizimden önce: sürecin hiçbir penceresi görünür olmamalı.
     @MainActor static func gorunurPencereVarMi() -> Bool { NSApp.windows.contains { $0.isVisible } }

@@ -16,15 +16,10 @@ struct Rozet: View {
         .foregroundStyle(yazi)
         .padding(.horizontal, Tema.Bosluk.s)
         .frame(height: Tema.Boy.rozet)
-        .background { kapsul.inset(by: 0.5).fill(zemin) }
-        .overlay {
-            kapsul.inset(by: 0.5).stroke(cerceve, style: StrokeStyle(lineWidth: 1, dash: tur == .bilinmiyor ? [3, 2.5] : []))
-        }
+        .kapsulZemin(yukseklik: Tema.Boy.rozet, dolgu: zemin, cizgi: cerceve, kesik: tur == .bilinmiyor ? [3, 2.5] : [])
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: tur == .hata ? "Hata: \(metin)" : metin))
     }
-
-    private var kapsul: RoundedRectangle { RoundedRectangle(cornerRadius: Tema.Boy.rozet / 2) }
 
     private var yazi: Color {
         switch tur { case .notr: Tema.ortaGumus; case .parlak: Tema.siyahMetin; case .bilinmiyor: Tema.solukGumus; case .hata: Tema.hataMetin }

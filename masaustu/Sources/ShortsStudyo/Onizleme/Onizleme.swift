@@ -447,9 +447,18 @@ enum Onizleme {
         throw Hata(description: "beklenen koşul gerçekleşmedi: \(ne)")
     }
 
+    /// Görünür pencere varsa PNG yazılmaz: çıkış 3.
+    @MainActor
+    static func gorunurPencereDenetle() {
+        if EkransizPencere.gorunurPencereVarMi() {
+            FileHandle.standardError.write(Data("görünür pencere var; çizim durduruldu, PNG yazılmadı\n".utf8))
+            exit(3)
+        }
+    }
+
     @MainActor
     static func yaz(_ gorunum: AnyView, boyut: CGSize, cikti: String) async throws {
-        if EkransizPencere.gorunurPencereVarMi() { FileHandle.standardError.write(Data("görünür pencere var; çizilmedi\n".utf8)); exit(3) }
+        gorunurPencereDenetle()
         let pencere = EkransizPencere(boyut: boyut)
         pencere.appearance = NSAppearance(named: .darkAqua)
         pencere.backgroundColor = Tema.zeminNS
@@ -457,19 +466,21 @@ enum Onizleme {
         let host = NSHostingView(rootView: gorunum.preferredColorScheme(.dark))
         host.frame = CGRect(origin: .zero, size: boyut)
         pencere.contentView = host
-        // Düzen ve asenkron görev sonuçları için birkaç çizim turu.
+        // Düzen ve asenkron görev sonuçları için birkaç çizim turu; her turda pencere denetlenir.
         for _ in 0..<12 {
+            gorunurPencereDenetle()
             try await Task.sleep(for: .milliseconds(50))
             host.layoutSubtreeIfNeeded()
             host.displayIfNeeded()
         }
+        gorunurPencereDenetle()
         guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { throw Hata(description: "bitmap açılamadı") }
         host.cacheDisplay(in: host.bounds, to: rep)
         guard let png = rep.representation(using: .png, properties: [:]) else { throw Hata(description: "PNG üretilemedi") }
+        gorunurPencereDenetle()
         let hedef = URL(fileURLWithPath: cikti)
         try FileManager.default.createDirectory(at: hedef.deletingLastPathComponent(), withIntermediateDirectories: true)
         try png.write(to: hedef)
-        if EkransizPencere.gorunurPencereVarMi() { throw Hata(description: "çizim sırasında pencere göründü") }
     }
 }
 

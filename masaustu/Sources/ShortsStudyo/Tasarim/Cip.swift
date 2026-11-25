@@ -32,7 +32,6 @@ struct CipStili: ButtonStyle {
         @Environment(\.isFocused) private var odakta
         @Environment(\.zorlaHal) private var zorla
         @State private var uzerinde = false
-        private var kapsul: RoundedRectangle { RoundedRectangle(cornerRadius: Tema.Boy.cip / 2) }
         var body: some View {
             let h = EtkilesimHali(hover: uzerinde, basili: basili, odak: odakta, zorla: zorla)
             icerik
@@ -40,15 +39,37 @@ struct CipStili: ButtonStyle {
                 .foregroundStyle(secili ? Tema.siyahMetin : (h.hover || h.basili ? Tema.parlak : Tema.acik))
                 .padding(.horizontal, Tema.Bosluk.m)
                 .frame(height: Tema.Boy.cip)
-                .background { kapsul.inset(by: 0.5).fill(secili ? Tema.parlak : (h.basili ? Tema.yuzey3 : (h.hover ? Tema.yuzey3 : Tema.yuzey2))) }
-                .overlay { kapsul.inset(by: 0.5).stroke(secili ? Color.clear : (h.hover ? Tema.cizgiHover : Tema.cizgiBelirgin), lineWidth: 1) }
+                .kapsulZemin(yukseklik: Tema.Boy.cip, dolgu: secili ? Tema.parlak : (h.basili || h.hover ? Tema.yuzey3 : Tema.yuzey2),
+                             cizgi: secili ? Color.clear : (h.hover ? Tema.cizgiHover : Tema.cizgiBelirgin))
                 .overlay {
                     if h.odak { RoundedRectangle(cornerRadius: Tema.Boy.cip / 2 + 4).strokeBorder(Tema.halka, lineWidth: Tema.Boy.halkaKalinlik).padding(-4) }
                 }
                 .opacity(etkin ? 1 : 0.4)
-                .contentShape(kapsul)
+                .contentShape(Capsule())
                 .onHover { uzerinde = $0 }
                 .hareket(deger: h)
         }
+    }
+}
+
+/// Kapsül zemini: dolgu ve 1 pt çizgi aynı şekilden (yarıçap = yükseklik/2 - 0,5, kenardan 0,5 pt içeride);
+/// uçlarda dikey çubuk kalmasın diye `Capsule`/kırpılan yarıçap yerine tam yarım daire.
+struct KapsulZemini: ViewModifier {
+    let yukseklik: CGFloat
+    let dolgu: Color
+    let cizgi: Color
+    var kesik: [CGFloat] = []
+
+    func body(content: Content) -> some View {
+        let sekil = RoundedRectangle(cornerRadius: yukseklik / 2 - 0.5, style: .circular)
+        content
+            .background { sekil.fill(dolgu).padding(0.5) }
+            .overlay { sekil.stroke(cizgi, style: StrokeStyle(lineWidth: 1, dash: kesik)).padding(0.5) }
+    }
+}
+
+extension View {
+    func kapsulZemin(yukseklik: CGFloat, dolgu: Color, cizgi: Color, kesik: [CGFloat] = []) -> some View {
+        modifier(KapsulZemini(yukseklik: yukseklik, dolgu: dolgu, cizgi: cizgi, kesik: kesik))
     }
 }

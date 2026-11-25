@@ -44,30 +44,60 @@ struct ToastGorunumu: View {
     private var renk: Color { mesaj.tur == .hata ? Tema.hata : (mesaj.tur == .basari ? Tema.parlak : Tema.ortaGumus) }
 }
 
+/// Görünen bildirim ile sıradaki bilgi: kalıcı hata görünürken gelen bilgi/başarı ekrana hiç çıkmaz (hata geri yazılıp titremez),
+/// sıraya girer ve hata kapanınca görünür. Sırada en yenisi kalır.
+struct ToastDurumu: Equatable {
+    private(set) var gorunen: ToastMesaji?
+    private(set) var sirada: ToastMesaji?
+
+    /// Dışarıdan gelen değer (bağlamanın yeni değeri). `nil` her şeyi temizler.
+    mutating func gir(_ yeni: ToastMesaji?) {
+        guard let yeni else { gorunen = nil; sirada = nil; return }
+        if yeni.id == gorunen?.id { return }
+        let sonuc = ToastMesaji.birlestir(mevcut: gorunen, yeni: yeni)
+        if sonuc?.id == gorunen?.id { sirada = yeni; return }
+        gorunen = sonuc
+        if !yeni.kalici { sirada = nil }
+    }
+
+    /// Görünen kapandı (düğme ya da süre): sıradaki öne geçer.
+    mutating func kapat() {
+        gorunen = sirada
+        sirada = nil
+    }
+}
+
 private struct ToastKatmani: ViewModifier {
     @Binding var mesaj: ToastMesaji?
     var sure: Duration = .seconds(4)
+    @State private var durum = ToastDurumu()
     @Environment(\.accessibilityReduceMotion) private var azalt
 
     func body(content: Content) -> some View {
         content.overlay(alignment: .bottom) {
-            if let m = mesaj {
-                ToastGorunumu(mesaj: m, kapat: { mesaj = nil })
+            if let m = durum.gorunen {
+                ToastGorunumu(mesaj: m, kapat: { kapat() })
                     .padding(.bottom, Tema.Bosluk.xl)
                     .transition(azalt ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                     .task(id: m.id) {
                         AccessibilityNotification.Announcement(m.duyuru).post()
                         guard !m.kalici else { return }
                         try? await Task.sleep(for: sure)
-                        if !Task.isCancelled, mesaj?.id == m.id { mesaj = nil }
+                        if !Task.isCancelled, durum.gorunen?.id == m.id { kapat() }
                     }
             }
         }
-        .onChange(of: mesaj) { eski, yeni in
-            let sonuc = ToastMesaji.birlestir(mevcut: eski, yeni: yeni)
-            if sonuc != yeni { mesaj = sonuc }
+        .onChange(of: mesaj, initial: true) { _, yeni in
+            durum.gir(yeni)
+            // Bağlama görünenle eşitlenir; ekran bu yazıdan değil `durum`dan çizildiği için geri yazma titreme yapmaz.
+            if mesaj?.id != durum.gorunen?.id { mesaj = durum.gorunen }
         }
-        .animation(azalt ? .linear(duration: Tema.Sure.hover) : Tema.Hareket.yay, value: mesaj)
+        .animation(azalt ? .linear(duration: Tema.Sure.hover) : Tema.Hareket.yay, value: durum.gorunen)
+    }
+
+    private func kapat() {
+        durum.kapat()
+        mesaj = durum.gorunen
     }
 }
 

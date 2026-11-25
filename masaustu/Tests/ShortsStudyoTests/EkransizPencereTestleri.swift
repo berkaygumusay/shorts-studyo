@@ -20,4 +20,17 @@ struct EkransizPencereTestleri {
         #expect(!NSApp.isActive)
         #expect(NSApp.windows.allSatisfy { !$0.isVisible })
     }
+
+    @Test func gorunur_yapan_diger_yollar_da_etkisizdir() {
+        let p = EkransizPencere(boyut: CGSize(width: 320, height: 200))
+        let ek = EkransizPencere(boyut: CGSize(width: 100, height: 100))
+        p.setIsVisible(true)
+        #expect(!p.isVisible)
+        p.beginSheet(ek) { _ in }
+        #expect(p.attachedSheet == nil && !ek.isVisible && !ek.isSheet)
+        p.addChildWindow(ek, ordered: .above)
+        #expect(p.childWindows?.isEmpty ?? true)
+        #expect(ek.parent == nil && !ek.isVisible && !p.isVisible)
+        #expect(NSApp.windows.allSatisfy { !$0.isVisible })
+    }
 }

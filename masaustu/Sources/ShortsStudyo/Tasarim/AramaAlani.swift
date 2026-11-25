@@ -19,8 +19,6 @@ struct AramaAlani: View {
     var gonder: (() -> Void)?
     /// Dışarıdan odak yönetimi (örn. ekran açılınca alana odaklan); verilmezse alan kendi odağını tutar.
     var odak: FocusState<Bool>.Binding?
-    /// Aynı hata metni yeniden geldiğinde de duyurulsun diye artan sayaç.
-    var hataSayaci = 0
 
     @FocusState private var icOdak: Bool
     @State private var uzerinde = false
@@ -65,8 +63,8 @@ struct AramaAlani: View {
                 .accessibilityHidden(true)
             }
         }
-        .onChange(of: HataAnahtari(metin: hata, sayac: hataSayaci)) { _, yeni in
-            if let m = yeni.metin { AccessibilityNotification.Announcement("Hata: \(m)").post() }
+        .onChange(of: hata) { _, yeni in
+            if let m = yeni { AccessibilityNotification.Announcement("Hata: \(m)").post() }
         }
     }
 
@@ -121,8 +119,6 @@ struct AramaAlani: View {
         .hareket(deger: h)
     }
 }
-
-private struct HataAnahtari: Equatable { let metin: String?; let sayac: Int }
 
 private struct TemizleStili: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {

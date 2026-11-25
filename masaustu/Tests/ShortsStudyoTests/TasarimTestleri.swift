@@ -84,3 +84,52 @@ struct TasarimDavranisTestleri {
         #expect(ToastMesaji.birlestir(mevcut: bilgi, yeni: hata) == hata)
     }
 }
+
+@Suite("Tasarım sistemi: bildirim sırası")
+struct ToastDurumuTestleri {
+    private let hata = ToastMesaji(metin: "Kare kaydedilemedi", tur: .hata)
+    private let bilgi = ToastMesaji(metin: "Kopyalandı", tur: .basari)
+
+    @Test func hataGorunurkenBilgiHicGorunmezSiraya() {
+        var d = ToastDurumu()
+        d.gir(hata)
+        #expect(d.gorunen == hata && d.sirada == nil)
+        d.gir(bilgi)
+        #expect(d.gorunen == hata)   // bir an bile bilgiye dönmez
+        #expect(d.sirada == bilgi)
+        d.gir(hata)                  // aynı hata yeniden bağlanınca da sabit
+        #expect(d.gorunen == hata && d.sirada == bilgi)
+    }
+
+    @Test func hataKapaninca_siradakiBilgiGorunur() {
+        var d = ToastDurumu()
+        d.gir(hata); d.gir(bilgi)
+        d.kapat()
+        #expect(d.gorunen == bilgi && d.sirada == nil)
+        d.kapat()
+        #expect(d.gorunen == nil)
+    }
+
+    @Test func siradaEnYeniBilgiKalir() {
+        var d = ToastDurumu()
+        let ikinci = ToastMesaji(metin: "Yolu kopyalandı", tur: .bilgi)
+        d.gir(hata); d.gir(bilgi); d.gir(ikinci)
+        #expect(d.sirada == ikinci)
+    }
+
+    @Test func yeniHataEskiHatayiEzer_siradaKorunur() {
+        var d = ToastDurumu()
+        let ikinciHata = ToastMesaji(metin: "Disk dolu", tur: .hata)
+        d.gir(hata); d.gir(bilgi); d.gir(ikinciHata)
+        #expect(d.gorunen == ikinciHata && d.sirada == bilgi)
+    }
+
+    @Test func bilgiBilgiyiHemenDegistirir_nilHerSeyiTemizler() {
+        var d = ToastDurumu()
+        let b2 = ToastMesaji(metin: "Başka", tur: .bilgi)
+        d.gir(bilgi); d.gir(b2)
+        #expect(d.gorunen == b2 && d.sirada == nil)
+        d.gir(hata); d.gir(bilgi); d.gir(nil)
+        #expect(d.gorunen == nil && d.sirada == nil)
+    }
+}

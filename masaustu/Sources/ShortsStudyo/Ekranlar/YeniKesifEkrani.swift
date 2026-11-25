@@ -203,7 +203,7 @@ private struct SecimKarti: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .kart(secili: secili)
         }
-        .buttonStyle(KartDugmeStili()).focusEffectDisabled()
+        .buttonStyle(KartDugmeStili(secili: secili, kose: Tema.Kose.kart)).focusEffectDisabled()
         .disabled(kilitli)
         // `.ignore` düğmenin basma eylemini de düşürürdü: yalnız etiket verilir, eylem korunur.
         .accessibilityLabel(Text(verbatim: kilitli ? "\(baslik), yakında, kilitli" : "\(baslik). \(aciklama)"))

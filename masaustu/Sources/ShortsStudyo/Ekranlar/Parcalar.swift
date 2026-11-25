@@ -32,30 +32,37 @@ struct AkisDuzeni: Layout {
 }
 
 /// Seçilebilir kart düğmesi: odakta gümüş halka (sistem halkası yerine).
+/// Hover yüzeyi etiketin ÜSTÜNE çizilir (opak `.kart()` zemininin altında kalmasın), `kose` ile kırpılır.
 struct KartDugmeStili: ButtonStyle {
     /// Devre dışıyken düğmenin kendisi soluklaşır; kartın tamamını başka biri soluklaştırıyorsa kapatılır (çift soluklaşma olmasın).
     var soluklastir = true
     /// Seçili kart zaten koyu zeminde; hover yüzeyi eklenmez.
     var secili = false
+    /// Etiketin köşe yarıçapı (kart 12, kapsül yükseklik/2).
+    var kose: CGFloat = Tema.Kose.kontrol
     func makeBody(configuration: Configuration) -> some View {
-        Govde(icerik: configuration.label, basili: configuration.isPressed, soluklastir: soluklastir, secili: secili)
+        Govde(icerik: configuration.label, basili: configuration.isPressed, soluklastir: soluklastir, secili: secili, kose: kose)
     }
     private struct Govde<I: View>: View {
         let icerik: I
         let basili: Bool
         let soluklastir: Bool
         let secili: Bool
+        let kose: CGFloat
         @Environment(\.isFocused) private var odakta
         @Environment(\.isEnabled) private var etkin
+        @Environment(\.zorlaHal) private var zorla
         @State private var uzerinde = false
         var body: some View {
+            let h = EtkilesimHali(hover: uzerinde, basili: basili, odak: odakta, zorla: zorla)
+            let sekil = RoundedRectangle(cornerRadius: kose)
             icerik
-                .background { RoundedRectangle(cornerRadius: Tema.Kose.kontrol).fill(Tema.yuzey2).opacity(uzerinde && etkin && !secili ? 1 : 0) }
+                .overlay { sekil.fill(Tema.kartHover).opacity(h.hover && etkin && !secili ? 1 : 0).allowsHitTesting(false) }
                 .onHover { uzerinde = $0 }
-                .hareket(deger: uzerinde)
-                .opacity(etkin || !soluklastir ? (basili ? 0.8 : 1) : 0.5)
-                .contentShape(Rectangle())
-                .overlay { if odakta { RoundedRectangle(cornerRadius: 10).strokeBorder(Tema.halka, lineWidth: Tema.Boy.halkaKalinlik).padding(-4) } }
+                .hareket(deger: h)
+                .opacity(etkin || !soluklastir ? (h.basili ? 0.8 : 1) : 0.5)
+                .contentShape(sekil)
+                .overlay { if h.odak { RoundedRectangle(cornerRadius: kose + 4).strokeBorder(Tema.halka, lineWidth: Tema.Boy.halkaKalinlik).padding(-4) } }
         }
     }
 }
