@@ -99,7 +99,7 @@ enum OnizlemeVerileri {
 
     // MARK: Ana sayfa ve kenar listesi senaryoları (kodla kurulur; ağ ve fikstür dosyası yok)
 
-    static let anaSenaryolari = ["ana", "ana-bos", "ana-yukleniyor", "ana-hata", "ana-uzun", "palet-sonuc", "palet-bos", "kenar-uzun"]
+    static let anaSenaryolari = ["ana", "ana-bos", "ana-yukleniyor", "ana-hata", "ana-uzun", "yalniz-bekleyen", "yalniz-suren", "palet-sonuc", "palet-bos", "kenar-uzun"]
 
     private static func oyun(_ ad: String, _ kisa: String) -> Oyun { Oyun(ad: ad, kisaAd: kisa, takmaAdlar: [], yayinci: nil) }
 
@@ -134,6 +134,18 @@ enum OnizlemeVerileri {
                         isOzeti("is-elden-golge", "Elden Ring gölge", elden, .durduruldu, .uretim, "2026-11-22T12:00:00.000Z", kesif: "kesif-d4")],
                 sira: Sira(calisan: "is:is-rdr2-gizem", bekleyenler: ["is:is-gta6-yeni", "kesif:kesif-c3"]),
                 diskBosGb: 42.5, kilitli: false)
+        case "yalniz-bekleyen":
+            return DurumYaniti(
+                kesifler: [kesifOzeti("kesif-a1", .konuBekliyor, rdr2, "2026-11-26T08:00:00.000Z"),
+                           kesifOzeti("kesif-b2", .turBekliyor, gta, "2026-11-25T08:00:00.000Z")],
+                isler: [isOzeti("is-zelda-kule", "Zelda kule gizemi", zelda, .bekliyor, .metinOnayi, "2026-11-24T07:00:00.000Z")],
+                sira: Sira(calisan: nil, bekleyenler: []), diskBosGb: 42.5, kilitli: false)
+        case "yalniz-suren":
+            return DurumYaniti(
+                kesifler: [kesifOzeti("kesif-c3", .taraniyor, hades, "2026-11-26T09:30:00.000Z")],
+                isler: [isOzeti("is-rdr2-gizem", "RDR2 gizemi", rdr2, .calisiyor, .uretim, "2026-11-26T10:30:00.000Z", adim: .kur),
+                        isOzeti("is-gta6-yeni", "GTA 6 helikopter", gta, .sirada, .uretim, "2026-11-26T10:00:00.000Z")],
+                sira: Sira(calisan: "is:is-rdr2-gizem", bekleyenler: ["is:is-gta6-yeni", "kesif:kesif-c3"]), diskBosGb: 42.5, kilitli: false)
         case "ana-bos":
             return DurumYaniti(kesifler: [], isler: [], sira: Sira(calisan: nil, bekleyenler: []), diskBosGb: 42.5, kilitli: false)
         case "ana-uzun":
@@ -180,6 +192,13 @@ enum OnizlemeVerileri {
                                            PaketOzeti(kimlik: "2026-11-18-ufo-gta", ad: "ufo-gta", tarih: "2026-11-18"),
                                            PaketOzeti(kimlik: "2026-11-14-ufo-ornek", ad: "ufo-ornek", tarih: "2026-11-14")])
         case "ana-bos": return PaketListesi(paketler: [])
+        case "yalniz-bekleyen":
+            return PaketListesi(paketler: [PaketOzeti(kimlik: "2026-11-21-bigfoot", ad: "bigfoot", tarih: "2026-11-21"),
+                                           PaketOzeti(kimlik: "2026-11-20-yeti", ad: "yeti", tarih: "2026-11-20")])
+        case "yalniz-suren":
+            return PaketListesi(paketler: ["2026-11-21-bigfoot", "2026-11-20-yeti", "2026-11-18-ufo-gta", "2026-11-14-ufo-ornek", "2026-11-12-kabin", "2026-11-10-mine", "2026-11-08-radyo", "2026-11-05-kule", "2026-11-03-nehir", "2026-10-30-dag"].map {
+                PaketOzeti(kimlik: $0, ad: String($0.dropFirst(11)), tarih: String($0.prefix(10)))
+            })
         case "ana-uzun":
             return PaketListesi(paketler: [PaketOzeti(kimlik: "2026-11-21-yirmi-yedi-ayri-kaynaktan-derlenmis-cok-uzun-adli-onceki-video", ad: "yirmi-yedi-ayri-kaynaktan-derlenmis-cok-uzun-adli-onceki-video", tarih: "2026-11-21"),
                                            PaketOzeti(kimlik: "2026-11-14-ufo-ornek", ad: "ufo-ornek", tarih: "2026-11-14")])

@@ -374,7 +374,7 @@ enum Onizleme {
                                 "metin": "metin", "metin-cakisma": "metin-cakisma", "metin-uyari": "metin-uyari", "metin-dar": "metin-dar",
                                 "uretim": "uretim", "uretim-hata": "uretim-hata", "rapor": "rapor", "bitti": "bitti", "bitti-dar": "bitti-dar",
                                 "paket": "paket", "paket-eksik": "paket-eksik", "tur-uzun": "tur-uzun", "konu-cok": "konu-cok", "konu-bos": "konu-bos",
-                                "oyun-secimi": "oyun-secimi", "sirada": "sirada", "ulasilamiyor": "ulasilamiyor", "konum-uzun": "ana-uzun"][ad]
+                                "oyun-secimi": "oyun-secimi", "sirada": "sirada", "ulasilamiyor": "ulasilamiyor", "konum-uzun": "ana-uzun", "uyari": "ana"][ad]
             ?? (OnizlemeVerileri.anaSenaryolari.contains(ad) ? ad : nil)
         let api = OnizlemeAPI(klasor: klasor, kilitli: ad == "kilit", diskGb: ad == "uyari" ? 1.2 : 42.5, senaryo: senaryo)
         let surec = OnizlemeSureci(stderr: ad == "acilamadi" ? [
@@ -419,7 +419,7 @@ enum Onizleme {
                 m.rota = .paket("2026-11-21-bigfoot")
             } else if ad == "konum-uzun" {
                 m.rota = .isKaydi("is-uzun-1")   // üst çubukta çok uzun konum: dar pencerede kesilir, ⌘K kalır
-            } else if OnizlemeVerileri.anaSenaryolari.contains(ad) {
+            } else if OnizlemeVerileri.anaSenaryolari.contains(ad) || ad == "uyari" {
                 m.rota = .ana
             } else {
                 m.rota = ad == "yeni-kesif" ? .yeni(oyun: "Red Dead Redemption 2") : .kesif("kesif-20261123-a1")
@@ -431,7 +431,7 @@ enum Onizleme {
             } else {
                 try await bekle("durum") { m.durum != nil }
                 try await bekle("önceki videolar") { m.paketListesi.yuklendi }
-                if m.durum?.sira.calisan != nil, OnizlemeVerileri.anaSenaryolari.contains(ad) { try await bekle("ilerleme") { m.anaSayfa.ilerleme != nil } }
+                if m.durum?.sira.calisan != nil, OnizlemeVerileri.anaSenaryolari.contains(ad) || ad == "uyari" { try await bekle("ilerleme") { m.anaSayfa.ilerleme != nil } }
             }
             if ad == "palet" || ad.hasPrefix("palet-") { uyg.palet.ac() }
             if ad == "ulasilamiyor" {

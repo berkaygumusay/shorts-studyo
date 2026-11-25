@@ -1,76 +1,154 @@
 import SwiftUI
-import AppKit
 import StudyoCekirdek
 
-/// Ana sayfa (T2a: basit ama çalışan yerleşim; T3 tasarlar). Yalnız gezinir: satırlar ve kartlar `git(rota)` çağırır,
-/// hiçbir konu/metin kapısını açmaz, hiçbir şey başlatmaz. İçerik `anaSayfa(durum:paketler:)` saf türetiminden gelir.
+/// Ana sayfa. Üst çubuk konumu "Ana sayfa" der; sayfada ayrı başlık yok, kahraman sorusu başlıktır. Yalnız gezinir: satırlar ve afişler
+/// `git(rota)` çağırır, hiçbir kapıyı geçmez; tek başlatma kahramandaki arama ("Oyunu bul") içindir.
+/// İçerik `anaSayfa(durum:paketler:)` saf türetiminden gelir.
 struct AnaSayfaEkrani: View {
     let model: StudyoModeli
     let git: (Rota) -> Void
+    @Environment(\.sayfaPayi) private var pay
+
+    private static let bekleyenEnCok = 4
 
     var body: some View {
         let paketler = model.paketListesi
         let durum = anaSayfaDurumu(durum: model.durum, ulasilamiyor: model.ulasilamiyor, hata: model.hata,
                                    paketlerYuklendi: paketler.yuklendi, paketler: paketler.paketler)
-        ScrollView {
-            SayfaDuzeni {
-                VStack(alignment: .leading, spacing: Tema.Bosluk.xl) {
-                    Text(verbatim: "Ana sayfa").font(Tema.Yazi.baslik1).foregroundStyle(Tema.parlak).accessibilityAddTraits(.isHeader)
+        GeometryReader { g in
+            let en = max(0, g.size.width - 2 * pay)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
                     switch durum {
                     case .yukleniyor:
-                        YukleniyorDurumu(satir: 4, kareli: true)
+                        OyunKahramani(model: model).padding(.top, ustPay(g.size.height, bos: false))
+                        Iskelet(en: en).padding(.top, Tema.Bosluk.xxl + Tema.Bosluk.l)
                     case .hata:
-                        // Hatanın kendisi kabuğun uyarı satırında zaten görünür (tekrar edilmez); sunucu 3 sn'de bir yeniden denenir.
-                        BosDurum(simge: "exclamationmark.triangle", baslik: "Kayıtlar okunamadı",
-                                 aciklama: "Ayrıntı üstteki uyarıda; sunucu yeniden denenir.",
-                                 eylem: AramaEylemi(baslik: "Şimdi dene") { model.yenile() })
+                        OyunKahramani(model: model).padding(.top, ustPay(g.size.height, bos: false))
+                        hataBlogu.padding(.top, Tema.Bosluk.xxl + Tema.Bosluk.l)
                     case .bos:
-                        BosDurum(simge: "film", baslik: "Henüz video yok", aciklama: "Bir oyun seç; Shorts için konular burada çıksın.",
-                                 eylem: AramaEylemi(baslik: "Yeni video") { git(.yeni(oyun: nil)) })
+                        OyunKahramani(model: model, ornekler: ["GTA 6", "Red Dead Redemption 2", "Zelda", "Elden Ring"]).padding(.top, ustPay(g.size.height, bos: true))
+                        AnaSayfaAdimlari().padding(.top, Tema.Bosluk.xxl + Tema.Bosluk.xl)
                     case .dolu:
-                        icerik(anaSayfa(durum: model.durum, paketler: paketler.paketler))
+                        let s = anaSayfa(durum: model.durum, paketler: paketler.paketler)
+                        OyunKahramani(model: model, sonOyunlar: s.sonOyunlar).padding(.top, ustPay(g.size.height, bos: false))
+                        icerik(s, en: en).padding(.top, Tema.Bosluk.xxl + Tema.Bosluk.s)
                     }
                 }
-                .padding(.vertical, Tema.Bosluk.xl)
+                .padding(.horizontal, pay)
+                .padding(.bottom, Tema.Bosluk.xxl + Tema.Bosluk.s)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    @ViewBuilder
-    private func icerik(_ s: AnaSayfa) -> some View {
-        HStack(alignment: .center, spacing: Tema.Bosluk.s) {
-            Button { git(.yeni(oyun: nil)) } label: { Text(verbatim: "Yeni video") }.dugme(.birincil, .orta)
-            ForEach(s.sonOyunlar) { o in
-                Cip(metin: o.kisaAd) { git(o.rota) }.help(Text(verbatim: o.ad))
+    /// Boş hâlde kahraman dikeyde üst üçte birde; dolu hâlde içerik görünsün diye daha yukarıda.
+    private func ustPay(_ yukseklik: CGFloat, bos: Bool) -> CGFloat {
+        bos ? max(Tema.Bosluk.xxl, yukseklik / 3 - 96) : Tema.Bosluk.xl + Tema.Bosluk.xs
+    }
+
+    private var hataBlogu: some View {
+        HStack(alignment: .top, spacing: Tema.Bosluk.m) {
+            Image(systemName: "exclamationmark.triangle.fill").font(Tema.Yazi.durumSimgesiKucuk).foregroundStyle(Tema.hata).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Tema.Bosluk.xs + 2) {
+                Text(verbatim: "Kayıtlar okunamadı").font(Tema.Yazi.baslik2).foregroundStyle(Tema.parlak).accessibilityAddTraits(.isHeader)
+                Text(verbatim: "Sunucu birkaç saniyede bir yeniden denenir; ayrıntı üstteki uyarıda.").font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button { model.yenile() } label: { Text(verbatim: "Şimdi dene") }.dugme(.ikincil, .orta).padding(.top, Tema.Bosluk.s)
             }
-            Spacer(minLength: 0)
         }
-        bolum("Senden bekleyen", s.bekleyenler)
-        bolum("Sürüyor", s.surenler)
-        bolum("Tamamlanmayan", s.tamamlanmayanlar)
-        if !s.sonVideolar.isEmpty {
-            VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
-                SayfaBolumu(metin: "Son videolar")
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: Tema.Bosluk.m) {
-                        ForEach(s.sonVideolar) { k in VideoKarti(model: model, kayit: k, git: git) }
-                    }
-                    .padding(.vertical, Tema.Bosluk.xs)
+        .accessibilityElement(children: .contain)
+    }
+
+    // MARK: Dolu içerik
+
+    @ViewBuilder
+    private func icerik(_ s: AnaSayfa, en: CGFloat) -> some View {
+        let bekleyen = Array(s.bekleyenler.prefix(Self.bekleyenEnCok))
+        let fazla = s.bekleyenler.count - bekleyen.count
+        let iki = en >= Tema.Boy.anaIkiSutun && !bekleyen.isEmpty && !s.surenler.isEmpty
+        VStack(alignment: .leading, spacing: Tema.Bosluk.xxl) {
+            if iki {
+                HStack(alignment: .top, spacing: Tema.Bosluk.xl) {
+                    bekleyenBolumu(bekleyen, fazla: fazla, sutun: 1).frame(maxWidth: .infinity, alignment: .topLeading).layoutPriority(1)
+                    surenBolumu(s.surenler).frame(width: min(440, max(340, en * 0.4)), alignment: .topLeading)
                 }
+            } else {
+                if !bekleyen.isEmpty { bekleyenBolumu(bekleyen, fazla: fazla, sutun: en >= 860 ? 3 : 2) }
+                if !s.surenler.isEmpty { surenBolumu(s.surenler).frame(maxWidth: s.bekleyenler.isEmpty ? 960 : .infinity, alignment: .topLeading) }
+            }
+            if !s.sonVideolar.isEmpty { videoRafi(s.sonVideolar, en: en) }
+            if !s.tamamlanmayanlar.isEmpty { tamamlanmayanBolumu(s.tamamlanmayanlar) }
+        }
+    }
+
+    private func baslik(_ metin: String, _ adet: Int) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Tema.Bosluk.s) {
+            SayfaBolumu(metin: metin)
+            Text(verbatim: "\(adet)").font(Tema.Yazi.ikincil).foregroundStyle(Tema.solukGumus).monospacedDigit().accessibilityHidden(true)
+        }
+    }
+
+    private func izgara(sutun: Int) -> [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: Tema.Bosluk.m, alignment: .top), count: sutun)
+    }
+
+    /// `sutun` 1: yan yana yerleşimde sütun genişliğine göre en çok iki kart yan yana (dar sütunda tek).
+    private func bekleyenBolumu(_ k: [KenarKaydi], fazla: Int, sutun: Int) -> some View {
+        VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
+            baslik("Senden bekleyen", k.count + fazla)
+            LazyVGrid(columns: sutun == 1 ? [GridItem(.adaptive(minimum: Tema.Boy.anaKartEnAz, maximum: 420), spacing: Tema.Bosluk.m, alignment: .top)] : izgara(sutun: sutun),
+                      alignment: .leading, spacing: Tema.Bosluk.m) {
+                ForEach(k) { BekleyenKarti(kayit: $0, git: git) }
+            }
+            if fazla > 0 {
+                Text(verbatim: "\(fazla) kayıt daha kenar listesinde.").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
             }
         }
     }
 
-    @ViewBuilder
-    private func bolum(_ baslik: String, _ kayitlar: [KenarKaydi]) -> some View {
-        if !kayitlar.isEmpty {
-            VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
-                SayfaBolumu(metin: baslik)
-                ForEach(kayitlar) { k in
-                    AnaSatir(kayit: k, ilerleme: ilerleme(k), git: git)
+    private func surenBolumu(_ k: [KenarKaydi]) -> some View {
+        let canli = k.first { $0.kayitIsareti == .suruyor }
+        let sirada = k.filter { $0.id != canli?.id }
+        return VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
+            baslik("Sürüyor", k.count)
+            if let c = canli { CanliKart(kayit: c, ilerleme: ilerleme(c), git: git) }
+            if !sirada.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(sirada.prefix(3)) { SiradaSatiri(kayit: $0, git: git) }
+                    if sirada.count > 3 {
+                        Text(verbatim: "\(sirada.count - 3) kayıt daha sırada.").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
+                            .padding(.horizontal, Tema.Bosluk.s).padding(.top, Tema.Bosluk.xs)
+                    }
                 }
+                .padding(.horizontal, -Tema.Bosluk.s)
             }
+        }
+    }
+
+    private func tamamlanmayanBolumu(_ k: [KenarKaydi]) -> some View {
+        VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
+            baslik("Tamamlanmayan", k.count)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: Tema.Boy.anaKartEnAz, maximum: 420), spacing: Tema.Bosluk.m, alignment: .top)],
+                      alignment: .leading, spacing: Tema.Bosluk.m) {
+                ForEach(k) { TamamlanmayanKarti(kayit: $0, git: git) }
+            }
+        }
+    }
+
+    private func videoRafi(_ v: [KenarKaydi], en: CGFloat) -> some View {
+        let d = AnaMetin.afisler(genislik: en, enAz: Tema.Boy.afisEnAz, aralik: Tema.Bosluk.l)
+        return VStack(alignment: .leading, spacing: Tema.Bosluk.m + 2) {
+            baslik("Son videolar", v.count)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: Tema.Bosluk.l) {
+                    ForEach(v) { VideoAfisi(model: model, kayit: $0, en: d.en, git: git) }
+                }
+                .padding(.vertical, Tema.Bosluk.xs).padding(.horizontal, Tema.Bosluk.xs)
+            }
+            .padding(.horizontal, -Tema.Bosluk.xs)
+            .scrollClipDisabled()
         }
     }
 
@@ -81,107 +159,31 @@ struct AnaSayfaEkrani: View {
     }
 }
 
-/// Bekleyen, süren ve tamamlanmayan kayıt satırı: işaret, ad, oyun · durum; süren çalışan işte sağda ilerleme.
-private struct AnaSatir: View {
-    let kayit: KenarKaydi
-    let ilerleme: IsIlerlemesi?
-    let git: (Rota) -> Void
-
+/// Yükleniyor iskeleti: gerçek düzenin satır ve afiş izleri (parlama yok).
+private struct Iskelet: View {
+    let en: CGFloat
     var body: some View {
-        Button { git(kayit.rota) } label: {
-            HStack(spacing: Tema.Bosluk.m) {
-                IsaretGorunumu(isaret: kayit.isaret).frame(width: 14)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: kayit.ad).font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.parlak).lineLimit(1).truncationMode(.tail)
-                    Text(verbatim: altSatir).font(Tema.Yazi.kucuk).foregroundStyle(Tema.ortaGumus).lineLimit(1).truncationMode(.tail)
-                }
-                .layoutPriority(1)
-                Spacer(minLength: Tema.Bosluk.m)
-                if let i = ilerleme {
-                    VStack(alignment: .trailing, spacing: Tema.Bosluk.xs) {
-                        Text(verbatim: i.yazi).font(Tema.Yazi.kucuk).foregroundStyle(Tema.ortaGumus).monospacedDigit().lineLimit(1).fixedSize()
-                        IlerlemeCizgisi(deger: i.oran, etiket: "İlerleme").frame(width: 140)
+        let d = AnaMetin.afisler(genislik: en, enAz: Tema.Boy.afisEnAz, aralik: Tema.Bosluk.l)
+        VStack(alignment: .leading, spacing: Tema.Bosluk.xxl) {
+            VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
+                Capsule().fill(Tema.yuzey3).frame(width: 140, height: 14)
+                HStack(spacing: Tema.Bosluk.m) {
+                    ForEach(0..<2, id: \.self) { _ in
+                        RoundedRectangle(cornerRadius: Tema.Kose.kart).fill(Tema.kartZemin).frame(height: Tema.Boy.anaKartKutu)
+                            .overlay { RoundedRectangle(cornerRadius: Tema.Kose.kart).strokeBorder(Tema.cizgi, lineWidth: 1) }
                     }
-                    .layoutPriority(2)
-                }
-                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Tema.solukGumus).accessibilityHidden(true)
-            }
-            .padding(.horizontal, Tema.Bosluk.m).padding(.vertical, Tema.Bosluk.s + 2)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .buttonStyle(KartDugmeStili(kose: Tema.Kose.kontrol)).focusEffectDisabled()
-        .overlay { RoundedRectangle(cornerRadius: Tema.Kose.kontrol).strokeBorder(Tema.cizgi, lineWidth: 1).allowsHitTesting(false) }
-        .help(Text(verbatim: kayit.ad))
-        .accessibilityLabel(Text(verbatim: etiket))
-    }
-
-    private var altSatir: String { kayit.durum }
-    private var etiket: String {
-        [kayit.isaret.erisilebilirlik, kayit.ad, altSatir, ilerleme?.yazi].compactMap { $0 }.joined(separator: ", ")
-    }
-}
-
-/// Son videolar şeridindeki 9:16 kare kartı: kare görünür olunca yüklenir, görünürden çıkınca durur.
-private struct VideoKarti: View {
-    let model: StudyoModeli
-    let kayit: KenarKaydi
-    let git: (Rota) -> Void
-
-    var body: some View {
-        Button { git(kayit.rota) } label: {
-            VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
-                if let kare = kayit.kare {
-                    AnaKare(model: model, kaynak: kare, etiket: kayit.ad)
-                } else {
-                    KareGorsel(oran: .dikey, durum: .bos, etiket: kayit.ad)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: kayit.ad).font(Tema.Yazi.ikincilKalin).foregroundStyle(Tema.parlak).lineLimit(1).truncationMode(.tail)
-                    Text(verbatim: kayit.durum).font(Tema.Yazi.kucuk).foregroundStyle(Tema.ortaGumus).lineLimit(1)
                 }
             }
-            .frame(width: 126, alignment: .leading)
-            .padding(Tema.Bosluk.s)
-        }
-        .buttonStyle(KartDugmeStili(kose: Tema.Kose.kart)).focusEffectDisabled()
-        .help(Text(verbatim: kayit.ad))
-        .accessibilityLabel(Text(verbatim: "\(kayit.ad), \(kayit.durum)"))
-    }
-}
-
-private struct AnaKare: View {
-    let model: StudyoModeli
-    let kaynak: MedyaKaynagi
-    let etiket: String
-    @Environment(\.gorselYukle) private var yukle
-    @Environment(\.onizlemeGorseli) private var onizleme
-    @State private var yukleyici: MedyaYukleyici?
-    @State private var resim: Image?
-
-    private var anahtar: String {
-        switch kaynak { case .isKaydi(let a): a; case .paket(let k): k }
-    }
-
-    private var durum: KareGorsel.Durum {
-        if let r = resim { return .hazir(r) }
-        if let o = onizleme, let ns = o(anahtar, 9.0 / 16.0) { return .hazir(Image(nsImage: ns)) }
-        switch yukleyici?.durum {
-        case .hazir?: return .yukleniyor
-        case .yukleniyor?: return .yukleniyor
-        case .hata?: return .bos   // karesi yok ya da okunamadı: boş kare, hata yüzü yok
-        case .bos?, nil: return onizleme == nil && yukle ? .yukleniyor : .bos
-        }
-    }
-
-    var body: some View {
-        KareGorsel(oran: .dikey, durum: durum, etiket: etiket)
-            .onAppear { if onizleme == nil && yukle { yukleyici = model.anaSayfa.kareIste(kaynak) } }
-            .onDisappear { model.anaSayfa.kareBirak(kaynak) }
-            .task(id: yukleyici?.durum) {
-                guard case .hazir(let veri)? = yukleyici?.durum else { return }
-                let g = await Task.detached(priority: .userInitiated) { gorselCoz(veri, enCokPiksel: 400) }.value
-                guard !Task.isCancelled, let g else { return }
-                resim = Image(decorative: g, scale: 1)
+            VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
+                Capsule().fill(Tema.yuzey3).frame(width: 120, height: 14)
+                HStack(spacing: Tema.Bosluk.l) {
+                    ForEach(0..<min(d.adet, 5), id: \.self) { _ in
+                        RoundedRectangle(cornerRadius: Tema.Kose.kare).fill(Tema.yuzey2).frame(width: d.en, height: d.en * 16 / 9)
+                    }
+                }
             }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: "Yükleniyor"))
     }
 }

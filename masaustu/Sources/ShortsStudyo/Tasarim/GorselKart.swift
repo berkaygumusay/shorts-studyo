@@ -22,7 +22,9 @@ struct GorselKartStili: ButtonStyle {
             let h = EtkilesimHali(hover: uzerinde, basili: basili, odak: odakta, zorla: zorla)
             let sekil = RoundedRectangle(cornerRadius: Tema.Kose.kart)
             icerik
-                .background(h.basili ? Tema.yuzeBasili : (secili || h.hover ? Tema.yuzey3 : Tema.yuzey1))
+                .background(h.basili ? Tema.yuzeBasili : (secili || h.hover ? Tema.yuzey3 : Tema.kartZemin))
+                .clipShape(sekil)
+                .overlay(alignment: .top) { if !secili { IsikCizgisi() } }
                 .clipShape(sekil)
                 .overlay { sekil.strokeBorder(secili ? Tema.ortaGumus : (h.hover ? Tema.cizgiHover : Tema.cizgi), lineWidth: secili ? Tema.Boy.kartSeciliCerceve : 1) }
                 .overlay(alignment: .leading) {
@@ -57,13 +59,20 @@ extension View {
     }
 }
 
+/// Yükseltinin üst kenarındaki 1 pt ışık çizgisi (üst katman kartın şekliyle kırpılır).
+struct IsikCizgisi: View {
+    var body: some View { Rectangle().fill(Tema.isikCizgisi).frame(height: 1).allowsHitTesting(false).accessibilityHidden(true) }
+}
+
 /// Eski `.kart()`: düz kutu; seçiliyse 2 pt parlak çerçeve.
 struct KartStili: ViewModifier {
     var secili = false
     func body(content: Content) -> some View {
         content
             .padding(Tema.Bosluk.m)
-            .background(secili ? Tema.yuzey3 : Tema.yuzey1, in: RoundedRectangle(cornerRadius: Tema.Kose.kart))
+            .background(secili ? Tema.yuzey3 : Tema.kartZemin, in: RoundedRectangle(cornerRadius: Tema.Kose.kart))
+            .overlay(alignment: .top) { if !secili { IsikCizgisi() } }
+            .clipShape(RoundedRectangle(cornerRadius: Tema.Kose.kart))
             .overlay { RoundedRectangle(cornerRadius: Tema.Kose.kart).strokeBorder(secili ? Tema.acik : Tema.cizgi, lineWidth: secili ? 2 : 1) }
     }
 }

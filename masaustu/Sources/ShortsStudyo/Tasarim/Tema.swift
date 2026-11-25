@@ -9,6 +9,9 @@ enum Tema {
     static let yuzey2 = Color(hex: 0x151516)
     static let yuzey3 = Color(hex: 0x1F1F21)
     static let cizgi = Color.white.opacity(0.09)
+    /// Yükselti: kart zemini yuzey2 (tuval siyah), üstte 1 pt beyaz %8 ışık çizgisi, çevrede `cizgi`; gölge yok.
+    static let kartZemin = yuzey2
+    static let isikCizgisi = Color.white.opacity(0.08)
     static let cizgiBelirgin = Color.white.opacity(0.16)
     static let cizgiHover = Color.white.opacity(0.28)
     static let cizgiKahraman = Color.white.opacity(0.36)
@@ -77,6 +80,10 @@ enum Tema {
 
     // MARK: Yazı: SF Pro (görüntü başlıkları genişletilmiş), belge New York, günlük SF Mono; en küçük 12
     enum Yazi {
+        static let goruntu = Font.system(size: 30, weight: .semibold).width(.expanded)
+        static let kutuBasHarf = Font.system(size: 17, weight: .semibold).width(.expanded)
+        static let kutuBasHarfBuyuk = Font.system(size: 26, weight: .semibold).width(.expanded)
+        static let kutuBasHarfKucuk = Font.system(size: 12, weight: .semibold).width(.expanded)
         static let baslik1 = Font.system(size: 22, weight: .semibold).width(.expanded)
         static let baslik2 = Font.system(size: 17, weight: .semibold)
         static let govde = Font.system(size: 14)
@@ -135,6 +142,8 @@ enum Tema {
         static let paletEn: CGFloat = 640, paletArama: CGFloat = 52, paletSatir: CGFloat = 40, paletBaslik: CGFloat = 34
         static let paletEnCokListe: CGFloat = 380, paletIpucu: CGFloat = 36, paletUstPay: CGFloat = 72, paletBosYuk: CGFloat = 140, paletKesikSatir: CGFloat = 20, acilisIz: CGFloat = 120, paletSolma: CGFloat = 16
         static let isaretNokta: CGFloat = 6, isaretHalka: CGFloat = 8, isaretCizgi: CGFloat = 2, isaretHalkaCizgi: CGFloat = 1.5
+        // Ana sayfa
+        static let anaKutu: CGFloat = 56, anaKutuBuyuk: CGFloat = 72, anaKutuKucuk: CGFloat = 28, kahramanEnCok: CGFloat = 760, afisEnAz: CGFloat = 128, anaIkiSutun: CGFloat = 900, anaKartKutu: CGFloat = 96, anaKartEnAz: CGFloat = 260, anaCanliKutu: CGFloat = 112
         static let kenarDisk: CGFloat = 24, simgeSutunu: CGFloat = 16, durumRozeti: CGFloat = 56, durumRozetiKucuk: CGFloat = 36
     }
     enum Sure {
