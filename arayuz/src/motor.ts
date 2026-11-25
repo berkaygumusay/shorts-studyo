@@ -20,10 +20,13 @@ export type Calistirici = (
 ) => Promise<{ kod: number; out: string; err: string }>;
 
 const DAKIKA_MS = 60_000;
-/** Komut başına süre sınırı (ms); tabloda olmayan komut `VARSAYILAN_SURE_MS` alır. Aşılırsa süreç grubu öldürülür, `MotorHatasi("süre sınırı")`. */
+/**
+ * Komut başına BOŞTA kalma sınırı (ms): komut stdout/stderr'e satır yazdıkça süre yeniden başlar; bu kadar sessiz kalırsa
+ * süreç grubu öldürülür, `MotorHatasi("süre sınırı")`. Tabloda olmayan komut `VARSAYILAN_SURE_MS` alır.
+ */
 export const SURE_SINIRLARI_MS: Readonly<Record<string, number>> = {
-  topla: 60 * DAKIKA_MS,
-  kur: 30 * DAKIKA_MS,
+  topla: 15 * DAKIKA_MS,
+  kur: 10 * DAKIKA_MS,
   zaman: 15 * DAKIKA_MS, // model indirme
   tara: 10 * DAKIKA_MS,
   dogrula: 10 * DAKIKA_MS,
@@ -34,12 +37,31 @@ export const SURE_SINIRLARI_MS: Readonly<Record<string, number>> = {
   paket: 10 * DAKIKA_MS,
 };
 export const VARSAYILAN_SURE_MS = 10 * DAKIKA_MS;
+/** Çok geniş MUTLAK tavan (ms): satır yazsa bile bu süreyi aşan komut öldürülür. Tabloda olmayan komut `VARSAYILAN_MUTLAK_MS` alır. */
+export const MUTLAK_SINIRLAR_MS: Readonly<Record<string, number>> = {
+  topla: 6 * 60 * DAKIKA_MS,
+  kur: 2 * 60 * DAKIKA_MS,
+  tara: 60 * DAKIKA_MS,
+};
+export const VARSAYILAN_MUTLAK_MS = 60 * DAKIKA_MS;
 /** Sıra şeridi dışında çalışan kısa komutlar: süreç kaydına girmez (şerit komutunun kaydını ezmesin). */
 const KAYITSIZ_KOMUTLAR = new Set(["kimlik", "onayla"]);
 
 export type SurecKaydi = { basladi: (pid: number) => void; bitti: () => void };
+/** Zamanlayıcı: `fn`'i `ms` sonra çağırır; dönen işlev iptal eder. Testlerde enjekte edilir (varsayılan setTimeout). */
+export type Zamanci = (fn: () => void, ms: number) => () => void;
+const gercekZamanci: Zamanci = (fn, ms) => {
+  const t = setTimeout(fn, ms);
+  t.unref?.();
+  return () => clearTimeout(t);
+};
+
 export type MotorSecenekleri = {
+  /** Boşta kalma sınırları (komut → ms). */
   sureSinirlari?: Readonly<Record<string, number>>;
+  /** Mutlak tavanlar (komut → ms). */
+  mutlakSinirlar?: Readonly<Record<string, number>>;
+  zamanci?: Zamanci;
   surecKaydi?: SurecKaydi;
   /**
    * Ücretli `seslendir` için ayrı ("bekle" türü) kayıt: çöküş sonrası açılışta bu grup öldürülmez, bitmesi sınırlı süre
@@ -222,14 +244,22 @@ export class Motor {
     const satir = this.satir;
     const komut = arg[0] ?? "";
     const sinirMs = (this.secenek.sureSinirlari ?? SURE_SINIRLARI_MS)[komut] ?? VARSAYILAN_SURE_MS;
-    // Süre sınırı kendi iptal denetleyicisiyle uygulanır: kullanıcı iptali AbortError olarak kalır, süre aşımı MotorHatasi olur.
+    const mutlakMs = (this.secenek.mutlakSinirlar ?? MUTLAK_SINIRLAR_MS)[komut] ?? VARSAYILAN_MUTLAK_MS;
+    const zamanci = this.secenek.zamanci ?? gercekZamanci;
+    // Süre sınırları kendi iptal denetleyicisiyle uygulanır: kullanıcı iptali AbortError olarak kalır, süre aşımı MotorHatasi olur.
+    // Boşta sınırı her çıktı satırında yeniden kurulur; mutlak tavan yenilenmez.
     const sureIptali = new AbortController();
-    let sureAsildi = false;
-    const zamanlayici = setTimeout(() => {
-      sureAsildi = true;
+    let sureAsildi: string | null = null;
+    const asim = (neden: string): void => {
+      sureAsildi = neden;
       sureIptali.abort();
-    }, sinirMs);
-    zamanlayici.unref?.();
+    };
+    const mutlakIptal = zamanci(() => asim(`mutlak tavan ${Math.round(mutlakMs / 1000)} sn aşıldı`), mutlakMs);
+    let bostaIptal = zamanci(() => asim(`${Math.round(sinirMs / 1000)} sn çıktısız kaldı`), sinirMs);
+    const yenile = (): void => {
+      bostaIptal();
+      bostaIptal = zamanci(() => asim(`${Math.round(sinirMs / 1000)} sn çıktısız kaldı`), sinirMs);
+    };
     const sinyal = sec.sinyal !== undefined ? AbortSignal.any([sec.sinyal, sureIptali.signal]) : sureIptali.signal;
     const kayit = komut === "seslendir" ? this.secenek.bekleKaydi : KAYITSIZ_KOMUTLAR.has(komut) ? undefined : this.secenek.surecKaydi;
     try {
@@ -237,16 +267,20 @@ export class Motor {
         cwd: this.k.depo,
         env: { ...motorOrtami(this.k, this.env), ...sec.ekEnv },
         sinyal,
-        satir: satir ? (akis, metin) => satir(ad, akis, this.maske(metin)) : undefined,
+        satir: (akis, metin) => {
+          yenile();
+          satir?.(ad, akis, this.maske(metin));
+        },
         ...(kayit !== undefined ? { basladi: (pid: number) => kayit.basladi(pid) } : {}),
       });
     } catch (h) {
-      if (sureAsildi && sec.sinyal?.aborted !== true) {
-        throw new MotorHatasi(komut, null, [`süre sınırı: ${Math.round(sinirMs / 1000)} sn aşıldı`], `motor komutu süre sınırını aştı: ${komut}`);
+      if (sureAsildi !== null && sec.sinyal?.aborted !== true) {
+        throw new MotorHatasi(komut, null, [`süre sınırı: ${sureAsildi}`], `motor komutu süre sınırını aştı: ${komut}`);
       }
       throw h;
     } finally {
-      clearTimeout(zamanlayici);
+      mutlakIptal();
+      bostaIptal();
       if (kayit !== undefined) {
         try {
           kayit.bitti();

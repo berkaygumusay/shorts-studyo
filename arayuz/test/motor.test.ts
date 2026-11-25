@@ -6,7 +6,7 @@ import type { Kokler } from "../src/yollar.js";
 import { motorOrtami } from "../src/yollar.js";
 import { GecersizGirdi, MotorHatasi } from "../src/hatalar.js";
 import type { Oyun } from "../src/tipler.js";
-import { araSil, gercekCalistirici, kaynaklariSil, Motor, SURE_SINIRLARI_MS, VARSAYILAN_SURE_MS, type Calistirici, type SurecKaydi } from "../src/motor.js";
+import { araSil, gercekCalistirici, kaynaklariSil, Motor, MUTLAK_SINIRLAR_MS, SURE_SINIRLARI_MS, VARSAYILAN_SURE_MS, type Calistirici, type SurecKaydi, type Zamanci } from "../src/motor.js";
 import { dosyaIcerigiBekle, kosulBekle } from "./yardimci/bekle.js";
 
 type Cagri = { komut: string; arg: string[]; cwd: string; env: Record<string, string> };
@@ -349,12 +349,61 @@ describe("Motor: iptal sinyali, süre sınırı, süreç kaydı", () => {
     expect(((await p) as Error).name).toBe("AbortError");
   });
 
-  it("süre sınırı tablosu: topla 60 dk, kur 30 dk, zaman 15 dk, diğerleri 10 dk", () => {
-    expect(SURE_SINIRLARI_MS.topla).toBe(60 * 60_000);
-    expect(SURE_SINIRLARI_MS.kur).toBe(30 * 60_000);
+  it("süre sınırı tablosu: boşta sınırı topla/zaman 15 dk, kur ve diğerleri 10 dk; mutlak tavan topla 6 sa, kur 2 sa, tara 1 sa", () => {
+    expect(SURE_SINIRLARI_MS.topla).toBe(15 * 60_000);
+    expect(SURE_SINIRLARI_MS.kur).toBe(10 * 60_000);
     expect(SURE_SINIRLARI_MS.zaman).toBe(15 * 60_000);
     expect(VARSAYILAN_SURE_MS).toBe(10 * 60_000);
     for (const komut of ["tara", "dogrula", "seslendir", "sik", "muzik-gecici", "kontrol", "paket"]) expect(SURE_SINIRLARI_MS[komut]).toBe(10 * 60_000);
+    expect(MUTLAK_SINIRLAR_MS).toEqual({ topla: 6 * 3_600_000, kur: 2 * 3_600_000, tara: 3_600_000 });
+  });
+
+  describe("boşta sınırı (enjekte zamanlayıcı)", () => {
+    type Z = { ms: number; fn: () => void; iptal: boolean };
+    function kur() {
+      const zamanlar: Z[] = [];
+      const zamanci: Zamanci = (fn, ms) => {
+        const z = { ms, fn, iptal: false };
+        zamanlar.push(z);
+        return () => void (z.iptal = true);
+      };
+      let yaz: (m: string) => void = () => undefined;
+      const calistirici: Calistirici = (_k, _a, s) =>
+        new Promise((_coz, red) => {
+          yaz = (m) => s.satir?.("out", m);
+          s.sinyal?.addEventListener("abort", () => red(Object.assign(new Error("iptal"), { name: "AbortError" })), { once: true });
+        });
+      const m = new Motor(k, calistirici, { HOME: "/h" }, undefined, { sureSinirlari: { zaman: 1000 }, mutlakSinirlar: { zaman: 5000 }, zamanci });
+      const aktif = (ms: number) => zamanlar.filter((z) => !z.iptal && z.ms === ms);
+      return { m, zamanlar, aktif, yaz: (x: string) => yaz(x) };
+    }
+
+    it("her çıktı satırı boşta sayacını yeniler; sessizlikte 'çıktısız' MotorHatasi", async () => {
+      const { m, zamanlar, aktif, yaz } = kur();
+      const p = m.zaman("is1").catch((x: unknown) => x);
+      await kosulBekle(() => zamanlar.length >= 2);
+      const ilk = aktif(1000)[0]!;
+      yaz("indiriliyor 10%");
+      expect(ilk.iptal).toBe(true); // eski sayaç iptal
+      expect(aktif(1000)).toHaveLength(1); // yenisi kuruldu
+      expect(aktif(5000)).toHaveLength(1); // mutlak tavan yenilenmedi
+      aktif(1000)[0]!.fn();
+      const h = (await p) as MotorHatasi;
+      expect(h).toBeInstanceOf(MotorHatasi);
+      expect(h.sonSatirlar.join(" ")).toContain("1 sn çıktısız kaldı");
+      expect(zamanlar.every((z) => z.iptal)).toBe(true); // bitince hepsi temizlenir
+    });
+
+    it("satır yazsa bile mutlak tavan aşılırsa öldürülür", async () => {
+      const { m, zamanlar, aktif, yaz } = kur();
+      const p = m.zaman("is1").catch((x: unknown) => x);
+      await kosulBekle(() => zamanlar.length >= 2);
+      yaz("hâlâ çalışıyor");
+      aktif(5000)[0]!.fn();
+      const h = (await p) as MotorHatasi;
+      expect(h).toBeInstanceOf(MotorHatasi);
+      expect(h.sonSatirlar.join(" ")).toContain("mutlak tavan 5 sn aşıldı");
+    });
   });
 
   it("süreç kaydı: uzun komutta başlangıçta yazılır, bitince (hata dahil) silinir; kimlik ve onayla kayda girmez", async () => {

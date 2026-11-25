@@ -106,6 +106,8 @@ export const IsKaydiSemasi = z.object({
   /** Kurgu ailesinin (kurgu, kurgu_duzelt) ayrı oturumu; eski kayıtta yok = null. */
   kurgu_oturum: z.string().nullable().optional(),
   kontrol_turu: z.number(),
+  /** Ön kapı (cekimleriKur) ret sayacı: kontrol turu bütçesini yemez; sınır 3, dolarsa `tukendi`. Taslak kabul edilince sıfırlanır. */
+  on_kapi_turu: z.number().optional(),
   /** 3 tur doldu (kontrol ya da reddedilen taslak): surdur bunu insanın "yeniden dene" kararı sayar. */
   tukendi: z.boolean().optional(),
   /** Kurgu taslağının son reddedilme nedeni (kabul edilince temizlenir); sürdürmede kurgu_duzelt'e verilir. */

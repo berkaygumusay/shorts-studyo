@@ -255,6 +255,12 @@ describe("kontrol.py ile aynı kurallar (render'dan önce)", () => {
     }
     throw new Error("reddedilmedi");
   };
+  /** Kabul edilen taslağın ön kapı UYARILARI (ret değil): neden metinleri. */
+  const uyar = (t: unknown, sure = 6, olc?: BoyutOlcer): string[] => {
+    const u: string[] = [];
+    cekimleriKur(s.koklar, s.ad, kayit(GTA), t, sabitSure(sure), olc ?? (() => ({ w: 1920, h: 1080, sure: 60 })), (x) => u.push(x.neden));
+    return u;
+  };
   const dizi = (...c: [number, number, string, number?][]) =>
     taslak((x) => (x.cekimler = c.map(([bas, son, kaynak, kt = 0]) => ({ bas, son, kaynak, kt }))));
 
@@ -306,20 +312,19 @@ describe("kontrol.py ile aynı kurallar (render'dan önce)", () => {
     expect(hata(dizi([0, 1.5, "A"], [1.5, 3, "A", 2], [3, 6, "B"]))).toMatch(/en çok 2 sn/);
   });
 
-  it("kaynak süresi: kt + hiz×süre ölçülen süreyi aşamaz; ölçüm kaynak başına bir kez", () => {
+  it("kaynak süresi aşımı ret değil UYARI: kt + hiz×süre ölçülen süreyi aşar; ölçüm kaynak başına bir kez", () => {
     const sayim: string[] = [];
     const olc: BoyutOlcer = (y) => (sayim.push(y), { w: 1920, h: 1080, sure: 3 });
-    const m = hata(dizi([0, 2, "A", 2], [2, 4, "B", 0], [4, 6, "A", 0]), 6, olc);
-    expect(m).toMatch(/cekimler\[0\] kaynak A yalnız 3 sn.*kt'yi en çok 1/);
+    const u = uyar(dizi([0, 1.5, "A", 2], [1.5, 3, "B", 0], [3, 4.5, "A", 0], [4.5, 6, "B", 0]), 6, olc);
+    expect(u.join(" | ")).toMatch(/cekimler\[0\] kaynak A yalnız 3 sn.*kt'yi en çok 1,5/);
     expect(sayim).toHaveLength(2);
-    // hiz süreyi çarpar
     const hizli = taslak((x) => (x.cekimler = [{ bas: 0, son: 3, kaynak: "A", kt: 0, hiz: 2 }, { bas: 3, son: 6, kaynak: "B", kt: 0 }]));
-    expect(hata(hizli, 6, olc)).toMatch(/hiz 2/);
-    // süre ölçülemediyse (null) denetim atlanır
-    expect(() => kur(TASLAK, GTA, 6, () => ({ w: 1920, h: 1080, sure: null }))).not.toThrow();
+    expect(uyar(hizli, 6, olc).join(" ")).toMatch(/hiz 2/);
+    // süre ölçülemediyse (null) uyarı da yok
+    expect(uyar(TASLAK, 6, () => ({ w: 1920, h: 1080, sure: null }))).toEqual([]);
   });
 
-  it("isaret/pin/ok koordinatı kaynak boyutu içinde olmalı", () => {
+  it("isaret/pin/ok koordinatı kaynak dışıysa UYARI (ret değil)", () => {
     const olc: BoyutOlcer = () => ({ w: 1280, h: 720, sure: 60 });
     for (const [alan, v] of [
       ["isaret", [{ sx: 1300, sy: 10, r: 5 }]],
@@ -327,48 +332,54 @@ describe("kontrol.py ile aynı kurallar (render'dan önce)", () => {
       ["katman", [{ tur: "pin", sx: 5, sy: 721 }]],
       ["katman", [{ tur: "ok", sx: 1281, sy: 5 }]],
     ] as [string, unknown][]) {
-      const m = hata(taslak((x) => (x.cekimler[0][alan] = v)), 6, olc);
-      expect(m, JSON.stringify(v)).toMatch(/1280×720/);
+      const u = uyar(taslak((x) => (x.cekimler[0][alan] = v)), 6, olc);
+      expect(u.join(" "), JSON.stringify(v)).toMatch(/1280×720/);
     }
-    expect(() => kur(taslak((x) => (x.cekimler[0].isaret = [{ sx: 1280, sy: 720, r: 5 }])), GTA, 6, olc)).not.toThrow();
+    expect(uyar(taslak((x) => (x.cekimler[0].isaret = [{ sx: 1280, sy: 720, r: 5 }])), 6, olc)).toEqual([]);
   });
 
-  it("kadraj z < 1 reddedilir", () => {
-    expect(() => kur(taslak((x) => (x.cekimler[0].kadraj = [{ x: 0.5, y: 0.5, z: 0.9 }])))).toThrow(Reddedildi);
-    expect(() => kur(taslak((x) => (x.cekimler[0].kadraj = [{ x: 0.5, y: 0.5, z: 1 }])))).not.toThrow();
+  it("kadraj z < 1 reddedilmez, 1'e kırpılır (kur.py gibi); z > 4 hâlâ ret", () => {
+    const { cikti } = kur(taslak((x) => (x.cekimler[0].kadraj = [{ x: 0.5, y: 0.5, z: 0.9 }, { x: 0.5, y: 0.5, z: -3 }])));
+    expect(cikti.cekimler[0].kadraj.map((k: any) => k.z)).toEqual([1, 1]);
+    expect(() => kur(taslak((x) => (x.cekimler[0].kadraj = [{ x: 0.5, y: 0.5, z: 4.5 }])))).toThrow(Reddedildi);
   });
 
-  it("müzik ofseti: dosya varsa her zaman ölçülür (gecici işareti sayılmaz); ofset 0 iken kısa müzik reddedilmez", () => {
+  it("müzik ofseti: dosya varsa her zaman ölçülür (gecici işareti sayılmaz); aşım UYARI, ofset 0 iken kısa müzik uyarısız", () => {
     const ofset = (o: number) => ayar({ muzik: { ofset: o } });
+    const olc = () => ({ w: 1920, h: 1080, sure: 60 });
     // müzik dosyası yok: bugünkü davranış
-    expect(() => kur(ofset(100))).not.toThrow();
+    expect(uyar(ofset(100))).toEqual([]);
     writeFileSync(join(s.is, "ses", "muzik.wav"), "x");
     writeFileSync(join(s.is, "ses", "muzik.json"), JSON.stringify({ gecici: true }));
-    // sabitSure 6: geçici işareti olsa da ölçülen 6 sn esastır (eski: anlatım+2,5)
-    expect(() => kur(ofset(0))).not.toThrow();
-    expect(hata(ofset(2.5))).toMatch(/müzik 6 sn.*ofset en çok 0/);
-    // ofset 0 iken müzik anlatımdan kısa olsa da red yok
+    // sabitSure 6: geçici işareti olsa da ölçülen 6 sn esastır
+    expect(uyar(ofset(0))).toEqual([]);
+    expect(uyar(ofset(2.5)).join(" ")).toMatch(/müzik 6 sn.*ofset en çok 0/);
     const kisa = (p: string) => (p.endsWith("muzik.wav") ? 3 : 6);
-    expect(() => cekimleriKur(s.koklar, s.ad, kayit(GTA), TASLAK, kisa, () => ({ w: 1920, h: 1080, sure: 60 }))).not.toThrow();
-    expect(() => cekimleriKur(s.koklar, s.ad, kayit(GTA), ayar({ muzik: { ofset: 1 } }), kisa, () => ({ w: 1920, h: 1080, sure: 60 }))).toThrow(/ofset 1 fazla/);
+    const topla = (t: unknown): string[] => {
+      const u: string[] = [];
+      cekimleriKur(s.koklar, s.ad, kayit(GTA), t, kisa, olc, (x) => u.push(x.neden));
+      return u;
+    };
+    expect(topla(TASLAK)).toEqual([]);
+    expect(topla(ayar({ muzik: { ofset: 1 } })).join(" ")).toMatch(/ofset 1 fazla/);
     // ölçüm hatası altyapı hatasıdır
     const bozuk = (p: string) => {
       if (p.endsWith("muzik.wav")) throw new AltyapiHatasi("ölçülemedi");
       return 6;
     };
-    expect(() => cekimleriKur(s.koklar, s.ad, kayit(GTA), TASLAK, bozuk, () => ({ w: 1920, h: 1080, sure: 60 }))).toThrow(AltyapiHatasi);
+    expect(() => cekimleriKur(s.koklar, s.ad, kayit(GTA), TASLAK, bozuk, olc)).toThrow(AltyapiHatasi);
   });
 
-  it("kaynak süresi: kt, kaynak süresinden en az 0,1 sn önce olmalı", () => {
+  it("kaynak süresi: kt, kaynak süresinden 0,1 sn'den yakınsa UYARI", () => {
     const olc: BoyutOlcer = () => ({ w: 1920, h: 1080, sure: 10 });
     const t = taslak((x) => (x.cekimler = [{ bas: 0, son: 0.05, kaynak: "A", kt: 9.95 }, { bas: 0.05, son: 3, kaynak: "B", kt: 0 }, { bas: 3, son: 6, kaynak: "A", kt: 0 }]));
-    expect(hata(t, 6, olc)).toMatch(/cekimler\[0\].*kt 9,95.*en çok 9,9/);
+    expect(uyar(t, 6, olc).join(" ")).toMatch(/cekimler\[0\].*kt 9,95.*en çok 9,9/);
   });
 
-  it("aynı türden çok sorun: 6 örnek ve 'N tane daha'", () => {
+  it("aynı türden çok uyarı: 6 örnek ve 'N tane daha'", () => {
     const olc: BoyutOlcer = () => ({ w: 1920, h: 1080, sure: 1 });
     const t = taslak((x) => (x.cekimler = Array.from({ length: 10 }, (_, i) => ({ bas: i * 0.6, son: (i + 1) * 0.6, kaynak: i % 2 ? "B" : "A", kt: 5 }))));
-    const m = hata(t, 6, olc);
+    const m = uyar(t, 6, olc).join(" | ");
     expect(m).toContain("cekimler[5]");
     expect(m).not.toContain("cekimler[6] kaynak");
     expect(m).toMatch(/ve 4 tane daha/);
@@ -780,6 +791,23 @@ describe("ffprobeBoyut: yol denetimi, akış süresi, önbellek", () => {
     // başarısızlık önbelleğe girmez
     writeFileSync(g.kaynakA, yedek);
     expect(ffprobeBoyut(g.kaynakA, g.is)).toMatchObject({ w: 1280, h: 720 });
+  });
+});
+
+describe("ffprobeBoyut: döndürülmüş kaynak", () => {
+  it("90/270° display matrix'te w/h yer değiştirir (montaj/kur.py kaynak_bilgi ile aynı); 180°'de değişmez", { timeout: 60_000 }, () => {
+    boyutOnbelleginiTemizle();
+    const g = sentetikIs(tmp, "donuk"); // kaynaklar 1280x720
+    const dondur = (aci: number, ad: string): string => {
+      const hedef = join(g.is, "kaynak", ad);
+      const r = spawnSync("ffmpeg", ["-v", "error", "-y", "-display_rotation", String(aci), "-i", g.kaynakA, "-c", "copy", hedef], { shell: false, encoding: "utf8" });
+      expect(r.status, r.stderr).toBe(0);
+      return hedef;
+    };
+    expect(ffprobeBoyut(g.kaynakA, g.is)).toMatchObject({ w: 1280, h: 720 });
+    expect(ffprobeBoyut(dondur(90, "d90.mp4"), g.is)).toMatchObject({ w: 720, h: 1280 });
+    expect(ffprobeBoyut(dondur(270, "d270.mp4"), g.is)).toMatchObject({ w: 720, h: 1280 });
+    expect(ffprobeBoyut(dondur(180, "d180.mp4"), g.is)).toMatchObject({ w: 1280, h: 720 });
   });
 });
 

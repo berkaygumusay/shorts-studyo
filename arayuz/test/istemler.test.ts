@@ -88,8 +88,8 @@ describe("sunucu kipi istemleri", () => {
     expect(m).toContain("`kaynaklar`");
     expect(okuyucu("kurgu_bak")).toContain("metin kaynaklı");
   });
-  it("metin_istemleri: 190 kelime tavanı; metin_duzelt oyun adını girdi.oyun'dan alır", () => {
-    for (const a of ["metin", "metin_duzelt"] as const) expect(okuyucu(a), a).toContain("en çok 190 kelime");
+  it("metin_istemleri: 206 kelime tavanı; metin_duzelt oyun adını girdi.oyun'dan alır", () => {
+    for (const a of ["metin", "metin_duzelt"] as const) expect(okuyucu(a), a).toContain("en çok 206 kelime");
     const m = okuyucu("metin_duzelt");
     expect(m).toContain("`girdi.oyun`");
     expect(m).toMatch(/"oyun": \{ ad, kisa_ad, takma_adlar, yayinci \}/);

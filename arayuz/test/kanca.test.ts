@@ -1,10 +1,14 @@
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { ilkCumleGecer, kelimeSayisi, metinSorunu, oyunBilgisi, type OyunHam } from "../src/kanca.js";
+import { kelimeAzamiOku, ilkCumleGecer, kelimeSayisi, metinSorunu, oyunBilgisi, type OyunHam } from "../src/kanca.js";
 
 const DEPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+// Parite başka bir bin/ kopyasına karşı da doğrulanabilir (KANCA_BIN=<dizin>).
+const BIN = process.env.KANCA_BIN ?? join(DEPO, "bin");
 
 const GTA: OyunHam = { ad: "GTA 6", kisa_ad: "GTA 6", takma_adlar: ["GTA VI"], yayinci: "Rockstar Games" };
 const GTA_HAM: OyunHam = { ad: "Grand Theft Auto VI", kisa_ad: "GTA VI", takma_adlar: [], yayinci: null };
@@ -66,7 +70,7 @@ describe("kanca: oyun.py ile eşitlik", () => {
   it("oyun_bilgisi ve ilk_cumle_gecer aynı vaka tablosunda aynı sonucu verir", () => {
     const betik = [
       "import json, sys",
-      `sys.path.insert(0, ${JSON.stringify(join(DEPO, "bin"))})`,
+      `sys.path.insert(0, ${JSON.stringify(BIN)})`,
       "import oyun",
       "vakalar = json.load(sys.stdin)",
       "cikti = []",
@@ -95,7 +99,11 @@ describe("kanca: oyun.py ile eşitlik", () => {
 describe("metinSorunu", () => {
   it("kabul: oyun adı ilk cümlede, ham GTA yazımı da", () => {
     expect(metinSorunu("There's a UFO in GTA 6, and it hides. More.", GTA)).toBeNull();
-    expect(metinSorunu("There's a UFO in Grand Theft Auto VI, and it hides.", GTA_HAM)).toBeNull();
+  });
+  it("ham 'Grand Theft Auto VI' adı takma ad olmaz (oyun.py ile aynı): kural düşer, 'GTA VI' / 'GTA 6' geçer", () => {
+    expect(metinSorunu("There's a UFO in Grand Theft Auto VI, and it hides.", GTA_HAM)).toContain("ilk cümle oyun adını içermiyor");
+    expect(metinSorunu("There's a UFO in GTA VI, and it hides.", GTA_HAM)).toBeNull();
+    expect(oyunBilgisi(GTA_HAM).takma_adlar).toEqual(["GTA VI"]);
   });
   it("ilk cümlede ad yoksa Türkçe, ne yapılacağını söyleyen ileti", () => {
     const m = metinSorunu("There's a UFO. It is in GTA 6.", GTA)!;
@@ -103,13 +111,26 @@ describe("metinSorunu", () => {
     expect(m).toContain("GTA 6");
     expect(m).toContain("kalıbında yaz");
   });
-  it("190 kelime geçer, 191 reddedilir", () => {
+  it("206 kelime geçer, 207 reddedilir (59 × 3,5 aşağı yuvarlanır); ayar.json hedef_wps tavanı belirler", () => {
     const giris = "There's a UFO in GTA 6,";
     const gövde = (n: number) => `${giris} ${Array(n - 6).fill("word").join(" ")}.`;
-    expect(kelimeSayisi(gövde(190))).toBe(190);
-    expect(metinSorunu(gövde(190), GTA)).toBeNull();
-    const m = metinSorunu(gövde(191), GTA)!;
-    expect(m).toContain("191 kelime");
+    expect(kelimeSayisi(gövde(206))).toBe(206);
+    expect(metinSorunu(gövde(206), GTA)).toBeNull();
+    const m = metinSorunu(gövde(207), GTA)!;
+    expect(m).toContain("207 kelime");
     expect(m).toContain("kısalt");
+  });
+  it("kelimeAzamiOku: ayar.json seslendir.hedef_wps × 59 aşağı yuvarlanır; yok ya da bozuksa 206", () => {
+    const d = mkdtempSync(join(tmpdir(), "kelime-"));
+    try {
+      expect(kelimeAzamiOku(d)).toBe(206);
+      writeFileSync(join(d, "ayar.json"), JSON.stringify({ seslendir: { hedef_wps: 3.3 } }));
+      expect(kelimeAzamiOku(d)).toBe(194);
+      writeFileSync(join(d, "ayar.json"), "{bozuk");
+      expect(kelimeAzamiOku(d)).toBe(206);
+      expect(metinSorunu("There's a UFO in GTA 6, " + "w ".repeat(200), GTA, 190)).toContain("en çok 190 kelime");
+    } finally {
+      rmSync(d, { recursive: true, force: true });
+    }
   });
 });
