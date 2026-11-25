@@ -1,0 +1,21 @@
+{
+ "karsilastirilan": 4,
+ "olcumler": [
+  {
+   "ad": "ozgun_katman",
+   "deger": 0.62,
+   "birim": "oran",
+   "aciklama": "katmanlı çekim süresi / toplam süre"
+  }
+ ],
+ "benzerler": [
+  {
+   "is": "rdr2-baska",
+   "baslik": "Başka konu",
+   "ortak": [
+    "muzik",
+    "acilis"
+   ]
+  }
+ ]
+}

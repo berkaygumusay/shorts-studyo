@@ -1,0 +1,28 @@
+{
+ "var": true,
+ "video": "rdr2-ornek-konu.mp4",
+ "gecti": true,
+ "maddeler": [
+  {
+   "madde": "Biçim 1080x1920 30 fps",
+   "sonuc": "EVET",
+   "ayrinti": "1080x1920 30/1, 31.47 sn, 41.6 MB"
+  },
+  {
+   "madde": "Süre 25-45 sn (danışman önerisi; düşürmez)",
+   "sonuc": "UYARI",
+   "ayrinti": "47.0 sn"
+  }
+ ],
+ "liste": [
+  {
+   "no": "1",
+   "soru": "0,2 sn karesi sıradan olmayan bir şey gösteriyor mu?",
+   "cevap": "İNSAN/AJAN: kontrol/kare-0.2.png"
+  }
+ ],
+ "dusen": [],
+ "uyari": [
+  "Süre 25-45 sn (danışman önerisi; düşürmez)"
+ ]
+}

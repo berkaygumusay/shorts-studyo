@@ -13,6 +13,7 @@ import type { KesifAkisi, TurTanimi } from "./kesif-akisi.js";
 import type { Oturum } from "./oturum.js";
 import { isKanali, kesifKanali, type OlayYayini, type Sira } from "./sira.js";
 import type { Olay } from "./tipler.js";
+import { API_SURUMU, OZELLIKLER } from "./yetenekler.js";
 import { adGecerli, type Kokler } from "./yollar.js";
 
 export type KesifArayuzu = Pick<KesifAkisi, "baslat" | "oyunSec" | "turSec" | "oku" | "listele">;
@@ -355,6 +356,8 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
 
   app.post("/api/is/:ad/durdur", (c) => yanit(200, b.is.durdur(ad(c, "ad", "iş adı"))));
   app.post("/api/is/:ad/surdur", (c) => yanit(200, b.is.surdur(ad(c, "ad", "iş adı"))));
+
+  app.get("/api/yetenekler", () => yanit(200, { surum: API_SURUMU, ozellikler: [...OZELLIKLER] }));
 
   app.get("/api/ajan/modeller", () => yanit(200, b.modeller.durum()));
   app.post("/api/ajan/modeller", async (c) => {

@@ -1,0 +1,4 @@
+// İstemciye bildirilen API sürümü ve özellik anahtarları. İlerideki aşamalar buraya anahtar ekler.
+export const API_SURUMU = 3;
+
+export const OZELLIKLER: readonly string[] = ["onceki_videolar", "ajan_modelleri"];

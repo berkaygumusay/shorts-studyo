@@ -10,6 +10,7 @@ import { isOku, isYaz, olayEkle, olaylariOku } from "../src/durum.js";
 import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, Kilitli, MotorHatasi, Reddedildi } from "../src/hatalar.js";
 import { gercekCalistirici, Motor, type Calistirici } from "../src/motor.js";
 import { Oturum } from "../src/oturum.js";
+import { API_SURUMU, OZELLIKLER } from "../src/yetenekler.js";
 import { Butunluk, KILIT_ILETISI } from "../src/butunluk.js";
 import { OlayYayini, Rezervasyon, Sira, isKanali, kesifKanali } from "../src/sira.js";
 import { kayitliSahteAjan } from "./yardimci/karma.js";
@@ -275,6 +276,21 @@ describe("istek doğrulama", () => {
 });
 
 describe("uç noktalar", () => {
+  it("GET /api/yetenekler: çerezsiz 403, çerezle 200, kilitliyken de 200", async () => {
+    expect((await ist("/api/yetenekler", { cerez: null })).status).toBe(403);
+    kilitli = true;
+    const r = await ist("/api/yetenekler");
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ surum: 3, ozellikler: [...OZELLIKLER] });
+    expect(OZELLIKLER).toEqual(expect.arrayContaining(["onceki_videolar", "ajan_modelleri"]));
+  });
+
+  it("OZELLIKLER: anahtar biçimi ve tekrarsızlık", () => {
+    expect(API_SURUMU).toBe(3);
+    for (const a of OZELLIKLER) expect(a).toMatch(/^[a-z][a-z0-9_]*$/);
+    expect(new Set(OZELLIKLER).size).toBe(OZELLIKLER.length);
+  });
+
   it("POST /api/kesif 202; oyun ve tür seçimi; konu 202", async () => {
     const r = await post("/api/kesif", { oyun_adi: " rdr2 " });
     expect(r.status).toBe(202);

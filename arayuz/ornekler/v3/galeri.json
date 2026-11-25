@@ -1,0 +1,50 @@
+{
+ "ogeler": [
+  {
+   "sahip": "is",
+   "kimlik": "rdr2-ornek-konu",
+   "ad": "rdr2-ornek-konu",
+   "baslik": "Örnek konu",
+   "oyun": {
+    "ad": "Red Dead Redemption 2",
+    "kisa_ad": "RDR2",
+    "takma_adlar": [
+     "Red Dead 2"
+    ],
+    "yayinci": "Rockstar Games"
+   },
+   "tur": "easter-egg",
+   "tarih": "2026-11-25",
+   "sure_sn": 31.445,
+   "kapak": "/api/is/rdr2-ornek-konu/medya/kapak",
+   "medya": "/api/is/rdr2-ornek-konu/medya",
+   "kontrol": {
+    "gecti": true,
+    "dusen": 0,
+    "uyari": 1
+   },
+   "olcum": {
+    "boyut": 41600000,
+    "lufs": -14.1,
+    "tepe_dbtp": -1.4,
+    "cekim_sayisi": 17,
+    "kaynak_sayisi": 3,
+    "en_uzun_cekim_sn": 3.8
+   },
+   "muzik_gecici": true,
+   "basliklar": [
+    "Örnek başlık 1",
+    "Örnek başlık 2",
+    "Örnek başlık 3"
+   ]
+  }
+ ],
+ "toplam": 1,
+ "sonraki": null,
+ "oyunlar": [
+  "Red Dead Redemption 2"
+ ],
+ "turler": [
+  "easter-egg"
+ ]
+}

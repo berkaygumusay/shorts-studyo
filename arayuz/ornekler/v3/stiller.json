@@ -1,0 +1,18 @@
+{
+ "ogeler": [
+  {
+   "kimlik": "klasik",
+   "ad": "Klasik",
+   "aciklama": "Sarı vurgu, kalın altyazı",
+   "hazir": true,
+   "varsayilan": true,
+   "renkler": {
+    "vurgu": "#FFD400"
+   },
+   "altyazi": {
+    "boy": 92,
+    "buyuk_harf": true
+   }
+  }
+ ]
+}

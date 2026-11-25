@@ -1,0 +1,53 @@
+{
+ "aday": "rdr2--ornek-konu",
+ "oyun": {
+  "ad": "Red Dead Redemption 2",
+  "kisa_ad": "RDR2",
+  "takma_adlar": [
+   "Red Dead 2"
+  ],
+  "yayinci": "Rockstar Games"
+ },
+ "tur": "easter-egg",
+ "baslik": "Örnek konu",
+ "kart_videolari": [
+  "aaaaaaaaaaa",
+  "bbbbbbbbbbb"
+ ],
+ "kesif": "k-ornek00001",
+ "asama": "bitti",
+ "durum": "bitti",
+ "adimlar": {
+  "onay": "bitti",
+  "topla": "bitti",
+  "metin": "bitti",
+  "seslendir": "bitti",
+  "sik": "bitti",
+  "zaman": "bitti",
+  "muzik": "bitti",
+  "kurgu": "bitti",
+  "kur": "bitti",
+  "kontrol": "bitti",
+  "paket": "bitti",
+  "temizlik": "bitti"
+ },
+ "onayli_metin_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+ "cekimler_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+ "metin_uyarilari": [],
+ "metin_uyarilari_sha": null,
+ "geri_donus_nedeni": null,
+ "kare_uyarilari": [
+  {
+   "zaman": 12.4,
+   "neden": "özne kenarda"
+  }
+ ],
+ "oturum": null,
+ "kurgu_oturum": null,
+ "kontrol_turu": 0,
+ "hata": null,
+ "olusturma": "2026-11-25T18:00:00.000Z",
+ "guncelleme": "2026-11-25T18:00:00.000Z",
+ "paket": "/ornek/inceleme/2026-11-25-rdr2-ornek-konu",
+ "kurcalandi": false
+}
