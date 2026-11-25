@@ -237,7 +237,7 @@ public struct PaletKaydi: Equatable, Sendable {
 func paletGrubu(_ b: KenarBolumu) -> PaletGrubu {
     switch b {
     case .bekleyen: return .bekleyen
-    case .suren, .tamamlanmayan: return .isler
+    case .suren, .tamamlanmayan, .gecmis: return .isler
     case .video: return .videolar
     }
 }
@@ -251,15 +251,17 @@ public func paletKayitlari(durum: DurumYaniti?, isPaketi: (ad: String, paket: St
         PaletKaydi(baslik: "Ana sayfa", eylem: .git(.ana), grup: .git, sag: "⌘0", simge: "house"),
         PaletKaydi(baslik: "Yeni video", eylem: .yeniKesif, grup: .git, sag: "⌘N", simge: "plus"),
     ]
-    for e in durum?.kesifler ?? [] {
+    let isliKesifler = Set((durum?.isler ?? []).map(\.kesif))
+    var kesifGoruldu = Set<String>(), isGoruldu = Set<String>(), paketGoruldu = Set<String>()
+    for e in durum?.kesifler ?? [] where kesifGoruldu.insert(e.kimlik).inserted {
         k.append(PaletKaydi(baslik: "\(e.oyun?.kisaAd ?? e.girdi) · \(kesifEtiketi(e.durum))", eylem: .git(.kesif(e.kimlik)),
-                            grup: paletGrubu(kesifBolumu(e.durum)), sag: "Keşif", simge: "magnifyingglass"))
+                            grup: paletGrubu(kesifBolumu(e.durum, isiVar: isliKesifler.contains(e.kimlik))), sag: "Keşif", simge: "magnifyingglass"))
     }
-    for i in durum?.isler ?? [] {
+    for i in durum?.isler ?? [] where isGoruldu.insert(i.ad).inserted {
         k.append(PaletKaydi(baslik: "\(i.baslik) · \(isEtiketi(durum: i.durum, asama: i.asama))", eylem: .git(.isKaydi(i.ad)),
                             grup: paletGrubu(isBolumu(durum: i.durum, asama: i.asama)), sag: "İş", simge: "film"))
     }
-    for p in paketler {
+    for p in paketler where paketGoruldu.insert(p.kimlik).inserted {
         k.append(PaletKaydi(baslik: "\(p.ad) · önceki video · \(paketTarihiBicimi(p.tarih))", eylem: .git(.paket(p.kimlik)), grup: .videolar,
                             sag: "Video", simge: "play.rectangle"))
     }

@@ -452,8 +452,14 @@ public struct Yetenekler: Equatable, Sendable, Decodable {
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         surum = (try? c.decodeIfPresent(Int.self, forKey: .surum)) ?? 0
-        let liste = (try? c.decodeIfPresent([String].self, forKey: .ozellikler)) ?? []
-        ozellikler = Set(liste.filter { !$0.isEmpty })
+        // Öğe öğe: bir öğenin yanlış türü diğerlerini düşürmez.
+        let liste = (try? c.decodeIfPresent([Oge].self, forKey: .ozellikler)) ?? []
+        ozellikler = Set(liste.compactMap(\.deger).filter { !$0.isEmpty })
+    }
+
+    private struct Oge: Decodable {
+        let deger: String?
+        init(from d: Decoder) throws { deger = try? d.singleValueContainer().decode(String.self) }
     }
 
     public func iceriyor(_ anahtar: String) -> Bool { ozellikler.contains(anahtar) }

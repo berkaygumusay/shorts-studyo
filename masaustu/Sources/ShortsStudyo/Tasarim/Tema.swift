@@ -116,6 +116,8 @@ enum Tema {
         static let halkaKalinlik: CGFloat = 2, halkaAralik: CGFloat = 2
         static let playheadKalinlik: CGFloat = 2
         static let kartPlayhead: CGFloat = 3, kartSeciliCerceve: CGFloat = 1.5
+        /// Seçili görsel kartta içerik soldan: playhead (5 pt pay dahil 10 pt) + 8 pt.
+        static let kartSeciliIcPay: CGFloat = 18
         static let sayfaEnCok: CGFloat = 1280, darSayfa: CGFloat = 1100
         static let kenarPayi: CGFloat = 32, darKenarPayi: CGFloat = 24
         // Kabuk: kenar listesi, üst çubuk, adım şeridi, palet

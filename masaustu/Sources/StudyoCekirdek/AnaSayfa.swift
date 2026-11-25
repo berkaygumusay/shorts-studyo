@@ -16,6 +16,8 @@ public enum KenarBolumu: CaseIterable, Equatable, Sendable {
     case tamamlanmayan
     /// Videolar: bitmiş işler ve önceki videolar.
     case video
+    /// Geçmiş keşifler: işi başlamış keşif (artık senden bir şey beklemez). Kenarın en altı; palette aranır, ana sayfada yok.
+    case gecmis
 
     public var baslik: String {
         switch self {
@@ -23,11 +25,14 @@ public enum KenarBolumu: CaseIterable, Equatable, Sendable {
         case .suren: return "Sürüyor"
         case .tamamlanmayan: return "Tamamlanmayan"
         case .video: return "Videolar"
+        case .gecmis: return "Geçmiş keşifler"
         }
     }
 }
 
-public func kesifBolumu(_ durum: KesifDurumu) -> KenarBolumu {
+/// `isiVar`: bu keşfin kimliğiyle bir iş başlamış (`IsOzeti.kesif == kimlik`); her durumda geçmiş keşiftir.
+public func kesifBolumu(_ durum: KesifDurumu, isiVar: Bool = false) -> KenarBolumu {
+    if isiVar { return .gecmis }
     switch durum {
     case .oyunBekliyor, .turBekliyor, .konuBekliyor: return .bekleyen
     case .calisiyor, .taraniyor: return .suren
@@ -72,6 +77,7 @@ public struct KenarBolumleri: Equatable, Sendable {
     public var suren: [KenarKaydi] = []
     public var tamamlanmayan: [KenarKaydi] = []
     public var videolar: [KenarKaydi] = []
+    public var gecmis: [KenarKaydi] = []
 
     public func kayitlar(_ b: KenarBolumu) -> [KenarKaydi] {
         switch b {
@@ -79,6 +85,7 @@ public struct KenarBolumleri: Equatable, Sendable {
         case .suren: return suren
         case .tamamlanmayan: return tamamlanmayan
         case .video: return videolar
+        case .gecmis: return gecmis
         }
     }
     public var tumu: [KenarKaydi] { KenarBolumu.allCases.flatMap { kayitlar($0) } }
@@ -93,13 +100,14 @@ public struct KenarBolumleri: Equatable, Sendable {
 func siraIsAdi(_ s: String) -> String? { s.hasPrefix("is:") ? String(s.dropFirst(3)) : nil }
 func siraKesifKimligi(_ s: String) -> String? { s.hasPrefix("kesif:") ? String(s.dropFirst(6)) : nil }
 
-/// `2026-11-21` -> o günün UTC başlangıcı; biçim bozuksa nil.
+/// `2026-11-21` -> o günün yerel başlangıcı; biçim ya da takvim günü geçersizse nil.
 func paketTarihiZamani(_ tarih: String) -> Date? {
     let p = tarih.split(separator: "-", omittingEmptySubsequences: false)
     guard p.count == 3, let y = Int(p[0]), let a = Int(p[1]), let g = Int(p[2]) else { return nil }
-    var t = Calendar(identifier: .gregorian)
-    t.timeZone = TimeZone(identifier: "UTC") ?? .gmt
-    return t.date(from: DateComponents(year: y, month: a, day: g))
+    let t = Calendar.current
+    guard let d = t.date(from: DateComponents(year: y, month: a, day: g)) else { return nil }
+    let c = t.dateComponents([.year, .month, .day], from: d)
+    return c.year == y && c.month == a && c.day == g ? d : nil   // 2026-13-45 gibi taşan tarih geçersiz
 }
 
 public func kenarBolumleri(durum: DurumYaniti?, paketler: [PaketOzeti]) -> KenarBolumleri {
@@ -116,12 +124,16 @@ public func kenarBolumleri(durum: DurumYaniti?, paketler: [PaketOzeti]) -> Kenar
         case .suren: suren.append((k, oncelik))
         case .tamamlanmayan: r.tamamlanmayan.append(k)
         case .video: r.videolar.append(k)
+        case .gecmis: r.gecmis.append(k)
         }
     }
 
+    let isliKesifler = Set((durum?.isler ?? []).map(\.kesif))
+    var kesifGoruldu = Set<String>()
     for e in durum?.kesifler ?? [] {
+        guard kesifGoruldu.insert(e.kimlik).inserted else { continue }   // aynı keşif iki kez listelenmişse tek satır
         let anahtar = "kesif:\(e.kimlik)"
-        let b = kesifBolumu(e.durum)
+        let b = kesifBolumu(e.durum, isiVar: isliKesifler.contains(e.kimlik))
         var yazi = kesifEtiketi(e.durum)
         var oncelik = Int.max
         if b == .suren {
@@ -166,6 +178,7 @@ public func kenarBolumleri(durum: DurumYaniti?, paketler: [PaketOzeti]) -> Kenar
     r.bekleyen.sort(by: yeniden)
     r.tamamlanmayan.sort(by: yeniden)
     r.videolar.sort(by: yeniden)
+    r.gecmis.sort(by: yeniden)
     return r
 }
 
@@ -317,7 +330,8 @@ public final class AnaSayfaModeli {
     private func okumaBitti(_ s: ApiSonuc<IsYaniti>, _ no: Int, _ ad: String) {
         guard no == sayac, etkin, !Task.isCancelled else { return }
         gorev = nil
-        guard case .tamam(_, let y) = s, y.kayit.durum == .calisiyor || y.kayit.durum == .sirada else { ilerleme = nil; return }
+        guard case .tamam(_, let y) = s else { ilerleme = nil; imza = nil; return }   // hata: sonraki durumda yeniden denenir
+        guard y.kayit.durum == .calisiyor || y.kayit.durum == .sirada else { ilerleme = nil; return }
         let u = uretimIlerlemesi(y.kayit)
         ilerleme = IsIlerlemesi(ad: ad, adim: u.adim, sira: u.sira, toplam: u.toplam, oran: u.oran)
     }

@@ -12,6 +12,8 @@ final class UygulamaModeli {
     @ObservationIgnored var kapanis = KapanisDurumu()
     /// Paletten "Finder'da göster" başarısızsa görünür ileti (pencerede HataKutusu); kapatılana ya da bir sonraki başarıya dek durur.
     var eylemHatasi: String?
+    /// Ana pencere `@Environment(\.openSettings)` ile bağlar (macOS 14); bağlı değilse Ayarlar açılmaz.
+    @ObservationIgnored var ayarAcici: (() -> Void)?
 
     init(acilis: AcilisAkisi, ayarlar: AyarlarModeli) {
         self.acilis = acilis
@@ -71,7 +73,7 @@ final class UygulamaModeli {
     /// Ayarlar penceresi (⌘,): kapıya bağlı değildir (kilitliyken de açılır); yalnız pencereyi açar.
     func ayarlariAc() {
         NSApp.activate(ignoringOtherApps: true)
-        NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+        ayarAcici?()
     }
 
     func calistir(_ eylem: PaletEylemi) {

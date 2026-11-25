@@ -17,6 +17,7 @@ struct KenarBolumTestleri {
         ]
         #expect(beklenen.count == Self.tumKesifDurumlari.count)
         for d in Self.tumKesifDurumlari { #expect(kesifBolumu(d) == beklenen[d], "\(d)") }
+        for d in Self.tumKesifDurumlari { #expect(kesifBolumu(d, isiVar: true) == .gecmis, "\(d)") }
     }
 
     @Test func isDurumlari_bolumlere_ve_tuhaf_birlesim() {
@@ -47,12 +48,46 @@ struct KenarBolumTestleri {
         // Her kaydın bölümü sınıflayıcıyla aynı.
         for k in b.tumu {
             switch k.rota {
-            case .kesif(let id): #expect(k.bolum == kesifBolumu(kesifler.first { $0.kimlik == id }!.durum))
+            case .kesif(let id): #expect(k.bolum == kesifBolumu(kesifler.first { $0.kimlik == id }!.durum, isiVar: isler.contains { $0.kesif == id }))
             case .isKaydi(let ad): let i = isler.first { $0.ad == ad }!; #expect(k.bolum == isBolumu(durum: i.durum, asama: i.asama))
             case .paket: #expect(k.bolum == .video)
             case .ana, .yeni: Issue.record("kayıt rotası ana/yeni olamaz")
             }
         }
+    }
+
+    @Test func isi_baslamis_kesif_gecmise_gider_bekleyende_kalmaz() {
+        func k(_ id: String) -> KesifOzeti { KesifOzeti(kimlik: id, girdi: "x", durum: .konuBekliyor, oyun: ornekOyun, olusturma: "2026-11-23T10:00:00.000Z") }
+        let isYok = kenarBolumleri(durum: durumOrnegi(kesifler: [k("k1")]), paketler: [])
+        #expect(isYok.bekleyen.map(\.rota) == [.kesif("k1")] && isYok.gecmis.isEmpty)
+        let isVar = kenarBolumleri(durum: durumOrnegi(kesifler: [k("k1")], isler: [isOzetiOrnegi(ad: "is-a", kesif: "k1")]), paketler: [])
+        #expect(isVar.bekleyen.isEmpty && isVar.gecmis.map(\.rota) == [.kesif("k1")])
+        let iki = kenarBolumleri(durum: durumOrnegi(kesifler: [k("k1"), k("k2")],
+                                                    isler: [isOzetiOrnegi(ad: "is-a", kesif: "k1"), isOzetiOrnegi(ad: "is-b", kesif: "k1")]), paketler: [])
+        #expect(iki.gecmis.map(\.rota) == [.kesif("k1")] && iki.bekleyen.map(\.rota) == [.kesif("k2")])   // iki iş tek satır
+        // Geçmiş en altta, ana sayfada yok, palette aranır.
+        #expect(KenarBolumu.allCases.last == .gecmis && KenarBolumu.gecmis.baslik == "Geçmiş keşifler")
+        let d = durumOrnegi(kesifler: [k("k1")], isler: [isOzetiOrnegi(ad: "is-a", kesif: "k1")])
+        let a = anaSayfa(durum: d, paketler: [])
+        #expect(a.bekleyenler.isEmpty && !a.bos == true)
+        #expect(!(a.bekleyenler + a.surenler + a.tamamlanmayanlar + a.sonVideolar).contains { $0.rota == .kesif("k1") })
+        #expect(paletKayitlari(durum: d, isPaketi: nil).contains { $0.eylem == .git(.kesif("k1")) && $0.grup == .isler })
+    }
+
+    @Test func yinelenen_kesif_ve_palet_kayitlari_tek_satir() {
+        let e = KesifOzeti(kimlik: "k1", girdi: "x", durum: .turBekliyor, oyun: ornekOyun, olusturma: "2026-11-23T10:00:00.000Z")
+        let d = durumOrnegi(kesifler: [e, e], isler: [isOzetiOrnegi(ad: "is-a"), isOzetiOrnegi(ad: "is-a")])
+        #expect(kenarBolumleri(durum: d, paketler: []).tumu.count == 2)
+        let p = PaketOzeti(kimlik: "2026-11-21-b", ad: "b", tarih: "2026-11-21")
+        let k = paletKayitlari(durum: d, isPaketi: nil, paketler: [p, p])
+        #expect(k.filter { $0.eylem == .git(.kesif("k1")) }.count == 1 && k.filter { $0.eylem == .git(.isKaydi("is-a")) }.count == 1)
+        #expect(k.filter { $0.eylem == .git(.paket("2026-11-21-b")) }.count == 1)
+    }
+
+    @Test func paket_gunu_yerel_baslangic_gecersiz_tarih_nil() {
+        let g = paketTarihiZamani("2026-11-21")
+        #expect(g == Calendar.current.date(from: DateComponents(year: 2026, month: 11, day: 21)))
+        #expect(paketTarihiZamani("2026-13-45") == nil && paketTarihiZamani("2026-02-30") == nil && paketTarihiZamani("bozuk") == nil)
     }
 
     @Test func bos_bolum_gizli_hic_kayit_yok() {
@@ -68,10 +103,10 @@ struct KenarBolumTestleri {
         let d = durumOrnegi(
             kesifler: [KesifOzeti(kimlik: "k1", girdi: "x", durum: .taraniyor, oyun: ornekOyun, olusturma: "2026-11-23T08:00:00.000Z")],
             isler: [
-                isOzetiOrnegi(ad: "is-yeni", guncelleme: "2026-11-23T12:00:00.000Z", durum: .calisiyor),
-                isOzetiOrnegi(ad: "is-sira2", guncelleme: "2026-11-23T09:00:00.000Z", durum: .sirada),
-                isOzetiOrnegi(ad: "is-calisan", guncelleme: "2026-11-23T07:00:00.000Z", durum: .calisiyor),
-                isOzetiOrnegi(ad: "is-sira1", guncelleme: "2026-11-23T06:00:00.000Z", durum: .sirada),
+                isOzetiOrnegi(ad: "is-yeni", kesif: "kx", guncelleme: "2026-11-23T12:00:00.000Z", durum: .calisiyor),
+                isOzetiOrnegi(ad: "is-sira2", kesif: "kx", guncelleme: "2026-11-23T09:00:00.000Z", durum: .sirada),
+                isOzetiOrnegi(ad: "is-calisan", kesif: "kx", guncelleme: "2026-11-23T07:00:00.000Z", durum: .calisiyor),
+                isOzetiOrnegi(ad: "is-sira1", kesif: "kx", guncelleme: "2026-11-23T06:00:00.000Z", durum: .sirada),
             ],
             calisan: "is:is-calisan", bekleyenler: ["yaz:is-x", "is:is-sira1", "is:is-sira2"])
         let b = kenarBolumleri(durum: d, paketler: [])
@@ -138,7 +173,7 @@ struct AnaSayfaTuretimTestleri {
         let d = durumOrnegi(
             kesifler: [KesifOzeti(kimlik: "k1", girdi: "x", durum: .konuBekliyor, oyun: ornekOyun, olusturma: "2026-11-23T10:00:00.000Z"),
                        KesifOzeti(kimlik: "k2", girdi: "x", durum: .turBekliyor, oyun: ornekOyun, olusturma: "2026-11-23T11:00:00.000Z")],
-            isler: [isOzetiOrnegi(ad: "is-m", durum: .bekliyor, asama: .metinOnayi)])
+            isler: [isOzetiOrnegi(ad: "is-m", kesif: "kx", durum: .bekliyor, asama: .metinOnayi)])
         let a = anaSayfa(durum: d, paketler: [])
         #expect(a.bekleyenler.count == 3)
         for k in a.bekleyenler { #expect(k.eylem == .git(k.rota)) }
@@ -191,7 +226,7 @@ struct PaletKayitTestleri {
     private func ornek() -> (DurumYaniti, [PaketOzeti]) {
         (durumOrnegi(
             kesifler: [KesifOzeti(kimlik: "k1", girdi: "rdr2", durum: .konuBekliyor, oyun: ornekOyun, olusturma: "2026-11-23T10:00:00.000Z")],
-            isler: [isOzetiOrnegi(ad: "is-a", durum: .calisiyor), isOzetiOrnegi(ad: "is-b", durum: .bitti, asama: .bitti), isOzetiOrnegi(ad: "is-c", durum: .hata)]),
+            isler: [isOzetiOrnegi(ad: "is-a", kesif: "kx", durum: .calisiyor), isOzetiOrnegi(ad: "is-b", kesif: "kx", durum: .bitti, asama: .bitti), isOzetiOrnegi(ad: "is-c", kesif: "kx", durum: .hata)]),
          [PaketOzeti(kimlik: "2026-11-21-bigfoot", ad: "bigfoot", tarih: "2026-11-21")])
     }
 
@@ -276,6 +311,9 @@ struct SozlesmeTestleri {
         #expect(bos == Yetenekler.bos)
         let yanlis = try StudyoJSON.coz(Yetenekler.self, Data(#"{"surum":"x","ozellikler":5}"#.utf8))
         #expect(yanlis == Yetenekler.bos)
+        // Öğe öğe: bozuk bir öğe diğerlerini düşürmez.
+        let karisik = try StudyoJSON.coz(Yetenekler.self, Data(#"{"surum":3,"ozellikler":["galeri",7,null,{"a":1},"kuyruk"]}"#.utf8))
+        #expect(karisik.ozellikler == ["galeri", "kuyruk"])
     }
 }
 
@@ -328,6 +366,22 @@ struct YetenekOkumaTestleri {
         await tik()
         #expect(await bekle { m.yetenek("kuyruk") })
         #expect(api.cagri("yetenekler") == 2)
+        m.durdur()
+    }
+
+    @Test func kalici_hatada_aralik_artar() async {
+        for _ in 0..<6 { api.ekle("durum", .tamam(durum: 200, veri: durumYaniti())) }
+        for _ in 0..<6 { api.ekle("yetenekler", ApiSonuc<Yetenekler>.hata(durum: 500, ileti: "sunucu hatası")) }
+        let m = model()
+        m.baslat()
+        #expect(await bekle { api.biten("yetenekler") == 1 })       // 1. okuma
+        for n in 2...5 {
+            await tik()
+            #expect(await bekle { api.biten("durum") == n })
+        }
+        await yarat()
+        // Durum okumaları 1..5: yetenek okumaları 1. ve 2. durumda (3 sn sonra), sonra 4 durum atlanarak: toplam 3'ü geçmez.
+        #expect(api.cagri("yetenekler") <= 3)
         m.durdur()
     }
 
@@ -431,6 +485,21 @@ struct AnaSayfaModeliTestleri {
         m.durdur()
     }
 
+    @Test func hata_sonrasi_sonraki_durumda_toparlanir() async {
+        api.ekle("isOku", ApiSonuc<IsYaniti>.hata(durum: 500, ileti: "sunucu hatası"))
+        api.ekle("isOku", yanit([.onay: .bitti, .topla: .suruyor]))
+        let m = AnaSayfaModeli(api: api)
+        m.baslat()
+        m.durumDegisti(durum())
+        #expect(await bekle { api.biten("isOku") == 1 })
+        await yarat()   // hata işlendi (imza silindi)
+        #expect(m.ilerleme == nil)
+        m.durumDegisti(durum())   // aynı imza: hata imzayı sildiği için yeniden okunur
+        #expect(await bekle { m.ilerleme?.sira == 2 })
+        #expect(api.cagri("isOku") == 2)
+        m.durdur()
+    }
+
     @Test func is_artik_calismiyorsa_ilerleme_yok() async {
         api.ekle("isOku", yanit([.onay: .bitti], durum: .hata))
         let m = AnaSayfaModeli(api: api)
@@ -530,6 +599,12 @@ struct AnaSayfaKaynakTestleri {
         let d = try KaynakTestleri.dosyalar()
         let f = try #require(d.first { $0.ad == "AnaSayfa.swift" })
         let kod = KaynakTestleri.kod(f.metin)
+        let ekran = try #require(d.first { $0.ad == "AnaSayfaEkrani.swift" })
+        let ekranKodu = KaynakTestleri.kod(ekran.metin)
+        for yasak in ["TekIstek", "konuSec", "metinOnayla", "metinDuzelt", "kesifBaslat", "oyunSec", "turSec", "kesifIptal", ".durdur(ad", ".surdur(", "isOku(",
+                      "ajanModelleriKaydet", "onayla", "POST", "URLSession", "UserDefaults", "yeniKesif()", "konuIsaretle"] {
+            #expect(!ekranKodu.contains(yasak), "AnaSayfaEkrani.swift: \(yasak)")
+        }
         for yasak in ["TekIstek", "konuSec", "metinOnayla", "metinDuzelt", "kesifBaslat", "oyunSec", "turSec", "kesifIptal", ".durdur(ad", ".surdur(",
                       "ajanModelleriKaydet", "onayla", "POST", "URLSession", "UserDefaults"] {
             #expect(!kod.contains(yasak), "AnaSayfa.swift: \(yasak)")

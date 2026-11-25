@@ -115,6 +115,9 @@ public final class StudyoModeli {
     @ObservationIgnored private var tekrar = false
     @ObservationIgnored private var turlerOkundu = false
     @ObservationIgnored private var yeteneklerOkundu = false
+    /// Kalıcı hatada artan aralık: ardışık hata sayısı ve atlanacak durum okuması (3, 6, 12, 24, 30 sn sınırı).
+    @ObservationIgnored private var yetenekHatalari = 0
+    @ObservationIgnored private var yetenekAtla = 0
     @ObservationIgnored nonisolated(unsafe) private var yetenekGorevi: Task<Void, Never>?
     @ObservationIgnored nonisolated(unsafe) private var dongu: Task<Void, Never>?
     @ObservationIgnored nonisolated(unsafe) private var okuma: Task<Void, Never>?
@@ -271,6 +274,7 @@ public final class StudyoModeli {
     /// başka hata ya da ulaşılamama sonraki başarılı durum okumasında yeniden denenir.
     private func yetenekleriOku() {
         guard !yeteneklerOkundu, yetenekGorevi == nil else { return }
+        if yetenekAtla > 0 { yetenekAtla -= 1; return }
         let benim = nesil
         let kutu = Zayif(self), api = self.api
         yetenekGorevi = Task {
@@ -285,7 +289,9 @@ public final class StudyoModeli {
         switch s {
         case .tamam(_, let v): yetenekler = v; yeteneklerOkundu = true
         case .hata(404, _): yetenekler = .bos; yeteneklerOkundu = true
-        case .hata: break
+        case .hata:
+            yetenekHatalari += 1
+            yetenekAtla = min(10, 1 << (yetenekHatalari - 1)) - 1
         }
     }
 

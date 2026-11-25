@@ -4,6 +4,7 @@ import StudyoCekirdek
 /// Ekranı çekirdek seçer (`kabukEkrani`); burada yalnız çizilir.
 struct AnaPencere: View {
     let uygulama: UygulamaModeli
+    @Environment(\.openSettings) private var ayarlariAc
 
     var body: some View {
         ZStack {
@@ -26,6 +27,7 @@ struct AnaPencere: View {
         }
         .tint(Tema.gumus)
         .preferredColorScheme(.dark)
+        .onAppear { uygulama.ayarAcici = { ayarlariAc() } }
         .frame(minWidth: 900, minHeight: 560)
         .ignoresSafeArea()
     }

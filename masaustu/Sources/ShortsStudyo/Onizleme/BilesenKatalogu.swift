@@ -141,6 +141,7 @@ struct BilesenKatalogu: View {
                     Rozet(metin: "2 kaynak")
                 }
                 .padding(Tema.Bosluk.m)
+                .padding(.leading, secili ? Tema.Boy.kartSeciliIcPay - Tema.Bosluk.m : 0)
             }
             .frame(width: kolon, alignment: .leading)
         }
