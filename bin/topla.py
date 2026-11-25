@@ -2,7 +2,7 @@
 """TOPLA adımı: onaylanan aday için 2-3 kaynak videoyu indirir, künyeyi yazar, kilit anları bulmaya hazırlar.
 
   isler/<ad>/kaynak/ham/<id>.mp4 + .info.json   (yt-dlp, <=1080p; indirilen veri güvenilmez: yalnız okunur)
-  isler/<ad>/kaynak/A.mp4, B.mp4 ...             (ham dosyalara bağ; montaj bu harflerle çalışır)
+  isler/<ad>/kaynak/A.mp4, B.mp4 ...             (ham dosyalara GÖRELİ bağ ham/<id>.mp4; montaj bu harflerle çalışır)
   isler/<ad>/kaynaklar.json                       (harf -> kanal, @etiket, url, yükleme tarihi, süre)
   isler/<ad>/dokum/<id>.txt|json                   (yerel faster-whisper dökümü: oyun içi diyalog, yorum sesi var mı?)
   isler/<ad>/kare/<id>_NN.jpg                      (4 sn arayla 6x6 kare sayfaları; kilit anı gözle bulmak için)
@@ -10,11 +10,17 @@
 Kilit an seçimi Ajan adımıdır (istemler/kurgu.md): kare sayfalarına bakılır, gerekirse 2 fps ayrıntı sayfası
 çıkarılır. İsteğe bağlı ikinci göz: harici bir model/araçla kare incelemesi (motor çağırmaz).
 
+is.json ve kaynaklar.json atomik yazılır. 2'den az kaynak hazırlandıysa VE en az bir meta/indirme hatası olduysa
+kaynaklar.json yine yazılır ama çıkış kodu 3 (stderr'de hangi url, meta mı indirme mi). Hata yokken az kaynak (aynı
+kanal elemesi) çıkış 0. Yeniden çalıştırmada inmiş sağlam <id>.mp4 kullanılır; yarım/bozuk (ffprobe) olan silinip yeniden iner.
+
 Kullanım: topla.py <ad> <url1> <url2> [<url3>]   ya da   topla.py <ad> --aday <aday_id>
           (onaylanan.jsonl aday kimliğinin oyununa göre kuyruk/ ya da kuyruk/<oyun>/ altından okunur)
 """
 import argparse
 import json
+import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -27,6 +33,55 @@ MOTOR = Path(__file__).resolve().parents[1]
 def calis(cmd, **k):
     print("$", " ".join(cmd)[:160], file=sys.stderr)
     return subprocess.run(cmd, **k)
+
+
+def atomik_yaz(yol, metin):
+    """Geçici dosyaya yaz, sonra os.replace: yarım json kalmaz (kesilirse eski dosya durur)."""
+    ara = yol.with_name(yol.name + ".tmp")
+    try:
+        ara.write_text(metin)
+        os.replace(ara, yol)
+    finally:
+        if ara.exists():
+            ara.unlink()
+
+
+class IncelemeAraciYok(Exception):
+    """ffprobe/ffmpeg yok ya da zaman aşımı: dosya bozuk DEĞİL, doğrulanamadı (silinmez)."""
+
+
+_YARIM = re.compile(r"partial file|truncat|Invalid data|moov atom|end of file|corrupt", re.I)
+
+
+def video_saglam_mi(yol):
+    """True/False. ffprobe: görüntü akışı var ve süre > 0; ayrıca SON bölümden (-sseof) bir kare çözülebilmeli
+    (başı tam, gövdesi eksik faststart mp4 sağlam sayılmaz). Araç yok/zaman aşımı -> IncelemeAraciYok."""
+    try:
+        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "format=duration",
+                            "-show_entries", "stream=codec_type", "-of", "json", str(yol)],
+                           capture_output=True, text=True, errors="replace", timeout=60)
+        try:
+            d = json.loads(r.stdout or "{}")
+            if r.returncode or not d.get("streams") or not float(d["format"]["duration"]) > 0:
+                return False
+        except (ValueError, KeyError, TypeError):
+            return False
+        t = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-sseof", "-2", "-i", str(yol), "-map", "0:v:0",
+                            "-vf", "scale=16:16", "-pix_fmt", "gray", "-frames:v", "1", "-f", "rawvideo", "-"],
+                           capture_output=True, timeout=120)
+        return t.returncode == 0 and len(t.stdout) >= 256 and not _YARIM.search(t.stderr.decode(errors="replace"))
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise IncelemeAraciYok(f"{e.__class__.__name__}: {e}")
+
+
+_KALICI = re.compile(r"\b(private|removed|unavailable|terminated|members[- ]only)\b", re.I)
+_GECICI = re.compile(r"HTTP Error (5\d\d|429)|timed out|Temporary failure|Connection|Unable to download|Network is unreachable", re.I)
+
+
+def kalici_hata_mi(stderr):
+    """yt-dlp stderr'i videonun kalıcı olarak alınamadığını söylüyor mu (özel/silinmiş/hesap kapalı/üyelere özel)?
+    Ağ/geçici/bilinmeyen hata False (tekrar denenebilir)."""
+    return bool(_KALICI.search(stderr or "")) and not _GECICI.search(stderr or "")
 
 
 def is_json_yaz(J, aday, kayit):
@@ -45,7 +100,7 @@ def is_json_yaz(J, aday, kayit):
         sys.exit(f"hata: {yol} okunamadı ({e}); elle düzeltin ya da silin")
     mevcut.update({"aday": aday, "oyun": oyun, "tur": kayit.get("tur")})
     J.mkdir(parents=True, exist_ok=True)
-    yol.write_text(json.dumps(mevcut, ensure_ascii=False, indent=1) + "\n")
+    atomik_yaz(yol, json.dumps(mevcut, ensure_ascii=False, indent=1) + "\n")
 
 
 def main():
@@ -85,31 +140,61 @@ def main():
     (J / "dokum").mkdir(exist_ok=True)
     (J / "kare").mkdir(exist_ok=True)
     kaynaklar, kanallar = {}, set()
+    hatalar = []   # (url, "meta veri (yt-dlp -j)" | "indirme", kalıcı mı)
     harfler = iter("ABCDEFGH")
     for url in urller:
         if len(kaynaklar) >= a.azami:
             break
         r = subprocess.run(["yt-dlp", "-j", "--skip-download", "--no-warnings", url], capture_output=True, text=True)
+        m = None
+        kalici = False
         if r.returncode:
+            if r.stderr.strip():
+                print(r.stderr.strip(), file=sys.stderr)
+            kalici = kalici_hata_mi(r.stderr)
+        else:
+            try:
+                m = json.loads(r.stdout.splitlines()[0])
+                vid = m["id"]
+                if not isinstance(vid, str) or not re.fullmatch(r"[\w.-]+", vid) or vid.startswith("."):
+                    raise ValueError(f"geçersiz video kimliği {vid!r}")
+            except (ValueError, IndexError, KeyError, TypeError) as e:
+                print(f"meta veri okunamadı ({e.__class__.__name__}: {e}): {url}", file=sys.stderr)
+                m = None
+        if m is None:
             print(f"meta veri alınamadı: {url}", file=sys.stderr)
+            hatalar.append((url, "meta veri (yt-dlp -j)", kalici))
             continue
-        m = json.loads(r.stdout.splitlines()[0])
         kaynak_anahtari = m.get("channel_id") or m.get("channel")   # kimlik yoksa kanal adı
         if kaynak_anahtari in kanallar:
             continue
-        vid = m["id"]
         hedef = ham / f"{vid}.mp4"
-        if not hedef.exists():
-            calis(["yt-dlp", "-f", "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080]", "--merge-output-format", "mp4",
-                   "--write-info-json", "-o", str(ham / "%(id)s.%(ext)s"), url], check=False)
+        try:
+            if hedef.exists() and not video_saglam_mi(hedef):   # yarım kalmış birleşme/indirme hazır sanılmaz
+                print(f"UYARI: {hedef.name} bozuk ya da yarım; silinip yeniden indirilecek", file=sys.stderr)
+                hedef.unlink()
+            kalici = False
+            if not hedef.exists():   # inmiş sağlam dosya yeniden inmez; yt-dlp kalan .part'ı kendisi sürdürür
+                dr = calis(["yt-dlp", "-f", "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080]", "--merge-output-format",
+                            "mp4", "--write-info-json", "-o", str(ham / "%(id)s.%(ext)s"), url],
+                           check=False, stderr=subprocess.PIPE, text=True, errors="replace")
+                if dr.stderr and dr.stderr.strip():
+                    print(dr.stderr.strip(), file=sys.stderr)
+                kalici = dr.returncode != 0 and kalici_hata_mi(dr.stderr)
+                if hedef.exists() and not video_saglam_mi(hedef):
+                    hedef.unlink()
+        except IncelemeAraciYok as e:
+            sys.exit(f"hata: ffprobe/ffmpeg çalıştırılamadı ({e}); {hedef.name} bozuk sayılıp silinmedi. "
+                     "ffmpeg kurulumunu denetleyip yeniden çalıştırın")
         if not hedef.exists():
             print(f"indirilemedi: {url}", file=sys.stderr)
+            hatalar.append((url, "indirme", kalici))
             continue
         h = next(harfler)
         bag = J / "kaynak" / f"{h}.mp4"
         if bag.is_symlink() or bag.exists():
             bag.unlink()
-        bag.symlink_to(hedef)
+        bag.symlink_to(os.path.relpath(hedef, bag.parent))   # göreli: ham/<id>.mp4 (iş dizini taşınınca kırılmaz)
         kanallar.add(kaynak_anahtari)
         kaynaklar[h] = {"dosya": f"kaynak/{h}.mp4", "kanal": m.get("channel"),
                         "etiket": "@" + (m.get("uploader_id") or m.get("channel", "")).lstrip("@"),
@@ -128,9 +213,18 @@ def main():
             calis([str(MOTOR / "motor.sh"), "transkript", str(hedef), str(J / "dokum"), "en"], check=False)
     if len(kaynaklar) < 2:
         print("UYARI: 2'den az bağımsız kaynak indirildi; kural gereği bu iş kurgulanmaz.", file=sys.stderr)
-    (J / "kaynaklar.json").write_text(json.dumps(kaynaklar, ensure_ascii=False, indent=1))
+    atomik_yaz(J / "kaynaklar.json", json.dumps(kaynaklar, ensure_ascii=False, indent=1))
     print(json.dumps(kaynaklar, ensure_ascii=False, indent=1))
-
+    # hata yokken ya da yalnız KALICI hatalarla (özel/silinmiş/kapalı video) az kaynak bugünkü gibi 0: görüntü yetersiz,
+    # tekrar denemek işe yaramaz. Ağ/bilinmeyen hata varsa 3: bağlantı düzelince yeniden çalıştırılır.
+    if len(kaynaklar) < 2 and any(not k for _, _, k in hatalar):
+        print(f"HATA: yalnız {len(kaynaklar)} bağımsız kaynak hazırlanabildi (en az 2 gerekir); başarısız adımlar:",
+              file=sys.stderr)
+        for url, tur, k in hatalar:
+            print(f"  - {tur}: {url}" + (" (kalıcı: video alınamaz)" if k else ""), file=sys.stderr)
+        print("kaynaklar.json yine de yazıldı. Ağı/bağlantıyı denetleyip komutu yeniden çalıştırın "
+              "(inmiş sağlam dosyalar yeniden indirilmez).", file=sys.stderr)
+        sys.exit(3)
 
 if __name__ == "__main__":
     main()

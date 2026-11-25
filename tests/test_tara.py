@@ -79,7 +79,8 @@ def test_gta_yazimlari_varsayilan_oyun(ad, tmp_path):
 
 def test_gta_yazimi_yayinci_ve_takma_adlari_korur():
     o = oyun.oyun_bilgisi({"oyun": {"ad": "Grand Theft Auto VI", "yayinci": "Take-Two", "takma_adlar": ["GTA Six"]}})
-    assert o["yayinci"] == "Take-Two" and o["takma_adlar"] == ["GTA VI", "GTA Six"]
+    # BİLEREK DEĞİŞTİ: ham ad takma adların SONUNA eklenir (eskiden ["GTA VI", "GTA Six"])
+    assert o["yayinci"] == "Take-Two" and o["takma_adlar"] == ["GTA VI", "GTA Six", "Grand Theft Auto VI"]
     assert oyun.oyun_bilgisi({"oyun": {"ad": "GTA VI"}})["yayinci"] == "Rockstar Games"
 
 def test_islenen_gta_yazimlari_ayni_oyun(tmp_path, monkeypatch):
@@ -121,3 +122,22 @@ def test_dakikalik_eski_dosya_saniyelinin_onunde_siralanmaz(tmp_path):
     assert dogrula.son_tarama(tmp_path).name == "tarama-20261122-090507.jsonl"
     (tmp_path / "tarama-20261122-0906.jsonl").write_text("")   # daha geç dakikalık dosya
     assert dogrula.son_tarama(tmp_path).name == "tarama-20261122-0906.jsonl"
+
+
+def test_gta_ham_ad_ilk_cumlede_kabul_edilir():
+    o = oyun.oyun_bilgisi({"oyun": {"ad": "Grand Theft Auto VI"}})
+    assert o["takma_adlar"] == ["GTA VI", "Grand Theft Auto VI"]
+    assert oyun.ilk_cumle_gecer("There's a ghost in Grand Theft Auto VI at night. More.", o)[0] is True
+    assert oyun.ilk_cumle_gecer("There's a ghost in GTA 6 at night.", o)[0] is True
+
+
+def test_gta_ham_ad_tekrarsiz_ve_varsayilan_ad_eklenmez():
+    assert oyun.oyun_bilgisi({"oyun": {"ad": "GTA 6"}}) == oyun.oyun_bilgisi({}) == oyun.VARSAYILAN
+    assert oyun.oyun_bilgisi({"oyun": {"ad": "GTA VI"}})["takma_adlar"] == ["GTA VI"]   # zaten var
+    o = oyun.oyun_bilgisi({"oyun": {"ad": "Grand Theft Auto VI", "kisa_ad": "GTA VI", "takma_adlar": ["Grand Theft Auto VI"]}})
+    assert o["takma_adlar"] == ["GTA VI", "Grand Theft Auto VI"]
+    o = oyun.oyun_bilgisi({"oyun": {"ad": "Grand Theft Auto 6", "kisa_ad": "GTA6"}})
+    assert o["takma_adlar"] == ["GTA VI", "Grand Theft Auto 6"]      # "GTA6" bilinen yazım listesinde değil
+    o = oyun.oyun_bilgisi({"oyun": {"ad": "gta 6", "kisa_ad": "the"}})
+    assert o["takma_adlar"] == ["GTA VI"]                             # küçük harf ve rastgele kisa_ad eklenmez
+    assert o["ad"] == "GTA 6" and o["kisa_ad"] == "GTA 6"

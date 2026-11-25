@@ -15,8 +15,10 @@ Kullanım: sesi_sik.py girdi.mp3 cikti.wav [--metin metin.txt] [--hedef-wps 3.5]
 """
 import argparse
 import json
+import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -24,10 +26,17 @@ import numpy as np
 SR = 48000
 
 
+def ffmpeg_son(r, n=4):
+    """ffmpeg/ffprobe stderr'inin son satırları (hata iletisi için)."""
+    return " | ".join((r.stderr.decode(errors="replace") if isinstance(r.stderr, bytes) else r.stderr or "").strip().splitlines()[-n:]) or "?"
+
+
 def oku(p):
-    raw = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(p), "-f", "f32le", "-ac", "1",
-                          "-ar", str(SR), "-"], check=True, capture_output=True).stdout
-    return np.frombuffer(raw, np.float32).copy()
+    r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(p), "-f", "f32le", "-ac", "1",
+                        "-ar", str(SR), "-"], capture_output=True)
+    if r.returncode:
+        sys.exit(f"sesi_sik: ffmpeg girdiyi okuyamadı ({p}): {ffmpeg_son(r)}")
+    return np.frombuffer(r.stdout, np.float32).copy()
 
 
 def main():
@@ -78,10 +87,24 @@ def main():
         if wps < a.hedef_wps:
             tempo = min(a.hedef_wps / wps, a.azami_tempo)
     af = f"atempo={tempo:.4f}" if tempo > 1.001 else "anull"
-    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", "-",
-                    "-af", af, "-c:a", "pcm_s24le", a.cikti], input=y.astype(np.float32).tobytes(), check=True)
-    son = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
-                                a.cikti], capture_output=True, text=True).stdout)
+    cikti = Path(a.cikti)
+    ara = cikti.with_name(f"{cikti.stem}.yarim{cikti.suffix}")   # yarım wav kalmasın: geçici + os.replace
+    try:
+        r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", "-",
+                            "-af", af, "-c:a", "pcm_s24le", str(ara)], input=y.astype(np.float32).tobytes(),
+                           capture_output=True)
+        if r.returncode:
+            sys.exit(f"sesi_sik: ffmpeg {cikti} dosyasını yazamadı: {ffmpeg_son(r)}")
+        p = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(ara)],
+                           capture_output=True, text=True)
+        try:
+            son = float(p.stdout)
+        except ValueError:
+            sys.exit(f"sesi_sik: ffprobe çıktıyı okuyamadı: {ffmpeg_son(p)}")
+        os.replace(ara, cikti)
+    finally:
+        if ara.exists():
+            ara.unlink()
     ozet = {"girdi_sn": round(len(x) / SR, 2), "kisaltilan_sn": round(kisalan, 2), "tempo": round(tempo, 3),
             "cikti_sn": round(son, 2), "kelime": kelime, "wps": round(kelime / son, 2) if kelime else None}
     print(json.dumps(ozet, ensure_ascii=False))

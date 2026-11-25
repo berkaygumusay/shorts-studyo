@@ -24,9 +24,12 @@ import argparse
 import importlib.util
 import json
 import math
+import os
 import re
+import signal
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import cv2
@@ -54,9 +57,11 @@ def yol(p) -> Path:
     p = Path(p)
     if p.is_absolute():
         return p
-    if (KOK / p).exists():
+    if (KOK / p).exists() or (KOK / p).is_symlink():   # kırık bağ da KOK'ta sayılır: BETIK'e düşüp yanıltmasın
         return KOK / p
-    return BETIK / p
+    if (BETIK / p).exists():   # asıl yedek: betik yanındaki font/ vb.
+        return BETIK / p
+    return KOK / p
 
 
 def smooth(u: float) -> float:
@@ -76,42 +81,118 @@ def egri(ad, u):
 
 
 # ---------------------------------------------------------------- kaynak okuyucu
+_BOYUT = {}   # dosya -> (w, h, süre | None); ffprobe dosya başına bir kez
+_GURULTU = re.compile(r"Broken pipe|Conversion failed|Error writing trailer|Error muxing|Error submitting|"
+                      r"av_interleaved_write_frame|Task finished with error|Terminating thread|Error while filtering")
+
+
+def kaynak_bilgi(dosya):
+    """-> (w, h, süre | None). Okunamazsa SystemExit (açıklayıcı)."""
+    dosya = Path(dosya)
+    anahtar = str(dosya)
+    if anahtar in _BOYUT:
+        return _BOYUT[anahtar]
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                        "stream=width,height:format=duration", "-of", "json", str(dosya)], capture_output=True, text=True)
+    try:
+        d = json.loads(r.stdout or "{}")
+        st = d["streams"][0]
+        w, h = int(st["width"]), int(st["height"])
+        if w <= 0 or h <= 0:
+            raise ValueError("boyut 0")
+        try:
+            sure = float(d["format"]["duration"])
+        except (KeyError, TypeError, ValueError):
+            sure = None
+    except (ValueError, KeyError, IndexError, TypeError):
+        ek = " | ".join(r.stderr.strip().splitlines()[-2:]) or "görüntü akışı bulunamadı"
+        sys.exit(f"kaynak dosya okunamıyor: {dosya} (ffprobe: {ek})")
+    _BOYUT[anahtar] = (w, h, sure)
+    return _BOYUT[anahtar]
+
+
+def kaynaklari_denetle(kaynaklar, gerekli, ekstra=()):
+    """Render'dan önce, kullanılan her kaynak dosyasını bir kez denetle (varlık, bağ, ffprobe boyut+süre).
+    gerekli: kaynak harfleri; ekstra: [(ad, dosya yolu)]. Hata varsa hepsi bir arada, sys.exit(1)."""
+    hatalar = []
+    adlar = [(f"kaynak {h}", kaynaklar[h]["dosya"], yol(kaynaklar[h]["dosya"])) for h in sorted(gerekli)]
+    adlar += [(ad, str(d), Path(d)) for ad, d in ekstra]
+    for ad, goreli, tam in adlar:
+        if tam.is_symlink() and not tam.exists():
+            hedef = os.readlink(tam)
+            hatalar.append(f"{ad} okunamıyor: {goreli} -> {hedef} (bağ kırık)")
+        elif not tam.exists():
+            hatalar.append(f"{ad} okunamıyor: {goreli} (dosya yok)")
+        elif not tam.is_file():
+            hatalar.append(f"{ad} okunamıyor: {goreli} (dosya değil)")
+        else:
+            try:
+                kaynak_bilgi(tam)
+            except SystemExit as e:
+                hatalar.append(f"{ad} okunamıyor: {goreli} ({str(e.code).split('(', 1)[-1].rstrip(')')})")
+    if hatalar:
+        sys.exit("\n".join(hatalar))
+
+
 class KesitOkur:
     """Bir çekimin kaynak kesitini ffmpeg ile sırayla çözer (setpts ile hız, fps ile çıkış kare hızı)."""
 
     def __init__(self, dosya: Path, kt: float, sure: float, hiz: float, fps: int):
-        self.w, self.h = self._boyut(dosya)
+        self.w, self.h, self.kaynak_sure = self._boyut(dosya)
+        self.dosya, self.kt = dosya, kt
+        self.sayi = 0
         vf = f"setpts=PTS/{hiz:.5f},fps={fps}" if abs(hiz - 1) > 1e-3 else f"fps={fps}"
-        cmd = ["ffmpeg", "-nostdin", "-v", "error", "-ss", f"{kt:.3f}", "-i", str(dosya),
-               "-t", f"{sure * hiz + 0.5:.3f}", "-vf", vf, "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
-        self.p = subprocess.Popen(cmd, stdout=subprocess.PIPE)
+        # -t GİRİŞ seçeneği: kaynaktan sure*hiz+0,5 sn okunur; çıkış seçeneği olsaydı hiz<1'de çıkış erken kesilirdi
+        cmd = ["ffmpeg", "-nostdin", "-v", "error", "-ss", f"{kt:.3f}", "-t", f"{sure * hiz + 0.5:.3f}", "-i", str(dosya),
+               "-vf", vf, "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
+        self.hata = tempfile.TemporaryFile()
+        self.p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=self.hata)
         self.son = None
 
     @staticmethod
     def _boyut(dosya):
-        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
-                            "stream=width,height", "-of", "csv=p=0", str(dosya)], capture_output=True, text=True)
-        w, h = r.stdout.strip().split(",")[:2]
-        return int(w), int(h)
+        return kaynak_bilgi(dosya)
 
     def kare(self):
         n = self.w * self.h * 3
         b = self.p.stdout.read(n)
         if len(b) == n:
             self.son = np.frombuffer(b, np.uint8).reshape(self.h, self.w, 3)
+            self.sayi += 1
         return self.son
+
+    def stderr_ozeti(self, n=3):
+        """ffmpeg'in gerçek hata satırları (kapatırken bizim yol açtığımız Broken pipe gürültüsü hariç)."""
+        try:
+            self.hata.seek(0)
+            satirlar = self.hata.read().decode(errors="replace").splitlines()
+        except (OSError, ValueError):
+            return ""
+        return " | ".join([x for x in satirlar if x.strip() and not _GURULTU.search(x)][-n:])
 
     def kapat(self):
         try:
+            self.p.kill()          # önce öldür, sonra boru kapat: ffmpeg kapalı boruya yazıp "Broken pipe" basmasın
+        except Exception:
+            pass
+        try:
+            self.p.wait(timeout=10)   # zombi kalmasın
             self.p.stdout.close()
-            self.p.kill()
+        except Exception:
+            pass
+        ozet = self.stderr_ozeti()
+        if ozet:
+            print(f"UYARI: kaynak çözme iletisi ({self.dosya}): {ozet}", file=sys.stderr)
+        try:
+            self.hata.close()
         except Exception:
             pass
 
 
 # ---------------------------------------------------------------- çekim
 class Cekim:
-    def __init__(self, d, A, kaynaklar):
+    def __init__(self, d, A, kaynaklar, no=0):
+        self.no = no   # 1 tabanlı çekim sırası (hata iletileri)
         self.d = d
         self.A = A
         self.bas, self.son = float(d["bas"]), float(d["son"])
@@ -125,6 +206,7 @@ class Cekim:
     def ac(self, fps, t0=None):
         bas = self.bas if t0 is None else t0
         kt = self.kt + (bas - self.bas) * self.hiz
+        self.kt_acik = kt
         self.okur = KesitOkur(self.dosya, kt, self.son - bas, self.hiz, fps)
 
     def kapat(self):
@@ -169,8 +251,11 @@ class Cekim:
 
     def ciz(self, t, Wo, Ho):
         src = self.okur.kare()
-        if src is None:
-            return np.zeros((Ho, Wo, 3), np.uint8)
+        if src is None:   # çekim açıldı ama hiç kare gelmedi: siyah kare çizmek yerine dur
+            ek = self.okur.stderr_ozeti()
+            sure = self.okur.kaynak_sure
+            sys.exit(f"çekim {self.no}: kaynak {self.d['kaynak']} t={self.kt_acik:.2f} sn'de kare yok"
+                     + (f" (kaynak süresi {sure:.2f} sn)" if sure else "") + (f" [{ek}]" if ek else ""))
         sh, sw = src.shape[:2]
         M = self.matris(t, Wo, Ho, sw, sh)
         img = cv2.warpAffine(src, M, (Wo, Ho), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
@@ -461,8 +546,10 @@ class UstBaslik:
                 break
             boy -= 4
         azami = int(S.get("azami_genislik", 1000))
-        if vurgu and arr.shape[1] > azami:   # yalnız ayar.oyun'lu işte; GTA 6 işi eskisi gibi en küçük boyda çizilir
-            sys.exit(f"üst başlık en küçük boyda ({boy} px) bile sığmıyor: '{metin}' {arr.shape[1]} px > {azami} px — "
+        # ayar.oyun'lu işte azami_genislik aşılırsa; GTA 6 işi eskisi gibi en küçük boyda (azami'yi biraz aşsa da) çizilir,
+        # yalnız tuval genişliğini (Wo) aşarsa durur (eskiden ValueError)
+        if arr.shape[1] > (azami if vurgu else Wo):
+            sys.exit(f"üst başlık en küçük boyda ({boy} px) bile sığmıyor: '{metin}' {arr.shape[1]} px > {azami if vurgu else Wo} px — "
                      "ayar.oyun.kisa_ad'ı ya da ayar.konu'yu kısalt")
         h, w = arr.shape[:2]
         serit_h = h + int(S.get("serit_ek", 0))
@@ -740,13 +827,23 @@ class Kunye:
 
 
 # ---------------------------------------------------------------- ses (S03b'den sadeleştirilmiş)
-def ses_oku(p, bas=0.0, sure=None, af=None):
+def _son_satirlar(stderr, n=3):
+    t = stderr.decode(errors="replace") if isinstance(stderr, bytes) else (stderr or "")
+    return " | ".join(t.strip().splitlines()[-n:]) or "?"
+
+
+def ses_oku(p, bas=0.0, sure=None, af=None, zorunlu=True):
+    """zorunlu: okunamazsa açıklayıcı SystemExit; değilse CalledProcessError (kaynak sesi atlanır)."""
     cmd = ["ffmpeg", "-nostdin", "-v", "error", "-ss", f"{bas:.4f}"]
     if sure is not None:
         cmd += ["-t", f"{sure:.4f}"]
     cmd += ["-i", str(p)] + (["-af", af] if af else []) + ["-f", "f32le", "-ac", "2", "-ar", str(SR), "-"]
-    raw = subprocess.run(cmd, check=True, capture_output=True).stdout
-    return np.frombuffer(raw, np.float32).reshape(-1, 2).copy()
+    r = subprocess.run(cmd, capture_output=True)
+    if r.returncode:
+        if not zorunlu:
+            raise subprocess.CalledProcessError(r.returncode, cmd, r.stdout, r.stderr)
+        sys.exit(f"ses okunamadı: {p} (ffmpeg: {_son_satirlar(r.stderr)})")
+    return np.frombuffer(r.stdout, np.float32).reshape(-1, 2).copy()
 
 
 def _yerlestir(hedef, x, t):
@@ -848,7 +945,7 @@ def miks(T, cekimler, bas, son, cikti: Path):
         a, b = max(c.bas, bas), min(c.son, son)
         af = f"atempo={c.hiz:.4f}" if abs(c.hiz - 1) > 1e-3 and 0.5 <= c.hiz <= 2 else None
         try:
-            x = ses_oku(c.dosya, c.kt + (a - c.bas) * c.hiz, (b - a) * c.hiz, af)
+            x = ses_oku(c.dosya, c.kt + (a - c.bas) * c.hiz, (b - a) * c.hiz, af, zorunlu=False)
         except subprocess.CalledProcessError:
             continue
         x *= 10 ** (float(db) / 20)
@@ -866,8 +963,16 @@ def miks(T, cekimler, bas, son, cikti: Path):
         toplam *= 10 ** ((hedef - lufs) / 20)
         ozet.append(f"miks {lufs:.1f} -> {hedef:.0f} LUFS")
     toplam = sinirla(toplam, 10 ** (-1.5 / 20))
-    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", "-",
-                    "-c:a", "pcm_s24le", str(cikti)], input=toplam.astype(np.float32).tobytes(), check=True)
+    ara = cikti.with_name(f"{cikti.stem}.yarim{cikti.suffix}")   # geçici + os.replace: yarım wav kalmaz
+    try:
+        r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", "-",
+                            "-c:a", "pcm_s24le", str(ara)], input=toplam.astype(np.float32).tobytes(), capture_output=True)
+        if r.returncode:
+            sys.exit(f"miks wav yazılamadı: {cikti} (ffmpeg: {_son_satirlar(r.stderr)})")
+        os.replace(ara, cikti)
+    finally:
+        if ara.exists():
+            ara.unlink()
     return ", ".join(ozet)
 
 
@@ -898,7 +1003,7 @@ class Sunucu:
     def kare(self):
         src = self.okur.kare() if self.okur else None
         if src is None:
-            return np.zeros((self.h, self.Wo, 3), np.uint8)
+            sys.exit(f"sunucu videosu {self.dosya}: t={float(self.cfg.get('bas', 0.0)):.2f} sn'den itibaren kare yok")
         sh, sw = src.shape[:2]
         z = max(float(self.cfg.get("z", 1.2)), 1.0)
         a = self.Wo / self.h
@@ -937,6 +1042,19 @@ def flas_kazanc(flaslar, t):
     return g * max((float(f.get("guc", 1.0)) for f in flaslar), default=1.0)
 
 
+def sahipsiz_temizle(cikti):
+    """Önceki koşuların öldürülmüş (SIGKILL/çökme) kodlayıcısından kalan `<ad>.yarim-<pid>.<uzantı>` dosyalarını sil
+    (pid'i yaşamayanlar; yaşayan bir koşunun dosyasına dokunulmaz)."""
+    for f in cikti.parent.glob(f"{cikti.stem}.yarim-*{cikti.suffix}"):
+        try:
+            pid = int(f.name[len(cikti.stem) + len(".yarim-"):-len(cikti.suffix)] if cikti.suffix else f.name.split(".yarim-")[1])
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            f.unlink(missing_ok=True)
+        except (ValueError, PermissionError, OSError):
+            pass
+
+
 # ---------------------------------------------------------------- ana
 def main():
     global KOK
@@ -951,12 +1069,40 @@ def main():
 
     tablo = Path(a.tablo).resolve()
     KOK = tablo.parent
-    T = json.loads(tablo.read_text())
-    A = T["ayar"]
-    Wo, Ho, fps = int(A.get("genislik", 1080)), int(A.get("yukseklik", 1920)), int(A.get("fps", 30))
-    sure = float(A["sure"])
-    kaynaklar = T["kaynaklar"]
-    cekimler = [Cekim(d, A, kaynaklar) for d in T["cekimler"]]
+    try:
+        T = json.loads(tablo.read_text())
+        A = T["ayar"]
+        Wo, Ho, fps = int(A.get("genislik", 1080)), int(A.get("yukseklik", 1920)), int(A.get("fps", 30))
+        sure = float(A["sure"])
+        kaynaklar = T["kaynaklar"]
+        satirlar = T["cekimler"]
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        sys.exit(f"tablo okunamadı ({tablo}): {e.__class__.__name__}: {e}")
+    cekimler = []
+    for i, d in enumerate(satirlar):
+        try:
+            if d["kaynak"] not in kaynaklar:
+                sys.exit(f"çekim {i + 1}: kaynak harfi {d['kaynak']!r} kaynaklar'da tanımlı değil "
+                         f"(tanımlı: {', '.join(sorted(kaynaklar)) or 'yok'})")
+            cekimler.append(Cekim(d, A, kaynaklar, i + 1))
+        except (KeyError, ValueError, TypeError) as e:
+            sys.exit(f"çekim {i + 1}: geçersiz alan ({e.__class__.__name__}: {e})")
+    if not cekimler:
+        sys.exit("tabloda çekim yok")
+    # girdi aralığı (tek satır hata): --kare zamanları, --bas/--son
+    kare_zamanlari = []
+    if a.kare:
+        try:
+            kare_zamanlari = [float(x) for x in a.kare.split(",")]
+        except ValueError:
+            sys.exit(f"--kare sayı listesi olmalı (örnek: 0.2,5,12): {a.kare!r}")
+        kotu = [t for t in kare_zamanlari if not (0 <= t <= sure)]
+        if kotu:
+            sys.exit(f"--kare zamanı 0 ile {sure:g} sn arasında olmalı: {', '.join(f'{t:g}' for t in kotu)}")
+    else:
+        son_ = min(a.son if a.son is not None else sure, sure)
+        if a.bas < 0 or a.bas >= son_:
+            sys.exit(f"geçersiz aralık: --bas {a.bas:g} --son {son_:g} (0 <= bas < son <= {sure:g} olmalı)")
     for x, y in zip(cekimler, cekimler[1:]):
         if abs(x.son - y.bas) > 1e-6:
             sys.exit(f"çekimler bitişik değil: {x.son} -> {y.bas}")
@@ -1002,17 +1148,42 @@ def main():
             img = alt.uygula(img, t, None if sunucu else c.d.get("altyazi_y"))  # çekime özel yükseklik (tam kipte)
         return img
 
+    # render'dan önce, bir kez: yalnız bu koşuda kullanılacak çekimlerin kaynakları (--kare/--bas/--son aralığı)
+    if a.kare:
+        secili = [cekimler[cekim_index(t)] for t in kare_zamanlari]
+        sunucu_gerekli = max(kare_zamanlari) + 0.1
+    else:
+        b_, s_ = a.bas, min(a.son if a.son is not None else sure, sure)
+        secili = [c for c in cekimler if c.son > b_ and c.bas < s_]
+        sunucu_gerekli = s_
+    kaynaklari_denetle(kaynaklar, {c.d["kaynak"] for c in secili},
+                       [("sunucu videosu", yol(A["sunucu"]["dosya"]))] if sunucu else ())
+    for c in secili:
+        ksure = kaynak_bilgi(c.dosya)[2]
+        gerek = c.kt + (c.son - c.bas) * c.hiz
+        if ksure and gerek > ksure + 0.05:
+            print(f"UYARI: çekim {c.no}: kaynak {c.d['kaynak']} kt+süre*hız = {gerek:.2f} sn > kaynak süresi {ksure:.2f} sn "
+                  "(sonu donabilir ya da kare gelmeyebilir)", file=sys.stderr)
+    if sunucu:
+        ssure = kaynak_bilgi(sunucu.dosya)[2]
+        gerek = float(sunucu.cfg.get("bas", 0.0)) + sunucu_gerekli
+        if ssure and ssure < gerek - 0.05:
+            sys.exit(f"sunucu videosu {sunucu.cfg['dosya']} ({ssure:.2f} sn) gereken süreden kısa ({gerek:.2f} sn gerekiyor)")
+
     if a.kare:
         out = KOK / "kontrol"
         out.mkdir(exist_ok=True)
-        for s in a.kare.split(","):
-            t = float(s)
+        for t in kare_zamanlari:
             c = cekimler[cekim_index(t)]
             c.ac(fps, t)
             if sunucu:
                 sunucu.ac(t, 0.5)
-            img = kare_uret(c, t)
-            c.kapat()
+            try:
+                img = kare_uret(c, t)
+            finally:
+                c.kapat()
+                if sunucu:
+                    sunucu.kapat()
             p = out / f"kare_{t:06.2f}.png"
             cv2.imwrite(str(p), img)
             print(p)
@@ -1029,32 +1200,60 @@ def main():
     wav = ara / f"miks_{bas:g}-{son:g}.wav"
     print("ses:", miks(T, cekimler, bas, son, wav), file=sys.stderr)
 
-    enc = subprocess.Popen(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24",
-                            "-s", f"{Wo}x{Ho}", "-r", str(fps), "-i", "-", "-i", str(wav),
-                            "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "medium", "-crf", str(a.crf),
-                            "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "256k", "-shortest",
-                            "-movflags", "+faststart", str(cikti)], stdin=subprocess.PIPE)
-    n0, n1 = int(round(bas * fps)), int(round(son * fps))
+    sahipsiz_temizle(cikti)
+    ara_cikti = cikti.with_name(f"{cikti.stem}.yarim-{os.getpid()}{cikti.suffix}")   # başarıyla bitince os.replace
+    enc_hata = tempfile.TemporaryFile()
+    enc = None
+
+    def enc_iletisi(ne):
+        enc_hata.seek(0)
+        son = [x for x in enc_hata.read().decode(errors="replace").splitlines() if x.strip()][-5:]
+        return f"kodlayıcı (ffmpeg) {ne}" + (": " + " | ".join(son) if son else "")
+
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))   # iptalde finally çalışsın: geçici silinir
     acik = None
-    if sunucu:
-        sunucu.ac(bas, son - bas)
-    for n in range(n0, n1):
-        t = n / fps
-        i = cekim_index(t)
-        if acik != i:
-            if acik is not None:
-                cekimler[acik].kapat()
-            cekimler[i].ac(fps, max(t, cekimler[i].bas))
-            acik = i
-        enc.stdin.write(kare_uret(cekimler[i], t).tobytes())
-        if n % 150 == 0:
-            print(f"  {t:5.1f}/{son:.1f} sn", file=sys.stderr)
-    if acik is not None:
-        cekimler[acik].kapat()
-    if sunucu:
-        sunucu.kapat()
-    enc.stdin.close()
-    enc.wait()
+    try:
+        enc = subprocess.Popen(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24",
+                                "-s", f"{Wo}x{Ho}", "-r", str(fps), "-i", "-", "-i", str(wav),
+                                "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "medium", "-crf", str(a.crf),
+                                "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "256k", "-shortest",
+                                "-movflags", "+faststart", str(ara_cikti)], stdin=subprocess.PIPE, stderr=enc_hata)
+        n0, n1 = int(round(bas * fps)), int(round(son * fps))
+        if sunucu:
+            sunucu.ac(bas, son - bas)
+        try:
+            for n in range(n0, n1):
+                t = n / fps
+                i = cekim_index(t)
+                if acik != i:
+                    if acik is not None:
+                        cekimler[acik].kapat()
+                    cekimler[i].ac(fps, max(t, cekimler[i].bas))
+                    acik = i
+                enc.stdin.write(kare_uret(cekimler[i], t).tobytes())
+                if n % 150 == 0:
+                    print(f"  {t:5.1f}/{son:.1f} sn", file=sys.stderr)
+            enc.stdin.close()
+        except (BrokenPipeError, OSError) as e:
+            if not isinstance(e, BrokenPipeError) and enc.poll() is None:
+                raise
+            enc.wait()
+            sys.exit(enc_iletisi(f"erken kapandı (kare yazılamadı, çıkış {enc.returncode})"))
+        enc.wait()
+        if enc.returncode:
+            sys.exit(enc_iletisi(f"başarısız (çıkış {enc.returncode})"))
+        os.replace(ara_cikti, cikti)
+    finally:
+        if enc is not None and enc.poll() is None:
+            enc.kill()
+            enc.wait()
+        if acik is not None:
+            cekimler[acik].kapat()
+        if sunucu:
+            sunucu.kapat()
+        enc_hata.close()
+        if ara_cikti.exists():
+            ara_cikti.unlink()
     print(cikti)
 
 

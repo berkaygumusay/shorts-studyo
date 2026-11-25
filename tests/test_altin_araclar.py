@@ -1,8 +1,7 @@
 """Altın (karakterizasyon) testleri: bin/sesi_sik.py, bin/kare_sayfasi.py ve bin/topla.py'nin BUGÜNKÜ çıktı yapısı.
 
 Ağ yok: topla için PATH'e sahte yt-dlp (ve whisper çağrısını yakalayan sahte uv) konur. Beklenenler kodun bugün
-ürettiği değerlerdir; piksel/bayt karşılaştırması yok. Kaynak bağının mutlak/göreli oluşu BİLEREK kilitlenmez
-(bilinen hata, düzeltilecek): yalnız doğru dosyaya çözüldüğü doğrulanır.
+ürettiği değerlerdir; piksel/bayt karşılaştırması yok. Kaynak bağı göreli (ham/<id>.mp4) ve doğru dosyaya çözülür.
 """
 import json
 import os
@@ -287,7 +286,8 @@ def test_topla_dizin_duzeni_ve_baglar(topla_sonucu):
     for harf, vid in (("A", "vid00000001"), ("B", "vid00000003"), ("C", "vid00000004")):
         bag = j / "kaynak" / f"{harf}.mp4"
         assert bag.is_symlink()
-        assert bag.resolve() == (j / "kaynak" / "ham" / f"{vid}.mp4").resolve()   # mutlak/göreli oluşu kilitlenmez
+        assert bag.resolve() == (j / "kaynak" / "ham" / f"{vid}.mp4").resolve()
+        assert os.readlink(bag) == f"ham/{vid}.mp4"   # göreli: iş dizini taşınınca kırılmaz
         assert bag.stat().st_size > 0
     assert list((j / "dokum").iterdir()) == []      # --whisper-yok
     assert sorted(p.name for p in (j / "kare").iterdir()) == sorted(
@@ -349,6 +349,197 @@ def test_topla_whisper_cagrisi_whisper_yokta_atlanir(tmp_path, ornek_video):
 def test_topla_tum_kaynaklar_basarisizsa_bos_kaynaklar_json(tmp_path, ornek_video):
     tmp, _, env = topla_kur(tmp_path, ornek_video)
     r = topla(env, "is5", URL + "yok00000000", "--whisper-yok")
-    assert r.returncode == 0
+    assert r.returncode == 0      # "unavailable" kalıcı hata: tekrar denemek işe yaramaz, bugünkü gibi 0 (+ az kaynak uyarısı)
     assert (tmp / "isler" / "is5" / "kaynaklar.json").read_text() == "{}"
     assert "UYARI: 2'den az bağımsız kaynak indirildi" in r.stderr
+
+
+# ---------------------------------------------------------------- topla: hata, atomik yazım, yeniden çalıştırma
+def test_topla_az_kaynak_ve_hata_cikis_3_ozet(tmp_path, ornek_video):
+    tmp, sahte, env = topla_kur(tmp_path, ornek_video)
+    r = topla(env, "h1", URL + "yok00000000", URL + "indirilemez1", URL + "vid00000001", "--whisper-yok")
+    assert r.returncode == 3
+    kay = json.loads((tmp / "isler" / "h1" / "kaynaklar.json").read_text())
+    assert list(kay) == ["A"]                                  # yine de yazıldı
+    assert json.loads(r.stdout) == kay
+    assert f"meta veri alınamadı: {URL}yok00000000" in r.stderr
+    assert f"indirilemedi: {URL}indirilemez1" in r.stderr
+    ozet = r.stderr[r.stderr.index("HATA:"):]
+    assert "1 bağımsız kaynak" in ozet and "en az 2" in ozet
+    assert f"meta veri (yt-dlp -j): {URL}yok00000000" in ozet
+    assert f"indirme: {URL}indirilemez1" in ozet
+    assert "Traceback" not in r.stderr
+
+
+def test_topla_hatasiz_az_kaynak_cikis_0(tmp_path, ornek_video):
+    """Aynı kanal elemesi hata değildir: tek kaynak, hata yok -> bugünkü gibi çıkış 0."""
+    tmp, sahte, env = topla_kur(tmp_path, ornek_video)
+    r = topla(env, "h2", URL + "vid00000001", URL + "vid00000002", "--whisper-yok")
+    assert r.returncode == 0, r.stderr[-800:]
+    assert list(json.loads((tmp / "isler" / "h2" / "kaynaklar.json").read_text())) == ["A"]
+    assert "HATA:" not in r.stderr
+
+
+def test_topla_hata_olsa_da_yeterli_kaynak_varsa_cikis_0(topla_sonucu):
+    _, _, _, r = topla_sonucu     # URLLER: bozuk + indirilemez var ama 3 kaynak çıktı
+    assert r.returncode == 0 and "HATA:" not in r.stderr
+
+
+def test_topla_bozuk_meta_cikti_traceback_vermez(tmp_path, ornek_video):
+    tmp, sahte, env = topla_kur(tmp_path, ornek_video)
+    meta_yolu = sahte / "meta.json"
+    m = json.loads(meta_yolu.read_text())
+    m[URL + "bozukid00001"] = {"title": "kimliksiz", "channel": "K"}   # "id" yok
+    meta_yolu.write_text(json.dumps(m))
+    r = topla(env, "h3", URL + "bozukid00001", URL + "vid00000001", "--whisper-yok")
+    assert "Traceback" not in r.stderr
+    assert r.returncode == 3 and f"meta veri (yt-dlp -j): {URL}bozukid00001" in r.stderr
+
+
+def test_topla_atomik_yazim_artik_dosya_birakmaz(tmp_path, ornek_video):
+    tmp, sahte, env = topla_kur(tmp_path, ornek_video)
+    r = topla(env, "h4", "--aday", "yok-aday", "--whisper-yok")   # aday yok: hata, hiçbir şey yazılmaz
+    assert r.returncode != 0
+    r = topla(env, "h5", URL + "vid00000001", URL + "vid00000004", "--whisper-yok")
+    assert r.returncode == 0
+    j = tmp / "isler" / "h5"
+    assert not [p for p in j.rglob("*") if ".tmp" in p.name or p.name.endswith(".yarim")]
+
+
+def _ham(tmp, ad, vid):
+    return tmp / "isler" / ad / "kaynak" / "ham" / f"{vid}.mp4"
+
+
+def test_topla_yeniden_calisinca_inen_dosya_yeniden_inmez(tmp_path, ornek_video):
+    tmp, sahte, env = topla_kur(tmp_path, ornek_video)
+    r1 = topla(env, "y1", URL + "vid00000001", URL + "vid00000004", "--whisper-yok")
+    assert r1.returncode == 0
+    once = {c[-1] for c in cagrilar(sahte) if "-j" not in c}
+    assert once == {URL + "vid00000001", URL + "vid00000004"}
+    (sahte / "cagrilar.jsonl").unlink()
+    r2 = topla(env, "y1", URL + "vid00000001", URL + "vid00000004", "--whisper-yok")
+    assert r2.returncode == 0
+    assert [c for c in cagrilar(sahte) if "-j" not in c] == []       # yalnız meta soruldu
+    assert list(json.loads(r2.stdout)) == ["A", "B"]
+
+
+def test_topla_yarim_mp4_hazir_sanilmaz(tmp_path, ornek_video):
+    tmp, sahte, env = topla_kur(tmp_path, ornek_video)
+    ham = _ham(tmp, "y2", "vid00000001")
+    ham.parent.mkdir(parents=True)
+    ham.write_bytes(open(ornek_video, "rb").read()[:3000])            # yarım kalmış birleşme
+    (ham.parent / "vid00000004.mp4.part").write_bytes(b"x" * 100)     # .part hazır dosya sayılmaz
+    r = topla(env, "y2", URL + "vid00000001", URL + "vid00000004", "--whisper-yok")
+    assert r.returncode == 0, r.stderr[-800:]
+    assert {c[-1] for c in cagrilar(sahte) if "-j" not in c} == {URL + "vid00000001", URL + "vid00000004"}
+    assert "bozuk" in r.stderr and "vid00000001" in r.stderr
+    assert ham.stat().st_size == ornek_video.stat().st_size            # yeniden indirilen sağlam dosya
+
+
+def test_topla_indirme_sonrasi_bozuk_dosya_indirilemedi_sayilir(tmp_path, ornek_video):
+    tmp, sahte, env = topla_kur(tmp_path, ornek_video)
+    (sahte / "ornek.mp4").write_bytes(b"bozuk")                        # sahte yt-dlp "başarıyla" çöp yazar
+    r = topla(env, "y3", URL + "vid00000001", "--whisper-yok")
+    assert r.returncode == 3
+    assert f"indirilemedi: {URL}vid00000001" in r.stderr
+    assert not _ham(tmp, "y3", "vid00000001").exists()                 # bozuk dosya silindi
+    assert json.loads((tmp / "isler" / "y3" / "kaynaklar.json").read_text()) == {}
+
+
+# ---------------------------------------------------------------- transkript: yarım çıktı yok, ffmpeg hatası anlaşılır (sahte faster_whisper)
+def _transkript(tmp_path, girdi, out, *, ffmpeg_sahte=False):
+    sahte = tmp_path / "sahte_mod"
+    (sahte / "faster_whisper").mkdir(parents=True, exist_ok=True)
+    (sahte / "faster_whisper" / "__init__.py").write_text(
+        "from types import SimpleNamespace as N\n"
+        "class WhisperModel:\n"
+        "    def __init__(self, *a, **k): pass\n"
+        "    def transcribe(self, ses, **k):\n"
+        "        w = [N(word=' hello', start=0.0, end=0.4), N(word=' world', start=0.5, end=0.9)]\n"
+        "        return iter([N(start=0.0, end=1.0, text=' hello world', words=w)]), None\n")
+    env = {**os.environ, "PYTHONPATH": str(sahte), "GTA6_WHISPER_CPU": "1", "GTA6_CUDA_HAZIR": "1"}
+    return subprocess.run([sys.executable, str(BIN / "transkript.py"), str(girdi), "--out", str(out), "--dil", "en"],
+                           capture_output=True, text=True, env=env, timeout=120)
+
+
+def test_transkript_ciktilari_atomik_ve_json_sonda(tmp_path, ornek_video):
+    out = tmp_path / "d"
+    r = _transkript(tmp_path, ornek_video, out)
+    assert r.returncode == 0, r.stderr[-800:]
+    assert sorted(p.name for p in out.iterdir()) == ["ornek.json", "ornek.srt", "ornek.txt"]
+    veri = json.loads((out / "ornek.json").read_text())
+    assert [w["word"] for w in veri["words"]] == ["hello", "world"]
+
+
+def test_transkript_ffmpeg_hatasi_anlasilir_eski_cikti_korunur(tmp_path):
+    out = tmp_path / "d"
+    out.mkdir()
+    (out / "kotu.json").write_text("ESKI")
+    kotu = tmp_path / "kotu.mp4"
+    kotu.write_bytes(b"video degil")
+    r = _transkript(tmp_path, kotu, out)
+    assert r.returncode != 0 and "Traceback" not in r.stderr and "ffmpeg" in r.stderr
+    assert (out / "kotu.json").read_text() == "ESKI" and sorted(p.name for p in out.iterdir()) == ["kotu.json"]
+
+
+def test_transkript_yazim_kesilirse_json_yoktur_ya_da_eskidir(tmp_path, ornek_video):
+    """Son dosya (json) geçici + os.replace: .srt/.txt yazılmadan json görünmez."""
+    out = tmp_path / "d"
+    out.mkdir()
+    (out / "ornek.json").write_text("ESKI")
+    (out / "ornek.srt").mkdir()          # srt yazımı düşsün (dizin üstüne os.replace edilemez)
+    r = _transkript(tmp_path, ornek_video, out)
+    assert r.returncode != 0
+    assert (out / "ornek.json").read_text() == "ESKI"
+    assert not [p for p in out.iterdir() if p.name.endswith((".tmp", ".yarim"))]
+
+
+# ---------------------------------------------------------------- topla: kalıcı hata, ffprobe yok, yarım faststart
+def _topla_modul():
+    sys.path.insert(0, str(BIN))
+    import topla
+    return topla
+
+
+@pytest.mark.parametrize("stderr,beklenen", [
+    ("ERROR: [youtube] x: Private video. Sign in", True),
+    ("ERROR: Video unavailable", True),
+    ("ERROR: This video has been removed by the uploader", True),
+    ("ERROR: account associated with this video has been terminated", True),
+    ("ERROR: Join this channel to get access to members-only content", True),
+    ("ERROR: Unable to download webpage: HTTP Error 503: Service Unavailable", False),
+    ("ERROR: <urlopen error timed out>", False),
+    ("ERROR: something odd", False),
+    ("", False)])
+def test_kalici_hata_deseni(stderr, beklenen):
+    assert _topla_modul().kalici_hata_mi(stderr) is beklenen
+
+
+def test_yarim_faststart_mp4_saglam_sayilmaz(tmp_path):
+    topla = _topla_modul()
+    v = tmp_path / "v.mp4"
+    ff("-f", "lavfi", "-i", "testsrc2=s=320x180:r=15:d=20", "-f", "lavfi", "-i", "sine=d=20", "-pix_fmt", "yuv420p",
+       "-movflags", "+faststart", "-shortest", str(v))
+    veri = v.read_bytes()
+    assert topla.video_saglam_mi(v) is True
+    for oran in (0.9, 0.6, 0.3):
+        (tmp_path / "y.mp4").write_bytes(veri[:int(len(veri) * oran)])   # başı (moov) tam, gövdesi eksik
+        assert topla.video_saglam_mi(tmp_path / "y.mp4") is False, oran
+
+
+def test_topla_yalniz_kalici_hata_cikis_0(tmp_path, ornek_video):
+    tmp, sahte, env = topla_kur(tmp_path, ornek_video)
+    r = topla(env, "k1", URL + "yok00000000", URL + "vid00000001", "--whisper-yok")   # yok: "unavailable"
+    assert r.returncode == 0 and "HATA:" not in r.stderr
+    assert "unavailable" in r.stderr                       # yt-dlp'nin kendi iletisi görünür
+
+
+def test_topla_ffprobe_yoksa_silmez_anlasilir_cikar(tmp_path, ornek_video):
+    tmp, sahte, env = topla_kur(tmp_path, ornek_video)
+    ham = tmp / "isler" / "f1" / "kaynak" / "ham"
+    ham.mkdir(parents=True)
+    (ham / "vid00000001.mp4").write_bytes(ornek_video.read_bytes())
+    env = {**env, "PATH": f"{sahte}:/usr/bin:/bin"}       # ffprobe/ffmpeg yok (Homebrew yolu dışarıda)
+    r = topla(env, "f1", URL + "vid00000001", "--whisper-yok")
+    assert r.returncode != 0 and "Traceback" not in r.stderr and "ffprobe" in r.stderr
+    assert (ham / "vid00000001.mp4").stat().st_size == ornek_video.stat().st_size   # bozuk sanılıp silinmedi

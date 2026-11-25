@@ -50,6 +50,16 @@ def srt_zaman(t):
     return f"{ms // 3600000:02}:{ms // 60000 % 60:02}:{ms // 1000 % 60:02},{ms % 1000:03}"
 
 
+def yaz(yol, metin):
+    ara = yol.with_name(yol.name + ".tmp")
+    try:
+        ara.write_text(metin, encoding="utf-8")
+        os.replace(ara, yol)
+    finally:
+        if ara.exists():
+            ara.unlink()
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("girdi")
@@ -60,9 +70,12 @@ def main():
     kaynak = pathlib.Path(a.girdi).expanduser().resolve()
     out = pathlib.Path(a.out).expanduser()
     out.mkdir(parents=True, exist_ok=True)
-    ham = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(kaynak), "-map", "0:a:0",
-                                   "-ac", "1", "-ar", "16000", "-f", "f32le", "-"])
-    ses = np.frombuffer(ham, dtype=np.float32)
+    r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(kaynak), "-map", "0:a:0",
+                        "-ac", "1", "-ar", "16000", "-f", "f32le", "-"], capture_output=True)
+    if r.returncode:
+        sys.exit(f"transkript: ffmpeg sesi çıkaramadı ({kaynak}): "
+                 + (" | ".join(r.stderr.decode(errors="replace").strip().splitlines()[-3:]) or "?"))
+    ses = np.frombuffer(r.stdout, dtype=np.float32)
 
     cihaz = "cpu" if os.environ.get("GTA6_WHISPER_CPU") else "cuda"
     try:
@@ -82,11 +95,11 @@ def main():
     ad = kaynak.stem
     veri = {"language": a.dil, "duration": round(len(ses) / 16000, 3),
             "text": " ".join(s["text"] for s in segments), "segments": segments, "words": words}
-    (out / f"{ad}.json").write_text(json.dumps(veri, ensure_ascii=False, indent=1), encoding="utf-8")
-    (out / f"{ad}.srt").write_text("\n".join(
-        f"{s['id'] + 1}\n{srt_zaman(s['start'])} --> {srt_zaman(s['end'])}\n{s['text']}\n" for s in segments),
-        encoding="utf-8")
-    (out / f"{ad}.txt").write_text(veri["text"] + "\n", encoding="utf-8")
+    # yarım çıktı kalmasın: her dosya geçici + os.replace; tamamlanma işareti olan .json EN SON
+    yaz(out / f"{ad}.txt", veri["text"] + "\n")
+    yaz(out / f"{ad}.srt", "\n".join(
+        f"{s['id'] + 1}\n{srt_zaman(s['start'])} --> {srt_zaman(s['end'])}\n{s['text']}\n" for s in segments))
+    yaz(out / f"{ad}.json", json.dumps(veri, ensure_ascii=False, indent=1))
     print(json.dumps({"cikti": str(out / ad), "cihaz": cihaz, "kelime": len(words)}, ensure_ascii=False))
 
 
