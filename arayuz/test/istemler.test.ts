@@ -85,6 +85,14 @@ describe("sunucu kipi istemleri", () => {
     expect(m).toMatch(/bir şey bulmazsa[^\n]*`onerilen: false`[^\n]*`ek_kaynaklar: \[\]`/);
     expect(m).toContain("popülerlik ya da tazelik iddiası yazma");
     expect(m).toContain("`konular: []` döndür");
+    expect(m).toContain("emin değilsen ayrı bırak");
+    expect(m).toContain("birleştirme gerekçesi değildir");
+    expect(m).toContain("`video_idler`e konmaz");
+    expect(m).toMatch(/en çok 12/);
+    expect(m).toContain("elenmiş kalır");
+    expect(m).toContain("ilk başarıdan sonra durma");
+    expect(m).toContain("aynı 8'e dahildir");
+    expect(m).not.toContain("iki kanala böyle");
     expect(m).not.toContain("en az 1 öğe");
     expect(m).not.toContain("haber/wiki/forum");
   });
