@@ -449,17 +449,14 @@ enum Onizleme {
 
     @MainActor
     static func yaz(_ gorunum: AnyView, boyut: CGSize, cikti: String) async throws {
-        let pencere = NSWindow(contentRect: CGRect(x: -30000, y: -30000, width: boyut.width, height: boyut.height),
-                               styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
+        if EkransizPencere.gorunurPencereVarMi() { FileHandle.standardError.write(Data("görünür pencere var; çizilmedi\n".utf8)); exit(3) }
+        let pencere = EkransizPencere(boyut: boyut)
         pencere.appearance = NSAppearance(named: .darkAqua)
         pencere.backgroundColor = Tema.zeminNS
-        pencere.titlebarAppearsTransparent = true
-        pencere.titleVisibility = .hidden
         pencere.setContentSize(boyut)
         let host = NSHostingView(rootView: gorunum.preferredColorScheme(.dark))
         host.frame = CGRect(origin: .zero, size: boyut)
         pencere.contentView = host
-        pencere.orderBack(nil)
         // Düzen ve asenkron görev sonuçları için birkaç çizim turu.
         for _ in 0..<12 {
             try await Task.sleep(for: .milliseconds(50))
@@ -472,7 +469,7 @@ enum Onizleme {
         let hedef = URL(fileURLWithPath: cikti)
         try FileManager.default.createDirectory(at: hedef.deletingLastPathComponent(), withIntermediateDirectories: true)
         try png.write(to: hedef)
-        pencere.orderOut(nil)
+        if EkransizPencere.gorunurPencereVarMi() { throw Hata(description: "çizim sırasında pencere göründü") }
     }
 }
 

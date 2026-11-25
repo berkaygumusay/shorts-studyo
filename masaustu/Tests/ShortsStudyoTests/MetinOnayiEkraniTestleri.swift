@@ -71,11 +71,11 @@ private final class Ekran {
     let api: EkranAPI
     let model: StudyoModeli
     let io: IsOturumu
-    let pencere: NSWindow
+    let pencere: EkransizPencere
     var o: MetinOnayiOturumu!
     var yakalanan: MetinOnayiOturumu?
 
-    init(api: EkranAPI, model: StudyoModeli, io: IsOturumu, pencere: NSWindow, o: MetinOnayiOturumu?) {
+    init(api: EkranAPI, model: StudyoModeli, io: IsOturumu, pencere: EkransizPencere, o: MetinOnayiOturumu?) {
         self.api = api; self.model = model; self.io = io; self.pencere = pencere; self.o = o
     }
 
@@ -88,11 +88,9 @@ private final class Ekran {
         let io = model.isOturumu("is-1")
         io.baslat()
         _ = await bekleKosul { io.veri != nil }
-        let pencere = NSWindow(contentRect: NSRect(x: -5000, y: -5000, width: 900, height: 800), styleMask: [.titled], backing: .buffered, defer: false)
-        pencere.isReleasedWhenClosed = false
+        let pencere = EkransizPencere(boyut: CGSize(width: 900, height: 800))
         let kutu = Kutu()
         pencere.contentView = NSHostingView(rootView: MetinOnayiEkrani(isOturumu: io).environment(\.metinOturumuKancasi) { kutu.o = $0 })
-        pencere.orderBack(nil)
         let e = Ekran(api: api, model: model, io: io, pencere: pencere, o: nil)
         await e.bekle()
         e.o = kutu.o
