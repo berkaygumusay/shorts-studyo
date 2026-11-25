@@ -99,6 +99,21 @@ Ajan `~/Library/Application Support/shorts-studyo` altında çalışır (`HOME`)
 altındadır (0700/0600; kum havuzu bu dizini okuyup yazamaz). Sunucu çökerse bir sonraki başlangıç artık grubu
 yalnız komut satırı kendi Claude ikilisi ve kayıtlı başlangıç zamanı eşleşiyorsa öldürür.
 
+Motor komutlarının (`motor.sh`; kimlik ve onayla hariç) süreç grubu için aynı dizinde ayrı bir kayıt (`<özet>.motor.json`) tutulur ve
+açılışta aynı kuralla (grup yaşıyor, başlangıç zamanı eşleşiyor, komut satırı `motor.sh`) temizlenir. Her komutun süre sınırı vardır
+(topla 60 dk, kur 30 dk, zaman 15 dk, diğerleri 10 dk); aşılırsa süreç grubu öldürülür ve iş `süre sınırı` hatasıyla `hata` olur.
+İptal sinyali onayla dışındaki bütün uzun komutlara ulaşır.
+
+### İş akışı hata yolları
+
+- `goruntu_yetersiz` (yetersiz kaynak ya da ajanın görüntüyü yetersiz bulması) iş `surdur` ile `topla`'dan yeniden başlar; onay yinelenmez.
+- Anlatım `sik` sonrası 59 sn'yi aşarsa ya da kontrol yalnız metin kaynaklı maddelerden (süre, kanca) düşerse kurgu turu harcanmadan iş metin
+  onayına döner; insanın onayladığı metin taslağa geri yazılır.
+- Düzeltme turundan dönen taslak diske yazıldıysa sürdürme ajanı yeniden koşturmadan taslaktan kurar; son bakışın nedeni (`bakis`) kalıcıdır.
+- Son bakış ajanı sınır/çıktı hatasıyla düşerse video atılmaz; `kare_uyarilari`'na "son bakış yapılamadı: insan baksın" eklenir.
+- Kontrol rapor üretmeden çökerse `kur` sıfırlanır; yalnız `surdur` yeniden render eder. Üretim girişinde ve `surdur`'da disk < 2 GB ise reddedilir.
+- Temizlikte `kaynak/` ve `ara/` silinir; `bitti` yazıldıktan sonra olay günlüğü yazılamasa da iş `hata` olmaz.
+
 ### Kum havuzu
 
 Ajan `sandbox-exec` profili içinde çalışır: **ağ** yalnız dış adresler (yerel adres yok: `127.0.0.1`/`::1`'e bağlanamaz),

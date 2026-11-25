@@ -113,6 +113,26 @@ describe("isOku / isYaz", () => {
     expect(() => isOku(k, "is1")).toThrow(Error);
   });
 
+  it("diskteki is.json kesikse tam kayıt yine yazılır; bozuk dosya is.json.bozuk olarak bir kez kenara alınır", () => {
+    fs.mkdirSync(path.join(k.isler, "is1"), { recursive: true });
+    fs.writeFileSync(isJson("is1"), '{"aday": "a1", "oyun": {"ad"');
+    isYaz(k, "is1", kayit({ baslik: "Yeni" }));
+    expect(isOku(k, "is1")?.baslik).toBe("Yeni");
+    expect(fs.readFileSync(isJson("is1") + ".bozuk", "utf8")).toBe('{"aday": "a1", "oyun": {"ad"');
+    // İkinci bozulma: ilk kenara alınan kayıt ezilmez (bir kez); yazım yine başarılı olur.
+    fs.writeFileSync(isJson("is1"), "{ ikinci bozuk");
+    isYaz(k, "is1", kayit({ baslik: "Üçüncü" }));
+    expect(isOku(k, "is1")?.baslik).toBe("Üçüncü");
+    expect(fs.readFileSync(isJson("is1") + ".bozuk", "utf8")).toBe('{"aday": "a1", "oyun": {"ad"');
+    expect(fs.readdirSync(path.join(k.isler, "is1")).sort()).toEqual(["is.json", "is.json.bozuk"]);
+  });
+
+  it("is.json okunamıyorsa (JSON hatası değil, okuma hatası) kenara alınmaz, hata yükselir", () => {
+    fs.mkdirSync(path.join(k.isler, "is1", "is.json"), { recursive: true }); // dizin: readFileSync EISDIR
+    expect(() => isYaz(k, "is1", kayit())).toThrow();
+    expect(fs.existsSync(isJson("is1") + ".bozuk")).toBe(false);
+  });
+
   it("diskteki tanınmayan anahtarları korur (motorun yazdığı dahil)", () => {
     isYaz(k, "is1", kayit());
     const d = JSON.parse(fs.readFileSync(isJson("is1"), "utf8"));

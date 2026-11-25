@@ -55,13 +55,16 @@ function atomikYaz(yol: string, icerik: string, fs: Dosyalar): void {
   }
 }
 
+/** Dosya var ama JSON olarak ayrıştırılamıyor (kesik yazım); okuma hatalarından ayırt edilir. */
+class BozukJson extends Error {}
+
 function jsonOku(yol: string, fs: Dosyalar): unknown {
   if (!fs.existsSync(yol)) return null;
   const metin = fs.readFileSync(yol, "utf8");
   try {
     return JSON.parse(metin);
   } catch (e) {
-    throw new Error(`${yol} okunamadı: ${(e as Error).message}`);
+    throw new BozukJson(`${yol} okunamadı: ${(e as Error).message}`);
   }
 }
 
@@ -88,9 +91,32 @@ export function isYaz(k: Kokler, ad: string, kayit: IsKaydi, fs: Dosyalar = node
   const yol = path.join(isYolu(k, ad), "is.json");
   const gecerli = semayla(IsKaydiSemasi, kayit, yol);
   // Motor (topla.py) aynı dosyaya başka anahtarlar yazabilir; tanımadıklarımızı koru.
-  const mevcut = jsonOku(yol, fs);
+  let mevcut: unknown = null;
+  let kenarda = false;
+  try {
+    mevcut = jsonOku(yol, fs);
+  } catch (e) {
+    if (!(e instanceof BozukJson)) throw e;
+    // Kesik is.json yazımı engellemez: bozuk dosya bir kez (önceki .bozuk ezilmez) kenara alınır, tam kayıt yazılır.
+    const bozuk = `${yol}.bozuk`;
+    if (!fs.existsSync(bozuk)) {
+      fs.renameSync(yol, bozuk);
+      kenarda = true;
+    }
+  }
   const korunan = nesneMi(mevcut) ? mevcut : {};
-  atomikYaz(yol, JSON.stringify({ ...korunan, ...gecerli }, null, 1) + "\n", fs);
+  try {
+    atomikYaz(yol, JSON.stringify({ ...korunan, ...gecerli }, null, 1) + "\n", fs);
+  } catch (e) {
+    if (kenarda) {
+      try {
+        fs.renameSync(`${yol}.bozuk`, yol); // yazım başarısızsa kayıt kaybolmasın
+      } catch {
+        /* geri alınamadı */
+      }
+    }
+    throw e;
+  }
 }
 
 function adlariListele(dizin: string, fs: Dosyalar, uygun: (girdi: string) => string | null): string[] {

@@ -13,11 +13,11 @@ import { AjanModelleri } from "./ajan-modelleri.js";
 import { Butunluk, KILIT_ISARETI_ADI, nedenTemizle } from "./butunluk.js";
 import type { BoyutOlcer, SureOlcer } from "./dondur.js";
 import { yaridaKalanlariIsaretle } from "./durum.js";
-import { GercekAjan, artikAjaniTemizle } from "./gercek-ajan.js";
+import { GercekAjan, artikAjaniTemizle, baslangicOku, komutMotorMu, kayitSil, kayitYaz } from "./gercek-ajan.js";
 import { IsAkisi } from "./is-akisi.js";
 import { KesifAkisi, type KesifAyari } from "./kesif-akisi.js";
 import { SANDBOX_EXEC } from "./kum-havuzu.js";
-import { gercekCalistirici, Motor, type Calistirici } from "./motor.js";
+import { gercekCalistirici, Motor, type Calistirici, type SurecKaydi } from "./motor.js";
 import { Oturum } from "./oturum.js";
 import { motorSatirlari } from "./motor-gunlugu.js";
 import { kaydetVeYayinla, OlayYayini, Rezervasyon, Sira, YAZ_ONEKI } from "./sira.js";
@@ -370,11 +370,27 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       });
     }
     const yayin = new OlayYayini();
+    // Gerçek motor süreçleri için (ajan ya da çalıştırıcı enjekte edilmişse hiçbir şey yapılmaz; gerçek ev dizinine dokunulmaz):
+    // önceki sunucu çöktüyse sahipsiz motor grubunu öldür (pgid + başlangıç zamanı + komut doğrulaması), sonra her uzun komutun grubunu kaydet.
+    let surecKaydi: SurecKaydi | undefined;
+    if (o.ajan === undefined && o.calistirici === undefined) {
+      const ev = os.homedir();
+      const motorSh = path.join(k.depo, "motor.sh");
+      artikAjaniTemizle({ ev, isler: k.isler, tur: "motor", komutDogru: (komut) => komutMotorMu(komut, motorSh) });
+      surecKaydi = {
+        basladi: (pid) => {
+          const baslangic = baslangicOku(pid);
+          if (baslangic !== null) kayitYaz({ ev, isler: k.isler, pgid: pid, baslangic, tur: "motor" });
+        },
+        bitti: () => kayitSil(ev, k.isler, "motor"),
+      };
+    }
     const motor = new Motor(
       k,
       calistirici,
       env,
       motorSatirlari((ad, ileti) => void kaydetVeYayinla(k, yayin, ad, { tur: "motor", ileti })),
+      { surecKaydi },
     );
     const kesif = new KesifAkisi({
       k,

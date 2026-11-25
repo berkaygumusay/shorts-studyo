@@ -79,6 +79,8 @@ let kuyrukDizini: string;
 let argvler: string[][];
 let toplaKaynak: number;
 let toplaHatasi: boolean;
+/** topla çıkış 3 ile düşmeden ÖNCE motorun is.json'ı ve kaynak/ dizinini yazdığı durum (kısmi indirme). */
+let toplaKismiYazar: boolean;
 let diskGb: number;
 let sira: Sira;
 let rezervasyon: Rezervasyon;
@@ -120,6 +122,13 @@ const calistirici: Calistirici = async (_komut, arg) => {
     return tamam();
   }
   if (arg[0] === "topla") {
+    if (toplaHatasi && toplaKismiYazar) {
+      const yol = path.join(ac(arg[1]!), "is.json");
+      const mevcut = fs.existsSync(yol) ? (JSON.parse(fs.readFileSync(yol, "utf8")) as Record<string, unknown>) : {};
+      fs.writeFileSync(yol, JSON.stringify({ ...mevcut, aday: arg[2], oyun: { ad: "motorun yazdığı" }, tur: "motorun-turu", motor_anahtari: 1 }));
+      fs.mkdirSync(path.join(ac(arg[1]!), "kaynak"), { recursive: true });
+      fs.writeFileSync(path.join(ac(arg[1]!), "kaynak", "A.mp4"), "x");
+    }
     if (toplaHatasi) return { kod: 3, out: "", err: "indirme\nyt-dlp çöktü" };
     const ad = arg[1]!;
     const yol = path.join(ac(ad), "is.json");
@@ -223,6 +232,7 @@ beforeEach(() => {
   argvler = [];
   toplaKaynak = 3;
   toplaHatasi = false;
+  toplaKismiYazar = false;
   diskGb = 50;
   uretimCagrilari = [];
   uretimKancasi = undefined;
@@ -429,6 +439,94 @@ describe("hazırlık koşusu", () => {
     expect(sayim("onayla")).toBe(1);
     expect(sayim("topla")).toBe(2);
     expect(isOku(k, AD)).toMatchObject({ asama: "metin_onayi", durum: "bekliyor", hata: null });
+  });
+
+  it("topla çıkış hatasında (kısmi is.json yazmış motor): sunucu kaydı motorun yazımından sonra geri yazılır; kaynaklar silinmez; surdur topla'yı yeniden çalıştırır", async () => {
+    toplaHatasi = true;
+    toplaKismiYazar = true;
+    const { akis } = kur();
+    await akis.konuSec(KESIF, ADAY);
+    await sira.bosalt();
+    const disk = JSON.parse(fs.readFileSync(path.join(ac(AD), "is.json"), "utf8")) as Record<string, unknown>;
+    expect(disk).toMatchObject({ durum: "hata", aday: ADAY, tur: "gizem", oyun: OYUN, motor_anahtari: 1 });
+    expect(isOku(k, AD)).toMatchObject({ durum: "hata", hata: { adim: "topla" } });
+    expect(fs.existsSync(path.join(ac(AD), "kaynak", "A.mp4"))).toBe(true);
+    toplaHatasi = false;
+    akis.surdur(AD);
+    await sira.bosalt();
+    expect(sayim("topla")).toBe(2);
+    expect(sayim("onayla")).toBe(1);
+    expect(isOku(k, AD)).toMatchObject({ asama: "metin_onayi", durum: "bekliyor" });
+  });
+
+  it("goruntu_yetersiz (yetersiz kaynak) iş surdur ile topla'dan yeniden denenir; onay yinelenmez, topla sıfırlanır", async () => {
+    toplaKaynak = 1;
+    const { akis, ajan } = kur();
+    await akis.konuSec(KESIF, ADAY);
+    await sira.bosalt();
+    expect(isOku(k, AD)).toMatchObject({ durum: "goruntu_yetersiz", adimlar: { onay: "bitti", topla: "hata" } });
+    toplaKaynak = 3;
+    const donen = akis.surdur(AD);
+    expect(donen).toMatchObject({ durum: "sirada", hata: null, asama: "hazirlik" });
+    expect(donen.adimlar).toMatchObject({ onay: "bitti", topla: "bekliyor", metin: "bekliyor" });
+    await sira.bosalt();
+    expect(sayim("onayla")).toBe(1);
+    expect(sayim("topla")).toBe(2);
+    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["metin"]);
+    expect(isOku(k, AD)).toMatchObject({ asama: "metin_onayi", durum: "bekliyor", hata: null });
+  });
+
+  it("metin ajanı görüntüyü yetersiz bulan iş (kaynaklar silinmişti) surdur ile topla'dan yeniden başlar; eski oturum bırakılır", async () => {
+    const { akis, ajan } = kur({
+      metin: [{ cikti: { goruntu_yetersiz: { neden: "kareler bulanık" }, metin: "", iddialar: [], kanca_varyantlari: [] } }, { cikti: METIN }],
+    });
+    await akis.konuSec(KESIF, ADAY);
+    await sira.bosalt();
+    expect(isOku(k, AD)).toMatchObject({ durum: "goruntu_yetersiz", adimlar: { topla: "bitti", metin: "hata" } });
+    expect(fs.existsSync(path.join(ac(AD), "kaynak"))).toBe(false);
+    akis.surdur(AD);
+    await sira.bosalt();
+    expect(sayim("onayla")).toBe(1);
+    expect(sayim("topla")).toBe(2);
+    expect(ajan.cagrilar.map((c) => c.oturum)).toEqual([null, null]);
+    expect(isOku(k, AD)).toMatchObject({ asama: "metin_onayi", durum: "bekliyor", hata: null });
+    expect(fs.existsSync(path.join(ac(AD), "kaynak", "A.mp4"))).toBe(true);
+  });
+
+  it("surdur: goruntu_yetersiz yalnız hazırlıkta sürdürülür; diskte 2 GB'tan az yer varsa DiskDolu, iş değişmez", async () => {
+    toplaKaynak = 1;
+    const { akis } = kur();
+    await akis.konuSec(KESIF, ADAY);
+    await sira.bosalt();
+    diskGb = 1.9;
+    expect(() => akis.surdur(AD)).toThrow(DiskDolu);
+    expect(isOku(k, AD)?.durum).toBe("goruntu_yetersiz");
+    diskGb = 50;
+    toplaKaynak = 3;
+    akis.surdur(AD);
+    await sira.bosalt();
+    expect(isOku(k, AD)?.durum).toBe("bekliyor");
+  });
+
+  it("metniOnayla: diskte 2 GB'tan az yer varsa DiskDolu (507), hiçbir şey yazılmaz; metin onayı beklemeye devam eder", async () => {
+    const { akis } = await metinOnayinda();
+    const sha = akis.taslakOku(AD)!.sha;
+    diskGb = 1.5;
+    const h = await dene(() => akis.metniOnayla(AD, METIN.metin, false, sha));
+    expect(h).toBeInstanceOf(DiskDolu);
+    expect(isOku(k, AD)).toMatchObject({ asama: "metin_onayi", durum: "bekliyor", onayli_metin_sha: null });
+    expect(fs.existsSync(path.join(ac(AD), "onay", "metin.txt"))).toBe(false);
+    expect(sayim("seslendir")).toBe(0);
+    diskGb = 50;
+    await onayla(akis, METIN.metin, false, sha);
+    expect(isOku(k, AD)?.onayli_metin_sha).not.toBeNull();
+  });
+
+  it("surdur metin_onayi'nda (yalnız kayıt değişir) disk denetlenmez", async () => {
+    const { akis } = await metinOnayinda();
+    isYaz(k, AD, { ...isOku(k, AD)!, durum: "hata" });
+    diskGb = 0.5;
+    expect(() => akis.surdur(AD)).not.toThrow();
   });
 
   it("surdur onay ve topla bitti iken onları yeniden çağırmaz", async () => {

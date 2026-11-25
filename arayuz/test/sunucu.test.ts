@@ -14,6 +14,7 @@ import { API_SURUMU, OZELLIKLER } from "../src/yetenekler.js";
 import { Butunluk, KILIT_ILETISI } from "../src/butunluk.js";
 import { OlayYayini, Rezervasyon, Sira, isKanali, kesifKanali } from "../src/sira.js";
 import { kayitliSahteAjan } from "./yardimci/karma.js";
+import { dosyaIcerigiBekle, kosulBekle } from "./yardimci/bekle.js";
 import { sunucuyuKur, type IsArayuzu, type KesifArayuzu } from "../src/sunucu.js";
 import { ADIMLAR, type IsKaydi, type Kesif } from "../src/tipler.js";
 import type { Kokler } from "../src/yollar.js";
@@ -1124,19 +1125,31 @@ describe("uygulamaKur", () => {
     const YARDIMCI = path.join(path.dirname(fileURLToPath(import.meta.url)), "yardimci", "kilit-dene.ts");
     const ARAYUZ = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
+    // Hepsi aynı anda denesin: her çocuk açılışı (tsx) bitince "hazir" yazar ve başla dosyası oluşana kadar bekler;
+    // ebeveyn hepsi hazır olunca dosyayı oluşturur (sabit bekleme yok: yüklü makinede tsx açılışı ne kadar sürerse sürsün yarış gerçek kalır).
     function calistir(isler: string, adet: number): Promise<string[]> {
-      const baslangic = Date.now() + 1500; // tsx açılışı bitsin, hepsi aynı anda denesin
-      return Promise.all(
-        Array.from({ length: adet }, () =>
-          new Promise<string>((coz, red) => {
-            const c = spawn(process.execPath, ["--import", "tsx", YARDIMCI, isler, String(baslangic)], { cwd: ARAYUZ, env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "" } });
-            let cikti = "";
-            c.stdout.on("data", (d: Buffer) => (cikti += d.toString()));
-            c.on("error", red);
-            c.on("close", () => coz(cikti.trim()));
-          }),
-        ),
+      const basla = path.join(fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "kilit-basla-")), "basla");
+      let hazir = 0;
+      let hepsiHazir: () => void = () => undefined;
+      const hazirSozu = new Promise<void>((c) => (hepsiHazir = c));
+      const sonuclar = Array.from({ length: adet }, () =>
+        new Promise<string>((coz, red) => {
+          const c = spawn(process.execPath, ["--import", "tsx", YARDIMCI, isler, basla], { cwd: ARAYUZ, env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "" } });
+          let cikti = "";
+          let hazirSayildi = false;
+          c.stdout.on("data", (d: Buffer) => {
+            cikti += d.toString();
+            if (!hazirSayildi && cikti.includes("hazir")) {
+              hazirSayildi = true;
+              if (++hazir === adet) hepsiHazir();
+            }
+          });
+          c.on("error", red);
+          c.on("close", () => coz(cikti.replace("hazir", "").trim()));
+        }),
       );
+      void hazirSozu.then(() => fs.writeFileSync(basla, "1"));
+      return Promise.all(sonuclar).finally(() => fs.rmSync(path.dirname(basla), { recursive: true, force: true }));
     }
 
     async function oluPid(): Promise<number> {
@@ -1194,21 +1207,20 @@ describe("uygulamaKur", () => {
     let ikinciCalisti = false;
     const uzun = u.sira.ekle("is:uzun", (sinyal) => motor.kur("uzun", sinyal)).catch((h: unknown) => h);
     const ikinci = u.sira.ekle("is:ikinci", async () => void (ikinciCalisti = true)).catch((h: unknown) => h);
-    for (let i = 0; i < 100 && !fs.existsSync(pidDosyasi); i++) await new Promise((r) => setTimeout(r, 50));
-    const pid = Number(fs.readFileSync(pidDosyasi, "utf8").trim());
+    const pid = Number((await dosyaIcerigiBekle(pidDosyasi, (y) => fs.readFileSync(y, "utf8"))).trim()); // dosya var ama henüz boş olabilir
     expect(pid).toBeGreaterThan(1);
     await u.kapat();
     expect((await uzun) as Error).toMatchObject({ name: "AbortError" });
     expect(await ikinci).toBeInstanceOf(Cakisma);
     expect(ikinciCalisti).toBe(false);
-    for (let i = 0; i < 40; i++) {
+    await kosulBekle(() => {
       try {
         process.kill(-pid, 0);
+        return false;
       } catch (e) {
-        if ((e as NodeJS.ErrnoException).code === "ESRCH") break;
+        return (e as NodeJS.ErrnoException).code === "ESRCH";
       }
-      await new Promise((r) => setTimeout(r, 50));
-    }
+    });
     expect(() => process.kill(-pid, 0)).toThrow(/ESRCH/);
     expect(u.sira.calisan()).toBeNull();
     expect(fs.existsSync(path.join(t, "isler", ".arayuz.kilit"))).toBe(false);

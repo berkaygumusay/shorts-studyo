@@ -704,7 +704,7 @@ describe("gerçek montaj", () => {
       cwd: g.is,
       shell: false,
       encoding: "utf8",
-      env: { ...process.env, UV_OFFLINE: "1" },
+      env: { ...process.env, UV_OFFLINE: "1", PYTHONDONTWRITEBYTECODE: "1" }, // __pycache__ yazımı eşzamanlı ajanların dosya sayımlarını bozmasın
     });
     expect(r.status, r.stderr).toBe(0);
     const pngler = readdirSync(join(g.is, "kontrol")).filter((f) => f.endsWith(".png"));

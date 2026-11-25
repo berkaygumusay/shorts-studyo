@@ -6,7 +6,8 @@ import type { Kokler } from "../src/yollar.js";
 import { motorOrtami } from "../src/yollar.js";
 import { GecersizGirdi, MotorHatasi } from "../src/hatalar.js";
 import type { Oyun } from "../src/tipler.js";
-import { gercekCalistirici, kaynaklariSil, Motor, type Calistirici } from "../src/motor.js";
+import { araSil, gercekCalistirici, kaynaklariSil, Motor, SURE_SINIRLARI_MS, VARSAYILAN_SURE_MS, type Calistirici, type SurecKaydi } from "../src/motor.js";
+import { dosyaIcerigiBekle, kosulBekle } from "./yardimci/bekle.js";
 
 type Cagri = { komut: string; arg: string[]; cwd: string; env: Record<string, string> };
 type Sonuc = { kod: number; out: string; err: string };
@@ -283,6 +284,110 @@ describe("paket", () => {
   });
 });
 
+describe("araSil", () => {
+  it("yalnız ara/ altını siler; ara yoksa sorun çıkmaz; sembolik bağ izlenmez", () => {
+    const j = path.join(k.isler, "is1");
+    fs.mkdirSync(path.join(j, "ara", "alt"), { recursive: true });
+    fs.writeFileSync(path.join(j, "ara", "alt", "x.wav"), "x");
+    fs.writeFileSync(path.join(j, "metin.txt"), "kal");
+    araSil(k, "is1");
+    expect(fs.existsSync(path.join(j, "ara"))).toBe(false);
+    expect(fs.readFileSync(path.join(j, "metin.txt"), "utf8")).toBe("kal");
+    expect(() => araSil(k, "is1")).not.toThrow();
+    const hedef = path.join(k.depo, "dokunma");
+    fs.mkdirSync(hedef);
+    fs.writeFileSync(path.join(hedef, "k.txt"), "kal");
+    fs.symlinkSync(hedef, path.join(j, "ara"));
+    expect(() => araSil(k, "is1")).toThrow(GecersizGirdi);
+    expect(fs.readFileSync(path.join(hedef, "k.txt"), "utf8")).toBe("kal");
+  });
+});
+
+describe("Motor: iptal sinyali, süre sınırı, süreç kaydı", () => {
+  const iptalBekleyen: Calistirici = (komut, arg, s) =>
+    new Promise((_coz, red) => {
+      cagrilar.push({ komut, arg, cwd: s.cwd, env: s.env });
+      const iptal = () => red(Object.assign(new Error("iptal"), { name: "AbortError" }));
+      if (s.sinyal?.aborted) return iptal();
+      s.sinyal?.addEventListener("abort", iptal, { once: true });
+    });
+
+  it("sik, zaman, muzikGecici, kontrol, paket ve seslendir/topla/kur iptal sinyalini alır; iptal AbortError kalır", async () => {
+    fs.mkdirSync(path.join(k.isler, "is1"), { recursive: true });
+    const m = new Motor(k, iptalBekleyen, { HOME: "/h" });
+    const cagrilar2: [string, (a: AbortSignal) => Promise<unknown>][] = [
+      ["sik", (a) => m.sik("is1", a)],
+      ["zaman", (a) => m.zaman("is1", a)],
+      ["muzik-gecici", (a) => m.muzikGecici("is1", a)],
+      ["kontrol", (a) => m.kontrol("is1", a)],
+      ["paket", (a) => m.paket("is1", a)],
+      ["seslendir", (a) => m.seslendir("is1", a)],
+      ["topla", (a) => m.topla("is1", "a--b", a)],
+      ["kur", (a) => m.kur("is1", a)],
+    ];
+    for (const [ad, f] of cagrilar2) {
+      const ac = new AbortController();
+      const p = f(ac.signal).catch((x: Error) => x);
+      await kosulBekle(() => cagrilar.some((c) => c.arg[0] === ad));
+      ac.abort();
+      const h = (await p) as Error;
+      expect(h, ad).toBeInstanceOf(Error);
+      expect(h.name, ad).toBe("AbortError");
+    }
+  });
+
+  it("süre sınırı aşılırsa süreç iptal edilir ve MotorHatasi 'süre sınırı' olur; kullanıcı iptali AbortError kalır", async () => {
+    const m = new Motor(k, iptalBekleyen, { HOME: "/h" }, undefined, { sureSinirlari: { zaman: 30 } });
+    const h = await m.zaman("is1").catch((x: unknown) => x);
+    expect(h).toBeInstanceOf(MotorHatasi);
+    expect((h as MotorHatasi).komut).toBe("zaman");
+    expect((h as MotorHatasi).sonSatirlar.join(" ")).toContain("süre sınırı");
+    const ac = new AbortController();
+    const p = m.zaman("is1", ac.signal).catch((x: Error) => x);
+    ac.abort();
+    expect(((await p) as Error).name).toBe("AbortError");
+  });
+
+  it("süre sınırı tablosu: topla 60 dk, kur 30 dk, zaman 15 dk, diğerleri 10 dk", () => {
+    expect(SURE_SINIRLARI_MS.topla).toBe(60 * 60_000);
+    expect(SURE_SINIRLARI_MS.kur).toBe(30 * 60_000);
+    expect(SURE_SINIRLARI_MS.zaman).toBe(15 * 60_000);
+    expect(VARSAYILAN_SURE_MS).toBe(10 * 60_000);
+    for (const komut of ["tara", "dogrula", "seslendir", "sik", "muzik-gecici", "kontrol", "paket"]) expect(SURE_SINIRLARI_MS[komut]).toBe(10 * 60_000);
+  });
+
+  it("süreç kaydı: uzun komutta başlangıçta yazılır, bitince (hata dahil) silinir; kimlik ve onayla kayda girmez", async () => {
+    const olaylar: string[] = [];
+    const kayit: SurecKaydi = { basladi: (pid) => void olaylar.push(`basladi:${pid}`), bitti: () => void olaylar.push("bitti") };
+    const m = new Motor(
+      k,
+      async (_komut, arg, s) => {
+        s.basladi?.(4321);
+        if (arg[0] === "kimlik") return { kod: 0, out: '{"oyun_slug":"b","varsayilan":true,"kuyruk_dizini":"/x"}', err: "" };
+        return { kod: arg[0] === "kur" ? 2 : 0, out: "", err: "" };
+      },
+      { HOME: "/h" },
+      undefined,
+      { surecKaydi: kayit },
+    );
+    await m.kimlik("Bigfoot");
+    await m.onayla("a--b");
+    expect(olaylar).toEqual([]);
+    await m.zaman("is1");
+    expect(olaylar).toEqual(["basladi:4321", "bitti"]);
+    await expect(m.kur("is1")).rejects.toBeInstanceOf(MotorHatasi);
+    expect(olaylar).toEqual(["basladi:4321", "bitti", "basladi:4321", "bitti"]);
+  });
+
+  it("gerçek çalıştırıcı: süreç başlar başlamaz pid bildirilir (pid = süreç grubu)", async () => {
+    const pidler: number[] = [];
+    const r = await gercekCalistirici("/bin/sh", ["-c", "exit 0"], { cwd: k.depo, env: { PATH: "/usr/bin:/bin" }, basladi: (p) => void pidler.push(p) });
+    expect(r.kod).toBe(0);
+    expect(pidler).toHaveLength(1);
+    expect(pidler[0]).toBeGreaterThan(1);
+  });
+});
+
 describe("kaynaklariSil", () => {
   it("yalnız kaynak/ altını siler", () => {
     const j = path.join(k.isler, "is1");
@@ -330,8 +435,7 @@ describe("gercekCalistirici", () => {
     const ac = new AbortController();
     const p = gercekCalistirici(sahteYol(betik), [pidDosyasi], { cwd: k.depo, env: ortam, sinyal: ac.signal });
     const e = p.catch((x) => x);
-    for (let i = 0; i < 50 && !fs.existsSync(pidDosyasi); i++) await new Promise((r) => setTimeout(r, 50));
-    const pid = Number(fs.readFileSync(pidDosyasi, "utf8").trim());
+    const pid = Number((await dosyaIcerigiBekle(pidDosyasi, (y) => fs.readFileSync(y, "utf8"))).trim());
     expect(pid).toBeGreaterThan(1);
     ac.abort();
     const hata = await e;
@@ -367,8 +471,8 @@ describe("gercekCalistirici", () => {
     const p = gercekCalistirici(process.execPath, [sahteYol("torun-tutar.mjs"), pidDosyasi, torunDosyasi], { cwd: k.depo, env: ortam, sinyal: ac.signal });
     const e = p.catch((x) => x);
     try {
-      for (let i = 0; i < 100 && !(fs.existsSync(pidDosyasi) && fs.existsSync(torunDosyasi)); i++) await new Promise((r) => setTimeout(r, 50));
-      expect(fs.existsSync(torunDosyasi)).toBe(true);
+      await dosyaIcerigiBekle(pidDosyasi, (y) => fs.readFileSync(y, "utf8"));
+      await dosyaIcerigiBekle(torunDosyasi, (y) => fs.readFileSync(y, "utf8"));
       const t0 = Date.now();
       ac.abort();
       const hata = await e;

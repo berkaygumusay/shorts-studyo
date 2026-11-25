@@ -99,6 +99,10 @@ export const IsKaydiSemasi = z.object({
   tukendi: z.boolean().optional(),
   /** Kurgu taslağının son reddedilme nedeni (kabul edilince temizlenir); sürdürmede kurgu_duzelt'e verilir. */
   son_red: z.string().nullable().optional(),
+  /** Son bakışın bulduğu sorun (temizlenmiş neden): düzeltme turu çökerse sürdürmede kurgu_duzelt'e `bakis` olarak verilir; taslak kabul edilince temizlenir. */
+  bakis: z.string().nullable().optional(),
+  /** Kurgu ajanının taslağı (kurgu.json + paket.json) diske yazıldı ve henüz kabul edilmedi: sürdürmede ajan yeniden koşmaz, taslaktan kurulur. */
+  taslak_hazir: z.boolean().optional(),
   hata: z.object({ adim: AdimSemasi.nullable(), ileti: z.string() }).nullable(),
   olusturma: z.string(),
   guncelleme: z.string(),

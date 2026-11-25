@@ -9,10 +9,11 @@ import type { SDKMessage, SDKResultMessage } from "@anthropic-ai/claude-agent-sd
 import type { AjanAsamasi, AjanIstegi, AjanSinirlari } from "../src/ajan.js";
 import { RET_NEDENI } from "../src/ajan-izinleri.js";
 import { AjanCiktiHatasi, AjanGirisHatasi, AjanKactiHatasi, AjanOturumYokHatasi, AjanSinirHatasi } from "../src/hatalar.js";
-import { GercekAjan, artikAjaniTemizle, baslangicOku, kayitDizini, kayitYaz, kayitYolu, ciktiSemasi, sonucuCevir, type GercekAjanBagimliliklari } from "../src/gercek-ajan.js";
+import { GercekAjan, artikAjaniTemizle, baslangicOku, komutMotorMu, kayitDizini, kayitSil, kayitYaz, kayitYolu, ciktiSemasi, sonucuCevir, type GercekAjanBagimliliklari } from "../src/gercek-ajan.js";
 import { grupYasiyor, kumHavuzundaBaslat } from "../src/kum-havuzu.js";
 import { KurguCiktisiSemasi, MetinDenetimiSemasi } from "../src/semalar.js";
 import { sahteSorgu, type SahteSenaryo } from "./yardimci/sahte-sorgu.js";
+import { kosulBekle } from "./yardimci/bekle.js";
 
 const JETON = "sk-ant-oat-TEST-SIZINTI";
 const ASAMALAR: AjanAsamasi[] = ["tur", "konu", "metin", "metin_duzelt", "metin_denetle", "kurgu", "kurgu_duzelt", "kurgu_bak"];
@@ -378,7 +379,7 @@ describe("süreç grubu kapanışı", () => {
     const ac = new AbortController();
     const i = istek({ sinyal: ac.signal });
     const { gorulen, sonuc } = calistir(uzun(), bagimlilik(), i);
-    await new Promise((r) => setTimeout(r, 300));
+    await kosulBekle(() => gorulen.pgid !== undefined && grupYasiyor(gorulen.pgid));
     izle(gorulen);
     expect(gorulen.pgid).toBeDefined();
     expect(grupYasiyor(gorulen.pgid!)).toBe(true);
@@ -445,7 +446,7 @@ describe("kapanış sırası ve artık ajan", () => {
   it("calisan_ajan_kaydi: spawn'da ajan evinin DIŞINA yazılır (0600/0700), grup boşalınca silinir", async () => {
     const ac = new AbortController();
     const { gorulen, sonuc } = calistir(uzun(), bagimlilik(), istek({ sinyal: ac.signal }));
-    await new Promise((r) => setTimeout(r, 300));
+    await kosulBekle(() => gorulen.pgid !== undefined && fs.existsSync(kayitYolu(EV(), ISLER())));
     izle(gorulen);
     const gercekBaslangic = execFileSync("/bin/ps", ["-o", "lstart=", "-p", String(gorulen.pgid)], { encoding: "utf8", env: { LC_ALL: "C", TZ: "UTC" } }).trim();
     expect(JSON.parse(fs.readFileSync(kayitYolu(EV(), ISLER()), "utf8"))).toEqual({ pgid: gorulen.pgid, baslangic: gercekBaslangic });
@@ -486,9 +487,9 @@ describe("kapanış sırası ve artık ajan", () => {
     ];
     let icerik: string | null = null;
     const bagKosul = { ...bag, sonlandir: async () => true };
-    const f = sahteSorgu({ surec: { komut: KABUK, argv }, mesajlar: [basariMesaji({ x: "a" })], bekle: 1500 });
+    const f = sahteSorgu({ surec: { komut: KABUK, argv }, mesajlar: [basariMesaji({ x: "a" })], bekle: 3000 });
     const p = new GercekAjan({ ...bagKosul, sorgu: f.sorgu }).calistir(istek());
-    await new Promise((r) => setTimeout(r, 1200));
+    await kosulBekle(() => fs.existsSync(d("ajanEvi", "tamam")), 10_000); // süreç denemelerini bitirdi; ajan henüz bitmedi (bekle: 3000)
     try {
       icerik = fs.readFileSync(kayitYolu(EV(), ISLER()), "utf8");
     } catch {
@@ -659,6 +660,65 @@ describe("kapanış sırası ve artık ajan", () => {
       }
     });
 
+    describe("motor süreç grubu kaydı (tur: motor)", () => {
+      const MS = "/depo/motor.sh";
+      const motorTemizle = (ek: Partial<Parameters<typeof artikAjaniTemizle>[0]> = {}) => {
+        const oldurulen: number[] = [];
+        const r = artikAjaniTemizle({
+          ev: EV(),
+          isler: ISLER(),
+          tur: "motor",
+          komutDogru: (c) => komutMotorMu(c, MS),
+          yasiyor: () => true,
+          psOku: () => ({ komut: `bash ${MS} topla is1 a--b`, baslangic: BASLANGIC }),
+          oldur: (p) => void oldurulen.push(p),
+          ...ek,
+        });
+        return { r, oldurulen };
+      };
+
+      it("motor kaydı ajan kaydından ayrı dosyadadır; yazım ve silme birbirine dokunmaz", () => {
+        expect(kayitYolu(EV(), ISLER(), "motor")).not.toBe(kayitYolu(EV(), ISLER()));
+        expect(kayitYolu(EV(), ISLER(), "motor")).toBe(kayitYolu(EV(), ISLER()).replace(/\.json$/, ".motor.json"));
+        kayitYaz({ ev: EV(), isler: ISLER(), pgid: 4242, baslangic: BASLANGIC });
+        kayitYaz({ ev: EV(), isler: ISLER(), pgid: 4343, baslangic: BASLANGIC, tur: "motor" });
+        kayitSil(EV(), ISLER(), "motor");
+        expect(fs.existsSync(kayitYolu(EV(), ISLER(), "motor"))).toBe(false);
+        expect(JSON.parse(fs.readFileSync(kayitYolu(EV(), ISLER()), "utf8")).pgid).toBe(4242);
+      });
+
+      it("doğrulanmış motor grubu öldürülür (bash <motor.sh> ... ve doğrudan <motor.sh>), kayıt silinir; ajan kaydına dokunulmaz", () => {
+        kayitYaz({ ev: EV(), isler: ISLER(), pgid: 4242, baslangic: BASLANGIC });
+        yaz(dogru);
+        kayitYaz({ ev: EV(), isler: ISLER(), pgid: 5151, baslangic: BASLANGIC, tur: "motor" });
+        const { r, oldurulen } = motorTemizle();
+        expect(r).toEqual({ oldurulen: 5151 });
+        expect(oldurulen).toEqual([5151]);
+        expect(fs.existsSync(kayitYolu(EV(), ISLER(), "motor"))).toBe(false);
+        expect(fs.existsSync(kayitYolu(EV(), ISLER()))).toBe(true);
+        kayitYaz({ ev: EV(), isler: ISLER(), pgid: 5151, baslangic: BASLANGIC, tur: "motor" });
+        expect(motorTemizle({ psOku: () => ({ komut: `${MS} sik is1`, baslangic: BASLANGIC }) }).oldurulen).toEqual([5151]);
+      });
+
+      it("şüpheli durumda motor grubu öldürülmez (başka komut, argüman konumu, başlangıç farkı, ölü grup), kayıt silinir", () => {
+        const kotu: [string, Partial<Parameters<typeof artikAjaniTemizle>[0]>][] = [
+          ["başka komut", { psOku: () => ({ komut: "/usr/bin/vim", baslangic: BASLANGIC }) }],
+          ["motor.sh yalnız argüman", { psOku: () => ({ komut: `/usr/bin/vim ${MS}`, baslangic: BASLANGIC }) }],
+          ["önek yol", { psOku: () => ({ komut: `bash /x${MS} topla`, baslangic: BASLANGIC }) }],
+          ["sonek ad", { psOku: () => ({ komut: `bash ${MS}.evil topla`, baslangic: BASLANGIC }) }],
+          ["başlangıç farklı", { psOku: () => ({ komut: `bash ${MS} topla`, baslangic: "Wed Nov 25 02:00:00 2026" }) }],
+          ["grup ölü", { yasiyor: () => false }],
+        ];
+        for (const [ad, ek] of kotu) {
+          kayitYaz({ ev: EV(), isler: ISLER(), pgid: 5151, baslangic: BASLANGIC, tur: "motor" });
+          const { r, oldurulen } = motorTemizle(ek);
+          expect(oldurulen, ad).toEqual([]);
+          expect(r, ad).toEqual({ oldurulen: null });
+          expect(fs.existsSync(kayitYolu(EV(), ISLER(), "motor")), ad).toBe(false);
+        }
+      });
+    });
+
     it("kayıt yoksa sessizce hiçbir şey yapmaz", () => {
       const { r, oldurulen } = temizle();
       expect(r).toEqual({ oldurulen: null });
@@ -727,7 +787,7 @@ describe("kapanış sırası ve artık ajan", () => {
         expect(grupYasiyor(pgid)).toBe(true);
         yaz({ pgid, baslangic: bas });
         expect(artikAjaniTemizle({ ev: EV(), isler: ISLER(), cliYolu: "/bin/sleep" })).toEqual({ oldurulen: pgid });
-        for (let n = 0; n < 40 && grupYasiyor(pgid); n++) await new Promise((r) => setTimeout(r, 50));
+        await kosulBekle(() => !grupYasiyor(pgid));
         expect(grupYasiyor(pgid)).toBe(false);
       } finally {
         try {
