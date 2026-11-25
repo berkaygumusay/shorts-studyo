@@ -149,7 +149,7 @@ enum OnizlemeVerileri {
         case "ana-bos":
             return DurumYaniti(kesifler: [], isler: [], sira: Sira(calisan: nil, bekleyenler: []), diskBosGb: 42.5, kilitli: false)
         case "ana-uzun":
-            let uzun = oyun("The Legend of Zelda: Tears of the Kingdom — Collector's Edition", "The Legend of Zelda: Tears of the Kingdom")
+            let uzun = oyun("The Legend of Zelda: Tears of the Kingdom — Collector's Edition", "TotK")
             return DurumYaniti(
                 kesifler: [kesifOzeti("kesif-u1", .konuBekliyor, uzun, "2026-11-25T09:00:00.000Z")],
                 isler: [isOzeti("is-uzun-1", "Frozen Pass'in ötesindeki terk edilmiş kabinde bulunan notların haritadaki gizli işaretlerle bağlantısı", rdr2,

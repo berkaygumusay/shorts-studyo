@@ -160,9 +160,12 @@ enum Tema {
         static let isaretNokta: CGFloat = 6, isaretHalka: CGFloat = 8, isaretCizgi: CGFloat = 2, isaretHalkaCizgi: CGFloat = 1.5
         // Ana sayfa: 12 sütunlu ızgara (oluk 16), kart 84, kare kutusu 72, canlı kart 176
         static let oynatDaire: CGFloat = 44
+        static let afisOrani: CGFloat = 9.0 / 16.0, afisKirpma: CGFloat = 1.45, afisYukOrani: CGFloat = 0.25
+        static let iskeletBaslik: CGFloat = 14, iskeletKucuk: CGFloat = 90, iskeletOrta: CGFloat = 120, iskeletBuyuk: CGFloat = 150
+        static let kahramanIzgaraEsigi: CGFloat = 900
         static let oluk: CGFloat = 16, kahramanEnCok: CGFloat = 760, kahramanUstPay: CGFloat = 20, bolumAra: CGFloat = 24
         static let anaKart: CGFloat = 84, anaSatirKart: CGFloat = 72, anaKutu: CGFloat = 72, anaKartEnAz: CGFloat = 240, anaIkiSutun: CGFloat = 700
-        static let canliKart: CGFloat = 176, canliKare: CGFloat = 99, canliCubuk: CGFloat = 5, sSatir: CGFloat = 32
+        static let canliKart: CGFloat = 176, canliKare: CGFloat = 99, canliCubuk: CGFloat = 5, sSatir: CGFloat = 30
         static let afisEnAz: CGFloat = 128, afisEnCok: CGFloat = 200, eylemCagrisi: CGFloat = 30, adimKart: CGFloat = 168
         static let kenarDisk: CGFloat = 24, simgeSutunu: CGFloat = 16, durumRozeti: CGFloat = 56, durumRozetiKucuk: CGFloat = 36
     }

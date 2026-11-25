@@ -615,6 +615,23 @@ struct AnaSayfaModeliTestleri {
         #expect(m.yuklu == 0)
     }
 
+    @Test func ayni_kareyi_isteyen_biri_kaybolunca_oburleri_yuklemeye_devam_eder() async {
+        let kapi = Kapi()
+        api.ekle("medya", ApiSonuc<Data>.tamam(durum: 200, veri: Data([0x89, 0x50, 0x4E, 0x47, 0x0D])), kapi: kapi)
+        let m = AnaSayfaModeli(api: api)
+        let k = MedyaKaynagi.paket("2026-11-21-bigfoot")
+        let y = m.kareIste(k), y2 = m.kareIste(k)
+        #expect(y === y2 && y.durum == .yukleniyor)
+        m.kareBirak(k)                       // biri kayboldu, öbürü hâlâ istiyor
+        #expect(y.durum == .yukleniyor)
+        m.kareBirak(k)                       // sonuncusu da kayboldu
+        #expect(y.durum == .bos)
+        let y3 = m.kareIste(k)               // yeniden istenince yeniden yüklenir
+        #expect(y3.durum == .yukleniyor)
+        kapi.ac()
+        m.durdur()
+    }
+
     @Test func kare_birakilinca_suren_yukleme_durur() async {
         let kapi = Kapi()
         api.ekle("medya", ApiSonuc<Data>.tamam(durum: 200, veri: Data([0x89, 0x50, 0x4E, 0x47, 0x0D])), kapi: kapi)
@@ -659,6 +676,10 @@ struct AnaSayfaKaynakTestleri {
         let d = try KaynakTestleri.dosyalar()
         let kahraman = KaynakTestleri.kod(try #require(d.first { $0.ad == "OyunKahramani.swift" }).metin)
         #expect(kahraman.components(separatedBy: "g.ara(").count == 2)
+        // Başlatıcı her çizimde değil, ilk kullanımda bir kez (kutuda) kurulur: `init`te kesifBaslatici yok.
+        let kutu = try #require(kahraman.range(of: "final class KahramanKutusu"))
+        #expect(kahraman.components(separatedBy: "kesifBaslatici()").count == 2)
+        #expect(kahraman.range(of: "kesifBaslatici()")!.lowerBound > kutu.lowerBound)
         let sayfa = KaynakTestleri.kod(try #require(d.first { $0.ad == "AnaSayfaEkrani.swift" }).metin)
         #expect(sayfa.components(separatedBy: "OyunKahramani(").count == 2)   // tek kimlik
         let govde = try #require(sayfa.range(of: "switch durum {"))

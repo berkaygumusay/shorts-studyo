@@ -2,9 +2,13 @@ import SwiftUI
 
 /// Video karesi kutusu: gerçek 9:16 ya da 16:9 oran; ince iç çizgi.
 struct KareGorsel: View {
-    enum Oran {
+    enum Oran: Equatable {
         case dikey, yatay
-        var deger: CGFloat { self == .dikey ? 9.0 / 16.0 : 16.0 / 9.0 }
+        /// Genişlik/yükseklik (örn. kısa ekranda hafif kırpılmış afiş).
+        case ozel(CGFloat)
+        var deger: CGFloat {
+            switch self { case .dikey: 9.0 / 16.0; case .yatay: 16.0 / 9.0; case .ozel(let d): d }
+        }
     }
     enum Durum {
         case hazir(Image)

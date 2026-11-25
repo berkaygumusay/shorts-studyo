@@ -21,19 +21,21 @@ struct AnaSayfaEkrani: View {
         let sayfa: AnaSayfa? = durum == .dolu ? anaSayfa(durum: model.durum, paketler: paketler.paketler) : nil
         GeometryReader { g in
             let en = max(0, g.size.width - 2 * pay)
+            // Arama alanı ve çipler 12 sütunlu ızgaranın 8. sütun sonunda biter (dar pencerede tam genişlik).
+            let kahramanEn = en >= Tema.Boy.kahramanIzgaraEsigi ? AnaMetin.izgaraGenisligi(8, toplam: en, oluk: oluk) : en
             KaydirmaAlani {
                 VStack(alignment: .leading, spacing: 0) {
-                    OyunKahramani(model: model, sonOyunlar: sayfa?.sonOyunlar ?? [], ornekler: durum == .bos ? Self.ornekler : [])
+                    OyunKahramani(model: model, sonOyunlar: sayfa?.sonOyunlar ?? [], ornekler: durum == .bos ? Self.ornekler : [], genislik: kahramanEn)
                         .padding(.top, ustPay(g.size.height, bos: durum == .bos))
                     switch durum {
                     case .yukleniyor:
                         Iskelet(en: en).padding(.top, Tema.Boy.bolumAra)
-                    case .hata(let ileti):
-                        hataBlogu(ileti).padding(.top, Tema.Boy.bolumAra + Tema.Bosluk.s)
+                    case .hata:
+                        hataBlogu.padding(.top, Tema.Boy.bolumAra + Tema.Bosluk.s)
                     case .bos:
-                        AnaSayfaAdimlari().padding(.top, Tema.Bosluk.xxl + Tema.Bosluk.s)
+                        AnaSayfaAdimlari(genislik: kahramanEn).padding(.top, Tema.Bosluk.xxl + Tema.Bosluk.s)
                     case .dolu:
-                        if let s = sayfa { icerik(s, en: en).padding(.top, Tema.Boy.bolumAra) }
+                        if let s = sayfa { icerik(s, en: en, govde: g.size.height).padding(.top, Tema.Boy.bolumAra) }
                     }
                 }
                 .padding(.horizontal, pay)
@@ -49,13 +51,14 @@ struct AnaSayfaEkrani: View {
         bos ? max(Tema.Bosluk.xxl, yukseklik / 3 - 96) : Tema.Boy.kahramanUstPay
     }
 
-    /// Hata hâli: ulaşılamıyorsa neden kahramanın altında (tek yer), burada yalnız yeniden deneme; başka hatada ileti burada bir kez.
-    private func hataBlogu(_ ileti: String) -> some View {
+    /// Hata hâli: ayrıntı (sunucu/bağlantı iletisi) kabuğun üst satırında kalır, burada yalnız yeniden deneme;
+    /// ulaşılamıyorsa neden kahramanın altında yazılıdır.
+    private var hataBlogu: some View {
         HStack(alignment: .top, spacing: Tema.Bosluk.m) {
             Image(systemName: "exclamationmark.triangle.fill").font(Tema.Yazi.durumSimgesiKucuk).foregroundStyle(Tema.hata).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Tema.Bosluk.xs + 2) {
                 Text(verbatim: "Kayıtlar okunamadı").font(Tema.Yazi.baslik2).foregroundStyle(Tema.parlak).accessibilityAddTraits(.isHeader)
-                Text(verbatim: model.ulasilamiyor ? "Sunucu birkaç saniyede bir yeniden denenir." : "\(ileti). Sunucu birkaç saniyede bir yeniden denenir.")
+                Text(verbatim: model.ulasilamiyor ? "Sunucu birkaç saniyede bir yeniden denenir." : "Sunucu birkaç saniyede bir yeniden denenir; ayrıntı üstteki uyarıda.")
                     .font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus).fixedSize(horizontal: false, vertical: true)
                 Button { model.yenile() } label: { Text(verbatim: "Şimdi dene") }.dugme(.ikincil, .orta).padding(.top, Tema.Bosluk.s)
             }
@@ -66,7 +69,7 @@ struct AnaSayfaEkrani: View {
     // MARK: Dolu içerik
 
     @ViewBuilder
-    private func icerik(_ s: AnaSayfa, en: CGFloat) -> some View {
+    private func icerik(_ s: AnaSayfa, en: CGFloat, govde: CGFloat) -> some View {
         let bekleyen = Array(s.bekleyenler.prefix(Self.bekleyenEnCok))
         let iki = en >= Tema.Boy.anaIkiSutun && !bekleyen.isEmpty && !s.surenler.isEmpty
         VStack(alignment: .leading, spacing: Tema.Boy.bolumAra) {
@@ -80,7 +83,7 @@ struct AnaSayfaEkrani: View {
                 if !bekleyen.isEmpty { bekleyenBolumu(bekleyen, toplam: s.bekleyenler.count, genislik: en) }
                 if !s.surenler.isEmpty { surenBolumu(s.surenler, genislik: en) }
             }
-            if !s.sonVideolar.isEmpty { videoRafi(s.sonVideolar, toplam: s.sonVideoToplam, en: en) }
+            if !s.sonVideolar.isEmpty { videoRafi(s.sonVideolar, toplam: s.sonVideoToplam, en: en, govde: govde) }
             if !s.tamamlanmayanlar.isEmpty { tamamlanmayanBolumu(s.tamamlanmayanlar, genislik: en) }
         }
     }
@@ -130,13 +133,13 @@ struct AnaSayfaEkrani: View {
         .frame(width: genislik, alignment: .topLeading)
     }
 
-    private func videoRafi(_ v: [KenarKaydi], toplam: Int, en: CGFloat) -> some View {
+    private func videoRafi(_ v: [KenarKaydi], toplam: Int, en: CGFloat, govde: CGFloat) -> some View {
         let d = AnaMetin.afisler(genislik: en, adet: v.count, enAz: Tema.Boy.afisEnAz, enCok: Tema.Boy.afisEnCok, aralik: oluk)
         return VStack(alignment: .leading, spacing: Tema.Bosluk.s + 2) {
             baslik("Son videolar", toplam)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: oluk) {
-                    ForEach(v) { VideoAfisi(model: model, kayit: $0, en: d.en, git: git) }
+                    ForEach(v) { VideoAfisi(model: model, kayit: $0, en: d.en, yukseklik: AnaMetin.afisYuksekligi(en: d.en, govdeYuksekligi: govde), git: git) }
                 }
                 .padding(Tema.Bosluk.xs)
             }
@@ -162,7 +165,7 @@ private struct Iskelet: View {
             .overlay { RoundedRectangle(cornerRadius: Tema.Kose.kart).strokeBorder(Tema.kartCizgi, lineWidth: 1) }
     }
 
-    private func baslik(_ en: CGFloat) -> some View { Capsule().fill(Tema.yuzey3).frame(width: en, height: 14) }
+    private func baslik(_ en: CGFloat) -> some View { Capsule().fill(Tema.yuzey3).frame(width: en, height: Tema.Boy.iskeletBaslik) }
 
     var body: some View {
         let iki = en >= Tema.Boy.anaIkiSutun
@@ -172,18 +175,18 @@ private struct Iskelet: View {
         VStack(alignment: .leading, spacing: Tema.Boy.bolumAra) {
             HStack(alignment: .top, spacing: oluk) {
                 VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
-                    baslik(150)
+                    baslik(Tema.Boy.iskeletBuyuk)
                     HStack(spacing: oluk) { kart(Tema.Boy.anaKart); kart(Tema.Boy.anaKart) }
                 }.frame(width: sol)
                 if iki {
-                    VStack(alignment: .leading, spacing: Tema.Bosluk.m) { baslik(90); kart(Tema.Boy.canliKart) }.frame(width: sag)
+                    VStack(alignment: .leading, spacing: Tema.Bosluk.m) { baslik(Tema.Boy.iskeletKucuk); kart(Tema.Boy.canliKart) }.frame(width: sag)
                 }
             }
             VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
-                baslik(120)
+                baslik(Tema.Boy.iskeletOrta)
                 HStack(spacing: oluk) {
                     ForEach(0..<d.sigan, id: \.self) { _ in
-                        RoundedRectangle(cornerRadius: Tema.Kose.kare).fill(Tema.yuzey2).frame(width: d.en, height: d.en * 16 / 9)
+                        RoundedRectangle(cornerRadius: Tema.Kose.kare).fill(Tema.yuzey2).frame(width: d.en, height: d.en / Tema.Boy.afisOrani)
                     }
                 }
             }

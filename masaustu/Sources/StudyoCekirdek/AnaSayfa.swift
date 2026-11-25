@@ -343,6 +343,8 @@ public struct IsIlerlemesi: Equatable, Sendable {
     public let sira: Int
     public let toplam: Int
     public let oran: Double
+    /// Görünen adımlarda bir sonraki adım (yoksa nil: son adım ya da bilinmiyor).
+    public var sonraki: Adim? = nil
     /// "adım 7 / 12 · Render".
     public var yazi: String {
         let a = adim.map { " · \(adimAdi($0))" } ?? ""
@@ -365,6 +367,8 @@ public final class AnaSayfaModeli {
     @ObservationIgnored nonisolated(unsafe) private var gorev: Task<Void, Never>?
     @ObservationIgnored private var kareler: [MedyaKaynagi: MedyaYukleyici] = [:]
     @ObservationIgnored private var kareSirasi: [MedyaKaynagi] = []
+    /// Aynı kareyi isteyen görünüm sayısı: yükleme yalnız sayı sıfırlanınca durur (biri kaybolunca öbürleri yüklemeye devam eder).
+    @ObservationIgnored private var kareIstekleri: [MedyaKaynagi: Int] = [:]
 
     public init(api: any StudyoAPI, kareSiniri: Int = 16) {
         self.api = api
@@ -388,7 +392,7 @@ public final class AnaSayfaModeli {
         imza = nil
         ilerleme = nil
         for k in kareler.values { k.durdur() }
-        kareler = [:]; kareSirasi = []
+        kareler = [:]; kareSirasi = []; kareIstekleri = [:]
     }
 
     /// Her yeni durumda çağrılır: imza değişmediyse hiçbir şey yapmaz.
@@ -415,11 +419,13 @@ public final class AnaSayfaModeli {
         guard case .tamam(_, let y) = s else { ilerleme = nil; imza = nil; return }   // hata: sonraki durumda yeniden denenir
         guard y.kayit.durum == .calisiyor || y.kayit.durum == .sirada else { ilerleme = nil; return }
         let u = uretimIlerlemesi(y.kayit)
-        ilerleme = IsIlerlemesi(ad: ad, adim: u.adim, sira: u.sira, toplam: u.toplam, oran: u.oran)
+        let gorunen = gorunenAdimlar(y.kayit)
+        ilerleme = IsIlerlemesi(ad: ad, adim: u.adim, sira: u.sira, toplam: u.toplam, oran: u.oran, sonraki: u.sira < gorunen.count ? gorunen[u.sira] : nil)
     }
 
     /// Kare görünür olunca: yükleyiciyi verir ve yüklemeyi başlatır. Sınır aşılırsa en eski kare bırakılır (iptal edilir).
     public func kareIste(_ kaynak: MedyaKaynagi) -> MedyaYukleyici {
+        kareIstekleri[kaynak, default: 0] += 1
         if let y = kareler[kaynak] {
             kareSirasi.removeAll { $0 == kaynak }; kareSirasi.append(kaynak)
             y.baslat()
@@ -430,6 +436,7 @@ public final class AnaSayfaModeli {
         kareSirasi.append(kaynak)
         while kareSirasi.count > kareSiniri {
             let eski = kareSirasi.removeFirst()
+            kareIstekleri.removeValue(forKey: eski)
             kareler.removeValue(forKey: eski)?.durdur()
         }
         y.baslat()
@@ -437,7 +444,12 @@ public final class AnaSayfaModeli {
     }
 
     /// Kare görünürden çıkınca: yükleme sürüyorsa durdurulur (yüklü bayt sınır içinde kalır).
-    public func kareBirak(_ kaynak: MedyaKaynagi) { kareler[kaynak]?.durdur() }
+    /// Başka görünüm aynı kareyi hâlâ istiyorsa yükleme sürer.
+    public func kareBirak(_ kaynak: MedyaKaynagi) {
+        let kalan = max(0, (kareIstekleri[kaynak] ?? 0) - 1)
+        kareIstekleri[kaynak] = kalan == 0 ? nil : kalan
+        if kalan == 0 { kareler[kaynak]?.durdur() }
+    }
 
     public var yuklu: Int { kareler.count }
 }

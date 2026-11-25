@@ -1,5 +1,6 @@
 import Foundation
 import CoreGraphics
+import SwiftUI
 import Observation
 import StudyoCekirdek
 
@@ -101,12 +102,19 @@ enum AnaMetin {
         return (sigan, min(enCok, max(enAz, ((genislik - CGFloat(n - 1) * aralik) / CGFloat(n)).rounded(.down))))
     }
 
-    /// Aramanın neden kapalı olduğu (tek kaynak; kahramanın altında bir kez yazılır).
-    static func kapaliNedeni(kilitli: Bool, diskAz: Bool, diskGb: Double?, ulasilamiyor: Bool) -> String? {
-        if kilitli { return "Kilit dosyası var; kilit kalkana dek yeni video başlatılamaz." }
-        if diskAz { return "Diskte yalnız \(diskBicimi(diskGb ?? 0)) kaldı (en az \(diskBicimi(DISK_ESIGI_GB)) gerekir); yer açılana dek yeni video başlatılamaz." }
-        if ulasilamiyor { return "Sunucuya ulaşılamıyor; bağlantı dönünce arama açılır." }
-        return nil
+    /// Afiş yüksekliği: 9:16; kısa ekranda gövde yüksekliğinin payına (en az `en * kirpma`) kırpılır, böylece ad ve tarih ilk ekranda kalır.
+    static func afisYuksekligi(en: CGFloat, govdeYuksekligi: CGFloat, kirpma: CGFloat = Tema.Boy.afisKirpma, pay: CGFloat = Tema.Boy.afisYukOrani) -> CGFloat {
+        let dogal = (en / Tema.Boy.afisOrani).rounded(.down)
+        return min(dogal, max((en * kirpma).rounded(.down), (govdeYuksekligi * pay).rounded(.down)))
+    }
+
+    /// Aramanın neden kapalı olduğu (tek kaynak; kahramanın altında bir kez yazılır). Birden çok neden varsa hepsi yazılır.
+    static func kapaliNedenleri(kilitli: Bool, diskAz: Bool, diskGb: Double?, ulasilamiyor: Bool) -> [String] {
+        var n: [String] = []
+        if kilitli { n.append("Kilit dosyası var; kilit kalkana dek yeni video başlatılamaz.") }
+        if diskAz { n.append("Diskte yalnız \(diskBicimi(diskGb ?? 0)) kaldı (en az \(diskBicimi(DISK_ESIGI_GB)) gerekir); yer açılana dek yeni video başlatılamaz.") }
+        if ulasilamiyor { n.append("Sunucuya ulaşılamıyor; bağlantı dönünce arama açılır.") }
+        return n
     }
 }
 
@@ -114,19 +122,19 @@ enum AnaMetin {
 @MainActor @Observable
 final class KahramanModeli {
     var metin: String
-    @ObservationIgnored private let nedeni: () -> String?
+    @ObservationIgnored private let nedenler: () -> [String]
     @ObservationIgnored private let etkin: (String) -> Bool
     @ObservationIgnored private let aramaYap: (String) -> Void
 
-    init(metin: String = "", nedeni: @escaping () -> String?, etkin: @escaping (String) -> Bool, aramaYap: @escaping (String) -> Void) {
+    init(metin: String = "", nedenler: @escaping () -> [String], etkin: @escaping (String) -> Bool, aramaYap: @escaping (String) -> Void) {
         self.metin = oyunAdiSinirla(metin)
-        self.nedeni = nedeni
+        self.nedenler = nedenler
         self.etkin = etkin
         self.aramaYap = aramaYap
     }
 
-    var kapaliNedeni: String? { nedeni() }
-    var kapali: Bool { nedeni() != nil }
+    var kapaliNedenleri: [String] { nedenler() }
+    var kapali: Bool { !nedenler().isEmpty }
 
     /// Çip: yalnız alana yazar, aramaz; kapalıyken de hiçbir şey olmaz.
     func cipSec(_ tamAd: String) { if !kapali { metin = oyunAdiSinirla(tamAd) } }

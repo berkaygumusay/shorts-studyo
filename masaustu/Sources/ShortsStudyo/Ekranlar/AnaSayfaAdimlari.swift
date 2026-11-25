@@ -2,6 +2,9 @@ import SwiftUI
 
 /// Boş hâl: akışın üç adımı, tam genişlikte kare biçimli yükseltili kartlarda (numara gerçek sıradır).
 struct AnaSayfaAdimlari: View {
+    /// Kahramanın arama alanı genişliği (kartlar aynı genişlikte biter).
+    var genislik: CGFloat
+
     private let adimlar: [(String, String)] = [
         ("Oyunu bul", "Oyunun adını yaz; Shorts için konu adayları aranır."),
         ("Konuyu seç", "Bulunan konulardan birini sen seçersin; kendiliğinden hiçbiri seçilmez."),
@@ -26,5 +29,6 @@ struct AnaSayfaAdimlari: View {
             }
             Text(verbatim: "Video bu bilgisayarda üretilir; hiçbir yere yüklenmez.").font(Tema.Yazi.ikincil).foregroundStyle(Tema.solukGumus)
         }
+        .frame(maxWidth: genislik, alignment: .leading)
     }
 }

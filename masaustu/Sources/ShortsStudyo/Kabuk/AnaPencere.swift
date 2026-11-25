@@ -92,9 +92,9 @@ private struct Detay: View {
             UstCubuk(uygulama: uygulama, model: model, bolumler: bolumler)
             if model.seritGorunur { AdimSeridi(konum: model.seritKonumu, tamam: seritTamam(rota: model.rota, durum: model.durum)) }
             let u = kabukUyarilari(durum: model.durum, ulasilamiyor: model.ulasilamiyor, hata: model.hata)
-            // Ana sayfada disk ve bağlantı nedeni kahramanın altında bir kez yazılır; kabuk satırı yinelenmez.
+            // Ana sayfada disk ve ulaşılamıyor nedeni kahramanın altında bir kez yazılır; kabuk satırı yinelenmez (sunucu hatası görünür kalır).
             if model.rota != .ana, let d = u.disk { UyariSatiri(metin: d).padding(.horizontal, sayfaPayiAyar).padding(.top, Tema.Bosluk.m).padding(.bottom, Tema.Bosluk.s) }
-            if model.rota != .ana, let b = u.baglanti { UyariSatiri(metin: b).padding(.horizontal, sayfaPayiAyar).padding(.top, Tema.Bosluk.m).padding(.bottom, Tema.Bosluk.s) }
+            if !(model.rota == .ana && model.ulasilamiyor), let b = u.baglanti { UyariSatiri(metin: b).padding(.horizontal, sayfaPayiAyar).padding(.top, Tema.Bosluk.m).padding(.bottom, Tema.Bosluk.s) }
             if let e = uygulama.eylemHatasi {
                 HStack(alignment: .top, spacing: 8) {
                     HataKutusu(ileti: e)

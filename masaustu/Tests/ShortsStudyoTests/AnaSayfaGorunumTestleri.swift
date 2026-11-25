@@ -80,11 +80,20 @@ struct AnaSayfaGorunumTestleri {
         for k in b.bekleyen + b.tamamlanmayan { #expect(!AnaMetin.bekleyenEylemi(k).contains("·") && !AnaMetin.tamamlanmayan(k).contains("·")) }
     }
 
-    @Test func kapali_nedeni_ve_oncelik() {
-        #expect(AnaMetin.kapaliNedeni(kilitli: false, diskAz: false, diskGb: 40, ulasilamiyor: false) == nil)
-        #expect(AnaMetin.kapaliNedeni(kilitli: false, diskAz: true, diskGb: 1.2, ulasilamiyor: false)?.contains("1,2 GB") == true)
-        #expect(AnaMetin.kapaliNedeni(kilitli: true, diskAz: true, diskGb: 1, ulasilamiyor: true)?.contains("Kilit") == true)
-        #expect(AnaMetin.kapaliNedeni(kilitli: false, diskAz: false, diskGb: nil, ulasilamiyor: true)?.contains("ulaşılamıyor") == true)
+    @Test func kapali_nedenleri_birlikte_yazilir() {
+        #expect(AnaMetin.kapaliNedenleri(kilitli: false, diskAz: false, diskGb: 40, ulasilamiyor: false).isEmpty)
+        #expect(AnaMetin.kapaliNedenleri(kilitli: false, diskAz: true, diskGb: 1.2, ulasilamiyor: false).first?.contains("1,2 GB") == true)
+        let hepsi = AnaMetin.kapaliNedenleri(kilitli: true, diskAz: true, diskGb: 1, ulasilamiyor: false)
+        #expect(hepsi.count == 2 && hepsi[0].contains("Kilit") && hepsi[1].contains("Diskte"))   // kilit + disk: ikisi de yazılır
+        #expect(AnaMetin.kapaliNedenleri(kilitli: false, diskAz: false, diskGb: nil, ulasilamiyor: true).first?.contains("ulaşılamıyor") == true)
+    }
+
+    @Test func afis_yuksekligi_kisa_ekranda_kirpilir() {
+        // 1280x820: gövde 768, afiş 129 genişlik: doğal 229 yerine ~207
+        let kisa = AnaMetin.afisYuksekligi(en: 129, govdeYuksekligi: 768)
+        #expect(kisa < 229 && kisa >= 129 * Tema.Boy.afisKirpma - 1)
+        #expect(AnaMetin.afisYuksekligi(en: 129, govdeYuksekligi: 1048) == 229)       // uzun ekranda 9:16
+        #expect(AnaMetin.afisYuksekligi(en: 169, govdeYuksekligi: 768) >= (169 * Tema.Boy.afisKirpma - 1))   // geniş afişte hafif kırpma
     }
 }
 
@@ -94,7 +103,7 @@ struct KahramanTestleri {
     final class Sayac { var aramalar: [String] = []; var neden: String? }
 
     private func kur(_ s: Sayac, etkin: Bool = true) -> KahramanModeli {
-        KahramanModeli(nedeni: { s.neden }, etkin: { _ in etkin }, aramaYap: { s.aramalar.append($0) })
+        KahramanModeli(nedenler: { s.neden.map { [$0] } ?? [] }, etkin: { _ in etkin }, aramaYap: { s.aramalar.append($0) })
     }
 
     @Test func cip_yalniz_yazar_aramaz() {
@@ -123,5 +132,17 @@ struct KahramanTestleri {
         k.metin = "GTA 6"
         k.ara()
         #expect(s.aramalar.isEmpty)
+    }
+}
+
+@MainActor
+@Suite("Kare önbelleği ve kahraman kutusu")
+struct KareOnbellegiTestleri {
+    @Test func ayni_kare_bir_kez_cozulur_ve_cozulemeyen_de_hatirlanir() {
+        let o = KareOnbellegi()
+        #expect(o.al(.isKaydi("a")) == nil)                       // henüz çözülmedi
+        o.koy(nil, .isKaydi("a"))
+        #expect(o.al(.isKaydi("a")) != nil && o.al(.isKaydi("a"))! == nil)   // çözülemedi: yeniden çözülmez
+        #expect(o.al(.paket("a")) == nil)                         // farklı tür farklı anahtar
     }
 }

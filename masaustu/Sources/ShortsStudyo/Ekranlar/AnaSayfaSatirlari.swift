@@ -83,7 +83,7 @@ extension EnvironmentValues {
 
 // MARK: Kare
 
-/// Kayıt karesi: aynı oyunun en yeni bitmiş işinin kanca karesi varsa kenardan kenara, %35 karartmalı ve oyun adı üstünde; yoksa
+/// Kayıt karesi: aynı oyunun en yeni bitmiş işinin kanca karesi varsa kenardan kenara, %35 karartmalı (üstünde yazı yok); yoksa
 /// tipografik kutu (oyunun kısa adı). Kare yalnız var olan `MedyaKaynagi`; yüklenemez ya da çözülemezse kutuya düşer.
 struct KayitKaresi: View {
     let model: StudyoModeli
@@ -98,8 +98,10 @@ struct KayitKaresi: View {
                     GeometryReader { g in r.resizable().scaledToFill().frame(width: g.size.width, height: g.size.height).clipped() }
                     Tema.kareKarartma
                 }
-                Text(verbatim: ad).font(Tema.Yazi.kutuAd).foregroundStyle(Tema.acik)
-                    .lineLimit(2).minimumScaleFactor(0.6).multilineTextAlignment(.center).padding(.horizontal, Tema.Bosluk.xs + 2)
+                if case .hazir = durum {} else {   // görsel varken yazı yok; yalnız görsel yokken tipografik kutu
+                    Text(verbatim: ad).font(Tema.Yazi.kutuAd).foregroundStyle(Tema.acik)
+                        .lineLimit(2).minimumScaleFactor(0.6).multilineTextAlignment(.center).padding(.horizontal, Tema.Bosluk.xs + 2)
+                }
             }
         }
         .clipped()
@@ -108,8 +110,25 @@ struct KayitKaresi: View {
     }
 }
 
-/// Kaynaktan kare yükleyen ve durumunu içeriğe veren görünüm: görünür olunca yükler, çıkınca yükleme ve çözme durur,
-/// çözülemeyen kare `.bos` olur (sonsuz yükleniyor yok).
+/// Çözülmüş kare önbelleği: aynı görsel (kaynak) bir kez çözülür; sonuç (çözülemeyen de) görünümler arasında paylaşılır.
+@MainActor
+final class KareOnbellegi {
+    static let ortak = KareOnbellegi()
+    private final class Kutu { let g: CGImage?; init(_ g: CGImage?) { self.g = g } }
+    private let depo = NSCache<NSString, Kutu>()
+    init() { depo.countLimit = 64 }
+    private static func anahtar(_ k: MedyaKaynagi) -> NSString {
+        switch k { case .isKaydi(let a): "i:\(a)" as NSString; case .paket(let a): "p:\(a)" as NSString }
+    }
+    /// `nil`: henüz çözülmedi; `.some(nil)`: çözülemedi.
+    func al(_ k: MedyaKaynagi) -> CGImage?? { depo.object(forKey: Self.anahtar(k)).map { $0.g } }
+    func koy(_ g: CGImage?, _ k: MedyaKaynagi) { depo.setObject(Kutu(g), forKey: Self.anahtar(k)) }
+    func temizle() { depo.removeAllObjects() }
+}
+
+/// Kaynaktan kare yükleyen ve durumunu içeriğe veren görünüm: görünür olunca ister, çıkınca bırakır (yükleme, aynı kareyi isteyen
+/// başka görünüm kalmadıkça durmaz); kaynak değişince yeniden yükler ve `cozulemedi`yi sıfırlar; çözülmüş kare önbellekten gelir;
+/// çözme görünümden çıkınca iptal edilir; çözülemeyen kare `.bos` olur (sonsuz yükleniyor yok).
 struct KareKaynakli<I: View>: View {
     let model: StudyoModeli
     let kaynak: MedyaKaynagi?
@@ -117,8 +136,11 @@ struct KareKaynakli<I: View>: View {
     @Environment(\.gorselYukle) private var yukle
     @Environment(\.onizlemeGorseli) private var onizleme
     @State private var yukleyici: MedyaYukleyici?
+    @State private var istenen: MedyaKaynagi?
     @State private var resim: Image?
     @State private var cozulemedi = false
+
+    private struct GorevKimligi: Equatable { let kaynak: MedyaKaynagi?; let durum: MedyaYukleyici.Durum? }
 
     private var anahtar: String? {
         switch kaynak { case .isKaydi(let a)?: a; case .paket(let k)?: k; case nil: nil }
@@ -137,19 +159,42 @@ struct KareKaynakli<I: View>: View {
 
     var body: some View {
         icerik(durum)
-            .onAppear { if let kaynak, onizleme == nil && yukle { yukleyici = model.anaSayfa.kareIste(kaynak) } }
-            .onDisappear { if let kaynak { model.anaSayfa.kareBirak(kaynak) } }
-            .task(id: yukleyici?.durum) {
-                guard case .hazir(let veri)? = yukleyici?.durum else { return }
-                // Çözme görünümden çıkınca (görev iptali) iptal edilir; iptalde sonuç yazılmaz.
+            .onAppear { iste() }
+            .onDisappear { birak() }
+            .onChange(of: kaynak) { _, _ in
+                birak()
+                resim = nil; cozulemedi = false; yukleyici = nil
+                iste()
+            }
+            .task(id: GorevKimligi(kaynak: kaynak, durum: yukleyici?.durum)) {
+                guard let kaynak, case .hazir(let veri)? = yukleyici?.durum else { return }
+                if let onb = KareOnbellegi.ortak.al(kaynak) {
+                    if let g = onb { resim = Image(decorative: g, scale: 1) } else { cozulemedi = true }
+                    return
+                }
+                // Çözme görünümden çıkınca (görev iptali) iptal edilir; iptalde sonuç yazılmaz ve önbelleğe girmez.
                 let cozum = Task.detached(priority: .userInitiated) { () -> CGImage? in
                     guard !Task.isCancelled else { return nil }
                     return gorselCoz(veri, enCokPiksel: 400)
                 }
                 let g = await withTaskCancellationHandler { await cozum.value } onCancel: { cozum.cancel() }
                 guard !Task.isCancelled else { return }
+                KareOnbellegi.ortak.koy(g, kaynak)
                 if let g { resim = Image(decorative: g, scale: 1) } else { cozulemedi = true }
             }
+    }
+
+    private func iste() {
+        guard let kaynak, onizleme == nil, yukle, istenen == nil else { return }
+        istenen = kaynak
+        if let onb = KareOnbellegi.ortak.al(kaynak) {   // çözülmüş kare varsa ağ ve çözme yok
+            if let g = onb { resim = Image(decorative: g, scale: 1) } else { cozulemedi = true }
+        }
+        yukleyici = model.anaSayfa.kareIste(kaynak)
+    }
+
+    private func birak() {
+        if let k = istenen { model.anaSayfa.kareBirak(k); istenen = nil }
     }
 }
 
@@ -238,25 +283,28 @@ struct SurenKarti: View {
     private func ust(_ c: KenarKaydi) -> some View {
         let ad = AnaMetin.surenAdi(c, ilerleme: ilerleme)
         let sayac = ilerleme.map { "adım \($0.sira) / \($0.toplam)" }
+        let sonra = ilerleme?.sonraki.map { adimAdi($0) }
         return Button { git(c.rota) } label: {
             HStack(spacing: 0) {
                 KayitKaresi(model: model, kayit: c).frame(width: Tema.Boy.canliKare)
-                VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+                VStack(alignment: .leading, spacing: 0) {
                     Text(verbatim: c.ad).font(Tema.Yazi.canliAd).foregroundStyle(Tema.parlak).lineLimit(2).truncationMode(.tail)
                         .fixedSize(horizontal: false, vertical: true)
-                    ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .firstTextBaseline, spacing: Tema.Bosluk.m) {
-                            adimAdiGorunumu(c, ad)
-                            Spacer(minLength: 0)
-                            if let sayac { Text(verbatim: sayac).font(Tema.Yazi.canliSayac).foregroundStyle(Tema.ortaGumus).lineLimit(1).fixedSize() }
-                        }
-                        VStack(alignment: .leading, spacing: 2) {
-                            adimAdiGorunumu(c, ad)
-                            if let sayac { Text(verbatim: sayac).font(Tema.Yazi.canliSayac).foregroundStyle(Tema.ortaGumus).lineLimit(1) }
-                        }
+                    Spacer(minLength: Tema.Bosluk.s)
+                    // Adım adı (ve veri varsa "sonra: …") ad ile alt grup arasında dikey ortalı.
+                    VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+                        adimAdiGorunumu(c, ad)
+                        if let sonra { Text(verbatim: "sonra: \(sonra)").font(Tema.Yazi.ikincil).foregroundStyle(Tema.solukGumus).lineLimit(1) }
                     }
-                    Spacer(minLength: 0)
-                    IlerlemeCizgisi(deger: ilerleme?.oran, etiket: "İlerleme", kalin: Tema.Boy.canliCubuk)
+                    Spacer(minLength: Tema.Bosluk.s)
+                    // Sayaç ve çizgi altta.
+                    VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+                        if let sayac {
+                            Text(verbatim: sayac).font(Tema.Yazi.canliSayac).foregroundStyle(Tema.ortaGumus).lineLimit(1)
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                        }
+                        IlerlemeCizgisi(deger: ilerleme?.oran, etiket: "İlerleme", kalin: Tema.Boy.canliCubuk)
+                    }
                 }
                 .padding(Tema.Bosluk.xl - 4)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -265,7 +313,7 @@ struct SurenKarti: View {
         }
         .buttonStyle(KartIciStili()).focusEffectDisabled()
         .help(Text(verbatim: c.ad))
-        .accessibilityLabel(Text(verbatim: [c.kayitIsareti.erisilebilirlik, c.ad, ad, sayac].compactMap { $0 }.joined(separator: ", ")))
+        .accessibilityLabel(Text(verbatim: [c.kayitIsareti.erisilebilirlik, c.ad, ad, sonra.map { "sonra \($0)" }, sayac].compactMap { $0 }.joined(separator: ", ")))
     }
 }
 
@@ -348,6 +396,8 @@ struct VideoAfisi: View {
     let model: StudyoModeli
     let kayit: KenarKaydi
     let en: CGFloat
+    /// Afiş yüksekliği (kısa ekranda 9:16'dan hafif kırpılır).
+    let yukseklik: CGFloat
     let git: (Rota) -> Void
     @State private var uzerinde = false
     @Environment(\.zorlaHal) private var zorla
@@ -356,8 +406,8 @@ struct VideoAfisi: View {
         let hover = uzerinde || zorla == .hover
         let tarih = kayit.zaman.map { AnaMetin.tarih($0, yilli: !Calendar.current.isDate($0, equalTo: Date(), toGranularity: .year)) } ?? kayit.durum
         Button { git(kayit.rota) } label: {
-            VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
-                AnaKare(model: model, kaynak: kayit.kare, etiket: kayit.ad)
+            VStack(alignment: .leading, spacing: Tema.Bosluk.s - 2) {
+                AnaKare(model: model, kaynak: kayit.kare, etiket: kayit.ad, oran: en / yukseklik)
                     .overlay {
                         ZStack {
                             Tema.playheadPay.opacity(hover ? 0.7 : 0)
@@ -368,7 +418,7 @@ struct VideoAfisi: View {
                         .clipShape(RoundedRectangle(cornerRadius: Tema.Kose.kare))
                         .allowsHitTesting(false)
                     }
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 0) {
                     Text(verbatim: kayit.ad).font(Tema.Yazi.ikincilKalin).foregroundStyle(Tema.parlak).lineLimit(2).truncationMode(.tail)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(verbatim: tarih).font(Tema.Yazi.kucuk).foregroundStyle(Tema.ortaGumus).lineLimit(1)
@@ -390,10 +440,11 @@ struct AnaKare: View {
     let model: StudyoModeli
     let kaynak: MedyaKaynagi?
     let etiket: String
+    var oran: CGFloat = Tema.Boy.afisOrani
 
     var body: some View {
         KareKaynakli(model: model, kaynak: kaynak) { durum in
-            KareGorsel(oran: .dikey, durum: durum, etiket: etiket)
+            KareGorsel(oran: .ozel(oran), durum: durum, etiket: etiket)
         }
     }
 }
