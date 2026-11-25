@@ -51,6 +51,14 @@ Ruling (ana oturum): `KonuCiktisiSemasi.konular` üzerindeki `min(1)` kaldırıl
 RDR2 / easter-egg, Sonnet 5.5, `tur` + `konu`, geçici kökler. Liste fiyatı tahmini toplam 0,13 $ (`cost-state`).
 
 - Sıkılaşan kum havuzu gerçek CLI ile çalıştı: iki aşama da bitti, sunucu kilitlenmedi, artık süreç yok, kapanışta artık ajan kaydı boş, jeton çalışma köklerinde, ajan evinde ve kaynakta bulunmadı.
-- **Açık hata (düzeltilmedi):** `resume` ile sürdürülen oturumda CLI, ilk aşamanın kaydedilmiş sistem istemini kullanıyor (SDK `systemPrompt` `snapshot` varsayılanı). Transkriptteki `api-request-shape` kayıtları `konu` çağrısının sistem isteminin `Aşama: TÜR` olduğunu gösteriyor; 24 Kasım denemesinde de öyleydi. Yani `istemler/sunucu/konu.md` gerçek ajana hiç ulaşmadı; `metin` yeni oturumla başladığı için etkilenmedi. Aynı oturumu sürdüren diğer aşamalar da etkilenmeli (gerçek ajanla koşulmadı).
+- **Hata (aşağıda düzeltildi, `4690248`):** `resume` ile sürdürülen oturumda CLI, ilk aşamanın kaydedilmiş sistem istemini kullanıyor (SDK `systemPrompt` `snapshot` varsayılanı). Transkriptteki `api-request-shape` kayıtları `konu` çağrısının sistem isteminin `Aşama: TÜR` olduğunu gösteriyor; 24 Kasım denemesinde de öyleydi. Yani `istemler/sunucu/konu.md` gerçek ajana hiç ulaşmadı; `metin` yeni oturumla başladığı için etkilenmedi. Aynı oturumu sürdüren diğer aşamalar da etkilenmeli (gerçek ajanla koşulmadı).
 - Sonuç: arama yapılmadı, `ek_kaynaklar` hep boş, "GTA 6'da şapka" ve "Arc Raiders" gibi başka oyun konuları döndü. Önceki `konu` talimatı değerlendirmesi ve sıkılaştırması bu yüzden geçersizdir; yeniden denenmeli.
 - Aday düzeltme: `systemPrompt: { type: "custom", prompt: istem, snapshot: false }` ve istemin sürdürülen oturumda değiştiğini gösteren sınama.
+
+### Düzeltme ve tekrar (25 Kasım)
+
+- `4690248`: `systemPrompt` `snapshot: false`. Opus denetimi: kritik/önemli bulgu yok. TS 711/711, tür denetimi temiz.
+- Aynı deneme (RDR2 / easter-egg, Sonnet 5.5) tekrarlandı, tahmini 0,135 $: `konu` çağrısının sistem istemi artık `Aşama: KONU`; 1 WebSearch yapıldı, GTA 6 şapkası gibi başka oyun konuları döndürülmedi, tek konu ("Great Scott!") iki kanal + gamerant.com ile geldi ve seçilebilir. Açıklama arama özetiyle uyumlu; gamerant sayfası ayrıca açılıp doğrulanamadı.
+- **Açık kalite sorunu:** 38 satırdan yalnız 1 konu döndü. "Spider Web" gizemi (taramada 3 video) ve UFO gibi adaylar, `onerilen: false` olarak bile listelenmedi; ajan 8 aramanın 1'ini kullandı. Tek koşu, tek model; genelleme yapılmadı.
+- Gerçek ajanla hâlâ koşulmadı: `metin_duzelt`, `metin_denetle`, `kurgu`, `kurgu_duzelt`, `kurgu_bak`.
+- Denetimden ertelenen küçükler: istemler "geçerli `okunur` son iletidekidir" demiyor (kanca zaten engelliyor); istem değişimi önbelleği ve önceki düşünmeyi bozar, `kurgu_*` bütçesi izlenmeli; sınama yeni örnek yerine aynı örneği yeniden kullanabilir.
