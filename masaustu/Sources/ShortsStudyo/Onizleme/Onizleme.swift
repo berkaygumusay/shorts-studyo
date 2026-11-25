@@ -71,6 +71,11 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     let diskGb: Double
     /// Keşif ekranı senaryosu: nil/"konu" (konu_bekliyor), "tur", "calisiyor" (taraniyor + olaylar), "hata".
     let senaryo: String?
+    /// "ulasilamiyor": ilk durum okuması geçer, sonrakiler sunucuya ulaşılamıyormuş gibi döner.
+    private let kesildi = KesildiBayragi()
+
+    final class KesildiBayragi: @unchecked Sendable { var deger = false }
+    func baglantiyiKes() { kesildi.deger = true }
 
     init(klasor: URL, kilitli: Bool = false, diskGb: Double = 42.5, senaryo: String? = nil) {
         self.klasor = klasor; self.kilitli = kilitli; self.diskGb = diskGb; self.senaryo = senaryo
@@ -81,6 +86,9 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         case "tur": return .turBekliyor
         case "calisiyor": return .taraniyor
         case "hata": return .hata
+        case "tur-uzun": return .turBekliyor
+        case "sirada": return .taraniyor
+        case "oyun-secimi": return .oyunBekliyor
         default: return .konuBekliyor
         }
     }
@@ -97,6 +105,7 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     func oturumAc(belirtec: String) async -> ApiSonuc<Bos> { .tamam(durum: 200, veri: Bos()) }
 
     func durum() async -> ApiSonuc<DurumYaniti> {
+        if kesildi.deger { return .hata(durum: 0, ileti: "sunucuya ulaşılamıyor") }
         guard case .tamam(_, var d) = oku("durum.json", DurumYaniti.self) else { return oku("durum.json", DurumYaniti.self) }
         let rdr2 = Oyun(ad: "Red Dead Redemption 2", kisaAd: "RDR2", takmaAdlar: [], yayinci: nil)
         let gta = Oyun(ad: "Grand Theft Auto VI", kisaAd: "GTA 6", takmaAdlar: [], yayinci: "Rockstar Games")
@@ -123,6 +132,9 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         d.isler.append(IsOzeti(ad: "is-rdr2-kanit", aday: "aday-3", baslik: "RDR2 ayak izi", tur: "gizem", oyun: rdr2, kesif: "kesif-20261123-a1",
                                asama: .uretim, durum: .hata, guncelleme: "2026-11-23T10:10:00.000Z"))
         if !d.kesifler.isEmpty { d.kesifler[0].durum = senaryoDurumu }
+        if senaryo == "oyun-secimi", !d.kesifler.isEmpty { d.kesifler[0].oyun = nil; d.kesifler[0].girdi = "gta" }
+        if senaryo == "tur-uzun", !d.kesifler.isEmpty { d.kesifler[0].oyun = OnizlemeVerileri.turUzun().oyun; d.kesifler[0].girdi = "zelda totk" }
+        if senaryo == "sirada" { d.sira = Sira(calisan: "is:is-rdr2-gizem", bekleyenler: ["kesif:\(OnizlemeVerileri.kimlik)"]) }
         d.diskBosGb = diskGb
         d.kilitli = kilitli
         d.kilitNedeni = kilitli ? "korunan dosyalar değişti: isler/is-rdr2-gizem/metin.json" : nil
@@ -133,7 +145,11 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     func kesifBaslat(oyunAdi: String) async -> ApiSonuc<Kesif> { .hata(durum: 400, ileti: Self.yok) }
     func kesifOku(kimlik: String) async -> ApiSonuc<Kesif> {
         switch senaryo {
-        case "tur", "calisiyor", "hata":
+        case "tur-uzun": return .tamam(durum: 200, veri: OnizlemeVerileri.turUzun())
+        case "konu-cok": return .tamam(durum: 200, veri: OnizlemeVerileri.konuCok())
+        case "konu-bos": return .tamam(durum: 200, veri: OnizlemeVerileri.konuBos())
+        case "oyun-secimi": return .tamam(durum: 200, veri: OnizlemeVerileri.oyunSecimi())
+        case "tur", "calisiyor", "hata", "sirada":
             guard case .tamam(let d, var k) = oku("kesif-tur-bekliyor.json", Kesif.self) else { return oku("kesif-tur-bekliyor.json", Kesif.self) }
             k.turler.insert(KesifTuru(anahtar: "easter-egg", ad: "Easter egg", aciklama: "Gizli göndermeler ve saklı ayrıntılar", kilitli: false), at: 0)
             k.turler.append(KesifTuru(anahtar: "hata", ad: "Hata / glitch", aciklama: "Oyunun garip davrandığı anlar", kilitli: true))
@@ -252,19 +268,58 @@ private struct OnizlemeOlayKaynagi: OlayKaynagi {
 
 enum Onizleme {
     static let ekranlar = ["kabuk", "kilit", "acilamadi", "ayarlar", "uyari", "palet", "yeni-kesif", "tur", "konu", "kesif-calisiyor", "kesif-hata",
-                            "metin", "metin-cakisma", "metin-uyari", "metin-dar", "uretim", "uretim-hata", "rapor", "bitti", "bitti-dar", "paket", "paket-eksik"]
+                            "metin", "metin-cakisma", "metin-uyari", "metin-dar", "uretim", "uretim-hata", "rapor", "bitti", "bitti-dar", "paket", "paket-eksik",
+                            "tur-uzun", "konu-cok", "konu-bos", "oyun-secimi", "sirada", "ulasilamiyor", "gorsel-galeri"]
+
+    static let varsayilanBoyut = CGSize(width: 1200, height: 800)
+
+    /// `--onizleme` sonrası argümanlar: `<ad> <png> [--genislik N] [--yukseklik N] [--hal hover|basili|odak]`. Geçersizse nil.
+    struct Secenekler: Equatable {
+        var ad: String
+        var cikti: String
+        var genislik: Int?
+        var yukseklik: Int?
+        var hal: ZorlananHal?
+    }
+
+    static let boyutAraligi = 200...5120
+
+    static func ayristir(_ a: [String]) -> Secenekler? {
+        guard a.count >= 2, !a[0].hasPrefix("--"), !a[1].hasPrefix("--") else { return nil }
+        var s = Secenekler(ad: a[0], cikti: a[1])
+        var i = 2
+        while i < a.count {
+            guard i + 1 < a.count else { return nil }
+            let deger = a[i + 1]
+            switch a[i] {
+            case "--genislik", "--yukseklik":
+                guard let n = Int(deger), boyutAraligi.contains(n) else { return nil }
+                if a[i] == "--genislik" { s.genislik = n } else { s.yukseklik = n }
+            case "--hal":
+                guard let h = ZorlananHal(rawValue: deger) else { return nil }
+                s.hal = h
+            default: return nil
+            }
+            i += 2
+        }
+        return s
+    }
+
+    static var kullanim: String {
+        "kullanım: ShortsStudyo --onizleme <\(ekranlar.joined(separator: "|"))> <cikti.png> [--genislik N] [--yukseklik N] [--hal \(ZorlananHal.allCases.map(\.rawValue).joined(separator: "|"))]  (N: \(boyutAraligi.lowerBound)-\(boyutAraligi.upperBound))\n"
+    }
 
     /// Dönmez: PNG yazılınca 0, hatada 1 ile çıkar.
-    static func calistir(ad: String, cikti: String) -> Never {
-        guard ekranlar.contains(ad) else {
-            FileHandle.standardError.write(Data("bilinmeyen ekran: \(ad) (\(ekranlar.joined(separator: ", ")))\n".utf8))
+    static func calistir(_ s: Secenekler) -> Never {
+        guard ekranlar.contains(s.ad) else {
+            FileHandle.standardError.write(Data("bilinmeyen ekran: \(s.ad)\n\(kullanim)".utf8))
             exit(2)
         }
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         Task { @MainActor in
             do {
-                try await uret(ad: ad, cikti: cikti)
+                try await uret(s)
                 exit(0)
             } catch {
                 FileHandle.standardError.write(Data("önizleme başarısız: \(error)\n".utf8))
@@ -288,12 +343,18 @@ enum Onizleme {
     }
 
     @MainActor
-    static func uret(ad: String, cikti: String) async throws {
+    static func uret(_ s: Secenekler) async throws {
+        let ad = s.ad, cikti = s.cikti
+        if ad == "gorsel-galeri" {
+            try await yaz(AnyView(GorselGalerisi()), boyut: CGSize(width: s.genislik ?? 1500, height: s.yukseklik ?? 1000), cikti: cikti)
+            return
+        }
         let klasor = try fikstur()
         let senaryo: String? = ["tur": "tur", "kesif-calisiyor": "calisiyor", "kesif-hata": "hata",
                                 "metin": "metin", "metin-cakisma": "metin-cakisma", "metin-uyari": "metin-uyari", "metin-dar": "metin-dar",
                                 "uretim": "uretim", "uretim-hata": "uretim-hata", "rapor": "rapor", "bitti": "bitti", "bitti-dar": "bitti-dar",
-                                "paket": "paket", "paket-eksik": "paket-eksik"][ad]
+                                "paket": "paket", "paket-eksik": "paket-eksik", "tur-uzun": "tur-uzun", "konu-cok": "konu-cok", "konu-bos": "konu-bos",
+                                "oyun-secimi": "oyun-secimi", "sirada": "sirada", "ulasilamiyor": "ulasilamiyor"][ad]
         let api = OnizlemeAPI(klasor: klasor, kilitli: ad == "kilit", diskGb: ad == "uyari" ? 1.2 : 42.5, senaryo: senaryo)
         let surec = OnizlemeSureci(stderr: ad == "acilamadi" ? [
             "> shorts-arayuz@0.1.0 duman:sunucu",
@@ -316,10 +377,10 @@ enum Onizleme {
         switch ad {
         case "ayarlar":
             await akis.ajanModelleri?.yukle()
-            boyut = CGSize(width: 560, height: 700)
+            boyut = CGSize(width: s.genislik ?? 560, height: s.yukseklik ?? 700)
             govde = AnyView(AyarlarSahnesi(uygulama: uyg))
         case "acilamadi":
-            boyut = CGSize(width: 1200, height: 800)
+            boyut = CGSize(width: s.genislik ?? 1200, height: s.yukseklik ?? 800)
             govde = AnyView(AnaPencere(uygulama: uyg))
         default:
             guard let m = akis.model else { throw Hata(description: "sunucu hazır olmadı: \(akis.asama)") }
@@ -341,7 +402,13 @@ enum Onizleme {
             try await bekle("durum") { m.durum != nil }
             try await bekle("önceki videolar") { m.paketListesi.yuklendi }
             if ad == "palet" { uyg.palet.ac() }
-            boyut = ad == "metin-dar" || ad == "bitti-dar" ? CGSize(width: 900, height: 600) : CGSize(width: 1200, height: 800)
+            if ad == "ulasilamiyor" {
+                api.baglantiyiKes()
+                m.yenile()
+                try await bekle("ulaşılamıyor") { m.ulasilamiyor }
+            }
+            let varsayilan = ad == "metin-dar" || ad == "bitti-dar" ? CGSize(width: 900, height: 600) : varsayilanBoyut
+            boyut = CGSize(width: s.genislik ?? Int(varsayilan.width), height: s.yukseklik ?? Int(varsayilan.height))
             govde = AnyView(AnaPencere(uygulama: uyg))
         }
         // Önizlemede kenar malzemesi yok (ekran dışı çizimde yakalanmaz): düz Tema.kenar.
@@ -349,7 +416,8 @@ enum Onizleme {
         let kanca: (@MainActor (KesifOturumu) -> Void)? = {
             switch ad {
             case "tur": return { o in if let t = o.veri?.turler.first(where: { !$0.kilitli }) { o.turIsaretle(t.anahtar) } }
-            case "konu": return { o in if let k = o.veri?.konular.first(where: \.tiklanabilir) { o.konuIsaretle(k) } }
+            case "konu", "konu-cok": return { o in if let k = o.veri?.konular.first(where: \.tiklanabilir) { o.konuIsaretle(k) } }
+            case "tur-uzun": return { o in if let t = o.veri?.turler.first(where: { !$0.kilitli }) { o.turIsaretle(t.anahtar) } }
             default: return nil
             }
         }()
@@ -359,6 +427,7 @@ enum Onizleme {
             return { (o: UretimOturumu) in o.rapor.ac() }
         }()
         let tam = AnyView(govde.environment(\.kenarMalzemeli, false).environment(\.gorselYukle, false)
+            .environment(\.onizlemeGorseli, { OnizlemeGorselleri.resim(anahtar: $0, oran: $1) }).environment(\.zorlaHal, s.hal)
             .environment(\.kaynaklarAcik, ad == "konu").environment(\.kesifKancasi, kanca).environment(\.uretimKancasi, uretimKancasi))
         try await yaz(tam, boyut: boyut, cikti: cikti)
         await akis.kapat()
@@ -399,5 +468,23 @@ enum Onizleme {
         try FileManager.default.createDirectory(at: hedef.deletingLastPathComponent(), withIntermediateDirectories: true)
         try png.write(to: hedef)
         pencere.orderOut(nil)
+    }
+}
+
+/// `gorsel-galeri`: yedi sentetik sahnenin 16:9 ve 9:16 hâli (kareleri gözle denetlemek için).
+private struct GorselGalerisi: View {
+    var body: some View {
+        VStack(spacing: 8) {
+            ForEach(0..<2, id: \.self) { sira in
+                HStack(spacing: 8) {
+                    ForEach(0..<OnizlemeGorselleri.sahneSayisi, id: \.self) { n in
+                        if let r = OnizlemeGorselleri.ciz(sahne: n, tohum: UInt64(n + 1) * 7919, yatay: sira == 0) {
+                            Image(nsImage: r).resizable().scaledToFit()
+                        }
+                    }
+                }
+            }
+        }
+        .padding(8)
     }
 }

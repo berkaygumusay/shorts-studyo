@@ -4,12 +4,16 @@ import StudyoCekirdek
 /// Küçük resim: ekran dışı önizlemede ağa çıkılmaz (`gorselYukle` kapalı), nötr yer tutucu çizilir.
 private struct KonuResmi: View {
     let url: URL
+    let anahtar: String
     @Environment(\.gorselYukle) private var yukle
+    @Environment(\.onizlemeGorseli) private var onizlemeGorseli
 
     var body: some View {
         ZStack {
             Rectangle().fill(Tema.yerTutucu)
-            if yukle {
+            if let r = onizlemeGorseli?(anahtar, 16.0 / 9.0) {
+                Image(nsImage: r).resizable().scaledToFill()
+            } else if yukle {
                 AsyncImage(url: url) { faz in
                     if let r = faz.image { r.resizable().scaledToFill() }
                 }
@@ -53,7 +57,7 @@ struct KonuKarti: View {
         VStack(alignment: .leading, spacing: 8) {
             Button(action: sec) {
                 VStack(alignment: .leading, spacing: 6) {
-                    if let u = konuKucukResmi(konu) { KonuResmi(url: u) }
+                    if let u = konuKucukResmi(konu), let v = konu.videolar.first(where: { kucukResim($0.id) != nil }) { KonuResmi(url: u, anahtar: v.id) }
                     Text(verbatim: konu.baslik).font(Tema.govdeKalin).foregroundStyle(Tema.parlak)
                         .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
                     Text(verbatim: konu.aciklama).font(.system(size: 12)).foregroundStyle(Tema.ikincil)

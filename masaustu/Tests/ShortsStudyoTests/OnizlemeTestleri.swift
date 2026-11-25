@@ -1,0 +1,68 @@
+import AppKit
+import Testing
+import StudyoCekirdek
+@testable import ShortsStudyo
+
+@Suite("Önizleme düzeneği")
+struct OnizlemeTestleri {
+    @Test func argumanlarAyristirilir() {
+        #expect(Onizleme.ayristir(["konu", "/tmp/a.png"]) == Onizleme.Secenekler(ad: "konu", cikti: "/tmp/a.png"))
+        let s = Onizleme.ayristir(["konu-cok", "a.png", "--genislik", "1000", "--yukseklik", "700", "--hal", "odak"])
+        #expect(s?.genislik == 1000 && s?.yukseklik == 700 && s?.hal == .odak)
+        #expect(Onizleme.ayristir(["konu-cok", "a.png", "--genislik", "1728"])?.genislik == 1728)
+    }
+
+    @Test(arguments: [
+        [], ["konu"], ["konu", "a.png", "--genislik"], ["konu", "a.png", "--genislik", "abc"], ["konu", "a.png", "--genislik", "0"],
+        ["konu", "a.png", "--yukseklik", "-5"], ["konu", "a.png", "--genislik", "99999"], ["konu", "a.png", "--hal", "yok"],
+        ["konu", "a.png", "--bilinmeyen", "1"], ["konu", "a.png", "fazla"], ["--genislik", "800", "a.png"],
+    ])
+    func gecersizArgumanlarReddedilir(a: [String]) {
+        #expect(Onizleme.ayristir(a) == nil)
+    }
+
+    @Test func yeniSenaryolarKayitli() {
+        for ad in ["tur-uzun", "konu-cok", "konu-bos", "oyun-secimi", "sirada", "ulasilamiyor"] { #expect(Onizleme.ekranlar.contains(ad)) }
+    }
+
+    @Test(arguments: 0..<OnizlemeGorselleri.sahneSayisi) func sahneCizilirVeBosDegildir(n: Int) throws {
+        for yatay in [true, false] {
+            let r = try #require(OnizlemeGorselleri.ciz(sahne: n, tohum: 42, yatay: yatay))
+            #expect(abs(r.size.width / r.size.height - (yatay ? 16.0 / 9.0 : 9.0 / 16.0)) < 0.01)
+            let cg = try #require(r.cgImage(forProposedRect: nil, context: nil, hints: nil))
+            let veri = try #require(cg.dataProvider?.data) as Data
+            let bayt = [UInt8](veri)
+            var toplam = 0.0, kare = 0.0, n = 0.0
+            for i in stride(from: 0, to: bayt.count, by: 4 * 37) { let l = Double(bayt[i]) + Double(bayt[i + 1]) + Double(bayt[i + 2]); toplam += l; kare += l * l; n += 1 }
+            let sapma = (kare / n - (toplam / n) * (toplam / n)).squareRoot()
+            #expect(sapma > 20, "sahne \(n) düz bir renk")
+        }
+    }
+
+    @Test func ayniAnahtarAyniKare() throws {
+        let a = try #require(OnizlemeGorselleri.ciz(sahne: 2, tohum: 7, yatay: true)?.tiffRepresentation)
+        let b = try #require(OnizlemeGorselleri.ciz(sahne: 2, tohum: 7, yatay: true)?.tiffRepresentation)
+        let c = try #require(OnizlemeGorselleri.ciz(sahne: 2, tohum: 8, yatay: true)?.tiffRepresentation)
+        #expect(a == b)
+        #expect(a != c)
+    }
+
+    @Test func konuCokFiksturu() {
+        let k = OnizlemeVerileri.konuCok()
+        #expect(k.konular.count == 7)
+        #expect(k.konular.filter(\.tiklanabilir).count == 4)
+        #expect(k.konular.filter(\.onerilen).count == 1)
+        #expect(k.konular.contains { $0.surprizbozan })
+        #expect(k.konular.contains { $0.videoKaynak == 1 && !$0.tiklanabilir })
+        #expect(k.konular.contains { $0.videolar.allSatisfy { $0.sure == nil } })
+        let kimlikler = k.konular.flatMap { $0.videolar.map(\.id) }
+        #expect(kimlikler.allSatisfy { kucukResim($0) != nil })
+        #expect(Set(k.konular.map { OnizlemeGorselleri.sahneNo($0.videolar[0].id) }).count >= 5)
+    }
+
+    @Test func digerFiksturler() {
+        #expect(OnizlemeVerileri.konuBos().konular.allSatisfy { !$0.tiklanabilir })
+        #expect(OnizlemeVerileri.oyunSecimi().belirsiz.count == 3)
+        #expect(OnizlemeVerileri.turUzun().turler.count >= 5)
+    }
+}

@@ -8,11 +8,11 @@ enum Giris {
     static func main() {
         let a = CommandLine.arguments
         if a.count > 1, a[1] == "--onizleme" {
-            guard a.count == 4 else {
-                FileHandle.standardError.write(Data("kullanım: ShortsStudyo --onizleme <\(Onizleme.ekranlar.joined(separator: "|"))> <cikti.png>\n".utf8))
+            guard let secenek = Onizleme.ayristir(Array(a.dropFirst(2))) else {
+                FileHandle.standardError.write(Data(Onizleme.kullanim.utf8))
                 exit(2)
             }
-            Onizleme.calistir(ad: a[2], cikti: a[3])
+            Onizleme.calistir(secenek)
         }
         if a.count > 1, a[1] == "--simge-iconset" {
             guard a.count == 3 else {
