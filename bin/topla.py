@@ -23,6 +23,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 import oyun as oyunmod
@@ -33,6 +34,39 @@ MOTOR = Path(__file__).resolve().parents[1]
 def calis(cmd, **k):
     print("$", " ".join(cmd)[:160], file=sys.stderr)
     return subprocess.run(cmd, **k)
+
+
+def ilerleme(mesaj):
+    """Sunucu boşta kalma sınırı için ilerleme satırı (stderr; stdout yalnız kaynaklar.json)."""
+    print(f"[topla] {mesaj}", file=sys.stderr, flush=True)
+
+
+class kalp_atisi:
+    """Sessiz uzun adımlarda (kare sayfası, sahne taraması) her `aralik` sn'de bir satır basar."""
+
+    def __init__(self, mesaj, aralik=20):
+        self.mesaj, self.aralik, self.dur = mesaj, aralik, threading.Event()
+
+    def __enter__(self):
+        def don():
+            gecen = 0
+            while not self.dur.wait(self.aralik):
+                gecen += self.aralik
+                ilerleme(f"{self.mesaj} sürüyor ({gecen} sn)")
+        threading.Thread(target=don, daemon=True).start()
+        return self
+
+    def __exit__(self, *a):
+        self.dur.set()
+
+
+def dokum_tamam_mi(dokum, vid):
+    """dokum/<id>.json geçerli JSON ve .txt var: transkript atlanır (yazım atomik; yarım dosya olmaz)."""
+    try:
+        json.loads((dokum / f"{vid}.json").read_text())
+        return (dokum / f"{vid}.txt").exists()
+    except (OSError, ValueError):
+        return False
 
 
 def atomik_yaz(yol, metin):
@@ -159,6 +193,7 @@ def main():
     for url in urller:
         if len(kaynaklar) >= a.azami:
             break
+        ilerleme(f"meta: {url}")
         r = subprocess.run(["yt-dlp", "-j", "--skip-download", "--no-warnings", url], capture_output=True, text=True, errors="replace")
         m = None
         kalici = False
@@ -189,9 +224,11 @@ def main():
                 hedef.unlink()
             kalici = False
             if not hedef.exists():   # inmiş sağlam dosya yeniden inmez; yt-dlp kalan .part'ı kendisi sürdürür
+                ilerleme(f"indirme: {url}")
+                # --newline: her ilerleme güncellemesi ayrı satır; yt-dlp stdout'u stderr'e akar (stdout yalnız JSON kalır)
                 dr = calis(["yt-dlp", "-f", "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080]", "--merge-output-format",
-                            "mp4", "--write-info-json", "-o", str(ham / "%(id)s.%(ext)s"), url],
-                           check=False, stderr=subprocess.PIPE, text=True, errors="replace")
+                            "mp4", "--write-info-json", "--newline", "-o", str(ham / "%(id)s.%(ext)s"), url],
+                           check=False, stdout=sys.stderr, stderr=subprocess.PIPE, text=True, errors="replace")
                 if dr.stderr and dr.stderr.strip():
                     print(dr.stderr.strip(), file=sys.stderr)
                 kalici = dr.returncode != 0 and kalici_hata_mi(dr.stderr)
@@ -214,17 +251,34 @@ def main():
                         "etiket": "@" + (m.get("uploader_id") or m.get("channel", "")).lstrip("@"),
                         "url": m.get("webpage_url"), "tarih": m.get("upload_date"), "sure": m.get("duration"),
                         "baslik": m.get("title")}
-        kr = calis([str(MOTOR / "bin" / "kare_sayfasi.py"), str(hedef), "--aralik", "4", "--kare", "384x-1",
-                    "--izgara", "6x6", "--damga", "hms", "--cikti", str(J / "kare" / f"{vid}_%02d.jpg")],
-                   capture_output=True, text=True, errors="replace")
-        if kr.returncode:
-            print(f"UYARI: kare sayfası üretilemedi ({vid}): {kr.stderr.strip()}", file=sys.stderr)
-        r = subprocess.run(["ffmpeg", "-nostdin", "-i", str(hedef), "-vf", "select='gt(scene,0.3)',showinfo", "-an",
-                            "-f", "null", "-"], capture_output=True, text=True, errors="replace")
-        sahne = [s.split("pts_time:")[1].split()[0] for s in r.stderr.splitlines() if "pts_time:" in s]
-        (J / "kare" / f"{vid}_sahne.txt").write_text("\n".join(sahne) + "\n")
+        kare_dir = J / "kare"
+        sahne_yolu = kare_dir / f"{vid}_sahne.txt"
+        if (kare_dir / f"{vid}_01.jpg").exists() and sahne_yolu.exists():
+            ilerleme(f"kare sayfası: {vid} (var, atlandı)")
+        else:
+            ilerleme(f"kare sayfası: {vid}")
+            with kalp_atisi(f"kare sayfası {vid}"):
+                kr = calis([str(MOTOR / "bin" / "kare_sayfasi.py"), str(hedef), "--aralik", "4", "--kare", "384x-1",
+                            "--izgara", "6x6", "--damga", "hms", "--cikti", str(kare_dir / f"{vid}_%02d.jpg")],
+                           capture_output=True, text=True, errors="replace")
+            if kr.returncode:
+                print(f"UYARI: kare sayfası üretilemedi ({vid}): {kr.stderr.strip()}", file=sys.stderr)
+            sahne_yolu.unlink(missing_ok=True)   # sayfalar yeniden üretildi: sahne de baştan (tamamlanma işareti)
+        if sahne_yolu.exists():
+            ilerleme(f"sahne taraması: {vid} (var, atlandı)")
+        else:
+            ilerleme(f"sahne taraması: {vid}")
+            with kalp_atisi(f"sahne taraması {vid}"):
+                r = subprocess.run(["ffmpeg", "-nostdin", "-i", str(hedef), "-vf", "select='gt(scene,0.3)',showinfo",
+                                    "-an", "-f", "null", "-"], capture_output=True, text=True, errors="replace")
+            sahne = [x.split("pts_time:")[1].split()[0] for x in r.stderr.splitlines() if "pts_time:" in x]
+            atomik_yaz(sahne_yolu, "\n".join(sahne) + "\n")
         if not a.whisper_yok:
-            calis([str(MOTOR / "motor.sh"), "transkript", str(hedef), str(J / "dokum"), "en"], check=False)
+            if dokum_tamam_mi(J / "dokum", vid):
+                ilerleme(f"döküm: {vid} (var, atlandı)")
+            else:
+                ilerleme(f"döküm: {vid}")
+                calis([str(MOTOR / "motor.sh"), "transkript", str(hedef), str(J / "dokum"), "en"], check=False)
     if len(kaynaklar) < 2:
         print("UYARI: 2'den az bağımsız kaynak indirildi; kural gereği bu iş kurgulanmaz.", file=sys.stderr)
     atomik_yaz(J / "kaynaklar.json", json.dumps(kaynaklar, ensure_ascii=False, indent=1))

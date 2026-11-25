@@ -14,6 +14,8 @@ import os
 import pathlib
 import subprocess
 import sys
+import threading
+import time
 
 # The CUDA .so files ship inside pip packages; restart once with LD_LIBRARY_PATH so the loader finds them.
 if not os.environ.get("GTA6_CUDA_HAZIR"):
@@ -38,11 +40,28 @@ def model_yukle(cihaz):
     return WhisperModel(secim or "small", device="cpu", compute_type="int8", cpu_threads=os.cpu_count() or 4)
 
 
+def ilerleme(mesaj):
+    print(f"[transkript] {mesaj}", file=sys.stderr, flush=True)   # sunucunun boşta kalma sınırı için
+
+
 def cozumle(ses, dil, cihaz):
     model = model_yukle(cihaz)
-    segs, _ = model.transcribe(ses, language=dil, beam_size=5, word_timestamps=True,
-                               vad_filter=True, condition_on_previous_text=False)
-    return list(segs)  # the GPU runs lazily: errors surface here, not at load time
+    segs, bilgi = model.transcribe(ses, language=dil, beam_size=5, word_timestamps=True,
+                                   vad_filter=True, condition_on_previous_text=False)
+    toplam = getattr(bilgi, "duration", None) or len(ses) / 16000
+    cikan = []
+    for s in segs:  # the GPU runs lazily: errors surface here, not at load time
+        cikan.append(s)
+        ilerleme(f"segment {len(cikan)}: {s.end:.0f}/{toplam:.0f} sn")
+    return cikan
+
+
+def kalp_atisi(dur):
+    """Model yüklerken/çözerken segment çıkmasa da en geç GTA6_KALP_ATIMI (vars. 30) sn'de bir satır."""
+    aralik = float(os.environ.get("GTA6_KALP_ATIMI", "30"))
+    t0 = time.time()
+    while not dur.wait(aralik):
+        ilerleme(f"çalışıyor ({time.time() - t0:.0f} sn)")
 
 
 def srt_zaman(t):
@@ -78,6 +97,9 @@ def main():
     ses = np.frombuffer(r.stdout, dtype=np.float32)
 
     cihaz = "cpu" if os.environ.get("GTA6_WHISPER_CPU") else "cuda"
+    dur = threading.Event()
+    threading.Thread(target=kalp_atisi, args=(dur,), daemon=True).start()
+    ilerleme(f"başladı ({cihaz})")
     try:
         segs = cozumle(ses, a.dil, cihaz)
     except Exception as e:  # no GPU, no CUDA libraries, out of memory ...
@@ -86,6 +108,7 @@ def main():
         print(f"GPU kullanılamadı ({type(e).__name__}: {str(e)[:120]}); CPU'ya geçiliyor", file=sys.stderr)
         cihaz = "cpu"
         segs = cozumle(ses, a.dil, cihaz)
+    dur.set()
     segments, words = [], []
     for i, s in enumerate(segs):
         segments.append({"id": i, "start": round(s.start, 3), "end": round(s.end, 3), "text": s.text.strip()})

@@ -178,6 +178,7 @@ if "-j" in a:
     sys.exit(0)
 if url in json.load(open(os.path.join(d, "indirilemez.json"))):
     sys.exit(1)
+print("[download]  50.0% of 1.00MiB at 1.00MiB/s ETA 00:01", flush=True)
 sablon = a[a.index("-o") + 1]
 hedef = sablon.replace("%(id)s", m["id"]).replace("%(ext)s", "mp4")
 shutil.copy(os.path.join(d, "ornek.mp4"), hedef)
@@ -315,8 +316,9 @@ def test_topla_yt_dlp_arguman_yapisi(topla_sonucu):
     assert c[0] == ["-j", "--skip-download", "--no-warnings", URLLER[0]]
     indirme = next(x for x in c if "-j" not in x and x[-1].endswith("vid00000001"))
     assert indirme[:5] == ["-f", "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080]", "--merge-output-format", "mp4", "--write-info-json"]
-    assert indirme[5] == "-o" and indirme[6].endswith("/is1/kaynak/ham/%(id)s.%(ext)s") and indirme[7] == URL + "vid00000001"
-    assert len(indirme) == 8
+    # BİLEREK DEĞİŞTİ: ilerleme satırları için --newline eklendi (eskiden -o 5. dizindeydi, uzunluk 8)
+    assert indirme[5] == "--newline" and indirme[6] == "-o" and indirme[7].endswith("/is1/kaynak/ham/%(id)s.%(ext)s")
+    assert indirme[8] == URL + "vid00000001" and len(indirme) == 9
 
 
 def test_topla_azami_ve_tek_kaynak_uyarisi(tmp_path, ornek_video):
@@ -447,7 +449,7 @@ def test_topla_indirme_sonrasi_bozuk_dosya_indirilemedi_sayilir(tmp_path, ornek_
 
 
 # ---------------------------------------------------------------- transkript: yarım çıktı yok, ffmpeg hatası anlaşılır (sahte faster_whisper)
-def _transkript(tmp_path, girdi, out, *, ffmpeg_sahte=False):
+def _transkript(tmp_path, girdi, out, *, ffmpeg_sahte=False, env_ek=None):
     sahte = tmp_path / "sahte_mod"
     (sahte / "faster_whisper").mkdir(parents=True, exist_ok=True)
     (sahte / "faster_whisper" / "__init__.py").write_text(
@@ -455,9 +457,10 @@ def _transkript(tmp_path, girdi, out, *, ffmpeg_sahte=False):
         "class WhisperModel:\n"
         "    def __init__(self, *a, **k): pass\n"
         "    def transcribe(self, ses, **k):\n"
+        "        import os, time; time.sleep(float(os.environ.get('SAHTE_UYKU', '0')))\n"
         "        w = [N(word=' hello', start=0.0, end=0.4), N(word=' world', start=0.5, end=0.9)]\n"
         "        return iter([N(start=0.0, end=1.0, text=' hello world', words=w)]), None\n")
-    env = {**os.environ, "PYTHONPATH": str(sahte), "GTA6_WHISPER_CPU": "1", "GTA6_CUDA_HAZIR": "1"}
+    env = {**os.environ, "PYTHONPATH": str(sahte), "GTA6_WHISPER_CPU": "1", "GTA6_CUDA_HAZIR": "1", **(env_ek or {})}
     return subprocess.run([sys.executable, str(BIN / "transkript.py"), str(girdi), "--out", str(out), "--dil", "en"],
                            capture_output=True, text=True, env=env, timeout=120)
 
@@ -581,3 +584,77 @@ def test_text_true_cagrilari_errors_replace_ile():
         for n in ast.walk(ast.parse(yol.read_text())):
             if isinstance(n, ast.Call) and any(k.arg == "text" and getattr(k.value, "value", None) is True for k in n.keywords):
                 assert any(k.arg == "errors" for k in n.keywords), f"{yol.name}:{n.lineno}"
+
+
+# ---------------------------------------------------------------- topla: sürdürme (iş yeniden yapılmaz) ve ilerleme satırları
+SAHTE_FFMPEG_SAYAC = """#!/bin/sh
+printf '%s\\n' "$*" >> "$SAHTE_DIZIN/ffmpeg.log"
+exec "$GERCEK_FFMPEG" "$@"
+"""
+
+
+def sayacli_ffmpeg(sahte, env):
+    (sahte / "ffmpeg").write_text(SAHTE_FFMPEG_SAYAC)
+    (sahte / "ffmpeg").chmod(0o755)
+    return {**env, "GERCEK_FFMPEG": shutil.which("ffmpeg")}
+
+
+def test_topla_surdurmede_dokum_kare_sahne_yeniden_yapilmaz(tmp_path, ornek_video):
+    tmp, sahte, env = topla_kur(tmp_path, ornek_video)
+    env = sayacli_ffmpeg(sahte, env)
+    r1 = topla(env, "s1", URL + "vid00000001", URL + "vid00000004")
+    assert r1.returncode == 0, r1.stderr[-800:]
+    assert len((sahte / "whisper.log").read_text().splitlines()) == 2
+    j = tmp / "isler" / "s1"
+    for v in ("vid00000001",):                                    # birinin dökümü tamam, ötekinin yok
+        (j / "dokum" / f"{v}.json").write_text(json.dumps({"words": []}))
+        (j / "dokum" / f"{v}.txt").write_text("x\n")
+    (j / "dokum" / "vid00000004.json").write_text("{bozuk")        # geçersiz json: atlanmaz
+    (j / "dokum" / "vid00000004.txt").write_text("x\n")
+    (sahte / "whisper.log").unlink()
+    (sahte / "ffmpeg.log").unlink()
+    (sahte / "cagrilar.jsonl").unlink()
+    r2 = topla(env, "s1", URL + "vid00000001", URL + "vid00000004")
+    assert r2.returncode == 0, r2.stderr[-800:]
+    assert [c for c in cagrilar(sahte) if "-j" not in c] == []   # indirme yok
+    assert (sahte / "whisper.log").read_text().count("vid00000004") == 1
+    assert "vid00000001" not in (sahte / "whisper.log").read_text()
+    ff_log = (sahte / "ffmpeg.log").read_text()
+    assert "select=" not in ff_log and "scene" not in ff_log       # kare sayfası ve sahne taraması tekrarlanmadı
+
+
+def test_topla_yarim_kare_sayfasi_yeniden_yapilir(tmp_path, ornek_video):
+    tmp, sahte, env = topla_kur(tmp_path, ornek_video)
+    env = sayacli_ffmpeg(sahte, env)
+    assert topla(env, "s2", URL + "vid00000001", "--whisper-yok").returncode == 0
+    j = tmp / "isler" / "s2"
+    (j / "kare" / "vid00000001_sahne.txt").unlink()                # sahne yok: ikisi de baştan
+    (sahte / "ffmpeg.log").unlink()
+    assert topla(env, "s2", URL + "vid00000001", "--whisper-yok").returncode == 0
+    ff_log = (sahte / "ffmpeg.log").read_text()
+    assert "select=" in ff_log and "scene" in ff_log
+    assert (j / "kare" / "vid00000001_sahne.txt").exists()
+
+
+def test_topla_ilerleme_satirlari_stderr_stdout_temiz(topla_sonucu):
+    _, sahte, _, r = topla_sonucu
+    for parca in ("[topla] meta:", "[topla] indirme:", "[topla] kare sayfası:", "[topla] sahne taraması:"):
+        assert parca in r.stderr, parca
+    assert "[download]  50.0%" in r.stderr                        # yt-dlp ilerlemesi stderr'e geçti
+    assert "[download]" not in r.stdout and r.stdout.lstrip().startswith("{")   # stdout yalnız JSON
+    assert any("--newline" in c for c in cagrilar(sahte) if "-j" not in c)
+
+
+def test_topla_dokum_ilerleme_satiri(tmp_path, ornek_video):
+    tmp, sahte, env = topla_kur(tmp_path, ornek_video)
+    r = topla(env, "s3", URL + "vid00000001")
+    assert "[topla] döküm:" in r.stderr
+
+
+def test_transkript_segment_satiri_ve_kalp_atisi(tmp_path, ornek_video):
+    r = _transkript(tmp_path, ornek_video, tmp_path / "d", env_ek={"SAHTE_UYKU": "1.3", "GTA6_KALP_ATIMI": "0.3"})
+    assert r.returncode == 0, r.stderr[-800:]
+    satirlar = [x for x in r.stderr.splitlines() if x.startswith("[transkript]")]
+    assert any("segment" in x or "sn" in x and "/" in x for x in satirlar)        # segment başına ilerleme
+    assert sum("çalışıyor" in x for x in satirlar) >= 2                           # sessiz aralıkta kalp atışı
+    assert json.loads(r.stdout)["kelime"] == 2                                    # stdout yalnız özet JSON

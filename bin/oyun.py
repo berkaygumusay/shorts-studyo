@@ -14,8 +14,6 @@ VARSAYILAN = {"ad": "GTA 6", "kisa_ad": "GTA 6", "takma_adlar": ["GTA VI"], "yay
 # GTA 6'nın kabul edilen yazımları (kisa() sonrası): hepsi varsayılan oyundur
 _GTA_KISA = {"gta-6", "gta-vi", "gta6", "gtavi", "grand-theft-auto-vi", "grand-theft-auto-6"}
 
-_GTA_YAZIMLARI = ("Grand Theft Auto VI", "Grand Theft Auto 6", "GTA VI", "GTA 6")
-
 _CUMLE_AYIRICI = re.compile(r"(?<=[.!?])\s+")
 _KESME = "'’"
 
@@ -33,11 +31,6 @@ def oyun_bilgisi(ayar):
     if kisa(ad) in _GTA_KISA:   # ayrıca: dizin/dosya adı üretilemeyen ad yükleme anında düşer
         takma = list(VARSAYILAN["takma_adlar"])
         takma += [t for t in (ham.get("takma_adlar") or []) if t not in takma]
-        # ham yazım ("Grand Theft Auto VI") ilk cümlede kabul edilsin: yalnız bilinen, düzgün harfli GTA yazımları;
-        # rastgele kisa_ad ("the"), küçük harf "gta 6", varsayılan adın kendisi eklenmez
-        for t in (ad, (ham.get("kisa_ad") or "").strip()):
-            if t in _GTA_YAZIMLARI and t not in takma and t not in (VARSAYILAN["ad"], VARSAYILAN["kisa_ad"]):
-                takma.append(t)
         return {**VARSAYILAN, "takma_adlar": takma, "yayinci": ham.get("yayinci") or VARSAYILAN["yayinci"]}
     return {
         "ad": ad,
