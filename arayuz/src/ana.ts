@@ -420,14 +420,14 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
           const baslangic = baslangicOku(pid);
           if (baslangic !== null) kayitYaz({ ev, isler: k.isler, pgid: pid, baslangic, tur: "motor" });
         },
-        bitti: () => kayitSil(ev, k.isler, "motor"),
+        bitti: (pid) => kayitSil(ev, k.isler, "motor", pid),
       };
       bekleKaydi = {
         basladi: (pid) => {
           const baslangic = baslangicOku(pid);
           if (baslangic !== null) kayitYaz({ ev, isler: k.isler, pgid: pid, baslangic, tur: "bekle" });
         },
-        bitti: () => kayitSil(ev, k.isler, "bekle"),
+        bitti: (pid) => kayitSil(ev, k.isler, "bekle", pid),
       };
     }
     const motor = new Motor(
@@ -435,7 +435,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       calistirici,
       env,
       motorSatirlari((ad, ileti) => void kaydetVeYayinla(k, yayin, ad, { tur: "motor", ileti })),
-      { surecKaydi, bekleKaydi },
+      { surecKaydi, bekleKaydi, kilitli: () => butunluk.kilitli },
     );
     const kesif = new KesifAkisi({
       k,

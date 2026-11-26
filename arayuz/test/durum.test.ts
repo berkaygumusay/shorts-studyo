@@ -137,6 +137,44 @@ describe("isOku / isYaz", () => {
     expect(fs.readdirSync(path.join(k.isler, "is1")).sort()).toEqual(["is.json", "is.json.bozuk"]); // geçici dosya kalmaz
   });
 
+  it.each(['{"motor_notu":"dış dosya"}', '{"kesik": '])("is.json bağı hedefi okunmadan düz dosyayla değiştirilir (%s)", (icerik) => {
+    const yol = isJson("is1");
+    const hedef = path.join(k.depo, "dis.json");
+    fs.mkdirSync(path.dirname(yol), { recursive: true });
+    fs.writeFileSync(hedef, icerik);
+    fs.symlinkSync(hedef, yol);
+
+    isYaz(k, "is1", kayit());
+
+    expect(fs.lstatSync(yol).isFile()).toBe(true);
+    expect(JSON.parse(fs.readFileSync(yol, "utf8"))).toEqual(kayit());
+    expect(fs.readFileSync(hedef, "utf8")).toBe(icerik);
+    expect(fs.existsSync(yol + ".bozuk")).toBe(false);
+  });
+
+  it("is.json lstat sonrasında bağ ile değiştirilirse hedefi açılmaz", () => {
+    const yol = isJson("is1");
+    const hedef = path.join(k.depo, "dis.json");
+    fs.mkdirSync(path.dirname(yol), { recursive: true });
+    fs.writeFileSync(yol, '{"kesik": ');
+    fs.writeFileSync(hedef, '{"gizli": ');
+    const degistiren = {
+      ...fs,
+      lstatSync: ((p: fs.PathLike) => {
+        const st = fs.lstatSync(p);
+        if (p === yol) {
+          fs.unlinkSync(yol);
+          fs.symlinkSync(hedef, yol);
+        }
+        return st;
+      }) as typeof fs.lstatSync,
+    };
+
+    expect(() => isYaz(k, "is1", kayit(), degistiren)).toThrow(expect.objectContaining({ code: "ELOOP" }));
+    expect(fs.readlinkSync(yol)).toBe(hedef);
+    expect(fs.existsSync(yol + ".bozuk")).toBe(false);
+  });
+
   it("yarıda işaretlenen işte açık süre kaydı 'yarida' olur (bitiş ve süre null); kapalı kayıtlar korunur", () => {
     const kapali = { adim: "seslendir" as const, baslangic: "2026-01-01T00:00:00.000Z", bitis: "2026-01-01T00:00:01.000Z", sure_ms: 1000, sonuc: "bitti" };
     const acik = { adim: "sik" as const, baslangic: "2026-01-01T00:00:02.000Z", bitis: null, sure_ms: null, sonuc: "suruyor" };

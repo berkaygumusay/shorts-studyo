@@ -56,14 +56,14 @@ let oturum: Oturum;
 let app: ReturnType<typeof sunucuyuKur>;
 let acik: ReadableStreamDefaultReader<Uint8Array>[];
 
-function sunucu(ek: { kalpAtisiMs?: number; azamiAkis?: number } = {}): void {
+function sunucu(ek: { kalpAtisiMs?: number; azamiAkis?: number; calistirici?: Calistirici } = {}): void {
   app = sunucuyuKur({
     k,
     kesif: kesif as unknown as KesifArayuzu,
     is: is as unknown as IsArayuzu,
     sira,
     modeller,
-    motor: new Motor(k, vi.fn(), {}),
+    motor: new Motor(k, ek.calistirici ?? vi.fn(), {}),
     yayin,
     oturum,
     port: PORT,
@@ -164,6 +164,54 @@ beforeEach(() => {
 afterEach(async () => {
   for (const o of acik) await o.cancel().catch(() => {});
   vi.restoreAllMocks();
+});
+
+it("kilitliyken kayıtlı GET API uçlarının hiçbiri motor başlatmaz", async () => {
+  const calistirici = vi.fn<Calistirici>(async () => ({
+    kod: 0, out: JSON.stringify({ gelen_dizin: "", ogeler: [], gelen: [] }), err: "",
+  }));
+  // Motor kilidi enjekte edilmez; sunucunun kendi denetimi tek başına yeterli olmalı.
+  sunucu({ calistirici });
+  kilitli = true;
+
+  const paket = path.join(k.inceleme, "2026-11-21-bigfoot");
+  const cikti = path.join(k.isler, "iyi", "cikti");
+  fs.mkdirSync(paket);
+  fs.mkdirSync(cikti, { recursive: true });
+  fs.writeFileSync(path.join(paket, "bigfoot.mp4"), "paket");
+  fs.writeFileSync(path.join(cikti, "iyi-taslak.mp4"), "taslak");
+
+  const ornekler: Record<string, string> = {
+    "/api/kesif/:kimlik": "/api/kesif/k-abcdefghij",
+    "/api/kesif/:kimlik/olaylar": "/api/kesif/k-abcdefghij/olaylar",
+    "/api/is/:ad": "/api/is/iyi",
+    "/api/is/:ad/medya/:anahtar": "/api/is/iyi/medya/taslak",
+    "/api/is/:ad/sureler": "/api/is/iyi/sureler",
+    "/api/is/:ad/kontrol": "/api/is/iyi/kontrol",
+    "/api/is/:ad/cekimler": "/api/is/iyi/cekimler",
+    "/api/is/:ad/ozgunluk": "/api/is/iyi/ozgunluk",
+    "/api/is/:ad/taslak": "/api/is/iyi/taslak",
+    "/api/is/:ad/olaylar": "/api/is/iyi/olaylar",
+    "/api/paket/:kimlik": "/api/paket/2026-11-21-bigfoot",
+    "/api/paket/:kimlik/medya/:anahtar": "/api/paket/2026-11-21-bigfoot/medya/video",
+    "/api/paket/:kimlik/kontrol": "/api/paket/2026-11-21-bigfoot/kontrol",
+    "/api/muzik/:kimlik/medya": "/api/muzik/m-abcdefghij/medya",
+  };
+  const yollar = app.routes.filter((r) => r.method === "GET" && r.path.startsWith("/api/")).map((r) => r.path);
+  expect(yollar.filter((yol) => yol.includes(":")).sort()).toEqual(Object.keys(ornekler).sort());
+  expect(yollar).toContain("/api/muzik");
+
+  for (const yol of yollar) {
+    const yanit = await ist(ornekler[yol] ?? yol);
+    if (yol.startsWith("/api/muzik")) {
+      expect.soft(yanit.status, yol).toBe(423);
+      expect.soft(await yanit.json(), yol).toEqual({ hata: KILIT_ILETISI });
+    } else {
+      expect.soft(yanit.status, yol).toBe(200);
+      await yanit.body?.cancel();
+    }
+  }
+  expect(calistirici).not.toHaveBeenCalled();
 });
 
 // Gerçek süreç grubu başlatan testlerin sızıntı güvencesi: test düşse/zaman aşsa da grup SIGKILL edilir.

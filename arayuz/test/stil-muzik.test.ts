@@ -281,5 +281,5 @@ it("tüm yeni uçlarda oturum, POST'larda X-Arayuz ve bütünlük kilidi aranır
     expect((await ist(yol, veri, { "X-Arayuz": "0" })).status).toBe(403);
     expect((await ist(yol, veri)).status).toBe(423);
   }
-  expect((await ist("/api/muzik")).status).toBe(200);
+  expect((await ist("/api/muzik")).status).toBe(423);
 });
