@@ -14,14 +14,22 @@ def test_varsayilan_gta():
     ("There's a Bigfoot in GTA VI. More.", True),
     ("There's a Bigfoot in gta 6. More.", False),          # harf duyarlı: bugünkü kural
     ("There's a Bigfoot here. It is in GTA 6.", False),     # yalnız ilk cümle
+    ("There's a UFO in Grand Theft Auto VI, look.", True),  # eskiden False
+    ("There's a UFO in grand theft auto vi, look.", False),
+    ("There's a UFO in Grand Theft Auto 6, look.", False),
+    ("There's a UFO in GTA, look.", False),
+    ("There's a UFO in Rockstar, look.", False),
+    ("There's a UFO in GTA 6", True),
 ])
 def test_ilk_cumle_gta(metin, beklenen):
     assert oyun.ilk_cumle_gecer(metin, oyun.oyun_bilgisi({}))[0] is beklenen
 
 def test_ilk_cumle_baska_oyun():
-    assert oyun.ilk_cumle_gecer("There's a vampire in Red Dead Redemption 2, at night.", RDR)[0]
-    assert oyun.ilk_cumle_gecer("There's a vampire in RDR2. Yes.", RDR)[0]
-    assert not oyun.ilk_cumle_gecer("There's a vampire in GTA 6. Yes.", RDR)[0]
+    o = oyun.oyun_bilgisi({"oyun": {"ad": "Red Dead Redemption 2", "kisa_ad": "RDR2"}})
+    assert oyun.ilk_cumle_gecer("There's a vampire in Red Dead Redemption 2, at night.", o)[0]
+    assert oyun.ilk_cumle_gecer("There's a vampire in RDR2. Yes.", o)[0]
+    assert not oyun.ilk_cumle_gecer("There's a vampire in GTA 6. Yes.", o)[0]
+    assert not oyun.ilk_cumle_gecer("There's a UFO in Grand Theft Auto VI, look.", o)[0]
 
 @pytest.mark.parametrize("ad,cumle", [
     ("S.T.A.L.K.E.R. 2", "There's a ghost in S.T.A.L.K.E.R. 2, near the swamp. More."),

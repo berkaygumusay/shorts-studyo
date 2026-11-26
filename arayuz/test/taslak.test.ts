@@ -105,7 +105,7 @@ beforeEach(() => {
   const degerler = [TOKEN, CEREZ];
   const oturum = new Oturum(() => degerler.shift()!);
   oturum.degistir(TOKEN);
-  app = sunucuyuKur({ k, is: akis, sira, butunluk, yayin, oturum, port: PORT, diskBosGb: () => 50,
+  app = sunucuyuKur({ k, is: akis, sira, butunluk, yayin, oturum, port: PORT, diskBosGb: () => 50, motor: new Motor(k, calistirici, {}),
     kesif: { listele: () => [] } as unknown as KesifArayuzu, modeller: new AjanModelleri({ isler: k.isler, sira }), turler: {} });
 });
 

@@ -10,16 +10,18 @@ import { z } from "zod";
 import { ytDlpKaynagi } from "./adaylar.js";
 import type { Ajan, AjanSinirlari } from "./ajan.js";
 import { AjanModelleri } from "./ajan-modelleri.js";
-import { Butunluk, KILIT_ISARETI_ADI, nedenTemizle } from "./butunluk.js";
+import { Butunluk, KILIT_ISARETI_ADI, kokKorunanlari, nedenTemizle } from "./butunluk.js";
 import type { BoyutOlcer, SureOlcer } from "./dondur.js";
 import { yaridaKalanlariIsaretle } from "./durum.js";
 import { GercekAjan, artikAjaniTemizle, baslangicOku, komutMotorMu, kayitSil, kayitYaz, oksuzSeslendirBitsin, oksuzSeslendirVarMi } from "./gercek-ajan.js";
 import { IsAkisi } from "./is-akisi.js";
+import { Marka } from "./marka.js";
 import { KesifAkisi, type KesifAyari } from "./kesif-akisi.js";
 import { SANDBOX_EXEC } from "./kum-havuzu.js";
 import { gercekCalistirici, Motor, type Calistirici, type SurecKaydi } from "./motor.js";
 import { Oturum } from "./oturum.js";
 import { motorSatirlari } from "./motor-gunlugu.js";
+import { muzikKoku, muzikKokunuHazirla } from "./muzik.js";
 import { kaydetVeYayinla, OlayYayini, Rezervasyon, Sira, YAZ_ONEKI } from "./sira.js";
 import { sunucuyuKur } from "./sunucu.js";
 import { kokleriCoz, motorAraclariniCoz, motorOrtami, motorYolDizinleri, type Kokler } from "./yollar.js";
@@ -369,7 +371,9 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
     // Motorun PATH'inde çalıştırdığı araçlar ve PATH dizinleri de korunur: ajan, motorun çalıştıracağı bir ikiliyi
     // değiştirir ya da PATH'te öne yeni bir ikili yerleştirirse sunucu kilitlenir.
     const araclar = motorAraclariniCoz(k, env);
-    const butunluk = new Butunluk(k, { ekKorunanlar: araclar.yollar, yolDizinleri: motorYolDizinleri(k, env) });
+    const yolDizinleri = motorYolDizinleri(k, env);
+    const butunluk = new Butunluk(k, { ekKorunanlar: araclar.yollar, yolDizinleri });
+    muzikKokunuHazirla(muzikKoku(k.depo, env), [k.depo, ...kokKorunanlari(k), ...yolDizinleri]);
     const sira = new Sira();
     if (oksuzBekliyor) {
       // Sıranın ilk işi: bu bitmeden hiçbir iş ya da ajan çalışmaz. Süre (200 sn) dolarsa doğrulamalı öldürme.
@@ -386,6 +390,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
     }
     const rezervasyon = new Rezervasyon();
     const modeller = new AjanModelleri({ isler: k.isler, sira });
+    const marka = new Marka({ depo: k.depo, isler: k.isler, sira });
     let ajan: Ajan;
     if (o.ajan !== undefined) ajan = o.ajan;
     else {
@@ -456,6 +461,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       rezervasyon,
       yayin,
       diskBosGb,
+      marka: () => marka.durum(),
       kesifOku: (kimlik) => kesif.oku(kimlik),
       ...(o.saat !== undefined ? { saat: o.saat } : {}),
       ...(o.sureOlcer !== undefined ? { sureOlcer: o.sureOlcer } : {}),
@@ -468,6 +474,8 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       is,
       sira,
       modeller,
+      marka,
+      motor,
       yayin,
       oturum,
       port,

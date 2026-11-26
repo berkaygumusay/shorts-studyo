@@ -30,6 +30,16 @@ describe("sunucu kipi istemleri", () => {
       expect(m, a).toContain("hiçbir dosya yazılmaz");
     }
   });
+  it("kurgu ve düzeltme, kalıp talimatlarını ve kaynak analizini kullanır", () => {
+    for (const a of KURGU_AILESI) {
+      const m = okuyucu(a);
+      expect(m, a).toContain("girdi.kalip");
+      expect(m, a).toContain("kaynaklar[harf].analiz");
+      expect(m, a).toContain("`analiz.kotu` aralıkları otomatik sezgidir: bu aralıklardan kaçın, kare sayfasında gözle doğrula (gerçekten siyah/donuk/bulanık değilse kullanabilirsin)");
+      expect(m, a).toContain("`analiz.katman` kutuları olası HUD/logo bölgeleridir; kare sayfasında doğrula");
+      expect(m, a).toContain("analiz.kadraj");
+    }
+  });
   it("yazma_araci_yok: Write/Edit/MultiEdit adı geçmez", () => {
     for (const a of ASAMALAR) expect(/\b(Write|Edit|MultiEdit)\b/.test(okuyucu(a)), a).toBe(false);
   });

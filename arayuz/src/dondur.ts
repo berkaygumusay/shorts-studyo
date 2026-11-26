@@ -6,10 +6,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { bantSorunu, BANT_VARSAYILAN, TUVAL_GENISLIGI, type BantStili } from "./bant.js";
+import { analizUyarilari, CEKIMLER_AZAMI, guvenliIsDizini, kaynakAnaliziOkuyucu, type AnalizOkuyucu } from "./cekimler-oku.js";
+import { duzDosyaOku } from "./duz-dosya.js";
 import { oyunBilgisi } from "./kanca.js";
 import { AltyapiHatasi, KapiIhlali, Reddedildi, type Ihlal } from "./hatalar.js";
+import type { MarkaDurumu } from "./marka.js";
 import type { MetinCiktisi } from "./semalar.js";
-import type { IsKaydi } from "./tipler.js";
+import { MuzikDuzeySemasi, type IsKaydi, type MuzikDuzeyi } from "./tipler.js";
 import { isYolu, type Kokler } from "./yollar.js";
 
 const EN_FAZLA_CEKIM = 60;
@@ -734,9 +737,10 @@ export type KapiUyarisi = { zaman: number; neden: string };
  * kur.py/kontrol.py'de karşılığı OLMAYAN denetimler uyarıdır (ret değil): kaynak sonunu aşma (kur.py kendisi UYARI verir),
  * kaynak dışı sx/sy, kaynağın son 0,1 sn'si. Karşılığı olan hiçbir kural burada değildir.
  */
-function kaynakUyarilari(cekimler: Record<string, unknown>[], olc: (harf: string) => KaynakOlcusu): KapiUyarisi[] {
+function kaynakUyarilari(cekimler: Record<string, unknown>[], olc: (harf: string) => KaynakOlcusu, analizOku: AnalizOkuyucu): KapiUyarisi[] {
   const sureSorunlari: KapiUyarisi[] = [];
   const koordSorunlari: KapiUyarisi[] = [];
+  const analizSorunlari: KapiUyarisi[] = [];
   cekimler.forEach((c, i) => {
     const harf = c.kaynak as string;
     const o = olc(harf);
@@ -765,9 +769,14 @@ function kaynakUyarilari(cekimler: Record<string, unknown>[], olc: (harf: string
     for (const [j, m] of ((c.katman as Record<string, unknown>[] | undefined) ?? []).entries()) {
       if (m.tur === "pin" || m.tur === "ok") dis(`katman[${j}]`, m.sx, m.sy);
     }
+    const analiz = analizOku(harf);
+    if (analiz !== null) {
+      const kadraj = Array.isArray(c.kadraj) ? c.kadraj : [];
+      for (const u of analizUyarilari({ bas: kt, son: bitis }, kadraj, i, harf, analiz, o)) analizSorunlari.push({ zaman, neden: u.aciklama });
+    }
   });
   const kisalt = (l: KapiUyarisi[]): KapiUyarisi[] => (l.length <= ORNEK_AZAMI ? l : [...l.slice(0, ORNEK_AZAMI), { zaman: l[ORNEK_AZAMI]!.zaman, neden: `ve ${l.length - ORNEK_AZAMI} tane daha benzer sorun` }]);
-  return [...kisalt(sureSorunlari), ...kisalt(koordSorunlari)];
+  return [...kisalt(sureSorunlari), ...kisalt(koordSorunlari), ...analizSorunlari];
 }
 
 /** Müzik ofseti müziğin süresini aşarsa montaj döngüler/keser: ret değil uyarı (kontrol.py'de karşılığı yok). */
@@ -783,6 +792,36 @@ function muzikUyarisi(dizin: string, sure: number, ofset: number, sureOlc: SureO
   return null;
 }
 
+function muzikAyariniBirlestir(taban: unknown, secim: IsKaydi["muzik_secim"]): Record<string, unknown> {
+  return {
+    ...(duzObje(taban) ? taban : {}),
+    ...(secim?.db === undefined ? {} : { db: secim.db }),
+    ...(secim?.ofset === undefined ? {} : { ofset: secim.ofset }),
+  };
+}
+
+/** Diğer alanları koruyarak doğrulanmış tablonun yeni karışımını hazırlar. */
+export function cekimMuziginiHazirla(k: Kokler, ad: string, kayit: IsKaydi, sureOlc: SureOlcer = ffprobeSure) {
+  const dizin = isYolu(k, ad);
+  const yol = path.join(dizin, "cekimler.json");
+  const dosya = duzDosyaOku(yol, undefined, CEKIMLER_AZAMI);
+  if (dosya.tur !== "dosya" || dosya.kesik || sha256(dosya.bytes) !== kayit.cekimler_sha) {
+    throw new KapiIhlali([{ yol: `${ad}/cekimler.json`, tur: "degisti" }], false, "çekim tablosu değişmiş");
+  }
+  const tablo: unknown = JSON.parse(dosya.bytes.toString("utf8"));
+  if (!duzObje(tablo) || !duzObje(tablo.ayar) || !sonlu(tablo.ayar.sure)) throw new AltyapiHatasi("çekim tablosunun ayarı geçersiz");
+  const ayar = tablo.ayar;
+  const { db, ofset, ...diger } = duzObje(ayar.muzik) ? ayar.muzik : {};
+  const taban = kayit.muzik_tablo?.taban ?? MuzikDuzeySemasi.parse({ db, ofset });
+  const duzey = muzikAyariniBirlestir(taban, kayit.muzik_secim);
+  const uyari = muzikUyarisi(dizin, tablo.ayar.sure, sonlu(duzey.ofset) ? duzey.ofset : 0, sureOlc);
+  if (db === duzey.db && ofset === duzey.ofset) return { uyari, degisiklik: null };
+  const muzik = { dosya: "ses/muzik.wav", ...diger, ...duzey };
+  const icerik = jsonMetni({ ...tablo, ayar: { ...ayar, muzik } });
+  const sha = sha256(icerik);
+  return { uyari, degisiklik: { sha, taban, yaz: () => atomikYaz(yol, icerik, true) } };
+}
+
 export function cekimleriKur(
   k: Kokler,
   is: string,
@@ -791,6 +830,8 @@ export function cekimleriKur(
   sureOlc: SureOlcer = ffprobeSure,
   boyutOlc: BoyutOlcer = ffprobeBoyut,
   uyari?: (u: KapiUyarisi) => void,
+  analizOku?: AnalizOkuyucu,
+  secenek?: { marka?: MarkaDurumu; muzikTabani?: (duzey: MuzikDuzeyi) => void },
 ): string {
   const dizin = isYolu(k, is);
   if (!duzObje(taslak)) throw new Reddedildi("kurgu taslağı nesne olmalı");
@@ -848,12 +889,14 @@ export function cekimleriKur(
     if (b !== null) sorunlar.push(b);
   }
   sorunlar.push(...kuralSorunlari(cekimler, sure, ayarYolu.seriAzami));
-  const uyarilar = kaynakUyarilari(cekimler, olc);
-  const muzik = susulu.muzik as Record<string, unknown> | undefined;
-  const mz = muzikUyarisi(dizin, sure, sonlu(muzik?.ofset) ? muzik.ofset : 0, sureOlc);
+  const uyarilar = kaynakUyarilari(cekimler, olc, analizOku ?? kaynakAnaliziOkuyucu(guvenliIsDizini(k, is), kaynaklar));
+  const muzik = muzikAyariniBirlestir(susulu.muzik, kayit.muzik_secim);
+  const mz = muzikUyarisi(dizin, sure, sonlu(muzik.ofset) ? muzik.ofset : 0, sureOlc);
   if (mz !== null) uyarilar.push({ zaman: 0, neden: mz });
   if (sorunlar.length > 0) throw new Reddedildi(sorunlar.join(" | "));
   for (const u of uyarilar) uyari?.(u); // yalnız kabul edilen taslağın uyarıları
+  const stil = kayit.stil ?? secenek?.marka?.stil;
+  const vurgu = secenek?.marka?.vurgu?.slice(1).match(/../g)?.map((c) => Number.parseInt(c, 16));
   const ayar: Record<string, unknown> = {
     cikti: `cikti/${is}.mp4`,
     sure,
@@ -864,13 +907,16 @@ export function cekimleriKur(
     kunye: { y: 392 },
     ...(susulu.sayac !== undefined ? { sayac: susulu.sayac } : {}),
     ...(susulu.flas !== undefined ? { flas: susulu.flas } : {}),
-    muzik: { dosya: "ses/muzik.wav", ...((susulu.muzik as Record<string, unknown> | undefined) ?? {}) },
+    muzik: { dosya: "ses/muzik.wav", ...muzik },
+    ...(stil == null ? {} : { stil_hazir: stil }),
+    ...(vurgu === undefined ? {} : { stil: { renkler: { vurgu } } }),
     ...(oyunYaz ? { oyun: kayit.oyun } : {}),
     kaynak_ses_db: null,
   };
 
   const icerik = jsonMetni({ ayar, cekimler, kaynaklar });
   atomikYaz(path.join(dizin, "cekimler.json"), icerik, true);
+  secenek?.muzikTabani?.(MuzikDuzeySemasi.parse(susulu.muzik ?? {}));
   return sha256(Buffer.from(icerik, "utf8"));
 }
 

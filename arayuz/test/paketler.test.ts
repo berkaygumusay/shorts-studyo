@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AjanModelleri } from "../src/ajan-modelleri.js";
 import { Butunluk } from "../src/butunluk.js";
+import { Motor } from "../src/motor.js";
 import { Oturum } from "../src/oturum.js";
 import { yayinAyristir } from "../src/paketler.js";
 import { OlayYayini, Sira } from "../src/sira.js";
@@ -108,6 +109,7 @@ beforeEach(() => {
     is: is as unknown as IsArayuzu,
     sira,
     modeller: new AjanModelleri({ isler: k.isler, sira }),
+    motor: new Motor(k, vi.fn(), {}),
     yayin: new OlayYayini(),
     oturum,
     port: PORT,

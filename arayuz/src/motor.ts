@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { GecersizGirdi, MotorHatasi } from "./hatalar.js";
+import { muzikKimligi, muzikKoku, muzikListesiCoz, type MuzikAlGirdisi, type MuzikListesi } from "./muzik.js";
 import { DogrulamaKaydiSemasi, type DogrulamaKaydi, type Oyun } from "./tipler.js";
 import { adGecerli, isYolu, motorOrtami, type Kokler } from "./yollar.js";
 
@@ -266,7 +267,8 @@ export class Motor {
       bostaIptal = zamanci(() => asim(`${Math.round(sinirMs / 1000)} sn çıktısız kaldı`), sinirMs);
     };
     const sinyal = sec.sinyal !== undefined ? AbortSignal.any([sec.sinyal, sureIptali.signal]) : sureIptali.signal;
-    const kayit = komut === "seslendir" ? this.secenek.bekleKaydi : KAYITSIZ_KOMUTLAR.has(komut) ? undefined : this.secenek.surecKaydi;
+    const kayitsiz = KAYITSIZ_KOMUTLAR.has(komut) || (komut === "muzik" && arg[1] === "liste");
+    const kayit = komut === "seslendir" ? this.secenek.bekleKaydi : kayitsiz ? undefined : this.secenek.surecKaydi;
     try {
       return await this.c(path.join(this.k.depo, "motor.sh"), arg, {
         cwd: this.k.depo,
@@ -415,6 +417,41 @@ export class Motor {
 
   async muzikGecici(is: string, sinyal?: AbortSignal): Promise<void> {
     await this.basarili(["muzik-gecici", this.isAdi(is)], { is, sinyal });
+  }
+
+  muzikKoku(): string {
+    return muzikKoku(this.k.depo, this.env);
+  }
+
+  private async muzikKomutu(alt: string[], sec: Secenek = {}): Promise<string> {
+    const { out } = await this.basarili(["muzik", ...alt], { ...sec, ekEnv: { MOTOR_MUZIK: this.muzikKoku() } });
+    return out;
+  }
+
+  async muzikListe(): Promise<MuzikListesi> {
+    return muzikListesiCoz(await this.muzikKomutu(["liste"]));
+  }
+
+  async muzikAl(g: MuzikAlGirdisi, sinyal?: AbortSignal): Promise<MuzikListesi> {
+    // argparse, '-' ile başlayan değeri ayrı argv öğesiyse seçenek sayabilir.
+    const secenek = (ad: string, deger: string): string[] => deger.startsWith("-") ? [`${ad}=${deger}`] : [ad, deger];
+    const alt = ["al",
+      ...secenek("--ad", g.ad), ...secenek("--sanatci", g.sanatci),
+      ...secenek("--lisans-tur", g.lisans.tur), ...secenek("--lisans-kaynak", g.lisans.kaynak),
+      ...secenek("--lisans-not", g.lisans.not),
+      ...(g.tur === undefined ? [] : ["--tur", g.tur]),
+    ];
+    if (g.dosya.startsWith("-")) alt.push("--", g.dosya);
+    else alt.splice(1, 0, g.dosya);
+    return muzikListesiCoz(await this.muzikKomutu(alt, { sinyal }));
+  }
+
+  async muzikSil(kimlik: string, sinyal?: AbortSignal): Promise<MuzikListesi> {
+    return muzikListesiCoz(await this.muzikKomutu(["sil", muzikKimligi(kimlik)], { sinyal }));
+  }
+
+  async muzikSec(is: string, kimlik: string | null, sinyal?: AbortSignal): Promise<void> {
+    await this.muzikKomutu(["sec", this.isAdi(is), kimlik === null ? "gecici" : muzikKimligi(kimlik), "--uzerine-yaz"], { is, sinyal });
   }
 
   async kur(is: string, sinyal?: AbortSignal): Promise<void> {

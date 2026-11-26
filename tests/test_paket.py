@@ -176,6 +176,63 @@ def test_bozuk_muzik_json_paketi_dusurmez(tmp_path):
     assert paket_bilgi_gecici(j, tmp_path) is False
 
 
+def test_paket_muzik_lisansini_yaziyor(monkeypatch, tmp_path):
+    lisans = {"tur": "CC BY 4.0", "kaynak": "https://example.invalid/parca", "not": "Kunye"}
+    muzik = {"kimlik": "m-012345abcd", "ad": "Arka Plan", "sanatci": "Ornek Sanatci", "lisans": lisans}
+    ses = b"LISANSLI"
+    j = is_kur(tmp_path / "lisansli", muzik={"gecici": False, **muzik, "boyut": len(ses), "sha256": hashlib.sha256(ses).hexdigest()})
+    (j / "ses" / "muzik.wav").write_bytes(ses)
+    paket = paket_ici(monkeypatch, j, tmp_path / "inc")
+    monkeypatch.setattr(paket, "MOTOR", tmp_path)
+    _sahte_kodla(monkeypatch, paket, [0.1])
+    paket.main()
+    p = tmp_path / "inc" / "2026-01-02-lisansli"
+    assert "- **Müzik:** Arka Plan — Ornek Sanatci (lisans: CC BY 4.0, kaynak: https://example.invalid/parca)" in (
+        p / "YAYIN.md").read_text().splitlines()
+    assert json.loads((p / "paket-bilgi.json").read_text())["muzik"] == muzik
+
+
+@pytest.mark.parametrize("ses", [b"DEGISTI!", b"KISA", None])
+def test_paket_bayat_muzik_lisansini_yazmaz(monkeypatch, tmp_path, capsys, ses):
+    lisans = {"tur": "CC0", "kaynak": "ornek"}
+    asil = b"LISANSLI"
+    j = is_kur(tmp_path / "bayat", muzik={"gecici": False, "kimlik": "m-012345abcd", "ad": "Arka Plan",
+                                         "sanatci": "Ornek Sanatci", "lisans": lisans,
+                                         "boyut": len(asil), "sha256": hashlib.sha256(asil).hexdigest()})
+    if ses is not None:
+        (j / "ses" / "muzik.wav").write_bytes(ses)
+    paket = paket_ici(monkeypatch, j, tmp_path / "inc")
+    monkeypatch.setattr(paket, "MOTOR", tmp_path)
+    _sahte_kodla(monkeypatch, paket, [0.1])
+    paket.main()
+    p = tmp_path / "inc" / "2026-01-02-bayat"
+    assert "**Müzik:**" not in (p / "YAYIN.md").read_text()
+    assert "muzik" not in json.loads((p / "paket-bilgi.json").read_text())
+    assert "UYARI" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("muzik", [None, {"gecici": False}, {"gecici": True, "lisans": {"tur": "CC0"}}])
+def test_lisanssiz_paket_yayin_md_birebir(monkeypatch, tmp_path, muzik):
+    j = is_kur(tmp_path / "eski", muzik=muzik)
+    paket = paket_ici(monkeypatch, j, tmp_path / "inc")
+    monkeypatch.setattr(paket, "MOTOR", tmp_path)
+    _sahte_kodla(monkeypatch, paket, [0.1])
+    paket.main()
+    p = tmp_path / "inc" / "2026-01-02-eski"
+    beklenen = (
+        "# YAYIN — eski (YÜKLENMEDİ; kullanıcı onayı bekler)\n\n"
+        "- **İzin durumu:** Kanal A: istenmedi; Kanal B: istenmedi  (şablon: `motor/izin/SABLON.md`, "
+        "metin: `bin/izin.py mesaj <iş>`; motor mesaj göndermez)\n"
+        "- Video: `eski.mp4` · paylaşım kopyası: `eski-paylas.mp4` (0.1 MB)\n"
+        "- Kanca klipleri: `kancalar/` (yok)\n\n"
+        "## Başlık önerileri\n\n1. b1\n2. b2\n3. b3\n\n"
+        "## Açıklama taslağı\n\n```\nBir açıklama.\n\nClips:\n"
+        "- Kanal A (@kA): https://example.invalid/A\n- Kanal B (@kB): https://example.invalid/B\n\n"
+        f"{GTA_NOT}\n\n#a #b\n```\n\n## Sabit yorum önerisi\n\n```\nyorum\n```\n")
+    assert (p / "YAYIN.md").read_bytes() == beklenen.encode()
+    assert "muzik" not in json.loads((p / "paket-bilgi.json").read_text())
+
+
 def test_izin_sablonu_oyun_adi(tmp_path):
     def mesaj(oyun):
         j = is_kur(tmp_path / ("i" + str(bool(oyun))), oyun=oyun)

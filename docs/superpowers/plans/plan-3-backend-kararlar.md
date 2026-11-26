@@ -40,3 +40,13 @@ Sözleşme: `docs/api-v3.md`. Spec: `../specs/2026-11-25-plan-3-superapp.md`. Da
 - Ruling: yarım kalan Cartesia SSE akışının ödenmiş kısmi sesi `ham.eksik.mp3`'e yazılır, ham.mp3/meta değişmez, komut 1 döner; yeniden ücretli deneme yalnız `--force` (insan) ile. Bayrak kapalıyken bu yol hiç çalışmaz.
 - Taslak koşusu `taslak:<ad>` etiketiyle tek sırada; iş kaydını değiştirmez; `durdur` iş koşusu yoksa taslağı iptal eder; kurcalanmış işte 422.
 - B2 son durum: TS 920 (yük altında altin/is-akisi-uretim'de zamana duyarlı 3 test düştü, ayrı koşuda 125/125), pytest 384+1 atlandı; Opus: kritik yok, son tur bulguları kapatıldı.
+
+## B3
+- Cartesia tek ücretli deneme (kullanıcı onayı ana oturum üzerinden, 26 Kas): 1 SSE çağrısı, 105 karakter (21 kelime), sonic-3.6, geçici kök. Akış eksiksiz (done geldi, hata yok); 21 kelime zamanı; mp3 kayması 0. Whisper'a göre sapma: ham seste ortanca 60 ms, en kötü 200 ms (20/21 kelime eşleşti); `sik` eşlemesinden sonra ortanca 60 ms, en kötü 311 ms. Not: "a" gibi kısa kelimelerde start=end (sıfır süre) geliyor. Öneri (açılmadı): bayrak varsayılan açılabilir — ~13 sn whisper turu kalkar, sapma altyazı için yeterli (≈2 kare); risk: yalnız tek kısa örnek, sıfır süreli kelimeler. Karar ana oturumun/kullanıcının.
+- Kanca kuralı: kullanıcı ana oturuma bıraktı (26 Kas), ana oturum kararı: ilk cümlede oyunun resmi tam adı da kabul edilir (GTA 6 için sabit "Grand Theft Auto VI"; diğer oyunlarda is.json > oyun.ad). Başka takma ad genişlemesi yok; büyük/küçük harf duyarlı; kontrol.py'nin diğer kuralları aynı.
+- Kullanıcı kararı (26 Kas, ana oturum aracılığıyla): Cartesia kelime zamanı bayrağı varsayılan KAPALI kalır ("Kapalı kalsın").
+- Siyah/bulanık tekrarı: bulanık tespiti siyah örnekleri dışarıda bırakır (cd1fe1e içinde, test_kare_analiz).
+- B3 kanıtları: stil hazır ayarları aynı karede dört farklı görünüm (klasik/temiz/sinema/vurgulu); döngü kapanışında son kare ile ilk kare ortalama mutlak farkı 44,0 → 7,5; kare analizi bigfoot kaynaklarında siyah/donuk bölümleri doğru buldu (gözle doğrulandı; video sonu "Thanks for watching" kartı donuk), 730 sn 60 fps video 36 sn.
+- Ruling: kalıp seçimi üçlü birleşim düzeyinde (27 birleşim) en az kullanılan; analiz bulguları ajana "kaçın, gözle doğrula" sezgisi olarak verilir (kesin kural değil); özgünlükte geçici müzik ve klasik stil ortak sayılmaz.
+- Ertelenen (B4): `muzik_degistir` (bitmiş işte yalnız ses yeniden karma); otomatik SFX yerleşimi (kitaplıkta `tur: sfx` var, yerleşim yok); döngüde ilk karenin altyazısı son saniyede üst üste biner (bilinen, küçük).
+- B3 son durum: TS 956/956, denetle temiz, pytest 434 + 1 atlandı; Opus dar denetim 1 kritik + 4 önemli + 2 orta → hepsi düzeltildi (yeniden denetim koşulmadı; düzeltmeler testli).

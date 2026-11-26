@@ -11,6 +11,9 @@ Bu sürümde görüntü AI kare/klip değil, kaynak kliplerden kesitlerdir:
     (x, y = kırpma merkezi kaynakta 0-1; z = yakınlık, z=1 -> kaynak yüksekliğinin tamamı 9:16 kırpılır)
   - kesimde kısa "vuruş" yakınlaşması, isteğe bağlı parlaklık/gama, kırmızı daire işareti (kaynak koordinatlı)
   - beyaz flaş geçişleri (ayar.flas), kelime zamanlı altyazı, çekimin kaynağına göre "clip: @kanal" künyesi
+  - ayar.stil_hazir: görünüm için ayar.json içinden hazır stil seçer (varsayılan: klasik)
+  - ayar.altyazi.vurgu: altyazıda ayrı renk ve boyutla gösterilecek en çok 12 kelime
+  - ayar.dongu: {"sure": 0.5} ile son 0,2–1,0 saniyeyi ilk kareye doğru karıştırır
   - ses: anlatım + Epidemic müzik (konuşmada kısılır, baştan sona) + SFX + kaynak klip sesi (çok kısık ya da sessiz)
 
 Kullanım:  kur.py cekimler.json                     # tam render -> ayar.cikti
@@ -39,6 +42,7 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 from concurrent.futures import ProcessPoolExecutor, as_completed, wait
 from concurrent.futures.process import BrokenProcessPool
 from contextlib import contextmanager
@@ -390,8 +394,15 @@ def stil_yukle(A, fontu_sabitle=True):
     ayar_verisi = ap.read_bytes() if ap.exists() else None
     if ayar_verisi is not None:
         STIL.update(json.loads(ayar_verisi).get("stil", {}))
-    for k, v in (A.get("stil") or {}).items():
-        STIL[k] = {**STIL.get(k, {}), **v} if isinstance(v, dict) else v
+    hazirlar = STIL.get("hazirlar", {})
+    hazir = A.get("stil_hazir") or next((k for k, v in hazirlar.items() if v["varsayilan"]), None)
+    if hazir is not None and (not isinstance(hazir, str) or hazir not in hazirlar):
+        ad = " ".join(str(hazir).splitlines())
+        sys.exit(f"bilinmeyen stil hazır ayarı: {ad} (var olanlar: {', '.join(hazirlar)})")
+    degisiklik = hazirlar[hazir]["degisiklik"] if hazir is not None else {}
+    for stil in (degisiklik, A.get("stil") or {}):
+        for k, v in stil.items():
+            STIL[k] = {**STIL.get(k, {}), **v} if isinstance(v, dict) else v
     FONT_YOLU = yol(STIL.get("font", "font/Montserrat.ttf"))
     FONT_BAYTLARI = FONT_YOLU.read_bytes() if fontu_sabitle else None
     return (hashlib.sha256(ayar_verisi).hexdigest() if ayar_verisi is not None else None,
@@ -515,11 +526,15 @@ def katman_ciz(img, k, M, t):
     return img
 
 
-def metin_rgba(parcalar, f, kontur, golge=None, pad=None, atla=None):
+def metin_rgba(parcalar, f, kontur, golge=None, pad=None, atla=None, fontlar=None):
     """parcalar: [(metin, (r,g,b)), ...] tek satır. Siyah kontur + yumuşak gölge. Dönen: RGBA float, kelime kutuları."""
     bosluk = f.getlength(" ")
-    genis = [f.getlength(m) for m, _ in parcalar]
     asc, desc = f.getmetrics()
+    fontlar = fontlar if fontlar is not None else [f] * len(parcalar)
+    genis = [font.getlength(m) for (m, _), font in zip(parcalar, fontlar)]
+    metrikler = [font.getmetrics() for font in fontlar]
+    asc = max([asc, *(a for a, _ in metrikler)])
+    desc = max([desc, *(d for _, d in metrikler)])
     pad = pad if pad is not None else kontur + 18
     W = int(sum(genis) + bosluk * (len(parcalar) - 1) + 2 * pad)
     H = int(asc + desc + 2 * pad)
@@ -533,18 +548,18 @@ def metin_rgba(parcalar, f, kontur, golge=None, pad=None, atla=None):
         gx, gy, gb, ga = golge
         sh = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         dr = ImageDraw.Draw(sh)
-        for j, ((m, _), (x0, _)) in enumerate(zip(parcalar, kutular)):
+        for j, ((m, _), (x0, _), font, (a, _)) in enumerate(zip(parcalar, kutular, fontlar, metrikler)):
             if j == atla:
                 continue
-            dr.text((x0 + gx, pad + gy), m, font=f, fill=(0, 0, 0, int(255 * ga)), stroke_width=kontur,
+            dr.text((x0 + gx, pad + asc - a + gy), m, font=font, fill=(0, 0, 0, int(255 * ga)), stroke_width=kontur,
                     stroke_fill=(0, 0, 0, int(255 * ga)))
         from PIL import ImageFilter
         im = Image.alpha_composite(im, sh.filter(ImageFilter.GaussianBlur(gb)))
     dr = ImageDraw.Draw(im)
-    for j, ((m, rn), (x0, _)) in enumerate(zip(parcalar, kutular)):
+    for j, ((m, rn), (x0, _), font, (a, _)) in enumerate(zip(parcalar, kutular, fontlar, metrikler)):
         if j == atla:
             continue
-        dr.text((x0, pad), m, font=f, fill=rn + (255,), stroke_width=kontur, stroke_fill=(0, 0, 0, 255))
+        dr.text((x0, pad + asc - a), m, font=font, fill=rn + (255,), stroke_width=kontur, stroke_fill=(0, 0, 0, 255))
     return np.asarray(im).astype(np.float32) / 255.0, kutular, pad
 
 
@@ -756,16 +771,27 @@ def bindir(img, arr, x0, y0, opak=1.0):
     return img
 
 
+def vurgu_anahtari(metin):
+    metin = metin.strip().lower()
+    bas, son = 0, len(metin)
+    while bas < son and unicodedata.category(metin[bas]).startswith("P"):
+        bas += 1
+    while bas < son and unicodedata.category(metin[son - 1]).startswith("P"):
+        son -= 1
+    return metin[bas:son]
+
+
 class Altyazi:
     """Shorts altyazısı (stil.altyazi): BÜYÜK HARF, kalın display font, siyah kontur + gölge, 1-3 kelime;
     konuşulan kelime vurgu renginde ve girişte kısa 'pop' (pop_bas -> 1,0)."""
 
-    def __init__(self, cfg, kelime_verisi, sure, Wo, t_kayma=0.0):
+    def __init__(self, cfg, kelime_verisi, sure, Wo, t_kayma=0.0, vurgu=()):
         d = json.loads(kelime_verisi)
         kel = kelimeleri_duzelt(d["words"], cfg.get("birlestir", []))
         kel = [dict(w, start=w["start"] + t_kayma, end=w["end"] + t_kayma) for w in kel]
         self.cfg = cfg
-        self.parcalar = altyazi_parcala(kel, cfg, sure)
+        self.vurgu = {vurgu_anahtari(m) for m in vurgu} - {""}
+        self.parcalar = altyazi_parcala(kel, {**cfg, "buyuk_harf": False} if self.vurgu else cfg, sure)
         self.Wo = Wo
         self.onbellek = {}
 
@@ -775,23 +801,37 @@ class Altyazi:
             return self.onbellek[anahtar]
         c = self.cfg
         kel = self.parcalar[i][3]
+        vurgulanan = [bool(self.vurgu) and vurgu_anahtari(m) in self.vurgu for m, _ in kel]
+        if self.vurgu and c.get("buyuk_harf"):
+            kel = [(m.upper(), t) for m, t in kel]
+        olcek = float(c.get("vurgu_olcek", 1.12)) if any(vurgulanan) else 1.0
+        agirlik = c.get("agirlik", "Black")
         boy = int(c.get("boyut", 92))
         while True:
-            f = stil_font(c.get("agirlik", "Black"), boy)
-            genis = sum(f.getlength(m) for m, _ in kel) + f.getlength(" ") * (len(kel) - 1)
+            f = stil_font(agirlik, boy)
+            fv = stil_font(agirlik, max(int(round(boy * olcek)), 1)) if olcek != 1.0 else f
+            fontlar = [fv if v else f for v in vurgulanan]
+            genis = sum(font.getlength(m) for (m, _), font in zip(kel, fontlar)) + f.getlength(" ") * (len(kel) - 1)
             if genis <= int(c.get("azami_genislik", 900)) or boy < 40:
                 break
             boy -= 4
-        parca = [(m, renk(c.get("etkin_renk", "vurgu")) if j == etkin else renk(c.get("renk", "beyaz")))
-                 for j, (m, _) in enumerate(kel)]
+        parca = []
+        for j, (m, _) in enumerate(kel):
+            if j == etkin:
+                ad = c.get("etkin_renk", "vurgu")
+            elif vurgulanan[j]:
+                ad = c.get("vurgu_renk", "vurgu")
+            else:
+                ad = c.get("renk", "beyaz")
+            parca.append((m, renk(ad)))
         kontur = int(c.get("kontur", 12))
         golge = c.get("golge")
         kucuk = olc < 0.999 and etkin is not None
-        arr, kutular, pad = metin_rgba(parca, f, kontur, golge, atla=etkin if kucuk else None)
+        arr, kutular, _ = metin_rgba(parca, f, kontur, golge, atla=etkin if kucuk else None, fontlar=fontlar)
         if kucuk:
             # etkin kelime kendi merkezinde küçük basılır (pop girişi); diğer kelimeler yerinde kalır
             arr = arr.copy()
-            fk = stil_font(c.get("agirlik", "Black"), max(int(boy * olc), 10))
+            fk = stil_font(agirlik, max(int(fontlar[etkin].size * olc), 10))
             kw, _, _ = metin_rgba([parca[etkin]], fk, max(int(round(kontur * olc)), 2), golge)
             x0, x1 = kutular[etkin]
             kh, kwid = kw.shape[:2]
@@ -1148,17 +1188,30 @@ def hazirla(a, beklenen_tablo=None):
             sys.exit(f"çekimler bitişik değil: {x.son} -> {y.bas}")
     if abs(cekimler[-1].son - sure) > 1e-6:
         sys.exit(f"son çekim {cekimler[-1].son} != sure {sure}")
+    altyazi = dict(A.get("altyazi") or {})
+    vurgu_kelimeleri = altyazi.pop("vurgu", [])
+    if (not isinstance(vurgu_kelimeleri, list) or len(vurgu_kelimeleri) > 12
+            or not all(isinstance(m, str) for m in vurgu_kelimeleri)):
+        sys.exit("altyazi.vurgu en cok 12 dizgeden olusan bir liste olmali")
+    altyazi_etkin = bool(altyazi or vurgu_kelimeleri)
+    dongu_bas = None
+    if "dongu" in A:
+        dongu = A["dongu"]
+        dongu_sure = dongu.get("sure") if isinstance(dongu, dict) else None
+        if type(dongu_sure) not in (int, float) or not 0.2 <= dongu_sure <= 1.0:
+            sys.exit("dongu.sure 0.2 ile 1.0 saniye arasinda bir sayi olmali")
+        dongu_bas = max(0.0, sure - dongu_sure)
     stil_sha, font_sha = stil_yukle(A, fontu_sabitle=not a.kare)
     oyun_kimligi = oyun.is_oyunu(KOK, A)
     alt, kelime_sha = None, None
-    if A.get("kelimeler") and (A.get("altyazi") or not a.kare):
+    if A.get("kelimeler") and (altyazi_etkin or not a.kare):
         kelime_yolu = yol(A["kelimeler"])
-        if A.get("altyazi") or kelime_yolu.is_file():
+        if altyazi_etkin or kelime_yolu.is_file():
             kelime_verisi = kelime_yolu.read_bytes()
             kelime_sha = hashlib.sha256(kelime_verisi).hexdigest()
-            if A.get("altyazi"):
-                alt = Altyazi({**A["altyazi"], **STIL.get("altyazi", {})}, kelime_verisi, sure, Wo,
-                              float(A.get("anlatim_t", 0.0)))
+            if altyazi_etkin:
+                alt = Altyazi({**altyazi, **STIL.get("altyazi", {})}, kelime_verisi, sure, Wo,
+                              float(A.get("anlatim_t", 0.0)), vurgu=vurgu_kelimeleri)
     kunye = Kunye({**(A.get("kunye") or {}), **STIL.get("kunye", {})} if A.get("kunye") else None)
     ub = dict(A.get("ust_baslik") or {})
     if not ub.get("metin") and A.get("konu"):
@@ -1184,7 +1237,10 @@ def hazirla(a, beklenen_tablo=None):
     if sunucu and alt:
         alt.cfg = {**alt.cfg, "orta_y": alt.cfg.get("sunucu_orta_y", sunucu.ust)}  # altyazı iki bölmenin sınırında
 
-    def kare_uret(c, t):
+    def dongu_kapsar(t):
+        return dongu_bas is not None and t > dongu_bas
+
+    def kare_uret(c, t, ilk_kare=None):
         if sunucu:
             img = sunucu.birlestir(c.ciz(t - c.bas, Wo, sunucu.ust))
         else:
@@ -1197,13 +1253,17 @@ def hazirla(a, beklenen_tablo=None):
         img = kunye.uygula(img, c.kaynak.get("etiket"))
         if alt and c.d.get("altyazi", True):
             img = alt.uygula(img, t, None if sunucu else c.d.get("altyazi_y"))  # çekime özel yükseklik (tam kipte)
+        if ilk_kare is not None and dongu_kapsar(t):
+            agirlik = 0.85 * smooth((t - dongu_bas) / (sure - dongu_bas))
+            img = cv2.addWeighted(img, 1 - agirlik, ilk_kare, agirlik, 0)
         return img
 
     return SimpleNamespace(T=T, Wo=Wo, Ho=Ho, fps=fps, sure=sure, cekimler=cekimler,
                            kare_zamanlari=kare_zamanlari, sunucu=sunucu, oyun=oyun_kimligi,
                            stil_sha=stil_sha, font_sha=font_sha, kelime_sha=kelime_sha,
                            ust_metin=ub.get("metin"), vurgu=vurgu or STIL.get("ust_baslik", {}).get("vurgu_kelime", "GTA 6"),
-                           cekim_index=cekim_index, kare_uret=kare_uret, taslak=taslak, crf=28 if taslak else a.crf)
+                           cekim_index=cekim_index, kare_uret=kare_uret, dongu_kapsar=dongu_kapsar,
+                           ilk_kare=None, taslak=taslak, crf=28 if taslak else a.crf)
 
 
 def render_kaynaklarini_denetle(a, baglam, araliklar):
@@ -1211,11 +1271,15 @@ def render_kaynaklarini_denetle(a, baglam, araliklar):
     if a.kare:
         secili = [cekimler[baglam.cekim_index(t)] for t in baglam.kare_zamanlari]
         sunucu_gerekli = max(baglam.kare_zamanlari)
+        dongu_gerekli = any(baglam.dongu_kapsar(t) for t in baglam.kare_zamanlari)
     else:
         b_, s_ = a.bas, min(a.son if a.son is not None else sure, sure)
         indisler = {indis for indis, _, _ in araliklar}
         secili = [c for indis, c in enumerate(cekimler) if indis in indisler or (c.son > b_ and c.bas < s_)]
         sunucu_gerekli = s_
+        dongu_gerekli = any(baglam.dongu_kapsar((son - 1) / baglam.fps) for _, _, son in araliklar)
+    if dongu_gerekli and cekimler[0] not in secili:
+        secili.append(cekimler[0])
     kaynaklari_denetle(baglam.T["kaynaklar"], {c.d["kaynak"] for c in secili},
                        [("sunucu videosu", sunucu.dosya)] if sunucu else ())
     for c in secili:
@@ -1233,20 +1297,38 @@ def render_kaynaklarini_denetle(a, baglam, araliklar):
             print(f"UYARI: sunucu videosu {sunucu.cfg['dosya']} ({ssure:.2f} sn) gereken süreden {gerek - ssure:.2f} sn kısa; "
                   "sonu donabilir", file=sys.stderr)
 
+def dongu_ilk_karesi(baglam):
+    ilk, sunucu = baglam.cekimler[0], baglam.sunucu
+    try:
+        with sigterm_ertele():
+            ilk.ac(baglam.fps, 0)
+            if sunucu:
+                sunucu.ac(0, 0.5)
+        return baglam.kare_uret(ilk, 0)
+    finally:
+        with sigterm_ertele():
+            ilk.kapat()
+            if sunucu:
+                sunucu.kapat()
+
+
 def png_yaz(baglam):
     out = KOK / "kontrol"
     out.mkdir(exist_ok=True)
+    ilk_kare = dongu_ilk_karesi(baglam) if any(map(baglam.dongu_kapsar, baglam.kare_zamanlari)) else None
     for t in baglam.kare_zamanlari:
-        c = baglam.cekimler[baglam.cekim_index(t)]
-        c.ac(baglam.fps, t)
-        if baglam.sunucu:
-            baglam.sunucu.ac(t, 0.5)
-        try:
-            img = baglam.kare_uret(c, t)
-        finally:
-            c.kapat()
+        img = ilk_kare if t == 0 else None
+        if img is None:
+            c = baglam.cekimler[baglam.cekim_index(t)]
+            c.ac(baglam.fps, t)
             if baglam.sunucu:
-                baglam.sunucu.kapat()
+                baglam.sunucu.ac(t, 0.5)
+            try:
+                img = baglam.kare_uret(c, t, ilk_kare)
+            finally:
+                c.kapat()
+                if baglam.sunucu:
+                    baglam.sunucu.kapat()
         p = out / f"kare_{t:06.2f}.png"
         cv2.imwrite(str(p), img)
         print(p)
@@ -1312,15 +1394,18 @@ def parca_ortagi(baglam, kimlikler):
             "is_oyunu": baglam.oyun, "ust_metin": baglam.ust_metin, "vurgu": baglam.vurgu}
 
 
-def parca_anahtari(ortak, cekim, bas, son, kimlikler):
+def parca_anahtari(ortak, cekim, bas, son, kimlikler, *, baglam=None):
     kaynak = {"tablo": cekim.kaynak, **dosya_kimligi(cekim.dosya, kimlikler)}
     veri = {**ortak, "cekim": cekim.d, "bas": bas, "son": son, "kaynak": kaynak}
+    if baglam is not None and baglam.dongu_kapsar((son - 1) / baglam.fps):
+        ilk = baglam.cekimler[0]
+        veri["dongu_ilk_cekim"] = {"cekim": ilk.d, "tablo": ilk.kaynak, **dosya_kimligi(ilk.dosya, kimlikler)}
     return hashlib.sha256(json.dumps(veri, sort_keys=True).encode()).hexdigest()[:32]
 
 
 def parcalari_planla(baglam, araliklar, dizin, kimlikler, ortak):
     for indis, bas, son in araliklar:
-        anahtar = parca_anahtari(ortak, baglam.cekimler[indis], bas, son, kimlikler)
+        anahtar = parca_anahtari(ortak, baglam.cekimler[indis], bas, son, kimlikler, baglam=baglam)
         dosya = dizin / f"{anahtar}.mp4"
         yield Parca(indis, bas, son, dosya, yarim_yolu(dosya))
 
@@ -1402,7 +1487,7 @@ def parca_yaz(baglam, parca, threads):
                     sunucu.okur.kare()
             try:
                 for kare in range(parca.bas, parca.son):
-                    img = baglam.kare_uret(cekim, kare / fps)
+                    img = baglam.kare_uret(cekim, kare / fps, baglam.ilk_kare)
                     if taslak:
                         img = cv2.resize(img, boyut, interpolation=cv2.INTER_AREA)
                     enc.stdin.write(img.tobytes())
@@ -1446,7 +1531,7 @@ def isci_durdur(*_):
             sys.exit(143)
 
 
-def isci_baslat(a, tablo, ortak, anahtarlar, kimlikler):
+def isci_baslat(a, tablo, ortak, anahtarlar, kimlikler, ilk_kare=None):
     global _ISCI_BAGLAM, _ISCI_HATA
     signal.signal(signal.SIGTERM, isci_durdur)
     try:
@@ -1454,6 +1539,7 @@ def isci_baslat(a, tablo, ortak, anahtarlar, kimlikler):
         kendi_ortagi = parca_ortagi(baglam, kimlikler)
         if kendi_ortagi != ortak:
             sys.exit(GIRDI_DEGISTI)
+        baglam.ilk_kare = ilk_kare
         _ISCI_BAGLAM = baglam, kendi_ortagi, anahtarlar, kimlikler
     except (SystemExit, Exception) as hata:
         _ISCI_HATA = " ".join(str(hata).split()) or type(hata).__name__
@@ -1463,7 +1549,7 @@ def parca_girdilerini_denetle(baglam, parca, ortak, kimlikler):
     try:
         if baglam.sunucu and dosya_kimligi(baglam.sunucu.dosya, kimlikler) != ortak["sunucu"]:
             sys.exit(GIRDI_DEGISTI)
-        anahtar = parca_anahtari(ortak, baglam.cekimler[parca.indis], parca.bas, parca.son, kimlikler)
+        anahtar = parca_anahtari(ortak, baglam.cekimler[parca.indis], parca.bas, parca.son, kimlikler, baglam=baglam)
     except (OSError, RuntimeError):
         sys.exit(GIRDI_DEGISTI)
     if anahtar != parca.dosya.stem:
@@ -1519,6 +1605,13 @@ def parcalari_uret(a, baglam, parcalar, isci, threads, ilerleme, ortak, kimlikle
         print(f"  çekim {parca.indis + 1}/{len(baglam.cekimler)} hazır ({sure:.1f} sn)", file=sys.stderr)
         ilerleme(parca)
 
+    dongulu = next((p for p in eksikler if baglam.dongu_kapsar((p.son - 1) / baglam.fps)), None)
+    if dongulu is not None:
+        # Aynı ilk kare, döngü penceresinde render yapan tüm işçilere verilir.
+        parca_girdilerini_denetle(baglam, dongulu, ortak, kimlikler)
+        baglam.ilk_kare = dongu_ilk_karesi(baglam)
+        parca_girdilerini_denetle(baglam, dongulu, ortak, kimlikler)
+
     if isci == 1:
         for parca in eksikler:
             parca_girdilerini_denetle(baglam, parca, ortak, kimlikler)
@@ -1526,7 +1619,7 @@ def parcalari_uret(a, baglam, parcalar, isci, threads, ilerleme, ortak, kimlikle
     elif eksikler:
         anahtarlar = {(p.indis, p.bas, p.son): p.dosya.stem for p in eksikler}
         havuz = ProcessPoolExecutor(max_workers=isci, mp_context=multiprocessing.get_context("spawn"),
-                                    initializer=isci_baslat, initargs=(a, baglam.T, ortak, anahtarlar, kimlikler))
+                                    initializer=isci_baslat, initargs=(a, baglam.T, ortak, anahtarlar, kimlikler, baglam.ilk_kare))
         gorevler = {}
         tamamlandi = False
         try:

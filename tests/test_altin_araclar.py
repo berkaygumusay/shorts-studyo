@@ -196,6 +196,17 @@ from pathlib import Path
 
 args = sys.argv[1:]
 if "faster-whisper" not in args:
+    if args[:2] == ["run", "--script"] and Path(args[2]).name == "kare_analiz.py":
+        if os.environ.get("SAHTE_ANALIZ_HATA"):
+            sys.exit("sahte analiz hatasi")
+        video = Path(args[3])
+        assert video.is_file()
+        with (Path(os.environ["SAHTE_DIZIN"]) / "analiz.log").open("a") as log:
+            print(video.stem, file=log)
+        Path(args[args.index("--cikti") + 1]).write_text(json.dumps({
+            "surum": 1, "kaynak": {"w": 320, "h": 180, "sure": 10}, "ornek_hz": 2,
+            "kotu": [], "katman": [], "kadraj": []}))
+        sys.exit(0)
     if os.environ.get("SAHTE_KARE_YAZ") and args[:2] == ["run", "--script"]:
         Path(args[args.index("--cikti") + 1] % 1).write_bytes(b"sahte kare")
         with (Path(os.environ["SAHTE_DIZIN"]) / "kare.log").open("a") as log:
@@ -267,7 +278,8 @@ def topla_kur(tmp_path, ornek_video):
     env = {**os.environ, "PATH": f"{sahte}{os.pathsep}{os.environ['PATH']}", "SAHTE_DIZIN": str(sahte),
            "GERCEK_UV": shutil.which("uv") or "", "MOTOR_ISLER": str(tmp / "isler"), "UV_OFFLINE": "1",
            "MOTOR_ONBELLEK": "0", "GTA6_TRANSKRIPT": str(BIN / "transkript.py"),
-           "GTA6_WHISPER_PYTHON": "", "SAHTE_WHISPER_YAZ": "", "SAHTE_WHISPER_HATA": "", "SAHTE_KARE_YAZ": ""}
+           "GTA6_WHISPER_PYTHON": "", "SAHTE_WHISPER_YAZ": "", "SAHTE_WHISPER_HATA": "", "SAHTE_KARE_YAZ": "",
+           "SAHTE_ANALIZ_HATA": ""}
     return tmp, sahte, env
 
 
@@ -321,7 +333,7 @@ def test_topla_dizin_duzeni_ve_baglar(topla_sonucu):
         assert bag.stat().st_size > 0
     assert list((j / "dokum").iterdir()) == []      # --whisper-yok
     assert sorted(p.name for p in (j / "kare").iterdir()) == sorted(
-        f"vid0000000{n}{s}" for n in (1, 3, 4) for s in ("_01.jpg", "_sahne.txt"))
+        f"vid0000000{n}{s}" for n in (1, 3, 4) for s in ("_01.jpg", "_sahne.txt", "_analiz.json"))
     for n in (1, 3, 4):
         assert Image.open(j / "kare" / f"vid0000000{n}_01.jpg").size[0] == 6 * 384
         assert re.fullmatch(r"(\d+(\.\d+)?\n)*\n?", (j / "kare" / f"vid0000000{n}_sahne.txt").read_text())
@@ -727,12 +739,14 @@ def test_topla_onbellek_ikinci_is_yerel_is_yapmaz(tmp_path, ornek_video):
     kok = tmp / "onbellek" / "topla"
     assert {yol.name for yol in kok.iterdir()} == {hashlib.sha256(ornek_video.read_bytes()).hexdigest()}
     whisper_log = (sahte / "whisper.log").read_text()
+    analiz_log = (sahte / "analiz.log").read_text()
     (sahte / "ffmpeg.log").unlink()
     ikinci = topla(env, "ikinci", *urller)
     assert ikinci.returncode == 0, ikinci.stderr
     ff_log = (sahte / "ffmpeg.log").read_text()
     assert "select=" not in ff_log and "scene" not in ff_log
     assert (sahte / "whisper.log").read_text() == whisper_log
+    assert (sahte / "analiz.log").read_text() == analiz_log
     for alt, islem, ekler in (("kare", "kare sayfası", ("_01.jpg", "_sahne.txt")),
                               ("dokum", "döküm", (".json", ".txt", ".srt"))):
         ilk_dizin = tmp / "isler" / "ilk" / alt
@@ -744,6 +758,24 @@ def test_topla_onbellek_ikinci_is_yerel_is_yapmaz(tmp_path, ornek_video):
                 ad = f"{vid}{ek}"
                 assert (ikinci_dizin / ad).read_bytes() == (ilk_dizin / ad).read_bytes()
     assert "[topla] sahne taraması: vid00000001 (önbellekten)" in ikinci.stderr
+    for vid in ("vid00000001", "vid00000004"):
+        ilk_yol = tmp / "isler" / "ilk" / "kare" / f"{vid}_analiz.json"
+        ikinci_yol = tmp / "isler" / "ikinci" / "kare" / f"{vid}_analiz.json"
+        assert json.loads(ilk_yol.read_text())["surum"] == 1
+        assert ikinci_yol.read_bytes() == ilk_yol.read_bytes()
+        assert f"[topla] kare analizi: {vid} (önbellekten)" in ikinci.stderr
+
+
+def test_topla_analiz_hatasi_yalniz_uyari(tmp_path, ornek_video):
+    tmp, _, env = topla_kur(tmp_path, ornek_video)
+    env.update(SAHTE_ANALIZ_HATA="1", SAHTE_KARE_YAZ="1")
+    vid = "vid00000001"
+    sonuc = topla(env, "analiz-hata", URL + vid, "--whisper-yok")
+    assert sonuc.returncode == 0, sonuc.stderr
+    assert f"UYARI: kare analizi üretilemedi ({vid}): sahte analiz hatasi" in sonuc.stderr
+    kare = tmp / "isler" / "analiz-hata" / "kare"
+    assert (kare / f"{vid}_sahne.txt").is_file()
+    assert not (kare / f"{vid}_analiz.json").exists()
 
 
 def test_topla_onbellek_kapali(tmp_path, ornek_video):
@@ -766,7 +798,7 @@ def test_topla_onbellek_surum_degisirse_kullanilmaz(tmp_path, ornek_video):
     env = {**sayacli_ffmpeg(sahte, env), "MOTOR_ONBELLEK": str(kok), "SAHTE_WHISPER_YAZ": "1"}
     assert topla(env, "ilk", URL + "vid00000001").returncode == 0
     surumler = list(kok.rglob("surum.txt"))
-    assert {yol.parent.name for yol in surumler} == {"kare", "sahne.txt", "dokum"}
+    assert {yol.parent.name for yol in surumler} == {"kare", "sahne.txt", "dokum", "analiz"}
     for yol in surumler:
         yol.write_text("eski")
     (sahte / "ffmpeg.log").unlink()
@@ -775,6 +807,7 @@ def test_topla_onbellek_surum_degisirse_kullanilmaz(tmp_path, ornek_video):
     assert "önbellekten" not in r.stderr
     assert "gt(scene,0.3)" in (sahte / "ffmpeg.log").read_text()
     assert len((sahte / "whisper.log").read_text().splitlines()) == 2
+    assert len((sahte / "analiz.log").read_text().splitlines()) == 2
     assert all(yol.read_text() != "eski" for yol in surumler)
 
 
@@ -836,6 +869,7 @@ def test_topla_surdurmede_dokum_kare_sahne_yeniden_yapilmaz(tmp_path, ornek_vide
         (j / "dokum" / f"{v}.txt").write_text("x\n")
     (j / "dokum" / "vid00000004.json").write_text("{bozuk")        # geçersiz json: atlanmaz
     (j / "dokum" / "vid00000004.txt").write_text("x\n")
+    analiz_log = (sahte / "analiz.log").read_text()
     (sahte / "whisper.log").unlink()
     (sahte / "ffmpeg.log").unlink()
     (sahte / "cagrilar.jsonl").unlink()
@@ -846,6 +880,8 @@ def test_topla_surdurmede_dokum_kare_sahne_yeniden_yapilmaz(tmp_path, ornek_vide
     assert "vid00000001" not in (sahte / "whisper.log").read_text()
     ff_log = (sahte / "ffmpeg.log").read_text()
     assert "select=" not in ff_log and "scene" not in ff_log       # kare sayfası ve sahne taraması tekrarlanmadı
+    assert (sahte / "analiz.log").read_text() == analiz_log
+    assert "[topla] kare analizi: vid00000004 (var, atlandı)" in r2.stderr
 
 
 def test_topla_yarim_kare_sayfasi_yeniden_yapilir(tmp_path, ornek_video):

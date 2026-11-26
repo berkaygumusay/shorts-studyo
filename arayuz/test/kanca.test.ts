@@ -13,6 +13,7 @@ const BIN = process.env.KANCA_BIN ?? join(DEPO, "bin");
 const GTA: OyunHam = { ad: "GTA 6", kisa_ad: "GTA 6", takma_adlar: ["GTA VI"], yayinci: "Rockstar Games" };
 const GTA_HAM: OyunHam = { ad: "Grand Theft Auto VI", kisa_ad: "GTA VI", takma_adlar: [], yayinci: null };
 const RDR2: OyunHam = { ad: "Red Dead Redemption 2", kisa_ad: "RDR2", takma_adlar: ["Red Dead 2"], yayinci: null };
+const RDR2_KISA: OyunHam = { ad: "Red Dead Redemption 2", kisa_ad: "RDR2" };
 const KESME: OyunHam = { ad: "Assassin's Creed", kisa_ad: "AC", takma_adlar: [], yayinci: null };
 const NOKTA: OyunHam = { ad: "S.T.A.L.K.E.R. 2", kisa_ad: "STALKER 2", takma_adlar: ["S.T.A.L.K.E.R."], yayinci: null };
 const GTA_THE: OyunHam = { ad: "GTA 6", kisa_ad: "the", takma_adlar: [], yayinci: null };
@@ -62,8 +63,17 @@ const VAKALAR: [string, OyunHam | null][] = [
   ["There's a UFO in Vice, and it hides.", GTA_TAKMA],
   ["There's a UFO in Grand Theft Auto 6, and it hides.", GTA_AUTO6],
   ["There's a UFO in GTA VI, and it hides.", GTA_AUTO6],
+  ["There's a UFO in Grand Theft Auto VI, look.", null],
+  ["There's a UFO in grand theft auto vi, look.", null],
+  ["There's a UFO in Grand Theft Auto 6, look.", null],
+  ["There's a UFO in GTA, look.", null],
+  ["There's a UFO in Rockstar, look.", null],
   ["There's a UFO in GTA 6", null],
   ["There's a UFO in GTA VI. Wow.", null],
+  ["There's a vampire in Red Dead Redemption 2, at night.", RDR2_KISA],
+  ["There's a vampire in RDR2. Yes.", RDR2_KISA],
+  ["There's a vampire in GTA 6. Yes.", RDR2_KISA],
+  ["There's a UFO in Grand Theft Auto VI, look.", RDR2_KISA],
 ];
 
 describe("kanca: oyun.py ile eşitlik", () => {
@@ -100,10 +110,14 @@ describe("metinSorunu", () => {
   it("kabul: oyun adı ilk cümlede, ham GTA yazımı da", () => {
     expect(metinSorunu("There's a UFO in GTA 6, and it hides. More.", GTA)).toBeNull();
   });
-  it("ham 'Grand Theft Auto VI' adı takma ad olmaz (oyun.py ile aynı): kural düşer, 'GTA VI' / 'GTA 6' geçer", () => {
-    expect(metinSorunu("There's a UFO in Grand Theft Auto VI, and it hides.", GTA_HAM)).toContain("ilk cümle oyun adını içermiyor");
+  it("resmi tam ad geçer, oyun kimliği korunur", () => {
+    expect(metinSorunu("There's a UFO in Grand Theft Auto VI, look.", GTA)).toBeNull();
+    expect(metinSorunu("There's a UFO in Grand Theft Auto VI, and it hides.", GTA_HAM)).toBeNull();
     expect(metinSorunu("There's a UFO in GTA VI, and it hides.", GTA_HAM)).toBeNull();
-    expect(oyunBilgisi(GTA_HAM).takma_adlar).toEqual(["GTA VI"]);
+    expect(oyunBilgisi(GTA_HAM)).toEqual(GTA);
+  });
+  it("tek başına GTA kanca uyarısı verir", () => {
+    expect(metinSorunu("There's a UFO in GTA, look.", GTA)).toContain("ilk cümle oyun adını içermiyor");
   });
   it("ilk cümlede ad yoksa Türkçe, ne yapılacağını söyleyen ileti", () => {
     const m = metinSorunu("There's a UFO. It is in GTA 6.", GTA)!;

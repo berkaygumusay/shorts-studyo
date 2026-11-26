@@ -4,25 +4,30 @@ import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { KILIT_ILETISI, type Butunluk } from "./butunluk.js";
 import { kesifOlaylariOku, olaylariOku } from "./durum.js";
-import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, Kilitli, Reddedildi } from "./hatalar.js";
+import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, Kilitli, MotorHatasi, Reddedildi } from "./hatalar.js";
 import { bakimOlc, type BakimYaniti } from "./bakim.js";
 import { cekimlerOku, guvenliIsDizini } from "./cekimler-oku.js";
 import { isEkleriOku } from "./is-ekleri.js";
 import { bos as bosKontrol, kontrolDosyasiOku, type KontrolYaniti } from "./kontrol-raporu.js";
 import type { AjanModelleri } from "./ajan-modelleri.js";
+import { Marka, MarkaGirdisi } from "./marka.js";
 import { medyaYaniti, medyaYolu, paketMedyaYolu } from "./medya.js";
+import type { Motor } from "./motor.js";
+import { IsMuzikGirdisi, MuzikAlGirdisi, muzikBilgisiOku, muzikKimligi, muzikMedyaYaniti } from "./muzik.js";
 import { kimlikCoz, paketBul, paketleriListele, paketOku, tamAdVar, uygulamaPaketleri, type Dislama } from "./paketler.js";
 import type { IsAkisi } from "./is-akisi.js";
 import type { KesifAkisi, TurTanimi } from "./kesif-akisi.js";
 import type { Oturum } from "./oturum.js";
+import { ozgunlukOlustur } from "./ozgunluk.js";
 import { surelerOlustur } from "./sureler.js";
 import { isKanali, kesifKanali, type OlayYayini, type Sira } from "./sira.js";
-import type { Olay } from "./tipler.js";
+import { stiller } from "./stiller.js";
+import type { IsKaydi, Olay } from "./tipler.js";
 import { API_SURUMU, OZELLIKLER } from "./yetenekler.js";
 import { adGecerli, type Kokler } from "./yollar.js";
 
 export type KesifArayuzu = Pick<KesifAkisi, "baslat" | "oyunSec" | "turSec" | "oku" | "listele">;
-export type IsArayuzu = Pick<IsAkisi, "konuSec" | "oku" | "taslakOku" | "onayliMetinOku" | "metniDuzelt" | "metniOnayla" | "durdur" | "surdur" | "listele" | "taslakIste" | "taslakDurumu">;
+export type IsArayuzu = Pick<IsAkisi, "konuSec" | "oku" | "taslakOku" | "onayliMetinOku" | "metniDuzelt" | "metniOnayla" | "durdur" | "surdur" | "listele" | "taslakIste" | "taslakDurumu" | "stilAyarla" | "muzikAyarla">;
 
 export type SunucuBagimliliklari = {
   k: Kokler;
@@ -30,6 +35,8 @@ export type SunucuBagimliliklari = {
   is: IsArayuzu;
   sira: Sira;
   modeller: Pick<AjanModelleri, "durum" | "ayarla">;
+  marka?: Pick<Marka, "durum" | "ayarla">;
+  motor: Pick<Motor, "muzikListe" | "muzikAl" | "muzikSil" | "muzikKoku">;
   yayin: OlayYayini;
   oturum: Oturum;
   port: number;
@@ -61,6 +68,7 @@ const KonuGirdisi = z.strictObject({ aday: z.string() });
 const ModelGirdisi = z.strictObject({ genel: z.string().optional(), asamalar: z.record(z.string(), z.string().nullable()).optional() });
 const DuzeltGirdisi = z.strictObject({ not: z.string() });
 const OnayGirdisi = z.strictObject({ metin: z.string(), uyarilari_kabul: z.boolean().optional(), taslak_sha: z.string().regex(SHA_DESENI) });
+const IsStilGirdisi = z.strictObject({ stil: z.string().nullable() });
 
 const OturumGirdisi = z.strictObject({ belirtec: z.string() });
 
@@ -94,6 +102,7 @@ function tamSayi(d: string, ad: string): number {
 
 export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
   const app = new Hono();
+  const marka = b.marka ?? new Marka({ depo: b.k.depo, isler: b.k.isler, sira: b.sira });
   const hostlar = new Set([`127.0.0.1:${b.port}`, `localhost:${b.port}`]);
   const kokenler = new Set([`http://127.0.0.1:${b.port}`, `http://localhost:${b.port}`]);
   const azamiAkis = b.azamiAkis ?? AZAMI_AKIS;
@@ -295,7 +304,26 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     } catch {
       taslakOkunamadi = true; // bozuk ya da düzenli olmayan taslak işi göstermeyi engellemez
     }
-    return yanit(200, { kayit, taslak, ...(taslakOkunamadi ? { taslak_okunamadi: true } : {}), onayli_metin: b.is.onayliMetinOku(isAdi), ...isEkleriOku(b.k, isAdi, kayit) });
+    return yanit(200, {
+      kayit, taslak, ...(taslakOkunamadi ? { taslak_okunamadi: true } : {}), onayli_metin: b.is.onayliMetinOku(isAdi),
+      ...isEkleriOku(b.k, isAdi, kayit),
+      ...(kayit.stil === undefined ? {} : { stil: kayit.stil }),
+      muzik: muzikBilgisiOku(b.k, isAdi),
+    });
+  });
+
+  app.post("/api/is/:ad/stil", async (c) => {
+    const isAdi = ad(c, "ad", "iş adı");
+    const g = await govdeOku(c, IsStilGirdisi);
+    return g instanceof Response ? g : yanit(200, b.is.stilAyarla(isAdi, g.stil));
+  });
+
+  app.post("/api/is/:ad/muzik", async (c) => {
+    const isAdi = ad(c, "ad", "iş adı");
+    const g = await govdeOku(c, IsMuzikGirdisi);
+    if (g instanceof Response) return g;
+    const { muzik, ...ayar } = g;
+    return yanit(202, await b.is.muzikAyarla(isAdi, { kimlik: muzik, ...ayar }));
   });
 
   app.get("/api/is/:ad/medya/:anahtar", (c) => {
@@ -342,18 +370,61 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     return medyaYaniti(yol, tur, c.req.header("range"));
   });
 
-  // ---- v3 salt okunur uçlar (docs/api-v3.md 4.2, 4.3, 4.4, 4.13): hiçbiri dosya yazmaz ----
-  // Süre tahmini için diğer işler: en yeni güncellenen en çok SURE_DIGER_IS_AZAMI iş; her istekte tüm kayıtlar okunmasın diye 10 sn önbellek.
-  let tahminOnbellek: { zaman: number; kayitlar: { ad: string; kayit: unknown }[] } | null = null;
-  const tahminKayitlari = (): { ad: string; kayit: unknown }[] => {
-    const simdi = Date.now();
-    if (tahminOnbellek !== null && simdi >= tahminOnbellek.zaman && simdi - tahminOnbellek.zaman < TAHMIN_ONBELLEK_MS) return tahminOnbellek.kayitlar;
-    const okunan: { ad: string; kayit: unknown; guncelleme: number }[] = [];
-    for (const adi of b.is.listele()) {
+  app.get("/api/stiller", () => yanit(200, stiller(b.k.depo)));
+  app.get("/api/marka", () => yanit(200, marka.durum()));
+  app.post("/api/marka", async (c) => {
+    const g = await govdeOku(c, MarkaGirdisi);
+    if (g instanceof Response) return g;
+    if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
+    return yanit(200, marka.ayarla(g));
+  });
+
+  app.get("/api/muzik", async () => yanit(200, await b.motor.muzikListe()));
+  app.get("/api/muzik/:kimlik/medya", (c) => muzikMedyaYaniti(b.motor, muzikKimligi(c.req.param("kimlik")), c.req.header("range")));
+  app.post("/api/muzik/al", async (c) => {
+    const g = await govdeOku(c, MuzikAlGirdisi);
+    if (g instanceof Response) return g;
+    if (g.lisans.tur.trim() === "" || g.lisans.kaynak.trim() === "") throw new Reddedildi("lisans türü ve kaynağı boş olamaz");
+    const liste = await b.sira.ekle("muzik:al", async (sinyal) => {
+      if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
       try {
-        const x = b.is.oku(adi);
+        return await b.motor.muzikAl(g, sinyal);
+      } catch (h) {
+        if (h instanceof MotorHatasi && h.kod === 2) throw new Reddedildi(h.sonSatirlar.at(-1) ?? h.message);
+        throw h;
+      }
+    });
+    return yanit(200, liste);
+  });
+  app.post("/api/muzik/:kimlik/sil", async (c) => {
+    const kimlik = muzikKimligi(c.req.param("kimlik"));
+    const g = await govdeOku(c, z.strictObject({}));
+    if (g instanceof Response) return g;
+    const liste = await b.sira.ekle("muzik:sil", async (sinyal) => {
+      if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
+      try {
+        return await b.motor.muzikSil(kimlik, sinyal);
+      } catch (h) {
+        if (h instanceof MotorHatasi && h.kod === 3) throw new Cakisma(h.sonSatirlar.at(-1) ?? h.message, "kullanimda");
+        throw h;
+      }
+    });
+    return yanit(200, liste);
+  });
+
+  // ---- v3 salt okunur uçlar (docs/api-v3.md 4.2, 4.3, 4.4, 4.12, 4.13) ----
+  // Süre tahmini ve özgünlük için diğer kayıtlar: en yeni güncellenenden başlayarak, 10 sn önbellek.
+  type GecmisKaydi = { ad: string; kayit: IsKaydi };
+  let gecmisOnbellek: { zaman: number; kayitlar: GecmisKaydi[] } | null = null;
+  const gecmisKayitlari = (): GecmisKaydi[] => {
+    const simdi = Date.now();
+    if (gecmisOnbellek !== null && simdi >= gecmisOnbellek.zaman && simdi - gecmisOnbellek.zaman < TAHMIN_ONBELLEK_MS) return gecmisOnbellek.kayitlar;
+    const okunan: (GecmisKaydi & { guncelleme: number })[] = [];
+    for (const adi of b.is.listele(false)) {
+      try {
+        const x = b.is.oku(adi, false);
         if (x === null) continue;
-        const g = Date.parse(String((x as { guncelleme?: unknown }).guncelleme ?? ""));
+        const g = Date.parse(x.guncelleme);
         okunan.push({ ad: adi, kayit: x, guncelleme: Number.isFinite(g) ? g : 0 });
       } catch {
         /* bozuk kayıt tahmini bozmaz */
@@ -361,7 +432,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     }
     okunan.sort((p, q) => q.guncelleme - p.guncelleme || (p.ad < q.ad ? -1 : 1));
     const kayitlar = okunan.map(({ ad, kayit }) => ({ ad, kayit })); // en yeniden eskiye; sınır istekte (bu iş çıkarıldıktan sonra) uygulanır
-    tahminOnbellek = { zaman: simdi, kayitlar };
+    gecmisOnbellek = { zaman: simdi, kayitlar };
     return kayitlar;
   };
 
@@ -369,7 +440,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     const isAdi = ad(c, "ad", "iş adı");
     const kayit = b.is.oku(isAdi);
     if (kayit === null) throw new Bulunamadi(`iş bulunamadı: ${isAdi}`);
-    return yanit(200, surelerOlustur(kayit, tahminKayitlari().filter((x) => x.ad !== isAdi).slice(0, SURE_DIGER_IS_AZAMI).map((x) => x.kayit)));
+    return yanit(200, surelerOlustur(kayit, gecmisKayitlari().filter((x) => x.ad !== isAdi).slice(0, SURE_DIGER_IS_AZAMI).map((x) => x.kayit)));
   });
 
   app.get("/api/is/:ad/kontrol", (c) => {
@@ -404,9 +475,16 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
 
   app.get("/api/is/:ad/cekimler", (c) => {
     const isAdi = ad(c, "ad", "iş adı");
-    const kayit = b.is.oku(isAdi);
+    const kayit = b.is.oku(isAdi, false);
     if (kayit === null) throw new Bulunamadi(`iş bulunamadı: ${isAdi}`);
     return yanit(200, cekimlerOku(b.k, isAdi, kayit));
+  });
+
+  app.get("/api/is/:ad/ozgunluk", (c) => {
+    const isAdi = ad(c, "ad", "iş adı");
+    const kayit = b.is.oku(isAdi, false);
+    if (kayit === null) throw new Bulunamadi(`iş bulunamadı: ${isAdi}`);
+    return yanit(200, ozgunlukOlustur(b.k, isAdi, kayit, gecmisKayitlari));
   });
 
   app.post("/api/is/:ad/taslak", async (c) => {
