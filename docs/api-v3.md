@@ -121,6 +121,7 @@ kontrolden geçmezse eski video kalır. Bitmemiş iş 409; kaynak yoksa 409 `kod
 `GET /api/marka` / `POST /api/marka` → `marka.json` `{stil, vurgu, acilis, not}` (gövdede her alan isteğe bağlı; `vurgu` `#RRGGBB`).
 `POST /api/is/:ad/stil` `{stil}` → 200 iş kaydı. Yalnız `uretim` öncesi ve sıradaki/duran işte; sonraki render'da geçerli, bitmiş videoyu değiştirmez (409 `kod:"is_bitti"`).
 İş için seçili stil `GET /api/is/:ad` gövdesinde isteğe bağlı `stil: string` alanıdır.
+Ayrıntı (B3): `renkler` taban renkler ⊕ hazırın değişiklikleri, hepsi `#RRGGBB` (bugün `vurgu, beyaz, gri, kirmizi, siyah, panel_zemin`; açık küme). `altyazi` = `{boyut: int px, buyuk_harf: bool, agirlik: "Black"|"ExtraBold"|"Bold"|"SemiBold", etkin_renk: string}` (açık küme). `marka.acilis`: kurgu açılış kalıbı kimliği (`soguk-acilis | yakinlasma | soru-karti`) ya da null (sunucu seçer). `POST /api/marka`: biçim hatası 400, bilinmeyen `stil`/`acilis` 422. `POST /api/is/:ad/stil` `{stil: string|null}`: 409 `is_bitti` iş bittiyse ya da çekim tablosu dondurulduysa (`adimlar.kurgu === "bitti"`); bilinmeyen stil 422.
 
 ### 4.7 Müzik — `muzik_kitapligi`, `muzik_degistir`
 `GET /api/muzik` → `muzik.json` `{gelen_dizin, ogeler: [{kimlik, ad, sanatci, sure_sn, lisans: {tur, kaynak, not}, bpm, kullanim, eklendi}], gelen: [{dosya, boyut}]}`.
@@ -129,6 +130,7 @@ kontrolden geçmezse eski video kalır. Bitmemiş iş 409; kaynak yoksa 409 `kod
 `POST /api/muzik/:kimlik/sil` gövde `{}` → 200 aynı gövde; kullanımdaysa 409. Dinleme: `GET /api/muzik/:kimlik/medya` (Range).
 `POST /api/is/:ad/muzik` `{muzik: kimlik | null, db?, ofset?}` → 202 iş kaydı (`null` = geçici yatak). Bitmiş işte yalnız ses yeniden karılır (görüntü aynen), kontrol yeniden çalışır;
 geçmezse eski video kalır. İş için seçili müzik `GET /api/is/:ad` içinde isteğe bağlı `muzik: {kimlik, ad, gecici}`.
+Ayrıntı (B3): `muzik_degistir` (bitmiş işte yeniden karma) henüz YOK; bu turda `POST /api/is/:ad/muzik` yalnız render öncesi: `asama === "bitti"` ya da `adimlar.kur === "bitti"` → 409 `is_bitti`. `db` -30..-6 dB (verilmezse ajan/varsayılan), `ofset` 0..600 sn (verilmezse 0); ücretli çağrı yok (`ucretli_onay` gerekmez). Müzik adımı bitmiş ama render başlamamışsa yan koşu (olaylar `tur: "motor"`). Bilinmeyen kimlik ya da `tur: "sfx"` 422. `ogeler[]` ek olarak `tur: "muzik"|"sfx"` taşır. `al`: geçersiz girdi 422, `dosya` biçimi 400; `sil`: kullanımda 409 `kullanimda`, kimlik `^m-[a-z0-9]{10}$` değilse 400. Medya `audio/wav`.
 
 ### 4.8 Galeri — `galeri`
 `GET /api/galeri?q=&oyun=&tur=&sirala=&adet=&imlec=` → `galeri.json`
@@ -181,3 +183,4 @@ Video: `GET /api/is/:ad/varyant/:kimlik/medya/video`.
 2026-11-25: ilk sözleşme. Değişiklikler bu listeye tarihle eklenir.
 - 2026-11-26: §2–3 gerçek davranışa göre düzeltildi; `surdur` `goruntu_yetersiz`i kabul eder; `metin-onayla` 422 koşulları; 4.13 `eksik`.
 - 2026-11-26: B2: `taslak_onizleme` çalışıyor (§4.5 ayrıntıları).
+- 2026-11-26: B3: `stil_hazir`, `marka_seti`, `muzik_kitapligi`, `cekim_onerileri`, `ozgunluk` çalışıyor; §4.6–4.7 ayrıntıları.

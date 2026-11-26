@@ -10,8 +10,10 @@
     "vurgu": "#FFD400"
    },
    "altyazi": {
-    "boy": 92,
-    "buyuk_harf": true
+    "boyut": 92,
+    "buyuk_harf": true,
+    "agirlik": "Black",
+    "etkin_renk": "vurgu"
    }
   }
  ]
