@@ -124,8 +124,9 @@ def test_dakikalik_eski_dosya_saniyelinin_onunde_siralanmaz(tmp_path):
 
 
 def test_gta_ham_ad_takma_adlara_eklenmez():
-    """kanca kuralı gevşemesin: "Grand Theft Auto VI" yazımı ilk cümlede kabul edilmez."""
+    """Resmi tam ad kancada kabul edilir, takma adlara eklenmez."""
     o = oyun.oyun_bilgisi({"oyun": {"ad": "Grand Theft Auto VI", "kisa_ad": "the"}})
     assert o["takma_adlar"] == ["GTA VI"]
-    assert oyun.ilk_cumle_gecer("There's a ghost in Grand Theft Auto VI at night.", o)[0] is False
+    assert oyun.ilk_cumle_gecer(
+        "There's a ghost in Grand Theft Auto VI at night.", o)[0] is True  # resmi tam ad kabul: kullanıcı kararı (26 Kas)
     assert oyun.ilk_cumle_gecer("There's a ghost in GTA 6 at night.", o)[0] is True

@@ -8,6 +8,8 @@ import type { Oyun } from "./tipler.js";
 export type OyunHam = { ad: string; kisa_ad?: string | null; takma_adlar?: string[] | null; yayinci?: string | null };
 
 const VARSAYILAN = { ad: "GTA 6", kisa_ad: "GTA 6", takma_adlar: ["GTA VI"], yayinci: "Rockstar Games" };
+// resmi tam ad: kullanıcı kararı (26 Kas, ana oturum)
+const RESMI_AD_GTA = "Grand Theft Auto VI";
 const GTA_KISA = new Set(["gta-6", "gta-vi", "gta6", "gtavi", "grand-theft-auto-vi", "grand-theft-auto-6"]);
 const KESME = "'’";
 const SOZ = "[\\p{L}\\p{N}_]"; // Python `\w` (Unicode harf, rakam, alt çizgi)
@@ -64,9 +66,14 @@ function adKalibi(ad: string): string {
   return parcalar.join("\\s?"); // sözcükler arası: hiç ya da TEK boşluk/satır sonu
 }
 
-/** ad, kisa_ad ve takma adları kabul eden desen; büyük/küçük harf duyarlı. */
+function resmiAd(oyun: { ad: string }): string {
+  return GTA_KISA.has(kisa(oyun.ad)) ? RESMI_AD_GTA : oyun.ad;
+}
+
+/** ad, kisa_ad, takma adlar ve resmi adı kabul eden desen; büyük/küçük harf duyarlı. */
 export function adDeseni(oyun: { ad: string; kisa_ad?: string | null; takma_adlar?: string[] | null }): RegExp {
-  const adlar = [oyun.ad, oyun.kisa_ad || oyun.ad, ...(oyun.takma_adlar ?? [])].map((x) => x.trim()).filter((x) => x !== "");
+  const adlar = [oyun.ad, oyun.kisa_ad || oyun.ad, ...(oyun.takma_adlar ?? []), resmiAd(oyun)]
+    .map((x) => x.trim()).filter((x) => x !== "");
   const kaliplar = [...new Set(adlar)].map(adKalibi);
   return new RegExp(`(?<!${SOZ})(?:${kaliplar.join("|")})(?!${SOZ})`, "u");
 }

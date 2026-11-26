@@ -95,6 +95,22 @@ def test_gta_madde_metinleri_degismedi(tmp_path):
     assert (rapor.stat().st_mtime_ns if rapor.exists() else None) == once   # gerçek iş dizinine dokunulmadı
 
 
+def test_gta_resmi_tam_ad_kanca_kurali(tmp_path):
+    is_kur(tmp_path, None, konu="UFO", metin="There's a UFO in Grand Theft Auto VI, look.")
+    render = calis(KUR, "cekimler.json", cwd=tmp_path)
+    assert render.returncode == 0, render.stderr[-2000:]
+
+    gecer = calis(KONTROL, tmp_path)
+    madde = "| Kanca kuralı: ilk cümlede 'GTA 6' (B kalıbı) |"
+    assert any(x.startswith(f"{madde} EVET |") for x in satirlar(tmp_path))
+    assert gecer.returncode == 0, gecer.stderr[-1500:]
+
+    (tmp_path / "metin.txt").write_text("There's a UFO in Grand Theft Auto 6, look.")
+    duser = calis(KONTROL, tmp_path)
+    assert any(x.startswith(f"{madde} HAYIR |") for x in satirlar(tmp_path))
+    assert duser.returncode == 1, duser.stderr[-1500:]
+
+
 @pytest.fixture(scope="module")
 def rdr_is(tmp_path_factory):
     d = tmp_path_factory.mktemp("rdr")

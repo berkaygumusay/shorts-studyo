@@ -10,6 +10,8 @@ import unicodedata
 from pathlib import Path
 
 VARSAYILAN = {"ad": "GTA 6", "kisa_ad": "GTA 6", "takma_adlar": ["GTA VI"], "yayinci": "Rockstar Games"}
+# resmi tam ad: kullanıcı kararı (26 Kas, ana oturum)
+RESMI_AD_GTA = "Grand Theft Auto VI"
 
 # GTA 6'nın kabul edilen yazımları (kisa() sonrası): hepsi varsayılan oyundur
 _GTA_KISA = {"gta-6", "gta-vi", "gta6", "gtavi", "grand-theft-auto-vi", "grand-theft-auto-6"}
@@ -49,6 +51,10 @@ def kisa(metin):
     return s
 
 
+def resmi_ad(oyun):
+    return RESMI_AD_GTA if kisa(oyun["ad"]) in _GTA_KISA else oyun["ad"]
+
+
 def _ad_kalibi(ad):
     kelimeler = ad.split()
     parcalar = []
@@ -59,8 +65,8 @@ def _ad_kalibi(ad):
 
 
 def ad_deseni(oyun):
-    """ad, kisa_ad ve takma adları kabul eden desen; büyük/küçük harf duyarlı."""
-    adlar = [oyun["ad"], oyun.get("kisa_ad") or oyun["ad"], *oyun.get("takma_adlar", [])]
+    """ad, kisa_ad, takma adlar ve resmi adı kabul eden desen; büyük/küçük harf duyarlı."""
+    adlar = [oyun["ad"], oyun.get("kisa_ad") or oyun["ad"], *oyun.get("takma_adlar", []), resmi_ad(oyun)]
     kaliplar = []
     for a in dict.fromkeys(x.strip() for x in adlar if x and x.strip()):
         kaliplar.append(_ad_kalibi(a))
