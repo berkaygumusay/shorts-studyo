@@ -2,7 +2,8 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { GecersizGirdi, MotorHatasi } from "./hatalar.js";
+import { KILIT_ILETISI } from "./butunluk.js";
+import { GecersizGirdi, Kilitli, MotorHatasi } from "./hatalar.js";
 import { muzikKimligi, muzikKoku, muzikListesiCoz, type MuzikAlGirdisi, type MuzikListesi } from "./muzik.js";
 import { DogrulamaKaydiSemasi, type DogrulamaKaydi, type Oyun } from "./tipler.js";
 import { adGecerli, isYolu, motorOrtami, type Kokler } from "./yollar.js";
@@ -53,7 +54,7 @@ export const VARSAYILAN_MUTLAK_MS = 60 * DAKIKA_MS;
 /** Sıra şeridi dışında çalışan kısa komutlar: süreç kaydına girmez (şerit komutunun kaydını ezmesin). */
 const KAYITSIZ_KOMUTLAR = new Set(["kimlik", "onayla"]);
 
-export type SurecKaydi = { basladi: (pid: number) => void; bitti: () => void };
+export type SurecKaydi = { basladi: (pid: number) => void; bitti: (pid: number) => void };
 /** Zamanlayıcı: `fn`'i `ms` sonra çağırır; dönen işlev iptal eder. Testlerde enjekte edilir (varsayılan setTimeout). */
 export type Zamanci = (fn: () => void, ms: number) => () => void;
 const gercekZamanci: Zamanci = (fn, ms) => {
@@ -63,6 +64,7 @@ const gercekZamanci: Zamanci = (fn, ms) => {
 };
 
 export type MotorSecenekleri = {
+  kilitli?: () => boolean;
   /** Boşta kalma sınırları (komut → ms). */
   sureSinirlari?: Readonly<Record<string, number>>;
   /** Mutlak tavanlar (komut → ms). */
@@ -225,7 +227,7 @@ function icinde(yol: string, kok: string): boolean {
 
 type Ortam = Record<string, string | undefined>;
 type SatirGeriCagrisi = (ad: string | null, akis: "out" | "err", metin: string) => void;
-type Secenek = { is?: string; sinyal?: AbortSignal; ekEnv?: Record<string, string> };
+type Secenek = { is?: string; sinyal?: AbortSignal; ekEnv?: Record<string, string>; hazirla?: () => void };
 
 export class Motor {
   constructor(
@@ -246,6 +248,8 @@ export class Motor {
   }
 
   private async calis(arg: string[], sec: Secenek = {}): Promise<{ out: string; err: string; kod: number }> {
+    if (this.secenek.kilitli?.() === true) throw new Kilitli(KILIT_ILETISI);
+    sec.hazirla?.();
     const ad = sec.is ?? null;
     const satir = this.satir;
     const komut = arg[0] ?? "";
@@ -269,6 +273,7 @@ export class Motor {
     const sinyal = sec.sinyal !== undefined ? AbortSignal.any([sec.sinyal, sureIptali.signal]) : sureIptali.signal;
     const kayitsiz = KAYITSIZ_KOMUTLAR.has(komut) || (komut === "muzik" && arg[1] === "liste");
     const kayit = komut === "seslendir" ? this.secenek.bekleKaydi : kayitsiz ? undefined : this.secenek.surecKaydi;
+    let pgid: number | undefined;
     try {
       return await this.c(path.join(this.k.depo, "motor.sh"), arg, {
         cwd: this.k.depo,
@@ -278,7 +283,12 @@ export class Motor {
           yenile();
           satir?.(ad, akis, this.maske(metin));
         },
-        ...(kayit !== undefined ? { basladi: (pid: number) => kayit.basladi(pid) } : {}),
+        ...(kayit !== undefined ? {
+          basladi: (pid: number) => {
+            pgid = pid;
+            kayit.basladi(pid);
+          },
+        } : {}),
       });
     } catch (h) {
       if (sureAsildi !== null && sec.sinyal?.aborted !== true) {
@@ -288,9 +298,9 @@ export class Motor {
     } finally {
       mutlakIptal();
       bostaIptal();
-      if (kayit !== undefined) {
+      if (kayit !== undefined && pgid !== undefined) {
         try {
-          kayit.bitti();
+          kayit.bitti(pgid);
         } catch {
           /* kayıt silinemedi */
         }
@@ -466,13 +476,18 @@ export class Motor {
     this.isAdi(is);
     const arg = ["kontrol", is];
     const rapor = path.join(isYolu(this.k, is), "KONTROL.md");
-    // Eski rapor çağrıdan önce kenara alınır: çağrıdan sonra KONTROL.md varsa bu çalışmanın raporudur.
-    try {
-      fs.renameSync(rapor, path.join(path.dirname(rapor), "KONTROL.onceki.md"));
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
-    }
-    const r = await this.calis(arg, { is, sinyal });
+    const r = await this.calis(arg, {
+      is,
+      sinyal,
+      hazirla: () => {
+        // Eski rapor süreçten önce kenara alınır: sonra KONTROL.md varsa bu çalışmanın raporudur.
+        try {
+          fs.renameSync(rapor, path.join(path.dirname(rapor), "KONTROL.onceki.md"));
+        } catch (e) {
+          if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+        }
+      },
+    });
     let metin: string | null = null;
     try {
       metin = fs.readFileSync(rapor, "utf8");

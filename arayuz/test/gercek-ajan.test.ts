@@ -776,6 +776,18 @@ describe("kapanış sırası ve artık ajan", () => {
         expect(JSON.parse(fs.readFileSync(kayitYolu(EV(), ISLER()), "utf8")).pgid).toBe(4242);
       });
 
+      it.each(["motor", "bekle"] as const)("%s kaydını yalnız eşleşen süreç grubu silebilir", (tur) => {
+        const yol = kayitYolu(EV(), ISLER(), tur);
+        kayitYaz({ ev: EV(), isler: ISLER(), pgid: 4242, baslangic: BASLANGIC, tur });
+        kayitYaz({ ev: EV(), isler: ISLER(), pgid: 5151, baslangic: BASLANGIC, tur });
+
+        kayitSil(EV(), ISLER(), tur, 4242);
+        expect(JSON.parse(fs.readFileSync(yol, "utf8")).pgid).toBe(5151);
+
+        kayitSil(EV(), ISLER(), tur, 5151);
+        expect(fs.existsSync(yol)).toBe(false);
+      });
+
       it("doğrulanmış motor grubu öldürülür (bash <motor.sh> ... ve doğrudan <motor.sh>), kayıt silinir; ajan kaydına dokunulmaz", () => {
         kayitYaz({ ev: EV(), isler: ISLER(), pgid: 4242, baslangic: BASLANGIC });
         yaz(dogru);

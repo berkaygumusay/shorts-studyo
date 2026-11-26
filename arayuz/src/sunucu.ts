@@ -379,8 +379,14 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     return yanit(200, marka.ayarla(g));
   });
 
-  app.get("/api/muzik", async () => yanit(200, await b.motor.muzikListe()));
-  app.get("/api/muzik/:kimlik/medya", (c) => muzikMedyaYaniti(b.motor, muzikKimligi(c.req.param("kimlik")), c.req.header("range")));
+  app.get("/api/muzik", async () => {
+    if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
+    return yanit(200, await b.motor.muzikListe());
+  });
+  app.get("/api/muzik/:kimlik/medya", (c) => {
+    if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
+    return muzikMedyaYaniti(b.motor, muzikKimligi(c.req.param("kimlik")), c.req.header("range"));
+  });
   app.post("/api/muzik/al", async (c) => {
     const g = await govdeOku(c, MuzikAlGirdisi);
     if (g instanceof Response) return g;

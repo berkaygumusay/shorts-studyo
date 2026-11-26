@@ -18,7 +18,7 @@ import { adGecerli, isYolu, type Kokler } from "./yollar.js";
 
 export type Dosyalar = Pick<
   typeof import("node:fs"),
-  "readFileSync" | "lstatSync" | "writeFileSync" | "renameSync" | "copyFileSync" | "appendFileSync" | "existsSync" | "mkdirSync" | "readdirSync" | "rmSync"
+  "readFileSync" | "lstatSync" | "openSync" | "fstatSync" | "closeSync" | "writeFileSync" | "renameSync" | "appendFileSync" | "existsSync" | "mkdirSync" | "readdirSync" | "rmSync"
 >;
 
 type Saat = () => Date;
@@ -92,16 +92,24 @@ export function isYaz(k: Kokler, ad: string, kayit: IsKaydi, fs: Dosyalar = node
   const gecerli = semayla(IsKaydiSemasi, kayit, yol);
   // Motor (topla.py) aynı dosyaya başka anahtarlar yazabilir; tanımadıklarımızı koru.
   let mevcut: unknown = null;
-  try {
-    mevcut = jsonOku(yol, fs);
-  } catch (e) {
-    if (!(e instanceof BozukJson)) throw e;
-    // Kesik is.json yazımı engellemez: bozuk dosya bir kez (önceki .bozuk ezilmez) KOPYALANARAK kenara alınır; asıl dosya
-    // yerinde kalır ve aşağıda atomik olarak üzerine yazılır (yazım başarısızsa kayıt hiç kaybolmaz, geri alma gerekmez).
+  if (fs.lstatSync(yol, { throwIfNoEntry: false })?.isFile()) {
+    const fd = fs.openSync(yol, nodeFs.constants.O_RDONLY | nodeFs.constants.O_NOFOLLOW | nodeFs.constants.O_NONBLOCK);
+    let icerik: Buffer;
     try {
-      fs.copyFileSync(yol, `${yol}.bozuk`, nodeFs.constants.COPYFILE_EXCL);
-    } catch (c) {
-      if ((c as NodeJS.ErrnoException).code !== "EEXIST") throw c;
+      if (!fs.fstatSync(fd).isFile()) throw new Error(`iş kaydı düz dosya değil: ${yol}`);
+      icerik = fs.readFileSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+    try {
+      mevcut = JSON.parse(icerik.toString("utf8"));
+    } catch {
+      // Kesik dosyayı bir kez yedekle. Atomik yazım başarısız olursa asıl dosya yerinde kalır.
+      try {
+        fs.writeFileSync(`${yol}.bozuk`, icerik, { flag: "wx" });
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+      }
     }
   }
   const korunan = nesneMi(mevcut) ? mevcut : {};

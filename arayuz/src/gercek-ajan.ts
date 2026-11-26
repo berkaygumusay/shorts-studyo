@@ -10,6 +10,7 @@ import { z } from "zod";
 import type { Ajan, AjanAsamasi, AjanIstegi, AjanSinirlari, AjanSonucu } from "./ajan.js";
 import { ASAMA_ARACLARI, RET_NEDENI, TUM_ARACLAR, YAPILANDIRILMIS_CIKTI_ARACI, aracKarari } from "./ajan-izinleri.js";
 import type { AjanModelleri } from "./ajan-modelleri.js";
+import { duzDosyaOku } from "./duz-dosya.js";
 import { AjanCiktiHatasi, AjanGirisHatasi, AjanKactiHatasi, AjanOturumYokHatasi, AjanSinirHatasi } from "./hatalar.js";
 import {
   CLI_EK_CALISTIRILABILIR,
@@ -202,11 +203,18 @@ export function kayitYaz(o: { ev: string; isler: string; pgid: number; baslangic
   renameSync(gecici, dosya);
 }
 
-/** Kaydı siler; kayıt dizini sembolik bağ ya da yabancıysa hiçbir şeye dokunmaz. Dosya sembolik bağsa yalnız bağ silinir. */
-export function kayitSil(ev: string, isler: string, tur: KayitTuru = "ajan"): void {
+/** Güvenli kayıt dizininde siler. pgid verilirse yalnız o gruba ait düz kayıt dosyasını siler. */
+export function kayitSil(ev: string, isler: string, tur: KayitTuru = "ajan", pgid?: number): void {
   try {
     if (!dizinGuvenli(kayitDizini(ev))) return;
-    rmSync(kayitYolu(ev, isler, tur), { force: true });
+    const yol = kayitYolu(ev, isler, tur);
+    if (pgid !== undefined) {
+      const okuma = duzDosyaOku(yol);
+      if (okuma.tur !== "dosya") return;
+      const kayit = JSON.parse(okuma.bytes.toString("utf8")) as { pgid?: unknown } | null;
+      if (kayit?.pgid !== pgid) return;
+    }
+    rmSync(yol, { force: true });
   } catch {
     /* silinemedi */
   }

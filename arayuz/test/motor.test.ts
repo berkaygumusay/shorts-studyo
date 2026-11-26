@@ -4,7 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import type { Kokler } from "../src/yollar.js";
 import { motorOrtami } from "../src/yollar.js";
-import { GecersizGirdi, MotorHatasi } from "../src/hatalar.js";
+import { KILIT_ILETISI } from "../src/butunluk.js";
+import { GecersizGirdi, Kilitli, MotorHatasi } from "../src/hatalar.js";
 import type { Oyun } from "../src/tipler.js";
 import { araSil, gercekCalistirici, kaynaklariSil, Motor, MUTLAK_SINIRLAR_MS, SURE_SINIRLARI_MS, VARSAYILAN_SURE_MS, type Calistirici, type SurecKaydi, type Zamanci } from "../src/motor.js";
 import { dosyaIcerigiBekle, kosulBekle } from "./yardimci/bekle.js";
@@ -45,6 +46,57 @@ beforeEach(() => {
 function motor(env: Record<string, string | undefined> = { HOME: "/h" }, satir?: ConstructorParameters<typeof Motor>[3]) {
   return new Motor(k, sahte, env, satir);
 }
+
+it("motor her çağrıda kilidi okur ve kilitliyken komutları, zamanlayıcıları ve rapor taşımayı engeller", async () => {
+  let kilitli = false;
+  let zamanlayiciSayisi = 0;
+  const m = new Motor(k, sahte, {}, undefined, {
+    kilitli: () => kilitli,
+    zamanci: () => {
+      zamanlayiciSayisi++;
+      return () => {};
+    },
+  });
+  await m.sik("is1");
+  expect(cagrilar.map((c) => c.arg)).toEqual([["sik", "is1"]]);
+  expect(zamanlayiciSayisi).toBe(2);
+  cagrilar.length = 0;
+  zamanlayiciSayisi = 0;
+  kilitli = true;
+
+  const dizin = path.join(k.isler, "is1");
+  fs.mkdirSync(dizin);
+  const rapor = path.join(dizin, "KONTROL.md");
+  fs.writeFileSync(rapor, "eski rapor");
+  const parca = "m-abcdefghij";
+  const komutlar = {
+    kimlik: () => m.kimlik("Bigfoot"),
+    tara: () => m.tara(oyun, "gizem"),
+    dogrula: () => m.dogrula(oyun, path.join(k.kuyruk, "tarama.jsonl"), {}),
+    onayla: () => m.onayla("bigfoot--konu"),
+    topla: () => m.topla("is1", "bigfoot--konu"),
+    seslendir: () => m.seslendir("is1"),
+    sik: () => m.sik("is1"),
+    zaman: () => m.zaman("is1"),
+    muzikGecici: () => m.muzikGecici("is1"),
+    muzikListe: () => m.muzikListe(),
+    muzikAl: () => m.muzikAl({ dosya: "parca.wav", ad: "Parça", sanatci: "Sanatçı", lisans: { tur: "CC0", kaynak: "arşiv", not: "" } }),
+    muzikSil: () => m.muzikSil(parca),
+    muzikSec: () => m.muzikSec("is1", parca),
+    kur: () => m.kur("is1"),
+    taslak: () => m.taslak("is1"),
+    kontrol: () => m.kontrol("is1"),
+    paket: () => m.paket("is1"),
+  };
+  for (const [ad, komut] of Object.entries(komutlar)) {
+    await expect.soft(komut(), ad).rejects.toBeInstanceOf(Kilitli);
+  }
+  await expect(m.sik("is1")).rejects.toThrow(KILIT_ILETISI);
+  expect(cagrilar).toHaveLength(0);
+  expect(zamanlayiciSayisi).toBe(0);
+  expect(fs.readFileSync(rapor, "utf8")).toBe("eski rapor");
+  expect(fs.existsSync(path.join(dizin, "KONTROL.onceki.md"))).toBe(false);
+});
 
 describe("Motor argv ve ortam", () => {
   it("kimlik: konu yoksa bayraksız, varsa --konu; stdout JSON", async () => {
@@ -447,6 +499,31 @@ describe("Motor: iptal sinyali, süre sınırı, süreç kaydı", () => {
     expect(r.kod).toBe(0);
     expect(pidler).toHaveLength(1);
     expect(pidler[0]).toBeGreaterThan(1);
+  });
+
+  it("süreç kaydı bitişi çağrının kendi pid'ini taşır; başlamayan süreç kaydı silemez", async () => {
+    const biten: number[] = [];
+    let ilkBitir: (() => void) | undefined;
+    const m = new Motor(k, async (_komut, arg, s) => {
+      if (arg[1] === "baslamadi") throw new Error("süreç başlatılamadı");
+      if (arg[1] === "ilk") {
+        s.basladi?.(4242);
+        await new Promise<void>((coz) => { ilkBitir = coz; });
+      } else {
+        s.basladi?.(5151);
+      }
+      return { kod: 0, out: "", err: "" };
+    }, {}, undefined, {
+      surecKaydi: { basladi: () => {}, bitti: (pid: number) => void biten.push(pid) },
+    });
+
+    const ilk = m.zaman("ilk");
+    await expect(m.zaman("baslamadi")).rejects.toThrow("süreç başlatılamadı");
+    await m.zaman("ikinci");
+    ilkBitir!();
+    await ilk;
+
+    expect(biten).toEqual([5151, 4242]);
   });
 });
 
