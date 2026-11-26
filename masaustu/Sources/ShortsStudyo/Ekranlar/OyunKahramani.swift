@@ -18,9 +18,11 @@ struct OyunKahramani: View {
     /// Arama alanı ve çiplerin en çok genişliği (ana sayfa 12 sütunlu ızgaranın 8. sütun sonunu verir).
     var genislik: CGFloat = Tema.Boy.kahramanEnCok
     var baslangic = ""
+    var otomatikOdak = false
 
     init(model: StudyoModeli, baslik: String = "Hangi oyunun videosunu yapıyoruz?", sonOyunlar: [SonOyun] = [], ornekler: [String] = [],
-         baslangic: String = "", genislik: CGFloat = Tema.Boy.kahramanEnCok, ekran: BaslaticiEkrani = .ana) {
+         baslangic: String = "", genislik: CGFloat = Tema.Boy.kahramanEnCok, ekran: BaslaticiEkrani = .ana,
+         otomatikOdak: Bool = false) {
         self.model = model
         self.ekran = ekran
         self.baslik = baslik
@@ -28,6 +30,7 @@ struct OyunKahramani: View {
         self.ornekler = ornekler
         self.baslangic = baslangic
         self.genislik = genislik
+        self.otomatikOdak = otomatikOdak
     }
 
     var body: some View {
@@ -68,7 +71,10 @@ struct OyunKahramani: View {
                 .frame(maxWidth: genislik, alignment: .leading)
             }
         }
-        .onAppear { giris.gorunduYa() }
+        .onAppear {
+            giris.gorunduYa()
+            if otomatikOdak && kahraman.metin.isEmpty { odakta = true }
+        }
         .onDisappear { giris.ayrildi() }
     }
 
