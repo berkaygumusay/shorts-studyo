@@ -118,6 +118,11 @@ enum OnizlemeVerileri {
     static let anaSenaryolari = ["ana", "ana-bos", "ana-yukleniyor", "ana-hata", "ana-uzun", "yalniz-bekleyen", "yalniz-suren", "palet-sonuc", "palet-bos", "kenar-uzun"]
     static let galeriSenaryolari = ["galeri", "galeri-bos", "galeri-secim", "karsilastir"]
     static let kitaplikSenaryolari = ["stiller", "marka", "muzik", "muzik-bos"]
+    static let metinKitaplikSenaryolari = ["metin", "metin-muzik-onay"]
+
+    static func isKitaplikOnizlemeMuzigi(senaryo: String) -> String? {
+        senaryo == "metin-muzik-onay" ? "m-ornek00001" : nil
+    }
 
     static func kitaplikBaslangici(senaryo: String) -> KitaplikOnizlemeBaslangici? {
         switch senaryo {

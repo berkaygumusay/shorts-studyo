@@ -175,7 +175,7 @@ private struct StilKarti: View {
     }
 }
 
-private struct StilOnizlemesi: View {
+struct StilOnizlemesi: View {
     let stil: StilHazirAyari
 
     private var agirlik: Font.Weight {

@@ -22,6 +22,7 @@ private enum BittiSekmesi: String {
 
 /// Bitmiş işi ve önceki video paketini incelemek için ortak salt okunur ekran.
 struct BittiEkrani: View {
+    private let isOturumu: IsOturumu?
     @Environment(\.sayfaPayi) private var sayfaPayi
     @Environment(\.gorselYukle) private var agaCik
     @State private var o: any BittiKaynagi
@@ -32,12 +33,14 @@ struct BittiEkrani: View {
     @State private var secim: BittiSekmesi = .yayin
 
     init(isOturumu: IsOturumu) {
+        self.isOturumu = isOturumu
         _o = State(initialValue: isOturumu.bittiOturumu(eylemler: .sistem))
         _kontrol = State(initialValue: isOturumu.kontrolOkuma())
         _cekimler = State(initialValue: isOturumu.cekimOkuma())
     }
 
     init(paketOturumu: PaketOturumu) {
+        isOturumu = nil
         _o = State(initialValue: paketOturumu)
         _kontrol = State(initialValue: paketOturumu.kontrolOkuma())
     }
@@ -91,6 +94,16 @@ struct BittiEkrani: View {
                     }
                     if let not = o.baslikNotu {
                         Rozet(metin: not, tur: .bilinmiyor)
+                    }
+                    if let yanit = isOturumu?.veri, yanit.stil != nil || yanit.muzik != nil {
+                        AkisDuzeni(aralik: Tema.Bosluk.s) {
+                            if let stil = yanit.stil {
+                                Rozet(metin: "Stil: \(stil)", tur: .notr)
+                            }
+                            if let muzik = yanit.muzik {
+                                Rozet(metin: muzik.gecici ? "Geçici müzik" : "Müzik: \(muzik.ad)", tur: .notr)
+                            }
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
