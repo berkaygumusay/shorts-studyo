@@ -6,12 +6,13 @@ Codex yalnızca brifte yazanı bilir: oturumun geçmişini, spec'i, kararları g
 ## Çağrı (yalnız bu biçim)
 
 ```bash
-codex exec -m gpt-6.2-sol -c model_reasoning_effort=high -c 'notify=[]' \
+codex exec -m gpt-6.2-sol -c model_reasoning_effort=high -c 'service_tier="priority"' -c 'notify=[]' \
   -s workspace-write --ephemeral -C <worktree mutlak yolu> \
   -o <worktree>/.superpowers/codex/<görev>-rapor.md \
   - < <worktree>/.superpowers/codex/<görev>-brif.md
 ```
 
+- `service_tier="priority"` = Codex'in "Fast" kipi (2x hız, ChatGPT kullanımından daha çok yer; kullanıcı kararı 26 Kas).
 - `-o` yolu `..` içermez (Codex normalize yol ister). Brif dosyası `.superpowers/codex/` altında (git dışı).
 - `danger-full-access`, `--dangerously-*`, `--add-dir ~` ya da ev dizini geneli verme. `notify=[]` zorunlu (ekrana pencere gelmesin).
 - Arka planda çalıştır (`run_in_background`), en çok 30 dk; aynı worktree'de aynı anda tek Codex. Bitince `git status` ve `git diff --stat` ile ne değiştiğine bak.
