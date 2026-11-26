@@ -25,3 +25,5 @@ Sözleşme: `docs/api-v3.md`. Spec: `../specs/2026-11-25-plan-3-superapp.md`. Da
 - Ruling: motor komut süre sınırı boşta kalma süresine göre (çıktı geldikçe uzar) + geniş mutlak tavan; topla dökümü/kareleri yeniden kullanır.
 - Ruling: ön kapı retleri ayrı bütçe (`on_kapi_turu` ≤ 3), kontrol turu yemez; kontrol.py/kur.py karşılığı olmayan denetimler uyarı; z<1 kırpılır; kelime sınırı = hedef_wps × 59.
 - Ruling: kurgu_bak hatası eskisi gibi iş `hata` (sessiz paketleme yok).
+- Ruling: motor süreç kaydını süreç başına ayırmak (küçük madde) yapılmadı — kayıtlı motor komutları tek sırada birer birer koşar, kimlik/onayla kayıt dışı; çakışma yolu yok.
+- Kod yazımı bu turdan itibaren Codex (gpt-6.2-sol, high); denetim Opus.
