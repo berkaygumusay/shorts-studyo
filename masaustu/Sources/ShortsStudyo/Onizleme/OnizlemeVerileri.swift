@@ -7,6 +7,16 @@ enum OnizlemeVerileri {
     static let kimlik = "kesif-20261123-a1"
     static let olusturma = "2026-11-23T10:00:00.000Z"
 
+    static let bittiBaslangiclari: [String: BittiOnizlemeBaslangici] = [
+        "bitti-yayin": .yayin,
+        "bitti-varyant": .varyant(sira: 0),
+        "bitti-muzik": .muzik(kimlik: "m-ornek00003"),
+        "bitti-cekim": .cekim(sira: 0),
+    ]
+    static let bittiYetenekleri: Set<String> = [
+        "yayin_paketi", "varyantlar", "muzik_degistir", "cekim_yeniden", "muzik_kitapligi", "cekimler", "kontrol_yapisal",
+    ]
+
     static let ekStiller = [
         StilHazirAyari(kimlik: "neon", ad: "Neon", aciklama: "Parlak camgöbeği vurgu", hazir: true, varsayilan: false,
                       renkler: ["vurgu": "#3DF5FF"], altyazi: StilAltyazi(boy: 92, buyukHarf: true)),

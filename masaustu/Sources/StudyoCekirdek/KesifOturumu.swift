@@ -356,6 +356,15 @@ public final class IsOturumu {
         MuzikDegisimOturumu(api: api, model: model, ad: ad, yukleyici: yukleyici, degisimOkumasi: muzikDegisimOkumasi())
     }
 
+    public func bittiB4Kaynaklari() -> (
+        model: StudyoModeli,
+        kapakAdayiOku: @Sendable (Int) async -> ApiSonuc<Data>,
+        varyantVideoURL: @MainActor (String) -> URL
+    ) {
+        (model, { [api, ad] n in await api.kapakAdayi(ad: ad, n: n) },
+         { [api, ad] kimlik in api.varyantVideoURL(ad: ad, kimlik: kimlik) })
+    }
+
     public func kitaplikSecimi() -> IsKitaplikSecimi {
         IsKitaplikSecimi(api: api, model: model, ad: ad,
                         kaydiOku: { [weak yukleyici] in (yukleyici?.veri?.kayit, yukleyici?.okumaSayisi ?? 0) },
