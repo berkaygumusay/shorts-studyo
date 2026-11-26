@@ -20,6 +20,7 @@ Kullanım:  kur.py cekimler.json                     # tam render -> ayar.cikti
            kur.py cekimler.json --bas 0 --son 3.6   # parça render (kanca önizlemesi)
            kur.py cekimler.json --kare 0.2,5,12     # yalnız PNG -> <tablo dizini>/kontrol/
            kur.py cekimler.json --taslak            # yarı boyut ve fps -> cikti/<ad>-taslak.mp4
+           kur.py cekimler.json --yalniz-ses        # ayar.cikti videosunda yeniden miks ve ses değişimi
 Video parçaları ara/cekim/ altında önbelleğe alınır. MOTOR_KUR_ONBELLEK=0 okumayı kapatır.
 MOTOR_KUR_ISCI işçi sayısını belirler (varsayılan: çekirdek sayısının üçte biri, 1–4 arası).
 Yollar tablo dosyasının dizinine göredir.
@@ -971,7 +972,7 @@ def konusma_kisma(nar, kis):
     return (1 - aktif * (1 - 10 ** (kis / 20))).astype(np.float32)
 
 
-def miks(T, cekimler, bas, son, cikti: Path):
+def miks(T, cekimler, bas, son, cikti: Path, *, muzik_zorunlu=False):
     """Anlatım (0 dB referans) + müzik + SFX + kaynak sesi -> [bas, son] aralığı, -14 LUFS."""
     A = T["ayar"]
     N = int(round((son - bas) * SR))
@@ -986,6 +987,8 @@ def miks(T, cekimler, bas, son, cikti: Path):
     ozet = ["anlatım"]
     if M:
         m = ses_oku(yol(M["dosya"]), float(M.get("ofset", 0.0)) + bas, son - bas)
+        if muzik_zorunlu and not len(m):
+            sys.exit("müzik ofsetinde ses yok")
         lv = np.full(len(m), float(M.get("db", -18)), np.float32)
         tt = bas + np.arange(len(m), dtype=np.float32) / SR
         if M.get("seviye_noktalari"):
@@ -1753,6 +1756,49 @@ def render(a, baglam, bas, son, araliklar, beklenen, durum):
     print(cikti)
 
 
+def yalniz_ses(tablo):
+    global KOK
+    KOK = tablo.parent
+    T = json.loads(tablo.read_text())
+    A = T["ayar"]
+    cikti = KOK / A["cikti"]
+    if not cikti.is_file():
+        sys.exit(f"ses yenilenemedi: video yok ({cikti})")
+    adet = video_kare_sayisi(cikti)
+    if not adet:
+        sys.exit(f"ses yenilenemedi: video kareleri okunamadı ({cikti})")
+
+    sure = float(A["sure"])
+    fps = int(A.get("fps", 30))
+    cekimler = [
+        Cekim(d, A, T["kaynaklar"], i)
+        for i, d in enumerate(T["cekimler"], 1)
+        if d.get("kaynak_ses_db", A.get("kaynak_ses_db")) is not None
+    ]
+    ara = KOK / "ara"
+    ara.mkdir(exist_ok=True)
+    ara_cikti = yarim_yolu(cikti)
+    sahipsiz_temizle(cikti)
+    with tempfile.TemporaryDirectory(dir=ara) as gecici:
+        wav = Path(gecici) / "miks.wav"
+        try:
+            print("ses:", miks(T, cekimler, 0, sure, wav, muzik_zorunlu=True), file=sys.stderr)
+            sonuc = subprocess.run([
+                "ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(cikti), "-i", str(wav),
+                "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "256k",
+                "-af", f"apad=whole_len={math.ceil(adet * SR / fps)}",
+                "-shortest", "-movflags", "+faststart", str(ara_cikti),
+            ], capture_output=True)
+            if sonuc.returncode:
+                sys.exit(f"ses birleştirilemedi: {_son_satirlar(sonuc.stderr)}")
+            if video_kare_sayisi(ara_cikti) != adet:
+                sys.exit("ses birleştirilirken video kare sayısı değişti")
+            os.replace(ara_cikti, cikti)
+        finally:
+            ara_cikti.unlink(missing_ok=True)
+    print(cikti)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("tablo")
@@ -1762,7 +1808,17 @@ def main():
     ap.add_argument("--kare", default=None)
     ap.add_argument("--crf", type=int, default=17)
     ap.add_argument("--taslak", action="store_true")
+    ap.add_argument("--yalniz-ses", action="store_true")
     a = ap.parse_args()
+    if a.yalniz_ses:
+        if a.kare or a.taslak or a.cikti or a.bas != 0 or a.son is not None:
+            ap.error("--yalniz-ses tam ana video için kullanılır")
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+        try:
+            yalniz_ses(Path(a.tablo).resolve())
+        except (OSError, ValueError, KeyError, TypeError) as hata:
+            sys.exit("ses yenilenemedi: " + " | ".join(str(hata).splitlines()))
+        return
     if a.kare:
         baglam = hazirla(a)
         render_kaynaklarini_denetle(a, baglam, ())

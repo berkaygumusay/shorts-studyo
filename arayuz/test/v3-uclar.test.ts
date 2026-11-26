@@ -37,6 +37,7 @@ function kur(ek: { bakimSiniri?: { azamiGirdi?: number; azamiMs?: number } } = {
     oku: (ad: string) => (ad in kayitlar ? (kayitlar[ad] as unknown as IsKaydi) : null),
     taslakOku: () => ornek("is").taslak,
     onayliMetinOku: () => ornek("is").onayli_metin,
+    muzikDegisimDurumu: () => ({ durum: "bitti", hata: null, muzik: { kimlik: "m-abcdefghij", ad: "Ses", gecici: false } }),
   };
   const kesifKaydi = KesifSemasi.parse(ornek("kesif"));
   app = sunucuyuKur({
@@ -464,6 +465,7 @@ describe("ornekler/v3 sözleşmesi (örnek anahtar kümesi = gerçek yanıt)", (
       stiller: [stiller, await json("/api/stiller")],
       marka: [ornek("marka"), await json("/api/marka")],
       muzik: [muzik, await json("/api/muzik")],
+      "muzik-degisim": [ornek("muzik-degisim"), await json(`/api/is/${isAdi}/muzik-degisim`)],
     };
   }
 

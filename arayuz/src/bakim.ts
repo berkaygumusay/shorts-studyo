@@ -1,6 +1,6 @@
 // `GET /api/bakim` (docs/api-v3.md 4.13): disk kullanımı özeti. SALT OKUNUR, yalnız `lstat` (bağ izlenmez), eşzamansız fs
 // (olay döngüsü kilitlenmez), eleman ve zaman sınırlı. Sınır aşılırsa sayım eksiktir: yanıta `eksik: true` eklenir
-// (belgedeki örnekte yok; yalnız gerektiğinde bulunur). Silme yoktur: `silinebilir` şimdilik hep false.
+// (belgedeki örnekte yok; yalnız gerektiğinde bulunur).
 import fs from "node:fs";
 import path from "node:path";
 import { adGecerli, type Kokler } from "./yollar.js";
@@ -16,6 +16,7 @@ export type BakimSecenekleri = {
   azamiMs?: number;
   /** İşin `durum` değeri (okunamıyorsa null). */
   durum: (ad: string) => string | null;
+  bitti?: (ad: string) => boolean;
   /** Test için: boş disk (bayt). */
   diskBos?: (yol: string) => Promise<number | null>;
 };
@@ -133,6 +134,8 @@ export async function bakimOlc(k: Kokler, s: BakimSecenekleri): Promise<BakimYan
   let araToplam = 0;
   let araAdet = 0;
   let islerToplam = 0;
+  let bitmisKaynak = 0;
+  let bitmisAra = 0;
 
   for (const ad of (await altDizinler(k.isler)).sort()) {
     if (y.eksik) break;
@@ -141,6 +144,7 @@ export async function bakimOlc(k: Kokler, s: BakimSecenekleri): Promise<BakimYan
     if (!(await dizinMi(dizin))) continue;
     let boyut = 0;
     let kaynakBoyut = 0;
+    const bitti = s.bitti?.(ad) ?? false;
     for (const alt of (await altDizinler(dizin)).sort()) {
       if (!y.harca()) break;
       let c = yeniSay();
@@ -160,8 +164,10 @@ export async function bakimOlc(k: Kokler, s: BakimSecenekleri): Promise<BakimYan
       } else if (ARA_DIZINLERI.has(alt)) {
         araToplam += c.boyut;
         araAdet += c.dosya;
+        if (bitti) bitmisAra += c.boyut;
       }
     }
+    if (bitti) bitmisKaynak += kaynakBoyut;
     kaynakToplam += kaynakBoyut;
     islerToplam += boyut;
     isler.push({ ad, boyut, kaynak_boyut: kaynakBoyut, durum: s.durum(ad) });
@@ -179,8 +185,8 @@ export async function bakimOlc(k: Kokler, s: BakimSecenekleri): Promise<BakimYan
 
   isler.sort((a, b) => b.boyut - a.boyut || (a.ad < b.ad ? -1 : 1));
   const kalemler: BakimKalemi[] = [
-    { anahtar: "kaynaklar", ad: "İndirilen kaynak videolar", boyut: kaynakToplam, adet: kaynakAdet, silinebilir: false, aciklama: "İşlerin kaynak klasörlerindeki videolar (isler içinde sayılır)" },
-    { anahtar: "ara", ad: "Ara dosyalar", boyut: araToplam, adet: araAdet, silinebilir: false, aciklama: "Kurgu ara dosyaları (isler içinde sayılır)" },
+    { anahtar: "kaynaklar", ad: "İndirilen kaynak videolar", boyut: kaynakToplam, adet: kaynakAdet, silinebilir: bitmisKaynak > 0, aciklama: "İşlerin kaynak klasörlerindeki videolar (isler içinde sayılır)" },
+    { anahtar: "ara", ad: "Ara dosyalar", boyut: araToplam, adet: araAdet, silinebilir: bitmisAra > 0, aciklama: "Kurgu ara dosyaları (isler içinde sayılır)" },
     { anahtar: "onbellek", ad: "Önbellek", boyut: 0, adet: 0, silinebilir: false, aciklama: "Bu sürümde uygulamanın tuttuğu bir önbellek yok" },
     { anahtar: "paketler", ad: "İnceleme paketleri", boyut: paketBoyut, adet: paketAdet, silinebilir: false, aciklama: "Bitmiş videolar ve yayın metinleri" },
     { anahtar: "isler", ad: "İşler", boyut: islerToplam, adet: isler.length, silinebilir: false, aciklama: "Tüm iş klasörleri" },

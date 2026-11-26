@@ -119,6 +119,10 @@ const calistirici: Calistirici = async (_komut, arg, s) => {
           lisans: { tur: "CC0", kaynak: "örnek", not: "" }, bpm: null, kullanim: 0, eklendi: "2026-11-25T18:00:00Z" };
         return { kod: 0, out: JSON.stringify({ gelen_dizin: "/gelen", ogeler: [oge], gelen: [] }), err: "" };
       }
+      if (arg[1] === "sfx-kopyala") {
+        yaz(path.join(k.isler, arg[2]!, "ses", "sfx", `${arg[3]}.wav`), "wav");
+        return { kod: 0, out: "", err: "" };
+      }
       if (arg[1] !== "sec") throw new Error(`beklenmeyen müzik alt komutu: ${arg[1]}`);
       yaz(path.join(k.isler, arg[2]!, "ses", "muzik.wav"), "wav");
       yaz(path.join(k.isler, arg[2]!, "ses", "muzik.json"), JSON.stringify({ gecici: arg[3] === "gecici", kimlik: arg[3] }));
@@ -157,7 +161,7 @@ type Kurulum = { akis: IsAkisi; ajan: SahteAjan };
 
 function kur(
   senaryo: Senaryo = ILK_SENARYO([kurguAdimi(), kurguAdimi()]),
-  marka?: () => { stil: string | null; vurgu: string | null; acilis: string | null; not: string },
+  marka?: () => import("../src/marka.js").MarkaDurumu,
 ): Kurulum {
   const ajan = new SahteAjan({ kurgu_bak: BAK_TEMIZ, ...senaryo });
   const sarmal = {
@@ -389,7 +393,7 @@ describe("üretim: mutlu yol ve adım sırası", () => {
     kurgu.ayar.muzik = { db: -28, ofset: 1 };
     sureHook = (yol) => yol.endsWith("muzik.wav") ? 20 : 6;
     const { akis, ajan } = kur({ kurgu: kurguAdimi(JSON.stringify(kurgu)) },
-      () => ({ stil: "temiz", vurgu: "#aB01f0", acilis: "soru-karti", not: "" }));
+      () => ({ stil: "temiz", vurgu: "#aB01f0", acilis: "soru-karti", not: "", sfx: { kimlik: null, db: -18 } }));
     const son = await kos(akis);
     expect(son).toMatchObject({ durum: "bitti", kalip: { acilis: "soru-karti" } });
     expect(ajan.cagrilar[0]?.girdi).toMatchObject({ kalip: { acilis: { kimlik: "soru-karti" } } });
@@ -487,6 +491,39 @@ describe("üretim: mutlu yol ve adım sırası", () => {
     expect(akis.taslakDurumu(AD).durum).toBe("eski");
   });
 
+  it.each([
+    [undefined, "m-abcdefghij", -24],
+    [{ kimlik: "m-jihgfedcba" }, "m-jihgfedcba", -18],
+    [{ kimlik: null }, null, null],
+  ] as const)("üretimde etkin SFX seçimi %j", async (sfx_secim, kimlik, db) => {
+    kayitHazirla(sfx_secim === undefined ? {} : { sfx_secim });
+    const { akis } = kur(undefined, () => ({ stil: null, vurgu: null, acilis: null, not: "", sfx: { kimlik: "m-abcdefghij", db: -24 } }));
+    expect((await kos(akis)).durum).toBe("bitti");
+    const tablo = JSON.parse(fs.readFileSync(path.join(is(), "cekimler.json"), "utf8"));
+    if (kimlik === null) {
+      expect(argvler).not.toContainEqual(["muzik", "sfx-kopyala", AD, expect.anything()]);
+      expect(tablo).not.toHaveProperty("sfx");
+    } else {
+      expect(argvler.slice(3, 5)).toEqual([["muzik-gecici", AD], ["muzik", "sfx-kopyala", AD, kimlik]]);
+      const sinirlar = tablo.cekimler.slice(1).map((c: { bas: number }) => c.bas);
+      expect(sinirlar.length).toBeGreaterThan(0);
+      expect(tablo.sfx).toEqual(sinirlar.map((t: number) => ({ t, dosya: `ses/sfx/${kimlik}.wav`, db })));
+    }
+  });
+
+  it("kurgu sırasında değişen marka efektini tablo donmadan kopyalar", async () => {
+    kayitHazirla();
+    let kimlik = "m-abcdefghij";
+    ajanOnce = (asama) => { if (asama === "kurgu") kimlik = "m-jihgfedcba"; };
+    const { akis } = kur(undefined, () => ({ stil: null, vurgu: null, acilis: null, not: "", sfx: { kimlik, db: -24 } }));
+    expect((await kos(akis)).durum).toBe("bitti");
+    expect(argvler.filter((a) => a[1] === "sfx-kopyala")).toEqual([
+      ["muzik", "sfx-kopyala", AD, "m-abcdefghij"], ["muzik", "sfx-kopyala", AD, "m-jihgfedcba"],
+    ]);
+    const tablo = JSON.parse(fs.readFileSync(path.join(is(), "cekimler.json"), "utf8"));
+    expect(tablo.sfx).toEqual(tablo.cekimler.slice(1).map((c: { bas: number }) => ({ t: c.bas, db: -24, dosya: "ses/sfx/m-jihgfedcba.wav" })));
+  });
+
   it("tam yol: motor adımları sırayla, sunucu taslağı yazar, paket + islenen + temizlik", async () => {
     kayitHazirla();
     const { akis, ajan } = kur();
@@ -498,7 +535,7 @@ describe("üretim: mutlu yol ve adım sırası", () => {
     expect(son).toMatchObject({ asama: "bitti", durum: "bitti", hata: null, paket: path.join(k.inceleme, AD), kontrol_turu: 0 });
     expect(son.cekimler_sha).toMatch(/^[0-9a-f]{64}$/);
     expect(Object.values(son.adimlar).every((d) => d === "bitti")).toBe(true);
-    expect(fs.existsSync(path.join(is(), "kaynak"))).toBe(false); // temizlik
+    expect(fs.existsSync(path.join(is(), "kaynak"))).toBe(true); // temizlik
     expect(satirlar()).toEqual([
       { video_idler: ["AAAAAAAAAAA", "BBBBBBBBBBB"], anahtar: ["the", "ghost", "train"], oyun: OYUN.ad, aday: ADAY, durum: "inceleme" },
     ]);
@@ -723,7 +760,7 @@ describe("üretim: reddedilen taslak ve kontrol turları", () => {
     expect([sayim("kur"), sayim("kontrol"), sayim("paket")]).toEqual([2, 2, 1]);
     expect(son).toMatchObject({ asama: "bitti", durum: "bitti", kontrol_turu: 1, paket: path.join(k.inceleme, AD) });
     expect(satirlar()).toHaveLength(1);
-    expect(fs.existsSync(path.join(is(), "kaynak"))).toBe(false);
+    expect(fs.existsSync(path.join(is(), "kaynak"))).toBe(true);
   });
 
   it("kontrol çökerse (eski raporlu çıkış 1): hata, kurgu_duzelt çağrılmaz, paket 0", async () => {
@@ -1437,8 +1474,10 @@ describe("üretim: kontrol raporsuz çökme, disk, temizlik", () => {
     expect(kayit.hata?.ileti).toContain("disk boş alanı 2 GB'tan az");
   });
 
-  it("temizlik: kaynak/ ve ara/ silinir (yalnız iş dizini içinde), iş bitti", async () => {
+  it("temizlik: 5 GB altında kaynak/ ve ara/ silinir (yalnız iş dizini içinde), iş bitti", async () => {
+    diskHook = () => 4.99;
     kayitHazirla();
+    yaz(path.join(is(), "ara", "cekim", "onbellek.mp4"), "x");
     fs.mkdirSync(path.join(is(), "ara", "alt"), { recursive: true });
     fs.writeFileSync(path.join(is(), "ara", "alt", "gecici.wav"), "x");
     const { akis } = kur();
@@ -1447,6 +1486,19 @@ describe("üretim: kontrol raporsuz çökme, disk, temizlik", () => {
     expect(fs.existsSync(path.join(is(), "ara"))).toBe(false);
     expect(fs.existsSync(path.join(is(), "kaynak"))).toBe(false);
     expect(fs.existsSync(path.join(is(), "onay", "metin.txt"))).toBe(true);
+  });
+
+  it("temizlik: 5 GB varsa kaynakları ve çekim önbelleğini saklar", async () => {
+    diskHook = () => 5;
+    kayitHazirla();
+    yaz(path.join(is(), "ara", "cekim", "onbellek.mp4"), "kal");
+    yaz(path.join(is(), "ara", "alt", "gecici.wav"), "sil");
+    const { akis } = kur();
+    expect((await kos(akis)).durum).toBe("bitti");
+    expect(fs.readdirSync(path.join(is(), "ara"))).toEqual(["cekim"]);
+    expect(fs.readFileSync(path.join(is(), "ara", "cekim", "onbellek.mp4"), "utf8")).toBe("kal");
+    expect(fs.existsSync(path.join(is(), "kaynak", "A.mp4"))).toBe(true);
+    expect(olaylariOku(k, AD).map((o) => o.ileti)).toContain("kaynaklar ve çekim önbelleği saklandı");
   });
 
   it("temizlik: sembolik bağ olan ara/ izlenmez, hedefe dokunulmaz; iş hata olur", async () => {

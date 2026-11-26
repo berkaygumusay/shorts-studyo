@@ -200,3 +200,33 @@ def test_sec_elle_konmus_muzigi_korur_ve_geciciyi_degistirebilir(kitaplik):
     wav.write_bytes(b"YENI ELLE")
     assert calis("sec", "deneme", kimlik).returncode != 0
     assert wav.read_bytes() == b"YENI ELLE"
+
+
+def test_sfx_kopyala_yalniz_sfx_ve_atomik(kitaplik, monkeypatch):
+    calis, kok, isler = kitaplik
+    efekt, = ice_al(calis, kok, tur="sfx")["ogeler"]
+    kimlik = efekt["kimlik"]
+    kaynak = kok / "parcalar" / f"{kimlik}.wav"
+    hedef = isler / "deneme" / "ses" / "sfx" / kaynak.name
+    sonuc = calis("sfx-kopyala", "deneme", kimlik)
+    assert sonuc.returncode == 0, sonuc.stderr
+    assert hedef.read_bytes() == kaynak.read_bytes()
+
+    liste = ice_al(calis, kok, sure=7)
+    muzik_oge = next(o for o in liste["ogeler"] if o["tur"] == "muzik")
+    assert calis("sfx-kopyala", "deneme", muzik_oge["kimlik"]).returncode != 0
+    assert sorted(y.name for y in hedef.parent.iterdir()) == [hedef.name]
+
+    once = hedef.read_bytes()
+
+    def kes(kaynak, gecici):
+        assert gecici != hedef
+        assert hedef.read_bytes() == once
+        gecici.write_bytes(b"yarim")
+        raise OSError("kopya kesildi")
+
+    monkeypatch.setattr(muzik.shutil, "copyfile", kes)
+    with pytest.raises(OSError, match="kopya kesildi"):
+        muzik.sfx_kopyala(kok, [{"kimlik": kimlik, "tur": "sfx"}], isler, "deneme", kimlik)
+    assert hedef.read_bytes() == once
+    assert sorted(y.name for y in hedef.parent.iterdir()) == [hedef.name]
