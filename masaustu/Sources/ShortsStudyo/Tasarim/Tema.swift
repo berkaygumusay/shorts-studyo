@@ -17,6 +17,7 @@ enum Tema {
     /// Kart içi eylem çağrısı çerçevesi.
     static let cizgiEylem = Color.white.opacity(0.24)
     static let kareKarartma = Color.black.opacity(0.35)
+    static let kareEtiketZemin = Color.black.opacity(0.65)
     static let cizgiBelirgin = Color.white.opacity(0.16)
     static let cizgiHover = Color.white.opacity(0.28)
     static let cizgiKahraman = Color.white.opacity(0.28)
@@ -166,6 +167,10 @@ enum Tema {
         static let oluk: CGFloat = 16, kahramanEnCok: CGFloat = 760, kahramanUstPay: CGFloat = 20, bolumAra: CGFloat = 24
         static let anaKart: CGFloat = 84, anaSatirKart: CGFloat = 72, anaKutu: CGFloat = 72, anaKartEnAz: CGFloat = 240, anaIkiSutun: CGFloat = 700
         static let turKart: CGFloat = 132
+        static let konuPanel: CGFloat = 360, konuKartEnAz: CGFloat = 280, konuAyrintiDar: CGFloat = 320
+        static let konuKucukKareEn: CGFloat = 48, konuKucukKareBoy: CGFloat = 27
+        static let kanitNokta: CGFloat = 6, kanitNoktaAralik: CGFloat = 3
+        static let kareEtiketYatayPay: CGFloat = 6, kareEtiketDikeyPay: CGFloat = 2
         static let canliKart: CGFloat = 176, canliKare: CGFloat = 99, canliCubuk: CGFloat = 5, sSatir: CGFloat = 30
         static let afisEnAz: CGFloat = 128, afisEnCok: CGFloat = 200, eylemCagrisi: CGFloat = 30, adimKart: CGFloat = 168
         static let kenarDisk: CGFloat = 24, simgeSutunu: CGFloat = 16, durumRozeti: CGFloat = 56, durumRozetiKucuk: CGFloat = 36

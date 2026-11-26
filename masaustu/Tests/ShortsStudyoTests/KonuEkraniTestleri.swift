@@ -1,0 +1,33 @@
+import Foundation
+import Testing
+import StudyoCekirdek
+@testable import ShortsStudyo
+
+struct KonuEkraniTestleri {
+    @Test func kaynakTaramasiKapi() throws {
+        let ekran = try kaynakKodu("KonuKartlariEkrani.swift")
+        let kart = try kaynakKodu("KonuKarti.swift")
+
+        for kod in [ekran, kart] {
+            #expect(!kod.contains("keyboardShortcut"))
+            #expect(!kod.contains("defaultAction"))
+            #expect(!kod.contains("onTapGesture(count: 2"))
+        }
+        #expect(ekran.components(separatedBy: "devamEt()").count == 2)
+        #expect(!kart.contains("devamEt()"))
+        #expect(ekran.contains("devamDugmesiEtkin("))
+        #expect(ekran.components(separatedBy: "\"Bu konuyla devam\"").count == 2)
+    }
+
+    @Test func kartDugmesiDevreDisiDegil() throws {
+        let kod = try kaynakKodu("KonuKarti.swift")
+        #expect(!kod.contains(".disabled("))
+    }
+
+    private func kaynakKodu(_ ad: String) throws -> String {
+        let kaynak = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/ShortsStudyo/Ekranlar/\(ad)")
+        return try String(contentsOf: kaynak, encoding: .utf8)
+    }
+}
