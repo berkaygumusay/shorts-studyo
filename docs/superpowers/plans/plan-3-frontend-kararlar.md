@@ -53,3 +53,16 @@ kutusuz (boşluk ve hizayla ayrılır), kart yalnız görüntülü nesnede; bekl
 - Ana sayfadaki "senden bekleyen" yalnız gezinir; hiçbir kapıyı geçmez. Konu kapısı yalnız "Bu konuyla devam" tıklaması.
 - Önizleme görselleri kodla çizilen sentetik karelerdir; gerçek paketten/ağdan hiçbir şey kopyalanmaz.
 - F2 ekranları (metin, üretim, bitti, paket) bu aşamada yeniden tasarlanmaz; eski `Tema` adları takma ad olarak yaşar, görünüm bozulmaz.
+
+## F1 sonu (2026-11-26) — rapor
+Commit aralığı `e0e0d6b..7277847` (21 commit). Swift: 588 test / 55 suite geçti (başlangıç 458). Önizleme ve testler ekransız (`EkransizPencere`; ölçümde ekranda 0 pencere).
+Yapılan: tasarım sistemi (Tasarim/: metal birincil, beş düğme ailesi, kahraman arama, görsel kart, rozet/çip/segment, oynatma çizgisi, toast, boş/yükleniyor), kabuk (kenar bölümleri, zaman cetveli, gruplu ⌘K), ana sayfa (kahraman, eylemli bekleyen kartları, canlı iş kartı, 9:16 raf, boş hâl), oyun/oyun seçimi/tür/tarama, konu seçimi (görselli ızgara, süzgeç, sıralama, ayrıntı paneli).
+Ek kararlar:
+- Kodlama Sonnet → Codex'e geçti (kullanıcı kararı, 2026-11-26); T4a sonrası bütün kod Codex, derleme/test/çizim/commit oturumda, denetim Opus.
+- Kaydırma çubuğu sistemin `NSScroller.preferredScrollerStyle`'ını izler (fare bağlı/"Her zaman" tercihinde kalıcı çubuk, sağ kenar hizası kayar; sistem tercihi önce). UserDefaults/CFPreferences güvenlik kuralı gevşetilmedi.
+- Keşif başlatıcısı kendi ekranının rotasına bağlı (`BaslaticiEkrani`).
+- Konu kapısı: "Bu konuyla devam" yalnız incelenen = seçili konu VE ayrıntı (kaynaklar) görünürken açık; seçilemeyen konu incelenebilir ama seçilemez. Panel içerik ≥ 940 pt'de yanda, dar pencerede "Ayrıntı" açılmadan devam kapalı.
+- İşi başlamış `konu_bekliyor` keşfi "Geçmiş keşifler"e düşer ("konu seçildi").
+Olaylar: kodlayıcının toplu önizleme betiği ekranda pencere açtı (durduruldu, ekransız çizimle kalıcı çözüldü); bir kodlayıcı yük testi için sahipsiz `yes` süreçleri bıraktı (ana oturum kapattı; yapay yük yasaklandı).
+Doğrulanmayan: uygulama hiç canlı açılmadı (duman --dene yasak) — Tab/odak, VoiceOver, Ayarlar (`openSettings`), macOS 26 cam, gerçek kaydırma, hover animasyonu, gerçek `i.ytimg.com` küçük resimleri. Son T3 tur 2 + T4/T5 denetimi dar tutuldu (yüksek riskli noktalar).
+Önce/sonra: `.superpowers/plan3-sonra/once-sonra-{ana,yeni,tur,konu}.png`; son PNG'ler `.superpowers/plan3-sonra/f1-son/` (1000/1280/1728).
