@@ -46,3 +46,7 @@ Sözleşme: `docs/api-v3.md`. Spec: `../specs/2026-11-25-plan-3-superapp.md`. Da
 - Kanca kuralı: kullanıcı ana oturuma bıraktı (26 Kas), ana oturum kararı: ilk cümlede oyunun resmi tam adı da kabul edilir (GTA 6 için sabit "Grand Theft Auto VI"; diğer oyunlarda is.json > oyun.ad). Başka takma ad genişlemesi yok; büyük/küçük harf duyarlı; kontrol.py'nin diğer kuralları aynı.
 - Kullanıcı kararı (26 Kas, ana oturum aracılığıyla): Cartesia kelime zamanı bayrağı varsayılan KAPALI kalır ("Kapalı kalsın").
 - Siyah/bulanık tekrarı: bulanık tespiti siyah örnekleri dışarıda bırakır (cd1fe1e içinde, test_kare_analiz).
+- B3 kanıtları: stil hazır ayarları aynı karede dört farklı görünüm (klasik/temiz/sinema/vurgulu); döngü kapanışında son kare ile ilk kare ortalama mutlak farkı 44,0 → 7,5; kare analizi bigfoot kaynaklarında siyah/donuk bölümleri doğru buldu (gözle doğrulandı; video sonu "Thanks for watching" kartı donuk), 730 sn 60 fps video 36 sn.
+- Ruling: kalıp seçimi üçlü birleşim düzeyinde (27 birleşim) en az kullanılan; analiz bulguları ajana "kaçın, gözle doğrula" sezgisi olarak verilir (kesin kural değil); özgünlükte geçici müzik ve klasik stil ortak sayılmaz.
+- Ertelenen (B4): `muzik_degistir` (bitmiş işte yalnız ses yeniden karma); otomatik SFX yerleşimi (kitaplıkta `tur: sfx` var, yerleşim yok); döngüde ilk karenin altyazısı son saniyede üst üste biner (bilinen, küçük).
+- B3 son durum: TS 956/956, denetle temiz, pytest 434 + 1 atlandı; Opus dar denetim 1 kritik + 4 önemli + 2 orta → hepsi düzeltildi (yeniden denetim koşulmadı; düzeltmeler testli).
