@@ -31,7 +31,7 @@ enum OnizlemeVerileri {
     ]
 
     static let ekTodoOnerileri = [
-        TodoOnerisi(tur: "izin", metin: "Örnek Kanal 1 için klip iznini kontrol et", is: "rdr2-ornek-konu"),
+        TodoOnerisi(tur: "kontrol_uyari", metin: "Kontrol raporundaki uyarıyı incele", is: "rdr2-ornek-konu"),
     ]
 
     static let ekKuyrukOgeleri = [
@@ -50,8 +50,8 @@ enum OnizlemeVerileri {
     ]
 
     static let ekKapakAdaylari = [
-        KapakAdayi(zaman: 3.4, medya: "/api/is/rdr2-ornek-konu/medya/kapak", netlik: 210.8),
-        KapakAdayi(zaman: 12.1, medya: "/api/is/rdr2-ornek-konu/medya/kapak", netlik: 147.6),
+        KapakAdayi(zaman: 3.4, medya: "/api/is/rdr2-ornek-konu/medya/kapak-3", netlik: 149.0),
+        KapakAdayi(zaman: 12.1, medya: "/api/is/rdr2-ornek-konu/medya/kapak-4", netlik: 147.6),
     ]
 
     static let rdr2 = Oyun(ad: "Red Dead Redemption 2", kisaAd: "RDR2", takmaAdlar: ["Red Dead 2"], yayinci: "Rockstar Games")

@@ -121,6 +121,12 @@ struct ModelKitaplikTestleri {
         let bitti = isOrnegi(asama: .bitti, adimlar: [:])
         #expect(!stilDegistirilebilir(bitti))
         #expect(!muzikDegistirilebilir(bitti))
+        #expect(!muzikDegistirilebilir(bitti, bitmisteDegistirmeVar: false))
+        #expect(muzikDegistirilebilir(bitti, bitmisteDegistirmeVar: true))
+
+        let render = isOrnegi(asama: .uretim, durum: .calisiyor, adimlar: [.kur: .bitti])
+        #expect(!muzikDegistirilebilir(render, bitmisteDegistirmeVar: false))
+        #expect(!muzikDegistirilebilir(render, bitmisteDegistirmeVar: true))
 
         let erken = isOrnegi(adimlar: [.kurgu: .suruyor, .muzik: .bitti])
         #expect(stilDegistirilebilir(erken))

@@ -61,6 +61,13 @@ final class SahteAPI: StudyoAPI, @unchecked Sendable {
     private var _duzeltmeler: [String] = []
     private var _paketMedya: [String] = []
     private var _medyaCerezi: HTTPCookie?
+    private var _todoEklemeleri: [TodoEkleme] = []
+    private var _todoGuncellemeleri: [TodoGuncelleme] = []
+
+    struct TodoEkleme: Equatable { var metin: String; var isAdi: String? }
+    struct TodoGuncelleme: Equatable { var kimlik: String; var metin: String?; var bitti: Bool?; var sira: Int? }
+    var todoEklemeleri: [TodoEkleme] { kilit.withLock { _todoEklemeleri } }
+    var todoGuncellemeleri: [TodoGuncelleme] { kilit.withLock { _todoGuncellemeleri } }
 
     /// SSE kaynağı (yalnız testte): `olayKaynagi` bunu verir; nil ise SSE yoktur.
     var kaynak: OlayKaynagi? { get { kilit.withLock { _kaynak } } set { kilit.withLock { _kaynak = newValue } } }
@@ -118,12 +125,18 @@ final class SahteAPI: StudyoAPI, @unchecked Sendable {
     func kontrolRaporu(kaynak: MedyaKaynagi) async -> ApiSonuc<KontrolRaporuV3> { await yanitla("kontrolRaporu") }
     func cekimler(ad: String) async -> ApiSonuc<CekimListesi> { await yanitla("cekimler") }
     func yayinPaketi(ad: String) async -> ApiSonuc<YayinPaketi> { await yanitla("yayinPaketi") }
+    func muzikDegisimi(ad: String) async -> ApiSonuc<DegisimDurumu> { await yanitla("muzikDegisimi") }
+    func cekimYenidenDurumu(ad: String) async -> ApiSonuc<DegisimDurumu> { await yanitla("cekimYenidenDurumu") }
     func todolar() async -> ApiSonuc<TodoListesi> { await yanitla("todolar") }
     func kuyruk() async -> ApiSonuc<KuyrukDurumu> { await yanitla("kuyruk") }
     func varyantlar(ad: String) async -> ApiSonuc<VaryantListesi> { await yanitla("varyantlar") }
-    func todoEkle(metin: String, is isAdi: String?) async -> ApiSonuc<TodoListesi> { await yanitla("todoEkle") }
+    func todoEkle(metin: String, is isAdi: String?) async -> ApiSonuc<TodoListesi> {
+        kilit.withLock { _todoEklemeleri.append(TodoEkleme(metin: metin, isAdi: isAdi)) }
+        return await yanitla("todoEkle")
+    }
     func todoGuncelle(kimlik: String, metin: String?, bitti: Bool?, sira: Int?) async -> ApiSonuc<TodoListesi> {
-        await yanitla("todoGuncelle")
+        kilit.withLock { _todoGuncellemeleri.append(TodoGuncelleme(kimlik: kimlik, metin: metin, bitti: bitti, sira: sira)) }
+        return await yanitla("todoGuncelle")
     }
     func todoSil(kimlik: String) async -> ApiSonuc<TodoListesi> { await yanitla("todoSil") }
     func kuyrukSirala(etiketler: [String]) async -> ApiSonuc<KuyrukDurumu> { await yanitla("kuyrukSirala") }

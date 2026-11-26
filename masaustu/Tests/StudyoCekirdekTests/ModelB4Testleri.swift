@@ -7,11 +7,16 @@ struct ModelB4Testleri {
         let yayin = try StudyoJSON.coz(YayinPaketi.self, ornek("v3/yayin.json"))
         #expect(yayin.basliklar.count == 3 && yayin.hashtag == ["#RDR2"])
         #expect(yayin.kapakAdaylari.first?.netlik == 183.2)
+        #expect(yayin.kapakAdaylari.map(\.medya) == [
+            "/api/is/rdr2-ornek-konu/medya/kapak-1",
+            "/api/is/rdr2-ornek-konu/medya/kapak-2",
+        ])
         #expect(yayin.izinler.first?.durum == "istenmedi")
 
         let todolar = try StudyoJSON.coz(TodoListesi.self, ornek("v3/todolar.json"))
         #expect(todolar.ogeler.first?.kimlik == "t-ornek00001")
         #expect(todolar.oneriler.first?.tur == "gecici_muzik")
+        #expect(todolar.oneriler.map(\.tur) == ["gecici_muzik", "izin_istenmedi"])
 
         let kuyruk = try StudyoJSON.coz(KuyrukDurumu.self, ornek("v3/kuyruk.json"))
         #expect(kuyruk.calisan?.etiket == "is:rdr2-ornek-konu")
@@ -21,6 +26,22 @@ struct ModelB4Testleri {
         #expect(varyantlar.ogeler.first?.kontrol?.gecti == true)
         #expect(varyantlar.adaylar.first?.gecerli == true)
         #expect(varyantlar.ucret.karakter == 612 && varyantlar.kaynaklarVar)
+    }
+
+    @Test func degisim_durumu_ornekleri_ve_acik_kume() throws {
+        let muzik = try StudyoJSON.coz(DegisimDurumu.self, ornek("v3/muzik-degisim.json"))
+        #expect(muzik.durum == "bitti" && !muzik.suruyor && muzik.hata == nil)
+        #expect(muzik.muzik == IsMuzigi(kimlik: "m-ornek00001", ad: "Örnek parça", gecici: false))
+        #expect(muzik.sira == nil)
+
+        let cekim = try StudyoJSON.coz(DegisimDurumu.self, ornek("v3/cekim-yeniden.json"))
+        #expect(cekim.durum == "yok" && !cekim.suruyor)
+        #expect(cekim.sira == nil && cekim.hata == nil && cekim.muzik == nil)
+
+        let yeni = try StudyoJSON.coz(DegisimDurumu.self, Data(#"{"durum":"yeni_durum","sira":2}"#.utf8))
+        #expect(yeni.durum == "yeni_durum" && !yeni.suruyor && yeni.sira == 2)
+        #expect(DegisimDurumu(durum: "sirada").suruyor)
+        #expect(DegisimDurumu(durum: "calisiyor").suruyor)
     }
 
     @Test func yayin_null_alanlari_ve_bozuk_dizi_ogeleri() throws {

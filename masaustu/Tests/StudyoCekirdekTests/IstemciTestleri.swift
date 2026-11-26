@@ -240,6 +240,18 @@ struct IstemciTestleri {
         ])
     }
 
+    @Test func b4_degisim_durumu_uclari() async {
+        let i: any StudyoAPI = kur([
+            SahteProtokol.json(200, metin(ornek("v3/muzik-degisim.json"))),
+            SahteProtokol.json(200, metin(ornek("v3/cekim-yeniden.json"))),
+        ])
+        let muzik = await i.muzikDegisimi(ad: "x-1")
+        let cekim = await i.cekimYenidenDurumu(ad: "x-1")
+        #expect(muzik.veri?.durum == "bitti" && cekim.veri?.durum == "yok")
+        #expect(istekler.map { $0.url.path } == ["/api/is/x-1/muzik-degisim", "/api/is/x-1/cekim-yeniden"])
+        #expect(istekler.allSatisfy { $0.metot == "GET" && $0.govde.isEmpty })
+    }
+
     @Test func b4_gecersiz_parametrelerle_istek_atmaz() async {
         let i = kur([])
         let yayin = await i.yayinPaketi(ad: "../x")
@@ -247,22 +259,42 @@ struct IstemciTestleri {
         let varyant = await i.varyantUret(ad: "../x", kanca: "Kanca")
         let sil = await i.todoSil(kimlik: "../x")
         let guncelle = await i.todoGuncelle(kimlik: "t/x", metin: "Not", bitti: nil, sira: nil)
+        let kisaTodo = await i.todoSil(kimlik: "t-kisa")
+        let uzunTodo = await i.todoGuncelle(kimlik: "t-ornek000001", metin: nil, bitti: nil, sira: 0)
         #expect(yayin.hataIletisi == Istemci.GECERSIZ_AD)
         #expect(varyantlar.hataIletisi == Istemci.GECERSIZ_AD)
         #expect(varyant.hataIletisi == Istemci.GECERSIZ_AD)
         #expect(sil.hataIletisi == Istemci.GECERSIZ_AD)
         #expect(guncelle.hataIletisi == Istemci.GECERSIZ_AD)
+        #expect(kisaTodo.hataIletisi == Istemci.GECERSIZ_AD && uzunTodo.hataIletisi == Istemci.GECERSIZ_AD)
         let uzun = await i.cekimYeniden(ad: "x-1", sira: 0, not: String(repeating: "a", count: 501))
         guard case .hata(400, _) = uzun else { Issue.record("Yerel doğrulama bekleniyordu"); return }
         #expect(istekler.isEmpty)
     }
 
     @Test func b4_medya_yollari_ve_ad_dogrulamasi() {
-        let i = kur([])
+        let i: any StudyoAPI = kur([])
         #expect(i.kapakURL(ad: "x-1").path == "/api/is/x-1/medya/kapak")
         #expect(i.kapakURL(ad: "../x").path == "/api/is/_gecersiz/medya/kapak")
+        #expect(i.kapakAdayiURL(ad: "x-1", n: 1).path == "/api/is/x-1/medya/kapak-1")
+        #expect(i.kapakAdayiURL(ad: "x-1", n: 7).path == "/api/is/x-1/medya/_gecersiz")
         #expect(i.varyantVideoURL(ad: "x-1", kimlik: "v-1").path == "/api/is/x-1/varyant/v-1/medya/video")
         #expect(i.varyantVideoURL(ad: "../x", kimlik: "../y").path == "/api/is/_gecersiz/varyant/_gecersiz/medya/video")
+    }
+
+    @Test func kapak_adayi_mevcut_medya_yoluyla_okunur() async {
+        let jpeg = Data([0xFF, 0xD8, 0xFF])
+        let i = kur([
+            .yanit(durum: 200, basliklar: ["Content-Type": "image/jpeg"], govde: jpeg),
+            .yanit(durum: 200, basliklar: ["Content-Type": "image/jpeg"], govde: Data("bozuk".utf8)),
+        ])
+        let gecersiz = await i.kapakAdayi(ad: "x-1", n: 7)
+        #expect(gecersiz.hataIletisi == Istemci.GECERSIZ_AD)
+        #expect(istekler.isEmpty)
+        let kapak = await i.kapakAdayi(ad: "x-1", n: 1)
+        let bozuk = await i.kapakAdayi(ad: "x-1", n: 2)
+        #expect(kapak.veri == jpeg && bozuk.hataIletisi == GORSEL_YUKLENEMEDI)
+        #expect(istekler.map { $0.url.path } == ["/api/is/x-1/medya/kapak-1", "/api/is/x-1/medya/kapak-2"])
     }
 
     @Test func b4_cakisma_kodlari() async {
@@ -270,13 +302,19 @@ struct IstemciTestleri {
             SahteProtokol.json(409, #"{"hata":"sınır","kod":"sinir"}"#),
             SahteProtokol.json(409, #"{"hata":"kaynak yok","kod":"kaynak_yok"}"#),
             SahteProtokol.json(409, #"{"hata":"iş bitmedi","kod":"is_bitmedi"}"#),
+            SahteProtokol.json(409, #"{"hata":"sunucu iletisi","kod":"kullanimda"}"#),
+            SahteProtokol.json(409, #"{"hata":"sunucu iletisi","kod":"kullanimda"}"#),
         ])
         let sinir = await i.todoEkle(metin: "Not", is: nil)
         let kaynakYok = await i.cekimYeniden(ad: "x-1", sira: 0, not: "")
         let isBitmedi = await i.cekimYeniden(ad: "x-1", sira: 0, not: "")
+        let cekimKullanimda = await i.cekimYeniden(ad: "x-1", sira: 0, not: "")
+        let muzikKullanimda = await i.isMuzigiSec(ad: "x-1", muzik: nil, db: nil, ofset: nil)
         #expect(sinir.hataIletisi == "En çok 500 yapılacak tutulabilir")
         #expect(kaynakYok.hataIletisi == "Ham kaynak videolar silindi; bu çekim yeniden üretilemez")
         #expect(isBitmedi.hataIletisi == "iş bitmedi")
+        #expect(cekimKullanimda.hataIletisi == "Bu işte başka bir değişiklik sürüyor")
+        #expect(muzikKullanimda.hataIletisi == "Bu işte başka bir değişiklik sürüyor")
     }
 
     @Test func kitaplik_okuma_uclari() async {

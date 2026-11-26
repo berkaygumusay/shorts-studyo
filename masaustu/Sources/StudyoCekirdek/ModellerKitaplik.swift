@@ -286,8 +286,9 @@ public func stilDegistirilebilir(_ k: IsKaydi) -> Bool {
     k.asama != .bitti && k.adimlar[.kurgu] != .bitti
 }
 
-public func muzikDegistirilebilir(_ k: IsKaydi) -> Bool {
-    k.asama != .bitti && k.adimlar[.kur] != .bitti
+public func muzikDegistirilebilir(_ k: IsKaydi, bitmisteDegistirmeVar: Bool = false) -> Bool {
+    if k.asama == .bitti { return bitmisteDegistirmeVar }
+    return k.adimlar[.kur] != .bitti
 }
 
 public let ACILIS_KALIPLARI: [(kimlik: String, ad: String)] = [

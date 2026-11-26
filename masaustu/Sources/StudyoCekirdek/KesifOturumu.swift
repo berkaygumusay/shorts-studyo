@@ -326,6 +326,22 @@ public final class IsOturumu {
         YetenekliOkuma(yetenek: "yayin_paketi", model: model) { [api, ad] in await api.yayinPaketi(ad: ad) }
     }
 
+    public func muzikDegisimOkuma() -> YetenekliOkuma<DegisimDurumu> {
+        muzikDegisimOkumasi().okuma
+    }
+
+    public func cekimYenidenOkuma() -> YetenekliOkuma<DegisimDurumu> {
+        cekimYenidenOkumasi().okuma
+    }
+
+    func muzikDegisimOkumasi() -> DegisimOkumasi {
+        DegisimOkumasi(yetenek: "muzik_degistir", model: model) { [api, ad] in await api.muzikDegisimi(ad: ad) }
+    }
+
+    func cekimYenidenOkumasi() -> DegisimOkumasi {
+        DegisimOkumasi(yetenek: "cekim_yeniden", model: model) { [api, ad] in await api.cekimYenidenDurumu(ad: ad) }
+    }
+
     public func varyantOkuma() -> YetenekliOkuma<VaryantListesi> { model.varyantOkuma(ad: ad) }
 
     public func varyantOturumu() -> VaryantOturumu {
@@ -333,7 +349,11 @@ public final class IsOturumu {
     }
 
     public func cekimYenidenOturumu() -> CekimYenidenOturumu {
-        CekimYenidenOturumu(api: api, model: model, ad: ad, yukleyici: yukleyici)
+        CekimYenidenOturumu(api: api, model: model, ad: ad, yukleyici: yukleyici, degisimOkumasi: cekimYenidenOkumasi())
+    }
+
+    public func muzikDegisimOturumu() -> MuzikDegisimOturumu {
+        MuzikDegisimOturumu(api: api, model: model, ad: ad, yukleyici: yukleyici, degisimOkumasi: muzikDegisimOkumasi())
     }
 
     public func kitaplikSecimi() -> IsKitaplikSecimi {

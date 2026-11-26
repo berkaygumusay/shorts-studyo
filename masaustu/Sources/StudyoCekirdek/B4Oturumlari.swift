@@ -40,26 +40,34 @@ public final class TodoOturumu {
         gonder(ekleme) { await api.todoEkle(metin: metin, is: isAdi) }
     }
 
-    public func bittiDegistir(_ t: Todo) {
+    public func oneriyiTodoYap(_ o: TodoOnerisi) {
         guard model.yetenek("todolar"), !yaziyor else { return }
+        let api = self.api
+        gonder(ekleme) { await api.todoEkle(metin: o.metin, is: o.is) }
+    }
+
+    public func bittiDegistir(_ t: Todo) {
+        guard model.yetenek("todolar"), !yaziyor, Istemci.todoKimligiGecerli(t.kimlik) else { return }
         let api = self.api
         gonder(bittiKaydi) { await api.todoGuncelle(kimlik: t.kimlik, metin: nil, bitti: !t.bitti, sira: nil) }
     }
 
     public func metniDegistir(_ t: Todo, _ yeni: String) {
-        guard !yaziyor, let metin = dogrula(yeni), model.yetenek("todolar") else { return }
+        guard !yaziyor, Istemci.todoKimligiGecerli(t.kimlik), let metin = dogrula(yeni),
+              model.yetenek("todolar") else { return }
         let api = self.api
         gonder(metinKaydi) { await api.todoGuncelle(kimlik: t.kimlik, metin: metin, bitti: nil, sira: nil) }
     }
 
     public func sil(_ t: Todo) {
-        guard model.yetenek("todolar"), !yaziyor else { return }
+        guard model.yetenek("todolar"), !yaziyor, Istemci.todoKimligiGecerli(t.kimlik) else { return }
         let api = self.api
         gonder(silme) { await api.todoSil(kimlik: t.kimlik) }
     }
 
     public func tasi(_ t: Todo, yukari: Bool) {
-        guard model.yetenek("todolar"), !yaziyor, let liste = okuma.deger else { return }
+        guard model.yetenek("todolar"), !yaziyor, Istemci.todoKimligiGecerli(t.kimlik),
+              let liste = okuma.deger else { return }
         let ogeler = liste.ogeler.sorted { $0.sira < $1.sira }
         guard let i = ogeler.firstIndex(where: { $0.kimlik == t.kimlik }) else { return }
         let hedef = i + (yukari ? -1 : 1)
@@ -177,8 +185,162 @@ public final class VaryantOturumu {
     }
 }
 
+@MainActor
+struct DegisimOkumasi {
+    let okuma: YetenekliOkuma<DegisimDurumu>
+    private let sayac: Sayac
+    var okuyor: Bool { sayac.etkin > 0 }
+
+    init(yetenek: String, model: StudyoModeli, oku: @escaping @Sendable () async -> ApiSonuc<DegisimDurumu>) {
+        let sayac = Sayac()
+        self.sayac = sayac
+        okuma = YetenekliOkuma(yetenek: yetenek, model: model) { await sayac.oku(oku) }
+    }
+
+    @MainActor
+    private final class Sayac {
+        private(set) var etkin = 0
+
+        func oku(_ istek: @Sendable () async -> ApiSonuc<DegisimDurumu>) async -> ApiSonuc<DegisimDurumu> {
+            guard !Task.isCancelled else { return .hata(durum: 0, ileti: Istemci.ULASILAMIYOR) }
+            etkin += 1
+            defer { etkin -= 1 }
+            return await istek()
+        }
+    }
+}
+
+@MainActor
+private final class DegisimIzleme {
+    private enum Gorunurluk { case baslamadi, gorunur, durdu }
+
+    private let degisimOkumasi: DegisimOkumasi
+    private var okuma: YetenekliOkuma<DegisimDurumu> { degisimOkumasi.okuma }
+    private let uyu: @Sendable (Duration) async -> Void
+    private var gorunurluk = Gorunurluk.baslamadi
+    private var gozlemKurulu = false
+    nonisolated(unsafe) private var gorev: Task<Void, Never>?
+
+    init(degisimOkumasi: DegisimOkumasi, uyu: @escaping @Sendable (Duration) async -> Void) {
+        self.degisimOkumasi = degisimOkumasi
+        self.uyu = uyu
+    }
+
+    deinit { gorev?.cancel() }
+
+    func izle() {
+        guard gorunurluk != .gorunur else { return }
+        let yenidenAcildi = gorunurluk == .durdu
+        gorunurluk = .gorunur
+        if yenidenAcildi, okuma.deger?.suruyor == true { okuma.yenile() }
+        durumuIzle()
+    }
+
+    func durdur() {
+        gorunurluk = .durdu
+        gorev?.cancel()
+        gorev = nil
+        okuma.durdur()
+    }
+
+    func kabulEdildi(sira: Int? = nil) {
+        // 202'den sonra ilk durum yanıtı gelene kadar ikinci bir yazmayı engelle.
+        okuma.uygula(DegisimDurumu(durum: "sirada", sira: sira))
+        if gorunurluk != .durdu { okuma.yenile() }
+    }
+
+    private func durumuIzle() {
+        guard gorunurluk == .gorunur, gorev == nil else { return }
+        if okuma.deger?.suruyor == true {
+            gorev = Task { [weak self, uyu] in
+                while !Task.isCancelled, self?.okuma.deger?.suruyor == true {
+                    await uyu(.seconds(2))
+                    guard !Task.isCancelled, let self else { return }
+                    guard self.okuma.deger?.suruyor == true else { break }
+                    // Yenileme önceki okumayı iptal eder. Yavaş yanıtın tamamlanmasına izin ver.
+                    if !self.degisimOkumasi.okuyor { self.okuma.yenile() }
+                }
+                guard !Task.isCancelled else { return }
+                self?.gorev = nil
+                self?.durumuIzle()
+            }
+        } else if !gozlemKurulu {
+            // İlk okuma ya da bir yazma yanıtı durumu değiştirene kadar bekleme görevi gerekmez.
+            gozlemKurulu = true
+            withObservationTracking {
+                _ = okuma.durum
+            } onChange: { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    self.gozlemKurulu = false
+                    self.durumuIzle()
+                }
+            }
+        }
+    }
+}
+
+@MainActor @Observable
+public final class MuzikDegisimOturumu {
+    public let okuma: YetenekliOkuma<DegisimDurumu>
+    public let yukleyici: KayitYukleyici<IsYaniti>
+    public let muzikKaydi = TekIstek()
+    public var hata: String? { dogrulamaHatasi ?? muzikKaydi.hata }
+
+    @ObservationIgnored private let api: any StudyoAPI
+    @ObservationIgnored private let model: StudyoModeli
+    @ObservationIgnored private let ad: String
+    @ObservationIgnored private let izleme: DegisimIzleme
+    private var dogrulamaHatasi: String?
+
+    public convenience init(api: any StudyoAPI, model: StudyoModeli, ad: String) {
+        let oturum = model.isOturumu(ad)
+        self.init(api: api, model: model, ad: ad, yukleyici: oturum.yukleyici, degisimOkumasi: oturum.muzikDegisimOkumasi())
+    }
+
+    init(api: any StudyoAPI, model: StudyoModeli, ad: String, yukleyici: KayitYukleyici<IsYaniti>,
+         degisimOkumasi: DegisimOkumasi,
+         uyu: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
+        self.api = api
+        self.model = model
+        self.ad = ad
+        self.yukleyici = yukleyici
+        okuma = degisimOkumasi.okuma
+        izleme = DegisimIzleme(degisimOkumasi: degisimOkumasi, uyu: uyu)
+    }
+
+    /// Görünürken ilk durum `okuma.baslat()` ile alınır.
+    public func izle() { izleme.izle() }
+    public func durdur() { izleme.durdur() }
+
+    public func degistir(muzik: String?, db: Double?, ofset: Double?) {
+        degistir(kimlik: muzik, db: db, ofset: ofset, isteSecilebilir: true)
+    }
+
+    /// Tür bilgisi olan kitaplık seçimi ses efektlerini yerelde eler.
+    public func degistir(muzik: MuzikParcasi, db: Double?, ofset: Double?) {
+        degistir(kimlik: muzik.kimlik, db: db, ofset: ofset, isteSecilebilir: muzik.isteSecilebilir)
+    }
+
+    private func degistir(kimlik: String?, db: Double?, ofset: Double?, isteSecilebilir: Bool) {
+        guard model.yetenek("muzik_degistir"), yukleyici.veri?.kayit.asama == .bitti,
+              !muzikKaydi.bekliyor, okuma.deger?.suruyor != true else { return }
+        guard isteSecilebilir else {
+            dogrulamaHatasi = MuzikParcasi.isteSecilemezIletisi
+            return
+        }
+        dogrulamaHatasi = nil
+        let api = self.api, ad = self.ad
+        muzikKaydi.gonder({ await api.isMuzigiSec(ad: ad, muzik: kimlik, db: db, ofset: ofset) }) { [weak self] _ in
+            self?.izleme.kabulEdildi()
+            self?.muzikKaydi.anahtarDegisti(UUID().uuidString)
+        }
+    }
+}
+
 @MainActor @Observable
 public final class CekimYenidenOturumu {
+    public let okuma: YetenekliOkuma<DegisimDurumu>
     public let yukleyici: KayitYukleyici<IsYaniti>
     public let uretim = TekIstek()
     /// Çağıran, görünür çekim listesinden günceller.
@@ -188,19 +350,29 @@ public final class CekimYenidenOturumu {
     @ObservationIgnored private let api: any StudyoAPI
     @ObservationIgnored private let model: StudyoModeli
     @ObservationIgnored private let ad: String
+    @ObservationIgnored private let izleme: DegisimIzleme
     private var dogrulamaHatasi: String?
     @ObservationIgnored private var sonYazma: (asama: Asama, okumaSayisi: Int)?
 
     public convenience init(api: any StudyoAPI, model: StudyoModeli, ad: String) {
-        self.init(api: api, model: model, ad: ad, yukleyici: model.isOturumu(ad).yukleyici)
+        let oturum = model.isOturumu(ad)
+        self.init(api: api, model: model, ad: ad, yukleyici: oturum.yukleyici, degisimOkumasi: oturum.cekimYenidenOkumasi())
     }
 
-    init(api: any StudyoAPI, model: StudyoModeli, ad: String, yukleyici: KayitYukleyici<IsYaniti>) {
+    init(api: any StudyoAPI, model: StudyoModeli, ad: String, yukleyici: KayitYukleyici<IsYaniti>,
+         degisimOkumasi: DegisimOkumasi,
+         uyu: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
         self.api = api
         self.model = model
         self.ad = ad
         self.yukleyici = yukleyici
+        okuma = degisimOkumasi.okuma
+        izleme = DegisimIzleme(degisimOkumasi: degisimOkumasi, uyu: uyu)
     }
+
+    /// Görünürken ilk durum `okuma.baslat()` ile alınır.
+    public func izle() { izleme.izle() }
+    public func durdur() { izleme.durdur() }
 
     private var asama: Asama? {
         if let sonYazma, sonYazma.okumaSayisi == yukleyici.okumaSayisi { return sonYazma.asama }
@@ -208,7 +380,7 @@ public final class CekimYenidenOturumu {
     }
 
     public func uret(sira: Int, not: String) {
-        guard model.yetenek("cekim_yeniden"), !uretim.bekliyor else { return }
+        guard model.yetenek("cekim_yeniden"), !uretim.bekliyor, okuma.deger?.suruyor != true else { return }
         guard asama == .bitti else {
             dogrulamaHatasi = "Çekimi yeniden üretmek için iş bitmiş olmalı"
             return
@@ -223,6 +395,7 @@ public final class CekimYenidenOturumu {
             if let yukleyici { self?.sonYazma = (kayit.asama, yukleyici.okumaSayisi) }
             model.yenile()
             yukleyici?.yenile()
+            self?.izleme.kabulEdildi(sira: sira)
             self?.uretim.anahtarDegisti(UUID().uuidString)
         }
     }

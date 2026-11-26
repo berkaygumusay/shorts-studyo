@@ -1,5 +1,21 @@
 import Foundation
 
+public struct DegisimDurumu: Codable, Equatable, Sendable {
+    public var durum: String
+    public var hata: String?
+    public var muzik: IsMuzigi?
+    public var sira: Int?
+
+    public var suruyor: Bool { durum == "sirada" || durum == "calisiyor" }
+
+    public init(durum: String, hata: String? = nil, muzik: IsMuzigi? = nil, sira: Int? = nil) {
+        self.durum = durum
+        self.hata = hata
+        self.muzik = muzik
+        self.sira = sira
+    }
+}
+
 public struct YayinPaketi: Codable, Equatable, Sendable {
     public var basliklar: [String]
     public var aciklama: String?

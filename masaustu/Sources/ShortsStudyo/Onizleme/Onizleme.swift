@@ -244,7 +244,7 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         let kitaplik: Set<String> = ["stil_hazir", "marka_seti", "muzik_kitapligi"]
         let uretim: Set<String> = ["asama_sureleri", "kontrol_yapisal", "cekimler"]
         let planlama: Set<String> = ["todolar", "kuyruk"]
-        let bitti = planlama.union(["yayin_paketi", "varyantlar", "cekim_yeniden"])
+        let bitti = planlama.union(["yayin_paketi", "varyantlar", "cekim_yeniden", "muzik_degistir"])
         switch senaryo {
         case "stiller", "marka", "muzik", "muzik-bos", "metin", "metin-muzik-onay":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: kitaplik))
@@ -275,6 +275,12 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         guard case .tamam(let d, var paket) = sonuc else { return sonuc }
         paket.kapakAdaylari.append(contentsOf: OnizlemeVerileri.ekKapakAdaylari)
         return .tamam(durum: d, veri: paket)
+    }
+    func muzikDegisimi(ad: String) async -> ApiSonuc<DegisimDurumu> {
+        oku("v3/muzik-degisim.json", DegisimDurumu.self)
+    }
+    func cekimYenidenDurumu(ad: String) async -> ApiSonuc<DegisimDurumu> {
+        oku("v3/cekim-yeniden.json", DegisimDurumu.self)
     }
     func todolar() async -> ApiSonuc<TodoListesi> {
         let sonuc = oku("v3/todolar.json", TodoListesi.self)
