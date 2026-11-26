@@ -18,6 +18,8 @@
   "kuyruk",
   "muzik_degistir",
   "sfx_otomatik",
-  "bakim_temizle"
+  "bakim_temizle",
+  "cekim_yeniden",
+  "varyantlar"
  ]
 }

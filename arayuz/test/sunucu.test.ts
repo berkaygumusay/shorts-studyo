@@ -8,6 +8,7 @@ import { AjanModelleri } from "../src/ajan-modelleri.js";
 import { AjanAyariSemasi, kilitAl, uygulamaKur as uygulamaKurHam, type UygulamaOrtami } from "../src/ana.js";
 import { isOku, isYaz, olayEkle, olaylariOku } from "../src/durum.js";
 import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, Kilitli, MotorHatasi, Reddedildi } from "../src/hatalar.js";
+import { IsAkisi } from "../src/is-akisi.js";
 import { gercekCalistirici, Motor, type Calistirici } from "../src/motor.js";
 import { Oturum } from "../src/oturum.js";
 import { API_SURUMU, OZELLIKLER } from "../src/yetenekler.js";
@@ -146,6 +147,11 @@ beforeEach(() => {
     taslakIste: vi.fn(() => isKaydi()),
     taslakDurumu: vi.fn(() => ({ durum: "yok", cekimler_sha: null, uretim: null, sure_ms: null, genislik: null, yukseklik: null })),
     stilAyarla: vi.fn(),
+    cekimYeniden: vi.fn(),
+    cekimYenidenDurumu: vi.fn(),
+    varyantBaslat: vi.fn(),
+    varyantlarOku: vi.fn(),
+    varyantMedyaPaketi: vi.fn(),
     muzikDegisimDurumu: vi.fn(() => ({ durum: "yok", hata: null, muzik: null })),
     muzikAyarla: vi.fn(),
     onayliMetinOku: vi.fn(() => null),
@@ -177,13 +183,31 @@ it("kilitliyken kayıtlı GET API uçlarının hiçbiri motor başlatmaz", async
 
   const paket = path.join(k.inceleme, "2026-11-21-bigfoot");
   const isPaketi = path.join(k.inceleme, "2026-11-21-iyi");
-  const cikti = path.join(k.isler, "iyi", "cikti");
+  const isDizini = path.join(k.isler, "iyi");
+  const cikti = path.join(isDizini, "cikti");
   fs.mkdirSync(paket);
-  fs.mkdirSync(isPaketi);
+  fs.mkdirSync(path.join(isPaketi, "kancalar"), { recursive: true });
   fs.mkdirSync(cikti, { recursive: true });
+  fs.mkdirSync(path.join(isDizini, "ara"));
   fs.writeFileSync(path.join(paket, "bigfoot.mp4"), "paket");
   fs.writeFileSync(path.join(cikti, "iyi-taslak.mp4"), "taslak");
+  fs.writeFileSync(path.join(isPaketi, "kancalar", "v-1.mp4"), "varyant");
   is.oku.mockImplementation((ad: string) => ad === "iyi" ? { ...isKaydi(), asama: "bitti", durum: "bitti", paket: isPaketi } : null);
+
+  const ornekKayit = JSON.parse(fs.readFileSync(new URL("../ornekler/v3/is.json", import.meta.url), "utf8")).kayit;
+  isYaz(k, "iyi", { ...ornekKayit, paket: isPaketi, cekimler_sha: null, onayli_metin_sha: null });
+  const varyantMedya = "/api/is/iyi/varyant/v-1/medya/video";
+  fs.writeFileSync(path.join(isDizini, "ara", "varyantlar.json"), JSON.stringify({ ogeler: [{
+    kimlik: "v-1", kanca: "There's a secret in Red Dead Redemption 2.", durum: "bitti", sure_sn: 5,
+    kontrol: null, hata: null, medya: varyantMedya, olusturma: "2026-11-21T00:00:00.000Z",
+  }] }));
+  const butunluk = new Butunluk(k);
+  butunluk.kilitle("test");
+  const akis = new IsAkisi({ k, sira, yayin, butunluk, motor: new Motor(k, calistirici, {}), rezervasyon: new Rezervasyon(),
+    ajan: { calistir: vi.fn(() => { throw new Error("ajan çalışmamalı"); }) }, kesifOku: () => null, diskBosGb: () => disk });
+  is.cekimYenidenDurumu.mockImplementation(akis.cekimYenidenDurumu.bind(akis));
+  is.varyantlarOku.mockImplementation(akis.varyantlarOku.bind(akis));
+  is.varyantMedyaPaketi.mockImplementation(akis.varyantMedyaPaketi.bind(akis));
 
   const ornekler: Record<string, string> = {
     "/api/kesif/:kimlik": "/api/kesif/k-abcdefghij",
@@ -191,6 +215,9 @@ it("kilitliyken kayıtlı GET API uçlarının hiçbiri motor başlatmaz", async
     "/api/is/:ad": "/api/is/iyi",
     "/api/is/:ad/medya/:anahtar": "/api/is/iyi/medya/taslak",
     "/api/is/:ad/muzik-degisim": "/api/is/iyi/muzik-degisim",
+    "/api/is/:ad/cekim-yeniden": "/api/is/iyi/cekim-yeniden",
+    "/api/is/:ad/varyantlar": "/api/is/iyi/varyantlar",
+    "/api/is/:ad/varyant/:kimlik/medya/video": varyantMedya,
     "/api/is/:ad/sureler": "/api/is/iyi/sureler",
     "/api/is/:ad/kontrol": "/api/is/iyi/kontrol",
     "/api/is/:ad/cekimler": "/api/is/iyi/cekimler",

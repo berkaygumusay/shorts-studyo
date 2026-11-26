@@ -842,7 +842,12 @@ export function cekimleriKur(
   boyutOlc: BoyutOlcer = ffprobeBoyut,
   uyari?: (u: KapiUyarisi) => void,
   analizOku?: AnalizOkuyucu,
-  secenek?: { marka?: MarkaDurumu; muzikTabani?: (duzey: MuzikDuzeyi) => void },
+  secenek?: {
+    marka?: MarkaDurumu;
+    muzikTabani?: (duzey: MuzikDuzeyi) => void;
+    /** Yalnız SHA denetiminden geçmiş bir tablodan türetilen sunucu ayarı. */
+    donmus?: { ayar: Record<string, unknown>; sfx?: unknown };
+  },
 ): string {
   const dizin = isYolu(k, is);
   if (!duzObje(taslak)) throw new Reddedildi("kurgu taslağı nesne olmalı");
@@ -901,7 +906,7 @@ export function cekimleriKur(
   }
   sorunlar.push(...kuralSorunlari(cekimler, sure, ayarYolu.seriAzami));
   const uyarilar = kaynakUyarilari(cekimler, olc, analizOku ?? kaynakAnaliziOkuyucu(guvenliIsDizini(k, is), kaynaklar));
-  const muzik = muzikAyariniBirlestir(susulu.muzik, kayit.muzik_secim);
+  const muzik = muzikAyariniBirlestir(susulu.muzik, secenek?.donmus ? undefined : kayit.muzik_secim);
   const mz = muzikUyarisi(dizin, sure, sonlu(muzik.ofset) ? muzik.ofset : 0, sureOlc);
   if (mz !== null) uyarilar.push({ zaman: 0, neden: mz });
   if (sorunlar.length > 0) throw new Reddedildi(sorunlar.join(" | "));
@@ -929,7 +934,10 @@ export function cekimleriKur(
   const dosya = kimlik === null ? null : sfxDosyasi(k, is, kimlik);
   // Taslağın SFX alanı kullanılmaz. Yalnız işin kopyalanmış seçimi, sunucunun hesapladığı saatlere yerleşir.
   const sfx = dosya === null ? [] : cekimler.slice(1, 61).map((c) => ({ t: c.bas, dosya, db }));
-  const icerik = jsonMetni({ ayar, cekimler, kaynaklar, ...(sfx.length > 0 ? { sfx } : {}) });
+  const donmus = secenek?.donmus;
+  const sfxSonuc = donmus ? donmus.sfx : sfx.length > 0 ? sfx : undefined;
+  const ayarSonuc = donmus ? { ...donmus.ayar, cikti: ayar.cikti, sure } : ayar;
+  const icerik = jsonMetni({ ayar: ayarSonuc, cekimler, kaynaklar, ...(sfxSonuc === undefined ? {} : { sfx: sfxSonuc }) });
   atomikYaz(path.join(dizin, "cekimler.json"), icerik, true);
   secenek?.muzikTabani?.(MuzikDuzeySemasi.parse(susulu.muzik ?? {}));
   return sha256(Buffer.from(icerik, "utf8"));

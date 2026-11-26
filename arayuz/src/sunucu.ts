@@ -11,7 +11,7 @@ import { isEkleriOku } from "./is-ekleri.js";
 import { bos as bosKontrol, kontrolDosyasiOku, type KontrolYaniti } from "./kontrol-raporu.js";
 import type { AjanModelleri } from "./ajan-modelleri.js";
 import { Marka, MarkaGirdisi, sfxKimliginiDogrula } from "./marka.js";
-import { isPaketiKoku, medyaYaniti, medyaYolu, paketMedyaYolu } from "./medya.js";
+import { isPaketiKoku, medyaYaniti, medyaYolu, paketMedyaYolu, varyantMedyaYolu } from "./medya.js";
 import { araSil, kaynaklariSil, type Motor } from "./motor.js";
 import { IsMuzikGirdisi, MuzikAlGirdisi, muzikBilgisiOku, muzikKimligi, muzikMedyaYaniti } from "./muzik.js";
 import { kimlikCoz, paketBul, paketleriListele, paketOku, tamAdVar, uygulamaPaketleri, yayinPaketiOku, type Dislama } from "./paketler.js";
@@ -28,7 +28,7 @@ import { API_SURUMU, OZELLIKLER } from "./yetenekler.js";
 import { adGecerli, type Kokler } from "./yollar.js";
 
 export type KesifArayuzu = Pick<KesifAkisi, "baslat" | "oyunSec" | "turSec" | "oku" | "listele">;
-export type IsArayuzu = Pick<IsAkisi, "konuSec" | "oku" | "taslakOku" | "onayliMetinOku" | "metniDuzelt" | "metniOnayla" | "durdur" | "surdur" | "listele" | "taslakIste" | "taslakDurumu" | "stilAyarla" | "muzikAyarla" | "muzikDegisimDurumu">;
+export type IsArayuzu = Pick<IsAkisi, "konuSec" | "oku" | "taslakOku" | "onayliMetinOku" | "metniDuzelt" | "metniOnayla" | "durdur" | "surdur" | "listele" | "taslakIste" | "taslakDurumu" | "stilAyarla" | "muzikAyarla" | "muzikDegisimDurumu" | "cekimYeniden" | "cekimYenidenDurumu" | "varyantBaslat" | "varyantlarOku" | "varyantMedyaPaketi">;
 
 export type SunucuBagimliliklari = {
   k: Kokler;
@@ -67,6 +67,7 @@ const OyunGirdisi = z.strictObject({ ad: z.string() });
 const TurGirdisi = z.strictObject({ anahtar: z.string() });
 const KonuGirdisi = z.strictObject({ aday: z.string() });
 const ModelGirdisi = z.strictObject({ genel: z.string().optional(), asamalar: z.record(z.string(), z.string().nullable()).optional() });
+const VaryantGirdisi = z.strictObject({ kanca: z.unknown().optional(), ucretli_onay: z.unknown().optional() });
 const DuzeltGirdisi = z.strictObject({ not: z.string() });
 const OnayGirdisi = z.strictObject({ metin: z.string(), uyarilari_kabul: z.boolean().optional(), taslak_sha: z.string().regex(SHA_DESENI) });
 const IsStilGirdisi = z.strictObject({ stil: z.string().nullable(), sfx: SfxSecimSemasi.optional() });
@@ -335,6 +336,31 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
   });
 
   app.get("/api/is/:ad/muzik-degisim", (c) => yanit(200, b.is.muzikDegisimDurumu(ad(c, "ad", "iş adı"))));
+
+  app.post("/api/is/:ad/cekim/:sira/yeniden", async (c) => {
+    const isAdi = ad(c, "ad", "iş adı");
+    const sira = tamSayi(c.req.param("sira") ?? "", "çekim sırası");
+    const g = await govdeOku(c, DuzeltGirdisi);
+    return g instanceof Response ? g : yanit(202, b.is.cekimYeniden(isAdi, sira, g.not));
+  });
+  app.get("/api/is/:ad/cekim-yeniden", (c) => yanit(200, b.is.cekimYenidenDurumu(ad(c, "ad", "iş adı"))));
+
+  app.get("/api/is/:ad/varyantlar", (c) => yanit(200, b.is.varyantlarOku(ad(c, "ad", "iş adı"))));
+  app.post("/api/is/:ad/varyant", async (c) => {
+    const isAdi = ad(c, "ad", "iş adı");
+    const g = await govdeOku(c, VaryantGirdisi);
+    if (g instanceof Response) return g;
+    if (g.ucretli_onay !== true) return yanit(422, { hata: "ücretli seslendirme onayı gerekli", kod: "ucretli_onay_gerekli" });
+    if (typeof g.kanca !== "string") throw new GecersizGirdi("kanca metin olmalı");
+    return yanit(202, b.is.varyantBaslat(isAdi, g.kanca));
+  });
+  app.get("/api/is/:ad/varyant/:kimlik/medya/video", (c) => {
+    const isAdi = ad(c, "ad", "iş adı");
+    const kimlik = c.req.param("kimlik") ?? "";
+    const paket = b.is.varyantMedyaPaketi(isAdi, kimlik);
+    const { yol, tur } = varyantMedyaYolu(b.k, paket, kimlik);
+    return medyaYaniti(yol, tur, c.req.header("range"));
+  });
 
   app.get("/api/is/:ad/medya/:anahtar", (c) => {
     const isAdi = ad(c, "ad", "iş adı");

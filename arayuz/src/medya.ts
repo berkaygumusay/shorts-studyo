@@ -9,6 +9,13 @@ import { gercekYol as gercekYolHam, icinde, isYolu, type Kokler } from "./yollar
 type KapakAnahtari = "kapak" | `kapak-${1 | 2 | 3 | 4 | 5 | 6}`;
 export type MedyaAnahtari = "video" | "paylas" | "kareler" | "kanca" | "taslak" | KapakAnahtari;
 
+export function varyantMedyaYolu(k: Kokler, paket: string, kimlik: string) {
+  if (!/^v-[1-3]$/.test(kimlik)) throw new Bulunamadi("medya bulunamadı");
+  const kok = isPaketiKoku(k, paket);
+  if (!fs.lstatSync(paket, { throwIfNoEntry: false })?.isDirectory()) throw new Reddedildi(REDDEDILDI);
+  return koktenYol(paket, kok, { altYol: path.join("kancalar", `${kimlik}.mp4`), tur: "video/mp4" });
+}
+
 const REDDEDILDI = "medya reddedildi";
 
 /** Bağ döngüsü (ELOOP) ya da dizin olmayan ara bileşen: sunucu hatası değil, reddedilen medya. */

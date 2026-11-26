@@ -5,9 +5,13 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AjanModelleri } from "../src/ajan-modelleri.js";
+import type { Butunluk } from "../src/butunluk.js";
+import { metniDondur } from "../src/dondur.js";
+import { isYaz } from "../src/durum.js";
+import { IsAkisi } from "../src/is-akisi.js";
 import { Motor } from "../src/motor.js";
 import { Oturum } from "../src/oturum.js";
-import { OlayYayini, Sira } from "../src/sira.js";
+import { OlayYayini, Rezervasyon, Sira } from "../src/sira.js";
 import { sunucuyuKur, type IsArayuzu, type KesifArayuzu } from "../src/sunucu.js";
 import { IsKaydiSemasi, KesifSemasi, type IsKaydi } from "../src/tipler.js";
 import { OZELLIKLER } from "../src/yetenekler.js";
@@ -32,11 +36,21 @@ function kur(ek: { bakimSiniri?: { azamiGirdi?: number; azamiMs?: number } } = {
   const degerler = [TOKEN, CEREZ];
   const oturum = new Oturum(() => degerler.shift() ?? "d4".repeat(32));
   oturum.degistir(TOKEN);
+  const motor = new Motor(k, async () => ({ kod: 0, err: "", out: JSON.stringify({
+    ...ornek("muzik"), ogeler: ornek("muzik").ogeler.map((oge: object) => ({ ...oge, tur: "muzik" })),
+  }) }), {});
+  const butunluk = { get kilitli() { return kilitli; }, get kilitNedeni() { return null; } };
+  const yayin = new OlayYayini();
+  const akis = new IsAkisi({ k, motor, sira, yayin, butunluk: butunluk as Butunluk,
+    rezervasyon: new Rezervasyon(), ajan: { calistir: async () => { throw new Error("salt okunur test"); } },
+    diskBosGb: () => 12.5, kesifOku: () => null });
   const is = {
     listele: () => Object.keys(kayitlar),
     oku: (ad: string) => (ad in kayitlar ? (kayitlar[ad] as unknown as IsKaydi) : null),
     taslakOku: () => ornek("is").taslak,
     onayliMetinOku: () => ornek("is").onayli_metin,
+    cekimYenidenDurumu: akis.cekimYenidenDurumu.bind(akis),
+    varyantlarOku: akis.varyantlarOku.bind(akis),
     muzikDegisimDurumu: () => ({ durum: "bitti", hata: null, muzik: { kimlik: "m-abcdefghij", ad: "Ses", gecici: false } }),
   };
   const kesifKaydi = KesifSemasi.parse(ornek("kesif"));
@@ -46,15 +60,13 @@ function kur(ek: { bakimSiniri?: { azamiGirdi?: number; azamiMs?: number } } = {
     is: is as unknown as IsArayuzu,
     sira,
     modeller: new AjanModelleri({ isler: k.isler, sira }),
-    motor: new Motor(k, async () => ({ kod: 0, err: "", out: JSON.stringify({
-      ...ornek("muzik"), ogeler: ornek("muzik").ogeler.map((oge: object) => ({ ...oge, tur: "muzik" })),
-    }) }), {}),
-    yayin: new OlayYayini(),
+    motor,
+    yayin,
     oturum,
     port: PORT,
     diskBosGb: () => 12.5,
     turler: { gizem: { ad: "Gizem", aciklama: "açıklama", uretilebilir: true, sorgular: ["{oyun} mystery"] } },
-    butunluk: { get kilitli() { return kilitli; }, get kilitNedeni() { return null; } },
+    butunluk,
     ...ek,
   });
 }
@@ -438,6 +450,11 @@ describe("ornekler/v3 sözleşmesi (örnek anahtar kümesi = gerçek yanıt)", (
     const kayit = { ...IsKaydiSemasi.parse(ornek("is").kayit), cekimler_sha: sha(metin), adim_sureleri: [adimSure("kur", 31600), adimSure("kontrol", null, "suruyor")] } as Record<string, unknown>;
     dosya(path.join(k.isler, "diger", "cekimler.json"), metin);
     kayitlar = { [isAdi]: kayit, diger: { ...kayit, adim_sureleri: [adimSure("kontrol", 7900)] } };
+    const onayli_metin_sha = metniDondur(k, isAdi, "Look inside RDR2. Follow the tracks.", []);
+    isYaz(k, isAdi, { ...IsKaydiSemasi.parse(kayit), onayli_metin_sha });
+    dosya(path.join(dizin, "taslak", "metin.json"), JSON.stringify({ kanca_varyantlari: ["A clue in RDR2."] }));
+    const [varyant] = ornek("varyantlar").ogeler;
+    dosya(path.join(dizin, "ara", "varyantlar.json"), JSON.stringify({ ogeler: [{ ...varyant, cekimler_sha: "a".repeat(64) }] }));
     fs.copyFileSync(new URL("../../ayar.json", import.meta.url), path.join(k.depo, "ayar.json"));
     kur();
     const stiller = ornek("stiller");
@@ -465,6 +482,8 @@ describe("ornekler/v3 sözleşmesi (örnek anahtar kümesi = gerçek yanıt)", (
       stiller: [stiller, await json("/api/stiller")],
       marka: [ornek("marka"), await json("/api/marka")],
       muzik: [muzik, await json("/api/muzik")],
+      "cekim-yeniden": [ornek("cekim-yeniden"), await json(`/api/is/${isAdi}/cekim-yeniden`)],
+      varyantlar: [ornek("varyantlar"), await json(`/api/is/${isAdi}/varyantlar`)],
       "muzik-degisim": [ornek("muzik-degisim"), await json(`/api/is/${isAdi}/muzik-degisim`)],
     };
   }

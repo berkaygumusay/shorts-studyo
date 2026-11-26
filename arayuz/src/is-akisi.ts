@@ -1,12 +1,13 @@
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { type Ajan, type AjanAsamasi } from "./ajan.js";
 import { KILIT_ILETISI, type Butunluk, type Izin } from "./butunluk.js";
-import { cekimlerOku, donmusTabloOku, guvenliIsDizini, kaynakAnaliziOkuyucu, videoKimligi } from "./cekimler-oku.js";
+import { CEKIMLER_AZAMI, cekimlerOku, donmusTabloOku, guvenliIsDizini, kaynakAnaliziOkuyucu, tabloKaynaklariVar, videoKimligi } from "./cekimler-oku.js";
 import { cekimMuziginiHazirla, cekimleriDogrula, cekimleriKur, ffprobeBoyut, ffprobeSure, metniDondur, onayliMetniDogrula, paketiKur, sfxDosyasi, type BoyutOlcer, type KapiUyarisi, type SureOlcer } from "./dondur.js";
-import { kelimeAzamiOku, metinSorunu, oyunBilgisi, type OyunHam } from "./kanca.js";
+import { kancayiAyir, kelimeAzamiOku, metinSorunu, oyunBilgisi, type OyunHam } from "./kanca.js";
 import { gecis, isListele, isOku, isYaz, sifirla, taslakOku as taslakDosyasiOku, taslakYaz } from "./durum.js";
 import { AjanCiktiHatasi, AjanOturumYokHatasi, AjanSinirHatasi, AltyapiHatasi, Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, KapiIhlali, Kilitli, MotorHatasi, Reddedildi } from "./hatalar.js";
 import { ajanOlaySuzgeci, okunurYollar } from "./ajan-izinleri.js";
@@ -19,9 +20,12 @@ import { kaydetVeYayinla, YAZ_ONEKI, type OlayYayini, type Rezervasyon, type Sir
 import { depoAyariOku, stilKimliginiDogrula } from "./stiller.js";
 import { ADIMLAR, ADIM_SURELERI_AZAMI, type Adim, type AdimSuresi, type IsKaydi, type Kesif, type Olay } from "./tipler.js";
 import { duzDosyaOku } from "./duz-dosya.js";
-import { ayiracMi, maddeSatiri, SATIR_BAYT_AZAMI } from "./kontrol-raporu.js";
+import { ayiracMi, kontrolAyristir, maddeSatiri, SATIR_BAYT_AZAMI } from "./kontrol-raporu.js";
 import { ihlaliSinifla, kurbanKaydi, KURBAN_ILETISI } from "./ihlal.js";
-import { adGecerli, gercekYol, isYolu, type Kokler } from "./yollar.js";
+import { KONTROL_DOSYALARI, dosyalariYedekle, duzDosyayiKopyala, geriYukle, jsonOku, jsonYaz, paketiDegistir, yanKosuDizininiDenetle as taslakDizininiDenetle } from "./yan-kosu.js";
+import { CekimYenidenSonuc, VaryantDosyasi, VaryantKimligi, varyantIsAdi, varyantMetni, type CekimYenidenDurumu, type VaryantKaydi } from "./varyantlar.js";
+import { anlatimZamanlariniDogrula, zamanAlanlariniEsle, zamanDizisiniEsle, zamanEsle } from "./varyant-zaman.js";
+import { adGecerli, gercekYol, icinde, isYolu, type Kokler } from "./yollar.js";
 
 export type IsAkisiBagimliliklari = {
   k: Kokler;
@@ -61,6 +65,11 @@ const BAKIS_AZAMI = 500;
 const KARE_NEDEN_AZAMI = 200;
 const KONU_DEGISTI = "konu değişti; keşfi yenile";
 const YASAKLI_KARAKTER = /[\p{Cc}\p{Cf}\u2028\u2029]/gu;
+const VARYANT_DOSYASI = "varyantlar.json";
+const CEKIM_YENIDEN_DOSYASI = "cekim-yeniden.json";
+const ZAMAN_DOSYASI = "zaman/anlatim.json";
+const ZAMAN_AZAMI = 1024 * 1024;
+const SfxYolu = z.object({ dosya: z.string().regex(/^ses\/sfx\/m-[a-z0-9]{10}\.wav$/u) });
 const TASLAK_KAYNAK_YOK = "kaynak videolar silinmiş; taslak üretilemez";
 
 const KalipSemasi = z.object({
@@ -111,37 +120,12 @@ export type MuzikDegisimDurumu = Omit<z.infer<typeof MuzikDegisimSonuc>, "durum"
 };
 
 /** İşe ait üretim ve yan koşular aynı dosyaları kullanır. */
-export function isKosusuVar(sira: Pick<Sira, "calisan" | "bekleyenler">, ad: string): boolean {
+export function isKosusuVar(sira: Pick<Sira, "calisan" | "bekleyenler">, ad: string, haricEtiket?: string): boolean {
   return [sira.calisan(), ...sira.bekleyenler()].some((etiket) => {
-    if (etiket === null || etiket.startsWith(YAZ_ONEKI)) return false;
+    if (etiket === null || etiket === haricEtiket || etiket.startsWith(YAZ_ONEKI)) return false;
     const [tur, is] = etiket.split(":");
     return is === ad && tur !== "kesif";
   });
-}
-
-function duzDosyaSha(yol: string): string | null {
-  const mevcut = fs.lstatSync(yol, { throwIfNoEntry: false });
-  if (mevcut === undefined) return null;
-  if (!mevcut.isFile() || mevcut.nlink !== 1) throw new Reddedildi("müzik değişimi dosyası reddedildi");
-  const fd = fs.openSync(yol, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
-  try {
-    const bilgi = fs.fstatSync(fd);
-    if (!bilgi.isFile() || bilgi.nlink !== 1) throw new Reddedildi("müzik değişimi dosyası reddedildi");
-    const sha = createHash("sha256");
-    const parca = Buffer.allocUnsafe(1024 * 1024);
-    for (;;) {
-      const n = fs.readSync(fd, parca);
-      if (n === 0) return sha.digest("hex");
-      sha.update(parca.subarray(0, n));
-    }
-  } finally {
-    fs.closeSync(fd);
-  }
-}
-
-function taslakDizininiDenetle(dizin: string): void {
-  const bilgi = fs.lstatSync(dizin, { throwIfNoEntry: false });
-  if (bilgi !== undefined && !bilgi.isDirectory()) throw new Reddedildi("taslak dizini reddedildi");
 }
 
 /** Koşu türü: hazırlık/üretim durdurulunca `durduruldu`; yan koşular (düzelt/denetle) `bekliyor`a döner. */
@@ -208,6 +192,8 @@ export class IsAkisi {
   private readonly kuyrukDizinleri = new Map<string, string>();
   private readonly bekleyenTaslaklar = new Map<string, string>();
   private readonly bekleyenMuzikDegisimleri = new Set<string>();
+  private readonly cekimYenidenBellek = new Map<string, z.infer<typeof CekimYenidenSonuc>>();
+  private readonly varyantBellek = new Map<string, VaryantKaydi[]>();
   private readonly yazilamayanMuzikSonuclari = new Map<string, MuzikDegisimDurumu>();
 
   /** `isler/` kökünün gerçek yolu: başlangıçta bir kez çözülür; ajan çalıştıktan sonra yeniden çözülmez. */
@@ -257,7 +243,8 @@ export class IsAkisi {
     this.kilitDenetle();
     const kayit = this.varOlan(ad, false);
     this.kurcalandiDenetle(kayit);
-    if (this.bekleyenMuzikDegisimleri.has(ad)) {
+    const etiket = `taslak:${ad}`;
+    if (this.bekleyenMuzikDegisimleri.has(ad) || (kayit.asama === "bitti" && isKosusuVar(this.b.sira, ad, etiket))) {
       throw new Cakisma("işte yan koşu var", "kullanimda");
     }
     const sha = kayit.cekimler_sha;
@@ -266,7 +253,7 @@ export class IsAkisi {
     if (this.bekleyenTaslaklar.has(ad)) throw new Cakisma("taslak zaten hazırlanıyor", "kullanimda");
 
     this.bekleyenTaslaklar.set(ad, sha);
-    void this.b.sira.ekle(`taslak:${ad}`, (sinyal) => this.taslakKosusu(ad, sha, sinyal)).then(
+    void this.b.sira.ekle(etiket, (sinyal) => this.taslakKosusu(ad, sha, sinyal)).then(
       () => this.bekleyenTaslaklar.delete(ad),
       (h: unknown) => {
         this.bekleyenTaslaklar.delete(ad);
@@ -538,9 +525,7 @@ export class IsAkisi {
     const kayit = this.varOlan(ad);
     this.kurcalandiDenetle(kayit);
     if (kayit.asama === "bitti" && kayit.paket) {
-      if (this.bekleyenMuzikDegisimleri.has(ad) || this.bekleyenTaslaklar.has(ad) || isKosusuVar(this.b.sira, ad)) {
-        throw new Cakisma("işte çalışan ya da sırada bekleyen koşu var", "kullanimda");
-      }
+      this.yanKosuBosMu(ad);
       this.muzikDegisimKapisi(ad, kayit);
       this.muzikDegisimPaketYolu(ad, kayit.paket);
     } else if (kayit.asama === "bitti" || kayit.adimlar.kur === "bitti") {
@@ -615,6 +600,7 @@ export class IsAkisi {
     if (tablo?.ayar.cikti !== video || fs.lstatSync(path.join(dizin, "kanca"), { throwIfNoEntry: false }) !== undefined) {
       throw new Reddedildi("iş kurcalandı; çekim tablosu, video yolu ya da kanca reddedildi");
     }
+    let metin: string | null = null;
     if (kayit.onayli_metin_sha !== null) {
       taslakDizininiDenetle(path.join(dizin, "onay"));
       for (const alt of ["onay/metin.txt", "metin.txt"]) {
@@ -622,9 +608,10 @@ export class IsAkisi {
         if (dosya.tur !== "dosya" || dosya.kesik || createHash("sha256").update(dosya.bytes).digest("hex") !== kayit.onayli_metin_sha) {
           throw new Reddedildi("iş kurcalandı; onaylı metin değişmiş");
         }
+        metin = dosya.bytes.toString("utf8");
       }
     }
-    return video;
+    return { tablo, video, metin };
   }
 
   private muzikDegisimPaketYolu(ad: string, kayitliYol: string): { paket: string; inceleme: string; tarih: string | undefined } {
@@ -649,28 +636,18 @@ export class IsAkisi {
     let paketAra: string | undefined;
     let kayitDegisti = false;
     let dosyalarDegisebilir = false;
-    const yedekler: { yol: string; kopya: string; sha: string | null }[] = [];
+    let yedekler: ReturnType<typeof dosyalariYedekle> = [];
     let hata: string | null = null;
     try {
       sinyal.throwIfAborted();
-      const video = this.muzikDegisimKapisi(ad, kayit);
+      const { video } = this.muzikDegisimKapisi(ad, kayit);
       if (kayit.asama !== "bitti" || !kayit.paket) throw new Cakisma("işin bitmiş paketi yok", "is_bitti");
       for (const alt of ["ara", "ses", "cikti", "kontrol", "ara/muzik-yedek"]) taslakDizininiDenetle(path.join(dizin, alt));
       const { paket, inceleme, tarih } = this.muzikDegisimPaketYolu(ad, kayit.paket);
       const yedekKoku = path.join(ara, "muzik-yedek");
       fs.mkdirSync(yedekKoku, { recursive: true });
       yedek = fs.mkdtempSync(path.join(yedekKoku, "kosu-"));
-      for (const alt of ["ses/muzik.wav", "ses/muzik.json", "cekimler.json", video,
-        "KONTROL.md", "KONTROL.onceki.md", "kontrol/kareler.jpg", "kontrol/kanca-3sn.jpg", "kontrol/kare-0.2.png"]) {
-        const yol = path.join(dizin, alt);
-        const sha = duzDosyaSha(yol);
-        const kopya = path.join(yedek, path.basename(alt));
-        if (sha !== null) {
-          fs.copyFileSync(yol, kopya, fs.constants.COPYFILE_EXCL);
-          if (duzDosyaSha(kopya) !== sha) throw new Error("müzik değişimi yedeği doğrulanamadı");
-        }
-        yedekler.push({ yol, kopya, sha });
-      }
+      yedekler = dosyalariYedekle(dizin, yedek, ["ses/muzik.wav", "ses/muzik.json", "cekimler.json", video, ...KONTROL_DOSYALARI]);
       this.olay(ad, "motor", "müzik değişimi başladı");
       dosyalarDegisebilir = true;
       await motor.muzikSec(ad, secim.kimlik, sinyal);
@@ -697,42 +674,13 @@ export class IsAkisi {
       paketAra = fs.mkdtempSync(path.join(inceleme, ".muzik-degisim-"));
       const yeniPaket = await motor.paket(ad, sinyal, paketAra);
       sinyal.throwIfAborted();
-      if (path.dirname(yeniPaket) !== paketAra || !fs.lstatSync(yeniPaket).isDirectory()) throw new Reddedildi("yeni paket dizini reddedildi");
-      if (tarih !== undefined) {
-        const bilgiYolu = path.join(yeniPaket, "paket-bilgi.json");
-        const bilgi = duzDosyaOku(bilgiYolu, undefined, 64 * 1024);
-        if (bilgi.tur === "dosya" && !bilgi.kesik) {
-          fs.writeFileSync(bilgiYolu, JSON.stringify({ ...JSON.parse(bilgi.bytes.toString("utf8")), tarih }, null, 1) + "\n");
-        }
-      }
-      fs.cpSync(paket, yeniPaket, { recursive: true, force: false, verbatimSymlinks: true });
-      const eskiPaket = path.join(paketAra, "eski");
-      fs.renameSync(paket, eskiPaket);
-      try {
-        fs.renameSync(yeniPaket, paket);
+      paketiDegistir(paket, paketAra, yeniPaket, tarih, ad, () => {
         this.yaz(ad, { ...guncel, paket }, true, false);
-      } catch (h) {
-        if (fs.existsSync(paket)) fs.renameSync(paket, yeniPaket);
-        fs.renameSync(eskiPaket, paket);
-        throw h;
-      }
+      });
     } catch (h) {
       hata = h instanceof Error ? kisalt(h.message) : "müzik değişimi başarısız";
       if (dosyalarDegisebilir) {
-        const geriAlmaHatalari: string[] = [];
-        for (const { yol, kopya, sha } of yedekler) {
-          try {
-            if (sha === null) {
-              fs.rmSync(yol, { force: true });
-            } else {
-              if (duzDosyaSha(kopya) !== sha) throw new Error("müzik değişimi yedeği bozuldu");
-              fs.renameSync(kopya, yol);
-            }
-            if (duzDosyaSha(yol) !== sha) throw new Error("geri yüklenen dosya doğrulanamadı");
-          } catch {
-            geriAlmaHatalari.push(path.relative(dizin, yol));
-          }
-        }
+        const geriAlmaHatalari = geriYukle(dizin, yedekler);
         if (kayitDegisti && !geriAlmaHatalari.includes("cekimler.json")) {
           try {
             isYaz(k, ad, kayit);
@@ -779,6 +727,430 @@ export class IsAkisi {
       }
     }
     this.olay(ad, hata === null ? "motor" : "hata", hata ?? "müzik değişimi tamamlandı");
+  }
+
+  private yanKosuBosMu(ad: string): void {
+    if (this.bekleyenMuzikDegisimleri.has(ad) || this.bekleyenTaslaklar.has(ad) || isKosusuVar(this.b.sira, ad)) {
+      throw new Cakisma("işte çalışan ya da sırada bekleyen koşu var", "kullanimda");
+    }
+  }
+
+  private yanKosuDosyasi(ad: string, dosya: string): string {
+    const dizin = this.taslakIsDizini(ad);
+    taslakDizininiDenetle(dizin);
+    const ara = path.join(dizin, "ara");
+    taslakDizininiDenetle(ara);
+    return path.join(ara, dosya);
+  }
+
+  private bitmisIsKapisi(ad: string, kayit: IsKaydi) {
+    this.kilitDenetle();
+    this.kurcalandiDenetle(kayit);
+    if (kayit.asama !== "bitti" || kayit.durum !== "bitti" || !kayit.paket) throw new Cakisma("iş henüz paketlenmedi", "is_bitmedi");
+    const { tablo, video, metin } = this.muzikDegisimKapisi(ad, kayit);
+    if (metin === null) throw new Reddedildi("onaylı metin kaydı yok");
+    taslakDizininiDenetle(tablo.dizin);
+    const paket = this.muzikDegisimPaketYolu(ad, kayit.paket);
+    return { ...tablo, ...paket, video, metin };
+  }
+
+  private kaynakKapisi(tablo: NonNullable<ReturnType<typeof donmusTabloOku>>): void {
+    taslakDizininiDenetle(path.join(tablo.dizin, "kaynak"));
+    const dosya = jsonOku(path.join(tablo.dizin, "kaynaklar.json"), CEKIMLER_AZAMI);
+    if (!isDeepStrictEqual(dosya, tablo.kaynaklar)) throw new Reddedildi("iş kurcalandı; kaynaklar değişmiş");
+    const kaynakKoku = path.join(tablo.dizin, "kaynak");
+    for (const kaynak of Object.values(tablo.kaynaklar)) {
+      const alt = z.object({ dosya: z.string() }).safeParse(kaynak);
+      if (!alt.success) throw new Reddedildi("kaynak yolu reddedildi");
+      const yol = path.resolve(tablo.dizin, alt.data.dosya);
+      if (!icinde(yol, kaynakKoku) || !icinde(gercekYol(yol), gercekYol(kaynakKoku))) throw new Reddedildi("kaynak yolu reddedildi");
+    }
+    if (!tabloKaynaklariVar(tablo)) {
+      throw new Cakisma("kaynak videolar silinmiş", "kaynak_yok");
+    }
+  }
+
+  cekimYenidenDurumu(ad: string): CekimYenidenDurumu {
+    this.varOlan(ad, false);
+    const bellek = this.cekimYenidenBellek.get(ad);
+    if (bellek) return { ...bellek };
+    try {
+      const sonuc = CekimYenidenSonuc.safeParse(jsonOku(this.yanKosuDosyasi(ad, CEKIM_YENIDEN_DOSYASI), 4096));
+      if (sonuc.success) return sonuc.data;
+    } catch {
+      /* okunamayan durum gösterilmez */
+    }
+    return { durum: "yok", sira: null, hata: null };
+  }
+
+  cekimYeniden(ad: string, sira: number, not: string): IsKaydi {
+    this.kilitDenetle();
+    if (not.length > AZAMI_NOT || gizliKarakterVar(not) || not.includes("\n")) throw new GecersizGirdi("not en çok 500 karakter olmalı ve gizli karakter içermemeli");
+    const kayit = this.varOlan(ad, false);
+    const tablo = this.bitmisIsKapisi(ad, kayit);
+    if (!Number.isSafeInteger(sira) || sira < 0 || sira >= tablo.cekimler.length) throw new GecersizGirdi("çekim sırası geçersiz");
+    this.yanKosuBosMu(ad);
+    this.kaynakKapisi(tablo);
+    this.cekimYenidenBellek.set(ad, { durum: "sirada", sira, hata: null });
+    void this.b.sira.ekle(`cekim:${ad}`, (sinyal) => this.cekimYenidenKosusu(ad, sira, not, sinyal)).catch(() => {
+      this.cekimYenidenBellek.set(ad, { durum: "hata", sira, hata: "çekim koşusu tamamlanamadı" });
+    });
+    return kayit;
+  }
+
+  private async cekimYenidenKosusu(ad: string, sira: number, not: string, sinyal: AbortSignal): Promise<void> {
+    const { k, motor } = this.b;
+    const kayit = this.varOlan(ad, false);
+    const dizin = this.taslakIsDizini(ad);
+    let yedek: string | undefined;
+    let paketAra: string | undefined;
+    let yedekler: ReturnType<typeof dosyalariYedekle> | undefined;
+    let guncel = kayit;
+    let hata: string | null = null;
+    this.cekimYenidenBellek.set(ad, { durum: "calisiyor", sira, hata: null });
+    const altDizinler = ["ara", "ara/cekim", "taslak", "ses", "zaman", "cikti", "kontrol"];
+    try {
+      sinyal.throwIfAborted();
+      const tablo = this.bitmisIsKapisi(ad, kayit);
+      this.kaynakKapisi(tablo);
+      for (const alt of altDizinler) taslakDizininiDenetle(path.join(dizin, alt));
+      const { video } = tablo;
+      for (const alt of [video, "paket.json", "ses/anlatim.wav", "ses/muzik.wav", ZAMAN_DOSYASI]) {
+        const bilgi = fs.lstatSync(path.join(dizin, alt), { throwIfNoEntry: false });
+        if (!bilgi?.isFile() || bilgi.nlink !== 1) throw new Reddedildi(`${alt} dosyası reddedildi`);
+      }
+      const onceki = tablo.cekimler[sira];
+      if (!onceki) throw new GecersizGirdi("çekim sırası geçersiz");
+
+      const ara = path.join(dizin, "ara");
+      fs.mkdirSync(ara, { recursive: true });
+      yedek = fs.mkdtempSync(path.join(ara, "cekim-yedek-"));
+      yedekler = dosyalariYedekle(dizin, yedek, ["cekimler.json", video, "taslak/kurgu.json", ...KONTROL_DOSYALARI]);
+      // SHA yedekteki tabloya aittir ve geri yükleme sırasında kayıtla birlikte geri alınır.
+      jsonYaz(path.join(yedek, "kayit.json"), { cekimler_sha: tablo.sha });
+      taslakYaz(k, ad, "kurgu.json", JSON.stringify({ ayar: tablo.ayar, cekimler: tablo.cekimler }, null, 1) + "\n");
+
+      const kalip = this.kalipTalimatlari(kalipKataloguOku(k.depo), kayit.kalip);
+      const girdi = { oyun: kayit.oyun, metin: tablo.metin, kaynaklar: this.olculuKaynaklar(ad), rapor: null, red: null, bakis: null,
+        yeniden: { sira, not, cekim: onceki }, ...(kalip ? { kalip } : {}) };
+      const { kurgu, metin_degismeli } = await this.kurguOturumluCalistir(ad, "kurgu_duzelt", girdi, KurguCiktisiSemasi, null, sinyal,
+        { adim: null, asama: "çekim yeniden üretimi", durumKoru: true }, false, false);
+      const yeniCekimler = kurgu.cekimler;
+      if (metin_degismeli !== null || !Array.isArray(yeniCekimler) || yeniCekimler.length !== tablo.cekimler.length ||
+          !isDeepStrictEqual(kurgu.ayar, tablo.ayar) || !yeniCekimler.every((c, i) => i === sira
+            ? c?.bas === onceki.bas && c?.son === onceki.son
+            : isDeepStrictEqual(c, tablo.cekimler[i]))) {
+        throw new Reddedildi(`ajan yalnız çekim ${sira}'yi değiştirmeli`);
+      }
+      this.kaynakKapisi(this.bitmisIsKapisi(ad, kayit));
+      const sureOlc = (yol: string) => {
+        const sure = (this.b.sureOlcer ?? ffprobeSure)(yol);
+        if (yol === path.join(dizin, "ses/anlatim.wav") && (sure !== tablo.ayar.sure || sure !== tablo.cekimler.at(-1)?.son)) {
+          throw new Reddedildi("anlatım süresi çekim tablosundan farklı");
+        }
+        return sure;
+      };
+      const cekimler_sha = cekimleriKur(k, ad, kayit, kurgu, sureOlc, this.b.boyutOlcer, undefined, undefined, { donmus: tablo });
+      const dondurulan = donmusTabloOku(k, ad, { cekimler_sha });
+      if (!dondurulan || !isDeepStrictEqual(dondurulan.ayar, tablo.ayar) ||
+          !dondurulan.cekimler.every((c, i) => i === sira || isDeepStrictEqual(c, tablo.cekimler[i]))) {
+        throw new Reddedildi(`yalnız çekim ${sira} yeniden dondurulabilir`);
+      }
+      taslakYaz(k, ad, "kurgu.json", JSON.stringify({ ayar: dondurulan.ayar, cekimler: dondurulan.cekimler }, null, 1) + "\n");
+      guncel = this.yaz(ad, { ...kayit, cekimler_sha }, true, false);
+      this.bitmisIsKapisi(ad, guncel);
+      await motor.kur(ad, sinyal);
+      sinyal.throwIfAborted();
+      this.bitmisIsKapisi(ad, guncel);
+      const kontrol = await motor.kontrol(ad, sinyal);
+      if (!kontrol.gecti || kontrol.rapor.trim() === "") throw new Reddedildi("çekim yenileme kontrolü geçmedi");
+      sinyal.throwIfAborted();
+      this.bitmisIsKapisi(ad, guncel);
+      paketAra = fs.mkdtempSync(path.join(tablo.inceleme, ".cekim-yeniden-"));
+      const yeniPaket = await motor.paket(ad, sinyal, paketAra);
+      sinyal.throwIfAborted();
+      this.bitmisIsKapisi(ad, guncel);
+      paketiDegistir(tablo.paket, paketAra, yeniPaket, tablo.tarih, ad, () => {
+        guncel = this.yaz(ad, { ...guncel, paket: tablo.paket }, true, false);
+      });
+    } catch (h) {
+      hata = kisalt(h instanceof Error ? h.message : "çekim yenileme başarısız");
+      if (yedekler) {
+        try {
+          this.taslakIsDizini(ad);
+          for (const alt of altDizinler) taslakDizininiDenetle(path.join(dizin, alt));
+          const hatalar = geriYukle(dizin, yedekler);
+          if (!hatalar.includes("cekimler.json") && guncel !== kayit) {
+            isYaz(k, ad, kayit);
+            this.bellek.delete(ad);
+          }
+          if (hatalar.length) throw new Error(hatalar.join(", "));
+        } catch (geriAlma) {
+          yedek = undefined; // sorunlu geri yüklemede doğrulanmış yedek korunur
+          hata = kisalt(`geri yükleme başarısız: ${geriAlma instanceof Error ? geriAlma.message : "çekim yenileme"}`);
+        }
+      }
+      if (h instanceof KapiIhlali) {
+        const sinif = ihlaliSinifla({ islerGercek: this.#islerGercek, isler: k.isler, ad, ihlal: h });
+        if (sinif.disarida) this.b.butunluk.kilitle(`ajan başka işin ya da kök kayıtların dosyalarına dokundu (${ad})`);
+        this.kurbanlariIsaretle(sinif.kurbanlar, ad);
+        this.yaz(ad, { ...this.varOlan(ad, false), kurcalandi: true }, false, false);
+      }
+    } finally {
+      for (const yol of [yedek, paketAra && (hata === null || !fs.existsSync(path.join(paketAra, "eski"))) ? paketAra : undefined]) {
+        if (yol) fs.rmSync(yol, { recursive: true, force: true });
+      }
+      this.bellekTemizle(ad);
+    }
+    const sonuc = { durum: hata === null ? "bitti" as const : "hata" as const, sira, hata };
+    this.cekimYenidenBellek.set(ad, sonuc);
+    try {
+      const yol = this.yanKosuDosyasi(ad, CEKIM_YENIDEN_DOSYASI);
+      fs.mkdirSync(path.dirname(yol), { recursive: true });
+      jsonYaz(yol, sonuc);
+      this.cekimYenidenBellek.delete(ad);
+    } catch {
+      /* durum bellekte kalır */
+    }
+  }
+
+  private varyantKayitlari(ad: string): VaryantKaydi[] {
+    const bellek = this.varyantBellek.get(ad);
+    if (bellek) return bellek;
+    const ham = jsonOku(this.yanKosuDosyasi(ad, VARYANT_DOSYASI), 16 * 1024);
+    if (ham === undefined) return [];
+    const sonuc = VaryantDosyasi.safeParse(ham);
+    if (!sonuc.success) throw new Reddedildi("varyant kayıtları okunamadı");
+    return sonuc.data.ogeler.map((o) => o.durum === "sirada" || o.durum === "calisiyor"
+      ? { ...o, durum: "hata", hata: "varyant koşusu yarıda kaldı" }
+      : o);
+  }
+
+  private varyantlariYaz(ad: string, ogeler: VaryantKaydi[]): void {
+    this.varyantBellek.set(ad, ogeler);
+    const yol = this.yanKosuDosyasi(ad, VARYANT_DOSYASI);
+    fs.mkdirSync(path.dirname(yol), { recursive: true });
+    jsonYaz(yol, { ogeler });
+  }
+
+  varyantlarOku(ad: string, kayitlar?: VaryantKaydi[]) {
+    const kayit = this.varOlan(ad, false);
+    const dizin = this.taslakIsDizini(ad);
+    for (const alt of ["taslak", "onay"]) taslakDizininiDenetle(path.join(dizin, alt));
+    const onayli = this.onayliMetinOku(ad)?.trim() ?? "";
+    const { govde } = kancayiAyir(onayli, kayit.oyun);
+    const azami = kelimeAzamiOku(this.b.k.depo);
+    let adayKancalar: string[] = [];
+    try {
+      const taslak = z.object({ kanca_varyantlari: z.array(z.string()) }).safeParse(jsonOku(path.join(dizin, "taslak/metin.json"), 64 * 1024));
+      if (taslak.success) adayKancalar = taslak.data.kanca_varyantlari;
+    } catch {
+      /* okunamayan taslakta aday gösterilmez */
+    }
+    const adaylar = adayKancalar.map((kanca, sira) => {
+      const neden = this.varyantMetinSorunu(kanca, govde, kayit, azami);
+      return { sira, kanca, gecerli: neden === null, neden };
+    });
+    const karakter = Array.from(adayKancalar[0] === undefined ? onayli : varyantMetni(adayKancalar[0].trim(), govde)).length;
+    const ogeler = (kayitlar ?? this.varyantKayitlari(ad)).map(({ kimlik, kanca, durum, sure_sn, kontrol, hata, medya, olusturma }) =>
+      ({ kimlik, kanca, durum, sure_sn, kontrol, hata, medya, olusturma }));
+    const kaynaklar_var = tabloKaynaklariVar(donmusTabloOku(this.b.k, ad, kayit));
+    return { adaylar, ogeler, ucret: { saglayici: "cartesia", karakter }, kaynaklar_var };
+  }
+
+  private varyantMetinSorunu(kanca: string, govde: string, kayit: IsKaydi, azami: number): string | null {
+    if (kanca.trim() === "" || kanca.length > 400 || gizliKarakterVar(kanca)) return "kanca 1–400 karakter olmalı ve gizli karakter içermemeli";
+    return metinSorunu(varyantMetni(kanca.trim(), govde), kayit.oyun, azami);
+  }
+
+  private anlatimZamanlariniOku(dizin: string) {
+    taslakDizininiDenetle(path.join(dizin, "zaman"));
+    return anlatimZamanlariniDogrula(jsonOku(path.join(dizin, ZAMAN_DOSYASI), ZAMAN_AZAMI));
+  }
+
+  varyantBaslat(ad: string, kanca: string) {
+    this.kilitDenetle();
+    const kayit = this.varOlan(ad, false);
+    const tablo = this.bitmisIsKapisi(ad, kayit);
+    this.yanKosuBosMu(ad);
+    this.kaynakKapisi(tablo);
+    const ogeler = this.varyantKayitlari(ad);
+    const kimlik = VaryantKimligi.options.find((v) => !ogeler.some((o) => o.kimlik === v));
+    if (kimlik === undefined) throw new Cakisma("en çok üç varyant üretilebilir", "sinir");
+    const { kanca: eskiKanca, govde } = kancayiAyir(tablo.metin, kayit.oyun);
+    const neden = this.varyantMetinSorunu(kanca, govde, kayit, kelimeAzamiOku(this.b.k.depo));
+    if (neden !== null) throw new Reddedildi(neden);
+    this.anlatimZamanlariniOku(tablo.dizin);
+    const varyantAd = varyantIsAdi(ad, kimlik);
+    const varyantDizini = this.taslakIsDizini(varyantAd);
+    if (fs.lstatSync(varyantDizini, { throwIfNoEntry: false })) throw new Cakisma("varyant iş dizini kullanımda", "kullanimda");
+    this.yeniVaryantMedyaYolu(tablo.paket, kimlik);
+    const kayitlar: VaryantKaydi[] = [...ogeler, { kimlik, kanca: kanca.trim(), durum: "sirada", sure_sn: null, kontrol: null, hata: null, medya: null, olusturma: this.simdi() }];
+    const yanit = this.varyantlarOku(ad, kayitlar);
+    yanit.ucret.karakter = Array.from(varyantMetni(kanca.trim(), govde)).length;
+    this.varyantBellek.set(ad, kayitlar);
+    void this.b.sira.ekle(`varyant:${ad}:${kimlik}`, (sinyal) =>
+      this.varyantKosusu(ad, varyantAd, eskiKanca, govde, tablo.sha, kayitlar, sinyal)).catch(() => {
+      this.varyantBellek.set(ad, [...ogeler, { ...kayitlar.at(-1)!, durum: "hata", hata: "varyant koşusu tamamlanamadı" }]);
+    });
+    return yanit;
+  }
+
+  varyantMedyaPaketi(ad: string, kimlik: string): string {
+    const kayit = this.varOlan(ad, false);
+    if (!VaryantKimligi.safeParse(kimlik).success || kayit.asama !== "bitti" || !kayit.paket ||
+        !this.varyantKayitlari(ad).some((o) => o.kimlik === kimlik && o.durum === "bitti")) throw new Bulunamadi("medya bulunamadı");
+    return this.muzikDegisimPaketYolu(ad, kayit.paket).paket;
+  }
+
+  private yeniVaryantMedyaYolu(paket: string, kimlik: VaryantKaydi["kimlik"]): string {
+    const kancalar = path.join(paket, "kancalar");
+    taslakDizininiDenetle(kancalar);
+    const hedef = path.join(kancalar, `${kimlik}.mp4`);
+    if (fs.lstatSync(hedef, { throwIfNoEntry: false })) throw new Reddedildi("varyantın paket videosu zaten var");
+    return hedef;
+  }
+
+  private async varyantKosusu(ad: string, varyantAd: string, eskiKanca: string, govde: string, anaSha: string, ogeler: VaryantKaydi[], sinyal: AbortSignal): Promise<void> {
+    const { k, motor } = this.b;
+    const sonuc = { ...ogeler.at(-1)!, durum: "calisiyor" as VaryantKaydi["durum"] };
+    const kayitlar = [...ogeler.slice(0, -1), sonuc];
+    let yayinlanan: string | undefined;
+    try {
+      const anaKapi = () => {
+        sinyal.throwIfAborted();
+        const kayit = this.varOlan(ad, false);
+        const tablo = this.bitmisIsKapisi(ad, kayit);
+        if (tablo.sha !== anaSha) throw new Reddedildi("ana çekim tablosu değişmiş");
+        this.kaynakKapisi(tablo);
+        return { kayit, tablo };
+      };
+      const { kayit, tablo } = anaKapi();
+      const dizin = this.taslakIsDizini(varyantAd);
+      const kaynakBagi = `../${ad}/kaynak`;
+      const metin = varyantMetni(sonuc.kanca, govde) + "\n";
+      for (const alt of ["ses", "dokum"]) taslakDizininiDenetle(path.join(tablo.dizin, alt));
+      const eskiZaman = this.anlatimZamanlariniOku(tablo.dizin);
+      const hedef = this.yeniVaryantMedyaYolu(tablo.paket, sonuc.kimlik);
+      this.varyantlariYaz(ad, kayitlar); // ücretli çağrıdan önce slot diskte ayrılır
+      fs.mkdirSync(dizin);
+      fs.writeFileSync(path.join(dizin, "metin.txt"), metin, { flag: "wx" });
+      fs.symlinkSync(kaynakBagi, path.join(dizin, "kaynak"), "dir");
+      fs.mkdirSync(path.join(dizin, "ses"));
+      for (const alt of ["kaynaklar.json", "ses/muzik.wav", "ses/muzik.json"]) {
+        duzDosyayiKopyala(path.join(tablo.dizin, alt), path.join(dizin, alt));
+      }
+      this.varyantKontrolGirdileri(tablo, dizin);
+
+      const varyantKapi = () => {
+        anaKapi();
+        this.taslakIsDizini(varyantAd);
+        taslakDizininiDenetle(dizin);
+        for (const alt of ["ses", "ses/anlatim", "zaman", "cikti", "kontrol", "ara", "ara/cekim", "dokum"]) taslakDizininiDenetle(path.join(dizin, alt));
+        const kaynak = path.join(dizin, "kaynak");
+        const metinDosyasi = duzDosyaOku(path.join(dizin, "metin.txt"), undefined, 64 * 1024);
+        if (!fs.lstatSync(kaynak).isSymbolicLink() || fs.readlinkSync(kaynak) !== kaynakBagi ||
+            gercekYol(kaynak) !== gercekYol(path.join(tablo.dizin, "kaynak")) ||
+            !isDeepStrictEqual(jsonOku(path.join(dizin, "kaynaklar.json"), CEKIMLER_AZAMI), tablo.kaynaklar) ||
+            fs.lstatSync(path.join(dizin, "kanca"), { throwIfNoEntry: false }) ||
+            fs.lstatSync(path.join(dizin, "is.json"), { throwIfNoEntry: false }) ||
+            metinDosyasi.tur !== "dosya" || metinDosyasi.kesik || metinDosyasi.bytes.toString("utf8") !== metin) {
+          throw new Reddedildi("varyant girdileri değişmiş");
+        }
+        if (sonuc.cekimler_sha) cekimleriDogrula(k, varyantAd, sonuc.cekimler_sha);
+      };
+      varyantKapi();
+      await motor.seslendir(varyantAd, sinyal);
+      varyantKapi();
+      await motor.sik(varyantAd, sinyal);
+      varyantKapi();
+      await motor.zaman(varyantAd, sinyal);
+      varyantKapi();
+
+      const yeniZaman = this.anlatimZamanlariniOku(dizin);
+      const esle = zamanEsle(eskiZaman, yeniZaman, eskiKanca, sonuc.kanca, govde);
+      const cekimler = tablo.cekimler.map((c) => {
+        const yeni = zamanAlanlariniEsle(c, ["bas", "son"], esle);
+        const bas = c.bas as number;
+        const yeniBas = yeni.bas as number;
+        // Montaj katmanları ve saniye cinsinden kadrajı çekimin kendi saatinde okur.
+        const yerelEsle = (t: number) => esle(bas + t) - yeniBas;
+        for (const alan of ["isaret", "katman"]) {
+          if (alan in c) yeni[alan] = zamanDizisiniEsle(c[alan], ["bas", "son"], yerelEsle);
+        }
+        if ("kadraj" in c) yeni.kadraj = zamanDizisiniEsle(c.kadraj, ["t"], yerelEsle);
+        if (c.kart && typeof c.kart === "object") yeni.kart = zamanAlanlariniEsle(c.kart as Record<string, unknown>, ["bas"], yerelEsle);
+        return yeni;
+      });
+      const ayar = { ...tablo.ayar };
+      // Varyant dizininde is.json yoktur. Eski GTA tablolarında oyuna özgü ek adlar yalnız ana kayıtta olabilir.
+      if (!("oyun" in ayar) && !isDeepStrictEqual(oyunBilgisi(kayit.oyun), oyunBilgisi(null))) ayar.oyun = kayit.oyun;
+      for (const alan of ["sayac", "flas"]) {
+        if (alan in ayar) ayar[alan] = zamanDizisiniEsle(ayar[alan], ["t"], esle);
+      }
+      const sfx = zamanDizisiniEsle(tablo.sfx, ["t"], esle);
+      const boyutOlc: BoyutOlcer = (yol) => {
+        const goreli = path.relative(dizin, yol);
+        const asil = path.resolve(tablo.dizin, goreli);
+        if (!icinde(yol, path.join(dizin, "kaynak")) || gercekYol(asil) !== gercekYol(yol)) throw new Reddedildi("varyant kaynak yolu reddedildi");
+        return (this.b.boyutOlcer ?? ffprobeBoyut)(asil, tablo.dizin);
+      };
+      const sureOlc = this.b.sureOlcer ?? ffprobeSure;
+      sonuc.sure_sn = sureOlc(path.join(dizin, "ses/anlatim.wav"));
+      // Whisper süresi yuvarlanabilir. Son sınırın WAV ile farkını ortak kapı denetler.
+      sonuc.cekimler_sha = cekimleriKur(k, varyantAd, kayit, { ayar, cekimler }, sureOlc, boyutOlc, undefined, undefined, { donmus: { ayar, sfx } });
+      varyantKapi();
+      await motor.kur(varyantAd, sinyal);
+      varyantKapi();
+      const kontrol = await motor.kontrol(varyantAd, sinyal);
+      varyantKapi();
+      const rapor = kontrolAyristir(kontrol.rapor);
+      if (!rapor.var) throw new Reddedildi("varyant kontrol raporu okunamadı");
+      sonuc.kontrol = { gecti: kontrol.gecti && rapor.gecti === true, dusen: rapor.dusen.length, uyari: rapor.uyari.length };
+      if (!sonuc.kontrol.gecti) throw new Reddedildi("varyant kontrolü geçmedi");
+
+      this.yeniVaryantMedyaYolu(tablo.paket, sonuc.kimlik);
+      fs.mkdirSync(path.dirname(hedef), { recursive: true });
+      const gecici = `${hedef}.${randomUUID()}.tmp`;
+      try {
+        duzDosyayiKopyala(path.join(dizin, "cikti", `${varyantAd}.mp4`), gecici);
+        fs.renameSync(gecici, hedef);
+        yayinlanan = hedef;
+      } finally {
+        fs.rmSync(gecici, { force: true });
+      }
+      sonuc.durum = "bitti";
+      sonuc.medya = `/api/is/${ad}/varyant/${sonuc.kimlik}/medya/video`;
+      this.varyantlariYaz(ad, kayitlar);
+      this.varyantBellek.delete(ad);
+    } catch (h) {
+      sonuc.durum = "hata";
+      sonuc.hata = kisalt(h instanceof Error ? h.message : "varyant üretilemedi");
+      sonuc.medya = null;
+      try {
+        if (yayinlanan) fs.rmSync(yayinlanan, { force: true });
+        this.varyantlariYaz(ad, kayitlar);
+        this.varyantBellek.delete(ad);
+      } catch {
+        /* durum bellekte kalır, diskte ayrılmış ücretli slot tekrar kullanılmaz */
+      }
+    }
+  }
+
+  private varyantKontrolGirdileri(tablo: NonNullable<ReturnType<typeof donmusTabloOku>>, dizin: string): void {
+    const sfx = z.array(SfxYolu).parse(tablo.sfx ?? []);
+    if (sfx.length > 0) {
+      taslakDizininiDenetle(path.join(tablo.dizin, "ses/sfx"));
+      fs.mkdirSync(path.join(dizin, "ses/sfx"));
+      for (const dosya of new Set(sfx.map((s) => s.dosya))) duzDosyayiKopyala(path.join(tablo.dizin, dosya), path.join(dizin, dosya));
+    }
+    const dokum = path.join(tablo.dizin, "dokum");
+    if (!fs.existsSync(dokum)) return;
+    const hedef = path.join(dizin, "dokum");
+    fs.mkdirSync(hedef);
+    for (const girdi of fs.readdirSync(dokum)) {
+      if (girdi.endsWith(".txt")) duzDosyayiKopyala(path.join(dokum, girdi), path.join(hedef, girdi));
+    }
   }
 
   surdur(ad: string): IsKaydi {
@@ -1666,6 +2038,14 @@ export class IsAkisi {
     return secim;
   }
 
+  private kalipTalimatlari(katalog: KalipKatalogu | null, secim: IsKaydi["kalip"]) {
+    if (katalog === null || secim == null) return undefined;
+    const acilis = katalog.acilis.find((e) => e.kimlik === secim.acilis);
+    const ritim = katalog.ritim.find((e) => e.kimlik === secim.ritim);
+    const kart = katalog.kart.find((e) => e.kimlik === secim.kart);
+    return acilis && ritim && kart ? { acilis, ritim, kart } : undefined;
+  }
+
   /** Kurgu ajanı bir tur çalışır: oturum ve (temizlenmiş) kare uyarıları kayda yazılır. */
   private async kurguAjani(
     ad: string,
@@ -1689,12 +2069,8 @@ export class IsAkisi {
     const oturum = asama === "kurgu" ? null : (kayit.kurgu_oturum ?? null);
     // Kaynak boyutu ve süresi her kurgu girdisinde (üç düzeltme çağrısı dahil) gerçek ölçümle verilir.
     girdi = { ...(girdi as Record<string, unknown>), kaynaklar: this.olculuKaynaklar(ad) };
-    if (katalog !== null && secim != null) {
-      const acilis = katalog.acilis.find((e) => e.kimlik === secim.acilis);
-      const ritim = katalog.ritim.find((e) => e.kimlik === secim.ritim);
-      const kart = katalog.kart.find((e) => e.kimlik === secim.kart);
-      if (acilis !== undefined && ritim !== undefined && kart !== undefined) girdi = { ...(girdi as Record<string, unknown>), kalip: { acilis, ritim, kart } };
-    }
+    const kalip = this.kalipTalimatlari(katalog, secim);
+    if (kalip) girdi = { ...(girdi as Record<string, unknown>), kalip };
     // Onaylı metin her düzeltme girdisinde de verilir: oturum yeniden kurulsa da ajan metni kaybetmez.
     if (asama === "kurgu_duzelt") {
       girdi = { ...(girdi as Record<string, unknown>), oyun: this.varOlan(ad).oyun }; // kısa ad bandın yarısıdır; istemdeki `girdi.oyun`

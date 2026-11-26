@@ -535,12 +535,15 @@ function altDiziniSil(k: Kokler, is: string, alt: "kaynak" | "ara", koru?: strin
   if (st.isSymbolicLink() || fs.realpathSync.native(hedef) !== beklenen) {
     throw new GecersizGirdi(`${alt} dizini beklenen yerde değil: ${hedef}`);
   }
-  if (koru === undefined) {
+
+  if (koru === undefined && (alt !== "ara" || !fs.lstatSync(path.join(hedef, "varyantlar.json"), { throwIfNoEntry: false }))) {
     fs.rmSync(hedef, { recursive: true, force: true });
     return;
   }
   for (const girdi of fs.readdirSync(hedef, { withFileTypes: true })) {
     if (girdi.name === koru && girdi.isDirectory()) continue;
+    // Bu kayıt ücretli slotları ve paket videolarına erişimi tutar.
+    if (alt === "ara" && girdi.name === "varyantlar.json") continue;
     fs.rmSync(path.join(hedef, girdi.name), { recursive: true, force: true });
   }
 }
