@@ -253,6 +253,7 @@ def main():
                         "baslik": m.get("title")}
         kare_dir = J / "kare"
         sahne_yolu = kare_dir / f"{vid}_sahne.txt"
+        kare_hatasi = False
         if (kare_dir / f"{vid}_01.jpg").exists() and sahne_yolu.exists():
             ilerleme(f"kare sayfası: {vid} (var, atlandı)")
         else:
@@ -261,10 +262,15 @@ def main():
                 kr = calis([str(MOTOR / "bin" / "kare_sayfasi.py"), str(hedef), "--aralik", "4", "--kare", "384x-1",
                             "--izgara", "6x6", "--damga", "hms", "--cikti", str(kare_dir / f"{vid}_%02d.jpg")],
                            capture_output=True, text=True, errors="replace")
-            if kr.returncode:
+            kare_hatasi = kr.returncode != 0
+            if kare_hatasi:
                 print(f"UYARI: kare sayfası üretilemedi ({vid}): {kr.stderr.strip()}", file=sys.stderr)
+                for sayfa in kare_dir.glob(f"{vid}_[0-9][0-9].jpg"):
+                    sayfa.unlink(missing_ok=True)
             sahne_yolu.unlink(missing_ok=True)   # sayfalar yeniden üretildi: sahne de baştan (tamamlanma işareti)
-        if sahne_yolu.exists():
+        if kare_hatasi:
+            ilerleme(f"sahne taraması: {vid} (kare sayfası başarısız, atlandı)")
+        elif sahne_yolu.exists():
             ilerleme(f"sahne taraması: {vid} (var, atlandı)")
         else:
             ilerleme(f"sahne taraması: {vid}")

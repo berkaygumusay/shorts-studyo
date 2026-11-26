@@ -636,6 +636,44 @@ def test_topla_yarim_kare_sayfasi_yeniden_yapilir(tmp_path, ornek_video):
     assert (j / "kare" / "vid00000001_sahne.txt").exists()
 
 
+def test_topla_kare_sayfasi_hatasinda_sahne_yazilmaz(tmp_path, ornek_video):
+    tmp, sahte, env = topla_kur(tmp_path, ornek_video)
+    env = sayacli_ffmpeg(sahte, env)
+    # kare_sayfasi.py, shebang üzerinden PATH'teki uv ile çağrılır.
+    (sahte / "uv").write_text('''#!/usr/bin/env python3
+import os
+import sys
+from pathlib import Path
+
+if sys.argv[1:3] != ["run", "--script"] or Path(sys.argv[3]).name != "kare_sayfasi.py":
+    sys.exit("beklenmeyen uv çağrısı")
+cikti = sys.argv[sys.argv.index("--cikti") + 1]
+Path(cikti % 1).touch()
+Path(cikti % 2).touch()
+with (Path(os.environ["SAHTE_DIZIN"]) / "kare.log").open("a") as log:
+    print("kare", file=log)
+sys.exit("sahte kare hatası")
+''')
+    vid = "vid00000001"
+    kare = tmp / "isler" / "kare-hatasi" / "kare"
+    kare.mkdir(parents=True)
+    korunacaklar = (kare / "vid00000004_01.jpg", kare / f"{vid}_001.jpg")
+    for yol in korunacaklar:
+        yol.touch()
+
+    for deneme in (1, 2):
+        r = topla(env, "kare-hatasi", URL + vid, "--whisper-yok")
+        assert r.returncode == 0, r.stderr[-800:]
+        assert len((sahte / "kare.log").read_text().splitlines()) == deneme
+        assert not (kare / f"{vid}_sahne.txt").exists()
+        assert not (kare / f"{vid}_01.jpg").exists()
+        assert not (kare / f"{vid}_02.jpg").exists()
+        assert all(yol.exists() for yol in korunacaklar)
+        assert f"UYARI: kare sayfası üretilemedi ({vid}): sahte kare hatası" in r.stderr
+        assert f"[topla] sahne taraması: {vid} (kare sayfası başarısız, atlandı)" in r.stderr
+        assert "gt(scene,0.3)" not in (sahte / "ffmpeg.log").read_text()
+
+
 def test_topla_ilerleme_satirlari_stderr_stdout_temiz(topla_sonucu):
     _, sahte, _, r = topla_sonucu
     for parca in ("[topla] meta:", "[topla] indirme:", "[topla] kare sayfası:", "[topla] sahne taraması:"):
