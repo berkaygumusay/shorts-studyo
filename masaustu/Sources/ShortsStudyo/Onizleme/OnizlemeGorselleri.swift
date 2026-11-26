@@ -322,9 +322,12 @@ fileprivate final class Tuval {
         isik(CGPoint(x: w * 0.5, y: ufuk), u * 0.9, rk(1, 0.3, 0.6), 0.55, olcek: 0.7)
         let neon = [rk(1, 0.25, 0.6), rk(0.2, 0.95, 1), rk(0.65, 0.4, 1), rk(1, 0.7, 0.2)]
         func binalar(_ renk: Renk, _ yuksek: ClosedRange<CGFloat>, _ gen: ClosedRange<CGFloat>, pencere: CGFloat, parlak: Bool) {
-            var x: CGFloat = -u * 0.02
+            var x: CGFloat = 0
             while x < w {
-                let bw = u * ra(gen.lowerBound, gen.upperBound), bh = h * ra(yuksek.lowerBound, yuksek.upperBound)
+                let genislik = u * ra(gen.lowerBound, gen.upperBound)
+                let kalan = w - x
+                let bw = kalan - genislik <= u * 0.012 ? kalan : genislik
+                let bh = h * ra(yuksek.lowerBound, yuksek.upperBound)
                 let r = CGRect(x: x, y: ufuk - bh, width: bw, height: bh + 2)
                 dolgu(r, renk)
                 let sutun = max(2, Int(bw / (u * 0.018))), satir = max(3, Int(bh / (u * 0.026)))
@@ -352,11 +355,13 @@ fileprivate final class Tuval {
             c.restoreGState()
         }
         bant(ufuk, h, [(0, rk(0.12, 0.04, 0.20)), (0.5, rk(0.04, 0.02, 0.09)), (1, rk(0.01, 0.005, 0.03))])
-        for _ in 0..<70 {
+        let yansimaSayisi = 70
+        for i in 0..<yansimaSayisi {
             let renk = neon[Int(rng.ham() % 4)]
-            let x = ra(0, w), len = ra(h * 0.05, h * 0.26)
+            let genislik = ra(1, 4), len = ra(h * 0.05, h * 0.26)
+            let x = (w - genislik) * (CGFloat(i) / CGFloat(yansimaSayisi - 1))
             c.saveGState()
-            c.clip(to: CGRect(x: x, y: ufuk, width: ra(1, 4), height: len))
+            c.clip(to: CGRect(x: x, y: ufuk, width: genislik, height: len))
             c.setBlendMode(.plusLighter)
             gradyan([(0, renk.karis(rk(0, 0, 0), 0.1)), (1, rk(0, 0, 0))], CGPoint(x: x, y: ufuk), CGPoint(x: x, y: ufuk + len))
             c.restoreGState()
@@ -370,8 +375,6 @@ fileprivate final class Tuval {
             gradyan([(0, kirmizi ? rk(1, 0.15, 0.2) : rk(1, 0.95, 0.8)), (1, rk(0, 0, 0))], CGPoint(x: x, y: y), CGPoint(x: x + len, y: y))
             c.restoreGState()
         }
-        dolgu(CGRect(x: 0, y: 0, width: u * 0.09, height: h), rk(0.01, 0.005, 0.03))
-        dolgu(CGRect(x: w - u * 0.06, y: 0, width: u * 0.06, height: h), rk(0.01, 0.005, 0.03))
         c.setStrokeColor(rk(0.75, 0.85, 1).cg(0.14)); c.setLineWidth(1)
         for _ in 0..<Int(w * h / 1800) {
             let p = CGPoint(x: ra(0, w), y: ra(0, h))
