@@ -76,6 +76,43 @@ describe("cekimlerOku", () => {
     expect(cekimlerOku(k, "x", { cekimler_sha: sha(bozuk) })).toEqual(BOS);
   });
 
+  it("kaynak analizi üç öneri türünü verir, ilk kesişen hareket penceresi kullanılır", () => {
+    const id = "AAAAAAAAAAA";
+    const tablo = { ...TABLO, kaynaklar: { ...TABLO.kaynaklar, A: { ...TABLO.kaynaklar.A, url: `https://www.youtube.com/watch?v=${id}` } } };
+    const s = yaz(tablo);
+    fs.writeFileSync(path.join(dizin, "kaynaklar.json"), JSON.stringify(tablo.kaynaklar));
+    const kare = path.join(dizin, "kare");
+    fs.mkdirSync(kare);
+    const kotu = { tur: "bulanik", bas: 3.5, son: 4 };
+    const katman = { x0: 490, y0: 240, x1: 510, y1: 260 };
+    const analiz = { surum: 1, kaynak: { w: 1000, h: 500, sure: 10 }, ornek_hz: 2, kotu: [kotu], katman: [katman], kadraj: [
+      { bas: 0, son: 2, x: 0.1, y: 0.2 },
+      { bas: 2, son: 3, x: 0.65, y: 0.4 },
+      { bas: 3, son: 4, x: 0.9, y: 0.6 },
+    ] };
+    const yol = path.join(kare, `${id}_analiz.json`);
+    fs.writeFileSync(yol, JSON.stringify(analiz));
+    const oku = () => cekimlerOku(k, "x", { cekimler_sha: s }).cekimler;
+    expect(oku()[0]?.oneriler).toEqual([
+      { tur: "kotu_goruntu", aciklama: expect.stringContaining("başka an seç"), deger: kotu },
+      { tur: "katman_kadraj", aciklama: expect.stringContaining("sabit bir yazı/logo"), deger: katman },
+      { tur: "kadraj", aciklama: "hareket merkezine göre öneri", deger: { x: 0.65, y: 0.4 } },
+    ]);
+    expect(oku()[1]?.oneriler).toEqual([]);
+    analiz.kadraj[1]!.x = 0.64;
+    fs.writeFileSync(yol, JSON.stringify(analiz));
+    expect(oku()[0]?.oneriler.map((o) => o.tur)).toEqual(["kotu_goruntu", "katman_kadraj"]);
+    fs.writeFileSync(yol, JSON.stringify({ ...analiz, surum: 2 }));
+    expect(oku()[0]?.oneriler).toEqual([]);
+    fs.writeFileSync(yol, JSON.stringify(analiz) + " ".repeat(1024 * 1024));
+    expect(oku()[0]?.oneriler).toEqual([]);
+    const dis = path.join(t, "dis-kare");
+    fs.renameSync(kare, dis);
+    fs.writeFileSync(path.join(dis, path.basename(yol)), JSON.stringify(analiz));
+    fs.symlinkSync(dis, kare);
+    expect(oku()[0]?.oneriler).toEqual([]);
+  });
+
   it("kaynaklar_var: kullanılan her kaynak bağ çözülünce iş dizininde düz dosya (kullanılmayan C aranmaz)", () => {
     const s = yaz();
     expect(cekimlerOku(k, "x", { cekimler_sha: s }).kaynaklar_var).toBe(false);

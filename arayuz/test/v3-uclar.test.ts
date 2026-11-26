@@ -114,6 +114,11 @@ afterEach(() => {
 const bitenIs = (ek: Record<string, unknown> = {}): Record<string, unknown> => ({ ...IsKaydiSemasi.parse(ornek("is").kayit), ...ek });
 
 describe("yetenekler", () => {
+  it("çekim önerileri ve özgünlük yeteneklerini bildirir", async () => {
+    const g = await json("/api/yetenekler");
+    expect(g.ozellikler).toEqual(expect.arrayContaining(["cekim_onerileri", "ozgunluk"]));
+    expect(g).toEqual(ornek("yetenekler"));
+  });
   it("dört yeni anahtar bildirilir", async () => {
     const g = await json("/api/yetenekler");
     expect(g.ozellikler).toEqual(expect.arrayContaining(["asama_sureleri", "kontrol_yapisal", "cekimler", "bakim"]));
@@ -122,7 +127,7 @@ describe("yetenekler", () => {
 });
 
 describe("ortak kurallar", () => {
-  const yollar = ["/api/is/iyi/sureler", "/api/is/iyi/kontrol", "/api/is/iyi/cekimler", "/api/bakim", "/api/paket/2026-11-21-ornek/kontrol"];
+  const yollar = ["/api/is/iyi/sureler", "/api/is/iyi/kontrol", "/api/is/iyi/cekimler", "/api/is/iyi/ozgunluk", "/api/bakim", "/api/paket/2026-11-21-ornek/kontrol"];
   it("çerezsiz 403; kilitliyken de çalışır; POST/HEAD 405 ya da 403", async () => {
     kayitlar.iyi = bitenIs();
     dosya(path.join(k.inceleme, "2026-11-21-ornek", "ornek.mp4"), "v");
@@ -199,6 +204,33 @@ describe("sureler: tahmin önbelleği", () => {
     // en eski iki iş (x000, x001) dışarıda kalır; en küçük örnek 3 değil mi: ortanca en yeni 500 örnekten hesaplanır (3..502)
     expect(g.tahmin[0].ornek).toBe(500);
     expect(g.tahmin[0].ortanca_ms).toBe(Math.round((252 + 253) / 2));
+  });
+});
+
+describe("özgünlük: karşılaştırma geçmişi", () => {
+  it("en yeni 200 işi 10 sn önbellekler ve güncel tablonun SHA'sını her istekte doğrular", async () => {
+    let simdi = 5_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => simdi);
+    const tablo = JSON.stringify({ kaynaklar: {}, cekimler: [{ bas: 0, son: 2 }] });
+    const tabloSha = sha(tablo);
+    const isKur = (ad: string, guncelleme: number) => {
+      kayitlar[ad] = bitenIs({ cekimler_sha: tabloSha, guncelleme: new Date(guncelleme).toISOString() });
+      dosya(path.join(k.isler, ad, "cekimler.json"), tablo);
+    };
+    isKur("asil", 0);
+    for (let i = 0; i < 201; i++) isKur(`is-${i}`, i);
+    const oku = () => json("/api/is/asil/ozgunluk");
+    const ilk = await oku();
+    expect(ilk.karsilastirilan).toBe(200);
+    expect(ilk.benzerler.map((b: { is: string }) => b.is)).toEqual(Array.from({ length: 10 }, (_, i) => `is-${200 - i}`));
+
+    isKur("en-yeni", 1000);
+    simdi += 9_999;
+    expect(await oku()).toEqual(ilk);
+    simdi++;
+    expect((await oku()).benzerler[0].is).toBe("en-yeni");
+    dosya(path.join(k.isler, "asil", "cekimler.json"), "{}");
+    expect(await oku()).toEqual({ karsilastirilan: 0, olcumler: [], benzerler: [] });
   });
 });
 
@@ -373,6 +405,7 @@ describe("ornekler/v3 sözleşmesi (örnek anahtar kümesi = gerçek yanıt)", (
     dosya(path.join(k.inceleme, "2026-11-21-ornek", "ornek.mp4"), "v");
     dosya(path.join(k.inceleme, "2026-11-21-ornek", "YAYIN.md"), ["# YAYIN — ornek", "", "## Başlık önerileri", "", "1. A", "2. B", "", "## Açıklama taslağı", "", "```", "x", "```", "", "## Sabit yorum önerisi", "", "```", "y", "```", ""].join("\n"));
     const kayit = { ...IsKaydiSemasi.parse(ornek("is").kayit), cekimler_sha: sha(metin), adim_sureleri: [adimSure("kur", 31600), adimSure("kontrol", null, "suruyor")] } as Record<string, unknown>;
+    dosya(path.join(k.isler, "diger", "cekimler.json"), metin);
     kayitlar = { [isAdi]: kayit, diger: { ...kayit, adim_sureleri: [adimSure("kontrol", 7900)] } };
     kur();
     return {
@@ -387,6 +420,7 @@ describe("ornekler/v3 sözleşmesi (örnek anahtar kümesi = gerçek yanıt)", (
       "is-sureler": [ornek("is-sureler"), await json(`/api/is/${isAdi}/sureler`)],
       kontrol: [ornek("kontrol"), await json(`/api/is/${isAdi}/kontrol`)],
       cekimler: [ornek("cekimler"), await json(`/api/is/${isAdi}/cekimler`)],
+      ozgunluk: [ornek("ozgunluk"), await json(`/api/is/${isAdi}/ozgunluk`)],
       bakim: [ornek("bakim"), await json("/api/bakim")],
     };
   }
@@ -399,5 +433,15 @@ describe("ornekler/v3 sözleşmesi (örnek anahtar kümesi = gerçek yanıt)", (
       if (f.length > 0) farklar[ad] = f;
     }
     expect(farklar).toEqual({});
+  });
+
+  it("özgünlük salt okunurdur ve olmayan iş 404 döner", async () => {
+    const r = await kosu();
+    const sonuc = r.ozgunluk?.[1];
+    expect(sonuc).toMatchObject({ karsilastirilan: 1, olcumler: expect.arrayContaining([expect.objectContaining({ ad: "cekim_sayisi" })]), benzerler: [expect.objectContaining({ is: "diger" })] });
+    const once = ozet(k.isler);
+    expect((await ist("/api/is/rdr2-ornek-konu/ozgunluk")).status).toBe(200);
+    expect((await ist("/api/is/yok/ozgunluk")).status).toBe(404);
+    expect(ozet(k.isler)).toEqual(once);
   });
 });

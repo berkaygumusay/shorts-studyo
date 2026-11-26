@@ -105,6 +105,7 @@ export const IsKaydiSemasi = z.object({
   oturum: z.string().nullable(),
   /** Kurgu ailesinin (kurgu, kurgu_duzelt) ayrı oturumu; eski kayıtta yok = null. */
   kurgu_oturum: z.string().nullable().optional(),
+  kalip: z.object({ acilis: z.string(), ritim: z.string(), kart: z.string() }).nullable().optional(),
   kontrol_turu: z.number(),
   /** Ön kapı (cekimleriKur) ret sayacı: kontrol turu bütçesini yemez; sınır 3, dolarsa `tukendi`. Taslak kabul edilince sıfırlanır. */
   on_kapi_turu: z.number().optional(),

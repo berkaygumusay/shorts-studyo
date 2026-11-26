@@ -255,6 +255,83 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("üretim: kurgu kalıpları ve kaynak analizi", () => {
+  const ayarYolu = fileURLToPath(new URL("../../ayar.json", import.meta.url));
+
+  it("az kullanılan kalıbı seçer, kayda yazar ve düzeltmede ve tükenme sonrası aynı kalıbı verir", async () => {
+    fs.copyFileSync(ayarYolu, path.join(k.depo, "ayar.json"));
+    const kayit = kayitHazirla();
+    isYaz(k, "onceki-1", { ...kayit, kalip: { acilis: "soguk-acilis", ritim: "hizli", kart: "kanit-karti" } });
+    isYaz(k, "onceki-2", { ...kayit, kalip: { acilis: "yakinlasma", ritim: "hizli", kart: "kanit-karti" } });
+    yaz(path.join(k.isler, "okunamayan", "is.json"), "{");
+    kontrolSonuclari = [1, 1, 1];
+    const { akis, ajan } = kur();
+    const son = await kos(akis);
+    const secim = { acilis: "soru-karti", ritim: "dengeli", kart: "isaretli" };
+    expect(ajan.cagrilar[0]?.girdi).toMatchObject({
+      kalip: {
+        acilis: { kimlik: secim.acilis, ad: expect.any(String), talimat: expect.any(String) },
+        ritim: { kimlik: secim.ritim },
+        kart: { kimlik: secim.kart },
+      },
+    });
+    expect(son).toMatchObject({ kalip: secim, tukendi: true });
+    const { kalip } = ajan.cagrilar[0]!.girdi as { kalip: unknown };
+    expect(ajan.cagrilar.filter((c) => c.asama === "kurgu_duzelt")).toHaveLength(2);
+    for (const cagri of ajan.cagrilar.filter((c) => c.asama === "kurgu_duzelt")) expect(cagri.girdi).toMatchObject({ kalip });
+    isYaz(k, "onceki-3", { ...kayit, kalip: secim });
+    const yeniden = await kos(akis);
+    expect(yeniden).toMatchObject({ durum: "bitti", kalip: secim });
+    expect(ajan.cagrilar.filter((c) => c.asama === "kurgu")[1]?.girdi).toMatchObject({ kalip });
+  });
+
+  it.each([{}, { kaliplar: { acilis: [] } }])("kalıp kataloğu yoksa veya bozuksa seçimi null yazar (%j)", async (kurgu) => {
+    yaz(path.join(k.depo, "ayar.json"), JSON.stringify({ kurgu }));
+    kayitHazirla();
+    const { akis, ajan } = kur();
+    expect(await kos(akis)).toMatchObject({ durum: "bitti", kalip: null });
+    expect(ajan.cagrilar[0]?.girdi).not.toHaveProperty("kalip");
+  });
+
+  it("katalog geçici olarak okunamazsa kayıtlı kalıp korunur", async () => {
+    const kalip = { acilis: "soru-karti", ritim: "dengeli", kart: "isaretli" };
+    kayitHazirla({ kalip });
+    const { akis, ajan } = kur();
+    expect(await kos(akis)).toMatchObject({ durum: "bitti", kalip });
+    expect(ajan.cagrilar[0]?.girdi).not.toHaveProperty("kalip");
+  });
+
+  it("yeniden metin onayına dönülse de ilk kalıp korunur", async () => {
+    fs.copyFileSync(ayarYolu, path.join(k.depo, "ayar.json"));
+    const kayit = kayitHazirla();
+    const metinDegismeli = { cikti: { ...KURGU_CIKTISI, metin_degismeli: { neden: "Kancayı kısalt" }, kurgu: {}, paket: {} } };
+    const { akis, ajan } = kur({ kurgu: [metinDegismeli, kurguAdimi()], metin_denetle: { cikti: { dayanaksiz: [] } } });
+    const ilk = await kos(akis);
+    const secim = { acilis: "soguk-acilis", ritim: "hizli", kart: "kanit-karti" };
+    expect(ilk).toMatchObject({ asama: "metin_onayi", kalip: secim });
+    isYaz(k, "onceki-1", { ...kayit, kalip: secim });
+    const taslak = akis.taslakOku(AD)!;
+    await akis.metniOnayla(AD, taslak.cikti.metin, true, taslak.sha);
+    await sira.bosalt();
+    expect(isOku(k, AD)).toMatchObject({ durum: "bitti", kalip: secim });
+    expect(ajan.cagrilar.filter((c) => c.asama === "kurgu")[1]?.girdi).toMatchObject({
+      kalip: { acilis: { kimlik: secim.acilis }, ritim: { kimlik: secim.ritim }, kart: { kimlik: secim.kart } },
+    });
+  });
+
+  it("geçerli kaynak analizini kurguya ve ön kapı uyarısına bağlar, bozuk JSON'u atlar", async () => {
+    kayitHazirla();
+    const analiz = { kotu: [{ tur: "siyah", bas: 0.5, son: 1 }], katman: [], kadraj: [] };
+    yaz(path.join(is(), "kare", "AAAAAAAAAAA_analiz.json"), JSON.stringify({ surum: 1, kaynak: { w: 1920, h: 1080, sure: 60 }, ornek_hz: 2, ...analiz }));
+    yaz(path.join(is(), "kare", "BBBBBBBBBBB_analiz.json"), "{");
+    const { akis, ajan } = kur();
+    const son = await kos(akis);
+    expect(ajan.cagrilar[0]?.girdi).toMatchObject({ kaynaklar: { A: { analiz } } });
+    expect(ajan.cagrilar[0]?.girdi).not.toHaveProperty("kaynaklar.B.analiz");
+    expect(son).toMatchObject({ durum: "bitti", kare_uyarilari: [{ zaman: 0, neden: expect.stringMatching(/^ön kapı: .*siyah/) }] });
+  });
+});
+
 describe("üretim: mutlu yol ve adım sırası", () => {
   it("tam yol: motor adımları sırayla, sunucu taslağı yazar, paket + islenen + temizlik", async () => {
     kayitHazirla();

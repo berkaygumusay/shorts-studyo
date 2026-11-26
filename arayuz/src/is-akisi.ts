@@ -4,7 +4,7 @@ import path from "node:path";
 import { z } from "zod";
 import { type Ajan, type AjanAsamasi } from "./ajan.js";
 import { KILIT_ILETISI, type Butunluk, type Izin } from "./butunluk.js";
-import { cekimlerOku } from "./cekimler-oku.js";
+import { cekimlerOku, guvenliIsDizini, kaynakAnaliziOkuyucu, videoKimligi } from "./cekimler-oku.js";
 import { cekimleriDogrula, cekimleriKur, ffprobeBoyut, ffprobeSure, metniDondur, onayliMetniDogrula, paketiKur, type BoyutOlcer, type KapiUyarisi, type SureOlcer } from "./dondur.js";
 import { kelimeAzamiOku, metinSorunu, oyunBilgisi, type OyunHam } from "./kanca.js";
 import { gecis, isListele, isOku, isYaz, sifirla, taslakOku as taslakDosyasiOku, taslakYaz } from "./durum.js";
@@ -58,6 +58,27 @@ const KONU_DEGISTI = "konu değişti; keşfi yenile";
 const YASAKLI_KARAKTER = /[\p{Cc}\p{Cf}\u2028\u2029]/gu;
 const TASLAK_KAYNAK_YOK = "kaynak videolar silinmiş; taslak üretilemez";
 
+const KalipSemasi = z.object({
+  kimlik: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/u),
+  ad: z.string().trim().min(1),
+  talimat: z.string().trim().min(1).max(300).regex(/^[^\p{Cc}\p{Cf}\u2028\u2029]+$/u),
+});
+const KalipEkseniSemasi = z.array(KalipSemasi).min(1).refine((l) => new Set(l.map((a) => a.kimlik)).size === l.length);
+const KalipAyariSemasi = z.object({
+  kurgu: z.object({ kaliplar: z.object({ acilis: KalipEkseniSemasi, ritim: KalipEkseniSemasi, kart: KalipEkseniSemasi }) }),
+});
+type KalipKatalogu = z.infer<typeof KalipAyariSemasi>["kurgu"]["kaliplar"];
+const KALIP_EKSENLERI = ["acilis", "ritim", "kart"] as const;
+
+function kalipKataloguOku(depo: string): KalipKatalogu | null {
+  try {
+    const sonuc = KalipAyariSemasi.safeParse(JSON.parse(fs.readFileSync(path.join(depo, "ayar.json"), "utf8")));
+    return sonuc.success ? sonuc.data.kurgu.kaliplar : null;
+  } catch {
+    return null;
+  }
+}
+
 const TaslakSonucSemasi = z.object({
   durum: z.enum(["hazir", "hata"]),
   cekimler_sha: z.string(),
@@ -101,13 +122,6 @@ function kisalt(m: string): string {
 /** Ajandan gelen serbest metin: denetim/biçim karakterleri atılır, uzunluk sınırlanır. */
 function ajanMetniTemizle(m: string, azami = NEDEN_AZAMI): string {
   return m.replace(YASAKLI_KARAKTER, " ").replace(/\s+/gu, " ").trim().slice(0, azami);
-}
-
-/** Kaynak adresinden YouTube video kimliği (yoksa null). */
-function videoKimligi(url: unknown): string | null {
-  if (typeof url !== "string") return null;
-  const m = /[?&]v=([A-Za-z0-9_-]{11})(?:[&#]|$)/.exec(url) ?? /youtu\.be\/([A-Za-z0-9_-]{11})(?:[?&#/]|$)/.exec(url);
-  return m?.[1] ?? null;
 }
 
 function normalles(metin: string): string {
@@ -170,8 +184,8 @@ export class IsAkisi {
   }
 
   /** Bilinen tüm iş adları: diskteki ve henüz yazılmamış bellektekiler (sıralı, tekrarsız). */
-  listele(): string[] {
-    this.bosta();
+  listele(bekleyenleriYaz = true): string[] {
+    if (bekleyenleriYaz) this.bosta();
     return [...new Set([...isListele(this.b.k), ...this.bellek.keys()])].sort();
   }
 
@@ -901,6 +915,7 @@ export class IsAkisi {
    */
   private olculuKaynaklar(ad: string): Record<string, unknown> {
     const kaynaklar = this.kaynaklariOku(ad);
+    const analizOku = kaynakAnaliziOkuyucu(guvenliIsDizini(this.b.k, ad), kaynaklar);
     const olc = this.b.boyutOlcer ?? ffprobeBoyut;
     const dizin = isYolu(this.b.k, ad);
     const sonuc: Record<string, unknown> = {};
@@ -920,7 +935,11 @@ export class IsAkisi {
         boyut = null;
         sure = null;
       }
-      sonuc[harf] = { ...(typeof k === "object" && k !== null ? (k as object) : {}), boyut, olculen_sure: sure };
+      const bilgi: Record<string, unknown> = { ...(typeof k === "object" && k !== null ? k : {}), boyut, olculen_sure: sure };
+      delete bilgi.analiz;
+      const analiz = analizOku(harf);
+      if (analiz !== null) bilgi.analiz = { kotu: analiz.kotu, katman: analiz.katman, kadraj: analiz.kadraj };
+      sonuc[harf] = bilgi;
     }
     return sonuc;
   }
@@ -1276,6 +1295,29 @@ export class IsAkisi {
     return kareler.slice(0, azami).map((c) => ({ zaman: c.zaman, neden: ajanMetniTemizle(c.neden, KARE_NEDEN_AZAMI) }));
   }
 
+  private kalipSec(ad: string, katalog: KalipKatalogu): NonNullable<IsKaydi["kalip"]> {
+    const kullanim = { acilis: new Map<string, number>(), ritim: new Map<string, number>(), kart: new Map<string, number>() };
+    for (const diger of this.listele(false)) {
+      if (diger === ad) continue;
+      try {
+        const secim = this.oku(diger, false)?.kalip;
+        if (secim == null) continue;
+        for (const eksen of KALIP_EKSENLERI) {
+          const sayac = kullanim[eksen];
+          const kimlik = secim[eksen];
+          sayac.set(kimlik, (sayac.get(kimlik) ?? 0) + 1);
+        }
+      } catch {
+        /* okunamayan kayıt atlanır */
+      }
+    }
+    const enAz = (eksen: (typeof KALIP_EKSENLERI)[number]) => {
+      const sayi = (kimlik: string) => kullanim[eksen].get(kimlik) ?? 0;
+      return katalog[eksen].reduce((a, b) => (sayi(b.kimlik) < sayi(a.kimlik) ? b : a)).kimlik;
+    };
+    return { acilis: enAz("acilis"), ritim: enAz("ritim"), kart: enAz("kart") };
+  }
+
   /** Kurgu ajanı bir tur çalışır: oturum ve (temizlenmiş) kare uyarıları kayda yazılır. */
   private async kurguAjani(
     ad: string,
@@ -1289,9 +1331,25 @@ export class IsAkisi {
   ): Promise<KurguCiktisi> {
     // Yeni ajan koşusu başlıyor: diskteki önceki taslak artık "hazır" sayılmaz.
     if (this.varOlan(ad).taslak_hazir === true) this.yaz(ad, { ...this.varOlan(ad), taslak_hazir: false });
-    const oturum = asama === "kurgu" ? null : (this.varOlan(ad).kurgu_oturum ?? null);
+    const kayit = this.varOlan(ad);
+    const katalog = kalipKataloguOku(this.b.k.depo);
+    let secim = kayit.kalip;
+    if (katalog === null && secim === undefined) {
+      secim = null;
+      this.yaz(ad, { ...kayit, kalip: secim });
+    } else if (katalog !== null && secim === undefined && asama === "kurgu" && kayit.kontrol_turu === 0 && kayit.son_red == null && kayit.bakis == null) {
+      secim = this.kalipSec(ad, katalog);
+      this.yaz(ad, { ...kayit, kalip: secim });
+    }
+    const oturum = asama === "kurgu" ? null : (kayit.kurgu_oturum ?? null);
     // Kaynak boyutu ve süresi her kurgu girdisinde (üç düzeltme çağrısı dahil) gerçek ölçümle verilir.
     girdi = { ...(girdi as Record<string, unknown>), kaynaklar: this.olculuKaynaklar(ad) };
+    if (katalog !== null && secim != null) {
+      const acilis = katalog.acilis.find((e) => e.kimlik === secim.acilis);
+      const ritim = katalog.ritim.find((e) => e.kimlik === secim.ritim);
+      const kart = katalog.kart.find((e) => e.kimlik === secim.kart);
+      if (acilis !== undefined && ritim !== undefined && kart !== undefined) girdi = { ...(girdi as Record<string, unknown>), kalip: { acilis, ritim, kart } };
+    }
     // Onaylı metin her düzeltme girdisinde de verilir: oturum yeniden kurulsa da ajan metni kaybetmez.
     if (asama === "kurgu_duzelt") {
       girdi = { ...(girdi as Record<string, unknown>), oyun: this.varOlan(ad).oyun }; // kısa ad bandın yarısıdır; istemdeki `girdi.oyun`
@@ -1304,8 +1362,8 @@ export class IsAkisi {
       taslakYaz(this.b.k, ad, "kurgu.json", JSON.stringify(cikti.kurgu, null, 1) + "\n");
       taslakYaz(this.b.k, ad, "paket.json", JSON.stringify(cikti.paket, null, 1) + "\n");
     }
-    const kayit: IsKaydi = { ...this.varOlan(ad), kare_uyarilari: this.kareleriTemizle(cikti.emin_olunmayan_kareler), taslak_hazir: cikti.metin_degismeli === null };
-    this.yaz(ad, sonrasi !== undefined ? sonrasi(kayit) : kayit);
+    const yeni: IsKaydi = { ...this.varOlan(ad), kare_uyarilari: this.kareleriTemizle(cikti.emin_olunmayan_kareler), taslak_hazir: cikti.metin_degismeli === null };
+    this.yaz(ad, sonrasi !== undefined ? sonrasi(yeni) : yeni);
     return cikti;
   }
 

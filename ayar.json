@@ -80,7 +80,60 @@
   "cekim_azami_sn": 4.0,
   "sure_azami": 59,
   "kaynak_sesi": "kapali",
-  "ozgun_katman_hedef": 0.5
+  "ozgun_katman_hedef": 0.5,
+  "kaliplar": {
+   "acilis": [
+    {
+     "kimlik": "soguk-acilis",
+     "ad": "Soğuk açılış",
+     "talimat": "İlk 1,5 saniyede easter egg'in kendisini göster. En çarpıcı kareyi tam kadraj kullan. Üst başlık bandı ve altyazı açık kalsın."
+    },
+    {
+     "kimlik": "yakinlasma",
+     "ad": "Yakınlaşma",
+     "talimat": "İlk çekimde kadrajı belirgin biçimde nesneye yaklaştır. Kadraj anahtarlarında z değerini 1,0'dan 1,6'ya çıkar ve nesneyi merkezde tut."
+    },
+    {
+     "kimlik": "soru-karti",
+     "ad": "Soru kartı",
+     "talimat": "İlk 1,2 saniyede bulanık zeminli bir panelde kısa bir soru göster. Zemindeki easter egg ilk kareden seçilebilsin. Ardından net görüntüsüne geç. Üst başlık bandı ve altyazı açık kalsın."
+    }
+   ],
+   "ritim": [
+    {
+     "kimlik": "hizli",
+     "ad": "Hızlı",
+     "talimat": "Çekimleri 1,0–2,0 saniye aralığında tut ve anlatım vuruşlarına sık kesimlerle eşlik et."
+    },
+    {
+     "kimlik": "dengeli",
+     "ad": "Dengeli",
+     "talimat": "Çekimleri 2,0–3,0 saniye aralığında tut ve cümle ya da vuruş sınırlarında kes."
+    },
+    {
+     "kimlik": "nefesli",
+     "ad": "Nefesli",
+     "talimat": "Kanıt anını 3,5–3,9 saniyelik bir çekimde göster. Diğer çekimleri 1,5–2,5 saniye aralığında tut."
+    }
+   ],
+   "kart": [
+    {
+     "kimlik": "kanit-karti",
+     "ad": "Kanıt kartı",
+     "talimat": "En az bir çekimde kanıtı oluşturan kaynak bölgesini `kart` ile büyüt ve göster."
+    },
+    {
+     "kimlik": "isaretli",
+     "ad": "İşaretli",
+     "talimat": "Kanıt kartı yerine önemli ayrıntıları `isaret` daireleri ve `ok` katmanlarıyla göster."
+    },
+    {
+     "kimlik": "panelli",
+     "ad": "Panelli",
+     "talimat": "İki kısa bilgi notunu çekimlere `katman` içindeki `panel` ile yerleştir."
+    }
+   ]
+  }
  },
  "yayin": {
   "otomatik_yukleme": false,

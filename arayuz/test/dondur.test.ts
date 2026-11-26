@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, symlinkSync, utimesSync, mkdtempSync, readFileSy
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   cekimleriDogrula,
   cekimleriKur,
@@ -63,6 +63,33 @@ function kur(t: unknown = TASLAK, oyun: Oyun = GTA, sure = 6, boyutOlc: BoyutOlc
   const h = cekimleriKur(s.koklar, s.ad, kayit(oyun), t, sabitSure(sure), boyutOlc);
   return { h, cikti: JSON.parse(readFileSync(join(s.is, "cekimler.json"), "utf8")) as any };
 }
+
+it("kaynak analizindeki kötü aralık ve kadrajdaki katman uyarıdır; tablonun SHA'sını değiştirmez", () => {
+  const t = taslak((g) => {
+    g.cekimler[0].hiz = 2;
+    g.cekimler[0].kadraj = [{ u: 0, x: 0.2, y: 0.5, z: 1 }, { u: 1, x: 0.5, y: 0.5, z: 1 }];
+  });
+  const uyari = vi.fn();
+  const olc = () => ({ w: 1920, h: 1080, sure: 60 });
+  const normal = kur(t, GTA, 6, olc);
+  const h = cekimleriKur(s.koklar, s.ad, kayit(), t, sabitSure(6), olc, uyari, (harf) =>
+    harf === "A" ? {
+      kotu: [{ tur: "siyah", bas: 2.7, son: 3 }, { tur: "donuk", bas: 2.8, son: 3.05 }],
+      katman: [{ x0: 950, y0: 530, x1: 970, y1: 550 }],
+      kadraj: [],
+    } : null,
+  );
+  expect(h).toBe(normal.h);
+  expect(uyari.mock.calls).toEqual([
+    [{ zaman: 0, neden: expect.stringMatching(/cekimler\[0\] kaynak A .* siyah görüntüyle kesişiyor .*başka an seç/) }],
+    [{ zaman: 0, neden: expect.stringContaining("kadraj merkezi kaynakta sabit bir yazı/logo bölgesinde (HUD/filigran olabilir)") }],
+    [{ zaman: 3, neden: expect.stringContaining("siyah görüntüyle kesişiyor") }],
+    [{ zaman: 3, neden: expect.stringContaining("kadraj merkezi kaynakta sabit bir yazı/logo bölgesinde (HUD/filigran olabilir)") }],
+  ]);
+  uyari.mockClear();
+  expect(cekimleriKur(s.koklar, s.ad, kayit(), t, sabitSure(6), olc, uyari, () => null)).toBe(h);
+  expect(uyari).not.toHaveBeenCalled();
+});
 
 describe("metniDondur", () => {
   const iddialar = [{ iddia: "Tren geceleri görünür", kaynak: "A", zaman: 12.5, durum: "kanit" as const }];

@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { bantSorunu, BANT_VARSAYILAN, TUVAL_GENISLIGI, type BantStili } from "./bant.js";
+import { analizUyarilari, guvenliIsDizini, kaynakAnaliziOkuyucu, type AnalizOkuyucu } from "./cekimler-oku.js";
 import { oyunBilgisi } from "./kanca.js";
 import { AltyapiHatasi, KapiIhlali, Reddedildi, type Ihlal } from "./hatalar.js";
 import type { MetinCiktisi } from "./semalar.js";
@@ -734,9 +735,10 @@ export type KapiUyarisi = { zaman: number; neden: string };
  * kur.py/kontrol.py'de karşılığı OLMAYAN denetimler uyarıdır (ret değil): kaynak sonunu aşma (kur.py kendisi UYARI verir),
  * kaynak dışı sx/sy, kaynağın son 0,1 sn'si. Karşılığı olan hiçbir kural burada değildir.
  */
-function kaynakUyarilari(cekimler: Record<string, unknown>[], olc: (harf: string) => KaynakOlcusu): KapiUyarisi[] {
+function kaynakUyarilari(cekimler: Record<string, unknown>[], olc: (harf: string) => KaynakOlcusu, analizOku: AnalizOkuyucu): KapiUyarisi[] {
   const sureSorunlari: KapiUyarisi[] = [];
   const koordSorunlari: KapiUyarisi[] = [];
+  const analizSorunlari: KapiUyarisi[] = [];
   cekimler.forEach((c, i) => {
     const harf = c.kaynak as string;
     const o = olc(harf);
@@ -765,9 +767,14 @@ function kaynakUyarilari(cekimler: Record<string, unknown>[], olc: (harf: string
     for (const [j, m] of ((c.katman as Record<string, unknown>[] | undefined) ?? []).entries()) {
       if (m.tur === "pin" || m.tur === "ok") dis(`katman[${j}]`, m.sx, m.sy);
     }
+    const analiz = analizOku(harf);
+    if (analiz !== null) {
+      const kadraj = Array.isArray(c.kadraj) ? c.kadraj : [];
+      for (const u of analizUyarilari({ bas: kt, son: bitis }, kadraj, i, harf, analiz, o)) analizSorunlari.push({ zaman, neden: u.aciklama });
+    }
   });
   const kisalt = (l: KapiUyarisi[]): KapiUyarisi[] => (l.length <= ORNEK_AZAMI ? l : [...l.slice(0, ORNEK_AZAMI), { zaman: l[ORNEK_AZAMI]!.zaman, neden: `ve ${l.length - ORNEK_AZAMI} tane daha benzer sorun` }]);
-  return [...kisalt(sureSorunlari), ...kisalt(koordSorunlari)];
+  return [...kisalt(sureSorunlari), ...kisalt(koordSorunlari), ...analizSorunlari];
 }
 
 /** Müzik ofseti müziğin süresini aşarsa montaj döngüler/keser: ret değil uyarı (kontrol.py'de karşılığı yok). */
@@ -791,6 +798,7 @@ export function cekimleriKur(
   sureOlc: SureOlcer = ffprobeSure,
   boyutOlc: BoyutOlcer = ffprobeBoyut,
   uyari?: (u: KapiUyarisi) => void,
+  analizOku?: AnalizOkuyucu,
 ): string {
   const dizin = isYolu(k, is);
   if (!duzObje(taslak)) throw new Reddedildi("kurgu taslağı nesne olmalı");
@@ -848,7 +856,7 @@ export function cekimleriKur(
     if (b !== null) sorunlar.push(b);
   }
   sorunlar.push(...kuralSorunlari(cekimler, sure, ayarYolu.seriAzami));
-  const uyarilar = kaynakUyarilari(cekimler, olc);
+  const uyarilar = kaynakUyarilari(cekimler, olc, analizOku ?? kaynakAnaliziOkuyucu(guvenliIsDizini(k, is), kaynaklar));
   const muzik = susulu.muzik as Record<string, unknown> | undefined;
   const mz = muzikUyarisi(dizin, sure, sonlu(muzik?.ofset) ? muzik.ofset : 0, sureOlc);
   if (mz !== null) uyarilar.push({ zaman: 0, neden: mz });
