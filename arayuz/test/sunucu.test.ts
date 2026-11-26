@@ -142,6 +142,8 @@ beforeEach(() => {
     konuSec: vi.fn(async () => isKaydi()),
     oku: vi.fn((ad: string) => (ad === "iyi" ? isKaydi() : null)),
     taslakOku: vi.fn(() => null),
+    taslakIste: vi.fn(() => isKaydi()),
+    taslakDurumu: vi.fn(() => ({ durum: "yok", cekimler_sha: null, uretim: null, sure_ms: null, genislik: null, yukseklik: null })),
     onayliMetinOku: vi.fn(() => null),
     metniDuzelt: vi.fn(() => isKaydi()),
     metniOnayla: vi.fn(async () => isKaydi()),

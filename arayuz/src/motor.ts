@@ -27,6 +27,7 @@ const DAKIKA_MS = 60_000;
 export const SURE_SINIRLARI_MS: Readonly<Record<string, number>> = {
   topla: 15 * DAKIKA_MS,
   kur: 10 * DAKIKA_MS,
+  taslak: 10 * DAKIKA_MS,
   zaman: 15 * DAKIKA_MS, // model indirme
   tara: 10 * DAKIKA_MS,
   dogrula: 10 * DAKIKA_MS,
@@ -42,6 +43,10 @@ export const MUTLAK_SINIRLAR_MS: Readonly<Record<string, number>> = {
   topla: 6 * 60 * DAKIKA_MS,
   kur: 2 * 60 * DAKIKA_MS,
   tara: 60 * DAKIKA_MS,
+};
+const MOTOR_MUTLAK_SINIRLAR_MS: Readonly<Record<string, number>> = {
+  ...MUTLAK_SINIRLAR_MS,
+  taslak: 30 * DAKIKA_MS,
 };
 export const VARSAYILAN_MUTLAK_MS = 60 * DAKIKA_MS;
 /** Sıra şeridi dışında çalışan kısa komutlar: süreç kaydına girmez (şerit komutunun kaydını ezmesin). */
@@ -244,7 +249,7 @@ export class Motor {
     const satir = this.satir;
     const komut = arg[0] ?? "";
     const sinirMs = (this.secenek.sureSinirlari ?? SURE_SINIRLARI_MS)[komut] ?? VARSAYILAN_SURE_MS;
-    const mutlakMs = (this.secenek.mutlakSinirlar ?? MUTLAK_SINIRLAR_MS)[komut] ?? VARSAYILAN_MUTLAK_MS;
+    const mutlakMs = (this.secenek.mutlakSinirlar ?? MOTOR_MUTLAK_SINIRLAR_MS)[komut] ?? VARSAYILAN_MUTLAK_MS;
     const zamanci = this.secenek.zamanci ?? gercekZamanci;
     // Süre sınırları kendi iptal denetleyicisiyle uygulanır: kullanıcı iptali AbortError olarak kalır, süre aşımı MotorHatasi olur.
     // Boşta sınırı her çıktı satırında yeniden kurulur; mutlak tavan yenilenmez.
@@ -414,6 +419,10 @@ export class Motor {
 
   async kur(is: string, sinyal?: AbortSignal): Promise<void> {
     await this.basarili(["kur", this.isAdi(is)], { is, sinyal });
+  }
+
+  async taslak(is: string, sinyal?: AbortSignal): Promise<void> {
+    await this.basarili(["taslak", this.isAdi(is)], { is, sinyal });
   }
 
   async kontrol(is: string, sinyal?: AbortSignal): Promise<{ gecti: boolean; rapor: string }> {

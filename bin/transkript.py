@@ -34,18 +34,17 @@ from faster_whisper import WhisperModel
 
 
 def model_yukle(cihaz):
-    secim = os.environ.get("GTA6_WHISPER_MODEL")
+    ad = os.environ.get("GTA6_WHISPER_MODEL") or ("large-v3" if cihaz == "cuda" else "small")
     if cihaz == "cuda":
-        return WhisperModel(secim or "large-v3", device="cuda", compute_type="int8_float32")
-    return WhisperModel(secim or "small", device="cpu", compute_type="int8", cpu_threads=os.cpu_count() or 4)
+        return WhisperModel(ad, device="cuda", compute_type="int8_float32"), ad
+    return WhisperModel(ad, device="cpu", compute_type="int8", cpu_threads=os.cpu_count() or 4), ad
 
 
 def ilerleme(mesaj):
     print(f"[transkript] {mesaj}", file=sys.stderr, flush=True)   # sunucunun boşta kalma sınırı için
 
 
-def cozumle(ses, dil, cihaz):
-    model = model_yukle(cihaz)
+def cozumle(model, ses, dil):
     segs, bilgi = model.transcribe(ses, language=dil, beam_size=5, word_timestamps=True,
                                    vad_filter=True, condition_on_previous_text=False)
     toplam = getattr(bilgi, "duration", None) or len(ses) / 16000
@@ -79,44 +78,14 @@ def yaz(yol, metin):
             ara.unlink()
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("girdi")
-    ap.add_argument("--out", required=True)
-    ap.add_argument("--dil", default="en")
-    a = ap.parse_args()
-
-    kaynak = pathlib.Path(a.girdi).expanduser().resolve()
-    out = pathlib.Path(a.out).expanduser()
-    out.mkdir(parents=True, exist_ok=True)
-    r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(kaynak), "-map", "0:a:0",
-                        "-ac", "1", "-ar", "16000", "-f", "f32le", "-"], capture_output=True)
-    if r.returncode:
-        sys.exit(f"transkript: ffmpeg sesi çıkaramadı ({kaynak}): "
-                 + (" | ".join(r.stderr.decode(errors="replace").strip().splitlines()[-3:]) or "?"))
-    ses = np.frombuffer(r.stdout, dtype=np.float32)
-
-    cihaz = "cpu" if os.environ.get("GTA6_WHISPER_CPU") else "cuda"
-    dur = threading.Event()
-    threading.Thread(target=kalp_atisi, args=(dur,), daemon=True).start()
-    ilerleme(f"başladı ({cihaz})")
-    try:
-        segs = cozumle(ses, a.dil, cihaz)
-    except Exception as e:  # no GPU, no CUDA libraries, out of memory ...
-        if cihaz == "cpu":
-            raise
-        print(f"GPU kullanılamadı ({type(e).__name__}: {str(e)[:120]}); CPU'ya geçiliyor", file=sys.stderr)
-        cihaz = "cpu"
-        segs = cozumle(ses, a.dil, cihaz)
-    dur.set()
+def cikti_yaz(out, ad, segs, dil, model_adi, cihaz, sure):
     segments, words = [], []
     for i, s in enumerate(segs):
         segments.append({"id": i, "start": round(s.start, 3), "end": round(s.end, 3), "text": s.text.strip()})
         for w in s.words or []:
             words.append({"word": w.word.strip(), "start": round(w.start, 3), "end": round(w.end, 3)})
 
-    ad = kaynak.stem
-    veri = {"language": a.dil, "duration": round(len(ses) / 16000, 3),
+    veri = {"language": dil, "duration": round(sure, 3), "model": model_adi, "cihaz": cihaz,
             "text": " ".join(s["text"] for s in segments), "segments": segments, "words": words}
     # yarım çıktı kalmasın: her dosya geçici + os.replace; tamamlanma işareti olan .json EN SON
     yaz(out / f"{ad}.txt", veri["text"] + "\n")
@@ -124,6 +93,64 @@ def main():
         f"{s['id'] + 1}\n{srt_zaman(s['start'])} --> {srt_zaman(s['end'])}\n{s['text']}\n" for s in segments))
     yaz(out / f"{ad}.json", json.dumps(veri, ensure_ascii=False, indent=1))
     print(json.dumps({"cikti": str(out / ad), "cihaz": cihaz, "kelime": len(words)}, ensure_ascii=False))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("girdi", nargs="+")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--dil", default="en")
+    a = ap.parse_args()
+
+    out = pathlib.Path(a.out).expanduser()
+    out.mkdir(parents=True, exist_ok=True)
+    cihaz = "cpu" if os.environ.get("GTA6_WHISPER_CPU") else "cuda"
+    model = None
+    hata = False
+    for girdi in a.girdi:
+        kaynak = pathlib.Path(girdi).expanduser().resolve()
+        komut = ["ffmpeg", "-nostdin", "-v", "error", "-i", str(kaynak), "-map", "0:a:0",
+                 "-ac", "1", "-ar", "16000", "-f", "f32le", "-"]
+        ayrinti = None
+        try:
+            sonuc = subprocess.run(komut, capture_output=True)
+            if sonuc.returncode:
+                ayrinti = " | ".join(sonuc.stderr.decode(errors="replace").strip().splitlines()[-3:]) or "?"
+        except OSError as exc:
+            if len(a.girdi) == 1:
+                raise
+            ayrinti = str(exc)
+        if ayrinti is not None:
+            mesaj = f"transkript: ffmpeg sesi çıkaramadı ({kaynak}): {ayrinti}"
+            if len(a.girdi) == 1:
+                sys.exit(mesaj)
+            print(mesaj, file=sys.stderr, flush=True)
+            hata = True
+            continue
+        ses = np.frombuffer(sonuc.stdout, dtype=np.float32)
+
+        dur = threading.Event()
+        threading.Thread(target=kalp_atisi, args=(dur,), daemon=True).start()
+        ilerleme(f"başladı ({cihaz})")
+        try:
+            try:
+                if model is None:
+                    model, model_adi = model_yukle(cihaz)
+                segs = cozumle(model, ses, a.dil)
+            except Exception as exc:
+                if cihaz == "cpu":
+                    raise
+                print(f"GPU kullanılamadı ({type(exc).__name__}: {str(exc)[:120]}); CPU'ya geçiliyor", file=sys.stderr)
+                cihaz = "cpu"
+                model = None
+            if model is None:
+                model, model_adi = model_yukle(cihaz)
+                segs = cozumle(model, ses, a.dil)
+        finally:
+            dur.set()
+        cikti_yaz(out, kaynak.stem, segs, a.dil, model_adi, cihaz, len(ses) / 16000)
+    if hata:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

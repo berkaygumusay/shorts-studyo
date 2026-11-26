@@ -114,7 +114,7 @@ kontrolden geçmezse eski video kalır. Bitmemiş iş 409; kaynak yoksa 409 `kod
 ### 4.5 Taslak önizleme — `taslak_onizleme`
 `POST /api/is/:ad/taslak` gövde `{}` → 202 iş kaydı. Dondurulmuş tablodan düşük çözünürlüklü hızlı render; **teslim dosyası değildir**.
 `GET /api/is/:ad/taslak` → `taslak.json` `{durum, cekimler_sha, uretim, sure_ms, genislik, yukseklik}`; `durum`: `yok | hazirlaniyor | hazir | eski | hata`
-(`eski`: tablo değişmiş). Video: `GET /api/is/:ad/medya/taslak`. Tablo ya da kaynak yoksa 409 (`tablo_yok`, `kaynak_yok`).
+(`eski`: tablo değişmiş). Video: `GET /api/is/:ad/medya/taslak`. Tablo ya da kaynak yoksa 409 (`tablo_yok`, `kaynak_yok`). Durum `hata` iken isteğe bağlı `hata: string`. Aynı iş için taslak sürerken POST 409 `kullanimda`; kurcalanmış iş 422. Taslak sürerken `POST /api/is/:ad/durdur` (iş koşusu yoksa) taslağı iptal eder. Taslak iş kaydını değiştirmez; `sira.calisan` `taslak:<ad>` olabilir.
 
 ### 4.6 Stil ve marka seti — `stil_hazir`, `marka_seti`
 `GET /api/stiller` → `stiller.json` `{ogeler: [{kimlik, ad, aciklama, hazir, varsayilan, renkler, altyazi}]}`. `hazir:true` pakete gelen, silinemez.
@@ -180,3 +180,4 @@ Video: `GET /api/is/:ad/varyant/:kimlik/medya/video`.
 ## Sürüm notu
 2026-11-25: ilk sözleşme. Değişiklikler bu listeye tarihle eklenir.
 - 2026-11-26: §2–3 gerçek davranışa göre düzeltildi; `surdur` `goruntu_yetersiz`i kabul eder; `metin-onayla` 422 koşulları; 4.13 `eksik`.
+- 2026-11-26: B2: `taslak_onizleme` çalışıyor (§4.5 ayrıntıları).

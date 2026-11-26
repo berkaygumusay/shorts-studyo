@@ -1,14 +1,16 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { type Ajan, type AjanAsamasi } from "./ajan.js";
 import { KILIT_ILETISI, type Butunluk, type Izin } from "./butunluk.js";
+import { cekimlerOku } from "./cekimler-oku.js";
 import { cekimleriDogrula, cekimleriKur, ffprobeBoyut, ffprobeSure, metniDondur, onayliMetniDogrula, paketiKur, type BoyutOlcer, type KapiUyarisi, type SureOlcer } from "./dondur.js";
 import { kelimeAzamiOku, metinSorunu, oyunBilgisi, type OyunHam } from "./kanca.js";
 import { gecis, isListele, isOku, isYaz, sifirla, taslakOku as taslakDosyasiOku, taslakYaz } from "./durum.js";
 import { AjanCiktiHatasi, AjanOturumYokHatasi, AjanSinirHatasi, AltyapiHatasi, Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, KapiIhlali, Kilitli, MotorHatasi, Reddedildi } from "./hatalar.js";
 import { ajanOlaySuzgeci, okunurYollar } from "./ajan-izinleri.js";
+import { medyaYolu } from "./medya.js";
 import { araSil, kaynaklariSil, type Motor } from "./motor.js";
 import { gizliKarakterVar, KurguBakisiSemasi, KurguCiktisiSemasi, MetinCiktisiSemasi, MetinDenetimiSemasi, type KurguBakisi, type KurguCiktisi, type MetinCiktisi } from "./semalar.js";
 import { kaydetVeYayinla, YAZ_ONEKI, type OlayYayini, type Rezervasyon, type Sira } from "./sira.js";
@@ -54,6 +56,32 @@ const BAKIS_AZAMI = 500;
 const KARE_NEDEN_AZAMI = 200;
 const KONU_DEGISTI = "konu değişti; keşfi yenile";
 const YASAKLI_KARAKTER = /[\p{Cc}\p{Cf}\u2028\u2029]/gu;
+const TASLAK_KAYNAK_YOK = "kaynak videolar silinmiş; taslak üretilemez";
+
+const TaslakSonucSemasi = z.object({
+  durum: z.enum(["hazir", "hata"]),
+  cekimler_sha: z.string(),
+  uretim: z.iso.datetime(),
+  sure_ms: z.number().nonnegative(),
+  genislik: z.number().int().positive().nullable(),
+  yukseklik: z.number().int().positive().nullable(),
+  hata: z.string().nullable(),
+});
+
+export type TaslakDurumu = {
+  durum: "yok" | "hazirlaniyor" | "hazir" | "eski" | "hata";
+  cekimler_sha: string | null;
+  uretim: string | null;
+  sure_ms: number | null;
+  genislik: number | null;
+  yukseklik: number | null;
+  hata?: string | null;
+};
+
+function taslakDizininiDenetle(dizin: string): void {
+  const bilgi = fs.lstatSync(dizin, { throwIfNoEntry: false });
+  if (bilgi !== undefined && !bilgi.isDirectory()) throw new Reddedildi("taslak dizini reddedildi");
+}
 
 /** Koşu türü: hazırlık/üretim durdurulunca `durduruldu`; yan koşular (düzelt/denetle) `bekliyor`a döner. */
 type Tur = "hazirlik" | "yan" | "uretim";
@@ -124,6 +152,7 @@ export class IsAkisi {
   private readonly yazilamayan = new Set<string>();
   /** Oyun adı -> motorun kuyruk dizini (konu seçiminde öğrenilir; sürdürmede motor çağrılmadan okunur). */
   private readonly kuyrukDizinleri = new Map<string, string>();
+  private readonly bekleyenTaslaklar = new Map<string, string>();
 
   /** `isler/` kökünün gerçek yolu: başlangıçta bir kez çözülür; ajan çalıştıktan sonra yeniden çözülmez. */
   readonly #islerGercek: string;
@@ -133,9 +162,9 @@ export class IsAkisi {
   }
 
   /** Güncel kayıt: bellekteki (henüz yazılmamış olabilir) ya da diskteki; yoksa null. */
-  oku(ad: string): IsKaydi | null {
+  oku(ad: string, bekleyenleriYaz = true): IsKaydi | null {
     if (!adGecerli(ad)) throw new GecersizGirdi(`geçersiz iş adı: ${ad}`);
-    this.bosta();
+    if (bekleyenleriYaz) this.bosta();
     const kayit = this.bellek.get(ad) ?? isOku(this.b.k, ad);
     return kayit === null ? null : structuredClone(kayit);
   }
@@ -165,6 +194,115 @@ export class IsAkisi {
       return createHash("sha256").update(bayt).digest("hex") === kayit.onayli_metin_sha ? bayt.toString("utf8") : null;
     } catch {
       return null;
+    }
+  }
+
+  taslakIste(ad: string): IsKaydi {
+    this.kilitDenetle();
+    const kayit = this.varOlan(ad, false);
+    this.kurcalandiDenetle(kayit);
+    const sha = kayit.cekimler_sha;
+    if (sha === null) throw new Cakisma("çekim tablosu yok; önce kurgu", "tablo_yok");
+    if (!cekimlerOku(this.b.k, ad, kayit).kaynaklar_var) throw new Cakisma(TASLAK_KAYNAK_YOK, "kaynak_yok");
+    if (this.bekleyenTaslaklar.has(ad)) throw new Cakisma("taslak zaten hazırlanıyor", "kullanimda");
+
+    this.bekleyenTaslaklar.set(ad, sha);
+    void this.b.sira.ekle(`taslak:${ad}`, (sinyal) => this.taslakKosusu(ad, sha, sinyal)).then(
+      () => this.bekleyenTaslaklar.delete(ad),
+      (h: unknown) => {
+        this.bekleyenTaslaklar.delete(ad);
+        if (!(h instanceof Cakisma)) console.warn(`taslak koşusu tamamlanamadı: ${h instanceof Error ? h.name : typeof h}`);
+      },
+    );
+    return kayit;
+  }
+
+  taslakDurumu(ad: string): TaslakDurumu {
+    const kayit = this.varOlan(ad, false);
+    const bos: TaslakDurumu = { durum: "yok", cekimler_sha: null, uretim: null, sure_ms: null, genislik: null, yukseklik: null };
+    const bekleyenSha = this.bekleyenTaslaklar.get(ad);
+    if (bekleyenSha !== undefined) return { ...bos, durum: "hazirlaniyor", cekimler_sha: bekleyenSha };
+
+    const sonuc = this.taslakSonucuOku(ad);
+    if (sonuc === null) return bos;
+    const { hata, ...bilgi } = sonuc;
+    if (bilgi.cekimler_sha !== kayit.cekimler_sha) return { ...bilgi, durum: "eski" };
+    if (bilgi.durum === "hata") return { ...bilgi, hata };
+    return { ...bilgi, durum: this.taslakVideoYolu(ad, kayit) === null ? "yok" : "hazir" };
+  }
+
+  private taslakIsDizini(ad: string): string {
+    const dizin = isYolu(this.b.k, ad);
+    if (gercekYol(dizin) !== path.join(this.#islerGercek, ad)) throw new Reddedildi("taslak iş dizini reddedildi");
+    return dizin;
+  }
+
+  private taslakSonucuOku(ad: string): z.infer<typeof TaslakSonucSemasi> | null {
+    try {
+      const ara = path.join(this.taslakIsDizini(ad), "ara");
+      taslakDizininiDenetle(ara);
+      const ham = duzDosyaOku(path.join(ara, "taslak.json"), undefined, 4096);
+      if (ham.tur !== "dosya" || ham.kesik) return null;
+      return TaslakSonucSemasi.parse(JSON.parse(ham.bytes.toString("utf8")));
+    } catch {
+      return null;
+    }
+  }
+
+  private taslakVideoYolu(ad: string, kayit: IsKaydi): string | null {
+    try {
+      const { yol } = medyaYolu(this.b.k, ad, kayit, "taslak");
+      const bilgi = fs.lstatSync(yol);
+      return bilgi.isFile() && bilgi.nlink === 1 ? yol : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private async taslakKosusu(ad: string, sha: string, sinyal: AbortSignal): Promise<void> {
+    if (sinyal.aborted) return;
+    const baslangic = performance.now();
+    let hata: string | null = null;
+    let genislik: number | null = null;
+    let yukseklik: number | null = null;
+    try {
+      this.kilitDenetle();
+      const kayit = this.varOlan(ad);
+      this.kurcalandiDenetle(kayit);
+      const dizin = this.taslakIsDizini(ad);
+      if (kayit.cekimler_sha !== sha) throw new Cakisma("tablo değişti");
+      cekimleriDogrula(this.b.k, ad, sha);
+      if (!cekimlerOku(this.b.k, ad, kayit).kaynaklar_var) throw new Cakisma(TASLAK_KAYNAK_YOK);
+      for (const alt of ["cikti", "ara", "ara/cekim"]) taslakDizininiDenetle(path.join(dizin, alt));
+      await this.b.motor.taslak(ad, sinyal);
+      if (sinyal.aborted) return;
+      const video = this.taslakVideoYolu(ad, kayit);
+      if (video !== null) {
+        try {
+          const boyut = (this.b.boyutOlcer ?? ffprobeBoyut)(video);
+          genislik = boyut.w;
+          yukseklik = boyut.h;
+        } catch {
+          genislik = yukseklik = null;
+        }
+      }
+    } catch (h) {
+      if (sinyal.aborted || (h instanceof Error && h.name === "AbortError")) return;
+      hata = h instanceof KapiIhlali ? "tablo değişti" : h instanceof Error ? kisalt(h.message) : "taslak üretilemedi";
+    }
+
+    const ara = path.join(this.taslakIsDizini(ad), "ara");
+    taslakDizininiDenetle(ara);
+    fs.mkdirSync(ara, { recursive: true });
+    const yol = path.join(ara, "taslak.json");
+    const gecici = `${yol}.${randomUUID()}.tmp`;
+    const sonuc = { durum: hata === null ? "hazir" : "hata", cekimler_sha: sha, uretim: this.simdi(),
+      sure_ms: Math.round(performance.now() - baslangic), genislik, yukseklik, hata };
+    try {
+      fs.writeFileSync(gecici, JSON.stringify(sonuc) + "\n", { flag: "wx" });
+      fs.renameSync(gecici, yol);
+    } finally {
+      fs.rmSync(gecici, { force: true });
     }
   }
 
@@ -300,7 +438,9 @@ export class IsAkisi {
 
   durdur(ad: string): IsKaydi {
     const kayit = this.varOlan(ad);
-    if (!this.b.sira.iptal("is:" + ad)) throw new Cakisma("durdurulacak çalışan ya da bekleyen bir iş yok");
+    if (!this.b.sira.iptal("is:" + ad) && !this.b.sira.iptal(`taslak:${ad}`)) {
+      throw new Cakisma("durdurulacak çalışan ya da bekleyen bir iş yok");
+    }
     // Depolanan kayıt döner (tahmin değil): iptalin sonucunu koşunun kendisi yazar.
     return structuredClone(this.bellek.get(ad) ?? kayit);
   }
@@ -368,8 +508,8 @@ export class IsAkisi {
     return (this.b.saat ?? (() => new Date()))().toISOString();
   }
 
-  private varOlan(ad: string): IsKaydi {
-    const kayit = this.oku(ad);
+  private varOlan(ad: string, bekleyenleriYaz = true): IsKaydi {
+    const kayit = this.oku(ad, bekleyenleriYaz);
     if (kayit === null) throw new Bulunamadi(`iş bulunamadı: ${ad}`);
     return kayit;
   }

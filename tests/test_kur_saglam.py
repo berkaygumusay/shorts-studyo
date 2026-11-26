@@ -98,7 +98,15 @@ def test_basarili_render_artik_birakmaz_ve_gurultusuzdur(tmp_path):
     assert r.returncode == 0, r.stderr[-1500:]
     assert "Broken pipe" not in r.stderr and artik(tmp_path) == []
     assert sorted(p.name for p in (tmp_path / "cikti").iterdir()) == ["x.mp4"]
-    assert sorted(p.name for p in (tmp_path / "ara").iterdir()) == ["miks_0-6.wav"]
+    ara = tmp_path / "ara"
+    assert sorted(p.name for p in ara.iterdir()) == ["cekim", "miks_0-6.wav"]
+    assert (ara / "miks_0-6.wav").is_file()
+    cekim = ara / "cekim"
+    kimlik = cekim / "kimlik.json"
+    parcalar = [p for p in cekim.iterdir() if p != kimlik]
+    assert parcalar and all(p.is_file() and p.suffix == ".mp4" and ".yarim" not in p.name for p in parcalar)
+    if kimlik.exists() or kimlik.is_symlink():
+        assert isinstance(json.loads(kimlik.read_text(encoding="utf-8")), dict)
 
 
 def test_miks_ffmpeg_hatasi_anlasilir(tmp_path):

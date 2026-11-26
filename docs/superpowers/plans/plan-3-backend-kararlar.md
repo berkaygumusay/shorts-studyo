@@ -27,3 +27,16 @@ Sözleşme: `docs/api-v3.md`. Spec: `../specs/2026-11-25-plan-3-superapp.md`. Da
 - Ruling: kurgu_bak hatası eskisi gibi iş `hata` (sessiz paketleme yok).
 - Ruling: motor süreç kaydını süreç başına ayırmak (küçük madde) yapılmadı — kayıtlı motor komutları tek sırada birer birer koşar, kimlik/onayla kayıt dışı; çakışma yolu yok.
 - Kod yazımı bu turdan itibaren Codex (gpt-6.2-sol, high); denetim Opus.
+
+## B2 (hız)
+- Ölçüm ortamı: bigfoot kopyası, `nice`; makine başka oturumlarca yüklüydü (yük ortalaması 3–30), duvar süreleri oynak; CPU (user) birlikte verildi.
+- Render (montaj/kur.py): çekim başına parça + `ara/cekim/` önbelleği + `--taslak`. Soğuk tam render yük altında eskiyle aynı (eski 45–52 sn, 3 işçi 47–52 sn; x264 CPU sınırlı, paralellik duvar süresini kısaltmıyor). Önbellek: değişmeyen yeniden render 36 → 5,3 sn; tek çekim değişince 11,8 sn. Taslak (540x960, 15 fps) 14,4 sn (aynı yükte tam render 62 sn). Görüntü eskiyle ortalama 47 dB PSNR; kontrol 0.
+- Ruling: soğuk render'da paralellik ölçülebilir kazanç vermedi; parça bölmesi önbellek için gerekli olduğundan tutuldu, varsayılan 3 işçi (CPU toplamı ~%10-15 artar). `MOTOR_KUR_ISCI` ile ayarlanır.
+- topla: yerel işler paralel + tek whisper çağrısı (tek model) + içerik özetli önbellek (`MOTOR_ONBELLEK`, vars. ~/Library/Caches/shorts-studyo/motor). 3 video (108+144+730 sn): soğuk 445 → 352 sn (yeni koşuda yük 23–32 iken), aynı videolarla ikinci iş 1,1 sn. Çıktılar aynı (kare içerikleri aynı; döküm metni %99 aynı — whisper'ın kendi oynaklığı).
+- Hata bulundu ve düzeltildi: motor.sh whisper'ı Python sürümü vermeden çağırıyordu; uv 3.14'ü seçiyor, ctranslate2 tekeri yok → çevrimdışı `zaman` adımı ve topla dökümü (sessizce) düşüyordu. Artık `--python ">=3.10,<3.14"` (`GTA6_WHISPER_PYTHON` ile değişir); topla döküm hatasını UYARI basar.
+- Cartesia kelime zamanı: bayrak `seslendir.cartesia.kelime_zamani` (vars. false). Eşleme doğruluğu bigfoot'ta ölçüldü (kaynak zamanları whisper ile taklit edildi): 110/110 kelime, sapma ortanca 11 ms, p90 31 ms; `zaman` adımı 13,3 → 0,03 sn. Gerçek Cartesia SSE yanıtı alınmadı (ücretli): olay sırası, birikimli/artımlı timestamps ve kanal sayısı doğrulanmadı → bayrak kapalı kalır; açmak için bir gerçek deneme gerekir (kullanıcı onayı).
+- mlx-whisper: kurulu değil (uv önbelleğinde yok), indirme yasak → eklenmedi (ölçülemeyen hızlandırma yapılmaz).
+- Yapılmayan: topla meta tekrarını kaldırma (yt-dlp -j + indirme; ağ olmadan ölçülemez).
+- Ruling: yarım kalan Cartesia SSE akışının ödenmiş kısmi sesi `ham.eksik.mp3`'e yazılır, ham.mp3/meta değişmez, komut 1 döner; yeniden ücretli deneme yalnız `--force` (insan) ile. Bayrak kapalıyken bu yol hiç çalışmaz.
+- Taslak koşusu `taslak:<ad>` etiketiyle tek sırada; iş kaydını değiştirmez; `durdur` iş koşusu yoksa taslağı iptal eder; kurcalanmış işte 422.
+- B2 son durum: TS 920 (yük altında altin/is-akisi-uretim'de zamana duyarlı 3 test düştü, ayrı koşuda 125/125), pytest 384+1 atlandı; Opus: kritik yok, son tur bulguları kapatıldı.

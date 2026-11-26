@@ -18,27 +18,79 @@ Kullanım: topla.py <ad> <url1> <url2> [<url3>]   ya da   topla.py <ad> --aday <
           (onaylanan.jsonl aday kimliğinin oyununa göre kuyruk/ ya da kuyruk/<oyun>/ altından okunur)
 """
 import argparse
+import fcntl
+import hashlib
 import json
 import os
 import re
+import shutil
+import signal
 import subprocess
 import sys
+import tempfile
 import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from functools import cache
 from pathlib import Path
 
 import oyun as oyunmod
 
 MOTOR = Path(__file__).resolve().parents[1]
+KARE_BETIK = MOTOR / "bin" / "kare_sayfasi.py"
+KARE_ARG = ("--aralik", "4", "--kare", "384x-1", "--izgara", "6x6", "--damga", "hms")
+SAHNE_ARG = ("-vf", "select='gt(scene,0.3)',showinfo", "-an", "-f", "null", "-")
+DOKUM_DIL = "en"
+DOKUM_DOSYALARI = ("dokum.txt", "dokum.srt", "dokum.json")
+SAYFA_ADI = re.compile(r"(?:[0-9]{2}|[1-9][0-9]{2,})\.jpg")
+_sinyal = None
+
+
+def durdur(sinyal, _cerceve=None):
+    global _sinyal
+    if _sinyal is None:
+        _sinyal = sinyal
+
+
+def kesinti_denetle():
+    if _sinyal is not None:
+        raise SystemExit(128 + _sinyal)
+
+
+def alt_surec(komut, *, capture_output=False, timeout=None, **secenekler):
+    kesinti_denetle()
+    if capture_output:
+        secenekler.update(stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    son = None if timeout is None else time.monotonic() + timeout
+    with subprocess.Popen(komut, **secenekler) as surec:
+        try:
+            while True:
+                kesinti_denetle()
+                kalan = 1 if son is None else son - time.monotonic()
+                if kalan <= 0:
+                    raise subprocess.TimeoutExpired(komut, timeout)
+                try:
+                    stdout, stderr = surec.communicate(timeout=min(1, kalan))
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
+            kesinti_denetle()
+        except BaseException:
+            surec.kill()
+            raise
+    return subprocess.CompletedProcess(komut, surec.returncode, stdout, stderr)
 
 
 def calis(cmd, **k):
     print("$", " ".join(cmd)[:160], file=sys.stderr)
-    return subprocess.run(cmd, **k)
+    return alt_surec(cmd, **k)
 
 
 def ilerleme(mesaj):
     """Sunucu boşta kalma sınırı için ilerleme satırı (stderr; stdout yalnız kaynaklar.json)."""
-    print(f"[topla] {mesaj}", file=sys.stderr, flush=True)
+    sys.stderr.write(f"[topla] {mesaj}\n")
+    sys.stderr.flush()
 
 
 class kalp_atisi:
@@ -53,11 +105,24 @@ class kalp_atisi:
             while not self.dur.wait(self.aralik):
                 gecen += self.aralik
                 ilerleme(f"{self.mesaj} sürüyor ({gecen} sn)")
-        threading.Thread(target=don, daemon=True).start()
+        self.isci = threading.Thread(target=don, daemon=True)
+        self.isci.start()
         return self
 
     def __exit__(self, *a):
         self.dur.set()
+        self.isci.join()
+
+
+@contextmanager
+def yerel_ilerleme(islem, vid):
+    baslangic = time.monotonic()
+    ilerleme(f"{islem}: {vid}")
+    try:
+        with kalp_atisi(f"{islem} {vid}"):
+            yield
+    finally:
+        ilerleme(f"{islem} bitti: {vid} ({time.monotonic() - baslangic:.0f} sn)")
 
 
 def dokum_tamam_mi(dokum, vid):
@@ -80,6 +145,258 @@ def atomik_yaz(yol, metin):
             ara.unlink()
 
 
+def sha256(yol):
+    ozet = hashlib.sha256()
+    with yol.open("rb") as dosya:
+        for parca in iter(lambda: dosya.read(1024 * 1024), b""):
+            kesinti_denetle()
+            ozet.update(parca)
+    return ozet.hexdigest()
+
+
+def kare_dosyalari(dizin, onek=""):
+    return {yol.name[len(onek):]: yol for yol in sorted(dizin.glob(f"{onek}*.jpg"))
+            if SAYFA_ADI.fullmatch(yol.name[len(onek):])}
+
+
+def paket_whisper_mi(betik):
+    secim = os.environ.get("GTA6_TRANSKRIPT")
+    if not secim:
+        try:
+            ayar = json.loads((MOTOR / "ayar.json").read_text())
+            secim = ayar.get("transkript", {}).get("betik", "")
+        except (OSError, ValueError, AttributeError):
+            return True
+    if not isinstance(secim, str):
+        return False
+    try:
+        return not secim or (MOTOR / secim).samefile(betik)
+    except OSError:
+        return False
+
+
+class Onbellek:
+    def __init__(self, whisper_yok):
+        self.surumler = {}
+        self.uyari_kilidi = threading.Lock()
+        self.uyarildi = False
+        self.kok = None
+        secim = os.environ.get("MOTOR_ONBELLEK")
+        if secim == "0":
+            return
+        try:
+            if secim:
+                self.kok = Path(secim).expanduser() / "topla"
+            else:
+                taban = (Path.home() / "Library" / "Caches" if sys.platform == "darwin" else
+                         Path(os.environ.get("XDG_CACHE_HOME") or "~/.cache").expanduser())
+                self.kok = taban / "shorts-studyo" / "motor" / "topla"
+            self.surumler["kare"] = " ".join((sha256(KARE_BETIK), *KARE_ARG))
+            self.surumler["sahne.txt"] = " ".join(("ffmpeg", "-nostdin", "-i", "<video>", *SAHNE_ARG))
+            betik = MOTOR / "bin" / "transkript.py"
+            if not whisper_yok and paket_whisper_mi(betik):
+                model = os.environ.get("GTA6_WHISPER_MODEL", "")
+                cpu = os.environ.get("GTA6_WHISPER_CPU", "")
+                self.dokum_cihaz = "cpu" if cpu or not shutil.which("nvidia-smi") else "cuda"
+                self.dokum_model = model or ("small" if self.dokum_cihaz == "cpu" else "large-v3")
+                self.surumler["dokum"] = "\n".join((sha256(betik), DOKUM_DIL, model, cpu))
+        except (OSError, RuntimeError, ValueError) as exc:
+            self.uyari(exc)
+
+    def uyari(self, hata):
+        with self.uyari_kilidi:
+            if not self.uyarildi:
+                print(f"UYARI: önbellek kullanılamadı: {hata}", file=sys.stderr, flush=True)
+                self.uyarildi = True
+
+    def video_dizini(self, video):
+        kilit = threading.Lock()
+
+        @cache
+        def hesapla():
+            if self.kok is not None:
+                try:
+                    return self.kok / sha256(video)
+                except OSError as exc:
+                    self.uyari(exc)
+            return None
+
+        def al():
+            with kilit:
+                return hesapla()
+
+        return al
+
+    @contextmanager
+    def kilitle(self, dizin):
+        with (dizin / ".kilit").open("a") as kilit:
+            while True:
+                kesinti_denetle()
+                try:
+                    fcntl.flock(kilit, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    time.sleep(0.05)
+            yield
+
+    def al(self, dizin_al, tur, hedef):
+        if tur not in self.surumler or (dizin := dizin_al()) is None:
+            return False
+        giris = dizin / tur
+        try:
+            if not dizin.exists():
+                return False
+            with self.kilitle(dizin):
+                if not giris.exists() or (giris / "surum.txt").read_text() != self.surumler[tur]:
+                    return False
+                if tur == "kare":
+                    adlar = tuple(kare_dosyalari(giris))
+                    if "01.jpg" not in adlar:
+                        raise ValueError(f"ilk kare sayfası eksik: {giris}")
+                elif tur == "dokum":
+                    adlar = DOKUM_DOSYALARI
+                    veri = json.loads((giris / "dokum.json").read_text())
+                    if (not isinstance(veri, dict) or veri.get("model") != self.dokum_model
+                            or veri.get("cihaz") != self.dokum_cihaz):
+                        return False
+                else:
+                    adlar = ("sahne.txt",)
+                with tempfile.TemporaryDirectory(dir=hedef(adlar[0]).parent) as gecici:
+                    ara = Path(gecici)
+                    for ad in adlar:
+                        shutil.copyfile(giris / ad, ara / ad)
+                    kesinti_denetle()
+                    for ad in adlar:
+                        os.replace(ara / ad, hedef(ad))
+            return True
+        except (OSError, ValueError) as exc:
+            self.uyari(exc)
+            return False
+
+    def yaz(self, dizin_al, tur, dosyalar):
+        if tur not in self.surumler or (dizin := dizin_al()) is None:
+            return
+        giris = dizin / tur
+        try:
+            dizin.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=dizin) as gecici:
+                yeni, eski = Path(gecici) / "yeni", Path(gecici) / "eski"
+                yeni.mkdir()
+                for ad, kaynak in dosyalar.items():
+                    shutil.copyfile(kaynak, yeni / ad)
+                (yeni / "surum.txt").write_text(self.surumler[tur])
+                with self.kilitle(dizin):
+                    if giris.exists():
+                        os.replace(giris, eski)
+                    try:
+                        os.replace(yeni, giris)
+                    except OSError:
+                        if eski.exists():
+                            os.replace(eski, giris)
+                        raise
+        except (OSError, ValueError) as exc:
+            self.uyari(exc)
+
+
+def kare_hazirla(kare_dir, vid, video, onbellek, dizin):
+    kesinti_denetle()
+    try:
+        (kare_dir / f"{vid}_sahne.txt").unlink(missing_ok=True)
+        for sayfa in kare_dosyalari(kare_dir, f"{vid}_").values():
+            sayfa.unlink(missing_ok=True)
+        if onbellek.al(dizin, "kare", lambda ad: kare_dir / f"{vid}_{ad}"):
+            ilerleme(f"kare sayfası: {vid} (önbellekten)")
+            return True
+        with yerel_ilerleme("kare sayfası", vid):
+            sonuc = calis([str(KARE_BETIK), str(video), *KARE_ARG, "--cikti", str(kare_dir / f"{vid}_%02d.jpg")],
+                          capture_output=True, text=True, errors="replace")
+            if sonuc.returncode:
+                raise RuntimeError(sonuc.stderr.strip())
+            sayfalar = kare_dosyalari(kare_dir, f"{vid}_")
+            if "01.jpg" not in sayfalar:
+                raise RuntimeError("ilk kare sayfası yok")
+            onbellek.yaz(dizin, "kare", sayfalar)
+        return True
+    except BaseException as exc:
+        for sayfa in kare_dosyalari(kare_dir, f"{vid}_").values():
+            sayfa.unlink(missing_ok=True)
+        if not isinstance(exc, Exception):
+            raise
+        print(f"UYARI: kare sayfası üretilemedi ({vid}): {exc}", file=sys.stderr)
+        return False
+
+
+def sahne_hazirla(kare_dir, vid, video, onbellek, dizin, kare, paralel):
+    try:
+        if (not paralel or kare.done()) and not kare.result():
+            ilerleme(f"sahne taraması: {vid} (kare sayfası başarısız, atlandı)")
+            return
+        sahne_yolu = kare_dir / f"{vid}_sahne.txt"
+        with tempfile.TemporaryDirectory(dir=kare_dir) as gecici:
+            ara = Path(gecici) / "sahne.txt"
+            onbellekten = onbellek.al(dizin, "sahne.txt", lambda ad: ara)
+            if not onbellekten:
+                with yerel_ilerleme("sahne taraması", vid):
+                    sonuc = alt_surec(["ffmpeg", "-nostdin", "-i", str(video), *SAHNE_ARG],
+                                      capture_output=True, text=True, errors="replace")
+                    if sonuc.returncode:
+                        raise RuntimeError(son_satirlar(sonuc.stderr))
+                    sahne = [satir.split("pts_time:")[1].split()[0] for satir in sonuc.stderr.splitlines() if "pts_time:" in satir]
+                    ara.write_text("\n".join(sahne) + "\n")
+            if not kare.result():
+                ilerleme(f"sahne taraması: {vid} (kare sayfası başarısız, atlandı)")
+                return
+            kesinti_denetle()
+            os.replace(ara, sahne_yolu)
+            if onbellekten:
+                ilerleme(f"sahne taraması: {vid} (önbellekten)")
+            else:
+                onbellek.yaz(dizin, "sahne.txt", {"sahne.txt": sahne_yolu})
+    except Exception as exc:
+        print(f"UYARI: sahne taraması üretilemedi ({vid}): {exc}", file=sys.stderr)
+
+
+def son_satirlar(stderr):
+    return " | ".join(stderr.strip().splitlines()[-3:]) or "?"
+
+
+def dosya_kimligi(yol):
+    try:
+        return yol.stat().st_ino
+    except OSError:
+        return None
+
+
+def dokum_hazirla(dokum, videolar, onbellek):
+    bekleyen = {}
+    for vid, (video, dizin) in videolar.items():
+        if dokum_tamam_mi(dokum, vid):
+            ilerleme(f"döküm: {vid} (var, atlandı)")
+        elif onbellek.al(dizin, "dokum", lambda ad: dokum / f"{vid}{Path(ad).suffix}"):
+            ilerleme(f"döküm: {vid} (önbellekten)")
+        else:
+            bekleyen[vid] = (video, dizin, dosya_kimligi(dokum / f"{vid}.json"))
+    if not bekleyen:
+        return
+    vidler = ", ".join(bekleyen)
+    try:
+        with yerel_ilerleme("döküm", vidler):
+            sonuc = calis([str(MOTOR / "motor.sh"), "transkript-coklu", str(dokum), DOKUM_DIL,
+                           *(str(video) for video, _, _ in bekleyen.values())],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, errors="replace")
+            if sonuc.stderr:
+                print(sonuc.stderr.rstrip(), file=sys.stderr)
+            if sonuc.returncode:
+                print(f"UYARI: döküm üretilemedi ({vidler}): {son_satirlar(sonuc.stderr)}", file=sys.stderr)
+            for vid, (_, dizin, eski_json) in bekleyen.items():
+                dosyalar = {ad: dokum / f"{vid}{Path(ad).suffix}" for ad in DOKUM_DOSYALARI}
+                if (dosya_kimligi(dosyalar["dokum.json"]) != eski_json and dokum_tamam_mi(dokum, vid)
+                        and all(yol.is_file() for yol in dosyalar.values())):
+                    onbellek.yaz(dizin, "dokum", dosyalar)
+    except Exception as exc:
+        print(f"UYARI: döküm üretilemedi ({vidler}): {exc}", file=sys.stderr)
+
+
 class IncelemeAraciYok(Exception):
     """ffprobe/ffmpeg yok ya da zaman aşımı: dosya bozuk DEĞİL, doğrulanamadı (silinmez)."""
 
@@ -93,7 +410,7 @@ def video_saglam_mi(yol):
     sesi görüntüden uzun/kısa dosyada dosya sonuna göre (-sseof) bakmak yanıltırdı; akış süresi yoksa -sseof.
     Araç yok/zaman aşımı -> IncelemeAraciYok (dosya bozuk sayılmaz)."""
     try:
-        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+        r = alt_surec(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
                             "format=duration:stream=codec_type,duration", "-of", "json", str(yol)],
                            capture_output=True, text=True, errors="replace", timeout=60)
         try:
@@ -107,7 +424,7 @@ def video_saglam_mi(yol):
         except (TypeError, ValueError):
             akis_sure = None
         konum = ["-ss", f"{max(0.0, akis_sure - 2):.3f}"] if akis_sure and akis_sure > 0 else ["-sseof", "-2"]
-        t = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", *konum, "-i", str(yol), "-map", "0:v:0",
+        t = alt_surec(["ffmpeg", "-nostdin", "-v", "error", *konum, "-i", str(yol), "-map", "0:v:0",
                             "-vf", "scale=16:16", "-pix_fmt", "gray", "-frames:v", "1", "-f", "rawvideo", "-"],
                            capture_output=True, timeout=120)
         return t.returncode == 0 and len(t.stdout) >= 256 and not _YARIM.search(t.stderr.decode(errors="replace"))
@@ -151,50 +468,14 @@ def is_json_yaz(J, aday, kayit):
     atomik_yaz(yol, json.dumps(mevcut, ensure_ascii=False, indent=1) + "\n")
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("ad")
-    ap.add_argument("urller", nargs="*")
-    ap.add_argument("--aday")
-    ap.add_argument("--azami", type=int, default=3)
-    ap.add_argument("--whisper-yok", action="store_true")
-    a = ap.parse_args()
-    urller = list(a.urller)
-    aday_kaydi = None
-    if a.aday:
-        try:
-            onayli = oyunmod.kuyruk_dizini(a.aday, oyunmod.kuyruk_koku()) / "onaylanan.jsonl"
-        except ValueError as e:
-            sys.exit(f"hata: {e}")
-        if not onayli.exists():
-            sys.exit(f"hata: onaylanan aday yok: {a.aday} ({onayli} bulunamadı)")
-        bulundu = False
-        for x in onayli.read_text().splitlines():
-            if not x.strip():
-                continue
-            d = json.loads(x)
-            if d["id"] == a.aday:
-                bulundu = True
-                aday_kaydi = d
-                urller += [v["url"] for v in d.get("videolar", [])]
-        if not bulundu:
-            sys.exit(f"hata: aday onaylananlar arasında değil: {a.aday} ({onayli})")
-    # aynı kanaldan ikinci videoyu alma (bağımsız kaynak kuralı)
-    J = oyunmod.isler_koku() / a.ad
-    if aday_kaydi is not None:   # oyun kimliği indirmeden önce işe yazılır; sonraki adımlar (kontrol, paket) buradan okur
-        is_json_yaz(J, a.aday, aday_kaydi)
-    ham = J / "kaynak" / "ham"
-    ham.mkdir(parents=True, exist_ok=True)
-    (J / "dokum").mkdir(exist_ok=True)
-    (J / "kare").mkdir(exist_ok=True)
-    kaynaklar, kanallar = {}, set()
-    hatalar = []   # (url, "meta veri (yt-dlp -j)" | "indirme", kalıcı mı)
+def indir(urller, azami, ham, kaynaklar, hatalar):
+    kanallar = set()
     harfler = iter("ABCDEFGH")
     for url in urller:
-        if len(kaynaklar) >= a.azami:
+        if len(kaynaklar) >= azami:
             break
         ilerleme(f"meta: {url}")
-        r = subprocess.run(["yt-dlp", "-j", "--skip-download", "--no-warnings", url], capture_output=True, text=True, errors="replace")
+        r = alt_surec(["yt-dlp", "-j", "--skip-download", "--no-warnings", url], capture_output=True, text=True, errors="replace")
         m = None
         kalici = False
         if r.returncode:
@@ -228,7 +509,7 @@ def main():
                 # --newline: her ilerleme güncellemesi ayrı satır; yt-dlp stdout'u stderr'e akar (stdout yalnız JSON kalır)
                 dr = calis(["yt-dlp", "-f", "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080]", "--merge-output-format",
                             "mp4", "--write-info-json", "--newline", "-o", str(ham / "%(id)s.%(ext)s"), url],
-                           check=False, stdout=sys.stderr, stderr=subprocess.PIPE, text=True, errors="replace")
+                           stdout=sys.stderr, stderr=subprocess.PIPE, text=True, errors="replace")
                 if dr.stderr and dr.stderr.strip():
                     print(dr.stderr.strip(), file=sys.stderr)
                 kalici = dr.returncode != 0 and kalici_hata_mi(dr.stderr)
@@ -242,7 +523,7 @@ def main():
             hatalar.append((url, "indirme", kalici))
             continue
         h = next(harfler)
-        bag = J / "kaynak" / f"{h}.mp4"
+        bag = ham.parent / f"{h}.mp4"
         if bag.is_symlink() or bag.exists():
             bag.unlink()
         bag.symlink_to(os.path.relpath(hedef, bag.parent))   # göreli: ham/<id>.mp4 (iş dizini taşınınca kırılmaz)
@@ -251,40 +532,95 @@ def main():
                         "etiket": "@" + (m.get("uploader_id") or m.get("channel", "")).lstrip("@"),
                         "url": m.get("webpage_url"), "tarih": m.get("upload_date"), "sure": m.get("duration"),
                         "baslik": m.get("title")}
-        kare_dir = J / "kare"
-        sahne_yolu = kare_dir / f"{vid}_sahne.txt"
-        kare_hatasi = False
-        if (kare_dir / f"{vid}_01.jpg").exists() and sahne_yolu.exists():
-            ilerleme(f"kare sayfası: {vid} (var, atlandı)")
-        else:
-            ilerleme(f"kare sayfası: {vid}")
-            with kalp_atisi(f"kare sayfası {vid}"):
-                kr = calis([str(MOTOR / "bin" / "kare_sayfasi.py"), str(hedef), "--aralik", "4", "--kare", "384x-1",
-                            "--izgara", "6x6", "--damga", "hms", "--cikti", str(kare_dir / f"{vid}_%02d.jpg")],
-                           capture_output=True, text=True, errors="replace")
-            kare_hatasi = kr.returncode != 0
-            if kare_hatasi:
-                print(f"UYARI: kare sayfası üretilemedi ({vid}): {kr.stderr.strip()}", file=sys.stderr)
-                for sayfa in kare_dir.glob(f"{vid}_[0-9][0-9].jpg"):
-                    sayfa.unlink(missing_ok=True)
-            sahne_yolu.unlink(missing_ok=True)   # sayfalar yeniden üretildi: sahne de baştan (tamamlanma işareti)
-        if kare_hatasi:
-            ilerleme(f"sahne taraması: {vid} (kare sayfası başarısız, atlandı)")
-        elif sahne_yolu.exists():
-            ilerleme(f"sahne taraması: {vid} (var, atlandı)")
-        else:
-            ilerleme(f"sahne taraması: {vid}")
-            with kalp_atisi(f"sahne taraması {vid}"):
-                r = subprocess.run(["ffmpeg", "-nostdin", "-i", str(hedef), "-vf", "select='gt(scene,0.3)',showinfo",
-                                    "-an", "-f", "null", "-"], capture_output=True, text=True, errors="replace")
-            sahne = [x.split("pts_time:")[1].split()[0] for x in r.stderr.splitlines() if "pts_time:" in x]
-            atomik_yaz(sahne_yolu, "\n".join(sahne) + "\n")
-        if not a.whisper_yok:
-            if dokum_tamam_mi(J / "dokum", vid):
-                ilerleme(f"döküm: {vid} (var, atlandı)")
-            else:
-                ilerleme(f"döküm: {vid}")
-                calis([str(MOTOR / "motor.sh"), "transkript", str(hedef), str(J / "dokum"), "en"], check=False)
+        yield vid, hedef
+
+
+def isci_sayisi():
+    varsayilan = max(2, min(4, (os.cpu_count() or 4) // 2))
+    secim = os.environ.get("MOTOR_TOPLA_ISCI")
+    if not secim:
+        return varsayilan
+    try:
+        sayi = int(secim)
+        if sayi >= 1:
+            return sayi
+    except ValueError:
+        pass
+    print(f"UYARI: MOTOR_TOPLA_ISCI pozitif tamsayı olmalı; {varsayilan} kullanılıyor", file=sys.stderr)
+    return varsayilan
+
+
+def kaynaklari_hazirla(urller, azami, whisper_yok, is_dir, ham, kaynaklar, hatalar):
+    kare_dir = is_dir / "kare"
+    videolar, isler = {}, []
+    paralel = len(urller) > 1 and azami > 1
+    with kalp_atisi("toplama"):
+        onbellek = Onbellek(whisper_yok)
+        with ThreadPoolExecutor(max_workers=isci_sayisi()) as havuz:
+            try:
+                for vid, video in indir(urller, azami, ham, kaynaklar, hatalar):
+                    if vid in videolar:
+                        continue
+                    dizin = onbellek.video_dizini(video)
+                    videolar[vid] = (video, dizin)
+                    if (kare_dir / f"{vid}_01.jpg").exists() and (kare_dir / f"{vid}_sahne.txt").exists():
+                        ilerleme(f"kare sayfası: {vid} (var, atlandı)")
+                        ilerleme(f"sahne taraması: {vid} (var, atlandı)")
+                        continue
+                    kare = havuz.submit(kare_hazirla, kare_dir, vid, video, onbellek, dizin)
+                    sahne = havuz.submit(sahne_hazirla, kare_dir, vid, video, onbellek, dizin, kare, paralel)
+                    isler.extend((("kare sayfası", vid, kare), ("sahne taraması", vid, sahne)))
+                if not whisper_yok:
+                    dokum_hazirla(is_dir / "dokum", videolar, onbellek)
+                for islem, vid, istek in isler:
+                    try:
+                        istek.result()
+                    except Exception as exc:
+                        print(f"UYARI: {islem} üretilemedi ({vid}): {exc}", file=sys.stderr)
+                kesinti_denetle()
+            except BaseException:
+                durdur(signal.SIGTERM)
+                havuz.shutdown(cancel_futures=True)
+                raise
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("ad")
+    ap.add_argument("urller", nargs="*")
+    ap.add_argument("--aday")
+    ap.add_argument("--azami", type=int, default=3)
+    ap.add_argument("--whisper-yok", action="store_true")
+    a = ap.parse_args()
+    urller = list(a.urller)
+    aday_kaydi = None
+    if a.aday:
+        try:
+            onayli = oyunmod.kuyruk_dizini(a.aday, oyunmod.kuyruk_koku()) / "onaylanan.jsonl"
+        except ValueError as e:
+            sys.exit(f"hata: {e}")
+        if not onayli.exists():
+            sys.exit(f"hata: onaylanan aday yok: {a.aday} ({onayli} bulunamadı)")
+        bulundu = False
+        for x in onayli.read_text().splitlines():
+            if not x.strip():
+                continue
+            d = json.loads(x)
+            if d["id"] == a.aday:
+                bulundu = True
+                aday_kaydi = d
+                urller += [v["url"] for v in d.get("videolar", [])]
+        if not bulundu:
+            sys.exit(f"hata: aday onaylananlar arasında değil: {a.aday} ({onayli})")
+    J = oyunmod.isler_koku() / a.ad
+    if aday_kaydi is not None:   # oyun kimliği indirmeden önce işe yazılır; sonraki adımlar (kontrol, paket) buradan okur
+        is_json_yaz(J, a.aday, aday_kaydi)
+    ham = J / "kaynak" / "ham"
+    ham.mkdir(parents=True, exist_ok=True)
+    (J / "dokum").mkdir(exist_ok=True)
+    (J / "kare").mkdir(exist_ok=True)
+    kaynaklar, hatalar = {}, []
+    kaynaklari_hazirla(urller, a.azami, a.whisper_yok, J, ham, kaynaklar, hatalar)
     if len(kaynaklar) < 2:
         print("UYARI: 2'den az bağımsız kaynak indirildi; kural gereği bu iş kurgulanmaz.", file=sys.stderr)
     atomik_yaz(J / "kaynaklar.json", json.dumps(kaynaklar, ensure_ascii=False, indent=1))
@@ -301,4 +637,6 @@ def main():
         sys.exit(3)
 
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, durdur)
+    signal.signal(signal.SIGINT, durdur)
     main()

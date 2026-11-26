@@ -13,17 +13,47 @@ komut="${1:-yardim}"; shift || true
 [ -n "$WHISPER" ] || WHISPER="$B/transkript.py"   # paketle gelen varsayılan (faster-whisper)
 
 transkript() {  # <ses/video> <çıkış dizini> <dil>
+  local kaynak="$1" cikti="$2" dil="$3"
+  shift 3
   [ -f "$WHISPER" ] || { echo "Transkript betiği yok: $WHISPER (GTA6_TRANSKRIPT ya da ayar.json > transkript.betik)" >&2; exit 1; }
   local ek=()
   if command -v nvidia-smi >/dev/null 2>&1 && [ "$(uname -s)" = Linux ]; then
     ek=(--with 'nvidia-cublas-cu12>=12.8' --with 'nvidia-cudnn-cu12>=9')   # GPU varsa CUDA kütüphaneleri
   fi
-  uv run --with faster-whisper --with numpy ${ek[@]+"${ek[@]}"} python "$WHISPER" "$1" --out "$2" --dil "$3"
+  uv run --python "${GTA6_WHISPER_PYTHON:->=3.10,<3.14}" --with faster-whisper --with numpy ${ek[@]+"${ek[@]}"} \
+    python "$WHISPER" "$kaynak" "$@" --out "$cikti" --dil "$dil"
 }
 
-zaman() {  # <iş> : anlatım.wav -> zaman/anlatim.json (kelime zamanları, yerel whisper)
+transkript_coklu() {
+  local cikti="$1" dil="$2" kaynak durum=0
+  shift 2
+  if [ "$#" -eq 0 ]; then
+    echo "Kullanım: transkript-coklu <çıkış dizini> <dil> <ses|video> ..." >&2
+    return 1
+  fi
+  if [ "$WHISPER" -ef "$B/transkript.py" ]; then
+    kaynak="$1"
+    shift
+    transkript "$kaynak" "$cikti" "$dil" "$@"
+  else
+    for kaynak in "$@"; do
+      transkript "$kaynak" "$cikti" "$dil" || durum=$?
+    done
+    return "$durum"
+  fi
+}
+
+zaman() {  # <iş> : anlatım -> zaman/anlatim.json (kelime zamanları)
   local J="$ISLER/$1"
+  local kelimeler="$J/ses/anlatim/ham.kelimeler.json" esleme="$J/ses/anlatim.esleme.json"
   mkdir -p "$J/zaman"
+  if [ -f "$kelimeler" ] && [ -f "$esleme" ] &&
+     { [ "${GTA6_KELIME_ZAMANI:-}" = 1 ] ||
+       [ "$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("seslendir",{}).get("cartesia",{}).get("kelime_zamani") is True)' "$M/ayar.json" 2>/dev/null || true)" = True ]; } &&
+     python3 "$B/kelime_esle.py" "$kelimeler" "$esleme" "$J/ses/anlatim/ham.mp3" "$J/zaman/anlatim.json" "$J/ses/anlatim.wav"; then
+    echo "zaman: cartesia kelime zamanları" >&2
+    return 0
+  fi
   transkript "$J/ses/anlatim.wav" "$J/zaman" en
 }
 
@@ -33,13 +63,20 @@ case "$komut" in
   onayla)    "$B/dogrula.py" --onayla "$1" ;;                      # İNSAN KAPISI 1
   topla)     "$B/topla.py" "$1" --aday "${2:-$1}" ;;               # <iş adı> [aday_id]: indir, künye, döküm, kareler
   seslendir) "$B/tts_cartesia.py" "$@" ;;                          # Cartesia TTS: <iş> [--voice id] | voices | say "<metin>"
-  sik)       "$B/sesi_sik.py" "$ISLER/$1/ses/anlatim/ham.mp3" "$ISLER/$1/ses/anlatim.wav" \
-               --metin "$ISLER/$1/metin.txt" --hedef-wps "${2:-3.5}" ;;   # TTS -> hızlı tempo
+  sik)       ek=()
+             if [ "${GTA6_KELIME_ZAMANI:-}" = 1 ] ||
+                [ "$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("seslendir",{}).get("cartesia",{}).get("kelime_zamani") is True)' "$M/ayar.json" 2>/dev/null || true)" = True ]; then
+               ek=(--esleme "$ISLER/$1/ses/anlatim.esleme.json")
+             fi
+             "$B/sesi_sik.py" "$ISLER/$1/ses/anlatim/ham.mp3" "$ISLER/$1/ses/anlatim.wav" \
+               --metin "$ISLER/$1/metin.txt" --hedef-wps "${2:-3.5}" ${ek[@]+"${ek[@]}"} ;;   # TTS -> hızlı tempo
   zaman)     zaman "$1" ;;
   transkript) transkript "$1" "$2" "${3:-en}" ;;                    # <ses|video> <çıkış dizini> [dil]
+  transkript-coklu) transkript_coklu "$1" "$2" "${@:3}" ;;
   kare)      cd "$ISLER/$1" && "$M/montaj/kur.py" cekimler.json --kare "$2" ;;   # kadraj denemesi PNG
   kur)       cd "$ISLER/$1" && "$M/montaj/kur.py" cekimler.json
              for k in "$ISLER/$1"/kanca/*/; do [ -f "$k/cekimler.json" ] && (cd "$k" && "$M/montaj/kur.py" cekimler.json); done; true ;;
+  taslak)    cd "$ISLER/$1" && "$M/montaj/kur.py" cekimler.json --taslak ;;
   kontrol)   set +e; "$B/kontrol.py" "$ISLER/$1"; st=$?
              for k in "$ISLER/$1"/kanca/*/; do [ -f "$k/cekimler.json" ] && "$B/kontrol.py" "$k" >/dev/null; done
              exit $st ;;   # ana videoda düşen madde varsa 1 döner; bitir paketi üretmez

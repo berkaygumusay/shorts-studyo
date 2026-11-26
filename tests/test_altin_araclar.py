@@ -3,6 +3,7 @@
 Ağ yok: topla için PATH'e sahte yt-dlp (ve whisper çağrısını yakalayan sahte uv) konur. Beklenenler kodun bugün
 ürettiği değerlerdir; piksel/bayt karşılaştırması yok. Kaynak bağı göreli (ham/<id>.mp4) ve doğru dosyaya çözülür.
 """
+import hashlib
 import json
 import os
 import re
@@ -10,6 +11,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -185,12 +187,37 @@ shutil.copy(os.path.join(d, "ornek.mp4"), hedef)
 json.dump(m, open(hedef[:-4] + ".info.json", "w"))
 '''
 
-SAHTE_UV = '''#!/bin/sh
-# whisper çağrısını (faster-whisper) kaydedip atlar; ötesini gerçek uv'ye geçirir
-case "$*" in
-  *faster-whisper*) printf '%s\\n' "$*" >> "$SAHTE_DIZIN/whisper.log"; exit 0 ;;
-esac
-exec "$GERCEK_UV" "$@"
+SAHTE_UV = '''#!/usr/bin/env python3
+import json
+import os
+import shutil
+import sys
+from pathlib import Path
+
+args = sys.argv[1:]
+if "faster-whisper" not in args:
+    if os.environ.get("SAHTE_KARE_YAZ") and args[:2] == ["run", "--script"]:
+        Path(args[args.index("--cikti") + 1] % 1).write_bytes(b"sahte kare")
+        with (Path(os.environ["SAHTE_DIZIN"]) / "kare.log").open("a") as log:
+            print("kare", file=log)
+        sys.exit(0)
+    os.execv(os.environ["GERCEK_UV"], ["uv", *args])
+with (Path(os.environ["SAHTE_DIZIN"]) / "whisper.log").open("a") as log:
+    print(" ".join(args), file=log)
+if os.environ.get("SAHTE_WHISPER_HATA"):
+    sys.exit("eski satır\\nsondan üç\\nsondan iki\\nson hata")
+if os.environ.get("SAHTE_WHISPER_YAZ"):
+    out_index = args.index("--out")
+    out = Path(args[out_index + 1])
+    out.mkdir(parents=True, exist_ok=True)
+    cpu = os.environ.get("GTA6_WHISPER_CPU") or not shutil.which("nvidia-smi")
+    veri = json.dumps({"words": [], "cihaz": "cpu" if cpu else "cuda",
+                       "model": os.environ.get("GTA6_WHISPER_MODEL") or ("small" if cpu else "large-v3")})
+    for kaynak in args[args.index("python") + 2:out_index]:
+        ad = Path(kaynak).stem
+        for uzanti, icerik in (("txt", "hello\\n"), ("srt", "1\\n"), ("json", veri)):
+            (out / f"{ad}.{uzanti}").write_text(icerik)
+        print('{"kelime": 1}')
 '''
 
 URL = "https://www.youtube.com/watch?v="
@@ -238,7 +265,9 @@ def topla_kur(tmp_path, ornek_video):
     (sahte / "indirilemez.json").write_text(json.dumps([URL + "indirilemez1"]))
     shutil.copy(ornek_video, sahte / "ornek.mp4")
     env = {**os.environ, "PATH": f"{sahte}{os.pathsep}{os.environ['PATH']}", "SAHTE_DIZIN": str(sahte),
-           "GERCEK_UV": shutil.which("uv"), "MOTOR_ISLER": str(tmp / "isler"), "UV_OFFLINE": "1"}
+           "GERCEK_UV": shutil.which("uv") or "", "MOTOR_ISLER": str(tmp / "isler"), "UV_OFFLINE": "1",
+           "MOTOR_ONBELLEK": "0", "GTA6_TRANSKRIPT": str(BIN / "transkript.py"),
+           "GTA6_WHISPER_PYTHON": "", "SAHTE_WHISPER_YAZ": "", "SAHTE_WHISPER_HATA": "", "SAHTE_KARE_YAZ": ""}
     return tmp, sahte, env
 
 
@@ -336,10 +365,13 @@ def test_topla_whisper_cagrisi_whisper_yokta_atlanir(tmp_path, ornek_video):
     assert r.returncode == 0, r.stderr[-1500:]
     j = tmp / "isler" / "is3"
     satirlar = (sahte / "whisper.log").read_text().splitlines()
+    girdiler = " ".join(str(j / "kaynak" / "ham" / f"{vid}.mp4") for vid in ("vid00000001", "vid00000004"))
+    cuda = ""
+    if sys.platform == "linux" and shutil.which("nvidia-smi", path=env["PATH"]):
+        cuda = "--with nvidia-cublas-cu12>=12.8 --with nvidia-cudnn-cu12>=9 "
     assert satirlar == [
-        f"run --with faster-whisper --with numpy python {DEPO / 'bin' / 'transkript.py'} "
-        f"{j / 'kaynak' / 'ham' / (v + '.mp4')} --out {j / 'dokum'} --dil en"
-        for v in ("vid00000001", "vid00000004")]
+        f"run --python >=3.10,<3.14 --with faster-whisper --with numpy {cuda}python {BIN / 'transkript.py'} "
+        f"{girdiler} --out {j / 'dokum'} --dil en"]
     # --whisper-yok: hiç çağrı yok
     tmp2 = tmp_path / "ikinci"
     tmp2.mkdir()
@@ -599,12 +631,205 @@ def sayacli_ffmpeg(sahte, env):
     return {**env, "GERCEK_FFMPEG": shutil.which("ffmpeg")}
 
 
+@pytest.mark.parametrize("python", ["", "3.12"])
+def test_motor_sh_transkript_python_kisiti(tmp_path, ornek_video, python):
+    tmp, sahte, env = topla_kur(tmp_path, ornek_video)
+    env["GTA6_WHISPER_PYTHON"] = python
+    for args in (("transkript", ornek_video, tmp / "dokum", "en"),
+                 ("transkript-coklu", tmp / "dokum", "en", ornek_video, tmp / "diger.mp4")):
+        r = calis(DEPO / "motor.sh", *args, env=env)
+        assert r.returncode == 0, r.stderr
+    satirlar = (sahte / "whisper.log").read_text().splitlines()
+    assert len(satirlar) == 2
+    for satir in satirlar:
+        args = satir.split()
+        assert args[args.index("--python") + 1] == (python or ">=3.10,<3.14")
+
+
+def test_motor_sh_transkript_coklu_ozel_betik(tmp_path, ornek_video):
+    tmp, sahte, env = topla_kur(tmp_path, ornek_video)
+    betik = tmp / "ozel.py"
+    betik.touch()
+    env["GTA6_TRANSKRIPT"] = str(betik)
+    diger = tmp / "diger.mp4"
+    r = calis(DEPO / "motor.sh", "transkript-coklu", tmp / "dokum", "en", ornek_video, diger, env=env)
+    assert r.returncode == 0, r.stderr
+    satirlar = (sahte / "whisper.log").read_text().splitlines()
+    assert len(satirlar) == 2
+    for satir, kaynak in zip(satirlar, (ornek_video, diger)):
+        assert satir.endswith(f"python {betik} {kaynak} --out {tmp / 'dokum'} --dil en")
+
+
+def test_topla_dokum_hatasi_uyari(tmp_path, ornek_video):
+    _, _, env = topla_kur(tmp_path, ornek_video)
+    env["SAHTE_WHISPER_HATA"] = "1"
+    r = topla(env, "dokum-hata", URL + "vid00000001", URL + "vid00000004")
+    assert r.returncode == 0, r.stderr
+    assert "UYARI: döküm üretilemedi (vid00000001, vid00000004): sondan üç | sondan iki | son hata" in r.stderr
+    assert list(json.loads(r.stdout)) == ["A", "B"]
+
+
+def test_topla_dokum_tek_cagri(tmp_path, ornek_video):
+    _, sahte, env = topla_kur(tmp_path, ornek_video)
+    r = topla(env, "tek-cagri", URL + "vid00000001", URL + "vid00000004")
+    assert r.returncode == 0, r.stderr
+    satirlar = (sahte / "whisper.log").read_text().splitlines()
+    assert len(satirlar) == 1
+    assert all(f"/kaynak/ham/{vid}.mp4" in satirlar[0] for vid in ("vid00000001", "vid00000004"))
+
+
+def test_topla_yerel_isler_indirme_ve_dokumle_ortusur(tmp_path, monkeypatch):
+    modul = _topla_modul()
+    kare_basladi, sahne_basladi, dokum_basladi = (threading.Event() for _ in range(3))
+    kare_dir = tmp_path / "kare"
+    kare_dir.mkdir()
+    ilk_sahne = kare_dir / "ilk_sahne.txt"
+
+    def indir(*args):
+        yield "ilk", tmp_path / "ilk.mp4"
+        assert kare_basladi.wait(5) and sahne_basladi.wait(5)
+        yield "ikinci", tmp_path / "ikinci.mp4"
+
+    def kare(_dizin, vid, *args):
+        if vid == "ilk":
+            kare_basladi.set()
+            assert dokum_basladi.wait(5)
+        return True
+
+    def sahne(komut, **secenekler):
+        if str(tmp_path / "ilk.mp4") in komut:
+            sahne_basladi.set()
+        return subprocess.CompletedProcess(komut, 0, "", "pts_time:1\n")
+
+    def dokum(_dizin, videolar, _onbellek):
+        assert list(videolar) == ["ilk", "ikinci"]
+        assert not ilk_sahne.exists()
+        dokum_basladi.set()
+
+    monkeypatch.setenv("MOTOR_TOPLA_ISCI", "2")
+    monkeypatch.setenv("MOTOR_ONBELLEK", "0")
+    monkeypatch.setattr(modul, "_sinyal", None)
+    monkeypatch.setattr(modul, "indir", indir)
+    monkeypatch.setattr(modul, "kare_hazirla", kare)
+    monkeypatch.setattr(modul, "alt_surec", sahne)
+    monkeypatch.setattr(modul, "dokum_hazirla", dokum)
+    modul.kaynaklari_hazirla(["ilk", "ikinci"], 3, False, tmp_path, tmp_path / "ham", {}, [])
+    assert ilk_sahne.read_text() == "1\n"
+
+
+def test_topla_onbellek_ikinci_is_yerel_is_yapmaz(tmp_path, ornek_video):
+    tmp, sahte, env = topla_kur(tmp_path, ornek_video)
+    env = {**sayacli_ffmpeg(sahte, env), "MOTOR_ONBELLEK": str(tmp / "onbellek"), "SAHTE_WHISPER_YAZ": "1"}
+    urller = (URL + "vid00000001", URL + "vid00000004")
+    ilk = topla(env, "ilk", *urller)
+    assert ilk.returncode == 0, ilk.stderr
+    assert list(json.loads(ilk.stdout)) == ["A", "B"]
+    kok = tmp / "onbellek" / "topla"
+    assert {yol.name for yol in kok.iterdir()} == {hashlib.sha256(ornek_video.read_bytes()).hexdigest()}
+    whisper_log = (sahte / "whisper.log").read_text()
+    (sahte / "ffmpeg.log").unlink()
+    ikinci = topla(env, "ikinci", *urller)
+    assert ikinci.returncode == 0, ikinci.stderr
+    ff_log = (sahte / "ffmpeg.log").read_text()
+    assert "select=" not in ff_log and "scene" not in ff_log
+    assert (sahte / "whisper.log").read_text() == whisper_log
+    for alt, islem, ekler in (("kare", "kare sayfası", ("_01.jpg", "_sahne.txt")),
+                              ("dokum", "döküm", (".json", ".txt", ".srt"))):
+        ilk_dizin = tmp / "isler" / "ilk" / alt
+        ikinci_dizin = tmp / "isler" / "ikinci" / alt
+        assert sorted(yol.name for yol in ilk_dizin.iterdir()) == sorted(yol.name for yol in ikinci_dizin.iterdir())
+        for vid in ("vid00000001", "vid00000004"):
+            assert f"[topla] {islem}: {vid} (önbellekten)" in ikinci.stderr
+            for ek in ekler:
+                ad = f"{vid}{ek}"
+                assert (ikinci_dizin / ad).read_bytes() == (ilk_dizin / ad).read_bytes()
+    assert "[topla] sahne taraması: vid00000001 (önbellekten)" in ikinci.stderr
+
+
+def test_topla_onbellek_kapali(tmp_path, ornek_video):
+    tmp, sahte, env = topla_kur(tmp_path, ornek_video)
+    env = {**sayacli_ffmpeg(sahte, env), "HOME": str(tmp), "XDG_CACHE_HOME": str(tmp / "cache"), "SAHTE_KARE_YAZ": "1"}
+    for ad in ("ilk", "ikinci"):
+        r = topla(env, ad, URL + "vid00000001")
+        assert r.returncode == 0, r.stderr
+    assert not list(tmp.rglob("surum.txt"))
+    assert not (tmp / "Library" / "Caches" / "shorts-studyo").exists()
+    assert not (tmp / "cache" / "shorts-studyo").exists()
+    assert len((sahte / "kare.log").read_text().splitlines()) == 2
+    assert (sahte / "ffmpeg.log").read_text().count("gt(scene,0.3)") == 2
+    assert len((sahte / "whisper.log").read_text().splitlines()) == 2
+
+
+def test_topla_onbellek_surum_degisirse_kullanilmaz(tmp_path, ornek_video):
+    tmp, sahte, env = topla_kur(tmp_path, ornek_video)
+    kok = tmp / "onbellek"
+    env = {**sayacli_ffmpeg(sahte, env), "MOTOR_ONBELLEK": str(kok), "SAHTE_WHISPER_YAZ": "1"}
+    assert topla(env, "ilk", URL + "vid00000001").returncode == 0
+    surumler = list(kok.rglob("surum.txt"))
+    assert {yol.parent.name for yol in surumler} == {"kare", "sahne.txt", "dokum"}
+    for yol in surumler:
+        yol.write_text("eski")
+    (sahte / "ffmpeg.log").unlink()
+    r = topla(env, "ikinci", URL + "vid00000001")
+    assert r.returncode == 0, r.stderr
+    assert "önbellekten" not in r.stderr
+    assert "gt(scene,0.3)" in (sahte / "ffmpeg.log").read_text()
+    assert len((sahte / "whisper.log").read_text().splitlines()) == 2
+    assert all(yol.read_text() != "eski" for yol in surumler)
+
+
+@pytest.mark.parametrize("yanlis", [{"model": "large-v3"}, {"cihaz": "cuda"}, None])
+def test_topla_dokum_onbellek_model_cihaz_dogrular(tmp_path, monkeypatch, yanlis):
+    modul = _topla_modul()
+    monkeypatch.setenv("MOTOR_ONBELLEK", str(tmp_path))
+    monkeypatch.setenv("GTA6_TRANSKRIPT", str(BIN / "transkript.py"))
+    monkeypatch.setenv("GTA6_WHISPER_CPU", "1")
+    monkeypatch.setenv("GTA6_WHISPER_MODEL", "medium")
+    onbellek = modul.Onbellek(False)
+    kaynak = tmp_path / "kaynak"
+    kaynak.mkdir()
+    hedef = tmp_path / "hedef"
+    hedef.mkdir()
+    dosyalar = {ad: kaynak / ad for ad in modul.DOKUM_DOSYALARI}
+    veri = {} if yanlis is None else {"model": "medium", "cihaz": "cpu", **yanlis}
+    for ad, yol in dosyalar.items():
+        yol.write_text(json.dumps(veri) if ad == "dokum.json" else "hello")
+    dizin = lambda: onbellek.kok / "sentetik"
+    onbellek.yaz(dizin, "dokum", dosyalar)
+    assert not onbellek.al(dizin, "dokum", lambda ad: hedef / ad)
+    assert not list(hedef.iterdir())
+    dosyalar["dokum.json"].write_text(json.dumps({"model": "medium", "cihaz": "cpu"}))
+    onbellek.yaz(dizin, "dokum", dosyalar)
+    assert onbellek.al(dizin, "dokum", lambda ad: hedef / ad)
+
+
+def test_topla_whisper_cpu_degeri_dokum_surumunde(tmp_path, monkeypatch):
+    modul = _topla_modul()
+    monkeypatch.setenv("MOTOR_ONBELLEK", str(tmp_path))
+    monkeypatch.setenv("GTA6_TRANSKRIPT", str(BIN / "transkript.py"))
+    monkeypatch.setenv("PATH", str(tmp_path))  # NVIDIA olmasa bile sürüm CPU değişkeninden etkilenir.
+    monkeypatch.delenv("GTA6_WHISPER_CPU", raising=False)
+    once = modul.Onbellek(False).surumler["dokum"]
+    monkeypatch.setenv("GTA6_WHISPER_CPU", "zorla")
+    sonra = modul.Onbellek(False).surumler["dokum"]
+    assert once != sonra
+    assert "zorla" in sonra.splitlines()
+
+
+def test_topla_alt_surec_kendi_grubunda(tmp_path):
+    modul = _topla_modul()
+    sonuc = modul.alt_surec([sys.executable, "-c", "import os; print(os.getpgrp())"], cwd=tmp_path,
+                            capture_output=True, text=True, errors="replace", timeout=5)
+    assert sonuc.returncode == 0
+    assert int(sonuc.stdout) == os.getpgrp()
+
+
 def test_topla_surdurmede_dokum_kare_sahne_yeniden_yapilmaz(tmp_path, ornek_video):
     tmp, sahte, env = topla_kur(tmp_path, ornek_video)
     env = sayacli_ffmpeg(sahte, env)
     r1 = topla(env, "s1", URL + "vid00000001", URL + "vid00000004")
     assert r1.returncode == 0, r1.stderr[-800:]
-    assert len((sahte / "whisper.log").read_text().splitlines()) == 2
+    assert len((sahte / "whisper.log").read_text().splitlines()) == 1
     j = tmp / "isler" / "s1"
     for v in ("vid00000001",):                                    # birinin dökümü tamam, ötekinin yok
         (j / "dokum" / f"{v}.json").write_text(json.dumps({"words": []}))

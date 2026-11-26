@@ -6,7 +6,7 @@ import { Bulunamadi, Reddedildi } from "./hatalar.js";
 import type { IsKaydi } from "./tipler.js";
 import { gercekYol as gercekYolHam, icinde, isYolu, type Kokler } from "./yollar.js";
 
-export type MedyaAnahtari = "video" | "paylas" | "kareler" | "kanca";
+export type MedyaAnahtari = "video" | "paylas" | "kareler" | "kanca" | "taslak";
 
 const REDDEDILDI = "medya reddedildi";
 
@@ -24,8 +24,11 @@ function gercekYol(p: string): string {
 type Esleme = { altYol: string; tur: "video/mp4" | "image/jpeg" };
 
 /** Anahtar → paket içi alt yol (iş ve inceleme paketi için ortak). `videoVar`: video/paylas anahtarları geçerli mi. */
-function anahtarEsle(anahtar: string, ad: string, videoVar: boolean): Esleme {
+function anahtarEsle(anahtar: string, ad: string, videoVar: boolean, taslakVar = false): Esleme {
   switch (anahtar) {
+    case "taslak":
+      if (!taslakVar) throw new Bulunamadi("medya bulunamadı");
+      return { altYol: path.join("cikti", `${ad}-taslak.mp4`), tur: "video/mp4" };
     case "video":
     case "paylas":
       if (!videoVar) throw new Bulunamadi("medya bulunamadı");
@@ -43,18 +46,18 @@ function anahtarEsle(anahtar: string, ad: string, videoVar: boolean): Esleme {
 function koktenYol(kok: string, kokGercek: string, { altYol, tur }: Esleme): { yol: string; tur: "video/mp4" | "image/jpeg" } {
   const yol = path.join(kok, altYol);
   const ustGercek = gercekYol(path.dirname(yol));
-  const izinli = altYol.includes(path.sep) ? path.join(kokGercek, "kontrol") : kokGercek;
+  const izinli = path.join(kokGercek, path.dirname(altYol));
   if (ustGercek !== izinli) throw new Reddedildi(REDDEDILDI);
   return { yol, tur };
 }
 
 export function medyaYolu(k: Kokler, ad: string, kayit: IsKaydi, anahtar: string): { yol: string; tur: "video/mp4" | "image/jpeg" } {
   const paketli = kayit.durum === "bitti" && kayit.paket !== null;
-  const e = anahtarEsle(anahtar, ad, paketli);
+  const e = anahtarEsle(anahtar, ad, paketli, true);
 
   let kok: string;
   let kokGercek: string;
-  if (paketli) {
+  if (paketli && anahtar !== "taslak") {
     kok = path.resolve(kayit.paket as string);
     kokGercek = gercekYol(kok);
     const incelemeGercek = gercekYol(k.inceleme);
@@ -64,7 +67,12 @@ export function medyaYolu(k: Kokler, ad: string, kayit: IsKaydi, anahtar: string
     kokGercek = gercekYol(kok);
     if (kokGercek !== path.join(gercekYol(k.isler), ad)) throw new Reddedildi(REDDEDILDI);
   }
-  return koktenYol(kok, kokGercek, e);
+  try {
+    return koktenYol(kok, kokGercek, e);
+  } catch (h) {
+    if (anahtar === "taslak" && (h as NodeJS.ErrnoException).code === "ENOENT") throw new Bulunamadi("medya bulunamadı");
+    throw h;
+  }
 }
 
 /**
