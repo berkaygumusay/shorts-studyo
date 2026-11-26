@@ -17,6 +17,10 @@ struct KitaplikEkraniTestleri {
         }
         #expect(kod.components(separatedBy: ".dugme(.birincil").count - 1 <= 2)
         #expect(kod.contains("calar.durdur()"))
+
+        for yerTutucu in kod.components(separatedBy: "prompt: Text(").dropFirst() {
+            #expect(yerTutucu.prefix(120).contains("foregroundStyle(Tema.solukGumus)"))
+        }
     }
 
     @Test func hexRenkGecerliRengiDonusturur() {

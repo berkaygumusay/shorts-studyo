@@ -290,7 +290,9 @@ private struct MarkaFormu: View {
         return VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
             KitaplikAlanBasligi(metin: "Vurgu rengi")
             HStack(spacing: Tema.Bosluk.m) {
-                TextField("Vurgu rengi", text: metin, prompt: Text("#RRGGBB")).alan()
+                TextField("Vurgu rengi", text: metin,
+                          prompt: Text(verbatim: "örn. #FFD400").foregroundStyle(Tema.solukGumus))
+                    .alan()
                 if let renk = Tema.hexRenk(taslak.vurgu) {
                     RoundedRectangle(cornerRadius: Tema.Kose.tus).fill(renk)
                         .overlay {
@@ -581,8 +583,8 @@ private struct MuzikAlFormu: View {
                     alan("Sanatçı", metin: $sanatci)
                 }
                 HStack(spacing: Tema.Bosluk.m) {
-                    alan("Lisans türü", metin: $lisansTur, ornek: "CC BY 4.0")
-                    alan("Lisans kaynağı", metin: $lisansKaynak, ornek: "URL ya da açıklama")
+                    alan("Lisans türü", metin: $lisansTur, ornek: "örn. CC BY 4.0")
+                    alan("Lisans kaynağı", metin: $lisansKaynak, ornek: "örn. https://… ya da açıklama")
                 }
                 alan("Not", metin: $lisansNot)
             }
@@ -603,7 +605,8 @@ private struct MuzikAlFormu: View {
     private func alan(_ baslik: String, metin: Binding<String>, ornek: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
             KitaplikAlanBasligi(metin: baslik)
-            TextField(baslik, text: metin, prompt: Text(verbatim: ornek ?? ""))
+            TextField(baslik, text: metin,
+                      prompt: Text(verbatim: ornek ?? "").foregroundStyle(Tema.solukGumus))
                 .alan()
         }
     }
