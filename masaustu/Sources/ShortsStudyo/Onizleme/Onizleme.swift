@@ -394,7 +394,8 @@ enum Onizleme {
                                 "metin": "metin", "metin-cakisma": "metin-cakisma", "metin-uyari": "metin-uyari", "metin-dar": "metin-dar",
                                 "uretim": "uretim", "uretim-hata": "uretim-hata", "rapor": "rapor", "bitti": "bitti", "bitti-dar": "bitti-dar",
                                 "paket": "paket", "paket-eksik": "paket-eksik", "tur-uzun": "tur-uzun", "konu-cok": "konu-cok", "konu-bos": "konu-bos",
-                                "oyun-secimi": "oyun-secimi", "sirada": "sirada", "ulasilamiyor": "ulasilamiyor", "konum-uzun": "ana-uzun", "uyari": "ana", "kenar-dip": "kenar-uzun"][ad]
+                                "oyun-secimi": "oyun-secimi", "sirada": "sirada", "ulasilamiyor": "ulasilamiyor", "konum-uzun": "ana-uzun", "uyari": "ana", "kenar-dip": "kenar-uzun",
+                                "ayarlar": "ayarlar"][ad]
             ?? (OnizlemeVerileri.anaSenaryolari.contains(ad) || galeriSenaryosu ? ad : nil)
         let api = OnizlemeAPI(klasor: klasor, kilitli: ad == "kilit", diskGb: ad == "uyari" ? 1.2 : 42.5, senaryo: senaryo)
         let surec = OnizlemeSureci(stderr: ad == "acilamadi" ? [
@@ -417,9 +418,14 @@ enum Onizleme {
         let govde: AnyView
         switch ad {
         case "ayarlar":
+            guard let model = akis.model else { throw Hata(description: "sunucu hazır olmadı: \(akis.asama)") }
             await akis.ajanModelleri?.yukle()
-            boyut = CGSize(width: s.genislik ?? 560, height: s.yukseklik ?? 700)
-            govde = AnyView(AyarlarSahnesi(uygulama: uyg))
+            try await bekle("bakım yeteneği") { model.yetenek("bakim") }
+            let bakim = model.bakimOkuma()
+            bakim.baslat()
+            try await bekle("bakım özeti") { bakim.deger != nil }
+            boyut = CGSize(width: s.genislik ?? Int(Tema.Boy.ayarlarEn), height: s.yukseklik ?? Int(Tema.Boy.ayarlarEnCokBoy))
+            govde = AnyView(AyarlarEkrani(ayarlar: uyg.ayarlar, ajanModelleri: akis.ajanModelleri, bakim: bakim))
         case "acilamadi", "aciliyor":
             boyut = CGSize(width: s.genislik ?? 1200, height: s.yukseklik ?? 800)
             govde = AnyView(AnaPencere(uygulama: uyg))

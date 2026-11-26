@@ -135,8 +135,12 @@ enum Tema {
     enum Kose {
         static let kontrol: CGFloat = 8, kart: CGFloat = 12, kahraman: CGFloat = 16, kare: CGFloat = 8, tus: CGFloat = 5
         static let aramaOrta: CGFloat = 10, aramaKucuk: CGFloat = 9, icOrta: CGFloat = 5
+        static let bakimCubuk: CGFloat = 4
     }
     enum Boy {
+        static let ayarlarEn: CGFloat = 640, ayarlarPortEn: CGFloat = 120, ayarlarSeciciEn: CGFloat = 220
+        static let ayarlarEnAzBoy: CGFloat = 360, ayarlarIdealBoy: CGFloat = 700, ayarlarEnCokBoy: CGFloat = 900
+        static let bakimCubuk: CGFloat = 8, bakimCubukAralik: CGFloat = 1, bakimIsaret: CGFloat = 8
         static let dugmeBuyuk: CGFloat = 44, dugmeOrta: CGFloat = 34, dugmeKucuk: CGFloat = 28
         static let aramaKahraman: CGFloat = 60, aramaOrta: CGFloat = 40, aramaKucuk: CGFloat = 32
         static let rozet: CGFloat = 22, cip: CGFloat = 28, segment: CGFloat = 28
