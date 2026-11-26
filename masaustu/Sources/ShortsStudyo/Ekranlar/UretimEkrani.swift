@@ -56,10 +56,17 @@ struct UretimEkrani: View {
 
     private func canliKart(kayit: IsKaydi, sureVerisi: AsamaSureleri?) -> some View {
         let ilerleme = o.ilerleme
+        let b = baslikBol(o.baslik)
         return VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
             HStack(spacing: Tema.Bosluk.m) {
-                Text(verbatim: o.baslik).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus).lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(alignment: .firstTextBaseline, spacing: Tema.Bosluk.s) {
+                    Text(verbatim: b.ana).font(Tema.Yazi.ikincilKalin).foregroundStyle(Tema.acik)
+                    if let alt = b.alt {
+                        Text(verbatim: alt).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+                    }
+                }
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 if let etiket = o.durumEtiketi { Rozet(metin: etiket).fixedSize() }
                 if o.durdurGorunur {
                     Button { o.durdur() } label: { Text(verbatim: "Durdur") }

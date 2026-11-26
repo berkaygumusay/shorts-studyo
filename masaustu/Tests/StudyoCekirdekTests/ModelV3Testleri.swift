@@ -79,7 +79,15 @@ struct ModelV3Testleri {
         #expect(kalanTahmini(sureler: sureler, gorunenAdimlar: gorunen) == 7_900)
         sureler.adimlar[1].sureMs = 1_000
         #expect(kalanTahmini(sureler: sureler, gorunenAdimlar: gorunen) == 6_900)
+    }
+
+    @Test func kalan_tahmini_suren_adim_ortancaya_ulastiginda_bilinmez() throws {
+        var sureler = try StudyoJSON.coz(AsamaSureleri.self, ornek("v3/is-sureler.json"))
+        let gorunen = ["kontrol", "paket"]
+        sureler.tahmin.append(AdimTahmini(adim: "paket", ortancaMs: 2_000, ornek: 1))
+        sureler.adimlar[1].sureMs = 7_900
+        #expect(kalanTahmini(sureler: sureler, gorunenAdimlar: gorunen) == nil)
         sureler.adimlar[1].sureMs = 8_000
-        #expect(kalanTahmini(sureler: sureler, gorunenAdimlar: gorunen) == 0)
+        #expect(kalanTahmini(sureler: sureler, gorunenAdimlar: gorunen) == nil)
     }
 }

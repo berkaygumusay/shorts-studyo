@@ -42,12 +42,14 @@ struct MetinOnayiEkrani: View {
                     .padding(.horizontal, sayfaPayi)
                     .frame(maxHeight: .infinity)
             } else {
-                HStack(alignment: .top, spacing: Tema.Boy.oluk) {
-                    SolSutun(o: o).frame(maxWidth: .infinity)
-                    SagSutun(o: o).frame(width: Tema.Boy.metinSagSutun)
+                GeometryReader { alan in
+                    let sagSutunEni = alan.size.width < Tema.Boy.metinDarEsik ? Tema.Boy.metinSagSutunDar : Tema.Boy.metinSagSutun
+                    HStack(alignment: .top, spacing: Tema.Boy.oluk) {
+                        SolSutun(o: o).frame(maxWidth: .infinity)
+                        SagSutun(o: o).frame(width: sagSutunEni)
+                    }
                 }
                 .padding(.horizontal, sayfaPayi)
-                .frame(maxHeight: .infinity)
             }
             AltCubuk(o: o)
         }
@@ -306,9 +308,30 @@ private struct AltCubuk: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
             if let hata = o.hata { HataKutusu(ileti: hata) }
-            HStack(alignment: .bottom, spacing: Tema.Boy.oluk) {
-                duzeltme
-                onay.frame(width: Tema.Boy.metinOnaySutun, alignment: .leading)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .bottom, spacing: Tema.Boy.oluk) {
+                    duzeltme(notEnAz: Tema.Boy.notAlaniEnAz)
+                    VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+                        onayKutulari
+                        HStack(spacing: Tema.Bosluk.s) {
+                            onayDurumu
+                            Spacer(minLength: 0)
+                            onayDugmesi
+                        }
+                    }
+                    .frame(maxWidth: Tema.Boy.metinOnaySutun, alignment: .leading)
+                }
+                VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
+                    duzeltme()
+                    HStack(alignment: .bottom, spacing: Tema.Boy.oluk) {
+                        VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+                            onayKutulari
+                            onayDurumu
+                        }
+                        Spacer(minLength: 0)
+                        onayDugmesi
+                    }
+                }
             }
         }
         .padding(.horizontal, sayfaPayi).padding(.vertical, Tema.Bosluk.m)
@@ -316,7 +339,7 @@ private struct AltCubuk: View {
         .overlay(alignment: .top) { Rectangle().fill(Tema.cizgi).frame(height: Tema.Boy.alanCerceve) }
     }
 
-    private var duzeltme: some View {
+    private func duzeltme(notEnAz: CGFloat? = nil) -> some View {
         VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
             HStack(alignment: .firstTextBaseline, spacing: Tema.Bosluk.xs) {
                 Text(verbatim: "Düzeltme notu").font(Tema.Yazi.kucukKalin).foregroundStyle(Tema.acik)
@@ -326,16 +349,17 @@ private struct AltCubuk: View {
             }
             HStack(alignment: .bottom, spacing: Tema.Bosluk.s) {
                 NotAlani(o: o)
+                    .frame(minWidth: notEnAz, maxWidth: .infinity)
                 Button { o.yenidenYaz() } label: { Text(verbatim: "Notla yeniden yaz") }
                     .dugme(.ikincil, .orta)
                     .disabled(!o.duzeltEtkin)
-                    .fixedSize()
+                    .layoutPriority(1)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var onay: some View {
+    private var onayKutulari: some View {
         VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
             OnayKutusu(metin: o.durum.okudumEtiketi, acik: o.durum.okudum, etkin: !o.bekliyor && !o.kilitli && o.okudumGorunur,
                        degistir: { o.okudumDegistir($0) })
@@ -343,20 +367,23 @@ private struct AltCubuk: View {
                 OnayKutusu(metin: o.durum.uyariEtiketi, acik: o.durum.uyariyiGordum, etkin: !o.bekliyor && !o.kilitli,
                            uyari: true, degistir: { o.uyariyiGordumDegistir($0) })
             }
-            HStack(spacing: Tema.Bosluk.s) {
-                VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
-                    if let neden = o.bilesimNedeni { Text(verbatim: neden) }
-                    if o.bekliyor { Text(verbatim: "Sunucu yanıtı bekleniyor…") }
-                }
-                .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
-                .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                Button { o.onayla() } label: { Text(verbatim: "Onayla ve üret") }
-                    .dugme(.birincil, .buyuk)
-                    .disabled(!o.onaylaEtkin)
-                    .fixedSize()
-            }
         }
+    }
+
+    private var onayDurumu: some View {
+        VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+            if let neden = o.bilesimNedeni { Text(verbatim: neden) }
+            if o.bekliyor { Text(verbatim: "Sunucu yanıtı bekleniyor…") }
+        }
+        .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var onayDugmesi: some View {
+        Button { o.onayla() } label: { Text(verbatim: "Onayla ve üret") }
+            .dugme(.birincil, .buyuk)
+            .disabled(!o.onaylaEtkin)
+            .fixedSize()
     }
 }
 

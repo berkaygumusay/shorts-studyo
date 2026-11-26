@@ -159,3 +159,9 @@ public func saatBicimi(_ iso: String, saatDilimi: TimeZone = .current) -> String
     guard let t = isoTarih(iso) else { return iso }
     return Bicimleyiciler.tarih("HH:mm:ss", saatDilimi).string(from: t)
 }
+
+public func baslikBol(_ s: String) -> (ana: String, alt: String?) {
+    let parcalar = s.components(separatedBy: " · ")
+    let alt = parcalar.dropFirst()
+    return (parcalar[0], alt.isEmpty ? nil : alt.joined(separator: ", "))
+}

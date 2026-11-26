@@ -80,11 +80,15 @@ struct BittiEkrani: View {
     }
 
     private var ustBolum: some View {
-        VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+        let b = baslikBol(o.baslik)
+        return VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
             HStack(alignment: .top, spacing: Tema.Boy.oluk) {
                 VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
-                    Text(verbatim: o.baslik).font(Tema.Yazi.baslik1).foregroundStyle(Tema.parlak)
+                    Text(verbatim: b.ana).font(Tema.Yazi.baslik1).foregroundStyle(Tema.parlak)
                         .lineLimit(1).accessibilityAddTraits(.isHeader)
+                    if let alt = b.alt {
+                        Text(verbatim: alt).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+                    }
                     if let not = o.baslikNotu {
                         Rozet(metin: not, tur: .bilinmiyor)
                     }
@@ -357,7 +361,7 @@ private struct YayinSatiri: View {
     @State private var kopyalamaAni: UUID?
 
     var body: some View {
-        HStack(alignment: .top, spacing: Tema.Bosluk.s) {
+        HStack(alignment: .firstTextBaseline, spacing: Tema.Bosluk.s) {
             Text(verbatim: metin).font(Tema.Yazi.govde).foregroundStyle(Tema.acik).textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)

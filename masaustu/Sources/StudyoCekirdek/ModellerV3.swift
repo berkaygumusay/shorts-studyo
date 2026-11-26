@@ -227,8 +227,10 @@ public func kalanTahmini(sureler: AsamaSureleri, gorunenAdimlar: [String]) -> In
     for adim in gorunenAdimlar {
         guard let tahmin = sureler.tahmin.first(where: { $0.adim == adim }) else { return nil }
         guard !bitenler.contains(adim) else { continue }
-        let gecen = sureler.adimlar.last(where: { $0.adim == adim && $0.sonuc == "suruyor" })?.sureMs ?? 0
-        toplam += max(0, max(0, tahmin.ortancaMs) - max(0, gecen))
+        let suren = sureler.adimlar.last { $0.adim == adim && $0.sonuc == "suruyor" }
+        let kalan = max(0, tahmin.ortancaMs) - max(0, suren?.sureMs ?? 0)
+        if suren != nil && kalan <= 0 { return nil }
+        toplam += kalan
     }
     return toplam
 }
