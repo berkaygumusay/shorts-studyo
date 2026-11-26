@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
+import { ffprobeBoyut, type BoyutOlcer } from "./dondur.js";
 import { duzDosyaOku } from "./duz-dosya.js";
 import { gercekYol, icinde, isYolu, type Kokler } from "./yollar.js";
 
@@ -57,7 +58,7 @@ type Katman = z.infer<typeof KatmanSemasi>;
 type Boyut = { w: number; h: number };
 type Aralik = { bas: number; son: number };
 type KaynakAnalizi = Pick<z.infer<typeof AnalizSemasi>, "kotu" | "katman" | "kadraj"> & { boyut?: Boyut };
-export type AnalizOkuyucu = (harf: string) => KaynakAnalizi | null;
+export type AnalizOkuyucu = (harf: string, olculenSure?: number | null) => KaynakAnalizi | null;
 type AnalizUyarisi =
   | { tur: "kotu_goruntu"; aciklama: string; deger: Kotu }
   | { tur: "katman_kadraj"; aciklama: string; deger: Katman };
@@ -84,22 +85,36 @@ export function isJsonOku(dizin: string, goreliYol: string, azami: number): unkn
   }
 }
 
-export function kaynakAnaliziOkuyucu(dizin: string | null, kaynaklar: Record<string, unknown>): AnalizOkuyucu {
-  const okunan = new Map<string, KaynakAnalizi | null>();
-  return (harf) => {
+export function kaynakAnaliziOkuyucu(dizin: string | null, kaynaklar: Record<string, unknown>, boyutOlc?: BoyutOlcer): AnalizOkuyucu {
+  const okunan = new Map<string, z.infer<typeof AnalizSemasi> | null>();
+  const sureler = new Map<string, number | null>();
+  return (harf, olculenSure) => {
     const kaynak = kaynaklar[harf];
-    const id = nesne(kaynak) ? videoKimligi(kaynak.url) : null;
-    if (dizin === null || id === null) return null;
+    if (dizin === null || !nesne(kaynak)) return null;
+    const id = videoKimligi(kaynak.url);
+    if (id === null) return null;
     if (!okunan.has(id)) {
       const a = AnalizSemasi.safeParse(isJsonOku(dizin, `kare/${id}_analiz.json`, ANALIZ_BAYT_AZAMI));
-      if (a.success) {
-        const { kotu, katman, kadraj, kaynak: { w, h } } = a.data;
-        okunan.set(id, { kotu, katman, kadraj, boyut: { w, h } });
-      } else {
-        okunan.set(id, null);
-      }
+      okunan.set(id, a.success ? a.data : null);
     }
-    return okunan.get(id) ?? null;
+    const analiz = okunan.get(id);
+    if (analiz == null) return null;
+    if (olculenSure === undefined && boyutOlc !== undefined) {
+      if (!sureler.has(harf)) {
+        let sure: number | null = null;
+        const { dosya } = kaynak;
+        try {
+          if (typeof dosya === "string" && kaynakDosyasiVar(dizin, dosya)) sure = sayi(boyutOlc(path.resolve(dizin, dosya), dizin).sure);
+        } catch {
+          sure = null;
+        }
+        sureler.set(harf, sure);
+      }
+      olculenSure = sureler.get(harf);
+    }
+    const { kotu, katman, kadraj, kaynak: { w, h, sure } } = analiz;
+    if (olculenSure != null && Math.abs(sure - olculenSure) > 0.5 + ARALIK_EPS) return null;
+    return { kotu, katman, kadraj, boyut: { w, h } };
   };
 }
 
@@ -208,12 +223,12 @@ export function donmusTabloOku(k: Kokler, ad: string, kayit: { cekimler_sha?: st
   }
 }
 
-export function cekimlerOku(k: Kokler, ad: string, kayit: { cekimler_sha?: string | null }): CekimlerYaniti {
+export function cekimlerOku(k: Kokler, ad: string, kayit: { cekimler_sha?: string | null }, boyutOlc: BoyutOlcer = ffprobeBoyut): CekimlerYaniti {
   const tablo = donmusTabloOku(k, ad, kayit);
   if (tablo === null) return bosCekimler();
   const { dizin, sha, kaynaklar: tanimli } = tablo;
   // Dondurulan künye de kaynaklar.json'dan gelir; öneri o tabloda kullanılan video kimliğine bağlı kalır.
-  const analizOku = kaynakAnaliziOkuyucu(dizin, tanimli);
+  const analizOku = kaynakAnaliziOkuyucu(dizin, tanimli, boyutOlc);
 
   const kaynaklar = Object.entries(tanimli)
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
@@ -237,7 +252,7 @@ export function cekimlerOku(k: Kokler, ad: string, kayit: { cekimler_sha?: strin
       oneriler: [],
     };
     const aralik = kaynakAraligi(cekim);
-    const analiz = kaynak === null ? null : analizOku(kaynak);
+    const analiz = aralik === null || kaynak === null ? null : analizOku(kaynak);
     if (aralik !== null && kaynak !== null && analiz !== null) {
       cekim.oneriler.push(...analizUyarilari(aralik, cekim.kadraj, sira, kaynak, analiz));
       const hareket = hareketOnerisi(aralik, cekim.kadraj, (aralik.son - aralik.bas) / cekim.hiz, analiz);

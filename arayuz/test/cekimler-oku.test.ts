@@ -80,6 +80,7 @@ describe("cekimlerOku", () => {
     const id = "AAAAAAAAAAA";
     const tablo = { ...TABLO, kaynaklar: { ...TABLO.kaynaklar, A: { ...TABLO.kaynaklar.A, url: `https://www.youtube.com/watch?v=${id}` } } };
     const s = yaz(tablo);
+    kaynaklariKur();
     fs.writeFileSync(path.join(dizin, "kaynaklar.json"), JSON.stringify(tablo.kaynaklar));
     const kare = path.join(dizin, "kare");
     fs.mkdirSync(kare);
@@ -92,13 +93,17 @@ describe("cekimlerOku", () => {
     ] };
     const yol = path.join(kare, `${id}_analiz.json`);
     fs.writeFileSync(yol, JSON.stringify(analiz));
-    const oku = () => cekimlerOku(k, "x", { cekimler_sha: s }).cekimler;
+    let sure = 10;
+    const oku = () => cekimlerOku(k, "x", { cekimler_sha: s }, () => ({ w: 1000, h: 500, sure })).cekimler;
     expect(oku()[0]?.oneriler).toEqual([
       { tur: "kotu_goruntu", aciklama: expect.stringContaining("başka an seç"), deger: kotu },
       { tur: "katman_kadraj", aciklama: expect.stringContaining("sabit bir yazı/logo"), deger: katman },
       { tur: "kadraj", aciklama: "hareket merkezine göre öneri", deger: { x: 0.65, y: 0.4 } },
     ]);
     expect(oku()[1]?.oneriler).toEqual([]);
+    sure = 10.501;
+    expect(oku()[0]?.oneriler).toEqual([]);
+    sure = 9.5;
     analiz.kadraj[1]!.x = 0.64;
     fs.writeFileSync(yol, JSON.stringify(analiz));
     expect(oku()[0]?.oneriler.map((o) => o.tur)).toEqual(["kotu_goruntu", "katman_kadraj"]);

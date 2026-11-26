@@ -35,8 +35,8 @@ describe("sunucu kipi istemleri", () => {
       const m = okuyucu(a);
       expect(m, a).toContain("girdi.kalip");
       expect(m, a).toContain("kaynaklar[harf].analiz");
-      expect(m, a).toContain("analiz.kotu");
-      expect(m, a).toContain("analiz.katman");
+      expect(m, a).toContain("`analiz.kotu` aralıkları otomatik sezgidir: bu aralıklardan kaçın, kare sayfasında gözle doğrula (gerçekten siyah/donuk/bulanık değilse kullanabilirsin)");
+      expect(m, a).toContain("`analiz.katman` kutuları olası HUD/logo bölgeleridir; kare sayfasında doğrula");
       expect(m, a).toContain("analiz.kadraj");
     }
   });

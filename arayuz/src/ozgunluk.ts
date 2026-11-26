@@ -80,8 +80,8 @@ export function ozgunlukOlustur(
     if (o === null) continue;
     karsilastirilan++;
     const ortak: string[] = KALIP_ALANLARI.filter((a) => asil.kalip != null && asil.kalip[a] === o.kalip?.[a]);
-    if (asil.stil === o.stil) ortak.push("stil");
-    if (asil.muzik === o.muzik) ortak.push("muzik");
+    if (asil.stil !== "klasik" && asil.stil === o.stil) ortak.push("stil");
+    if (asil.muzik !== "gecici" && asil.muzik === o.muzik) ortak.push("muzik");
     if (asil.sureler.length > 0 && o.sureler.length > 0 && Math.abs(asil.ortalama - o.ortalama) + 1e-9 < 0.3) ortak.push("ritim_benzer");
     if (ortak.length >= 2) benzerler.push({ is: diger.ad, baslik: diger.kayit.baslik, ortak });
   }

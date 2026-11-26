@@ -61,8 +61,25 @@ describe("ozgunlukOlustur", () => {
     const r = ozgunlukOlustur(k, ad, kayit, () => [kismen, ayni, farkli, sinir, gecersiz]);
     expect(r.karsilastirilan).toBe(4);
     expect(r.benzerler).toEqual([
-      { is: "ayni", baslik: "ayni", ortak: ["acilis", "ritim", "kart", "stil", "muzik", "ritim_benzer"] },
+      { is: "ayni", baslik: "ayni", ortak: ["acilis", "ritim", "kart", "ritim_benzer"] },
       { is: "kismen", baslik: "kismen", ortak: ["acilis", "ritim_benzer"] },
+    ]);
+  });
+
+  it("varsayılan stil ve geçici müziği yalnız ölçer, seçilmiş ortak değerleri sayar", () => {
+    const varsayilan = isKur("varsayilan", null, undefined, undefined);
+    const diger = isKur("diger", null, undefined, undefined);
+    const r = ozgunlukOlustur(k, varsayilan.ad, varsayilan.kayit, () => [diger]);
+    expect(r.karsilastirilan).toBe(1);
+    expect(r.benzerler).toEqual([]);
+    expect(r.olcumler).toEqual(expect.arrayContaining([
+      expect.objectContaining({ ad: "stil_hazir", deger: "klasik" }),
+      expect.objectContaining({ ad: "muzik", deger: "gecici" }),
+    ]));
+    const secilen = isKur("secilen", null, "sinema", "parca-1");
+    const ayni = isKur("ayni", null, "sinema", "parca-1", [{ bas: 0, son: 4 }]);
+    expect(ozgunlukOlustur(k, secilen.ad, secilen.kayit, () => [ayni]).benzerler).toEqual([
+      { is: "ayni", baslik: "ayni", ortak: ["stil", "muzik"] },
     ]);
   });
 

@@ -299,12 +299,34 @@ describe("üretim: kurgu kalıpları ve kaynak analizi", () => {
     expect(ajan.cagrilar.filter((c) => c.asama === "kurgu")[1]?.girdi).toMatchObject({ kalip });
   });
 
-  it.each([{}, { kaliplar: { acilis: [] } }])("kalıp kataloğu yoksa veya bozuksa seçimi null yazar (%j)", async (kurgu) => {
+  it("27 üçlünün her birini yeniden kullanmadan önce bir kez seçer", () => {
+    const katalog = JSON.parse(fs.readFileSync(ayarYolu, "utf8")).kurgu.kaliplar;
+    const kayit = kayitHazirla();
+    const { akis } = kur();
+    const ilk = { acilis: "soguk-acilis", ritim: "hizli", kart: "kanit-karti" };
+    const secimler = new Set<string>();
+    for (let siraNo = 0; siraNo < 28; siraNo++) {
+      const kalip = akis["kalipSec"](AD, katalog);
+      if (siraNo === 0 || siraNo === 27) expect(kalip).toEqual(ilk);
+      if (siraNo === 1) expect(kalip).toEqual({ acilis: "yakinlasma", ritim: "dengeli", kart: "isaretli" });
+      if (siraNo === 3) expect(kalip).toEqual({ acilis: "soguk-acilis", ritim: "hizli", kart: "isaretli" });
+      secimler.add(JSON.stringify(kalip));
+      isYaz(k, `onceki-${siraNo}`, { ...kayit, kalip });
+    }
+    expect(secimler.size).toBe(27);
+  });
+
+  it.each([{}, { kaliplar: { acilis: [] } }])("kalıp kataloğu yoksa veya bozuksa alanı yazmaz, sonraki koşuda yeniden dener (%j)", async (kurgu) => {
     yaz(path.join(k.depo, "ayar.json"), JSON.stringify({ kurgu }));
     kayitHazirla();
+    kontrolSonuclari = [1, 1, 1];
     const { akis, ajan } = kur();
-    expect(await kos(akis)).toMatchObject({ durum: "bitti", kalip: null });
+    expect(await kos(akis)).toMatchObject({ tukendi: true });
+    expect(isOku(k, AD)).not.toHaveProperty("kalip");
     expect(ajan.cagrilar[0]?.girdi).not.toHaveProperty("kalip");
+    fs.copyFileSync(ayarYolu, path.join(k.depo, "ayar.json"));
+    expect(await kos(akis)).toMatchObject({ durum: "bitti", kalip: { acilis: "soguk-acilis", ritim: "hizli", kart: "kanit-karti" } });
+    expect(ajan.cagrilar.filter((cagri) => cagri.asama === "kurgu")[1]?.girdi).toHaveProperty("kalip");
   });
 
   it("katalog geçici olarak okunamazsa kayıtlı kalıp korunur", async () => {
@@ -343,6 +365,19 @@ describe("üretim: kurgu kalıpları ve kaynak analizi", () => {
     expect(ajan.cagrilar[0]?.girdi).toMatchObject({ kaynaklar: { A: { analiz } } });
     expect(ajan.cagrilar[0]?.girdi).not.toHaveProperty("kaynaklar.B.analiz");
     expect(son).toMatchObject({ durum: "bitti", kare_uyarilari: [{ zaman: 0, neden: expect.stringMatching(/^ön kapı: .*siyah/) }] });
+  });
+
+  it("kurgu girdisinde ham süre farkı 0,5 sn'yi aşan analizi atlar", async () => {
+    kayitHazirla();
+    const analiz = { kotu: [{ tur: "donuk", bas: 0.5, son: 1 }], katman: [], kadraj: [] };
+    for (const id of ["AAAAAAAAAAA", "BBBBBBBBBBB"]) {
+      yaz(path.join(is(), "kare", `${id}_analiz.json`), JSON.stringify({ surum: 1, kaynak: { w: 1920, h: 1080, sure: 60 }, ...analiz }));
+    }
+    boyutOlcuHook = (yol) => ({ w: 1920, h: 1080, sure: yol.endsWith("A.mp4") ? 60.501 : 60.5 });
+    const { akis, ajan } = kur();
+    expect(await kos(akis)).toMatchObject({ durum: "bitti" });
+    expect(ajan.cagrilar[0]?.girdi).toMatchObject({ kaynaklar: { A: { olculen_sure: 60.5 }, B: { olculen_sure: 60.5, analiz } } });
+    expect(ajan.cagrilar[0]?.girdi).not.toHaveProperty("kaynaklar.A.analiz");
   });
 });
 

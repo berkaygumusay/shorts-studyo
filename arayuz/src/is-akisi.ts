@@ -975,7 +975,7 @@ export class IsAkisi {
         if (typeof dosya === "string" && dosya !== "") {
           const o = olc(path.resolve(dizin, dosya), dizin);
           boyut = { w: o.w, h: o.h };
-          sure = typeof o.sure === "number" && Number.isFinite(o.sure) ? Math.round(o.sure * 100) / 100 : null;
+          sure = typeof o.sure === "number" && Number.isFinite(o.sure) ? o.sure : null;
         }
       } catch (h) {
         // Altyapı sorunu (ffprobe yok/zaman aşımı, bağ, iş dışı yol): kurgu ajanı çalışmadan iş hata olur, sürdürülünce yeniden denenir.
@@ -983,9 +983,9 @@ export class IsAkisi {
         boyut = null;
         sure = null;
       }
-      const bilgi: Record<string, unknown> = { ...(typeof k === "object" && k !== null ? k : {}), boyut, olculen_sure: sure };
+      const bilgi: Record<string, unknown> = { ...(typeof k === "object" && k !== null ? k : {}), boyut, olculen_sure: sure === null ? null : Math.round(sure * 100) / 100 };
       delete bilgi.analiz;
-      const analiz = analizOku(harf);
+      const analiz = analizOku(harf, sure);
       if (analiz !== null) bilgi.analiz = { kotu: analiz.kotu, katman: analiz.katman, kadraj: analiz.kadraj };
       sonuc[harf] = bilgi;
     }
@@ -1350,11 +1350,15 @@ export class IsAkisi {
 
   private kalipSec(ad: string, katalog: KalipKatalogu): NonNullable<IsKaydi["kalip"]> {
     const kullanim = { acilis: new Map<string, number>(), ritim: new Map<string, number>(), kart: new Map<string, number>() };
+    const ucluKullanimi = new Map<string, number>();
+    const anahtar = (secim: NonNullable<IsKaydi["kalip"]>) => JSON.stringify(KALIP_EKSENLERI.map((eksen) => secim[eksen]));
     for (const diger of this.listele(false)) {
       if (diger === ad) continue;
       try {
         const secim = this.oku(diger, false)?.kalip;
         if (secim == null) continue;
+        const uclu = anahtar(secim);
+        ucluKullanimi.set(uclu, (ucluKullanimi.get(uclu) ?? 0) + 1);
         for (const eksen of KALIP_EKSENLERI) {
           const sayac = kullanim[eksen];
           const kimlik = secim[eksen];
@@ -1364,12 +1368,27 @@ export class IsAkisi {
         /* okunamayan kayıt atlanır */
       }
     }
-    const enAz = (eksen: (typeof KALIP_EKSENLERI)[number]) => {
-      const sayi = (kimlik: string) => kullanim[eksen].get(kimlik) ?? 0;
-      return katalog[eksen].reduce((a, b) => (sayi(b.kimlik) < sayi(a.kimlik) ? b : a)).kimlik;
-    };
-    const acilis = this.b.marka?.().acilis;
-    return { acilis: katalog.acilis.find((o) => o.kimlik === acilis)?.kimlik ?? enAz("acilis"), ritim: enAz("ritim"), kart: enAz("kart") };
+    const markaAcilisi = this.b.marka?.().acilis;
+    const sabit = katalog.acilis.find((secenek) => secenek.kimlik === markaAcilisi);
+    const acilislar = sabit === undefined ? katalog.acilis : [sabit];
+    let secim = { acilis: acilislar[0]!.kimlik, ritim: katalog.ritim[0]!.kimlik, kart: katalog.kart[0]!.kimlik };
+    let enAzUclu = Infinity;
+    let enAzEksenToplami = Infinity;
+    for (const acilis of acilislar) {
+      for (const ritim of katalog.ritim) {
+        for (const kart of katalog.kart) {
+          const aday = { acilis: acilis.kimlik, ritim: ritim.kimlik, kart: kart.kimlik };
+          const adet = ucluKullanimi.get(anahtar(aday)) ?? 0;
+          const eksenToplami = KALIP_EKSENLERI.reduce((toplam, eksen) => toplam + (kullanim[eksen].get(aday[eksen]) ?? 0), 0);
+          if (adet < enAzUclu || (adet === enAzUclu && eksenToplami < enAzEksenToplami)) {
+            secim = aday;
+            enAzUclu = adet;
+            enAzEksenToplami = eksenToplami;
+          }
+        }
+      }
+    }
+    return secim;
   }
 
   /** Kurgu ajanı bir tur çalışır: oturum ve (temizlenmiş) kare uyarıları kayda yazılır. */
@@ -1388,10 +1407,7 @@ export class IsAkisi {
     const kayit = this.varOlan(ad);
     const katalog = kalipKataloguOku(this.b.k.depo);
     let secim = kayit.kalip;
-    if (katalog === null && secim === undefined) {
-      secim = null;
-      this.yaz(ad, { ...kayit, kalip: secim });
-    } else if (katalog !== null && secim === undefined && asama === "kurgu" && kayit.kontrol_turu === 0 && kayit.son_red == null && kayit.bakis == null) {
+    if (katalog !== null && secim == null) {
       secim = this.kalipSec(ad, katalog);
       this.yaz(ad, { ...kayit, kalip: secim });
     }

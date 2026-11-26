@@ -57,6 +57,21 @@ def test_tek_kare_donuk(tmp_path):
     assert veri["kadraj"] == [{"bas": 0, "son": 4, "x": 0.5, "y": 0.5}]
 
 
+def test_cogunlukla_duragan_ozne_katman_olmaz(tmp_path):
+    video = video_yaz(tmp_path, "-f", "lavfi", "-i", "color=gray:s=320x180:r=12:d=11",
+                      "-vf", "drawbox=x=95:y=40:w=130:h=100:c=white:t=6,"
+                      "drawbox=x=20:y=20:w=22:h=22:c=black:t=4")
+    veri = analiz_et(video)
+    assert any(aralik["tur"] == "donuk" for aralik in veri["kotu"])
+    assert veri["katman"] == []
+
+
+def test_letterbox_yavas_hareketi_donuk_gostermez(tmp_path):
+    video = video_yaz(tmp_path, "-f", "lavfi", "-i", "color=gray:s=320x152:r=2:d=4",
+                      "-vf", "geq=lum='if(lt(X,80+2*N),70,195)':cb=128:cr=128,pad=320:200:0:24:black")
+    assert all(aralik["tur"] != "donuk" for aralik in analiz_et(video)["kotu"])
+
+
 def test_yumusayan_bolum_bulanik(tmp_path):
     video = video_yaz(tmp_path, "-f", "lavfi", "-i", "testsrc2=s=320x180:r=12:d=6",
                       "-vf", "boxblur=20:enable='gte(t,3)'")
@@ -83,6 +98,18 @@ def test_sabit_logo_kaynak_koordinatlarinda_bulunur(tmp_path):
     hedef = {"x0": 452, "y0": 36, "x1": 562, "y1": 110}
     assert len(veri["katman"]) <= 8
     assert any(kesisim_orani(kutu, hedef) >= 0.5 for kutu in veri["katman"])
+
+
+def test_hareketli_videodaki_buyuk_sabit_kutu_atilir(tmp_path):
+    video = video_yaz(tmp_path, "-f", "lavfi", "-i", "color=gray:s=320x180:r=2:d=11",
+                      "-vf", "geq=lum='if(mod(N,2),100,140)':cb=128:cr=128,"
+                      "drawbox=x=95:y=40:w=130:h=100:c=black:t=fill,"
+                      "drawbox=x=101:y=46:w=118:h=88:c=white:t=6,"
+                      "drawbox=x=8:y=8:w=28:h=26:c=black:t=fill,"
+                      "drawbox=x=12:y=12:w=20:h=18:c=white:t=3")
+    kutular = analiz_et(video)["katman"]
+    assert any(kesisim_orani(kutu, {"x0": 12, "y0": 12, "x1": 32, "y1": 30}) >= 0.5 for kutu in kutular)
+    assert all((kutu["x1"] - kutu["x0"]) * (kutu["y1"] - kutu["y0"]) <= 0.05 * 320 * 180 for kutu in kutular)
 
 
 def test_sagdaki_hareket_kadraji_saga_ceker(tmp_path):

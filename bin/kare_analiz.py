@@ -77,15 +77,22 @@ def turevler(kare):
     return lap.var(dtype=np.float64), np.hypot(dx, dy)
 
 
+def siyah_bant(satirlar):
+    siyah = (satirlar.mean(axis=1) < 18) & (satirlar.std(axis=1) < 3)
+    return int(np.count_nonzero(np.logical_and.accumulate(siyah)))
+
+
 def olc(video, boyut, pencereler, donus_suzgeci):
     komut = ["ffmpeg", "-nostdin", "-v", "error", "-xerror", "-protocol_whitelist", "file,pipe",
              *(["-noautorotate"] if donus_suzgeci else []), "-i", str(video), "-map", "0:v:0",
              "-vf", donus_suzgeci + "fps=2,scale=320:-2,format=gray",
              "-an", "-sn", "-dn", "-threads:v", "1", "-f", "rawvideo", "-"]
-    parlaklik, lap, farklar = [], [], []
+    parlaklik, lap, farklar, donuk_farklar = [], [], [], []
     toplam, kare_toplam, kenar_toplam = (np.zeros(boyut, dtype=np.float64) for _ in range(3))
     enerji = np.zeros(boyut, dtype=np.uint16)
+    bant_siniri = boyut[0] * 12 // 100
     onceki = None
+    onceki_ust = onceki_alt = 0
     with tempfile.TemporaryFile() as stderr, subprocess.Popen(
             komut, stdout=subprocess.PIPE, stderr=stderr) as surec:
         try:
@@ -103,11 +110,16 @@ def olc(video, boyut, pencereler, donus_suzgeci):
                 toplam += kare
                 kare_toplam += kare * kare
                 kenar_toplam += kenar
+                ust = siyah_bant(kare[:bant_siniri])
+                alt = siyah_bant(kare[::-1][:bant_siniri])
                 if onceki is not None:
                     fark = np.abs(kare - onceki)
                     farklar.append(fark.mean(dtype=np.float64))
+                    etkin = fark[min(ust, onceki_ust):boyut[0] - min(alt, onceki_alt)]
+                    donuk_farklar.append(etkin.mean(dtype=np.float64))
                     enerji += fark.astype(np.uint16)
                 onceki = kare
+                onceki_ust, onceki_alt = ust, alt
         except BaseException:
             surec.kill()
             raise
@@ -120,11 +132,15 @@ def olc(video, boyut, pencereler, donus_suzgeci):
     pencereler.seek(0)
     n = len(parlaklik)
     katmanlar = []
-    if n >= 20:
+    if n >= 20 and np.median(farklar) >= 1.0:
         varyans = kare_toplam / n - (toplam / n) ** 2
         kenar = kenar_toplam / n
-        katmanlar = bolgeler((varyans < 4 ** 2) & (kenar > np.percentile(kenar, 90)))
-    return np.array(parlaklik), np.array(lap), np.array(farklar), katmanlar
+        # Sobel kenarinin 3x3 komsulugu da sabit olmali; hareketli zeminle siniri alma.
+        h, w = boyut
+        sabit = np.pad(varyans < 4 ** 2, 1, mode="edge")
+        sabit_komsuluk = np.logical_and.reduce([sabit[y:y + h, x:x + w] for y in range(3) for x in range(3)])
+        katmanlar = bolgeler(sabit_komsuluk & (kenar > np.percentile(kenar, 90)))
+    return np.array(parlaklik), np.array(lap), np.array(farklar), np.array(donuk_farklar), katmanlar
 
 
 def bolgeler(maske):
@@ -153,7 +169,7 @@ def bolgeler(maske):
                 if j in kalan:
                     kalan.remove(j)
                     yigin.append(j)
-        if alan >= maske.size * 0.002:
+        if alan >= maske.size * 0.002 and (x1 - x0 + 1) * (y1 - y0 + 1) <= maske.size * 0.05:
             kutular.append((alan, (x0 - 1, y0 - 1, x1, y1)))
     kutular.sort(key=lambda girdi: (-girdi[0], girdi[1]))
     return [kutu for _, kutu in kutular[:8]]
@@ -183,9 +199,13 @@ def kotu_araliklar(parlaklik, lap, farklar, sure):
 
 def kaynak_kutulari(kutular, boyut, w, h):
     oh, ow = boyut
-    return [{"x0": x0 * w // ow, "y0": y0 * h // oh,
-             "x1": math.ceil(x1 * w / ow), "y1": math.ceil(y1 * h / oh)}
-            for x0, y0, x1, y1 in kutular]
+    sonuc = []
+    for x0, y0, x1, y1 in kutular:
+        sol, ust = x0 * w // ow, y0 * h // oh
+        sag, alt = math.ceil(x1 * w / ow), math.ceil(y1 * h / oh)
+        if (sag - sol) * (alt - ust) <= w * h * 0.05:
+            sonuc.append({"x0": sol, "y0": ust, "x1": sag, "y1": alt})
+    return sonuc
 
 
 def kadrajlar(pencereler, boyut, kutular, farklar, sure):
@@ -214,10 +234,10 @@ def analiz(video):
     boyut = (max(2, 2 * ((GENISLIK * h + w) // (2 * w))), GENISLIK)
     # Katmanlar son kareden sonra belli olur. Pencere haritalari RAM yerine gecici dosyada tutulur.
     with tempfile.TemporaryFile() as pencereler:
-        parlaklik, lap, fark, kutular = olc(video, boyut, pencereler, donus_suzgeci)
+        parlaklik, lap, fark, donuk_fark, kutular = olc(video, boyut, pencereler, donus_suzgeci)
         sure = sure or len(parlaklik) / HZ
         return {"surum": 1, "kaynak": {"w": w, "h": h, "sure": round(sure, 2)}, "ornek_hz": HZ,
-                "kotu": kotu_araliklar(parlaklik, lap, fark, sure),
+                "kotu": kotu_araliklar(parlaklik, lap, donuk_fark, sure),
                 "katman": kaynak_kutulari(kutular, boyut, w, h),
                 "kadraj": list(kadrajlar(pencereler, boyut, kutular, fark, sure))}
 

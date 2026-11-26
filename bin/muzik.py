@@ -144,12 +144,19 @@ def al(kok, katalog, ogeler, a):
     with tempfile.TemporaryDirectory(dir=hedef.parent) as gecici:
         ara = Path(gecici)
         girdi, wav = ara / ("girdi" + kaynak.suffix.lower()), ara / "parca.wav"
-        with os.fdopen(os.open(kaynak, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as dosya:
+        with os.fdopen(os.open(kaynak, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb", buffering=0) as dosya:
             durum = os.fstat(dosya.fileno())
-            if not stat.S_ISREG(durum.st_mode) or durum.st_size > AZAMI_BOYUT:
+            if not stat.S_ISREG(durum.st_mode):
                 raise ValueError("gelen dosya duz bir ses dosyasi degil (en cok 100 MB)")
+            if durum.st_size > AZAMI_BOYUT:
+                sys.exit("dosya 100 MB'tan büyük ya da hâlâ yazılıyor")
             with girdi.open("wb") as gecici_girdi:
-                shutil.copyfileobj(dosya, gecici_girdi)
+                kalan = AZAMI_BOYUT + 1
+                while veri := dosya.read(min(1024 * 1024, kalan)):
+                    kalan -= len(veri)
+                    if kalan == 0:
+                        sys.exit("dosya 100 MB'tan büyük ya da hâlâ yazılıyor")
+                    gecici_girdi.write(veri)
         ses_bilgisi(girdi)
         calistir(["ffmpeg", "-nostdin", "-v", "error", "-y", "-protocol_whitelist", "file,pipe",
                   "-i", str(girdi), "-map", "0:a:0", "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", str(wav)])

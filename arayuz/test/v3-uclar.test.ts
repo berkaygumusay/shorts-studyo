@@ -217,8 +217,9 @@ describe("özgünlük: karşılaştırma geçmişi", () => {
     vi.spyOn(Date, "now").mockImplementation(() => simdi);
     const tablo = JSON.stringify({ kaynaklar: {}, cekimler: [{ bas: 0, son: 2 }] });
     const tabloSha = sha(tablo);
+    const kalip = { acilis: "soguk-acilis", ritim: "hizli", kart: "isaretli" };
     const isKur = (ad: string, guncelleme: number) => {
-      kayitlar[ad] = bitenIs({ cekimler_sha: tabloSha, guncelleme: new Date(guncelleme).toISOString() });
+      kayitlar[ad] = bitenIs({ cekimler_sha: tabloSha, guncelleme: new Date(guncelleme).toISOString(), kalip });
       dosya(path.join(k.isler, ad, "cekimler.json"), tablo);
     };
     isKur("asil", 0);
@@ -396,7 +397,7 @@ describe("ornekler/v3 sözleşmesi (örnek anahtar kümesi = gerçek yanıt)", (
   async function kosu(): Promise<Record<string, [unknown, unknown]>> {
     // Gerçekçi bir iş: örnek kaydı gerçek şemadan geçirilir (şema örnekten sapıyorsa fark burada görünür).
     const metin = JSON.stringify({
-      ayar: { sure: 31.445 },
+      ayar: { sure: 31.445, stil_hazir: "sinema" },
       kaynaklar: { A: { dosya: "kaynak/A.mp4", kanal: "Örnek Kanal 1", etiket: "@ornek1", url: "https://www.youtube.com/watch?v=aaaaaaaaaaa" } },
       cekimler: [{ bas: 0, son: 2, kaynak: "A", kt: 85, hiz: 1, altyazi: true, isaret: [{ sx: 1, sy: 1, r: 1, bas: 0, son: 1 }], kadraj: [{ u: 0, x: 0.5, y: 0.6, z: 1 }] }],
     });
@@ -454,7 +455,11 @@ describe("ornekler/v3 sözleşmesi (örnek anahtar kümesi = gerçek yanıt)", (
   it("özgünlük salt okunurdur ve olmayan iş 404 döner", async () => {
     const r = await kosu();
     const sonuc = r.ozgunluk?.[1];
-    expect(sonuc).toMatchObject({ karsilastirilan: 1, olcumler: expect.arrayContaining([expect.objectContaining({ ad: "cekim_sayisi" })]), benzerler: [expect.objectContaining({ is: "diger" })] });
+    expect(sonuc).toMatchObject({
+      karsilastirilan: 1,
+      olcumler: expect.arrayContaining([expect.objectContaining({ ad: "cekim_sayisi" })]),
+      benzerler: [expect.objectContaining({ is: "diger", ortak: ["stil", "ritim_benzer"] })],
+    });
     const once = ozet(k.isler);
     expect((await ist("/api/is/rdr2-ornek-konu/ozgunluk")).status).toBe(200);
     expect((await ist("/api/is/yok/ozgunluk")).status).toBe(404);

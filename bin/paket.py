@@ -93,10 +93,18 @@ def sahipsiz_temizle(klasorler, ad):
 
 
 def muzik_kunyesi(is_dizini):
+    ses = is_dizini / "ses"
     try:
-        veri = json.loads((is_dizini / "ses" / "muzik.json").read_text(encoding="utf-8"))
+        veri = json.loads((ses / "muzik.json").read_text(encoding="utf-8"))
         if (isinstance(veri, dict) and veri.get("gecici") is False and isinstance(veri.get("lisans"), dict)
                 and all(veri["lisans"].get(k) for k in ("tur", "kaynak"))):
+            try:
+                ozet = gecici_muzik.ozet(ses / "muzik.wav")
+            except OSError:
+                ozet = None
+            if ozet != {"boyut": veri.get("boyut"), "sha256": veri.get("sha256")}:
+                print("UYARI: muzik.wav özeti muzik.json ile uyuşmuyor; müzik lisansı pakete eklenmedi", file=sys.stderr)
+                return None
             return {k: veri[k] for k in ("kimlik", "ad", "sanatci", "lisans")}
     except (OSError, ValueError, KeyError):
         pass

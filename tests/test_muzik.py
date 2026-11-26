@@ -5,8 +5,12 @@ import os
 import re
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
+
+import muzik
 
 DEPO = Path(__file__).resolve().parents[1]
 LISANS = ["--lisans-tur", "CC BY 4.0", "--lisans-kaynak", "https://example.invalid/parca"]
@@ -79,6 +83,36 @@ def test_al_gecersiz_girdiyi_reddeder(kitaplik, ad):
     sonuc = calis("al", ad, *SANATCI, *LISANS)
     assert sonuc.returncode != 0 and "Traceback" not in sonuc.stderr
     assert json.loads(calis("liste").stdout)["ogeler"] == []
+
+
+def test_kopya_sirasinda_buyuyen_dosya_kesilir_ve_gecici_silinir(kitaplik, monkeypatch):
+    _, kok, _ = kitaplik
+    (kok / "parcalar").mkdir()
+    kaynak = kok / "gelen" / "buyuyen.wav"
+    kaynak.write_bytes(b"ilk")
+    kaynak_inode = kaynak.stat().st_ino
+    azami = 1024 * 1024 + 3
+    gercek_fstat = os.fstat
+
+    def buyuten_fstat(fd):
+        durum = gercek_fstat(fd)
+        if durum.st_ino == kaynak_inode and durum.st_size == 3:
+            with kaynak.open("ab") as dosya:
+                dosya.write(b"x" * (2 * azami))
+        return durum
+
+    monkeypatch.setattr(muzik, "AZAMI_BOYUT", azami)
+    monkeypatch.setattr(os, "fstat", buyuten_fstat)
+    ses_bilgisi = Mock()
+    monkeypatch.setattr(muzik, "ses_bilgisi", ses_bilgisi)
+    katalog = kok / "kitaplik.json"
+    args = SimpleNamespace(dosya_adi=kaynak.name)
+    with pytest.raises(SystemExit, match="dosya 100 MB'tan büyük ya da hâlâ yazılıyor"):
+        muzik.al(kok, katalog, [], args)
+    ses_bilgisi.assert_not_called()
+    assert kaynak.stat().st_size == 2 * azami + 3
+    assert not katalog.exists()
+    assert list((kok / "parcalar").iterdir()) == []
 
 
 def test_sessiz_video_ses_dosyasi_olarak_alinamaz(kitaplik):

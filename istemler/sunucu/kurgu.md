@@ -12,7 +12,7 @@ Onaylanmış anlatım metni seslendirilmiş, kelime zamanları çıkarılmışt�
 ## Kurgu kuralları
 
 - `girdi.kalip` varsa açılış, ritim ve kart talimatlarına uy. Kontrol kuralları önceliklidir. Açılış süresini seçilen açılış kalıbına göre ayarla.
-- `analiz.kotu` aralıklarından çekim alma. Kadraj merkezini `analiz.katman` kutularının dışında tut. `analiz.kadraj` yalnız öneridir.
+- `analiz.kotu` aralıkları otomatik sezgidir: bu aralıklardan kaçın, kare sayfasında gözle doğrula (gerçekten siyah/donuk/bulanık değilse kullanabilirsin). `analiz.katman` kutuları olası HUD/logo bölgeleridir; kare sayfasında doğrula ve kadraj merkezini yalnız doğruladığın HUD/logo kutularının dışında tut. `analiz.kadraj` yalnız öneridir.
 
 1. Kilit anlar: `okunur`daki `kare` dizininde kaynak başına 4 sn'lik kare sayfaları (`*_NN.jpg`) ve sahne notları (`*_sahne.txt`), `dokum` dizininde dökümler (`.txt`, oyun diyaloğu), `zaman/anlatim.json` dosyasında anlatımın kelime zamanları (`words`: her biri `word`, `start`, `end`, saniye) ve toplam anlatım süresi (`duration`, saniye). Kare sayfalarını Read ile gör. Kaynak videonun kendisi okunmaz; kaynak zamanını (`kt`) sayfa adındaki dilimden ve sayfadaki karelerden çıkar. Kaynak kanalın kendi yazıları (örnek, GTA 6 için: bir kanalın "AFTER 2:00 AM" bindirmesi, filigran, bitiş ekranı) kadraj dışında kalsın.
 2. Her anlatım cümlesine görüntüyü birebir eşle (en az %85 birebir: anlatılan şey o çekimde görünür). Çekimleri en çok 3,9 sn yaz (4,0'ı aşan taslak reddedilir; son çekim anlatım süresine çekilince birkaç yüzde saniye uzayabilir), ritim kalıbı verilmediyse 2–3 sn'de bir kes; çekim sınırlarını `zaman/anlatim.json` kelime zamanlarına göre koy (cümle ya da vuruş sınırında kes).
