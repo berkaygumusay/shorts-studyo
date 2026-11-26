@@ -7,6 +7,7 @@
   isler/<ad>/dokum/<id>.txt|json                   (yerel faster-whisper dökümü: oyun içi diyalog, yorum sesi var mı?)
   isler/<ad>/kare/<id>_NN.jpg                      (4 sn arayla 6x6 kare sayfaları; kilit anı gözle bulmak için)
   isler/<ad>/kare/<id>_sahne.txt                   (ffmpeg sahne değişimi > 0,3 zamanları)
+  isler/<ad>/kare/<id>_analiz.json                 (kotu araliklar, sabit katmanlar, kadraj onerileri)
 Kilit an seçimi Ajan adımıdır (istemler/kurgu.md): kare sayfalarına bakılır, gerekirse 2 fps ayrıntı sayfası
 çıkarılır. İsteğe bağlı ikinci göz: harici bir model/araçla kare incelemesi (motor çağırmaz).
 
@@ -39,6 +40,7 @@ import oyun as oyunmod
 
 MOTOR = Path(__file__).resolve().parents[1]
 KARE_BETIK = MOTOR / "bin" / "kare_sayfasi.py"
+ANALIZ_BETIK = MOTOR / "bin" / "kare_analiz.py"
 KARE_ARG = ("--aralik", "4", "--kare", "384x-1", "--izgara", "6x6", "--damga", "hms")
 SAHNE_ARG = ("-vf", "select='gt(scene,0.3)',showinfo", "-an", "-f", "null", "-")
 DOKUM_DIL = "en"
@@ -193,6 +195,7 @@ class Onbellek:
                 self.kok = taban / "shorts-studyo" / "motor" / "topla"
             self.surumler["kare"] = " ".join((sha256(KARE_BETIK), *KARE_ARG))
             self.surumler["sahne.txt"] = " ".join(("ffmpeg", "-nostdin", "-i", "<video>", *SAHNE_ARG))
+            self.surumler["analiz"] = sha256(ANALIZ_BETIK) + "1"
             betik = MOTOR / "bin" / "transkript.py"
             if not whisper_yok and paket_whisper_mi(betik):
                 model = os.environ.get("GTA6_WHISPER_MODEL", "")
@@ -260,7 +263,7 @@ class Onbellek:
                             or veri.get("cihaz") != self.dokum_cihaz):
                         return False
                 else:
-                    adlar = ("sahne.txt",)
+                    adlar = ("analiz.json" if tur == "analiz" else "sahne.txt",)
                 with tempfile.TemporaryDirectory(dir=hedef(adlar[0]).parent) as gecici:
                     ara = Path(gecici)
                     for ad in adlar:
@@ -354,6 +357,27 @@ def sahne_hazirla(kare_dir, vid, video, onbellek, dizin, kare, paralel):
                 onbellek.yaz(dizin, "sahne.txt", {"sahne.txt": sahne_yolu})
     except Exception as exc:
         print(f"UYARI: sahne taraması üretilemedi ({vid}): {exc}", file=sys.stderr)
+
+
+def analiz_hazirla(kare_dir, vid, video, onbellek, dizin):
+    kesinti_denetle()
+    hedef = kare_dir / f"{vid}_analiz.json"
+    if hedef.is_file():
+        ilerleme(f"kare analizi: {vid} (var, atlandı)")
+        return
+    if onbellek.al(dizin, "analiz", lambda ad: hedef):
+        ilerleme(f"kare analizi: {vid} (önbellekten)")
+        return
+    with yerel_ilerleme("kare analizi", vid), tempfile.TemporaryDirectory(dir=kare_dir) as gecici:
+        ara = Path(gecici) / "analiz.json"
+        ortam = {**os.environ, "UV_OFFLINE": "1", "UV_PYTHON_DOWNLOADS": "never"}
+        sonuc = calis([str(ANALIZ_BETIK), str(video), "--cikti", str(ara)], capture_output=True,
+                      text=True, errors="replace", env=ortam)
+        if sonuc.returncode:
+            raise RuntimeError(son_satirlar(sonuc.stderr))
+        kesinti_denetle()
+        os.replace(ara, hedef)
+        onbellek.yaz(dizin, "analiz", {"analiz.json": hedef})
 
 
 def son_satirlar(stderr):
@@ -566,10 +590,12 @@ def kaynaklari_hazirla(urller, azami, whisper_yok, is_dir, ham, kaynaklar, hatal
                     if (kare_dir / f"{vid}_01.jpg").exists() and (kare_dir / f"{vid}_sahne.txt").exists():
                         ilerleme(f"kare sayfası: {vid} (var, atlandı)")
                         ilerleme(f"sahne taraması: {vid} (var, atlandı)")
-                        continue
-                    kare = havuz.submit(kare_hazirla, kare_dir, vid, video, onbellek, dizin)
-                    sahne = havuz.submit(sahne_hazirla, kare_dir, vid, video, onbellek, dizin, kare, paralel)
-                    isler.extend((("kare sayfası", vid, kare), ("sahne taraması", vid, sahne)))
+                    else:
+                        kare = havuz.submit(kare_hazirla, kare_dir, vid, video, onbellek, dizin)
+                        sahne = havuz.submit(sahne_hazirla, kare_dir, vid, video, onbellek, dizin, kare, paralel)
+                        isler.extend((("kare sayfası", vid, kare), ("sahne taraması", vid, sahne)))
+                    analiz = havuz.submit(analiz_hazirla, kare_dir, vid, video, onbellek, dizin)
+                    isler.append(("kare analizi", vid, analiz))
                 if not whisper_yok:
                     dokum_hazirla(is_dir / "dokum", videolar, onbellek)
                 for islem, vid, istek in isler:

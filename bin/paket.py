@@ -92,6 +92,17 @@ def sahipsiz_temizle(klasorler, ad):
                 pass
 
 
+def muzik_kunyesi(is_dizini):
+    try:
+        veri = json.loads((is_dizini / "ses" / "muzik.json").read_text(encoding="utf-8"))
+        if (isinstance(veri, dict) and veri.get("gecici") is False and isinstance(veri.get("lisans"), dict)
+                and all(veri["lisans"].get(k) for k in ("tur", "kaynak"))):
+            return {k: veri[k] for k in ("kimlik", "ad", "sanatci", "lisans")}
+    except (OSError, ValueError, KeyError):
+        pass
+    return None
+
+
 def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))   # iptalde finally çalışsın: geçici silinir
     ap = argparse.ArgumentParser()
@@ -159,8 +170,12 @@ def main():
           f"- **İzin durumu:** {izin_satir}  (şablon: `motor/izin/SABLON.md`, metin: `bin/izin.py mesaj <iş>`; "
           "motor mesaj göndermez)",
           f"- Video: `{ad}.mp4` · paylaşım kopyası: `{paylas.name}` ({mb:.1f} MB)",
-          f"- Kanca klipleri: `kancalar/` ({', '.join(p.name for p in sorted(kanca_dir.glob('*.mp4'))) if kanca_dir.exists() else 'yok'})",
-          "", "## Başlık önerileri", ""]
+          f"- Kanca klipleri: `kancalar/` ({', '.join(p.name for p in sorted(kanca_dir.glob('*.mp4'))) if kanca_dir.exists() else 'yok'})"]
+    muzik = muzik_kunyesi(J)
+    if muzik:
+        lisans = muzik["lisans"]
+        md.append(f"- **Müzik:** {muzik['ad']} — {muzik['sanatci']} (lisans: {lisans['tur']}, kaynak: {lisans['kaynak']})")
+    md += ["", "## Başlık önerileri", ""]
     md += [f"{i}. {b}" for i, b in enumerate(P["basliklar"], 1)]
     md += ["", "## Açıklama taslağı", "", "```", aciklama, "```", "", "## Sabit yorum önerisi", "", "```", P["sabit_yorum"], "```"]
     if P.get("notlar"):
@@ -172,6 +187,8 @@ def main():
              "sure": T["ayar"].get("sure"),
              "kaynaklar": [{"kanal": s["kanal"], "etiket": s["etiket"], "url": s["url"]} for s in T["kaynaklar"].values()],
              "basliklar": P["basliklar"], "muzik_gecici": gecici, "video": f"{ad}.mp4", "paylas": paylas.name}
+    if muzik:
+        bilgi["muzik"] = muzik
     atomik_yaz(hedef / "paket-bilgi.json", json.dumps(bilgi, ensure_ascii=False, indent=1) + "\n")
     atomik_yaz(hedef / "YAYIN.md", "\n".join(md) + "\n")
     print(hedef)
