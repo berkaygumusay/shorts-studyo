@@ -616,6 +616,22 @@ struct AnaSayfaModeliTestleri {
         #expect(m.yuklu == 0)
     }
 
+    @Test func atilan_kare_birakilinca_yeni_yukleyici_durmaz() {
+        let m = AnaSayfaModeli(api: api, kareSiniri: 3)
+        defer { m.durdur() }
+        let ilk = MedyaKaynagi.isKaydi("is-0")
+        let eski = m.kareIste(ilk)
+        for sira in 1...m.kareSiniri { _ = m.kareIste(.isKaydi("is-\(sira)")) }
+
+        let yeni = m.kareIste(ilk)
+        #expect(eski !== yeni)
+        m.kareBirak(ilk, yukleyici: eski)
+        #expect(yeni.durum == .yukleniyor)
+
+        m.kareBirak(ilk, yukleyici: yeni)
+        #expect(yeni.durum == .bos)
+    }
+
     @Test func ayni_kareyi_isteyen_biri_kaybolunca_oburleri_yuklemeye_devam_eder() async {
         let kapi = Kapi()
         api.ekle("medya", ApiSonuc<Data>.tamam(durum: 200, veri: Data([0x89, 0x50, 0x4E, 0x47, 0x0D])), kapi: kapi)
@@ -623,9 +639,9 @@ struct AnaSayfaModeliTestleri {
         let k = MedyaKaynagi.paket("2026-11-21-bigfoot")
         let y = m.kareIste(k), y2 = m.kareIste(k)
         #expect(y === y2 && y.durum == .yukleniyor)
-        m.kareBirak(k)                       // biri kayboldu, öbürü hâlâ istiyor
+        m.kareBirak(k, yukleyici: y)          // biri kayboldu, öbürü hâlâ istiyor
         #expect(y.durum == .yukleniyor)
-        m.kareBirak(k)                       // sonuncusu da kayboldu
+        m.kareBirak(k, yukleyici: y2)         // sonuncusu da kayboldu
         #expect(y.durum == .bos)
         let y3 = m.kareIste(k)               // yeniden istenince yeniden yüklenir
         #expect(y3.durum == .yukleniyor)
@@ -639,7 +655,7 @@ struct AnaSayfaModeliTestleri {
         let m = AnaSayfaModeli(api: api)
         let y = m.kareIste(.paket("2026-11-21-bigfoot"))
         #expect(y.durum == .yukleniyor)
-        m.kareBirak(.paket("2026-11-21-bigfoot"))
+        m.kareBirak(.paket("2026-11-21-bigfoot"), yukleyici: y)
         #expect(y.durum == .bos)
         kapi.ac()
         m.durdur()

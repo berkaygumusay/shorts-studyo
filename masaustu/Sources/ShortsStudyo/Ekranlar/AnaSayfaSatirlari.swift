@@ -194,7 +194,9 @@ struct KareKaynakli<I: View>: View {
     }
 
     private func birak() {
-        if let k = istenen { model.anaSayfa.kareBirak(k); istenen = nil }
+        guard let k = istenen, let y = yukleyici else { return }
+        model.anaSayfa.kareBirak(k, yukleyici: y)
+        istenen = nil
     }
 }
 

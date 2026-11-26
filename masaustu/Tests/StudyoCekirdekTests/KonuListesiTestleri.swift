@@ -70,11 +70,12 @@ struct KonuListesiTestleri {
     }
 
     @Test func devam_dugmesi_yalniz_incelenen_secili_ise() {
-        #expect(!devamDugmesiEtkin(incelenen: nil, secili: nil, devamEtkin: true))
-        #expect(devamDugmesiEtkin(incelenen: "a", secili: "a", devamEtkin: true))
-        #expect(!devamDugmesiEtkin(incelenen: "b", secili: "a", devamEtkin: true))
-        #expect(!devamDugmesiEtkin(incelenen: "a", secili: "a", devamEtkin: false))
-        #expect(!devamDugmesiEtkin(incelenen: "a", secili: nil, devamEtkin: true))
+        #expect(!devamDugmesiEtkin(incelenen: nil, secili: nil, devamEtkin: true, ayrintiGorunur: true))
+        #expect(devamDugmesiEtkin(incelenen: "a", secili: "a", devamEtkin: true, ayrintiGorunur: true))
+        #expect(!devamDugmesiEtkin(incelenen: "b", secili: "a", devamEtkin: true, ayrintiGorunur: true))
+        #expect(!devamDugmesiEtkin(incelenen: "a", secili: "a", devamEtkin: false, ayrintiGorunur: true))
+        #expect(!devamDugmesiEtkin(incelenen: "a", secili: nil, devamEtkin: true, ayrintiGorunur: true))
+        #expect(!devamDugmesiEtkin(incelenen: "a", secili: "a", devamEtkin: true, ayrintiGorunur: false))
     }
 
     private func konu(_ aday: String, videolar: [Video] = [], videoKaynak: Int = 0, ekKaynak: Int = 0,

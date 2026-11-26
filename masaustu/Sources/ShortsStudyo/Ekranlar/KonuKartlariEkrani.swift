@@ -13,7 +13,7 @@ struct KonuKartlariEkrani: View {
 
     var body: some View {
         GeometryReader { geometri in
-            if geometri.size.width >= Tema.Boy.darSayfa {
+            if geometri.size.width >= Tema.Boy.konuPanelEsigi {
                 HStack(spacing: 0) {
                     konuListesiAlani
                     KonuAyrintisi(
@@ -21,7 +21,7 @@ struct KonuKartlariEkrani: View {
                         oturum: oturum,
                         incelenen: incelenen,
                         devamGoster: true,
-                        devamDugmesi: devamDugmesi
+                        devamDugmesi: devamDugmesi(ayrintiGorunur: true)
                     )
                     .frame(width: Tema.Boy.konuPanel)
                 }
@@ -185,9 +185,10 @@ struct KonuKartlariEkrani: View {
 
     private var darAltCubuk: some View {
         let secili = kesif.konular.first { $0.aday == oturum.seciliKonu }
+        let metin = secili.map { ayrintiAcik ? $0.baslik : "Devam etmeden önce ayrıntıya bak" } ?? "Bir konu seç"
 
         return HStack(spacing: Tema.Bosluk.m) {
-            Text(verbatim: secili?.baslik ?? "Bir konu seç")
+            Text(verbatim: metin)
                 .font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -196,7 +197,7 @@ struct KonuKartlariEkrani: View {
             }
             .dugme(.sessiz, .kucuk)
             .disabled(incelenen == nil)
-            devamDugmesi.fixedSize(horizontal: true, vertical: false)
+            devamDugmesi(ayrintiGorunur: ayrintiAcik).fixedSize(horizontal: true, vertical: false)
         }
         .padding(.horizontal, sayfaPayi)
         .padding(.vertical, Tema.Bosluk.m)
@@ -204,12 +205,17 @@ struct KonuKartlariEkrani: View {
         .overlay(alignment: .top) { Rectangle().fill(Tema.cizgi).frame(height: 1) }
     }
 
-    private var devamDugmesi: some View {
+    private func devamDugmesi(ayrintiGorunur: Bool) -> some View {
         Button { oturum.devamEt() } label: {
             Text(verbatim: "Bu konuyla devam").frame(maxWidth: .infinity)
         }
         .dugme(.birincil, .buyuk)
-        .disabled(!devamDugmesiEtkin(incelenen: incelenen, secili: oturum.seciliKonu, devamEtkin: oturum.devamEtkin))
+        .disabled(!devamDugmesiEtkin(
+            incelenen: incelenen,
+            secili: oturum.seciliKonu,
+            devamEtkin: oturum.devamEtkin,
+            ayrintiGorunur: ayrintiGorunur
+        ))
     }
 }
 

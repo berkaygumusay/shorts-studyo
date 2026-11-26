@@ -94,6 +94,7 @@ public func konuSayilari(_ konular: [Konu]) -> String {
     return "\(konular.count) konu, \(secilebilir) seçilebilir"
 }
 
-public func devamDugmesiEtkin(incelenen: String?, secili: String?, devamEtkin: Bool) -> Bool {
-    devamEtkin && incelenen != nil && incelenen == secili
+/// Kullanıcı devam edeceği konunun ayrıntısını (kaynaklarını) görmeden devam edemez.
+public func devamDugmesiEtkin(incelenen: String?, secili: String?, devamEtkin: Bool, ayrintiGorunur: Bool) -> Bool {
+    devamEtkin && ayrintiGorunur && incelenen != nil && incelenen == secili
 }

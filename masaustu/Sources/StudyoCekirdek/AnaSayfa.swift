@@ -445,10 +445,14 @@ public final class AnaSayfaModeli {
 
     /// Kare görünürden çıkınca: yükleme sürüyorsa durdurulur (yüklü bayt sınır içinde kalır).
     /// Başka görünüm aynı kareyi hâlâ istiyorsa yükleme sürer.
-    public func kareBirak(_ kaynak: MedyaKaynagi) {
+    public func kareBirak(_ kaynak: MedyaKaynagi, yukleyici: MedyaYukleyici) {
+        guard kareler[kaynak] === yukleyici else {
+            yukleyici.durdur()
+            return
+        }
         let kalan = max(0, (kareIstekleri[kaynak] ?? 0) - 1)
         kareIstekleri[kaynak] = kalan == 0 ? nil : kalan
-        if kalan == 0 { kareler[kaynak]?.durdur() }
+        if kalan == 0 { yukleyici.durdur() }
     }
 
     public var yuklu: Int { kareler.count }

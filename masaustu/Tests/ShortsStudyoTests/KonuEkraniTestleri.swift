@@ -17,6 +17,7 @@ struct KonuEkraniTestleri {
         #expect(!kart.contains("devamEt()"))
         #expect(ekran.contains("devamDugmesiEtkin("))
         #expect(ekran.components(separatedBy: "\"Bu konuyla devam\"").count == 2)
+        #expect(ekran.contains("ayrintiGorunur:"))
     }
 
     @Test func kartDugmesiDevreDisiDegil() throws {
