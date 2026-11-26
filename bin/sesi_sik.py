@@ -11,9 +11,10 @@ TTS 'speed' parametresi hızı pek değiştirmiyor (ölçüm 20 Kas: Darren 0,15
   2) metin verilirse kelime/sn hedefine (--hedef-wps) atempo ile yaklaştırır (en çok 1,15x),
   3) 48 kHz mono wav yazar ve özet basar.
 
-Kullanım: sesi_sik.py girdi.mp3 cikti.wav [--metin metin.txt] [--hedef-wps 3.5] [--azami 0.22]
+Kullanım: sesi_sik.py girdi.mp3 cikti.wav [--metin metin.txt] [--hedef-wps 3.5] [--azami 0.22] [--esleme yol.json]
 """
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -49,8 +50,11 @@ def main():
     ap.add_argument("--min-sessiz", type=float, default=0.25)
     ap.add_argument("--esik-db", type=float, default=-40)
     ap.add_argument("--azami-tempo", type=float, default=1.15)
+    ap.add_argument("--esleme", type=Path, help="kaynak zamanlarını çıktıya eşleyen JSON dosyası")
     a = ap.parse_args()
 
+    girdi = Path(a.girdi)
+    girdi_sha = hashlib.sha256(girdi.read_bytes()).hexdigest() if a.esleme else None
     x = oku(a.girdi)
     hop = int(0.01 * SR)
     n = len(x) // hop
@@ -70,14 +74,15 @@ def main():
                 hedef = min(hedef, uzun)
                 yarim = int(hedef / 2 * SR)
                 s0, s1 = i * hop, j * hop
-                parcalar.append(x[bas: s0 + yarim])
+                parcalar.append(slice(bas, s0 + yarim))
                 bas = s1 - yarim
                 kisalan += uzun - hedef
             i = j
         else:
             i += 1
-    parcalar.append(x[bas:])
-    y = np.concatenate([p for p in parcalar if len(p)])
+    parcalar.append(slice(bas, None))
+    dilimler = (x[p] for p in parcalar)
+    y = np.concatenate([p for p in dilimler if len(p)])
     sure = len(y) / SR
     tempo = 1.0
     kelime = None
@@ -89,6 +94,7 @@ def main():
     af = f"atempo={tempo:.4f}" if tempo > 1.001 else "anull"
     cikti = Path(a.cikti)
     ara = cikti.with_name(f"{cikti.stem}.yarim{cikti.suffix}")   # yarım wav kalmasın: geçici + os.replace
+    esleme_ara = None
     try:
         r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", "-",
                             "-af", af, "-c:a", "pcm_s24le", str(ara)], input=y.astype(np.float32).tobytes(),
@@ -101,10 +107,30 @@ def main():
             son = float(p.stdout)
         except ValueError:
             sys.exit(f"sesi_sik: ffprobe çıktıyı okuyamadı: {ffmpeg_son(p)}")
+        if a.esleme:
+            if hashlib.sha256(girdi.read_bytes()).hexdigest() != girdi_sha:
+                sys.exit("sesi_sik: girdi sıkıştırma sırasında değişti")
+            hedef = 0
+            araliklar = []
+            for parca in parcalar:
+                p_bas, p_son, _ = parca.indices(len(x))
+                p_son = max(p_bas, p_son)
+                araliklar.append([p_bas / SR, p_son / SR, hedef / SR])
+                hedef += p_son - p_bas
+            esleme = {"girdi_sha256": girdi_sha, "sr": SR, "parcalar": araliklar,
+                      "tempo": float(f"{tempo:.4f}") if tempo > 1.001 else 1.0, "cikti_sn": son}
+            esleme_ara = a.esleme.with_name(a.esleme.name + ".tmp")
+            esleme_ara.write_text(json.dumps(esleme))
+            # Yeni WAV yerleştirilirken kesilirse önceki eşleme kullanılmasın.
+            a.esleme.unlink(missing_ok=True)
         os.replace(ara, cikti)
+        if esleme_ara is not None:
+            os.replace(esleme_ara, a.esleme)
     finally:
         if ara.exists():
             ara.unlink()
+        if esleme_ara is not None:
+            esleme_ara.unlink(missing_ok=True)
     ozet = {"girdi_sn": round(len(x) / SR, 2), "kisaltilan_sn": round(kisalan, 2), "tempo": round(tempo, 3),
             "cikti_sn": round(son, 2), "kelime": kelime, "wps": round(kelime / son, 2) if kelime else None}
     print(json.dumps(ozet, ensure_ascii=False))

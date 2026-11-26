@@ -43,9 +43,17 @@ transkript_coklu() {
   fi
 }
 
-zaman() {  # <iş> : anlatım.wav -> zaman/anlatim.json (kelime zamanları, yerel whisper)
+zaman() {  # <iş> : anlatım -> zaman/anlatim.json (kelime zamanları)
   local J="$ISLER/$1"
+  local kelimeler="$J/ses/anlatim/ham.kelimeler.json" esleme="$J/ses/anlatim.esleme.json"
   mkdir -p "$J/zaman"
+  if [ -f "$kelimeler" ] && [ -f "$esleme" ] &&
+     { [ "${GTA6_KELIME_ZAMANI:-}" = 1 ] ||
+       [ "$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("seslendir",{}).get("cartesia",{}).get("kelime_zamani") is True)' "$M/ayar.json" 2>/dev/null || true)" = True ]; } &&
+     python3 "$B/kelime_esle.py" "$kelimeler" "$esleme" "$J/ses/anlatim/ham.mp3" "$J/zaman/anlatim.json"; then
+    echo "zaman: cartesia kelime zamanları" >&2
+    return 0
+  fi
   transkript "$J/ses/anlatim.wav" "$J/zaman" en
 }
 
@@ -56,7 +64,8 @@ case "$komut" in
   topla)     "$B/topla.py" "$1" --aday "${2:-$1}" ;;               # <iş adı> [aday_id]: indir, künye, döküm, kareler
   seslendir) "$B/tts_cartesia.py" "$@" ;;                          # Cartesia TTS: <iş> [--voice id] | voices | say "<metin>"
   sik)       "$B/sesi_sik.py" "$ISLER/$1/ses/anlatim/ham.mp3" "$ISLER/$1/ses/anlatim.wav" \
-               --metin "$ISLER/$1/metin.txt" --hedef-wps "${2:-3.5}" ;;   # TTS -> hızlı tempo
+               --metin "$ISLER/$1/metin.txt" --hedef-wps "${2:-3.5}" \
+               --esleme "$ISLER/$1/ses/anlatim.esleme.json" ;;   # TTS -> hızlı tempo
   zaman)     zaman "$1" ;;
   transkript) transkript "$1" "$2" "${3:-en}" ;;                    # <ses|video> <çıkış dizini> [dil]
   transkript-coklu) transkript_coklu "$1" "$2" "${@:3}" ;;

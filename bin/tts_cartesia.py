@@ -15,18 +15,23 @@ API anahtarı (dosyaya, sohbete, komut satırına yazılmaz), sırayla:
 Önbellek: ham.mp3 yanında ham.json (metin+ayar özeti); aynıysa yeniden ücret ödenmez (--force ile yeniden üretir).
 ham.mp3 var ama ham.json yoksa/bozuksa/mp3 özeti (ham.json > mp3_sha256) tutmuyorsa (başkasının ya da elle konan
 ses) --force olmadan reddedilir. Sentez dönene kadar hiçbir dosyaya dokunulmaz (API hatasında eski ses+meta kalır);
-sonra iz (ham.uretiliyor = özet + yeni mp3 sha256), mp3, meta atomik yazılır, iz silinir. Kesilirse iz sayesinde meta
-ücretsiz tamamlanır. İş ses dizini flock ile kilitlenir. sha'sız eski biçimli ham.json geçerli sayılır.
+sonra iz (ham.uretiliyor = özet + yeni mp3 sha256), mp3, varsa ham.kelimeler.json ve meta atomik yazılır, iz silinir.
+Kesilirse iz sayesinde meta ücretsiz tamamlanır. İş ses dizini flock ile kilitlenir. sha'sız eski biçimli ham.json
+geçerli sayılır. Kelime zamanı bayrağı (ayar ya da GTA6_KELIME_ZAMANI=1) önbellek özetini değiştirmez.
 İş adı ^[A-Za-z0-9][A-Za-z0-9_-]*$ olmalı. İş klasörü kökü: MOTOR_ISLER ya da <motor>/isler.
 """
 import argparse
+import base64
 import fcntl
 import hashlib
+import http.client
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -71,16 +76,97 @@ def istek(yol, govde=None, kabul="application/json"):
         sys.exit(f"Cartesia {e.code}: {e.read().decode(errors='replace')[:400]}")
 
 
-def sentez(metin, ses, model, hiz=None, duygu=None, dil="en"):
+def sentez_govdesi(metin, ses, model, hiz, duygu, dil, bicim):
     govde = {"model_id": model, "transcript": metin, "voice": {"mode": "id", "id": ses}, "language": dil,
-             "output_format": {"container": "mp3", "sample_rate": 44100, "bit_rate": 192000}}
+             "output_format": bicim}
     gc = {k: v for k, v in (("speed", hiz), ("emotion", duygu)) if v is not None}
     if gc:
         govde["generation_config"] = gc
+    return govde
+
+
+def sentez(metin, ses, model, hiz=None, duygu=None, dil="en"):
+    govde = sentez_govdesi(metin, ses, model, hiz, duygu, dil,
+                           {"container": "mp3", "sample_rate": 44100, "bit_rate": 192000})
     veri = istek("/tts/bytes", govde, kabul="audio/mpeg").read()
     if len(veri) < 1000:
         sys.exit(f"Cartesia boş/çok kısa ses döndü ({len(veri)} bayt)")
     return veri
+
+
+def sse_hatasi(baslik, mesaj):
+    sys.exit(f"Cartesia SSE hatası: {baslik}: {mesaj} (ücret alınmış olabilir)")
+
+
+def sse_ayristir(akis):
+    """SSE çerçevelerinden mono PCM ve kelime zamanlarını toplar."""
+    pcm = bytearray()
+    kelimeler, anahtarlar, veri = [], [], []
+    try:
+        for satir in akis:
+            satir = satir.rstrip(b"\r\n")
+            if satir.startswith(b"data:"):
+                veri.append(satir[5:].lstrip(b" "))
+            if satir or not veri:
+                continue
+
+            olay = json.loads(b"\n".join(veri))
+            veri.clear()
+            tur = olay["type"]
+            if tur == "chunk":
+                pcm.extend(base64.b64decode(olay["data"], validate=True))
+            elif tur == "timestamps":
+                z = olay["word_timestamps"]
+                sozler, baslar, sonlar = z["words"], z["start"], z["end"]
+                if not len(sozler) == len(baslar) == len(sonlar):
+                    raise ValueError("kelime ve zaman dizilerinin uzunlukları farklı")
+                gelen = [{"word": w, "start": a, "end": b} for w, a, b in zip(sozler, baslar, sonlar)]
+                yeni = [(k["word"], k["start"]) for k in gelen]
+                # Birikimli olay baştan, artımlı olay önceki olayın sonundan örtüşebilir.
+                ortak = next((n for n in range(min(len(yeni), len(anahtarlar)), 0, -1)
+                              if yeni[:n] in (anahtarlar[:n], anahtarlar[-n:])), 0)
+                kelimeler.extend(gelen[ortak:])
+                anahtarlar.extend(yeni[ortak:])
+            elif tur == "error":
+                sse_hatasi(olay.get("title") or "Sunucu hatası", olay.get("message") or "ayrıntı yok")
+            elif tur == "done":
+                kelimeler.sort(key=lambda k: k["start"])
+                return bytes(pcm), kelimeler
+    except (KeyError, TypeError, ValueError) as e:
+        sse_hatasi("Geçersiz olay", str(e))
+    sse_hatasi("Eksik akış", "done olayı gelmeden akış sona erdi")
+
+
+def pcm_mp3(pcm):
+    # Xing başlığı geri dönüp yazılabilen bir dosya ister; stdout'a yazılırsa
+    # çözücü LAME kodlayıcı gecikmesini ve sondaki dolguyu kesemez.
+    with tempfile.TemporaryDirectory() as dizin:
+        mp3 = Path(dizin) / "ses.mp3"
+        r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-f", "s16le", "-ar", "44100", "-ac", "1", "-i", "-",
+                            "-c:a", "libmp3lame", "-b:a", "192k", "-ar", "44100", "-write_xing", "1", str(mp3)],
+                           input=pcm, capture_output=True)
+        if r.returncode:
+            sse_hatasi("MP3 kodlama hatası", r.stderr.decode(errors="replace").strip())
+        return mp3.read_bytes()
+
+
+def sentez_sse(metin, ses, model, hiz=None, duygu=None, dil="en"):
+    if not shutil.which("ffmpeg"):
+        sys.exit("Cartesia SSE için ffmpeg gerekli")
+    govde = sentez_govdesi(metin, ses, model, hiz, duygu, dil,
+                           {"container": "raw", "encoding": "pcm_s16le", "sample_rate": 44100})
+    govde["add_timestamps"] = True
+    try:
+        with istek("/tts/sse", govde, kabul="text/event-stream") as akis:
+            pcm, kelimeler = sse_ayristir(akis)
+    except (OSError, http.client.HTTPException) as e:
+        sse_hatasi("Bağlantı kesildi", str(e))
+    if not pcm or len(pcm) % 2:
+        sse_hatasi("Geçersiz PCM", f"{len(pcm)} bayt")
+    try:
+        return pcm_mp3(pcm), kelimeler
+    except OSError as e:
+        sse_hatasi("MP3 kodlama hatası", str(e))
 
 
 def main():
@@ -123,6 +209,8 @@ def main():
     ozet = {"metin_sha": hashlib.sha256(metin.encode()).hexdigest()[:16], "ses": a.voice, "model": a.model,
             "speed": a.speed, "emotion": a.emotion}
     meta = cikti.with_suffix(".json")
+    kelime_dosyasi = cikti.with_name("ham.kelimeler.json")
+    kelime_zamani = AYAR.get("kelime_zamani") is True or os.environ.get("GTA6_KELIME_ZAMANI") == "1"
     iz = cikti.with_name("ham.uretiliyor")   # {"ozet", "mp3_sha256"}: sentez PARASI ödendikten sonra, dosyalara dokunmadan önce yazılır
     kilit = os.open(cikti.parent, os.O_RDONLY)   # aynı işte eşzamanlı iki koşuya karşı dizin kilidi (kapanınca kalkar)
     try:
@@ -145,6 +233,12 @@ def main():
         finally:
             if ara.exists():
                 ara.unlink()
+
+    def kelime_yoksa_uyar(sha):
+        if kelime_zamani:
+            veri = json_oku(kelime_dosyasi)
+            if not veri or veri.get("mp3_sha256") != sha or not veri.get("words"):
+                print("kelime zamanı yok: whisper kullanılacak", file=sys.stderr)
 
     try:
         mevcut, izd = json_oku(meta), json_oku(iz)
@@ -170,6 +264,7 @@ def main():
                 os.replace(ara_mp3, cikti)
             atomik(meta, json.dumps({**ozet, "mp3_sha256": izd["mp3_sha256"]}, ensure_ascii=False, indent=1))
             iz.unlink()
+            kelime_yoksa_uyar(izd["mp3_sha256"])
             print(f"yarım kalan üretim tamamlandı (ücretsiz): {cikti}")
             return
         if mp3_sha is not None and not bizim and not iz_mp3 and not a.force:
@@ -180,11 +275,15 @@ def main():
         if bizim and not a.force and {k: v for k, v in mevcut.items() if k != "mp3_sha256"} == ozet:
             if iz.exists() and not iz_tmp:   # tmp'de ödenmiş bekleyen ses varsa iz/tmp'ye dokunma (özet B'ye dönülünce ücretsiz tamamlanır)
                 iz.unlink()
+            kelime_yoksa_uyar(mp3_sha)
             print(f"önbellekte (değişiklik yok): {cikti}")
             return
-        # Sıra: sentez (hata = hiçbir dosya değişmez) -> ham.mp3.tmp (fsync) -> iz -> os.replace -> meta -> iz silinir.
-        # iz, yeni sesin tmp'de TAM olduğunu kanıtlar (sha); her adımda SIGKILL'den sonra sonraki koşu ücretsiz tamamlar.
-        veri = sentez(metin, a.voice, a.model, a.speed, a.emotion)
+        # Sıra: sentez -> ham.mp3.tmp (fsync) -> iz -> os.replace -> kelimeler -> meta -> iz silinir.
+        # İz yazıldıktan sonra ses ücretsiz kurtarılır; kelimeler henüz yazılmadıysa whisper devreye girer.
+        if kelime_zamani:
+            veri, kelimeler = sentez_sse(metin, a.voice, a.model, a.speed, a.emotion)
+        else:
+            veri = sentez(metin, a.voice, a.model, a.speed, a.emotion)
         yeni_sha = hashlib.sha256(veri).hexdigest()
         try:
             with open(ara_mp3, "wb") as f:
@@ -196,6 +295,9 @@ def main():
         finally:
             if ara_mp3.exists() and not iz.exists():   # iz yoksa tmp'nin kanıtı yok: sil; iz varsa sonraki koşu kullanır
                 ara_mp3.unlink()
+        if kelime_zamani:
+            atomik(kelime_dosyasi, json.dumps({"kaynak": "cartesia", "mp3_sha256": yeni_sha, "words": kelimeler},
+                                            ensure_ascii=False))
         atomik(meta, json.dumps({**ozet, "mp3_sha256": yeni_sha}, ensure_ascii=False, indent=1))
         iz.unlink()
         sure = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(cikti)],
