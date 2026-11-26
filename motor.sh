@@ -13,12 +13,34 @@ komut="${1:-yardim}"; shift || true
 [ -n "$WHISPER" ] || WHISPER="$B/transkript.py"   # paketle gelen varsayılan (faster-whisper)
 
 transkript() {  # <ses/video> <çıkış dizini> <dil>
+  local kaynak="$1" cikti="$2" dil="$3"
+  shift 3
   [ -f "$WHISPER" ] || { echo "Transkript betiği yok: $WHISPER (GTA6_TRANSKRIPT ya da ayar.json > transkript.betik)" >&2; exit 1; }
   local ek=()
   if command -v nvidia-smi >/dev/null 2>&1 && [ "$(uname -s)" = Linux ]; then
     ek=(--with 'nvidia-cublas-cu12>=12.8' --with 'nvidia-cudnn-cu12>=9')   # GPU varsa CUDA kütüphaneleri
   fi
-  uv run --with faster-whisper --with numpy ${ek[@]+"${ek[@]}"} python "$WHISPER" "$1" --out "$2" --dil "$3"
+  uv run --python "${GTA6_WHISPER_PYTHON:->=3.10,<3.14}" --with faster-whisper --with numpy ${ek[@]+"${ek[@]}"} \
+    python "$WHISPER" "$kaynak" "$@" --out "$cikti" --dil "$dil"
+}
+
+transkript_coklu() {
+  local cikti="$1" dil="$2" kaynak durum=0
+  shift 2
+  if [ "$#" -eq 0 ]; then
+    echo "Kullanım: transkript-coklu <çıkış dizini> <dil> <ses|video> ..." >&2
+    return 1
+  fi
+  if [ "$WHISPER" -ef "$B/transkript.py" ]; then
+    kaynak="$1"
+    shift
+    transkript "$kaynak" "$cikti" "$dil" "$@"
+  else
+    for kaynak in "$@"; do
+      transkript "$kaynak" "$cikti" "$dil" || durum=$?
+    done
+    return "$durum"
+  fi
 }
 
 zaman() {  # <iş> : anlatım.wav -> zaman/anlatim.json (kelime zamanları, yerel whisper)
@@ -37,6 +59,7 @@ case "$komut" in
                --metin "$ISLER/$1/metin.txt" --hedef-wps "${2:-3.5}" ;;   # TTS -> hızlı tempo
   zaman)     zaman "$1" ;;
   transkript) transkript "$1" "$2" "${3:-en}" ;;                    # <ses|video> <çıkış dizini> [dil]
+  transkript-coklu) transkript_coklu "$1" "$2" "${@:3}" ;;
   kare)      cd "$ISLER/$1" && "$M/montaj/kur.py" cekimler.json --kare "$2" ;;   # kadraj denemesi PNG
   kur)       cd "$ISLER/$1" && "$M/montaj/kur.py" cekimler.json
              for k in "$ISLER/$1"/kanca/*/; do [ -f "$k/cekimler.json" ] && (cd "$k" && "$M/montaj/kur.py" cekimler.json); done; true ;;
