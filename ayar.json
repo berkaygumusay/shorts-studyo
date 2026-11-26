@@ -139,6 +139,56 @@
   "_aciklama": "Montaj görünümünün tek kaynağı (montaj/kur.py). Tablo ayar.stil ile iş başına üzerine yazılabilir.",
   "font": "font/Montserrat.ttf",
   "font_lisans": "font/Montserrat-OFL.txt (SIL OFL 1.1, Google Fonts)",
+  "hazirlar": {
+   "klasik": {
+    "ad": "Klasik",
+    "aciklama": "Büyük harfli, kalın ve konuşulan kelimeyi sarıyla gösteren altyazı.",
+    "varsayilan": true,
+    "degisiklik": {}
+   },
+   "temiz": {
+    "ad": "Temiz",
+    "aciklama": "Daha küçük yazı, ince kontur ve hafif gölge.",
+    "varsayilan": false,
+    "degisiklik": {
+     "altyazi": {
+      "buyuk_harf": false,
+      "boyut": 80,
+      "kontur": 7,
+      "agirlik": "ExtraBold",
+      "golge": [0, 4, 4, 0.45]
+     }
+    }
+   },
+   "sinema": {
+    "ad": "Sinema",
+    "aciklama": "Daha aşağıda duran, sabit boyutlu beyaz altyazı.",
+    "varsayilan": false,
+    "degisiklik": {
+     "altyazi": {
+      "boyut": 70,
+      "agirlik": "Bold",
+      "kontur": 6,
+      "orta_y": 1500,
+      "renk": "beyaz",
+      "etkin_renk": "beyaz",
+      "pop": 0
+     }
+    }
+   },
+   "vurgulu": {
+    "ad": "Vurgulu",
+    "aciklama": "Daha büyük yazı, kalın kontur ve konuşulan kelimede kırmızı vurgu.",
+    "varsayilan": false,
+    "degisiklik": {
+     "altyazi": {
+      "boyut": 100,
+      "kontur": 13,
+      "etkin_renk": "kirmizi"
+     }
+    }
+   }
+  },
   "agirliklar": {
    "Black": "Black",
    "ExtraBold": "ExtraBold",
