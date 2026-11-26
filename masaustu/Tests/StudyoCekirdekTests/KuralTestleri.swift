@@ -3,6 +3,12 @@ import Testing
 @testable import StudyoCekirdek
 
 struct KuralTestleri {
+    @Test func galeri_ekrani_adim_seridi_gostermez() {
+        #expect(ekranSec(rota: .galeri, kesif: nil, is: nil) == .galeri)
+        #expect(!adimSeridiGorunur(rota: .galeri))
+        #expect(adimSeridiKonumu(rota: .galeri, kesif: nil, is: nil) == 0)
+    }
+
     // MARK: ekran seçimi
     @Test func ekran_sec() {
         func isY(_ asama: Asama, _ durum: IsDurumu) -> IsYaniti { isYanitiOrnegi(isOrnegi(asama: asama, durum: durum)) }

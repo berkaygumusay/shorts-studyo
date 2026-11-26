@@ -1,0 +1,22 @@
+{
+ "disk_bos": 5583457484,
+ "toplam": 790000000,
+ "kalemler": [
+  {
+   "anahtar": "kaynaklar",
+   "ad": "İndirilen kaynak videolar",
+   "boyut": 480000000,
+   "adet": 3,
+   "silinebilir": false,
+   "aciklama": "Süren işlerin kaynakları"
+  }
+ ],
+ "isler": [
+  {
+   "ad": "rdr2-ornek-konu",
+   "boyut": 525000000,
+   "kaynak_boyut": 480000000,
+   "durum": "bekliyor"
+  }
+ ]
+}

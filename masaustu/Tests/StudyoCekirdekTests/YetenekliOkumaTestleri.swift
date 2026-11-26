@@ -28,6 +28,32 @@ struct YetenekliOkumaTestleri {
         #expect(okuma.durum == .gizli)
     }
 
+    @Test(arguments: [false, true])
+    func bakim_yetenegi_istegi_kontrol_eder(yetenekVar: Bool) async throws {
+        let yetenekler = Yetenekler(surum: 3, ozellikler: yetenekVar ? ["bakim"] : ["asama_sureleri"])
+        let veri = try StudyoJSON.coz(BakimOzeti.self, ornek("v3/bakim.json"))
+        api.ekle("yetenekler", .tamam(durum: 200, veri: yetenekler))
+        api.ekle("durum", .tamam(durum: 200, veri: durumYaniti()))
+        api.ekle("bakim", .tamam(durum: 200, veri: veri))
+        let model = StudyoModeli(api: api, uyu: saat.uyu)
+        model.baslat()
+        defer { model.durdur() }
+        let yuklendi = await bekle { model.yetenekler == yetenekler }
+        try #require(yuklendi)
+
+        let okuma = model.bakimOkuma()
+        okuma.baslat()
+        if yetenekVar {
+            #expect(await bekle { okuma.durum == .hazir(veri) })
+            #expect(api.cagri("bakim") == 1)
+        } else {
+            okuma.yenile()
+            await yarat()
+            #expect(api.cagri("bakim") == 0)
+            #expect(okuma.durum == .gizli)
+        }
+    }
+
     @Test func yetenek_varken_veriyi_okur() async throws {
         let okuma = try await okumaKur()
         api.ekle("isSureleri", .tamam(durum: 200, veri: veri))

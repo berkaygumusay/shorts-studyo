@@ -7,6 +7,8 @@ import Foundation
 public enum Rota: Hashable, Sendable {
     /// Ana sayfa: uygulama açılışında varsayılan. Yalnız gezinme sunar; hiçbir kapıyı geçemez.
     case ana
+    /// Bitmiş videoların ızgarası; yalnız gezinme ve oynatma, kapı yok.
+    case galeri
     case yeni(oyun: String?)
     case kesif(String)
     case isKaydi(String)
@@ -14,11 +16,12 @@ public enum Rota: Hashable, Sendable {
     case paket(String)
 }
 
-public enum EkranAdi: Equatable, Sendable { case ana, yeni, kesif, konu, metin, uretim, bitti, paket }
+public enum EkranAdi: Equatable, Sendable { case ana, galeri, yeni, kesif, konu, metin, uretim, bitti, paket }
 
 public func ekranSec(rota: Rota, kesif: Kesif?, is yanit: IsYaniti?) -> EkranAdi {
     switch rota {
     case .ana: return .ana
+    case .galeri: return .galeri
     case .yeni: return .yeni
     case .kesif: return kesif?.durum == .konuBekliyor ? .konu : .kesif
     case .paket: return .paket
@@ -30,10 +33,10 @@ public func ekranSec(rota: Rota, kesif: Kesif?, is yanit: IsYaniti?) -> EkranAdi
     }
 }
 
-/// Adım şeridi ana sayfada ve önceki video ekranında gösterilmez (adım bilgisi yok); kararı çekirdek verir, görünüm uyar.
+/// Adım şeridi ana sayfada, galeride ve önceki video ekranında gösterilmez.
 public func adimSeridiGorunur(rota: Rota) -> Bool {
     switch rota {
-    case .ana, .paket: return false
+    case .ana, .galeri, .paket: return false
     case .yeni, .kesif, .isKaydi: return true
     }
 }
@@ -41,7 +44,7 @@ public func adimSeridiGorunur(rota: Rota) -> Bool {
 /// 0 Oyun · 1 Tür · 2 Konu · 3 Metin · 4 Üretim · 5 Video.
 public func adimSeridiKonumu(rota: Rota, kesif: Kesif?, is yanit: IsYaniti?) -> Int {
     switch rota {
-    case .ana, .yeni: return 0
+    case .ana, .galeri, .yeni: return 0
     case .paket: return 5
     case .kesif:
         guard let k = kesif else { return 0 }

@@ -3,6 +3,20 @@ import Testing
 @testable import StudyoCekirdek
 
 struct ModelV3Testleri {
+    @Test func bakim_ornegi() throws {
+        let bakim = try StudyoJSON.coz(BakimOzeti.self, ornek("v3/bakim.json"))
+        #expect(bakim.diskBos == 5_583_457_484 && bakim.toplam == 790_000_000)
+        #expect(bakim.kalemler.first?.silinebilir == false)
+        #expect(bakim.isler.first?.kaynakBoyut == 480_000_000)
+    }
+
+    @Test func bakim_eksik_dizileri_bostur() throws {
+        let veri = Data(#"{"disk_bos": 42, "toplam": 12}"#.utf8)
+        let bakim = try StudyoJSON.coz(BakimOzeti.self, veri)
+        #expect(bakim.diskBos == 42 && bakim.toplam == 12)
+        #expect(bakim.kalemler.isEmpty && bakim.isler.isEmpty)
+    }
+
     @Test func asama_sureleri_ornegi() throws {
         let sureler = try StudyoJSON.coz(AsamaSureleri.self, ornek("v3/is-sureler.json"))
         try #require(sureler.adimlar.count == 2)

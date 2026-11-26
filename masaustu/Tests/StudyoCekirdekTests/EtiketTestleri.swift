@@ -3,6 +3,15 @@ import Testing
 @testable import StudyoCekirdek
 
 struct EtiketTestleri {
+    @Test func boyut_bicimi() {
+        #expect(boyutBicimi(5_583_457_484) == "5,6 GB")
+        #expect(boyutBicimi(1_000_000_000) == "1,0 GB")
+        #expect(boyutBicimi(480_000_000) == "480 MB")
+        #expect(boyutBicimi(12_000) == "12 KB")
+        #expect(boyutBicimi(500) == "500 B")
+        #expect(boyutBicimi(-1) == "0 B")
+    }
+
     @Test func kesifEtiketleri() {
         #expect(kesifEtiketi(.calisiyor) == "çalışıyor")
         #expect(kesifEtiketi(.oyunBekliyor) == "oyun seçimi")

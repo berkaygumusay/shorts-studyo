@@ -84,6 +84,7 @@ struct UstCubuk: View {
 /// Konum: kayıtta (keşif, iş, önceki video) kenar satırıyla aynı ad ve durum; ana sayfa ve yeni videoda tek yazı.
 func konumParcalari(rota: Rota, durum: DurumYaniti?, bolumler: KenarBolumleri) -> (ad: String, durum: String?) {
     switch rota {
+    case .galeri: return (konumBasligi(rota: rota, durum: durum), nil) // f3b: GaleriEkrani
     case .ana, .yeni:
         return (konumBasligi(rota: rota, durum: durum), nil)
     case .kesif, .isKaydi, .paket:
