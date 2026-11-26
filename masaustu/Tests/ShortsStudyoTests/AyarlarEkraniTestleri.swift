@@ -21,4 +21,24 @@ struct AyarlarEkraniTestleri {
         #expect(kod.range(of: #"Button\("Kalıcı olarak sil"\)\s*\{[^}]*oturum\.temizle\("#,
                           options: .regularExpression) != nil)
     }
+
+    @Test func bakimTemizligiOnaydaListelenenBitmisIsleriGonderir() throws {
+        let kaynaklar = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources")
+        let ekran = try String(contentsOf: kaynaklar.appendingPathComponent("ShortsStudyo/Ekranlar/AyarlarEkrani.swift"),
+                               encoding: .utf8)
+        #expect(ekran.contains(#"let bitmisIsler = isler.filter { $0.durum == "bitti" }"#))
+        #expect(ekran.contains(#"ForEach(bitmisIsler, id: \.ad)"#))
+        #expect(ekran.contains(#"oturum.temizle(anahtarlar: [anahtar], isler: bitmisIsler.map(\.ad))"#))
+        #expect(ekran.contains(".disabled(oturum.bekliyor || bitmisIsler.isEmpty)"))
+        #expect(ekran.contains("Süren ya da sırada koşusu olan işler atlanır."))
+
+        let oturum = try String(contentsOf: kaynaklar.appendingPathComponent("StudyoCekirdek/BakimOturumu.swift"),
+                                encoding: .utf8)
+        let temizle = try #require(oturum.range(
+            of: #"(?ms)^    public func temizle\(anahtarlar: \[String\], isler: \[String\]\) \{.*?^    \}"#,
+            options: .regularExpression))
+        #expect(oturum[temizle].contains("api.bakimTemizle(anahtarlar: anahtarlar, isler: isler)"))
+    }
 }

@@ -96,7 +96,7 @@ struct KuyrukEkrani: View {
         let asama = oge.tur == "is" ? oge.asama : nil
         return VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
             HStack(spacing: Tema.Bosluk.s) {
-                Rozet(metin: turAdi(oge.tur))
+                Rozet(metin: Self.turAdi(oge.tur))
                 Text(verbatim: oge.baslik ?? oge.ad ?? oge.etiket).font(baslikFontu).foregroundStyle(Tema.parlak)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -127,22 +127,29 @@ struct KuyrukEkrani: View {
     }
 
     @ViewBuilder private func acDugmesi(_ oge: KuyrukOgesi) -> some View {
-        if let rota = acilacakRota(oge) {
+        if let rota = Self.acilacakRota(oge) {
             Button("Aç") { git(rota) }.dugme(.ikincil, .kucuk)
                 .accessibilityLabel(Text(verbatim: "\(oge.baslik ?? oge.ad ?? oge.etiket) kaydını aç"))
         }
     }
 
-    private func acilacakRota(_ oge: KuyrukOgesi) -> Rota? {
+    static func acilacakRota(_ oge: KuyrukOgesi) -> Rota? {
+        if oge.tur == "varyant" {
+            let parcalar = oge.etiket.split(separator: ":", omittingEmptySubsequences: false)
+            if parcalar.count == 3, parcalar[0] == "varyant", !parcalar[1].isEmpty, !parcalar[2].isEmpty {
+                return .isKaydi(String(parcalar[1]))
+            }
+        }
         guard let ad = oge.ad else { return nil }
         return switch oge.tur {
         case "is", "muzik-degisim", "cekim-yeniden": .isKaydi(ad)
+        case "taslak", "varyant": ad.isEmpty ? nil : .isKaydi(ad)
         case "kesif": .kesif(ad)
         default: nil
         }
     }
 
-    private func turAdi(_ tur: String) -> String {
+    static func turAdi(_ tur: String) -> String {
         switch tur {
         case "is": "Video"
         case "kesif": "Keşif"
@@ -151,6 +158,8 @@ struct KuyrukEkrani: View {
         case "muzik-degisim": "Müzik değişimi"
         case "cekim-yeniden": "Çekim yeniden"
         case "varyant": "Varyant"
+        case "bakim": "Bakım temizliği"
+        case "baslangic": "Başlangıç"
         default: tur
         }
     }

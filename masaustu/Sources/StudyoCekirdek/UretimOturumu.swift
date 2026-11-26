@@ -258,7 +258,7 @@ public final class UretimOturumu {
     public var serit: Serit? { kayit.flatMap(uretimSeridi) }
     public var bekliyor: Bool { durdurIstegi.bekliyor || surdurIstegi.bekliyor }
     private var kapali: Bool { kilitli || bekliyor }
-    private var bekleyenYanKosular: [String] {
+    public var bekleyenYanKosular: [String] {
         guard kayit?.durum == .bitti else { return [] }
         let etiketler = ["taslak:\(ad)", "muzik-degisim:\(ad)", "cekim-yeniden:\(ad)"]
         return (model.durum?.sira.bekleyenler ?? []).filter {

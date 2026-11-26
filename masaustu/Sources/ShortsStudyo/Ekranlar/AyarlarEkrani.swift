@@ -185,11 +185,12 @@ private struct BakimBolumu: View {
         let anahtar = kalem.anahtar
         let kaynaklar = anahtar == "kaynaklar"
         let dizin = kaynaklar ? "kaynak" : "ara"
+        let bitmisIsler = isler.filter { $0.durum == "bitti" }
         return VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
             Text(verbatim: "Silinecek: \(kalem.ad)")
                 .font(Tema.Yazi.ikincilKalin).foregroundStyle(Tema.acik)
                 .accessibilityAddTraits(.isHeader)
-            ForEach(isler.filter { $0.durum == "bitti" }, id: \.ad) { isKaydi in
+            ForEach(bitmisIsler, id: \.ad) { isKaydi in
                 HStack(spacing: Tema.Bosluk.s) {
                     Text(verbatim: "isler/\(isKaydi.ad)/\(dizin)/").font(Tema.gunlukKucuk)
                     if kaynaklar {
@@ -198,18 +199,18 @@ private struct BakimBolumu: View {
                 }
                 .foregroundStyle(Tema.solukGumus)
             }
-            Text(verbatim: "En çok \(boyutBicimi(kalem.boyut)) silinir; süren işlere dokunulmaz.")
+            Text(verbatim: "En çok \(boyutBicimi(kalem.boyut)) silinir. Süren ya da sırada koşusu olan işler atlanır.")
                 .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
             if kaynaklar {
                 UyariSatiri(metin: "Bu işlerde tek çekim yeniden üretme ve kanca varyantı artık yapılamaz.")
             }
             HStack(spacing: Tema.Bosluk.s) {
                 Button("Kalıcı olarak sil") {
-                    oturum.temizle(anahtarlar: [anahtar])
+                    oturum.temizle(anahtarlar: [anahtar], isler: bitmisIsler.map(\.ad))
                     secilen = nil
                 }
                 .dugme(.tehlike, .kucuk)
-                .disabled(oturum.bekliyor)
+                .disabled(oturum.bekliyor || bitmisIsler.isEmpty)
                 Button("Vazgeç") { secilen = nil }.dugme(.sessiz, .kucuk)
             }
         }

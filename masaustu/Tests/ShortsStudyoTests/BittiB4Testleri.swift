@@ -25,6 +25,27 @@ struct BittiB4Testleri {
         try onayDugmesiniDogrula(kod, istek: "degistir(", dugme: "Evet, müziği değiştir")
     }
 
+    @Test func siradakiKosularYalnizIptalEtDugmesindenIptalEdilir() throws {
+        let kod = try kaynakKodu()
+        let baslangic = try #require(kod.range(of: "struct B4DurdurmaNotu: View"))
+        let bitis = try #require(kod.range(of: "\nstruct YayinPaketiIcerigi: View"))
+        let bolum = String(kod[baslangic.lowerBound..<bitis.lowerBound])
+        try onayDugmesiniDogrula(bolum, istek: "oturum.durdur()", dugme: "İptal et")
+
+        // Eylemin doğrudan düğmeye verilmesi de (`action: oturum.durdur`) çağrı sayılır.
+        let kalip = try NSRegularExpression(pattern: #"\.\s*(?:iptal|durdur)\b|\b(?:iptal|durdur)\s*(?=\()"#)
+        let cagrilar = kalip.matches(in: bolum, range: NSRange(bolum.startIndex..<bolum.endIndex, in: bolum))
+        #expect(cagrilar.count == 1)
+        for cagri in cagrilar {
+            let aralik = try #require(Range(cagri.range, in: bolum))
+            #expect(bolum[..<aralik.lowerBound].suffix(200).contains(#"Button("İptal et")"#))
+        }
+        for metin in ["Taslak önizleme", "Müzik değişimi", "Çekim yeniden üretme",
+                      "Kanca varyantı (başlamamış ücretli seslendirme iptal edilir)", "Çalışan varyant durdurulmaz."] {
+            #expect(bolum.contains(metin), "\(metin)")
+        }
+    }
+
     @Test func ucretOnayiKarakterSayisiniAdayVeGuncelKancaylaHesaplar() throws {
         let kod = try kaynakKodu()
         #expect(kod.contains("varyantKarakterSayisi(kanca: kanca, aday: aday, ucret: ucret)"))

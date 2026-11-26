@@ -21,15 +21,15 @@ public final class BakimOturumu {
 
     deinit { gorev?.cancel() }
 
-    public func temizle(anahtarlar: [String]) {
-        guard temizlemeVar, !bekliyor, !anahtarlar.isEmpty,
+    public func temizle(anahtarlar: [String], isler: [String]) {
+        guard temizlemeVar, !bekliyor, !anahtarlar.isEmpty, !isler.isEmpty,
               anahtarlar.allSatisfy(BakimKalemi.temizlemeAnahtariGecerli) else { return }
         bekliyor = true
         hata = nil
         kabulEdildi = false
         gorev = Task { [weak self, api] in
             guard !Task.isCancelled else { return }
-            let sonuc = await api.bakimTemizle(anahtarlar: anahtarlar, isler: nil)
+            let sonuc = await api.bakimTemizle(anahtarlar: anahtarlar, isler: isler)
             guard !Task.isCancelled else { return }
             switch sonuc {
             case .tamam(_, let yanit) where yanit.kabul:

@@ -52,22 +52,61 @@ struct BittiB4Oturumlari {
 
 struct B4DurdurmaNotu: View {
     let oturum: UretimOturumu
+    @State private var onayAnahtari: String?
 
     var body: some View {
+        let bekleyenler = oturum.bekleyenYanKosular
         Group {
-            if oturum.durdurGorunur || oturum.bilgi != nil || oturum.hata != nil {
+            if !bekleyenler.isEmpty || oturum.bilgi != nil || oturum.hata != nil {
                 VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
-                    if oturum.durdurGorunur {
-                        Button("Sıradaki koşuları iptal et", action: oturum.durdur)
-                            .dugme(.tehlike, .kucuk)
-                            .disabled(!oturum.durdurEtkin)
+                    if !bekleyenler.isEmpty {
+                        if let onayAnahtari, onayAnahtari == oturum.durdurmaAnahtari {
+                            iptalOnayi(bekleyenler)
+                        } else {
+                            Button("Sıradaki koşuları iptal et") { onayAnahtari = oturum.durdurmaAnahtari }
+                                .dugme(.tehlike, .kucuk)
+                                .disabled(!oturum.durdurEtkin)
+                        }
                     }
                     if let bilgi = oturum.bilgi { BilgiKutusu(metin: bilgi) }
                     if let hata = oturum.hata { HataKutusu(ileti: hata) }
                 }
             }
         }
-        .onChange(of: oturum.durdurmaAnahtari, initial: true) { _, _ in oturum.durdurmaSirasiDegisti() }
+        .onChange(of: oturum.durdurmaAnahtari, initial: true) { _, _ in
+            onayAnahtari = nil
+            oturum.durdurmaSirasiDegisti()
+        }
+    }
+
+    private func iptalOnayi(_ bekleyenler: [String]) -> some View {
+        B4Karti {
+            KenarBasligi(metin: "İptal edilecek koşular")
+            ForEach(bekleyenler, id: \.self) { etiket in
+                B4Notu(metin: kosuAdi(etiket))
+            }
+            B4Notu(metin: "Çalışan varyant durdurulmaz.")
+            AkisDuzeni(aralik: Tema.Bosluk.s) {
+                Button("İptal et") {
+                    guard onayAnahtari != nil, onayAnahtari == oturum.durdurmaAnahtari else { return }
+                    oturum.durdur()
+                    onayAnahtari = nil
+                }
+                .dugme(.tehlike, .kucuk)
+                .disabled(!oturum.durdurEtkin)
+                Button("Vazgeç") { onayAnahtari = nil }.dugme(.sessiz, .kucuk)
+            }
+        }
+    }
+
+    private func kosuAdi(_ etiket: String) -> String {
+        switch etiket.prefix(while: { $0 != ":" }) {
+        case "taslak": "Taslak önizleme"
+        case "muzik-degisim": "Müzik değişimi"
+        case "cekim-yeniden": "Çekim yeniden üretme"
+        case "varyant": "Kanca varyantı (başlamamış ücretli seslendirme iptal edilir)"
+        default: etiket
+        }
     }
 }
 

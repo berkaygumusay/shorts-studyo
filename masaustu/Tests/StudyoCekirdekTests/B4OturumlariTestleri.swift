@@ -38,8 +38,10 @@ struct B4OturumlariTestleri {
         oturum.okuma.uygula(ozet)
         api.ekle("bakimTemizle", ApiSonuc<BakimTemizlemeYaniti>.hata(durum: 423, ileti: "kilitli"))
 
-        oturum.temizle(anahtarlar: ["kaynaklar"])
-        oturum.temizle(anahtarlar: ["kaynaklar"])
+        oturum.temizle(anahtarlar: ["kaynaklar"], isler: [])
+        #expect(!oturum.bekliyor)
+        oturum.temizle(anahtarlar: ["kaynaklar"], isler: ["rdr2-ornek-konu"])
+        oturum.temizle(anahtarlar: ["kaynaklar"], isler: ["rdr2-ornek-konu"])
 
         #expect(await bekle { oturum.hata == "Sunucu kilitli; temizlik yapılamadı" })
         #expect(api.cagri("bakimTemizle") == 1)
