@@ -55,6 +55,9 @@ public protocol StudyoAPI: Sendable {
     /// API v3: çalışan özellikler. Eski sunucuda 404.
     func yetenekler() async -> ApiSonuc<Yetenekler>
     func bakim() async -> ApiSonuc<BakimOzeti>
+    func stiller() async -> ApiSonuc<StilListesi>
+    func marka() async -> ApiSonuc<MarkaSeti>
+    func muzikKitapligi() async -> ApiSonuc<MuzikKitapligi>
     func isSureleri(ad: String) async -> ApiSonuc<AsamaSureleri>
     func kontrolRaporu(kaynak: MedyaKaynagi) async -> ApiSonuc<KontrolRaporuV3>
     func cekimler(ad: String) async -> ApiSonuc<CekimListesi>
@@ -62,6 +65,7 @@ public protocol StudyoAPI: Sendable {
     func olayIstegi(yol: OlayYolu, sonra: Int) -> URLRequest
     func medyaURL(ad: String, anahtar: MedyaAnahtari) -> URL
     func paketMedyaURL(kimlik: String, anahtar: MedyaAnahtari) -> URL
+    func muzikMedyaURL(kimlik: String) -> URL
     func medyaCerezi() -> HTTPCookie?
     /// Seçili kaydın SSE kaynağı; kaynağı olmayan uygulamalar (önizleme, testler) nil verir ve akış açılmaz.
     func olayKaynagi(yol: OlayYolu) -> OlayKaynagi?
@@ -74,6 +78,10 @@ public extension StudyoAPI {
     func kontrolRaporu(kaynak: MedyaKaynagi) async -> ApiSonuc<KontrolRaporuV3> { .hata(durum: 404, ileti: "yok") }
     func cekimler(ad: String) async -> ApiSonuc<CekimListesi> { .hata(durum: 404, ileti: "yok") }
     func bakim() async -> ApiSonuc<BakimOzeti> { .hata(durum: 404, ileti: "yok") }
+    func stiller() async -> ApiSonuc<StilListesi> { .hata(durum: 404, ileti: "yok") }
+    func marka() async -> ApiSonuc<MarkaSeti> { .hata(durum: 404, ileti: "yok") }
+    func muzikKitapligi() async -> ApiSonuc<MuzikKitapligi> { .hata(durum: 404, ileti: "yok") }
+    func muzikMedyaURL(kimlik: String) -> URL { URL(string: "http://127.0.0.1:1/")! }
 
     /// İş ve paket medyası için tek giriş: görsel baytları ve video adresi buradan, kaynağa göre doğru uca gider.
     func medya(kaynak: MedyaKaynagi, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> {
@@ -390,6 +398,9 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
     public func ajanModelleri() async -> ApiSonuc<AjanModelleri> { await get(AjanModelleri.self, "/api/ajan/modeller") }
     public func yetenekler() async -> ApiSonuc<Yetenekler> { await get(Yetenekler.self, "/api/yetenekler") }
     public func bakim() async -> ApiSonuc<BakimOzeti> { await get(BakimOzeti.self, "/api/bakim") }
+    public func stiller() async -> ApiSonuc<StilListesi> { await get(StilListesi.self, "/api/stiller") }
+    public func marka() async -> ApiSonuc<MarkaSeti> { await get(MarkaSeti.self, "/api/marka") }
+    public func muzikKitapligi() async -> ApiSonuc<MuzikKitapligi> { await get(MuzikKitapligi.self, "/api/muzik") }
 
     public func isSureleri(ad: String) async -> ApiSonuc<AsamaSureleri> {
         await adli(ad) { await get(AsamaSureleri.self, "/api/is/\(ad)/sureler") }
@@ -429,6 +440,10 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
 
     public func medyaURL(ad: String, anahtar: MedyaAnahtari) -> URL {
         adres("/api/is/\(Self.yolParcasi(ad))/medya/\(anahtar.rawValue)")
+    }
+
+    public func muzikMedyaURL(kimlik: String) -> URL {
+        adres("/api/muzik/\(Self.yolParcasi(kimlik))/medya")
     }
 
     public func paketMedyaURL(kimlik: String, anahtar: MedyaAnahtari) -> URL {

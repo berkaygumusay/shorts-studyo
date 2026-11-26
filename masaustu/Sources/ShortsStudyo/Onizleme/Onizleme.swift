@@ -178,7 +178,13 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     func kesifIptal(kimlik: String) async -> ApiSonuc<IptalYaniti> { .hata(durum: 400, ileti: Self.yok) }
     func isOku(ad: String) async -> ApiSonuc<IsYaniti> {
         switch senaryo {
-        case "bitti", "bitti-dar": return oku("is-bitti.json", IsYaniti.self)
+        case "bitti":
+            let sonuc = oku("is-bitti.json", IsYaniti.self)
+            guard case .tamam(let d, var y) = sonuc else { return sonuc }
+            y.stil = "klasik"
+            y.muzik = IsMuzigi(kimlik: "m-ornek00001", ad: "Örnek parça", gecici: false)
+            return .tamam(durum: d, veri: y)
+        case "bitti-dar": return oku("is-bitti.json", IsYaniti.self)
         case "uretim-hata", "rapor":
             guard case .tamam(let d, var y) = oku("is-uretim.json", IsYaniti.self) else { return oku("is-uretim.json", IsYaniti.self) }
             y.kayit.durum = .hata
@@ -194,9 +200,14 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         }
         guard let s = senaryo, s.hasPrefix("metin") else { return oku("is-uretim.json", IsYaniti.self) }
         guard case .tamam(let d, let y) = oku("is-metin-onayi.json", IsYaniti.self) else { return oku("is-metin-onayi.json", IsYaniti.self) }
-        return .tamam(durum: d, veri: MetinOrnegi.yanit(y.kayit, uyari: s == "metin-uyari" || s == "metin-dar",
-                                                       taslakMetni: s == "metin-cakisma" ? MetinOrnegi.yeniTaslak : MetinOrnegi.metin,
-                                                       sha: s == "metin-cakisma" ? String(repeating: "ab", count: 32) : MetinOrnegi.sha))
+        var yanit = MetinOrnegi.yanit(y.kayit, uyari: s == "metin-uyari" || s == "metin-dar",
+                                     taslakMetni: s == "metin-cakisma" ? MetinOrnegi.yeniTaslak : MetinOrnegi.metin,
+                                     sha: s == "metin-cakisma" ? String(repeating: "ab", count: 32) : MetinOrnegi.sha)
+        if s == "metin" {
+            yanit.stil = "klasik"
+            yanit.muzik = IsMuzigi(kimlik: nil, ad: "Geçici müzik", gecici: true)
+        }
+        return .tamam(durum: d, veri: yanit)
     }
     func metinDuzelt(ad: String, not: String) async -> ApiSonuc<IsKaydi> { .hata(durum: 400, ileti: Self.yok) }
     func metinOnayla(ad: String, metin: String, taslakSha: String, uyarilariKabul: Bool) async -> ApiSonuc<IsKaydi> { .hata(durum: 400, ileti: Self.yok) }
@@ -220,9 +231,15 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     func ajanModelleri() async -> ApiSonuc<AjanModelleri> { oku("ajan-modeller.json", AjanModelleri.self) }
     func ajanModelleriKaydet(genel: String?, asamalar: [String: String?]?) async -> ApiSonuc<AjanModelleri> { .hata(durum: 400, ileti: Self.yok) }
     func yetenekler() async -> ApiSonuc<Yetenekler> {
+        let kitaplik: Set<String> = ["stil_hazir", "marka_seti", "muzik_kitapligi"]
+        let uretim: Set<String> = ["asama_sureleri", "kontrol_yapisal", "cekimler"]
         switch senaryo {
-        case "uretim", "uretim-hata", "rapor", "bitti", "bitti-dar", "paket":
-            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: ["asama_sureleri", "kontrol_yapisal", "cekimler"]))
+        case "stiller", "muzik", "muzik-bos", "metin":
+            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: kitaplik))
+        case "bitti":
+            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: uretim.union(kitaplik)))
+        case "uretim", "uretim-hata", "rapor", "bitti-dar", "paket":
+            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: uretim))
         case "galeri", "galeri-bos", "galeri-secim", "karsilastir":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: ["asama_sureleri", "kontrol_yapisal"]))
         case "ayarlar":
@@ -238,6 +255,19 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     }
     func cekimler(ad: String) async -> ApiSonuc<CekimListesi> { oku("v3/cekimler.json", CekimListesi.self) }
     func bakim() async -> ApiSonuc<BakimOzeti> { oku("v3/bakim.json", BakimOzeti.self) }
+    func stiller() async -> ApiSonuc<StilListesi> {
+        let sonuc = oku("v3/stiller.json", StilListesi.self)
+        guard case .tamam(let d, var liste) = sonuc else { return sonuc }
+        liste.ogeler.append(contentsOf: OnizlemeVerileri.ekStiller)
+        return .tamam(durum: d, veri: liste)
+    }
+    func marka() async -> ApiSonuc<MarkaSeti> { oku("v3/marka.json", MarkaSeti.self) }
+    func muzikKitapligi() async -> ApiSonuc<MuzikKitapligi> {
+        let sonuc = oku("v3/muzik.json", MuzikKitapligi.self)
+        guard case .tamam(let d, var kitaplik) = sonuc else { return sonuc }
+        kitaplik.ogeler.append(contentsOf: OnizlemeVerileri.ekMuzikParcalari)
+        return .tamam(durum: d, veri: kitaplik)
+    }
     func olayIstegi(yol: OlayYolu, sonra: Int) -> URLRequest { URLRequest(url: URL(string: "http://127.0.0.1:1/")!) }
     func medyaURL(ad: String, anahtar: MedyaAnahtari) -> URL { URL(string: "http://127.0.0.1:1/")! }
     func paketMedyaURL(kimlik: String, anahtar: MedyaAnahtari) -> URL { URL(string: "http://127.0.0.1:1/")! }

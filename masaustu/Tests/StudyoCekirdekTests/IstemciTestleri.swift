@@ -188,6 +188,35 @@ struct IstemciTestleri {
         #expect(kayitlar.allSatisfy { $0.metot == "GET" && $0.govde.isEmpty })
     }
 
+    @Test func kitaplik_okuma_uclari() async {
+        let istemci = kur([
+            SahteProtokol.json(200, metin(ornek("v3/stiller.json"))),
+            SahteProtokol.json(200, metin(ornek("v3/marka.json"))),
+            SahteProtokol.json(200, metin(ornek("v3/muzik.json"))),
+        ])
+        let stiller = await istemci.stiller()
+        let marka = await istemci.marka()
+        let muzik = await istemci.muzikKitapligi()
+        #expect(stiller.veri?.ogeler.first?.kimlik == "klasik")
+        #expect(marka.veri?.stil == "klasik")
+        #expect(muzik.veri?.ogeler.first?.kimlik == "m-ornek00001")
+
+        let kayitlar = istekler
+        #expect(kayitlar.map { $0.url.path } == ["/api/stiller", "/api/marka", "/api/muzik"])
+        #expect(kayitlar.allSatisfy { $0.metot == "GET" && $0.govde.isEmpty })
+    }
+
+    @Test func muzik_medya_url_kimligi_dogrular() {
+        let istemci = kur([])
+        #expect(istemci.muzikMedyaURL(kimlik: "m-ornek00001").absoluteString ==
+                "http://127.0.0.1:4317/api/muzik/m-ornek00001/medya")
+        for kimlik in ["../x", "", "A", "-x", "x?y", String(repeating: "a", count: 65)] {
+            let url = istemci.muzikMedyaURL(kimlik: kimlik)
+            #expect(url.absoluteString == "http://127.0.0.1:4317/api/muzik/_gecersiz/medya")
+        }
+        #expect(istekler.isEmpty)
+    }
+
     @Test func v3_okuma_gecersiz_adla_istek_atmaz() async {
         let istemci = kur([])
         let sureler = await istemci.isSureleri(ad: "../x")

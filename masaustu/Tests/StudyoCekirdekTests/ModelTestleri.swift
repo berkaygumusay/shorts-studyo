@@ -87,6 +87,32 @@ struct ModelTestleri {
         #expect(i.kontrolRaporu != nil)
     }
 
+    @Test func is_yaniti_stil_ve_muzigi_cozer() throws {
+        var j = try JSONSerialization.jsonObject(with: ornek("is-bitti.json")) as! [String: Any]
+        j["stil"] = "klasik"
+        let muzik: [String: Any] = ["kimlik": "m-ornek00001", "ad": "Örnek parça", "gecici": false]
+        j["muzik"] = muzik
+        let i = try StudyoJSON.coz(IsYaniti.self, JSONSerialization.data(withJSONObject: j))
+        #expect(i.stil == "klasik")
+        #expect(i.muzik == IsMuzigi(kimlik: "m-ornek00001", ad: "Örnek parça", gecici: false))
+    }
+
+    @Test func eski_is_yanitinda_stil_ve_muzik_yoktur() throws {
+        let i = try StudyoJSON.coz(IsYaniti.self, ornek("is-bitti.json"))
+        #expect(i.stil == nil)
+        #expect(i.muzik == nil)
+    }
+
+    @Test func bozuk_muzik_is_yanitini_dusurmez() throws {
+        var j = try JSONSerialization.jsonObject(with: ornek("is-bitti.json")) as! [String: Any]
+        j["stil"] = "klasik"
+        j["muzik"] = 5
+        let i = try StudyoJSON.coz(IsYaniti.self, JSONSerialization.data(withJSONObject: j))
+        #expect(i.kayit.asama == .bitti)
+        #expect(i.stil == "klasik")
+        #expect(i.muzik == nil)
+    }
+
     @Test func ajan_modelleri() throws {
         let a = try StudyoJSON.coz(AjanModelleri.self, ornek("ajan-modeller.json"))
         #expect(a.modeller.map(\.kimlik) == ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"])

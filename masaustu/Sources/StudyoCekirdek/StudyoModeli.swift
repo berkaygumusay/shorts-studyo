@@ -56,9 +56,23 @@ public final class StudyoModeli {
         YetenekliOkuma(yetenek: "bakim", model: self) { [api] in await api.bakim() }
     }
 
+    public func stilOkuma() -> YetenekliOkuma<StilListesi> {
+        YetenekliOkuma(yetenek: "stil_hazir", model: self) { [api] in await api.stiller() }
+    }
+
+    public func markaOkuma() -> YetenekliOkuma<MarkaSeti> {
+        YetenekliOkuma(yetenek: "marka_seti", model: self) { [api] in await api.marka() }
+    }
+
+    public func muzikOkuma() -> YetenekliOkuma<MuzikKitapligi> {
+        YetenekliOkuma(yetenek: "muzik_kitapligi", model: self) { [api] in await api.muzikKitapligi() }
+    }
+
     public func videoURL(_ k: MedyaKaynagi) -> URL {
         api.medyaURL(kaynak: k, anahtar: .video)
     }
+
+    public func muzikMedyaURL(_ kimlik: String) -> URL { api.muzikMedyaURL(kimlik: kimlik) }
 
     public func medyaCerezi() -> HTTPCookie? { api.medyaCerezi() }
 
