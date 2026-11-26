@@ -4,16 +4,19 @@ import path from "node:path";
 import { z } from "zod";
 import { type Ajan, type AjanAsamasi } from "./ajan.js";
 import { KILIT_ILETISI, type Butunluk, type Izin } from "./butunluk.js";
-import { cekimlerOku, guvenliIsDizini, kaynakAnaliziOkuyucu, videoKimligi } from "./cekimler-oku.js";
-import { cekimleriDogrula, cekimleriKur, ffprobeBoyut, ffprobeSure, metniDondur, onayliMetniDogrula, paketiKur, type BoyutOlcer, type KapiUyarisi, type SureOlcer } from "./dondur.js";
+import { cekimlerOku, donmusTabloOku, guvenliIsDizini, kaynakAnaliziOkuyucu, videoKimligi } from "./cekimler-oku.js";
+import { cekimMuziginiHazirla, cekimleriDogrula, cekimleriKur, ffprobeBoyut, ffprobeSure, metniDondur, onayliMetniDogrula, paketiKur, type BoyutOlcer, type KapiUyarisi, type SureOlcer } from "./dondur.js";
 import { kelimeAzamiOku, metinSorunu, oyunBilgisi, type OyunHam } from "./kanca.js";
 import { gecis, isListele, isOku, isYaz, sifirla, taslakOku as taslakDosyasiOku, taslakYaz } from "./durum.js";
 import { AjanCiktiHatasi, AjanOturumYokHatasi, AjanSinirHatasi, AltyapiHatasi, Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, KapiIhlali, Kilitli, MotorHatasi, Reddedildi } from "./hatalar.js";
 import { ajanOlaySuzgeci, okunurYollar } from "./ajan-izinleri.js";
 import { medyaYolu } from "./medya.js";
+import type { MarkaDurumu } from "./marka.js";
 import { araSil, kaynaklariSil, type Motor } from "./motor.js";
+import { muzikBilgisiOku, muzikIsaretiSha } from "./muzik.js";
 import { gizliKarakterVar, KurguBakisiSemasi, KurguCiktisiSemasi, MetinCiktisiSemasi, MetinDenetimiSemasi, type KurguBakisi, type KurguCiktisi, type MetinCiktisi } from "./semalar.js";
 import { kaydetVeYayinla, YAZ_ONEKI, type OlayYayini, type Rezervasyon, type Sira } from "./sira.js";
+import { depoAyariOku, stilKimliginiDogrula } from "./stiller.js";
 import { ADIMLAR, ADIM_SURELERI_AZAMI, type Adim, type AdimSuresi, type IsKaydi, type Kesif, type Olay } from "./tipler.js";
 import { duzDosyaOku } from "./duz-dosya.js";
 import { ayiracMi, maddeSatiri, SATIR_BAYT_AZAMI } from "./kontrol-raporu.js";
@@ -36,6 +39,7 @@ export type IsAkisiBagimliliklari = {
   sureOlcer?: SureOlcer;
   /** Kanıt kartlı çekimlerde kaynak video boyutu ölçer (varsayılan ffprobe); testlerde enjekte edilir. */
   boyutOlcer?: BoyutOlcer;
+  marka?: () => MarkaDurumu;
 };
 
 const AZAMI_AD = 64;
@@ -71,12 +75,8 @@ type KalipKatalogu = z.infer<typeof KalipAyariSemasi>["kurgu"]["kaliplar"];
 const KALIP_EKSENLERI = ["acilis", "ritim", "kart"] as const;
 
 function kalipKataloguOku(depo: string): KalipKatalogu | null {
-  try {
-    const sonuc = KalipAyariSemasi.safeParse(JSON.parse(fs.readFileSync(path.join(depo, "ayar.json"), "utf8")));
-    return sonuc.success ? sonuc.data.kurgu.kaliplar : null;
-  } catch {
-    return null;
-  }
+  const sonuc = KalipAyariSemasi.safeParse(depoAyariOku(depo));
+  return sonuc.success ? sonuc.data.kurgu.kaliplar : null;
 }
 
 const TaslakSonucSemasi = z.object({
@@ -87,6 +87,7 @@ const TaslakSonucSemasi = z.object({
   genislik: z.number().int().positive().nullable(),
   yukseklik: z.number().int().positive().nullable(),
   hata: z.string().nullable(),
+  muzik_sha: z.string().nullable().optional(),
 });
 
 export type TaslakDurumu = {
@@ -106,7 +107,7 @@ function taslakDizininiDenetle(dizin: string): void {
 
 /** Koşu türü: hazırlık/üretim durdurulunca `durduruldu`; yan koşular (düzelt/denetle) `bekliyor`a döner. */
 type Tur = "hazirlik" | "yan" | "uretim";
-type Takip = { adim: Adim | null; asama: string };
+type Takip = { adim: Adim | null; asama: string; durumKoru?: boolean };
 
 function iptalHatasi(): Error {
   const e = new Error("iş iptal edildi");
@@ -239,8 +240,11 @@ export class IsAkisi {
 
     const sonuc = this.taslakSonucuOku(ad);
     if (sonuc === null) return bos;
-    const { hata, ...bilgi } = sonuc;
-    if (bilgi.cekimler_sha !== kayit.cekimler_sha) return { ...bilgi, durum: "eski" };
+    const { hata, muzik_sha, ...bilgi } = sonuc;
+    if (bilgi.cekimler_sha !== kayit.cekimler_sha ||
+        (muzik_sha === undefined ? kayit.muzik_secim !== undefined : muzik_sha !== muzikIsaretiSha(this.b.k, ad))) {
+      return { ...bilgi, durum: "eski" };
+    }
     if (bilgi.durum === "hata") return { ...bilgi, hata };
     return { ...bilgi, durum: this.taslakVideoYolu(ad, kayit) === null ? "yok" : "hazir" };
   }
@@ -279,6 +283,7 @@ export class IsAkisi {
     let hata: string | null = null;
     let genislik: number | null = null;
     let yukseklik: number | null = null;
+    let muzikSha: string | null | undefined;
     try {
       this.kilitDenetle();
       const kayit = this.varOlan(ad);
@@ -288,6 +293,7 @@ export class IsAkisi {
       cekimleriDogrula(this.b.k, ad, sha);
       if (!cekimlerOku(this.b.k, ad, kayit).kaynaklar_var) throw new Cakisma(TASLAK_KAYNAK_YOK);
       for (const alt of ["cikti", "ara", "ara/cekim"]) taslakDizininiDenetle(path.join(dizin, alt));
+      muzikSha = muzikIsaretiSha(this.b.k, ad) ?? (kayit.muzik_secim === undefined ? undefined : null);
       await this.b.motor.taslak(ad, sinyal);
       if (sinyal.aborted) return;
       const video = this.taslakVideoYolu(ad, kayit);
@@ -311,7 +317,8 @@ export class IsAkisi {
     const yol = path.join(ara, "taslak.json");
     const gecici = `${yol}.${randomUUID()}.tmp`;
     const sonuc = { durum: hata === null ? "hazir" : "hata", cekimler_sha: sha, uretim: this.simdi(),
-      sure_ms: Math.round(performance.now() - baslangic), genislik, yukseklik, hata };
+      sure_ms: Math.round(performance.now() - baslangic), genislik, yukseklik, hata,
+      ...(muzikSha === undefined ? {} : { muzik_sha: muzikSha }) };
     try {
       fs.writeFileSync(gecici, JSON.stringify(sonuc) + "\n", { flag: "wx" });
       fs.renameSync(gecici, yol);
@@ -457,6 +464,46 @@ export class IsAkisi {
     }
     // Depolanan kayıt döner (tahmin değil): iptalin sonucunu koşunun kendisi yazar.
     return structuredClone(this.bellek.get(ad) ?? kayit);
+  }
+
+  stilAyarla(ad: string, stil: string | null): IsKaydi {
+    this.kilitDenetle();
+    const kayit = this.varOlan(ad);
+    if (kayit.asama === "bitti" || kayit.adimlar.kurgu === "bitti") throw new Cakisma("çekim tablosu dondurulmuş", "is_bitti");
+    this.kurcalandiDenetle(kayit);
+    stilKimliginiDogrula(this.b.k.depo, stil);
+    this.girisYaz(ad, { ...kayit, stil });
+    return this.varOlan(ad);
+  }
+
+  private muzikAyarKaydi(ad: string): IsKaydi {
+    this.kilitDenetle();
+    const kayit = this.varOlan(ad);
+    if (kayit.asama === "bitti" || kayit.adimlar.kur === "bitti") throw new Cakisma("iş render edilmiş", "is_bitti");
+    this.kurcalandiDenetle(kayit);
+    return kayit;
+  }
+
+  async muzikAyarla(ad: string, secim: NonNullable<IsKaydi["muzik_secim"]>): Promise<IsKaydi> {
+    let kayit = this.muzikAyarKaydi(ad);
+    if (secim.kimlik !== null) {
+      const { ogeler } = await this.b.motor.muzikListe();
+      kayit = this.muzikAyarKaydi(ad);
+      if (!ogeler.some((o) => o.kimlik === secim.kimlik && o.tur === "muzik")) throw new Reddedildi("seçilebilir müzik bulunamadı");
+    }
+    const muzik = kayit.adimlar.muzik;
+    // Önceki seçimle çalışan render tamamlanmış sayılmaz. Sıra döndüğünde yeni müzik ve tablo kullanılır.
+    if (kayit.adimlar.kur !== "bekliyor") kayit = sifirla(kayit, ["kur"]);
+    this.girisYaz(ad, { ...kayit, muzik_secim: secim, adimlar: { ...kayit.adimlar, muzik: "bekliyor" } });
+    if (muzik === "bitti") {
+      void this.kuyrugaAl(ad, "yan", async (sinyal, takip) => {
+        const guncel = this.varOlan(ad);
+        if (guncel.asama === "uretim" && guncel.adimlar.muzik === "bekliyor" && guncel.adimlar.zaman === "bitti") {
+          await this.muzikKos(ad, sinyal, takip, true);
+        }
+      }, undefined, true);
+    }
+    return this.varOlan(ad);
   }
 
   surdur(ad: string): IsKaydi {
@@ -692,8 +739,8 @@ export class IsAkisi {
    * İşin koşusunu sıraya alır. Dönen söz hiçbir zaman reddedilmez: koşu bitince (ya da hiç çalışmadan
    * düşürülünce) işin son kaydıyla çözülür.
    */
-  private kuyrugaAl(ad: string, tur: Tur, govde: (sinyal: AbortSignal, takip: Takip) => Promise<void>, birak?: () => void): Promise<IsKaydi | null> {
-    const takip: Takip = { adim: null, asama: "başlangıç" };
+  private kuyrugaAl(ad: string, tur: Tur, govde: (sinyal: AbortSignal, takip: Takip) => Promise<void>, birak?: () => void, durumKoru = false): Promise<IsKaydi | null> {
+    const takip: Takip = { adim: null, asama: "başlangıç", durumKoru };
     const son = (): IsKaydi | null => {
       try {
         return this.bellek.get(ad) ?? isOku(this.b.k, ad);
@@ -719,7 +766,7 @@ export class IsAkisi {
       .catch((h: unknown): IsKaydi | null => {
         // İş hiç çalışmadı (durdur ile sıradan düşürüldü) ya da hata kaydı yazılamadı.
         birak?.();
-        this.calismadanDustu(ad, tur, h);
+        if (!durumKoru) this.calismadanDustu(ad, tur, h);
         return son();
       });
   }
@@ -804,7 +851,7 @@ export class IsAkisi {
       sureMs = kapanan.sureMs;
     }
     if (iptal) {
-      yeni = { ...adimiYap(kayit, "bekliyor"), durum: tur === "yan" ? "bekliyor" : "durduruldu", hata: null };
+      yeni = { ...adimiYap(kayit, "bekliyor"), durum: takip.durumKoru ? kayit.durum : tur === "yan" ? "bekliyor" : "durduruldu", hata: takip.durumKoru ? kayit.hata : null };
       olayIletisi = `${takip.asama} iptal edildi`;
     } else if (h instanceof KapiIhlali) {
       // Ajan, izinli alanın dışındaki dosyalara dokundu: bunlara artık güvenilmez. Başka bir işin ya da
@@ -825,7 +872,7 @@ export class IsAkisi {
       else if (h instanceof Error && h.name === "AjanCiktiHatasi") ileti = h.message;
       else ileti = `${takip.asama} başarısız: ${h instanceof Error ? h.message : "bilinmeyen hata"}`;
       // Yan koşuda (düzelt/denetle) iş metin onayında kalır; kullanıcı yeniden deneyebilir.
-      yeni = { ...adimiYap(kayit, "hata"), durum: tur === "yan" ? "bekliyor" : "hata", hata: { adim, ileti } };
+      yeni = { ...adimiYap(kayit, "hata"), durum: takip.durumKoru ? kayit.durum : tur === "yan" ? "bekliyor" : "hata", hata: { adim, ileti } };
       olayIletisi = kisalt(ileti);
     }
     try {
@@ -845,7 +892,8 @@ export class IsAkisi {
   private adimBasla(ad: string, adim: Adim, takip: Takip): IsKaydi {
     takip.adim = adim;
     takip.asama = adim;
-    const kayit = this.yaz(ad, { ...this.sureAc(gecis(this.varOlan(ad), adim, "suruyor"), adim), durum: "calisiyor" });
+    const onceki = this.varOlan(ad);
+    const kayit = this.yaz(ad, { ...this.sureAc(gecis(onceki, adim, "suruyor"), adim), durum: takip.durumKoru ? onceki.durum : "calisiyor" });
     this.olay(ad, "adim", `${adim} başlıyor`, adim);
     return kayit;
   }
@@ -1233,18 +1281,23 @@ export class IsAkisi {
   }
 
   /** Ajanın taslağından gerçek çekim tablosunu (izin listesiyle) ve yayın metnini kurar; çekim kimliğini döner. */
-  private taslaktanKur(ad: string): string {
+  private taslaktanKur(ad: string): Pick<IsKaydi, "cekimler_sha" | "muzik_tablo"> {
     const kayit = this.uretimKapisi(ad, false);
     const kurgu = this.taslakJson(ad, "kurgu.json");
     const paket = this.taslakJson(ad, "paket.json");
     const uyarilar: KapiUyarisi[] = [];
-    const sha = cekimleriKur(this.b.k, ad, kayit, kurgu, this.b.sureOlcer, this.b.boyutOlcer, (u) => uyarilar.push(u));
+    let muzikTablo: IsKaydi["muzik_tablo"] = kayit.muzik_tablo === undefined ? undefined : null;
+    const secim = kayit.muzik_secim;
+    const sha = cekimleriKur(this.b.k, ad, kayit, kurgu, this.b.sureOlcer, this.b.boyutOlcer, (u) => uyarilar.push(u), undefined, {
+      marka: this.b.marka?.(),
+      muzikTabani: secim?.db === undefined && secim?.ofset === undefined ? undefined : (taban) => { muzikTablo = { taban, bekleyen_sha: null }; },
+    });
     paketiKur(this.b.k, ad, paket);
     // Karşılığı kontrol.py/kur.py'de olmayan denetimler ret değil uyarıdır: kare_uyarilari'na (eski ön kapı uyarıları yerine) yazılır.
     const kapi = uyarilar.slice(0, KARE_UYARI_AZAMI).map((u) => ({ zaman: Math.round(u.zaman * 100) / 100, neden: ajanMetniTemizle(KAPI_UYARI_ONEKI + u.neden, KARE_NEDEN_AZAMI) }));
     const diger = this.varOlan(ad).kare_uyarilari.filter((u) => !u.neden.startsWith(KAPI_UYARI_ONEKI));
     this.yaz(ad, { ...this.varOlan(ad), kare_uyarilari: [...diger.slice(0, Math.max(0, KARE_UYARI_AZAMI - kapi.length)), ...kapi] });
-    return sha;
+    return { cekimler_sha: sha, ...(muzikTablo !== undefined ? { muzik_tablo: muzikTablo } : {}) };
   }
 
   /** Son bakış/ajan kare uyarıları yazılırken ön kapı uyarıları korunur (toplam en çok 20). */
@@ -1315,7 +1368,8 @@ export class IsAkisi {
       const sayi = (kimlik: string) => kullanim[eksen].get(kimlik) ?? 0;
       return katalog[eksen].reduce((a, b) => (sayi(b.kimlik) < sayi(a.kimlik) ? b : a)).kimlik;
     };
-    return { acilis: enAz("acilis"), ritim: enAz("ritim"), kart: enAz("kart") };
+    const acilis = this.b.marka?.().acilis;
+    return { acilis: katalog.acilis.find((o) => o.kimlik === acilis)?.kimlik ?? enAz("acilis"), ritim: enAz("ritim"), kart: enAz("kart") };
   }
 
   /** Kurgu ajanı bir tur çalışır: oturum ve (temizlenmiş) kare uyarıları kayda yazılır. */
@@ -1529,6 +1583,61 @@ export class IsAkisi {
     return sonuc;
   }
 
+  /** Yarım yazımda eski veya sunucunun önceden kaydettiği yeni tablo kabul edilir. */
+  private muzikTablosunuToparla(ad: string, kayit: IsKaydi): void {
+    const tablo = kayit.muzik_tablo;
+    if (tablo?.bekleyen_sha == null) return;
+    const sha = donmusTabloOku(this.b.k, ad, { cekimler_sha: tablo.bekleyen_sha }) === null ? kayit.cekimler_sha : tablo.bekleyen_sha;
+    if (sha === null) throw new AltyapiHatasi("çekim tablosu kaydı yok");
+    cekimleriDogrula(this.b.k, ad, sha);
+    this.yaz(ad, { ...kayit, cekimler_sha: sha, muzik_tablo: { ...tablo, bekleyen_sha: null } });
+  }
+
+  private muzikTablosunuGuncelle(ad: string, kayit: IsKaydi): Partial<IsKaydi> {
+    const { uyari, degisiklik } = cekimMuziginiHazirla(this.b.k, ad, kayit, this.b.sureOlcer);
+    const eskiUyari = KAPI_UYARI_ONEKI + "ayar.muzik.ofset ";
+    const diger = kayit.kare_uyarilari.filter((u) => !u.neden.startsWith(eskiUyari));
+    const kare_uyarilari = uyari === null ? diger : [{ zaman: 0, neden: ajanMetniTemizle(KAPI_UYARI_ONEKI + uyari, KARE_NEDEN_AZAMI) }, ...diger].slice(0, KARE_UYARI_AZAMI);
+    if (degisiklik === null) return { kare_uyarilari };
+    const { sha, taban, yaz } = degisiklik;
+    this.yaz(ad, { ...kayit, muzik_tablo: { taban, bekleyen_sha: sha } });
+    yaz();
+    return { cekimler_sha: sha, muzik_tablo: { taban, bekleyen_sha: null }, kare_uyarilari };
+  }
+
+  private async muzikKos(ad: string, sinyal: AbortSignal, takip: Takip, yenile = false): Promise<void> {
+    const { k, motor } = this.b;
+    for (;;) {
+      if (sinyal.aborted) throw iptalHatasi();
+      this.adimBasla(ad, "muzik", takip);
+      const onceki = this.uretimKapisi(ad, false);
+      const dizin = this.taslakIsDizini(ad);
+      if (gercekYol(path.join(dizin, "ses")) !== path.join(this.#islerGercek, ad, "ses")) throw new Reddedildi("iş ses dizini reddedildi");
+      const tabloVar = onceki.adimlar.kurgu === "bitti";
+      if (tabloVar) this.muzikTablosunuToparla(ad, onceki);
+      const kayit = this.uretimKapisi(ad, tabloVar);
+      const secim = kayit.muzik_secim;
+      try {
+        if (secim?.kimlik != null || yenile || (secim?.kimlik === null && muzikBilgisiOku(k, ad)?.gecici === false)) {
+          await motor.muzikSec(ad, secim?.kimlik ?? null, sinyal);
+        } else {
+          await motor.muzikGecici(ad, sinyal);
+        }
+      } catch (h) {
+        if (!(h instanceof MotorHatasi) || sinyal.aborted || this.varOlan(ad).adimlar.muzik === "suruyor") throw h;
+      }
+      // Motor çalışırken yeni bir seçim kabul edildiyse son seçimle aynı adımı tekrarla.
+      if (this.varOlan(ad).adimlar.muzik !== "suruyor") {
+        yenile = true;
+        continue;
+      }
+      const guncel = this.uretimKapisi(ad, tabloVar);
+      const ek = tabloVar ? this.muzikTablosunuGuncelle(ad, guncel) : {};
+      this.adimBitir(ad, "muzik", ek);
+      return;
+    }
+  }
+
   /**
    * Üretim koşusu: ilk bitmeyen adımdan sürer (seslendir ... temizlik). Ücretli `seslendir` bitmişse yeniden
    * çalışmaz. Pakete yalnız kontrolü geçmiş, sunucunun onaylı metinden kurduğu tablo girer.
@@ -1559,25 +1668,35 @@ export class IsAkisi {
       switch (adim) {
         case "seslendir": {
           this.adimBasla(ad, adim, takip);
-          this.uretimKapisi(ad, false);
+          const kayit = this.uretimKapisi(ad, false);
+          if (kayit.muzik_secim?.kimlik != null) {
+            // Bir parça seçildikten sonra kitaplıktan silinmiş olabilir. Ücretli adıma girmeden yeniden doğrula.
+            const { ogeler } = await motor.muzikListe();
+            const kimlik = this.uretimKapisi(ad, false).muzik_secim?.kimlik;
+            if (kimlik != null && !ogeler.some((o) => o.kimlik === kimlik && o.tur === "muzik")) {
+              throw new Reddedildi("seçilebilir müzik bulunamadı");
+            }
+          }
           await motor.seslendir(ad, sinyal);
           this.adimBitir(ad, adim);
           break;
         }
         case "sik":
-        case "zaman":
-        case "muzik": {
+        case "zaman": {
           this.adimBasla(ad, adim, takip);
           this.uretimKapisi(ad, false);
           if (adim === "sik") await motor.sik(ad, sinyal);
-          else if (adim === "zaman") await motor.zaman(ad, sinyal);
-          else await motor.muzikGecici(ad, sinyal);
+          else await motor.zaman(ad, sinyal);
           if (adim === "sik") {
             // Anlatım 59 sn'yi aşıyorsa kurguya (ajan + render) geçmeden metne dönülür. Ham süre, adım bitmeden ÖNCE
             // ölçülür ve yuvarlanmadan karşılaştırılır (59,04 sn 59,0'a yuvarlanıp geçmesin; ölçüm ile bitiş arasında çökme aralığı kalmasın).
             if (this.anlatimAsildi(ad)) return;
           }
           this.adimBitir(ad, adim);
+          break;
+        }
+        case "muzik": {
+          await this.muzikKos(ad, sinyal, takip);
           break;
         }
         case "kurgu": {
@@ -1612,14 +1731,18 @@ export class IsAkisi {
               cikti = await this.kurguAjani(ad, "kurgu", girdi, sinyal, takip);
             }
           }
-          let sha: string;
+          let tablo: Pick<IsKaydi, "cekimler_sha" | "muzik_tablo">;
           for (;;) {
             if (cikti !== null && cikti.metin_degismeli !== null) {
               this.metneDon(ad, cikti.metin_degismeli.neden);
               return;
             }
+            // Ajan çalışırken gelen seçim, tablo ve süre uyarısı hesaplanmadan önce sese uygulanır.
+            while (this.varOlan(ad).adimlar.muzik !== "bitti") await this.muzikKos(ad, sinyal, takip, true);
+            takip.adim = "kurgu";
+            takip.asama = "kurgu";
             try {
-              sha = this.taslaktanKur(ad);
+              tablo = this.taslaktanKur(ad);
               break;
             } catch (h) {
               if (!(h instanceof Reddedildi)) throw h;
@@ -1641,14 +1764,14 @@ export class IsAkisi {
             }
           }
           // Ajansız (taslaktan kurulan) kurgu kaydı "taslaktan" kapanır: süre tahminine girmez.
-          this.adimBitir(ad, adim, { cekimler_sha: sha, son_red: null, bakis: null, taslak_hazir: false, on_kapi_turu: 0 }, false, ajanKostu ? "bitti" : "taslaktan");
+          this.adimBitir(ad, adim, { ...tablo, son_red: null, bakis: null, taslak_hazir: false, on_kapi_turu: 0 }, false, ajanKostu ? "bitti" : "taslaktan");
           break;
         }
         case "kur": {
           this.adimBasla(ad, adim, takip);
           this.uretimKapisi(ad, true);
           await motor.kur(ad, sinyal);
-          this.adimBitir(ad, adim);
+          if (this.varOlan(ad).adimlar.kur === "suruyor") this.adimBitir(ad, adim);
           break;
         }
         case "kontrol": {

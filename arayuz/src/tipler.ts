@@ -84,6 +84,13 @@ export const AdimSuresiSemasi = z.object({
 export type AdimSuresi = z.infer<typeof AdimSuresiSemasi>;
 export const ADIM_SURELERI_AZAMI = 200;
 
+export const MuzikDuzeySemasi = z.object({
+  db: z.number().min(-30).max(-6).optional(),
+  ofset: z.number().min(0).max(600).optional(),
+});
+export type MuzikDuzeyi = z.infer<typeof MuzikDuzeySemasi>;
+export const MuzikSecimSemasi = MuzikDuzeySemasi.extend({ kimlik: z.string().nullable() });
+
 export const IsKaydiSemasi = z.object({
   aday: z.string(),
   oyun: OyunSemasi,
@@ -106,6 +113,10 @@ export const IsKaydiSemasi = z.object({
   /** Kurgu ailesinin (kurgu, kurgu_duzelt) ayrı oturumu; eski kayıtta yok = null. */
   kurgu_oturum: z.string().nullable().optional(),
   kalip: z.object({ acilis: z.string(), ritim: z.string(), kart: z.string() }).nullable().optional(),
+  stil: z.string().nullable().optional(),
+  muzik_secim: MuzikSecimSemasi.optional(),
+  /** Dondurulan karışımın tabanı ve yarıda kalırsa doğrulanacak bir sonraki tablo özeti. */
+  muzik_tablo: z.object({ taban: MuzikDuzeySemasi, bekleyen_sha: z.string().nullable() }).nullable().optional(),
   kontrol_turu: z.number(),
   /** Ön kapı (cekimleriKur) ret sayacı: kontrol turu bütçesini yemez; sınır 3, dolarsa `tukendi`. Taslak kabul edilince sıfırlanır. */
   on_kapi_turu: z.number().optional(),

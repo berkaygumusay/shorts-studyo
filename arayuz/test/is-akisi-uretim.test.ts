@@ -113,6 +113,16 @@ const calistirici: Calistirici = async (_komut, arg, s) => {
       yaz(path.join(dizin, "ses", "muzik.wav"), "wav");
       yaz(path.join(dizin, "ses", "muzik.json"), "{}");
       return { kod: 0, out: "", err: "" };
+    case "muzik":
+      if (arg[1] === "liste") {
+        const oge = { kimlik: "m-abcdefghij", ad: "Parça", sanatci: "A", tur: "muzik", sure_sn: 20,
+          lisans: { tur: "CC0", kaynak: "örnek", not: "" }, bpm: null, kullanim: 0, eklendi: "2026-11-25T18:00:00Z" };
+        return { kod: 0, out: JSON.stringify({ gelen_dizin: "/gelen", ogeler: [oge], gelen: [] }), err: "" };
+      }
+      if (arg[1] !== "sec") throw new Error(`beklenmeyen müzik alt komutu: ${arg[1]}`);
+      yaz(path.join(k.isler, arg[2]!, "ses", "muzik.wav"), "wav");
+      yaz(path.join(k.isler, arg[2]!, "ses", "muzik.json"), JSON.stringify({ gecici: arg[3] === "gecici", kimlik: arg[3] }));
+      return { kod: 0, out: "", err: "" };
     case "kur":
       yaz(path.join(dizin, "cikti", `${ad}.mp4`), "mp4");
       return { kod: 0, out: "", err: "" };
@@ -145,7 +155,10 @@ let boyutOlcuHook: (yol: string) => { w: number; h: number; sure?: number | null
 
 type Kurulum = { akis: IsAkisi; ajan: SahteAjan };
 
-function kur(senaryo: Senaryo = ILK_SENARYO([kurguAdimi(), kurguAdimi()])): Kurulum {
+function kur(
+  senaryo: Senaryo = ILK_SENARYO([kurguAdimi(), kurguAdimi()]),
+  marka?: () => { stil: string | null; vurgu: string | null; acilis: string | null; not: string },
+): Kurulum {
   const ajan = new SahteAjan({ kurgu_bak: BAK_TEMIZ, ...senaryo });
   const sarmal = {
     calistir: async (i: Parameters<SahteAjan["calistir"]>[0]) => {
@@ -172,6 +185,7 @@ function kur(senaryo: Senaryo = ILK_SENARYO([kurguAdimi(), kurguAdimi()])): Kuru
     kesifOku: () => null,
     sureOlcer: (y) => sureHook(y),
     boyutOlcer: (y) => boyutOlcuHook(y),
+    marka,
   });
   return { akis, ajan };
 }
@@ -333,6 +347,111 @@ describe("üretim: kurgu kalıpları ve kaynak analizi", () => {
 });
 
 describe("üretim: mutlu yol ve adım sırası", () => {
+  it.each([["sinema", "sinema"], [null, "temiz"]])("iş stili %s, marka açılışı ve seçilen müzik uygulanır", async (stil, sonuc) => {
+    fs.copyFileSync(new URL("../../ayar.json", import.meta.url), path.join(k.depo, "ayar.json"));
+    kayitHazirla({ stil, muzik_secim: { kimlik: "m-abcdefghij", db: -14, ofset: 3 } });
+    const kurgu = JSON.parse(TASLAK_KURGU);
+    kurgu.ayar.muzik = { db: -28, ofset: 1 };
+    sureHook = (yol) => yol.endsWith("muzik.wav") ? 20 : 6;
+    const { akis, ajan } = kur({ kurgu: kurguAdimi(JSON.stringify(kurgu)) },
+      () => ({ stil: "temiz", vurgu: "#aB01f0", acilis: "soru-karti", not: "" }));
+    const son = await kos(akis);
+    expect(son).toMatchObject({ durum: "bitti", kalip: { acilis: "soru-karti" } });
+    expect(ajan.cagrilar[0]?.girdi).toMatchObject({ kalip: { acilis: { kimlik: "soru-karti" } } });
+    expect(argvler.find((arg) => arg[0] === "muzik" && arg[1] === "sec")).toEqual(["muzik", "sec", AD, "m-abcdefghij", "--uzerine-yaz"]);
+    expect(JSON.parse(fs.readFileSync(path.join(is(), "cekimler.json"), "utf8")).ayar).toMatchObject({
+      stil_hazir: sonuc, stil: { renkler: { vurgu: [171, 1, 240] } }, muzik: { dosya: "ses/muzik.wav", db: -14, ofset: 3 },
+    });
+  });
+
+  it("müzik bittiyse yan koşu seçimi geçici yatağa döndürür ve işin durumunu korur", async () => {
+    const kayit = kayitHazirla();
+    kayitHazirla({ adimlar: { ...kayit.adimlar, seslendir: "bitti", sik: "bitti", zaman: "bitti", muzik: "bitti" } });
+    const { akis } = kur();
+    expect(await akis.muzikAyarla(AD, { kimlik: null })).toMatchObject({ asama: "uretim", durum: "durduruldu" });
+    await sira.bosalt();
+    expect(argvler).toEqual([["muzik", "sec", AD, "gecici", "--uzerine-yaz"]]);
+    expect(isOku(k, AD)).toMatchObject({ asama: "uretim", durum: "durduruldu", adimlar: { muzik: "bitti", kur: "bekliyor" } });
+  });
+
+  it("render sürerken kabul edilen müziği uygular ve kontrol öncesi tabloyu yeni seviyelerle render eder", async () => {
+    kayitHazirla();
+    sureHook = (yol) => yol.endsWith("muzik.wav") ? 20 : 6;
+    const { akis } = kur();
+    let ilkTablo: { ayar: { muzik: unknown }; cekimler: unknown; kaynaklar: unknown } | undefined;
+    onceKancasi.kur = async () => {
+      if (ilkTablo !== undefined) return;
+      ilkTablo = JSON.parse(fs.readFileSync(path.join(is(), "cekimler.json"), "utf8"));
+      await akis.muzikAyarla(AD, { kimlik: "m-abcdefghij", db: -18, ofset: 2 });
+    };
+    const son = await kos(akis);
+    expect(son.durum).toBe("bitti");
+    expect(argvler.map((a) => a[0] === "muzik" ? a.slice(0, 2).join(" ") : a[0])).toEqual([
+      "seslendir", "sik", "zaman", "muzik-gecici", "kur", "muzik liste", "muzik sec", "kur", "kontrol", "paket",
+    ]);
+    expect(JSON.parse(fs.readFileSync(path.join(is(), "cekimler.json"), "utf8"))).toEqual({
+      ...ilkTablo, ayar: { ...ilkTablo?.ayar, muzik: { dosya: "ses/muzik.wav", db: -18, ofset: 2 } },
+    });
+  });
+
+  it("donmuş tabloda yeniden seçimde belirtilmeyen seviyeyi ajan değerine döndürür", async () => {
+    kayitHazirla({ muzik_secim: { kimlik: "m-abcdefghij", db: -14, ofset: 3 } });
+    const kurgu = JSON.parse(TASLAK_KURGU);
+    kurgu.ayar.muzik = { db: -28, ofset: 1 };
+    sureHook = (yol) => yol.endsWith("muzik.wav") ? 20 : 6;
+    const { akis } = kur({ kurgu: kurguAdimi(JSON.stringify(kurgu)) });
+    onceKancasi.kur = () => { throw new Error("render durdu"); };
+    expect(await kos(akis)).toMatchObject({ durum: "hata", adimlar: { kurgu: "bitti", kur: "hata" } });
+    expect(await akis.muzikAyarla(AD, { kimlik: null, db: -18 })).toMatchObject({ durum: "hata" });
+    await sira.bosalt();
+    expect(JSON.parse(fs.readFileSync(path.join(is(), "cekimler.json"), "utf8")).ayar.muzik).toEqual({
+      dosya: "ses/muzik.wav", db: -18, ofset: 1,
+    });
+  });
+
+  it("müzik tablosu yazıldıktan sonra kayıt tamamlanmadan kesilen işi sürdürür", async () => {
+    kayitHazirla();
+    sureHook = (yol) => yol.endsWith("muzik.wav") ? 20 : 6;
+    const { akis } = kur();
+    onceKancasi.kur = () => { throw new Error("render durdu"); };
+    const onceki = await kos(akis);
+    await akis.muzikAyarla(AD, { kimlik: "m-abcdefghij", db: -18 });
+    await sira.bosalt();
+    const sonraki = isOku(k, AD)!;
+    expect(sonraki.cekimler_sha).not.toBe(onceki.cekimler_sha);
+    isYaz(k, AD, {
+      ...sonraki, durum: "yarida", cekimler_sha: onceki.cekimler_sha,
+      adimlar: { ...sonraki.adimlar, muzik: "bekliyor" },
+      ...{ muzik_tablo: { taban: { }, bekleyen_sha: sonraki.cekimler_sha } },
+    });
+    delete onceKancasi.kur;
+    expect(await kos(akis)).toMatchObject({ durum: "bitti", cekimler_sha: sonraki.cekimler_sha });
+  });
+
+  it("seçilen parça artık yoksa ücretli seslendirmeyi başlatmaz", async () => {
+    kayitHazirla({ muzik_secim: { kimlik: "m-0000000000" } });
+    const { akis } = kur();
+    expect(await kos(akis)).toMatchObject({ durum: "hata", hata: { adim: "seslendir" } });
+    expect(argvler).toEqual([["muzik", "liste"]]);
+  });
+
+  it("yalnız müzik dosyası değiştiğinde eski önizlemeyi güncel saymaz", async () => {
+    kayitHazirla();
+    const { akis } = kur();
+    onceKancasi.kur = () => { throw new Error("render durdu"); };
+    const onceki = await kos(akis);
+    yaz(path.join(is(), "cikti", `${AD}-taslak.mp4`), "mp4");
+    yaz(path.join(is(), "ara", "taslak.json"), JSON.stringify({
+      durum: "hazir", cekimler_sha: onceki.cekimler_sha, uretim: "2026-01-01T00:00:00Z", sure_ms: 10,
+      genislik: 540, yukseklik: 960, hata: null,
+    }));
+    expect(akis.taslakDurumu(AD).durum).toBe("hazir");
+    await akis.muzikAyarla(AD, { kimlik: "m-abcdefghij" });
+    await sira.bosalt();
+    expect(isOku(k, AD)?.cekimler_sha).toBe(onceki.cekimler_sha);
+    expect(akis.taslakDurumu(AD).durum).toBe("eski");
+  });
+
   it("tam yol: motor adımları sırayla, sunucu taslağı yazar, paket + islenen + temizlik", async () => {
     kayitHazirla();
     const { akis, ajan } = kur();

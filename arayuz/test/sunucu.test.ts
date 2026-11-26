@@ -63,6 +63,7 @@ function sunucu(ek: { kalpAtisiMs?: number; azamiAkis?: number } = {}): void {
     is: is as unknown as IsArayuzu,
     sira,
     modeller,
+    motor: new Motor(k, vi.fn(), {}),
     yayin,
     oturum,
     port: PORT,
@@ -144,6 +145,8 @@ beforeEach(() => {
     taslakOku: vi.fn(() => null),
     taslakIste: vi.fn(() => isKaydi()),
     taslakDurumu: vi.fn(() => ({ durum: "yok", cekimler_sha: null, uretim: null, sure_ms: null, genislik: null, yukseklik: null })),
+    stilAyarla: vi.fn(),
+    muzikAyarla: vi.fn(),
     onayliMetinOku: vi.fn(() => null),
     metniDuzelt: vi.fn(() => isKaydi()),
     metniOnayla: vi.fn(async () => isKaydi()),
@@ -694,7 +697,7 @@ describe("inceleme düzeltmeleri", () => {
   it("gerçek Butunluk kilitliyken okumalar çalışır, her POST 423", async () => {
     const butunluk = new Butunluk(k);
     butunluk.kilitle("deneme");
-    app = sunucuyuKur({ k, kesif: kesif as unknown as KesifArayuzu, is: is as unknown as IsArayuzu, sira, modeller, yayin, oturum, port: PORT, diskBosGb: () => disk, turler: {}, butunluk });
+    app = sunucuyuKur({ k, kesif: kesif as unknown as KesifArayuzu, is: is as unknown as IsArayuzu, sira, modeller, motor: new Motor(k, vi.fn(), {}), yayin, oturum, port: PORT, diskBosGb: () => disk, turler: {}, butunluk });
     const d = await ist("/api/durum");
     expect(d.status).toBe(200);
     expect(((await d.json()) as { kilitli: boolean }).kilitli).toBe(true);

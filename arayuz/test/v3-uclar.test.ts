@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AjanModelleri } from "../src/ajan-modelleri.js";
+import { Motor } from "../src/motor.js";
 import { Oturum } from "../src/oturum.js";
 import { OlayYayini, Sira } from "../src/sira.js";
 import { sunucuyuKur, type IsArayuzu, type KesifArayuzu } from "../src/sunucu.js";
@@ -43,6 +44,9 @@ function kur(ek: { bakimSiniri?: { azamiGirdi?: number; azamiMs?: number } } = {
     is: is as unknown as IsArayuzu,
     sira,
     modeller: new AjanModelleri({ isler: k.isler, sira }),
+    motor: new Motor(k, async () => ({ kod: 0, err: "", out: JSON.stringify({
+      ...ornek("muzik"), ogeler: ornek("muzik").ogeler.map((oge: object) => ({ ...oge, tur: "muzik" })),
+    }) }), {}),
     yayin: new OlayYayini(),
     oturum,
     port: PORT,
@@ -407,12 +411,21 @@ describe("ornekler/v3 sözleşmesi (örnek anahtar kümesi = gerçek yanıt)", (
     const kayit = { ...IsKaydiSemasi.parse(ornek("is").kayit), cekimler_sha: sha(metin), adim_sureleri: [adimSure("kur", 31600), adimSure("kontrol", null, "suruyor")] } as Record<string, unknown>;
     dosya(path.join(k.isler, "diger", "cekimler.json"), metin);
     kayitlar = { [isAdi]: kayit, diger: { ...kayit, adim_sureleri: [adimSure("kontrol", 7900)] } };
+    fs.copyFileSync(new URL("../../ayar.json", import.meta.url), path.join(k.depo, "ayar.json"));
     kur();
+    const stiller = ornek("stiller");
+    const stil = stiller.ogeler[0];
+    // §4.6'nın örneği kısaltılmış: brif boyut, ağırlık, etkin renk ve tüm renk sözlüğünü istiyor.
+    stil.altyazi = { boyut: stil.altyazi.boy, buyuk_harf: stil.altyazi.buyuk_harf, agirlik: "Black", etkin_renk: "vurgu" };
+    Object.assign(stil.renkler, { beyaz: "", gri: "", kirmizi: "", siyah: "", panel_zemin: "" });
+    const muzik = ornek("muzik");
+    // Motorun müzik/SFX ayrımı brifte izin verilen tek ek katalog alanıdır.
+    muzik.ogeler[0].tur = "muzik";
     return {
       durum: [ornek("durum"), await json("/api/durum")],
       turler: [ornek("turler"), await json("/api/turler")],
       kesif: [ornek("kesif"), await json("/api/kesif/k-ornek00001")],
-      is: [ornek("is"), await json(`/api/is/${isAdi}`)],
+      is: [{ ...ornek("is"), muzik: null }, await json(`/api/is/${isAdi}`)],
       paketler: [ornek("paketler"), await json("/api/paketler")],
       paket: [ornek("paket"), await json("/api/paket/2026-11-21-ornek")],
       yetenekler: [ornek("yetenekler"), await json("/api/yetenekler")],
@@ -422,6 +435,9 @@ describe("ornekler/v3 sözleşmesi (örnek anahtar kümesi = gerçek yanıt)", (
       cekimler: [ornek("cekimler"), await json(`/api/is/${isAdi}/cekimler`)],
       ozgunluk: [ornek("ozgunluk"), await json(`/api/is/${isAdi}/ozgunluk`)],
       bakim: [ornek("bakim"), await json("/api/bakim")],
+      stiller: [stiller, await json("/api/stiller")],
+      marka: [ornek("marka"), await json("/api/marka")],
+      muzik: [muzik, await json("/api/muzik")],
     };
   }
 
