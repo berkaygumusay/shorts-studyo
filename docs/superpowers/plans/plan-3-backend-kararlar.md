@@ -37,3 +37,6 @@ Sözleşme: `docs/api-v3.md`. Spec: `../specs/2026-11-25-plan-3-superapp.md`. Da
 - Cartesia kelime zamanı: bayrak `seslendir.cartesia.kelime_zamani` (vars. false). Eşleme doğruluğu bigfoot'ta ölçüldü (kaynak zamanları whisper ile taklit edildi): 110/110 kelime, sapma ortanca 11 ms, p90 31 ms; `zaman` adımı 13,3 → 0,03 sn. Gerçek Cartesia SSE yanıtı alınmadı (ücretli): olay sırası, birikimli/artımlı timestamps ve kanal sayısı doğrulanmadı → bayrak kapalı kalır; açmak için bir gerçek deneme gerekir (kullanıcı onayı).
 - mlx-whisper: kurulu değil (uv önbelleğinde yok), indirme yasak → eklenmedi (ölçülemeyen hızlandırma yapılmaz).
 - Yapılmayan: topla meta tekrarını kaldırma (yt-dlp -j + indirme; ağ olmadan ölçülemez).
+- Ruling: yarım kalan Cartesia SSE akışının ödenmiş kısmi sesi `ham.eksik.mp3`'e yazılır, ham.mp3/meta değişmez, komut 1 döner; yeniden ücretli deneme yalnız `--force` (insan) ile. Bayrak kapalıyken bu yol hiç çalışmaz.
+- Taslak koşusu `taslak:<ad>` etiketiyle tek sırada; iş kaydını değiştirmez; `durdur` iş koşusu yoksa taslağı iptal eder; kurcalanmış işte 422.
+- B2 son durum: TS 920 (yük altında altin/is-akisi-uretim'de zamana duyarlı 3 test düştü, ayrı koşuda 125/125), pytest 384+1 atlandı; Opus: kritik yok, son tur bulguları kapatıldı.
