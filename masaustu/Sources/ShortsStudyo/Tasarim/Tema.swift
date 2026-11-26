@@ -1,8 +1,15 @@
 import SwiftUI
 import AppKit
+import StudyoCekirdek
 
 /// Tasarım belirteçleri: ham renk ve ölçü yalnız burada yaşar. Uygulama renksizdir; rengi yalnız videonun karesi verir.
 enum Tema {
+    static func hexRenk(_ s: String?) -> Color? {
+        guard let s, renkGecerli(s), let sayi = UInt32(s.dropFirst(), radix: 16) else { return nil }
+        return Color(hex: sayi)
+    }
+
+    static let stilAltyaziBeyaz = Color(hex: 0xFFFFFF)
     // MARK: Yüzeyler (mavi tonsuz nötr)
     static let tuval = Color(hex: 0x000000)
     static let yuzey1 = Color(hex: 0x0C0C0D)
@@ -90,6 +97,10 @@ enum Tema {
     static let kenarMalzemeOpakligi = 0.88
 
     enum Yazi {
+        static func stilAltyazi(boyut: Int?, onizlemeEni: CGFloat, agirlik: Font.Weight) -> Font {
+            let punto = boyut.map { CGFloat($0) * onizlemeEni / 1080 } ?? 18
+            return .system(size: max(1, punto), weight: agirlik)
+        }
         /// Eski durum işareti glifi (boyut çağıranın verdiği ölçüdür).
         static func eskiIsaret(_ boyut: CGFloat) -> Font { Font.system(size: boyut) }
         static let goruntu = Font.system(size: 30, weight: .semibold).width(.expanded)
@@ -138,6 +149,9 @@ enum Tema {
         static let bakimCubuk: CGFloat = 4
     }
     enum Boy {
+        static let kitaplikStilEn: CGFloat = 220, kitaplikPaletRengi: CGFloat = 14
+        static let kitaplikVurguOrnegi: CGFloat = 22, kitaplikNotYuk: CGFloat = 80
+        static let kitaplikAltyaziGolgesi: CGFloat = 1
         static let ayarlarEn: CGFloat = 640, ayarlarPortEn: CGFloat = 120, ayarlarSeciciEn: CGFloat = 220
         static let ayarlarEnAzBoy: CGFloat = 360, ayarlarIdealBoy: CGFloat = 700, ayarlarEnCokBoy: CGFloat = 900
         static let bakimCubuk: CGFloat = 8, bakimCubukAralik: CGFloat = 1, bakimIsaret: CGFloat = 8

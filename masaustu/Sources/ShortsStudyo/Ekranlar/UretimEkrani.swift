@@ -2,11 +2,14 @@ import SwiftUI
 import StudyoCekirdek
 
 struct UretimEkrani: View {
+    private let isOturumu: IsOturumu
     @State private var o: UretimOturumu
     @State private var sureler: YetenekliOkuma<AsamaSureleri>
     @Environment(\.uretimKancasi) private var kanca
+    @Environment(\.isKitaplikOnizlemeModeli) private var kitaplikModeli
 
     init(isOturumu: IsOturumu) {
+        self.isOturumu = isOturumu
         _o = State(initialValue: isOturumu.uretimOturumu())
         _sureler = State(initialValue: isOturumu.sureOkuma())
     }
@@ -44,8 +47,16 @@ struct UretimEkrani: View {
                 HStack(alignment: .top, spacing: Tema.Boy.oluk) {
                     KaydirmaAlani { UretimGunlukKarti(olaylar: o.gunluk) }
                         .frame(maxWidth: .infinity)
-                    KaydirmaAlani { AsamaZamanCizgisi(adimlar: o.adimlar, sureler: sureVerisi) }
-                        .frame(width: Tema.Boy.metinSagSutun)
+                    KaydirmaAlani {
+                        VStack(alignment: .leading, spacing: Tema.Bosluk.l) {
+                            AsamaZamanCizgisi(adimlar: o.adimlar, sureler: sureVerisi)
+                            if muzikDegistirilebilir(kayit) || stilDegistirilebilir(kayit),
+                               let model = kitaplikModeli ?? UygulamaModeli.ortak.acilis.model, let yanit = isOturumu.veri {
+                                IsKitaplikKarti(isOturumu: isOturumu, model: model, yanit: yanit)
+                            }
+                        }
+                    }
+                    .frame(width: Tema.Boy.metinSagSutun)
                 }
                 .frame(maxHeight: .infinity, alignment: .top)
             }

@@ -188,6 +188,152 @@ struct IstemciTestleri {
         #expect(kayitlar.allSatisfy { $0.metot == "GET" && $0.govde.isEmpty })
     }
 
+    @Test func kitaplik_okuma_uclari() async {
+        let istemci = kur([
+            SahteProtokol.json(200, metin(ornek("v3/stiller.json"))),
+            SahteProtokol.json(200, metin(ornek("v3/marka.json"))),
+            SahteProtokol.json(200, metin(ornek("v3/muzik.json"))),
+        ])
+        let stiller = await istemci.stiller()
+        let marka = await istemci.marka()
+        let muzik = await istemci.muzikKitapligi()
+        #expect(stiller.veri?.ogeler.first?.kimlik == "klasik")
+        #expect(marka.veri?.stil == "klasik")
+        #expect(muzik.veri?.ogeler.first?.kimlik == "m-ornek00001")
+
+        let kayitlar = istekler
+        #expect(kayitlar.map { $0.url.path } == ["/api/stiller", "/api/marka", "/api/muzik"])
+        #expect(kayitlar.allSatisfy { $0.metot == "GET" && $0.govde.isEmpty })
+    }
+
+    @Test func muzik_medya_url_kimligi_dogrular() {
+        let istemci = kur([])
+        #expect(istemci.muzikMedyaURL(kimlik: "m-ornek00001").absoluteString ==
+                "http://127.0.0.1:4317/api/muzik/m-ornek00001/medya")
+        for kimlik in ["../x", "", "A", "-x", "x?y", "ornek00001", "m-kisa", "m-ornek000001",
+                       "m-Ornek00001", "m-ornek00001\n", String(repeating: "a", count: 65)] {
+            let url = istemci.muzikMedyaURL(kimlik: kimlik)
+            #expect(url.absoluteString == "http://127.0.0.1:4317/api/muzik/_gecersiz/medya")
+        }
+        #expect(istekler.isEmpty)
+    }
+
+    @Test func marka_kismi_govde_ve_acilis_null() async {
+        let i = kur([SahteProtokol.json(200, metin(ornek("v3/marka.json")))])
+        let yanit = await i.markaKaydet(MarkaGovdesi(vurgu: "#112233", acilis: .dokunma))
+        #expect(yanit.veri?.stil == "klasik")
+        _ = await i.markaKaydet(MarkaGovdesi(acilis: .bos))
+        _ = await i.markaKaydet(MarkaGovdesi(stil: "klasik", acilis: .deger("soru-karti"), not: ""))
+
+        let kayitlar = istekler
+        #expect(kayitlar.map { $0.url.path } == ["/api/marka", "/api/marka", "/api/marka"])
+        #expect(kayitlar.allSatisfy {
+            $0.metot == "POST" && $0.basliklar["X-Arayuz"] == "1" && $0.basliklar["Content-Type"] == "application/json"
+        })
+        #expect(kayitlar.map { metin($0.govde) } == [
+            ##"{"vurgu":"#112233"}"##,
+            #"{"acilis":null}"#,
+            #"{"acilis":"soru-karti","not":"","stil":"klasik"}"#,
+        ])
+    }
+
+    @Test func is_stil_ve_muzik_postlari() async {
+        let kayit = metin(ornek("is-bitti.json")).extractKayit()
+        let i = kur([SahteProtokol.json(200, kayit), SahteProtokol.json(202, kayit)])
+        let stil = await i.isStiliSec(ad: "x-1", stil: "klasik")
+        let muzik = await i.isMuzigiSec(ad: "x-1", muzik: nil, db: nil, ofset: 2.5)
+        _ = await i.isMuzigiSec(ad: "x-1", muzik: "m-ornek00001", db: -18, ofset: nil)
+        #expect(stil.veri != nil)
+        guard case .tamam(202, _) = muzik else { Issue.record("202 iş kaydı bekleniyordu"); return }
+
+        let kayitlar = istekler
+        #expect(kayitlar.map { $0.url.path } == ["/api/is/x-1/stil", "/api/is/x-1/muzik", "/api/is/x-1/muzik"])
+        #expect(kayitlar.allSatisfy {
+            $0.metot == "POST" && $0.basliklar["X-Arayuz"] == "1" && $0.basliklar["Content-Type"] == "application/json"
+        })
+        #expect(kayitlar.map { metin($0.govde) } == [
+            #"{"stil":"klasik"}"#,
+            #"{"muzik":null,"ofset":2.5}"#,
+            #"{"db":-18,"muzik":"m-ornek00001"}"#,
+        ])
+    }
+
+    @Test func is_stili_nil_ile_temizlenir() async throws {
+        let kayit = metin(ornek("is-bitti.json")).extractKayit()
+        let api: any StudyoAPI = kur([SahteProtokol.json(200, kayit)])
+        let sonuc = await api.isStiliSec(ad: "x-1", stil: nil)
+
+        #expect(sonuc.veri != nil)
+        #expect(istekler.count == 1)
+        let istek = try #require(istekler.first)
+        #expect(istek.metot == "POST")
+        #expect(istek.url.path == "/api/is/x-1/stil")
+        #expect(metin(istek.govde) == #"{"stil":null}"#)
+    }
+
+    @Test func is_muzigi_bilinen_sfxi_gondermez_bilinmeyen_kimligin_422sini_korur() async throws {
+        let istemci = kur([SahteProtokol.json(422, #"{"hata":"sunucu iletisi"}"#)])
+        let parca = MuzikParcasi(kimlik: "m-ornek00001", ad: "Ses efekti", sanatci: "", sureSn: 2,
+                                lisans: MuzikLisansi(), bpm: nil, kullanim: 0, eklendi: "", tur: "sfx")
+        let engellenen = await istemci.isMuzigiSec(ad: "x-1", muzik: parca, db: nil, ofset: nil)
+        #expect(engellenen.hataIletisi == "Ses efekti işe müzik olarak seçilemez")
+        #expect(istekler.isEmpty)
+
+        let sonuc = await istemci.isMuzigiSec(ad: "x-1", muzik: parca.kimlik, db: nil, ofset: nil)
+        guard case .hata(422, let ileti) = sonuc else { Issue.record("422 bekleniyordu"); return }
+        #expect(ileti == "sunucu iletisi")
+        #expect(istekler.count == 1)
+        let istek = try #require(istekler.first)
+        #expect(istek.url.path == "/api/is/x-1/muzik")
+        #expect(metin(istek.govde) == #"{"muzik":"m-ornek00001"}"#)
+    }
+
+    @Test func muzik_al_ve_sil_postlari() async {
+        let i = kur([SahteProtokol.json(200, metin(ornek("v3/muzik.json")))])
+        let alinan = await i.muzikAl(MuzikAlGovdesi(dosya: "parca.wav", ad: "Parça", sanatci: "Sanatçı",
+                                                  lisans: MuzikLisansi(tur: "CC BY", kaynak: "arşiv", not: "")))
+        let silinen = await i.muzikSil(kimlik: "m-ornek00001")
+        #expect(alinan.veri != nil)
+        #expect(silinen.veri != nil)
+        let kayitlar = istekler
+        #expect(kayitlar.map { $0.url.path } == ["/api/muzik/al", "/api/muzik/m-ornek00001/sil"])
+        #expect(kayitlar.allSatisfy {
+            $0.metot == "POST" && $0.basliklar["X-Arayuz"] == "1" && $0.basliklar["Content-Type"] == "application/json"
+        })
+        #expect(kayitlar.map { metin($0.govde) } == [
+            #"{"ad":"Parça","dosya":"parca.wav","lisans":{"kaynak":"arşiv","not":"","tur":"CC BY"},"sanatci":"Sanatçı"}"#,
+            "{}",
+        ])
+    }
+
+    @Test func kitaplik_postlari_gecersiz_adla_istek_atmaz() async {
+        let i = kur([])
+        for kimlik in ["../x", "klasik", "m-kisa", "m-ornek000001", "m-Ornek00001", "m-ornek00001\n"] {
+            let sonuc = await i.muzikSil(kimlik: kimlik)
+            guard case .hata(400, _) = sonuc else { Issue.record("400 bekleniyordu: \(kimlik)"); continue }
+        }
+        let stil = await i.isStiliSec(ad: "../x", stil: "klasik")
+        let muzik = await i.isMuzigiSec(ad: "../x", muzik: nil, db: nil, ofset: nil)
+        #expect(stil.hataIletisi == Istemci.GECERSIZ_AD)
+        #expect(muzik.hataIletisi == Istemci.GECERSIZ_AD)
+        #expect(istekler.isEmpty)
+    }
+
+    @Test func muzik_sil_yalniz_kullanimda_cakismasinin_iletisini_degistirir() async {
+        let i = kur([
+            SahteProtokol.json(409, #"{"hata":"parça kullanılıyor","kod":"kullanimda"}"#),
+            SahteProtokol.json(409, #"{"hata":"başka çakışma","kod":"baska"}"#),
+            SahteProtokol.json(422, #"{"hata":"sunucu iletisi","kod":"kullanimda"}"#),
+        ])
+        let kullanimda = await i.muzikSil(kimlik: "m-ornek00001")
+        let baska = await i.muzikSil(kimlik: "m-ornek00001")
+        let gecersiz = await i.muzikSil(kimlik: "m-ornek00001")
+        guard case .hata(409, let ileti) = kullanimda else { Issue.record("409 bekleniyordu"); return }
+        #expect(ileti == "Bu parça bir işte kullanılıyor; silinemez")
+        #expect(baska.hataIletisi == "başka çakışma")
+        #expect(gecersiz.hataIletisi == "sunucu iletisi")
+    }
+
     @Test func v3_okuma_gecersiz_adla_istek_atmaz() async {
         let istemci = kur([])
         let sureler = await istemci.isSureleri(ad: "../x")

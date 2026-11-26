@@ -248,14 +248,31 @@ public struct IsYaniti: Codable, Equatable, Sendable {
     public var kontrolRaporu: String?
     public var ekranYazilari: [String]
     public var yayin: Yayin?
+    public var stil: String?
+    public var muzik: IsMuzigi?
     public init(kayit: IsKaydi, taslak: Taslak? = nil, taslakOkunamadi: Bool? = nil, onayliMetin: String? = nil,
-                kontrolRaporu: String? = nil, ekranYazilari: [String] = [], yayin: Yayin? = nil) {
+                kontrolRaporu: String? = nil, ekranYazilari: [String] = [], yayin: Yayin? = nil,
+                stil: String? = nil, muzik: IsMuzigi? = nil) {
         self.kayit = kayit; self.taslak = taslak; self.taslakOkunamadi = taslakOkunamadi; self.onayliMetin = onayliMetin
         self.kontrolRaporu = kontrolRaporu; self.ekranYazilari = ekranYazilari; self.yayin = yayin
+        self.stil = stil; self.muzik = muzik
     }
     enum CodingKeys: String, CodingKey {
         case kayit, taslak, taslakOkunamadi = "taslak_okunamadi", onayliMetin = "onayli_metin"
-        case kontrolRaporu = "kontrol_raporu", ekranYazilari = "ekran_yazilari", yayin
+        case kontrolRaporu = "kontrol_raporu", ekranYazilari = "ekran_yazilari", yayin, stil, muzik
+    }
+
+    public init(from decoder: Decoder) throws {
+        let kutu = try decoder.container(keyedBy: CodingKeys.self)
+        kayit = try kutu.decode(IsKaydi.self, forKey: .kayit)
+        taslak = try kutu.decodeIfPresent(Taslak.self, forKey: .taslak)
+        taslakOkunamadi = try kutu.decodeIfPresent(Bool.self, forKey: .taslakOkunamadi)
+        onayliMetin = try kutu.decodeIfPresent(String.self, forKey: .onayliMetin)
+        kontrolRaporu = try kutu.decodeIfPresent(String.self, forKey: .kontrolRaporu)
+        ekranYazilari = try kutu.decode([String].self, forKey: .ekranYazilari)
+        yayin = try kutu.decodeIfPresent(Yayin.self, forKey: .yayin)
+        stil = try? kutu.decodeIfPresent(String.self, forKey: .stil)
+        muzik = try? kutu.decodeIfPresent(IsMuzigi.self, forKey: .muzik)
     }
 }
 

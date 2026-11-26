@@ -23,6 +23,12 @@ public final class YetenekliOkuma<T: Sendable & Equatable> {
     public func baslat() { yukle(veriyiKoru: false) }
     public func yenile() { yukle(veriyiKoru: true) }
 
+    public func uygula(_ deger: T) {
+        durdur()
+        sonVeri = deger
+        durum = .hazir(deger)
+    }
+
     public func durdur() {
         nesil += 1
         gorev?.cancel()

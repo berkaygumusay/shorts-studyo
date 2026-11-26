@@ -54,6 +54,24 @@ struct YetenekliOkumaTestleri {
         }
     }
 
+    @Test func muzik_yetenegi_yokken_istek_atmaz() async throws {
+        let yetenekler = Yetenekler(surum: 3, ozellikler: ["stil_hazir", "marka_seti"])
+        api.ekle("yetenekler", .tamam(durum: 200, veri: yetenekler))
+        api.ekle("durum", .tamam(durum: 200, veri: durumYaniti()))
+        let model = StudyoModeli(api: api, uyu: saat.uyu)
+        model.baslat()
+        defer { model.durdur() }
+        let yuklendi = await bekle { model.yetenekler == yetenekler }
+        try #require(yuklendi)
+
+        let okuma = model.muzikOkuma()
+        okuma.baslat()
+        okuma.yenile()
+        await yarat()
+        #expect(api.cagri("muzikKitapligi") == 0)
+        #expect(okuma.durum == .gizli)
+    }
+
     @Test func yetenek_varken_veriyi_okur() async throws {
         let okuma = try await okumaKur()
         api.ekle("isSureleri", .tamam(durum: 200, veri: veri))

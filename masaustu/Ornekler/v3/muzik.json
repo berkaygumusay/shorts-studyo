@@ -1,0 +1,26 @@
+{
+ "gelen_dizin": "/ornek/studyo/muzik/gelen",
+ "ogeler": [
+  {
+   "kimlik": "m-ornek00001",
+   "ad": "Örnek parça",
+   "sanatci": "Örnek Sanatçı",
+   "sure_sn": 128.4,
+   "lisans": {
+    "tur": "CC BY 4.0",
+    "kaynak": "https://example.com/parca",
+    "not": ""
+   },
+   "bpm": null,
+   "kullanim": 1,
+   "eklendi": "2026-11-25T18:00:00.000Z",
+   "tur": "muzik"
+  }
+ ],
+ "gelen": [
+  {
+   "dosya": "yeni-parca.mp3",
+   "boyut": 3145728
+  }
+ ]
+}

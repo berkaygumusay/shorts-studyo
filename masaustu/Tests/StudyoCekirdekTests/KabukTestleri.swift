@@ -126,6 +126,8 @@ struct KabukTestleri {
         #expect(konumBasligi(rota: .ana, durum: d) == "Ana sayfa")
         #expect(konumBasligi(rota: .galeri, durum: d) == "Galeri")
         #expect(seritKonumuOzetten(rota: .galeri, durum: d) == 0)
+        #expect(konumBasligi(rota: .kitaplik, durum: d) == "Kitaplık")
+        #expect(seritKonumuOzetten(rota: .kitaplik, durum: d) == 0)
         #expect(konumBasligi(rota: .kesif("kesif-20261123-a1"), durum: d) == "RDR2 · konu seçimi")
         #expect(konumBasligi(rota: .isKaydi("is-rdr2-gizem"), durum: d) == "RDR2 gizemi")
         #expect(konumBasligi(rota: .isKaydi("yok"), durum: d) == "yok")

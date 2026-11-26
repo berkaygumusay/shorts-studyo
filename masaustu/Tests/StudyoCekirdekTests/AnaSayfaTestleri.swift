@@ -53,6 +53,7 @@ struct KenarBolumTestleri {
             case .isKaydi(let ad): let i = isler.first { $0.ad == ad }!; #expect(k.bolum == isBolumu(durum: i.durum, asama: i.asama))
             case .paket: #expect(k.bolum == .video)
             case .ana, .yeni, .galeri: Issue.record("kayıt rotası ana/yeni/galeri olamaz")
+            case .kitaplik: Issue.record("kayıt rotası kitaplık olamaz")
             }
         }
     }

@@ -118,7 +118,8 @@ struct KomutPaleti: View {
 
     private var sira: PaletSirasi {
         let hepsi = paletKayitlari(durum: model.durum, isPaketi: model.seciliIsPaketi,
-                                   paketler: model.paketListesi.paketler, paketDizini: model.seciliPaketDizini)
+                                   paketler: model.paketListesi.paketler, paketDizini: model.seciliPaketDizini,
+                                   yetenekler: model.yetenekler)
         return PaletSirasi(paletSuz(hepsi, sorgu: sorgu))
     }
 

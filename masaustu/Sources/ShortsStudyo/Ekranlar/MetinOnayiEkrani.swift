@@ -19,6 +19,7 @@ struct MetinOnayiEkrani: View {
     /// Ekran görününce bir kez kurulur (üst görünümün her çiziminde yeniden kurulmaz); yanıt yoksa kurulmaz.
     @State private var o: MetinOnayiOturumu?
     @Environment(\.metinOturumuKancasi) private var kanca
+    @Environment(\.isKitaplikOnizlemeModeli) private var kitaplikModeli
 
     init(isOturumu: IsOturumu) {
         self.isOturumu = isOturumu
@@ -46,7 +47,8 @@ struct MetinOnayiEkrani: View {
                     let sagSutunEni = alan.size.width < Tema.Boy.metinDarEsik ? Tema.Boy.metinSagSutunDar : Tema.Boy.metinSagSutun
                     HStack(alignment: .top, spacing: Tema.Boy.oluk) {
                         SolSutun(o: o).frame(maxWidth: .infinity)
-                        SagSutun(o: o).frame(width: sagSutunEni)
+                        SagSutun(o: o, isOturumu: isOturumu, model: kitaplikModeli ?? UygulamaModeli.ortak.acilis.model)
+                            .frame(width: sagSutunEni)
                     }
                 }
                 .padding(.horizontal, sayfaPayi)
@@ -226,12 +228,17 @@ private struct DuzenleyiciKutusu: View {
 
 private struct SagSutun: View {
     let o: MetinOnayiOturumu
+    let isOturumu: IsOturumu
+    let model: StudyoModeli?
 
     var body: some View {
         KaydirmaAlani {
             VStack(alignment: .leading, spacing: Tema.Bosluk.l) {
                 iddialar
                 kancaSecenekleri
+                if let model, let yanit = isOturumu.veri {
+                    IsKitaplikKarti(isOturumu: isOturumu, model: model, yanit: yanit)
+                }
             }
             .padding(.bottom, Tema.Bosluk.m)
         }

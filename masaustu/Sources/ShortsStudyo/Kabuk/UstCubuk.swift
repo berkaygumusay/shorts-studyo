@@ -85,7 +85,7 @@ struct UstCubuk: View {
 func konumParcalari(rota: Rota, durum: DurumYaniti?, bolumler: KenarBolumleri) -> (ad: String, durum: String?) {
     switch rota {
     case .galeri: return (konumBasligi(rota: rota, durum: durum), nil) // f3b: GaleriEkrani
-    case .ana, .yeni:
+    case .ana, .kitaplik, .yeni:
         return (konumBasligi(rota: rota, durum: durum), nil)
     case .kesif, .isKaydi, .paket:
         if let k = bolumler.tumu.first(where: { $0.rota == rota }) { return (k.ad, k.durum) }

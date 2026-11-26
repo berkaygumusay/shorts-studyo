@@ -42,6 +42,8 @@ struct EkranYonlendirici: View {
             AnaSayfaEkrani(model: model, git: git).id(model.rota)
         case .galeri:
             GaleriEkrani(model: model, git: git).id(model.rota)
+        case .kitaplik:
+            KitaplikEkrani(model: model).id(model.rota)
         case .yeni(let oyun):
             YeniKesifEkrani(model: model, onek: oyun).id(model.rota)
         case .kesif(let kimlik):
@@ -137,7 +139,7 @@ private struct IsSahnesi: View {
             case .uretim:
                 UretimEkrani(isOturumu: oturum)
             case .galeri: Color.clear // f3b: GaleriEkrani
-            case .ana, .yeni, .kesif, .konu, .paket:
+            case .ana, .kitaplik, .yeni, .kesif, .konu, .paket:
                 EmptyView()   // iş rotasında ekranSec bunları döndürmez
             }
         }

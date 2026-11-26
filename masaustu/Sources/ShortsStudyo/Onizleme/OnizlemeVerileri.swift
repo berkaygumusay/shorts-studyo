@@ -7,6 +7,22 @@ enum OnizlemeVerileri {
     static let kimlik = "kesif-20261123-a1"
     static let olusturma = "2026-11-23T10:00:00.000Z"
 
+    static let ekStiller = [
+        StilHazirAyari(kimlik: "neon", ad: "Neon", aciklama: "Parlak camgöbeği vurgu", hazir: true, varsayilan: false,
+                      renkler: ["vurgu": "#3DF5FF"], altyazi: StilAltyazi(boy: 92, buyukHarf: true)),
+        StilHazirAyari(kimlik: "sade", ad: "Sade", aciklama: "Beyaz vurgu, yalın altyazı", hazir: false, varsayilan: false,
+                      renkler: ["vurgu": "#FFFFFF"], altyazi: StilAltyazi(boy: 80, buyukHarf: false)),
+    ]
+
+    static let ekMuzikParcalari = [
+        MuzikParcasi(kimlik: "m-ornek00002", ad: "Gece yürüyüşü", sanatci: "Örnek Sanatçı", sureSn: 84,
+                     lisans: MuzikLisansi(tur: "CC0 1.0", kaynak: "https://example.com/gece-yuruyusu", not: ""),
+                     bpm: nil, kullanim: 0, eklendi: olusturma, tur: "sfx"),
+        MuzikParcasi(kimlik: "m-ornek00003", ad: "Şehir ışıkları", sanatci: "Örnek İkili", sureSn: 142.5,
+                     lisans: MuzikLisansi(tur: "CC BY 4.0", kaynak: "https://example.com/sehir-isiklari", not: "Sanatçı adı belirtilmeli."),
+                     bpm: 96, kullanim: 2, eklendi: olusturma),
+    ]
+
     static let rdr2 = Oyun(ad: "Red Dead Redemption 2", kisaAd: "RDR2", takmaAdlar: ["Red Dead 2"], yayinci: "Rockstar Games")
 
     private static func video(_ id: String, _ baslik: String, _ kanal: String, sure: Double?) -> Video {
@@ -101,6 +117,22 @@ enum OnizlemeVerileri {
 
     static let anaSenaryolari = ["ana", "ana-bos", "ana-yukleniyor", "ana-hata", "ana-uzun", "yalniz-bekleyen", "yalniz-suren", "palet-sonuc", "palet-bos", "kenar-uzun"]
     static let galeriSenaryolari = ["galeri", "galeri-bos", "galeri-secim", "karsilastir"]
+    static let kitaplikSenaryolari = ["stiller", "marka", "muzik", "muzik-bos"]
+    static let metinKitaplikSenaryolari = ["metin", "metin-muzik-onay"]
+
+    static func isKitaplikOnizlemeMuzigi(senaryo: String) -> String? {
+        senaryo == "metin-muzik-onay" ? "m-ornek00001" : nil
+    }
+
+    static func kitaplikBaslangici(senaryo: String) -> KitaplikOnizlemeBaslangici? {
+        switch senaryo {
+        case "stiller": KitaplikOnizlemeBaslangici(sekme: .stiller)
+        case "marka": KitaplikOnizlemeBaslangici(sekme: .marka)
+        case "muzik": KitaplikOnizlemeBaslangici(sekme: .muzik, gelenFormuAc: true)
+        case "muzik-bos": KitaplikOnizlemeBaslangici(sekme: .muzik)
+        default: nil
+        }
+    }
 
     static func galeriBaslangici(senaryo: String) -> GaleriOnizlemeBaslangici? {
         let secilenler: [Rota] = [.isKaydi("is-gta6-ufo"), .isKaydi("is-rdr2-kabin")]

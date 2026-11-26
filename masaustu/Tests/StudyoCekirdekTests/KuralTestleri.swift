@@ -3,6 +3,26 @@ import Testing
 @testable import StudyoCekirdek
 
 struct KuralTestleri {
+    @Test func kitaplik_ekrani_adim_seridi_gostermez() {
+        #expect(ekranSec(rota: .kitaplik, kesif: nil, is: nil) == .kitaplik)
+        #expect(!adimSeridiGorunur(rota: .kitaplik))
+        #expect(adimSeridiKonumu(rota: .kitaplik, kesif: nil, is: nil) == 0)
+    }
+
+    @Test func kitaplik_komutu_yetenekle_gorunur() {
+        let yalin = paletKayitlari(durum: nil, isPaketi: nil)
+        #expect(!yalin.contains { $0.baslik == "Kitaplık" })
+        let ilgisiz = Yetenekler(surum: 3, ozellikler: ["galeri"])
+        #expect(!paletKayitlari(durum: nil, isPaketi: nil, yetenekler: ilgisiz).contains { $0.baslik == "Kitaplık" })
+
+        for yetenek in ["stil_hazir", "marka_seti", "muzik_kitapligi"] {
+            let yetenekler = Yetenekler(surum: 3, ozellikler: [yetenek])
+            let kayitlar = paletKayitlari(durum: nil, isPaketi: nil, yetenekler: yetenekler)
+            let kitaplik = kayitlar.filter { $0.baslik == "Kitaplık" }
+            #expect(kitaplik.count == 1)
+            #expect(kitaplik.first?.eylem == .git(.kitaplik))
+        }
+    }
     @Test func galeri_ekrani_adim_seridi_gostermez() {
         #expect(ekranSec(rota: .galeri, kesif: nil, is: nil) == .galeri)
         #expect(!adimSeridiGorunur(rota: .galeri))
