@@ -134,11 +134,16 @@ struct KenarAlti: View {
 /// Kenar listesindeki kaydırma kimlikleri.
 enum KenarKimligi: Hashable { case ana, yeni, kayit(Rota) }
 
-/// Seçili satıra kaydırma kararı (saf): her rota için, satırı listede ilk göründüğü anda bir kez. Satır listeye geç girerse
-/// (durum ya da önceki videolar sonradan gelir) ilk görünüşünde kaydırılır; aynı rota için yeniden kaydırılmaz (kullanıcı kaydırmasına karışmaz).
+/// Her rota geçişinden sonra seçili satır listede ilk göründüğünde bir kez kaydırılır.
+/// Aradaki rotanın satırı olmasa da geri dönüşte karar sıfırlanır.
 struct KenarKaydirma: Equatable {
+    private(set) var son: Rota?
     private(set) var kaydirilan: Rota?
     mutating func gerekli(rota: Rota, satirVar: Bool) -> Bool {
+        if son != rota {
+            son = rota
+            kaydirilan = nil
+        }
         guard satirVar, kaydirilan != rota else { return false }
         kaydirilan = rota
         return true

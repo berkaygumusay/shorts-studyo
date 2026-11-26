@@ -353,7 +353,8 @@ struct YetenekOkumaTestleri {
     let uc = Duration.seconds(3)
 
     func model() -> StudyoModeli { StudyoModeli(api: api, aralik: uc, zamanAsimi: .seconds(10), uyu: saat.uyu) }
-    func tik() async {
+    func tik(_ m: StudyoModeli) async {
+        #expect(await bekle { !m.okumaSurerken })
         let once = saat.kayitSayisi(uc)
         #expect(await bekle { saat.bekleyen(uc) > 0 })
         saat.birak(uc)
@@ -372,9 +373,9 @@ struct YetenekOkumaTestleri {
         let m = model()
         m.baslat()
         #expect(await bekle { m.yetenek("galeri") })
-        await tik()
+        await tik(m)
         #expect(await bekle { api.biten("durum") == 2 })
-        await tik()
+        await tik(m)
         #expect(await bekle { api.biten("durum") == 3 })
         await yarat()
         #expect(api.cagri("yetenekler") == 1)   // başarıdan sonra yeniden okunmaz
@@ -390,7 +391,7 @@ struct YetenekOkumaTestleri {
         m.baslat()
         #expect(await bekle { api.biten("yetenekler") == 1 })
         #expect(!m.yetenek("kuyruk"))
-        await tik()
+        await tik(m)
         #expect(await bekle { m.yetenek("kuyruk") })
         #expect(api.cagri("yetenekler") == 2)
         m.durdur()
@@ -403,7 +404,7 @@ struct YetenekOkumaTestleri {
         m.baslat()
         #expect(await bekle { api.biten("yetenekler") == 1 })       // 1. okuma
         for n in 2...5 {
-            await tik()
+            await tik(m)
             #expect(await bekle { api.biten("durum") == n })
         }
         await yarat()
@@ -427,9 +428,9 @@ struct YetenekOkumaTestleri {
         let m = model()
         m.baslat()
         #expect(await bekle { api.biten("yetenekler") == 1 })
-        await tik()
+        await tik(m)
         #expect(await bekle { api.biten("durum") == 2 })
-        await tik()
+        await tik(m)
         #expect(await bekle { api.biten("durum") == 3 })
         await yarat()
         #expect(api.cagri("yetenekler") == 1)
@@ -678,8 +679,8 @@ struct AnaSayfaKaynakTestleri {
         #expect(kahraman.components(separatedBy: "g.ara(").count == 2)
         // Başlatıcı her çizimde değil, ilk kullanımda bir kez (kutuda) kurulur: `init`te kesifBaslatici yok.
         let kutu = try #require(kahraman.range(of: "final class KahramanKutusu"))
-        #expect(kahraman.components(separatedBy: "kesifBaslatici()").count == 2)
-        #expect(kahraman.range(of: "kesifBaslatici()")!.lowerBound > kutu.lowerBound)
+        #expect(kahraman.components(separatedBy: "kesifBaslatici(ekran: ekran)").count == 2)
+        #expect(kahraman.range(of: "kesifBaslatici(ekran: ekran)")!.lowerBound > kutu.lowerBound)
         let sayfa = KaynakTestleri.kod(try #require(d.first { $0.ad == "AnaSayfaEkrani.swift" }).metin)
         #expect(sayfa.components(separatedBy: "OyunKahramani(").count == 2)   // tek kimlik
         let govde = try #require(sayfa.range(of: "switch durum {"))

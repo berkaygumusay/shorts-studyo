@@ -146,7 +146,7 @@ public final class StudyoModeli {
 
     // MARK: Seçili kayıt nesneleri (görünüm sahiplenir; kayıt değişince bırakılır, yükleyici ve akış iptal edilir)
 
-    public func kesifBaslatici() -> KesifBaslatici { KesifBaslatici(api: api, model: self) }
+    public func kesifBaslatici(ekran: BaslaticiEkrani = .yeni) -> KesifBaslatici { KesifBaslatici(api: api, model: self, ekran: ekran) }
 
     public func kesifOturumu(_ kimlik: String) -> KesifOturumu {
         let api = self.api

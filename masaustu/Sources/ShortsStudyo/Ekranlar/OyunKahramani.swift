@@ -6,6 +6,7 @@ import StudyoCekirdek
 /// Arama kapalıyken (disk, kilit, ulaşılamıyor) alan ve çipler kapalıdır; neden alanın altında bir kez yazılır.
 struct OyunKahramani: View {
     let model: StudyoModeli
+    let ekran: BaslaticiEkrani
     var baslik = "Hangi oyunun videosunu yapıyoruz?"
     var sonOyunlar: [SonOyun] = []
     /// Boş hâlde: örnek oyun çipleri (yalnız alana yazar).
@@ -19,8 +20,9 @@ struct OyunKahramani: View {
     var baslangic = ""
 
     init(model: StudyoModeli, baslik: String = "Hangi oyunun videosunu yapıyoruz?", sonOyunlar: [SonOyun] = [], ornekler: [String] = [],
-         baslangic: String = "", genislik: CGFloat = Tema.Boy.kahramanEnCok) {
+         baslangic: String = "", genislik: CGFloat = Tema.Boy.kahramanEnCok, ekran: BaslaticiEkrani = .ana) {
         self.model = model
+        self.ekran = ekran
         self.baslik = baslik
         self.sonOyunlar = sonOyunlar
         self.ornekler = ornekler
@@ -29,7 +31,7 @@ struct OyunKahramani: View {
     }
 
     var body: some View {
-        let (giris, kahraman) = kutu.al(model: model, baslangic: baslangic)
+        let (giris, kahraman) = kutu.al(model: model, baslangic: baslangic, ekran: ekran)
         @Bindable var k = kahraman
         let nedenler = kahraman.kapaliNedenleri
         VStack(alignment: .leading, spacing: Tema.Bosluk.s + 2) {
@@ -84,10 +86,10 @@ final class KahramanKutusu {
     private var kurulu: (KesifBaslatici, KahramanModeli)?
     private(set) var kurulum = 0
 
-    func al(model: StudyoModeli, baslangic: String) -> (KesifBaslatici, KahramanModeli) {
+    func al(model: StudyoModeli, baslangic: String, ekran: BaslaticiEkrani) -> (KesifBaslatici, KahramanModeli) {
         if let k = kurulu { return k }
         kurulum += 1
-        let g = model.kesifBaslatici()
+        let g = model.kesifBaslatici(ekran: ekran)
         let k = KahramanModeli(
             metin: baslangic,
             nedenler: { AnaMetin.kapaliNedenleri(kilitli: model.kilitli, diskAz: model.diskAz, diskGb: model.durum?.diskBosGb, ulasilamiyor: model.ulasilamiyor) },

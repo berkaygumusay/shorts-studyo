@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 import StudyoCekirdek
@@ -159,6 +160,26 @@ struct KabukGorunumTestleri {
         let dorduncu = k.gerekli(rota: .ana, satirVar: true)   // rota değişti: yeni kayıt
         let besinci = k.gerekli(rota: r, satirVar: true)       // geri dönüş: yeniden
         #expect(!birinci && ikinci && !ucuncu && dorduncu && besinci)
+    }
+
+    @Test func kenarKaydirmaYokSatiraGidipDonunceYenidenKaydirir() {
+        var k = KenarKaydirma()
+        let p = Rota.kesif("p"), x = Rota.kesif("x")
+        let birinci = k.gerekli(rota: p, satirVar: true)
+        let ikinci = k.gerekli(rota: x, satirVar: false)
+        let ucuncu = k.gerekli(rota: p, satirVar: true)
+        let dorduncu = k.gerekli(rota: p, satirVar: true)
+        #expect(birinci)
+        #expect(!ikinci)
+        #expect(ucuncu)
+        #expect(!dorduncu)
+    }
+
+    @Test func kaydirmaCubuguHerZamanTercihineUyar() {
+        #expect(CubukTercihi.stil(sistem: .legacy) == .legacy)
+        #expect(CubukTercihi.stil(sistem: .overlay) == .overlay)
+        #expect(CubukTercihi.otomatikGizle(.overlay) == true)
+        #expect(CubukTercihi.otomatikGizle(.legacy) == false)
     }
 
     @Test func kenarDipSenaryosuSeciliKayitEnAltta() {
