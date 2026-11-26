@@ -192,6 +192,33 @@ def test_paket_muzik_lisansini_yaziyor(monkeypatch, tmp_path):
     assert json.loads((p / "paket-bilgi.json").read_text())["muzik"] == muzik
 
 
+def test_paket_kullanilan_sfx_kunyesini_bir_kez_yazar(monkeypatch, tmp_path):
+    j = is_kur(tmp_path / "efektli")
+    sfx = j / "ses" / "sfx"
+    sfx.mkdir()
+    kunye = {"kimlik": "m-012345abcd", "ad": "Kesim", "sanatci": "Sanatçı",
+             "lisans": {"tur": "CC BY 4.0", "kaynak": "https://example.invalid/efekt", "not": "Künye"}}
+    for kimlik in (kunye["kimlik"], "m-aaaaaaaaaa", "m-bbbbbbbbbb"):
+        (sfx / f"{kimlik}.wav").write_bytes(b"ses")
+    (sfx / "m-012345abcd.json").write_text(json.dumps(kunye), encoding="utf-8")
+    (sfx / "m-aaaaaaaaaa.json").write_text(json.dumps({**kunye, "kimlik": "m-aaaaaaaaaa"}), encoding="utf-8")
+    (sfx / "m-bbbbbbbbbb.json").write_text("{bozuk", encoding="utf-8")
+    tablo = json.loads((j / "cekimler.json").read_text())
+    tablo["sfx"] = [{"dosya": f"ses/sfx/{kimlik}.wav", "t": t}
+                    for t, kimlik in enumerate([kunye["kimlik"], kunye["kimlik"], "m-bbbbbbbbbb"])]
+    (j / "cekimler.json").write_text(json.dumps(tablo))
+    paket = paket_ici(monkeypatch, j, tmp_path / "inc")
+    monkeypatch.setattr(paket, "MOTOR", tmp_path)
+    monkeypatch.setattr(paket, "yayin_ekleri", lambda *_: ([], None))
+    _sahte_kodla(monkeypatch, paket, [0.1])
+    paket.main()
+    p = tmp_path / "inc" / "2026-01-02-efektli"
+    satirlar = (p / "YAYIN.md").read_text().splitlines()
+    assert [s for s in satirlar if s.startswith("- **SFX:**")] == [
+        "- **SFX:** Kesim — Sanatçı (lisans: CC BY 4.0, kaynak: https://example.invalid/efekt)"]
+    assert json.loads((p / "paket-bilgi.json").read_text())["sfx"] == [kunye]
+
+
 @pytest.mark.parametrize("ses", [b"DEGISTI!", b"KISA", None])
 def test_paket_bayat_muzik_lisansini_yazmaz(monkeypatch, tmp_path, capsys, ses):
     lisans = {"tur": "CC0", "kaynak": "ornek"}
@@ -233,6 +260,7 @@ def test_lisanssiz_paket_yayin_md_birebir(monkeypatch, tmp_path, muzik):
         f"{GTA_NOT}\n\n#a #b\n```\n\n## Sabit yorum önerisi\n\n```\nyorum\n```\n")
     assert (p / "YAYIN.md").read_bytes() == beklenen.encode()
     assert "muzik" not in json.loads((p / "paket-bilgi.json").read_text())
+    assert "sfx" not in json.loads((p / "paket-bilgi.json").read_text())
 
 
 def test_izin_sablonu_oyun_adi(tmp_path):

@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Butunluk } from "../src/butunluk.js";
-import { metniDondur } from "../src/dondur.js";
+import { cekimleriKur, metniDondur } from "../src/dondur.js";
 import { isOku, isYaz, olaylariOku, taslakYaz, yaridaKalanlariIsaretle } from "../src/durum.js";
 import { KapiIhlali } from "../src/hatalar.js";
 import { AjanCiktiHatasi, AjanGirisHatasi, AjanOturumYokHatasi, AjanSinirHatasi, AltyapiHatasi, DiskDolu, Kilitli } from "../src/hatalar.js";
@@ -507,7 +507,7 @@ describe("üretim: mutlu yol ve adım sırası", () => {
       expect(argvler.slice(3, 5)).toEqual([["muzik-gecici", AD], ["muzik", "sfx-kopyala", AD, kimlik]]);
       const sinirlar = tablo.cekimler.slice(1).map((c: { bas: number }) => c.bas);
       expect(sinirlar.length).toBeGreaterThan(0);
-      expect(tablo.sfx).toEqual(sinirlar.map((t: number) => ({ t, dosya: `ses/sfx/${kimlik}.wav`, db })));
+      expect(tablo.sfx).toEqual(sinirlar.map((t: number) => ({ t, dosya: `ses/sfx/${kimlik}.wav`, db, kirp_sure_sn: 0.6, fade_cikis_sn: 0.1 })));
     }
   });
 
@@ -521,7 +521,22 @@ describe("üretim: mutlu yol ve adım sırası", () => {
       ["muzik", "sfx-kopyala", AD, "m-abcdefghij"], ["muzik", "sfx-kopyala", AD, "m-jihgfedcba"],
     ]);
     const tablo = JSON.parse(fs.readFileSync(path.join(is(), "cekimler.json"), "utf8"));
-    expect(tablo.sfx).toEqual(tablo.cekimler.slice(1).map((c: { bas: number }) => ({ t: c.bas, db: -24, dosya: "ses/sfx/m-jihgfedcba.wav" })));
+    expect(tablo.sfx).toEqual(tablo.cekimler.slice(1).map((c: { bas: number }) => ({ t: c.bas, db: -24, dosya: "ses/sfx/m-jihgfedcba.wav", kirp_sure_sn: 0.6, fade_cikis_sn: 0.1 })));
+  });
+
+  it("ilk kesimden başlayarak 1,5 sn aralıklı en fazla 24 kısa SFX yerleştirir", () => {
+    const kimlik = "m-abcdefghij";
+    const kayit = kayitHazirla({ sfx_secim: { kimlik } });
+    const dosya = `ses/sfx/${kimlik}.wav`;
+    yaz(path.join(is(), dosya), "efekt");
+    const cekimler = Array.from({ length: 60 }, (_, i) => ({
+      bas: i * 0.75, son: (i + 1) * 0.75, kaynak: i % 2 === 0 ? "A" : "B", kt: i * 0.75,
+    }));
+    cekimleriKur(k, AD, kayit, { ayar: { konu: "GHOST TRAIN" }, cekimler }, () => 45);
+    const { sfx } = JSON.parse(fs.readFileSync(path.join(is(), "cekimler.json"), "utf8"));
+    expect(sfx).toEqual(Array.from({ length: 24 }, (_, i) => ({
+      t: 0.75 + i * 1.5, dosya, db: -18, kirp_sure_sn: 0.6, fade_cikis_sn: 0.1,
+    })));
   });
 
   it("tam yol: motor adımları sırayla, sunucu taslağı yazar, paket + islenen + temizlik", async () => {
@@ -1880,6 +1895,17 @@ describe("üretim: disk denetimi temizlikte atlanır", () => {
     // başka adım kalmışsa disk denetimi sürer
     isYaz(k, AD, { ...isOku(k, AD)!, asama: "uretim", durum: "durduruldu", adimlar: Object.fromEntries(ADIMLAR.map((a) => [a, a === "paket" || a === "temizlik" ? "bekliyor" : "bitti"])) as IsKaydi["adimlar"] });
     expect(() => akis.surdur(AD)).toThrow(DiskDolu);
+  });
+
+  it("bitiş temizliği geri yükleme yedeklerini ve yan koşu durumlarını korur", async () => {
+    kayitHazirla({ ...temizlikKalan(), paket: path.join(k.inceleme, AD) });
+    fs.mkdirSync(path.join(k.inceleme, AD), { recursive: true });
+    const korunan = ["muzik-yedek/kosu-test/niyet.json", "muzik-degisim.json", "cekim-yeniden.json", "cekim-yedek-test/0", "varyantlar.json"];
+    for (const alt of [...korunan, "sil.tmp"]) yaz(path.join(is(), "ara", alt), alt);
+    const { akis } = kur();
+    expect((await kos(akis)).durum).toBe("bitti");
+    for (const alt of korunan) expect(fs.readFileSync(path.join(is(), "ara", alt), "utf8")).toBe(alt);
+    expect(fs.existsSync(path.join(is(), "ara", "sil.tmp"))).toBe(false);
   });
 });
 

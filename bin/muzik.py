@@ -276,6 +276,7 @@ def sfx_kopyala(kok, ogeler, isler, is_adi, kimlik):
         if ozet(ara)["sha256"] != oge["sha256"]:
             raise ValueError("kitapliktaki parcanin ozeti degismis")
         os.replace(ara, hedef)
+    json_yaz(hedef.with_suffix(".json"), {k: oge[k] for k in ("kimlik", "ad", "sanatci", "lisans")})
     print(hedef)
 
 

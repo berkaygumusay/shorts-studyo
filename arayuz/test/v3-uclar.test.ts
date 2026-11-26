@@ -452,7 +452,7 @@ describe("ornekler/v3 sözleşmesi (örnek anahtar kümesi = gerçek yanıt)", (
     kayitlar = { [isAdi]: kayit, diger: { ...kayit, adim_sureleri: [adimSure("kontrol", 7900)] } };
     const onayli_metin_sha = metniDondur(k, isAdi, "Look inside RDR2. Follow the tracks.", []);
     isYaz(k, isAdi, { ...IsKaydiSemasi.parse(kayit), onayli_metin_sha });
-    dosya(path.join(dizin, "taslak", "metin.json"), JSON.stringify({ kanca_varyantlari: ["A clue in RDR2."] }));
+    dosya(path.join(dizin, "taslak", "metin.json"), JSON.stringify({ kanca_varyantlari: [" A clue in RDR2. "] }));
     const [varyant] = ornek("varyantlar").ogeler;
     dosya(path.join(dizin, "ara", "varyantlar.json"), JSON.stringify({ ogeler: [{ ...varyant, cekimler_sha: "a".repeat(64) }] }));
     fs.copyFileSync(new URL("../../ayar.json", import.meta.url), path.join(k.depo, "ayar.json"));
@@ -496,6 +496,11 @@ describe("ornekler/v3 sözleşmesi (örnek anahtar kümesi = gerçek yanıt)", (
       if (f.length > 0) farklar[ad] = f;
     }
     expect(farklar).toEqual({});
+    const karakter = "A clue in RDR2. Follow the tracks.".length;
+    expect(r.varyantlar?.[1]).toMatchObject({
+      adaylar: [{ kanca: " A clue in RDR2. ", karakter }],
+      ucret: { saglayici: "cartesia", karakter, govde_karakter: "Follow the tracks.".length },
+    });
   });
 
   it("özgünlük salt okunurdur ve olmayan iş 404 döner", async () => {

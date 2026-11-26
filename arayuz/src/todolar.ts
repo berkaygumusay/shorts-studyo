@@ -33,7 +33,11 @@ export class Todolar {
   private bekliyor = false;
   private readonly yol: string;
 
-  constructor(private readonly isler: string, private readonly sira: Pick<Sira, "calisan" | "bosalt">) {
+  constructor(
+    private readonly isler: string,
+    private readonly sira: Pick<Sira, "calisan" | "bosalt">,
+    private readonly kilitli: () => boolean,
+  ) {
     this.yol = path.join(isler, ".arayuz-todo.json");
     this.ogeler = Dosya.safeParse(ekJsonOku(this.yol, 2 * 1024 * 1024)).data ?? [];
     this.ogeler.sort((a, b) => a.sira - b.sira);
@@ -91,6 +95,7 @@ export class Todolar {
   }
 
   private yaz(): void {
+    if (this.kilitli()) return;
     const gecici = `${this.yol}.${process.pid}.${Date.now()}.tmp`;
     try {
       fs.mkdirSync(this.isler, { recursive: true });

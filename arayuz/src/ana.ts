@@ -21,6 +21,7 @@ import { SANDBOX_EXEC } from "./kum-havuzu.js";
 import { gercekCalistirici, Motor, type Calistirici, type SurecKaydi } from "./motor.js";
 import { Oturum } from "./oturum.js";
 import { motorSatirlari } from "./motor-gunlugu.js";
+import { muzikDegisimleriniToparla } from "./muzik-degisim.js";
 import { muzikKoku, muzikKokunuHazirla } from "./muzik.js";
 import { kaydetVeYayinla, OlayYayini, Rezervasyon, Sira, YAZ_ONEKI } from "./sira.js";
 import { sunucuyuKur } from "./sunucu.js";
@@ -359,13 +360,14 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
     const oksuzBekliyor = o.oksuz !== undefined ? o.oksuz.varMi() : gercekSurec && oksuzSeslendirVarMi(oksuzSecenek);
     if (o.oksuz === undefined && gercekSurec && !oksuzBekliyor) kayitSil(os.homedir(), k.isler, "bekle");
     const ozet = { isler: 0, kesifler: 0, okunamayan: 0 };
-    const yaridaIsaretle = (): void => {
+    const baslangiciTamamla = (): void => {
+      muzikDegisimleriniToparla(k);
       const yarida = yaridaKalanlariIsaretle(k);
       ozet.isler = yarida.isler.length;
       ozet.kesifler = yarida.kesifler.length;
       ozet.okunamayan = yarida.okunamayan.length;
     };
-    if (!oksuzBekliyor) yaridaIsaretle();
+    if (!oksuzBekliyor) baslangiciTamamla();
 
     const calistirici = o.calistirici ?? gercekCalistirici;
     // Motorun PATH'inde çalıştırdığı araçlar ve PATH dizinleri de korunur: ajan, motorun çalıştıracağı bir ikiliyi
@@ -384,7 +386,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
         } catch (h) {
           console.warn(`öksüz seslendir beklemesi başarısız: ${(h as Error).message}`);
         } finally {
-          yaridaIsaretle();
+          baslangiciTamamla();
         }
       }).catch(() => undefined);
     }

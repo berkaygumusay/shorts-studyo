@@ -933,8 +933,18 @@ export function cekimleriKur(
   const { kimlik, db } = etkinSfx(kayit.sfx_secim, secenek?.marka);
   const dosya = kimlik === null ? null : sfxDosyasi(k, is, kimlik);
   // Taslağın SFX alanı kullanılmaz. Yalnız işin kopyalanmış seçimi, sunucunun hesapladığı saatlere yerleşir.
-  const sfx = dosya === null ? [] : cekimler.slice(1, 61).map((c) => ({ t: c.bas, dosya, db }));
   const donmus = secenek?.donmus;
+  const sfx = [];
+  if (dosya !== null && !donmus) {
+    let oncekiSinir = -Infinity;
+    for (const cekim of cekimler.slice(1)) {
+      const t = cekim.bas as number;
+      if (t - oncekiSinir < 1.5) continue;
+      sfx.push({ t, dosya, db, kirp_sure_sn: 0.6, fade_cikis_sn: 0.1 });
+      oncekiSinir = t;
+      if (sfx.length === 24) break;
+    }
+  }
   const sfxSonuc = donmus ? donmus.sfx : sfx.length > 0 ? sfx : undefined;
   const ayarSonuc = donmus ? { ...donmus.ayar, cikti: ayar.cikti, sure } : ayar;
   const icerik = jsonMetni({ ayar: ayarSonuc, cekimler, kaynaklar, ...(sfxSonuc === undefined ? {} : { sfx: sfxSonuc }) });

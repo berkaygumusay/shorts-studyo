@@ -76,7 +76,7 @@ const BakimTemizleGirdisi = z.strictObject({
   isler: z.array(z.string().refine((is) => adGecerli(is))).optional(),
 });
 const KuyrukSiralaGirdisi = z.strictObject({ etiketler: z.array(z.string()) });
-const KuyrukTuru = z.enum(["is", "kesif", "taslak", "muzik", "varyant"]);
+const KuyrukTuru = z.enum(["is", "kesif", "taslak", "muzik", "muzik-degisim", "cekim-yeniden", "varyant"]);
 
 const OturumGirdisi = z.strictObject({ belirtec: z.string() });
 
@@ -111,7 +111,7 @@ function tamSayi(d: string, ad: string): number {
 export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
   const app = new Hono();
   const marka = b.marka ?? new Marka({ depo: b.k.depo, isler: b.k.isler, sira: b.sira });
-  const todolar = new Todolar(b.k.isler, b.sira);
+  const todolar = new Todolar(b.k.isler, b.sira, () => b.butunluk.kilitli);
   const hostlar = new Set([`127.0.0.1:${b.port}`, `localhost:${b.port}`]);
   const kokenler = new Set([`http://127.0.0.1:${b.port}`, `http://localhost:${b.port}`]);
   const azamiAkis = b.azamiAkis ?? AZAMI_AKIS;
@@ -545,7 +545,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
       const [onek, hedef] = etiket.split(":", 2);
       const tur = KuyrukTuru.safeParse(onek).data ?? "diger";
       const ad = tur === "diger" ? null : hedef || null;
-      const isGirisi = tur === "is" || tur === "taslak" || tur === "varyant";
+      const isGirisi = tur === "is" || tur === "taslak" || tur === "varyant" || tur === "muzik-degisim" || tur === "cekim-yeniden";
       const kayit = isGirisi && ad !== null && adGecerli(ad) ? oku(ad) : null;
       let tahmin_ms: number | null = null;
       if (tur === "is" && kayit !== null && ad !== null) {

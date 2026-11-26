@@ -507,8 +507,9 @@ export class Motor {
     throw this.hata(arg, r);
   }
 
-  async paket(is: string, sinyal?: AbortSignal, inceleme = this.k.inceleme): Promise<string> {
+  async paket(is: string, sinyal?: AbortSignal, inceleme = this.k.inceleme, tarih?: string): Promise<string> {
     const arg = ["paket", this.isAdi(is)];
+    if (tarih !== undefined) arg.push("--tarih", tarih);
     const ekEnv = inceleme === this.k.inceleme ? undefined : { MOTOR_INCELEME: inceleme };
     const { out } = await this.basarili(arg, { is, sinyal, ekEnv });
     const ilk = out.split("\n")[0]?.trim() ?? "";
@@ -536,16 +537,20 @@ function altDiziniSil(k: Kokler, is: string, alt: "kaynak" | "ara", koru?: strin
     throw new GecersizGirdi(`${alt} dizini beklenen yerde değil: ${hedef}`);
   }
 
-  if (koru === undefined && (alt !== "ara" || !fs.lstatSync(path.join(hedef, "varyantlar.json"), { throwIfNoEntry: false }))) {
+  if (alt === "kaynak" || !st.isDirectory()) {
     fs.rmSync(hedef, { recursive: true, force: true });
     return;
   }
+  const korunanAdlar = new Set(["muzik-yedek", "muzik-degisim.json", "cekim-yeniden.json", "cekim-yedek", "varyantlar.json"]);
+  let korunanVar = false;
   for (const girdi of fs.readdirSync(hedef, { withFileTypes: true })) {
-    if (girdi.name === koru && girdi.isDirectory()) continue;
-    // Bu kayıt ücretli slotları ve paket videolarına erişimi tutar.
-    if (alt === "ara" && girdi.name === "varyantlar.json") continue;
+    if (korunanAdlar.has(girdi.name) || girdi.name.startsWith("cekim-yedek-") || (girdi.name === koru && girdi.isDirectory())) {
+      korunanVar = true;
+      continue;
+    }
     fs.rmSync(path.join(hedef, girdi.name), { recursive: true, force: true });
   }
+  if (!korunanVar) fs.rmdirSync(hedef);
 }
 
 // yalnız <iş>/kaynak/ altını siler.

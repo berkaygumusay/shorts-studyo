@@ -53,7 +53,16 @@ export function geriYukle(dizin: string, yedekler: Yedek[]): string[] {
       if (sha === null) fs.rmSync(yol, { force: true });
       else {
         if (duzDosyaSha(kopya) !== sha) throw new Error("yan koşu yedeği bozuldu");
-        fs.renameSync(kopya, yol);
+        // Yedek doğrulanmış haliyle kalır. Geri yükleme de kesilirse yeniden denenebilir.
+        const gecici = kopya + ".geri";
+        try {
+          fs.rmSync(gecici, { force: true });
+          duzDosyayiKopyala(kopya, gecici);
+          if (duzDosyaSha(gecici) !== sha) throw new Error("yan koşu yedeği kopyalanamadı");
+          fs.renameSync(gecici, yol);
+        } finally {
+          fs.rmSync(gecici, { force: true });
+        }
       }
       if (duzDosyaSha(yol) !== sha) throw new Error("geri yüklenen dosya doğrulanamadı");
     } catch {
@@ -73,20 +82,26 @@ export function jsonYaz(yol: string, veri: unknown): void {
   }
 }
 
-export function paketiDegistir(paket: string, ara: string, yeni: string, tarih: string | undefined, ad: string, kaydet: () => void): void {
+export function paketiDegistir(
+  paket: string, ara: string, yeni: string, ad: string, kaydet: () => void,
+  asamaDegisti?: (asama: "eski_ayrildi" | "yeni_yerinde") => void,
+): void {
   if (path.dirname(yeni) !== ara || !fs.lstatSync(yeni).isDirectory() ||
       duzDosyaSha(path.join(yeni, `${ad}.mp4`)) === null) throw new Reddedildi("yeni paket reddedildi");
-  if (tarih !== undefined) {
-    const yol = path.join(yeni, "paket-bilgi.json");
-    const bilgi = duzDosyaOku(yol, undefined, 64 * 1024);
-    if (bilgi.tur === "dosya" && !bilgi.kesik) jsonYaz(yol, { ...JSON.parse(bilgi.bytes.toString("utf8")), tarih });
+  yanKosuDizininiDenetle(paket);
+  const kancalar = path.join(paket, "kancalar");
+  const yeniKancalar = path.join(yeni, "kancalar");
+  yanKosuDizininiDenetle(kancalar);
+  yanKosuDizininiDenetle(yeniKancalar);
+  if (fs.existsSync(kancalar)) {
+    fs.cpSync(kancalar, yeniKancalar, { recursive: true, force: false, verbatimSymlinks: true });
   }
-  // Yeni dosyalar öncelikli. Varyantlar, inceleme notları ve diğer ekler özgün paketten alınır.
-  fs.cpSync(paket, yeni, { recursive: true, force: false, verbatimSymlinks: true });
   const eski = path.join(ara, "eski");
   fs.renameSync(paket, eski);
   try {
+    asamaDegisti?.("eski_ayrildi");
     fs.renameSync(yeni, paket);
+    asamaDegisti?.("yeni_yerinde");
     kaydet();
   } catch (h) {
     if (fs.existsSync(paket)) fs.renameSync(paket, yeni);

@@ -42,6 +42,7 @@ let ajanDuzenle: (taslak: typeof TABLO) => void;
 let kilitli: boolean;
 let kontrolKodu: number;
 let sesKodu: number;
+let sesBekle: ((sinyal: AbortSignal | undefined) => Promise<void>) | undefined;
 let varyantSure: number;
 let varyantZaman: ReturnType<typeof zamanlar> | undefined;
 
@@ -104,6 +105,7 @@ beforeEach(() => {
   kilitli = false;
   kontrolKodu = 0;
   sesKodu = 0;
+  sesBekle = undefined;
   varyantSure = 4;
   varyantZaman = undefined;
   const butunluk = { get kilitli() { return kilitli; }, kilitNedeni: null, korumali: (_izin: unknown, kos: () => unknown) => kos() };
@@ -119,7 +121,9 @@ beforeEach(() => {
     argv.push(arg);
     const [komut, ad = AD] = arg;
     switch (komut) {
-      case "seslendir": return { kod: sesKodu, out: "", err: "" };
+      case "seslendir":
+        await sesBekle?.(sec.sinyal);
+        return { kod: sesKodu, out: "", err: "" };
       case "sik": yaz(isYolu("ses/anlatim.wav", ad), "ses"); break;
       case "zaman": yaz(isYolu("zaman/anlatim.json", ad), JSON.stringify(varyantZaman ?? zamanlar(KANCA, varyantSure))); break;
       case "kur": yaz(isYolu(`cikti/${ad}.mp4`, ad), "yeni video"); break;
@@ -127,7 +131,8 @@ beforeEach(() => {
         yaz(isYolu("KONTROL.md", ad), kontrolKodu === 0 ? rapor : rapor.replace("EVET", "HAYIR"));
         return { kod: kontrolKodu, out: "", err: "" };
       case "paket": {
-        const hedef = path.join(sec.env.MOTOR_INCELEME!, `2026-11-27-${ad}`);
+        const tarih = arg[2] === "--tarih" ? arg[3]! : "2026-11-27";
+        const hedef = path.join(sec.env.MOTOR_INCELEME!, `${tarih}-${ad}`);
         yaz(path.join(hedef, `${ad}.mp4`), oku(`cikti/${ad}.mp4`, ad));
         return { kod: 0, out: hedef + "\n", err: "" };
       }
@@ -164,7 +169,7 @@ it("tek çekimi yeni ajan oturumuyla değiştirir, tabloyu dondurur ve paketler"
   } });
   once.cekimler[0].kt = 5;
   expect(tabloOku()).toEqual(once);
-  expect(argv).toEqual([["kur", AD], ["kontrol", AD], ["paket", AD]]);
+  expect(argv).toEqual([["kur", AD], ["kontrol", AD], ["paket", AD, "--tarih", "2025-01-02"]]);
   expect(isOku(k, AD)).toMatchObject({ asama: kayit.asama, durum: kayit.durum, adimlar: kayit.adimlar,
     kurgu_oturum: kayit.kurgu_oturum, cekimler_sha: sha(oku("cekimler.json")) });
   expect(oku("paket.json")).toBe('{"not":"önceki"}');
@@ -240,9 +245,9 @@ it("taslak adaylarını ve tam metin karakter ücretini gösterir, ücretli sesi
   const kayit = isKur();
   const once = oku("cekimler.json");
   expect(await varyantlar()).toEqual({
-    adaylar: [{ sira: 0, kanca: KANCA, gecerli: true, neden: null },
-      { sira: 1, kanca: "There is a secret.", gecerli: false, neden: expect.any(String) }],
-    ogeler: [], ucret: { saglayici: "cartesia", karakter: `${KANCA} ${GOVDE}`.length }, kaynaklar_var: true,
+    adaylar: [{ sira: 0, kanca: KANCA, gecerli: true, neden: null, karakter: `${KANCA} ${GOVDE}`.length },
+      { sira: 1, kanca: "There is a secret.", gecerli: false, neden: expect.any(String), karakter: `There is a secret. ${GOVDE}`.length }],
+    ogeler: [], ucret: { saglayici: "cartesia", karakter: `${KANCA} ${GOVDE}`.length, govde_karakter: GOVDE.length }, kaynaklar_var: true,
   });
   const yanit = await varyant();
   expect(yanit.status).toBe(202);
@@ -277,11 +282,69 @@ it("taslak adaylarını ve tam metin karakter ücretini gösterir, ücretli sesi
 
 it("POST ücret bilgisini kullanıcının seçtiği kanca ve onaylı gövdeye göre döndürür", async () => {
   isKur();
-  const kanca = "Uncover the hidden place in GTA 6.";
-  const yanit = await varyant({ kanca, ucretli_onay: true });
+  const kanca = "Uncover the hidden place in GTA 6. 🏮";
+  yaz(isYolu("taslak/metin.json"), JSON.stringify({ kanca_varyantlari: [KANCA, ` ${kanca} `] }));
+  const karakter = Array.from(`${kanca} ${GOVDE}`).length;
+  const yanit = await varyant({ kanca: ` ${kanca} `, ucretli_onay: true });
   expect(yanit.status).toBe(202);
-  expect(await yanit.json()).toMatchObject({ ucret: { saglayici: "cartesia", karakter: `${kanca} ${GOVDE}`.length } });
-  expect((await varyantlar()).ucret.karakter).toBe(`${KANCA} ${GOVDE}`.length);
+  expect(await yanit.json()).toMatchObject({ ucret: { saglayici: "cartesia", karakter, govde_karakter: GOVDE.length } });
+  expect(await varyantlar()).toMatchObject({
+    adaylar: [{ karakter: `${KANCA} ${GOVDE}`.length }, { karakter }],
+    ucret: { saglayici: "cartesia", karakter: `${KANCA} ${GOVDE}`.length, govde_karakter: GOVDE.length },
+  });
+  await sira.bosalt();
+  expect(oku("metin.txt", "film-v-1").trim()).toBe(`${kanca} ${GOVDE}`);
+});
+
+it("aday yokken de Cartesia ücret nesnesini ve gövde uzunluğunu döndürür", async () => {
+  isKur();
+  fs.unlinkSync(isYolu("taslak/metin.json"));
+  expect(await varyantlar()).toMatchObject({
+    adaylar: [], ucret: { saglayici: "cartesia", karakter: `${ILK} ${GOVDE}`.length, govde_karakter: GOVDE.length },
+  });
+});
+
+it.each(["cekim-yeniden", "varyant"] as const)("sıradaki %s koşusunu iş kaydına dokunmadan iptal eder", async (tur) => {
+  const kayit = isKur();
+  let birak!: () => void;
+  void sira.ekle("baska", () => new Promise<void>((coz) => { birak = coz; }));
+  try {
+    await kod(await (tur === "varyant" ? varyant() : yeniden()), 202);
+    expect(sira.bekleyenler()).toEqual([tur === "varyant" ? "varyant:film:v-1" : "cekim-yeniden:film"]);
+    await kod(await iste("/api/is/film/durdur", {}), 200);
+    expect(sira.bekleyenler()).toEqual([]);
+    expect((await varyantlar()).ogeler).toEqual([]);
+  } finally {
+    birak();
+    await sira.bosalt();
+  }
+  expect(isOku(k, AD)).toEqual(kayit);
+  expect(argv).toEqual([]);
+  expect(ajanIstegi).toBeUndefined();
+});
+
+it("ücretli seslendirmeye başlayan varyantı durdurmaz ve yanıtta bildirir", async () => {
+  const kayit = isKur();
+  let birak!: () => void;
+  let sesSinyali: AbortSignal | undefined;
+  const bekleme = new Promise<void>((coz) => { birak = coz; });
+  sesBekle = (sinyal) => {
+    sesSinyali = sinyal;
+    return bekleme;
+  };
+  try {
+    await kod(await varyant(), 202);
+    expect(argv).toEqual([["seslendir", "film-v-1"]]);
+    const yanit = await iste("/api/is/film/durdur", {});
+    expect(yanit.status).toBe(409);
+    expect(await yanit.json()).toMatchObject({ kod: "varyant_calisiyor", hata: expect.stringContaining("ücret") });
+    expect(sesSinyali?.aborted).toBe(false);
+  } finally {
+    birak();
+    await sira.bosalt();
+  }
+  expect((await varyantlar()).ogeler[0].durum).toBe("bitti");
+  expect(isOku(k, AD)).toEqual(kayit);
 });
 
 it("ana işin kelime zamanları geçersizse ücretli adıma başlamaz", async () => {

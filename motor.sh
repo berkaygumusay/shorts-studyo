@@ -84,7 +84,7 @@ case "$komut" in
   izin)      "$B/izin.py" mesaj "$ISLER/$1" ;;                    # izin isteme metinleri (GÖNDERMEZ)
   muzik)  "$B/muzik.py" "$@" ;;
   muzik-gecici) "$B/gecici_muzik.py" "$ISLER/$1" "${@:2}" ;;                 # geçici müzik (ses/muzik.json gecici:true)
-  paket)     "$B/paket.py" "$ISLER/$1" ;;                        # -> inceleme/<tarih>-<iş>/ (YÜKLEMEZ)
+  paket)     is="$1"; shift; "$B/paket.py" "$ISLER/$is" "$@" ;;    # -> inceleme/<tarih>-<iş>/ (YÜKLEMEZ)
   bitir)     "$0" kur "$1" && "$0" kontrol "$1" && "$0" paket "$1" ;;   # kur + kontrol + paket tek seferde
   sunucu)    # Sunucu kipi tek komut: isler/<iş>/sunucu/sunucu.mp4 (Shorts Studio çıktısı) -> kelime zamanları -> kur + kontrol (+ paket)
              J="$ISLER/$1"; dil="${2:-en}"

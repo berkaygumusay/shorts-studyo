@@ -211,11 +211,14 @@ def test_sfx_kopyala_yalniz_sfx_ve_atomik(kitaplik, monkeypatch):
     sonuc = calis("sfx-kopyala", "deneme", kimlik)
     assert sonuc.returncode == 0, sonuc.stderr
     assert hedef.read_bytes() == kaynak.read_bytes()
+    kunye = hedef.with_suffix(".json")
+    beklenen = {k: efekt[k] for k in ("kimlik", "ad", "sanatci", "lisans")}
+    assert json.loads(kunye.read_text(encoding="utf-8")) == beklenen
 
     liste = ice_al(calis, kok, sure=7)
     muzik_oge = next(o for o in liste["ogeler"] if o["tur"] == "muzik")
     assert calis("sfx-kopyala", "deneme", muzik_oge["kimlik"]).returncode != 0
-    assert sorted(y.name for y in hedef.parent.iterdir()) == [hedef.name]
+    assert sorted(y.name for y in hedef.parent.iterdir()) == sorted([hedef.name, kunye.name])
 
     once = hedef.read_bytes()
 
@@ -229,4 +232,5 @@ def test_sfx_kopyala_yalniz_sfx_ve_atomik(kitaplik, monkeypatch):
     with pytest.raises(OSError, match="kopya kesildi"):
         muzik.sfx_kopyala(kok, [{"kimlik": kimlik, "tur": "sfx"}], isler, "deneme", kimlik)
     assert hedef.read_bytes() == once
-    assert sorted(y.name for y in hedef.parent.iterdir()) == [hedef.name]
+    assert json.loads(kunye.read_text(encoding="utf-8")) == beklenen
+    assert sorted(y.name for y in hedef.parent.iterdir()) == sorted([hedef.name, kunye.name])

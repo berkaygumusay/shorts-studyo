@@ -20,12 +20,14 @@
    "sira": 0,
    "kanca": "Kanca 1.",
    "gecerli": true,
-   "neden": null
+   "neden": null,
+   "karakter": 612
   }
  ],
  "ucret": {
   "saglayici": "cartesia",
-  "karakter": 612
+  "karakter": 612,
+  "govde_karakter": 603
  },
  "kaynaklar_var": true
 }

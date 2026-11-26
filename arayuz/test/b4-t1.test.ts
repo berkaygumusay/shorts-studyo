@@ -226,6 +226,22 @@ describe("yapılacaklar", () => {
       await sira.bosalt();
     }
   });
+
+  it("sıra boşalmadan bütünlük kilitlenirse ertelenen todo yalnız bellekte kalır", async () => {
+    const ajan = ertelenmis();
+    void sira.ekle("is:ajan", () => ajan.soz);
+    try {
+      const beklenen = await json(url, { metin: "Bellekte kalmalı" });
+      kilitli = true;
+      ajan.coz();
+      await sira.bosalt();
+      expect(fs.existsSync(yol())).toBe(false);
+      expect(await json(url)).toEqual(beklenen);
+    } finally {
+      ajan.coz();
+      await sira.bosalt();
+    }
+  });
 });
 
 describe("kuyruk", () => {
@@ -237,7 +253,7 @@ describe("kuyruk", () => {
     bitmis("gecmis-b", { adim_sureleri: [olcum("kur", 30)] });
     const blok = ertelenmis();
     const a = sira.ekle("is:film", () => blok.soz);
-    const etiketler = ["kesif:k-1", "taslak:film", "muzik:al", "varyant:film:v-1", "baska"];
+    const etiketler = ["kesif:k-1", "taslak:film", "muzik:al", "varyant:film:v-1", "baska", "muzik-degisim:film", "cekim-yeniden:film"];
     const kosular = etiketler.map((etiket) => sira.ekle(etiket, async () => undefined));
     try {
       const ilk = await json("/api/kuyruk");
@@ -248,6 +264,8 @@ describe("kuyruk", () => {
         { etiket: etiketler[2], tur: "muzik", ad: "al", baslik: null, sira: 3, asama: null, tahmin_ms: null },
         { etiket: etiketler[3], tur: "varyant", ad: "film", baslik: ORNEK_KAYIT.baslik, sira: 4, asama: null, tahmin_ms: null },
         { etiket: etiketler[4], tur: "diger", ad: null, baslik: null, sira: 5, asama: null, tahmin_ms: null },
+        { etiket: etiketler[5], tur: "muzik-degisim", ad: "film", baslik: ORNEK_KAYIT.baslik, sira: 6, asama: null, tahmin_ms: null },
+        { etiket: etiketler[6], tur: "cekim-yeniden", ad: "film", baslik: ORNEK_KAYIT.baslik, sira: 7, asama: null, tahmin_ms: null },
       ]);
       for (const liste of [etiketler.slice(1), [...etiketler, "is:film"], [etiketler[1], ...etiketler.slice(1)]]) {
         const r = await istek("/api/kuyruk/sirala", { etiketler: liste });

@@ -59,9 +59,9 @@ export class Sira {
 
   // Bekleyen aynı etiketlilerin HEPSİ düşer (Durdur, sıradaki devam girişiyle aşılamasın);
   // çalışan etiketle eşleşiyorsa sinyali de iptal edilir.
-  iptal(etiket: string): boolean {
+  iptal(etiket: string, sadeceBekleyen = false): boolean {
     let oldu = false;
-    if (this.calisiyor?.etiket === etiket) {
+    if (!sadeceBekleyen && this.calisiyor?.etiket === etiket) {
       this.calisiyor.denetci.abort();
       oldu = true;
     }

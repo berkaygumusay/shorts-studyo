@@ -27,7 +27,7 @@ export const VaryantDosyasi = z.strictObject({
   ogeler: z.array(VaryantKaydi).max(3).refine((ogeler) => new Set(ogeler.map((o) => o.kimlik)).size === ogeler.length),
 });
 
-export const varyantMetni = (kanca: string, govde: string): string => govde ? `${kanca} ${govde}` : kanca;
+export const varyantMetni = (kanca: string, govde: string): string => `${kanca.trim()} ${govde}`;
 
 export function varyantIsAdi(ad: string, kimlik: VaryantKimligi): string {
   if (ad.length + kimlik.length + 1 <= 64) return `${ad}-${kimlik}`;
