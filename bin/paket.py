@@ -12,7 +12,9 @@ Kullanım: paket.py <iş klasörü> [--tarih 2026-11-20]
 import argparse
 import datetime as dt
 import json
+import os
 import shutil
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -21,9 +23,77 @@ import gecici_muzik
 import oyun as oyunmod
 
 MOTOR = Path(__file__).resolve().parents[1]
+ILK_MAXRATE = ("5M", "10M")     # paylaşım kopyası: önce bu (maxrate, bufsize)
+AZAMI_MB = 30                   # paylaşım kopyası bunun altında kalmalı
+
+
+def hiz_bps(s):
+    """'5M' / '3500k' / '3500000' -> bit/sn."""
+    s = str(s).strip()
+    kat = {"k": 1e3, "K": 1e3, "M": 1e6}.get(s[-1:], 1)
+    return int(float(s[:-1] if kat != 1 else s) * kat)
+
+
+def atomik_yaz(yol, metin):
+    ara = yol.with_name(yol.name + ".tmp")
+    try:
+        ara.write_text(metin)
+        os.replace(ara, yol)
+    finally:
+        if ara.exists():
+            ara.unlink()
+
+
+def kopyala(kaynak, hedef):
+    """Geçici dosyaya kopyala, sonra os.replace: yarım kopya kalmaz, eski dosya kesintide korunur."""
+    ara = hedef.with_name(hedef.name + ".tmp")
+    try:
+        shutil.copy2(kaynak, ara)
+        os.replace(ara, hedef)
+    finally:
+        if ara.exists():
+            ara.unlink()
+
+
+def kodla(video, hedef, maxrate, bufsize):
+    r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(video), "-vf", "scale=720:1280",
+                        "-c:v", "libx264", "-preset", "slow", "-crf", "26", "-maxrate", maxrate, "-bufsize", bufsize,
+                        "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(hedef)],
+                       capture_output=True, text=True, errors="replace")
+    if r.returncode:
+        sys.exit("paylaşım kopyası: ffmpeg başarısız: " + (" | ".join(r.stderr.strip().splitlines()[-3:]) or "?"))
+
+
+def paylasim_kopyasi(video, ara, sure):
+    """720p kopyayı `ara` dosyasına kodlar (< AZAMI_MB). Büyük çıkarsa bir kez daha, süreye göre hesaplanan daha düşük
+    maxrate ile dener. Yerine koymak çağıranın işi (önce kodlama, sonra paket dizinine dokunulur). -> MB"""
+    dusuk = min(0.7 * hiz_bps(ILK_MAXRATE[0]), (0.9 * AZAMI_MB * 1e6 * 8 / sure - 160_000) if sure else 3.5e6)
+    dusuk = max(int(dusuk), 300_000)
+    for maxrate, bufsize in (ILK_MAXRATE, (str(dusuk), str(2 * dusuk))):
+        kodla(video, ara, maxrate, bufsize)
+        mb = ara.stat().st_size / 1e6
+        if mb < AZAMI_MB:
+            return mb
+    sys.exit(f"paylaşım kopyası {mb:.1f} MB (>= {AZAMI_MB}); düşük maxrate ({dusuk} bit/sn) ile de sığmadı")
+
+
+def sahipsiz_temizle(klasorler, ad):
+    """Bu işin önceki (öldürülmüş) koşusundan kalan `.<ad>-paylas.yarim-<pid>.mp4` geçicilerini sil (pid yaşamıyorsa)."""
+    onek, son = f".{ad}-paylas.yarim-", ".mp4"
+    for k in klasorler:
+        if not k.is_dir():
+            continue
+        for f in k.glob(f"{onek}*{son}"):
+            try:
+                os.kill(int(f.name[len(onek):-len(son)]), 0)
+            except ProcessLookupError:
+                f.unlink(missing_ok=True)
+            except (ValueError, OSError):
+                pass
 
 
 def main():
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))   # iptalde finally çalışsın: geçici silinir
     ap = argparse.ArgumentParser()
     ap.add_argument("is_klasoru")
     ap.add_argument("--tarih", default=dt.date.today().isoformat())
@@ -35,34 +105,8 @@ def main():
     oyun = oyunmod.is_oyunu(J, T["ayar"])
     kok = oyunmod.inceleme_koku()
     hedef = kok / f"{a.tarih}-{ad}"
-    hedef.mkdir(parents=True, exist_ok=True)
     video = J / T["ayar"]["cikti"]
-    shutil.copy2(video, hedef / f"{ad}.mp4")
     paylas = hedef / f"{ad}-paylas.mp4"
-    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(video), "-vf", "scale=720:1280",
-                    "-c:v", "libx264", "-preset", "slow", "-crf", "26", "-maxrate", "5M", "-bufsize", "10M",
-                    "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(paylas)], check=True)
-    mb = paylas.stat().st_size / 1e6
-    if mb >= 30:
-        sys.exit(f"paylaşım kopyası {mb:.1f} MB (>= 30)")
-    kanca_dir = hedef / "kancalar"
-    for k in sorted((J / "kanca").glob("*/cikti/*.mp4")) if (J / "kanca").exists() else []:
-        kanca_dir.mkdir(exist_ok=True)
-        shutil.copy2(k, kanca_dir / k.name)
-    anlatim = J / "ses" / "anlatim.wav"   # müziksiz anlatım (galeri arayüzü için)
-    if anlatim.exists():
-        (hedef / "ses").mkdir(exist_ok=True)
-        shutil.copy2(anlatim, hedef / "ses" / "anlatim.wav")
-    for f in ("KONTROL.md", "metin.md"):
-        if (J / f).exists():
-            shutil.copy2(J / f, hedef / f)
-    kk = hedef / "kontrol"
-    kk.mkdir(exist_ok=True)
-    for f in (J / "kontrol").glob("*.jpg"):
-        shutil.copy2(f, kk / f.name)
-    if (J / "kontrol" / "kare-0.2.png").exists():
-        shutil.copy2(J / "kontrol" / "kare-0.2.png", kk / "kare-0.2.png")
-
     kunye = ["Clips:"]
     for h, s in T["kaynaklar"].items():
         kunye.append(f"- {s['kanal']} ({s['etiket']}): {s['url']}")
@@ -70,6 +114,36 @@ def main():
     for s in T["kaynaklar"].values():
         if s["url"] not in aciklama:
             sys.exit(f"açıklamada kaynak linki eksik: {s['url']}")
+    kok.mkdir(parents=True, exist_ok=True)
+    sahipsiz_temizle([kok, hedef], ad)
+    ara_paylas = kok / f".{ad}-paylas.yarim-{os.getpid()}.mp4"
+    try:
+        # ÖNCE paylaşım kopyası kodlanır: düşerse paket dizinine hiç dokunulmamış olur (eski paket bütünüyle eski kalır)
+        mb = paylasim_kopyasi(video, ara_paylas, float(T["ayar"].get("sure") or 0))
+        hedef.mkdir(parents=True, exist_ok=True)
+        kopyala(video, hedef / f"{ad}.mp4")
+        os.replace(ara_paylas, paylas)
+    finally:
+        if ara_paylas.exists():
+            ara_paylas.unlink()
+    kanca_dir = hedef / "kancalar"
+    for k in sorted(x for x in (J / "kanca").glob("*/cikti/*.mp4") if ".yarim" not in x.name) if (J / "kanca").exists() else []:
+        kanca_dir.mkdir(exist_ok=True)
+        kopyala(k, kanca_dir / k.name)
+    anlatim = J / "ses" / "anlatim.wav"   # müziksiz anlatım (galeri arayüzü için)
+    if anlatim.exists():
+        (hedef / "ses").mkdir(exist_ok=True)
+        kopyala(anlatim, hedef / "ses" / "anlatim.wav")
+    for f in ("KONTROL.md", "metin.md"):
+        if (J / f).exists():
+            kopyala(J / f, hedef / f)
+    kk = hedef / "kontrol"
+    kk.mkdir(exist_ok=True)
+    for f in (J / "kontrol").glob("*.jpg"):
+        kopyala(f, kk / f.name)
+    if (J / "kontrol" / "kare-0.2.png").exists():
+        kopyala(J / "kontrol" / "kare-0.2.png", kk / "kare-0.2.png")
+
     izin = {}
     ip = MOTOR / "izin" / "izinler.jsonl"
     if ip.exists():
@@ -98,8 +172,8 @@ def main():
              "sure": T["ayar"].get("sure"),
              "kaynaklar": [{"kanal": s["kanal"], "etiket": s["etiket"], "url": s["url"]} for s in T["kaynaklar"].values()],
              "basliklar": P["basliklar"], "muzik_gecici": gecici, "video": f"{ad}.mp4", "paylas": paylas.name}
-    (hedef / "paket-bilgi.json").write_text(json.dumps(bilgi, ensure_ascii=False, indent=1) + "\n")
-    (hedef / "YAYIN.md").write_text("\n".join(md) + "\n")
+    atomik_yaz(hedef / "paket-bilgi.json", json.dumps(bilgi, ensure_ascii=False, indent=1) + "\n")
+    atomik_yaz(hedef / "YAYIN.md", "\n".join(md) + "\n")
     print(hedef)
     print("\n".join(md))
 

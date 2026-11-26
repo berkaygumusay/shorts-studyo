@@ -73,6 +73,17 @@ export type Adim = z.infer<typeof AdimSemasi>;
 export const AdimDurumuSemasi = z.enum(["bekliyor", "suruyor", "bitti", "hata"]);
 export type AdimDurumu = z.infer<typeof AdimDurumuSemasi>;
 
+export const AdimSuresiSemasi = z.object({
+  adim: AdimSemasi,
+  baslangic: z.string(),
+  bitis: z.string().nullable(),
+  sure_ms: z.number().int().min(0).nullable(),
+  /** suruyor | bitti | hata | iptal | tekrar | yarida | taslaktan (ajansız kurulan kurgu; süre tahminine girmez) */
+  sonuc: z.string(),
+});
+export type AdimSuresi = z.infer<typeof AdimSuresiSemasi>;
+export const ADIM_SURELERI_AZAMI = 200;
+
 export const IsKaydiSemasi = z.object({
   aday: z.string(),
   oyun: OyunSemasi,
@@ -95,11 +106,19 @@ export const IsKaydiSemasi = z.object({
   /** Kurgu ailesinin (kurgu, kurgu_duzelt) ayrı oturumu; eski kayıtta yok = null. */
   kurgu_oturum: z.string().nullable().optional(),
   kontrol_turu: z.number(),
+  /** Ön kapı (cekimleriKur) ret sayacı: kontrol turu bütçesini yemez; sınır 3, dolarsa `tukendi`. Taslak kabul edilince sıfırlanır. */
+  on_kapi_turu: z.number().optional(),
   /** 3 tur doldu (kontrol ya da reddedilen taslak): surdur bunu insanın "yeniden dene" kararı sayar. */
   tukendi: z.boolean().optional(),
   /** Kurgu taslağının son reddedilme nedeni (kabul edilince temizlenir); sürdürmede kurgu_duzelt'e verilir. */
   son_red: z.string().nullable().optional(),
+  /** Son bakışın bulduğu sorun (temizlenmiş neden): düzeltme turu çökerse sürdürmede kurgu_duzelt'e `bakis` olarak verilir; taslak kabul edilince temizlenir. */
+  bakis: z.string().nullable().optional(),
+  /** Kurgu ajanının taslağı (kurgu.json + paket.json) diske yazıldı ve henüz kabul edilmedi: sürdürmede ajan yeniden koşmaz, taslaktan kurulur. */
+  taslak_hazir: z.boolean().optional(),
   hata: z.object({ adim: AdimSemasi.nullable(), ileti: z.string() }).nullable(),
+  /** Adım süre kayıtları (en çok son 200); eski kayıtta yok. */
+  adim_sureleri: z.array(AdimSuresiSemasi).optional(),
   olusturma: z.string(),
   guncelleme: z.string(),
   paket: z.string().nullable(),
@@ -114,6 +133,8 @@ export const OlaySemasi = z.object({
   tur: z.enum(["adim", "ajan", "motor", "durum", "kapi", "hata"]),
   adim: AdimSemasi.optional(),
   ileti: z.string(),
+  /** Adım bitti/hata olaylarında: adımın süresi (ms). */
+  sure_ms: z.number().int().min(0).optional(),
 });
 export type Olay = z.infer<typeof OlaySemasi>;
 

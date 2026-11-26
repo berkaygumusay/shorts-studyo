@@ -1,0 +1,18 @@
+{
+ "iddialar": [
+  {
+   "iddia": "Örnek iddia",
+   "durum": "kanit",
+   "kaynak": "A",
+   "zaman": 41.0,
+   "url": "https://www.youtube.com/watch?v=aaaaaaaaaaa",
+   "cumleler": [
+    0
+   ]
+  }
+ ],
+ "cumleler": [
+  "There's a strange cabin in Red Dead Redemption 2, and nobody lives there.",
+  "Go at night."
+ ]
+}

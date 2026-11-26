@@ -1,0 +1,29 @@
+{
+ "basliklar": [
+  "Örnek başlık 1",
+  "Örnek başlık 2",
+  "Örnek başlık 3"
+ ],
+ "aciklama": "Örnek açıklama",
+ "sabit_yorum": "Örnek yorum",
+ "hashtag": [
+  "#RDR2"
+ ],
+ "altyazi_srt": "1\n00:00:00,000 --> 00:00:01,200\nTHERE'S A STRANGE\n",
+ "kapak_adaylari": [
+  {
+   "zaman": 0.2,
+   "medya": "/api/is/rdr2-ornek-konu/medya/kapak",
+   "netlik": 183.2
+  }
+ ],
+ "izinler": [
+  {
+   "kanal": "Örnek Kanal 1",
+   "url": "https://www.youtube.com/watch?v=aaaaaaaaaaa",
+   "durum": "istenmedi",
+   "istek_tarihi": null,
+   "cevap": null
+  }
+ ]
+}

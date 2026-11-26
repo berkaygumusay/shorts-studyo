@@ -1,0 +1,182 @@
+# API v3 — yerel sunucu sözleşmesi
+
+Sunucu: `arayuz/` (yalnız `127.0.0.1`). İstemci: native uygulama. Alan adları Türkçe ASCII `snake_case`.
+Örnek yanıtlar: `arayuz/ornekler/v3/<dosya>.json` (dosya gövdenin kendisidir).
+
+**Durum işareti:** **[VAR]** bugün çalışır · **[B1]…[B4]** o aşamada gelir. Bir bölüm **ancak `GET /api/yetenekler`
+içindeki anahtarı varsa** kullanılır; yoksa uç 404 verir ve özellik gizlenir. **[Bn]** bölümlerde ad, yol ve alanlar sabittir;
+uygulanırken yalnız **eklenebilir**.
+
+## 1. Uyumluluk kuralları
+
+- Yalnız ekleme: alan/uç silinmez, yeniden adlandırılmaz, türü değişmez. İstemci bilmediği alanı yok sayar.
+- **Kapalı kümeler** (yeni değer eklenmez): `kayit.asama`, `kayit.durum`, adım adları ve durumları, `kesif.durum`, `olay.tur`,
+  iddia durumu. **Açık kümeler** (istemci bilinmeyen değeri "bilinmiyor" saymalı): v3'teki diğer bütün sıralı metinler.
+- Yeni liste yanıtları hep nesnedir (`{ "ogeler": [...] }`). Zamanlar ISO 8601 UTC, süreler sn (`_sn`) ya da ms (`_ms`), boyutlar bayt.
+- Ölçülemeyen değer `null`dur; uydurma puan/tahmin dönmez.
+- Metin alanları güvenilmez ajan/kaynak metni olabilir: düz metin gösterilir, yorumlanmaz.
+
+## 2. Ortak kurallar [VAR]
+
+| Kural | Ayrıntı |
+|---|---|
+| Oturum | `POST /api/oturum` dışında her `/api/*` (GET dahil) `arayuz_oturum` çerezi ister; yoksa 403 |
+| POST | `X-Arayuz: 1` (yoksa 403). Gövdeli uçlarda `Content-Type: application/json`, gövde ≤ 64 KB (413); bilinmeyen alan 400. Gövdesiz uçlar (§3'te "gövde yok") gövdeyi okumaz |
+| Yöntem | Yalnız GET ve POST (v3'ün hepsi). Çerezli HEAD `/api/*` 405; öbür yöntemler 404 (`X-Arayuz` yoksa 403) |
+| Köken | `Host` `127.0.0.1:<port>`/`localhost:<port>`; `Origin` varsa aynı; `Sec-Fetch-Site` yalnız `same-origin`/`none` |
+| Kilit | Bütünlük kilidi varken `POST /api/oturum` dışındaki POST'lar 423; GET'ler sürer |
+| Hata gövdesi | `{ "hata": "<Türkçe ileti>" }`; yalnız §4 uçları ayrıca `"kod"` verebilir (açık küme, §6; [VAR] uçları vermez). Örnek `hata.json` |
+| Kodlar | 400 geçersiz girdi · 403 oturum/köken · 404 yok · 405 · 409 çakışma · 413 · 416 aralık · 422 kural gereği reddedildi · 423 kilitli · 429 çok akış (20) · 500 · 507 disk < 2 GB (`konu`, `metin-onayla`, `surdur`) |
+| Ad biçimi | iş adı, keşif kimliği, v3 kimlikleri `^[a-z0-9][a-z0-9-]{0,63}$`; paket kimliği `yyyy-aa-gg-<ad>` |
+| Sıra | Tek yazma sırası. Ajan/render sürerken POST ile verilen kayıt bellekte tutulur, yanıt ve GET güncel hâli döner; diske sırası gelince yazılır |
+| 202 | İstek kabul edildi ve sıraya girdi; sonuç SSE ile ya da GET ile izlenir |
+
+**İnsan kapıları.** Konu onayı yalnız `POST /api/kesif/:kimlik/konu`, metin onayı yalnız `POST /api/is/:ad/metin-onayla`. Kuyruk,
+varyant, kısayol ya da toplu işlem bunları geçemez. Ücretli çağrı doğuran her v3 ucu `"ucretli_onay": true` ister (yoksa 422,
+`kod: "ucretli_onay_gerekli"`); istemci bunu yalnız açık tıklamada ve ücreti söyledikten sonra gönderir.
+
+## 3. Bugünkü uçlar [VAR]
+
+| Uç | İstek | Yanıt |
+|---|---|---|
+| `POST /api/oturum` | `{belirtec}` | 200 `{oturum:true}` + `Set-Cookie`; geçersiz/kullanılmış 403 |
+| `GET /api/durum` | | `{kesifler, isler, sira:{calisan, bekleyenler}, disk_bos_gb, kilitli, kilit_nedeni}` → `durum.json` |
+| `GET /api/turler` | | çıplak dizi `[{anahtar, ad, aciklama, uretilebilir}]` → `turler.json` |
+| `POST /api/kesif` | `{oyun_adi}` | 202 keşif kaydı |
+| `GET /api/kesif/:kimlik` | | keşif kaydı → `kesif.json` |
+| `POST /api/kesif/:kimlik/oyun` | `{ad}` | 200 keşif kaydı (belirsiz oyun seçimi) |
+| `POST /api/kesif/:kimlik/tur` | `{anahtar}` | 200 keşif kaydı |
+| `POST /api/kesif/:kimlik/konu` | `{aday}` | 202 iş kaydı — **insan kapısı 1** |
+| `POST /api/kesif/:kimlik/iptal` | gövde yok | 200 `{iptal:true}`; süren yoksa 409 |
+| `GET /api/is/:ad` | | `{kayit, taslak, taslak_okunamadi?, onayli_metin, kontrol_raporu, ekran_yazilari, yayin}` → `is.json`. `taslak` = `{cikti, sha}` ya da `null` |
+| `POST /api/is/:ad/metin-duzelt` | `{not}` (1–500) | 200 iş kaydı |
+| `POST /api/is/:ad/metin-onayla` | `{metin (1–3000), taslak_sha (64 hex), uyarilari_kabul?}` | 202 iş kaydı — **insan kapısı 2**, ücretli ses + render başlatır. 422: ilk cümlede oyun adı yok ya da > 190 kelime (ileti ne yapılacağını söyler; metin korunur, yeniden gönderilebilir) |
+| `POST /api/is/:ad/durdur` | gövde yok | 200 iş kaydı; süren/bekleyen yoksa 409 |
+| `POST /api/is/:ad/surdur` | gövde yok | 200 iş kaydı. `hata`, `durduruldu`, `yarida` ve hazırlıkta `goruntu_yetersiz` (topla'dan yeniden) için; başkası 409. `metin_onayi` aşamasında koşu başlatmaz, `bekliyor`a döner |
+| `GET /api/is/:ad/medya/:anahtar` | `Range` | `video`, `paylas` (iş bittiyse), `kareler`, `kanca` → mp4/jpeg, 200/206/416 |
+| `GET /api/paketler` | | `{paketler:[{kimlik, ad, tarih}]}` (uygulamanın işi olmayan paketler) → `paketler.json` |
+| `GET /api/paket/:kimlik` | | `{kimlik, ad, tarih, dizin, yayin, kontrol_raporu, medya}` → `paket.json` |
+| `GET /api/paket/:kimlik/medya/:anahtar` | `Range` | iş medyasıyla aynı |
+| `GET /api/ajan/modeller` | | `{modeller, genel, asamalar, asama_adlari, gecerli}` → `ajan-modeller.json` |
+| `POST /api/ajan/modeller` | `{genel?, asamalar?}` | 200 aynı gövde |
+| `GET /api/kesif/:kimlik/olaylar`, `GET /api/is/:ad/olaylar` | `Last-Event-ID` ya da `?sonra=N` (başlık kazanır) | SSE |
+
+**SSE.** `id: <sira>` · `event: olay` · `data: {sira, zaman, tur, adim?, ileti}` (`olay.json`); 15 sn'de bir `: kalp atışı` yorumu.
+`tur`: `adim | ajan | motor | durum | kapi | hata`. v3 yeni SSE olay adı ya da `tur` eklemez; yalnız aşağıda yazılan isteğe bağlı alanları.
+
+## 4. v3 uçları
+
+### 4.1 Yetenekler — [B1], her zaman var
+`GET /api/yetenekler` → `{surum: 3, ozellikler: string[]}` → `yetenekler.json`. Liste o an gerçekten çalışan özelliklerdir; sırası anlamsızdır.
+
+| Anahtar | Bölüm | Aşama |
+|---|---|---|
+| `onceki_videolar`, `ajan_modelleri` | §3 | var |
+| `asama_sureleri` | 4.2 | B1 |
+| `kontrol_yapisal` | 4.3 | B1 |
+| `cekimler` | 4.4 | B1 |
+| `bakim` | 4.13 | B1 (özet); temizleme B2 (`bakim_temizle`) |
+| `taslak_onizleme` | 4.5 | B2 |
+| `stil_hazir`, `marka_seti` | 4.6 | B3 |
+| `muzik_kitapligi`, `muzik_degistir` | 4.7 | B3 |
+| `cekim_onerileri` | 4.4 | B3 |
+| `galeri` | 4.8 | B4 |
+| `todolar` | 4.9 | B4 |
+| `kuyruk` | 4.10 | B4 |
+| `varyantlar` | 4.11 | B4 |
+| `cekim_yeniden` | 4.4 | B4 |
+| `yayin_paketi`, `ozgunluk`, `kanit_defteri` | 4.12 | B4 |
+
+### 4.2 Aşama süreleri — `asama_sureleri`
+`GET /api/is/:ad/sureler` → `is-sureler.json`
+`{adimlar: [{adim, deneme, baslangic, bitis, sure_ms, sonuc}], toplam_ms, tahmin: [{adim, ortanca_ms, ornek}]}`.
+`sonuc`: `bitti | hata | iptal | suruyor` (açık küme); sürerken `bitis` ve `sure_ms` `null`. (`tekrar`: adım yeniden kurgu için bırakıldı; `yarida`: sunucu kapandı.) `deneme` adım başına 1'den artar
+(kurgu turları, yeniden deneme). `toplam_ms` bitmiş kayıtların toplamıdır (insan beklemesi dahil değil). `tahmin`: bu bilgisayardaki
+diğer işlerin **bitmiş** aynı adımlarının ortancası; `ornek` kaç ölçüm; hiç ölçüm yoksa adım listede yoktur. Eski işte diziler boştur.
+`taslaktan`: kurgu ajan koşmadan diskteki taslaktan kuruldu (tahmine girmez). Kayıt son 200 denemeyle sınırlıdır; aşılınca `deneme` kalanlardan sayılır.
+SSE: bir adımın sonunu bildiren `adim`, `hata` ya da `durum` olayı isteğe bağlı `adim` ve `sure_ms` taşır.
+
+### 4.3 Kontrol raporu — `kontrol_yapisal`
+`GET /api/is/:ad/kontrol`, `GET /api/paket/:kimlik/kontrol` → `kontrol.json`
+`{var, video, gecti, maddeler: [{madde, sonuc, ayrinti}], liste: [{no, soru, cevap}], dusen: [], uyari: []}`.
+`sonuc` `KONTROL.md` hücresidir: `EVET | HAYIR | UYARI | BİLGİ | — | ?` (açık küme). `gecti` = tabloda hiç `HAYIR` yok. `dusen`/`uyari` madde adlarıdır.
+Rapor yoksa 200 `{var:false, video:null, gecti:null, maddeler:[], liste:[], dusen:[], uyari:[]}`; biçim çözülemezse de `var:false`.
+
+### 4.4 Çekimler — `cekimler` (salt okunur), `cekim_onerileri`, `cekim_yeniden`
+`GET /api/is/:ad/cekimler` → `cekimler.json`
+`{var, sha, sure_sn, kaynaklar_var, kaynaklar: [{harf, kanal, etiket, url}], cekimler: [{sira, bas, son, kaynak, kt, hiz, altyazi, katmanlar, kadraj, oneriler}]}`.
+Yalnız sunucunun dondurduğu tablo sha'sı tutuyorsa `var:true`; yoksa `var:false`, `sha`/`sure_sn` null, `kaynaklar_var` false, diziler boş. `katmanlar`: görülen katman adları (`panel, pin, ok, isaret, kart, bulanik`; açık küme).
+`kaynaklar_var`: ham video hâlâ diskte mi (iş bitince silinir; yeniden render buna bağlıdır). `oneriler` (`cekim_onerileri` yoksa boş):
+`[{tur, aciklama, deger}]`, yalnız öneri, hiçbir şeyi kendiliğinden değiştirmez.
+`POST /api/is/:ad/cekim/:sira/yeniden` `{not}` (0–500) → 202 `is-kaydi`: yalnız o çekimin tarifi ajana yeniden yazdırılır, kalanlar aynen; sonuç
+kontrolden geçmezse eski video kalır. Bitmemiş iş 409; kaynak yoksa 409 `kod:"kaynak_yok"`. Ajan aboneliği harcar, ücretli ses çağırmaz.
+
+### 4.5 Taslak önizleme — `taslak_onizleme`
+`POST /api/is/:ad/taslak` gövde `{}` → 202 iş kaydı. Dondurulmuş tablodan düşük çözünürlüklü hızlı render; **teslim dosyası değildir**.
+`GET /api/is/:ad/taslak` → `taslak.json` `{durum, cekimler_sha, uretim, sure_ms, genislik, yukseklik}`; `durum`: `yok | hazirlaniyor | hazir | eski | hata`
+(`eski`: tablo değişmiş). Video: `GET /api/is/:ad/medya/taslak`. Tablo ya da kaynak yoksa 409 (`tablo_yok`, `kaynak_yok`).
+
+### 4.6 Stil ve marka seti — `stil_hazir`, `marka_seti`
+`GET /api/stiller` → `stiller.json` `{ogeler: [{kimlik, ad, aciklama, hazir, varsayilan, renkler, altyazi}]}`. `hazir:true` pakete gelen, silinemez.
+`GET /api/marka` / `POST /api/marka` → `marka.json` `{stil, vurgu, acilis, not}` (gövdede her alan isteğe bağlı; `vurgu` `#RRGGBB`).
+`POST /api/is/:ad/stil` `{stil}` → 200 iş kaydı. Yalnız `uretim` öncesi ve sıradaki/duran işte; sonraki render'da geçerli, bitmiş videoyu değiştirmez (409 `kod:"is_bitti"`).
+İş için seçili stil `GET /api/is/:ad` gövdesinde isteğe bağlı `stil: string` alanıdır.
+
+### 4.7 Müzik — `muzik_kitapligi`, `muzik_degistir`
+`GET /api/muzik` → `muzik.json` `{gelen_dizin, ogeler: [{kimlik, ad, sanatci, sure_sn, lisans: {tur, kaynak, not}, bpm, kullanim, eklendi}], gelen: [{dosya, boyut}]}`.
+İndirme yok: kullanıcı dosyayı `gelen_dizin`e koyar (uygulama da kopyalayabilir; alt dizin ve bağ yok sayılır, wav/mp3/m4a/aiff/flac ≤ 100 MB).
+`POST /api/muzik/al` `{dosya, ad, sanatci, lisans: {tur, kaynak, not}}` → 200 aynı gövde. `lisans.tur` ve `lisans.kaynak` boş olamaz (422).
+`POST /api/muzik/:kimlik/sil` gövde `{}` → 200 aynı gövde; kullanımdaysa 409. Dinleme: `GET /api/muzik/:kimlik/medya` (Range).
+`POST /api/is/:ad/muzik` `{muzik: kimlik | null, db?, ofset?}` → 202 iş kaydı (`null` = geçici yatak). Bitmiş işte yalnız ses yeniden karılır (görüntü aynen), kontrol yeniden çalışır;
+geçmezse eski video kalır. İş için seçili müzik `GET /api/is/:ad` içinde isteğe bağlı `muzik: {kimlik, ad, gecici}`.
+
+### 4.8 Galeri — `galeri`
+`GET /api/galeri?q=&oyun=&tur=&sirala=&adet=&imlec=` → `galeri.json`
+`{ogeler: [{sahip, kimlik, ad, baslik, oyun, tur, tarih, sure_sn, kapak, medya, kontrol, olcum, muzik_gecici, basliklar}], toplam, sonraki, oyunlar, turler}`.
+`sahip`: `is | paket`; `kimlik` iş adı ya da paket kimliği. `sirala`: `yeni` (varsayılan) `| eski | ad | sure`; `adet` 1–100 (varsayılan 50); `sonraki` sonraki
+sayfanın `imlec`i ya da `null`. `kapak` göreli adres ya da `null`; `medya` adres tabanı (`/api/is/<ad>/medya`). `q` başlık, oyun, konu, kanal ve metinde arar
+(Türkçe/aksan duyarsız). `kontrol`: `{gecti, dusen, uyari}` sayıları ya da `null`. `olcum`: `{boyut, lufs, tepe_dbtp, cekim_sayisi, kaynak_sayisi, en_uzun_cekim_sn}` her biri `null` olabilir.
+Yeni medya anahtarı: `kapak` (jpeg), iş ve pakette.
+
+### 4.9 Yapılacaklar — `todolar`
+`GET /api/todolar` → `todolar.json` `{ogeler: [{kimlik, metin, bitti, is, sira, olusturma, guncelleme}], oneriler: [{tur, metin, is}]}`.
+`oneriler` sunucunun türettiği salt okunur işlerdir (onay bekleyen metin, izin istenmemiş kanal, geçici müzik); `tur` açık küme.
+`POST /api/todolar` `{metin (1–500), is?}` · `POST /api/todolar/:kimlik` `{metin?, bitti?, sira?}` · `POST /api/todolar/:kimlik/sil` gövde `{}`.
+Üçü de 200 ve listenin tamamı. En çok 500 öğe (409 `kod:"sinir"`).
+
+### 4.10 Kuyruk — `kuyruk`
+`GET /api/kuyruk` → `kuyruk.json` `{calisan, bekleyenler: [{etiket, tur, ad, baslik, sira, asama, tahmin_ms}]}`; `calisan` aynı biçimde tek nesne ya da `null`.
+`tur`: `is | kesif`. `POST /api/kuyruk/sirala` `{etiketler: string[]}` (bekleyenlerin tam kümesi; değiştiyse 409) → 200 aynı gövde.
+Çıkarma: bugünkü `/durdur` ve `/iptal`. Kuyruk yalnız insan tıklamasıyla girmiş işleri taşır; kendisi konu ya da metin onaylamaz.
+
+### 4.11 Kanca varyantları — `varyantlar`
+`GET /api/is/:ad/varyantlar` → `varyantlar.json` `{ogeler: [{kimlik, kanca, durum, sure_sn, kontrol, hata, medya, olusturma}], adaylar: [{sira, kanca, gecerli, neden}], ucret: {saglayici, karakter}, kaynaklar_var}`.
+`durum`: `sirada | calisiyor | bitti | hata` (açık küme). Adaylar metin taslağındaki kancalardır; `ucret.karakter` bir varyantta seslendirilecek karakter sayısıdır (tutar uydurulmaz).
+`POST /api/is/:ad/varyant` `{kanca, ucretli_onay: true}` → 202 aynı gövde. `kanca` kullanıcının gördüğü/düzenlediği tam metindir (bu tıklama onun onayıdır). Yalnız bitmiş iş; en çok 3 varyant (409).
+Video: `GET /api/is/:ad/varyant/:kimlik/medya/video`.
+
+### 4.12 Yayın paketi, özgünlük, kanıt — `yayin_paketi`, `ozgunluk`, `kanit_defteri`
+`GET /api/is/:ad/yayin` → `yayin.json` `{basliklar, aciklama, sabit_yorum, hashtag, altyazi_srt, kapak_adaylari: [{zaman, medya, netlik}], izinler: [{kanal, url, durum, istek_tarihi, cevap}]}`. `netlik` ölçümdür (Laplace değişintisi).
+`GET /api/is/:ad/ozgunluk` → `ozgunluk.json` `{karsilastirilan, olcumler: [{ad, deger, birim, aciklama}], benzerler: [{is, baslik, ortak: string[]}]}`. Toplam puan yoktur.
+`GET /api/is/:ad/kanit` → `kanit.json` `{iddialar: [{iddia, durum, kaynak, zaman, url, cumleler: number[]}], cumleler: string[]}`. `cumleler` dizinleri onaylı metnin (yoksa taslağın) cümle sırasıdır; eşleşme yoksa boş.
+
+### 4.13 Bakım — `bakim`, `bakim_temizle`
+`GET /api/bakim` → `bakim.json` `{disk_bos, toplam, eksik?, kalemler: [{anahtar, ad, boyut, adet, silinebilir, aciklama}], isler: [{ad, boyut, kaynak_boyut, durum}]}` (bayt).
+`anahtar`: `kaynaklar, ara, onbellek, paketler, isler` (açık küme). `kaynaklar` ve `ara`, `isler`in alt kümesidir; `ara` render ara dosyalarıdır. `eksik:true` yalnız sayım sınırı aşıldıysa vardır; `disk_bos` ölçülemezse `null`. `toplam` iki kez saymaz (`isler + onbellek + paketler`).
+`POST /api/bakim/temizle` `{anahtarlar: string[]}` → 202 `{kabul: true}`. Yalnız `silinebilir:true` kalemler; paketler, onaylar, sesler ve süren/sürdürülebilir işin kaynakları silinmez.
+
+## 5. Bugünkü gövdelere eklenen isteğe bağlı alanlar
+
+| Yer | Alan | Yetenek |
+|---|---|---|
+| `olay` | `sure_ms` (`olay.json` bunu taşır) | `asama_sureleri` |
+| iş kaydı | `adim_sureleri` (ham kayıt; arayüz 4.2'yi kullanır), `taslak_hazir`, `bakis` (iç durum) | `asama_sureleri` |
+| `GET /api/is/:ad` | `stil`, `muzik` | `stil_hazir`, `muzik_degistir` |
+| `GET /api/durum` iş satırı | `adim: string \| null`, `paketli: boolean` | `galeri` |
+
+## 6. `kod` değerleri (açık küme)
+`ucretli_onay_gerekli, kaynak_yok, tablo_yok, is_bitti, is_bitmedi, sinir, kuyruk_degisti, kullanimda`
+
+## Sürüm notu
+2026-11-25: ilk sözleşme. Değişiklikler bu listeye tarihle eklenir.
+- 2026-11-26: §2–3 gerçek davranışa göre düzeltildi; `surdur` `goruntu_yetersiz`i kabul eder; `metin-onayla` 422 koşulları; 4.13 `eksik`.

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { kosulBekle } from "./yardimci/bekle.js";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
@@ -287,7 +288,8 @@ describe("sandbox-exec", () => {
     baslatilanlar.push(c);
     c.stdout.resume(); c.stderr.resume();
     const pgid = c.pid!;
-    await new Promise((r) => setTimeout(r, 300));
+    // trap kurulduktan SONRA ilk sleep başlar: grupta sleep görününce TERM'i yok sayma garantilidir.
+    await kosulBekle(() => spawnSync("/usr/bin/pgrep", ["-g", String(pgid), "-x", "sleep"]).status === 0);
     expect(grupYasiyor(pgid)).toBe(true);
     const t0 = Date.now();
     const bos = await grubuSonlandir(pgid, { terimMs: 300, azamiMs: 3000 });

@@ -1,0 +1,403 @@
+// docs/api-v3.md 4.2, 4.3, 4.4, 4.13: salt okunur uçlar + ornekler/v3 sözleşme testi.
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AjanModelleri } from "../src/ajan-modelleri.js";
+import { Oturum } from "../src/oturum.js";
+import { OlayYayini, Sira } from "../src/sira.js";
+import { sunucuyuKur, type IsArayuzu, type KesifArayuzu } from "../src/sunucu.js";
+import { IsKaydiSemasi, KesifSemasi, type IsKaydi } from "../src/tipler.js";
+import { OZELLIKLER } from "../src/yetenekler.js";
+import type { Kokler } from "../src/yollar.js";
+
+const PORT = 4318;
+const TOKEN = "a1".repeat(32);
+const CEREZ = "b2".repeat(32);
+const ORNEK = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..", "ornekler", "v3");
+const ornek = (ad: string): any => JSON.parse(fs.readFileSync(path.join(ORNEK, `${ad}.json`), "utf8"));
+const sha = (b: string): string => createHash("sha256").update(b).digest("hex");
+
+let t: string;
+let k: Kokler;
+let kayitlar: Record<string, Record<string, unknown>>;
+let kilitli: boolean;
+let app: ReturnType<typeof sunucuyuKur>;
+
+function kur(ek: { bakimSiniri?: { azamiGirdi?: number; azamiMs?: number } } = {}): void {
+  const sira = new Sira();
+  const degerler = [TOKEN, CEREZ];
+  const oturum = new Oturum(() => degerler.shift() ?? "d4".repeat(32));
+  oturum.degistir(TOKEN);
+  const is = {
+    listele: () => Object.keys(kayitlar),
+    oku: (ad: string) => (ad in kayitlar ? (kayitlar[ad] as unknown as IsKaydi) : null),
+    taslakOku: () => ornek("is").taslak,
+    onayliMetinOku: () => ornek("is").onayli_metin,
+  };
+  const kesifKaydi = KesifSemasi.parse(ornek("kesif"));
+  app = sunucuyuKur({
+    k,
+    kesif: { listele: () => [kesifKaydi.kimlik], oku: (kimlik: string) => (kimlik === kesifKaydi.kimlik ? kesifKaydi : null) } as unknown as KesifArayuzu,
+    is: is as unknown as IsArayuzu,
+    sira,
+    modeller: new AjanModelleri({ isler: k.isler, sira }),
+    yayin: new OlayYayini(),
+    oturum,
+    port: PORT,
+    diskBosGb: () => 12.5,
+    turler: { gizem: { ad: "Gizem", aciklama: "açıklama", uretilebilir: true, sorgular: ["{oyun} mystery"] } },
+    butunluk: { get kilitli() { return kilitli; }, get kilitNedeni() { return null; } },
+    ...ek,
+  });
+}
+
+function ist(yol: string, s: { cerez?: string | null; method?: string } = {}): Promise<Response> {
+  const baslik: Record<string, string> = { Host: `127.0.0.1:${PORT}` };
+  if (s.cerez !== null) baslik.Cookie = `arayuz_oturum=${s.cerez ?? CEREZ}`;
+  return Promise.resolve(app.request(`http://127.0.0.1:${PORT}${yol}`, { method: s.method ?? "GET", headers: baslik }));
+}
+const json = async (yol: string): Promise<any> => (await ist(yol)).json();
+
+function dosya(yol: string, icerik: string | Buffer): void {
+  fs.mkdirSync(path.dirname(yol), { recursive: true });
+  fs.writeFileSync(yol, icerik);
+}
+
+function ozet(kok: string): string[] {
+  const cikti: string[] = [];
+  const yuru = (d: string): void => {
+    for (const a of fs.readdirSync(d).sort()) {
+      const y = path.join(d, a);
+      const st = fs.lstatSync(y);
+      cikti.push(`${path.relative(kok, y)}|${st.isDirectory() ? "d" : st.isSymbolicLink() ? "l" : "f"}|${st.size}|${st.mtimeMs}`);
+      if (st.isDirectory()) yuru(y);
+    }
+  };
+  yuru(kok);
+  return cikti;
+}
+
+const RAPOR = [
+  "# KONTROL — iyi.mp4",
+  "",
+  "| Madde | Sonuç | Ayrıntı |",
+  "|---|---|---|",
+  "| Biçim 1080x1920 30 fps | EVET | 1080x1920 30/1, 31.47 sn, 41.6 MB |",
+  "| Süre 25-45 sn (danışman önerisi; düşürmez) | UYARI | 47.0 sn |",
+  "| İzin durumu (bilgi; düşürmez) | BİLGİ | A: izin | B: yok |",
+  "",
+  "## SENTEZ §6 yayın öncesi listesi",
+  "",
+  "| # | Soru | Cevap |",
+  "|---|---|---|",
+  "| 1 | 0,2 sn karesi sıradan olmayan bir şey gösteriyor mu? | İNSAN/AJAN: `kontrol/kare-0.2.png` |",
+  "",
+].join("\n");
+
+const adimSure = (adim: string, ms: number | null, sonuc = "bitti") => ({ adim, baslangic: "2026-11-25T18:00:00.000Z", bitis: ms === null ? null : "2026-11-25T18:00:30.000Z", sure_ms: ms, sonuc });
+
+beforeEach(() => {
+  t = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "v3-")));
+  k = { depo: path.join(t, "depo"), isler: path.join(t, "isler"), kuyruk: path.join(t, "kuyruk"), inceleme: path.join(t, "inceleme"), kesif: path.join(t, "kesif"), islenen: path.join(t, "islenen.jsonl") };
+  for (const d of [k.depo, k.isler, k.kuyruk, k.inceleme, k.kesif]) fs.mkdirSync(d, { recursive: true });
+  kilitli = false;
+  kayitlar = {};
+  kur();
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  fs.rmSync(t, { recursive: true, force: true });
+});
+
+const bitenIs = (ek: Record<string, unknown> = {}): Record<string, unknown> => ({ ...IsKaydiSemasi.parse(ornek("is").kayit), ...ek });
+
+describe("yetenekler", () => {
+  it("dört yeni anahtar bildirilir", async () => {
+    const g = await json("/api/yetenekler");
+    expect(g.ozellikler).toEqual(expect.arrayContaining(["asama_sureleri", "kontrol_yapisal", "cekimler", "bakim"]));
+    expect(g.ozellikler).toEqual([...OZELLIKLER]);
+  });
+});
+
+describe("ortak kurallar", () => {
+  const yollar = ["/api/is/iyi/sureler", "/api/is/iyi/kontrol", "/api/is/iyi/cekimler", "/api/bakim", "/api/paket/2026-11-21-ornek/kontrol"];
+  it("çerezsiz 403; kilitliyken de çalışır; POST/HEAD 405 ya da 403", async () => {
+    kayitlar.iyi = bitenIs();
+    dosya(path.join(k.inceleme, "2026-11-21-ornek", "ornek.mp4"), "v");
+    for (const y of yollar) {
+      expect((await ist(y, { cerez: null })).status).toBe(403);
+      expect((await ist(y, { method: "HEAD" })).status).toBe(405);
+    }
+    kilitli = true;
+    for (const y of yollar) expect((await ist(y)).status).toBe(200);
+  });
+
+  it("bulunmayan iş ya da paket 404; geçersiz ad 400", async () => {
+    for (const y of ["/api/is/yok/sureler", "/api/is/yok/kontrol", "/api/is/yok/cekimler", "/api/paket/2026-11-21-yok/kontrol"]) expect((await ist(y)).status).toBe(404);
+    expect((await ist("/api/is/Kotu_Ad/sureler")).status).toBe(400);
+    expect((await ist("/api/paket/gecersiz/kontrol")).status).toBe(404);
+  });
+
+  it("hiçbiri dosya yazmaz", async () => {
+    kayitlar.iyi = bitenIs({ adim_sureleri: [adimSure("kur", 30000)] });
+    dosya(path.join(k.isler, "iyi", "KONTROL.md"), RAPOR);
+    dosya(path.join(k.isler, "iyi", "kaynak", "ham", "x.mp4"), "v");
+    dosya(path.join(k.inceleme, "2026-11-21-ornek", "ornek.mp4"), "v");
+    dosya(path.join(k.inceleme, "2026-11-21-ornek", "KONTROL.md"), RAPOR);
+    const once = [ozet(k.isler), ozet(k.inceleme), ozet(k.depo)];
+    for (const y of [...["/api/is/iyi/sureler", "/api/is/iyi/kontrol", "/api/is/iyi/cekimler", "/api/bakim"], "/api/paket/2026-11-21-ornek/kontrol"]) await ist(y);
+    expect([ozet(k.isler), ozet(k.inceleme), ozet(k.depo)]).toEqual(once);
+  });
+});
+
+describe("GET /api/is/:ad/sureler", () => {
+  it("alan yoksa boş diziler", async () => {
+    kayitlar.iyi = bitenIs();
+    expect(await json("/api/is/iyi/sureler")).toEqual({ adimlar: [], toplam_ms: 0, tahmin: [] });
+  });
+
+  it("adımlar, deneme, toplam ve diğer işlerden ortanca tahmin", async () => {
+    kayitlar.iyi = bitenIs({ adim_sureleri: [adimSure("kur", 30000), adimSure("kontrol", 8000, "hata"), adimSure("kontrol", null, "suruyor")] });
+    kayitlar.a = bitenIs({ adim_sureleri: [adimSure("kontrol", 4000)] });
+    kayitlar.b = bitenIs({ adim_sureleri: [adimSure("kontrol", 10000), adimSure("kur", 1, "hata")] });
+    kayitlar.bozuk = { adim_sureleri: "x" };
+    const g = await json("/api/is/iyi/sureler");
+    expect(g.adimlar.map((e: any) => [e.adim, e.deneme, e.sonuc])).toEqual([["kur", 1, "bitti"], ["kontrol", 1, "hata"], ["kontrol", 2, "suruyor"]]);
+    expect(g.adimlar[2]).toMatchObject({ bitis: null, sure_ms: null });
+    expect(g.toplam_ms).toBe(38000);
+    expect(g.tahmin).toEqual([{ adim: "kontrol", ortanca_ms: 7000, ornek: 2 }]);
+  });
+});
+
+describe("sureler: tahmin önbelleği", () => {
+  it("diğer işlerin kayıtları 10 sn önbellekten gelir; en yeni güncellenenler seçilir", async () => {
+    let simdi = 5_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => simdi);
+    kayitlar.iyi = bitenIs();
+    kayitlar.a = bitenIs({ adim_sureleri: [adimSure("kontrol", 4000)] });
+    let tahmin = (await json("/api/is/iyi/sureler")).tahmin;
+    expect(tahmin).toEqual([{ adim: "kontrol", ortanca_ms: 4000, ornek: 1 }]);
+    kayitlar.b = bitenIs({ adim_sureleri: [adimSure("kontrol", 10000)] });
+    simdi += 9_999;
+    tahmin = (await json("/api/is/iyi/sureler")).tahmin;
+    expect(tahmin[0].ornek).toBe(1); // önbellekten
+    simdi += 2;
+    tahmin = (await json("/api/is/iyi/sureler")).tahmin;
+    expect(tahmin).toEqual([{ adim: "kontrol", ortanca_ms: 7000, ornek: 2 }]);
+  });
+
+  it("500'den çok işte en yeni güncellenen 500 alınır", async () => {
+    kayitlar.iyi = bitenIs();
+    for (let i = 0; i < 502; i++) {
+      kayitlar[`x${String(i).padStart(3, "0")}`] = bitenIs({ guncelleme: new Date(1_700_000_000_000 + i * 1000).toISOString(), adim_sureleri: [adimSure("paket", i + 1)] });
+    }
+    const g = await json("/api/is/iyi/sureler");
+    expect(g.tahmin).toHaveLength(1);
+    expect(g.tahmin[0].ornek).toBeLessThanOrEqual(500);
+    // en eski iki iş (x000, x001) dışarıda kalır; en küçük örnek 3 değil mi: ortanca en yeni 500 örnekten hesaplanır (3..502)
+    expect(g.tahmin[0].ornek).toBe(500);
+    expect(g.tahmin[0].ortanca_ms).toBe(Math.round((252 + 253) / 2));
+  });
+});
+
+describe("kontrol uçları", () => {
+  it("iş: kontrol adımı bitti/hata iken ayrıştırılır; sürerken ve dosya yokken var:false", async () => {
+    kayitlar.iyi = bitenIs();
+    expect((await json("/api/is/iyi/kontrol")).var).toBe(false); // dosya yok
+    dosya(path.join(k.isler, "iyi", "KONTROL.md"), RAPOR);
+    const g = await json("/api/is/iyi/kontrol");
+    expect(g).toMatchObject({ var: true, video: "iyi.mp4", gecti: true, dusen: [], uyari: ["Süre 25-45 sn (danışman önerisi; düşürmez)"] });
+    expect(g.maddeler[2]).toEqual({ madde: "İzin durumu (bilgi; düşürmez)", sonuc: "BİLGİ", ayrinti: "A: izin | B: yok" });
+    kayitlar.iyi = bitenIs({ adimlar: { ...ornek("is").kayit.adimlar, kontrol: "suruyor" }, durum: "calisiyor", paket: null });
+    expect((await json("/api/is/iyi/kontrol")).var).toBe(false);
+    kayitlar.iyi = bitenIs({ adimlar: { ...ornek("is").kayit.adimlar, kontrol: "hata" }, durum: "hata" });
+    expect((await json("/api/is/iyi/kontrol")).var).toBe(true);
+  });
+
+  it("kurcalanmış işte boş; rapor son kontrol koşusundan eskiyse var:false (süre kaydı yoksa eskisi gibi)", async () => {
+    dosya(path.join(k.isler, "iyi", "KONTROL.md"), RAPOR);
+    const mtime = fs.statSync(path.join(k.isler, "iyi", "KONTROL.md")).mtimeMs;
+    kayitlar.iyi = bitenIs({ kurcalandi: true });
+    expect((await json("/api/is/iyi/kontrol")).var).toBe(false);
+    const kontrolKaydi = (bas: number) => ({ adim: "kontrol", baslangic: new Date(bas).toISOString(), bitis: null, sure_ms: null, sonuc: "suruyor" });
+    kayitlar.iyi = bitenIs({ adim_sureleri: [kontrolKaydi(mtime + 60_000)] }); // koşu rapordan sonra başladı: dosya önceki turdan
+    expect((await json("/api/is/iyi/kontrol")).var).toBe(false);
+    kayitlar.iyi = bitenIs({ adim_sureleri: [kontrolKaydi(mtime - 60_000)] });
+    expect((await json("/api/is/iyi/kontrol")).var).toBe(true);
+    kayitlar.iyi = bitenIs({ adim_sureleri: [] });
+    expect((await json("/api/is/iyi/kontrol")).var).toBe(true);
+  });
+
+  it("bitmiş ve paketi olan iş: kontrol adımı bitmedi görünse de iş dizinindeki rapor okunur", async () => {
+    kayitlar.iyi = bitenIs({ adimlar: { ...ornek("is").kayit.adimlar, kontrol: "bekliyor" }, durum: "bitti", paket: path.join(k.inceleme, "2026-11-21-iyi") });
+    dosya(path.join(k.isler, "iyi", "KONTROL.md"), RAPOR);
+    expect((await json("/api/is/iyi/kontrol")).var).toBe(true);
+  });
+
+  it("bağ KONTROL.md ve çözülemeyen biçim var:false", async () => {
+    kayitlar.iyi = bitenIs();
+    dosya(path.join(t, "disari.md"), RAPOR);
+    fs.mkdirSync(path.join(k.isler, "iyi"), { recursive: true });
+    fs.symlinkSync(path.join(t, "disari.md"), path.join(k.isler, "iyi", "KONTROL.md"));
+    expect((await json("/api/is/iyi/kontrol")).var).toBe(false);
+    fs.rmSync(path.join(k.isler, "iyi", "KONTROL.md"));
+    dosya(path.join(k.isler, "iyi", "KONTROL.md"), "# Kontrol\ngeçti\n");
+    expect(await json("/api/is/iyi/kontrol")).toEqual({ var: false, video: null, gecti: null, maddeler: [], liste: [], dusen: [], uyari: [] });
+  });
+
+  it("paket: raporu okur; raporsuz paket var:false; bağ KONTROL.md var:false", async () => {
+    const d = path.join(k.inceleme, "2026-11-21-ornek");
+    dosya(path.join(d, "ornek.mp4"), "v");
+    expect((await json("/api/paket/2026-11-21-ornek/kontrol")).var).toBe(false);
+    dosya(path.join(d, "KONTROL.md"), RAPOR.replace("\"| Biçim", "| Biçim").replace(/EVET \| 1080/, "HAYIR | 1080"));
+    const g = await json("/api/paket/2026-11-21-ornek/kontrol");
+    expect(g).toMatchObject({ var: true, gecti: false, dusen: ["Biçim 1080x1920 30 fps"] });
+    fs.rmSync(path.join(d, "KONTROL.md"));
+    dosya(path.join(t, "disari.md"), RAPOR);
+    fs.symlinkSync(path.join(t, "disari.md"), path.join(d, "KONTROL.md"));
+    expect((await json("/api/paket/2026-11-21-ornek/kontrol")).var).toBe(false);
+  });
+});
+
+describe("GET /api/is/:ad/cekimler", () => {
+  const TABLO = {
+    ayar: { sure: 31.445 },
+    kaynaklar: { A: { dosya: "kaynak/A.mp4", kanal: "K", etiket: "@k", url: "https://x.test/a" } },
+    cekimler: [{ bas: 0, son: 2, kaynak: "A", kt: 85, kadraj: [{ u: 0, x: 0.5, y: 0.6, z: 1 }], isaret: [{ sx: 1, sy: 1, r: 1, bas: 0, son: 1 }] }],
+  };
+  it("sha yoksa var:false; sha eşleşince tablo; kaynaklar_var diske bağlı", async () => {
+    kayitlar.iyi = bitenIs({ cekimler_sha: null });
+    expect((await json("/api/is/iyi/cekimler")).var).toBe(false);
+    const metin = JSON.stringify(TABLO);
+    dosya(path.join(k.isler, "iyi", "cekimler.json"), metin);
+    kayitlar.iyi = bitenIs({ cekimler_sha: sha(metin) });
+    let g = await json("/api/is/iyi/cekimler");
+    expect(g).toMatchObject({ var: true, sha: sha(metin), sure_sn: 31.445, kaynaklar_var: false });
+    expect(g.cekimler[0]).toMatchObject({ sira: 0, kaynak: "A", hiz: 1, altyazi: true, katmanlar: ["isaret"], oneriler: [] });
+    dosya(path.join(k.isler, "iyi", "kaynak", "ham", "a.mp4"), "v");
+    fs.symlinkSync("ham/a.mp4", path.join(k.isler, "iyi", "kaynak", "A.mp4"));
+    g = await json("/api/is/iyi/cekimler");
+    expect(g.kaynaklar_var).toBe(true);
+  });
+});
+
+describe("GET /api/bakim", () => {
+  it("boyutları sayar ve 10 sn önbellekler", async () => {
+    dosya(path.join(k.isler, "a", "kaynak", "ham", "x.mp4"), Buffer.alloc(1000));
+    dosya(path.join(k.inceleme, "2026-11-21-ornek", "ornek.mp4"), Buffer.alloc(500));
+    kayitlar.a = bitenIs();
+    let simdi = 1_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => simdi);
+    const g1 = await json("/api/bakim");
+    expect(g1.kalemler.find((e: any) => e.anahtar === "paketler")).toMatchObject({ boyut: 500, adet: 1 });
+    expect(g1.isler).toEqual([{ ad: "a", boyut: 1000, kaynak_boyut: 1000, durum: "bitti" }]);
+    expect(g1.toplam).toBe(1500);
+    dosya(path.join(k.isler, "a", "yeni.bin"), Buffer.alloc(77));
+    simdi += 9_999;
+    expect((await json("/api/bakim")).toplam).toBe(1500); // önbellekten
+    simdi += 2;
+    expect((await json("/api/bakim")).toplam).toBe(1577);
+  });
+
+  it("eşzamanlı istekler tek yürüyüşü paylaşır", async () => {
+    dosya(path.join(k.isler, "a", "x"), "1");
+    const oku = vi.spyOn(fs.promises, "readdir");
+    await Promise.all([json("/api/bakim"), json("/api/bakim"), json("/api/bakim")]);
+    const tek = oku.mock.calls.length;
+    oku.mockClear();
+    await json("/api/bakim"); // önbellekten
+    expect(oku.mock.calls.length).toBe(0);
+    expect(tek).toBeGreaterThan(0);
+    expect(tek).toBeLessThan(10);
+  });
+
+  it("sınır aşılırsa eksik:true", async () => {
+    for (let i = 0; i < 20; i++) dosya(path.join(k.isler, "a", `d${i}`, "f"), "1");
+    kur({ bakimSiniri: { azamiGirdi: 5 } });
+    expect((await json("/api/bakim")).eksik).toBe(true);
+  });
+});
+
+// ---- ornekler/v3 sözleşmesi: örnek ile gerçek yanıtın anahtar kümesi aynı mı? ----
+function birlestir(dizi: unknown[]): unknown {
+  const nesneler = dizi.filter((x) => x !== null && typeof x === "object" && !Array.isArray(x)) as Record<string, unknown>[];
+  if (nesneler.length === 0) return dizi.find((x) => x !== null && typeof x === "object") ?? null;
+  const o: Record<string, unknown> = {};
+  for (const n of nesneler) for (const [a, v] of Object.entries(n)) o[a] = a in o && o[a] !== null && typeof o[a] === "object" ? birlestirIki(o[a], v) : (o[a] ?? v);
+  return o;
+}
+const birlestirIki = (a: unknown, b: unknown): unknown => (b !== null && typeof b === "object" ? birlestir([a, b]) : a);
+// Anahtarı veri olan sözlükler (aşama adı → değer): örnek yalnız bir anahtar gösterir, anahtar kümesi karşılaştırılmaz.
+const SOZLUKLER = new Set(["$.asamalar", "$.asama_adlari", "$.gecerli"]);
+// Fixture, `sureler` için kayda `adim_sureleri` ekler; belgede `GET /api/is/:ad` gövdesi için listelenmiş bir alan değildir (rapora not).
+const NOT_EDILEN = new Set(["$.kayit.adim_sureleri"]);
+/** Anahtar kümesi farkları. Bir tarafta null/boş/ilkel olan düğümün altına inilmez (null alanlar şekil değiştirebilir). */
+function fark(ornekDeger: unknown, gercek: unknown, yol = "$"): string[] {
+  const dizi = (x: unknown): x is unknown[] => Array.isArray(x);
+  if (dizi(ornekDeger) && dizi(gercek)) {
+    if (ornekDeger.length === 0 || gercek.length === 0) return [];
+    return fark(birlestir(ornekDeger), birlestir(gercek), `${yol}[]`);
+  }
+  const nes = (x: unknown): x is Record<string, unknown> => x !== null && typeof x === "object" && !Array.isArray(x);
+  if (nes(ornekDeger) && nes(gercek)) {
+    const f: string[] = [];
+    if (SOZLUKLER.has(yol)) return f;
+    for (const a of new Set([...Object.keys(ornekDeger), ...Object.keys(gercek)])) {
+      if (NOT_EDILEN.has(`${yol}.${a}`)) continue;
+      if (!(a in ornekDeger)) f.push(`${yol}.${a}: yalnız gerçek yanıtta`);
+      else if (!(a in gercek)) f.push(`${yol}.${a}: yalnız örnekte`);
+      else f.push(...fark(ornekDeger[a], gercek[a], `${yol}.${a}`));
+    }
+    return f;
+  }
+  if (dizi(ornekDeger) !== dizi(gercek) && ornekDeger !== null && gercek !== null) return [`${yol}: şekil farkı (dizi/nesne)`];
+  return [];
+}
+
+describe("ornekler/v3 sözleşmesi (örnek anahtar kümesi = gerçek yanıt)", () => {
+  async function kosu(): Promise<Record<string, [unknown, unknown]>> {
+    // Gerçekçi bir iş: örnek kaydı gerçek şemadan geçirilir (şema örnekten sapıyorsa fark burada görünür).
+    const metin = JSON.stringify({
+      ayar: { sure: 31.445 },
+      kaynaklar: { A: { dosya: "kaynak/A.mp4", kanal: "Örnek Kanal 1", etiket: "@ornek1", url: "https://www.youtube.com/watch?v=aaaaaaaaaaa" } },
+      cekimler: [{ bas: 0, son: 2, kaynak: "A", kt: 85, hiz: 1, altyazi: true, isaret: [{ sx: 1, sy: 1, r: 1, bas: 0, son: 1 }], kadraj: [{ u: 0, x: 0.5, y: 0.6, z: 1 }] }],
+    });
+    const isAdi = "rdr2-ornek-konu";
+    const dizin = path.join(k.isler, isAdi);
+    dosya(path.join(dizin, "cekimler.json"), metin);
+    dosya(path.join(dizin, "KONTROL.md"), RAPOR);
+    dosya(path.join(dizin, "paket.json"), JSON.stringify(ornek("is").yayin));
+    dosya(path.join(dizin, "kaynak", "ham", "a.mp4"), "v");
+    dosya(path.join(k.inceleme, "2026-11-21-ornek", "ornek.mp4"), "v");
+    dosya(path.join(k.inceleme, "2026-11-21-ornek", "YAYIN.md"), ["# YAYIN — ornek", "", "## Başlık önerileri", "", "1. A", "2. B", "", "## Açıklama taslağı", "", "```", "x", "```", "", "## Sabit yorum önerisi", "", "```", "y", "```", ""].join("\n"));
+    const kayit = { ...IsKaydiSemasi.parse(ornek("is").kayit), cekimler_sha: sha(metin), adim_sureleri: [adimSure("kur", 31600), adimSure("kontrol", null, "suruyor")] } as Record<string, unknown>;
+    kayitlar = { [isAdi]: kayit, diger: { ...kayit, adim_sureleri: [adimSure("kontrol", 7900)] } };
+    kur();
+    return {
+      durum: [ornek("durum"), await json("/api/durum")],
+      turler: [ornek("turler"), await json("/api/turler")],
+      kesif: [ornek("kesif"), await json("/api/kesif/k-ornek00001")],
+      is: [ornek("is"), await json(`/api/is/${isAdi}`)],
+      paketler: [ornek("paketler"), await json("/api/paketler")],
+      paket: [ornek("paket"), await json("/api/paket/2026-11-21-ornek")],
+      yetenekler: [ornek("yetenekler"), await json("/api/yetenekler")],
+      "ajan-modeller": [ornek("ajan-modeller"), await json("/api/ajan/modeller")],
+      "is-sureler": [ornek("is-sureler"), await json(`/api/is/${isAdi}/sureler`)],
+      kontrol: [ornek("kontrol"), await json(`/api/is/${isAdi}/kontrol`)],
+      cekimler: [ornek("cekimler"), await json(`/api/is/${isAdi}/cekimler`)],
+      bakim: [ornek("bakim"), await json("/api/bakim")],
+    };
+  }
+
+  it("anahtar kümeleri aynı", async () => {
+    const r = await kosu();
+    const farklar: Record<string, string[]> = {};
+    for (const [ad, [o, g]] of Object.entries(r)) {
+      const f = fark(o, g);
+      if (f.length > 0) farklar[ad] = f;
+    }
+    expect(farklar).toEqual({});
+  });
+});

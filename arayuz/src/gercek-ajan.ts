@@ -114,9 +114,12 @@ export function kayitDizini(ev: string): string {
   return join(ev, "Library", "Application Support", KAYIT_DIZIN_ADI);
 }
 
-export function kayitYolu(ev: string, isler: string): string {
+/** Kayıt türü: ajan süreç grubu ya da motor (`motor.sh`) süreç grubu; ikisi aynı dizinde ayrı dosyada durur. */
+export type KayitTuru = "ajan" | "motor" | "bekle";
+
+export function kayitYolu(ev: string, isler: string, tur: KayitTuru = "ajan"): string {
   const ozet = createHash("sha256").update(ataylaGercekYol(isler)).digest("hex").slice(0, 16);
-  return join(kayitDizini(ev), `${ozet}.json`);
+  return join(kayitDizini(ev), tur === "ajan" ? `${ozet}.json` : `${ozet}.${tur}.json`);
 }
 
 function psAlani(alan: "lstart" | "command", pid: number): string | null {
@@ -174,9 +177,9 @@ function dizinGuvenli(dizin: string): boolean {
 }
 
 /** Atomik yazım (0600, dizin 0700). Sembolik bağlı dizin ya da dosya reddedilir (fırlatır). */
-export function kayitYaz(o: { ev: string; isler: string; pgid: number; baslangic: string }): void {
+export function kayitYaz(o: { ev: string; isler: string; pgid: number; baslangic: string; tur?: KayitTuru }): void {
   const dizin = kayitDizini(o.ev);
-  const dosya = kayitYolu(o.ev, o.isler);
+  const dosya = kayitYolu(o.ev, o.isler, o.tur);
   // Sahip olduğumuz üst bileşenler de sembolik bağ olamaz (mkdir -p bağı izlerdi).
   const ustler = [join(o.ev, "Library"), join(o.ev, "Library", "Application Support")];
   const ustDenetle = (): void => {
@@ -200,10 +203,10 @@ export function kayitYaz(o: { ev: string; isler: string; pgid: number; baslangic
 }
 
 /** Kaydı siler; kayıt dizini sembolik bağ ya da yabancıysa hiçbir şeye dokunmaz. Dosya sembolik bağsa yalnız bağ silinir. */
-export function kayitSil(ev: string, isler: string): void {
+export function kayitSil(ev: string, isler: string, tur: KayitTuru = "ajan"): void {
   try {
     if (!dizinGuvenli(kayitDizini(ev))) return;
-    rmSync(kayitYolu(ev, isler), { force: true });
+    rmSync(kayitYolu(ev, isler, tur), { force: true });
   } catch {
     /* silinemedi */
   }
@@ -224,7 +227,16 @@ export function komutCliMi(komut: string, cliYolu: string): boolean {
 }
 
 /**
- * Önceki sunucu çökerse ya da zorla kapanırsa ajan süreç grubu yaşıyor olabilir. Kayıttan yalnız `pgid` ve başlangıç
+ * `ps -o command=` çıktısı `motor.sh`'in kendi komut satırı mı: `<motorSh> …` ya da `<bash|sh|zsh> <motorSh> …`
+ * (shebang yorumlayıcısı ile). Yol tam eşleşir; argüman konumundaki ya da önek/sonek benzeri yollar eşleşmez.
+ */
+export function komutMotorMu(komut: string, motorSh: string): boolean {
+  const kacis = motorSh.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`^(?:(?:\\S*/)?(?:bash|sh|zsh)\\s+)?${kacis}(?:\\s|$)`).test(komut.trim());
+}
+
+/**
+ * Önceki sunucu çökerse ya da zorla kapanırsa ajan (ya da `tur: "motor"` ile motor) süreç grubu yaşıyor olabilir. Kayıttan yalnız `pgid` ve başlangıç
  * zamanı okunur (kayıttan yol alınmaz): grup yaşıyorsa, `ps` komut satırı bu sunucunun kendi `cliYolu` ikilisiyse ve
  * kayıttaki başlangıç zamanı `ps -o lstart=` ile aynıysa SIGKILL gönderilir. Her kuşkuda öldürülmez; kayıt silinir.
  * En iyi çaba, hata fırlatmaz.
@@ -232,11 +244,17 @@ export function komutCliMi(komut: string, cliYolu: string): boolean {
 export function artikAjaniTemizle(o: {
   ev: string;
   isler: string;
-  cliYolu: string;
+  /** Ajan kaydı için sunucunun kendi CLI ikilisi; `komutDogru` verilmezse komut bununla doğrulanır. */
+  cliYolu?: string;
+  tur?: KayitTuru;
+  /** Süreç komut satırı beklenen ikili mi (varsayılan: `cliYolu` ikilisi). */
+  komutDogru?: (komut: string) => boolean;
   yasiyor?: (pgid: number) => boolean;
   psOku?: (pgid: number) => PsBilgisi | null;
   oldur?: (pgid: number) => void;
+  uyar?: (ileti: string) => void;
 }): { oldurulen: number | null } {
+  const uyar = o.uyar ?? ((m: string): void => console.warn(m));
   const yasiyor = o.yasiyor ?? grupYasiyor;
   const psOku = o.psOku ?? psOkuVarsayilan;
   const oldur =
@@ -247,7 +265,8 @@ export function artikAjaniTemizle(o: {
   let oldurulen: number | null = null;
   try {
     if (!dizinGuvenli(kayitDizini(o.ev))) return { oldurulen };
-    const dosya = kayitYolu(o.ev, o.isler);
+    const dosya = kayitYolu(o.ev, o.isler, o.tur);
+    const komutDogru = o.komutDogru ?? ((komut: string): boolean => o.cliYolu !== undefined && komutCliMi(komut, o.cliYolu));
     try {
       if (!lstatSync(dosya).isFile()) throw new Error("düz dosya değil"); // sembolik bağ da buraya düşer
       const ham: unknown = JSON.parse(readFileSync(dosya, "utf8"));
@@ -255,7 +274,12 @@ export function artikAjaniTemizle(o: {
         const { pgid, baslangic } = ham as { pgid?: unknown; baslangic?: unknown };
         if (typeof pgid === "number" && Number.isSafeInteger(pgid) && pgid > 1 && typeof baslangic === "string" && baslangic !== "" && yasiyor(pgid)) {
           const ps = psOku(pgid);
-          if (ps !== null && ps.baslangic === baslangic && komutCliMi(ps.komut, o.cliYolu)) {
+          if (ps === null) {
+            // Grup lideri yok ama grup yaşıyor: kimliği doğrulanamadığı için öldürülmez; kayıt korunur (sonraki açılışta yeniden denenir).
+            uyar(`artık süreç grubu ${pgid} yaşıyor ama lideri okunamadı: öldürülmedi, kayıt korundu`);
+            return { oldurulen };
+          }
+          if (ps.baslangic === baslangic && komutDogru(ps.komut)) {
             try {
               oldur(pgid);
               oldurulen = pgid;
@@ -273,6 +297,75 @@ export function artikAjaniTemizle(o: {
     /* silinemedi */
   }
   return { oldurulen };
+}
+
+/** `bekle` kaydının (öksüz `seslendir` grubu) kaydedilmiş pgid + başlangıcı; kayıt yok/bozuksa null. */
+function bekleKaydiOku(ev: string, isler: string): { pgid: number; baslangic: string } | null {
+  try {
+    if (!dizinGuvenli(kayitDizini(ev))) return null;
+    const dosya = kayitYolu(ev, isler, "bekle");
+    if (!lstatSync(dosya).isFile()) return null;
+    const ham: unknown = JSON.parse(readFileSync(dosya, "utf8"));
+    if (typeof ham !== "object" || ham === null || Array.isArray(ham)) return null;
+    const { pgid, baslangic } = ham as { pgid?: unknown; baslangic?: unknown };
+    if (typeof pgid === "number" && Number.isSafeInteger(pgid) && pgid > 1 && typeof baslangic === "string" && baslangic !== "") return { pgid, baslangic };
+  } catch {
+    /* kayıt yok ya da bozuk */
+  }
+  return null;
+}
+
+export type BekleSecenekleri = {
+  ev: string;
+  isler: string;
+  /** Süreç komut satırı beklenen `motor.sh` mi. */
+  komutDogru: (komut: string) => boolean;
+  yasiyor?: (pgid: number) => boolean;
+  psOku?: (pgid: number) => PsBilgisi | null;
+  oldur?: (pgid: number) => void;
+  uyar?: (ileti: string) => void;
+};
+
+/** Açılışta: kayıttaki öksüz `seslendir` grubu yaşıyor ve kimliği doğrulanıyor mu (pgid + başlangıç zamanı + komut). */
+export function oksuzSeslendirVarMi(o: BekleSecenekleri): boolean {
+  const k = bekleKaydiOku(o.ev, o.isler);
+  if (k === null) return false;
+  if (!(o.yasiyor ?? grupYasiyor)(k.pgid)) return false;
+  const ps = (o.psOku ?? psOkuVarsayilan)(k.pgid);
+  // Lider ölmüş ama grup yaşıyor (ps okuyamıyor): kimliği doğrulanamaz ama sentez sürüyor olabilir: BEKLENİR (öldürülmez,
+  // kayıt silinmez). Yalnız okunan başlangıç/komut uyuşmuyorsa grup bizim değildir.
+  return ps === null || (ps.baslangic === k.baslangic && o.komutDogru(ps.komut));
+}
+
+/**
+ * Öksüz `seslendir` grubunu en çok `sinirMs` bekler (ödenmiş sentez bitsin). Biterse kayıt silinir; süre dolarsa bugünkü
+ * doğrulamalı öldürme (`artikAjaniTemizle`, tur "bekle") uygulanır. Sonuç: "yok" (bekleyen yoktu), "bitti" ya da "zaman_asimi".
+ */
+export async function oksuzSeslendirBitsin(
+  o: BekleSecenekleri & { sinirMs?: number; aralikMs?: number; uyu?: (ms: number, sinyal?: AbortSignal) => Promise<void>; simdi?: () => number; sinyal?: AbortSignal },
+): Promise<"yok" | "bitti" | "zaman_asimi"> {
+  if (!oksuzSeslendirVarMi(o)) {
+    kayitSil(o.ev, o.isler, "bekle"); // grup yok ya da doğrulanamadı: kayıt eskidir
+    return "yok";
+  }
+  const pgid = bekleKaydiOku(o.ev, o.isler)!.pgid;
+  const yasiyor = o.yasiyor ?? grupYasiyor;
+  const simdi = o.simdi ?? Date.now;
+  const uyu = o.uyu ?? ((ms: number) => new Promise<void>((coz) => setTimeout(coz, ms).unref?.()));
+  const bitis = simdi() + (o.sinirMs ?? 200_000);
+  const uyar = o.uyar ?? ((m: string): void => console.warn(m));
+  uyar(`artık seslendir grubu ${pgid} yaşıyor: ödenmiş sentezin bitmesi bekleniyor`);
+  while (yasiyor(pgid)) {
+    if (o.sinyal?.aborted === true) return "zaman_asimi";
+    if (simdi() >= bitis) {
+      uyar(`artık seslendir grubu ${pgid} süre sınırında bitmedi: doğrulamalı öldürme`);
+      artikAjaniTemizle({ ev: o.ev, isler: o.isler, tur: "bekle", komutDogru: o.komutDogru, yasiyor: o.yasiyor, psOku: o.psOku, oldur: o.oldur, uyar: o.uyar });
+      return "zaman_asimi";
+    }
+    await uyu(o.aralikMs ?? 1000, o.sinyal);
+  }
+  kayitSil(o.ev, o.isler, "bekle");
+  return "bitti";
 }
 
 const AJAN_EVI_GUVENSIZ = "ajan evi güvenli değil";

@@ -1,0 +1,22 @@
+{
+ "kimlik": "2026-11-21-ornek",
+ "ad": "ornek",
+ "tarih": "2026-11-21",
+ "dizin": "/ornek/inceleme/2026-11-21-ornek",
+ "yayin": {
+  "basliklar": [
+   "Örnek başlık 1",
+   "Örnek başlık 2",
+   "Örnek başlık 3"
+  ],
+  "aciklama": "Örnek açıklama",
+  "sabit_yorum": "Örnek yorum"
+ },
+ "kontrol_raporu": null,
+ "medya": {
+  "video": true,
+  "paylas": true,
+  "kareler": true,
+  "kanca": true
+ }
+}

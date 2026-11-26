@@ -10,9 +10,11 @@ import { isOku, isYaz, olayEkle, olaylariOku } from "../src/durum.js";
 import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, Kilitli, MotorHatasi, Reddedildi } from "../src/hatalar.js";
 import { gercekCalistirici, Motor, type Calistirici } from "../src/motor.js";
 import { Oturum } from "../src/oturum.js";
+import { API_SURUMU, OZELLIKLER } from "../src/yetenekler.js";
 import { Butunluk, KILIT_ILETISI } from "../src/butunluk.js";
 import { OlayYayini, Rezervasyon, Sira, isKanali, kesifKanali } from "../src/sira.js";
 import { kayitliSahteAjan } from "./yardimci/karma.js";
+import { dosyaIcerigiBekle, kosulBekle } from "./yardimci/bekle.js";
 import { sunucuyuKur, type IsArayuzu, type KesifArayuzu } from "../src/sunucu.js";
 import { ADIMLAR, type IsKaydi, type Kesif } from "../src/tipler.js";
 import type { Kokler } from "../src/yollar.js";
@@ -159,6 +161,19 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
+// Gerçek süreç grubu başlatan testlerin sızıntı güvencesi: test düşse/zaman aşsa da grup SIGKILL edilir.
+const sunucuPgidleri: number[] = [];
+afterEach(() => {
+  for (const p of sunucuPgidleri.splice(0)) {
+    if (!Number.isSafeInteger(p) || p <= 1) continue;
+    try {
+      process.kill(-p, "SIGKILL");
+    } catch {
+      /* zaten yok */
+    }
+  }
+});
+
 describe("başlıklar ve oturum", () => {
   it("Host, Cookie, Origin ve Sec-Fetch-Site işleyiciye ulaşır; çerezle 200, çerezsiz 403", async () => {
     expect((await ist("/api/durum")).status).toBe(200);
@@ -275,6 +290,21 @@ describe("istek doğrulama", () => {
 });
 
 describe("uç noktalar", () => {
+  it("GET /api/yetenekler: çerezsiz 403, çerezle 200, kilitliyken de 200", async () => {
+    expect((await ist("/api/yetenekler", { cerez: null })).status).toBe(403);
+    kilitli = true;
+    const r = await ist("/api/yetenekler");
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ surum: 3, ozellikler: [...OZELLIKLER] });
+    expect(OZELLIKLER).toEqual(expect.arrayContaining(["onceki_videolar", "ajan_modelleri"]));
+  });
+
+  it("OZELLIKLER: anahtar biçimi ve tekrarsızlık", () => {
+    expect(API_SURUMU).toBe(3);
+    for (const a of OZELLIKLER) expect(a).toMatch(/^[a-z][a-z0-9_]*$/);
+    expect(new Set(OZELLIKLER).size).toBe(OZELLIKLER.length);
+  });
+
   it("POST /api/kesif 202; oyun ve tür seçimi; konu 202", async () => {
     const r = await post("/api/kesif", { oyun_adi: " rdr2 " });
     expect(r.status).toBe(202);
@@ -1108,19 +1138,31 @@ describe("uygulamaKur", () => {
     const YARDIMCI = path.join(path.dirname(fileURLToPath(import.meta.url)), "yardimci", "kilit-dene.ts");
     const ARAYUZ = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
+    // Hepsi aynı anda denesin: her çocuk açılışı (tsx) bitince "hazir" yazar ve başla dosyası oluşana kadar bekler;
+    // ebeveyn hepsi hazır olunca dosyayı oluşturur (sabit bekleme yok: yüklü makinede tsx açılışı ne kadar sürerse sürsün yarış gerçek kalır).
     function calistir(isler: string, adet: number): Promise<string[]> {
-      const baslangic = Date.now() + 1500; // tsx açılışı bitsin, hepsi aynı anda denesin
-      return Promise.all(
-        Array.from({ length: adet }, () =>
-          new Promise<string>((coz, red) => {
-            const c = spawn(process.execPath, ["--import", "tsx", YARDIMCI, isler, String(baslangic)], { cwd: ARAYUZ, env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "" } });
-            let cikti = "";
-            c.stdout.on("data", (d: Buffer) => (cikti += d.toString()));
-            c.on("error", red);
-            c.on("close", () => coz(cikti.trim()));
-          }),
-        ),
+      const basla = path.join(fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "kilit-basla-")), "basla");
+      let hazir = 0;
+      let hepsiHazir: () => void = () => undefined;
+      const hazirSozu = new Promise<void>((c) => (hepsiHazir = c));
+      const sonuclar = Array.from({ length: adet }, () =>
+        new Promise<string>((coz, red) => {
+          const c = spawn(process.execPath, ["--import", "tsx", YARDIMCI, isler, basla], { cwd: ARAYUZ, env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "" } });
+          let cikti = "";
+          let hazirSayildi = false;
+          c.stdout.on("data", (d: Buffer) => {
+            cikti += d.toString();
+            if (!hazirSayildi && cikti.includes("hazir")) {
+              hazirSayildi = true;
+              if (++hazir === adet) hepsiHazir();
+            }
+          });
+          c.on("error", red);
+          c.on("close", () => coz(cikti.replace("hazir", "").trim()));
+        }),
       );
+      void hazirSozu.then(() => fs.writeFileSync(basla, "1"));
+      return Promise.all(sonuclar).finally(() => fs.rmSync(path.dirname(basla), { recursive: true, force: true }));
     }
 
     async function oluPid(): Promise<number> {
@@ -1172,27 +1214,27 @@ describe("uygulamaKur", () => {
     const t = kokKur();
     const pidDosyasi = path.join(t, "uyu.pid");
     const uyu = path.resolve(import.meta.dirname, "sahte-motor", "uyu.sh");
-    const calistirici = (_k: string, _a: string[], s: Parameters<Calistirici>[2]) => gercekCalistirici(uyu, [pidDosyasi], s);
+    const calistirici = (_k: string, _a: string[], s: Parameters<Calistirici>[2]) =>
+      gercekCalistirici(uyu, [pidDosyasi], { ...s, basladi: (p) => (sunucuPgidleri.push(p), s.basladi?.(p)) }); // test düşse de afterEach grubu öldürür
     const u = uygulamaKur({ env: ortam(t), calistirici, diskBosGb: () => 9 });
     const motor = new Motor(u.k, calistirici, { HOME: "/h" });
     let ikinciCalisti = false;
     const uzun = u.sira.ekle("is:uzun", (sinyal) => motor.kur("uzun", sinyal)).catch((h: unknown) => h);
     const ikinci = u.sira.ekle("is:ikinci", async () => void (ikinciCalisti = true)).catch((h: unknown) => h);
-    for (let i = 0; i < 100 && !fs.existsSync(pidDosyasi); i++) await new Promise((r) => setTimeout(r, 50));
-    const pid = Number(fs.readFileSync(pidDosyasi, "utf8").trim());
+    const pid = Number((await dosyaIcerigiBekle(pidDosyasi, (y) => fs.readFileSync(y, "utf8"))).trim()); // dosya var ama henüz boş olabilir
     expect(pid).toBeGreaterThan(1);
     await u.kapat();
     expect((await uzun) as Error).toMatchObject({ name: "AbortError" });
     expect(await ikinci).toBeInstanceOf(Cakisma);
     expect(ikinciCalisti).toBe(false);
-    for (let i = 0; i < 40; i++) {
+    await kosulBekle(() => {
       try {
         process.kill(-pid, 0);
+        return false;
       } catch (e) {
-        if ((e as NodeJS.ErrnoException).code === "ESRCH") break;
+        return (e as NodeJS.ErrnoException).code === "ESRCH";
       }
-      await new Promise((r) => setTimeout(r, 50));
-    }
+    });
     expect(() => process.kill(-pid, 0)).toThrow(/ESRCH/);
     expect(u.sira.calisan()).toBeNull();
     expect(fs.existsSync(path.join(t, "isler", ".arayuz.kilit"))).toBe(false);

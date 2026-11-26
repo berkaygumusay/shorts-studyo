@@ -15,7 +15,7 @@ Kurgu render edildi ve kontrolden geçti. Yayın incelemesine gitmeden önce kon
 
 ## Karar
 
-Düzeltme gerektiren TEK, somut bir sorun varsa `sorun: { "neden": "..." }` yaz: neyin, hangi saniyede, nasıl düzeltilmesi gerektiğini kısaca belirt (Türkçe). Sorun yoksa `sorun` null'dır. Zevk meselesi, ufak iyileştirme ya da emin olmadığın şey `sorun` sayılmaz; onları `emin_olunmayan_kareler` alanına `{ "zaman": saniye, "neden": kısa Türkçe }` olarak yaz (boş olabilir). Kontrol raporu sana bağlamdır; onu tekrarlama.
+Düzeltme gerektiren TEK, somut bir sorun varsa `sorun: { "neden": "..." }` yaz: neyin, hangi saniyede, nasıl düzeltilmesi gerektiğini kısaca belirt (Türkçe). `neden`, kurguyu düzelten ajana `bakis` olarak gider; kurgu düzeltmesi yalnız kadraj, kaynak, katman ve çekim sıralamasını değiştirebilir, anlatım metnini ya da süresini değiştiremez. Sorun metinden doğuyorsa (kanca, süre, yanlış anlatım) bunu `neden` içinde açıkça "metin kaynaklı" diye belirt. Sorun yoksa `sorun` null'dır. Zevk meselesi, ufak iyileştirme ya da emin olmadığın şey `sorun` sayılmaz; onları `emin_olunmayan_kareler` alanına `{ "zaman": saniye, "neden": kısa Türkçe }` olarak yaz (boş olabilir). Kontrol raporu sana bağlamdır; onu tekrarlama.
 
 ## Ortak kurallar
 

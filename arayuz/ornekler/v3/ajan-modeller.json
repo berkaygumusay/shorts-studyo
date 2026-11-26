@@ -1,0 +1,18 @@
+{
+ "modeller": [
+  {
+   "kimlik": "claude-sonnet-5-5",
+   "ad": "Sonnet 5.5"
+  }
+ ],
+ "genel": "claude-sonnet-5-5",
+ "asamalar": {
+  "metin": null
+ },
+ "asama_adlari": {
+  "metin": "Metin"
+ },
+ "gecerli": {
+  "metin": "claude-sonnet-5-5"
+ }
+}

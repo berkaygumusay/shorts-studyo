@@ -10,6 +10,7 @@ Kullanım: gecici_muzik.py <iş klasörü> [--uzerine-yaz]
 import argparse
 import hashlib
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -46,14 +47,28 @@ def main():
         sys.exit(f"anlatım yok: {anlatim}")
     if muzik.exists() and not gecici_mi(is_klasoru) and not a.uzerine_yaz:
         sys.exit(f"{muzik} bu betiğin ürettiği geçici parça değil (lisanslı müzik olabilir ya da elle değiştirilmiş); ezmek için --uzerine-yaz")
-    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(anlatim)],
-                         capture_output=True, text=True, check=True).stdout
-    sure = float(out) + 2.5
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(anlatim)],
+                       capture_output=True, text=True, errors="replace")
+    try:
+        sure = float(r.stdout) + 2.5
+    except ValueError:
+        sys.exit(f"ffprobe anlatımı okuyamadı ({anlatim}): {' | '.join(r.stderr.strip().splitlines()[-3:]) or '?'}")
     sol = KANAL.format(f1=55.0, f2=82.7)    # iki hafif akortsuz alçak sinüs (sol)
     sag = KANAL.format(f1=55.4, f2=82.3)    # sağda biraz farklı: hafif stereo kayma
-    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi",
-                    "-i", f"aevalsrc='{sol}|{sag}':s=48000:d={sure:.3f}", "-c:a", "pcm_s16le", str(muzik)], check=True)
-    bilgi.write_text(json.dumps({"gecici": True, **ozet(muzik)}) + "\n")
+    ara_wav, ara_json = muzik.with_name("muzik.yarim.wav"), bilgi.with_name("muzik.json.yarim")   # geçici + os.replace
+    try:
+        r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi",
+                            "-i", f"aevalsrc='{sol}|{sag}':s=48000:d={sure:.3f}", "-c:a", "pcm_s16le", str(ara_wav)],
+                           capture_output=True, text=True, errors="replace")
+        if r.returncode:
+            sys.exit(f"ffmpeg geçici müziği üretemedi: {' | '.join(r.stderr.strip().splitlines()[-3:]) or '?'}")
+        ara_json.write_text(json.dumps({"gecici": True, **ozet(ara_wav)}) + "\n")   # özet, yerine geçecek dosyanınkiyle aynı
+        os.replace(ara_wav, muzik)
+        os.replace(ara_json, bilgi)
+    finally:
+        for t in (ara_wav, ara_json):
+            if t.exists():
+                t.unlink()
     print(f"{muzik} ({sure:.1f} sn, geçici)")
 
 

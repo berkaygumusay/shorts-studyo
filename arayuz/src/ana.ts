@@ -13,11 +13,11 @@ import { AjanModelleri } from "./ajan-modelleri.js";
 import { Butunluk, KILIT_ISARETI_ADI, nedenTemizle } from "./butunluk.js";
 import type { BoyutOlcer, SureOlcer } from "./dondur.js";
 import { yaridaKalanlariIsaretle } from "./durum.js";
-import { GercekAjan, artikAjaniTemizle } from "./gercek-ajan.js";
+import { GercekAjan, artikAjaniTemizle, baslangicOku, komutMotorMu, kayitSil, kayitYaz, oksuzSeslendirBitsin, oksuzSeslendirVarMi } from "./gercek-ajan.js";
 import { IsAkisi } from "./is-akisi.js";
 import { KesifAkisi, type KesifAyari } from "./kesif-akisi.js";
 import { SANDBOX_EXEC } from "./kum-havuzu.js";
-import { gercekCalistirici, Motor, type Calistirici } from "./motor.js";
+import { gercekCalistirici, Motor, type Calistirici, type SurecKaydi } from "./motor.js";
 import { Oturum } from "./oturum.js";
 import { motorSatirlari } from "./motor-gunlugu.js";
 import { kaydetVeYayinla, OlayYayini, Rezervasyon, Sira, YAZ_ONEKI } from "./sira.js";
@@ -46,6 +46,8 @@ export type UygulamaOrtami = {
   saat?: () => Date;
   /** Test için: gerçek ajan ön koşul bağımlılıkları (varsayılan: gerçek sistem). */
   onKosul?: OnKosulBagimliliklari;
+  /** Test için: açılışta öksüz `seslendir` beklemesi (varsayılan: gerçek süreç kaydı). Ortam değişkeniyle açılamaz; `main()` veremez. */
+  oksuz?: { varMi: () => boolean; bitsin: (sinyal: AbortSignal) => Promise<unknown> };
 };
 
 export type Uygulama = {
@@ -339,8 +341,29 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
   const birak = kilitAl(k);
   try {
     kaliciKilitDenetle(k);
-    const yarida = yaridaKalanlariIsaretle(k);
-    const ozet = { isler: yarida.isler.length, kesifler: yarida.kesifler.length, okunamayan: yarida.okunamayan.length };
+    // Artık süreç temizliği (çöken önceki sunucunun ajan/motor grupları): tek örnek kilidi alındıktan sonra, yarıda
+    // işaretlemeden ÖNCE; işaretleme sürerken eski bir grup iş dizinlerine yazmaya devam edemez. Enjekte ajan ya da
+    // çalıştırıcıda hiçbir şey yapılmaz (gerçek ev dizinine dokunulmaz).
+    const motorSh = path.join(k.depo, "motor.sh");
+    const gercekSurec = o.ajan === undefined && o.calistirici === undefined;
+    if (o.ajan === undefined && onKosul !== null) artikAjaniTemizle({ ev: os.homedir(), isler: k.isler, cliYolu: onKosul.cliYolu });
+    if (gercekSurec) {
+      artikAjaniTemizle({ ev: os.homedir(), isler: k.isler, tur: "motor", komutDogru: (komut) => komutMotorMu(komut, motorSh) });
+    }
+    // Öksüz ücretli `seslendir` grubu (önceki sunucu çöktü, sentez sürüyor): açılışta öldürülmez. Bekleme açılış zaman
+    // aşımından (masaüstü: 60 sn) uzun sürebilir; bu yüzden sıranın İLK işi olarak yapılır: sunucu hemen açılır, hiçbir
+    // iş ya da ajan bekleme (ve yarıda işaretleme) bitmeden başlamaz.
+    const oksuzSecenek = { ev: os.homedir(), isler: k.isler, komutDogru: (komut: string) => komutMotorMu(komut, motorSh) };
+    const oksuzBekliyor = o.oksuz !== undefined ? o.oksuz.varMi() : gercekSurec && oksuzSeslendirVarMi(oksuzSecenek);
+    if (o.oksuz === undefined && gercekSurec && !oksuzBekliyor) kayitSil(os.homedir(), k.isler, "bekle");
+    const ozet = { isler: 0, kesifler: 0, okunamayan: 0 };
+    const yaridaIsaretle = (): void => {
+      const yarida = yaridaKalanlariIsaretle(k);
+      ozet.isler = yarida.isler.length;
+      ozet.kesifler = yarida.kesifler.length;
+      ozet.okunamayan = yarida.okunamayan.length;
+    };
+    if (!oksuzBekliyor) yaridaIsaretle();
 
     const calistirici = o.calistirici ?? gercekCalistirici;
     // Motorun PATH'inde çalıştırdığı araçlar ve PATH dizinleri de korunur: ajan, motorun çalıştıracağı bir ikiliyi
@@ -348,6 +371,19 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
     const araclar = motorAraclariniCoz(k, env);
     const butunluk = new Butunluk(k, { ekKorunanlar: araclar.yollar, yolDizinleri: motorYolDizinleri(k, env) });
     const sira = new Sira();
+    if (oksuzBekliyor) {
+      // Sıranın ilk işi: bu bitmeden hiçbir iş ya da ajan çalışmaz. Süre (200 sn) dolarsa doğrulamalı öldürme.
+      console.warn("öksüz seslendir grubu yaşıyor: bitmesi bekleniyor (en çok 200 sn); iş ve ajan bundan sonra başlar");
+      void sira.ekle("baslangic:oksuz-seslendir", async (sinyal) => {
+        try {
+          if (!sinyal.aborted) await (o.oksuz !== undefined ? o.oksuz.bitsin(sinyal) : oksuzSeslendirBitsin({ ...oksuzSecenek, sinyal })); // kapanış beklemeden önce geldiyse bekleme atlanır, kayıt durur
+        } catch (h) {
+          console.warn(`öksüz seslendir beklemesi başarısız: ${(h as Error).message}`);
+        } finally {
+          yaridaIsaretle();
+        }
+      }).catch(() => undefined);
+    }
     const rezervasyon = new Rezervasyon();
     const modeller = new AjanModelleri({ isler: k.isler, sira });
     let ajan: Ajan;
@@ -355,8 +391,6 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
     else {
       if (onKosul === null || ayar.ajan === undefined) throw new Error("ayar.json > ajan gerekli (gerçek ajan)");
       const ajanEvi = ajanEviYolu(os.homedir());
-      // Önceki sunucu çöktüyse artık ajan grubunu öldür (yalnız hâlâ CLI ise); tek örnek kilidi alındı.
-      artikAjaniTemizle({ ev: os.homedir(), isler: k.isler, cliYolu: onKosul.cliYolu });
       ajan = new GercekAjan({
         cliYolu: onKosul.cliYolu,
         jeton: onKosul.jeton,
@@ -370,11 +404,33 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       });
     }
     const yayin = new OlayYayini();
+    // Gerçek motor süreçleri için (ajan ya da çalıştırıcı enjekte edilmişse hiçbir şey yapılmaz; gerçek ev dizinine dokunulmaz):
+    // önceki sunucu çöktüyse sahipsiz motor grubunu öldür (pgid + başlangıç zamanı + komut doğrulaması), sonra her uzun komutun grubunu kaydet.
+    let surecKaydi: SurecKaydi | undefined;
+    let bekleKaydi: SurecKaydi | undefined;
+    if (gercekSurec) {
+      const ev = os.homedir();
+      surecKaydi = {
+        basladi: (pid) => {
+          const baslangic = baslangicOku(pid);
+          if (baslangic !== null) kayitYaz({ ev, isler: k.isler, pgid: pid, baslangic, tur: "motor" });
+        },
+        bitti: () => kayitSil(ev, k.isler, "motor"),
+      };
+      bekleKaydi = {
+        basladi: (pid) => {
+          const baslangic = baslangicOku(pid);
+          if (baslangic !== null) kayitYaz({ ev, isler: k.isler, pgid: pid, baslangic, tur: "bekle" });
+        },
+        bitti: () => kayitSil(ev, k.isler, "bekle"),
+      };
+    }
     const motor = new Motor(
       k,
       calistirici,
       env,
       motorSatirlari((ad, ileti) => void kaydetVeYayinla(k, yayin, ad, { tur: "motor", ileti })),
+      { surecKaydi, bekleKaydi },
     );
     const kesif = new KesifAkisi({
       k,

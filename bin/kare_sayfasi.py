@@ -13,10 +13,12 @@ Kullanım:
                   --kare GxY --izgara SxR [--damga hms|sn]
   Yükseklik -1 ise en-boy oranı korunur. Çıktı yolunda %02d varsa sayfalar 1'den başlayarak numaralanır
   (36 karelik sayfalar vb.); yoksa tek dosya üretilir. --zamanlar'da kare çıkmayan (video sonunu aşan)
-  zaman atlanır ve stderr'e yazılır; hiç kare çıkmazsa hata. --aralik/--fps'te damga kare sıra numarasından
-  hesaplanır (kaynağın 0'dan başladığı varsayılır). Üretilemezse çıkış kodu != 0, neden stderr'de.
+  zaman atlanır ve stderr'e yazılır; hiç kare çıkmazsa hata. --aralik/--fps'te i. kare, zamanı i*adım'ı ilk
+  aşan kaynak karesidir (tek ffmpeg geçişi) ve damga o karenin gerçek zamanıdır. Üretilemezse çıkış kodu != 0, neden stderr'de.
 """
 import argparse
+import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -62,11 +64,24 @@ def damga_metni(t, biçim):
     return f"{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}"
 
 
-def ffmpeg(args, olumcul=True):
-    r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", *args], capture_output=True, text=True)
+def ffmpeg(args, olumcul=True, ek_secenek=("-v", "error")):
+    r = subprocess.run(["ffmpeg", "-nostdin", *ek_secenek, "-y", *args], capture_output=True, text=True, errors="replace")
     if r.returncode and olumcul:
-        hata("ffmpeg başarısız: " + (r.stderr.strip().splitlines() or ["?"])[-1])
+        satirlar = [x for x in r.stderr.strip().splitlines() if x.strip() and "Parsed_showinfo" not in x]
+        hata("ffmpeg başarısız: " + (satirlar or ["?"])[-1])
     return r
+
+
+def gecikme(video):
+    """Görüntü akışının kap başlangıcına göre gecikmesi (sn); ölçülemezse None."""
+    try:
+        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                            "stream=start_time:format=start_time", "-of", "json", video],
+                           capture_output=True, text=True, errors="replace", timeout=60)
+        d = json.loads(r.stdout)
+        return max(0.0, float(d["streams"][0]["start_time"]) - float(d["format"]["start_time"]))
+    except (OSError, ValueError, KeyError, IndexError, TypeError, subprocess.TimeoutExpired):
+        return None
 
 
 def kareleri_cikar(a, g, y, tmp):
@@ -91,16 +106,33 @@ def kareleri_cikar(a, g, y, tmp):
             print("kare_sayfasi: kare çıkmayan zaman atlandı: " + ", ".join(f"{t:g}" for t in atlanan),
                   file=sys.stderr)
         return cikan
+    giris_sinir = []
     if a.aralik:
-        adim, ek = a.aralik, []
-        suzgec = f"fps=1/{a.aralik:g},{olcek}"
+        adim, sinir = a.aralik, ""
     else:
-        adim, ek = 1 / a.fps, ["-t", f"{a.sure:g}"]
-        suzgec = f"fps={a.fps:g},{olcek}"
-    ffmpeg(["-i", a.video, *ek, "-vf", suzgec, "-q:v", "2", str(tmp / "%05d.jpg")])
-    for i, f in enumerate(sorted(tmp.glob("*.jpg"))):
-        cikan.append((i * adim, f))
-    return cikan
+        g = gecikme(a.video)   # pencere dışını çözme (girdi -t); ölçülemezse sınırsız
+        if g is not None:
+            giris_sinir = ["-t", f"{g + a.sure + 1:g}"]
+        # ilk SEÇİLEN karenin zamanından (geç başlayan görüntü dahil) itibaren --sure sn; -t çıkış zamanıyla sayıp
+        # görüntü sesten geç başlayınca sıfır kare verirdi
+        adim, sinir = 1 / a.fps, f"*lt(t,ld(0)+{a.sure:g}-0.002)"
+    # Tek geçiş: bir kare, önceki seçilenden sonraki ızgara noktasını (k*adım, 2 ms payla) ilk aşan kaynak karesidir;
+    # boşluklu/VFR videoda art arda kopya seçmez, geç başlayan videoda ilk kare ilk kare olarak alınır (fps süzgeci
+    # ~yarım adım erken kare seçerdi). Damga, showinfo'nun bildirdiği o karenin gerçek zamanıdır.
+    ad = f"{adim:.9g}"
+    ilk = "st(0,if(isnan(prev_selected_t),t,ld(0)))*0+" if sinir else ""
+    suzgec = (f"select='{ilk}(isnan(prev_selected_t)+gte(t,(floor((prev_selected_t+0.002)/{ad})+1)*{ad}-0.002)){sinir}',"
+              f"{olcek},showinfo")
+    r = ffmpeg([*giris_sinir, "-i", a.video, "-vf", suzgec, "-fps_mode", "passthrough", "-q:v", "2", str(tmp / "%05d.jpg")],
+               ek_secenek=["-v", "info", "-nostats"])
+    gercek = [float(m.group(1)) for m in (re.search(r"pts_time:\s*(-?[\d.]+)", x) for x in r.stderr.splitlines()
+                                          if "Parsed_showinfo" in x) if m]
+    dosyalar = sorted(tmp.glob("*.jpg"))
+    if len(gercek) >= len(dosyalar):   # -t ile kodlayıcının attığı sondaki kareler showinfo'da kalır: baştakileri al
+        gercek = gercek[:len(dosyalar)]
+    else:                              # beklenmez; yine de kare sırasına göre ızgara zamanı
+        gercek = [i * adim for i in range(len(dosyalar))]
+    return [(round(t, 3), f) for t, f in zip(gercek, dosyalar)]
 
 
 def sayfa_yaz(kareler, hedef, izgara, hucre, damga, punto):

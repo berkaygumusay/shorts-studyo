@@ -146,13 +146,13 @@ def test_topla_aday_is_json_yazar_indirmeden_once(tmp_path):
         {"id": RID, "oyun": {"ad": RDR, "kisa_ad": "RDR2"}, "tur": "gizem", "videolar": [{"url": "https://y/1"}]}) + "\n")
     env = {"MOTOR_ISLER": str(isler)}
     r = calistir("topla.py", kuyruk, "vamp", "--aday", RID, path=sahte, env_ek=env)
-    assert r.returncode == 0, r.stderr
+    assert r.returncode == 3, r.stderr   # BİLEREK DEĞİŞTİ: yt-dlp hep düşer -> meta hatası + <2 kaynak = çıkış 3 (eskiden 0); is.json yine yazılır
     is_json = json.loads((isler / "vamp" / "is.json").read_text())
     assert is_json == {"aday": RID, "oyun": {"ad": RDR, "kisa_ad": "RDR2", "takma_adlar": [], "yayinci": None}, "tur": "gizem"}
     assert not (BIN.parent / "isler" / "vamp").exists()
     # var olan is.json: yalnız üç anahtar güncellenir, ötekiler kalır
     (isler / "vamp" / "is.json").write_text(json.dumps({"aday": "eski", "baska": 1}))
-    assert calistir("topla.py", kuyruk, "vamp", "--aday", RID, path=sahte, env_ek=env).returncode == 0
+    assert calistir("topla.py", kuyruk, "vamp", "--aday", RID, path=sahte, env_ek=env).returncode == 3
     g = json.loads((isler / "vamp" / "is.json").read_text())
     assert g["aday"] == RID and g["baska"] == 1 and g["tur"] == "gizem" and g["oyun"]["ad"] == RDR
 
@@ -276,14 +276,18 @@ case "$*" in
     done
     d="$(dirname "$o")"; id="${u##*/}"
     echo "$id" >> "$d/indirilen.txt"
-    : > "$d/$id.mp4"
+    cp "$GECERLI_MP4" "$d/$id.mp4"
     ;;
 esac
 """)
     yt.chmod(0o755)
+    # BİLEREK DEĞİŞTİ: sahte indirme artık geçerli bir mp4 yazar (boş dosya "yarım/bozuk" sayılıp silinir)
+    gecerli = tmp_path / "gecerli.mp4"
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=64x64:r=10:d=1",
+                    "-pix_fmt", "yuv420p", str(gecerli)], check=True)
     isler = tmp_path / "isler"
     r = calistir("topla.py", tmp_path / "kuyruk", "is1", "https://y/vid1", "https://y/vid2", "--whisper-yok",
-                 path=sahte, env_ek={"MOTOR_ISLER": str(isler)})
+                 path=sahte, env_ek={"MOTOR_ISLER": str(isler), "GECERLI_MP4": str(gecerli)})
     assert r.returncode == 0, r.stderr
     indirilen = (isler / "is1" / "kaynak" / "ham" / "indirilen.txt").read_text().splitlines()
     assert indirilen == ["vid1"]

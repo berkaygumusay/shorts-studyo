@@ -1,18 +1,24 @@
+import fs from "node:fs";
 import path from "node:path";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { KILIT_ILETISI, type Butunluk } from "./butunluk.js";
 import { kesifOlaylariOku, olaylariOku } from "./durum.js";
 import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, Kilitli, Reddedildi } from "./hatalar.js";
+import { bakimOlc, type BakimYaniti } from "./bakim.js";
+import { cekimlerOku, guvenliIsDizini } from "./cekimler-oku.js";
 import { isEkleriOku } from "./is-ekleri.js";
+import { bos as bosKontrol, kontrolDosyasiOku, type KontrolYaniti } from "./kontrol-raporu.js";
 import type { AjanModelleri } from "./ajan-modelleri.js";
 import { medyaYaniti, medyaYolu, paketMedyaYolu } from "./medya.js";
 import { kimlikCoz, paketBul, paketleriListele, paketOku, tamAdVar, uygulamaPaketleri, type Dislama } from "./paketler.js";
 import type { IsAkisi } from "./is-akisi.js";
 import type { KesifAkisi, TurTanimi } from "./kesif-akisi.js";
 import type { Oturum } from "./oturum.js";
+import { surelerOlustur } from "./sureler.js";
 import { isKanali, kesifKanali, type OlayYayini, type Sira } from "./sira.js";
 import type { Olay } from "./tipler.js";
+import { API_SURUMU, OZELLIKLER } from "./yetenekler.js";
 import { adGecerli, type Kokler } from "./yollar.js";
 
 export type KesifArayuzu = Pick<KesifAkisi, "baslat" | "oyunSec" | "turSec" | "oku" | "listele">;
@@ -35,12 +41,17 @@ export type SunucuBagimliliklari = {
   kalpAtisiMs?: number;
   /** Test için: eşzamanlı SSE akışı sınırı (varsayılan 20). */
   azamiAkis?: number;
+  /** Test için: `GET /api/bakim` yürüyüş sınırları (girdi, ms). */
+  bakimSiniri?: { azamiGirdi?: number; azamiMs?: number };
 };
 
 const CEREZ_ADI = "arayuz_oturum";
 const AZAMI_GOVDE = 64 * 1024;
 const AZAMI_AKIS = 20;
 const KALP_ATISI_MS = 15_000;
+const BAKIM_ONBELLEK_MS = 10_000;
+const SURE_DIGER_IS_AZAMI = 500;
+const TAHMIN_ONBELLEK_MS = 10_000;
 const SHA_DESENI = /^[0-9a-f]{64}$/;
 
 const KesifGirdisi = z.strictObject({ oyun_adi: z.string() });
@@ -331,6 +342,99 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     return medyaYaniti(yol, tur, c.req.header("range"));
   });
 
+  // ---- v3 salt okunur uçlar (docs/api-v3.md 4.2, 4.3, 4.4, 4.13): hiçbiri dosya yazmaz ----
+  // Süre tahmini için diğer işler: en yeni güncellenen en çok SURE_DIGER_IS_AZAMI iş; her istekte tüm kayıtlar okunmasın diye 10 sn önbellek.
+  let tahminOnbellek: { zaman: number; kayitlar: { ad: string; kayit: unknown }[] } | null = null;
+  const tahminKayitlari = (): { ad: string; kayit: unknown }[] => {
+    const simdi = Date.now();
+    if (tahminOnbellek !== null && simdi >= tahminOnbellek.zaman && simdi - tahminOnbellek.zaman < TAHMIN_ONBELLEK_MS) return tahminOnbellek.kayitlar;
+    const okunan: { ad: string; kayit: unknown; guncelleme: number }[] = [];
+    for (const adi of b.is.listele()) {
+      try {
+        const x = b.is.oku(adi);
+        if (x === null) continue;
+        const g = Date.parse(String((x as { guncelleme?: unknown }).guncelleme ?? ""));
+        okunan.push({ ad: adi, kayit: x, guncelleme: Number.isFinite(g) ? g : 0 });
+      } catch {
+        /* bozuk kayıt tahmini bozmaz */
+      }
+    }
+    okunan.sort((p, q) => q.guncelleme - p.guncelleme || (p.ad < q.ad ? -1 : 1));
+    const kayitlar = okunan.map(({ ad, kayit }) => ({ ad, kayit })); // en yeniden eskiye; sınır istekte (bu iş çıkarıldıktan sonra) uygulanır
+    tahminOnbellek = { zaman: simdi, kayitlar };
+    return kayitlar;
+  };
+
+  app.get("/api/is/:ad/sureler", (c) => {
+    const isAdi = ad(c, "ad", "iş adı");
+    const kayit = b.is.oku(isAdi);
+    if (kayit === null) throw new Bulunamadi(`iş bulunamadı: ${isAdi}`);
+    return yanit(200, surelerOlustur(kayit, tahminKayitlari().filter((x) => x.ad !== isAdi).slice(0, SURE_DIGER_IS_AZAMI).map((x) => x.kayit)));
+  });
+
+  app.get("/api/is/:ad/kontrol", (c) => {
+    const isAdi = ad(c, "ad", "iş adı");
+    const kayit = b.is.oku(isAdi);
+    if (kayit === null) throw new Bulunamadi(`iş bulunamadı: ${isAdi}`);
+    const kt = kayit.adimlar?.kontrol;
+    const okunur = kt === "bitti" || kt === "hata" || (kayit.durum === "bitti" && kayit.paket != null);
+    // Kurcalanmış işin raporuna güvenilmez.
+    const dizin = okunur && kayit.kurcalandi !== true ? guvenliIsDizini(b.k, isAdi) : null;
+    if (dizin === null) return yanit(200, bosKontrol());
+    const yol = path.join(dizin, "KONTROL.md");
+    // Rapor son kontrol koşusundan ESKİYSE (kontrol yeniden koşuyor ya da çöktü; dosya önceki turdan kalmış) gösterilmez.
+    const sonKontrol = [...(kayit.adim_sureleri ?? [])].reverse().find((e) => e.adim === "kontrol");
+    if (sonKontrol !== undefined) {
+      const bas = Date.parse(sonKontrol.baslangic);
+      try {
+        if (Number.isFinite(bas) && fs.lstatSync(yol).mtimeMs < bas) return yanit(200, bosKontrol());
+      } catch {
+        return yanit(200, bosKontrol());
+      }
+    }
+    return yanit(200, kontrolDosyasiOku(yol));
+  });
+
+  app.get("/api/paket/:kimlik/kontrol", (c) => {
+    const p = paketBul(b.k, paketKimligi(c), dislama());
+    if (p === null) throw new Bulunamadi("paket bulunamadı");
+    const r: KontrolYaniti = kontrolDosyasiOku(path.join(p.dizin, "KONTROL.md"));
+    return yanit(200, r);
+  });
+
+  app.get("/api/is/:ad/cekimler", (c) => {
+    const isAdi = ad(c, "ad", "iş adı");
+    const kayit = b.is.oku(isAdi);
+    if (kayit === null) throw new Bulunamadi(`iş bulunamadı: ${isAdi}`);
+    return yanit(200, cekimlerOku(b.k, isAdi, kayit));
+  });
+
+  // Bakım: yürüyüş pahalıdır; sonuç 10 sn önbelleğe alınır, eşzamanlı istekler tek yürüyüşü paylaşır.
+  let bakimOnbellek: { zaman: number; sonuc: Promise<BakimYaniti> } | null = null;
+  app.get("/api/bakim", async (c) => {
+    const simdi = Date.now();
+    if (bakimOnbellek === null || simdi - bakimOnbellek.zaman >= BAKIM_ONBELLEK_MS || simdi < bakimOnbellek.zaman) {
+      const kayit = {
+        zaman: simdi,
+        sonuc: bakimOlc(b.k, {
+          ...b.bakimSiniri,
+          durum: (adi) => {
+            try {
+              return b.is.oku(adi)?.durum ?? null;
+            } catch {
+              return null;
+            }
+          },
+        }),
+      };
+      kayit.sonuc.catch(() => {
+        if (bakimOnbellek === kayit) bakimOnbellek = null; // hata önbelleğe alınmaz
+      });
+      bakimOnbellek = kayit;
+    }
+    return yanit(200, await bakimOnbellek.sonuc);
+  });
+
   app.get("/api/is/:ad/olaylar", (c) => {
     const isAdi = ad(c, "ad", "iş adı");
     const sonra = sonraCoz(c);
@@ -355,6 +459,8 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
 
   app.post("/api/is/:ad/durdur", (c) => yanit(200, b.is.durdur(ad(c, "ad", "iş adı"))));
   app.post("/api/is/:ad/surdur", (c) => yanit(200, b.is.surdur(ad(c, "ad", "iş adı"))));
+
+  app.get("/api/yetenekler", () => yanit(200, { surum: API_SURUMU, ozellikler: [...OZELLIKLER] }));
 
   app.get("/api/ajan/modeller", () => yanit(200, b.modeller.durum()));
   app.post("/api/ajan/modeller", async (c) => {

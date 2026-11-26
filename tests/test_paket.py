@@ -184,3 +184,232 @@ def test_izin_sablonu_oyun_adi(tmp_path):
     o = mesaj({"ad": "Cyberpunk 2077"})
     assert "Cyberpunk 2077 vampire" in o and "GTA 6" not in o and "{oyun}" not in o
     assert "GTA 6 vampire easter egg" in mesaj(None)   # ayar.oyun yoksa bugünkü metin
+
+
+# ---------------------------------------------------------------- yarım çıktı kalmasın, ffmpeg hatası anlaşılır
+def artik(d):
+    return sorted(str(p.relative_to(d)) for p in d.rglob("*") if p.name.endswith((".tmp", ".yarim")) or ".yarim." in p.name)
+
+
+def test_gecici_muzik_ffmpeg_hatasi_anlasilir_ve_eski_korunur(tmp_path):
+    j = is_kur(tmp_path / "gh", anlatim=False)
+    (j / "ses").mkdir(exist_ok=True)
+    (j / "ses" / "anlatim.wav").write_bytes(b"ses degil")          # ffprobe okuyamaz
+    r = gecici_calistir(j)
+    assert r.returncode != 0 and "Traceback" not in r.stderr and "ffprobe" in r.stderr
+    assert not (j / "ses" / "muzik.wav").exists() and artik(j) == []
+
+
+def test_gecici_muzik_geciciden_yazilir_artik_yok(tmp_path):
+    j = is_kur(tmp_path / "ga", anlatim=True)
+    assert gecici_calistir(j).returncode == 0 and artik(j) == []
+    assert gecici_calistir(j).returncode == 0 and artik(j) == []
+
+
+def test_gecici_muzik_ffmpeg_dusunce_eski_muzik_kalir(tmp_path):
+    """Sahte ffmpeg düşer: ses/muzik.wav ve muzik.json eskisi gibi, yarım dosya yok."""
+    j = is_kur(tmp_path / "gd", anlatim=True)
+    assert gecici_calistir(j).returncode == 0
+    once = ((j / "ses" / "muzik.wav").read_bytes(), (j / "ses" / "muzik.json").read_bytes())
+    sahte = tmp_path / "sahte"
+    sahte.mkdir()
+    (sahte / "ffmpeg").write_text("#!/bin/sh\necho 'kodlayici patladi' >&2\nlast=; for a; do last=$a; done; echo yarim > \"$last\"\nexit 1\n")
+    (sahte / "ffmpeg").chmod(0o755)
+    env = {**os.environ, "PATH": f"{sahte}:{os.environ['PATH']}"}
+    r = subprocess.run([sys.executable, str(BIN / "gecici_muzik.py"), str(j)], capture_output=True, text=True, env=env)
+    assert r.returncode != 0 and "Traceback" not in r.stderr and "kodlayici patladi" in r.stderr
+    assert ((j / "ses" / "muzik.wav").read_bytes(), (j / "ses" / "muzik.json").read_bytes()) == once
+    assert artik(j) == []
+
+
+def test_sesi_sik_bozuk_girdi_anlasilir_hata(tmp_path):
+    (tmp_path / "g.wav").write_bytes(b"ses degil")
+    (tmp_path / "c.wav").write_bytes(b"ESKI")
+    r = subprocess.run([sys.executable, str(BIN / "sesi_sik.py"), str(tmp_path / "g.wav"), str(tmp_path / "c.wav")],
+                       capture_output=True, text=True)
+    assert r.returncode != 0 and "Traceback" not in r.stderr and "ffmpeg" in r.stderr
+    assert (tmp_path / "c.wav").read_bytes() == b"ESKI" and artik(tmp_path) == []
+
+
+def test_sesi_sik_geciciden_yazar_ve_kodlayici_hatasinda_eskiyi_korur(tmp_path):
+    ff("-f", "lavfi", "-i", "sine=f=300:r=48000:d=1", "-ac", "1", str(tmp_path / "g.wav"))
+    c = tmp_path / "c.wav"
+    r = subprocess.run([sys.executable, str(BIN / "sesi_sik.py"), str(tmp_path / "g.wav"), str(c)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr and artik(tmp_path) == []
+    assert artik(tmp_path) == [] and c.stat().st_size > 1000
+    eski = c.read_bytes()
+    sahte = tmp_path / "sahte"
+    sahte.mkdir()
+    # girdi okuma (-f f32le çıkışı "-") çalışsın, yalnız wav yazımı düşsün
+    (sahte / "ffmpeg").write_text("#!/bin/sh\nlast=; for a; do last=$a; done\n"
+                                  "case \"$last\" in -) exec \"$GERCEK_FFMPEG\" \"$@\";; esac\n"
+                                  "echo 'wav yazilamadi' >&2; echo yarim > \"$last\"; exit 1\n")
+    (sahte / "ffmpeg").chmod(0o755)
+    import shutil
+    env = {**os.environ, "PATH": f"{sahte}:{os.environ['PATH']}", "GERCEK_FFMPEG": shutil.which("ffmpeg")}
+    r = subprocess.run([sys.executable, str(BIN / "sesi_sik.py"), str(tmp_path / "g.wav"), str(c)],
+                       capture_output=True, text=True, env=env)
+    assert r.returncode != 0 and "Traceback" not in r.stderr and "wav yazilamadi" in r.stderr
+    assert c.read_bytes() == eski and artik(tmp_path) == []
+
+
+def paket_ice_aktar():
+    sys.path.insert(0, str(BIN))
+    import paket
+    return paket
+
+
+def paket_ici(monkeypatch, j, inc):
+    paket = paket_ice_aktar()
+    monkeypatch.setenv("MOTOR_INCELEME", str(inc))
+    monkeypatch.setattr(sys, "argv", ["paket.py", str(j), "--tarih", "2026-01-02"])
+    return paket
+
+
+def test_paket_artik_dosya_birakmaz(tmp_path):
+    j = is_kur(tmp_path / "pa", anlatim=True)
+    assert gecici_calistir(j).returncode == 0
+    p = paket_calistir(j, tmp_path / "inc")
+    assert artik(p) == []
+
+
+def test_paket_kopya_kesilirse_eski_dosya_korunur(monkeypatch, tmp_path, capsys):
+    j = is_kur(tmp_path / "pk", anlatim=True)
+    p = paket_calistir(j, tmp_path / "inc")
+    onceki = (p / "pk.mp4").read_bytes()
+    paket = paket_ici(monkeypatch, j, tmp_path / "inc")
+    gercek = paket.shutil.copy2
+
+    def yarim_kopya(src, dst, *a, **k):
+        if str(dst).endswith(".tmp") or str(dst).endswith("pk.mp4"):
+            Path(dst).write_bytes(b"YARIM")
+            raise OSError("disk dolu")
+        return gercek(src, dst, *a, **k)
+    monkeypatch.setattr(paket.shutil, "copy2", yarim_kopya)
+    with pytest.raises(OSError):
+        paket.main()
+    assert (p / "pk.mp4").read_bytes() == onceki and artik(p) == []
+
+
+def _sahte_kodla(monkeypatch, paket, boyutlar):
+    """paket.kodla yerine: her çağrıda sıradaki boyutta (MB) seyrek dosya yazar; maxrate'leri kaydeder."""
+    cagrilar = []
+
+    def kodla(video, hedef, maxrate, bufsize):
+        cagrilar.append(maxrate)
+        with open(hedef, "wb") as f:
+            f.truncate(int(boyutlar[len(cagrilar) - 1] * 1e6))
+    monkeypatch.setattr(paket, "kodla", kodla)
+    return cagrilar
+
+
+def test_paylasim_30mb_ustuyse_dusuk_maxrate_ile_bir_daha_dener(monkeypatch, tmp_path):
+    j = is_kur(tmp_path / "p30", anlatim=False)
+    paket = paket_ici(monkeypatch, j, tmp_path / "inc")
+    cagrilar = _sahte_kodla(monkeypatch, paket, [31.5, 20.0])
+    paket.main()
+    paylas = tmp_path / "inc" / "2026-01-02-p30" / "p30-paylas.mp4"
+    assert paylas.stat().st_size == 20_000_000
+    assert len(cagrilar) == 2 and cagrilar[0] == "5M"
+    assert paket.hiz_bps(cagrilar[1]) < paket.hiz_bps(cagrilar[0])
+    assert artik(tmp_path / "inc") == []
+
+
+def test_paylasim_iki_denemede_de_buyukse_hata_ve_artik_yok(monkeypatch, tmp_path):
+    j = is_kur(tmp_path / "p31", anlatim=False)
+    paket = paket_ici(monkeypatch, j, tmp_path / "inc")
+    cagrilar = _sahte_kodla(monkeypatch, paket, [33.0, 30.5])
+    with pytest.raises(SystemExit) as e:
+        paket.main()
+    assert "MB" in str(e.value.code) and len(cagrilar) == 2
+    hedef = tmp_path / "inc" / "2026-01-02-p31"
+    assert not (hedef / "p31-paylas.mp4").exists() and artik(tmp_path / "inc") == []
+
+
+def test_paylasim_ilk_denemede_sigarsa_tek_kodlama(monkeypatch, tmp_path):
+    j = is_kur(tmp_path / "p29", anlatim=False)
+    paket = paket_ici(monkeypatch, j, tmp_path / "inc")
+    cagrilar = _sahte_kodla(monkeypatch, paket, [12.0])
+    paket.main()
+    assert cagrilar == ["5M"]
+
+
+def test_paylasim_ffmpeg_hatasi_anlasilir(monkeypatch, tmp_path):
+    j = is_kur(tmp_path / "pf", anlatim=False)
+    paket = paket_ici(monkeypatch, j, tmp_path / "inc")
+    sahte = tmp_path / "sahte"
+    sahte.mkdir()
+    (sahte / "ffmpeg").write_text("#!/bin/sh\necho 'kodek bulunamadi' >&2\nexit 1\n")
+    (sahte / "ffmpeg").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{sahte}:{os.environ['PATH']}")
+    with pytest.raises(SystemExit) as e:
+        paket.main()
+    assert "ffmpeg" in str(e.value.code) and "kodek bulunamadi" in str(e.value.code)
+    assert artik(tmp_path / "inc") == []
+
+
+def test_kodlama_dusunce_eski_paket_butunuyle_eski_kalir(monkeypatch, tmp_path):
+    j = is_kur(tmp_path / "pe", anlatim=True)
+    p = paket_calistir(j, tmp_path / "inc")
+    once = {x.name: x.read_bytes() for x in p.rglob("*") if x.is_file()}
+    pj = json.loads((j / "paket.json").read_text())
+    pj["aciklama"] = "DEGISEN aciklama."
+    (j / "paket.json").write_text(json.dumps(pj))
+    (j / "cikti" / "x.mp4").write_bytes((j / "cikti" / "x.mp4").read_bytes() + b"\0")   # video da değişti
+    paket = paket_ici(monkeypatch, j, tmp_path / "inc")
+    sahte = tmp_path / "sahte"
+    sahte.mkdir()
+    (sahte / "ffmpeg").write_text("#!/bin/sh\necho 'kodek bulunamadi' >&2\nexit 1\n")
+    (sahte / "ffmpeg").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{sahte}:{os.environ['PATH']}")
+    with pytest.raises(SystemExit):
+        paket.main()
+    assert {x.name: x.read_bytes() for x in p.rglob("*") if x.is_file()} == once
+    assert artik(tmp_path / "inc") == []
+
+
+def test_kanca_yarim_dosyasi_pakete_girmez(tmp_path):
+    j = is_kur(tmp_path / "pky", anlatim=False)
+    k = j / "kanca" / "a" / "cikti"
+    k.mkdir(parents=True)
+    (k / "k1.mp4").write_bytes(b"1")
+    (k / "k1.yarim-123.mp4").write_bytes(b"x")
+    p = paket_calistir(j, tmp_path / "inc")
+    assert sorted(x.name for x in (p / "kancalar").iterdir()) == ["k1.mp4"]
+
+
+def test_paket_sahipsiz_yarim_gecicileri_siler_yalniz_kendi_isi(tmp_path):
+    j = is_kur(tmp_path / "ps", anlatim=False)
+    inc = tmp_path / "inc"
+    (inc / "2026-01-02-ps").mkdir(parents=True)
+    olu = inc / ".ps-paylas.yarim-999999.mp4"
+    olu2 = inc / "2026-01-02-ps" / ".ps-paylas.yarim-999998.mp4"
+    yasayan = inc / f".ps-paylas.yarim-{os.getppid()}.mp4"
+    baska_is = inc / ".baska-paylas.yarim-999997.mp4"
+    for f in (olu, olu2, yasayan, baska_is):
+        f.write_bytes(b"x")
+    paket_calistir(j, inc)
+    assert not olu.exists() and not olu2.exists()
+    assert yasayan.exists() and baska_is.exists()
+
+
+def test_paket_sigterm_temizler_ve_143(tmp_path):
+    import signal
+    import time
+    j = is_kur(tmp_path / "pt", anlatim=False)
+    sahte = tmp_path / "sahte"
+    sahte.mkdir()
+    (sahte / "ffmpeg").write_text("#!/bin/sh\nlast=; for a; do last=$a; done\necho yarim > \"$last\"\nsleep 30\n")
+    (sahte / "ffmpeg").chmod(0o755)
+    inc = tmp_path / "inc"
+    env = {**os.environ, "PATH": f"{sahte}:{os.environ['PATH']}", "MOTOR_INCELEME": str(inc)}
+    p = subprocess.Popen([sys.executable, str(BIN / "paket.py"), str(j), "--tarih", "2026-01-02"], env=env,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    for _ in range(100):                      # geçici dosya oluşana kadar bekle
+        if inc.exists() and any(".yarim" in x.name for x in inc.iterdir()):
+            break
+        time.sleep(0.1)
+    p.send_signal(signal.SIGTERM)
+    p.communicate(timeout=30)
+    assert p.returncode == 143
+    assert artik(inc) == []

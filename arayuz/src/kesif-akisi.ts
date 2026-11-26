@@ -505,7 +505,7 @@ export class KesifAkisi {
       takip.asama = "doğrulama";
       this.olay(kimlik, "motor", "adaylar doğrulanıyor");
       const dosya = this.taramaDosyasiYaz(kuyrukDizini, sonuc.satirlar);
-      const dogrulama = await motor.dogrula(oyun, dosya, sonuc.ekKaynak);
+      const dogrulama = await motor.dogrula(oyun, dosya, sonuc.ekKaynak, sinyal);
       kartlar = kartlariKur(sonuc.satirlar, dogrulama, cikti, sonuc.kimlikler);
       this.olay(kimlik, "motor", `doğrulama bitti: ${kartlar.filter((c) => c.tiklanabilir).length}/${kartlar.length} konu seçilebilir`);
     }

@@ -1,0 +1,63 @@
+{
+ "kimlik": "k-ornek00001",
+ "girdi": "rdr2",
+ "durum": "konu_bekliyor",
+ "oyun": {
+  "ad": "Red Dead Redemption 2",
+  "kisa_ad": "RDR2",
+  "takma_adlar": [
+   "Red Dead 2"
+  ],
+  "yayinci": "Rockstar Games"
+ },
+ "belirsiz": [],
+ "turler": [
+  {
+   "anahtar": "easter-egg",
+   "ad": "Easter egg",
+   "aciklama": "Gizli göndermeler",
+   "kilitli": false
+  }
+ ],
+ "secilen_tur": "easter-egg",
+ "konular": [
+  {
+   "aday": "rdr2--ornek-konu",
+   "baslik": "Örnek konu",
+   "aciklama": "Örnek açıklama, en az yirmi karakter.",
+   "videolar": [
+    {
+     "id": "aaaaaaaaaaa",
+     "url": "https://www.youtube.com/watch?v=aaaaaaaaaaa",
+     "baslik": "Örnek video 1",
+     "kanal": "Örnek Kanal 1",
+     "kanal_kimligi": null,
+     "sure": 212
+    },
+    {
+     "id": "bbbbbbbbbbb",
+     "url": "https://www.youtube.com/watch?v=bbbbbbbbbbb",
+     "baslik": "Örnek video 2",
+     "kanal": "Örnek Kanal 2",
+     "kanal_kimligi": null,
+     "sure": 212
+    }
+   ],
+   "ek_kaynaklar": [],
+   "video_kaynak": 2,
+   "tiklanabilir": true,
+   "neden_tiklanamaz": null,
+   "surprizbozan": false,
+   "onerilen": true
+  }
+ ],
+ "reddedilen": [
+  {
+   "baslik": "Başka oyun",
+   "neden": "oyun farklı"
+  }
+ ],
+ "oturum": null,
+ "hata": null,
+ "olusturma": "2026-11-25T18:00:00.000Z"
+}

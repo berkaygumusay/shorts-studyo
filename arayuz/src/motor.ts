@@ -14,8 +14,61 @@ export type Calistirici = (
     env: Record<string, string>;
     sinyal?: AbortSignal;
     satir?: (akis: "out" | "err", metin: string) => void;
+    /** Süreç başlar başlamaz (pid = süreç grubu): çökme sonrası sahipsiz grubun bulunması için kayıt tutulur. */
+    basladi?: (pid: number) => void;
   },
 ) => Promise<{ kod: number; out: string; err: string }>;
+
+const DAKIKA_MS = 60_000;
+/**
+ * Komut başına BOŞTA kalma sınırı (ms): komut stdout/stderr'e satır yazdıkça süre yeniden başlar; bu kadar sessiz kalırsa
+ * süreç grubu öldürülür, `MotorHatasi("süre sınırı")`. Tabloda olmayan komut `VARSAYILAN_SURE_MS` alır.
+ */
+export const SURE_SINIRLARI_MS: Readonly<Record<string, number>> = {
+  topla: 15 * DAKIKA_MS,
+  kur: 10 * DAKIKA_MS,
+  zaman: 15 * DAKIKA_MS, // model indirme
+  tara: 10 * DAKIKA_MS,
+  dogrula: 10 * DAKIKA_MS,
+  seslendir: 10 * DAKIKA_MS,
+  sik: 10 * DAKIKA_MS,
+  "muzik-gecici": 10 * DAKIKA_MS,
+  kontrol: 10 * DAKIKA_MS,
+  paket: 10 * DAKIKA_MS,
+};
+export const VARSAYILAN_SURE_MS = 10 * DAKIKA_MS;
+/** Çok geniş MUTLAK tavan (ms): satır yazsa bile bu süreyi aşan komut öldürülür. Tabloda olmayan komut `VARSAYILAN_MUTLAK_MS` alır. */
+export const MUTLAK_SINIRLAR_MS: Readonly<Record<string, number>> = {
+  topla: 6 * 60 * DAKIKA_MS,
+  kur: 2 * 60 * DAKIKA_MS,
+  tara: 60 * DAKIKA_MS,
+};
+export const VARSAYILAN_MUTLAK_MS = 60 * DAKIKA_MS;
+/** Sıra şeridi dışında çalışan kısa komutlar: süreç kaydına girmez (şerit komutunun kaydını ezmesin). */
+const KAYITSIZ_KOMUTLAR = new Set(["kimlik", "onayla"]);
+
+export type SurecKaydi = { basladi: (pid: number) => void; bitti: () => void };
+/** Zamanlayıcı: `fn`'i `ms` sonra çağırır; dönen işlev iptal eder. Testlerde enjekte edilir (varsayılan setTimeout). */
+export type Zamanci = (fn: () => void, ms: number) => () => void;
+const gercekZamanci: Zamanci = (fn, ms) => {
+  const t = setTimeout(fn, ms);
+  t.unref?.();
+  return () => clearTimeout(t);
+};
+
+export type MotorSecenekleri = {
+  /** Boşta kalma sınırları (komut → ms). */
+  sureSinirlari?: Readonly<Record<string, number>>;
+  /** Mutlak tavanlar (komut → ms). */
+  mutlakSinirlar?: Readonly<Record<string, number>>;
+  zamanci?: Zamanci;
+  surecKaydi?: SurecKaydi;
+  /**
+   * Ücretli `seslendir` için ayrı ("bekle" türü) kayıt: çöküş sonrası açılışta bu grup öldürülmez, bitmesi sınırlı süre
+   * beklenir (ödenmiş sentez boşa gitmesin); `surecKaydi` seslendir'i hiç görmez.
+   */
+  bekleKaydi?: SurecKaydi;
+};
 
 const OLDURME_BEKLEME_MS = 2000;
 // İptalde süreç çıktıktan sonra stdio'nun kapanması için en çok bu kadar beklenir (kaçan torun borunun ucunu tutabilir).
@@ -50,6 +103,13 @@ export const gercekCalistirici: Calistirici = (komut, arg, s) =>
       return;
     }
     const cocuk = spawn(komut, arg, { cwd: s.cwd, env: s.env, shell: false, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+    if (cocuk.pid !== undefined) {
+      try {
+        s.basladi?.(cocuk.pid);
+      } catch {
+        /* kayıt yazılamadı; çalışma etkilenmez */
+      }
+    }
     let out = "";
     let err = "";
     let bitti = false;
@@ -167,6 +227,7 @@ export class Motor {
     private readonly c: Calistirici,
     private readonly env: Ortam,
     private readonly satir?: SatirGeriCagrisi,
+    private readonly secenek: MotorSecenekleri = {},
   ) {}
 
   private sirlar(): string[] {
@@ -181,13 +242,53 @@ export class Motor {
   private async calis(arg: string[], sec: Secenek = {}): Promise<{ out: string; err: string; kod: number }> {
     const ad = sec.is ?? null;
     const satir = this.satir;
-    const r = await this.c(path.join(this.k.depo, "motor.sh"), arg, {
-      cwd: this.k.depo,
-      env: { ...motorOrtami(this.k, this.env), ...sec.ekEnv },
-      sinyal: sec.sinyal,
-      satir: satir ? (akis, metin) => satir(ad, akis, this.maske(metin)) : undefined,
-    });
-    return r;
+    const komut = arg[0] ?? "";
+    const sinirMs = (this.secenek.sureSinirlari ?? SURE_SINIRLARI_MS)[komut] ?? VARSAYILAN_SURE_MS;
+    const mutlakMs = (this.secenek.mutlakSinirlar ?? MUTLAK_SINIRLAR_MS)[komut] ?? VARSAYILAN_MUTLAK_MS;
+    const zamanci = this.secenek.zamanci ?? gercekZamanci;
+    // Süre sınırları kendi iptal denetleyicisiyle uygulanır: kullanıcı iptali AbortError olarak kalır, süre aşımı MotorHatasi olur.
+    // Boşta sınırı her çıktı satırında yeniden kurulur; mutlak tavan yenilenmez.
+    const sureIptali = new AbortController();
+    let sureAsildi: string | null = null;
+    const asim = (neden: string): void => {
+      sureAsildi = neden;
+      sureIptali.abort();
+    };
+    const mutlakIptal = zamanci(() => asim(`mutlak tavan ${Math.round(mutlakMs / 1000)} sn aşıldı`), mutlakMs);
+    let bostaIptal = zamanci(() => asim(`${Math.round(sinirMs / 1000)} sn çıktısız kaldı`), sinirMs);
+    const yenile = (): void => {
+      bostaIptal();
+      bostaIptal = zamanci(() => asim(`${Math.round(sinirMs / 1000)} sn çıktısız kaldı`), sinirMs);
+    };
+    const sinyal = sec.sinyal !== undefined ? AbortSignal.any([sec.sinyal, sureIptali.signal]) : sureIptali.signal;
+    const kayit = komut === "seslendir" ? this.secenek.bekleKaydi : KAYITSIZ_KOMUTLAR.has(komut) ? undefined : this.secenek.surecKaydi;
+    try {
+      return await this.c(path.join(this.k.depo, "motor.sh"), arg, {
+        cwd: this.k.depo,
+        env: { ...motorOrtami(this.k, this.env), ...sec.ekEnv },
+        sinyal,
+        satir: (akis, metin) => {
+          yenile();
+          satir?.(ad, akis, this.maske(metin));
+        },
+        ...(kayit !== undefined ? { basladi: (pid: number) => kayit.basladi(pid) } : {}),
+      });
+    } catch (h) {
+      if (sureAsildi !== null && sec.sinyal?.aborted !== true) {
+        throw new MotorHatasi(komut, null, [`süre sınırı: ${sureAsildi}`], `motor komutu süre sınırını aştı: ${komut}`);
+      }
+      throw h;
+    } finally {
+      mutlakIptal();
+      bostaIptal();
+      if (kayit !== undefined) {
+        try {
+          kayit.bitti();
+        } catch {
+          /* kayıt silinemedi */
+        }
+      }
+    }
   }
 
   private hata(arg: string[], r: { kod: number; out: string; err: string }): MotorHatasi {
@@ -243,7 +344,7 @@ export class Motor {
     return yol;
   }
 
-  async dogrula(oyun: Oyun, taramaYolu: string, ekKaynak: Record<string, string[]>): Promise<DogrulamaKaydi[]> {
+  async dogrula(oyun: Oyun, taramaYolu: string, ekKaynak: Record<string, string[]>, sinyal?: AbortSignal): Promise<DogrulamaKaydi[]> {
     // --ek-kaynak nargs="*": "--" ile başlayan öğe seçenek sayılır (ör. --onayla); süreçten önce doğrula.
     const ek: string[] = [];
     for (const [id, urller] of Object.entries(ekKaynak)) {
@@ -255,7 +356,7 @@ export class Motor {
     }
     const arg = ["dogrula", `--oyun=${oyun.ad}`, `--tarama=${taramaYolu}`];
     if (ek.length > 0) arg.push("--ek-kaynak", ...ek);
-    await this.basarili(arg);
+    await this.basarili(arg, { sinyal });
 
     const bozuk = (ileti: string): MotorHatasi => new MotorHatasi("dogrula", 0, [ileti]);
     const kimlikler = new Set<string>();
@@ -299,23 +400,23 @@ export class Motor {
     await this.basarili(["seslendir", this.isAdi(is)], { is, sinyal, ekEnv });
   }
 
-  async sik(is: string): Promise<void> {
-    await this.basarili(["sik", this.isAdi(is)], { is });
+  async sik(is: string, sinyal?: AbortSignal): Promise<void> {
+    await this.basarili(["sik", this.isAdi(is)], { is, sinyal });
   }
 
-  async zaman(is: string): Promise<void> {
-    await this.basarili(["zaman", this.isAdi(is)], { is });
+  async zaman(is: string, sinyal?: AbortSignal): Promise<void> {
+    await this.basarili(["zaman", this.isAdi(is)], { is, sinyal });
   }
 
-  async muzikGecici(is: string): Promise<void> {
-    await this.basarili(["muzik-gecici", this.isAdi(is)], { is });
+  async muzikGecici(is: string, sinyal?: AbortSignal): Promise<void> {
+    await this.basarili(["muzik-gecici", this.isAdi(is)], { is, sinyal });
   }
 
   async kur(is: string, sinyal?: AbortSignal): Promise<void> {
     await this.basarili(["kur", this.isAdi(is)], { is, sinyal });
   }
 
-  async kontrol(is: string): Promise<{ gecti: boolean; rapor: string }> {
+  async kontrol(is: string, sinyal?: AbortSignal): Promise<{ gecti: boolean; rapor: string }> {
     this.isAdi(is);
     const arg = ["kontrol", is];
     const rapor = path.join(isYolu(this.k, is), "KONTROL.md");
@@ -325,7 +426,7 @@ export class Motor {
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
     }
-    const r = await this.calis(arg, { is });
+    const r = await this.calis(arg, { is, sinyal });
     let metin: string | null = null;
     try {
       metin = fs.readFileSync(rapor, "utf8");
@@ -337,9 +438,9 @@ export class Motor {
     throw this.hata(arg, r);
   }
 
-  async paket(is: string): Promise<string> {
+  async paket(is: string, sinyal?: AbortSignal): Promise<string> {
     const arg = ["paket", this.isAdi(is)];
-    const { out } = await this.basarili(arg, { is });
+    const { out } = await this.basarili(arg, { is, sinyal });
     const ilk = out.split("\n")[0]?.trim() ?? "";
     if (ilk === "") throw new MotorHatasi("paket", 0, [], "paket dizini çıktıda yok");
     const yol = path.resolve(this.k.depo, ilk);
@@ -350,9 +451,9 @@ export class Motor {
   }
 }
 
-// motor.sh değil, doğrudan dosya sistemi: yalnız <iş>/kaynak/ altını siler.
-export function kaynaklariSil(k: Kokler, is: string): void {
-  const hedef = path.join(isYolu(k, is), "kaynak");
+// motor.sh değil, doğrudan dosya sistemi: yalnız <iş>/<alt>/ altını siler (sembolik bağ izlenmez, iş dizininin dışına çıkılmaz).
+function altDiziniSil(k: Kokler, is: string, alt: "kaynak" | "ara"): void {
+  const hedef = path.join(isYolu(k, is), alt);
   let st: fs.Stats;
   try {
     st = fs.lstatSync(hedef);
@@ -360,9 +461,19 @@ export function kaynaklariSil(k: Kokler, is: string): void {
     if ((e as NodeJS.ErrnoException).code === "ENOENT") return;
     throw e;
   }
-  const beklenen = path.join(fs.realpathSync.native(k.isler), is, "kaynak");
+  const beklenen = path.join(fs.realpathSync.native(k.isler), is, alt);
   if (st.isSymbolicLink() || fs.realpathSync.native(hedef) !== beklenen) {
-    throw new GecersizGirdi(`kaynak dizini beklenen yerde değil: ${hedef}`);
+    throw new GecersizGirdi(`${alt} dizini beklenen yerde değil: ${hedef}`);
   }
   fs.rmSync(hedef, { recursive: true, force: true });
+}
+
+// yalnız <iş>/kaynak/ altını siler.
+export function kaynaklariSil(k: Kokler, is: string): void {
+  altDiziniSil(k, is, "kaynak");
+}
+
+// yalnız <iş>/ara/ altını siler (ara ürünler; temizlikte).
+export function araSil(k: Kokler, is: string): void {
+  altDiziniSil(k, is, "ara");
 }

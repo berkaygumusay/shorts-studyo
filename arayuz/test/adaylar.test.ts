@@ -363,7 +363,8 @@ afterEach(() => {
   for (const d of temizlenecek.splice(0)) fs.rmSync(d, { recursive: true, force: true });
 });
 
-describe("bütünleşik: gerçek motor.sh kimlik + bin/dogrula.py", () => {
+// Gerçek motor.sh/python süreçleri çalıştırır: yük altında 5 sn varsayılanı yetmez (mantık değişmez).
+describe("bütünleşik: gerçek motor.sh kimlik + bin/dogrula.py", { timeout: 30_000 }, () => {
   it("üretilen satırlar dogrula'dan geçer; tıklanabilir beklenen", async () => {
     const depo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
     const t = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "adaylar-")));

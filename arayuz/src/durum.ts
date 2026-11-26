@@ -18,7 +18,7 @@ import { adGecerli, isYolu, type Kokler } from "./yollar.js";
 
 export type Dosyalar = Pick<
   typeof import("node:fs"),
-  "readFileSync" | "lstatSync" | "writeFileSync" | "renameSync" | "appendFileSync" | "existsSync" | "mkdirSync" | "readdirSync" | "rmSync"
+  "readFileSync" | "lstatSync" | "writeFileSync" | "renameSync" | "copyFileSync" | "appendFileSync" | "existsSync" | "mkdirSync" | "readdirSync" | "rmSync"
 >;
 
 type Saat = () => Date;
@@ -55,13 +55,16 @@ function atomikYaz(yol: string, icerik: string, fs: Dosyalar): void {
   }
 }
 
+/** Dosya var ama JSON olarak ayrıştırılamıyor (kesik yazım); okuma hatalarından ayırt edilir. */
+class BozukJson extends Error {}
+
 function jsonOku(yol: string, fs: Dosyalar): unknown {
   if (!fs.existsSync(yol)) return null;
   const metin = fs.readFileSync(yol, "utf8");
   try {
     return JSON.parse(metin);
   } catch (e) {
-    throw new Error(`${yol} okunamadı: ${(e as Error).message}`);
+    throw new BozukJson(`${yol} okunamadı: ${(e as Error).message}`);
   }
 }
 
@@ -88,7 +91,19 @@ export function isYaz(k: Kokler, ad: string, kayit: IsKaydi, fs: Dosyalar = node
   const yol = path.join(isYolu(k, ad), "is.json");
   const gecerli = semayla(IsKaydiSemasi, kayit, yol);
   // Motor (topla.py) aynı dosyaya başka anahtarlar yazabilir; tanımadıklarımızı koru.
-  const mevcut = jsonOku(yol, fs);
+  let mevcut: unknown = null;
+  try {
+    mevcut = jsonOku(yol, fs);
+  } catch (e) {
+    if (!(e instanceof BozukJson)) throw e;
+    // Kesik is.json yazımı engellemez: bozuk dosya bir kez (önceki .bozuk ezilmez) KOPYALANARAK kenara alınır; asıl dosya
+    // yerinde kalır ve aşağıda atomik olarak üzerine yazılır (yazım başarısızsa kayıt hiç kaybolmaz, geri alma gerekmez).
+    try {
+      fs.copyFileSync(yol, `${yol}.bozuk`, nodeFs.constants.COPYFILE_EXCL);
+    } catch (c) {
+      if ((c as NodeJS.ErrnoException).code !== "EEXIST") throw c;
+    }
+  }
   const korunan = nesneMi(mevcut) ? mevcut : {};
   atomikYaz(yol, JSON.stringify({ ...korunan, ...gecerli }, null, 1) + "\n", fs);
 }
@@ -281,8 +296,10 @@ export function yaridaKalanlariIsaretle(
     if (kayit === null || (kayit.durum !== "calisiyor" && kayit.durum !== "sirada")) continue;
     const adimlar = { ...kayit.adimlar };
     for (const a of ADIMLAR) if (adimlar[a] === "suruyor") adimlar[a] = "bekliyor";
+    // Açık süre kayıtları "yarida" olur; bitiş ve süre bilinmez (uydurulmaz).
+    const sureleri = kayit.adim_sureleri?.map((e) => (e.sonuc === "suruyor" ? { ...e, bitis: null, sure_ms: null, sonuc: "yarida" } : e));
     try {
-      isYaz(k, ad, { ...kayit, durum: "yarida", adimlar, guncelleme: saat().toISOString() }, fs);
+      isYaz(k, ad, { ...kayit, durum: "yarida", adimlar, ...(sureleri !== undefined ? { adim_sureleri: sureleri } : {}), guncelleme: saat().toISOString() }, fs);
       isler.push(ad);
     } catch (e) {
       okunamayan.push({ ad, neden: `yazılamadı: ${(e as Error).message}` });

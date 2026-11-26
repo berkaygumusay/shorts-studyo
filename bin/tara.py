@@ -50,7 +50,7 @@ def cikti_zamani(simdi=None):
 
 
 def calis(cmd, zaman=180):
-    return subprocess.run(cmd, capture_output=True, text=True, timeout=zaman)
+    return subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=zaman)
 
 
 def _sozcukler(metin):
