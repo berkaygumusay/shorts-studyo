@@ -13,8 +13,13 @@
  "kapak_adaylari": [
   {
    "zaman": 0.2,
-   "medya": "/api/is/rdr2-ornek-konu/medya/kapak",
+   "medya": "/api/is/rdr2-ornek-konu/medya/kapak-1",
    "netlik": 183.2
+  },
+  {
+   "zaman": 12.6,
+   "medya": "/api/is/rdr2-ornek-konu/medya/kapak-2",
+   "netlik": 151.0
   }
  ],
  "izinler": [

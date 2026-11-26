@@ -15,6 +15,11 @@
    "tur": "gecici_muzik",
    "metin": "Geçici müzik lisanslı müzikle değiştirilmeli",
    "is": "rdr2-ornek-konu"
+  },
+  {
+   "tur": "izin_istenmedi",
+   "metin": "Örnek Kanal 1 kanalına izin istenmedi",
+   "is": "rdr2-ornek-konu"
   }
  ]
 }
