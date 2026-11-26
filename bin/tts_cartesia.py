@@ -36,7 +36,6 @@ import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
-from itertools import chain
 from pathlib import Path
 
 import oyun as oyunmod
@@ -100,15 +99,32 @@ def sse_hatasi(baslik, mesaj):
     sys.exit(f"Cartesia SSE hatası: {baslik}: {mesaj} (ücret alınmış olabilir)")
 
 
+class EksikSse(Exception):
+    def __init__(self, pcm, baslik, mesaj):
+        super().__init__(" ".join(f"{baslik}: {mesaj}".split()))
+        self.pcm = pcm
+
+
 def sse_verileri(akis):
     veri = []
-    for satir in chain(akis, (b"",)):
-        satir = satir.rstrip(b"\r\n")
-        if satir.startswith(b"data:"):
-            veri.append(satir[5:].lstrip(b" "))
-        elif not satir and veri:
-            yield b"\n".join(veri)
-            veri.clear()
+    kopma = None
+    try:
+        for satir in akis:
+            satir = satir.rstrip(b"\r\n")
+            if satir.startswith(b"data:"):
+                veri.append(satir[5:].lstrip(b" "))
+            elif not satir and veri:
+                yield b"\n".join(veri)
+                veri.clear()
+        # HTTPResponse.readline eksik Content-Length gövdesinde sessizce EOF dönebilir.
+        if isinstance(akis, http.client.HTTPResponse) and akis.length:
+            raise http.client.IncompleteRead(b"", akis.length)
+    except (OSError, http.client.HTTPException) as e:
+        kopma = e
+    if veri:
+        yield b"\n".join(veri)
+    if kopma is not None:
+        raise kopma
 
 
 def sse_kelimeleri(olay):
@@ -146,7 +162,7 @@ def sse_ayristir(akis):
                 try:
                     pcm.extend(base64.b64decode(olay["data"], validate=True))
                 except (KeyError, TypeError, ValueError) as e:
-                    sse_hatasi("Geçersiz olay", str(e))
+                    akis_hatasi = ("Geçersiz olay", str(e))
             elif tur == "timestamps" and not zaman_hatasi:
                 try:
                     gelen = sse_kelimeleri(olay)
@@ -163,16 +179,17 @@ def sse_ayristir(akis):
                 akis_hatasi = (olay.get("title") or "Sunucu hatası", olay.get("message") or "ayrıntı yok")
             elif tur == "done":
                 done = True
-                break
     except (OSError, http.client.HTTPException) as e:
         akis_hatasi = ("Bağlantı kesildi", str(e))
+    if not done and akis_hatasi is None:
+        akis_hatasi = ("Eksik akış", "done olayı gelmeden akış sona erdi")
+    if akis_hatasi is not None:
+        if pcm:
+            raise EksikSse(bytes(pcm), *akis_hatasi)
+        sse_hatasi(*akis_hatasi)
     if not pcm:
-        if akis_hatasi:
-            sse_hatasi(*akis_hatasi)
-        if not done:
-            sse_hatasi("Eksik akış", "done olayı gelmeden akış sona erdi")
         sse_hatasi("Geçersiz PCM", "0 bayt")
-    if akis_hatasi or zaman_hatasi or not done or not kelimeler:
+    if zaman_hatasi or not kelimeler:
         print("UYARI: Cartesia kelime zamanları okunamadı; whisper kullanılacak", file=sys.stderr)
         kelimeler.clear()
     kelimeler.sort(key=lambda k: k["start"])
@@ -198,10 +215,13 @@ def sentez_sse(metin, ses, model, hiz=None, duygu=None, dil="en"):
     govde = sentez_govdesi(metin, ses, model, hiz, duygu, dil,
                            {"container": "raw", "encoding": "pcm_s16le", "sample_rate": 44100})
     govde["add_timestamps"] = True
+    pcm = b""
     try:
         with istek("/tts/sse", govde, kabul="text/event-stream") as akis:
             pcm, kelimeler = sse_ayristir(akis)
     except (OSError, http.client.HTTPException) as e:
+        if pcm:
+            raise EksikSse(pcm, "Bağlantı kesildi", str(e)) from e
         sse_hatasi("Bağlantı kesildi", str(e))
     if not pcm or len(pcm) % 2:
         sse_hatasi("Geçersiz PCM", f"{len(pcm)} bayt")
@@ -209,6 +229,21 @@ def sentez_sse(metin, ses, model, hiz=None, duygu=None, dil="en"):
         return pcm_mp3(pcm), kelimeler
     except OSError as e:
         sse_hatasi("MP3 kodlama hatası", str(e))
+
+
+def eksik_sesi_kaydet(yol, pcm):
+    if len(pcm) % 2 and len(pcm) > 1:
+        pcm = pcm[:-1]  # kopan akışın sonunda yarım bir s16le örneği kalabilir
+    veri = pcm_mp3(pcm)
+    with tempfile.NamedTemporaryFile(dir=yol.parent, prefix=yol.name + ".", suffix=".tmp", delete=False) as dosya:
+        ara = Path(dosya.name)
+        try:
+            dosya.write(veri)
+            dosya.flush()
+            os.fsync(dosya.fileno())
+            os.replace(ara, yol)
+        finally:
+            ara.unlink(missing_ok=True)
 
 
 def main():
@@ -252,6 +287,7 @@ def main():
             "speed": a.speed, "emotion": a.emotion}
     meta = cikti.with_suffix(".json")
     kelime_dosyasi = cikti.with_name("ham.kelimeler.json")
+    eksik = cikti.with_name("ham.eksik.mp3")
     kelime_zamani = AYAR.get("kelime_zamani") is True or os.environ.get("GTA6_KELIME_ZAMANI") == "1"
     iz = cikti.with_name("ham.uretiliyor")   # {"ozet", "mp3_sha256"}: sentez PARASI ödendikten sonra, dosyalara dokunmadan önce yazılır
     kilit = os.open(cikti.parent, os.O_RDONLY)   # aynı işte eşzamanlı iki koşuya karşı dizin kilidi (kapanınca kalkar)
@@ -320,10 +356,20 @@ def main():
             kelime_yoksa_uyar(mp3_sha)
             print(f"önbellekte (değişiklik yok): {cikti}")
             return
+        if (eksik.exists() or eksik.is_symlink()) and not a.force:
+            sys.exit(f"hata: {eksik} içinde ödenmiş kısmi ses var (Cartesia akışı yarım kalmıştı); "
+                     "yeniden ücret ödemeden durdum. Yeniden üretmek için --force (kısmi ses yerinde kalır) "
+                     "ya da dosyayı inceleyip sil")
         # Sıra: sentez -> ham.mp3.tmp (fsync) -> iz -> os.replace -> kelimeler -> meta -> iz silinir.
         # İz yazıldıktan sonra ses ücretsiz kurtarılır; kelimeler henüz yazılmadıysa whisper devreye girer.
         if kelime_zamani:
-            veri, kelimeler = sentez_sse(metin, a.voice, a.model, a.speed, a.emotion)
+            try:
+                veri, kelimeler = sentez_sse(metin, a.voice, a.model, a.speed, a.emotion)
+            except EksikSse as hata:
+                eksik_sesi_kaydet(eksik, hata.pcm)
+                print(f"hata: Cartesia akışı yarım kaldı ({hata}); ödenmiş kısmi ses ham.eksik.mp3'te, ham.mp3 değişmedi",
+                      file=sys.stderr)
+                sys.exit(1)
         else:
             veri = sentez(metin, a.voice, a.model, a.speed, a.emotion)
         yeni_sha = hashlib.sha256(veri).hexdigest()

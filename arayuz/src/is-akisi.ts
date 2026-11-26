@@ -75,6 +75,7 @@ export type TaslakDurumu = {
   sure_ms: number | null;
   genislik: number | null;
   yukseklik: number | null;
+  hata?: string | null;
 };
 
 function taslakDizininiDenetle(dizin: string): void {
@@ -199,17 +200,18 @@ export class IsAkisi {
   taslakIste(ad: string): IsKaydi {
     this.kilitDenetle();
     const kayit = this.varOlan(ad, false);
+    this.kurcalandiDenetle(kayit);
     const sha = kayit.cekimler_sha;
     if (sha === null) throw new Cakisma("çekim tablosu yok; önce kurgu", "tablo_yok");
     if (!cekimlerOku(this.b.k, ad, kayit).kaynaklar_var) throw new Cakisma(TASLAK_KAYNAK_YOK, "kaynak_yok");
-    if (this.bekleyenTaslaklar.has(ad)) throw new Cakisma("taslak zaten hazırlanıyor");
+    if (this.bekleyenTaslaklar.has(ad)) throw new Cakisma("taslak zaten hazırlanıyor", "kullanimda");
 
     this.bekleyenTaslaklar.set(ad, sha);
     void this.b.sira.ekle(`taslak:${ad}`, (sinyal) => this.taslakKosusu(ad, sha, sinyal)).then(
       () => this.bekleyenTaslaklar.delete(ad),
       (h: unknown) => {
         this.bekleyenTaslaklar.delete(ad);
-        console.warn(`taslak koşusu tamamlanamadı: ${h instanceof Error ? h.name : typeof h}`);
+        if (!(h instanceof Cakisma)) console.warn(`taslak koşusu tamamlanamadı: ${h instanceof Error ? h.name : typeof h}`);
       },
     );
     return kayit;
@@ -222,9 +224,11 @@ export class IsAkisi {
     if (bekleyenSha !== undefined) return { ...bos, durum: "hazirlaniyor", cekimler_sha: bekleyenSha };
 
     const sonuc = this.taslakSonucuOku(ad);
-    if (sonuc !== null && sonuc.cekimler_sha !== kayit.cekimler_sha) return { ...sonuc, durum: "eski" };
-    if (sonuc?.durum === "hata") return sonuc;
-    return { ...(sonuc ?? bos), durum: this.taslakVideoYolu(ad, kayit) === null ? "yok" : "hazir" };
+    if (sonuc === null) return bos;
+    const { hata, ...bilgi } = sonuc;
+    if (bilgi.cekimler_sha !== kayit.cekimler_sha) return { ...bilgi, durum: "eski" };
+    if (bilgi.durum === "hata") return { ...bilgi, hata };
+    return { ...bilgi, durum: this.taslakVideoYolu(ad, kayit) === null ? "yok" : "hazir" };
   }
 
   private taslakIsDizini(ad: string): string {
@@ -233,14 +237,13 @@ export class IsAkisi {
     return dizin;
   }
 
-  private taslakSonucuOku(ad: string): TaslakDurumu | null {
+  private taslakSonucuOku(ad: string): z.infer<typeof TaslakSonucSemasi> | null {
     try {
       const ara = path.join(this.taslakIsDizini(ad), "ara");
       taslakDizininiDenetle(ara);
       const ham = duzDosyaOku(path.join(ara, "taslak.json"), undefined, 4096);
       if (ham.tur !== "dosya" || ham.kesik) return null;
-      const { hata: _hata, ...sonuc } = TaslakSonucSemasi.parse(JSON.parse(ham.bytes.toString("utf8")));
-      return sonuc;
+      return TaslakSonucSemasi.parse(JSON.parse(ham.bytes.toString("utf8")));
     } catch {
       return null;
     }
@@ -257,20 +260,22 @@ export class IsAkisi {
   }
 
   private async taslakKosusu(ad: string, sha: string, sinyal: AbortSignal): Promise<void> {
+    if (sinyal.aborted) return;
     const baslangic = performance.now();
     let hata: string | null = null;
     let genislik: number | null = null;
     let yukseklik: number | null = null;
     try {
       this.kilitDenetle();
-      const dizin = this.taslakIsDizini(ad);
       const kayit = this.varOlan(ad);
+      this.kurcalandiDenetle(kayit);
+      const dizin = this.taslakIsDizini(ad);
       if (kayit.cekimler_sha !== sha) throw new Cakisma("tablo değişti");
       cekimleriDogrula(this.b.k, ad, sha);
       if (!cekimlerOku(this.b.k, ad, kayit).kaynaklar_var) throw new Cakisma(TASLAK_KAYNAK_YOK);
       for (const alt of ["cikti", "ara", "ara/cekim"]) taslakDizininiDenetle(path.join(dizin, alt));
-      if (sinyal.aborted) throw iptalHatasi();
       await this.b.motor.taslak(ad, sinyal);
+      if (sinyal.aborted) return;
       const video = this.taslakVideoYolu(ad, kayit);
       if (video !== null) {
         try {
@@ -282,6 +287,7 @@ export class IsAkisi {
         }
       }
     } catch (h) {
+      if (sinyal.aborted || (h instanceof Error && h.name === "AbortError")) return;
       hata = h instanceof KapiIhlali ? "tablo değişti" : h instanceof Error ? kisalt(h.message) : "taslak üretilemedi";
     }
 
@@ -432,7 +438,9 @@ export class IsAkisi {
 
   durdur(ad: string): IsKaydi {
     const kayit = this.varOlan(ad);
-    if (!this.b.sira.iptal("is:" + ad)) throw new Cakisma("durdurulacak çalışan ya da bekleyen bir iş yok");
+    if (!this.b.sira.iptal("is:" + ad) && !this.b.sira.iptal(`taslak:${ad}`)) {
+      throw new Cakisma("durdurulacak çalışan ya da bekleyen bir iş yok");
+    }
     // Depolanan kayıt döner (tahmin değil): iptalin sonucunu koşunun kendisi yazar.
     return structuredClone(this.bellek.get(ad) ?? kayit);
   }

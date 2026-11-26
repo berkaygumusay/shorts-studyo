@@ -1455,8 +1455,19 @@ def isci_baslat(a, tablo, ortak, anahtarlar, kimlikler):
         if kendi_ortagi != ortak:
             sys.exit(GIRDI_DEGISTI)
         _ISCI_BAGLAM = baglam, kendi_ortagi, anahtarlar, kimlikler
-    except (SystemExit, OSError, ValueError, KeyError, TypeError, AttributeError, RuntimeError):
-        _ISCI_HATA = GIRDI_DEGISTI
+    except (SystemExit, Exception) as hata:
+        _ISCI_HATA = " ".join(str(hata).split()) or type(hata).__name__
+
+
+def parca_girdilerini_denetle(baglam, parca, ortak, kimlikler):
+    try:
+        if baglam.sunucu and dosya_kimligi(baglam.sunucu.dosya, kimlikler) != ortak["sunucu"]:
+            sys.exit(GIRDI_DEGISTI)
+        anahtar = parca_anahtari(ortak, baglam.cekimler[parca.indis], parca.bas, parca.son, kimlikler)
+    except (OSError, RuntimeError):
+        sys.exit(GIRDI_DEGISTI)
+    if anahtar != parca.dosya.stem:
+        sys.exit(GIRDI_DEGISTI)
 
 
 def isci_parca_yaz(parca, threads):
@@ -1469,14 +1480,9 @@ def isci_parca_yaz(parca, threads):
             sys.exit(_ISCI_HATA)
         baglam, ortak, anahtarlar, kimlikler = _ISCI_BAGLAM
         aralik = (parca.indis, parca.bas, parca.son)
-        try:
-            if baglam.sunucu and dosya_kimligi(baglam.sunucu.dosya, kimlikler) != ortak["sunucu"]:
-                sys.exit(GIRDI_DEGISTI)
-            anahtar = parca_anahtari(ortak, baglam.cekimler[parca.indis], parca.bas, parca.son, kimlikler)
-        except (OSError, RuntimeError):
+        if anahtarlar.get(aralik) != parca.dosya.stem:
             sys.exit(GIRDI_DEGISTI)
-        if anahtar != parca.dosya.stem or anahtarlar.get(aralik) != anahtar:
-            sys.exit(GIRDI_DEGISTI)
+        parca_girdilerini_denetle(baglam, parca, ortak, kimlikler)
         return parca_yaz(baglam, parca, threads)
     finally:
         _ISCI_CALISIYOR = False
@@ -1515,6 +1521,7 @@ def parcalari_uret(a, baglam, parcalar, isci, threads, ilerleme, ortak, kimlikle
 
     if isci == 1:
         for parca in eksikler:
+            parca_girdilerini_denetle(baglam, parca, ortak, kimlikler)
             hazir(parca, parca_yaz(baglam, parca, threads))
     elif eksikler:
         anahtarlar = {(p.indis, p.bas, p.son): p.dosya.stem for p in eksikler}

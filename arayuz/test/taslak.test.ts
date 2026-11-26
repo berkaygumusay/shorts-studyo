@@ -19,6 +19,7 @@ const AD = "ornek-konu";
 const TOKEN = "a1".repeat(32);
 const CEREZ = "b2".repeat(32);
 const TASLAK = `/api/is/${AD}/taslak`;
+const DURDUR = `/api/is/${AD}/durdur`;
 const MEDYA = `/api/is/${AD}/medya/taslak`;
 const TABLO = { kaynaklar: { A: { dosya: "kaynak/A.mp4" } }, cekimler: [{ kaynak: "A", bas: 0, son: 1 }] };
 const ORNEK = IsKaydiSemasi.parse(JSON.parse(fs.readFileSync(new URL("../ornekler/v3/is.json", import.meta.url), "utf8")).kayit);
@@ -33,7 +34,7 @@ let sira: Sira;
 let akis: IsAkisi;
 let butunluk: Butunluk;
 let app: ReturnType<typeof sunucuyuKur>;
-let motorKancasi: () => number | Promise<number>;
+let motorKancasi: (sinyal: AbortSignal) => number | Promise<number>;
 let olc: () => { w: number; h: number; sure: number | null };
 
 const yaz = (yol: string, icerik: string): void => {
@@ -76,9 +77,9 @@ function kapi<T>(): { promise: Promise<T>; resolve: (deger: T) => void } {
   return { promise, resolve };
 }
 
-const calistirici = vi.fn<Calistirici>(async (_komut, arg) => {
+const calistirici = vi.fn<Calistirici>(async (_komut, arg, sec) => {
   expect(arg).toEqual(["taslak", AD]);
-  const kod = await motorKancasi();
+  const kod = await motorKancasi(sec.sinyal!);
   if (kod === 0) yaz(video, "taslak-video");
   return { kod, out: "", err: kod === 0 ? "" : "taslak çöktü" };
 });
@@ -134,6 +135,26 @@ describe("taslak önizleme", () => {
     expect(calistirici).not.toHaveBeenCalled();
   });
 
+  it("video varken sonuç dosyası yoksa ya da bozuksa yok döner", async () => {
+    hazirla();
+    yaz(video, "taslak-video");
+    expect(await durum()).toEqual(BOS);
+    yaz(sonucYolu, "bozuk JSON");
+    expect(await durum()).toEqual(BOS);
+    yaz(sonucYolu, JSON.stringify({ durum: "hazir" }));
+    expect(await durum()).toEqual(BOS);
+  });
+
+  it("kurcalanmış işte taslak isteğini reddeder", async () => {
+    hazirla({ kurcalandi: true });
+    const yanit = await post();
+    expect(yanit.status).toBe(422);
+    expect(await yanit.json()).toEqual({ hata: "iş kurcalandı; konuyu yeniden seç" });
+    await sira.bosalt();
+    expect(calistirici).not.toHaveBeenCalled();
+    expect(fs.existsSync(sonucYolu)).toBe(false);
+  });
+
   it("202 sonrası sonucu saklar, iş kaydına ve ana çıktıya dokunmaz", async () => {
     const kayit = hazirla();
     const anaVideo = path.join(dizin, "cikti", `${AD}.mp4`);
@@ -156,23 +177,66 @@ describe("taslak önizleme", () => {
     expect(await durum()).toMatchObject({ durum: "yok" });
   });
 
-  it("koşarken hazırlanıyor döner ve iş koşusu olarak durdurulmaz", async () => {
-    hazirla();
+  it("çalışan taslağı durdurur ve önceki taslak sonucunu ve iş kaydını korur", async () => {
+    const kayit = hazirla();
+    expect((await post()).status).toBe(202);
+    await sira.bosalt();
+    const oncekiDurum = await durum();
+    const oncekiSonuc = fs.readFileSync(sonucYolu);
+    const isDosyasi = path.join(dizin, "is.json");
+    const oncekiIs = fs.readFileSync(isDosyasi);
     const basladi = kapi<boolean>();
     const bitir = kapi<number>();
-    motorKancasi = () => { basladi.resolve(true); return bitir.promise; };
+    let iptal = false;
+    motorKancasi = (sinyal) => {
+      const iptalEdildi = new Promise<never>((_coz, red) => {
+        sinyal.addEventListener("abort", () => {
+          iptal = true;
+          red(new DOMException("iş iptal edildi", "AbortError"));
+        }, { once: true });
+      });
+      basladi.resolve(true);
+      return Promise.race([iptalEdildi, bitir.promise]);
+    };
     try {
       expect((await post()).status).toBe(202);
       expect(await Promise.race([basladi.promise, sira.bosalt()])).toBe(true);
       expect(await durum()).toMatchObject({ durum: "hazirlaniyor" });
-      const tekrar = await post();
-      expect(tekrar.status).toBe(409);
-      expect(await tekrar.json()).toEqual({ hata: "taslak zaten hazırlanıyor" });
-      expect(() => akis.durdur(AD)).toThrow(expect.objectContaining({ durum: 409 }));
       expect(await (await istek("/api/durum")).json()).toMatchObject({ sira: { calisan: `taslak:${AD}` } });
+      const yanit = await istek(DURDUR, { method: "POST", headers: { "X-Arayuz": "1" } });
+      expect(yanit.status).toBe(200);
+      expect(await yanit.json()).toEqual(kayit);
+      expect(iptal).toBe(true);
+      await sira.bosalt();
+      expect(await durum()).toEqual(oncekiDurum);
+      expect(fs.readFileSync(sonucYolu)).toEqual(oncekiSonuc);
+      expect(fs.readFileSync(isDosyasi)).toEqual(oncekiIs);
+      const bos = await istek(DURDUR, { method: "POST", headers: { "X-Arayuz": "1" } });
+      expect(bos.status).toBe(409);
+      expect(await bos.json()).toEqual({ hata: "durdurulacak çalışan ya da bekleyen bir iş yok" });
     } finally {
       bitir.resolve(0);
     }
+  });
+
+  it("sıradaki taslağı motor çalışmadan durdurur", async () => {
+    const kayit = hazirla();
+    const birak = kapi<void>();
+    const onceki = sira.ekle("is:diger", () => birak.promise);
+    try {
+      expect((await post()).status).toBe(202);
+      const yanit = await istek(DURDUR, { method: "POST", headers: { "X-Arayuz": "1" } });
+      expect(yanit.status).toBe(200);
+      expect(await yanit.json()).toEqual(kayit);
+      expect(sira.bekleyenler()).toEqual([]);
+    } finally {
+      birak.resolve();
+      await onceki;
+    }
+    await sira.bosalt();
+    expect(await durum()).toEqual(BOS);
+    expect(calistirici).not.toHaveBeenCalled();
+    expect(fs.existsSync(sonucYolu)).toBe(false);
   });
 
   it("beklerken disk yazmaz; sıra gelmeden değişen tabloyu çalıştırmaz", async () => {
@@ -182,7 +246,9 @@ describe("taslak önizleme", () => {
     try {
       expect((await post()).status).toBe(202);
       expect(await durum()).toMatchObject({ durum: "hazirlaniyor" });
-      expect((await post()).status).toBe(409);
+      const tekrar = await post();
+      expect(tekrar.status).toBe(409);
+      expect(await tekrar.json()).toEqual({ hata: "taslak zaten hazırlanıyor", kod: "kullanimda" });
       expect(fs.existsSync(sonucYolu)).toBe(false);
       expect(sira.bekleyenler()).toEqual([`taslak:${AD}`]);
       tabloYaz({ ...TABLO, cekimler: [{ kaynak: "A", bas: 0, son: 2 }] });
@@ -213,6 +279,22 @@ describe("taslak önizleme", () => {
     expect(await durum()).toMatchObject({ durum: "hata" });
   });
 
+  it("sıra gelene kadar iş kurcalanırsa motoru çalıştırmadan hata kaydeder", async () => {
+    const kayit = hazirla();
+    const birak = kapi<void>();
+    const onceki = sira.ekle("is:diger", () => birak.promise);
+    try {
+      expect((await post()).status).toBe(202);
+      isYaz(k, AD, { ...kayit, kurcalandi: true });
+    } finally {
+      birak.resolve();
+      await onceki;
+    }
+    await sira.bosalt();
+    expect(calistirici).not.toHaveBeenCalled();
+    expect(await durum()).toMatchObject({ durum: "hata", hata: "iş kurcalandı; konuyu yeniden seç" });
+  });
+
   it("yeni tablo kaydedilince eski döner; motor hatası eski videoya rağmen hata döner", async () => {
     const kayit = hazirla();
     expect((await post()).status).toBe(202);
@@ -223,7 +305,12 @@ describe("taslak önizleme", () => {
     motorKancasi = () => 1;
     expect((await post()).status).toBe(202);
     await sira.bosalt();
-    expect(await durum()).toEqual({ durum: "hata", cekimler_sha: yeniSha, uretim: expect.any(String), sure_ms: expect.any(Number), genislik: null, yukseklik: null });
+    expect(await durum()).toEqual({ durum: "hata", cekimler_sha: yeniSha, uretim: expect.any(String), sure_ms: expect.any(Number), genislik: null, yukseklik: null,
+      hata: "motor komutu başarısız: taslak (çıkış 1)" });
+    isYaz(k, AD, kayit);
+    const eski = await durum();
+    expect(eski).toMatchObject({ durum: "eski", cekimler_sha: yeniSha });
+    expect(eski).not.toHaveProperty("hata");
   });
 
   it("çıktının ölçülen boyutunu kullanır; ölçülemeyen boyutu null döner", async () => {

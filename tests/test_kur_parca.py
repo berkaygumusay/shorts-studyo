@@ -202,6 +202,40 @@ def test_isci_baslamadan_tablo_degisirse_parca_yazilmaz(is_dizini):
     assert not (is_dizini / "cikti/x.mp4").exists()
 
 
+def test_tek_isci_render_sirasinda_degisik_kaynagi_yazmaz(is_dizini):
+    gercek = shutil.which("ffmpeg")
+    sahte = is_dizini / "ffmpeg"
+    sahte.write_text(f"#!{sys.executable}\n"
+                     "import os, shutil, sys\nfrom pathlib import Path\n"
+                     "iz = Path('kaynak_degisikligi')\n"
+                     "if 'rawvideo' in sys.argv and '-' in sys.argv and sys.argv[-1].endswith('.mp4') and not iz.exists():\n"
+                     "    shutil.copyfile('A.mp4', 'B.yeni')\n"
+                     "    os.replace('B.yeni', 'B.mp4')\n"
+                     "    iz.touch()\n"
+                     f"os.execv({gercek!r}, [{gercek!r}, *sys.argv[1:]])\n")
+    sahte.chmod(0o755)
+    sonuc = kur(is_dizini, MOTOR_KUR_ISCI="1", PATH=f"{is_dizini}{os.pathsep}{os.environ['PATH']}")
+    assert (is_dizini / "kaynak_degisikligi").exists(), sonuc.stderr
+    assert sonuc.returncode == 1, sonuc.stderr
+    assert "çekim tablosu ya da girdiler render sırasında değişti; yeniden çalıştır" in sonuc.stderr.splitlines()
+    assert "çekim 1/4 hazır" in sonuc.stderr
+    assert len(list((is_dizini / "ara/cekim").glob("*.mp4"))) == 1
+    assert not (is_dizini / "cikti/x.mp4").exists()
+
+
+@pytest.mark.parametrize("tur", [SystemExit, OSError])
+def test_isci_baslatma_hatasi_kendi_iletisini_korur(kur_modul, monkeypatch, tur):
+    def hazirla(*_args, **_kwargs):
+        raise tur("işçi başlatılamadı\nayrıntı")
+
+    monkeypatch.setattr(kur_modul.signal, "signal", lambda *_: None)
+    monkeypatch.setattr(kur_modul, "hazirla", hazirla)
+    kur_modul.isci_baslat(None, None, {}, {}, {})
+    with pytest.raises(SystemExit) as hata:
+        kur_modul.isci_parca_yaz(None, 1)
+    assert hata.value.code == "işçi başlatılamadı ayrıntı"
+
+
 def test_parca_anahtarinda_hesaplanan_baslik_vurgu_ve_oyun_sha(kur_modul, is_dizini, monkeypatch):
     a = SimpleNamespace(tablo=is_dizini / "cekimler.json", kare=None, bas=0, son=None, taslak=True, crf=17)
 

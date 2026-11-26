@@ -1,6 +1,7 @@
 """Cartesia kelime zamanları. Ağ ve gerçek Anahtar Zinciri kullanılmaz."""
 import base64
 import hashlib
+import http.client
 import io
 import json
 import math
@@ -11,6 +12,7 @@ import subprocess
 import sys
 import wave
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -90,17 +92,37 @@ def test_sse_type_olmayan_olay_ve_son_bos_satir(cartesia, capsys):
     assert not capsys.readouterr().err
 
 
-def test_sse_son_ses_olayi_bos_satir_olmadan_islenir(cartesia, capsys):
+def test_sse_son_ses_olayi_bos_satir_olmadan_islenir(cartesia):
     akis = sse(chunk(b"\x00\x10"))
-    assert cartesia.sse_ayristir(io.BytesIO(akis.getvalue().rstrip(b"\r\n"))) == (b"\x00\x10", [])
-    assert "UYARI: Cartesia kelime zamanları okunamadı; whisper kullanılacak" in capsys.readouterr().err
+    with pytest.raises(cartesia.EksikSse, match="done olayı gelmeden akış sona erdi") as hata:
+        cartesia.sse_ayristir(io.BytesIO(akis.getvalue().rstrip(b"\r\n")))
+    assert hata.value.pcm == b"\x00\x10"
+
+
+def test_sse_kopmadan_onceki_son_ses_satiri_islenir(cartesia):
+    def kopuk_akis():
+        yield sse(chunk(b"\x00\x10")).getvalue().rstrip(b"\r\n") + b"\r\n"
+        raise ConnectionResetError("sentetik kopma")
+
+    with pytest.raises(cartesia.EksikSse, match="Bağlantı kesildi: sentetik kopma") as hata:
+        cartesia.sse_ayristir(kopuk_akis())
+    assert hata.value.pcm == b"\x00\x10"
+
+
+def test_sse_done_sonrasinda_kesilen_http_govdesi(cartesia):
+    govde = sse(chunk(b"\x00\x10"), DONE).getvalue()
+    baslik = f"HTTP/1.1 200 OK\r\nContent-Length: {len(govde) + 16}\r\n\r\n".encode()
+    soket = SimpleNamespace(makefile=lambda *_: io.BytesIO(baslik + govde))
+    with http.client.HTTPResponse(soket) as akis:
+        akis.begin()
+        with pytest.raises(cartesia.EksikSse, match="Bağlantı kesildi: IncompleteRead") as hata:
+            cartesia.sse_ayristir(akis)
+    assert hata.value.pcm == b"\x00\x10"
 
 
 @pytest.mark.parametrize("son", [
     ({"type": "timestamps"}, DONE),
     ({"type": "timestamps", "word_timestamps": {"words": "x", "start": [0], "end": [1]}}, DONE),
-    (),
-    (HATA,),
 ])
 def test_sse_zamanlar_gecersizse_ses_saklanir(cartesia, tts_isi, monkeypatch, capsys, son):
     monkeypatch.setenv("GTA6_KELIME_ZAMANI", "1")
@@ -151,12 +173,18 @@ def tts_isi(cartesia, monkeypatch, tmp_path):
     assert not iz.exists()
 
 
-def sahte_sunucu(cartesia, monkeypatch, olaylar):
+def sahte_sunucu(cartesia, monkeypatch, olaylar, *, ham_son=b"", kopuk=False):
     cagrilar = []
+
+    class KopukAkis(io.BytesIO):
+        def __iter__(self):
+            yield from iter(self.readline, b"")
+            raise ConnectionResetError("sentetik kopma")
 
     def urlopen(istek, timeout):
         cagrilar.append((istek, timeout))
-        return sse(*olaylar)
+        baytlar = sse(*olaylar).getvalue() + ham_son
+        return KopukAkis(baytlar) if kopuk else io.BytesIO(baytlar)
 
     monkeypatch.setattr(cartesia.urllib.request, "urlopen", urlopen)
     return cagrilar
@@ -209,7 +237,7 @@ def test_bayrak_acik_eski_ses_yeniden_odenmez(cartesia, tts_isi, monkeypatch, ca
     assert not (tts_isi / "ham.kelimeler.json").exists()
 
 
-def test_sse_hatasinda_eski_dosyalar_korunur(cartesia, tts_isi, monkeypatch):
+def test_sse_pcm_yoksa_bugunku_hata_ve_eski_dosyalar_korunur(cartesia, tts_isi, monkeypatch):
     monkeypatch.setenv("GTA6_KELIME_ZAMANI", "1")
     monkeypatch.setattr(sys, "argv", [*sys.argv, "--force"])
     once = {"ham.mp3": b"eski ses", "ham.kelimeler.json": b"eski kelimeler", "ham.json": b"eski meta"}
@@ -217,13 +245,80 @@ def test_sse_hatasinda_eski_dosyalar_korunur(cartesia, tts_isi, monkeypatch):
         (tts_isi / ad).write_bytes(veri)
     for olaylar, hata in (
         ([HATA], "Cartesia SSE hatası: Internal Error: Stream interrupted"),
-        ([chunk(b"\x00\x10"), {"type": "chunk", "data": "!"}, DONE], "Cartesia SSE hatası: Geçersiz olay"),
+        ([{"type": "chunk", "data": "!"}, DONE], "Cartesia SSE hatası: Geçersiz olay"),
     ):
         cagrilar = sahte_sunucu(cartesia, monkeypatch, olaylar)
         with pytest.raises(SystemExit, match=hata):
             cartesia.main()
         assert len(cagrilar) == 1
         assert {p.name: p.read_bytes() for p in tts_isi.iterdir()} == once
+
+
+@pytest.mark.parametrize("eski_var", [False, True])
+@pytest.mark.parametrize("son, ham_son, kopuk, neden", [
+    ((), b"", False, "Eksik akış: done olayı gelmeden akış sona erdi"),
+    ((HATA, DONE), b"", False, "Internal Error: Stream interrupted"),
+    ((DONE, HATA), b"", False, "Internal Error: Stream interrupted"),
+    ((), b'event: chunk\r\ndata: {bozuk\r\n\r\ndata: {"type":"done"}\r\n\r\n', False, "Geçersiz olay:"),
+    (({"type": "chunk", "data": "!"}, DONE), b"", False, "Geçersiz olay:"),
+    ((), b"", True, "Bağlantı kesildi: sentetik kopma"),
+    ((DONE,), b"", True, "Bağlantı kesildi: sentetik kopma"),
+])
+def test_eksik_sse_sesi_ayri_kaydedilir(cartesia, tts_isi, monkeypatch, capsys, eski_var, son, ham_son, kopuk, neden):
+    monkeypatch.setenv("GTA6_KELIME_ZAMANI", "1")
+    once = {}
+    if eski_var:
+        monkeypatch.setattr(sys, "argv", [*sys.argv, "--force"])
+        once = {"ham.mp3": b"eski ses", "ham.json": b"eski meta", "ham.kelimeler.json": b"eski kelimeler",
+                "ham.uretiliyor": b"eski iz"}
+        for ad, veri in once.items():
+            (tts_isi / ad).write_bytes(veri)
+    pcm = pcm_ornegi()
+    cagrilar = sahte_sunucu(cartesia, monkeypatch, [chunk(pcm), zamanlar(*WORDS), *son], ham_son=ham_son, kopuk=kopuk)
+    with pytest.raises(SystemExit) as hata:
+        cartesia.main()
+    assert hata.value.code == 1
+    assert len(cagrilar) == 1
+    eksik = tts_isi / "ham.eksik.mp3"
+    assert eksik.read_bytes() == cartesia.pcm_mp3(pcm)
+    assert {p.name: p.read_bytes() for p in tts_isi.iterdir() if p != eksik} == once
+    stderr = capsys.readouterr().err
+    assert stderr.startswith(f"hata: Cartesia akışı yarım kaldı ({neden}")
+    assert stderr.endswith("); ödenmiş kısmi ses ham.eksik.mp3'te, ham.mp3 değişmedi\n")
+
+
+def test_eksik_ses_varsa_tekrar_ucret_odenmez(cartesia, tts_isi, monkeypatch):
+    monkeypatch.setenv("GTA6_KELIME_ZAMANI", "1")
+    cagrilar = sahte_sunucu(cartesia, monkeypatch, [chunk(pcm_ornegi())])
+    with pytest.raises(SystemExit) as hata:
+        cartesia.main()
+    assert hata.value.code == 1
+    eksik = tts_isi / "ham.eksik.mp3"
+    once = eksik.read_bytes()
+    with pytest.raises(SystemExit, match=r"ham\.eksik\.mp3"):
+        cartesia.main()
+    assert len(cagrilar) == 1
+    assert eksik.read_bytes() == once
+
+
+def test_eksik_ses_varsa_force_yeniden_senteze_izin_verir(cartesia, tts_isi, monkeypatch):
+    monkeypatch.setenv("GTA6_KELIME_ZAMANI", "1")
+    eksik = tts_isi / "ham.eksik.mp3"
+    eksik.write_bytes(b"onceki kismi ses")
+    ham = tts_isi / "ham.mp3"
+    cagrilar = sahte_sunucu(cartesia, monkeypatch, [chunk(pcm_ornegi()), zamanlar(*WORDS), DONE])
+
+    with pytest.raises(SystemExit, match="--force") as hata:
+        cartesia.main()
+    assert hata.value.code != 0
+    assert len(cagrilar) == 0
+    assert not ham.exists()
+
+    monkeypatch.setattr(sys, "argv", [*sys.argv, "--force"])
+    cartesia.main()
+    assert len(cagrilar) == 1
+    assert ham.read_bytes()
+    assert eksik.read_bytes() == b"onceki kismi ses"
 
 
 def test_kelime_dosyasi_yazilamadan_kesilirse_ucretsiz_tamamlanir(cartesia, tts_isi, monkeypatch, capsys):
