@@ -1,0 +1,97 @@
+import Foundation
+import Testing
+@testable import StudyoCekirdek
+
+struct ModelB4Testleri {
+    @Test func dort_sozlesme_ornegi() throws {
+        let yayin = try StudyoJSON.coz(YayinPaketi.self, ornek("v3/yayin.json"))
+        #expect(yayin.basliklar.count == 3 && yayin.hashtag == ["#RDR2"])
+        #expect(yayin.kapakAdaylari.first?.netlik == 183.2)
+        #expect(yayin.izinler.first?.durum == "istenmedi")
+
+        let todolar = try StudyoJSON.coz(TodoListesi.self, ornek("v3/todolar.json"))
+        #expect(todolar.ogeler.first?.kimlik == "t-ornek00001")
+        #expect(todolar.oneriler.first?.tur == "gecici_muzik")
+
+        let kuyruk = try StudyoJSON.coz(KuyrukDurumu.self, ornek("v3/kuyruk.json"))
+        #expect(kuyruk.calisan?.etiket == "is:rdr2-ornek-konu")
+        #expect(kuyruk.calisan?.tahminMs == nil && kuyruk.bekleyenler.isEmpty)
+
+        let varyantlar = try StudyoJSON.coz(VaryantListesi.self, ornek("v3/varyantlar.json"))
+        #expect(varyantlar.ogeler.first?.kontrol?.gecti == true)
+        #expect(varyantlar.adaylar.first?.gecerli == true)
+        #expect(varyantlar.ucret.karakter == 612 && varyantlar.kaynaklarVar)
+    }
+
+    @Test func yayin_null_alanlari_ve_bozuk_dizi_ogeleri() throws {
+        let veri = Data(#"""
+        {"basliklar":["Başlık",7],"hashtag":null,"aciklama":null,"sabit_yorum":null,"altyazi_srt":null,
+         "kapak_adaylari":[null,{"zaman":"bozuk"},7,{"zaman":null,"medya":null,"netlik":null},{"zaman":2.5}],
+         "izinler":[false,{"kanal":null,"url":null,"durum":"yeni_durum","istek_tarihi":null,"cevap":null}]}
+        """#.utf8)
+        let yayin = try StudyoJSON.coz(YayinPaketi.self, veri)
+        #expect(yayin.basliklar == ["Başlık"] && yayin.hashtag.isEmpty)
+        #expect(yayin.aciklama == nil && yayin.sabitYorum == nil && yayin.altyaziSrt == nil)
+        try #require(yayin.kapakAdaylari.count == 2)
+        let kapak = yayin.kapakAdaylari[0]
+        #expect(kapak.zaman == nil && kapak.medya == nil && kapak.netlik == nil)
+        #expect(yayin.kapakAdaylari[1].zaman == 2.5)
+        let izin = try #require(yayin.izinler.first)
+        #expect(izin.kanal == nil && izin.url == nil && izin.durum == "yeni_durum")
+        #expect(izin.istekTarihi == nil && izin.cevap == nil)
+    }
+
+    @Test func todo_ve_kuyruk_null_alanlari() throws {
+        let todoVerisi = Data(#"""
+        {"ogeler":[{"kimlik":"t-1","metin":"Not","bitti":false,"is":null,"sira":0,"olusturma":"","guncelleme":""}],
+         "oneriler":[{"tur":"yeni_tur","metin":"Öneri","is":null}]}
+        """#.utf8)
+        let todo = try StudyoJSON.coz(TodoListesi.self, todoVerisi)
+        let oge = try #require(todo.ogeler.first)
+        let oneri = try #require(todo.oneriler.first)
+        #expect(oge.is == nil && oneri.is == nil)
+        #expect(oneri.tur == "yeni_tur")
+
+        let kuyrukVerisi = Data(#"""
+        {"calisan":null,"bekleyenler":[{"etiket":"kesif:k-1","tur":"kesif","ad":"k-1","baslik":null,
+                                        "sira":1,"asama":null,"tahmin_ms":null}]}
+        """#.utf8)
+        let kuyruk = try StudyoJSON.coz(KuyrukDurumu.self, kuyrukVerisi)
+        #expect(kuyruk.calisan == nil)
+        let bekleyen = try #require(kuyruk.bekleyenler.first)
+        #expect(bekleyen.baslik == nil && bekleyen.asama == nil && bekleyen.tahminMs == nil)
+    }
+
+    @Test func varyant_null_alanlari() throws {
+        let veri = Data(#"""
+        {"ogeler":[{"kimlik":"v-1","kanca":"Kanca","durum":"calisiyor","sure_sn":null,"kontrol":null,
+                    "hata":null,"medya":null,"olusturma":""},
+                   {"kimlik":"v-2","kanca":"Kanca 2","durum":"yeni_durum","olusturma":"",
+                    "kontrol":{"gecti":null,"dusen":0,"uyari":1}}],
+         "adaylar":[{"sira":0,"kanca":"Kanca","gecerli":true,"neden":null}],
+         "ucret":{"saglayici":"cartesia","karakter":null},"kaynaklar_var":false}
+        """#.utf8)
+        let varyantlar = try StudyoJSON.coz(VaryantListesi.self, veri)
+        try #require(varyantlar.ogeler.count == 2)
+        let varyant = varyantlar.ogeler[0]
+        #expect(varyant.sureSn == nil && varyant.kontrol == nil && varyant.hata == nil && varyant.medya == nil)
+        let kontrol = try #require(varyantlar.ogeler[1].kontrol)
+        #expect(kontrol.gecti == nil && kontrol.dusen == 0 && kontrol.uyari == 1)
+        #expect(varyantlar.ogeler[1].durum == "yeni_durum")
+        let aday = try #require(varyantlar.adaylar.first)
+        #expect(aday.neden == nil && varyantlar.ucret.karakter == nil)
+        #expect(!varyantlar.kaynaklarVar)
+    }
+
+    @Test func eksik_diziler_bostur() throws {
+        let bos = Data("{}".utf8)
+        let yayin = try StudyoJSON.coz(YayinPaketi.self, bos)
+        #expect(yayin.basliklar.isEmpty && yayin.hashtag.isEmpty && yayin.kapakAdaylari.isEmpty && yayin.izinler.isEmpty)
+        let todolar = try StudyoJSON.coz(TodoListesi.self, bos)
+        #expect(todolar.ogeler.isEmpty && todolar.oneriler.isEmpty)
+        let kuyruk = try StudyoJSON.coz(KuyrukDurumu.self, bos)
+        #expect(kuyruk.calisan == nil && kuyruk.bekleyenler.isEmpty)
+        let varyantlar = try StudyoJSON.coz(VaryantListesi.self, Data(#"{"ucret":{"saglayici":"cartesia"}}"#.utf8))
+        #expect(varyantlar.ogeler.isEmpty && varyantlar.adaylar.isEmpty)
+    }
+}

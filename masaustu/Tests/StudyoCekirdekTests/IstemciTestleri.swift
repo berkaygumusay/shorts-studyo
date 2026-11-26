@@ -188,6 +188,97 @@ struct IstemciTestleri {
         #expect(kayitlar.allSatisfy { $0.metot == "GET" && $0.govde.isEmpty })
     }
 
+    @Test func b4_okuma_uclari() async {
+        let i = kur([
+            SahteProtokol.json(200, metin(ornek("v3/yayin.json"))),
+            SahteProtokol.json(200, metin(ornek("v3/todolar.json"))),
+            SahteProtokol.json(200, metin(ornek("v3/kuyruk.json"))),
+            SahteProtokol.json(200, metin(ornek("v3/varyantlar.json"))),
+        ])
+        let yayin = await i.yayinPaketi(ad: "x-1")
+        let todolar = await i.todolar()
+        let kuyruk = await i.kuyruk()
+        let varyantlar = await i.varyantlar(ad: "x-1")
+        #expect(yayin.veri?.basliklar.count == 3)
+        #expect(todolar.veri?.ogeler.count == 1)
+        #expect(kuyruk.veri?.calisan != nil)
+        #expect(varyantlar.veri?.ogeler.count == 1)
+        #expect(istekler.map { $0.url.path } == ["/api/is/x-1/yayin", "/api/todolar", "/api/kuyruk", "/api/is/x-1/varyantlar"])
+        #expect(istekler.allSatisfy { $0.metot == "GET" && $0.govde.isEmpty && $0.basliklar["X-Arayuz"] == nil })
+    }
+
+    @Test func b4_post_yollari_ve_govdeleri() async {
+        let todo = SahteProtokol.json(200, metin(ornek("v3/todolar.json")))
+        let i = kur([
+            todo, todo, todo, todo,
+            SahteProtokol.json(200, metin(ornek("v3/kuyruk.json"))),
+            SahteProtokol.json(202, metin(ornek("v3/varyantlar.json"))),
+            SahteProtokol.json(202, metin(ornek("is-bitti.json")).replacingOccurrences(of: "\n", with: " ").extractKayit()),
+        ])
+        let kanca = "  There's a strange cabin.\nListen to this.  "
+        let ekle = await i.todoEkle(metin: "Not", is: nil)
+        let iseEkle = await i.todoEkle(metin: "Not", is: "x-1")
+        let guncelle = await i.todoGuncelle(kimlik: "t-ornek00001", metin: nil, bitti: false, sira: 0)
+        let sil = await i.todoSil(kimlik: "t-ornek00001")
+        let sirala = await i.kuyrukSirala(etiketler: ["kesif:k-1", "is:x-1"])
+        let varyant = await i.varyantUret(ad: "x-1", kanca: kanca)
+        let cekim = await i.cekimYeniden(ad: "x-1", sira: 2, not: "Yeni kadraj")
+        #expect(ekle.veri != nil && iseEkle.veri != nil && guncelle.veri != nil && sil.veri != nil)
+        #expect(sirala.veri != nil && varyant.veri != nil && cekim.veri != nil)
+
+        let kayitlar = istekler
+        #expect(kayitlar.map { $0.url.path } == [
+            "/api/todolar", "/api/todolar", "/api/todolar/t-ornek00001", "/api/todolar/t-ornek00001/sil",
+            "/api/kuyruk/sirala", "/api/is/x-1/varyant", "/api/is/x-1/cekim/2/yeniden",
+        ])
+        #expect(kayitlar.allSatisfy { $0.metot == "POST" && $0.basliklar["X-Arayuz"] == "1" })
+        #expect(kayitlar.map { metin($0.govde) } == [
+            #"{"metin":"Not"}"#, #"{"is":"x-1","metin":"Not"}"#, #"{"bitti":false,"sira":0}"#, "{}",
+            #"{"etiketler":["kesif:k-1","is:x-1"]}"#,
+            #"{"kanca":"  There's a strange cabin.\nListen to this.  ","ucretli_onay":true}"#,
+            #"{"not":"Yeni kadraj"}"#,
+        ])
+    }
+
+    @Test func b4_gecersiz_parametrelerle_istek_atmaz() async {
+        let i = kur([])
+        let yayin = await i.yayinPaketi(ad: "../x")
+        let varyantlar = await i.varyantlar(ad: "../x")
+        let varyant = await i.varyantUret(ad: "../x", kanca: "Kanca")
+        let sil = await i.todoSil(kimlik: "../x")
+        let guncelle = await i.todoGuncelle(kimlik: "t/x", metin: "Not", bitti: nil, sira: nil)
+        #expect(yayin.hataIletisi == Istemci.GECERSIZ_AD)
+        #expect(varyantlar.hataIletisi == Istemci.GECERSIZ_AD)
+        #expect(varyant.hataIletisi == Istemci.GECERSIZ_AD)
+        #expect(sil.hataIletisi == Istemci.GECERSIZ_AD)
+        #expect(guncelle.hataIletisi == Istemci.GECERSIZ_AD)
+        let uzun = await i.cekimYeniden(ad: "x-1", sira: 0, not: String(repeating: "a", count: 501))
+        guard case .hata(400, _) = uzun else { Issue.record("Yerel doğrulama bekleniyordu"); return }
+        #expect(istekler.isEmpty)
+    }
+
+    @Test func b4_medya_yollari_ve_ad_dogrulamasi() {
+        let i = kur([])
+        #expect(i.kapakURL(ad: "x-1").path == "/api/is/x-1/medya/kapak")
+        #expect(i.kapakURL(ad: "../x").path == "/api/is/_gecersiz/medya/kapak")
+        #expect(i.varyantVideoURL(ad: "x-1", kimlik: "v-1").path == "/api/is/x-1/varyant/v-1/medya/video")
+        #expect(i.varyantVideoURL(ad: "../x", kimlik: "../y").path == "/api/is/_gecersiz/varyant/_gecersiz/medya/video")
+    }
+
+    @Test func b4_cakisma_kodlari() async {
+        let i = kur([
+            SahteProtokol.json(409, #"{"hata":"sınır","kod":"sinir"}"#),
+            SahteProtokol.json(409, #"{"hata":"kaynak yok","kod":"kaynak_yok"}"#),
+            SahteProtokol.json(409, #"{"hata":"iş bitmedi","kod":"is_bitmedi"}"#),
+        ])
+        let sinir = await i.todoEkle(metin: "Not", is: nil)
+        let kaynakYok = await i.cekimYeniden(ad: "x-1", sira: 0, not: "")
+        let isBitmedi = await i.cekimYeniden(ad: "x-1", sira: 0, not: "")
+        #expect(sinir.hataIletisi == "En çok 500 yapılacak tutulabilir")
+        #expect(kaynakYok.hataIletisi == "Ham kaynak videolar silindi; bu çekim yeniden üretilemez")
+        #expect(isBitmedi.hataIletisi == "iş bitmedi")
+    }
+
     @Test func kitaplik_okuma_uclari() async {
         let istemci = kur([
             SahteProtokol.json(200, metin(ornek("v3/stiller.json"))),
@@ -385,7 +476,7 @@ struct IstemciTestleri {
     @Test func medya_url_ve_veri() async throws {
         let i = await oturumlu([.yanit(durum: 200, basliklar: ["Content-Type": "image/png"], govde: Data([1, 2, 3]))])
         #expect(i.medyaURL(ad: "x-1", anahtar: .kareler).absoluteString == "http://127.0.0.1:4317/api/is/x-1/medya/kareler")
-        #expect(MedyaAnahtari.allCases.map(\.rawValue) == ["video", "paylas", "kareler", "kanca"])
+        #expect(MedyaAnahtari.allCases.map(\.rawValue) == ["video", "paylas", "kareler", "kanca", "kapak"])
         let s = await i.medya(ad: "x-1", anahtar: .kanca)
         #expect(s.veri == Data([1, 2, 3]))
         let r = try #require(istekler.last)

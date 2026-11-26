@@ -23,6 +23,37 @@ enum OnizlemeVerileri {
                      bpm: 96, kullanim: 2, eklendi: olusturma),
     ]
 
+    static let ekTodolar = [
+        Todo(kimlik: "t-ornek00002", metin: "Klip kredilerini kontrol et", bitti: true, is: "rdr2-ornek-konu",
+             sira: 1, olusturma: olusturma, guncelleme: olusturma),
+        Todo(kimlik: "t-ornek00003", metin: "Yeni video fikirlerini gözden geçir", bitti: false, is: nil,
+             sira: 2, olusturma: olusturma, guncelleme: olusturma),
+    ]
+
+    static let ekTodoOnerileri = [
+        TodoOnerisi(tur: "izin", metin: "Örnek Kanal 1 için klip iznini kontrol et", is: "rdr2-ornek-konu"),
+    ]
+
+    static let ekKuyrukOgeleri = [
+        KuyrukOgesi(etiket: "is:is-gta6-yeni", tur: "is", ad: "is-gta6-yeni", baslik: "GTA 6 helikopter",
+                    sira: 1, asama: "uretim", tahminMs: 95_000),
+        KuyrukOgesi(etiket: "kesif:kesif-c3", tur: "kesif", ad: "kesif-c3", baslik: "Hades II",
+                    sira: 2, asama: nil, tahminMs: nil),
+    ]
+
+    static let ekVaryant = Varyant(kimlik: "v-2", kanca: "There's a strange sound in Red Dead Redemption 2.",
+                                   durum: "calisiyor", sureSn: nil, kontrol: nil, hata: nil, medya: nil, olusturma: olusturma)
+
+    static let ekVaryantAdaylari = [
+        VaryantAdayi(sira: 1, kanca: ekVaryant.kanca, gecerli: true, neden: nil),
+        VaryantAdayi(sira: 2, kanca: "Listen to the cabin after midnight.", gecerli: false, neden: "Oyun adı ilk cümlede yok"),
+    ]
+
+    static let ekKapakAdaylari = [
+        KapakAdayi(zaman: 3.4, medya: "/api/is/rdr2-ornek-konu/medya/kapak", netlik: 210.8),
+        KapakAdayi(zaman: 12.1, medya: "/api/is/rdr2-ornek-konu/medya/kapak", netlik: 147.6),
+    ]
+
     static let rdr2 = Oyun(ad: "Red Dead Redemption 2", kisaAd: "RDR2", takmaAdlar: ["Red Dead 2"], yayinci: "Rockstar Games")
 
     private static func video(_ id: String, _ baslik: String, _ kanal: String, sure: Double?) -> Video {

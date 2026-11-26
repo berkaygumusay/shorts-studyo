@@ -68,6 +68,21 @@ public final class StudyoModeli {
         YetenekliOkuma(yetenek: "muzik_kitapligi", model: self) { [api] in await api.muzikKitapligi() }
     }
 
+    public func todoOkuma() -> YetenekliOkuma<TodoListesi> {
+        YetenekliOkuma(yetenek: "todolar", model: self) { [api] in await api.todolar() }
+    }
+
+    public func kuyrukOkuma() -> YetenekliOkuma<KuyrukDurumu> {
+        YetenekliOkuma(yetenek: "kuyruk", model: self) { [api] in await api.kuyruk() }
+    }
+
+    func varyantOkuma(ad: String) -> YetenekliOkuma<VaryantListesi> {
+        YetenekliOkuma(yetenek: "varyantlar", model: self) { [api] in await api.varyantlar(ad: ad) }
+    }
+
+    public func todoOturumu() -> TodoOturumu { TodoOturumu(api: api, model: self) }
+    public func kuyrukOturumu() -> KuyrukOturumu { KuyrukOturumu(api: api, model: self) }
+
     public func markaOturumu() -> MarkaOturumu {
         MarkaOturumu(api: api, model: self)
     }

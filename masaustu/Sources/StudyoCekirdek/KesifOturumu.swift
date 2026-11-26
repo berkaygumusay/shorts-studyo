@@ -322,6 +322,20 @@ public final class IsOturumu {
         YetenekliOkuma(yetenek: "cekimler", model: model) { [api, ad] in await api.cekimler(ad: ad) }
     }
 
+    public func yayinOkuma() -> YetenekliOkuma<YayinPaketi> {
+        YetenekliOkuma(yetenek: "yayin_paketi", model: model) { [api, ad] in await api.yayinPaketi(ad: ad) }
+    }
+
+    public func varyantOkuma() -> YetenekliOkuma<VaryantListesi> { model.varyantOkuma(ad: ad) }
+
+    public func varyantOturumu() -> VaryantOturumu {
+        VaryantOturumu(api: api, model: model, ad: ad, yukleyici: yukleyici)
+    }
+
+    public func cekimYenidenOturumu() -> CekimYenidenOturumu {
+        CekimYenidenOturumu(api: api, model: model, ad: ad, yukleyici: yukleyici)
+    }
+
     public func kitaplikSecimi() -> IsKitaplikSecimi {
         IsKitaplikSecimi(api: api, model: model, ad: ad,
                         kaydiOku: { [weak yukleyici] in (yukleyici?.veri?.kayit, yukleyici?.okumaSayisi ?? 0) },

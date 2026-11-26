@@ -117,6 +117,18 @@ final class SahteAPI: StudyoAPI, @unchecked Sendable {
     func isSureleri(ad: String) async -> ApiSonuc<AsamaSureleri> { await yanitla("isSureleri") }
     func kontrolRaporu(kaynak: MedyaKaynagi) async -> ApiSonuc<KontrolRaporuV3> { await yanitla("kontrolRaporu") }
     func cekimler(ad: String) async -> ApiSonuc<CekimListesi> { await yanitla("cekimler") }
+    func yayinPaketi(ad: String) async -> ApiSonuc<YayinPaketi> { await yanitla("yayinPaketi") }
+    func todolar() async -> ApiSonuc<TodoListesi> { await yanitla("todolar") }
+    func kuyruk() async -> ApiSonuc<KuyrukDurumu> { await yanitla("kuyruk") }
+    func varyantlar(ad: String) async -> ApiSonuc<VaryantListesi> { await yanitla("varyantlar") }
+    func todoEkle(metin: String, is isAdi: String?) async -> ApiSonuc<TodoListesi> { await yanitla("todoEkle") }
+    func todoGuncelle(kimlik: String, metin: String?, bitti: Bool?, sira: Int?) async -> ApiSonuc<TodoListesi> {
+        await yanitla("todoGuncelle")
+    }
+    func todoSil(kimlik: String) async -> ApiSonuc<TodoListesi> { await yanitla("todoSil") }
+    func kuyrukSirala(etiketler: [String]) async -> ApiSonuc<KuyrukDurumu> { await yanitla("kuyrukSirala") }
+    func varyantUret(ad: String, kanca: String) async -> ApiSonuc<VaryantListesi> { await yanitla("varyantUret") }
+    func cekimYeniden(ad: String, sira: Int, not: String) async -> ApiSonuc<IsKaydi> { await yanitla("cekimYeniden") }
     func metinDuzelt(ad: String, not: String) async -> ApiSonuc<IsKaydi> {
         kilit.withLock { _duzeltmeler.append(not) }
         return await yanitla("metinDuzelt")

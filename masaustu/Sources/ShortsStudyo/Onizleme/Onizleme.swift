@@ -243,13 +243,19 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     func yetenekler() async -> ApiSonuc<Yetenekler> {
         let kitaplik: Set<String> = ["stil_hazir", "marka_seti", "muzik_kitapligi"]
         let uretim: Set<String> = ["asama_sureleri", "kontrol_yapisal", "cekimler"]
+        let planlama: Set<String> = ["todolar", "kuyruk"]
+        let bitti = planlama.union(["yayin_paketi", "varyantlar", "cekim_yeniden"])
         switch senaryo {
         case "stiller", "marka", "muzik", "muzik-bos", "metin", "metin-muzik-onay":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: kitaplik))
         case "bitti":
-            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: uretim.union(kitaplik)))
-        case "uretim", "uretim-hata", "rapor", "bitti-dar", "paket":
+            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: uretim.union(kitaplik).union(bitti)))
+        case "bitti-dar":
+            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: uretim.union(bitti)))
+        case "uretim", "uretim-hata", "rapor", "paket":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: uretim))
+        case "ana", "todolar", "kuyruk":
+            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: planlama))
         case "galeri", "galeri-bos", "galeri-secim", "karsilastir":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: ["asama_sureleri", "kontrol_yapisal"]))
         case "ayarlar":
@@ -264,6 +270,40 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         return oku("v3/kontrol.json", KontrolRaporuV3.self)
     }
     func cekimler(ad: String) async -> ApiSonuc<CekimListesi> { oku("v3/cekimler.json", CekimListesi.self) }
+    func yayinPaketi(ad: String) async -> ApiSonuc<YayinPaketi> {
+        let sonuc = oku("v3/yayin.json", YayinPaketi.self)
+        guard case .tamam(let d, var paket) = sonuc else { return sonuc }
+        paket.kapakAdaylari.append(contentsOf: OnizlemeVerileri.ekKapakAdaylari)
+        return .tamam(durum: d, veri: paket)
+    }
+    func todolar() async -> ApiSonuc<TodoListesi> {
+        let sonuc = oku("v3/todolar.json", TodoListesi.self)
+        guard case .tamam(let d, var liste) = sonuc else { return sonuc }
+        liste.ogeler.append(contentsOf: OnizlemeVerileri.ekTodolar)
+        liste.oneriler.append(contentsOf: OnizlemeVerileri.ekTodoOnerileri)
+        return .tamam(durum: d, veri: liste)
+    }
+    func kuyruk() async -> ApiSonuc<KuyrukDurumu> {
+        let sonuc = oku("v3/kuyruk.json", KuyrukDurumu.self)
+        guard case .tamam(let d, var liste) = sonuc else { return sonuc }
+        liste.bekleyenler.append(contentsOf: OnizlemeVerileri.ekKuyrukOgeleri)
+        return .tamam(durum: d, veri: liste)
+    }
+    func varyantlar(ad: String) async -> ApiSonuc<VaryantListesi> {
+        let sonuc = oku("v3/varyantlar.json", VaryantListesi.self)
+        guard case .tamam(let d, var liste) = sonuc else { return sonuc }
+        liste.ogeler.append(OnizlemeVerileri.ekVaryant)
+        liste.adaylar.append(contentsOf: OnizlemeVerileri.ekVaryantAdaylari)
+        return .tamam(durum: d, veri: liste)
+    }
+    func todoEkle(metin: String, is isAdi: String?) async -> ApiSonuc<TodoListesi> { .hata(durum: 400, ileti: Self.yok) }
+    func todoGuncelle(kimlik: String, metin: String?, bitti: Bool?, sira: Int?) async -> ApiSonuc<TodoListesi> {
+        .hata(durum: 400, ileti: Self.yok)
+    }
+    func todoSil(kimlik: String) async -> ApiSonuc<TodoListesi> { .hata(durum: 400, ileti: Self.yok) }
+    func kuyrukSirala(etiketler: [String]) async -> ApiSonuc<KuyrukDurumu> { .hata(durum: 400, ileti: Self.yok) }
+    func varyantUret(ad: String, kanca: String) async -> ApiSonuc<VaryantListesi> { .hata(durum: 400, ileti: Self.yok) }
+    func cekimYeniden(ad: String, sira: Int, not: String) async -> ApiSonuc<IsKaydi> { .hata(durum: 400, ileti: Self.yok) }
     func bakim() async -> ApiSonuc<BakimOzeti> { oku("v3/bakim.json", BakimOzeti.self) }
     func stiller() async -> ApiSonuc<StilListesi> {
         let sonuc = oku("v3/stiller.json", StilListesi.self)
