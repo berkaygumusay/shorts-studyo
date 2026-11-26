@@ -241,7 +241,7 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         let kitaplik: Set<String> = ["stil_hazir", "marka_seti", "muzik_kitapligi"]
         let uretim: Set<String> = ["asama_sureleri", "kontrol_yapisal", "cekimler"]
         switch senaryo {
-        case "stiller", "muzik", "muzik-bos", "metin":
+        case "stiller", "marka", "muzik", "muzik-bos", "metin":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: kitaplik))
         case "bitti":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: uretim.union(kitaplik)))
@@ -272,6 +272,11 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     func muzikKitapligi() async -> ApiSonuc<MuzikKitapligi> {
         let sonuc = oku("v3/muzik.json", MuzikKitapligi.self)
         guard case .tamam(let d, var kitaplik) = sonuc else { return sonuc }
+        if senaryo == "muzik-bos" {
+            kitaplik.ogeler = []
+            kitaplik.gelen = []
+            return .tamam(durum: d, veri: kitaplik)
+        }
         kitaplik.ogeler.append(contentsOf: OnizlemeVerileri.ekMuzikParcalari)
         return .tamam(durum: d, veri: kitaplik)
     }
@@ -340,7 +345,7 @@ enum Onizleme {
     static let ekranlar = ["kabuk", "kilit", "acilamadi", "ayarlar", "uyari", "palet", "yeni-kesif", "tur", "konu", "kesif-calisiyor", "kesif-hata",
                             "metin", "metin-cakisma", "metin-uyari", "metin-dar", "uretim", "uretim-hata", "rapor", "bitti", "bitti-dar", "paket", "paket-eksik",
                             "tur-uzun", "konu-cok", "konu-bos", "oyun-secimi", "sirada", "ulasilamiyor", "aciliyor", "konum-uzun", "gorsel-galeri", "bilesenler", "kenar-dip"] +
-        OnizlemeVerileri.anaSenaryolari + OnizlemeVerileri.galeriSenaryolari
+        OnizlemeVerileri.anaSenaryolari + OnizlemeVerileri.galeriSenaryolari + OnizlemeVerileri.kitaplikSenaryolari
 
     static let varsayilanBoyut = CGSize(width: 1200, height: 800)
 
@@ -427,13 +432,14 @@ enum Onizleme {
         }
         let klasor = try fikstur()
         let galeriSenaryosu = OnizlemeVerileri.galeriSenaryolari.contains(ad)
+        let kitaplikBaslangici = OnizlemeVerileri.kitaplikBaslangici(senaryo: ad)
         let senaryo: String? = ["tur": "tur", "kesif-calisiyor": "calisiyor", "kesif-hata": "hata",
                                 "metin": "metin", "metin-cakisma": "metin-cakisma", "metin-uyari": "metin-uyari", "metin-dar": "metin-dar",
                                 "uretim": "uretim", "uretim-hata": "uretim-hata", "rapor": "rapor", "bitti": "bitti", "bitti-dar": "bitti-dar",
                                 "paket": "paket", "paket-eksik": "paket-eksik", "tur-uzun": "tur-uzun", "konu-cok": "konu-cok", "konu-bos": "konu-bos",
                                 "oyun-secimi": "oyun-secimi", "sirada": "sirada", "ulasilamiyor": "ulasilamiyor", "konum-uzun": "ana-uzun", "uyari": "ana", "kenar-dip": "kenar-uzun",
                                 "ayarlar": "ayarlar"][ad]
-            ?? (OnizlemeVerileri.anaSenaryolari.contains(ad) || galeriSenaryosu ? ad : nil)
+            ?? (OnizlemeVerileri.anaSenaryolari.contains(ad) || galeriSenaryosu || kitaplikBaslangici != nil ? ad : nil)
         let api = OnizlemeAPI(klasor: klasor, kilitli: ad == "kilit", diskGb: ad == "uyari" ? 1.2 : 42.5, senaryo: senaryo)
         let surec = OnizlemeSureci(stderr: ad == "acilamadi" ? [
             "> shorts-arayuz@0.1.0 duman:sunucu",
@@ -486,6 +492,8 @@ enum Onizleme {
                 m.rota = .isKaydi("is-uzun-1")   // üst çubukta çok uzun konum: dar pencerede kesilir, ⌘K kalır
             } else if galeriSenaryosu {
                 m.rota = .galeri
+            } else if kitaplikBaslangici != nil {
+                m.rota = .kitaplik
             } else if OnizlemeVerileri.anaSenaryolari.contains(ad) || ad == "uyari" {
                 m.rota = .ana
             } else {
@@ -501,6 +509,9 @@ enum Onizleme {
                 if galeriSenaryosu {
                     try await bekle("galeri yetenekleri") { m.yetenek("kontrol_yapisal") && m.yetenek("asama_sureleri") }
                 }
+                if let kitaplikBaslangici {
+                    try await bekle("kitaplık yetenekleri") { m.yetenek(kitaplikBaslangici.sekme.yetenek) }
+                }
                 if m.durum?.sira.calisan != nil, OnizlemeVerileri.anaSenaryolari.contains(ad) || ad == "uyari" { try await bekle("ilerleme") { m.anaSayfa.ilerleme != nil } }
             }
             if ad == "palet" || ad.hasPrefix("palet-") { uyg.palet.ac() }
@@ -509,7 +520,13 @@ enum Onizleme {
                 m.yenile()
                 try await bekle("ulaşılamıyor") { m.ulasilamiyor }
             }
-            let varsayilan = ad == "metin-dar" || ad == "bitti-dar" ? CGSize(width: 900, height: 600) : (ad == "ana-uzun" || ad == "konum-uzun" ? CGSize(width: 900, height: 720) : varsayilanBoyut)
+            let varsayilan: CGSize
+            switch ad {
+            case "metin-dar", "bitti-dar": varsayilan = CGSize(width: 900, height: 600)
+            case "ana-uzun", "konum-uzun": varsayilan = CGSize(width: 900, height: 720)
+            case "muzik": varsayilan = CGSize(width: varsayilanBoyut.width, height: 1000)
+            default: varsayilan = varsayilanBoyut
+            }
             boyut = CGSize(width: s.genislik ?? Int(varsayilan.width), height: s.yukseklik ?? Int(varsayilan.height))
             govde = AnyView(AnaPencere(uygulama: uyg))
         }
@@ -532,6 +549,7 @@ enum Onizleme {
             .environment(\.onizlemeGorseli, { OnizlemeGorselleri.resim(anahtar: $0, oran: $1) }).environment(\.zorlaHal, s.hal)
             .environment(\.onizlemePaletSorgusu, ad == "palet-sonuc" ? "gizem" : (ad == "palet-bos" ? "zzz" : nil))
             .environment(\.galeriOnizlemeBaslangici, OnizlemeVerileri.galeriBaslangici(senaryo: ad))
+            .environment(\.kitaplikOnizlemeBaslangici, kitaplikBaslangici)
             .environment(\.kaynaklarAcik, ad == "konu").environment(\.kesifKancasi, kanca).environment(\.uretimKancasi, uretimKancasi))
         try await yaz(tam, boyut: boyut, cikti: cikti)
         await akis.kapat()

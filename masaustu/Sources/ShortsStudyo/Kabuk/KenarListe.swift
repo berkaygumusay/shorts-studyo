@@ -176,6 +176,9 @@ struct KenarListe: View {
                         GezinmeSatiri(simge: "plus", ad: "Yeni video", kisayol: "⌘N", secili: yeniSecili, alan: oynatma) { uygulama.yeniKesif() }.id(KenarKimligi.yeni)
                         GezinmeSatiri(simge: "square.grid.2x2", ad: "Galeri", kisayol: "", secili: model.rota == .galeri, alan: oynatma) { uygulama.git(.galeri) }
                             .accessibilityHint(Text(verbatim: ""))
+                        if model.yetenek("stil_hazir") || model.yetenek("marka_seti") || model.yetenek("muzik_kitapligi") {
+                            GezinmeSatiri(simge: "books.vertical", ad: "Kitaplık", kisayol: "", secili: model.rota == .kitaplik, alan: oynatma) { uygulama.git(.kitaplik) }
+                        }
 
                         if bolumler.bos && model.durum != nil && paketler.yuklendi && paketler.hata == nil {
                             Text(verbatim: "Başlamak için Yeni video").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)

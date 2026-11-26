@@ -117,6 +117,17 @@ enum OnizlemeVerileri {
 
     static let anaSenaryolari = ["ana", "ana-bos", "ana-yukleniyor", "ana-hata", "ana-uzun", "yalniz-bekleyen", "yalniz-suren", "palet-sonuc", "palet-bos", "kenar-uzun"]
     static let galeriSenaryolari = ["galeri", "galeri-bos", "galeri-secim", "karsilastir"]
+    static let kitaplikSenaryolari = ["stiller", "marka", "muzik", "muzik-bos"]
+
+    static func kitaplikBaslangici(senaryo: String) -> KitaplikOnizlemeBaslangici? {
+        switch senaryo {
+        case "stiller": KitaplikOnizlemeBaslangici(sekme: .stiller)
+        case "marka": KitaplikOnizlemeBaslangici(sekme: .marka)
+        case "muzik": KitaplikOnizlemeBaslangici(sekme: .muzik, gelenFormuAc: true)
+        case "muzik-bos": KitaplikOnizlemeBaslangici(sekme: .muzik)
+        default: nil
+        }
+    }
 
     static func galeriBaslangici(senaryo: String) -> GaleriOnizlemeBaslangici? {
         let secilenler: [Rota] = [.isKaydi("is-gta6-ufo"), .isKaydi("is-rdr2-kabin")]
