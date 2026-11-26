@@ -100,10 +100,9 @@ struct UretimEkrani: View {
             if let sureVerisi {
                 HStack(spacing: Tema.Bosluk.xl) {
                     sureSayaci(etiket: "Geçen", ms: sureVerisi.toplamMs)
-                    if let kalan = kalanTahmini(sureler: sureVerisi, gorunenAdimlar: gorunenAdimlar(kayit).map(\.rawValue)) {
-                        sureSayaci(etiket: "Kalan yaklaşık", ms: kalan)
-                            .help(Text(verbatim: "Bu bilgisayardaki önceki işlerin ortancası"))
-                    }
+                    let kalan = kalanTahmini(sureler: sureVerisi, gorunenAdimlar: gorunenAdimlar(kayit).map(\.rawValue))
+                    sureSayaci(etiket: "Kalan yaklaşık", ms: kalan)
+                        .help(Text(verbatim: "Bu bilgisayardaki önceki işlerin ortancası"))
                 }
             }
             if let suAn = o.suAn {
@@ -116,10 +115,14 @@ struct UretimEkrani: View {
         .yukseltiKabi()
     }
 
-    private func sureSayaci(etiket: String, ms: Int) -> some View {
+    private func sureSayaci(etiket: String, ms: Int?) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Tema.Bosluk.s) {
             Text(verbatim: etiket).font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
-            Text(verbatim: sureBicimi(ms: ms)).font(Tema.Yazi.canliSayac).foregroundStyle(Tema.acik)
+            if let ms {
+                Text(verbatim: sureBicimi(ms: ms)).font(Tema.Yazi.canliSayac).foregroundStyle(Tema.acik)
+            } else {
+                Text(verbatim: "bilinmiyor").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
+            }
         }
         .accessibilityElement(children: .combine)
     }

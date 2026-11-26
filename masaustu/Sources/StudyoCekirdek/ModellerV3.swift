@@ -1,19 +1,21 @@
 import Foundation
 
 public struct BakimOzeti: Codable, Equatable, Sendable {
-    public var diskBos: Int64
+    public var diskBos: Int64?
     public var toplam: Int64
     public var kalemler: [BakimKalemi]
     public var isler: [BakimIsi]
+    public var eksik: Bool
 
-    enum CodingKeys: String, CodingKey { case diskBos = "disk_bos", toplam, kalemler, isler }
+    enum CodingKeys: String, CodingKey { case diskBos = "disk_bos", toplam, kalemler, isler, eksik }
 
     public init(from decoder: Decoder) throws {
         let kutu = try decoder.container(keyedBy: CodingKeys.self)
-        diskBos = try kutu.decode(Int64.self, forKey: .diskBos)
+        diskBos = try kutu.decodeIfPresent(Int64.self, forKey: .diskBos)
         toplam = try kutu.decode(Int64.self, forKey: .toplam)
         kalemler = try kutu.decodeIfPresent([BakimKalemi].self, forKey: .kalemler) ?? []
         isler = try kutu.decodeIfPresent([BakimIsi].self, forKey: .isler) ?? []
+        eksik = try kutu.decodeIfPresent(Bool.self, forKey: .eksik) ?? false
     }
 }
 
@@ -30,7 +32,7 @@ public struct BakimIsi: Codable, Equatable, Sendable {
     public var ad: String
     public var boyut: Int64
     public var kaynakBoyut: Int64
-    public var durum: String
+    public var durum: String?
 
     enum CodingKeys: String, CodingKey { case ad, boyut, kaynakBoyut = "kaynak_boyut", durum }
 }
@@ -176,11 +178,11 @@ public struct CekimListesi: Codable, Equatable, Sendable {
 
 public struct CekimKaynagi: Codable, Equatable, Sendable {
     public var harf: String
-    public var kanal: String
-    public var etiket: String
-    public var url: String
+    public var kanal: String?
+    public var etiket: String?
+    public var url: String?
 
-    public init(harf: String, kanal: String, etiket: String, url: String) {
+    public init(harf: String, kanal: String?, etiket: String?, url: String?) {
         self.harf = harf; self.kanal = kanal; self.etiket = etiket; self.url = url
     }
 
@@ -189,52 +191,66 @@ public struct CekimKaynagi: Codable, Equatable, Sendable {
 
 public struct Cekim: Codable, Equatable, Sendable {
     public var sira: Int
-    public var bas: Double
-    public var son: Double
-    public var kaynak: String
-    public var kt: Double
+    public var bas: Double?
+    public var son: Double?
+    public var kaynak: String?
+    public var kt: Double?
     public var hiz: Double
     public var altyazi: Bool
     public var katmanlar: [String]
     public var kadraj: [KadrajNoktasi]
     public var oneriler: [CekimOnerisi]
 
-    public init(sira: Int, bas: Double, son: Double, kaynak: String, kt: Double, hiz: Double, altyazi: Bool,
+    public init(sira: Int, bas: Double?, son: Double?, kaynak: String?, kt: Double?, hiz: Double, altyazi: Bool,
                 katmanlar: [String], kadraj: [KadrajNoktasi], oneriler: [CekimOnerisi]) {
         self.sira = sira; self.bas = bas; self.son = son; self.kaynak = kaynak; self.kt = kt; self.hiz = hiz
         self.altyazi = altyazi; self.katmanlar = katmanlar; self.kadraj = kadraj; self.oneriler = oneriler
     }
 
-    public var sure: Double { max(0, son - bas) }
+    public var sure: Double? {
+        guard let bas, let son else { return nil }
+        return max(0, son - bas)
+    }
 
     enum CodingKeys: String, CodingKey { case sira, bas, son, kaynak, kt, hiz, altyazi, katmanlar, kadraj, oneriler }
 
     public init(from decoder: Decoder) throws {
         let kutu = try decoder.container(keyedBy: CodingKeys.self)
         sira = try kutu.decode(Int.self, forKey: .sira)
-        bas = try kutu.decode(Double.self, forKey: .bas)
-        son = try kutu.decode(Double.self, forKey: .son)
-        kaynak = try kutu.decode(String.self, forKey: .kaynak)
-        kt = try kutu.decode(Double.self, forKey: .kt)
+        bas = try kutu.decodeIfPresent(Double.self, forKey: .bas)
+        son = try kutu.decodeIfPresent(Double.self, forKey: .son)
+        kaynak = try kutu.decodeIfPresent(String.self, forKey: .kaynak)
+        kt = try kutu.decodeIfPresent(Double.self, forKey: .kt)
         hiz = try kutu.decode(Double.self, forKey: .hiz)
         altyazi = try kutu.decode(Bool.self, forKey: .altyazi)
         katmanlar = try kutu.decodeIfPresent([String].self, forKey: .katmanlar) ?? []
-        kadraj = try kutu.decodeIfPresent([KadrajNoktasi].self, forKey: .kadraj) ?? []
+        let noktalar = try kutu.decodeIfPresent([KadrajOgesi].self, forKey: .kadraj) ?? []
+        kadraj = noktalar.compactMap(\.nokta)
         oneriler = try kutu.decodeIfPresent([CekimOnerisi].self, forKey: .oneriler) ?? []
+    }
+
+    // Sunucu kadraj dizisinin öğelerini doğrulamadan iletir.
+    private struct KadrajOgesi: Decodable {
+        let nokta: KadrajNoktasi?
+
+        init(from decoder: Decoder) throws {
+            nokta = try? KadrajNoktasi(from: decoder)
+        }
     }
 }
 
 public struct KadrajNoktasi: Codable, Equatable, Sendable {
-    public var u: Double
+    public var u: Double?
+    public var t: Double?
     public var x: Double
     public var y: Double
     public var z: Double
 
-    public init(u: Double, x: Double, y: Double, z: Double) {
-        self.u = u; self.x = x; self.y = y; self.z = z
+    public init(u: Double? = nil, t: Double? = nil, x: Double, y: Double, z: Double) {
+        self.u = u; self.t = t; self.x = x; self.y = y; self.z = z
     }
 
-    enum CodingKeys: String, CodingKey { case u, x, y, z }
+    enum CodingKeys: String, CodingKey { case u, t, x, y, z }
 }
 
 public struct CekimOnerisi: Codable, Equatable, Sendable {
@@ -262,9 +278,12 @@ public func kalanTahmini(sureler: AsamaSureleri, gorunenAdimlar: [String]) -> In
     for adim in gorunenAdimlar {
         guard let tahmin = sureler.tahmin.first(where: { $0.adim == adim }) else { return nil }
         guard !bitenler.contains(adim) else { continue }
-        let suren = sureler.adimlar.last { $0.adim == adim && $0.sonuc == "suruyor" }
-        let kalan = max(0, tahmin.ortancaMs) - max(0, suren?.sureMs ?? 0)
-        if suren != nil && kalan <= 0 { return nil }
+        var kalan = max(0, tahmin.ortancaMs)
+        if let suren = sureler.adimlar.last(where: { $0.adim == adim && $0.sonuc == "suruyor" }) {
+            guard let gecen = suren.sureMs else { return nil }
+            kalan -= max(0, gecen)
+            guard kalan > 0 else { return nil }
+        }
         toplam += kalan
     }
     return toplam

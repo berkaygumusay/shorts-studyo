@@ -193,7 +193,12 @@ struct IsKitaplikKarti: View {
                         Text(verbatim: "\(parca.ad), \(parca.sanatci)").tag(Optional(parca.kimlik))
                     }
                     if let seciliMuzik, seciliParca == nil {
-                        Text(verbatim: yanit.muzik?.ad ?? seciliMuzik).tag(Optional(seciliMuzik)).disabled(true)
+                        if let ad = yanit.muzik?.ad {
+                            Text(verbatim: ad).tag(Optional(seciliMuzik)).disabled(true)
+                        } else {
+                            Text(verbatim: "bilinmiyor").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
+                                .tag(Optional(seciliMuzik)).disabled(true)
+                        }
                     }
                 }
                 .onChange(of: seciliMuzik) { _, _ in

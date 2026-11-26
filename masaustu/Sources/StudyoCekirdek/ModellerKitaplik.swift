@@ -63,7 +63,7 @@ public struct StilHazirAyari: Codable, Equatable, Sendable {
 }
 
 public struct StilAltyazi: Codable, Equatable, Sendable {
-    public var boyut: Int?
+    public var boyut: Double?
     public var buyukHarf: Bool?
     public var agirlik: String?
     public var etkinRenk: String?
@@ -73,7 +73,7 @@ public struct StilAltyazi: Codable, Equatable, Sendable {
         case boyut, buyukHarf = "buyuk_harf", agirlik, etkinRenk = "etkin_renk"
     }
 
-    public init(boyut: Int? = nil, buyukHarf: Bool? = nil, agirlik: String? = nil,
+    public init(boyut: Double? = nil, buyukHarf: Bool? = nil, agirlik: String? = nil,
                 etkinRenk: String? = nil, ek: [String: String] = [:]) {
         self.boyut = boyut
         self.buyukHarf = buyukHarf
@@ -84,12 +84,12 @@ public struct StilAltyazi: Codable, Equatable, Sendable {
 
     /// Mevcut önizleme verilerinin kullandığı kurucu.
     public init(boy: Int?, buyukHarf: Bool? = nil, ek: [String: String] = [:]) {
-        self.init(boyut: boy, buyukHarf: buyukHarf, ek: ek)
+        self.init(boyut: boy.map { Double($0) }, buyukHarf: buyukHarf, ek: ek)
     }
 
     public init(from decoder: Decoder) throws {
         let kutu = try decoder.container(keyedBy: CodingKeys.self)
-        boyut = try? kutu.decodeIfPresent(Int.self, forKey: .boyut)
+        boyut = try? kutu.decodeIfPresent(Double.self, forKey: .boyut)
         buyukHarf = try? kutu.decodeIfPresent(Bool.self, forKey: .buyukHarf)
         agirlik = try? kutu.decodeIfPresent(String.self, forKey: .agirlik)
         etkinRenk = try? kutu.decodeIfPresent(String.self, forKey: .etkinRenk)
@@ -259,12 +259,12 @@ public struct GelenDosya: Codable, Equatable, Sendable {
 
 public struct IsMuzigi: Codable, Equatable, Sendable {
     public var kimlik: String?
-    public var ad: String
+    public var ad: String?
     public var gecici: Bool
 
     enum CodingKeys: String, CodingKey { case kimlik, ad, gecici }
 
-    public init(kimlik: String?, ad: String, gecici: Bool) {
+    public init(kimlik: String?, ad: String?, gecici: Bool) {
         self.kimlik = kimlik
         self.ad = ad
         self.gecici = gecici
@@ -273,7 +273,7 @@ public struct IsMuzigi: Codable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let kutu = try decoder.container(keyedBy: CodingKeys.self)
         kimlik = try? kutu.decodeIfPresent(String.self, forKey: .kimlik)
-        ad = try kutu.decode(String.self, forKey: .ad)
+        ad = try kutu.decodeIfPresent(String.self, forKey: .ad)
         gecici = try kutu.decode(Bool.self, forKey: .gecici)
     }
 }

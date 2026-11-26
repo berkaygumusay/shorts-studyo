@@ -432,7 +432,7 @@ private struct KarsilastirmaSutunu: View {
         return VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
             if let rapor {
                 VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
-                    olcumSatiri("Kontrol", rapor.gecti.map { $0 ? "Geçti" : "Geçmedi" } ?? "Bilinmiyor")
+                    olcumSatiri("Kontrol", rapor.gecti.map { $0 ? "Geçti" : "Geçmedi" })
                     Text(verbatim: "\(rapor.dusen.count) düşen, \(rapor.uyari.count) uyarı")
                         .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
                 }
@@ -447,11 +447,15 @@ private struct KarsilastirmaSutunu: View {
         .yukseltiKabi()
     }
 
-    private func olcumSatiri(_ baslik: String, _ deger: String) -> some View {
+    private func olcumSatiri(_ baslik: String, _ deger: String?) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Tema.Bosluk.s) {
             Text(verbatim: baslik).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
             Spacer(minLength: 0)
-            Text(verbatim: deger).font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
+            if let deger {
+                Text(verbatim: deger).font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
+            } else {
+                Text(verbatim: "bilinmiyor").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
+            }
         }
     }
 }

@@ -97,7 +97,7 @@ enum Tema {
     static let kenarMalzemeOpakligi = 0.88
 
     enum Yazi {
-        static func stilAltyazi(boyut: Int?, onizlemeEni: CGFloat, agirlik: Font.Weight) -> Font {
+        static func stilAltyazi(boyut: Double?, onizlemeEni: CGFloat, agirlik: Font.Weight) -> Font {
             let punto = boyut.map { CGFloat($0) * onizlemeEni / 1080 } ?? 18
             return .system(size: max(1, punto), weight: agirlik)
         }

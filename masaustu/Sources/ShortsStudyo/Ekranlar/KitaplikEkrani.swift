@@ -525,6 +525,8 @@ private struct MuzikSekmesi: View {
         }
         if let bpm = parca.bpm, let tamsayi = Int(exactly: bpm.rounded(.towardZero)) {
             Text(verbatim: "\(tamsayi) BPM").monospacedDigit()
+        } else if parca.isteSecilebilir {
+            Text(verbatim: "BPM: bilinmiyor").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
         }
         if !parca.lisans.tur.isEmpty { Rozet(metin: parca.lisans.tur) }
     }

@@ -101,7 +101,14 @@ struct BittiEkrani: View {
                                 Rozet(metin: "Stil: \(stil)", tur: .notr)
                             }
                             if let muzik = yanit.muzik {
-                                Rozet(metin: muzik.gecici ? "Geçici müzik" : "Müzik: \(muzik.ad)", tur: .notr)
+                                if muzik.gecici {
+                                    Rozet(metin: "Geçici müzik", tur: .notr)
+                                } else if let ad = muzik.ad {
+                                    Rozet(metin: "Müzik: \(ad)", tur: .notr)
+                                } else {
+                                    Text(verbatim: "Müzik: bilinmiyor")
+                                        .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
+                                }
                             }
                         }
                     }
@@ -405,9 +412,13 @@ private struct KontrolIcerigi: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
             HStack(spacing: Tema.Bosluk.s) {
-                IsaretGorunumu(isaret: rapor.gecti == false ? .hata : .bitti)
-                Text(verbatim: rapor.gecti == true ? "Kontrolden geçti" : (rapor.gecti == false ? "Kontrolden geçmedi" : "Sonuç bilinmiyor"))
-                    .font(Tema.Yazi.baslik2).foregroundStyle(Tema.parlak)
+                if let gecti = rapor.gecti {
+                    IsaretGorunumu(isaret: gecti ? .bitti : .hata)
+                    Text(verbatim: gecti ? "Kontrolden geçti" : "Kontrolden geçmedi")
+                        .font(Tema.Yazi.baslik2).foregroundStyle(Tema.parlak)
+                } else {
+                    Text(verbatim: "Sonuç bilinmiyor").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
+                }
                 Spacer(minLength: 0)
                 Text(verbatim: "\(rapor.dusen.count) düşen, \(rapor.uyari.count) uyarı")
                     .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
@@ -475,9 +486,19 @@ private struct CekimIcerigi: View {
                 Text(verbatim: "\(c.sira + 1)").font(Tema.gunlukKucuk).foregroundStyle(Tema.solukGumus)
                     .frame(height: Tema.Boy.rozet)
                 AkisDuzeni(aralik: Tema.Bosluk.xs) {
-                    Text(verbatim: "\(cekimSuresi(c.bas))–\(cekimSuresi(c.son)) sn")
-                        .font(Tema.Yazi.ikincil).foregroundStyle(Tema.acik).frame(height: Tema.Boy.rozet)
-                    Rozet(metin: c.kaynak)
+                    if let bas = c.bas, let son = c.son {
+                        Text(verbatim: "\(cekimSuresi(bas))–\(cekimSuresi(son)) sn")
+                            .font(Tema.Yazi.ikincil).foregroundStyle(Tema.acik).frame(height: Tema.Boy.rozet)
+                    } else {
+                        Text(verbatim: "Zaman: bilinmiyor")
+                            .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus).frame(height: Tema.Boy.rozet)
+                    }
+                    if let kaynak = c.kaynak {
+                        Rozet(metin: kaynak)
+                    } else {
+                        Text(verbatim: "Kaynak: bilinmiyor")
+                            .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus).frame(height: Tema.Boy.rozet)
+                    }
                     if c.altyazi { Rozet(metin: "Altyazı") }
                     ForEach(c.katmanlar.indices, id: \.self) { i in Rozet(metin: c.katmanlar[i]) }
                     if c.hiz != 1 { Rozet(metin: "\(c.hiz)x") }
@@ -490,14 +511,23 @@ private struct CekimIcerigi: View {
     }
 
     private func kaynakSatiri(_ k: CekimKaynagi) -> some View {
-        HStack(spacing: Tema.Bosluk.s) {
+        let baglanti = k.url.flatMap(guvenliBaglanti)
+        let etiket = Text(verbatim: k.etiket ?? "bilinmiyor")
+            .underline(baglanti != nil)
+            .font(k.etiket == nil ? Tema.Yazi.kucuk : Tema.Yazi.ikincil)
+            .foregroundStyle(k.etiket == nil ? Tema.solukGumus : Tema.ortaGumus)
+        return HStack(spacing: Tema.Bosluk.s) {
             Rozet(metin: k.harf).fixedSize()
-            Text(verbatim: k.kanal).foregroundStyle(Tema.acik)
-            if let baglanti = guvenliBaglanti(k.url) {
-                Link(destination: baglanti) { Text(verbatim: k.etiket).underline() }
-                    .foregroundStyle(Tema.ortaGumus)
+            if let kanal = k.kanal {
+                Text(verbatim: kanal).foregroundStyle(Tema.acik)
             } else {
-                Text(verbatim: k.etiket).foregroundStyle(Tema.ortaGumus)
+                Text(verbatim: "bilinmiyor").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
+            }
+            if let baglanti {
+                Link(destination: baglanti) { etiket }
+                    .accessibilityLabel(Text(verbatim: k.etiket ?? "Kaynağı aç"))
+            } else {
+                etiket
             }
         }
         .font(Tema.Yazi.ikincil)
@@ -509,15 +539,20 @@ private struct CekimZamanSeridi: View {
 
     var body: some View {
         VStack(spacing: Tema.Bosluk.xs) {
-            GeometryReader { alan in
-                if let toplam = liste.sureSn, toplam > 0 {
+            if let toplam = liste.sureSn, toplam > 0, !liste.cekimler.isEmpty {
+                let sureler = liste.cekimler.compactMap(\.sure)
+                let esitPay = 1.0 / Double(liste.cekimler.count)
+                GeometryReader { alan in
                     HStack(spacing: 0) {
                         ForEach(liste.cekimler.indices, id: \.self) { i in
                             let c = liste.cekimler[i]
-                            let en = alan.size.width * CGFloat(min(c.sure / toplam, 1))
+                            let pay = sureler.count == liste.cekimler.count ? min(sureler[i] / toplam, 1) : esitPay
+                            let en = alan.size.width * CGFloat(pay)
                             Rectangle().fill(Tema.yuzey3)
                                 .overlay {
-                                    Text(verbatim: c.kaynak).font(Tema.Yazi.kucukKalin).foregroundStyle(Tema.acik)
+                                    Text(verbatim: c.kaynak ?? "bilinmiyor")
+                                        .font(c.kaynak == nil ? Tema.Yazi.kucuk : Tema.Yazi.kucukKalin)
+                                        .foregroundStyle(c.kaynak == nil ? Tema.solukGumus : Tema.acik)
                                         .lineLimit(1)
                                 }
                                 .overlay(alignment: .trailing) {
@@ -532,13 +567,13 @@ private struct CekimZamanSeridi: View {
                     .frame(width: alan.size.width, height: alan.size.height, alignment: .leading)
                     .clipped()
                 }
+                .frame(height: Tema.Boy.cekimSeridi)
+                .background(Tema.yuzey1, in: Rectangle())
+                .accessibilityHidden(true)
             }
-            .frame(height: Tema.Boy.cekimSeridi)
-            .background(Tema.yuzey1, in: Rectangle())
-            .accessibilityHidden(true)
 
             HStack {
-                Text(verbatim: "0")
+                if liste.sureSn != nil { Text(verbatim: "0") }
                 Spacer()
                 Text(verbatim: liste.sureSn.map { "\(cekimSuresi($0)) sn" } ?? "Süre bilinmiyor")
             }
