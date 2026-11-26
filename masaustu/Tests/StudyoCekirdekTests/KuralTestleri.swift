@@ -3,6 +3,33 @@ import Testing
 @testable import StudyoCekirdek
 
 struct KuralTestleri {
+    @Test func planlama_ekranlari_adim_seridi_gostermez() {
+        for (rota, ekran) in [(Rota.yapilacaklar, EkranAdi.yapilacaklar), (.kuyruk, .kuyruk)] {
+            #expect(ekranSec(rota: rota, kesif: nil, is: nil) == ekran)
+            #expect(!adimSeridiGorunur(rota: rota))
+            #expect(adimSeridiKonumu(rota: rota, kesif: nil, is: nil) == 0)
+        }
+    }
+
+    @Test func planlama_komutlari_kendi_yetenekleriyle_gorunur() {
+        let komutlar = [("todolar", "Yapılacaklar", Rota.yapilacaklar), ("kuyruk", "Kuyruk", .kuyruk)]
+        let kumeler: [Set<String>] = [[], ["stil_hazir"], ["todolar"], ["kuyruk"], ["todolar", "kuyruk"]]
+        for kume in kumeler {
+            let yetenekler = Yetenekler(surum: 3, ozellikler: kume)
+            let kayitlar = paletKayitlari(durum: nil, isPaketi: nil, yetenekler: yetenekler)
+            for (yetenek, baslik, rota) in komutlar {
+                let eslesenler = kayitlar.filter { $0.baslik == baslik }
+                if kume.contains(yetenek) {
+                    #expect(eslesenler.count == 1)
+                    #expect(eslesenler.first?.eylem == .git(rota))
+                    #expect(eslesenler.first?.grup == .komutlar)
+                } else {
+                    #expect(eslesenler.isEmpty)
+                }
+            }
+        }
+    }
+
     @Test func kitaplik_ekrani_adim_seridi_gostermez() {
         #expect(ekranSec(rota: .kitaplik, kesif: nil, is: nil) == .kitaplik)
         #expect(!adimSeridiGorunur(rota: .kitaplik))

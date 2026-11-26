@@ -254,7 +254,7 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: uretim.union(bitti)))
         case "uretim", "uretim-hata", "rapor", "paket":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: uretim))
-        case "ana", "todolar", "kuyruk":
+        case "ana", "todolar", "kuyruk", "todolar-bos":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: planlama))
         case "galeri", "galeri-bos", "galeri-secim", "karsilastir":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: ["asama_sureleri", "kontrol_yapisal"]))
@@ -285,8 +285,13 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     func todolar() async -> ApiSonuc<TodoListesi> {
         let sonuc = oku("v3/todolar.json", TodoListesi.self)
         guard case .tamam(let d, var liste) = sonuc else { return sonuc }
-        liste.ogeler.append(contentsOf: OnizlemeVerileri.ekTodolar)
-        liste.oneriler.append(contentsOf: OnizlemeVerileri.ekTodoOnerileri)
+        if senaryo == "todolar-bos" {
+            liste.ogeler = []
+            liste.oneriler = []
+        } else {
+            liste.ogeler.append(contentsOf: OnizlemeVerileri.ekTodolar)
+            liste.oneriler.append(contentsOf: OnizlemeVerileri.ekTodoOnerileri)
+        }
         return .tamam(durum: d, veri: liste)
     }
     func kuyruk() async -> ApiSonuc<KuyrukDurumu> {
@@ -394,7 +399,8 @@ enum Onizleme {
     static let ekranlar = ["kabuk", "kilit", "acilamadi", "ayarlar", "uyari", "palet", "yeni-kesif", "tur", "konu", "kesif-calisiyor", "kesif-hata",
                             "metin", "metin-muzik-onay", "metin-cakisma", "metin-uyari", "metin-dar", "uretim", "uretim-hata", "rapor", "bitti", "bitti-dar", "paket", "paket-eksik",
                             "tur-uzun", "konu-cok", "konu-bos", "oyun-secimi", "sirada", "ulasilamiyor", "aciliyor", "konum-uzun", "gorsel-galeri", "bilesenler", "kenar-dip"] +
-        OnizlemeVerileri.anaSenaryolari + OnizlemeVerileri.galeriSenaryolari + OnizlemeVerileri.kitaplikSenaryolari
+        OnizlemeVerileri.anaSenaryolari + OnizlemeVerileri.galeriSenaryolari + OnizlemeVerileri.kitaplikSenaryolari +
+        OnizlemeVerileri.planlamaRotalari.keys.sorted()
 
     static let varsayilanBoyut = CGSize(width: 1200, height: 800)
 
@@ -483,13 +489,14 @@ enum Onizleme {
         let galeriSenaryosu = OnizlemeVerileri.galeriSenaryolari.contains(ad)
         let metinKitaplikSenaryosu = OnizlemeVerileri.metinKitaplikSenaryolari.contains(ad)
         let kitaplikBaslangici = OnizlemeVerileri.kitaplikBaslangici(senaryo: ad)
+        let planlamaRotasi = OnizlemeVerileri.planlamaRotalari[ad]
         let senaryo: String? = ["tur": "tur", "kesif-calisiyor": "calisiyor", "kesif-hata": "hata",
                                 "metin-cakisma": "metin-cakisma", "metin-uyari": "metin-uyari", "metin-dar": "metin-dar",
                                 "uretim": "uretim", "uretim-hata": "uretim-hata", "rapor": "rapor", "bitti": "bitti", "bitti-dar": "bitti-dar",
                                 "paket": "paket", "paket-eksik": "paket-eksik", "tur-uzun": "tur-uzun", "konu-cok": "konu-cok", "konu-bos": "konu-bos",
                                 "oyun-secimi": "oyun-secimi", "sirada": "sirada", "ulasilamiyor": "ulasilamiyor", "konum-uzun": "ana-uzun", "uyari": "ana", "kenar-dip": "kenar-uzun",
                                 "ayarlar": "ayarlar"][ad]
-            ?? (OnizlemeVerileri.anaSenaryolari.contains(ad) || galeriSenaryosu || metinKitaplikSenaryosu || kitaplikBaslangici != nil ? ad : nil)
+            ?? (OnizlemeVerileri.anaSenaryolari.contains(ad) || galeriSenaryosu || metinKitaplikSenaryosu || kitaplikBaslangici != nil || planlamaRotasi != nil ? ad : nil)
         let api = OnizlemeAPI(klasor: klasor, kilitli: ad == "kilit", diskGb: ad == "uyari" ? 1.2 : 42.5, senaryo: senaryo)
         let surec = OnizlemeSureci(stderr: ad == "acilamadi" ? [
             "> shorts-arayuz@0.1.0 duman:sunucu",
@@ -544,6 +551,8 @@ enum Onizleme {
                 m.rota = .galeri
             } else if kitaplikBaslangici != nil {
                 m.rota = .kitaplik
+            } else if let planlamaRotasi {
+                m.rota = planlamaRotasi
             } else if OnizlemeVerileri.anaSenaryolari.contains(ad) || ad == "uyari" {
                 m.rota = .ana
             } else {
@@ -564,6 +573,9 @@ enum Onizleme {
                 }
                 if metinKitaplikSenaryosu {
                     try await bekle("iş kitaplığı yetenekleri") { m.yetenek("stil_hazir") && m.yetenek("muzik_kitapligi") }
+                }
+                if planlamaRotasi != nil {
+                    try await bekle("planlama yetenekleri") { m.yetenek("todolar") && m.yetenek("kuyruk") }
                 }
                 if m.durum?.sira.calisan != nil, OnizlemeVerileri.anaSenaryolari.contains(ad) || ad == "uyari" { try await bekle("ilerleme") { m.anaSayfa.ilerleme != nil } }
             }

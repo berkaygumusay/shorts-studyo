@@ -150,6 +150,7 @@ enum OnizlemeVerileri {
     static let galeriSenaryolari = ["galeri", "galeri-bos", "galeri-secim", "karsilastir"]
     static let kitaplikSenaryolari = ["stiller", "marka", "muzik", "muzik-bos"]
     static let metinKitaplikSenaryolari = ["metin", "metin-muzik-onay"]
+    static let planlamaRotalari: [String: Rota] = ["todolar": .yapilacaklar, "kuyruk": .kuyruk, "todolar-bos": .yapilacaklar]
 
     static func isKitaplikOnizlemeMuzigi(senaryo: String) -> String? {
         senaryo == "metin-muzik-onay" ? "m-ornek00001" : nil
@@ -216,6 +217,13 @@ enum OnizlemeVerileri {
                            kesifOzeti("kesif-b2", .turBekliyor, gta, "2026-11-25T08:00:00.000Z")],
                 isler: [isOzeti("is-zelda-kule", "Zelda kule gizemi", zelda, .bekliyor, .metinOnayi, "2026-11-24T07:00:00.000Z")],
                 sira: Sira(calisan: nil, bekleyenler: []), diskBosGb: 42.5, kilitli: false)
+        case "todolar", "todolar-bos", "kuyruk":
+            return DurumYaniti(
+                kesifler: [kesifOzeti("kesif-c3", .taraniyor, hades, olusturma)],
+                isler: [isOzeti("rdr2-ornek-konu", "Örnek konu", rdr2, .calisiyor, .uretim, olusturma),
+                        isOzeti("is-gta6-yeni", "GTA 6 helikopter", gta, .sirada, .uretim, olusturma)],
+                sira: Sira(calisan: "is:rdr2-ornek-konu", bekleyenler: ekKuyrukOgeleri.map(\.etiket)),
+                diskBosGb: 42.5, kilitli: false)
         case "yalniz-suren":
             return DurumYaniti(
                 kesifler: [kesifOzeti("kesif-c3", .taraniyor, hades, "2026-11-26T09:30:00.000Z")],
