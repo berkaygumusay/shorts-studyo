@@ -280,9 +280,30 @@ public struct IsOzeti: Codable, Equatable, Sendable {
     public var asama: Asama
     public var durum: IsDurumu
     public var guncelleme: String
-    public init(ad: String, aday: String, baslik: String, tur: String, oyun: Oyun, kesif: String, asama: Asama, durum: IsDurumu, guncelleme: String) {
+    /// API v3 (isteğe bağlı): işin bulunduğu adım. Eksik, `null` ya da bilinmeyen değer `nil` olur (durum okuması bozulmaz).
+    public var adim: Adim?
+    /// API v3 (isteğe bağlı): iş paketlendi mi. Eksik ya da `null` `nil`.
+    public var paketli: Bool?
+    public init(ad: String, aday: String, baslik: String, tur: String, oyun: Oyun, kesif: String, asama: Asama, durum: IsDurumu, guncelleme: String,
+                adim: Adim? = nil, paketli: Bool? = nil) {
         self.ad = ad; self.aday = aday; self.baslik = baslik; self.tur = tur; self.oyun = oyun; self.kesif = kesif
-        self.asama = asama; self.durum = durum; self.guncelleme = guncelleme
+        self.asama = asama; self.durum = durum; self.guncelleme = guncelleme; self.adim = adim; self.paketli = paketli
+    }
+    enum CodingKeys: String, CodingKey { case ad, aday, baslik, tur, oyun, kesif, asama, durum, guncelleme, adim, paketli }
+    public init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        ad = try c.decode(String.self, forKey: .ad)
+        aday = try c.decode(String.self, forKey: .aday)
+        baslik = try c.decode(String.self, forKey: .baslik)
+        tur = try c.decode(String.self, forKey: .tur)
+        oyun = try c.decode(Oyun.self, forKey: .oyun)
+        kesif = try c.decode(String.self, forKey: .kesif)
+        asama = try c.decode(Asama.self, forKey: .asama)
+        durum = try c.decode(IsDurumu.self, forKey: .durum)
+        guncelleme = try c.decode(String.self, forKey: .guncelleme)
+        // Hoşgörülü: yanlış türde ya da bilinmeyen değer tüm `/api/durum` okumasını düşürmez.
+        adim = ((try? c.decodeIfPresent(String.self, forKey: .adim)) ?? nil).flatMap { Adim(rawValue: $0) }
+        paketli = (try? c.decodeIfPresent(Bool.self, forKey: .paketli)) ?? nil
     }
 }
 
@@ -415,4 +436,31 @@ public struct PaketAyrintisi: Codable, Equatable, Sendable {
         self.kimlik = kimlik; self.ad = ad; self.tarih = tarih; self.dizin = dizin; self.yayin = yayin; self.kontrolRaporu = kontrolRaporu; self.medya = medya
     }
     enum CodingKeys: String, CodingKey { case kimlik, ad, tarih, dizin, yayin, kontrolRaporu = "kontrol_raporu", medya }
+}
+
+// MARK: API v3 yetenekleri
+
+/// `GET /api/yetenekler`: sunucunun o an gerçekten çalışan özellik anahtarları. Anahtar yoksa özellik gizlenir.
+public struct Yetenekler: Equatable, Sendable, Decodable {
+    public var surum: Int
+    public var ozellikler: Set<String>
+    public static let bos = Yetenekler(surum: 0, ozellikler: [])
+
+    public init(surum: Int, ozellikler: Set<String>) { self.surum = surum; self.ozellikler = ozellikler }
+
+    enum CodingKeys: String, CodingKey { case surum, ozellikler }
+    public init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        surum = (try? c.decodeIfPresent(Int.self, forKey: .surum)) ?? 0
+        // Öğe öğe: bir öğenin yanlış türü diğerlerini düşürmez.
+        let liste = (try? c.decodeIfPresent([Oge].self, forKey: .ozellikler)) ?? []
+        ozellikler = Set(liste.compactMap(\.deger).filter { !$0.isEmpty })
+    }
+
+    private struct Oge: Decodable {
+        let deger: String?
+        init(from d: Decoder) throws { deger = try? d.singleValueContainer().decode(String.self) }
+    }
+
+    public func iceriyor(_ anahtar: String) -> Bool { ozellikler.contains(anahtar) }
 }

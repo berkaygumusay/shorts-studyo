@@ -5,6 +5,8 @@ import Foundation
 // MARK: Rota ve ekran
 
 public enum Rota: Hashable, Sendable {
+    /// Ana sayfa: uygulama açılışında varsayılan. Yalnız gezinme sunar; hiçbir kapıyı geçemez.
+    case ana
     case yeni(oyun: String?)
     case kesif(String)
     case isKaydi(String)
@@ -12,10 +14,11 @@ public enum Rota: Hashable, Sendable {
     case paket(String)
 }
 
-public enum EkranAdi: Equatable, Sendable { case yeni, kesif, konu, metin, uretim, bitti, paket }
+public enum EkranAdi: Equatable, Sendable { case ana, yeni, kesif, konu, metin, uretim, bitti, paket }
 
 public func ekranSec(rota: Rota, kesif: Kesif?, is yanit: IsYaniti?) -> EkranAdi {
     switch rota {
+    case .ana: return .ana
     case .yeni: return .yeni
     case .kesif: return kesif?.durum == .konuBekliyor ? .konu : .kesif
     case .paket: return .paket
@@ -27,16 +30,18 @@ public func ekranSec(rota: Rota, kesif: Kesif?, is yanit: IsYaniti?) -> EkranAdi
     }
 }
 
-/// Adım şeridi önceki video ekranında gösterilmez (paketin adım bilgisi yok); kararı çekirdek verir, görünüm uyar.
+/// Adım şeridi ana sayfada ve önceki video ekranında gösterilmez (adım bilgisi yok); kararı çekirdek verir, görünüm uyar.
 public func adimSeridiGorunur(rota: Rota) -> Bool {
-    if case .paket = rota { return false }
-    return true
+    switch rota {
+    case .ana, .paket: return false
+    case .yeni, .kesif, .isKaydi: return true
+    }
 }
 
 /// 0 Oyun · 1 Tür · 2 Konu · 3 Metin · 4 Üretim · 5 Video.
 public func adimSeridiKonumu(rota: Rota, kesif: Kesif?, is yanit: IsYaniti?) -> Int {
     switch rota {
-    case .yeni: return 0
+    case .ana, .yeni: return 0
     case .paket: return 5
     case .kesif:
         guard let k = kesif else { return 0 }
@@ -201,21 +206,93 @@ public enum PaletEylemi: Hashable, Sendable {
     case git(Rota)
     case yeniKesif
     case finderdaGoster(String)
+    /// Ayarlar penceresini açar (gezinme türünden; hiçbir kapıya dokunmaz).
+    case ayarlar
 }
 
-/// Palet yalnız gezinir ya da Finder açar; onay/üretim eylemi tanımlı değildir.
+public enum PaletGrubu: CaseIterable, Equatable, Sendable {
+    case git, bekleyen, isler, videolar, gecmis, komutlar
+
+    public var baslik: String {
+        switch self {
+        case .git: return "Git"
+        case .bekleyen: return "Senden bekleyen"
+        case .isler: return "İşler"
+        case .videolar: return "Videolar"
+        case .gecmis: return "Geçmiş keşifler"
+        case .komutlar: return "Komutlar"
+        }
+    }
+}
+
+public struct PaletKaydi: Equatable, Sendable {
+    public let baslik: String
+    public let eylem: PaletEylemi
+    public let grup: PaletGrubu
+    /// Satırın sağında görünen durum, tarih ya da kısayol ("konu seçimi", "21.11.2026", "⌘N").
+    public let sag: String
+    /// SF Symbols adı.
+    public let simge: String
+}
+
+func paletGrubu(_ b: KenarBolumu) -> PaletGrubu {
+    switch b {
+    case .bekleyen: return .bekleyen
+    case .suren, .tamamlanmayan: return .isler
+    case .video: return .videolar
+    case .gecmis: return .gecmis
+    }
+}
+
+/// Palet yalnız gezinir, Ayarlar'ı açar ya da Finder açar; onay/üretim eylemi tanımlı değildir.
+/// Sıra: Ana sayfa, Yeni video, keşifler, işler, önceki videolar, Finder, Ayarlar.
 /// `paketler`: önceki videolar (gezinme komutu); `paketDizini`: açık önceki videonun klasörü ("Finder'da göster" onda da çalışır).
+public func paletKayitlari(durum: DurumYaniti?, isPaketi: (ad: String, paket: String)?, paketler: [PaketOzeti] = [],
+                           paketDizini: String? = nil) -> [PaletKaydi] {
+    var k: [PaletKaydi] = [
+        PaletKaydi(baslik: "Ana sayfa", eylem: .git(.ana), grup: .git, sag: "⌘0", simge: "house"),
+        PaletKaydi(baslik: "Yeni video", eylem: .yeniKesif, grup: .git, sag: "⌘N", simge: "plus"),
+    ]
+    // Bölüm ve durum yazısı kenar listesiyle aynı kaynaktan (`kenarBolumleri`) gelir; sıra: keşifler, işler, önceki videolar.
+    let kenar = Dictionary(kenarBolumleri(durum: durum, paketler: paketler).tumu.map { ($0.rota, $0) }, uniquingKeysWith: { a, _ in a })
+    func ekle(_ rota: Rota, _ simge: String) {
+        guard let kayit = kenar[rota] else { return }
+        k.append(PaletKaydi(baslik: kayit.ad, eylem: kayit.eylem, grup: paletGrubu(kayit.bolum), sag: kayit.durum, simge: simge))
+    }
+    var goruldu = Set<Rota>()
+    for e in durum?.kesifler ?? [] where goruldu.insert(.kesif(e.kimlik)).inserted { ekle(.kesif(e.kimlik), "sparkle.magnifyingglass") }
+    for i in durum?.isler ?? [] where goruldu.insert(.isKaydi(i.ad)).inserted { ekle(.isKaydi(i.ad), "film") }
+    for p in paketler where goruldu.insert(.paket(p.kimlik)).inserted { ekle(.paket(p.kimlik), "play.rectangle") }
+    if let p = isPaketi, !p.paket.isEmpty, durum?.isler.contains(where: { $0.ad == p.ad && $0.durum == .bitti }) == true {
+        k.append(PaletKaydi(baslik: "Finder'da göster", eylem: .finderdaGoster(p.paket), grup: .komutlar, sag: "Finder", simge: "folder"))
+    }
+    if let d = paketDizini, !d.isEmpty {
+        k.append(PaletKaydi(baslik: "Finder'da göster", eylem: .finderdaGoster(d), grup: .komutlar, sag: "Finder", simge: "folder"))
+    }
+    k.append(PaletKaydi(baslik: "Ayarlar", eylem: .ayarlar, grup: .komutlar, sag: "⌘,", simge: "gearshape"))
+    return k
+}
+
 public func paletKomutlari(durum: DurumYaniti?, isPaketi: (ad: String, paket: String)?, paketler: [PaketOzeti] = [],
                            paketDizini: String? = nil) -> [(baslik: String, eylem: PaletEylemi)] {
-    var k: [(baslik: String, eylem: PaletEylemi)] = [("Yeni keşif", .yeniKesif)]
-    for e in durum?.kesifler ?? [] {
-        k.append(("\(e.oyun?.kisaAd ?? e.girdi) · \(kesifEtiketi(e.durum))", .git(.kesif(e.kimlik))))
+    paletKayitlari(durum: durum, isPaketi: isPaketi, paketler: paketler, paketDizini: paketDizini).map { ($0.baslik, $0.eylem) }
+}
+
+/// Başlıkta büyük/küçük harf, aksan ve Türkçe i/ı ayrımı gözetmeden arar; boş sorgu hepsini verir.
+public func paletSuz(_ kayitlar: [PaletKaydi], sorgu: String) -> [PaletKaydi] {
+    let q = sorgu.trimmingCharacters(in: .whitespacesAndNewlines)
+    if q.isEmpty { return kayitlar }
+    let tr = Locale(identifier: "tr_TR")
+    func ham(_ s: String) -> String { s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: tr).replacingOccurrences(of: "ı", with: "i") }
+    let aranan = ham(q)
+    // Başlık ve durum/tarih yazısı aranır; klavye kısayolu ("⌘N") aranmaz.
+    return kayitlar.filter { ham($0.baslik).contains(aranan) || (!$0.sag.hasPrefix("⌘") && ham($0.sag).contains(aranan)) }
+}
+
+/// Gruplu görünüm: grup sırası sabit (Git, Senden bekleyen, İşler, Videolar, Geçmiş keşifler, Komutlar); boş grup yok; grup içi sıra korunur.
+public func paletGruplari(_ kayitlar: [PaletKaydi]) -> [(grup: PaletGrubu, kayitlar: [PaletKaydi])] {
+    PaletGrubu.allCases.compactMap { g in
+        let l = kayitlar.filter { $0.grup == g }
+        return l.isEmpty ? nil : (grup: g, kayitlar: l)
     }
-    for i in durum?.isler ?? [] {
-        k.append(("\(i.baslik) · \(isEtiketi(durum: i.durum, asama: i.asama))", .git(.isKaydi(i.ad))))
-    }
-    for p in paketler { k.append(("\(p.ad) · önceki video · \(paketTarihiBicimi(p.tarih))", .git(.paket(p.kimlik)))) }
-    if let p = isPaketi, !p.paket.isEmpty, durum?.isler.contains(where: { $0.ad == p.ad && $0.durum == .bitti }) == true { k.append(("Finder'da göster", .finderdaGoster(p.paket))) }
-    if let d = paketDizini, !d.isEmpty { k.append(("Finder'da göster", .finderdaGoster(d))) }
-    return k
 }

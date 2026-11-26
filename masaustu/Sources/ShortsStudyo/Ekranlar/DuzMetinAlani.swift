@@ -88,6 +88,12 @@ struct DuzMetinAlani: NSViewRepresentable {
         tv.isSelectable = true
         k.sonSaltOkunur = saltOkunur
         kaydirma.documentView = tv
+        // İlk yerleşimden sonra en üste: kısa kutuda ilk satır üst kenara yapışık kalmasın (üst iç boşluk görünsün).
+        DispatchQueue.main.async { [weak kaydirma] in
+            guard let kaydirma else { return }
+            kaydirma.contentView.scroll(to: .zero)
+            kaydirma.reflectScrolledClipView(kaydirma.contentView)
+        }
         baglan?(k.kimlik, { [weak tv] in tv?.string })
         return kaydirma
     }

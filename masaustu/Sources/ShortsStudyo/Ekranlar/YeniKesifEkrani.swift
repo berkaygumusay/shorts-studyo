@@ -1,81 +1,88 @@
 import SwiftUI
 import StudyoCekirdek
 
-/// Tek sütun, en çok 520 pt: mockup'taki `.pad` (ekranlar-native.html, 1).
-private struct TekSutun<I: View>: View {
+private struct AkisSayfasi<I: View>: View {
     @ViewBuilder let icerik: () -> I
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) { icerik() }
-                .frame(maxWidth: 520, alignment: .leading)
-                .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 20)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-}
 
-/// Üstte "Oyun" seçili, "Film / dizi · yakında" kilitli.
-private struct KaynakTuruSatiri: View {
     var body: some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 5) {
-                Text(verbatim: "●").font(.system(size: 9)).accessibilityHidden(true)
-                Text(verbatim: "Oyun")
+        KaydirmaAlani {
+            SayfaDuzeni {
+                VStack(alignment: .leading, spacing: Tema.Boy.bolumAra) { icerik() }
+                    .padding(.top, Tema.Boy.kahramanUstPay)
+                    .padding(.bottom, Tema.Bosluk.xxl)
             }
-            .font(.system(size: 12, weight: .medium)).foregroundStyle(Tema.parlak)
-            .padding(.horizontal, 12).padding(.vertical, 6)
-            .background(Tema.dugmeZemin, in: RoundedRectangle(cornerRadius: 6))
-            .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Tema.seciliCerceve, lineWidth: 1) }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(verbatim: "Oyun"))
-            .accessibilityAddTraits(.isSelected)
-            Text(verbatim: "Film / dizi · yakında")
-                .font(.system(size: 12, weight: .medium)).foregroundStyle(Tema.soluk)
-                .padding(.horizontal, 12).padding(.vertical, 6)
-                .background(Tema.dugmeZemin.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
-                .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Tema.cizgi, lineWidth: 1) }
-                .accessibilityLabel(Text(verbatim: "Film ve dizi, yakında, kilitli"))
         }
+        .background(Tema.tuval)
     }
-}
-
-private func bolum(_ ad: String) -> some View {
-    BolumBasligi(metin: ad).padding(.top, 14).padding(.bottom, 6)
 }
 
 // MARK: Giriş (rota .yeni)
 
 struct YeniKesifEkrani: View {
-    @State private var giris: KesifBaslatici
-    @State private var metin: String
-    @FocusState private var odakta: Bool
+    private let model: StudyoModeli
+    private let onek: String?
 
     init(model: StudyoModeli, onek: String?) {
-        _giris = State(initialValue: model.kesifBaslatici())
-        _metin = State(initialValue: oyunAdiSinirla(onek ?? ""))
+        self.model = model
+        self.onek = onek
     }
 
     var body: some View {
-        TekSutun {
-            KaynakTuruSatiri()
-            bolum("Oyun")
-            HStack(spacing: 8) {
-                TextField("", text: $metin, prompt: Text(verbatim: "Oyun adı").foregroundStyle(Tema.ikincil))
-                    .alan().focused($odakta)
-                    .accessibilityLabel(Text(verbatim: "Oyun adı"))
-                    .onSubmit { giris.ara(metin) }   // Return yalnız aramayı başlatır
-                    .onChange(of: metin) { _, yeni in
-                        let s = oyunAdiSinirla(yeni)
-                        if s != yeni { metin = s }
-                    }
-                Button { giris.ara(metin) } label: { Text(verbatim: "Ara") }
-                    .buttonStyle(BirincilDugmeStili()).focusEffectDisabled()
-                    .disabled(!giris.araEtkin(metin))
+        let son = sonOyunlar(durum: model.durum)
+        AkisSayfasi {
+            OyunKahramani(
+                model: model,
+                baslik: "Hangi oyunun videosunu yapıyoruz?",
+                sonOyunlar: son,
+                ornekler: son.isEmpty ? ["GTA 6", "Red Dead Redemption 2", "Zelda", "Elden Ring"] : [],
+                baslangic: oyunAdiSinirla(onek ?? ""),
+                genislik: Tema.Boy.kahramanEnCok,
+                ekran: .yeni,
+                otomatikOdak: true
+            )
+            .frame(maxWidth: Tema.Boy.kahramanEnCok, alignment: .leading)
+
+            HStack(spacing: Tema.Bosluk.s) {
+                Text(verbatim: "Kaynak").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
+                Rozet(metin: "Oyun", tur: .parlak)
+                    .accessibilityLabel(Text(verbatim: "Kaynak: oyun, seçili"))
+                    .accessibilityAddTraits(.isSelected)
+                Rozet(metin: "Film ve dizi yakında", tur: .bilinmiyor, simge: "lock")
+                    .accessibilityLabel(Text(verbatim: "Film ve dizi, yakında, kilitli"))
             }
-            if let h = giris.istek.hata { HataKutusu(ileti: h).padding(.top, 12) }
+
+            AnaSayfaAdimlari(genislik: Tema.Boy.kahramanEnCok)
         }
-        .onAppear { giris.gorunduYa(); odakta = metin.isEmpty }   // dolu alan seçili açılmasın
-        .onDisappear { giris.ayrildi() }
+    }
+}
+
+private struct OyunKunyesi: View {
+    let oyun: Oyun
+
+    var body: some View {
+        let sekil = RoundedRectangle(cornerRadius: Tema.Kose.kart)
+        HStack(alignment: .center, spacing: Tema.Bosluk.l) {
+            Text(verbatim: oyun.kisaAd)
+                .font(Tema.Yazi.kutuAd).foregroundStyle(Tema.acik)
+                .minimumScaleFactor(0.6).lineLimit(2).multilineTextAlignment(.center)
+                .padding(.horizontal, Tema.Bosluk.xs)
+                .frame(width: Tema.Boy.anaKutu, height: Tema.Boy.anaKutu)
+                .background(Tema.yuzey2, in: sekil)
+                .overlay { sekil.strokeBorder(Tema.kartCizgi, lineWidth: 1) }
+
+            VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+                Text(verbatim: oyun.ad).font(Tema.Yazi.baslik1).foregroundStyle(Tema.parlak).lineLimit(2)
+                HStack(spacing: Tema.Bosluk.s) {
+                    Rozet(metin: "Tanındı", tur: .notr, simge: "checkmark")
+                    if let yayinci = oyun.yayinci {
+                        Text(verbatim: yayinci).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: Tema.Boy.kahramanEnCok, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: "Tanınan oyun: \(oyun.ad)" + (oyun.yayinci.map { ", \($0)" } ?? "")))
     }
 }
 
@@ -85,129 +92,227 @@ struct KesifSurecEkrani: View {
     let oturum: KesifOturumu
     let model: StudyoModeli
     let kesif: Kesif
+    @Environment(\.sayfaPayi) private var sayfaPayi
 
     var body: some View {
         let gorunum = yeniKesifGorunumu(kesif: kesif, sira: model.durum?.sira)
-        TekSutun {
-            KaynakTuruSatiri()
-            switch gorunum {
-            case .giris:
-                EmptyView()
-            case .calisiyor(let sirada):
-                kutu {
-                    durumSatiri(sirada: sirada, metin: "Oyun aranıyor…")
-                    iptalDugmesi
-                }.padding(.top, 14)
-            case .oyunSecimi(let secenekler):
-                Text(verbatim: "Hangisini kastettin?").font(Tema.baslik).foregroundStyle(Tema.parlak)
-                    .accessibilityAddTraits(.isHeader).padding(.top, 14).padding(.bottom, 8)
-                kartlar {
-                    ForEach(Array(secenekler.enumerated()), id: \.offset) { _, b in
-                        SecimKarti(baslik: b.ad, aciklama: b.aciklama, secili: false, kilitli: false) { oturum.oyunSec(b.ad) }
-                            .disabled(oturum.yenidenKapali)
-                    }
+        VStack(spacing: 0) {
+            AkisSayfasi {
+                switch gorunum {
+                case .giris:
+                    EmptyView()
+                case .calisiyor(let sirada):
+                    taramaDurumu(baslik: "Oyun aranıyor", sirada: sirada)
+                case .oyunSecimi(let secenekler):
+                    oyunSecimi(secenekler)
+                case .turSecimi(let oyun, let turler):
+                    OyunKunyesi(oyun: oyun)
+                    turSecimi(turler)
+                case .taraniyor(let turAdi, let sirada):
+                    taramaDurumu(baslik: "\(turAdi) konuları aranıyor", sirada: sirada)
+                case .iptalEdildi:
+                    taramaSonucu(hata: nil)
+                case .hata(let ileti):
+                    taramaSonucu(hata: ileti)
                 }
-            case .turSecimi(let oyun, let turler):
-                tanindi(oyun)
-                bolum("Tür")
-                kartlar {
-                    ForEach(turler, id: \.anahtar) { t in
-                        SecimKarti(baslik: t.ad, aciklama: turKartAciklamasi(t), secili: oturum.isaretliTur == t.anahtar, kilitli: t.kilitli) {
-                            oturum.turIsaretle(t.anahtar)
-                        }
-                    }
+
+                if let h = oturum.adimIstegi.hata {
+                    HataKutusu(ileti: h)
+                        .frame(maxWidth: Tema.Boy.kahramanEnCok, alignment: .leading)
                 }
-                HStack(spacing: 12) {
-                    Button { oturum.taramayiBaslat() } label: { Text(verbatim: "Taramayı başlat") }
-                        .buttonStyle(BirincilDugmeStili()).focusEffectDisabled()
-                        .disabled(!oturum.taramaEtkin)
-                }.padding(.top, 18)
-            case .taraniyor(let turAdi, let sirada):
-                if let o = kesif.oyun { tanindi(o) }
-                kutu {
-                    durumSatiri(sirada: sirada, metin: "\(turAdi) · konular aranıyor…")
-                    if !oturum.olaylar.isEmpty { OlayGunlugu(olaylar: oturum.olaylar) }
-                    iptalDugmesi
-                }.padding(.top, 12)
-            case .iptalEdildi:
-                BilgiKutusu(metin: "iptal edildi").padding(.top, 14)
-                yeniKesifDugmesi
-            case .hata(let ileti):
-                HataKutusu(ileti: ileti).padding(.top, 14)
-                yeniKesifDugmesi
             }
-            if let h = oturum.adimIstegi.hata { HataKutusu(ileti: h).padding(.top, 12) }
+
+            if case .turSecimi(_, let turler) = gorunum {
+                altCubuk(turler)
+            }
         }
     }
 
-    private func tanindi(_ o: Oyun) -> some View {
-        Text(verbatim: tanindiSatiri(o)).font(.system(size: 12)).foregroundStyle(Tema.ikincil).textSelection(.enabled)
-            .padding(.top, 14)
-    }
+    private func oyunSecimi(_ secenekler: [Belirsiz]) -> some View {
+        VStack(alignment: .leading, spacing: Tema.Bosluk.l) {
+            VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+                Text(verbatim: "Hangisini kastettin?")
+                    .font(Tema.Yazi.baslik1).foregroundStyle(Tema.parlak)
+                    .accessibilityAddTraits(.isHeader)
+                Text(verbatim: "“\(kesif.girdi)” için birden çok oyun bulundu.")
+                    .font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+            }
 
-    private func kutu<I: View>(@ViewBuilder _ icerik: () -> I) -> some View {
-        VStack(alignment: .leading, spacing: 12) { icerik() }
-            .frame(maxWidth: .infinity, alignment: .leading).kart()
-    }
-
-    private func kartlar<I: View>(@ViewBuilder _ icerik: () -> I) -> some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10, alignment: .top), GridItem(.flexible(), spacing: 10, alignment: .top)], alignment: .leading, spacing: 10) {
-            icerik()
+            VStack(spacing: Tema.Bosluk.s) {
+                ForEach(Array(secenekler.enumerated()), id: \.offset) { _, b in
+                    Button { oturum.oyunSec(b.ad) } label: {
+                        HStack(spacing: Tema.Bosluk.s) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(verbatim: b.ad).font(Tema.Yazi.baslik2).foregroundStyle(Tema.parlak)
+                                Text(verbatim: b.aciklama).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").foregroundStyle(Tema.solukGumus)
+                        }
+                        .padding(.horizontal, Tema.Bosluk.l)
+                        .frame(minHeight: 64)
+                    }
+                    .gorselKart()
+                    .disabled(oturum.yenidenKapali)
+                    .accessibilityLabel(Text(verbatim: "\(b.ad). \(b.aciklama)"))
+                }
+            }
         }
+        .frame(maxWidth: Tema.Boy.kahramanEnCok, alignment: .leading)
+    }
+
+    private func turSecimi(_ turler: [KesifTuru]) -> some View {
+        let kilitliler = turler.filter(\.kilitli)
+        return VStack(alignment: .leading, spacing: Tema.Bosluk.l) {
+            SayfaBolumu(metin: "Tür seç")
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: Tema.Boy.anaKartEnAz), spacing: Tema.Boy.oluk, alignment: .top)],
+                alignment: .leading,
+                spacing: Tema.Boy.oluk
+            ) {
+                ForEach(turler.filter { !$0.kilitli }, id: \.anahtar) { t in
+                    let secili = oturum.isaretliTur == t.anahtar
+                    Button { oturum.turIsaretle(t.anahtar) } label: {
+                        VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+                            Image(systemName: turSimgesi(t.anahtar))
+                                .font(Tema.Yazi.durumSimgesi).foregroundStyle(secili ? Tema.parlak : Tema.acik)
+                            Text(verbatim: t.ad).font(Tema.Yazi.baslik2).foregroundStyle(Tema.parlak)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text(verbatim: t.aciklama).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(Tema.Bosluk.l)
+                        .frame(maxWidth: .infinity, minHeight: Tema.Boy.turKart, alignment: .topLeading)
+                    }
+                    .gorselKart(secili: secili)
+                    .accessibilityLabel(Text(verbatim: "\(t.ad). \(t.aciklama)"))
+                    .accessibilityAddTraits(secili ? .isSelected : [])
+                }
+            }
+            if !kilitliler.isEmpty {
+                let adlar = kilitliler.map(\.ad).joined(separator: ", ")
+                Label {
+                    Text(verbatim: "Yakında: \(adlar)")
+                } icon: {
+                    Image(systemName: "lock")
+                }
+                .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
+                .lineLimit(1)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: "Yakında, kilitli: \(adlar)"))
+            }
+        }
+    }
+
+    private func altCubuk(_ turler: [KesifTuru]) -> some View {
+        let secili = turler.first { $0.anahtar == oturum.isaretliTur }
+        return HStack(spacing: Tema.Bosluk.m) {
+            Text(verbatim: secili.map { "Seçili tür: \($0.ad)" } ?? "Bir tür seç")
+                .font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus).lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button { oturum.taramayiBaslat() } label: { Text(verbatim: "Taramayı başlat") }
+                .dugme(.birincil, .buyuk)
+                .disabled(!oturum.taramaEtkin)
+        }
+        .padding(.horizontal, sayfaPayi)
+        .padding(.vertical, Tema.Bosluk.m)
+        .background(Tema.tuval)
+        .overlay(alignment: .top) { Rectangle().fill(Tema.cizgi).frame(height: 1) }
     }
 
     @ViewBuilder
-    private func durumSatiri(sirada: Bool, metin: String) -> some View {
-        if sirada {
-            Text(verbatim: "sırada — üretim bitince başlar").font(Tema.govde).foregroundStyle(Tema.orta)
-        } else {
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small).tint(Tema.gumus)
-                Text(verbatim: metin).font(Tema.govde).foregroundStyle(Tema.metin)
+    private func taramaDurumu(baslik: String, sirada: Bool) -> some View {
+        let olaylar = oturum.olaylar
+        if let oyun = kesif.oyun { OyunKunyesi(oyun: oyun) }
+
+        VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
+            VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
+                Text(verbatim: sirada ? "Sırada" : baslik)
+                    .font(Tema.Yazi.canliAd).foregroundStyle(Tema.parlak)
+                    .accessibilityAddTraits(.isHeader)
+                if sirada {
+                    Text(verbatim: "Süren üretim bitince tarama kendiliğinden başlar.")
+                        .font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+                } else {
+                    IlerlemeCizgisi(deger: nil, etiket: "Tarama sürüyor")
+                }
+
+                if let o = olaylar.last {
+                    Text(verbatim: o.ileti).font(Tema.Yazi.canliAdim)
+                        .foregroundStyle(o.tur == .hata ? Tema.hataMetin : Tema.parlak)
+                }
+                ForEach(olaylar.dropLast().suffix(4).reversed(), id: \.sira) { o in
+                    HStack(spacing: Tema.Bosluk.s) {
+                        Text(verbatim: saatBicimi(o.zaman))
+                            .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus).monospacedDigit()
+                        Text(verbatim: o.ileti).font(Tema.Yazi.ikincil)
+                            .foregroundStyle(o.tur == .hata ? Tema.hataMetin : Tema.ortaGumus).lineLimit(1)
+                    }
+                }
+                if olaylar.count > 5 {
+                    DisclosureGroup {
+                        OlayGunlugu(olaylar: olaylar)
+                    } label: {
+                        Text(verbatim: "Bütün günlük (\(olaylar.count))")
+                    }
+                    .disclosureGroupStyle(TemaAcilirStili())
+                }
             }
-            .accessibilityElement(children: .combine)
+            .padding(Tema.Bosluk.xl)
+            .frame(maxWidth: Tema.Boy.kahramanEnCok, alignment: .leading)
+            .yukseltiKabi()
+
+            Button { oturum.iptal() } label: { Text(verbatim: "İptal") }
+                .dugme(.sessiz, .orta)
+                .disabled(oturum.yenidenKapali)
+                .frame(maxWidth: .infinity, alignment: .trailing)
         }
+        .frame(maxWidth: Tema.Boy.kahramanEnCok, alignment: .leading)
     }
 
-    private var iptalDugmesi: some View {
-        Button { oturum.iptal() } label: { Text(verbatim: "İptal") }
-            .buttonStyle(IkincilDugmeStili()).focusEffectDisabled()
-            .disabled(oturum.yenidenKapali)
-    }
+    @ViewBuilder
+    private func taramaSonucu(hata: String?) -> some View {
+        if let oyun = kesif.oyun { OyunKunyesi(oyun: oyun) }
 
-    private var yeniKesifDugmesi: some View {
-        Button { oturum.yeniKesif(ayniOyunla: false) } label: { Text(verbatim: "Yeni keşif") }
-            .buttonStyle(IkincilDugmeStili()).focusEffectDisabled().padding(.top, 12)
+        VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
+            Label {
+                Text(verbatim: hata == nil ? "Tarama iptal edildi" : "Tarama tamamlanamadı")
+            } icon: {
+                Image(systemName: hata == nil ? "stop.circle" : "xmark.octagon")
+                    .foregroundStyle(hata == nil ? Tema.acik : Tema.hata)
+            }
+            .font(Tema.Yazi.baslik2).foregroundStyle(Tema.parlak)
+            .accessibilityAddTraits(.isHeader)
+
+            if let hata {
+                HataKutusu(ileti: hata)
+                Text(verbatim: "Aynı oyunla yeniden deneyebilir ya da başka bir oyun arayabilirsin.")
+                    .font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+            }
+
+            HStack(spacing: Tema.Bosluk.m) {
+                Button { oturum.yeniKesif(ayniOyunla: true) } label: { Text(verbatim: "Aynı oyunla yeniden") }
+                    .dugme(.birincil, .orta)
+                Button { oturum.yeniKesif(ayniOyunla: false) } label: { Text(verbatim: "Başka oyun") }
+                    .dugme(.ikincil, .orta)
+            }
+        }
+        .padding(Tema.Bosluk.xl)
+        .frame(maxWidth: Tema.Boy.kahramanEnCok, alignment: .leading)
+        .yukseltiKabi()
     }
 }
 
-/// Oyun ya da tür kartı: tek tıklama seçer; seçili kart gümüş çerçeveli. Aynı satırdaki kartlar eşit yükseklikte.
-private struct SecimKarti: View {
-    let baslik: String
-    let aciklama: String
-    let secili: Bool
-    let kilitli: Bool
-    let eylem: () -> Void
-
-    var body: some View {
-        Button(action: eylem) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    if secili { Text(verbatim: "●").font(.system(size: 9)).foregroundStyle(Tema.parlak).accessibilityHidden(true) }
-                    Text(verbatim: baslik).font(Tema.govdeKalin).foregroundStyle(Tema.parlak)
-                    Spacer(minLength: 0)
-                }
-                Text(verbatim: aciklama).font(.system(size: 12)).foregroundStyle(Tema.ikincil)
-                    .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .kart(secili: secili)
-        }
-        .buttonStyle(KartDugmeStili()).focusEffectDisabled()
-        .disabled(kilitli)
-        // `.ignore` düğmenin basma eylemini de düşürürdü: yalnız etiket verilir, eylem korunur.
-        .accessibilityLabel(Text(verbatim: kilitli ? "\(baslik), yakında, kilitli" : "\(baslik). \(aciklama)"))
-        .accessibilityAddTraits(secili ? [.isButton, .isSelected] : .isButton)
+func turSimgesi(_ anahtar: String) -> String {
+    switch anahtar {
+    case "easter-egg", "easter_egg": "sparkles"
+    case "gizem": "questionmark.circle"
+    case "ufo": "circle.hexagongrid"
+    case "hata": "exclamationmark.triangle"
+    case "kesilen": "scissors"
+    case "hizli": "hare"
+    case "kurgu": "text.book.closed"
+    default: "square.grid.2x2"
     }
 }
 
@@ -225,7 +330,7 @@ struct OlayGunlugu: View {
 
     var body: some View {
         ScrollViewReader { vekil in
-            ScrollView {
+            KaydirmaAlani {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     ForEach(olaylar, id: \.sira) { o in
                         HStack(alignment: .firstTextBaseline, spacing: 6) {

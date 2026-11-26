@@ -1,0 +1,68 @@
+# Plan 3 frontend: tasarım, plan, kararlar
+
+Dal `plan-3-frontend`, taban e0e0d6b. Bağlayıcı: `docs/superpowers/specs/2026-11-25-plan-3-superapp.md`.
+
+## Tasarım yönü: "karanlık kurgu odası"
+
+Uygulama renksizdir; rengi yalnız videonun karesi verir. Konu: dikey Shorts kurgusu. İmza öğesi **oynatma çizgisi (playhead)**:
+2 pt parlak gümüş dikey çizgi. Kenarda seçili satırı, adım şeridinde bulunulan yeri, ilerlemede ucu gösterir; kullanıcı gezindiğinde
+kayar. Başka süs yok (parıltı, gradyan zemin, cam yığını yok). İkinci dil: gerçek 9:16 ve 16:9 kare kutuları.
+
+Renk (nötr, mavi tonsuz): tuval `#000000`; yüzey1 `#0C0C0D`; yüzey2 `#151516`; yüzey3 (hover/seçili) `#1F1F21`; çizgi beyaz %9,
+belirgin çizgi beyaz %16; gümüş parlak `#F5F5F6`, açık `#D6D6D9`, orta `#A3A3A8`, soluk `#85858B` (siyahta ≥ 4.5:1); hata `#E5484D`.
+
+Yazı: yalnız SF Pro (görüntü başlıkları `.width(.expanded)` semibold; sistem yazısı, indirme yok), metin belgesi New York, günlük SF Mono.
+Ölçek: görüntü 30/expanded, başlık1 22/expanded, başlık2 17 semibold, gövde 14, ikincil 13, küçük 12 (en küçük). Sayılar `.monospacedDigit()`.
+Cümle düzeni; TÜMÜ BÜYÜK başlık, "A · B · C" zinciri, süs numarası yok.
+
+Boşluk 4/8/12/16/24/32/48. Köşe: kontrol 8, kart 12, kahraman alan 16, rozet kapsül, kare görsel 8. Yükseklik: düğme büyük 44 / orta 34 /
+küçük 28; arama kahraman 60, üst çubuk araması 32. Gölge yalnız yüzen katmanda (⌘K, toast).
+Hareket: 0,12 sn hover, 0,22 sn yay seçim/playhead; girişte kendiliğinden animasyon yok; reduce motion'da yalnız solma. Reduce transparency'de
+malzeme yerine düz yüzey.
+
+Düğme aileleri: **birincil** (parlak gümüş dolgu, siyah yazı; ekranda en çok bir), **ikincil** (yüzey2 + çizgi), **sessiz** (zeminsiz, hover'da
+yüzey), **tehlike** (kırmızı yazı, yalnız gerçek yıkıcı/hata), **simge** (kare). Beş hâl: olağan, hover, basılı, odak (2 pt dış halka), devre dışı.
+
+Düzen: kenar 232 pt (Ana sayfa, Yeni video, sonra süren/bekleyen kayıtlar ve videolar) · üst çubuk 52 pt (konum, sağda 260 pt ⌘K alanı, işlem yeri) ·
+içerik en çok 1280 pt, ortalı, kenar payı 32 (dar pencerede 24).
+
+```
+Ana sayfa                                       Konu (≥1200)
+┌────┬──────────────────────────────┐   ┌────┬──────────────────────┬───────────┐
+│    │ Hangi oyunun videosu?        │   │    │ adım şeridi          │ 16:9 kare │
+│ k  │ [🔍 oyun adı …        Bul ]  │   │ k  │ süz: hepsi|seçilebilir sırala    │
+│ e  │  son oyunlar (çip)           │   │ e  │ ┌─16:9─┐ ┌─16:9─┐    │ kanıt     │
+│ n  │ Senden bekleyen | Süren iş   │   │ n  │ │      │ │      │    │ kaynaklar │
+│ a  │  kare+ad+ne bekliyor  ilerl. │   │ a  │ └──────┘ └──────┘    │           │
+│ r  │ Son videolar  ▯▯▯▯▯ (9:16)   │   │ r  │ başlık, kanıt gücü   │ [Bu konuyla devam]
+└────┴──────────────────────────────┘   └────┴──────────────────────┴───────────┘
+```
+Dar pencerede (<1100) yan ayrıntı alt çubuğa iner; "Bu konuyla devam" her zaman görünür.
+
+Özgünlük gözden geçirmesi: ilk taslaktaki kart ızgarası + ışıltılı kahraman + rozet çipleri şablondu. Değişen: playhead tek imza; bölümler
+kutusuz (boşluk ve hizayla ayrılır), kart yalnız görüntülü nesnede; bekleyen/süren öğeler satır; ekranda tek birincil düğme.
+
+## Kararlar
+- Alt ajanlar: Sonnet kodlar, Opus denetler; soru sorulmadığı için brainstorm/plan onayı yerine bu belge geçer (geri alınabilir).
+- Sabit HStack kabuk korunur (`NavigationSplitView` yok): kenar malzemesi ekran dışı çizimde yakalanmıyor; kayıp: sistem daraltması.
+  <1000 değil 900 en az genişlik korunur. Spec'in "standart SplitView" önerisine bilinçli istisna.
+- Ana sayfadaki büyük alan oyun aramasıdır; ⌘K üst çubukta küçük ve ayrı görünür. Yeni video ekranı da aynı büyük alanı kullanır.
+- "Son oyunlar" yalnız `/api/durum` kayıtlarından türetilir; uydurma öneri yok.
+- Ana sayfa yalnız var olan uçlardan: `durum`, `paketler`, `is/:ad` (yalnız süren iş), kanca karesi (`medya`/`paketMedya`). Sahte satır/düğme yok.
+- "Galeri · Plan 3" satırı kaldırılır; galeri F3'te ucu varsa gelir.
+- Ana sayfadaki "senden bekleyen" yalnız gezinir; hiçbir kapıyı geçmez. Konu kapısı yalnız "Bu konuyla devam" tıklaması.
+- Önizleme görselleri kodla çizilen sentetik karelerdir; gerçek paketten/ağdan hiçbir şey kopyalanmaz.
+- F2 ekranları (metin, üretim, bitti, paket) bu aşamada yeniden tasarlanmaz; eski `Tema` adları takma ad olarak yaşar, görünüm bozulmaz.
+
+## F1 sonu (2026-11-26) — rapor
+Commit aralığı `e0e0d6b..7277847` (21 commit). Swift: 588 test / 55 suite geçti (başlangıç 458). Önizleme ve testler ekransız (`EkransizPencere`; ölçümde ekranda 0 pencere).
+Yapılan: tasarım sistemi (Tasarim/: metal birincil, beş düğme ailesi, kahraman arama, görsel kart, rozet/çip/segment, oynatma çizgisi, toast, boş/yükleniyor), kabuk (kenar bölümleri, zaman cetveli, gruplu ⌘K), ana sayfa (kahraman, eylemli bekleyen kartları, canlı iş kartı, 9:16 raf, boş hâl), oyun/oyun seçimi/tür/tarama, konu seçimi (görselli ızgara, süzgeç, sıralama, ayrıntı paneli).
+Ek kararlar:
+- Kodlama Sonnet → Codex'e geçti (kullanıcı kararı, 2026-11-26); T4a sonrası bütün kod Codex, derleme/test/çizim/commit oturumda, denetim Opus.
+- Kaydırma çubuğu sistemin `NSScroller.preferredScrollerStyle`'ını izler (fare bağlı/"Her zaman" tercihinde kalıcı çubuk, sağ kenar hizası kayar; sistem tercihi önce). UserDefaults/CFPreferences güvenlik kuralı gevşetilmedi.
+- Keşif başlatıcısı kendi ekranının rotasına bağlı (`BaslaticiEkrani`).
+- Konu kapısı: "Bu konuyla devam" yalnız incelenen = seçili konu VE ayrıntı (kaynaklar) görünürken açık; seçilemeyen konu incelenebilir ama seçilemez. Panel içerik ≥ 940 pt'de yanda, dar pencerede "Ayrıntı" açılmadan devam kapalı.
+- İşi başlamış `konu_bekliyor` keşfi "Geçmiş keşifler"e düşer ("konu seçildi").
+Olaylar: kodlayıcının toplu önizleme betiği ekranda pencere açtı (durduruldu, ekransız çizimle kalıcı çözüldü); bir kodlayıcı yük testi için sahipsiz `yes` süreçleri bıraktı (ana oturum kapattı; yapay yük yasaklandı).
+Doğrulanmayan: uygulama hiç canlı açılmadı (duman --dene yasak) — Tab/odak, VoiceOver, Ayarlar (`openSettings`), macOS 26 cam, gerçek kaydırma, hover animasyonu, gerçek `i.ytimg.com` küçük resimleri. Son T3 tur 2 + T4/T5 denetimi dar tutuldu (yüksek riskli noktalar).
+Önce/sonra: `.superpowers/plan3-sonra/once-sonra-{ana,yeni,tur,konu}.png`; son PNG'ler `.superpowers/plan3-sonra/f1-son/` (1000/1280/1728).

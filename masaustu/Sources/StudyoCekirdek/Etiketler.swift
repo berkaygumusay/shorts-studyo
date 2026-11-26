@@ -23,6 +23,11 @@ public func adimAdi(_ adim: Adim) -> String {
 
 public let DISK_ESIGI_GB = 2.0
 
+/// Disk boş alanı tek biçimde: "42,5 GB" (Türkçe ondalık virgül, bir hane).
+public func diskBicimi(_ gb: Double) -> String {
+    String(format: "%.1f", gb).replacingOccurrences(of: ".", with: ",") + " GB"
+}
+
 public let KILIT_PERDESI_ILETISI = "isler/.arayuz.kilitli dosyasını incele, sil, sonra aç"
 
 public let CIKIS_SORUSU = "Üretim sürüyor; çıkarsan iş yarıda kalır. Yine de çık?"

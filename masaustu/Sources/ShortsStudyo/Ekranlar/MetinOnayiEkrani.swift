@@ -14,6 +14,7 @@ extension EnvironmentValues {
 /// Hiçbir düğmeye kısayol ya da varsayılan eylem bağlı değildir: "Onayla ve üret" yalnız tıklamayla (ya da odaktaki düğmeye Space ile) gider.
 /// Yerleşim: üst başlık, orta iki sütun (her biri kendi kaydırmasıyla), altta HER ZAMAN görünen düzeltme/onay çubuğu.
 struct MetinOnayiEkrani: View {
+    @Environment(\.sayfaPayi) private var sayfaPayi
     let isOturumu: IsOturumu
     /// Ekran görününce bir kez kurulur (üst görünümün her çiziminde yeniden kurulmaz); yanıt yoksa kurulmaz.
     @State private var o: MetinOnayiOturumu?
@@ -40,14 +41,14 @@ struct MetinOnayiEkrani: View {
                     Button { o.yenidenOku() } label: { Text(verbatim: "Yeniden oku") }
                         .buttonStyle(IkincilDugmeStili()).focusEffectDisabled()
                 }
-                .padding(.horizontal, 16).padding(.top, 4)
+                .padding(.horizontal, sayfaPayi).padding(.top, 4)
                 Spacer(minLength: 0)
             } else {
                 HStack(alignment: .top, spacing: 16) {
                     SolSutun(o: o).frame(maxWidth: .infinity)
                     SagSutun(o: o).frame(width: 250)
                 }
-                .padding(.horizontal, 16).padding(.top, 6)
+                .padding(.horizontal, sayfaPayi).padding(.top, 6)
                 .frame(maxHeight: .infinity)
             }
             AltCubuk(o: o)
@@ -67,7 +68,7 @@ struct MetinOnayiEkrani: View {
             if let g = o.geriDonusSatiri { UyariSatiri(metin: g) }
             if let g = o.goruntuYetersizSatiri { UyariSatiri(metin: g) }
         }
-        .padding(.horizontal, 16).padding(.top, 2).padding(.bottom, 4)
+        .padding(.horizontal, sayfaPayi).padding(.top, 2).padding(.bottom, 4)
     }
 }
 
@@ -79,7 +80,7 @@ private struct SolSutun: View {
     /// TEK düzenleyici örneği: çakışmaya girip çıkarken yalnız çevresi değişir (kimlik sabit), böylece odak, geri alma ve bileşim korunur.
     var body: some View {
         let cakisma = o.durum.cakisma
-        ScrollView {
+        KaydirmaAlani {
             VStack(alignment: .leading, spacing: 8) {
                 if cakisma { UyariSatiri(metin: "metin bu arada değişti") }
                 HStack(alignment: .top, spacing: 10) {
@@ -189,7 +190,7 @@ private struct SagSutun: View {
     let o: MetinOnayiOturumu
 
     var body: some View {
-        ScrollView {
+        KaydirmaAlani {
             VStack(alignment: .leading, spacing: 8) {
                 BolumBasligi(metin: "İddia → kanıt")
                 VStack(alignment: .leading, spacing: 10) {
@@ -248,6 +249,7 @@ private extension View {
 // MARK: Alt çubuk: not, onay kutuları, düğmeler (her zaman görünür)
 
 private struct AltCubuk: View {
+    @Environment(\.sayfaPayi) private var sayfaPayi
     let o: MetinOnayiOturumu
 
     var body: some View {
@@ -283,7 +285,7 @@ private struct AltCubuk: View {
                     .disabled(!o.onaylaEtkin)
             }
         }
-        .padding(.horizontal, 16).padding(.vertical, 10)
+        .padding(.horizontal, sayfaPayi).padding(.vertical, 10)
         .background(Tema.zemin)
         .overlay(alignment: .top) { Rectangle().fill(Tema.ustCizgi).frame(height: 1) }
     }

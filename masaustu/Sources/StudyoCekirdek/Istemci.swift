@@ -52,6 +52,8 @@ public protocol StudyoAPI: Sendable {
     func paketOku(kimlik: String) async -> ApiSonuc<PaketAyrintisi>
     func paketMedya(kimlik: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data>
     func ajanModelleri() async -> ApiSonuc<AjanModelleri>
+    /// API v3: çalışan özellikler. Eski sunucuda 404.
+    func yetenekler() async -> ApiSonuc<Yetenekler>
     func ajanModelleriKaydet(genel: String?, asamalar: [String: String?]?) async -> ApiSonuc<AjanModelleri>
     func olayIstegi(yol: OlayYolu, sonra: Int) -> URLRequest
     func medyaURL(ad: String, anahtar: MedyaAnahtari) -> URL
@@ -377,6 +379,7 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
     }
 
     public func ajanModelleri() async -> ApiSonuc<AjanModelleri> { await get(AjanModelleri.self, "/api/ajan/modeller") }
+    public func yetenekler() async -> ApiSonuc<Yetenekler> { await get(Yetenekler.self, "/api/yetenekler") }
     public func ajanModelleriKaydet(genel: String?, asamalar: [String: String?]?) async -> ApiSonuc<AjanModelleri> {
         await post(AjanModelleri.self, "/api/ajan/modeller", ModelGovdesi(genel: genel, asamalar: asamalar))
     }

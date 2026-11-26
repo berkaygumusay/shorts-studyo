@@ -132,6 +132,7 @@ final class SahteAPI: StudyoAPI, @unchecked Sendable {
         return await yanitla("paketMedya")
     }
     func ajanModelleri() async -> ApiSonuc<AjanModelleri> { await yanitla("ajanModelleri") }
+    func yetenekler() async -> ApiSonuc<Yetenekler> { await yanitla("yetenekler") }
     func ajanModelleriKaydet(genel: String?, asamalar: [String: String?]?) async -> ApiSonuc<AjanModelleri> {
         kilit.withLock { modelKayitlari.append(ModelKaydi(genel: genel, asamalar: asamalar)) }
         return await yanitla("ajanModelleriKaydet")

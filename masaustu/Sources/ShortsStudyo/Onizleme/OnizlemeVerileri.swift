@@ -1,0 +1,210 @@
+import Foundation
+import StudyoCekirdek
+
+/// Yeni önizleme senaryolarının fikstürleri (kodla kurulur; `Ornekler/*.json` değişmez).
+/// Video kimlikleri geçerli 11 karakterlik YouTube kimlikleridir; sentetik kare anahtarı da budur.
+enum OnizlemeVerileri {
+    static let kimlik = "kesif-20261123-a1"
+    static let olusturma = "2026-11-23T10:00:00.000Z"
+
+    static let rdr2 = Oyun(ad: "Red Dead Redemption 2", kisaAd: "RDR2", takmaAdlar: ["Red Dead 2"], yayinci: "Rockstar Games")
+
+    private static func video(_ id: String, _ baslik: String, _ kanal: String, sure: Double?) -> Video {
+        Video(id: id, url: "https://www.youtube.com/watch?v=\(id)", baslik: baslik, kanal: kanal, kanalKimligi: nil, sure: sure)
+    }
+
+    static func konuCok() -> Kesif {
+        let konular = [
+            Konu(aday: "aday-1", baslik: "Gizemli dağ sesi",
+                 aciklama: "Dağın tepesinde duyulan tuhaf ses yıllardır çözülemedi; oyuncular farklı saatlerde farklı tonlar duyduğunu söylüyor.",
+                 videolar: [video("kQ3vN8xTz1A", "Mountain sound explained", "Kanal A", sure: 312.5),
+                            video("w7Hd2LpR_9c", "The humming peak", "Kanal B", sure: 188),
+                            video("Bn4yE6sUo0M", "Ghost sound compilation", "Kanal C", sure: 241)],
+                 ekKaynaklar: ["https://example.com/makale", "https://example.com/forum"], videoKaynak: 3, tiklanabilir: true,
+                 nedenTiklanamaz: nil, surprizbozan: false, onerilen: true),
+            Konu(aday: "aday-2", baslik: "Frozen Pass'in ötesindeki terk edilmiş kabinde bulunan notların, haritadaki gizli işaretlerle ve eski görev günlükleriyle bağlantısı",
+                 aciklama: "Kabinin içindeki notlar yan görevlerde hiç anılmayan bir hikâyeyi anlatıyor olabilir. Notlardaki tarihler, oyunun ilk sürümünde kaldırılmış bir görev zincirinin tarihleriyle örtüşüyor ve harita üzerindeki kırmızı işaretler aynı bölgeyi gösteriyor; topluluk bunun bilinçli bir gönderme mi yoksa yarım kalmış bir içerik mi olduğunu hâlâ tartışıyor.",
+                 videolar: [video("Fp2gJ5tYq8D", "Cabin notes and the map", "Kanal D", sure: 402),
+                            video("Zc9aV1mKx3R", "Cut quest evidence", "Kanal E", sure: 275.5)],
+                 ekKaynaklar: [], videoKaynak: 2, tiklanabilir: true, nedenTiklanamaz: nil, surprizbozan: false, onerilen: false),
+            Konu(aday: "aday-3", baslik: "Final sahnesindeki saklı karakter",
+                 aciklama: "Son görevin kapanışında arka planda duran figür, hikâyenin sonunu baştan açık ediyor.",
+                 videolar: [video("hT6uS0bWe4N", "Final scene background", "Kanal F", sure: 154),
+                            video("Dr8kP3nLj7X", "Who is standing there", "Kanal G", sure: 96)],
+                 ekKaynaklar: ["https://example.com/analiz"], videoKaynak: 2, tiklanabilir: true, nedenTiklanamaz: nil, surprizbozan: true, onerilen: false),
+            Konu(aday: "aday-4", baslik: "Gece yarısı değişen radyo yayını",
+                 aciklama: "Bazı bölgelerde radyo gece yarısından sonra başka bir kanala kayıyor; süre bilgisi kaynaklarda verilmemiş.",
+                 videolar: [video("Ym1eC5vGa2Q", "Radio switches at midnight", "Kanal H", sure: nil),
+                            video("Ut3oI9fHs6Z", "Strange radio signal", "Kanal I", sure: nil)],
+                 ekKaynaklar: [], videoKaynak: 2, tiklanabilir: true, nedenTiklanamaz: nil, surprizbozan: false, onerilen: false),
+            Konu(aday: "aday-5", baslik: "Nehir kıyısındaki ayak izleri",
+                 aciklama: "Yalnız tek bir videoda gösterilen izlerin gerçek olup olmadığı doğrulanamadı.",
+                 videolar: [video("Lv0xB4dNk8E", "Footprints by the river", "Kanal J", sure: 63)],
+                 ekKaynaklar: [], videoKaynak: 1, tiklanabilir: false, nedenTiklanamaz: "tek kaynak", surprizbozan: false, onerilen: false),
+            Konu(aday: "aday-6", baslik: "Madenin içindeki ses kaydı",
+                 aciklama: "Kaynaklar sesin nerede başladığı konusunda birbiriyle çelişiyor.",
+                 videolar: [video("Gj5nR2wXc9N", "Mine audio log", "Kanal K", sure: 121),
+                            video("Pa7sT1yMh3V", "Audio log location", "Kanal K", sure: 87)],
+                 ekKaynaklar: [], videoKaynak: 1, tiklanabilir: false, nedenTiklanamaz: "doğrulanamadı", surprizbozan: false, onerilen: false),
+            Konu(aday: "aday-7", baslik: "Silinmiş görev diyalogları",
+                 aciklama: "Oyun dosyalarında kalan diyalogların hangi göreve ait olduğu bilinmiyor.",
+                 videolar: [video("Ef4lQ8oZb6U", "Deleted dialogue files", "Kanal L", sure: nil)],
+                 ekKaynaklar: [], videoKaynak: 1, tiklanabilir: false, nedenTiklanamaz: "tek kaynak", surprizbozan: false, onerilen: false),
+        ]
+        return kesif(durum: .konuBekliyor, konular: konular,
+                     reddedilen: [Reddedilen(baslik: "Eski konu", neden: "zaten işlendi"), Reddedilen(baslik: "Kayıp kamp", neden: "kaynaklar güvenilir değil")])
+    }
+
+    static func konuBos() -> Kesif {
+        let konular = [
+            Konu(aday: "aday-1", baslik: "Köprü altındaki işaret",
+                 aciklama: "Tek videoda geçen işaretin ne anlama geldiği bilinmiyor.",
+                 videolar: [video("Rd2hY7kNs5T", "Sign under the bridge", "Kanal A", sure: 74)],
+                 ekKaynaklar: [], videoKaynak: 1, tiklanabilir: false, nedenTiklanamaz: "tek kaynak", surprizbozan: false, onerilen: false),
+            Konu(aday: "aday-2", baslik: "Harita kenarındaki görünmez duvar",
+                 aciklama: "Birkaç oyuncu aynı noktada engellendiğini söylüyor ama kayıt yok.",
+                 videolar: [], ekKaynaklar: ["https://example.com/forum"], videoKaynak: 0, tiklanabilir: false,
+                 nedenTiklanamaz: "kara liste: yeniden yükleme", surprizbozan: false, onerilen: false),
+        ]
+        return kesif(durum: .konuBekliyor, konular: konular,
+                     reddedilen: [Reddedilen(baslik: "Eski konu", neden: "zaten işlendi")])
+    }
+
+    static func oyunSecimi() -> Kesif {
+        Kesif(kimlik: kimlik, girdi: "gta", durum: .oyunBekliyor, oyun: nil,
+              belirsiz: [Belirsiz(ad: "Grand Theft Auto V", aciklama: "2013, Rockstar North"),
+                         Belirsiz(ad: "Grand Theft Auto VI", aciklama: "çıkış bekleniyor, Rockstar Games"),
+                         Belirsiz(ad: "Grand Theft Auto: San Andreas", aciklama: "2004, Rockstar North")],
+              olusturma: olusturma)
+    }
+
+    static func turUzun() -> Kesif {
+        let oyun = Oyun(ad: "The Legend of Zelda: Tears of the Kingdom", kisaAd: "TotK", takmaAdlar: [], yayinci: "Nintendo")
+        let turler = [
+            KesifTuru(anahtar: "easter-egg", ad: "Easter egg", aciklama: "Gizli göndermeler ve saklı ayrıntılar", kilitli: false),
+            KesifTuru(anahtar: "gizem", ad: "Gizem ve çözülmemiş sırlar", aciklama: "Topluluğun yıllardır çözemediği, oyun içinde kanıtı olan ama açıklaması bulunmayan olaylar ve yerler", kilitli: false),
+            KesifTuru(anahtar: "hata", ad: "Hata ve glitch", aciklama: "Oyunun beklenmedik davrandığı anlar", kilitli: true),
+            KesifTuru(anahtar: "kesilen", ad: "Kesilmiş içerik", aciklama: "Dosyalarda kalan ama oyuna girmeyen görevler, sesler ve modeller", kilitli: true),
+            KesifTuru(anahtar: "hizli", ad: "Hız koşusu ve kestirmeler", aciklama: "Oyunu olması gerekenden çok daha kısa sürede bitiren yöntemler", kilitli: true),
+            KesifTuru(anahtar: "kurgu", ad: "Hikâye kuramları", aciklama: "Oyuncuların hikâye hakkındaki kanıta dayalı yorumları", kilitli: true),
+        ]
+        return Kesif(kimlik: kimlik, girdi: "zelda totk", durum: .turBekliyor, oyun: oyun, turler: turler, olusturma: olusturma)
+    }
+
+    private static func kesif(durum: KesifDurumu, konular: [Konu], reddedilen: [Reddedilen]) -> Kesif {
+        Kesif(kimlik: kimlik, girdi: "rdr2", durum: durum, oyun: rdr2,
+              turler: [KesifTuru(anahtar: "gizem", ad: "Gizem", aciklama: "Çözülmemiş gizemler", kilitli: false)],
+              secilenTur: "gizem", konular: konular, reddedilen: reddedilen, oturum: "oturum-1", olusturma: olusturma)
+    }
+
+    // MARK: Ana sayfa ve kenar listesi senaryoları (kodla kurulur; ağ ve fikstür dosyası yok)
+
+    static let anaSenaryolari = ["ana", "ana-bos", "ana-yukleniyor", "ana-hata", "ana-uzun", "yalniz-bekleyen", "yalniz-suren", "palet-sonuc", "palet-bos", "kenar-uzun"]
+
+    private static func oyun(_ ad: String, _ kisa: String) -> Oyun { Oyun(ad: ad, kisaAd: kisa, takmaAdlar: [], yayinci: nil) }
+
+    private static func kesifOzeti(_ kimlik: String, _ durum: KesifDurumu, _ oyun: Oyun?, _ zaman: String, girdi: String = "oyun") -> KesifOzeti {
+        KesifOzeti(kimlik: kimlik, girdi: girdi, durum: durum, oyun: oyun, olusturma: zaman)
+    }
+
+    private static func isOzeti(_ ad: String, _ baslik: String, _ oyun: Oyun, _ durum: IsDurumu, _ asama: Asama, _ zaman: String,
+                                adim: Adim? = nil, kesif: String = "kesif-x") -> IsOzeti {
+        IsOzeti(ad: ad, aday: "aday-1", baslik: baslik, tur: "gizem", oyun: oyun, kesif: kesif, asama: asama, durum: durum,
+                guncelleme: zaman, adim: adim, paketli: durum == .bitti ? true : nil)
+    }
+
+    /// Önizleme senaryosuna göre `/api/durum` gövdesi; ana sayfa ailesinde değilse nil (fikstür dosyası kullanılır).
+    static func anaDurum(senaryo: String?) -> DurumYaniti? {
+        let rdr2 = Self.rdr2, gta = oyun("Grand Theft Auto VI", "GTA 6"), zelda = oyun("The Legend of Zelda: Tears of the Kingdom", "TotK")
+        let elden = oyun("Elden Ring", "Elden Ring"), hades = oyun("Hades II", "Hades II")
+        switch senaryo {
+        case "ana", "palet-sonuc", "palet-bos":
+            return DurumYaniti(
+                kesifler: [kesifOzeti("kesif-a1", .konuBekliyor, rdr2, "2026-11-25T09:00:00.000Z"),
+                           kesifOzeti("kesif-b2", .turBekliyor, gta, "2026-11-25T08:00:00.000Z"),
+                           kesifOzeti("kesif-c3", .taraniyor, hades, "2026-11-25T09:30:00.000Z"),
+                           kesifOzeti("kesif-d4", .konuBekliyor, elden, "2026-11-22T11:00:00.000Z")],   // işi başlamış: geçmiş keşif
+                isler: [isOzeti("is-rdr2-gizem", "RDR2 gizemi", rdr2, .calisiyor, .uretim, "2026-11-25T10:30:00.000Z", adim: .kur),
+                        isOzeti("is-gta6-yeni", "GTA 6 helikopter", gta, .sirada, .uretim, "2026-11-25T10:00:00.000Z"),
+                        isOzeti("is-zelda-kule", "Zelda kule gizemi", zelda, .bekliyor, .metinOnayi, "2026-11-25T07:00:00.000Z"),
+                        isOzeti("is-gta6-ufo", "GTA 6 UFO", gta, .bitti, .bitti, "2026-11-24T18:00:00.000Z"),
+                        isOzeti("is-rdr2-kabin", "RDR2 kabin sesi", rdr2, .bitti, .bitti, "2026-11-24T09:00:00.000Z"),
+                        isOzeti("is-ufo-2", "GTA 6 UFO görüntüsü", gta, .bitti, .bitti, "2026-11-23T15:00:00.000Z"),
+                        isOzeti("is-rdr2-kanit", "RDR2 ayak izi", rdr2, .hata, .uretim, "2026-11-23T10:10:00.000Z", adim: .kontrol),
+                        isOzeti("is-elden-golge", "Elden Ring gölge", elden, .durduruldu, .uretim, "2026-11-22T12:00:00.000Z", kesif: "kesif-d4")],
+                sira: Sira(calisan: "is:is-rdr2-gizem", bekleyenler: ["is:is-gta6-yeni", "kesif:kesif-c3"]),
+                diskBosGb: 42.5, kilitli: false)
+        case "yalniz-bekleyen":
+            return DurumYaniti(
+                kesifler: [kesifOzeti("kesif-a1", .konuBekliyor, rdr2, "2026-11-26T08:00:00.000Z"),
+                           kesifOzeti("kesif-b2", .turBekliyor, gta, "2026-11-25T08:00:00.000Z")],
+                isler: [isOzeti("is-zelda-kule", "Zelda kule gizemi", zelda, .bekliyor, .metinOnayi, "2026-11-24T07:00:00.000Z")],
+                sira: Sira(calisan: nil, bekleyenler: []), diskBosGb: 42.5, kilitli: false)
+        case "yalniz-suren":
+            return DurumYaniti(
+                kesifler: [kesifOzeti("kesif-c3", .taraniyor, hades, "2026-11-26T09:30:00.000Z")],
+                isler: [isOzeti("is-rdr2-gizem", "RDR2 gizemi", rdr2, .calisiyor, .uretim, "2026-11-26T10:30:00.000Z", adim: .kur),
+                        isOzeti("is-gta6-yeni", "GTA 6 helikopter", gta, .sirada, .uretim, "2026-11-26T10:00:00.000Z")],
+                sira: Sira(calisan: "is:is-rdr2-gizem", bekleyenler: ["is:is-gta6-yeni", "kesif:kesif-c3"]), diskBosGb: 42.5, kilitli: false)
+        case "ana-bos":
+            return DurumYaniti(kesifler: [], isler: [], sira: Sira(calisan: nil, bekleyenler: []), diskBosGb: 42.5, kilitli: false)
+        case "ana-uzun":
+            let uzun = oyun("The Legend of Zelda: Tears of the Kingdom — Collector's Edition", "TotK")
+            return DurumYaniti(
+                kesifler: [kesifOzeti("kesif-u1", .konuBekliyor, uzun, "2026-11-25T09:00:00.000Z")],
+                isler: [isOzeti("is-uzun-1", "Frozen Pass'in ötesindeki terk edilmiş kabinde bulunan notların haritadaki gizli işaretlerle bağlantısı", rdr2,
+                                .calisiyor, .uretim, "2026-11-25T10:30:00.000Z", adim: .seslendir),
+                        isOzeti("is-uzun-2", "Gökyüzü adalarının altında saklanan ve yıllardır kimsenin açıklayamadığı yer altı ses kaydı", uzun,
+                                .bekliyor, .metinOnayi, "2026-11-25T07:00:00.000Z"),
+                        isOzeti("is-uzun-3", "Çok uzun bir iş başlığı: kaynaklar çelişiyor, kontrol üç turda geçmedi ve render yarıda kaldı", uzun,
+                                .hata, .uretim, "2026-11-24T10:00:00.000Z", adim: .kontrol),
+                        isOzeti("is-uzun-4", "Bitmiş ama oldukça uzun adlı bir video başlığı, kartta kesilmeli", uzun, .bitti, .bitti, "2026-11-23T10:00:00.000Z")],
+                sira: Sira(calisan: "is:is-uzun-1", bekleyenler: []), diskBosGb: 42.5, kilitli: false)
+        case "kenar-uzun":
+            let oyunlar = [rdr2, gta, zelda, elden, hades, oyun("Cyberpunk 2077", "Cyberpunk"), oyun("Starfield", "Starfield")]
+            var kesifler: [KesifOzeti] = []
+            let kd: [KesifDurumu] = [.konuBekliyor, .turBekliyor, .taraniyor, .calisiyor, .oyunBekliyor, .hata]
+            for (n, d) in kd.enumerated() {
+                kesifler.append(kesifOzeti("kesif-\(n)", d, d == .oyunBekliyor ? nil : oyunlar[n % oyunlar.count], "2026-11-25T0\(n + 1):00:00.000Z"))
+            }
+            var isler: [IsOzeti] = []
+            let id: [(IsDurumu, Asama)] = [(.calisiyor, .uretim), (.sirada, .uretim), (.sirada, .hazirlik), (.bekliyor, .metinOnayi), (.bekliyor, .metinOnayi),
+                                           (.hata, .uretim), (.durduruldu, .uretim), (.yarida, .hazirlik), (.goruntuYetersiz, .hazirlik),
+                                           (.bitti, .bitti), (.bitti, .bitti), (.bitti, .bitti), (.bitti, .bitti), (.bitti, .bitti)]
+            for (n, (d, a)) in id.enumerated() {
+                let o = oyunlar[n % oyunlar.count]
+                isler.append(isOzeti("is-\(n)", "\(o.kisaAd) konu \(n + 1)", o, d, a, "2026-11-\(String(format: "%02d", 10 + n))T10:00:00.000Z", kesif: n < 2 ? "kesif-\(n)" : "kesif-x"))
+            }
+            return DurumYaniti(kesifler: kesifler, isler: isler, sira: Sira(calisan: "is:is-0", bekleyenler: ["is:is-1", "is:is-2", "kesif:kesif-3"]),
+                               diskBosGb: 42.5, kilitli: false)
+        default:
+            return nil
+        }
+    }
+
+    /// Önizleme senaryosuna göre önceki videolar; nil ise fikstür (`paketler.json`).
+    static func anaPaketler(senaryo: String?) -> PaketListesi? {
+        switch senaryo {
+        case "ana", "palet-sonuc", "palet-bos":
+            // Kare anahtarı = paket kimliği; kimlikler sentetik karelerde farklı sahnelere düşecek biçimde seçildi.
+            return PaketListesi(paketler: [PaketOzeti(kimlik: "2026-11-21-bigfoot", ad: "bigfoot", tarih: "2026-11-21"),
+                                           PaketOzeti(kimlik: "2026-11-20-yeti", ad: "yeti", tarih: "2026-11-20"),
+                                           PaketOzeti(kimlik: "2026-11-18-ufo-gta", ad: "ufo-gta", tarih: "2026-11-18"),
+                                           PaketOzeti(kimlik: "2026-11-14-ufo-ornek", ad: "ufo-ornek", tarih: "2026-11-14")])
+        case "ana-bos": return PaketListesi(paketler: [])
+        case "yalniz-bekleyen":
+            return PaketListesi(paketler: [PaketOzeti(kimlik: "2026-11-21-bigfoot", ad: "bigfoot", tarih: "2026-11-21"),
+                                           PaketOzeti(kimlik: "2026-11-20-yeti", ad: "yeti", tarih: "2026-11-20")])
+        case "yalniz-suren":
+            return PaketListesi(paketler: ["2026-11-21-bigfoot", "2026-11-20-yeti", "2026-11-18-ufo-gta", "2026-11-14-ufo-ornek", "2026-11-12-kabin", "2026-11-10-mine", "2026-11-08-radyo", "2026-11-05-kule", "2026-11-03-nehir", "2026-10-30-dag"].map {
+                PaketOzeti(kimlik: $0, ad: String($0.dropFirst(11)), tarih: String($0.prefix(10)))
+            })
+        case "ana-uzun":
+            return PaketListesi(paketler: [PaketOzeti(kimlik: "2026-11-21-yirmi-yedi-ayri-kaynaktan-derlenmis-cok-uzun-adli-onceki-video", ad: "yirmi-yedi-ayri-kaynaktan-derlenmis-cok-uzun-adli-onceki-video", tarih: "2026-11-21"),
+                                           PaketOzeti(kimlik: "2026-11-14-ufo-ornek", ad: "ufo-ornek", tarih: "2026-11-14")])
+        case "kenar-uzun":
+            return PaketListesi(paketler: (1...6).map { PaketOzeti(kimlik: "2026-10-\(String(format: "%02d", $0 + 10))-video-\($0)", ad: "video-\($0)", tarih: "2026-10-\(String(format: "%02d", $0 + 10))") })
+        default: return nil
+        }
+    }
+}

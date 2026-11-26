@@ -8,11 +8,11 @@ enum Giris {
     static func main() {
         let a = CommandLine.arguments
         if a.count > 1, a[1] == "--onizleme" {
-            guard a.count == 4 else {
-                FileHandle.standardError.write(Data("kullanım: ShortsStudyo --onizleme <\(Onizleme.ekranlar.joined(separator: "|"))> <cikti.png>\n".utf8))
+            guard let secenek = Onizleme.ayristir(Array(a.dropFirst(2))) else {
+                FileHandle.standardError.write(Data(Onizleme.kullanim.utf8))
                 exit(2)
             }
-            Onizleme.calistir(ad: a[2], cikti: a[3])
+            Onizleme.calistir(secenek)
         }
         if a.count > 1, a[1] == "--simge-iconset" {
             guard a.count == 3 else {
@@ -39,6 +39,7 @@ struct ShortsStudyoUygulamasi: App {
         .windowStyle(.hiddenTitleBar)
         .commands {
             CommandGroup(replacing: .newItem) {
+                AnaSayfaKomutu(uygulama: uygulama)
                 YeniKesifKomutu(uygulama: uygulama)
                 PaletKomutu(uygulama: uygulama)
             }
@@ -60,8 +61,21 @@ private struct YeniKesifKomutu: View {
             pencereAc(id: "ana")
             NSApp.activate(ignoringOtherApps: true)
             uygulama.yeniKesif()
-        } label: { Text(verbatim: "Yeni keşif") }
+        } label: { Text(verbatim: "Yeni video") }
             .keyboardShortcut("n", modifiers: .command)
+    }
+}
+
+private struct AnaSayfaKomutu: View {
+    let uygulama: UygulamaModeli
+    @Environment(\.openWindow) private var pencereAc
+    var body: some View {
+        Button {
+            pencereAc(id: "ana")
+            NSApp.activate(ignoringOtherApps: true)
+            uygulama.anaSayfa()
+        } label: { Text(verbatim: "Ana sayfa") }
+            .keyboardShortcut("0", modifiers: .command)
     }
 }
 

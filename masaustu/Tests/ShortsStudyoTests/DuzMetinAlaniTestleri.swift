@@ -50,22 +50,20 @@ private struct DenemeGorunumu: View {
 @MainActor
 private final class Sahne {
     let m: DenemeModeli
-    let pencere: NSWindow
+    let pencere: EkransizPencere
     let editor: DuzTextView
     let not: DuzTextView
 
-    init(m: DenemeModeli, pencere: NSWindow, editor: DuzTextView, not: DuzTextView) {
+    init(m: DenemeModeli, pencere: EkransizPencere, editor: DuzTextView, not: DuzTextView) {
         self.m = m; self.pencere = pencere; self.editor = editor; self.not = not
     }
 
     static func kur() async -> Sahne {
         _ = NSApplication.shared
         let m = DenemeModeli()
-        let pencere = NSWindow(contentRect: NSRect(x: -5000, y: -5000, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
-        pencere.isReleasedWhenClosed = false
+        let pencere = EkransizPencere(boyut: CGSize(width: 400, height: 300))
         let host = NSHostingView(rootView: DenemeGorunumu(m: m))
         pencere.contentView = host
-        pencere.orderBack(nil)
         for _ in 0..<5 { try? await Task.sleep(for: .milliseconds(30)) }
         var bulunan: [DuzTextView] = []
         func tara(_ v: NSView) { if let t = v as? DuzTextView { bulunan.append(t) }; v.subviews.forEach(tara) }

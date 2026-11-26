@@ -11,16 +11,29 @@ struct MedyaGorseli: View {
     /// En fazla bu yükseklikte (kare sayfası geniş, kanca karesi dikeydir; oran korunur).
     var enYukseklik: CGFloat = 150
     @Environment(\.gorselYukle) private var yukle
+    @Environment(\.onizlemeGorseli) private var onizlemeGorseli
     @State private var resim: NSImage?
     /// Son sonuç hata mıydı (indirme ya da çözümleme): yeniden deneme sürerken de görünür kalır, yeni başarıyla silinir.
     @State private var basarisiz = false
 
+    /// Önizlemede yerel sentetik kare (kanca dikey, kare sayfası yatay); uygulamada nil.
+    private var onizlemeResmi: NSImage? {
+        guard let kanca = onizlemeGorseli else { return nil }
+        let anahtar: String
+        switch yukleyici.kaynak {
+        case .isKaydi(let ad): anahtar = ad
+        case .paket(let kimlik): anahtar = kimlik
+        }
+        return kanca(anahtar, yukleyici.anahtar == .kanca ? 9.0 / 16.0 : 16.0 / 9.0)
+    }
+
     var body: some View {
+        let gosterilen = resim ?? onizlemeResmi
         VStack(alignment: .leading, spacing: 5) {
             Text(verbatim: baslik).font(Tema.kucuk).foregroundStyle(Tema.ikincil)
             ZStack {
                 Rectangle().fill(Tema.yerTutucu)
-                if let r = resim {
+                if let r = gosterilen {
                     Image(nsImage: r).resizable().scaledToFit()
                         .accessibilityLabel(Text(verbatim: baslik))
                 } else if basarisiz || yukleyici.durum == .hata {
@@ -42,11 +55,11 @@ struct MedyaGorseli: View {
                 }
             }
             .frame(minWidth: 60, maxWidth: .infinity, minHeight: 60, maxHeight: enYukseklik)
-            .frame(height: resim == nil ? min(enYukseklik, 90) : nil)
+            .frame(height: gosterilen == nil ? min(enYukseklik, 90) : nil)
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Tema.cizgi, lineWidth: 1) }
         }
-        .onAppear { if yukle { yukleyici.baslat() } }
+        .onAppear { if yukle && onizlemeGorseli == nil { yukleyici.baslat() } }
         .onDisappear { yukleyici.durdur() }
         // Çözümleme ana iş parçacığı dışında (ImageIO, hemen çözülür); geç sonuç iptal edilmiş görevde uygulanmaz.
         .task(id: yukleyici.durum) {

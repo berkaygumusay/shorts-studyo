@@ -40,6 +40,7 @@ private final class EkranAPI: StudyoAPI, @unchecked Sendable {
     func paketOku(kimlik: String) async -> ApiSonuc<PaketAyrintisi> { .hata(durum: 404, ileti: Self.yok) }
     func paketMedya(kimlik: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> { .hata(durum: 404, ileti: Self.yok) }
     func ajanModelleri() async -> ApiSonuc<AjanModelleri> { .hata(durum: 404, ileti: Self.yok) }
+    func yetenekler() async -> ApiSonuc<Yetenekler> { .hata(durum: 404, ileti: Self.yok) }
     func ajanModelleriKaydet(genel: String?, asamalar: [String: String?]?) async -> ApiSonuc<AjanModelleri> { .hata(durum: 400, ileti: Self.yok) }
     func olayIstegi(yol: OlayYolu, sonra: Int) -> URLRequest { URLRequest(url: URL(string: "http://127.0.0.1:1/")!) }
     func medyaURL(ad: String, anahtar: MedyaAnahtari) -> URL { URL(string: "http://127.0.0.1:1/")! }
@@ -71,11 +72,11 @@ private final class Ekran {
     let api: EkranAPI
     let model: StudyoModeli
     let io: IsOturumu
-    let pencere: NSWindow
+    let pencere: EkransizPencere
     var o: MetinOnayiOturumu!
     var yakalanan: MetinOnayiOturumu?
 
-    init(api: EkranAPI, model: StudyoModeli, io: IsOturumu, pencere: NSWindow, o: MetinOnayiOturumu?) {
+    init(api: EkranAPI, model: StudyoModeli, io: IsOturumu, pencere: EkransizPencere, o: MetinOnayiOturumu?) {
         self.api = api; self.model = model; self.io = io; self.pencere = pencere; self.o = o
     }
 
@@ -88,11 +89,9 @@ private final class Ekran {
         let io = model.isOturumu("is-1")
         io.baslat()
         _ = await bekleKosul { io.veri != nil }
-        let pencere = NSWindow(contentRect: NSRect(x: -5000, y: -5000, width: 900, height: 800), styleMask: [.titled], backing: .buffered, defer: false)
-        pencere.isReleasedWhenClosed = false
+        let pencere = EkransizPencere(boyut: CGSize(width: 900, height: 800))
         let kutu = Kutu()
         pencere.contentView = NSHostingView(rootView: MetinOnayiEkrani(isOturumu: io).environment(\.metinOturumuKancasi) { kutu.o = $0 })
-        pencere.orderBack(nil)
         let e = Ekran(api: api, model: model, io: io, pencere: pencere, o: nil)
         await e.bekle()
         e.o = kutu.o

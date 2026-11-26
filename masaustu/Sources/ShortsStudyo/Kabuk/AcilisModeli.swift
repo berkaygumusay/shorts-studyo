@@ -12,6 +12,8 @@ final class UygulamaModeli {
     @ObservationIgnored var kapanis = KapanisDurumu()
     /// Paletten "Finder'da göster" başarısızsa görünür ileti (pencerede HataKutusu); kapatılana ya da bir sonraki başarıya dek durur.
     var eylemHatasi: String?
+    /// Ana pencere `@Environment(\.openSettings)` ile bağlar (macOS 14); bağlı değilse Ayarlar açılmaz.
+    @ObservationIgnored var ayarAcici: (() -> Void)?
 
     init(acilis: AcilisAkisi, ayarlar: AyarlarModeli) {
         self.acilis = acilis
@@ -61,12 +63,26 @@ final class UygulamaModeli {
         acilis.model?.rota = rota
     }
 
+    /// Ana sayfa (⌘0): yalnız gezinir; açık rapor sayfası kapanır.
+    func anaSayfa() {
+        guard komutlar.gezinmeEtkin else { return }
+        acilis.model?.seciliRapor?.kapat()
+        git(.ana)
+    }
+
+    /// Ayarlar penceresi (⌘,): kapıya bağlı değildir (kilitliyken de açılır); yalnız pencereyi açar.
+    func ayarlariAc() {
+        NSApp.activate(ignoringOtherApps: true)
+        ayarAcici?()
+    }
+
     func calistir(_ eylem: PaletEylemi) {
         guard komutlar.paletEtkin else { return }
         palet.kapat()
         switch eylem {
         case .git(let r): git(r)
         case .yeniKesif: yeniKesif()
+        case .ayarlar: ayarlariAc()
         case .finderdaGoster(let yol):
             if let h = finderdaGostermeHatasi(yol) {
                 eylemHatasi = h

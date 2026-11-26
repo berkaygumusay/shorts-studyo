@@ -1,81 +1,364 @@
 import SwiftUI
 import StudyoCekirdek
 
-/// Konu seçimi: iki sütunlu kartlar + altta tek birincil "Bu konuyla devam". Kart yalnız seçer; hiçbir kısayol devam ettirmez.
 struct KonuKartlariEkrani: View {
     let oturum: KesifOturumu
     let kesif: Kesif
-    @State private var acik: Set<String> = []
-    @Environment(\.kaynaklarAcik) private var kaynaklarAcik
 
-    private let sutunlar = [GridItem(.flexible(), spacing: 10, alignment: .top), GridItem(.flexible(), spacing: 10, alignment: .top)]
+    @Environment(\.sayfaPayi) private var sayfaPayi
+    @State private var suzgec: KonuSuzgeci = .hepsi
+    @State private var siralama: KonuSiralamasi = .onerilen
+    @State private var incelenen: String?
+    @State private var ayrintiAcik = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(verbatim: konuBasligi(kesif)).font(Tema.baslik).foregroundStyle(Tema.parlak)
-                        .accessibilityAddTraits(.isHeader)
-                    if !tiklanabilirKonuVar(kesif) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            BilgiKutusu(metin: "İki kaynaklı konu bulunamadı.")
-                            Button { oturum.yeniKesif(ayniOyunla: true) } label: { Text(verbatim: "Aynı oyunla yeni keşif") }
-                                .buttonStyle(IkincilDugmeStili()).focusEffectDisabled()
-                        }
-                    }
-                    LazyVGrid(columns: sutunlar, alignment: .leading, spacing: 10) {
-                        ForEach(kesif.konular, id: \.aday) { k in
-                            KonuKarti(konu: k, secili: oturum.seciliKonu == k.aday, acik: acik.contains(k.aday),
-                                      sec: { oturum.konuIsaretle(k) }, kaynaklariAc: { degistir(k.aday) })
-                        }
-                    }
-                    if !kesif.reddedilen.isEmpty { reddedilen }
-                    if let h = oturum.konuIstegi.hata { HataKutusu(ileti: h) }
-                    if let k = oturum.kayip { HataKutusu(ileti: k) }
+        GeometryReader { geometri in
+            if geometri.size.width >= Tema.Boy.konuPanelEsigi {
+                HStack(spacing: 0) {
+                    konuListesiAlani
+                    KonuAyrintisi(
+                        konu: incelenenKonu,
+                        oturum: oturum,
+                        incelenen: incelenen,
+                        devamGoster: true,
+                        devamDugmesi: devamDugmesi(ayrintiGorunur: true)
+                    )
+                    .frame(width: Tema.Boy.konuPanel)
                 }
-                .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 16)
+            } else {
+                VStack(spacing: 0) {
+                    konuListesiAlani
+                    if ayrintiAcik {
+                        KonuAyrintisi(
+                            konu: incelenenKonu,
+                            oturum: oturum,
+                            incelenen: incelenen,
+                            devamGoster: false,
+                            devamDugmesi: EmptyView()
+                        )
+                        .frame(height: Tema.Boy.konuAyrintiDar)
+                    }
+                    KonuHatalari(
+                        oturum: oturum,
+                        pay: EdgeInsets(top: Tema.Bosluk.s, leading: sayfaPayi, bottom: Tema.Bosluk.s, trailing: sayfaPayi)
+                    )
+                    darAltCubuk
+                }
             }
-            altCubuk
         }
-        .onAppear { if kaynaklarAcik { acik = Set(kesif.konular.filter { !$0.ekKaynaklar.isEmpty }.map(\.aday)) } }
+        .background(Tema.tuval)
+        .onAppear { incelenen = oturum.seciliKonu }
+        .onChange(of: oturum.seciliKonu) { _, yeni in
+            if incelenen == nil, let yeni { incelenen = yeni }
+        }
     }
 
-    private func degistir(_ aday: String) {
-        if acik.contains(aday) { acik.remove(aday) } else { acik.insert(aday) }
+    private var incelenenKonu: Konu? {
+        kesif.konular.first { $0.aday == incelenen }
+    }
+
+    private var konuListesiAlani: some View {
+        let liste = konuListesi(kesif.konular, suzgec: suzgec, siralama: siralama)
+
+        return KaydirmaAlani {
+            VStack(alignment: .leading, spacing: Tema.Bosluk.l) {
+                ustBolum
+                if !tiklanabilirKonuVar(kesif) {
+                    BilgiKutusu(metin: "İki kaynaklı konu bulunamadı.")
+                    Button { oturum.yeniKesif(ayniOyunla: true) } label: {
+                        Text(verbatim: "Aynı oyunla yeni video")
+                    }
+                    .dugme(.ikincil, .orta)
+                }
+
+                if !liste.isEmpty {
+                    LazyVGrid(
+                        columns: [GridItem(.adaptive(minimum: Tema.Boy.konuKartEnAz), spacing: Tema.Boy.oluk, alignment: .top)],
+                        alignment: .leading,
+                        spacing: Tema.Boy.oluk
+                    ) {
+                        ForEach(liste, id: \.aday) { k in
+                            KonuKarti(
+                                konu: k,
+                                secili: oturum.seciliKonu == k.aday,
+                                incelenen: incelenen == k.aday
+                            ) {
+                                incelenen = k.aday
+                                oturum.konuIsaretle(k)
+                            }
+                        }
+                    }
+                } else if !kesif.konular.isEmpty {
+                    BosDurum(
+                        simge: "line.3.horizontal.decrease.circle",
+                        baslik: "Seçilebilir konu yok",
+                        aciklama: "Bütün konuları görmek için Hepsi'ni seç."
+                    )
+                }
+
+                if !kesif.reddedilen.isEmpty { reddedilen }
+            }
+            .padding(.horizontal, sayfaPayi)
+            .padding(.top, Tema.Bosluk.xl)
+            .padding(.bottom, Tema.Bosluk.xl)
+        }
+    }
+
+    private var ustBolum: some View {
+        VStack(alignment: .leading, spacing: Tema.Bosluk.l) {
+            VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+                Text(verbatim: "Bir konu seç")
+                    .font(Tema.Yazi.baslik1).foregroundStyle(Tema.parlak)
+                    .accessibilityAddTraits(.isHeader)
+                HStack(alignment: .firstTextBaseline, spacing: Tema.Bosluk.m) {
+                    Text(verbatim: oyunVeTur)
+                        .font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+                    Spacer()
+                    Text(verbatim: konuSayilari(kesif.konular))
+                        .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
+                }
+            }
+
+            HStack {
+                Segment(
+                    secenekler: KonuSuzgeci.allCases.map { (deger: $0, baslik: $0.baslik) },
+                    secim: $suzgec,
+                    etiket: "Konu süzgeci"
+                )
+                Spacer()
+                siralamaMenusu
+            }
+        }
+    }
+
+    private var oyunVeTur: String {
+        let oyunAdi = kesif.oyun?.ad ?? kesif.girdi
+        let tur = kesif.turler.first { $0.anahtar == kesif.secilenTur }?.ad
+        return oyunAdi + (tur.map { ", \($0) konuları" } ?? "")
+    }
+
+    private var siralamaMenusu: some View {
+        Menu {
+            ForEach(KonuSiralamasi.allCases, id: \.self) { s in
+                Button { siralama = s } label: {
+                    if s == siralama {
+                        Label {
+                            Text(verbatim: s.baslik)
+                        } icon: {
+                            Image(systemName: "checkmark")
+                        }
+                    } else {
+                        Text(verbatim: s.baslik)
+                    }
+                }
+            }
+        } label: {
+            Label {
+                Text(verbatim: "Sırala: \(siralama.baslik)")
+            } icon: {
+                Image(systemName: "arrow.up.arrow.down")
+            }
+        }
+        .menuStyle(.borderlessButton).fixedSize()
+        .foregroundStyle(Tema.acik).font(Tema.Yazi.ikincil)
     }
 
     private var reddedilen: some View {
         DisclosureGroup {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
                 ForEach(Array(kesif.reddedilen.enumerated()), id: \.offset) { _, r in
-                    (Text(verbatim: r.baslik).fontWeight(.semibold).foregroundColor(Tema.orta) + Text(verbatim: " — \(r.neden)").foregroundColor(Tema.ikincil))
-                        .font(.system(size: 12)).textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+                        Text(verbatim: r.baslik)
+                            .font(Tema.Yazi.ikincilKalin).foregroundStyle(Tema.acik)
+                        Text(verbatim: r.neden)
+                            .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
+                    }
+                    .textSelection(.enabled)
                 }
             }
-            .padding(.leading, 16)
+            .padding(.leading, Tema.Bosluk.l)
         } label: {
-            Text(verbatim: "Reddedilen (\(kesif.reddedilen.count))")
+            Text(verbatim: "Reddedilen konular (\(kesif.reddedilen.count))")
         }
         .disclosureGroupStyle(TemaAcilirStili())
     }
 
-    /// Tek birincil eylem; Return/varsayılan eylem kısayolu bağlı değildir (onay kapısı yalnız bu tıklamayla geçilir).
-    private var altCubuk: some View {
-        HStack(spacing: 12) {
-            Text(verbatim: seciliBaslik).font(.system(size: 12)).foregroundStyle(Tema.ikincil).lineLimit(1)
+    private var darAltCubuk: some View {
+        let secili = kesif.konular.first { $0.aday == oturum.seciliKonu }
+        let metin = secili.map { ayrintiAcik ? $0.baslik : "Devam etmeden önce ayrıntıya bak" } ?? "Bir konu seç"
+
+        return HStack(spacing: Tema.Bosluk.m) {
+            Text(verbatim: metin)
+                .font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+                .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button { oturum.devamEt() } label: { Text(verbatim: "Bu konuyla devam") }
-                .buttonStyle(BirincilDugmeStili()).focusEffectDisabled()
-                .disabled(!oturum.devamEtkin)
+            Button { ayrintiAcik.toggle() } label: {
+                Text(verbatim: ayrintiAcik ? "Ayrıntıyı gizle" : "Ayrıntı")
+            }
+            .dugme(.sessiz, .kucuk)
+            .disabled(incelenen == nil)
+            devamDugmesi(ayrintiGorunur: ayrintiAcik).fixedSize(horizontal: true, vertical: false)
         }
-        .padding(.horizontal, 16).padding(.vertical, 10)
-        .background(Tema.zemin)
-        .overlay(alignment: .top) { Rectangle().fill(Tema.ustCizgi).frame(height: 1) }
+        .padding(.horizontal, sayfaPayi)
+        .padding(.vertical, Tema.Bosluk.m)
+        .background(Tema.tuval)
+        .overlay(alignment: .top) { Rectangle().fill(Tema.cizgi).frame(height: 1) }
     }
 
-    private var seciliBaslik: String {
-        guard let s = oturum.seciliKonu, let k = kesif.konular.first(where: { $0.aday == s }) else { return "Bir konu seç" }
-        return "Seçili: \(k.baslik)"
+    private func devamDugmesi(ayrintiGorunur: Bool) -> some View {
+        Button { oturum.devamEt() } label: {
+            Text(verbatim: "Bu konuyla devam").frame(maxWidth: .infinity)
+        }
+        .dugme(.birincil, .buyuk)
+        .disabled(!devamDugmesiEtkin(
+            incelenen: incelenen,
+            secili: oturum.seciliKonu,
+            devamEtkin: oturum.devamEtkin,
+            ayrintiGorunur: ayrintiGorunur
+        ))
+    }
+}
+
+private struct KonuAyrintisi<Devam: View>: View {
+    let konu: Konu?
+    let oturum: KesifOturumu
+    let incelenen: String?
+    let devamGoster: Bool
+    let devamDugmesi: Devam
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let konu {
+                KaydirmaAlani {
+                    ayrintiIcerigi(konu)
+                }
+                .id(incelenen)
+            } else {
+                BosDurum(
+                    simge: "rectangle.stack",
+                    baslik: "Bir konu seç",
+                    aciklama: "Bir kartı seçince kaynakları ve ayrıntısı burada görünür."
+                )
+                .padding(.horizontal, Tema.Bosluk.xl)
+                .frame(maxHeight: .infinity)
+            }
+
+            if devamGoster { devamBolgesi }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Tema.yuzey1)
+        .overlay(alignment: .leading) { Rectangle().fill(Tema.cizgi).frame(width: 1) }
+    }
+
+    private func ayrintiIcerigi(_ konu: Konu) -> some View {
+        let metin = konuKartMetni(konu)
+
+        return VStack(alignment: .leading, spacing: Tema.Bosluk.l) {
+            KonuKaresiGorunumu(kare: konuKareleri(konu).first, etiket: konu.baslik)
+            Text(verbatim: konu.baslik)
+                .font(Tema.Yazi.canliAd).foregroundStyle(Tema.parlak)
+                .accessibilityAddTraits(.isHeader)
+            if metin.onerilen || metin.surprizbozan {
+                AkisDuzeni(aralik: Tema.Bosluk.xs + 2) {
+                    if metin.onerilen { Rozet(metin: "Önerilen", tur: .parlak) }
+                    if metin.surprizbozan { Rozet(metin: "Sürprizbozan", tur: .notr, simge: "eye.slash") }
+                }
+            }
+            if let neden = metin.neden {
+                BilgiKutusu(metin: "Bu konu seçilemez: \(neden)")
+            }
+
+            Text(verbatim: konu.aciklama)
+                .font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+
+            VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+                kaynakBasligi("Kaynak videolar")
+                ForEach(Array(konu.videolar.enumerated()), id: \.offset) { _, video in
+                    videoSatiri(video)
+                }
+            }
+
+            if !konu.ekKaynaklar.isEmpty {
+                VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+                    kaynakBasligi("Ek kaynaklar")
+                    ForEach(Array(konu.ekKaynaklar.enumerated()), id: \.offset) { _, kaynak in
+                        ekKaynakSatiri(kaynak)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Tema.Bosluk.xl)
+    }
+
+    private func kaynakBasligi(_ baslik: String) -> some View {
+        Text(verbatim: baslik)
+            .font(Tema.Yazi.ikincilKalin).foregroundStyle(Tema.acik)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func videoSatiri(_ video: Video) -> some View {
+        let sure = toplamSure([video])
+        let kanal = video.kanal + (sure == "süre bilinmiyor" ? "" : ", \(sure)")
+        let baslik = Text(verbatim: video.baslik)
+            .font(Tema.Yazi.govde).foregroundStyle(Tema.parlak)
+            .lineLimit(2)
+
+        return VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+            if let baglanti = guvenliBaglanti(video.url) {
+                Link(destination: baglanti) { baslik }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: Tema.Bosluk.s) {
+                    baslik
+                    Rozet(metin: "Bağlantı güvensiz", tur: .bilinmiyor).fixedSize()
+                }
+            }
+            Text(verbatim: kanal).font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
+        }
+    }
+
+    private func ekKaynakSatiri(_ kaynak: String) -> some View {
+        Group {
+            if let baglanti = guvenliBaglanti(kaynak) {
+                Link(destination: baglanti) { Text(verbatim: kaynak) }
+                    .foregroundStyle(Tema.parlak)
+            } else {
+                Text(verbatim: kaynak)
+                    .foregroundStyle(Tema.ortaGumus)
+                    .textSelection(.enabled)
+            }
+        }
+        .font(Tema.Yazi.ikincil)
+    }
+
+    private var devamBolgesi: some View {
+        VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+            KonuHatalari(oturum: oturum)
+            Text(verbatim: "Devam edince kaynak videolar indirilir ve anlatım metni yazılır. Üretim, metni onaylamadan başlamaz.")
+                .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
+                .fixedSize(horizontal: false, vertical: true)
+            devamDugmesi
+        }
+        .padding(Tema.Bosluk.l)
+        .overlay(alignment: .top) { Rectangle().fill(Tema.cizgi).frame(height: 1) }
+    }
+}
+
+private struct KonuHatalari: View {
+    let oturum: KesifOturumu
+    var pay = EdgeInsets()
+
+    var body: some View {
+        let hatalar = [oturum.konuIstegi.hata, oturum.kayip].compactMap { $0 }
+        if !hatalar.isEmpty {
+            VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+                ForEach(hatalar.indices, id: \.self) { i in
+                    HataKutusu(ileti: hatalar[i])
+                }
+            }
+            .padding(pay)
+        }
     }
 }

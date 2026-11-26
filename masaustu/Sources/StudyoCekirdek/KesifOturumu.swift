@@ -98,17 +98,21 @@ public func kaynakSatirlari(_ k: Konu) -> [KaynakSatiri] {
 
 // MARK: Yeni keşif (rota .yeni)
 
-/// "Yeni keşif" ekranının tek `TekIstek` kapısı. Başarıda yalnız kullanıcı hâlâ bu ekrandaysa (`aktif`) rotayı değiştirir.
+public enum BaslaticiEkrani: Sendable, Equatable { case yeni, ana }
+
+/// "Yeni video" ve ana sayfa aramalarının `TekIstek` kapısı. Başarıda yalnız başlatıcı aktifken ve rota kendi ekranına aitken keşfe geçer.
 @MainActor @Observable
 public final class KesifBaslatici {
     public let istek = TekIstek()
     @ObservationIgnored private let api: StudyoAPI
     @ObservationIgnored private let model: StudyoModeli   // güçlü: modelin bu nesneyi sahiplenmesi yok (döngü olmaz); başarı kapanışları da modeli güçlü tutar, böylece oturum bırakılsa da `yenile()` kaybolmaz
+    @ObservationIgnored private let ekran: BaslaticiEkrani
     @ObservationIgnored private var aktif = false
 
-    init(api: StudyoAPI, model: StudyoModeli) {
+    init(api: StudyoAPI, model: StudyoModeli, ekran: BaslaticiEkrani) {
         self.api = api
         self.model = model
+        self.ekran = ekran
         istek.anahtarDegisti("")
     }
 
@@ -125,9 +129,14 @@ public final class KesifBaslatici {
         let ad = kirpilmisOyunAdi(metin)
         let api = self.api
         let model = self.model   // güçlü: oturum bırakılsa da kenar listesi yenilensin
+        let ekran = self.ekran
         istek.gonder({ await api.kesifBaslat(oyunAdi: ad) }) { [weak self] k in
             model.yenile()
-            if self?.aktif == true, case .yeni = model.rota { model.rota = .kesif(k.kimlik) }
+            guard self?.aktif == true else { return }
+            switch (ekran, model.rota) {
+            case (.yeni, .yeni(_)), (.ana, .ana): model.rota = .kesif(k.kimlik)
+            default: break
+            }
         }
     }
 }

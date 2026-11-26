@@ -1,35 +1,6 @@
 import SwiftUI
 import StudyoCekirdek
 
-/// Gerçek hata (sunucu iletisi ya da sunucunun `hata` metni): soluk kırmızı kutu. Kırmızı yalnız gerçek hatadır.
-struct HataKutusu: View {
-    let ileti: String
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            IsaretGorunumu(isaret: .hata)
-            Text(verbatim: ileti).font(.system(size: 12)).foregroundStyle(Tema.hataMetin).textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(Tema.hataZemin, in: RoundedRectangle(cornerRadius: 8))
-        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Tema.hataCerceve, lineWidth: 1) }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text(verbatim: "Hata: \(ileti)"))
-    }
-}
-
-/// Hata olmayan bilgi/iptal notu: gri, kırmızı yok.
-struct BilgiKutusu: View {
-    let metin: String
-    var body: some View {
-        Text(verbatim: metin).font(.system(size: 12)).foregroundStyle(Tema.ikincil)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 12).padding(.vertical, 8)
-            .background(Tema.yuzey, in: RoundedRectangle(cornerRadius: 8))
-            .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Tema.cizgi, lineWidth: 1) }
-    }
-}
-
 /// Satır dolunca alta kayan yerleşim (rozet satırı).
 struct AkisDuzeni: Layout {
     var aralik: CGFloat = 6
@@ -61,23 +32,37 @@ struct AkisDuzeni: Layout {
 }
 
 /// Seçilebilir kart düğmesi: odakta gümüş halka (sistem halkası yerine).
+/// Hover yüzeyi etiketin ÜSTÜNE çizilir (opak `.kart()` zemininin altında kalmasın), `kose` ile kırpılır.
 struct KartDugmeStili: ButtonStyle {
     /// Devre dışıyken düğmenin kendisi soluklaşır; kartın tamamını başka biri soluklaştırıyorsa kapatılır (çift soluklaşma olmasın).
     var soluklastir = true
+    /// Seçili kart zaten koyu zeminde; hover yüzeyi eklenmez.
+    var secili = false
+    /// Etiketin köşe yarıçapı (kart 12, kapsül yükseklik/2).
+    var kose: CGFloat = Tema.Kose.kontrol
     func makeBody(configuration: Configuration) -> some View {
-        Govde(icerik: configuration.label, basili: configuration.isPressed, soluklastir: soluklastir)
+        Govde(icerik: configuration.label, basili: configuration.isPressed, soluklastir: soluklastir, secili: secili, kose: kose)
     }
     private struct Govde<I: View>: View {
         let icerik: I
         let basili: Bool
         let soluklastir: Bool
+        let secili: Bool
+        let kose: CGFloat
         @Environment(\.isFocused) private var odakta
         @Environment(\.isEnabled) private var etkin
+        @Environment(\.zorlaHal) private var zorla
+        @State private var uzerinde = false
         var body: some View {
+            let h = EtkilesimHali(hover: uzerinde, basili: basili, odak: odakta, zorla: zorla)
+            let sekil = RoundedRectangle(cornerRadius: kose)
             icerik
-                .opacity(etkin || !soluklastir ? (basili ? 0.8 : 1) : 0.5)
-                .contentShape(Rectangle())
-                .overlay { if odakta { RoundedRectangle(cornerRadius: 6).strokeBorder(Tema.seciliCerceve, lineWidth: 1.5).padding(-4) } }
+                .overlay { sekil.fill(Tema.kartHover).opacity(h.hover && etkin && !secili ? 1 : 0).allowsHitTesting(false) }
+                .onHover { uzerinde = $0 }
+                .hareket(deger: h)
+                .opacity(etkin || !soluklastir ? (h.basili ? 0.8 : 1) : 0.5)
+                .contentShape(sekil)
+                .overlay { if h.odak { RoundedRectangle(cornerRadius: kose + 4).strokeBorder(Tema.halka, lineWidth: Tema.Boy.halkaKalinlik).padding(-4) } }
         }
     }
 }

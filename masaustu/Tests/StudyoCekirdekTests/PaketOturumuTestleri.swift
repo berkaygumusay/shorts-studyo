@@ -16,7 +16,10 @@ struct PaketOturumuTestleri {
 
     func model() -> StudyoModeli { StudyoModeli(api: api, aralik: uc, zamanAsimi: .seconds(10), uyu: saat.uyu) }
 
-    func tik() async {
+    /// Yoklama turu: önceki okumanın sonucu modelde işlenmeden (`okumaSurerken`) tik atılırsa tur düşer; API'nin "bitti" sayacı bunu
+    /// göstermez (sonuç ana aktöre sonradan iner), bu yüzden modelin kendi bayrağı beklenir.
+    func tik(_ m: StudyoModeli) async {
+        #expect(await bekle { !m.okumaSurerken })
         let once = saat.kayitSayisi(uc)
         #expect(await bekle { saat.bekleyen(uc) > 0 })
         saat.birak(uc)
@@ -40,7 +43,7 @@ struct PaketOturumuTestleri {
         #expect(await bekle { m.paketListesi.paketler.count == 2 })
         #expect(await bekle { api.biten("durum") == 1 })
         for n in 2...4 {
-            await tik()
+            await tik(m)
             #expect(await bekle { api.biten("durum") == n })   // önceki istek bitmeden tik yeni istek açmaz: her turu bekle
         }
         #expect(api.cagri("paketler") == 1)      // değişmeyen yoklama turları listeyi yeniden okumaz
@@ -61,13 +64,14 @@ struct PaketOturumuTestleri {
         let m = model()
         m.baslat()
         #expect(await bekle { api.cagri("paketler") == 1 })
-        await tik()                                   // çalışıyor -> çalışıyor
+        #expect(await bekle { api.biten("durum") == 1 })   // ilk okuma bitmeden tik yeni istek açmaz (yük altında yarış)
+        await tik(m)                                   // çalışıyor -> çalışıyor
         #expect(await bekle { api.biten("durum") == 2 })
         await yarat()
         #expect(api.cagri("paketler") == 1)
-        await tik()                                   // çalışıyor -> bitti
+        await tik(m)                                   // çalışıyor -> bitti
         #expect(await bekle { api.cagri("paketler") == 2 })
-        await tik()                                   // bitti -> bitti
+        await tik(m)                                   // bitti -> bitti
         #expect(await bekle { api.biten("durum") == 4 })
         await yarat()
         #expect(api.cagri("paketler") == 2)

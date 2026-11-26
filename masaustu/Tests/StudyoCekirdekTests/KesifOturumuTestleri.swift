@@ -90,6 +90,7 @@ struct KesifOturumuTestleri {
 
     func modelKur(durum: DurumYaniti? = nil, baslat: Bool = false) async -> StudyoModeli {
         let m = StudyoModeli(api: api, uyu: saat.uyu)
+        m.rota = .yeni(oyun: nil)   // bu testler yeni video ekranından başlar (uygulama varsayılanı artık ana sayfa)
         if let d = durum {
             api.ekle("durum", .tamam(durum: 200, veri: d))
             api.ekle("turler", ApiSonuc<[TurBilgisi]>.tamam(durum: 200, veri: []))
@@ -127,6 +128,61 @@ struct KesifOturumuTestleri {
         kapi.ac()
         #expect(await bekle { m.rota == .kesif("kesif-yeni") })
         #expect(api.cagri("kesifBaslat") == 1)
+    }
+
+    @Test func ara_ana_sayfadayken_basarida_kesfe_gecer() async {
+        let m = await modelKur()
+        m.rota = .ana
+        let b = m.kesifBaslatici(ekran: .ana)
+        b.gorunduYa()
+        api.ekle("kesifBaslat", .tamam(durum: 202, veri: kesifOrnegi(.calisiyor, kimlik: "kesif-ana")))
+        b.ara("rdr2")
+        #expect(await bekle { m.rota == .kesif("kesif-ana") })
+    }
+
+    @Test func ara_ana_sayfadan_baslayip_baska_yere_gidilirse_gecmez() async {
+        let m = await modelKur()
+        m.rota = .ana
+        let b = m.kesifBaslatici(ekran: .ana)
+        b.gorunduYa()
+        let kapi = Kapi()
+        api.ekle("kesifBaslat", .tamam(durum: 202, veri: kesifOrnegi(.calisiyor, kimlik: "kesif-ana")), kapi: kapi)
+        b.ara("rdr2")
+        m.rota = .isKaydi("baska")
+        kapi.ac()
+        #expect(await bekle { api.biten("kesifBaslat") == 1 })
+        await yarat()
+        #expect(m.rota == .isKaydi("baska"))
+    }
+
+    @Test func ara_yeni_ekran_baslaticisi_ana_sayfaya_gecilmisse_cekmez() async {
+        let m = await modelKur()
+        m.rota = .yeni(oyun: nil)
+        let b = m.kesifBaslatici()
+        b.gorunduYa()
+        let kapi = Kapi()
+        api.ekle("kesifBaslat", .tamam(durum: 202, veri: kesifOrnegi(.calisiyor, kimlik: "kesif-yeni")), kapi: kapi)
+        b.ara("rdr2")
+        m.rota = .ana
+        kapi.ac()
+        #expect(await bekle { api.biten("kesifBaslat") == 1 })
+        await yarat()
+        #expect(m.rota == .ana)
+    }
+
+    @Test func ara_ana_baslaticisi_yeni_ekrana_gecilmisse_cekmez() async {
+        let m = await modelKur()
+        m.rota = .ana
+        let b = m.kesifBaslatici(ekran: .ana)
+        b.gorunduYa()
+        let kapi = Kapi()
+        api.ekle("kesifBaslat", .tamam(durum: 202, veri: kesifOrnegi(.calisiyor, kimlik: "kesif-ana")), kapi: kapi)
+        b.ara("rdr2")
+        m.rota = .yeni(oyun: nil)
+        kapi.ac()
+        #expect(await bekle { api.biten("kesifBaslat") == 1 })
+        await yarat()
+        #expect(m.rota == .yeni(oyun: nil))
     }
 
     @Test func ara_kullanici_ayrildiysa_rotaya_dokunmaz() async {

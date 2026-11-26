@@ -2,8 +2,9 @@ import SwiftUI
 import StudyoCekirdek
 
 /// Üretim: solda şimdiki adım, ilerleme, "Şu an" ve motor günlüğü; sağda bütün adımlar. Bütün kararlar `UretimOturumu`'nda;
-/// "Durdur", "Sürdür" ve "Yeni keşif" yalnız tıklamayla gider (kısayol ya da varsayılan eylem yok).
+/// "Durdur", "Sürdür" ve "Yeni video" yalnız tıklamayla gider (kısayol ya da varsayılan eylem yok).
 struct UretimEkrani: View {
+    @Environment(\.sayfaPayi) private var sayfaPayi
     @State private var o: UretimOturumu
     @Environment(\.uretimKancasi) private var kanca
 
@@ -37,7 +38,7 @@ struct UretimEkrani: View {
             }
             .frame(maxHeight: .infinity)
         }
-        .padding(.horizontal, 16).padding(.top, 2).padding(.bottom, 16)
+        .padding(.horizontal, sayfaPayi).padding(.top, 2).padding(.bottom, 16)
     }
 
     // (rapor sayfası kabukta barındırılır: `KabukIcerigi`)
@@ -80,7 +81,7 @@ private struct SeritGorunumu: View {
                     .disabled(!o.surdurEtkin)
             }
             if o.yeniKesifGorunur {
-                Button { o.yeniKesif() } label: { Text(verbatim: "Yeni keşif") }
+                Button { o.yeniKesif() } label: { Text(verbatim: "Yeni video") }
                     .buttonStyle(IkincilDugmeStili()).focusEffectDisabled()
                     .disabled(!o.yeniKesifEtkin)
             }
@@ -140,7 +141,7 @@ private struct AdimListesi: View {
             BolumBasligi(metin: "Adımlar")
             ViewThatFits(in: .vertical) {
                 liste
-                ScrollView { liste }
+                KaydirmaAlani { liste }
             }
             Spacer(minLength: 0)
         }
