@@ -18,6 +18,7 @@ enum Tema {
     static let cizgiEylem = Color.white.opacity(0.24)
     static let kareKarartma = Color.black.opacity(0.35)
     static let kareEtiketZemin = Color.black.opacity(0.65)
+    static let guvenliAlanZemin = Color.black.opacity(0.45)
     static let cizgiBelirgin = Color.white.opacity(0.16)
     static let cizgiHover = Color.white.opacity(0.28)
     static let cizgiKahraman = Color.white.opacity(0.28)
@@ -182,6 +183,12 @@ enum Tema {
         static let sureOlcerIsaretEn: CGFloat = 2, sureOlcerIsaretBoy: CGFloat = 12
         static let notAlani: CGFloat = 56, notYerTutucuYatayPay: CGFloat = 13
         static let onayKutusu: CGFloat = 18, metinUyarisininIsareti: CGFloat = 12
+        // Bitmiş video stüdyosu
+        static let oynaticiEnCok: CGFloat = 620, studyoOynaticiSutunEnAz: CGFloat = 180
+        static let studyoPanelEnAz: CGFloat = 320
+        static let studyoGorselBoy: CGFloat = 220, studyoKancaEn: CGFloat = 140
+        static let cekimSeridi: CGFloat = 28, studyoCizgi: CGFloat = 1
+        static let guvenliAlanKesik: [CGFloat] = [4, 4]
     }
     enum Sure {
         static let hover = 0.12, secim = 0.22
