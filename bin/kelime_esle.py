@@ -33,12 +33,14 @@ def zaman_esle(t, parcalar, tempo, sure, baslangic):
     return round(zaman - 0.001, 3) if zaman > sure else zaman
 
 
-def esle(kelimeler, esleme, mp3):
+def esle(kelimeler, esleme, mp3, wav=None):
     sha = hashlib.sha256(mp3.read_bytes()).hexdigest()
     if kelimeler.get("mp3_sha256") != sha:
         raise ValueError("kelimeler.mp3_sha256 ham sesle uyuşmuyor")
     if esleme.get("girdi_sha256") != sha:
         raise ValueError("esleme.girdi_sha256 ham sesle uyuşmuyor")
+    if wav is not None and esleme.get("cikti_sha256") != hashlib.sha256(wav.read_bytes()).hexdigest():
+        raise ValueError("esleme.cikti_sha256 sıkıştırılmış WAV ile uyuşmuyor")
     if not isinstance(kelimeler["words"], list) or not kelimeler["words"]:
         raise ValueError("Cartesia kelime zamanı yok")
     tempo = sayi(esleme["tempo"])
@@ -76,13 +78,14 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     for ad in ("kelimeler", "esleme", "mp3", "cikti"):
         ap.add_argument(ad, type=Path)
+    ap.add_argument("wav", type=Path, nargs="?")
     a = ap.parse_args()
     try:
         kelimeler = json.loads(a.kelimeler.read_text())
         esleme = json.loads(a.esleme.read_text())
         if not isinstance(kelimeler, dict) or not isinstance(esleme, dict):
             raise ValueError("kelime zamanı ve eşleme JSON nesnesi olmalı")
-        sonuc = esle(kelimeler, esleme, a.mp3)
+        sonuc = esle(kelimeler, esleme, a.mp3, a.wav)
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=a.cikti.parent, delete=False) as f:
             ara = Path(f.name)
             try:

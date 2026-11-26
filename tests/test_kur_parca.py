@@ -10,6 +10,7 @@ import sys
 import time
 from bisect import bisect_right
 from importlib.util import module_from_spec, spec_from_file_location
+from types import SimpleNamespace
 
 import pytest
 
@@ -39,6 +40,14 @@ def is_dizini(tmp_path, monkeypatch):
 def kur(dizin, *bayraklar, **ortam):
     return subprocess.run([sys.executable, str(KUR), str(dizin / "cekimler.json"), *bayraklar],
                           cwd=dizin, env={**os.environ, **ortam}, capture_output=True, text=True)
+
+
+@pytest.fixture
+def kur_modul():
+    spec = spec_from_file_location("kur_parca", KUR)
+    modul = module_from_spec(spec)
+    spec.loader.exec_module(modul)
+    return modul
 
 
 def akislari_oku(video):
@@ -92,17 +101,14 @@ def test_izgaraya_dusmeyen_sinirlar_tam_ve_taslak(is_dizini):
         assert int(adet) == beklenen
 
 
-def test_parca_araliklari_birim():
-    spec = spec_from_file_location("kur_parca", KUR)
-    modul = module_from_spec(spec)
-    spec.loader.exec_module(modul)
+def test_parca_araliklari_birim(kur_modul):
     sinirlar = (0, 2.0, 3.5, 5.0, 7.5, 9.5, 13.3, 15.3, 16.4, 16.9, 18.9, 20.9, 22.1, 25.1, 26.9, 29.2, 31.445)
 
     def cekim_index(zaman):
         return bisect_right(sinirlar[1:-1], zaman)
 
     for fps in (15, 30):
-        toplam, araliklar = modul.kare_araliklari(0, 31.445, fps, cekim_index)
+        toplam, araliklar = kur_modul.kare_araliklari(0, 31.445, fps, cekim_index)
         assert toplam == round(31.445 * fps)
         assert toplam == sum(son - bas for _, bas, son in araliklar)
         assert [indis for indis, _, _ in araliklar] == list(range(len(sinirlar) - 1))
@@ -157,7 +163,7 @@ def test_onbellek_degismeyen_cekimi_yeniden_uretmez(is_dizini):
     assert ikinci.returncode == 0, ikinci.stderr
     assert ikinci.stderr.count("önbellekten") == 4
     dizin = is_dizini / "ara/cekim"
-    for indis in range(13):
+    for indis in range(50):
         eski = dizin / f"{indis:032x}.mp4"
         eski.touch()
         os.utime(eski, (indis + 1, indis + 1))
@@ -169,10 +175,107 @@ def test_onbellek_degismeyen_cekimi_yeniden_uretmez(is_dizini):
     assert sonuc.returncode == 0, sonuc.stderr
     assert sonuc.stderr.count("önbellekten") == 3
     assert "çekim 2/4 hazır" in sonuc.stderr
-    assert len(list(dizin.glob("*.mp4"))) == 12
+    assert len(list(dizin.glob("*.mp4"))) == 48
     assert not (dizin / f"{0:032x}.mp4").exists()
-    assert (dizin / f"{12:032x}.mp4").exists()
+    assert (dizin / f"{49:032x}.mp4").exists()
     bicim_dogrula(is_dizini / "cikti/x.mp4", 1080, 1920, 30, 90)
+
+
+def test_isci_baslamadan_tablo_degisirse_parca_yazilmaz(is_dizini):
+    gercek = shutil.which("ffmpeg")
+    sahte = is_dizini / "ffmpeg"
+    sahte.write_text(f"#!{sys.executable}\n"
+                     "import json, os, sys\nfrom pathlib import Path\n"
+                     "if sys.argv[-1].endswith('miks_0-3.yarim.wav'):\n"
+                     "    tablo = Path('cekimler.json')\n"
+                     "    veri = json.loads(tablo.read_text())\n"
+                     "    veri['cekimler'][0]['parlaklik'] = 0.1\n"
+                     "    ara = tablo.with_suffix('.tmp')\n"
+                     "    ara.write_text(json.dumps(veri))\n"
+                     "    os.replace(ara, tablo)\n"
+                     f"os.execv({gercek!r}, [{gercek!r}, *sys.argv[1:]])\n")
+    sahte.chmod(0o755)
+    sonuc = kur(is_dizini, MOTOR_KUR_ISCI="2", PATH=f"{is_dizini}{os.pathsep}{os.environ['PATH']}")
+    assert sonuc.returncode == 1, sonuc.stderr
+    assert "çekim tablosu ya da girdiler render sırasında değişti; yeniden çalıştır" in sonuc.stderr
+    assert not list((is_dizini / "ara/cekim").glob("*.mp4"))
+    assert not (is_dizini / "cikti/x.mp4").exists()
+
+
+def test_parca_anahtarinda_hesaplanan_baslik_vurgu_ve_oyun_sha(kur_modul, is_dizini, monkeypatch):
+    a = SimpleNamespace(tablo=is_dizini / "cekimler.json", kare=None, bas=0, son=None, taslak=True, crf=17)
+
+    def anahtar(baglam=None):
+        baglam = baglam or kur_modul.hazirla(a)
+        kimlikler = {}
+        ortak = kur_modul.parca_ortagi(baglam, kimlikler)
+        return kur_modul.parca_anahtari(ortak, baglam.cekimler[0], 0, 2, kimlikler)
+
+    ilk = anahtar()
+    with monkeypatch.context() as m:
+        m.setattr(kur_modul.oyun, "ust_baslik", lambda *_: "OTHER TOPIC IN GTA 6?")
+        assert anahtar() != ilk
+    with monkeypatch.context() as m:
+        m.setattr(kur_modul, "OYUN_SHA", "0" * 64)
+        assert anahtar() != ilk
+    baglam = kur_modul.hazirla(a)
+    baglam.vurgu = "VI"
+    assert anahtar(baglam) != ilk
+
+
+def test_ayni_boyut_ve_mtime_ile_degisen_kaynak_yeniden_islenir(is_dizini):
+    kaynak = is_dizini / "A.mp4"
+    # MP4'ün sonuna eklenen işlenmeyen baytları değiştir. Video akışı bozulmasın.
+    with kaynak.open("r+b") as akis:
+        akis.seek(0, os.SEEK_END)
+        akis.write(b"\0\0\0\x09freeA")
+    # Değiştirilecek aynı boyutlu kaynağın kimliği önce kaydedilsin.
+    kayitli = kur(is_dizini, "--taslak", MOTOR_KUR_ISCI="2")
+    assert kayitli.returncode == 0, kayitli.stderr
+    durum = kaynak.stat()
+    assert (is_dizini / "ara/cekim/kimlik.json").is_file()
+    with kaynak.open("r+b") as akis:
+        akis.seek(-1, os.SEEK_END)
+        akis.write(b"B")
+    os.utime(kaynak, ns=(durum.st_atime_ns, durum.st_mtime_ns))
+    assert (kaynak.stat().st_size, kaynak.stat().st_mtime_ns) == (durum.st_size, durum.st_mtime_ns)
+    sonuc = kur(is_dizini, "--taslak", MOTOR_KUR_ISCI="2")
+    assert sonuc.returncode == 0, sonuc.stderr
+    assert sonuc.stderr.count("önbellekten") == 2
+    assert "çekim 1/4 hazır" in sonuc.stderr and "çekim 3/4 hazır" in sonuc.stderr
+
+
+def test_kaynak_kimligi_degismeyince_sha_yeniden_okunmaz(kur_modul, tmp_path, monkeypatch):
+    video = tmp_path / "video.mp4"
+    video.write_bytes(b"video")
+    kayit = {}
+    kimlik = kur_modul.dosya_kimligi(video, kayit)
+    monkeypatch.setattr(kur_modul, "dosya_sha256", lambda _: pytest.fail("kaynak yeniden okundu"))
+    assert kur_modul.dosya_kimligi(video, kayit) == kimlik
+
+
+@pytest.mark.parametrize(("cekim_sayisi", "sinir"), [(4, 48), (20, 60)])
+def test_onbellek_budama_tum_tabloyu_sayar_ve_yeni_dosyalari_korur(kur_modul, tmp_path, cekim_sayisi, sinir):
+    simdi = time.time()
+    for indis in range(62):
+        dosya = tmp_path / f"{indis}.mp4"
+        dosya.touch()
+        eski = simdi - 700 + indis
+        os.utime(dosya, (eski, eski))
+    kullanilan = SimpleNamespace(dosya=tmp_path / "0.mp4")
+    yeni = tmp_path / "yeni.mp4"
+    yeni.touch()
+    os.utime(yeni, (simdi - 540, simdi - 540))
+    kur_modul.onbellek_buda(tmp_path, [kullanilan], cekim_sayisi)
+    assert len(list(tmp_path.glob("*.mp4"))) == sinir
+    assert yeni.exists() and kullanilan.dosya.exists() and not (tmp_path / "1.mp4").exists()
+
+    # Eşik aşılmış olsa da yeni dosyalar budanmaz.
+    for dosya in tmp_path.glob("*.mp4"):
+        os.utime(dosya, (simdi, simdi))
+    (tmp_path / "ek.mp4").touch()
+    kur_modul.onbellek_buda(tmp_path, [kullanilan], cekim_sayisi)
+    assert len(list(tmp_path.glob("*.mp4"))) == sinir + 1
 
 
 def test_onbellek_kapali(is_dizini):
@@ -218,7 +321,8 @@ def test_isci_hatasi_anlasilir(is_dizini):
 
 
 @pytest.mark.parametrize("isci", ["1", "2"])
-def test_sigterm_temiz(is_dizini, isci):
+@pytest.mark.parametrize("gruba", [False, True])
+def test_sigterm_temiz(is_dizini, isci, gruba):
     ana = is_dizini / "cikti/x.mp4"
     ana.write_bytes(b"ESKI")
     gercek = shutil.which("ffmpeg")
@@ -236,13 +340,18 @@ def test_sigterm_temiz(is_dizini, isci):
     with subprocess.Popen([sys.executable, str(KUR), str(is_dizini / "cekimler.json")], cwd=is_dizini,
                           env={**os.environ, "PATH": f"{is_dizini}{os.pathsep}{os.environ['PATH']}",
                                "MOTOR_KUR_ISCI": isci}, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                          text=True) as surec:
+                          text=True, start_new_session=True) as surec:
         try:
             sinir = time.monotonic() + 30
             while not (hazir.exists() and hazir.read_text().count("\n") >= int(isci)):
                 assert surec.poll() is None and time.monotonic() < sinir
                 time.sleep(0.05)
-            surec.send_signal(signal.SIGTERM)
+            if gruba:
+                for pid in map(int, hazir.read_text().split()):
+                    assert os.getpgid(pid) == surec.pid
+                os.killpg(surec.pid, signal.SIGTERM)
+            else:
+                surec.send_signal(signal.SIGTERM)
             _, stderr = surec.communicate(timeout=15)
             assert surec.returncode == 143, stderr
             assert ana.read_bytes() == b"ESKI"

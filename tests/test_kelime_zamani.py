@@ -5,6 +5,7 @@ import io
 import json
 import math
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -63,10 +64,11 @@ def cartesia(monkeypatch):
 
 def test_sse_ayristirici_birikimli_ve_artimli(cartesia):
     ilk, son = WORDS
+    ses = chunk(b"\x00\x10")
     for ikinci in (zamanlar(ilk, son), zamanlar(son)):
-        _, kelimeler = cartesia.sse_ayristir(sse(zamanlar(ilk), ikinci, DONE))
+        _, kelimeler = cartesia.sse_ayristir(sse(ses, zamanlar(ilk), ikinci, DONE))
         assert kelimeler == WORDS
-    _, kelimeler = cartesia.sse_ayristir(sse(zamanlar(son), zamanlar(ilk), DONE))
+    _, kelimeler = cartesia.sse_ayristir(sse(ses, zamanlar(son), zamanlar(ilk), DONE))
     assert kelimeler == WORDS
     with pytest.raises(SystemExit, match="Cartesia SSE hatası: Internal Error: Stream interrupted.*ücret"):
         cartesia.sse_ayristir(sse(zamanlar(ilk), HATA))
@@ -80,6 +82,36 @@ def test_sse_pcm_birlestirme(cartesia):
     assert len(pcm) == 6
     assert pcm == b"\x00\x10\x20\x30\x40\x50"
     assert kelimeler == WORDS
+
+
+def test_sse_type_olmayan_olay_ve_son_bos_satir(cartesia, capsys):
+    akis = sse({"status_code": 206}, chunk(b"\x00\x10"), zamanlar(*WORDS), DONE)
+    assert cartesia.sse_ayristir(io.BytesIO(akis.getvalue().rstrip(b"\r\n"))) == (b"\x00\x10", WORDS)
+    assert not capsys.readouterr().err
+
+
+def test_sse_son_ses_olayi_bos_satir_olmadan_islenir(cartesia, capsys):
+    akis = sse(chunk(b"\x00\x10"))
+    assert cartesia.sse_ayristir(io.BytesIO(akis.getvalue().rstrip(b"\r\n"))) == (b"\x00\x10", [])
+    assert "UYARI: Cartesia kelime zamanları okunamadı; whisper kullanılacak" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("son", [
+    ({"type": "timestamps"}, DONE),
+    ({"type": "timestamps", "word_timestamps": {"words": "x", "start": [0], "end": [1]}}, DONE),
+    (),
+    (HATA,),
+])
+def test_sse_zamanlar_gecersizse_ses_saklanir(cartesia, tts_isi, monkeypatch, capsys, son):
+    monkeypatch.setenv("GTA6_KELIME_ZAMANI", "1")
+    pcm = pcm_ornegi()
+    cagrilar = sahte_sunucu(cartesia, monkeypatch, [chunk(pcm), zamanlar(*WORDS), *son])
+    cartesia.main()
+    assert (tts_isi / "ham.mp3").read_bytes() == cartesia.pcm_mp3(pcm)
+    assert not (tts_isi / "ham.kelimeler.json").exists()
+    assert "UYARI: Cartesia kelime zamanları okunamadı; whisper kullanılacak" in capsys.readouterr().err
+    cartesia.main()
+    assert len(cagrilar) == 1
 
 
 def test_mp3_gapless(cartesia, tmp_path):
@@ -183,11 +215,15 @@ def test_sse_hatasinda_eski_dosyalar_korunur(cartesia, tts_isi, monkeypatch):
     once = {"ham.mp3": b"eski ses", "ham.kelimeler.json": b"eski kelimeler", "ham.json": b"eski meta"}
     for ad, veri in once.items():
         (tts_isi / ad).write_bytes(veri)
-    cagrilar = sahte_sunucu(cartesia, monkeypatch, [chunk(b"\x00\x10"), HATA])
-    with pytest.raises(SystemExit, match="Cartesia SSE hatası: Internal Error: Stream interrupted"):
-        cartesia.main()
-    assert len(cagrilar) == 1
-    assert {p.name: p.read_bytes() for p in tts_isi.iterdir()} == once
+    for olaylar, hata in (
+        ([HATA], "Cartesia SSE hatası: Internal Error: Stream interrupted"),
+        ([chunk(b"\x00\x10"), {"type": "chunk", "data": "!"}, DONE], "Cartesia SSE hatası: Geçersiz olay"),
+    ):
+        cagrilar = sahte_sunucu(cartesia, monkeypatch, olaylar)
+        with pytest.raises(SystemExit, match=hata):
+            cartesia.main()
+        assert len(cagrilar) == 1
+        assert {p.name: p.read_bytes() for p in tts_isi.iterdir()} == once
 
 
 def test_kelime_dosyasi_yazilamadan_kesilirse_ucretsiz_tamamlanir(cartesia, tts_isi, monkeypatch, capsys):
@@ -231,7 +267,7 @@ def test_esleme_ve_kelime_esle(tmp_path, ses_girdisi):
     r = calis(sys.executable, BIN / "sesi_sik.py", girdi, wav, "--esleme", esleme, "--metin", metin)
     assert r.returncode == 0, r.stderr
     veri = json.loads(esleme.read_text())
-    assert veri["girdi_sha256"] == sha(girdi) and veri["sr"] == 48000
+    assert veri["girdi_sha256"] == sha(girdi) and veri["cikti_sha256"] == sha(wav) and veri["sr"] == 48000
     assert veri["parcalar"] == [[0, 0.025, 0], [0.475, 1.61, 0.025],
                               [2.39, 3.525, 1.16], [3.975, 4, 2.295]]
     assert veri["tempo"] == 1.15
@@ -262,14 +298,23 @@ def test_esleme_ve_kelime_esle(tmp_path, ses_girdisi):
         assert r.returncode == 2 and alan.encode() in r.stderr
         assert cikti.read_bytes() == once
         yol.write_text(json.dumps(data))
+    r = calis(*komut, wav)
+    assert r.returncode == 0, r.stderr
+    wav.write_bytes(wav.read_bytes() + b"degisti")
+    r = calis(*komut, wav)
+    assert r.returncode == 2 and b"cikti_sha256" in r.stderr
+    assert cikti.read_bytes() == once
 
 
 def test_sesi_sik_eslemesiz_ayni(tmp_path, ses_girdisi):
     girdi, pcm = ses_girdisi
     cikti, beklenen, eslemeli = (tmp_path / ad for ad in ("sik.wav", "beklenen.wav", "eslemeli.wav"))
     komut = (sys.executable, BIN / "sesi_sik.py", girdi)
+    eski_esleme = cikti.with_suffix(".esleme.json")
+    eski_esleme.write_text('{"eski": true}')
     r = calis(*komut, cikti)
     assert r.returncode == 0, r.stderr
+    assert not eski_esleme.exists()
     assert r.stdout == b'{"girdi_sn": 4.0, "kisaltilan_sn": 1.68, "tempo": 1.0, "cikti_sn": 2.32, "kelime": null, "wps": null}\n'
     # İlk/son boşluğun iki ucunda 25 ms, ortadaki boşluğun iki ucunda 110 ms kalır.
     kesilmis = pcm[:2400] + pcm[45600:154560] + pcm[229440:338400] + pcm[381600:]
@@ -293,7 +338,8 @@ def test_motor_zaman_bayrak_kapali_whisper(tmp_path):
         {"kaynak": "cartesia", "mp3_sha256": sha(ham), "words": WORDS}))
     esleme = j / "ses" / "anlatim.esleme.json"
     esleme.write_text(json.dumps(
-        {"girdi_sha256": sha(ham), "sr": 48000, "parcalar": [[0, 1, 0]], "tempo": 1, "cikti_sn": 1}))
+        {"girdi_sha256": sha(ham), "cikti_sha256": sha(j / "ses" / "anlatim.wav"),
+         "sr": 48000, "parcalar": [[0, 1, 0]], "tempo": 1, "cikti_sn": 1}))
     uv = tmp_path / "uv"
     uv.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$SAHTE_UV_LOG"\n')
     uv.chmod(0o755)
@@ -315,3 +361,32 @@ def test_motor_zaman_bayrak_kapali_whisper(tmp_path):
     r = calis(*komut, env={**env, "GTA6_KELIME_ZAMANI": "1"})
     assert r.returncode == 0 and b"mp3_sha256" in r.stderr
     assert log.read_text() == cagri * 2
+
+    ham.write_bytes(b"sentetik ham ses")
+    (j / "ses" / "anlatim.wav").write_bytes(b"guncel wav")
+    r = calis(*komut, env={**env, "GTA6_KELIME_ZAMANI": "1"})
+    assert r.returncode == 0 and b"cikti_sha256" in r.stderr
+    assert log.read_text() == cagri * 3
+
+
+@pytest.mark.parametrize(("ortam", "ayar", "beklenen"), [("0", False, False), ("1", False, True), ("0", True, True)])
+def test_motor_sik_esleme_yalniz_bayrak_aciksa(tmp_path, ortam, ayar, beklenen):
+    motor = tmp_path / "motor.sh"
+    shutil.copy2(DEPO / "motor.sh", motor)
+    (tmp_path / "ayar.json").write_text(json.dumps({"seslendir": {"cartesia": {"kelime_zamani": ayar}}}))
+    (tmp_path / "bin").mkdir()
+    shutil.copy2(BIN / "sesi_sik.py", tmp_path / "bin/sesi_sik.py")
+    uv = tmp_path / "uv"
+    uv.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$SAHTE_UV_LOG"\n')
+    uv.chmod(0o755)
+    log = tmp_path / "sik.log"
+    isler = tmp_path / "isler"
+    env = {**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}", "MOTOR_ISLER": str(isler),
+           "GTA6_KELIME_ZAMANI": ortam, "SAHTE_UV_LOG": str(log)}
+    r = calis(motor, "sik", "is1", env=env)
+    assert r.returncode == 0, r.stderr
+    argumanlar = log.read_text().splitlines()
+    assert str(isler / "is1/ses/anlatim.wav") in argumanlar
+    assert ("--esleme" in argumanlar) is beklenen
+    if beklenen:
+        assert argumanlar[argumanlar.index("--esleme") + 1] == str(isler / "is1/ses/anlatim.esleme.json")

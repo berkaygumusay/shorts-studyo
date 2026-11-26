@@ -188,7 +188,9 @@ json.dump(m, open(hedef[:-4] + ".info.json", "w"))
 '''
 
 SAHTE_UV = '''#!/usr/bin/env python3
+import json
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -208,9 +210,12 @@ if os.environ.get("SAHTE_WHISPER_YAZ"):
     out_index = args.index("--out")
     out = Path(args[out_index + 1])
     out.mkdir(parents=True, exist_ok=True)
+    cpu = os.environ.get("GTA6_WHISPER_CPU") or not shutil.which("nvidia-smi")
+    veri = json.dumps({"words": [], "cihaz": "cpu" if cpu else "cuda",
+                       "model": os.environ.get("GTA6_WHISPER_MODEL") or ("small" if cpu else "large-v3")})
     for kaynak in args[args.index("python") + 2:out_index]:
         ad = Path(kaynak).stem
-        for uzanti, icerik in (("txt", "hello\\n"), ("srt", "1\\n"), ("json", '{"words": []}')):
+        for uzanti, icerik in (("txt", "hello\\n"), ("srt", "1\\n"), ("json", veri)):
             (out / f"{ad}.{uzanti}").write_text(icerik)
         print('{"kelime": 1}')
 '''
@@ -771,6 +776,52 @@ def test_topla_onbellek_surum_degisirse_kullanilmaz(tmp_path, ornek_video):
     assert "gt(scene,0.3)" in (sahte / "ffmpeg.log").read_text()
     assert len((sahte / "whisper.log").read_text().splitlines()) == 2
     assert all(yol.read_text() != "eski" for yol in surumler)
+
+
+@pytest.mark.parametrize("yanlis", [{"model": "large-v3"}, {"cihaz": "cuda"}, None])
+def test_topla_dokum_onbellek_model_cihaz_dogrular(tmp_path, monkeypatch, yanlis):
+    modul = _topla_modul()
+    monkeypatch.setenv("MOTOR_ONBELLEK", str(tmp_path))
+    monkeypatch.setenv("GTA6_TRANSKRIPT", str(BIN / "transkript.py"))
+    monkeypatch.setenv("GTA6_WHISPER_CPU", "1")
+    monkeypatch.setenv("GTA6_WHISPER_MODEL", "medium")
+    onbellek = modul.Onbellek(False)
+    kaynak = tmp_path / "kaynak"
+    kaynak.mkdir()
+    hedef = tmp_path / "hedef"
+    hedef.mkdir()
+    dosyalar = {ad: kaynak / ad for ad in modul.DOKUM_DOSYALARI}
+    veri = {} if yanlis is None else {"model": "medium", "cihaz": "cpu", **yanlis}
+    for ad, yol in dosyalar.items():
+        yol.write_text(json.dumps(veri) if ad == "dokum.json" else "hello")
+    dizin = lambda: onbellek.kok / "sentetik"
+    onbellek.yaz(dizin, "dokum", dosyalar)
+    assert not onbellek.al(dizin, "dokum", lambda ad: hedef / ad)
+    assert not list(hedef.iterdir())
+    dosyalar["dokum.json"].write_text(json.dumps({"model": "medium", "cihaz": "cpu"}))
+    onbellek.yaz(dizin, "dokum", dosyalar)
+    assert onbellek.al(dizin, "dokum", lambda ad: hedef / ad)
+
+
+def test_topla_whisper_cpu_degeri_dokum_surumunde(tmp_path, monkeypatch):
+    modul = _topla_modul()
+    monkeypatch.setenv("MOTOR_ONBELLEK", str(tmp_path))
+    monkeypatch.setenv("GTA6_TRANSKRIPT", str(BIN / "transkript.py"))
+    monkeypatch.setenv("PATH", str(tmp_path))  # NVIDIA olmasa bile sürüm CPU değişkeninden etkilenir.
+    monkeypatch.delenv("GTA6_WHISPER_CPU", raising=False)
+    once = modul.Onbellek(False).surumler["dokum"]
+    monkeypatch.setenv("GTA6_WHISPER_CPU", "zorla")
+    sonra = modul.Onbellek(False).surumler["dokum"]
+    assert once != sonra
+    assert "zorla" in sonra.splitlines()
+
+
+def test_topla_alt_surec_kendi_grubunda(tmp_path):
+    modul = _topla_modul()
+    sonuc = modul.alt_surec([sys.executable, "-c", "import os; print(os.getpgrp())"], cwd=tmp_path,
+                            capture_output=True, text=True, errors="replace", timeout=5)
+    assert sonuc.returncode == 0
+    assert int(sonuc.stdout) == os.getpgrp()
 
 
 def test_topla_surdurmede_dokum_kare_sahne_yeniden_yapilmaz(tmp_path, ornek_video):

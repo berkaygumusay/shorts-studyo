@@ -117,7 +117,8 @@ def main():
                 p_son = max(p_bas, p_son)
                 araliklar.append([p_bas / SR, p_son / SR, hedef / SR])
                 hedef += p_son - p_bas
-            esleme = {"girdi_sha256": girdi_sha, "sr": SR, "parcalar": araliklar,
+            esleme = {"girdi_sha256": girdi_sha, "cikti_sha256": hashlib.sha256(ara.read_bytes()).hexdigest(),
+                      "sr": SR, "parcalar": araliklar,
                       "tempo": float(f"{tempo:.4f}") if tempo > 1.001 else 1.0, "cikti_sn": son}
             esleme_ara = a.esleme.with_name(a.esleme.name + ".tmp")
             esleme_ara.write_text(json.dumps(esleme))
@@ -126,6 +127,8 @@ def main():
         os.replace(ara, cikti)
         if esleme_ara is not None:
             os.replace(esleme_ara, a.esleme)
+        else:
+            cikti.with_suffix(".esleme.json").unlink(missing_ok=True)
     finally:
         if ara.exists():
             ara.unlink()

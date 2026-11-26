@@ -63,7 +63,7 @@ def alt_surec(komut, *, capture_output=False, timeout=None, **secenekler):
     if capture_output:
         secenekler.update(stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     son = None if timeout is None else time.monotonic() + timeout
-    with subprocess.Popen(komut, start_new_session=True, **secenekler) as surec:
+    with subprocess.Popen(komut, **secenekler) as surec:
         try:
             while True:
                 kesinti_denetle()
@@ -77,10 +77,7 @@ def alt_surec(komut, *, capture_output=False, timeout=None, **secenekler):
                     continue
             kesinti_denetle()
         except BaseException:
-            try:
-                os.killpg(surec.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+            surec.kill()
             raise
     return subprocess.CompletedProcess(komut, surec.returncode, stdout, stderr)
 
@@ -198,7 +195,11 @@ class Onbellek:
             self.surumler["sahne.txt"] = " ".join(("ffmpeg", "-nostdin", "-i", "<video>", *SAHNE_ARG))
             betik = MOTOR / "bin" / "transkript.py"
             if not whisper_yok and paket_whisper_mi(betik):
-                self.surumler["dokum"] = "\n".join((sha256(betik), DOKUM_DIL, os.environ.get("GTA6_WHISPER_MODEL", "")))
+                model = os.environ.get("GTA6_WHISPER_MODEL", "")
+                cpu = os.environ.get("GTA6_WHISPER_CPU", "")
+                self.dokum_cihaz = "cpu" if cpu or not shutil.which("nvidia-smi") else "cuda"
+                self.dokum_model = model or ("small" if self.dokum_cihaz == "cpu" else "large-v3")
+                self.surumler["dokum"] = "\n".join((sha256(betik), DOKUM_DIL, model, cpu))
         except (OSError, RuntimeError, ValueError) as exc:
             self.uyari(exc)
 
@@ -254,7 +255,10 @@ class Onbellek:
                         raise ValueError(f"ilk kare sayfası eksik: {giris}")
                 elif tur == "dokum":
                     adlar = DOKUM_DOSYALARI
-                    json.loads((giris / "dokum.json").read_text())
+                    veri = json.loads((giris / "dokum.json").read_text())
+                    if (not isinstance(veri, dict) or veri.get("model") != self.dokum_model
+                            or veri.get("cihaz") != self.dokum_cihaz):
+                        return False
                 else:
                     adlar = ("sahne.txt",)
                 with tempfile.TemporaryDirectory(dir=hedef(adlar[0]).parent) as gecici:

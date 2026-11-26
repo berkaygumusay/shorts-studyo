@@ -24,8 +24,10 @@ Yollar tablo dosyasının dizinine göredir.
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import importlib.util
+import io
 import json
 import math
 import multiprocessing
@@ -55,11 +57,12 @@ def _oyun_yukle():
     """bin/oyun.py dosya yolundan yüklenir (sys.path'e dayanmaz)."""
     spec = importlib.util.spec_from_file_location("oyun", BETIK.parent / "bin" / "oyun.py")
     m = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(m)
-    return m
+    veri = Path(spec.origin).read_bytes()
+    exec(compile(veri, spec.origin, "exec"), m.__dict__)
+    return m, hashlib.sha256(veri).hexdigest()
 
 
-oyun = _oyun_yukle()
+oyun, OYUN_SHA = _oyun_yukle()
 SR = 48000
 NOKTA_SONU = (".", "!", "?", ",", ";", ":")
 KOK = Path(".")
@@ -366,6 +369,7 @@ def kart_ciz(img, src, k, t):
 STIL = {}
 _PANEL = {}
 FONT_YOLU = None
+FONT_BAYTLARI = None
 
 
 def renk(ad, vars=(255, 255, 255)):
@@ -378,20 +382,25 @@ def renk(ad, vars=(255, 255, 255)):
     return tuple(r) if r else vars
 
 
-def stil_yukle(A):
-    """motor/ayar.json 'stil' + (varsa) tablo ayar.stil üst yazımı -> STIL, FONT_YOLU."""
-    global FONT_YOLU
+def stil_yukle(A, fontu_sabitle=True):
+    """Stili ve fontu yükle, okunan baytların özetlerini döndür."""
+    global FONT_YOLU, FONT_BAYTLARI
     STIL.clear()
     ap = BETIK.parent / "ayar.json"
-    if ap.exists():
-        STIL.update(json.loads(ap.read_text()).get("stil", {}))
+    ayar_verisi = ap.read_bytes() if ap.exists() else None
+    if ayar_verisi is not None:
+        STIL.update(json.loads(ayar_verisi).get("stil", {}))
     for k, v in (A.get("stil") or {}).items():
         STIL[k] = {**STIL.get(k, {}), **v} if isinstance(v, dict) else v
-    FONT_YOLU = str(yol(STIL.get("font", "font/Montserrat.ttf")))
+    FONT_YOLU = yol(STIL.get("font", "font/Montserrat.ttf"))
+    FONT_BAYTLARI = FONT_YOLU.read_bytes() if fontu_sabitle else None
+    return (hashlib.sha256(ayar_verisi).hexdigest() if ayar_verisi is not None else None,
+            hashlib.sha256(FONT_BAYTLARI).hexdigest() if FONT_BAYTLARI is not None else None)
 
 
 def stil_font(agirlik_ad, boy):
-    return font_al(FONT_YOLU, int(boy), STIL.get("agirliklar", {}).get(agirlik_ad, agirlik_ad))
+    kaynak = io.BytesIO(FONT_BAYTLARI) if FONT_BAYTLARI is not None else FONT_YOLU
+    return font_al(kaynak, int(boy), STIL.get("agirliklar", {}).get(agirlik_ad, agirlik_ad))
 
 
 def _ikon_ciz(dr, ikon, x, y, r, renk_):
@@ -709,7 +718,7 @@ def altyazi_parcala(kelimeler, cfg, sure):
 
 
 def font_al(yolu, boy, agirlik=None):
-    f = ImageFont.truetype(str(yolu), boy)
+    f = ImageFont.truetype(yolu if isinstance(yolu, io.BytesIO) else str(yolu), boy)
     if agirlik:
         try:
             f.set_variation_by_name(agirlik)
@@ -751,8 +760,8 @@ class Altyazi:
     """Shorts altyazısı (stil.altyazi): BÜYÜK HARF, kalın display font, siyah kontur + gölge, 1-3 kelime;
     konuşulan kelime vurgu renginde ve girişte kısa 'pop' (pop_bas -> 1,0)."""
 
-    def __init__(self, cfg, kelime_yolu, sure, Wo, t_kayma=0.0):
-        d = json.loads(Path(kelime_yolu).read_text())
+    def __init__(self, cfg, kelime_verisi, sure, Wo, t_kayma=0.0):
+        d = json.loads(kelime_verisi)
         kel = kelimeleri_duzelt(d["words"], cfg.get("birlestir", []))
         kel = [dict(w, start=w["start"] + t_kayma, end=w["end"] + t_kayma) for w in kel]
         self.cfg = cfg
@@ -1091,12 +1100,17 @@ def sahipsiz_temizle(cikti, tumu=False):
             pass
 
 
-def hazirla(a):
+GIRDI_DEGISTI = "çekim tablosu ya da girdiler render sırasında değişti; yeniden çalıştır"
+
+
+def hazirla(a, beklenen_tablo=None):
     global KOK
     tablo = Path(a.tablo).resolve()
     KOK = tablo.parent
     try:
         T = json.loads(tablo.read_text())
+        if beklenen_tablo is not None and T != beklenen_tablo:
+            sys.exit(GIRDI_DEGISTI)
         A = T["ayar"]
         Wo, Ho, fps = int(A.get("genislik", 1080)), int(A.get("yukseklik", 1920)), int(A.get("fps", 30))
         sure = float(A["sure"])
@@ -1134,18 +1148,24 @@ def hazirla(a):
             sys.exit(f"çekimler bitişik değil: {x.son} -> {y.bas}")
     if abs(cekimler[-1].son - sure) > 1e-6:
         sys.exit(f"son çekim {cekimler[-1].son} != sure {sure}")
-    stil_yukle(A)
+    stil_sha, font_sha = stil_yukle(A, fontu_sabitle=not a.kare)
     oyun_kimligi = oyun.is_oyunu(KOK, A)
-    alt = Altyazi({**A.get("altyazi", {}), **STIL.get("altyazi", {})}, yol(A["kelimeler"]), sure, Wo,
-                  float(A.get("anlatim_t", 0.0))) \
-        if A.get("altyazi") and A.get("kelimeler") else None
+    alt, kelime_sha = None, None
+    if A.get("kelimeler") and (A.get("altyazi") or not a.kare):
+        kelime_yolu = yol(A["kelimeler"])
+        if A.get("altyazi") or kelime_yolu.is_file():
+            kelime_verisi = kelime_yolu.read_bytes()
+            kelime_sha = hashlib.sha256(kelime_verisi).hexdigest()
+            if A.get("altyazi"):
+                alt = Altyazi({**A["altyazi"], **STIL.get("altyazi", {})}, kelime_verisi, sure, Wo,
+                              float(A.get("anlatim_t", 0.0)))
     kunye = Kunye({**(A.get("kunye") or {}), **STIL.get("kunye", {})} if A.get("kunye") else None)
     ub = dict(A.get("ust_baslik") or {})
-    if ub is not None and not ub.get("metin") and A.get("konu"):
+    if not ub.get("metin") and A.get("konu"):
         ub["metin"] = oyun.ust_baslik(A["konu"], oyun_kimligi)
-    ust = UstBaslik(ub if (A.get("ust_baslik") is not None or A.get("konu")) else None, Wo,
-                    oyun_kimligi["kisa_ad"].upper()
-                    if A.get("oyun") or not oyun.varsayilan_mi(oyun_kimligi) else None)
+    vurgu = (oyun_kimligi["kisa_ad"].upper()
+             if A.get("oyun") or not oyun.varsayilan_mi(oyun_kimligi) else None)
+    ust = UstBaslik(ub if (A.get("ust_baslik") is not None or A.get("konu")) else None, Wo, vurgu)
     sayac = Sayac(A.get("sayac"), Wo, A.get("sayac_y"))
     flaslar = A.get("flas", [])
 
@@ -1181,6 +1201,8 @@ def hazirla(a):
 
     return SimpleNamespace(T=T, Wo=Wo, Ho=Ho, fps=fps, sure=sure, cekimler=cekimler,
                            kare_zamanlari=kare_zamanlari, sunucu=sunucu, oyun=oyun_kimligi,
+                           stil_sha=stil_sha, font_sha=font_sha, kelime_sha=kelime_sha,
+                           ust_metin=ub.get("metin"), vurgu=vurgu or STIL.get("ust_baslik", {}).get("vurgu_kelime", "GTA 6"),
                            cekim_index=cekim_index, kare_uret=kare_uret, taslak=taslak, crf=28 if taslak else a.crf)
 
 
@@ -1260,34 +1282,73 @@ def dosya_sha256(dosya):
         return hashlib.file_digest(akis, "sha256").hexdigest()
 
 
-def dosya_kimligi(dosya):
+def dosya_kimligi(dosya, kimlikler):
     gercek = dosya.resolve(strict=True)
     durum = gercek.stat()
-    return {"yol": str(gercek), "boyut": durum.st_size, "mtime_ns": durum.st_mtime_ns}
+    kimlik = {"yol": str(gercek), "boyut": durum.st_size, "mtime_ns": durum.st_mtime_ns}
+    anahtar = json.dumps((str(gercek), durum.st_size, durum.st_mtime_ns))
+    kayit = kimlikler.get(anahtar)
+    # Boyut ve mtime korunmuşsa ctime ve inode eski SHA'nın kullanılmasını önler.
+    ek = [durum.st_dev, durum.st_ino, durum.st_ctime_ns]
+    if not (isinstance(kayit, dict) and kayit.get("stat") == ek
+            and isinstance(kayit.get("sha256"), str) and re.fullmatch(r"[a-f0-9]{64}", kayit["sha256"])):
+        sha = dosya_sha256(gercek)
+        son = gercek.stat()
+        if (son.st_dev, son.st_ino, son.st_ctime_ns, son.st_size, son.st_mtime_ns) != (*ek, durum.st_size, durum.st_mtime_ns):
+            sys.exit(GIRDI_DEGISTI)
+        kayit = kimlikler[anahtar] = {"stat": ek, "sha256": sha}
+    return {**kimlik, "sha256": kayit["sha256"]}
 
 
 def yarim_yolu(dosya):
     return dosya.with_name(f"{dosya.stem}.yarim-{os.getpid()}{dosya.suffix}")
 
 
-def parcalari_planla(baglam, araliklar, dizin):
-    ayar = baglam.T["ayar"]
-    kelimeler = yol(ayar["kelimeler"]) if ayar.get("kelimeler") else None
-    ortak = {"surum": 1, "kur": dosya_sha256(__file__), "fps": baglam.fps, "Wo": baglam.Wo, "Ho": baglam.Ho,
-             "crf": baglam.crf, "taslak": baglam.taslak, "ayar": ayar, "stil": STIL,
-             "kelimeler": dosya_sha256(kelimeler) if kelimeler and kelimeler.is_file() else None,
-             "font": dosya_sha256(FONT_YOLU),
-             "sunucu": dosya_kimligi(baglam.sunucu.dosya) if baglam.sunucu else None, "is_oyunu": baglam.oyun}
-    kaynak_kimlikleri = {}
+def parca_ortagi(baglam, kimlikler):
+    return {"surum": 1, "kur": dosya_sha256(__file__), "oyun": OYUN_SHA,
+            "fps": baglam.fps, "Wo": baglam.Wo, "Ho": baglam.Ho, "crf": baglam.crf, "taslak": baglam.taslak,
+            "ayar": baglam.T["ayar"], "stil": baglam.stil_sha, "kelimeler": baglam.kelime_sha, "font": baglam.font_sha,
+            "sunucu": dosya_kimligi(baglam.sunucu.dosya, kimlikler) if baglam.sunucu else None,
+            "is_oyunu": baglam.oyun, "ust_metin": baglam.ust_metin, "vurgu": baglam.vurgu}
+
+
+def parca_anahtari(ortak, cekim, bas, son, kimlikler):
+    kaynak = {"tablo": cekim.kaynak, **dosya_kimligi(cekim.dosya, kimlikler)}
+    veri = {**ortak, "cekim": cekim.d, "bas": bas, "son": son, "kaynak": kaynak}
+    return hashlib.sha256(json.dumps(veri, sort_keys=True).encode()).hexdigest()[:32]
+
+
+def parcalari_planla(baglam, araliklar, dizin, kimlikler, ortak):
     for indis, bas, son in araliklar:
-        cekim = baglam.cekimler[indis]
-        harf = cekim.d["kaynak"]
-        if harf not in kaynak_kimlikleri:
-            kaynak_kimlikleri[harf] = {"tablo": cekim.kaynak, **dosya_kimligi(cekim.dosya)}
-        veri = {**ortak, "cekim": cekim.d, "bas": bas, "son": son, "kaynak": kaynak_kimlikleri[harf]}
-        anahtar = hashlib.sha256(json.dumps(veri, sort_keys=True).encode()).hexdigest()[:32]
+        anahtar = parca_anahtari(ortak, baglam.cekimler[indis], bas, son, kimlikler)
         dosya = dizin / f"{anahtar}.mp4"
         yield Parca(indis, bas, son, dosya, yarim_yolu(dosya))
+
+
+def parca_planini_hazirla(baglam, araliklar, dizin):
+    kimlik_yolu = dizin / "kimlik.json"
+    kilit = os.open(dizin, os.O_RDONLY)
+    try:
+        fcntl.flock(kilit, fcntl.LOCK_EX)
+        try:
+            eski = json.loads(kimlik_yolu.read_text())
+        except (FileNotFoundError, ValueError):
+            eski = None
+        kimlikler = dict(eski) if isinstance(eski, dict) else {}
+        ortak = parca_ortagi(baglam, kimlikler)
+        parcalar = list(parcalari_planla(baglam, araliklar, dizin, kimlikler, ortak))
+        if kimlikler != eski:
+            with tempfile.NamedTemporaryFile(mode="w", dir=dizin, prefix="kimlik.", suffix=".tmp", delete=False) as akis:
+                ara = Path(akis.name)
+                try:
+                    json.dump(kimlikler, akis)
+                    akis.close()
+                    os.replace(ara, kimlik_yolu)
+                finally:
+                    ara.unlink(missing_ok=True)
+        return ortak, parcalar, kimlikler
+    finally:
+        os.close(kilit)
 
 
 def video_kare_sayisi(dosya):
@@ -1385,16 +1446,17 @@ def isci_durdur(*_):
             sys.exit(143)
 
 
-def isci_baslat(a):
+def isci_baslat(a, tablo, ortak, anahtarlar, kimlikler):
     global _ISCI_BAGLAM, _ISCI_HATA
-    os.setpgrp()
     signal.signal(signal.SIGTERM, isci_durdur)
     try:
-        _ISCI_BAGLAM = hazirla(a)
-    except SystemExit as hata:
-        _ISCI_HATA = hata.code
-    except (OSError, ValueError) as hata:
-        _ISCI_HATA = f"render başarısız: {hata}"
+        baglam = hazirla(a, beklenen_tablo=tablo)
+        kendi_ortagi = parca_ortagi(baglam, kimlikler)
+        if kendi_ortagi != ortak:
+            sys.exit(GIRDI_DEGISTI)
+        _ISCI_BAGLAM = baglam, kendi_ortagi, anahtarlar, kimlikler
+    except (SystemExit, OSError, ValueError, KeyError, TypeError, AttributeError, RuntimeError):
+        _ISCI_HATA = GIRDI_DEGISTI
 
 
 def isci_parca_yaz(parca, threads):
@@ -1405,7 +1467,17 @@ def isci_parca_yaz(parca, threads):
             sys.exit(143)
         if _ISCI_HATA is not None:
             sys.exit(_ISCI_HATA)
-        return parca_yaz(_ISCI_BAGLAM, parca, threads)
+        baglam, ortak, anahtarlar, kimlikler = _ISCI_BAGLAM
+        aralik = (parca.indis, parca.bas, parca.son)
+        try:
+            if baglam.sunucu and dosya_kimligi(baglam.sunucu.dosya, kimlikler) != ortak["sunucu"]:
+                sys.exit(GIRDI_DEGISTI)
+            anahtar = parca_anahtari(ortak, baglam.cekimler[parca.indis], parca.bas, parca.son, kimlikler)
+        except (OSError, RuntimeError):
+            sys.exit(GIRDI_DEGISTI)
+        if anahtar != parca.dosya.stem or anahtarlar.get(aralik) != anahtar:
+            sys.exit(GIRDI_DEGISTI)
+        return parca_yaz(baglam, parca, threads)
     finally:
         _ISCI_CALISIYOR = False
 
@@ -1414,22 +1486,20 @@ def havuzu_kapat(havuz, gorevler, iptal):
     """Python 3.11'de shutdown çalışan işi durdurmaz; önce işçilere temizlik fırsatı ver."""
     with sigterm_ertele():
         if iptal:
-            surecler = list(havuz._processes.values())
+            surecler = list((havuz._processes or {}).values())
             for gorev in gorevler:
                 gorev.cancel()
             for surec in surecler:
-                surec.terminate()
-            bekleyen = wait(gorevler, timeout=2).not_done
-            for surec in surecler:
-                if bekleyen or not surec.is_alive():
-                    try:
-                        os.killpg(surec.pid, signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
+                if surec.is_alive():
+                    surec.terminate()
+            if wait(gorevler, timeout=1).not_done:
+                for surec in surecler:
+                    if surec.is_alive():
+                        surec.kill()
         havuz.shutdown(cancel_futures=True)
 
 
-def parcalari_uret(a, baglam, parcalar, isci, threads, ilerleme):
+def parcalari_uret(a, baglam, parcalar, isci, threads, ilerleme, ortak, kimlikler):
     eksikler = []
     oku = os.environ.get("MOTOR_KUR_ONBELLEK") != "0"
     for parca in parcalar:
@@ -1447,8 +1517,9 @@ def parcalari_uret(a, baglam, parcalar, isci, threads, ilerleme):
         for parca in eksikler:
             hazir(parca, parca_yaz(baglam, parca, threads))
     elif eksikler:
+        anahtarlar = {(p.indis, p.bas, p.son): p.dosya.stem for p in eksikler}
         havuz = ProcessPoolExecutor(max_workers=isci, mp_context=multiprocessing.get_context("spawn"),
-                                    initializer=isci_baslat, initargs=(a,))
+                                    initializer=isci_baslat, initargs=(a, baglam.T, ortak, anahtarlar, kimlikler))
         gorevler = {}
         tamamlandi = False
         try:
@@ -1486,17 +1557,26 @@ def birlestir(parcalar, fps, beklenen, wav, liste, ara_cikti):
         sys.exit(f"birleştirilen video {adet if adet is not None else 'bilinmiyor'} kare, beklenen {beklenen}")
 
 
-def onbellek_buda(dizin, parcalar):
+def onbellek_buda(dizin, parcalar, cekim_sayisi):
     kullanilan = {parca.dosya for parca in parcalar}
+    esik = time.time_ns() - 600 * 10**9
+    adet = 0
     eskiler = []
     for dosya in dizin.glob("*.mp4"):
-        if dosya not in kullanilan and ".yarim-" not in dosya.name:
+        if ".yarim-" not in dosya.name:
             try:
-                eskiler.append((dosya.stat().st_mtime_ns, dosya))
+                mtime = dosya.stat().st_mtime_ns
             except FileNotFoundError:
-                pass
-    for _, dosya in sorted(eskiler)[:max(0, len(eskiler) + len(kullanilan) - 3 * len(parcalar))]:
-        dosya.unlink(missing_ok=True)
+                continue
+            adet += 1
+            if dosya not in kullanilan and mtime <= esik:
+                eskiler.append((mtime, dosya))
+    for _, dosya in sorted(eskiler)[:max(0, adet - max(3 * cekim_sayisi, 48))]:
+        try:
+            if dosya.stat().st_mtime_ns <= esik:
+                dosya.unlink(missing_ok=True)
+        except FileNotFoundError:
+            pass
 
 
 @contextmanager
@@ -1554,7 +1634,7 @@ def render(a, baglam, bas, son, araliklar, beklenen, durum):
     sahipsiz_temizle(cikti)
     sahipsiz_temizle(liste_yolu)
     sahipsiz_temizle(dizin / "parca.mp4", tumu=True)
-    parcalar = list(parcalari_planla(baglam, araliklar, dizin))
+    ortak, parcalar, kimlikler = parca_planini_hazirla(baglam, araliklar, dizin)
     wav = ara / f"miks_{bas:g}-{son:g}.wav"
 
     def ilerleme(parca):
@@ -1562,13 +1642,14 @@ def render(a, baglam, bas, son, araliklar, beklenen, durum):
 
     try:
         print("ses:", miks(baglam.T, baglam.cekimler, bas, son, wav), file=sys.stderr)
-        parcalari_uret(a, baglam, parcalar, isci, max(2, cpu // isci), ilerleme)
+        parcalari_uret(a, baglam, parcalar, isci, max(2, cpu // isci), ilerleme, ortak, kimlikler)
         birlestir(parcalar, baglam.fps, beklenen, wav, liste, ara_cikti)
-        onbellek_buda(dizin, parcalar)
+        onbellek_buda(dizin, parcalar, len(baglam.cekimler))
         os.replace(ara_cikti, cikti)
     finally:
         for dosya in (liste, ara_cikti, *(parca.yarim for parca in parcalar)):
             dosya.unlink(missing_ok=True)
+        sahipsiz_temizle(dizin / "parca.mp4", tumu=True)
     print(cikti)
 
 

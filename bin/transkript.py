@@ -34,10 +34,10 @@ from faster_whisper import WhisperModel
 
 
 def model_yukle(cihaz):
-    secim = os.environ.get("GTA6_WHISPER_MODEL")
+    ad = os.environ.get("GTA6_WHISPER_MODEL") or ("large-v3" if cihaz == "cuda" else "small")
     if cihaz == "cuda":
-        return WhisperModel(secim or "large-v3", device="cuda", compute_type="int8_float32")
-    return WhisperModel(secim or "small", device="cpu", compute_type="int8", cpu_threads=os.cpu_count() or 4)
+        return WhisperModel(ad, device="cuda", compute_type="int8_float32"), ad
+    return WhisperModel(ad, device="cpu", compute_type="int8", cpu_threads=os.cpu_count() or 4), ad
 
 
 def ilerleme(mesaj):
@@ -78,14 +78,14 @@ def yaz(yol, metin):
             ara.unlink()
 
 
-def cikti_yaz(out, ad, segs, dil, cihaz, sure):
+def cikti_yaz(out, ad, segs, dil, model_adi, cihaz, sure):
     segments, words = [], []
     for i, s in enumerate(segs):
         segments.append({"id": i, "start": round(s.start, 3), "end": round(s.end, 3), "text": s.text.strip()})
         for w in s.words or []:
             words.append({"word": w.word.strip(), "start": round(w.start, 3), "end": round(w.end, 3)})
 
-    veri = {"language": dil, "duration": round(sure, 3),
+    veri = {"language": dil, "duration": round(sure, 3), "model": model_adi, "cihaz": cihaz,
             "text": " ".join(s["text"] for s in segments), "segments": segments, "words": words}
     # yarım çıktı kalmasın: her dosya geçici + os.replace; tamamlanma işareti olan .json EN SON
     yaz(out / f"{ad}.txt", veri["text"] + "\n")
@@ -135,7 +135,7 @@ def main():
         try:
             try:
                 if model is None:
-                    model = model_yukle(cihaz)
+                    model, model_adi = model_yukle(cihaz)
                 segs = cozumle(model, ses, a.dil)
             except Exception as exc:
                 if cihaz == "cpu":
@@ -144,11 +144,11 @@ def main():
                 cihaz = "cpu"
                 model = None
             if model is None:
-                model = model_yukle(cihaz)
+                model, model_adi = model_yukle(cihaz)
                 segs = cozumle(model, ses, a.dil)
         finally:
             dur.set()
-        cikti_yaz(out, kaynak.stem, segs, a.dil, cihaz, len(ses) / 16000)
+        cikti_yaz(out, kaynak.stem, segs, a.dil, model_adi, cihaz, len(ses) / 16000)
     if hata:
         sys.exit(1)
 

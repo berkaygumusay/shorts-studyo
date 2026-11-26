@@ -37,6 +37,7 @@ def transkript(monkeypatch):
     monkeypatch.setitem(sys.modules, "faster_whisper", whisper)
     monkeypatch.setenv("GTA6_CUDA_HAZIR", "1")
     monkeypatch.setenv("GTA6_WHISPER_CPU", "1")
+    monkeypatch.delenv("GTA6_WHISPER_MODEL", raising=False)
     dosya = Path(__file__).resolve().parents[1] / "bin" / "transkript.py"
     spec = importlib.util.spec_from_file_location("transkript_test", dosya)
     modul = importlib.util.module_from_spec(spec)
@@ -56,7 +57,27 @@ def test_transkript_coklu_model_yeniden_yuklenmez(transkript, monkeypatch, tmp_p
     assert [json.loads(satir)["cikti"] for satir in capsys.readouterr().out.splitlines()] == [
         str(tmp_path / "bir"), str(tmp_path / "iki")]
     for ad in ("bir", "iki"):
-        assert json.loads((tmp_path / f"{ad}.json").read_text())["text"] == "hello"
+        veri = json.loads((tmp_path / f"{ad}.json").read_text())
+        assert veri["text"] == "hello"
+        assert (veri["model"], veri["cihaz"]) == ("small", "cpu")
+
+
+def test_transkript_json_model_ve_cuda(transkript, monkeypatch, tmp_path):
+    modul, _ = transkript
+    monkeypatch.delenv("GTA6_WHISPER_CPU")
+    monkeypatch.setenv("GTA6_WHISPER_MODEL", "medium")
+    yuklenenler = []
+
+    def sahte_model(ad, *, device, **_):
+        yuklenenler.append((ad, device))
+        return SimpleNamespace(transcribe=lambda *a, **kw: (iter(()), None))
+
+    monkeypatch.setattr(modul, "WhisperModel", sahte_model)
+    monkeypatch.setattr(sys, "argv", ["transkript.py", "bir.mp4", "--out", str(tmp_path)])
+    modul.main()
+    veri = json.loads((tmp_path / "bir.json").read_text())
+    assert yuklenenler == [("medium", "cuda")]
+    assert (veri["model"], veri["cihaz"]) == yuklenenler[0]
 
 
 def test_transkript_ses_hatasinda_diger_girdiler_cozulur(transkript, monkeypatch, tmp_path, capsys):

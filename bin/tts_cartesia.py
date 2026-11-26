@@ -26,6 +26,7 @@ import fcntl
 import hashlib
 import http.client
 import json
+import math
 import os
 import re
 import shutil
@@ -35,6 +36,7 @@ import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
+from itertools import chain
 from pathlib import Path
 
 import oyun as oyunmod
@@ -98,29 +100,59 @@ def sse_hatasi(baslik, mesaj):
     sys.exit(f"Cartesia SSE hatası: {baslik}: {mesaj} (ücret alınmış olabilir)")
 
 
+def sse_verileri(akis):
+    veri = []
+    for satir in chain(akis, (b"",)):
+        satir = satir.rstrip(b"\r\n")
+        if satir.startswith(b"data:"):
+            veri.append(satir[5:].lstrip(b" "))
+        elif not satir and veri:
+            yield b"\n".join(veri)
+            veri.clear()
+
+
+def sse_kelimeleri(olay):
+    z = olay["word_timestamps"]
+    sozler, baslar, sonlar = z["words"], z["start"], z["end"]
+    if not all(isinstance(dizi, list) for dizi in (sozler, baslar, sonlar)):
+        raise ValueError("kelime ve zaman listeleri gerekli")
+    if not len(sozler) == len(baslar) == len(sonlar):
+        raise ValueError("kelime ve zaman dizilerinin uzunlukları farklı")
+    gelen = []
+    for w, a, b in zip(sozler, baslar, sonlar):
+        if not (isinstance(w, str) and w.strip() and type(a) in (int, float) and type(b) in (int, float)
+                and math.isfinite(a) and math.isfinite(b) and a <= b):
+            raise ValueError("geçersiz kelime zamanı")
+        gelen.append({"word": w, "start": a, "end": b})
+    return gelen
+
+
 def sse_ayristir(akis):
     """SSE çerçevelerinden mono PCM ve kelime zamanlarını toplar."""
     pcm = bytearray()
-    kelimeler, anahtarlar, veri = [], [], []
+    kelimeler, anahtarlar = [], []
+    done = False
+    zaman_hatasi = False
+    akis_hatasi = None
     try:
-        for satir in akis:
-            satir = satir.rstrip(b"\r\n")
-            if satir.startswith(b"data:"):
-                veri.append(satir[5:].lstrip(b" "))
-            if satir or not veri:
+        for veri in sse_verileri(akis):
+            try:
+                olay = json.loads(veri)
+            except ValueError as e:
+                akis_hatasi = ("Geçersiz olay", str(e))
                 continue
-
-            olay = json.loads(b"\n".join(veri))
-            veri.clear()
-            tur = olay["type"]
+            tur = olay.get("type") if isinstance(olay, dict) else None
             if tur == "chunk":
-                pcm.extend(base64.b64decode(olay["data"], validate=True))
-            elif tur == "timestamps":
-                z = olay["word_timestamps"]
-                sozler, baslar, sonlar = z["words"], z["start"], z["end"]
-                if not len(sozler) == len(baslar) == len(sonlar):
-                    raise ValueError("kelime ve zaman dizilerinin uzunlukları farklı")
-                gelen = [{"word": w, "start": a, "end": b} for w, a, b in zip(sozler, baslar, sonlar)]
+                try:
+                    pcm.extend(base64.b64decode(olay["data"], validate=True))
+                except (KeyError, TypeError, ValueError) as e:
+                    sse_hatasi("Geçersiz olay", str(e))
+            elif tur == "timestamps" and not zaman_hatasi:
+                try:
+                    gelen = sse_kelimeleri(olay)
+                except (KeyError, TypeError, ValueError, OverflowError):
+                    zaman_hatasi = True
+                    continue
                 yeni = [(k["word"], k["start"]) for k in gelen]
                 # Birikimli olay baştan, artımlı olay önceki olayın sonundan örtüşebilir.
                 ortak = next((n for n in range(min(len(yeni), len(anahtarlar)), 0, -1)
@@ -128,13 +160,23 @@ def sse_ayristir(akis):
                 kelimeler.extend(gelen[ortak:])
                 anahtarlar.extend(yeni[ortak:])
             elif tur == "error":
-                sse_hatasi(olay.get("title") or "Sunucu hatası", olay.get("message") or "ayrıntı yok")
+                akis_hatasi = (olay.get("title") or "Sunucu hatası", olay.get("message") or "ayrıntı yok")
             elif tur == "done":
-                kelimeler.sort(key=lambda k: k["start"])
-                return bytes(pcm), kelimeler
-    except (KeyError, TypeError, ValueError) as e:
-        sse_hatasi("Geçersiz olay", str(e))
-    sse_hatasi("Eksik akış", "done olayı gelmeden akış sona erdi")
+                done = True
+                break
+    except (OSError, http.client.HTTPException) as e:
+        akis_hatasi = ("Bağlantı kesildi", str(e))
+    if not pcm:
+        if akis_hatasi:
+            sse_hatasi(*akis_hatasi)
+        if not done:
+            sse_hatasi("Eksik akış", "done olayı gelmeden akış sona erdi")
+        sse_hatasi("Geçersiz PCM", "0 bayt")
+    if akis_hatasi or zaman_hatasi or not done or not kelimeler:
+        print("UYARI: Cartesia kelime zamanları okunamadı; whisper kullanılacak", file=sys.stderr)
+        kelimeler.clear()
+    kelimeler.sort(key=lambda k: k["start"])
+    return bytes(pcm), kelimeler
 
 
 def pcm_mp3(pcm):
@@ -296,8 +338,11 @@ def main():
             if ara_mp3.exists() and not iz.exists():   # iz yoksa tmp'nin kanıtı yok: sil; iz varsa sonraki koşu kullanır
                 ara_mp3.unlink()
         if kelime_zamani:
-            atomik(kelime_dosyasi, json.dumps({"kaynak": "cartesia", "mp3_sha256": yeni_sha, "words": kelimeler},
-                                            ensure_ascii=False))
+            if kelimeler:
+                atomik(kelime_dosyasi, json.dumps({"kaynak": "cartesia", "mp3_sha256": yeni_sha, "words": kelimeler},
+                                                ensure_ascii=False))
+            else:
+                kelime_dosyasi.unlink(missing_ok=True)
         atomik(meta, json.dumps({**ozet, "mp3_sha256": yeni_sha}, ensure_ascii=False, indent=1))
         iz.unlink()
         sure = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(cikti)],
