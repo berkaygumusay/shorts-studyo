@@ -1,0 +1,37 @@
+{
+ "var": true,
+ "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+ "sure_sn": 31.445,
+ "kaynaklar_var": false,
+ "kaynaklar": [
+  {
+   "harf": "A",
+   "kanal": "Örnek Kanal 1",
+   "etiket": "@ornek1",
+   "url": "https://www.youtube.com/watch?v=aaaaaaaaaaa"
+  }
+ ],
+ "cekimler": [
+  {
+   "sira": 0,
+   "bas": 0.0,
+   "son": 2.0,
+   "kaynak": "A",
+   "kt": 85.0,
+   "hiz": 1.0,
+   "altyazi": true,
+   "katmanlar": [
+    "isaret"
+   ],
+   "kadraj": [
+    {
+     "u": 0,
+     "x": 0.5,
+     "y": 0.6,
+     "z": 1.0
+    }
+   ],
+   "oneriler": []
+  }
+ ]
+}

@@ -1,4 +1,3 @@
-import AppKit
 import Foundation
 import Testing
 import StudyoCekirdek
@@ -175,11 +174,13 @@ struct KabukGorunumTestleri {
         #expect(!dorduncu)
     }
 
-    @Test func kaydirmaCubuguHerZamanTercihineUyar() {
-        #expect(CubukTercihi.stil(sistem: .legacy) == .legacy)
-        #expect(CubukTercihi.stil(sistem: .overlay) == .overlay)
-        #expect(CubukTercihi.otomatikGizle(.overlay) == true)
-        #expect(CubukTercihi.otomatikGizle(.legacy) == false)
+    @Test func kaydirmaAlaniAppKitMudahalesiYok() throws {
+        let kaynak = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/ShortsStudyo/Tasarim/KaydirmaAlani.swift")
+        let kod = try String(contentsOf: kaynak, encoding: .utf8)
+        #expect(!kod.contains("scrollerStyle"))
+        #expect(!kod.contains("NSViewRepresentable"))
     }
 
     @Test func kenarDipSenaryosuSeciliKayitEnAltta() {
@@ -205,7 +206,7 @@ struct KabukGorunumTestleri {
         #expect(!PaletSirasi.altaDevamVar(icerikAlt: 200, gorunurYukseklik: 380))     // sığıyor
     }
 
-    @Test func ekranlardaCiplakScrollViewYokKaydirmaOverlay() throws {
+    @Test func ekranlardaCiplakScrollViewYokKaydirmaOtomatik() throws {
         let kok = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/ShortsStudyo")
         for alt in ["Ekranlar", "Kabuk/SunucuAcilamadi.swift"] {
@@ -213,11 +214,11 @@ struct KabukGorunumTestleri {
             let dosyalar = alt.hasSuffix(".swift") ? [url] : try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil).filter { $0.pathExtension == "swift" }
             for d in dosyalar where d.lastPathComponent != "DuzMetinAlani.swift" {
                 let metin = try String(contentsOf: d, encoding: .utf8)
-                #expect(!metin.contains("ScrollView {"), "\(d.lastPathComponent): dikey kaydırma KaydirmaAlani ile (overlay çubuk)")
+                #expect(!metin.contains("ScrollView {"), "\(d.lastPathComponent): dikey kaydırma KaydirmaAlani ile")
             }
         }
         let tanim = try String(contentsOf: kok.appendingPathComponent("Tasarim/KaydirmaAlani.swift"), encoding: .utf8)
-        #expect(tanim.contains(".overlay"))
+        #expect(tanim.contains(".scrollIndicators(.automatic)"))
     }
 
     // MARK: Kaynak taraması

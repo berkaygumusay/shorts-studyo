@@ -130,6 +130,10 @@ public final class PaketOturumu: BittiKaynagi {
 
     public var veri: PaketAyrintisi? { yukleyici.veri }
 
+    public func kontrolOkuma() -> YetenekliOkuma<KontrolRaporuV3> {
+        YetenekliOkuma(yetenek: "kontrol_yapisal", model: model) { [api, kimlik] in await api.kontrolRaporu(kaynak: .paket(kimlik)) }
+    }
+
     /// Ekran bağlanırken: palet "Finder'da göster" ve rapor sayfası bu paketten beslenir; ayrıntı bir kez okunur.
     public func baslat() {
         let rota = Rota.paket(kimlik)

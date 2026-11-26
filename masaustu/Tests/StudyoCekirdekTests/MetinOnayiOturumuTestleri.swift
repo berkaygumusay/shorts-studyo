@@ -44,6 +44,12 @@ struct MetinOnayiOturumuTestleri {
         return (io, o)
     }
 
+    @Test func alt_baslik_tam_oyun_adini_ve_katalog_yokken_tur_anahtarini_gosterir() async {
+        let model = await modelKur()
+        let (_, oturum) = await kur(model)
+        #expect(oturum.altBaslik == "Red Dead Redemption 2, gizem")
+    }
+
     @Test func gonderilmemis_not_yeni_oturumda_geri_gelir_ve_yeniden_yazimda_silinir() async {
         let depo = TaslakDeposu()
         let m = StudyoModeli(api: api, uyu: saat.uyu, taslaklar: depo)

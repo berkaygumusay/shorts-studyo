@@ -93,4 +93,18 @@ struct EtiketTestleri {
         #expect(tarihBicimi("2026-11-05T06:05:03Z", saatDilimi: ist) == "05.11.2026 09:05:03")
         #expect(tarihBicimi("dün") == "dün")
     }
+
+    @Test func baslikBolAnaVeAltBasligiAyirir() {
+        let isBasligi = baslikBol("RDR2 gizemi · RDR2 · Gizem")
+        #expect(isBasligi.ana == "RDR2 gizemi")
+        #expect(isBasligi.alt == "RDR2, Gizem")
+
+        let paketBasligi = baslikBol("bigfoot · 21.11.2026")
+        #expect(paketBasligi.ana == "bigfoot")
+        #expect(paketBasligi.alt == "21.11.2026")
+
+        let tekBaslik = baslikBol("tek")
+        #expect(tekBaslik.ana == "tek")
+        #expect(tekBaslik.alt == nil)
+    }
 }

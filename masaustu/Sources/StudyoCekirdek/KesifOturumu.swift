@@ -310,6 +310,18 @@ public final class IsOturumu {
         self.rapor = RaporOturumu(ad: ad, api: api, metin: { [weak yukleyici] in yukleyici?.veri?.kontrolRaporu })
     }
 
+    public func sureOkuma() -> YetenekliOkuma<AsamaSureleri> {
+        YetenekliOkuma(yetenek: "asama_sureleri", model: model) { [api, ad] in await api.isSureleri(ad: ad) }
+    }
+
+    public func kontrolOkuma() -> YetenekliOkuma<KontrolRaporuV3> {
+        YetenekliOkuma(yetenek: "kontrol_yapisal", model: model) { [api, ad] in await api.kontrolRaporu(kaynak: .isKaydi(ad)) }
+    }
+
+    public func cekimOkuma() -> YetenekliOkuma<CekimListesi> {
+        YetenekliOkuma(yetenek: "cekimler", model: model) { [api, ad] in await api.cekimler(ad: ad) }
+    }
+
     /// Metin onayı ekranının oturumu: bu işin yüklü yanıtından kurulur (yanıt yoksa nil); yükleyici bu oturumunkidir.
     public func metinOturumu() -> MetinOnayiOturumu? {
         guard let y = veri else { return nil }

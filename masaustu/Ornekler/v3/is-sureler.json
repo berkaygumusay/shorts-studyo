@@ -1,0 +1,28 @@
+{
+ "adimlar": [
+  {
+   "adim": "kur",
+   "deneme": 1,
+   "baslangic": "2026-11-25T18:00:00.000Z",
+   "bitis": "2026-11-25T18:00:31.600Z",
+   "sure_ms": 31600,
+   "sonuc": "bitti"
+  },
+  {
+   "adim": "kontrol",
+   "deneme": 1,
+   "baslangic": "2026-11-25T18:00:31.700Z",
+   "bitis": null,
+   "sure_ms": null,
+   "sonuc": "suruyor"
+  }
+ ],
+ "toplam_ms": 31600,
+ "tahmin": [
+  {
+   "adim": "kontrol",
+   "ortanca_ms": 7900,
+   "ornek": 1
+  }
+ ]
+}

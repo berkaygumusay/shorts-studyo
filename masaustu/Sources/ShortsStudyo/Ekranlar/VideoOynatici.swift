@@ -43,6 +43,16 @@ final class VideoYoneticisi {
         hata = BittiOturumu.videoHataIletisi(ileti)
     }
 
+    func kareIlerle() {
+        oynatici?.pause()
+        oynatici?.currentItem?.step(byCount: 1)
+    }
+
+    func kareGeri() {
+        oynatici?.pause()
+        oynatici?.currentItem?.step(byCount: -1)
+    }
+
     func kapat() {
         gozlem?.invalidate(); gozlem = nil
         if let b = bildirim { NotificationCenter.default.removeObserver(b); bildirim = nil }

@@ -1,0 +1,75 @@
+import Observation
+
+@MainActor @Observable
+public final class YetenekliOkuma<T: Sendable & Equatable> {
+    public enum Durum: Equatable { case gizli, yukleniyor, hazir(T), hata(String) }
+    public private(set) var durum: Durum = .gizli
+
+    @ObservationIgnored private let yetenek: String
+    @ObservationIgnored private let model: StudyoModeli
+    @ObservationIgnored private let oku: @Sendable () async -> ApiSonuc<T>
+    @ObservationIgnored private var nesil = 0
+    @ObservationIgnored private var sonVeri: T?
+    @ObservationIgnored nonisolated(unsafe) private var gorev: Task<Void, Never>?
+
+    public init(yetenek: String, model: StudyoModeli, oku: @escaping @Sendable () async -> ApiSonuc<T>) {
+        self.yetenek = yetenek
+        self.model = model
+        self.oku = oku
+    }
+
+    deinit { gorev?.cancel() }
+
+    public func baslat() { yukle(veriyiKoru: false) }
+    public func yenile() { yukle(veriyiKoru: true) }
+
+    public func durdur() {
+        nesil += 1
+        gorev?.cancel()
+        gorev = nil
+    }
+
+    public var deger: T? {
+        if case .hazir(let veri) = durum { return veri }
+        return nil
+    }
+
+    private func yukle(veriyiKoru: Bool) {
+        durdur()
+        guard model.yetenek(yetenek) else {
+            sonVeri = nil
+            durum = .gizli
+            return
+        }
+        if veriyiKoru, let sonVeri {
+            if deger == nil { durum = .hazir(sonVeri) }
+        } else {
+            durum = .yukleniyor
+        }
+        let benim = nesil, kutu = Zayif(self), oku = self.oku
+        gorev = Task {
+            guard !Task.isCancelled else { return }
+            let sonuc = await oku()
+            kutu.nesne?.bitti(sonuc, nesil: benim)
+        }
+    }
+
+    private func bitti(_ sonuc: ApiSonuc<T>, nesil benim: Int) {
+        guard nesil == benim else { return }
+        gorev = nil
+        switch sonuc {
+        case .tamam(_, let veri):
+            sonVeri = veri
+            durum = .hazir(veri)
+        case .hata(404, _):
+            sonVeri = nil
+            durum = .gizli
+        case .hata(_, let ileti):
+            if let sonVeri {
+                if deger == nil { durum = .hazir(sonVeri) }
+            } else {
+                durum = .hata(ileti)
+            }
+        }
+    }
+}

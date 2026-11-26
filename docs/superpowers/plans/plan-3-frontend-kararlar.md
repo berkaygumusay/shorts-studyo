@@ -66,3 +66,14 @@ Ek kararlar:
 Olaylar: kodlayıcının toplu önizleme betiği ekranda pencere açtı (durduruldu, ekransız çizimle kalıcı çözüldü); bir kodlayıcı yük testi için sahipsiz `yes` süreçleri bıraktı (ana oturum kapattı; yapay yük yasaklandı).
 Doğrulanmayan: uygulama hiç canlı açılmadı (duman --dene yasak) — Tab/odak, VoiceOver, Ayarlar (`openSettings`), macOS 26 cam, gerçek kaydırma, hover animasyonu, gerçek `i.ytimg.com` küçük resimleri. Son T3 tur 2 + T4/T5 denetimi dar tutuldu (yüksek riskli noktalar).
 Önce/sonra: `.superpowers/plan3-sonra/once-sonra-{ana,yeni,tur,konu}.png`; son PNG'ler `.superpowers/plan3-sonra/f1-son/` (1000/1280/1728).
+
+## F2 sonu (2026-11-26) — rapor
+Commit aralığı `9105d95..HEAD` (7 kod commit'i). Swift: 611 test geçti (F1 sonu 588). Kod Codex, derleme/test/çizim/commit oturum, dar Opus denetimi (kritik yok; 2 önemli kapandı).
+Yapılan: v3 okuma çekirdeği (`YetenekliOkuma`; aşama süreleri, yapısal kontrol, çekimler; yetenek yoksa istek yok, 404 gizli), metin stüdyosu (tek editör, süre ölçeri, iddia/kanıt ve kanca kartları, sabit onay çubuğu; onay davranışı aynen, "bilinmiyor" uyarısı okudum etiketinde), üretim (canlı kart, gerçek geçen/kalan süre yalnız veriyle, aşama zaman çizgisi, günlük çekmecesi), stüdyo/bitti (9:16 oynatıcı, güvenli alan bindirmesi, kare kare; Yayın/Kontrol/Çekimler/Kareler sekmeleri; salt okunur, pano yerel).
+Kararlar:
+- Kaydırma çubuğuna AppKit müdahalesi kaldırıldı (F1 T4a kararı geri alındı): içeriği kırpıyordu. SwiftUI ScrollView sistem tercihini izler; kalıcı çubukta içerik çubuk kadar daralır.
+- `bakim` yeteneği F2 ekranlarına girmedi (Ayarlar/bakım F3'te).
+- Spec'teki "cümle ↔ iddia vurgusu", varyantlar, müzik değiştir, altyazı/stil hazır ayarı, yeniden kurgula: sunucu yetenekleri (B3/B4) yok → gösterilmedi.
+- Güvenli alan oranları (üst %12, alt %22, sağ %15) yaklaşıktır ve öyle etiketlenir.
+Doğrulanmayan: canlı uygulama açılmadı (oynatıcı, kare adımı, pano, VoiceOver, odak); önizlemede video yerine yer tutucu.
+Önce/sonra: `.superpowers/plan3-sonra/once-sonra-{metin,uretim,bitti}.png`; son PNG'ler `.superpowers/plan3-sonra/f2-son/`.
