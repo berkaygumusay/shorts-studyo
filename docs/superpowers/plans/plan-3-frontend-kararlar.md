@@ -77,3 +77,14 @@ Kararlar:
 - Güvenli alan oranları (üst %12, alt %22, sağ %15) yaklaşıktır ve öyle etiketlenir.
 Doğrulanmayan: canlı uygulama açılmadı (oynatıcı, kare adımı, pano, VoiceOver, odak); önizlemede video yerine yer tutucu.
 Önce/sonra: `.superpowers/plan3-sonra/once-sonra-{metin,uretim,bitti}.png`; son PNG'ler `.superpowers/plan3-sonra/f2-son/`.
+
+## F3 sonu (2026-11-26) — rapor
+Commit aralığı `3dcfbfd..HEAD` (5 kod commit'i). Swift: 631 test geçti (F2 sonu 611). Kod Codex; derleme/test/çizim/commit oturum; Opus yalnız erişilebilirlik/odak kod denetimi yaptı (ekran kodu denetimi atlanıp PNG'lerle gözle bakıldı).
+Yapılan: galeri (`Rota.galeri`; bugünkü `durum` + `paketler`'den türetilir: arama Türkçe harf/aksan duyarsız, kaynak/oyun süzgeci, sıralama, seçim kipi, 2–3 video yan yana karşılaştırma; karşılaştırmada oynatıcı + yalnız var olan ölçümler: yapısal kontrol, üretim süresi), kenarda "Galeri" satırı ve ⌘K komutu, Ayarlar kartlarla yeni dilde + Bakım bölümü (disk boş, uygulamanın kullandığı, kalemler, işler; salt okunur), erişilebilirlik düzeltmeleri (palet/rapor sonrası odak dönüşü, hata/kilit/yükleniyor duyuruları, tehlike düğmesi kontrastı, rafta odak kaydırması, ızgaralarda odak bölümü, açılır listede reduce motion, kart kontrastı).
+Kararlar:
+- Galeri için sunucu ucu yok → mevcut verilerden türetildi; sunucu `galeri` yeteneği gelince (B4) arama/ölçüm sunucuya taşınabilir.
+- Bakımda temizleme yok (`bakim_temizle` yeteneği yok): silme/"yakında" düğmesi eklenmedi; "Güvenle silinebilir" yalnız bilgi rozeti.
+- Todo, müzik/stil kitaplıkları, varyantlar, kuyruk: hiç eklenmedi (F4).
+- Karşılaştırmada "uydurma skor" yok; ölçüm yoksa "Ölçüm yok".
+Doğrulanmayan: canlı uygulama açılmadı — odak dönüşü, Tab ile raf kaydırması, `focusSection`, VoiceOver duyuruları ve karşılaştırmadaki üç oynatıcının aynı anda yüklenmesi (bellek) denenmedi; denetçinin notu: macOS'ta Tab düğmelere yalnız Sistem Ayarları > Klavye ile gezinme açıkken ulaşır.
+PNG: `.superpowers/plan3-sonra/f3/` (galeri, galeri-secim, karsilastir, galeri-bos, ayarlar) ve `f3-son/` (gerileme kontağı).
