@@ -136,7 +136,7 @@ struct KuyrukEkrani: View {
     private func acilacakRota(_ oge: KuyrukOgesi) -> Rota? {
         guard let ad = oge.ad else { return nil }
         return switch oge.tur {
-        case "is": .isKaydi(ad)
+        case "is", "muzik-degisim", "cekim-yeniden": .isKaydi(ad)
         case "kesif": .kesif(ad)
         default: nil
         }
@@ -148,6 +148,8 @@ struct KuyrukEkrani: View {
         case "kesif": "Keşif"
         case "taslak": "Taslak"
         case "muzik": "Müzik"
+        case "muzik-degisim": "Müzik değişimi"
+        case "cekim-yeniden": "Çekim yeniden"
         case "varyant": "Varyant"
         default: tur
         }

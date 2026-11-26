@@ -29,6 +29,7 @@ struct BittiB4Oturumlari {
     let muzik: MuzikDegisimOturumu
     let muzikler: YetenekliOkuma<MuzikKitapligi>
     let cekim: CekimYenidenOturumu
+    let durdurma: UretimOturumu
     let kapakAdayiOku: @Sendable (Int) async -> ApiSonuc<Data>
     let varyantVideoURL: @MainActor (String) -> URL
 
@@ -40,12 +41,34 @@ struct BittiB4Oturumlari {
         muzik = isOturumu.muzikDegisimOturumu()
         muzikler = kaynaklar.model.muzikOkuma()
         cekim = isOturumu.cekimYenidenOturumu()
+        durdurma = isOturumu.uretimOturumu()
         kapakAdayiOku = kaynaklar.kapakAdayiOku
         varyantVideoURL = kaynaklar.varyantVideoURL
     }
 
     var muzikSuruyor: Bool { muzik.muzikKaydi.bekliyor || muzik.okuma.deger?.suruyor == true }
     var cekimSuruyor: Bool { cekim.uretim.bekliyor || cekim.okuma.deger?.suruyor == true }
+}
+
+struct B4DurdurmaNotu: View {
+    let oturum: UretimOturumu
+
+    var body: some View {
+        Group {
+            if oturum.durdurGorunur || oturum.bilgi != nil || oturum.hata != nil {
+                VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+                    if oturum.durdurGorunur {
+                        Button("Sıradaki koşuları iptal et", action: oturum.durdur)
+                            .dugme(.tehlike, .kucuk)
+                            .disabled(!oturum.durdurEtkin)
+                    }
+                    if let bilgi = oturum.bilgi { BilgiKutusu(metin: bilgi) }
+                    if let hata = oturum.hata { HataKutusu(ileti: hata) }
+                }
+            }
+        }
+        .onChange(of: oturum.durdurmaAnahtari, initial: true) { _, _ in oturum.durdurmaSirasiDegisti() }
+    }
 }
 
 struct YayinPaketiIcerigi: View {
@@ -460,6 +483,13 @@ private struct VaryantKarti: View {
     }
 }
 
+func varyantUcretOnayMetni(kanca: String, aday: VaryantAdayi, ucret: VaryantUcreti) -> String {
+    let saglayici = ucret.saglayici ?? "bilinmiyor"
+    let karakter = varyantKarakterSayisi(kanca: kanca, aday: aday, ucret: ucret)
+    let karakterMetni = karakter.map { "Seslendirilecek metin: \($0) karakter." } ?? "Seslendirilecek karakter sayısı bilinmiyor."
+    return "Sağlayıcı: \(saglayici). \(karakterMetni) Tutar burada hesaplanmaz; sağlayıcının fiyatına göre faturalanır."
+}
+
 private struct VaryantAdayKarti: View {
     let aday: VaryantAdayi
     let ucret: VaryantUcreti
@@ -501,13 +531,10 @@ private struct VaryantAdayKarti: View {
     }
 
     private var ucretOnayi: some View {
-        let saglayici = ucret.saglayici ?? "bilinmiyor"
-        let karakter = varyantKarakterSayisi(kanca: kanca, aday: aday, ucret: ucret)
-        let karakterMetni = karakter.map { "Seslendirilecek metin: \($0) karakter." } ?? "Seslendirilecek karakter sayısı bilinmiyor."
-        return VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+        VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
             Text("Bu işlem ücretli seslendirme yapar.")
                 .font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.acik)
-            B4Notu(metin: "Sağlayıcı: \(saglayici). \(karakterMetni) Tutar burada hesaplanmaz; sağlayıcının fiyatına göre faturalanır.")
+            B4Notu(metin: varyantUcretOnayMetni(kanca: kanca, aday: aday, ucret: ucret))
             HStack(spacing: Tema.Bosluk.s) {
                 Button("Ücretli üret") {
                     oturum.uret(kanca: kanca)

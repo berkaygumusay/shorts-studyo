@@ -95,6 +95,7 @@ public protocol StudyoAPI: Sendable {
     func metinDuzelt(ad: String, not: String) async -> ApiSonuc<IsKaydi>
     func metinOnayla(ad: String, metin: String, taslakSha: String, uyarilariKabul: Bool) async -> ApiSonuc<IsKaydi>
     func durdur(ad: String) async -> ApiSonuc<IsKaydi>
+    func durdurSonucu(ad: String) async -> DurdurSonucu
     func surdur(ad: String) async -> ApiSonuc<IsKaydi>
     func medya(ad: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data>
     func kapakAdayi(ad: String, n: Int) async -> ApiSonuc<Data>
@@ -147,6 +148,13 @@ public protocol StudyoAPI: Sendable {
 
 public extension StudyoAPI {
     func olayKaynagi(yol: OlayYolu) -> OlayKaynagi? { nil }
+
+    func durdurSonucu(ad: String) async -> DurdurSonucu {
+        switch await durdur(ad: ad) {
+        case .tamam(let durum, let kayit): return .tamam(durum: durum, kayit: kayit, uyari: nil)
+        case .hata(let durum, let ileti): return .hata(durum: durum, ileti: ileti)
+        }
+    }
 
     func isSureleri(ad: String) async -> ApiSonuc<AsamaSureleri> { .hata(durum: 404, ileti: "yok") }
     func kontrolRaporu(kaynak: MedyaKaynagi) async -> ApiSonuc<KontrolRaporuV3> { .hata(durum: 404, ileti: "yok") }
@@ -227,6 +235,7 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
     public static let COZULEMEDI = "sunucu yanıtı çözülemedi"
     public static let GECERSIZ_AD = "geçersiz ad"
     static let TODO_SINIRI = "En çok 500 yapılacak tutulabilir"
+    static let VARYANT_SINIRI = "En çok 3 varyant üretilebilir"
     static let HAM_KAYNAK_YOK = "Ham kaynak videolar silindi; bu çekim yeniden üretilemez"
     private static let DEGISIM_KULLANIMDA = "Bu işte başka bir değişiklik sürüyor"
 
@@ -514,7 +523,29 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
         }
     }
     public func durdur(ad: String) async -> ApiSonuc<IsKaydi> {
-        await adli(ad) { await post(IsKaydi.self, "/api/is/\(ad)/durdur", Optional<Bos2>.none) }
+        switch await durdurSonucu(ad: ad) {
+        case .tamam(let durum, let kayit, _): return .tamam(durum: durum, veri: kayit)
+        case .varyantCalisiyor(let ileti): return .hata(durum: 409, ileti: ileti)
+        case .hata(let durum, let ileti): return .hata(durum: durum, ileti: ileti)
+        }
+    }
+
+    public func durdurSonucu(ad: String) async -> DurdurSonucu {
+        struct EkAlanlar: Decodable { let uyari: String? }
+        guard Self.adGecerli(ad) else { return .hata(durum: 400, ileti: Self.GECERSIZ_AD) }
+        let istek = self.istek("POST", adres("/api/is/\(ad)/durdur"))
+        guard let yanit = await gonder(istek) else { return .hata(durum: 0, ileti: Self.ULASILAMIYOR) }
+        if yanit.durum == 409, (try? StudyoJSON.coz(HataKodu.self, yanit.veri).kod) == "varyant_calisiyor" {
+            return .varyantCalisiyor(hataIletisi(yanit))
+        }
+        guard (200..<300).contains(yanit.durum) else {
+            return .hata(durum: yanit.durum, ileti: hataIletisi(yanit))
+        }
+        guard let kayit = try? StudyoJSON.coz(IsKaydi.self, yanit.veri) else {
+            return .hata(durum: yanit.durum, ileti: Self.COZULEMEDI)
+        }
+        let uyari = try? StudyoJSON.coz(EkAlanlar.self, yanit.veri).uyari
+        return .tamam(durum: yanit.durum, kayit: kayit, uyari: uyari)
     }
     public func surdur(ad: String) async -> ApiSonuc<IsKaydi> {
         await adli(ad) { await post(IsKaydi.self, "/api/is/\(ad)/surdur", Optional<Bos2>.none) }
@@ -691,11 +722,21 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
             let kanca: String
             let ucretli_onay = true
         }
-        return await adli(ad) { await post(VaryantListesi.self, "/api/is/\(ad)/varyant", Govde(kanca: kanca)) }
+        return await adli(ad) {
+            await post(VaryantListesi.self, "/api/is/\(ad)/varyant", Govde(kanca: kanca),
+                       cakismalar: [("kaynak_yok", "Ham kaynak videolar silindi; varyant üretilemez"),
+                                    ("kullanimda", Self.DEGISIM_KULLANIMDA), ("sinir", Self.VARYANT_SINIRI)])
+        }
     }
 
     public func cekimYeniden(ad: String, sira: Int, not: String) async -> ApiSonuc<IsKaydi> {
-        guard not.count <= 500 else { return .hata(durum: 400, ileti: "Not en çok 500 karakter olabilir") }
+        guard (0...999_999_999_999_999).contains(sira) else {
+            return .hata(durum: 400, ileti: "Çekim sırası geçersiz")
+        }
+        guard not.utf16.count <= 500 else { return .hata(durum: 400, ileti: "Not en çok 500 karakter olabilir") }
+        guard not.range(of: #"[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029]"#, options: .regularExpression) == nil else {
+            return .hata(durum: 400, ileti: "Not tek satır olmalı ve gizli karakter içermemeli")
+        }
         return await adli(ad) {
             await post(IsKaydi.self, "/api/is/\(ad)/cekim/\(sira)/yeniden", NotGovdesi(not: not),
                        cakismalar: [("kaynak_yok", Self.HAM_KAYNAK_YOK), ("kullanimda", Self.DEGISIM_KULLANIMDA)])
@@ -731,7 +772,8 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
     }
 
     public func varyantVideoURL(ad: String, kimlik: String) -> URL {
-        adres("/api/is/\(Self.yolParcasi(ad))/varyant/\(Self.yolParcasi(kimlik))/medya/video")
+        let parca = ["v-1", "v-2", "v-3"].contains(kimlik) ? kimlik : Self.gecersizParca
+        return adres("/api/is/\(Self.yolParcasi(ad))/varyant/\(parca)/medya/video")
     }
 
     public func muzikMedyaURL(kimlik: String) -> URL {

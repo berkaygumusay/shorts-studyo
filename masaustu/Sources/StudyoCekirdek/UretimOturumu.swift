@@ -179,6 +179,7 @@ public final class UretimOturumu {
     public let durdurIstegi = TekIstek()
     public let surdurIstegi = TekIstek()
     public let rapor: RaporOturumu
+    public private(set) var bilgi: String?
 
     @ObservationIgnored private let api: StudyoAPI
     @ObservationIgnored private let model: StudyoModeli   // güçlü: başarı kapanışları oturum bırakılsa da `yenile()`'yi kaybetmesin
@@ -204,9 +205,8 @@ public final class UretimOturumu {
     /// Yükleyicinin en son yanıtının anahtarını iki kapıya bildirir (görünüm her yeni yanıtta ve bağlanırken çağırır).
     public func yanitUygula() {
         guard let k = yukleyici.veri?.kayit else { return }
-        let a = uretimIstekAnahtari(ad: ad, kayit: k)
-        durdurIstegi.anahtarDegisti(a)
-        surdurIstegi.anahtarDegisti(a)
+        durdurmaSirasiDegisti()
+        surdurIstegi.anahtarDegisti(uretimIstekAnahtari(ad: ad, kayit: k))
         // Şerit artık raporu sunmuyorsa (iş ilerledi, durum değişti) açık rapor da kapanır; geç gelen durum bile açık bırakmaz.
         if rapor.acik && serit?.rapor != true { rapor.kapat() }
     }
@@ -258,7 +258,20 @@ public final class UretimOturumu {
     public var serit: Serit? { kayit.flatMap(uretimSeridi) }
     public var bekliyor: Bool { durdurIstegi.bekliyor || surdurIstegi.bekliyor }
     private var kapali: Bool { kilitli || bekliyor }
-    public var durdurGorunur: Bool { kayit.map(durdurulabilir) ?? false }
+    private var bekleyenYanKosular: [String] {
+        guard kayit?.durum == .bitti else { return [] }
+        let etiketler = ["taslak:\(ad)", "muzik-degisim:\(ad)", "cekim-yeniden:\(ad)"]
+        return (model.durum?.sira.bekleyenler ?? []).filter {
+            etiketler.contains($0) || $0.hasPrefix("varyant:\(ad):")
+        }
+    }
+    public var durdurmaAnahtari: String? {
+        kayit.map { uretimIstekAnahtari(ad: ad, kayit: $0) + "|" + bekleyenYanKosular.sorted().joined(separator: "|") }
+    }
+    public func durdurmaSirasiDegisti() {
+        if let anahtar = durdurmaAnahtari { durdurIstegi.anahtarDegisti(anahtar) }
+    }
+    public var durdurGorunur: Bool { kayit.map(durdurulabilir) == true || !bekleyenYanKosular.isEmpty }
     public var durdurEtkin: Bool { durdurGorunur && !kapali }
     public var surdurGorunur: Bool { serit?.eylem == .surdur }
     public var surdurEtkin: Bool { surdurGorunur && !kapali }
@@ -275,20 +288,33 @@ public final class UretimOturumu {
 
     public func durdur() {
         guard durdurEtkin else { return }
-        gonder(durdurIstegi, diger: surdurIstegi) { api, ad in await api.durdur(ad: ad) }
+        bilgi = nil
+        gonder(durdurIstegi, diger: surdurIstegi, { api, ad -> ApiSonuc<String?> in
+            switch await api.durdurSonucu(ad: ad) {
+            case .tamam(let durum, _, let uyari): return .tamam(durum: durum, veri: uyari)
+            // Bilgi notu ve yenileme yoluna girer. Diğer 409'lar hata olarak kalır.
+            case .varyantCalisiyor(let ileti): return .tamam(durum: 409, veri: ileti)
+            case .hata(let durum, let ileti): return .hata(durum: durum, ileti: ileti)
+            }
+        }) { [weak self] uyari in
+            self?.bilgi = uyari
+        }
     }
 
     public func surdur() {
         guard surdurEtkin else { return }
-        gonder(surdurIstegi, diger: durdurIstegi) { api, ad in await api.surdur(ad: ad) }
+        gonder(surdurIstegi, diger: durdurIstegi, { api, ad in await api.surdur(ad: ad) })
     }
 
-    private func gonder(_ kapi: TekIstek, diger: TekIstek, _ cagri: @escaping @Sendable (StudyoAPI, String) async -> ApiSonuc<IsKaydi>) {
+    private func gonder<T: Sendable>(_ kapi: TekIstek, diger: TekIstek,
+                                     _ cagri: @escaping @Sendable (StudyoAPI, String) async -> ApiSonuc<T>,
+                                     basari: @escaping (T) -> Void = { _ in }) {
         let api = self.api, ad = self.ad, model = self.model
         // Yeni istek: öteki kapının eski hatası bayat kalmasın. (`gonder` kapalıysa hiçbir şey olmaz; `etkin` zaten denetlendi.)
         diger.hatayiTemizle()
         let no = TekIstek.sonrakiHataNo()   // bu isteğin sırası: yalnız bundan ESKİ hatalar başarıyla silinir
-        kapi.gonder({ await cagri(api, ad) }) { [weak self] _ in
+        kapi.gonder({ await cagri(api, ad) }) { [weak self] veri in
+            basari(veri)
             model.yenile()
             self?.yukleyici.yenile()
             for g in [self?.durdurIstegi, self?.surdurIstegi] { if let g, g.hataNo < no { g.hatayiTemizle() } }

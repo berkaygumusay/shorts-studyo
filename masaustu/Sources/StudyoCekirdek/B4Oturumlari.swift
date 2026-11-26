@@ -169,7 +169,7 @@ public final class VaryantOturumu {
             return
         }
         guard liste.ogeler.count < VaryantListesi.VARYANT_EN_COK else {
-            dogrulamaHatasi = "En çok 3 varyant üretilebilir"
+            dogrulamaHatasi = Istemci.VARYANT_SINIRI
             return
         }
         guard !liste.ogeler.contains(where: { $0.kanca == kanca && ($0.durum == "sirada" || $0.durum == "calisiyor") }) else {

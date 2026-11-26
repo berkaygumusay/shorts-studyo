@@ -12,10 +12,12 @@ struct ModelB4Testleri {
         let liste = try StudyoJSON.coz(VaryantListesi.self, veri)
         let aday = try #require(liste.adaylar.last)
         #expect(varyantKarakterSayisi(kanca: aday.kanca, aday: aday, ucret: liste.ucret) == 30)
-        #expect(varyantKarakterSayisi(kanca: "\u{FEFF}İş😀 \n", aday: aday, ucret: liste.ucret) == 24)
-        #expect(varyantKarakterSayisi(kanca: "\u{0085}İş😀", aday: aday, ucret: liste.ucret) == 25)
+        #expect(varyantKarakterSayisi(kanca: "\u{FEFF}İş😀 \n", aday: aday, ucret: liste.ucret) == 23)
+        #expect(varyantKarakterSayisi(kanca: "\u{0085}İş😀", aday: aday, ucret: liste.ucret) == 24)
         let ilkAday = try #require(liste.adaylar.first)
         #expect(varyantKarakterSayisi(kanca: "I\u{0307}zle", aday: ilkAday, ucret: liste.ucret) == 25)
+        #expect(varyantKarakterSayisi(kanca: "A", aday: ilkAday,
+                                     ucret: VaryantUcreti(saglayici: "cartesia", karakter: 2, govdeKarakter: 0)) == 2)
     }
 
     @Test func varyant_karakter_alanlari_yokken_eski_ucret_kullanilmaz() throws {

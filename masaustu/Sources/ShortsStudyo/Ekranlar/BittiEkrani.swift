@@ -171,6 +171,7 @@ struct BittiEkrani: View {
                     HataKutusu(ileti: sonuc.ileti)
                 }
             }
+            if let b4 { B4DurdurmaNotu(oturum: b4.durdurma) }
         }
     }
 

@@ -1,5 +1,7 @@
 import Foundation
 import Testing
+import StudyoCekirdek
+@testable import ShortsStudyo
 
 struct BittiB4Testleri {
     private func kaynakKodu() throws -> String {
@@ -31,6 +33,21 @@ struct BittiB4Testleri {
         #expect(kod.contains(#"Seslendirilecek metin: \($0) karakter."#))
         #expect(kod.contains("Seslendirilecek karakter sayısı bilinmiyor."))
         #expect(kod.contains("Tutar burada hesaplanmaz; sağlayıcının fiyatına göre faturalanır."))
+    }
+
+    @Test func backendOrnegiyleVaryantOnayi() throws {
+        let ornek = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Ornekler/v3/varyantlar.json")
+        let liste = try StudyoJSON.coz(VaryantListesi.self, Data(contentsOf: ornek))
+        let aday = try #require(liste.adaylar.first)
+        #expect(liste.ucret.govdeKarakter == 603)
+        #expect(varyantKarakterSayisi(kanca: aday.kanca, aday: aday, ucret: liste.ucret) == 612)
+        #expect(varyantKarakterSayisi(kanca: "Yeni kanca.", aday: aday, ucret: liste.ucret) == 615)
+        #expect(varyantUcretOnayMetni(kanca: aday.kanca, aday: aday, ucret: liste.ucret)
+            == "Sağlayıcı: cartesia. Seslendirilecek metin: 612 karakter. Tutar burada hesaplanmaz; sağlayıcının fiyatına göre faturalanır.")
+        #expect(varyantUcretOnayMetni(kanca: "Yeni kanca.", aday: aday, ucret: liste.ucret)
+            == "Sağlayıcı: cartesia. Seslendirilecek metin: 615 karakter. Tutar burada hesaplanmaz; sağlayıcının fiyatına göre faturalanır.")
     }
 
     private func onayDugmesiniDogrula(_ kod: String, istek: String, dugme: String) throws {

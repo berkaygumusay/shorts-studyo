@@ -55,8 +55,9 @@ enum OnizlemeVerileri {
                                    durum: "calisiyor", sureSn: nil, kontrol: nil, hata: nil, medya: nil, olusturma: olusturma)
 
     static let ekVaryantAdaylari = [
-        VaryantAdayi(sira: 1, kanca: ekVaryant.kanca, gecerli: true, neden: nil),
-        VaryantAdayi(sira: 2, kanca: "Listen to the cabin after midnight.", gecerli: false, neden: "Oyun adı ilk cümlede yok"),
+        VaryantAdayi(sira: 1, kanca: ekVaryant.kanca, gecerli: true, neden: nil, karakter: 653),
+        VaryantAdayi(sira: 2, kanca: "Listen to the cabin after midnight.", gecerli: false,
+                     neden: "Oyun adı ilk cümlede yok", karakter: 639),
     ]
 
     static let ekKapakAdaylari = [

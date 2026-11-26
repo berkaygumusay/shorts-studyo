@@ -252,6 +252,50 @@ struct IstemciTestleri {
         #expect(istekler.allSatisfy { $0.metot == "GET" && $0.govde.isEmpty })
     }
 
+    @Test(arguments: [("kaynak_yok", "Ham kaynak videolar silindi; varyant üretilemez"),
+                      ("kullanimda", "Bu işte başka bir değişiklik sürüyor"),
+                      ("sinir", "En çok 3 varyant üretilebilir")])
+    func varyant_cakisma_kodlari(ornek: (kod: String, ileti: String)) async {
+        let (kod, ileti) = ornek
+        let i = kur([SahteProtokol.json(409, #"{"hata":"çakışma","kod":"\#(kod)"}"#)])
+        #expect(await i.varyantUret(ad: "x-1", kanca: "Kanca").hataIletisi == ileti)
+    }
+
+    @Test func varyant_ucretli_onay_hatasi_sunucu_iletisini_korur() async {
+        let i = kur([SahteProtokol.json(422, #"{"hata":"ücretli seslendirme onayı gerekli","kod":"ucretli_onay_gerekli"}"#)])
+        let sonuc = await i.varyantUret(ad: "x-1", kanca: "Kanca")
+        if case .hata(let durum, let ileti) = sonuc {
+            #expect(durum == 422 && ileti == "ücretli seslendirme onayı gerekli")
+        } else {
+            Issue.record("422 yanıtı bekleniyordu")
+        }
+    }
+
+    @Test func durdur_yaniti_duz_kaydi_ve_iki_uyari_bicimini_okur() async throws {
+        let kayit = metin(ornek("is-bitti.json")).extractKayit()
+        let uyari = "çalışan varyant durdurulmadı; ücretli seslendirme başlamış olabilir"
+        let i = kur([
+            SahteProtokol.json(200, kayit),
+            SahteProtokol.json(200, String(kayit.dropLast()) + #","uyari":"\#(uyari)"}"#),
+            SahteProtokol.json(409, #"{"hata":"\#(uyari)","kod":"varyant_calisiyor"}"#),
+            SahteProtokol.json(409, #"{"hata":"durdurulacak çalışan ya da bekleyen bir iş yok"}"#),
+        ])
+        #expect(await i.durdur(ad: "x-1").veri?.asama == .bitti)
+        let beklenenKayit = try StudyoJSON.coz(IsKaydi.self, Data(kayit.utf8))
+        #expect(await i.durdurSonucu(ad: "x-1") == .tamam(durum: 200, kayit: beklenenKayit, uyari: uyari))
+        #expect(await i.durdurSonucu(ad: "x-1") == .varyantCalisiyor(uyari))
+        #expect(await i.durdurSonucu(ad: "x-1") == .hata(durum: 409, ileti: "durdurulacak çalışan ya da bekleyen bir iş yok"))
+        #expect(istekler.count == 4)
+    }
+
+    @Test func cekim_yeniden_gecersiz_sira_ve_notu_gondermez() async {
+        let i = kur([])
+        #expect(await i.cekimYeniden(ad: "x-1", sira: -1, not: "").veri == nil)
+        #expect(await i.cekimYeniden(ad: "x-1", sira: 0, not: String(repeating: "😀", count: 251)).veri == nil)
+        #expect(await i.cekimYeniden(ad: "x-1", sira: 0, not: "Çekim\nnotu").veri == nil)
+        #expect(istekler.isEmpty)
+    }
+
     @Test func b4_gecersiz_parametrelerle_istek_atmaz() async {
         let i = kur([])
         let yayin = await i.yayinPaketi(ad: "../x")
@@ -280,6 +324,7 @@ struct IstemciTestleri {
         #expect(i.kapakAdayiURL(ad: "x-1", n: 7).path == "/api/is/x-1/medya/_gecersiz")
         #expect(i.varyantVideoURL(ad: "x-1", kimlik: "v-1").path == "/api/is/x-1/varyant/v-1/medya/video")
         #expect(i.varyantVideoURL(ad: "../x", kimlik: "../y").path == "/api/is/_gecersiz/varyant/_gecersiz/medya/video")
+        #expect(i.varyantVideoURL(ad: "x-1", kimlik: "v-4").path == "/api/is/x-1/varyant/_gecersiz/medya/video")
     }
 
     @Test func kapak_adayi_mevcut_medya_yoluyla_okunur() async {

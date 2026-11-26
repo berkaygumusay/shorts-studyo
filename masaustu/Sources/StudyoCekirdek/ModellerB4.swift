@@ -16,6 +16,12 @@ public struct DegisimDurumu: Codable, Equatable, Sendable {
     }
 }
 
+public enum DurdurSonucu: Equatable, Sendable {
+    case tamam(durum: Int, kayit: IsKaydi, uyari: String?)
+    case varyantCalisiyor(String)
+    case hata(durum: Int, ileti: String)
+}
+
 public struct YayinPaketi: Codable, Equatable, Sendable {
     public var basliklar: [String]
     public var aciklama: String?
@@ -242,9 +248,10 @@ public struct VaryantUcreti: Codable, Equatable, Sendable {
 }
 
 public func varyantKarakterSayisi(kanca: String, aday: VaryantAdayi, ucret: VaryantUcreti) -> Int? {
-    if kanca.utf16.elementsEqual(aday.kanca.utf16) { return aday.karakter }
+    if tamEsit(kanca, aday.kanca) { return aday.karakter }
     guard let govdeKarakter = ucret.govdeKarakter else { return nil }
-    return jsKirp(kanca).utf16.count + 1 + govdeKarakter
+    // Sunucu Array.from ile Unicode kod noktalarını ve gövde boşken de ayırıcı boşluğu sayar.
+    return jsKirp(kanca).unicodeScalars.count + 1 + govdeKarakter
 }
 
 // Çözülemeyen tek bir öğe dizinin kalanını düşürmez.
