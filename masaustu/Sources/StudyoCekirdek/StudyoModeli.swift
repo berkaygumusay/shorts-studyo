@@ -68,6 +68,14 @@ public final class StudyoModeli {
         YetenekliOkuma(yetenek: "muzik_kitapligi", model: self) { [api] in await api.muzikKitapligi() }
     }
 
+    public func markaOturumu() -> MarkaOturumu {
+        MarkaOturumu(api: api, model: self)
+    }
+
+    public func muzikKitapligiOturumu() -> MuzikKitapligiOturumu {
+        MuzikKitapligiOturumu(api: api, model: self)
+    }
+
     public func videoURL(_ k: MedyaKaynagi) -> URL {
         api.medyaURL(kaynak: k, anahtar: .video)
     }

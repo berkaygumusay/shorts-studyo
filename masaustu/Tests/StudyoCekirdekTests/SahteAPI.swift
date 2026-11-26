@@ -140,6 +140,13 @@ final class SahteAPI: StudyoAPI, @unchecked Sendable {
     func stiller() async -> ApiSonuc<StilListesi> { await yanitla("stiller") }
     func marka() async -> ApiSonuc<MarkaSeti> { await yanitla("marka") }
     func muzikKitapligi() async -> ApiSonuc<MuzikKitapligi> { await yanitla("muzikKitapligi") }
+    func markaKaydet(_ g: MarkaGovdesi) async -> ApiSonuc<MarkaSeti> { await yanitla("markaKaydet") }
+    func isStiliSec(ad: String, stil: String) async -> ApiSonuc<IsKaydi> { await yanitla("isStiliSec") }
+    func isMuzigiSec(ad: String, muzik: String?, db: Double?, ofset: Double?) async -> ApiSonuc<IsKaydi> {
+        await yanitla("isMuzigiSec")
+    }
+    func muzikAl(_ g: MuzikAlGovdesi) async -> ApiSonuc<MuzikKitapligi> { await yanitla("muzikAl") }
+    func muzikSil(kimlik: String) async -> ApiSonuc<MuzikKitapligi> { await yanitla("muzikSil") }
     func ajanModelleriKaydet(genel: String?, asamalar: [String: String?]?) async -> ApiSonuc<AjanModelleri> {
         kilit.withLock { modelKayitlari.append(ModelKaydi(genel: genel, asamalar: asamalar)) }
         return await yanitla("ajanModelleriKaydet")

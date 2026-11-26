@@ -48,31 +48,51 @@ public struct StilHazirAyari: Codable, Equatable, Sendable {
         varsayilan = (try? kutu.decodeIfPresent(Bool.self, forKey: .varsayilan)) ?? false
         altyazi = (try? kutu.decodeIfPresent(StilAltyazi.self, forKey: .altyazi)) ?? StilAltyazi()
         renkler = [:]
-        if let renkKutusu = try? kutu.nestedContainer(keyedBy: KitaplikAnahtari.self, forKey: .renkler) {
+        if let renkKutusu = try? kutu.nestedContainer(keyedBy: RenkAnahtari.self, forKey: .renkler) {
             for anahtar in renkKutusu.allKeys {
-                renkler[anahtar.stringValue] = try? renkKutusu.decode(String.self, forKey: anahtar)
+                if let renk = try? renkKutusu.decode(String.self, forKey: anahtar), renkGecerli(renk) {
+                    renkler[anahtar.rawValue] = renk
+                }
             }
         }
+    }
+
+    private enum RenkAnahtari: String, CodingKey {
+        case vurgu, beyaz, gri, kirmizi, siyah, panelZemin = "panel_zemin"
     }
 }
 
 public struct StilAltyazi: Codable, Equatable, Sendable {
-    public var boy: Int?
+    public var boyut: Int?
     public var buyukHarf: Bool?
+    public var agirlik: String?
+    public var etkinRenk: String?
     public var ek: [String: String]
 
-    enum CodingKeys: String, CodingKey { case boy, buyukHarf = "buyuk_harf" }
+    enum CodingKeys: String, CodingKey {
+        case boyut, buyukHarf = "buyuk_harf", agirlik, etkinRenk = "etkin_renk"
+    }
 
-    public init(boy: Int? = nil, buyukHarf: Bool? = nil, ek: [String: String] = [:]) {
-        self.boy = boy
+    public init(boyut: Int? = nil, buyukHarf: Bool? = nil, agirlik: String? = nil,
+                etkinRenk: String? = nil, ek: [String: String] = [:]) {
+        self.boyut = boyut
         self.buyukHarf = buyukHarf
+        self.agirlik = agirlik
+        self.etkinRenk = etkinRenk
         self.ek = ek
+    }
+
+    /// Mevcut önizleme verilerinin kullandığı kurucu.
+    public init(boy: Int?, buyukHarf: Bool? = nil, ek: [String: String] = [:]) {
+        self.init(boyut: boy, buyukHarf: buyukHarf, ek: ek)
     }
 
     public init(from decoder: Decoder) throws {
         let kutu = try decoder.container(keyedBy: CodingKeys.self)
-        boy = try? kutu.decodeIfPresent(Int.self, forKey: .boy)
+        boyut = try? kutu.decodeIfPresent(Int.self, forKey: .boyut)
         buyukHarf = try? kutu.decodeIfPresent(Bool.self, forKey: .buyukHarf)
+        agirlik = try? kutu.decodeIfPresent(String.self, forKey: .agirlik)
+        etkinRenk = try? kutu.decodeIfPresent(String.self, forKey: .etkinRenk)
         ek = [:]
 
         let acikKutu = try decoder.container(keyedBy: KitaplikAnahtari.self)
@@ -90,11 +110,14 @@ public struct StilAltyazi: Codable, Equatable, Sendable {
     }
 
     public func encode(to encoder: Encoder) throws {
-        var kutu = encoder.container(keyedBy: KitaplikAnahtari.self)
-        try kutu.encodeIfPresent(boy, forKey: KitaplikAnahtari(stringValue: CodingKeys.boy.rawValue))
-        try kutu.encodeIfPresent(buyukHarf, forKey: KitaplikAnahtari(stringValue: CodingKeys.buyukHarf.rawValue))
+        var kutu = encoder.container(keyedBy: CodingKeys.self)
+        try kutu.encodeIfPresent(boyut, forKey: .boyut)
+        try kutu.encodeIfPresent(buyukHarf, forKey: .buyukHarf)
+        try kutu.encodeIfPresent(agirlik, forKey: .agirlik)
+        try kutu.encodeIfPresent(etkinRenk, forKey: .etkinRenk)
+        var acikKutu = encoder.container(keyedBy: KitaplikAnahtari.self)
         for (anahtar, deger) in ek where CodingKeys(rawValue: anahtar) == nil {
-            try kutu.encode(deger, forKey: KitaplikAnahtari(stringValue: anahtar))
+            try acikKutu.encode(deger, forKey: KitaplikAnahtari(stringValue: anahtar))
         }
     }
 }
@@ -161,11 +184,15 @@ public struct MuzikParcasi: Codable, Equatable, Sendable {
     public var bpm: Double?
     public var kullanim: Int
     public var eklendi: String
+    public var tur: String
 
-    enum CodingKeys: String, CodingKey { case kimlik, ad, sanatci, sureSn = "sure_sn", lisans, bpm, kullanim, eklendi }
+    public var isteSecilebilir: Bool { tur == "muzik" }
+    static let isteSecilemezIletisi = "Ses efekti işe müzik olarak seçilemez"
+
+    enum CodingKeys: String, CodingKey { case kimlik, ad, sanatci, sureSn = "sure_sn", lisans, bpm, kullanim, eklendi, tur }
 
     public init(kimlik: String, ad: String, sanatci: String, sureSn: Double?, lisans: MuzikLisansi,
-                bpm: Double?, kullanim: Int, eklendi: String) {
+                bpm: Double?, kullanim: Int, eklendi: String, tur: String = "muzik") {
         self.kimlik = kimlik
         self.ad = ad
         self.sanatci = sanatci
@@ -174,6 +201,7 @@ public struct MuzikParcasi: Codable, Equatable, Sendable {
         self.bpm = bpm
         self.kullanim = kullanim
         self.eklendi = eklendi
+        self.tur = tur
     }
 
     public init(from decoder: Decoder) throws {
@@ -186,6 +214,7 @@ public struct MuzikParcasi: Codable, Equatable, Sendable {
         bpm = try? kutu.decodeIfPresent(Double.self, forKey: .bpm)
         kullanim = (try? kutu.decodeIfPresent(Int.self, forKey: .kullanim)) ?? 0
         eklendi = (try? kutu.decodeIfPresent(String.self, forKey: .eklendi)) ?? ""
+        tur = (try? kutu.decodeIfPresent(String.self, forKey: .tur)) ?? "muzik"
     }
 }
 
@@ -251,4 +280,27 @@ public struct IsMuzigi: Codable, Equatable, Sendable {
 
 public func renkGecerli(_ hex: String?) -> Bool {
     hex?.range(of: #"^#[0-9A-Fa-f]{6}\z"#, options: .regularExpression) != nil
+}
+
+public func stilDegistirilebilir(_ k: IsKaydi) -> Bool {
+    k.asama != .bitti && k.adimlar[.kurgu] != .bitti
+}
+
+public func muzikDegistirilebilir(_ k: IsKaydi) -> Bool {
+    k.asama != .bitti && k.adimlar[.kur] != .bitti
+}
+
+public let ACILIS_KALIPLARI: [(kimlik: String, ad: String)] = [
+    ("soguk-acilis", "Soğuk açılış"),
+    ("yakinlasma", "Yakınlaşma"),
+    ("soru-karti", "Soru kartı"),
+]
+
+public let MUZIK_DB_ARALIGI: ClosedRange<Double> = -30 ... -6
+public let MUZIK_OFSET_ARALIGI: ClosedRange<Double> = 0 ... 600
+
+public func muzikAlGecerli(dosya: String, ad: String, lisansTur: String, lisansKaynak: String) -> Bool {
+    !dosya.isEmpty && !ad.isEmpty
+        && !lisansTur.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        && !lisansKaynak.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 }

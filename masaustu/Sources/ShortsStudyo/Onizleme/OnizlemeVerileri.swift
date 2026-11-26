@@ -17,7 +17,7 @@ enum OnizlemeVerileri {
     static let ekMuzikParcalari = [
         MuzikParcasi(kimlik: "m-ornek00002", ad: "Gece yürüyüşü", sanatci: "Örnek Sanatçı", sureSn: 84,
                      lisans: MuzikLisansi(tur: "CC0 1.0", kaynak: "https://example.com/gece-yuruyusu", not: ""),
-                     bpm: nil, kullanim: 0, eklendi: olusturma),
+                     bpm: nil, kullanim: 0, eklendi: olusturma, tur: "sfx"),
         MuzikParcasi(kimlik: "m-ornek00003", ad: "Şehir ışıkları", sanatci: "Örnek İkili", sureSn: 142.5,
                      lisans: MuzikLisansi(tur: "CC BY 4.0", kaynak: "https://example.com/sehir-isiklari", not: "Sanatçı adı belirtilmeli."),
                      bpm: 96, kullanim: 2, eklendi: olusturma),

@@ -322,6 +322,12 @@ public final class IsOturumu {
         YetenekliOkuma(yetenek: "cekimler", model: model) { [api, ad] in await api.cekimler(ad: ad) }
     }
 
+    public func kitaplikSecimi() -> IsKitaplikSecimi {
+        IsKitaplikSecimi(api: api, model: model, ad: ad,
+                        kaydiOku: { [weak yukleyici] in (yukleyici?.veri?.kayit, yukleyici?.okumaSayisi ?? 0) },
+                        yenile: { [weak yukleyici] in yukleyici?.yenile() })
+    }
+
     /// Metin onayı ekranının oturumu: bu işin yüklü yanıtından kurulur (yanıt yoksa nil); yükleyici bu oturumunkidir.
     public func metinOturumu() -> MetinOnayiOturumu? {
         guard let y = veri else { return nil }
