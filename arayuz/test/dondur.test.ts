@@ -795,6 +795,29 @@ describe("ffprobeBoyut: yol denetimi, akış süresi, önbellek", () => {
 });
 
 describe("ffprobeBoyut: döndürülmüş kaynak", () => {
+  it.skipIf(spawnSync("ffmpeg", ["-version"], { stdio: "ignore" }).status !== 0)(
+    "320×180 kaynakta 90° döndürme işareti ölçülen boyutları değiştirir",
+    () => {
+      const giris = join(s.is, "giris.mp4");
+      const cikti = join(s.is, "cikti.mp4");
+      const uret = spawnSync(
+        "ffmpeg",
+        ["-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=10", "-t", "1", "-c:v", "libx264", "-pix_fmt", "yuv420p", giris],
+        { encoding: "utf8" },
+      );
+      expect(uret.status, uret.stderr).toBe(0);
+      const isaretle = spawnSync(
+        "ffmpeg",
+        ["-v", "error", "-display_rotation", "90", "-i", giris, "-c", "copy", cikti],
+        { encoding: "utf8" },
+      );
+      expect(isaretle.status, isaretle.stderr).toBe(0);
+
+      expect(ffprobeBoyut(giris, s.is)).toMatchObject({ w: 320, h: 180 });
+      expect(ffprobeBoyut(cikti, s.is)).toMatchObject({ w: 180, h: 320 });
+    },
+  );
+
   it("90/270° display matrix'te w/h yer değiştirir (montaj/kur.py kaynak_bilgi ile aynı); 180°'de değişmez", { timeout: 60_000 }, () => {
     boyutOnbelleginiTemizle();
     const g = sentetikIs(tmp, "donuk"); // kaynaklar 1280x720

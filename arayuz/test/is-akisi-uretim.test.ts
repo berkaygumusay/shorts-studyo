@@ -552,7 +552,83 @@ describe("üretim: reddedilen taslak ve kontrol turları", () => {
   });
 });
 
+describe("üretim: ön kapı reddi ayrı bütçe", () => {
+  const reddedilen = kurguAdimi(JSON.stringify({ cekimler: [{ bas: 0, son: 6, kaynak: "Z", kt: 0 }] }));
+
+  it("iki ret sonrası kabul edilen taslak kontrol turu harcamadan tamamlanır", async () => {
+    kayitHazirla();
+    const { akis, ajan } = kur({ kurgu: reddedilen, kurgu_duzelt: [reddedilen, kurguAdimi()] });
+    const son = await kos(akis);
+    expect(son).toMatchObject({ asama: "bitti", durum: "bitti", kontrol_turu: 0, on_kapi_turu: 0 });
+    expect(ajan.cagrilar.filter((c) => c.asama === "kurgu_duzelt")).toHaveLength(2);
+    expect([sayim("kontrol"), sayim("paket")]).toEqual([1, 1]);
+  });
+
+  it("üç ret ön kapı bütçesini tüketir ve paket çıkmaz", async () => {
+    kayitHazirla();
+    const { akis } = kur({ kurgu: reddedilen, kurgu_duzelt: reddedilen });
+    const son = await kos(akis);
+    expect(son).toMatchObject({
+      durum: "hata",
+      adimlar: { kurgu: "hata" },
+      tukendi: true,
+      hata: { adim: "kurgu", ileti: expect.stringMatching(/^kurgu taslağı kabul edilmedi \(3 tur\)/) },
+      kontrol_turu: 0,
+      paket: null,
+    });
+    expect([sayim("kontrol"), sayim("paket")]).toEqual([0, 0]);
+    expect(fs.existsSync(path.join(k.inceleme, AD))).toBe(false);
+  });
+
+  it("iki ön kapı reddinden sonra kontrol üçüncü denemede geçebilir", async () => {
+    kayitHazirla();
+    kontrolSonuclari = [1, 1, 0];
+    const { akis, ajan } = kur({
+      kurgu: reddedilen,
+      kurgu_duzelt: [reddedilen, kurguAdimi(), kurguAdimi(), kurguAdimi()],
+    });
+    const son = await kos(akis);
+    expect(son).toMatchObject({ asama: "bitti", durum: "bitti", kontrol_turu: 2, on_kapi_turu: 0 });
+    expect(ajan.cagrilar.filter((c) => c.asama === "kurgu_duzelt").map((c) => c.girdi)).toMatchObject([
+      { rapor: null, red: expect.any(String) },
+      { rapor: null, red: expect.any(String) },
+      { rapor: expect.stringContaining("# Kontrol"), red: null },
+      { rapor: expect.stringContaining("# Kontrol"), red: null },
+    ]);
+    expect([sayim("kontrol"), sayim("paket")]).toEqual([3, 1]);
+  });
+
+  it("ön kapı bütçesi tükenince sürdür iki sayacı da sıfırlar", async () => {
+    kayitHazirla({ kontrol_turu: 1 });
+    const { akis } = kur({ kurgu: [reddedilen, kurguAdimi()], kurgu_duzelt: [reddedilen, reddedilen] });
+    const hata = await kos(akis);
+    expect(hata).toMatchObject({ tukendi: true, kontrol_turu: 1, on_kapi_turu: 2 });
+
+    const sirada = akis.surdur(AD);
+    await sira.bosalt();
+    expect(sirada).toMatchObject({ durum: "sirada", tukendi: false, kontrol_turu: 0, on_kapi_turu: 0 });
+    expect(isOku(k, AD)).toMatchObject({ asama: "bitti", durum: "bitti", kontrol_turu: 0, on_kapi_turu: 0 });
+  });
+});
+
 describe("üretim: son bakış (kurgu_bak)", () => {
+  it("kaynak sonunu aşan çekim kabul edilir ve ön kapı uyarısı son bakışta korunur", async () => {
+    kayitHazirla();
+    const taslak = JSON.parse(TASLAK_KURGU) as { cekimler: { kt: number }[] };
+    taslak.cekimler[0]!.kt = 9; // A: 9 + 1,5 sn, ölçülen 10 sn'yi aşar.
+    boyutOlcuHook = (yol) => ({ w: 1920, h: 1080, sure: yol.endsWith("A.mp4") ? 10 : 60 });
+    const kareler = Array.from({ length: 25 }, (_, i) => ({ zaman: i / 5, neden: `geçiş uyarısı ${i}` }));
+    const { akis } = kur({
+      kurgu: kurguAdimi(JSON.stringify(taslak)),
+      kurgu_bak: { cikti: { sorun: null, emin_olunmayan_kareler: kareler } },
+    });
+    const son = await kos(akis);
+    expect(son).toMatchObject({ asama: "bitti", durum: "bitti", kontrol_turu: 0, on_kapi_turu: 0 });
+    expect(son.kare_uyarilari).toContainEqual({ zaman: 0, neden: expect.stringMatching(/^ön kapı: .*kaynağı aşıyor/) });
+    expect(son.kare_uyarilari).toContainEqual(kareler[0]);
+    expect(son.kare_uyarilari).toHaveLength(20);
+  });
+
   it("bakis_temiz_paket", async () => {
     kayitHazirla();
     const kareler = [{ zaman: 2, neden: "geçiş sert" }];
