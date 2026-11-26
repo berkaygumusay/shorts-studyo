@@ -135,14 +135,16 @@ public struct MarkaSeti: Codable, Equatable, Sendable {
     public var vurgu: String?
     public var acilis: String?
     public var not: String
+    public var sfx: MarkaSfx?
 
-    enum CodingKeys: String, CodingKey { case stil, vurgu, acilis, not }
+    enum CodingKeys: String, CodingKey { case stil, vurgu, acilis, not, sfx }
 
-    public init(stil: String?, vurgu: String?, acilis: String?, not: String) {
+    public init(stil: String?, vurgu: String?, acilis: String?, not: String, sfx: MarkaSfx? = nil) {
         self.stil = stil
         self.vurgu = vurgu
         self.acilis = acilis
         self.not = not
+        self.sfx = sfx
     }
 
     public init(from decoder: Decoder) throws {
@@ -151,6 +153,46 @@ public struct MarkaSeti: Codable, Equatable, Sendable {
         vurgu = try? kutu.decodeIfPresent(String.self, forKey: .vurgu)
         acilis = try? kutu.decodeIfPresent(String.self, forKey: .acilis)
         not = (try? kutu.decodeIfPresent(String.self, forKey: .not)) ?? ""
+        sfx = try? kutu.decodeIfPresent(MarkaSfx.self, forKey: .sfx)
+    }
+}
+
+public struct MarkaSfx: Codable, Equatable, Sendable {
+    public static let varsayilan = MarkaSfx(kimlik: nil, db: -18)
+    public static let dbAraligi: ClosedRange<Double> = -30 ... -6
+
+    public var kimlik: String?
+    public var db: Double
+
+    enum CodingKeys: String, CodingKey { case kimlik, db }
+
+    public init(kimlik: String?, db: Double) {
+        self.kimlik = kimlik
+        self.db = db
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var kutu = encoder.container(keyedBy: CodingKeys.self)
+        try kutu.encode(kimlik, forKey: .kimlik)
+        try kutu.encode(db, forKey: .db)
+    }
+}
+
+public struct IsSfxSecimi: Codable, Equatable, Sendable {
+    public var kimlik: String?
+    public var db: Double?
+
+    enum CodingKeys: String, CodingKey { case kimlik, db }
+
+    public init(kimlik: String?, db: Double? = nil) {
+        self.kimlik = kimlik
+        self.db = db
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var kutu = encoder.container(keyedBy: CodingKeys.self)
+        try kutu.encode(kimlik, forKey: .kimlik)
+        try kutu.encodeIfPresent(db, forKey: .db)
     }
 }
 

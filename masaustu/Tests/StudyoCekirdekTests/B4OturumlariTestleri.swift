@@ -29,6 +29,23 @@ struct B4OturumlariTestleri {
         return oturum
     }
 
+    @Test func bakim_temizleme_iki_tikta_bir_istek_ve_kilit_iletisi() async throws {
+        let model = try await modelYukle(["bakim", "bakim_temizle"])
+        defer { model.durdur() }
+        let oturum = model.bakimOturumu()
+        defer { oturum.durdur() }
+        let ozet = try StudyoJSON.coz(BakimOzeti.self, ornek("v3/bakim.json"))
+        oturum.okuma.uygula(ozet)
+        api.ekle("bakimTemizle", ApiSonuc<BakimTemizlemeYaniti>.hata(durum: 423, ileti: "kilitli"))
+
+        oturum.temizle(anahtarlar: ["kaynaklar"])
+        oturum.temizle(anahtarlar: ["kaynaklar"])
+
+        #expect(await bekle { oturum.hata == "Sunucu kilitli; temizlik yapılamadı" })
+        #expect(api.cagri("bakimTemizle") == 1)
+        #expect(api.cagri("bakim") == 0)
+    }
+
     @Test func todo_bos_metin_istek_atmaz_ve_sinir_iletisi() async throws {
         let model = try await modelYukle(["todolar"])
         defer { model.durdur() }

@@ -502,7 +502,7 @@ private struct VaryantAdayKarti: View {
 
     private var ucretOnayi: some View {
         let saglayici = ucret.saglayici ?? "bilinmiyor"
-        let karakter = kanca == aday.kanca ? aday.karakter : nil
+        let karakter = varyantKarakterSayisi(kanca: kanca, aday: aday, ucret: ucret)
         let karakterMetni = karakter.map { "Seslendirilecek metin: \($0) karakter." } ?? "Seslendirilecek karakter sayısı bilinmiyor."
         return VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
             Text("Bu işlem ücretli seslendirme yapar.")

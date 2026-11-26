@@ -48,12 +48,14 @@ struct KitaplikEkrani: View {
     @State private var stiller: YetenekliOkuma<StilListesi>
     @State private var marka: MarkaOturumu
     @State private var muzik: MuzikKitapligiOturumu
+    @State private var markaEfektleri: YetenekliOkuma<MuzikKitapligi>
 
     init(model: StudyoModeli) {
         self.model = model
         _stiller = State(initialValue: model.stilOkuma())
         _marka = State(initialValue: model.markaOturumu())
         _muzik = State(initialValue: model.muzikKitapligiOturumu())
+        _markaEfektleri = State(initialValue: model.muzikOkuma())
     }
 
     var body: some View {
@@ -101,11 +103,18 @@ struct KitaplikEkrani: View {
                 }
             }
         case .marka:
+            let sfxVar = model.yetenek("sfx_otomatik") && model.yetenek("muzik_kitapligi")
             KitaplikOkuma(okuma: marka.okuma) { deger in
                 let secenekler = model.yetenek("stil_hazir") ? (stiller.deger?.ogeler ?? []) : nil
-                MarkaFormu(oturum: marka, marka: deger, stiller: secenekler)
+                let efektler = sfxVar ? (markaEfektleri.deger?.ogeler.filter { $0.tur == "sfx" } ?? []) : nil
+                MarkaFormu(oturum: marka, marka: deger, stiller: secenekler, efektler: efektler)
                     .frame(maxWidth: Tema.Boy.ayarlarEn, alignment: .leading)
             }
+            .task(id: sfxVar) {
+                guard !Task.isCancelled else { return }
+                if sfxVar { markaEfektleri.baslat() } else { markaEfektleri.durdur() }
+            }
+            .onDisappear { markaEfektleri.durdur() }
         case .muzik:
             MuzikSekmesi(model: model, oturum: muzik)
         }
@@ -224,17 +233,27 @@ private struct MarkaFormu: View {
     let oturum: MarkaOturumu
     let marka: MarkaSeti
     let stiller: [StilHazirAyari]?
+    let efektler: [MuzikParcasi]?
 
     @State private var taslak: MarkaSeti
 
-    init(oturum: MarkaOturumu, marka: MarkaSeti, stiller: [StilHazirAyari]?) {
+    init(oturum: MarkaOturumu, marka: MarkaSeti, stiller: [StilHazirAyari]?, efektler: [MuzikParcasi]?) {
         self.oturum = oturum
         self.marka = marka
         self.stiller = stiller
+        self.efektler = efektler
         _taslak = State(initialValue: marka)
     }
 
     private var gecerli: Bool { taslak.vurgu == marka.vurgu || renkGecerli(taslak.vurgu) }
+    private var kaydedilecekSfx: MarkaSfx? {
+        guard efektler != nil, let sfx = taslak.sfx, sfx != (marka.sfx ?? .varsayilan) else { return nil }
+        return sfx
+    }
+    private var degisti: Bool {
+        taslak.stil != marka.stil || taslak.vurgu != marka.vurgu || taslak.acilis != marka.acilis
+            || taslak.not != marka.not || kaydedilecekSfx != nil
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tema.Bosluk.l) {
@@ -243,6 +262,7 @@ private struct MarkaFormu: View {
                 vurguAlani
                 acilisSecimi
                 notAlani
+                if let efektler { sfxBolumu(efektler) }
             }
             .disabled(oturum.kayit.bekliyor)
 
@@ -252,7 +272,7 @@ private struct MarkaFormu: View {
                 Spacer()
                 Button("Kaydet") { kaydet() }
                     .dugme(.birincil, .orta)
-                    .disabled(taslak == marka || oturum.kayit.bekliyor || !gecerli)
+                    .disabled(!degisti || oturum.kayit.bekliyor || !gecerli)
             }
         }
         .padding(Tema.Bosluk.l)
@@ -339,12 +359,36 @@ private struct MarkaFormu: View {
         }
     }
 
+    private func sfxBolumu(_ efektler: [MuzikParcasi]) -> some View {
+        let sfx = Binding<MarkaSfx>(get: { taslak.sfx ?? .varsayilan }, set: { taslak.sfx = $0 })
+        return VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+            KitaplikAlanBasligi(metin: "Otomatik ses efekti")
+            Picker("Otomatik ses efekti", selection: sfx.kimlik) {
+                Text("Yok").tag(nil as String?)
+                ForEach(efektler, id: \.kimlik) { parca in
+                    Text(verbatim: parca.ad).tag(Optional(parca.kimlik))
+                }
+                if let kimlik = sfx.wrappedValue.kimlik, !efektler.contains(where: { $0.kimlik == kimlik }) {
+                    Text(verbatim: kimlik).tag(Optional(kimlik)).disabled(true)
+                }
+            }
+            .labelsHidden()
+            HStack(spacing: Tema.Bosluk.s) {
+                Slider(value: sfx.db, in: MarkaSfx.dbAraligi, step: 1) { Text("Seviye") }
+                Text("\(Int(sfx.wrappedValue.db)) dB").monospacedDigit().fixedSize()
+            }
+            .font(Tema.Yazi.ikincil).foregroundStyle(Tema.acik)
+            Text("Her kesimde (ilk çekim hariç) kısa bir efekt eklenir.")
+                .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
+        }
+    }
+
     private func kaydet() {
         let acilis: AlanDegeri<String> = taslak.acilis == marka.acilis
             ? .dokunma : (taslak.acilis.map { .deger($0) } ?? .bos)
         oturum.kaydet(stil: taslak.stil == marka.stil ? nil : taslak.stil,
                       vurgu: taslak.vurgu == marka.vurgu ? nil : taslak.vurgu,
-                      acilis: acilis, not: taslak.not == marka.not ? nil : taslak.not)
+                      acilis: acilis, not: taslak.not == marka.not ? nil : taslak.not, sfx: kaydedilecekSfx)
     }
 }
 

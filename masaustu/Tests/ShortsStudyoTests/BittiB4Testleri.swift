@@ -23,9 +23,9 @@ struct BittiB4Testleri {
         try onayDugmesiniDogrula(kod, istek: "degistir(", dugme: "Evet, müziği değiştir")
     }
 
-    @Test func ucretOnayiKarakterSayisiniYalnizDegismeyenAdaydanAlir() throws {
+    @Test func ucretOnayiKarakterSayisiniAdayVeGuncelKancaylaHesaplar() throws {
         let kod = try kaynakKodu()
-        #expect(kod.contains("kanca == aday.kanca ? aday.karakter : nil"))
+        #expect(kod.contains("varyantKarakterSayisi(kanca: kanca, aday: aday, ucret: ucret)"))
         #expect(!kod.contains("ucret.karakter"))
         #expect(kod.contains(#"ucret.saglayici ?? "bilinmiyor""#))
         #expect(kod.contains(#"Seslendirilecek metin: \($0) karakter."#))

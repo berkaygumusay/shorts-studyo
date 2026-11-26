@@ -56,6 +56,8 @@ public final class StudyoModeli {
         YetenekliOkuma(yetenek: "bakim", model: self) { [api] in await api.bakim() }
     }
 
+    public func bakimOturumu() -> BakimOturumu { BakimOturumu(api: api, model: self) }
+
     public func stilOkuma() -> YetenekliOkuma<StilListesi> {
         YetenekliOkuma(yetenek: "stil_hazir", model: self) { [api] in await api.stiller() }
     }

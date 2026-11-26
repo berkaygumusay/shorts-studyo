@@ -3,6 +3,32 @@ import Testing
 @testable import StudyoCekirdek
 
 struct ModelB4Testleri {
+    @Test func varyant_karakter_sayisi_adaya_ve_duzenlenen_kancaya_bagli() throws {
+        let veri = Data(#"""
+        {"adaylar":[{"sira":0,"kanca":"İzle","gecerli":true,"karakter":24},
+                    {"sira":1,"kanca":"Buraya bak","gecerli":true,"karakter":30}],
+         "ucret":{"saglayici":"cartesia","karakter":24,"govde_karakter":19}}
+        """#.utf8)
+        let liste = try StudyoJSON.coz(VaryantListesi.self, veri)
+        let aday = try #require(liste.adaylar.last)
+        #expect(varyantKarakterSayisi(kanca: aday.kanca, aday: aday, ucret: liste.ucret) == 30)
+        #expect(varyantKarakterSayisi(kanca: "\u{FEFF}İş😀 \n", aday: aday, ucret: liste.ucret) == 24)
+        #expect(varyantKarakterSayisi(kanca: "\u{0085}İş😀", aday: aday, ucret: liste.ucret) == 25)
+        let ilkAday = try #require(liste.adaylar.first)
+        #expect(varyantKarakterSayisi(kanca: "I\u{0307}zle", aday: ilkAday, ucret: liste.ucret) == 25)
+    }
+
+    @Test func varyant_karakter_alanlari_yokken_eski_ucret_kullanilmaz() throws {
+        let veri = Data(#"""
+        {"adaylar":[{"sira":0,"kanca":"İzle","gecerli":true}],
+         "ucret":{"saglayici":"cartesia","karakter":24}}
+        """#.utf8)
+        let liste = try StudyoJSON.coz(VaryantListesi.self, veri)
+        let aday = try #require(liste.adaylar.first)
+        #expect(varyantKarakterSayisi(kanca: aday.kanca, aday: aday, ucret: liste.ucret) == nil)
+        #expect(varyantKarakterSayisi(kanca: "Yeni", aday: aday, ucret: liste.ucret) == nil)
+    }
+
     @Test func dort_sozlesme_ornegi() throws {
         let yayin = try StudyoJSON.coz(YayinPaketi.self, ornek("v3/yayin.json"))
         #expect(yayin.basliklar.count == 3 && yayin.hashtag == ["#RDR2"])

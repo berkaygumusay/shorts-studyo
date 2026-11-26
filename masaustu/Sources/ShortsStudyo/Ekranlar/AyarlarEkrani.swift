@@ -4,7 +4,8 @@ import StudyoCekirdek
 struct AyarlarEkrani: View {
     @Bindable var ayarlar: AyarlarModeli
     let ajanModelleri: AjanModelleriModeli?
-    var bakim: YetenekliOkuma<BakimOzeti>? = nil
+    var bakim: BakimOturumu? = nil
+    var onizlemeBakimSecimi: String? = nil
 
     var body: some View {
         KaydirmaAlani {
@@ -16,7 +17,10 @@ struct AyarlarEkrani: View {
                         .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
                 }
                 if let ajanModelleri { AjanModelleriBolumu(model: ajanModelleri) }
-                if let bakim { BakimBolumu(okuma: bakim) }
+                if let bakim {
+                    BakimBolumu(oturum: bakim, secilen: onizlemeBakimSecimi)
+                        .id(ObjectIdentifier(bakim))
+                }
             }
             .padding(Tema.Bosluk.xl)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -63,7 +67,15 @@ struct AyarlarKarti<Icerik: View>: View {
 }
 
 private struct BakimBolumu: View {
-    let okuma: YetenekliOkuma<BakimOzeti>
+    let oturum: BakimOturumu
+    @State private var secilen: String?
+
+    init(oturum: BakimOturumu, secilen: String?) {
+        self.oturum = oturum
+        _secilen = State(initialValue: secilen)
+    }
+
+    private var okuma: YetenekliOkuma<BakimOzeti> { oturum.okuma }
 
     private let tonlar = [Tema.parlak, Tema.acik, Tema.ortaGumus, Tema.solukGumus, Tema.yuzey3]
 
@@ -98,8 +110,15 @@ private struct BakimBolumu: View {
                     VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
                         ForEach(Array(ozet.kalemler.enumerated()), id: \.element.anahtar) { sira, kalem in
                             kalemSatiri(kalem, ton: tonlar[sira % tonlar.count])
+                            if oturum.temizlemeVar, kalem.temizlenebilir, secilen == kalem.anahtar {
+                                temizlemeOnayi(kalem, isler: ozet.isler)
+                            }
                         }
                     }
+                }
+                if let hata = oturum.hata { HataKutusu(ileti: hata) }
+                if oturum.kabulEdildi {
+                    Text(verbatim: "Temizlik sıraya alındı.").font(Tema.Yazi.kucuk).foregroundStyle(Tema.acik)
                 }
                 if !ozet.isler.isEmpty {
                     VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
@@ -154,7 +173,49 @@ private struct BakimBolumu: View {
             }
             Spacer(minLength: Tema.Bosluk.s)
             dosyaBoyutu(kalem.boyut, ayrinti: "\(kalem.adet) öğe")
+            if oturum.temizlemeVar, kalem.temizlenebilir {
+                Button("Temizle") { secilen = kalem.anahtar }
+                    .dugme(.tehlike, .kucuk)
+                    .disabled(oturum.bekliyor || secilen == kalem.anahtar)
+            }
         }
+    }
+
+    private func temizlemeOnayi(_ kalem: BakimKalemi, isler: [BakimIsi]) -> some View {
+        let anahtar = kalem.anahtar
+        let kaynaklar = anahtar == "kaynaklar"
+        let dizin = kaynaklar ? "kaynak" : "ara"
+        return VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+            Text(verbatim: "Silinecek: \(kalem.ad)")
+                .font(Tema.Yazi.ikincilKalin).foregroundStyle(Tema.acik)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(isler.filter { $0.durum == "bitti" }, id: \.ad) { isKaydi in
+                HStack(spacing: Tema.Bosluk.s) {
+                    Text(verbatim: "isler/\(isKaydi.ad)/\(dizin)/").font(Tema.gunlukKucuk)
+                    if kaynaklar {
+                        Text(verbatim: boyutBicimi(isKaydi.kaynakBoyut)).font(Tema.Yazi.kucuk).monospacedDigit()
+                    }
+                }
+                .foregroundStyle(Tema.solukGumus)
+            }
+            Text(verbatim: "En çok \(boyutBicimi(kalem.boyut)) silinir; süren işlere dokunulmaz.")
+                .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
+            if kaynaklar {
+                UyariSatiri(metin: "Bu işlerde tek çekim yeniden üretme ve kanca varyantı artık yapılamaz.")
+            }
+            HStack(spacing: Tema.Bosluk.s) {
+                Button("Kalıcı olarak sil") {
+                    oturum.temizle(anahtarlar: [anahtar])
+                    secilen = nil
+                }
+                .dugme(.tehlike, .kucuk)
+                .disabled(oturum.bekliyor)
+                Button("Vazgeç") { secilen = nil }.dugme(.sessiz, .kucuk)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Tema.Bosluk.m)
+        .yukseltiKabi()
     }
 
     private func isSatiri(_ isKaydi: BakimIsi) -> some View {
@@ -182,7 +243,7 @@ private struct BakimBolumu: View {
 /// `Settings` sahnesinin içeriği: uygulama düzeyindeki modelleri okur.
 struct AyarlarSahnesi: View {
     let uygulama: UygulamaModeli
-    @State private var bakim: YetenekliOkuma<BakimOzeti>?
+    @State private var bakim: BakimOturumu?
 
     private struct BakimOkumaKimligi: Equatable {
         let model: ObjectIdentifier
@@ -200,8 +261,8 @@ struct AyarlarSahnesi: View {
             .task(id: kimlik) {
                 guard !Task.isCancelled else { return }
                 bakim?.durdur()
-                bakim = model?.bakimOkuma()
-                bakim?.baslat()
+                bakim = model?.bakimOturumu()
+                bakim?.okuma.baslat()
             }
             .onDisappear { bakim?.durdur() }
     }

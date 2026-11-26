@@ -249,10 +249,12 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         let planlama: Set<String> = ["todolar", "kuyruk"]
         let bitti = planlama.union(["yayin_paketi", "varyantlar", "cekim_yeniden", "muzik_degistir"])
         switch bittiSenaryosu {
-        case "stiller", "marka", "muzik", "muzik-bos", "metin", "metin-muzik-onay":
+        case "stiller", "muzik", "muzik-bos":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: kitaplik))
+        case "marka", "metin", "metin-muzik-onay":
+            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: kitaplik.union(["sfx_otomatik"])))
         case "bitti":
-            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: uretim.union(kitaplik).union(bitti)))
+            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: uretim.union(kitaplik).union(bitti).union(["sfx_otomatik"])))
         case "bitti-dar":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: uretim.union(bitti)))
         case "uretim", "uretim-hata", "rapor", "paket":
@@ -261,8 +263,8 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: planlama))
         case "galeri", "galeri-bos", "galeri-secim", "karsilastir":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: ["asama_sureleri", "kontrol_yapisal"]))
-        case "ayarlar":
-            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: ["bakim"]))
+        case "ayarlar", "ayarlar-temizle":
+            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: ["bakim", "bakim_temizle"]))
         default:
             return .hata(durum: 404, ileti: Self.yok)
         }
@@ -324,7 +326,16 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     func kuyrukSirala(etiketler: [String]) async -> ApiSonuc<KuyrukDurumu> { .hata(durum: 400, ileti: Self.yok) }
     func varyantUret(ad: String, kanca: String) async -> ApiSonuc<VaryantListesi> { .hata(durum: 400, ileti: Self.yok) }
     func cekimYeniden(ad: String, sira: Int, not: String) async -> ApiSonuc<IsKaydi> { .hata(durum: 400, ileti: Self.yok) }
-    func bakim() async -> ApiSonuc<BakimOzeti> { oku("v3/bakim.json", BakimOzeti.self) }
+    func bakim() async -> ApiSonuc<BakimOzeti> {
+        let sonuc = oku("v3/bakim.json", BakimOzeti.self)
+        guard case .tamam(let durum, var ozet) = sonuc else { return sonuc }
+        if let kaynak = ozet.kalemler.firstIndex(where: { $0.anahtar == "kaynaklar" }) {
+            ozet.kalemler[kaynak].silinebilir = true
+            ozet.kalemler[kaynak].aciklama = "İşler için indirilen kaynak videolar"
+        }
+        if !ozet.isler.isEmpty { ozet.isler[0].durum = "bitti" }
+        return .tamam(durum: durum, veri: ozet)
+    }
     func stiller() async -> ApiSonuc<StilListesi> {
         let sonuc = oku("v3/stiller.json", StilListesi.self)
         guard case .tamam(let d, var liste) = sonuc else { return sonuc }
@@ -405,7 +416,7 @@ private struct OnizlemeOlayKaynagi: OlayKaynagi {
 }
 
 enum Onizleme {
-    static let ekranlar = ["kabuk", "kilit", "acilamadi", "ayarlar", "uyari", "palet", "yeni-kesif", "tur", "konu", "kesif-calisiyor", "kesif-hata",
+    static let ekranlar = ["kabuk", "kilit", "acilamadi", "ayarlar", "ayarlar-temizle", "uyari", "palet", "yeni-kesif", "tur", "konu", "kesif-calisiyor", "kesif-hata",
                             "metin", "metin-muzik-onay", "metin-cakisma", "metin-uyari", "metin-dar", "uretim", "uretim-hata", "rapor", "bitti", "bitti-dar", "paket", "paket-eksik",
                             "tur-uzun", "konu-cok", "konu-bos", "oyun-secimi", "sirada", "ulasilamiyor", "aciliyor", "konum-uzun", "gorsel-galeri", "bilesenler", "kenar-dip"] +
         OnizlemeVerileri.anaSenaryolari + OnizlemeVerileri.galeriSenaryolari + OnizlemeVerileri.kitaplikSenaryolari +
@@ -505,7 +516,7 @@ enum Onizleme {
                                 "uretim": "uretim", "uretim-hata": "uretim-hata", "rapor": "rapor", "bitti": "bitti", "bitti-dar": "bitti-dar",
                                 "paket": "paket", "paket-eksik": "paket-eksik", "tur-uzun": "tur-uzun", "konu-cok": "konu-cok", "konu-bos": "konu-bos",
                                 "oyun-secimi": "oyun-secimi", "sirada": "sirada", "ulasilamiyor": "ulasilamiyor", "konum-uzun": "ana-uzun", "uyari": "ana", "kenar-dip": "kenar-uzun",
-                                "ayarlar": "ayarlar"][ad]
+                                "ayarlar": "ayarlar", "ayarlar-temizle": "ayarlar-temizle"][ad]
             ?? (OnizlemeVerileri.anaSenaryolari.contains(ad) || galeriSenaryosu || metinKitaplikSenaryosu
                 || kitaplikBaslangici != nil || planlamaRotasi != nil || bittiBaslangici != nil ? ad : nil)
         let api = OnizlemeAPI(klasor: klasor, kilitli: ad == "kilit", diskGb: ad == "uyari" ? 1.2 : 42.5, senaryo: senaryo)
@@ -519,7 +530,7 @@ enum Onizleme {
         let alan = "studyo.onizleme.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: alan)!
         defer { defaults.removePersistentDomain(forName: alan) }
-        let ortam = ad == "ayarlar" ? ["ARAYUZ_PORT": "4317"] : [:]
+        let ortam = ["ayarlar", "ayarlar-temizle"].contains(ad) ? ["ARAYUZ_PORT": "4317"] : [:]
         let akis = AcilisAkisi(depo: klasor.deletingLastPathComponent().deletingLastPathComponent(), ortam: [:], ayarlar: StudyoAyarlari(),
                                surecUret: { _ in surec }, istemciUret: { _ in api })
         let uyg = UygulamaModeli(acilis: akis, ayarlar: AyarlarModeli(ortam: ortam, defaults: defaults))
@@ -528,15 +539,16 @@ enum Onizleme {
         let boyut: CGSize
         let govde: AnyView
         switch ad {
-        case "ayarlar":
+        case "ayarlar", "ayarlar-temizle":
             guard let model = akis.model else { throw Hata(description: "sunucu hazır olmadı: \(akis.asama)") }
             await akis.ajanModelleri?.yukle()
             try await bekle("bakım yeteneği") { model.yetenek("bakim") }
-            let bakim = model.bakimOkuma()
-            bakim.baslat()
-            try await bekle("bakım özeti") { bakim.deger != nil }
+            let bakim = model.bakimOturumu()
+            bakim.okuma.baslat()
+            try await bekle("bakım özeti") { bakim.okuma.deger != nil }
             boyut = CGSize(width: s.genislik ?? Int(Tema.Boy.ayarlarEn), height: s.yukseklik ?? Int(Tema.Boy.ayarlarEnCokBoy))
-            govde = AnyView(AyarlarEkrani(ayarlar: uyg.ayarlar, ajanModelleri: akis.ajanModelleri, bakim: bakim))
+            govde = AnyView(AyarlarEkrani(ayarlar: uyg.ayarlar, ajanModelleri: akis.ajanModelleri, bakim: bakim,
+                                         onizlemeBakimSecimi: ad == "ayarlar-temizle" ? "kaynaklar" : nil))
         case "acilamadi", "aciliyor":
             boyut = CGSize(width: s.genislik ?? 1200, height: s.yukseklik ?? 800)
             govde = AnyView(AnaPencere(uygulama: uyg))

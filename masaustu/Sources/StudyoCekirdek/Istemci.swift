@@ -38,14 +38,17 @@ public struct MarkaGovdesi: Encodable, Sendable {
     public var vurgu: String?
     public var acilis: AlanDegeri<String>
     public var not: String?
+    public var sfx: MarkaSfx?
 
-    private enum CodingKeys: String, CodingKey { case stil, vurgu, acilis, not }
+    private enum CodingKeys: String, CodingKey { case stil, vurgu, acilis, not, sfx }
 
-    public init(stil: String? = nil, vurgu: String? = nil, acilis: AlanDegeri<String> = .dokunma, not: String? = nil) {
+    public init(stil: String? = nil, vurgu: String? = nil, acilis: AlanDegeri<String> = .dokunma, not: String? = nil,
+                sfx: MarkaSfx? = nil) {
         self.stil = stil
         self.vurgu = vurgu
         self.acilis = acilis
         self.not = not
+        self.sfx = sfx
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -53,6 +56,7 @@ public struct MarkaGovdesi: Encodable, Sendable {
         try kutu.encodeIfPresent(stil, forKey: .stil)
         try kutu.encodeIfPresent(vurgu, forKey: .vurgu)
         try kutu.encodeIfPresent(not, forKey: .not)
+        try kutu.encodeIfPresent(sfx, forKey: .sfx)
         switch acilis {
         case .dokunma: break
         case .bos: try kutu.encodeNil(forKey: .acilis)
@@ -102,12 +106,14 @@ public protocol StudyoAPI: Sendable {
     /// API v3: çalışan özellikler. Eski sunucuda 404.
     func yetenekler() async -> ApiSonuc<Yetenekler>
     func bakim() async -> ApiSonuc<BakimOzeti>
+    func bakimTemizle(anahtarlar: [String], isler: [String]?) async -> ApiSonuc<BakimTemizlemeYaniti>
     func stiller() async -> ApiSonuc<StilListesi>
     func marka() async -> ApiSonuc<MarkaSeti>
     func muzikKitapligi() async -> ApiSonuc<MuzikKitapligi>
     func markaKaydet(_ g: MarkaGovdesi) async -> ApiSonuc<MarkaSeti>
     func isStiliSec(ad: String, stil: String?) async -> ApiSonuc<IsKaydi>
     func isStiliSec(ad: String, stil: String) async -> ApiSonuc<IsKaydi>
+    func isStiliSec(ad: String, stil: String?, sfx: IsSfxSecimi?) async -> ApiSonuc<IsKaydi>
     func isMuzigiSec(ad: String, muzik: String?, db: Double?, ofset: Double?) async -> ApiSonuc<IsKaydi>
     func muzikAl(_ g: MuzikAlGovdesi) async -> ApiSonuc<MuzikKitapligi>
     func muzikSil(kimlik: String) async -> ApiSonuc<MuzikKitapligi>
@@ -160,6 +166,9 @@ public extension StudyoAPI {
     func varyantUret(ad: String, kanca: String) async -> ApiSonuc<VaryantListesi> { .hata(durum: 404, ileti: "yok") }
     func cekimYeniden(ad: String, sira: Int, not: String) async -> ApiSonuc<IsKaydi> { .hata(durum: 404, ileti: "yok") }
     func bakim() async -> ApiSonuc<BakimOzeti> { .hata(durum: 404, ileti: "yok") }
+    func bakimTemizle(anahtarlar: [String], isler: [String]?) async -> ApiSonuc<BakimTemizlemeYaniti> {
+        .hata(durum: 404, ileti: "yok")
+    }
     func stiller() async -> ApiSonuc<StilListesi> { .hata(durum: 404, ileti: "yok") }
     func marka() async -> ApiSonuc<MarkaSeti> { .hata(durum: 404, ileti: "yok") }
     func muzikKitapligi() async -> ApiSonuc<MuzikKitapligi> { .hata(durum: 404, ileti: "yok") }
@@ -169,6 +178,10 @@ public extension StudyoAPI {
         return await isStiliSec(ad: ad, stil: stil)
     }
     func isStiliSec(ad: String, stil: String) async -> ApiSonuc<IsKaydi> { .hata(durum: 404, ileti: "yok") }
+    func isStiliSec(ad: String, stil: String?, sfx: IsSfxSecimi?) async -> ApiSonuc<IsKaydi> {
+        guard sfx == nil else { return .hata(durum: 404, ileti: "yok") }
+        return await isStiliSec(ad: ad, stil: stil)
+    }
     func isMuzigiSec(ad: String, muzik: String?, db: Double?, ofset: Double?) async -> ApiSonuc<IsKaydi> {
         .hata(durum: 404, ileti: "yok")
     }
@@ -423,13 +436,19 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
     private struct ModelGovdesi: Encodable { var genel: String?; var asamalar: [String: String?]? }
     private struct IsStiliGovdesi: Encodable {
         var stil: String?
+        var sfx: IsSfxSecimi?
 
-        enum CodingKeys: String, CodingKey { case stil }
+        enum CodingKeys: String, CodingKey { case stil, sfx }
 
         func encode(to encoder: Encoder) throws {
             var kutu = encoder.container(keyedBy: CodingKeys.self)
             try kutu.encode(stil, forKey: .stil)
+            try kutu.encodeIfPresent(sfx, forKey: .sfx)
         }
+    }
+    private struct BakimTemizlemeGovdesi: Encodable {
+        var anahtarlar: [String]
+        var isler: [String]?
     }
     private struct IsMuzigiGovdesi: Encodable {
         var muzik: String?
@@ -564,6 +583,17 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
     public func ajanModelleri() async -> ApiSonuc<AjanModelleri> { await get(AjanModelleri.self, "/api/ajan/modeller") }
     public func yetenekler() async -> ApiSonuc<Yetenekler> { await get(Yetenekler.self, "/api/yetenekler") }
     public func bakim() async -> ApiSonuc<BakimOzeti> { await get(BakimOzeti.self, "/api/bakim") }
+
+    public func bakimTemizle(anahtarlar: [String], isler: [String]?) async -> ApiSonuc<BakimTemizlemeYaniti> {
+        guard anahtarlar.allSatisfy(BakimKalemi.temizlemeAnahtariGecerli) else {
+            return .hata(durum: 400, ileti: "Geçersiz bakım kalemi")
+        }
+        if let isler, !isler.allSatisfy(Self.adGecerli) {
+            return .hata(durum: 400, ileti: Self.GECERSIZ_AD)
+        }
+        return await post(BakimTemizlemeYaniti.self, "/api/bakim/temizle",
+                          BakimTemizlemeGovdesi(anahtarlar: anahtarlar, isler: isler))
+    }
     public func stiller() async -> ApiSonuc<StilListesi> { await get(StilListesi.self, "/api/stiller") }
     public func marka() async -> ApiSonuc<MarkaSeti> { await get(MarkaSeti.self, "/api/marka") }
     public func muzikKitapligi() async -> ApiSonuc<MuzikKitapligi> { await get(MuzikKitapligi.self, "/api/muzik") }
@@ -573,11 +603,15 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
     }
 
     public func isStiliSec(ad: String, stil: String?) async -> ApiSonuc<IsKaydi> {
-        await adli(ad) { await post(IsKaydi.self, "/api/is/\(ad)/stil", IsStiliGovdesi(stil: stil)) }
+        await isStiliSec(ad: ad, stil: stil, sfx: nil)
     }
 
     public func isStiliSec(ad: String, stil: String) async -> ApiSonuc<IsKaydi> {
         await isStiliSec(ad: ad, stil: Optional(stil))
+    }
+
+    public func isStiliSec(ad: String, stil: String?, sfx: IsSfxSecimi?) async -> ApiSonuc<IsKaydi> {
+        await adli(ad) { await post(IsKaydi.self, "/api/is/\(ad)/stil", IsStiliGovdesi(stil: stil, sfx: sfx)) }
     }
 
     public func isMuzigiSec(ad: String, muzik: String?, db: Double?, ofset: Double?) async -> ApiSonuc<IsKaydi> {

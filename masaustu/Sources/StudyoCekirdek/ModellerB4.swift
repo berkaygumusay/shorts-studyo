@@ -230,6 +230,21 @@ public struct VaryantAdayi: Codable, Equatable, Sendable {
 public struct VaryantUcreti: Codable, Equatable, Sendable {
     public var saglayici: String?
     public var karakter: Int?
+    public var govdeKarakter: Int?
+
+    enum CodingKeys: String, CodingKey { case saglayici, karakter, govdeKarakter = "govde_karakter" }
+
+    public init(saglayici: String?, karakter: Int?, govdeKarakter: Int? = nil) {
+        self.saglayici = saglayici
+        self.karakter = karakter
+        self.govdeKarakter = govdeKarakter
+    }
+}
+
+public func varyantKarakterSayisi(kanca: String, aday: VaryantAdayi, ucret: VaryantUcreti) -> Int? {
+    if kanca.utf16.elementsEqual(aday.kanca.utf16) { return aday.karakter }
+    guard let govdeKarakter = ucret.govdeKarakter else { return nil }
+    return jsKirp(kanca).utf16.count + 1 + govdeKarakter
 }
 
 // Çözülemeyen tek bir öğe dizinin kalanını düşürmez.

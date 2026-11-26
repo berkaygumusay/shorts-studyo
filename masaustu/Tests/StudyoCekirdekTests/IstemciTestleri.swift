@@ -366,6 +366,46 @@ struct IstemciTestleri {
         ])
     }
 
+    @Test func marka_sfx_null_kimlik_ve_db_gonderir() async {
+        let i = kur([SahteProtokol.json(200, metin(ornek("v3/marka.json")))])
+        let yanit = await i.markaKaydet(MarkaGovdesi(sfx: MarkaSfx(kimlik: nil, db: -18)))
+        #expect(yanit.veri?.sfx == MarkaSfx(kimlik: nil, db: -18))
+        #expect(istekler.map { metin($0.govde) } == [#"{"sfx":{"db":-18,"kimlik":null}}"#])
+    }
+
+    @Test func is_stili_istege_bagli_sfx_gonderir() async {
+        let kayit = SahteProtokol.json(200, metin(ornek("is-bitti.json")).extractKayit())
+        let api: any StudyoAPI = kur([kayit, kayit, kayit, kayit])
+        _ = await api.isStiliSec(ad: "x-1", stil: nil, sfx: nil)
+        _ = await api.isStiliSec(ad: "x-1", stil: nil, sfx: IsSfxSecimi(kimlik: nil))
+        _ = await api.isStiliSec(ad: "x-1", stil: "klasik", sfx: IsSfxSecimi(kimlik: "m-ornek00002"))
+        _ = await api.isStiliSec(ad: "x-1", stil: "klasik", sfx: IsSfxSecimi(kimlik: "m-ornek00002", db: -18))
+        #expect(istekler.allSatisfy { $0.metot == "POST" && $0.url.path == "/api/is/x-1/stil" })
+        #expect(istekler.map { metin($0.govde) } == [
+            #"{"stil":null}"#,
+            #"{"sfx":{"kimlik":null},"stil":null}"#,
+            #"{"sfx":{"kimlik":"m-ornek00002"},"stil":"klasik"}"#,
+            #"{"sfx":{"db":-18,"kimlik":"m-ornek00002"},"stil":"klasik"}"#,
+        ])
+    }
+
+    @Test func bakim_temizleme_post_govdesi_ve_gecersiz_anahtar() async {
+        let kabul = SahteProtokol.json(202, #"{"kabul":true}"#)
+        let api: any StudyoAPI = kur([kabul, kabul])
+        let gecersiz = await api.bakimTemizle(anahtarlar: ["ara", "paketler"], isler: nil)
+        #expect(gecersiz.veri == nil)
+        #expect(istekler.isEmpty)
+
+        let tumu = await api.bakimTemizle(anahtarlar: ["kaynaklar"], isler: nil)
+        let secili = await api.bakimTemizle(anahtarlar: ["ara"], isler: ["x-1"])
+        #expect(tumu.veri?.kabul == true && secili.veri?.kabul == true)
+        #expect(istekler.allSatisfy { $0.metot == "POST" && $0.url.path == "/api/bakim/temizle" })
+        #expect(istekler.map { metin($0.govde) } == [
+            #"{"anahtarlar":["kaynaklar"]}"#,
+            #"{"anahtarlar":["ara"],"isler":["x-1"]}"#,
+        ])
+    }
+
     @Test func is_stil_ve_muzik_postlari() async {
         let kayit = metin(ornek("is-bitti.json")).extractKayit()
         let i = kur([SahteProtokol.json(200, kayit), SahteProtokol.json(202, kayit)])
