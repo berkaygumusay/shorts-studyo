@@ -2,8 +2,9 @@
 // Hiçbir yol dosya yazmaz, oluşturmaz, taşımaz; paket içeriği güvenilmez ajan çıktısıdır.
 import fs from "node:fs";
 import path from "node:path";
-import { duzDosyaOku } from "./duz-dosya.js";
-import { duzOku, EK_AZAMI, kes } from "./is-ekleri.js";
+import { z } from "zod";
+import { CEKIMLER_AZAMI, guvenliIsDizini } from "./cekimler-oku.js";
+import { duzOku, duzOkuSinirli, ekJsonOku, EK_AZAMI, kes } from "./is-ekleri.js";
 import { paketMedyaYolu } from "./medya.js";
 import type { PaketAyrintisi, PaketOzeti, Yayin } from "./tipler.js";
 import { gercekYol, type Kokler } from "./yollar.js";
@@ -146,16 +147,6 @@ export function paketOku(k: Kokler, kimlik: string, dislama: Dislama): PaketAyri
   };
 }
 
-/** `enFazla` bayttan büyük dosya okunmaz (null): ayrıştırma yarım metinle yapılmaz. */
-function duzOkuSinirli(yol: string, enFazla: number): Buffer | null {
-  try {
-    const o = duzDosyaOku(yol, undefined, enFazla);
-    return o.tur === "dosya" && o.kesik !== true ? o.bytes : null;
-  } catch {
-    return null;
-  }
-}
-
 const BASLIKLAR = "## Başlık önerileri";
 const ACIKLAMA = "## Açıklama taslağı";
 const YORUM = "## Sabit yorum önerisi";
@@ -230,4 +221,97 @@ function citliBlok(satirlar: string[]): string | null {
   }
   if (kapanis < 0 || satirlar.slice(kapanis + 1).some((s) => s.trim() !== "")) return null;
   return satirlar.slice(acilis + 1, kapanis).join("\n");
+}
+
+const KaynakSemasi = z.object({ kanal: z.string().min(1), url: z.string().min(1) });
+const KaynakSozlugu = z.record(z.string(), z.unknown());
+const TabloKaynaklari = z.object({ kaynaklar: KaynakSozlugu });
+const PaketBilgisi = z.object({ kaynaklar: z.array(z.unknown()).optional(), muzik_gecici: z.boolean().optional() });
+const IzinKaydi = z.object({ url: z.string().min(1), istek_tarihi: z.string().nullish(), cevap: z.string().nullish() });
+const Hashtagler = z.object({ hashtag: z.array(z.string()) });
+const KapakListesi = z.object({ adaylar: z.array(z.unknown()).max(6) });
+const KapakAdayi = z.object({ sira: z.number().int().min(1).max(6), zaman: z.number().nonnegative(), netlik: z.number().nonnegative() });
+
+export function paketBilgisiOku(paket: string) {
+  return PaketBilgisi.safeParse(ekJsonOku(path.join(paket, "paket-bilgi.json"))).data;
+}
+
+export function isKaynaklari(dizin: string | null, paketKaynaklari: unknown[] = []) {
+  let kaynaklar = paketKaynaklari;
+  if (dizin !== null) {
+    const tablo = TabloKaynaklari.safeParse(ekJsonOku(path.join(dizin, "cekimler.json"), CEKIMLER_AZAMI));
+    const toplanan = tablo.data?.kaynaklar ??
+      KaynakSozlugu.safeParse(ekJsonOku(path.join(dizin, "kaynaklar.json"), CEKIMLER_AZAMI)).data;
+    if (toplanan !== undefined) kaynaklar = Object.values(toplanan);
+  }
+  const benzersiz = new Map<string, z.infer<typeof KaynakSemasi>>();
+  for (const ham of kaynaklar) {
+    const { data } = KaynakSemasi.safeParse(ham);
+    if (data !== undefined && !benzersiz.has(data.url)) benzersiz.set(data.url, data);
+  }
+  return [...benzersiz.values()];
+}
+
+function altDizin(kok: string, ad: string): string | null {
+  try {
+    const dizin = path.join(gercekYol(kok), ad);
+    return gercekYol(dizin) === dizin ? dizin : null;
+  } catch {
+    return null;
+  }
+}
+
+export function izinKayitlariOku(k: Kokler) {
+  const kayitlar = new Map<string, z.infer<typeof IzinKaydi>>();
+  const dizin = altDizin(k.depo, "izin");
+  const dosya = dizin === null ? null : duzOkuSinirli(path.join(dizin, "izinler.jsonl"), 4 * 1024 * 1024);
+  for (const satir of dosya?.toString("utf8").split(/\r?\n/) ?? []) {
+    if (satir.trim() === "") continue;
+    try {
+      const { data } = IzinKaydi.safeParse(JSON.parse(satir));
+      if (data !== undefined) kayitlar.set(data.url, data);
+    } catch {
+      /* bozuk satır diğer izin kayıtlarını etkilemez */
+    }
+  }
+  return kayitlar;
+}
+
+function kapakAdaylariOku(paket: string, ad: string) {
+  const dizin = altDizin(paket, "kapak");
+  if (dizin === null) return [];
+  const liste = KapakListesi.safeParse(ekJsonOku(path.join(dizin, "kapak.json")));
+  const adaylar = new Map<number, { zaman: number; netlik: number; medya: string }>();
+  for (const ham of liste.data?.adaylar ?? []) {
+    const { data } = KapakAdayi.safeParse(ham);
+    if (data === undefined || adaylar.has(data.sira)) continue;
+    const { sira, zaman, netlik } = data;
+    adaylar.set(sira, { zaman, netlik, medya: `/api/is/${ad}/medya/kapak-${sira}` });
+  }
+  return [...adaylar.entries()].sort(([a], [b]) => a - b).map(([, aday]) => aday);
+}
+
+export function yayinPaketiOku(k: Kokler, ad: string, paket: string) {
+  const dizin = guvenliIsDizini(k, ad);
+  const yayin = duzOkuSinirli(path.join(paket, "YAYIN.md"), YAYIN_AZAMI);
+  const metin = yayin === null ? null : yayinAyristir(yayin.toString("utf8"));
+  const hashtag = dizin === null ? [] : Hashtagler.safeParse(ekJsonOku(path.join(dizin, "paket.json"))).data?.hashtag ?? [];
+  const altyazi = duzOkuSinirli(path.join(paket, `${ad}.srt`), 256 * 1024);
+  const kayitlar = izinKayitlariOku(k);
+  const izinler = isKaynaklari(dizin, paketBilgisiOku(paket)?.kaynaklar).map((kaynak) => {
+    const kayit = kayitlar.get(kaynak.url);
+    const cevap = kayit?.cevap ?? null;
+    const deger = cevap?.trim().toLocaleLowerCase("tr");
+    let durum = kayit === undefined ? "istenmedi" : "istendi";
+    if (deger === "evet" || deger === "izin") durum = "izin";
+    if (deger === "hayır" || deger === "hayir" || deger === "ret") durum = "ret"; // izin.py ret yanıtını hayir olarak yazar.
+    return { ...kaynak, durum, istek_tarihi: kayit?.istek_tarihi ?? null, cevap };
+  });
+  return {
+    ...(metin ?? { basliklar: [], aciklama: "", sabit_yorum: "" }),
+    hashtag,
+    altyazi_srt: altyazi?.toString("utf8") ?? null,
+    kapak_adaylari: kapakAdaylariOku(paket, ad),
+    izinler,
+  };
 }

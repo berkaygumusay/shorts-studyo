@@ -11,10 +11,10 @@ import { isEkleriOku } from "./is-ekleri.js";
 import { bos as bosKontrol, kontrolDosyasiOku, type KontrolYaniti } from "./kontrol-raporu.js";
 import type { AjanModelleri } from "./ajan-modelleri.js";
 import { Marka, MarkaGirdisi } from "./marka.js";
-import { medyaYaniti, medyaYolu, paketMedyaYolu } from "./medya.js";
+import { isPaketiKoku, medyaYaniti, medyaYolu, paketMedyaYolu } from "./medya.js";
 import type { Motor } from "./motor.js";
 import { IsMuzikGirdisi, MuzikAlGirdisi, muzikBilgisiOku, muzikKimligi, muzikMedyaYaniti } from "./muzik.js";
-import { kimlikCoz, paketBul, paketleriListele, paketOku, tamAdVar, uygulamaPaketleri, type Dislama } from "./paketler.js";
+import { kimlikCoz, paketBul, paketleriListele, paketOku, tamAdVar, uygulamaPaketleri, yayinPaketiOku, type Dislama } from "./paketler.js";
 import type { IsAkisi } from "./is-akisi.js";
 import type { KesifAkisi, TurTanimi } from "./kesif-akisi.js";
 import type { Oturum } from "./oturum.js";
@@ -22,7 +22,8 @@ import { ozgunlukOlustur } from "./ozgunluk.js";
 import { surelerOlustur } from "./sureler.js";
 import { isKanali, kesifKanali, type OlayYayini, type Sira } from "./sira.js";
 import { stiller } from "./stiller.js";
-import type { IsKaydi, Olay } from "./tipler.js";
+import { ADIMLAR, type IsKaydi, type Olay } from "./tipler.js";
+import { TodoEkleGirdisi, TodoGuncelleGirdisi, Todolar, todoOnerileri } from "./todolar.js";
 import { API_SURUMU, OZELLIKLER } from "./yetenekler.js";
 import { adGecerli, type Kokler } from "./yollar.js";
 
@@ -69,6 +70,8 @@ const ModelGirdisi = z.strictObject({ genel: z.string().optional(), asamalar: z.
 const DuzeltGirdisi = z.strictObject({ not: z.string() });
 const OnayGirdisi = z.strictObject({ metin: z.string(), uyarilari_kabul: z.boolean().optional(), taslak_sha: z.string().regex(SHA_DESENI) });
 const IsStilGirdisi = z.strictObject({ stil: z.string().nullable() });
+const KuyrukSiralaGirdisi = z.strictObject({ etiketler: z.array(z.string()) });
+const KuyrukTuru = z.enum(["is", "kesif", "taslak", "muzik", "varyant"]);
 
 const OturumGirdisi = z.strictObject({ belirtec: z.string() });
 
@@ -103,6 +106,7 @@ function tamSayi(d: string, ad: string): number {
 export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
   const app = new Hono();
   const marka = b.marka ?? new Marka({ depo: b.k.depo, isler: b.k.isler, sira: b.sira });
+  const todolar = new Todolar(b.k.isler, b.sira);
   const hostlar = new Set([`127.0.0.1:${b.port}`, `localhost:${b.port}`]);
   const kokenler = new Set([`http://127.0.0.1:${b.port}`, `http://localhost:${b.port}`]);
   const azamiAkis = b.azamiAkis ?? AZAMI_AKIS;
@@ -334,6 +338,14 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     return medyaYaniti(yol, tur, c.req.header("range"));
   });
 
+  app.get("/api/is/:ad/yayin", (c) => {
+    const isAdi = ad(c, "ad", "iş adı");
+    const kayit = b.is.oku(isAdi, false);
+    if (kayit === null) throw new Bulunamadi(`iş bulunamadı: ${isAdi}`);
+    if (kayit.asama !== "bitti" || !kayit.paket) throw new Cakisma("iş henüz paketlenmedi", "is_bitmedi");
+    return yanit(200, yayinPaketiOku(b.k, isAdi, isPaketiKoku(b.k, kayit.paket)));
+  });
+
   // ---- önceki videolar: uygulamanın üretmediği inceleme paketleri (salt okunur) ----
   // Uygulamanın bir işinin `paket` alanı aynı gerçek yolu gösteriyorsa o paket burada yoktur (iş ekranı gösterir).
   const dislama = (): Dislama => {
@@ -377,6 +389,33 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     if (g instanceof Response) return g;
     if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
     return yanit(200, marka.ayarla(g));
+  });
+
+  const todoListesi = () => yanit(200, {
+    ogeler: todolar.listele(),
+    oneriler: todoOnerileri(b.k, b.is.listele(false), (adi) => b.is.oku(adi, false)),
+  });
+  app.get("/api/todolar", todoListesi);
+  app.post("/api/todolar", async (c) => {
+    const g = await govdeOku(c, TodoEkleGirdisi);
+    if (g instanceof Response) return g;
+    if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
+    todolar.ekle(g);
+    return todoListesi();
+  });
+  app.post("/api/todolar/:kimlik", async (c) => {
+    const g = await govdeOku(c, TodoGuncelleGirdisi);
+    if (g instanceof Response) return g;
+    if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
+    todolar.guncelle(c.req.param("kimlik"), g);
+    return todoListesi();
+  });
+  app.post("/api/todolar/:kimlik/sil", async (c) => {
+    const g = await govdeOku(c, z.strictObject({}));
+    if (g instanceof Response) return g;
+    if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
+    todolar.sil(c.req.param("kimlik"));
+    return todoListesi();
   });
 
   app.get("/api/muzik", async () => {
@@ -442,11 +481,57 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     return kayitlar;
   };
 
+  const isSureleri = (isAdi: string, kayit: IsKaydi) => surelerOlustur(
+    kayit,
+    gecmisKayitlari().filter((x) => x.ad !== isAdi).slice(0, SURE_DIGER_IS_AZAMI).map((x) => x.kayit),
+  );
+
   app.get("/api/is/:ad/sureler", (c) => {
     const isAdi = ad(c, "ad", "iş adı");
     const kayit = b.is.oku(isAdi);
     if (kayit === null) throw new Bulunamadi(`iş bulunamadı: ${isAdi}`);
-    return yanit(200, surelerOlustur(kayit, gecmisKayitlari().filter((x) => x.ad !== isAdi).slice(0, SURE_DIGER_IS_AZAMI).map((x) => x.kayit)));
+    return yanit(200, isSureleri(isAdi, kayit));
+  });
+
+  const kuyrukYaniti = () => {
+    const kayitlar = new Map<string, IsKaydi | null>();
+    const oku = (isAdi: string): IsKaydi | null => {
+      if (!kayitlar.has(isAdi)) {
+        try {
+          kayitlar.set(isAdi, b.is.oku(isAdi, false));
+        } catch {
+          kayitlar.set(isAdi, null);
+        }
+      }
+      return kayitlar.get(isAdi) ?? null;
+    };
+    const satir = (etiket: string, sira: number) => {
+      const [onek, hedef] = etiket.split(":", 2);
+      const tur = KuyrukTuru.safeParse(onek).data ?? "diger";
+      const ad = tur === "diger" ? null : hedef || null;
+      const isGirisi = tur === "is" || tur === "taslak" || tur === "varyant";
+      const kayit = isGirisi && ad !== null && adGecerli(ad) ? oku(ad) : null;
+      let tahmin_ms: number | null = null;
+      if (tur === "is" && kayit !== null && ad !== null) {
+        const kalan = new Set<string>(ADIMLAR.filter((adim) => kayit.adimlar[adim] !== "bitti"));
+        const tahmin = isSureleri(ad, kayit).tahmin.filter(({ adim }) => kalan.has(adim));
+        if (tahmin.length > 0) tahmin_ms = tahmin.reduce((toplam, adim) => toplam + adim.ortanca_ms, 0);
+      }
+      return { etiket, tur, ad, baslik: kayit?.baslik ?? null, sira, asama: tur === "is" ? kayit?.asama ?? null : null, tahmin_ms };
+    };
+    const calisan = b.sira.calisan();
+    return yanit(200, {
+      calisan: calisan === null ? null : satir(calisan, 0),
+      bekleyenler: b.sira.bekleyenler().map((etiket, i) => satir(etiket, i + 1)),
+    });
+  };
+  app.get("/api/kuyruk", kuyrukYaniti);
+  app.post("/api/kuyruk/sirala", async (c) => {
+    const g = await govdeOku(c, KuyrukSiralaGirdisi);
+    if (g instanceof Response) return g;
+    if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
+    b.sira.sirala(g.etiketler);
+    return kuyrukYaniti();
   });
 
   app.get("/api/is/:ad/kontrol", (c) => {

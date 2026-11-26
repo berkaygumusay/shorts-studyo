@@ -175,11 +175,14 @@ it("kilitliyken kayıtlı GET API uçlarının hiçbiri motor başlatmaz", async
   kilitli = true;
 
   const paket = path.join(k.inceleme, "2026-11-21-bigfoot");
+  const isPaketi = path.join(k.inceleme, "2026-11-21-iyi");
   const cikti = path.join(k.isler, "iyi", "cikti");
   fs.mkdirSync(paket);
+  fs.mkdirSync(isPaketi);
   fs.mkdirSync(cikti, { recursive: true });
   fs.writeFileSync(path.join(paket, "bigfoot.mp4"), "paket");
   fs.writeFileSync(path.join(cikti, "iyi-taslak.mp4"), "taslak");
+  is.oku.mockImplementation((ad: string) => ad === "iyi" ? { ...isKaydi(), asama: "bitti", durum: "bitti", paket: isPaketi } : null);
 
   const ornekler: Record<string, string> = {
     "/api/kesif/:kimlik": "/api/kesif/k-abcdefghij",
@@ -191,6 +194,7 @@ it("kilitliyken kayıtlı GET API uçlarının hiçbiri motor başlatmaz", async
     "/api/is/:ad/cekimler": "/api/is/iyi/cekimler",
     "/api/is/:ad/ozgunluk": "/api/is/iyi/ozgunluk",
     "/api/is/:ad/taslak": "/api/is/iyi/taslak",
+    "/api/is/:ad/yayin": "/api/is/iyi/yayin",
     "/api/is/:ad/olaylar": "/api/is/iyi/olaylar",
     "/api/paket/:kimlik": "/api/paket/2026-11-21-bigfoot",
     "/api/paket/:kimlik/medya/:anahtar": "/api/paket/2026-11-21-bigfoot/medya/video",

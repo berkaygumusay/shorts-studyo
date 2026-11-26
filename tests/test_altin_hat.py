@@ -199,8 +199,12 @@ def test_paket_dizini_ve_dosya_listesi(gecen):
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}-altin", p.name)
     assert dt.date.fromisoformat(p.name[:10]) <= dt.date.today() + dt.timedelta(days=1)
     assert paket.stdout.splitlines()[0] == str(p.resolve())
+    kapaklar = sorted((p / "kapak").glob("*.jpg"))
+    assert 1 <= len(kapaklar) <= 6
+    assert [f.name for f in kapaklar] == [f"kapak-{n}.jpg" for n in range(1, len(kapaklar) + 1)]
     assert sorted(str(f.relative_to(p)) for f in p.rglob("*") if f.is_file()) == [
-        "KONTROL.md", "YAYIN.md", "altin-paylas.mp4", "altin.mp4", "kontrol/kanca-3sn.jpg", "kontrol/kare-0.2.png",
+        "KONTROL.md", "YAYIN.md", "altin-paylas.mp4", "altin.mp4", "altin.srt",
+        *(str(f.relative_to(p)) for f in kapaklar), "kapak/kapak.json", "kontrol/kanca-3sn.jpg", "kontrol/kare-0.2.png",
         "kontrol/kareler.jpg", "metin.md", "paket-bilgi.json", "ses/anlatim.wav"]
     assert (p / "KONTROL.md").read_text() == (d / "KONTROL.md").read_text()
     assert (p / "altin.mp4").read_bytes() == (d / "cikti" / "altin.mp4").read_bytes()
@@ -214,14 +218,17 @@ def test_paket_bilgi_anahtarlari(gecen):
     kok, _, _, _, _ = gecen
     p = next((kok / "inceleme").iterdir())
     bilgi = json.loads((p / "paket-bilgi.json").read_text())
-    assert list(bilgi) == ["ad", "tarih", "oyun", "tur", "konu", "sure", "kaynaklar", "basliklar", "muzik_gecici", "video", "paylas"]
+    kapaklar = json.loads((p / "kapak" / "kapak.json").read_text(encoding="utf-8"))["adaylar"]
+    assert list(bilgi) == ["ad", "tarih", "oyun", "tur", "konu", "sure", "kaynaklar", "basliklar", "muzik_gecici",
+                           "video", "paylas", "kapak", "srt"]
     assert bilgi == {
         "ad": "altin", "tarih": p.name[:10],
         "oyun": {"ad": "GTA 6", "kisa_ad": "GTA 6", "takma_adlar": ["GTA VI"], "yayinci": "Rockstar Games"},
         "tur": None, "konu": "ghost train", "sure": 3.0,
         "kaynaklar": [{"kanal": "Kanal A", "etiket": "@kanalA", "url": "https://example.invalid/A"},
                       {"kanal": "Kanal B", "etiket": "@kanalB", "url": "https://example.invalid/B"}],
-        "basliklar": ["b1", "b2", "b3"], "muzik_gecici": False, "video": "altin.mp4", "paylas": "altin-paylas.mp4"}
+        "basliklar": ["b1", "b2", "b3"], "muzik_gecici": False, "video": "altin.mp4", "paylas": "altin-paylas.mp4",
+        "kapak": kapaklar, "srt": "altin.srt"}
     assert (p / "paket-bilgi.json").read_text().startswith('{\n "ad": "altin",\n')   # girinti 1, son satır sonu
     assert (p / "paket-bilgi.json").read_text().endswith("}\n")
 
@@ -230,11 +237,16 @@ def test_yayin_md_tam_metin(gecen):
     kok, _, _, _, _ = gecen
     p = next((kok / "inceleme").iterdir())
     md = re.sub(r"\(\d+\.\d MB\)", "(X MB)", (p / "YAYIN.md").read_text())
-    assert md == """# YAYIN — altin (YÜKLENMEDİ; kullanıcı onayı bekler)
+    kapak_sayisi = len(json.loads((p / "kapak" / "kapak.json").read_text(encoding="utf-8"))["adaylar"])
+    satirlar = md.splitlines(keepends=True)
+    kapak_satiri = satirlar.pop(5)
+    assert kapak_satiri == f"- Kapak adayları: kapak/ ({kapak_sayisi})\n"
+    assert "".join(satirlar) == """# YAYIN — altin (YÜKLENMEDİ; kullanıcı onayı bekler)
 
 - **İzin durumu:** Kanal A: istenmedi; Kanal B: istenmedi  (şablon: `motor/izin/SABLON.md`, metin: `bin/izin.py mesaj <iş>`; motor mesaj göndermez)
 - Video: `altin.mp4` · paylaşım kopyası: `altin-paylas.mp4` (X MB)
 - Kanca klipleri: `kancalar/` (yok)
+- Altyazı: altin.srt
 
 ## Başlık önerileri
 

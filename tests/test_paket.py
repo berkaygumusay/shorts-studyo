@@ -216,6 +216,7 @@ def test_lisanssiz_paket_yayin_md_birebir(monkeypatch, tmp_path, muzik):
     j = is_kur(tmp_path / "eski", muzik=muzik)
     paket = paket_ici(monkeypatch, j, tmp_path / "inc")
     monkeypatch.setattr(paket, "MOTOR", tmp_path)
+    monkeypatch.setattr(paket, "yayin_ekleri", lambda *_: ([{"sira": 1}], None))
     _sahte_kodla(monkeypatch, paket, [0.1])
     paket.main()
     p = tmp_path / "inc" / "2026-01-02-eski"
@@ -224,7 +225,8 @@ def test_lisanssiz_paket_yayin_md_birebir(monkeypatch, tmp_path, muzik):
         "- **İzin durumu:** Kanal A: istenmedi; Kanal B: istenmedi  (şablon: `motor/izin/SABLON.md`, "
         "metin: `bin/izin.py mesaj <iş>`; motor mesaj göndermez)\n"
         "- Video: `eski.mp4` · paylaşım kopyası: `eski-paylas.mp4` (0.1 MB)\n"
-        "- Kanca klipleri: `kancalar/` (yok)\n\n"
+        "- Kanca klipleri: `kancalar/` (yok)\n"
+        "- Kapak adayları: kapak/ (1)\n\n"
         "## Başlık önerileri\n\n1. b1\n2. b2\n3. b3\n\n"
         "## Açıklama taslağı\n\n```\nBir açıklama.\n\nClips:\n"
         "- Kanal A (@kA): https://example.invalid/A\n- Kanal B (@kB): https://example.invalid/B\n\n"

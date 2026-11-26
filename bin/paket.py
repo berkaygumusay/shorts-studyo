@@ -22,7 +22,8 @@ from pathlib import Path
 import gecici_muzik
 import oyun as oyunmod
 
-MOTOR = Path(__file__).resolve().parents[1]
+BIN = Path(__file__).resolve().parent
+MOTOR = BIN.parent
 ILK_MAXRATE = ("5M", "10M")     # paylaşım kopyası: önce bu (maxrate, bufsize)
 AZAMI_MB = 30                   # paylaşım kopyası bunun altında kalmalı
 
@@ -111,6 +112,17 @@ def muzik_kunyesi(is_dizini):
     return None
 
 
+def yayin_ekleri(is_dizini, hedef):
+    r = subprocess.run(["uv", "run", "--offline", "--script", str(BIN / "yayin_paketi.py"), str(is_dizini), str(hedef)],
+                       capture_output=True, text=True, errors="replace")
+    if r.returncode:
+        satirlar = r.stderr.strip().splitlines()
+        raise ValueError(satirlar[-1] if satirlar else f"çıkış {r.returncode}")
+    kapak = json.loads((hedef / "kapak" / "kapak.json").read_text(encoding="utf-8"))["adaylar"]
+    srt = hedef / f"{is_dizini.name}.srt"
+    return kapak, srt.name if srt.is_file() else None
+
+
 def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))   # iptalde finally çalışsın: geçici silinir
     ap = argparse.ArgumentParser()
@@ -179,6 +191,7 @@ def main():
           "motor mesaj göndermez)",
           f"- Video: `{ad}.mp4` · paylaşım kopyası: `{paylas.name}` ({mb:.1f} MB)",
           f"- Kanca klipleri: `kancalar/` ({', '.join(p.name for p in sorted(kanca_dir.glob('*.mp4'))) if kanca_dir.exists() else 'yok'})"]
+    ek_konumu = len(md)
     muzik = muzik_kunyesi(J)
     if muzik:
         lisans = muzik["lisans"]
@@ -197,8 +210,20 @@ def main():
              "basliklar": P["basliklar"], "muzik_gecici": gecici, "video": f"{ad}.mp4", "paylas": paylas.name}
     if muzik:
         bilgi["muzik"] = muzik
+    bilgi.update(kapak=[], srt=None)
     atomik_yaz(hedef / "paket-bilgi.json", json.dumps(bilgi, ensure_ascii=False, indent=1) + "\n")
     atomik_yaz(hedef / "YAYIN.md", "\n".join(md) + "\n")
+    try:
+        kapak, srt = yayin_ekleri(J, hedef)
+        ekler = [f"- Kapak adayları: kapak/ ({len(kapak)})"]
+        if srt:
+            ekler.append(f"- Altyazı: {srt}")
+        md[ek_konumu:ek_konumu] = ekler
+        bilgi.update(kapak=kapak, srt=srt)
+        atomik_yaz(hedef / "paket-bilgi.json", json.dumps(bilgi, ensure_ascii=False, indent=1) + "\n")
+        atomik_yaz(hedef / "YAYIN.md", "\n".join(md) + "\n")
+    except (OSError, ValueError, KeyError) as e:
+        print("UYARI: yayın ekleri: " + " ".join(str(e).splitlines()), file=sys.stderr)
     print(hedef)
     print("\n".join(md))
 

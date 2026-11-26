@@ -25,9 +25,10 @@ let k: Kokler;
 let kayitlar: Record<string, Record<string, unknown>>;
 let kilitli: boolean;
 let app: ReturnType<typeof sunucuyuKur>;
+let sira: Sira;
 
 function kur(ek: { bakimSiniri?: { azamiGirdi?: number; azamiMs?: number } } = {}): void {
-  const sira = new Sira();
+  sira = new Sira();
   const degerler = [TOKEN, CEREZ];
   const oturum = new Oturum(() => degerler.shift() ?? "d4".repeat(32));
   oturum.degistir(TOKEN);
@@ -394,6 +395,30 @@ function fark(ornekDeger: unknown, gercek: unknown, yol = "$"): string[] {
 }
 
 describe("ornekler/v3 sözleşmesi (örnek anahtar kümesi = gerçek yanıt)", () => {
+  it("yayın, yapılacaklar ve kuyruk örnekleriyle aynı anahtarları döndürür", async () => {
+    const ad = "rdr2-ornek-konu";
+    const p = path.join(k.inceleme, `2026-11-27-${ad}`);
+    kayitlar[ad] = bitenIs({ paket: p });
+    dosya(path.join(p, "kapak", "kapak.json"), JSON.stringify({ adaylar: [{ sira: 1, zaman: 0.5, netlik: 10.2, dosya: "kapak-1.jpg" }] }));
+    dosya(path.join(k.isler, ad, "kaynaklar.json"), JSON.stringify({ A: { kanal: "A", url: "https://example.invalid/a" } }));
+    dosya(path.join(k.isler, ".arayuz-todo.json"), JSON.stringify([{ ...ornek("todolar").ogeler[0], kimlik: "t-0123456789" }]));
+    kur();
+    let coz!: () => void;
+    const blok = new Promise<void>((c) => { coz = c; });
+    const calisan = sira.ekle(`is:${ad}`, () => blok);
+    try {
+      for (const [ornekAd, yol] of [["yayin", `/api/is/${ad}/yayin`], ["todolar", "/api/todolar"], ["kuyruk", "/api/kuyruk"]] as const) {
+        const r = await ist(yol);
+        expect(r.status).toBe(200);
+        const g = await r.json();
+        expect(fark(ornek(ornekAd), g)).toEqual([]);
+      }
+    } finally {
+      coz();
+      await calisan;
+    }
+  });
+
   async function kosu(): Promise<Record<string, [unknown, unknown]>> {
     // Gerçekçi bir iş: örnek kaydı gerçek şemadan geçirilir (şema örnekten sapıyorsa fark burada görünür).
     const metin = JSON.stringify({
