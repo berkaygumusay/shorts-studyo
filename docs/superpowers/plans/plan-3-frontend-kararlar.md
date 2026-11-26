@@ -88,3 +88,14 @@ Kararlar:
 - Karşılaştırmada "uydurma skor" yok; ölçüm yoksa "Ölçüm yok".
 Doğrulanmayan: canlı uygulama açılmadı — odak dönüşü, Tab ile raf kaydırması, `focusSection`, VoiceOver duyuruları ve karşılaştırmadaki üç oynatıcının aynı anda yüklenmesi (bellek) denenmedi; denetçinin notu: macOS'ta Tab düğmelere yalnız Sistem Ayarları > Klavye ile gezinme açıkken ulaşır.
 PNG: `.superpowers/plan3-sonra/f3/` (galeri, galeri-secim, karsilastir, galeri-bos, ayarlar) ve `f3-son/` (gerileme kontağı).
+
+## F4a sonu (2026-11-26) — rapor
+Commit aralığı `8553323..HEAD` (7 kod commit'i). Swift: 669 test geçti (F3 sonu 631). Sözleşme: backend `e2b2b5e` api-v3 §4.6–4.7 "Ayrıntı (B3)"; belirsizlikler backend oturumuna soruldu (altyazı `boyut`/`agirlik`/`etkin_renk`, `acilis` kalıpları, db/ofset aralıkları, render öncesi kuralı, `tur: muzik|sfx`, `stil: null`). Kod Codex (son turlar hızlı kipte), derleme/test/çizim/commit oturum, dar Opus denetimi (kritik yok; 1 önemli kapandı).
+Yapılan: stil/marka/müzik okuma ve yazma çekirdeği (yeteneğe bağlı; render öncesi kuralları istemcide de), Kitaplık ekranı (kenar + ⌘K, yalnız yetenekle): stil önizlemeleri (stilin kendi renkleriyle örnek altyazı), marka seti formu (kısmi kaydetme, açılış kalıbı, renk doğrulama; ColorPicker yok), müzik kitaplığı (dinle, gelen klasöründen kitaplığa al, satır içi onaylı sil; kullanımdaki parça silinemez; sfx rozeti). İşe stil ve müzik seçimi kartı (metin stüdyosu ve render öncesi üretim): istek yalnız "Uygula" tıklamasıyla; müzik adımı bitmişse satır içi onay; bitmiş videoda salt okunur rozetler.
+Kararlar:
+- `muzik_degistir` (bitmiş videoda yeniden karma) sunucuda yok → bitmiş işte müzik/stil değiştirme hiç sunulmadı; "paketlenmiş videoya dokunan" onay bu yüzden gerekmedi (render öncesi müzik adımı tekrarına satır içi onay var).
+- Denetimin "koşan işte stil kapalı olsun" önerisi uygulanmadı: backend "`is_bitti` dışında 409 yok" dedi; istemci sunucu kuralını izler.
+- Dosya kopyalama/indirme yok: kullanıcı müziği Finder'da gelen klasörüne koyar.
+- Lisans örnekleri "örn." önekli ve sönük (uydurma lisans izlenimi olmasın).
+Doğrulanmayan: canlı uygulama açılmadı — müzik dinleme (wav, çerez), marka kaydetme ve işe seçim istekleri gerçek sunucuyla denenmedi.
+PNG: `.superpowers/plan3-sonra/f4a/` (stiller, marka, muzik, muzik-bos, metin-muzik-onay, bitti).
