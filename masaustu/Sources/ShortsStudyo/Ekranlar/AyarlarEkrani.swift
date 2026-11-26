@@ -81,8 +81,17 @@ private struct BakimBolumu: View {
         case .hazir(let ozet):
             AyarlarKarti(baslik: "Bakım") {
                 HStack(alignment: .top, spacing: Tema.Bosluk.l) {
-                    olcu("Diskte boş", bayt: ozet.diskBos, ton: Tema.parlak)
+                    if let diskBos = ozet.diskBos {
+                        olcu("Diskte boş", bayt: diskBos, ton: Tema.parlak)
+                    } else {
+                        Text(verbatim: "Diskte boş: bilinmiyor")
+                            .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                     olcu("Uygulamanın kullandığı", bayt: ozet.toplam, ton: Tema.acik)
+                }
+                if ozet.eksik {
+                    Text(verbatim: "Ölçüm kısmi.").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
                 }
                 if ozet.toplam > 0 { dagilimCubugu(ozet.kalemler) }
                 if !ozet.kalemler.isEmpty {
@@ -152,7 +161,8 @@ private struct BakimBolumu: View {
         HStack(alignment: .firstTextBaseline, spacing: Tema.Bosluk.m) {
             VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
                 Text(verbatim: isKaydi.ad).font(Tema.Yazi.govde).foregroundStyle(Tema.acik).lineLimit(1)
-                Text(verbatim: isKaydi.durum).font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
+                Text(verbatim: isKaydi.durum ?? "durum bilinmiyor")
+                    .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
             }
             Spacer(minLength: Tema.Bosluk.s)
             dosyaBoyutu(isKaydi.boyut, ayrinti: isKaydi.kaynakBoyut > 0 ? "kaynak \(boyutBicimi(isKaydi.kaynakBoyut))" : nil)
