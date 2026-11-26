@@ -49,8 +49,26 @@ public final class StudyoModeli {
     /// "Önceki videolar" bölümü: yoklamaya katılmaz (sunucu hazır olunca, bir iş bitince ve pencere öne gelince okunur).
     public let paketListesi: PaketListesiModeli
 
-    /// Sunucu bu özelliği bildiriyor mu (`model.yetenek("galeri")`).
+    /// Sunucu bu özelliği bildiriyor mu (`model.yetenek("bakim")`).
     public func yetenek(_ anahtar: String) -> Bool { yetenekler.iceriyor(anahtar) }
+
+    public func bakimOkuma() -> YetenekliOkuma<BakimOzeti> {
+        YetenekliOkuma(yetenek: "bakim", model: self) { [api] in await api.bakim() }
+    }
+
+    public func videoURL(_ k: MedyaKaynagi) -> URL {
+        api.medyaURL(kaynak: k, anahtar: .video)
+    }
+
+    public func medyaCerezi() -> HTTPCookie? { api.medyaCerezi() }
+
+    public func kontrolOkuma(_ k: MedyaKaynagi) -> YetenekliOkuma<KontrolRaporuV3> {
+        YetenekliOkuma(yetenek: "kontrol_yapisal", model: self) { [api] in await api.kontrolRaporu(kaynak: k) }
+    }
+
+    public func sureOkuma(isAdi: String) -> YetenekliOkuma<AsamaSureleri> {
+        YetenekliOkuma(yetenek: "asama_sureleri", model: self) { [api] in await api.isSureleri(ad: isAdi) }
+    }
 
     public var kilitli: Bool { durum?.kilitli == true }
     public var diskAz: Bool { durum.map { $0.diskBosGb < DISK_ESIGI_GB } ?? false }
@@ -64,7 +82,7 @@ public final class StudyoModeli {
     /// Yalnız aynı rotanın kaynağı bırakılır (yeni oturum önce bağlanmış olabilir).
     public func seritKaynagiBirak(rota: Rota) { if seritKaynagi?.rota == rota { seritKaynagi = nil } }
 
-    /// Adım şeridi önceki video ekranında gizlidir (kararı çekirdek verir).
+    /// Adım şeridinin görünürlüğünü rota belirler.
     public var seritGorunur: Bool { adimSeridiGorunur(rota: rota) }
 
     /// Bağlı işin paketi (yalnız `bitti` ve paketliyse): palet "Finder'da göster" bundan beslenir.

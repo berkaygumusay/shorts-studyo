@@ -135,8 +135,12 @@ enum Tema {
     enum Kose {
         static let kontrol: CGFloat = 8, kart: CGFloat = 12, kahraman: CGFloat = 16, kare: CGFloat = 8, tus: CGFloat = 5
         static let aramaOrta: CGFloat = 10, aramaKucuk: CGFloat = 9, icOrta: CGFloat = 5
+        static let bakimCubuk: CGFloat = 4
     }
     enum Boy {
+        static let ayarlarEn: CGFloat = 640, ayarlarPortEn: CGFloat = 120, ayarlarSeciciEn: CGFloat = 220
+        static let ayarlarEnAzBoy: CGFloat = 360, ayarlarIdealBoy: CGFloat = 700, ayarlarEnCokBoy: CGFloat = 900
+        static let bakimCubuk: CGFloat = 8, bakimCubukAralik: CGFloat = 1, bakimIsaret: CGFloat = 8
         static let dugmeBuyuk: CGFloat = 44, dugmeOrta: CGFloat = 34, dugmeKucuk: CGFloat = 28
         static let aramaKahraman: CGFloat = 60, aramaOrta: CGFloat = 40, aramaKucuk: CGFloat = 32
         static let rozet: CGFloat = 22, cip: CGFloat = 28, segment: CGFloat = 28
@@ -177,6 +181,7 @@ enum Tema {
         static let kareEtiketYatayPay: CGFloat = 6, kareEtiketDikeyPay: CGFloat = 2
         static let canliKart: CGFloat = 176, canliKare: CGFloat = 99, canliCubuk: CGFloat = 5, sSatir: CGFloat = 30
         static let afisEnAz: CGFloat = 128, afisEnCok: CGFloat = 200, eylemCagrisi: CGFloat = 30, adimKart: CGFloat = 168
+        static let galeriAfisEn: CGFloat = 168, galeriAramaEnCok: CGFloat = 360, galeriOynaticiEnCok: CGFloat = 240
         static let kenarDisk: CGFloat = 24, simgeSutunu: CGFloat = 16, durumRozeti: CGFloat = 56, durumRozetiKucuk: CGFloat = 36
         static let metinSagSutun: CGFloat = 340, metinEditor: CGFloat = 300, metinOnaySutun: CGFloat = 420
         static let metinDarEsik: CGFloat = 980, metinSagSutunDar: CGFloat = 280

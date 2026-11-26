@@ -40,6 +40,8 @@ struct EkranYonlendirici: View {
         switch model.rota {
         case .ana:
             AnaSayfaEkrani(model: model, git: git).id(model.rota)
+        case .galeri:
+            GaleriEkrani(model: model, git: git).id(model.rota)
         case .yeni(let oyun):
             YeniKesifEkrani(model: model, onek: oyun).id(model.rota)
         case .kesif(let kimlik):
@@ -134,6 +136,7 @@ private struct IsSahnesi: View {
                 BittiEkrani(isOturumu: oturum)
             case .uretim:
                 UretimEkrani(isOturumu: oturum)
+            case .galeri: Color.clear // f3b: GaleriEkrani
             case .ana, .yeni, .kesif, .konu, .paket:
                 EmptyView()   // iş rotasında ekranSec bunları döndürmez
             }

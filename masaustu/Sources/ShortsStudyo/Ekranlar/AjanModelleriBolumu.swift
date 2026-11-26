@@ -10,7 +10,7 @@ struct AjanModelleriBolumu: View {
         case .gizli:
             EmptyView()
         case .yukleniyor:
-            bolum { Text(verbatim: "Yükleniyor…").font(Tema.govde).foregroundStyle(Tema.ikincil) }
+            bolum { Text(verbatim: "Yükleniyor…").font(Tema.Yazi.govde).foregroundStyle(Tema.acik) }
         case .hata(let ileti):
             bolum { UyariSatiri(metin: ileti) }
         case .hazir(let a):
@@ -33,24 +33,23 @@ struct AjanModelleriBolumu: View {
                     }
                 }
                 if let h = model.kayit.hata { UyariSatiri(metin: h) }
-                Text(verbatim: AjanModelleriModeli.NOT).font(Tema.kucuk).foregroundStyle(Tema.ikincil)
+                Text(verbatim: AjanModelleriModeli.NOT).font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
             }
             .disabled(model.kayit.bekliyor)
         }
     }
 
     private func bolum<C: View>(@ViewBuilder _ icerik: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            BolumBasligi(metin: "Ajan modelleri")
-            icerik()
+        AyarlarKarti(baslik: "Ajan modelleri") {
+            VStack(alignment: .leading, spacing: Tema.Bosluk.s) { icerik() }
         }
     }
 
     private func satir<C: View>(_ ad: String, @ViewBuilder _ secici: () -> C) -> some View {
         HStack {
-            Text(verbatim: ad).font(Tema.govde).foregroundStyle(Tema.metin)
-            Spacer(minLength: 12)
-            secici().frame(width: 220, alignment: .trailing)
+            Text(verbatim: ad).font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
+            Spacer(minLength: Tema.Bosluk.m)
+            secici().frame(width: Tema.Boy.ayarlarSeciciEn, alignment: .trailing)
         }
     }
 }

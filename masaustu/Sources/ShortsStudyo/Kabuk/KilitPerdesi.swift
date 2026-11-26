@@ -13,7 +13,7 @@ struct KilitPerdesi: View {
                     .frame(width: Tema.Boy.durumRozeti, height: Tema.Boy.durumRozeti)
                     .background(Tema.hataZemin, in: Circle())
                     .overlay { Circle().strokeBorder(Tema.hataCerceve, lineWidth: 1) }
-                    .accessibilityLabel(Text(verbatim: "hata"))
+                    .accessibilityHidden(true)
                 VStack(spacing: Tema.Bosluk.s) {
                     Text(verbatim: "Sunucu kilitli").font(Tema.Yazi.baslik1).foregroundStyle(Tema.parlak)
                         .accessibilityAddTraits(.isHeader)
@@ -31,5 +31,6 @@ struct KilitPerdesi: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
+        .onAppear { AccessibilityNotification.Announcement("Sunucu kilitli").post() }
     }
 }

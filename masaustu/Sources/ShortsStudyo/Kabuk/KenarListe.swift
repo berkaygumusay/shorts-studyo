@@ -174,6 +174,8 @@ struct KenarListe: View {
                     LazyVStack(alignment: .leading, spacing: 2) {
                         GezinmeSatiri(simge: "house", ad: "Ana sayfa", kisayol: "⌘0", secili: anaSecili, alan: oynatma) { uygulama.git(.ana) }.id(KenarKimligi.ana)
                         GezinmeSatiri(simge: "plus", ad: "Yeni video", kisayol: "⌘N", secili: yeniSecili, alan: oynatma) { uygulama.yeniKesif() }.id(KenarKimligi.yeni)
+                        GezinmeSatiri(simge: "square.grid.2x2", ad: "Galeri", kisayol: "", secili: model.rota == .galeri, alan: oynatma) { uygulama.git(.galeri) }
+                            .accessibilityHint(Text(verbatim: ""))
 
                         if bolumler.bos && model.durum != nil && paketler.yuklendi && paketler.hata == nil {
                             Text(verbatim: "Başlamak için Yeni video").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)

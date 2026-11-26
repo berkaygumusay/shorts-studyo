@@ -9,6 +9,8 @@ struct AnaSayfaEkrani: View {
     let model: StudyoModeli
     let git: (Rota) -> Void
     @Environment(\.sayfaPayi) private var pay
+    @Environment(\.accessibilityReduceMotion) private var azalt
+    @FocusState private var odakliAfis: Rota?
 
     private static let bekleyenEnCok = 4
     private static let ornekler = ["GTA 6", "Red Dead Redemption 2", "Zelda", "Elden Ring"]
@@ -137,14 +139,25 @@ struct AnaSayfaEkrani: View {
         let d = AnaMetin.afisler(genislik: en, adet: v.count, enAz: Tema.Boy.afisEnAz, enCok: Tema.Boy.afisEnCok, aralik: oluk)
         return VStack(alignment: .leading, spacing: Tema.Bosluk.s + 2) {
             baslik("Son videolar", toplam)
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: oluk) {
-                    ForEach(v) { VideoAfisi(model: model, kayit: $0, en: d.en, yukseklik: AnaMetin.afisYuksekligi(en: d.en, govdeYuksekligi: govde), git: git) }
+            ScrollViewReader { vekil in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: oluk) {
+                        ForEach(v) { kayit in
+                            VideoAfisi(model: model, kayit: kayit, en: d.en, yukseklik: AnaMetin.afisYuksekligi(en: d.en, govdeYuksekligi: govde), git: git)
+                                .id(kayit.rota)
+                                .focused($odakliAfis, equals: kayit.rota)
+                        }
+                    }
+                    .padding(Tema.Bosluk.xs)
                 }
-                .padding(Tema.Bosluk.xs)
+                .padding(-Tema.Bosluk.xs)
+                .scrollClipDisabled()
+                .onChange(of: odakliAfis) { _, r in
+                    if let r {
+                        withAnimation(azalt ? nil : .easeOut(duration: Tema.Sure.secim)) { vekil.scrollTo(r) }
+                    }
+                }
             }
-            .padding(-Tema.Bosluk.xs)
-            .scrollClipDisabled()
         }
     }
 
@@ -195,5 +208,6 @@ private struct Iskelet: View {
         .clipped()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "Yükleniyor"))
+        .onAppear { AccessibilityNotification.Announcement("Yükleniyor").post() }
     }
 }

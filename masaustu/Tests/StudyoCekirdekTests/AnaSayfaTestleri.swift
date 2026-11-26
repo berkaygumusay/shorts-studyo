@@ -52,7 +52,7 @@ struct KenarBolumTestleri {
             case .kesif(let id): #expect(k.bolum == kesifBolumu(kesifler.first { $0.kimlik == id }!.durum, isiVar: isler.contains { $0.kesif == id }))
             case .isKaydi(let ad): let i = isler.first { $0.ad == ad }!; #expect(k.bolum == isBolumu(durum: i.durum, asama: i.asama))
             case .paket: #expect(k.bolum == .video)
-            case .ana, .yeni: Issue.record("kayıt rotası ana/yeni olamaz")
+            case .ana, .yeni, .galeri: Issue.record("kayıt rotası ana/yeni/galeri olamaz")
             }
         }
     }
@@ -265,7 +265,7 @@ struct PaletKayitTestleri {
         #expect(g.map { $0.grup.baslik } == ["Git", "Senden bekleyen", "İşler", "Videolar", "Komutlar"])
         #expect(g[0].kayitlar.map(\.baslik) == ["Ana sayfa", "Yeni video"])
         #expect(g[2].kayitlar.count == 2)   // sürüyor + tamamlanmayan iş
-        #expect(g[4].kayitlar.map(\.baslik) == ["Finder'da göster", "Ayarlar"])
+        #expect(g[4].kayitlar.map(\.baslik) == ["Finder'da göster", "Galeri", "Ayarlar"])
         // Yalın: yalnız Git ve Komutlar.
         #expect(paletGruplari(paletKayitlari(durum: nil, isPaketi: nil)).map(\.grup) == [.git, .komutlar])
         // Her kayıt tek gruba girer.

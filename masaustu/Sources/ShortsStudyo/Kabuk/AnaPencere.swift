@@ -38,6 +38,8 @@ struct AnaPencere: View {
 private struct KabukIcerigi: View {
     let uygulama: UygulamaModeli
     let model: StudyoModeli
+    @Namespace private var kapsam
+    @Environment(\.resetFocus) private var odakSifirla
 
     var body: some View {
         let kilitli = uygulama.kilitli
@@ -55,6 +57,7 @@ private struct KabukIcerigi: View {
                 Rectangle().fill(Tema.cizgi).frame(width: 1)
                 Detay(uygulama: uygulama, model: model, bolumler: bolumler)
             }
+            .focusScope(kapsam)
             .ignoresSafeArea()
             // Kilitliyken altındaki her şey (kenar listesi, klavye dahil) devre dışı ve ekran okuyucudan gizli.
             .disabled(kilitli || paletAcik || raporAcik)
@@ -71,6 +74,9 @@ private struct KabukIcerigi: View {
             if kilitli {
                 KilitPerdesi(neden: model.durum?.kilitNedeni)
             }
+        }
+        .onChange(of: paletAcik || raporAcik) { _, acik in
+            if !acik { odakSifirla(in: kapsam) }
         }
     }
 }

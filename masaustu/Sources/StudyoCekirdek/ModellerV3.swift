@@ -1,5 +1,40 @@
 import Foundation
 
+public struct BakimOzeti: Codable, Equatable, Sendable {
+    public var diskBos: Int64
+    public var toplam: Int64
+    public var kalemler: [BakimKalemi]
+    public var isler: [BakimIsi]
+
+    enum CodingKeys: String, CodingKey { case diskBos = "disk_bos", toplam, kalemler, isler }
+
+    public init(from decoder: Decoder) throws {
+        let kutu = try decoder.container(keyedBy: CodingKeys.self)
+        diskBos = try kutu.decode(Int64.self, forKey: .diskBos)
+        toplam = try kutu.decode(Int64.self, forKey: .toplam)
+        kalemler = try kutu.decodeIfPresent([BakimKalemi].self, forKey: .kalemler) ?? []
+        isler = try kutu.decodeIfPresent([BakimIsi].self, forKey: .isler) ?? []
+    }
+}
+
+public struct BakimKalemi: Codable, Equatable, Sendable {
+    public var anahtar: String
+    public var ad: String
+    public var boyut: Int64
+    public var adet: Int
+    public var silinebilir: Bool
+    public var aciklama: String
+}
+
+public struct BakimIsi: Codable, Equatable, Sendable {
+    public var ad: String
+    public var boyut: Int64
+    public var kaynakBoyut: Int64
+    public var durum: String
+
+    enum CodingKeys: String, CodingKey { case ad, boyut, kaynakBoyut = "kaynak_boyut", durum }
+}
+
 public struct AsamaSureleri: Codable, Equatable, Sendable {
     public var adimlar: [AdimSuresi]
     public var toplamMs: Int

@@ -28,6 +28,13 @@ public func diskBicimi(_ gb: Double) -> String {
     String(format: "%.1f", gb).replacingOccurrences(of: ".", with: ",") + " GB"
 }
 
+public func boyutBicimi(_ bayt: Int64) -> String {
+    if bayt >= 1_000_000_000 { return diskBicimi(Double(bayt) / 1_000_000_000) }
+    if bayt >= 1_000_000 { return "\(bayt / 1_000_000) MB" }
+    if bayt >= 1_000 { return "\(bayt / 1_000) KB" }
+    return "\(max(0, bayt)) B"
+}
+
 public let KILIT_PERDESI_ILETISI = "isler/.arayuz.kilitli dosyasını incele, sil, sonra aç"
 
 public let CIKIS_SORUSU = "Üretim sürüyor; çıkarsan iş yarıda kalır. Yine de çık?"
