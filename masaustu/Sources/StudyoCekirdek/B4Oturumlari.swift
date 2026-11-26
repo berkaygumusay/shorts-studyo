@@ -68,7 +68,7 @@ public final class TodoOturumu {
     public func tasi(_ t: Todo, yukari: Bool) {
         guard model.yetenek("todolar"), !yaziyor, Istemci.todoKimligiGecerli(t.kimlik),
               let liste = okuma.deger else { return }
-        let ogeler = liste.ogeler.sorted { $0.sira < $1.sira }
+        let ogeler = liste.ogeler.filter { !$0.bitti }.sorted { $0.sira < $1.sira }
         guard let i = ogeler.firstIndex(where: { $0.kimlik == t.kimlik }) else { return }
         let hedef = i + (yukari ? -1 : 1)
         guard ogeler.indices.contains(hedef) else { return }
@@ -380,7 +380,7 @@ public final class CekimYenidenOturumu {
     }
 
     public func uret(sira: Int, not: String) {
-        guard model.yetenek("cekim_yeniden"), !uretim.bekliyor, okuma.deger?.suruyor != true else { return }
+        guard model.yetenek("cekim_yeniden"), !uretim.bekliyor, okuma.deger?.suruyor == false else { return }
         guard asama == .bitti else {
             dogrulamaHatasi = "Çekimi yeniden üretmek için iş bitmiş olmalı"
             return

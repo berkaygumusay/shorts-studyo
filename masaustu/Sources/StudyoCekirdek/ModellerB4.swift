@@ -130,7 +130,7 @@ public struct KuyrukDurumu: Codable, Equatable, Sendable {
 public struct KuyrukOgesi: Codable, Equatable, Sendable {
     public var etiket: String
     public var tur: String
-    public var ad: String
+    public var ad: String?
     public var baslik: String?
     public var sira: Int
     public var asama: String?
@@ -138,7 +138,7 @@ public struct KuyrukOgesi: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey { case etiket, tur, ad, baslik, sira, asama, tahminMs = "tahmin_ms" }
 
-    public init(etiket: String, tur: String, ad: String, baslik: String?, sira: Int, asama: String?, tahminMs: Int?) {
+    public init(etiket: String, tur: String, ad: String?, baslik: String?, sira: Int, asama: String?, tahminMs: Int?) {
         self.etiket = etiket
         self.tur = tur
         self.ad = ad
@@ -163,7 +163,7 @@ public struct VaryantListesi: Codable, Equatable, Sendable {
         let kutu = try decoder.container(keyedBy: CodingKeys.self)
         ogeler = kutu.b4Dizisi(Varyant.self, forKey: .ogeler)
         adaylar = kutu.b4Dizisi(VaryantAdayi.self, forKey: .adaylar)
-        ucret = try kutu.decode(VaryantUcreti.self, forKey: .ucret)
+        ucret = (try? kutu.decode(VaryantUcreti.self, forKey: .ucret)) ?? VaryantUcreti(saglayici: nil, karakter: nil)
         kaynaklarVar = (try? kutu.decode(Bool.self, forKey: .kaynaklarVar)) ?? false
     }
 }
@@ -216,17 +216,19 @@ public struct VaryantAdayi: Codable, Equatable, Sendable {
     public var kanca: String
     public var gecerli: Bool
     public var neden: String?
+    public var karakter: Int?
 
-    public init(sira: Int, kanca: String, gecerli: Bool, neden: String?) {
+    public init(sira: Int, kanca: String, gecerli: Bool, neden: String?, karakter: Int? = nil) {
         self.sira = sira
         self.kanca = kanca
         self.gecerli = gecerli
         self.neden = neden
+        self.karakter = karakter
     }
 }
 
 public struct VaryantUcreti: Codable, Equatable, Sendable {
-    public var saglayici: String
+    public var saglayici: String?
     public var karakter: Int?
 }
 

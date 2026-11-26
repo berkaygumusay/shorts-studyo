@@ -108,6 +108,32 @@ struct B4OturumlariTestleri {
         #expect(api.todoGuncellemeleri == [.init(kimlik: iki.kimlik, metin: nil, bitti: nil, sira: 0)])
     }
 
+    @Test func todo_yukari_tasirken_aradaki_biten_ogeyi_atlar() async throws {
+        let model = try await modelYukle(["todolar"])
+        defer { model.durdur() }
+        let oturum = model.todoOturumu()
+        var liste = try StudyoJSON.coz(TodoListesi.self, ornek("v3/todolar.json"))
+        let onceki = try #require(liste.ogeler.first)
+        let biten = Todo(kimlik: "t-ornek00002", metin: "Biten", bitti: true, is: nil,
+                         sira: onceki.sira + 1, olusturma: "", guncelleme: "")
+        let tasinan = Todo(kimlik: "t-ornek00003", metin: "Taşınan", bitti: false, is: nil,
+                           sira: onceki.sira + 2, olusturma: "", guncelleme: "")
+        liste.ogeler = [onceki, biten, tasinan]
+        oturum.okuma.uygula(liste)
+        var yukariCikan = tasinan
+        var asagiInen = onceki
+        yukariCikan.sira = onceki.sira
+        asagiInen.sira = tasinan.sira
+        liste.ogeler = [yukariCikan, biten, asagiInen]
+        api.ekle("todoGuncelle", .tamam(durum: 200, veri: liste))
+
+        oturum.tasi(tasinan, yukari: true)
+
+        #expect(await bekle { api.cagri("todoGuncelle") == 1 && !oturum.yaziyor })
+        #expect(api.todoGuncellemeleri == [.init(kimlik: tasinan.kimlik, metin: nil, bitti: nil, sira: onceki.sira)])
+        #expect(oturum.okuma.deger == liste)
+    }
+
     @Test func kuyruk_409_sonrasi_yeniden_okunur() async throws {
         let model = try await modelYukle(["kuyruk"])
         defer { model.durdur() }
@@ -172,11 +198,28 @@ struct B4OturumlariTestleri {
         defer { isOturumu.durdur() }
         let oturum = isOturumu.cekimYenidenOturumu()
         oturum.kaynaklarVar = false
+        oturum.okuma.uygula(DegisimDurumu(durum: "yok"))
 
         oturum.uret(sira: 0, not: "")
         await yarat()
         #expect(api.cagri("cekimYeniden") == 0)
         #expect(oturum.hata == "Ham kaynak videolar silindi; bu çekim yeniden üretilemez")
+    }
+
+    @Test func cekim_yeniden_durum_okunmadan_istek_atmaz() async throws {
+        let model = try await modelYukle(["cekim_yeniden"])
+        defer { model.durdur() }
+        let isOturumu = try await isYukle(model)
+        defer { isOturumu.durdur() }
+        let oturum = isOturumu.cekimYenidenOturumu()
+        oturum.kaynaklarVar = true
+        try #require(oturum.okuma.deger == nil)
+
+        oturum.uret(sira: 0, not: "")
+
+        #expect(!oturum.uretim.bekliyor)
+        await yarat()
+        #expect(api.cagri("cekimYeniden") == 0)
     }
 
     @Test func cekim_yeniden_basarisinda_is_ve_model_yenilenir() async throws {
@@ -186,6 +229,7 @@ struct B4OturumlariTestleri {
         defer { isOturumu.durdur() }
         let oturum = isOturumu.cekimYenidenOturumu()
         oturum.kaynaklarVar = true
+        oturum.okuma.uygula(DegisimDurumu(durum: "yok"))
         let yeniKayit = isOrnegi(asama: .uretim, durum: .sirada)
         let yeniDurum = durumYaniti(bekleyenler: ["is:x-1"])
         api.ekle("cekimYeniden", .tamam(durum: 202, veri: yeniKayit))
@@ -269,6 +313,7 @@ struct B4OturumlariTestleri {
         if cekim {
             let oturum = isOturumu.cekimYenidenOturumu()
             oturum.kaynaklarVar = true
+            oturum.okuma.uygula(DegisimDurumu(durum: "yok"))
             api.ekle("cekimYeniden", yanit)
             oturum.uret(sira: 0, not: "")
             #expect(await bekle { oturum.hata == ileti })

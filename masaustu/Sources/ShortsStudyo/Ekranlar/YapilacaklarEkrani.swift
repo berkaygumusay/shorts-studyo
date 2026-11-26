@@ -50,9 +50,9 @@ struct YapilacaklarEkrani: View {
     private var eklemeSatiri: some View {
         let metin = Binding(get: { yeni }, set: { yeni = String($0.prefix(500)) })
         return HStack(spacing: Tema.Bosluk.s) {
-            TextField("Yeni yapılacak", text: metin,
-                      prompt: Text(verbatim: "örn. Kapak karesini seç").foregroundStyle(Tema.solukGumus))
-                .alan()
+            TextField("", text: metin)
+                .alan(yerTutucu: "örn. Kapak karesini seç", bos: yeni.isEmpty)
+                .accessibilityLabel(Text(verbatim: "Yeni yapılacak"))
                 .onSubmit { ekle() }
             Button("Ekle") { ekle() }
                 .dugme(.birincil, .orta)
@@ -215,7 +215,9 @@ private struct TodoSatiri: View {
     private var duzenleyici: some View {
         let metin = Binding(get: { taslak }, set: { taslak = String($0.prefix(500)) })
         return HStack(spacing: Tema.Bosluk.s) {
-            TextField("Yapılacak metni", text: metin).alan().disabled(oturum.metinKaydi.bekliyor)
+            TextField("", text: metin)
+                .alan().disabled(oturum.metinKaydi.bekliyor)
+                .accessibilityLabel(Text(verbatim: "Yapılacak metni"))
             Button("Kaydet") {
                 if duzenlenenMetin == todo.metin {
                     kip = .normal

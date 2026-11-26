@@ -75,12 +75,15 @@ struct ModelB4Testleri {
 
         let kuyrukVerisi = Data(#"""
         {"calisan":null,"bekleyenler":[{"etiket":"kesif:k-1","tur":"kesif","ad":"k-1","baslik":null,
-                                        "sira":1,"asama":null,"tahmin_ms":null}]}
+                                        "sira":1,"asama":null,"tahmin_ms":null},
+                                       {"etiket":"is:x-1","tur":"is","ad":null,"sira":2}]}
         """#.utf8)
         let kuyruk = try StudyoJSON.coz(KuyrukDurumu.self, kuyrukVerisi)
         #expect(kuyruk.calisan == nil)
         let bekleyen = try #require(kuyruk.bekleyenler.first)
         #expect(bekleyen.baslik == nil && bekleyen.asama == nil && bekleyen.tahminMs == nil)
+        #expect(kuyruk.bekleyenler.map(\.etiket) == ["kesif:k-1", "is:x-1"])
+        #expect(kuyruk.bekleyenler.last?.ad == nil)
     }
 
     @Test func varyant_null_alanlari() throws {
@@ -89,7 +92,8 @@ struct ModelB4Testleri {
                     "hata":null,"medya":null,"olusturma":""},
                    {"kimlik":"v-2","kanca":"Kanca 2","durum":"yeni_durum","olusturma":"",
                     "kontrol":{"gecti":null,"dusen":0,"uyari":1}}],
-         "adaylar":[{"sira":0,"kanca":"Kanca","gecerli":true,"neden":null}],
+         "adaylar":[{"sira":0,"kanca":"Kanca","gecerli":true,"neden":null},
+                    {"sira":1,"kanca":"Başka bir kanca","gecerli":true,"karakter":623}],
          "ucret":{"saglayici":"cartesia","karakter":null},"kaynaklar_var":false}
         """#.utf8)
         let varyantlar = try StudyoJSON.coz(VaryantListesi.self, veri)
@@ -101,7 +105,23 @@ struct ModelB4Testleri {
         #expect(varyantlar.ogeler[1].durum == "yeni_durum")
         let aday = try #require(varyantlar.adaylar.first)
         #expect(aday.neden == nil && varyantlar.ucret.karakter == nil)
+        #expect(aday.karakter == nil)
+        #expect(varyantlar.adaylar.last?.karakter == 623)
         #expect(!varyantlar.kaynaklarVar)
+    }
+
+    @Test(arguments: [#"{"ucret":null,"kaynaklar_var":true}"#, #"{"kaynaklar_var":true}"#])
+    func varyant_ucreti_null_veya_eksikse_liste_cozulur(json: String) throws {
+        let varyantlar = try StudyoJSON.coz(VaryantListesi.self, Data(json.utf8))
+        #expect(varyantlar.ucret == VaryantUcreti(saglayici: nil, karakter: nil))
+        #expect(varyantlar.kaynaklarVar)
+    }
+
+    @Test func varyant_ucretinde_saglayici_null_olabilir() throws {
+        let veri = Data(#"{"ucret":{"saglayici":null,"karakter":612}}"#.utf8)
+        let varyantlar = try StudyoJSON.coz(VaryantListesi.self, veri)
+        #expect(varyantlar.ucret.saglayici == nil)
+        #expect(varyantlar.ucret.karakter == 612)
     }
 
     @Test func eksik_diziler_bostur() throws {

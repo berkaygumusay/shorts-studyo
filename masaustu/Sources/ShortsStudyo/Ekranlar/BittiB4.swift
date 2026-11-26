@@ -482,7 +482,8 @@ private struct VaryantAdayKarti: View {
 
     var body: some View {
         B4Karti {
-            TextField("Kanca", text: $kanca, axis: .vertical)
+            TextField("", text: $kanca, axis: .vertical)
+                .accessibilityLabel(Text(verbatim: "Kanca"))
                 .lineLimit(2...4).font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
                 .disabled(onaylaniyor || oturum.uretim.bekliyor)
             if !aday.gecerli {
@@ -500,12 +501,13 @@ private struct VaryantAdayKarti: View {
     }
 
     private var ucretOnayi: some View {
-        let karakter = kanca == aday.kanca ? ucret.karakter : nil
-        let sayi = karakter.map { "\($0) karakter" } ?? "karakter sayısı bilinmiyor"
+        let saglayici = ucret.saglayici ?? "bilinmiyor"
+        let karakter = kanca == aday.kanca ? aday.karakter : nil
+        let karakterMetni = karakter.map { "Seslendirilecek metin: \($0) karakter." } ?? "Seslendirilecek karakter sayısı bilinmiyor."
         return VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
             Text("Bu işlem ücretli seslendirme yapar.")
                 .font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.acik)
-            B4Notu(metin: "Sağlayıcı: \(ucret.saglayici). Seslendirilecek metin: \(sayi). Tutar burada hesaplanmaz; sağlayıcının fiyatına göre faturalanır.")
+            B4Notu(metin: "Sağlayıcı: \(saglayici). \(karakterMetni) Tutar burada hesaplanmaz; sağlayıcının fiyatına göre faturalanır.")
             HStack(spacing: Tema.Bosluk.s) {
                 Button("Ücretli üret") {
                     oturum.uret(kanca: kanca)
@@ -680,10 +682,11 @@ struct CekimYenidenFormu: View {
 
     var body: some View {
         let sinirliNot = Binding(get: { not }, set: { not = String($0.prefix(500)) })
-        let yerTutucu: Text = Text("örn. Daha yakın kadraj").foregroundStyle(Tema.solukGumus)
         B4Karti {
-            TextField("Kurgu notu", text: sinirliNot, prompt: yerTutucu, axis: .vertical)
-                .lineLimit(1...3).font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
+            TextField("", text: sinirliNot, axis: .vertical)
+                .lineLimit(1...3)
+                .alan(yerTutucu: "örn. Daha yakın kadraj", bos: not.isEmpty)
+                .accessibilityLabel(Text(verbatim: "Kurgu notu"))
                 .disabled(degisimSuruyor)
             B4Notu(metin: "Kurgu ajanı yalnız bu çekimi yeniden yazar (abonelikten; ücretli ses yok). Kontrol geçmezse eski video kalır.")
             HStack(spacing: Tema.Bosluk.s) {

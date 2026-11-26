@@ -97,7 +97,7 @@ struct KuyrukEkrani: View {
         return VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
             HStack(spacing: Tema.Bosluk.s) {
                 Rozet(metin: turAdi(oge.tur))
-                Text(verbatim: oge.baslik ?? oge.ad).font(baslikFontu).foregroundStyle(Tema.parlak)
+                Text(verbatim: oge.baslik ?? oge.ad ?? oge.etiket).font(baslikFontu).foregroundStyle(Tema.parlak)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if asama != nil || oge.tahminMs != nil {
@@ -129,14 +129,15 @@ struct KuyrukEkrani: View {
     @ViewBuilder private func acDugmesi(_ oge: KuyrukOgesi) -> some View {
         if let rota = acilacakRota(oge) {
             Button("Aç") { git(rota) }.dugme(.ikincil, .kucuk)
-                .accessibilityLabel(Text(verbatim: "\(oge.baslik ?? oge.ad) kaydını aç"))
+                .accessibilityLabel(Text(verbatim: "\(oge.baslik ?? oge.ad ?? oge.etiket) kaydını aç"))
         }
     }
 
     private func acilacakRota(_ oge: KuyrukOgesi) -> Rota? {
-        switch oge.tur {
-        case "is": .isKaydi(oge.ad)
-        case "kesif": .kesif(oge.ad)
+        guard let ad = oge.ad else { return nil }
+        return switch oge.tur {
+        case "is": .isKaydi(ad)
+        case "kesif": .kesif(ad)
         default: nil
         }
     }

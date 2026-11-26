@@ -23,6 +23,16 @@ struct BittiB4Testleri {
         try onayDugmesiniDogrula(kod, istek: "degistir(", dugme: "Evet, müziği değiştir")
     }
 
+    @Test func ucretOnayiKarakterSayisiniYalnizDegismeyenAdaydanAlir() throws {
+        let kod = try kaynakKodu()
+        #expect(kod.contains("kanca == aday.kanca ? aday.karakter : nil"))
+        #expect(!kod.contains("ucret.karakter"))
+        #expect(kod.contains(#"ucret.saglayici ?? "bilinmiyor""#))
+        #expect(kod.contains(#"Seslendirilecek metin: \($0) karakter."#))
+        #expect(kod.contains("Seslendirilecek karakter sayısı bilinmiyor."))
+        #expect(kod.contains("Tutar burada hesaplanmaz; sağlayıcının fiyatına göre faturalanır."))
+    }
+
     private func onayDugmesiniDogrula(_ kod: String, istek: String, dugme: String) throws {
         // Düğmenin eylemi, açıldığı girintideki ilk kapanış ayracına kadar sürer.
         let baslik = NSRegularExpression.escapedPattern(for: dugme)

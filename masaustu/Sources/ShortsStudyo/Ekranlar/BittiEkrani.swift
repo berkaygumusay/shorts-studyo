@@ -112,6 +112,8 @@ struct BittiEkrani: View {
 
     private var ustBolum: some View {
         let b = baslikBol(o.baslik)
+        // Dört düğme varken dar pencerede başlığa yer bırak.
+        let baslikEnAz: CGFloat? = o.paketVar && muzikDegisimiVar ? 180 : nil
         return VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
             HStack(alignment: .top, spacing: Tema.Boy.oluk) {
                 VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
@@ -141,17 +143,23 @@ struct BittiEkrani: View {
                         }
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(minWidth: baslikEnAz, maxWidth: .infinity, alignment: .leading)
 
-                if muzikDegisimiVar {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: Tema.Bosluk.s) { ustEylemler }.fixedSize()
-                        VStack(alignment: .trailing, spacing: Tema.Bosluk.s) { ustEylemler }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Tema.Bosluk.s) {
+                        if o.paketVar { paketEylemleri }
+                        incelemeEylemleri
                     }
-                } else {
-                    HStack(spacing: Tema.Bosluk.s) { ustEylemler }
-                        .fixedSize(horizontal: true, vertical: false)
+                    .fixedSize()
+                    VStack(alignment: .trailing, spacing: Tema.Bosluk.s) {
+                        if o.paketVar {
+                            HStack(spacing: Tema.Bosluk.s) { paketEylemleri }
+                        }
+                        HStack(spacing: Tema.Bosluk.s) { incelemeEylemleri }
+                    }
+                    .fixedSize()
                 }
+                .layoutPriority(1)
             }
             Text(verbatim: o.paket ?? "Paket yolu bilinmiyor")
                 .font(Tema.gunlukKucuk).foregroundStyle(Tema.solukGumus).textSelection(.enabled)
@@ -166,13 +174,14 @@ struct BittiEkrani: View {
         }
     }
 
-    @ViewBuilder private var ustEylemler: some View {
-        if o.paketVar {
-            Button { o.finderdaGoster() } label: { Text(verbatim: "Finder'da göster") }
-                .dugme(.birincil, .orta)
-            Button { o.yoluKopyala() } label: { Text(verbatim: "Yolu kopyala") }
-                .dugme(.ikincil, .orta)
-        }
+    @ViewBuilder private var paketEylemleri: some View {
+        Button { o.finderdaGoster() } label: { Text(verbatim: "Finder'da göster") }
+            .dugme(.birincil, .orta)
+        Button { o.yoluKopyala() } label: { Text(verbatim: "Yolu kopyala") }
+            .dugme(.ikincil, .orta)
+    }
+
+    @ViewBuilder private var incelemeEylemleri: some View {
         Button { o.raporuAc() } label: { Text(verbatim: "Kontrol raporu") }
             .dugme(.ikincil, .orta)
         if muzikDegisimiVar {

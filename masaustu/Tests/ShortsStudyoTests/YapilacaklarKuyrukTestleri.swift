@@ -26,6 +26,13 @@ struct YapilacaklarKuyrukTestleri {
         #expect(!kuyruk.contains(".dugme(.birincil"))
     }
 
+    @Test func kuyrukAdsizOgeyiEtiketiyleGosterirVeAcmaz() throws {
+        let kod = try kaynak("KuyrukEkrani")
+        #expect(kod.contains("Text(verbatim: oge.baslik ?? oge.ad ?? oge.etiket)"))
+        #expect(kod.contains("if let rota = acilacakRota(oge)"))
+        #expect(kod.contains("guard let ad = oge.ad else { return nil }"))
+    }
+
     @Test func onizlemelerKayitli() {
         for ad in ["todolar", "kuyruk", "todolar-bos"] {
             #expect(Onizleme.ekranlar.contains(ad), "\(ad)")
