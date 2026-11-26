@@ -114,6 +114,9 @@ final class SahteAPI: StudyoAPI, @unchecked Sendable {
     func konuSec(kimlik: String, aday: String) async -> ApiSonuc<IsKaydi> { await yanitla("konuSec") }
     func kesifIptal(kimlik: String) async -> ApiSonuc<IptalYaniti> { await yanitla("kesifIptal") }
     func isOku(ad: String) async -> ApiSonuc<IsYaniti> { await yanitla("isOku") }
+    func isSureleri(ad: String) async -> ApiSonuc<AsamaSureleri> { await yanitla("isSureleri") }
+    func kontrolRaporu(kaynak: MedyaKaynagi) async -> ApiSonuc<KontrolRaporuV3> { await yanitla("kontrolRaporu") }
+    func cekimler(ad: String) async -> ApiSonuc<CekimListesi> { await yanitla("cekimler") }
     func metinDuzelt(ad: String, not: String) async -> ApiSonuc<IsKaydi> {
         kilit.withLock { _duzeltmeler.append(not) }
         return await yanitla("metinDuzelt")

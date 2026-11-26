@@ -219,7 +219,17 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     func paketMedya(kimlik: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> { .hata(durum: 404, ileti: Self.yok) }
     func ajanModelleri() async -> ApiSonuc<AjanModelleri> { oku("ajan-modeller.json", AjanModelleri.self) }
     func ajanModelleriKaydet(genel: String?, asamalar: [String: String?]?) async -> ApiSonuc<AjanModelleri> { .hata(durum: 400, ileti: Self.yok) }
-    func yetenekler() async -> ApiSonuc<Yetenekler> { .hata(durum: 404, ileti: Self.yok) }
+    func yetenekler() async -> ApiSonuc<Yetenekler> {
+        switch senaryo {
+        case "uretim", "uretim-hata", "rapor", "bitti", "bitti-dar", "paket":
+            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: ["asama_sureleri", "kontrol_yapisal", "cekimler"]))
+        default:
+            return .hata(durum: 404, ileti: Self.yok)
+        }
+    }
+    func isSureleri(ad: String) async -> ApiSonuc<AsamaSureleri> { oku("v3/is-sureler.json", AsamaSureleri.self) }
+    func kontrolRaporu(kaynak: MedyaKaynagi) async -> ApiSonuc<KontrolRaporuV3> { oku("v3/kontrol.json", KontrolRaporuV3.self) }
+    func cekimler(ad: String) async -> ApiSonuc<CekimListesi> { oku("v3/cekimler.json", CekimListesi.self) }
     func olayIstegi(yol: OlayYolu, sonra: Int) -> URLRequest { URLRequest(url: URL(string: "http://127.0.0.1:1/")!) }
     func medyaURL(ad: String, anahtar: MedyaAnahtari) -> URL { URL(string: "http://127.0.0.1:1/")! }
     func paketMedyaURL(kimlik: String, anahtar: MedyaAnahtari) -> URL { URL(string: "http://127.0.0.1:1/")! }

@@ -54,6 +54,9 @@ public protocol StudyoAPI: Sendable {
     func ajanModelleri() async -> ApiSonuc<AjanModelleri>
     /// API v3: çalışan özellikler. Eski sunucuda 404.
     func yetenekler() async -> ApiSonuc<Yetenekler>
+    func isSureleri(ad: String) async -> ApiSonuc<AsamaSureleri>
+    func kontrolRaporu(kaynak: MedyaKaynagi) async -> ApiSonuc<KontrolRaporuV3>
+    func cekimler(ad: String) async -> ApiSonuc<CekimListesi>
     func ajanModelleriKaydet(genel: String?, asamalar: [String: String?]?) async -> ApiSonuc<AjanModelleri>
     func olayIstegi(yol: OlayYolu, sonra: Int) -> URLRequest
     func medyaURL(ad: String, anahtar: MedyaAnahtari) -> URL
@@ -65,6 +68,10 @@ public protocol StudyoAPI: Sendable {
 
 public extension StudyoAPI {
     func olayKaynagi(yol: OlayYolu) -> OlayKaynagi? { nil }
+
+    func isSureleri(ad: String) async -> ApiSonuc<AsamaSureleri> { .hata(durum: 404, ileti: "yok") }
+    func kontrolRaporu(kaynak: MedyaKaynagi) async -> ApiSonuc<KontrolRaporuV3> { .hata(durum: 404, ileti: "yok") }
+    func cekimler(ad: String) async -> ApiSonuc<CekimListesi> { .hata(durum: 404, ileti: "yok") }
 
     /// İş ve paket medyası için tek giriş: görsel baytları ve video adresi buradan, kaynağa göre doğru uca gider.
     func medya(kaynak: MedyaKaynagi, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> {
@@ -380,6 +387,24 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
 
     public func ajanModelleri() async -> ApiSonuc<AjanModelleri> { await get(AjanModelleri.self, "/api/ajan/modeller") }
     public func yetenekler() async -> ApiSonuc<Yetenekler> { await get(Yetenekler.self, "/api/yetenekler") }
+
+    public func isSureleri(ad: String) async -> ApiSonuc<AsamaSureleri> {
+        await adli(ad) { await get(AsamaSureleri.self, "/api/is/\(ad)/sureler") }
+    }
+
+    public func kontrolRaporu(kaynak: MedyaKaynagi) async -> ApiSonuc<KontrolRaporuV3> {
+        switch kaynak {
+        case .isKaydi(let ad):
+            return await adli(ad) { await get(KontrolRaporuV3.self, "/api/is/\(ad)/kontrol") }
+        case .paket(let kimlik):
+            return await paketli(kimlik) { await get(KontrolRaporuV3.self, "/api/paket/\(kimlik)/kontrol") }
+        }
+    }
+
+    public func cekimler(ad: String) async -> ApiSonuc<CekimListesi> {
+        await adli(ad) { await get(CekimListesi.self, "/api/is/\(ad)/cekimler") }
+    }
+
     public func ajanModelleriKaydet(genel: String?, asamalar: [String: String?]?) async -> ApiSonuc<AjanModelleri> {
         await post(AjanModelleri.self, "/api/ajan/modeller", ModelGovdesi(genel: genel, asamalar: asamalar))
     }

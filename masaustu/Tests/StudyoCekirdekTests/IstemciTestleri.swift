@@ -167,6 +167,40 @@ struct IstemciTestleri {
         #expect(istekler.count == 3)
     }
 
+    @Test func v3_okuma_uclari() async {
+        let istemci = kur([
+            SahteProtokol.json(200, metin(ornek("v3/is-sureler.json"))),
+            SahteProtokol.json(200, metin(ornek("v3/kontrol.json"))),
+            SahteProtokol.json(200, metin(ornek("v3/kontrol.json"))),
+            SahteProtokol.json(200, metin(ornek("v3/cekimler.json"))),
+        ])
+        let sureler = await istemci.isSureleri(ad: "x-1")
+        let isRaporu = await istemci.kontrolRaporu(kaynak: .isKaydi("x-1"))
+        let paketRaporu = await istemci.kontrolRaporu(kaynak: .paket("2026-11-25-x-1"))
+        let cekimler = await istemci.cekimler(ad: "x-1")
+        #expect(sureler.veri?.toplamMs == 31_600)
+        #expect(isRaporu.veri?.varMi == true && paketRaporu.veri?.varMi == true)
+        #expect(cekimler.veri?.cekimler.count == 1)
+        let kayitlar = istekler
+        #expect(kayitlar.map { $0.url.path } == [
+            "/api/is/x-1/sureler", "/api/is/x-1/kontrol", "/api/paket/2026-11-25-x-1/kontrol", "/api/is/x-1/cekimler",
+        ])
+        #expect(kayitlar.allSatisfy { $0.metot == "GET" && $0.govde.isEmpty })
+    }
+
+    @Test func v3_okuma_gecersiz_adla_istek_atmaz() async {
+        let istemci = kur([])
+        let sureler = await istemci.isSureleri(ad: "../x")
+        let isRaporu = await istemci.kontrolRaporu(kaynak: .isKaydi("../x"))
+        let paketRaporu = await istemci.kontrolRaporu(kaynak: .paket("../x"))
+        let cekimler = await istemci.cekimler(ad: "../x")
+        #expect(sureler.hataIletisi == Istemci.GECERSIZ_AD)
+        #expect(isRaporu.hataIletisi == Istemci.GECERSIZ_AD)
+        #expect(paketRaporu.hataIletisi == Istemci.GECERSIZ_AD)
+        #expect(cekimler.hataIletisi == Istemci.GECERSIZ_AD)
+        #expect(istekler.isEmpty)
+    }
+
     @Test func ajan_modelleri_kismi_govde() async throws {
         let i = kur([SahteProtokol.json(200, String(decoding: ornek("ajan-modeller.json"), as: UTF8.self))])
         let s = await i.ajanModelleriKaydet(genel: nil, asamalar: ["metin": nil])
