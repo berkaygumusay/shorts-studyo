@@ -99,3 +99,18 @@ Kararlar:
 - Lisans örnekleri "örn." önekli ve sönük (uydurma lisans izlenimi olmasın).
 Doğrulanmayan: canlı uygulama açılmadı — müzik dinleme (wav, çerez), marka kaydetme ve işe seçim istekleri gerçek sunucuyla denenmedi.
 PNG: `.superpowers/plan3-sonra/f4a/` (stiller, marka, muzik, muzik-bos, metin-muzik-onay, bitti).
+
+## F4b sonu (2026-11-27) — rapor
+Commit aralığı `04c9cd8..HEAD` (6 kod commit'i). Swift: 721 test geçti (F4a sonu 669 + null uyumu). Sözleşme backend `e2a5dde` (api-v3 §7) ve uçlar `0ed6dd6` (yayin_paketi, todolar, kuyruk); muzik_degistir, cekim_yeniden, varyantlar sunucuda sonraki commit'lerde — yetenek gelene dek gizli. Kod Codex (hızlı kip), derleme/test/çizim/commit oturum, dar Opus denetimi (kritik yok; 2 önemli + 3 küçük kapandı).
+Yapılan:
+- B4 çekirdeği: yayın paketi, yapılacaklar, kuyruk, varyantlar, çekim yeniden ve müzik değişimi durum uçları; yeteneğe bağlı okumalar; oturumlar (TekIstek; ücretli `ucretli_onay` yalnız `varyantUret`te).
+- Yapılacaklar ekranı (ekle, bitti, düzenle, taşı, satır içi onaylı sil, öneriyi listeye ekle, tamamlananlar) ve Kuyruk ekranı (çalışan + sıradakiler, yukarı/aşağı sıralama; kapı yok, çıkarma yok); kenarda sayaçlı satırlar ve ⌘K komutları.
+- Stüdyo: Yayın paketi (başlık seçenekleri + kopyala, kapak adayları + Finder, SRT kopyala/Finder, kaynak izinleri), Varyantlar sekmesi (her aday ayrı "Varyant üret" → satır içi ücret onayı → "Ücretli üret"; tutar uydurulmaz), bitmiş videoda "Müziği değiştir" (seçim + satır içi onay; durum izleme), Çekimlerde "Yeniden üret" (not + açıklama; durum şeridi).
+Kararlar:
+- Yayın için yazma ucu yok → başlık/kapak seçimi yalnız istemcide (kopyalama ve Finder).
+- Varyant onayında karakter sayısı aday başına sunucudan gelmedikçe "bilinmiyor" yazılır (`ucret.karakter` tek değer ve aday başına doğru değil); backend'den `adaylar[].karakter` istendi.
+- Otomatik SFX (`sfx_otomatik`) ve bakım temizleme kapsam dışı bırakıldı (istenmedi).
+- Yer tutucu kök nedeni: macOS'ta `TextField` başlığı yer tutucu olarak çiziliyor ve `prompt` rengi uygulanmıyor → başlık boş, yer tutucu bindirme (`alan(yerTutucu:bos:)`), erişilebilirlik adı korunur.
+- Kenarda ölü "Galeri · Plan 3" satırı kalmamıştı (F1'de kaldırılmıştı).
+Doğrulanmayan: canlı uygulama/sunucu ile hiçbir B4 isteği denenmedi; müzik değişimi, çekim yeniden ve varyant uçları sunucuda henüz yetenek olarak yok.
+PNG: `.superpowers/plan3-sonra/f4b/` ve `f4b-son/`.
