@@ -27,6 +27,9 @@ struct HataKutusu: View {
                     metinRengi: Tema.hataMetin, zemin: Tema.hataZemin, cerceve: Tema.hataCerceve)
             .accessibilityElement(children: .combine)
             .accessibilityLabel(Text(verbatim: "Hata: \(ileti)"))
+            .onChange(of: ileti, initial: true) { _, yeni in
+                AccessibilityNotification.Announcement("Hata: \(yeni)").post()
+            }
     }
 }
 

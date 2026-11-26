@@ -91,7 +91,7 @@ struct DugmeStili: ButtonStyle {
             case .birincil: return Tema.siyahMetin
             case .ikincil: return h.hover || h.basili ? Tema.parlak : Tema.acik
             case .sessiz, .simge: return h.hover || h.basili ? Tema.parlak : Tema.ortaGumus
-            case .tehlike: return h.basili ? Tema.hataMetin : Tema.hata
+            case .tehlike: return h.basili || h.hover ? Tema.hataMetin : Tema.hata
             }
         }
 

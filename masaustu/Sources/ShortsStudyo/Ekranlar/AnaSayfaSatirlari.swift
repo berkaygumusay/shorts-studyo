@@ -233,7 +233,7 @@ struct BekleyenKarti: View {
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: Tema.Bosluk.m) {
                             EylemCagrisi(metin: eylem)
-                            if let yas { Text(verbatim: yas).font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus).lineLimit(1) }
+                            if let yas { Text(verbatim: yas).font(Tema.Yazi.kucuk).foregroundStyle(Tema.ortaGumus).lineLimit(1) }
                         }
                         EylemCagrisi(metin: eylem)
                     }
@@ -267,7 +267,7 @@ struct SurenKarti: View {
                 SiradaSatiri(kayit: k, git: git)
             }
             if sirada.count > 3 {
-                Text(verbatim: "\(sirada.count - 3) kayıt daha sırada.").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
+                Text(verbatim: "\(sirada.count - 3) kayıt daha sırada.").font(Tema.Yazi.kucuk).foregroundStyle(Tema.ortaGumus)
                     .padding(.horizontal, Tema.Bosluk.l).padding(.bottom, Tema.Bosluk.s)
             }
         }
@@ -296,7 +296,7 @@ struct SurenKarti: View {
                     // Adım adı (ve veri varsa "sonra: …") ad ile alt grup arasında dikey ortalı.
                     VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
                         adimAdiGorunumu(c, ad)
-                        if let sonra { Text(verbatim: "sonra: \(sonra)").font(Tema.Yazi.ikincil).foregroundStyle(Tema.solukGumus).lineLimit(1) }
+                        if let sonra { Text(verbatim: "sonra: \(sonra)").font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus).lineLimit(1) }
                     }
                     Spacer(minLength: Tema.Bosluk.s)
                     // Sayaç ve çizgi altta.
@@ -359,7 +359,7 @@ struct TamamlanmayanKarti: View {
                     HStack(spacing: Tema.Bosluk.s - 2) {
                         KayitIsaretiGorunumu(isaret: kayit.kayitIsareti)
                         Text(verbatim: durum).font(Tema.Yazi.ikincil).foregroundStyle(kayit.kayitIsareti == .hata ? Tema.hataMetin : Tema.ortaGumus).lineLimit(1)
-                        if let yas { Text(verbatim: yas).font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus).lineLimit(1) }
+                        if let yas { Text(verbatim: yas).font(Tema.Yazi.kucuk).foregroundStyle(Tema.ortaGumus).lineLimit(1) }
                     }
                 }
                 .padding(.horizontal, Tema.Bosluk.m)

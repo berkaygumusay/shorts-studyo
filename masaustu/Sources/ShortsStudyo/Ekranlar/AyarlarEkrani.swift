@@ -32,7 +32,7 @@ struct AyarlarEkrani: View {
         let alan = ayarlar.portAlani
         return HStack(spacing: Tema.Bosluk.m) {
             VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
-                Text("Port").font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
+                Text(verbatim: "Port").font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
                 if let ortam = alan.ortamdan {
                     Text(verbatim: "ortamdan: \(ortam)").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
                 }
@@ -94,7 +94,7 @@ private struct BakimBolumu: View {
                 }
                 if !ozet.isler.isEmpty {
                     VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
-                        Text("İşler").font(Tema.Yazi.ikincilKalin).foregroundStyle(Tema.acik)
+                        Text(verbatim: "İşler").font(Tema.Yazi.ikincilKalin).foregroundStyle(Tema.acik)
                             .accessibilityAddTraits(.isHeader)
                         ForEach(ozet.isler, id: \.ad) { isKaydi in isSatiri(isKaydi) }
                     }

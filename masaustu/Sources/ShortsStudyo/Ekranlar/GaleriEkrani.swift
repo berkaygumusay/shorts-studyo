@@ -80,9 +80,9 @@ struct GaleriEkrani: View {
     private func ustBolum(adet: Int) -> some View {
         HStack(spacing: Tema.Bosluk.m) {
             HStack(alignment: .firstTextBaseline, spacing: Tema.Bosluk.s) {
-                Text("Galeri").font(Tema.Yazi.baslik1).foregroundStyle(Tema.parlak)
+                Text(verbatim: "Galeri").font(Tema.Yazi.baslik1).foregroundStyle(Tema.parlak)
                     .accessibilityAddTraits(.isHeader)
-                Text("\(adet) video").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
+                Text(verbatim: "\(adet) video").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
                     .monospacedDigit()
             }
             Spacer(minLength: Tema.Bosluk.s)
@@ -206,10 +206,10 @@ struct GaleriEkrani: View {
     private var secimCubugu: some View {
         SayfaDuzeni {
             HStack(spacing: Tema.Bosluk.m) {
-                Text("\(secim.secili.count) / \(KarsilastirmaSecimi.enCok) seçili")
+                Text(verbatim: "\(secim.secili.count) / \(KarsilastirmaSecimi.enCok) seçili")
                     .font(Tema.Yazi.govde).foregroundStyle(Tema.acik).monospacedDigit()
                 if !secim.karsilastirilabilir {
-                    Text("En az iki video seç").font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+                    Text(verbatim: "En az iki video seç").font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
                 }
                 Spacer(minLength: Tema.Bosluk.s)
                 Button("Karşılaştır") { karsilastiriliyor = true }
@@ -324,7 +324,7 @@ private struct KarsilastirmaGorunumu: View {
                             Label("Galeriye dön", systemImage: "chevron.left")
                         }
                         .dugme(.sessiz, .orta)
-                        Text("Karşılaştırma").font(Tema.Yazi.baslik1).foregroundStyle(Tema.parlak)
+                        Text(verbatim: "Karşılaştırma").font(Tema.Yazi.baslik1).foregroundStyle(Tema.parlak)
                             .accessibilityAddTraits(.isHeader)
                         HStack(alignment: .top, spacing: Tema.Boy.oluk) {
                             ForEach(ogeler) { oge in
@@ -433,13 +433,13 @@ private struct KarsilastirmaSutunu: View {
             if let rapor {
                 VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
                     olcumSatiri("Kontrol", rapor.gecti.map { $0 ? "Geçti" : "Geçmedi" } ?? "Bilinmiyor")
-                    Text("\(rapor.dusen.count) düşen, \(rapor.uyari.count) uyarı")
+                    Text(verbatim: "\(rapor.dusen.count) düşen, \(rapor.uyari.count) uyarı")
                         .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
                 }
             }
             if let toplamSure { olcumSatiri("Üretim süresi", toplamSure) }
             if rapor == nil, toplamSure == nil {
-                Text("Ölçüm yok").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
+                Text(verbatim: "Ölçüm yok").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
             }
         }
         .padding(Tema.Bosluk.m)

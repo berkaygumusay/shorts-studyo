@@ -189,6 +189,7 @@ struct KesifSurecEkrani: View {
                     .accessibilityAddTraits(secili ? .isSelected : [])
                 }
             }
+            .focusSection()
             if !kilitliler.isEmpty {
                 let adlar = kilitliler.map(\.ad).joined(separator: ", ")
                 Label {

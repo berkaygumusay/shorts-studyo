@@ -88,6 +88,7 @@ struct KonuKartlariEkrani: View {
                             }
                         }
                     }
+                    .focusSection()
                 } else if !kesif.konular.isEmpty {
                     BosDurum(
                         simge: "line.3.horizontal.decrease.circle",
