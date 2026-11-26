@@ -114,3 +114,9 @@ Kararlar:
 - Kenarda ölü "Galeri · Plan 3" satırı kalmamıştı (F1'de kaldırılmıştı).
 Doğrulanmayan: canlı uygulama/sunucu ile hiçbir B4 isteği denenmedi; müzik değişimi, çekim yeniden ve varyant uçları sunucuda henüz yetenek olarak yok.
 PNG: `.superpowers/plan3-sonra/f4b/` ve `f4b-son/`.
+
+## F4c sonu (2026-11-27) — rapor
+Commit aralığı `9cdc456..HEAD` (3 kod commit'i). Swift: 738 test geçti. Backend: 3720873 (müzik değiştir, SFX, bakım temizliği), fc3bb55 + c6c1c90 (tek çekim, varyantlar, `adaylar[].karakter`, `ucret.govde_karakter`). Kod Codex (hızlı), derleme/test/çizim/commit oturum, dar Opus denetimi (kritik yok; 2 önemli + 3 küçük kapandı).
+Yapılan: varyant karakter sayısı aday başına ve düzenlenmiş kanca için (sunucuyla aynı: JS trim + kod noktası sayısı + 1 + gövde; alan yoksa "bilinmiyor"); otomatik SFX (marka formu ve işe özel seçim; yetenek `sfx_otomatik`); bakım temizliği (yetenek `bakim_temizle`; satır içi onayda silinecek yollar `isler/<iş>/kaynak|ara/`, boyut ve sonuç uyarısı; işler açıkça gönderilir; silmeyi sunucu yapar); T3 uyumu (uç-uç karşılaştırma, kuyruk türleri, `durdur` uyarısı ve `varyant_calisiyor`); bitmiş iş ekranında sıradaki yan koşuları iptal (satır içi onaylı, neyin iptal edileceği listeli; çalışan varyant durmaz).
+Kararlar: Ayarlar kaynak testindeki "silme düğmesi yok" kuralı yeteneğe bağlı sunucu temizliği için bilinçli güncellendi (istemci dosya silmez; `removeItem`/`FileManager` yasağı kalır). Karakter sayımı ilk brifteki UTF-16 yerine sunucunun gerçek uygulamasına (kod noktası) uyduruldu. "Sıradaki koşuları iptal et" Codex'in önerdiği ek; denetimden geçirilip onaylı hâle getirilerek tutuldu.
+Doğrulanmayan: canlı sunucuyla hiçbir B4 isteği denenmedi.
