@@ -11,7 +11,7 @@ extension EnvironmentValues {
 }
 
 /// Metin onayı (ücretli kapı). Bütün kararlar `MetinOnayiOturumu`'ndadır; burada yalnız çizilir ve çağrılır.
-/// Hiçbir düğmeye kısayol ya da varsayılan eylem bağlı değildir: "Onayla ve üret" yalnız tıklamayla (ya da odaktaki düğmeye Space ile) gider.
+/// Onay yalnız tıklamayla (ya da odaktaki düğmeye Space ile) gider; kısayol veya varsayılan eylem yoktur.
 /// Yerleşim: üst başlık, orta iki sütun (her biri kendi kaydırmasıyla), altta HER ZAMAN görünen düzeltme/onay çubuğu.
 struct MetinOnayiEkrani: View {
     @Environment(\.sayfaPayi) private var sayfaPayi
@@ -26,29 +26,27 @@ struct MetinOnayiEkrani: View {
 
     var body: some View {
         Group {
-            if let o { icerik(o) } else { Color.clear }
+            if let o { icerik(o) } else { Tema.tuval }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Tema.tuval)
         .onAppear { if o == nil { o = isOturumu.metinOturumu(); if let o { kanca?(o) } } }
     }
 
     private func icerik(_ o: MetinOnayiOturumu) -> some View {
         VStack(spacing: 0) {
             ust(o)
-            if let h = o.taslakHatasi {
-                VStack(alignment: .leading, spacing: 10) {
-                    HataKutusu(ileti: h)
-                    Button { o.yenidenOku() } label: { Text(verbatim: "Yeniden oku") }
-                        .buttonStyle(IkincilDugmeStili()).focusEffectDisabled()
-                }
-                .padding(.horizontal, sayfaPayi).padding(.top, 4)
-                Spacer(minLength: 0)
+            if let hata = o.taslakHatasi {
+                BosDurum(simge: "doc.text.magnifyingglass", baslik: "Taslak okunamadı", aciklama: hata,
+                         eylem: AramaEylemi(baslik: "Yeniden oku") { o.yenidenOku() })
+                    .padding(.horizontal, sayfaPayi)
+                    .frame(maxHeight: .infinity)
             } else {
-                HStack(alignment: .top, spacing: 16) {
+                HStack(alignment: .top, spacing: Tema.Boy.oluk) {
                     SolSutun(o: o).frame(maxWidth: .infinity)
-                    SagSutun(o: o).frame(width: 250)
+                    SagSutun(o: o).frame(width: Tema.Boy.metinSagSutun)
                 }
-                .padding(.horizontal, sayfaPayi).padding(.top, 6)
+                .padding(.horizontal, sayfaPayi)
                 .frame(maxHeight: .infinity)
             }
             AltCubuk(o: o)
@@ -58,21 +56,63 @@ struct MetinOnayiEkrani: View {
     }
 
     private func ust(_ o: MetinOnayiOturumu) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(verbatim: o.baslik).font(Tema.baslik).foregroundStyle(Tema.parlak).lineLimit(1)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 8)
-                Text(verbatim: o.sureSatiri).font(.system(size: 12)).foregroundStyle(Tema.ikincil).lineLimit(1)
+        VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+            HStack(alignment: .top, spacing: Tema.Boy.oluk) {
+                VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+                    Text(verbatim: o.durum.yanit.kayit.baslik)
+                        .font(Tema.Yazi.baslik1).foregroundStyle(Tema.parlak).lineLimit(1)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(verbatim: o.altBaslik).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                SureOlceri(saniye: o.durum.tahminiSaniye, kelime: o.durum.kelimeSayisi)
             }
             if let g = o.geriDonusSatiri { UyariSatiri(metin: g) }
             if let g = o.goruntuYetersizSatiri { UyariSatiri(metin: g) }
         }
-        .padding(.horizontal, sayfaPayi).padding(.top, 2).padding(.bottom, 4)
+        .padding(.horizontal, sayfaPayi).padding(.vertical, Tema.Bosluk.m)
     }
 }
 
-// MARK: Sol sütun: metin, önizleme, uyarılar
+private struct SureOlceri: View {
+    let saniye: Int
+    let kelime: Int
+
+    private let altSinir = 25
+    private let ustSinir = 45
+    private let olcekSonu = 60
+
+    private func konum(_ deger: Int) -> CGFloat {
+        Tema.Boy.sureOlcerEn * CGFloat(min(max(deger, 0), olcekSonu)) / CGFloat(olcekSonu)
+    }
+
+    var body: some View {
+        let yarimIsaret = Tema.Boy.sureOlcerIsaretEn / 2
+        let isaretX = min(max(konum(saniye) - yarimIsaret, 0), Tema.Boy.sureOlcerEn - Tema.Boy.sureOlcerIsaretEn)
+        VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+            HStack(alignment: .firstTextBaseline, spacing: Tema.Bosluk.s) {
+                Text(verbatim: "\(saniye) sn").font(Tema.Yazi.canliSayac).foregroundStyle(Tema.parlak)
+                Text(verbatim: "\(kelime) kelime").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus).monospacedDigit()
+            }
+            ZStack(alignment: .leading) {
+                Rectangle().fill(Tema.cizgiBelirgin)
+                    .frame(width: Tema.Boy.sureOlcerEn, height: Tema.Boy.alanCerceve)
+                Rectangle().fill(Tema.yuzey3)
+                    .frame(width: konum(ustSinir) - konum(altSinir), height: Tema.Boy.sureOlcerBant)
+                    .offset(x: konum(altSinir))
+                Rectangle().fill(Tema.parlak)
+                    .frame(width: Tema.Boy.sureOlcerIsaretEn, height: Tema.Boy.sureOlcerIsaretBoy)
+                    .offset(x: isaretX)
+            }
+            Text(verbatim: "Önerilen aralık \(altSinir)–\(ustSinir) sn")
+                .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus).monospacedDigit()
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: "Tahmini süre \(saniye) saniye, \(kelime) kelime; önerilen aralık \(altSinir) ile \(ustSinir) saniye"))
+    }
+}
+
+// MARK: Sol sütun: metin ve uyarılar
 
 private struct SolSutun: View {
     let o: MetinOnayiOturumu
@@ -81,82 +121,75 @@ private struct SolSutun: View {
     var body: some View {
         let cakisma = o.durum.cakisma
         KaydirmaAlani {
-            VStack(alignment: .leading, spacing: 8) {
-                if cakisma { UyariSatiri(metin: "metin bu arada değişti") }
-                HStack(alignment: .top, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        BolumBasligi(metin: cakisma ? "Senin düzenlemen" : "Metin")
-                        Duzenleyici(o: o, yukseklik: 190, etiket: cakisma ? "Senin düzenlemen" : "Metin")
-                    }
-                    if cakisma {
-                        VStack(alignment: .leading, spacing: 6) {
-                            BolumBasligi(metin: "Yeni taslak")
-                            DuzenleyiciKutusu(metin: o.yeniTaslakMetni ?? "", saltOkunur: true, yukseklik: 190, etiket: "Yeni taslak", yaz: { _ in })
+            VStack(alignment: .leading, spacing: Tema.Bosluk.l) {
+                VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
+                    HStack(alignment: .top, spacing: Tema.Bosluk.m) {
+                        VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+                            HStack(alignment: .firstTextBaseline, spacing: Tema.Bosluk.xs) {
+                                Text(verbatim: cakisma ? "Senin düzenlemen" : "Anlatım metni")
+                                    .font(Tema.Yazi.ikincilKalin).foregroundStyle(Tema.acik).lineLimit(1)
+                                    .accessibilityAddTraits(.isHeader)
+                                    .layoutPriority(1)
+                                Spacer(minLength: 0)
+                                Text(verbatim: o.duzenlemeKilitli ? "Sunucu yanıtı bekleniyor" : "Düzenleyebilirsin")
+                                    .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus).lineLimit(1)
+                            }
+                            Duzenleyici(o: o, etiket: cakisma ? "Senin düzenlemen" : "Metin")
+                        }
+                        if cakisma {
+                            VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+                                Text(verbatim: "Yeni taslak").font(Tema.Yazi.ikincilKalin).foregroundStyle(Tema.acik)
+                                    .lineLimit(1).accessibilityAddTraits(.isHeader)
+                                DuzenleyiciKutusu(metin: o.yeniTaslakMetni ?? "", saltOkunur: true, etiket: "Yeni taslak", yaz: { _ in })
+                            }
                         }
                     }
+                    if cakisma {
+                        UyariSatiri(metin: "metin bu arada değişti")
+                        Button { o.yeniTaslagiAl() } label: { Text(verbatim: "Yeni taslağı al") }
+                            .dugme(.ikincil, .orta)
+                            .disabled(!o.yeniTaslakEtkin)
+                    }
                 }
-                if cakisma {
-                    Button { o.yeniTaslagiAl() } label: { Text(verbatim: "Yeni taslağı al") }
-                        .buttonStyle(IkincilDugmeStili()).focusEffectDisabled()
-                        .disabled(!o.yeniTaslakEtkin)
-                }
-                BolumBasligi(metin: "Önizleme").padding(.top, 6)
-                onizleme
+                .padding(Tema.Bosluk.l)
+                .yukseltiKabi()
                 if !o.uyarilar.isEmpty { uyarilar }
             }
-            .padding(.bottom, 12)
-            .padding(.trailing, 4)
+            .padding(.bottom, Tema.Bosluk.m)
+            .padding(.trailing, Tema.Bosluk.xs)
         }
-    }
-
-    /// Uyarılı cümleler altı çizili ve kalın (renk tek başına bilgi vermez); ekran okuyucu için işaretli etiket.
-    private var onizleme: some View {
-        let parcalar = o.durum.parcalar
-        let govde = parcalar.reduce(Text(verbatim: "")) { toplam, p in
-            toplam + (p.uyari ? Text(verbatim: p.metin).fontWeight(.semibold).underline(true, pattern: .solid, color: Tema.gumus) : Text(verbatim: p.metin))
-        }
-        return govde
-            .font(Tema.belge).foregroundStyle(Tema.metin).lineSpacing(3)
-            .textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(10)
-            .background(Tema.yuzey, in: RoundedRectangle(cornerRadius: 8))
-            .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Tema.cizgi, lineWidth: 1) }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(verbatim: "Önizleme. " + onizlemeEtiketi(parcalar)))
     }
 
     private var uyarilar: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            BolumBasligi(metin: "Denetim uyarıları (\(o.uyarilar.count))").padding(.top, 6)
-            ForEach(Array(o.uyarilar.enumerated()), id: \.offset) { _, u in
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    IsaretGorunumu(isaret: .hata, boyut: 11)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: u.cumle).font(.system(size: 12.5)).foregroundStyle(Tema.metin).underline(true, pattern: .solid, color: Tema.gumus)
-                        Text(verbatim: u.neden).font(.system(size: 11.5)).foregroundStyle(Tema.ikincil)
+        VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
+            Text(verbatim: "Denetim uyarıları (\(o.uyarilar.count))")
+                .font(Tema.Yazi.ikincilKalin).foregroundStyle(Tema.acik).monospacedDigit()
+                .accessibilityAddTraits(.isHeader)
+            ForEach(Array(o.uyarilar.enumerated()), id: \.offset) { _, uyari in
+                HStack(alignment: .top, spacing: Tema.Bosluk.s) {
+                    IsaretGorunumu(isaret: .hata, boyut: Tema.Boy.metinUyarisininIsareti)
+                    VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+                        Text(verbatim: "“\(uyari.cumle)”").font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
+                        Text(verbatim: uyari.neden).font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
                     }
                     .textSelection(.enabled)
-                    Spacer(minLength: 0)
                 }
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel(Text(verbatim: "Uyarı: \(u.cumle). Neden: \(u.neden)"))
+                .accessibilityLabel(Text(verbatim: "Uyarı: \(uyari.cumle). Neden: \(uyari.neden)"))
             }
         }
-        .padding(10)
+        .padding(Tema.Bosluk.l)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Tema.yuzey, in: RoundedRectangle(cornerRadius: 8))
-        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Tema.cizgi, lineWidth: 1) }
+        .yukseltiKabi()
     }
 }
 
 /// Düzenlenen metin (oturuma bağlı): bekleme sırasında salt okunur.
 private struct Duzenleyici: View {
     let o: MetinOnayiOturumu
-    let yukseklik: CGFloat
     let etiket: String
     var body: some View {
-        DuzenleyiciKutusu(metin: o.durum.metin, saltOkunur: o.duzenlemeKilitli, yukseklik: yukseklik, etiket: etiket, yaz: { o.yaz($0) },
+        DuzenleyiciKutusu(metin: o.durum.metin, saltOkunur: o.duzenlemeKilitli, etiket: etiket, yaz: { o.yaz($0) },
                           modelMetni: { o.durum.metin },
                           baglan: { kimlik, f in if let f { o.canliBagla(kimlik, f) } else { o.canliBirak(kimlik) } },
                           bilesim: { o.bilesimDegisti(metin: $1, kimlik: $0) })
@@ -166,7 +199,6 @@ private struct Duzenleyici: View {
 private struct DuzenleyiciKutusu: View {
     let metin: String
     let saltOkunur: Bool
-    let yukseklik: CGFloat
     let etiket: String
     let yaz: (String) -> Void
     var modelMetni: (() -> String)?
@@ -177,72 +209,91 @@ private struct DuzenleyiciKutusu: View {
     var body: some View {
         DuzMetinAlani(metin: metin, saltOkunur: saltOkunur, yaz: yaz, etiket: etiket, odakDegisti: { odakta = $0 },
                       modelMetni: modelMetni, baglan: baglan, bilesim: bilesim)
-            .frame(height: yukseklik)
-            .background(Tema.girisZemin, in: RoundedRectangle(cornerRadius: 8))
-            .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(odakta ? Tema.seciliCerceve : Tema.girisCizgi, lineWidth: 1) }
+            .frame(maxWidth: .infinity)
+            .frame(height: Tema.Boy.metinEditor)
+            .background(Tema.yuzey1, in: RoundedRectangle(cornerRadius: Tema.Kose.kontrol))
+            .overlay {
+                RoundedRectangle(cornerRadius: Tema.Kose.kontrol)
+                    .strokeBorder(odakta ? Tema.seciliCerceve : Tema.cizgiBelirgin, lineWidth: Tema.Boy.alanCerceve)
+            }
             .opacity(saltOkunur ? 0.75 : 1)
     }
 }
 
-// MARK: Sağ sütun: iddia → kanıt, kanca seçenekleri
+// MARK: Sağ sütun: iddialar ve kanca seçenekleri
 
 private struct SagSutun: View {
     let o: MetinOnayiOturumu
 
     var body: some View {
         KaydirmaAlani {
-            VStack(alignment: .leading, spacing: 8) {
-                BolumBasligi(metin: "İddia → kanıt")
-                VStack(alignment: .leading, spacing: 10) {
-                    ForEach(Array(o.iddiaSatirlari.enumerated()), id: \.offset) { _, s in
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            IsaretGorunumu(isaret: s.isaret)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(verbatim: s.iddia).font(.system(size: 12.5)).foregroundStyle(Tema.metin)
-                                Text(verbatim: s.kaynak).font(.system(size: 11.5)).foregroundStyle(Tema.ikincil)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
-                    if o.iddiaSatirlari.isEmpty { Text(verbatim: "İddia yok").font(.system(size: 12)).foregroundStyle(Tema.soluk) }
-                }
-                .textSelection(.enabled)
-                .kutu()
-
-                BolumBasligi(metin: "Kanca seçenekleri").padding(.top, 6)
-                VStack(alignment: .leading, spacing: 10) {
-                    ForEach(Array(o.kancalar.enumerated()), id: \.offset) { _, k in
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                if k.mevcut {
-                                    Text(verbatim: "✓").font(.system(size: 12, weight: .semibold)).foregroundStyle(Tema.parlak)
-                                        .accessibilityLabel(Text(verbatim: "şu an kullanılıyor"))
-                                }
-                                Text(verbatim: k.metin).font(.system(size: 12.5)).foregroundStyle(Tema.metin).textSelection(.enabled)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                            Button { o.kancaKullan(k.metin) } label: { Text(verbatim: "Bunu kullan").font(.system(size: 11.5)) }
-                                .buttonStyle(IkincilDugmeStili()).focusEffectDisabled()
-                                .disabled(!o.kancaEtkin || k.mevcut)
-                                .accessibilityLabel(Text(verbatim: "Bunu kullan: \(k.metin)"))
-                        }
-                    }
-                    if o.kancalar.isEmpty { Text(verbatim: "Kanca seçeneği yok").font(.system(size: 12)).foregroundStyle(Tema.soluk) }
-                }
-                .kutu()
+            VStack(alignment: .leading, spacing: Tema.Bosluk.l) {
+                iddialar
+                kancaSecenekleri
             }
-            .padding(.bottom, 12)
+            .padding(.bottom, Tema.Bosluk.m)
         }
     }
-}
 
-private extension View {
-    func kutu() -> some View {
-        frame(maxWidth: .infinity, alignment: .leading)
-            .padding(10)
-            .background(Tema.yuzey, in: RoundedRectangle(cornerRadius: 8))
-            .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Tema.cizgi, lineWidth: 1) }
+    private var iddialar: some View {
+        let satirlar = o.iddiaSatirlari
+        let bilinmeyen = satirlar.filter { $0.isaret == .bilinmiyor }.count
+        let kanitli = satirlar.count - bilinmeyen
+        return VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
+            HStack(alignment: .firstTextBaseline, spacing: Tema.Bosluk.s) {
+                Text(verbatim: "İddialar ve kanıt").font(Tema.Yazi.ikincilKalin).foregroundStyle(Tema.acik)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                Text(verbatim: "\(kanitli) kanıtlı, \(bilinmeyen) bilinmiyor")
+                    .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus).monospacedDigit()
+            }
+            ForEach(Array(satirlar.enumerated()), id: \.offset) { _, satir in
+                HStack(alignment: .top, spacing: Tema.Bosluk.s) {
+                    IsaretGorunumu(isaret: satir.isaret)
+                    VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+                        Text(verbatim: satir.iddia).font(Tema.Yazi.ikincil)
+                            .foregroundStyle(satir.isaret == .bilinmiyor ? Tema.parlak : Tema.acik)
+                        Text(verbatim: satir.kaynak).font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus).monospacedDigit()
+                    }
+                    .textSelection(.enabled)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if satirlar.isEmpty { Text(verbatim: "İddia yok").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus) }
+        }
+        .padding(Tema.Bosluk.l)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .yukseltiKabi()
+    }
+
+    private var kancaSecenekleri: some View {
+        let kancalar = o.kancalar
+        return VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
+            Text(verbatim: "Kanca seçenekleri").font(Tema.Yazi.ikincilKalin).foregroundStyle(Tema.acik)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(Array(kancalar.enumerated()), id: \.offset) { _, kanca in
+                VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+                    HStack(alignment: .top, spacing: Tema.Bosluk.s) {
+                        Text(verbatim: kanca.metin).font(Tema.Yazi.ikincil).foregroundStyle(Tema.acik)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if kanca.mevcut { Rozet(metin: "Kullanılıyor", tur: .parlak).fixedSize() }
+                    }
+                    if !kanca.mevcut {
+                        Button { o.kancaKullan(kanca.metin) } label: { Text(verbatim: "Bunu kullan") }
+                            .dugme(.sessiz, .kucuk)
+                            .disabled(!o.kancaEtkin)
+                            .accessibilityLabel(Text(verbatim: "Bunu kullan: \(kanca.metin)"))
+                    }
+                }
+                .padding(Tema.Bosluk.m)
+                .overlay { RoundedRectangle(cornerRadius: Tema.Kose.kontrol).strokeBorder(Tema.kartCizgi, lineWidth: Tema.Boy.alanCerceve) }
+            }
+            if kancalar.isEmpty { Text(verbatim: "Kanca seçeneği yok").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus) }
+        }
+        .padding(Tema.Bosluk.l)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .yukseltiKabi()
     }
 }
 
@@ -253,41 +304,59 @@ private struct AltCubuk: View {
     let o: MetinOnayiOturumu
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let h = o.hata { HataKutusu(ileti: h) }
-            HStack(alignment: .bottom, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        BolumBasligi(metin: "Düzeltme notu")
-                        Spacer()
-                        Text(verbatim: o.notSayaci).font(.system(size: 10.5)).foregroundStyle(Tema.soluk).monospacedDigit()
-                    }
-                    NotAlani(o: o)
-                }
-                Button { o.yenidenYaz() } label: { Text(verbatim: "Notla yeniden yaz") }
-                    .buttonStyle(IkincilDugmeStili()).focusEffectDisabled()
-                    .disabled(!o.duzeltEtkin)
-            }
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 6) {
-                    OnayKutusu(metin: o.durum.okudumEtiketi, acik: o.durum.okudum, etkin: !o.bekliyor && !o.kilitli && o.okudumGorunur,
-                               degistir: { o.okudumDegistir($0) })
-                    if o.uyariKutusuGorunur {
-                        OnayKutusu(metin: o.durum.uyariEtiketi, acik: o.durum.uyariyiGordum, etkin: !o.bekliyor && !o.kilitli,
-                                   uyari: true, degistir: { o.uyariyiGordumDegistir($0) })
-                    }
-                }
-                Spacer(minLength: 8)
-                if let n = o.bilesimNedeni { Text(verbatim: n).font(.system(size: 12)).foregroundStyle(Tema.ikincil).multilineTextAlignment(.trailing) }
-                if o.bekliyor { Text(verbatim: "Sunucu yanıtı bekleniyor…").font(.system(size: 12)).foregroundStyle(Tema.ikincil) }
-                Button { o.onayla() } label: { Text(verbatim: "Onayla ve üret") }
-                    .buttonStyle(BirincilDugmeStili()).focusEffectDisabled()
-                    .disabled(!o.onaylaEtkin)
+        VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
+            if let hata = o.hata { HataKutusu(ileti: hata) }
+            HStack(alignment: .bottom, spacing: Tema.Boy.oluk) {
+                duzeltme
+                onay.frame(width: Tema.Boy.metinOnaySutun, alignment: .leading)
             }
         }
-        .padding(.horizontal, sayfaPayi).padding(.vertical, 10)
-        .background(Tema.zemin)
-        .overlay(alignment: .top) { Rectangle().fill(Tema.ustCizgi).frame(height: 1) }
+        .padding(.horizontal, sayfaPayi).padding(.vertical, Tema.Bosluk.m)
+        .background(Tema.tuval)
+        .overlay(alignment: .top) { Rectangle().fill(Tema.cizgi).frame(height: Tema.Boy.alanCerceve) }
+    }
+
+    private var duzeltme: some View {
+        VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+            HStack(alignment: .firstTextBaseline, spacing: Tema.Bosluk.xs) {
+                Text(verbatim: "Düzeltme notu").font(Tema.Yazi.kucukKalin).foregroundStyle(Tema.acik)
+                Spacer(minLength: 0)
+                Text(verbatim: o.notSayaci).font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus).monospacedDigit()
+                    .fixedSize()
+            }
+            HStack(alignment: .bottom, spacing: Tema.Bosluk.s) {
+                NotAlani(o: o)
+                Button { o.yenidenYaz() } label: { Text(verbatim: "Notla yeniden yaz") }
+                    .dugme(.ikincil, .orta)
+                    .disabled(!o.duzeltEtkin)
+                    .fixedSize()
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var onay: some View {
+        VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+            OnayKutusu(metin: o.durum.okudumEtiketi, acik: o.durum.okudum, etkin: !o.bekliyor && !o.kilitli && o.okudumGorunur,
+                       degistir: { o.okudumDegistir($0) })
+            if o.uyariKutusuGorunur {
+                OnayKutusu(metin: o.durum.uyariEtiketi, acik: o.durum.uyariyiGordum, etkin: !o.bekliyor && !o.kilitli,
+                           uyari: true, degistir: { o.uyariyiGordumDegistir($0) })
+            }
+            HStack(spacing: Tema.Bosluk.s) {
+                VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+                    if let neden = o.bilesimNedeni { Text(verbatim: neden) }
+                    if o.bekliyor { Text(verbatim: "Sunucu yanıtı bekleniyor…") }
+                }
+                .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Button { o.onayla() } label: { Text(verbatim: "Onayla ve üret") }
+                    .dugme(.birincil, .buyuk)
+                    .disabled(!o.onaylaEtkin)
+                    .fixedSize()
+            }
+        }
     }
 }
 
@@ -298,17 +367,22 @@ private struct NotAlani: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            DuzMetinAlani(metin: o.not, saltOkunur: o.notKilitli, yaz: { o.notYaz($0) }, font: .systemFont(ofSize: 12.5),
+            DuzMetinAlani(metin: o.not, saltOkunur: o.notKilitli, yaz: { o.notYaz($0) }, font: Tema.notYazisiNS,
                           enCok: NOT_EN_COK, etiket: "Düzeltme notu", odakDegisti: { odakta = $0 },
                           modelMetni: { o.not }, bilesim: { o.bilesimDegisti(not: $1, kimlik: $0) })
             if o.not.isEmpty {
-                Text(verbatim: "Kancayı biraz daha merak uyandırıcı yap…").font(.system(size: 12.5)).foregroundStyle(Tema.soluk)
-                    .padding(.horizontal, 13).padding(.vertical, 8).allowsHitTesting(false).accessibilityHidden(true)
+                Text(verbatim: "Kancayı biraz daha merak uyandırıcı yap…").font(Tema.Yazi.ikincil).foregroundStyle(Tema.solukGumus)
+                    .lineLimit(2)
+                    .padding(.horizontal, Tema.Boy.notYerTutucuYatayPay).padding(.vertical, Tema.Bosluk.s)
+                    .allowsHitTesting(false).accessibilityHidden(true)
             }
         }
-        .frame(height: 50)
-        .background(Tema.girisZemin, in: RoundedRectangle(cornerRadius: 8))
-        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(odakta ? Tema.seciliCerceve : Tema.girisCizgi, lineWidth: 1) }
+        .frame(height: Tema.Boy.notAlani)
+        .background(Tema.yuzey1, in: RoundedRectangle(cornerRadius: Tema.Kose.kontrol))
+        .overlay {
+            RoundedRectangle(cornerRadius: Tema.Kose.kontrol)
+                .strokeBorder(odakta ? Tema.seciliCerceve : Tema.cizgiBelirgin, lineWidth: Tema.Boy.alanCerceve)
+        }
     }
 }
 
@@ -321,17 +395,22 @@ private struct OnayKutusu: View {
     let degistir: (Bool) -> Void
 
     var body: some View {
+        let sekil = RoundedRectangle(cornerRadius: Tema.Kose.tus)
         Button { degistir(!acik) } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            HStack(alignment: .top, spacing: Tema.Bosluk.s) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 4).fill(acik ? AnyShapeStyle(Tema.gumusAcik) : AnyShapeStyle(Tema.girisZemin))
-                    RoundedRectangle(cornerRadius: 4).strokeBorder(acik ? Color.clear : Tema.dugmeCizgi, lineWidth: 1)
-                    if acik { Text(verbatim: "✓").font(.system(size: 10, weight: .bold)).foregroundStyle(Tema.birincilMetin) }
+                    if acik {
+                        sekil.fill(Tema.metal)
+                        Image(systemName: "checkmark").font(Tema.Yazi.onayIsareti).foregroundStyle(Tema.siyahMetin)
+                            .accessibilityHidden(true)
+                    } else {
+                        sekil.fill(Tema.yuzey2)
+                        sekil.strokeBorder(Tema.cizgiBelirgin, lineWidth: Tema.Boy.alanCerceve)
+                    }
                 }
-                .frame(width: 15, height: 15)
-                .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
-                if uyari { IsaretGorunumu(isaret: .hata, boyut: 11) }
-                Text(verbatim: metin).font(.system(size: 12.5)).foregroundStyle(Tema.metin)
+                .frame(width: Tema.Boy.onayKutusu, height: Tema.Boy.onayKutusu)
+                if uyari { IsaretGorunumu(isaret: .hata, boyut: Tema.Boy.metinUyarisininIsareti) }
+                Text(verbatim: metin).font(Tema.Yazi.ikincil).foregroundStyle(Tema.acik).monospacedDigit()
                     .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             }
             .contentShape(Rectangle())

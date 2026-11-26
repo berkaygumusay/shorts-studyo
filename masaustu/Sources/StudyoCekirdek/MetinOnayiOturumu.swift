@@ -156,6 +156,10 @@ public final class MetinOnayiOturumu {
         let k = durum.yanit.kayit
         return "\(k.baslik) · \(k.oyun.kisaAd) · \(model.turAdi(k.tur))"
     }
+    public var altBaslik: String {
+        let kayit = durum.yanit.kayit
+        return "\(kayit.oyun.ad), \(model.turAdi(kayit.tur))"
+    }
     public var sureSatiri: String { "\(durum.tahminiSaniye) sn tahmini · \(durum.kelimeSayisi) kelime" }
     public var geriDonusSatiri: String? { durum.yanit.kayit.geriDonusNedeni.map { "Üretim metni geri gönderdi: \($0)" } }
     public var goruntuYetersizSatiri: String? { durum.yanit.taslak?.cikti.goruntuYetersiz.map { "Görüntü yetersiz: \($0.neden)" } }
