@@ -56,6 +56,20 @@ public final class StudyoModeli {
         YetenekliOkuma(yetenek: "bakim", model: self) { [api] in await api.bakim() }
     }
 
+    public func videoURL(_ k: MedyaKaynagi) -> URL {
+        api.medyaURL(kaynak: k, anahtar: .video)
+    }
+
+    public func medyaCerezi() -> HTTPCookie? { api.medyaCerezi() }
+
+    public func kontrolOkuma(_ k: MedyaKaynagi) -> YetenekliOkuma<KontrolRaporuV3> {
+        YetenekliOkuma(yetenek: "kontrol_yapisal", model: self) { [api] in await api.kontrolRaporu(kaynak: k) }
+    }
+
+    public func sureOkuma(isAdi: String) -> YetenekliOkuma<AsamaSureleri> {
+        YetenekliOkuma(yetenek: "asama_sureleri", model: self) { [api] in await api.isSureleri(ad: isAdi) }
+    }
+
     public var kilitli: Bool { durum?.kilitli == true }
     public var diskAz: Bool { durum.map { $0.diskBosGb < DISK_ESIGI_GB } ?? false }
     public var cikisSorulmali: Bool { cikisOnayiGerekli(durum) }

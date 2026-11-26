@@ -40,7 +40,8 @@ struct EkranYonlendirici: View {
         switch model.rota {
         case .ana:
             AnaSayfaEkrani(model: model, git: git).id(model.rota)
-        case .galeri: Color.clear // f3b: GaleriEkrani
+        case .galeri:
+            GaleriEkrani(model: model, git: git).id(model.rota)
         case .yeni(let oyun):
             YeniKesifEkrani(model: model, onek: oyun).id(model.rota)
         case .kesif(let kimlik):

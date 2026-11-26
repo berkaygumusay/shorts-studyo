@@ -272,6 +272,7 @@ public func paletKayitlari(durum: DurumYaniti?, isPaketi: (ad: String, paket: St
     if let d = paketDizini, !d.isEmpty {
         k.append(PaletKaydi(baslik: "Finder'da göster", eylem: .finderdaGoster(d), grup: .komutlar, sag: "Finder", simge: "folder"))
     }
+    k.append(PaletKaydi(baslik: "Galeri", eylem: .git(.galeri), grup: .komutlar, sag: "", simge: "square.grid.2x2"))
     k.append(PaletKaydi(baslik: "Ayarlar", eylem: .ayarlar, grup: .komutlar, sag: "⌘,", simge: "gearshape"))
     return k
 }

@@ -265,7 +265,7 @@ struct PaletKayitTestleri {
         #expect(g.map { $0.grup.baslik } == ["Git", "Senden bekleyen", "İşler", "Videolar", "Komutlar"])
         #expect(g[0].kayitlar.map(\.baslik) == ["Ana sayfa", "Yeni video"])
         #expect(g[2].kayitlar.count == 2)   // sürüyor + tamamlanmayan iş
-        #expect(g[4].kayitlar.map(\.baslik) == ["Finder'da göster", "Ayarlar"])
+        #expect(g[4].kayitlar.map(\.baslik) == ["Finder'da göster", "Galeri", "Ayarlar"])
         // Yalın: yalnız Git ve Komutlar.
         #expect(paletGruplari(paletKayitlari(durum: nil, isPaketi: nil)).map(\.grup) == [.git, .komutlar])
         // Her kayıt tek gruba girer.
