@@ -22,7 +22,7 @@ import { API_SURUMU, OZELLIKLER } from "./yetenekler.js";
 import { adGecerli, type Kokler } from "./yollar.js";
 
 export type KesifArayuzu = Pick<KesifAkisi, "baslat" | "oyunSec" | "turSec" | "oku" | "listele">;
-export type IsArayuzu = Pick<IsAkisi, "konuSec" | "oku" | "taslakOku" | "onayliMetinOku" | "metniDuzelt" | "metniOnayla" | "durdur" | "surdur" | "listele">;
+export type IsArayuzu = Pick<IsAkisi, "konuSec" | "oku" | "taslakOku" | "onayliMetinOku" | "metniDuzelt" | "metniOnayla" | "durdur" | "surdur" | "listele" | "taslakIste" | "taslakDurumu">;
 
 export type SunucuBagimliliklari = {
   k: Kokler;
@@ -409,6 +409,15 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     return yanit(200, cekimlerOku(b.k, isAdi, kayit));
   });
 
+  app.post("/api/is/:ad/taslak", async (c) => {
+    const isAdi = ad(c, "ad", "iş adı");
+    const g = await govdeOku(c, z.strictObject({}));
+    if (g instanceof Response) return g;
+    return yanit(202, b.is.taslakIste(isAdi));
+  });
+
+  app.get("/api/is/:ad/taslak", (c) => yanit(200, b.is.taslakDurumu(ad(c, "ad", "iş adı"))));
+
   // Bakım: yürüyüş pahalıdır; sonuç 10 sn önbelleğe alınır, eşzamanlı istekler tek yürüyüşü paylaşır.
   let bakimOnbellek: { zaman: number; sonuc: Promise<BakimYaniti> } | null = null;
   app.get("/api/bakim", async (c) => {
@@ -544,7 +553,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
 
   app.onError((e) => {
     const durum = hataKodu(e);
-    if (durum !== null) return yanit(durum, { hata: e.message });
+    if (durum !== null) return yanit(durum, { hata: e.message, ...(e instanceof Cakisma && e.kod !== undefined ? { kod: e.kod } : {}) });
     // Yalnız hata türü yazılır: iletide yol/sır olabilir, URL'de belirteç olabilir.
     console.error(`sunucu hatası: ${e instanceof Error ? e.name : typeof e}`);
     return yanit(500, { hata: "sunucu hatası" });

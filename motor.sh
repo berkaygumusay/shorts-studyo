@@ -72,6 +72,7 @@ case "$komut" in
   kare)      cd "$ISLER/$1" && "$M/montaj/kur.py" cekimler.json --kare "$2" ;;   # kadraj denemesi PNG
   kur)       cd "$ISLER/$1" && "$M/montaj/kur.py" cekimler.json
              for k in "$ISLER/$1"/kanca/*/; do [ -f "$k/cekimler.json" ] && (cd "$k" && "$M/montaj/kur.py" cekimler.json); done; true ;;
+  taslak)    cd "$ISLER/$1" && "$M/montaj/kur.py" cekimler.json --taslak ;;
   kontrol)   set +e; "$B/kontrol.py" "$ISLER/$1"; st=$?
              for k in "$ISLER/$1"/kanca/*/; do [ -f "$k/cekimler.json" ] && "$B/kontrol.py" "$k" >/dev/null; done
              exit $st ;;   # ana videoda düşen madde varsa 1 döner; bitir paketi üretmez

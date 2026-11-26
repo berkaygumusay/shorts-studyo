@@ -16,7 +16,7 @@ export class Bulunamadi extends Error {
 
 export class Cakisma extends Error {
   readonly durum = 409;
-  constructor(mesaj: string) {
+  constructor(mesaj: string, readonly kod?: string) {
     super(mesaj);
     this.name = "Cakisma";
   }
