@@ -7,7 +7,7 @@ import Observation
 
 // MARK: Bölüm sınıflayıcı (kayıt -> bölüm)
 
-public enum KenarBolumu: CaseIterable, Equatable, Sendable {
+public enum KenarBolumu: CaseIterable, Hashable, Sendable {
     /// Senden bekleyen: oyun/tür/konu seçimi ve metin onayı.
     case bekleyen
     /// Sürüyor: çalışan ya da sırada.
@@ -54,7 +54,7 @@ public func isBolumu(durum: IsDurumu, asama: Asama) -> KenarBolumu {
 // MARK: Kayıt işareti (kenar satırının işaret dili)
 
 /// Kenar satırının işareti: bekleyen (senden), sırada, sürüyor, durmuş (durduruldu/yarıda), biten, hata. Sırada olan her kayıt aynı işareti taşır.
-public enum KayitIsareti: Equatable, Sendable, CaseIterable {
+public enum KayitIsareti: Hashable, Sendable, CaseIterable {
     case bekleyen, sirada, suruyor, durmus, biten, hata
 
     public var erisilebilirlik: String {
@@ -141,6 +141,31 @@ public struct KenarBolumleri: Equatable, Sendable {
     /// Boş olmayan bölümler (boş bölüm gizli).
     public var dolular: [(bolum: KenarBolumu, kayitlar: [KenarKaydi])] {
         KenarBolumu.allCases.compactMap { b in kayitlar(b).isEmpty ? nil : (bolum: b, kayitlar: kayitlar(b)) }
+    }
+
+    /// Her öğe tembel listede tek bir görünüm üretir.
+    public var listeOgeleri: [KenarListeOgesi] {
+        dolular.flatMap { bolum in
+            [.baslik(bolum.bolum, adet: bolum.kayitlar.count)] + bolum.kayitlar.map(KenarListeOgesi.kayit)
+        }
+    }
+}
+
+public enum KenarListeOgesi: Identifiable, Sendable {
+    case baslik(KenarBolumu, adet: Int)
+    case kayit(KenarKaydi)
+
+    public enum Kimlik: Hashable, Sendable {
+        case baslik(KenarBolumu)
+        case kayit(Rota, KenarBolumu, KayitIsareti)
+    }
+
+    /// Gezinme rotası sabit kalır. Bölüm ya da işaret değişince liste yeni bir satır çizer.
+    public var id: Kimlik {
+        switch self {
+        case .baslik(let bolum, _): return .baslik(bolum)
+        case .kayit(let kayit): return .kayit(kayit.rota, kayit.bolum, kayit.kayitIsareti)
+        }
     }
 }
 

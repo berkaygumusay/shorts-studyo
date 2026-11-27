@@ -172,6 +172,9 @@ public final class StudyoModeli {
     @ObservationIgnored private var tekrar = false
     @ObservationIgnored private var turlerOkundu = false
     @ObservationIgnored private var yeteneklerOkundu = false
+    /// En son açılan sekiz işin geçmişi. Akış görevleri ve oturumlar ekranla birlikte bırakılır.
+    @ObservationIgnored private var isOlayGecmisleri: [String: OlayGecmisi] = [:]
+    @ObservationIgnored private var isOlayGecmisiSirasi: [String] = []
     /// Kalıcı hatada artan aralık: ardışık hata sayısı ve atlanacak durum okuması (3, 6, 12, 24, 30 sn sınırı).
     @ObservationIgnored private var yetenekHatalari = 0
     @ObservationIgnored private var yetenekAtla = 0
@@ -218,8 +221,22 @@ public final class StudyoModeli {
 
     public func isOturumu(_ ad: String) -> IsOturumu {
         let api = self.api
-        let y = KayitYukleyici<IsYaniti>(oku: { await api.isOku(ad: ad) }, kaynak: api.olayKaynagi(yol: .isKaydi(ad)))
+        let akis = api.olayKaynagi(yol: .isKaydi(ad)).map { kaynak in
+            OlayAkisi(kaynak: kaynak, gecmis: isOlayGecmisi(ad))
+        }
+        let y = KayitYukleyici<IsYaniti>(oku: { await api.isOku(ad: ad) }, akis: akis)
         return IsOturumu(ad: ad, api: api, model: self, yukleyici: y)
+    }
+
+    private func isOlayGecmisi(_ ad: String) -> OlayGecmisi {
+        let gecmis = isOlayGecmisleri[ad] ?? OlayGecmisi()
+        isOlayGecmisleri[ad] = gecmis
+        isOlayGecmisiSirasi.removeAll { $0 == ad }
+        isOlayGecmisiSirasi.append(ad)
+        if isOlayGecmisiSirasi.count > 8 {
+            isOlayGecmisleri.removeValue(forKey: isOlayGecmisiSirasi.removeFirst())
+        }
+        return gecmis
     }
 
     public func baslat() {

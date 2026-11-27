@@ -34,6 +34,82 @@ struct StudyoModeliTestleri {
         #expect(Set(saat.kayit.filter { $0 != on }) == [uc])   // aralık hep 3 sn
     }
 
+    @Test func biten_is_sonraki_yoklamada_kenar_isaretini_degistirir() async throws {
+        let rota = Rota.isKaydi("is-a")
+        let hatali = isOzetiOrnegi(ad: "is-a", durum: .hata)
+        let bitti = isOzetiOrnegi(ad: "is-a", durum: .bitti, asama: .bitti)
+        api.ekle("durum", .tamam(durum: 200, veri: durumOrnegi(isler: [hatali])))
+        api.ekle("durum", .tamam(durum: 200, veri: durumOrnegi(isler: [bitti])))
+        let m = model()
+        m.rota = rota
+        m.baslat()
+        defer { m.durdur() }
+        #expect(await bekle { m.durum?.isler.first?.durum == .hata })
+        let eski = kenarBolumleri(durum: m.durum, paketler: [])
+        let hataSatiri = try #require(eski.tamamlanmayan.first)
+        #expect(hataSatiri.kayitIsareti == .hata)
+        #expect(eski.listeOgeleri.map(\.id) == [.baslik(.tamamlanmayan), .kayit(rota, .tamamlanmayan, .hata)])
+
+        await tik()
+
+        #expect(await bekle { m.durum?.isler.first?.durum == .bitti })
+        let yeni = kenarBolumleri(durum: m.durum, paketler: [])
+        let bitenSatir = try #require(yeni.videolar.first)
+        #expect(yeni.tamamlanmayan.isEmpty)
+        #expect(bitenSatir.rota == hataSatiri.rota)
+        #expect(bitenSatir.kayitIsareti == .biten)
+        #expect(yeni.listeOgeleri.map(\.id) == [.baslik(.video), .kayit(rota, .video, .biten)])
+        #expect(api.cagri("durum") == 2)
+    }
+
+    @Test func ikinci_is_oturumu_gecmisle_baslar_ve_son_siradan_surdurur() async {
+        let ilkAkis = AsyncThrowingStream<[UInt8], Error> { k in
+            k.yield(olayBlogu(1) + olayBlogu(2))
+        }
+        let kaynak = SahteKaynak([
+            .akis(ilkAkis),
+            .parcalar([olayBlogu(2) + olayBlogu(3)], hataIle: false),
+        ])
+        api.kaynak = kaynak
+        let m = model()
+        do {
+            let ilk = m.isOturumu("is-a")
+            ilk.baslat()
+            #expect(await bekle { ilk.olaylar.last?.sira == 2 })
+            ilk.durdur()
+        }
+
+        let ikinci = m.isOturumu("is-a")
+        #expect(ikinci.uretimOturumu().gunluk.map(\.sira) == [1, 2])
+        ikinci.baslat()
+        defer { ikinci.durdur() }
+        #expect(await bekle { ikinci.olaylar.last?.sira == 3 })
+        #expect(Array(kaynak.sonralar.prefix(2)) == [0, 2])
+        #expect(ikinci.olaylar.map(\.sira) == [1, 2, 3])
+    }
+
+    @Test func dokuzuncu_is_en_eski_olay_gecmisini_dusurur() async {
+        let m = model()
+        for n in 1...9 {
+            api.kaynak = SahteKaynak([.parcalar([olayBlogu(n)], hataIle: false)])
+            let oturum = m.isOturumu("is-\(n)")
+            oturum.baslat()
+            #expect(await bekle { oturum.olaylar.last?.sira == n })
+            oturum.durdur()
+        }
+
+        for n in 2...9 {
+            #expect(m.isOturumu("is-\(n)").olaylar.map(\.sira) == [n])
+        }
+        let kaynak = SahteKaynak([])
+        api.kaynak = kaynak
+        let enEski = m.isOturumu("is-1")
+        #expect(enEski.olaylar.isEmpty)
+        enEski.baslat()
+        defer { enEski.durdur() }
+        #expect(await bekle { kaynak.sonralar == [0] })
+    }
+
     @Test func yavas_sunucuda_istek_yigilmaz() async {
         let kapi = Kapi()
         api.ekle("durum", .tamam(durum: 200, veri: durumYaniti()), kapi: kapi)

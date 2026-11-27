@@ -73,6 +73,46 @@ public struct OlayAkisiHatasi: Error, Equatable, Sendable {
     public var durum: Int
 }
 
+/// URLSession baytları satır satır verir. Art arda gelen satırlar kısa bir aralıkta birleştirilir,
+/// tek gelen satır da bir sonrakini beklemeden iletilir.
+private actor OlayParcasiTamponu {
+    private let devam: AsyncThrowingStream<[UInt8], Error>.Continuation
+    private var baytlar: [UInt8] = []
+    private var zamanlayici: Task<Void, Never>?
+
+    init(_ devam: AsyncThrowingStream<[UInt8], Error>.Continuation) { self.devam = devam }
+
+    func ekle(_ satir: [UInt8]) {
+        baytlar += satir
+        if baytlar.count >= 64 * 1024 {
+            bosalt()
+        } else if zamanlayici == nil {
+            zamanlayici = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(25))
+                await self?.zamanDoldu()
+            }
+        }
+    }
+
+    private func zamanDoldu() {
+        guard !Task.isCancelled else { return }
+        bosalt()
+    }
+
+    private func bosalt() {
+        zamanlayici?.cancel()
+        zamanlayici = nil
+        guard !baytlar.isEmpty else { return }
+        devam.yield(baytlar)
+        baytlar.removeAll(keepingCapacity: true)
+    }
+
+    func bitir(hata: Error? = nil) {
+        bosalt()
+        devam.finish(throwing: hata)
+    }
+}
+
 /// `Istemci`nin sertleştirilmiş yapılandırması ve yönlendirme engeliyle, her akış için ayrı bir `URLSession`.
 public struct URLOlayKaynagi: OlayKaynagi {
     let istemci: Istemci
@@ -96,18 +136,22 @@ public struct URLOlayKaynagi: OlayKaynagi {
             throw error
         }
         return AsyncThrowingStream { k in
+            let parcalar = OlayParcasiTamponu(k)
             let okuma = Task {
-                // `.lines` yok: satır sınırında boşaltılan ham bayt parçaları verilir (olay gecikmez).
-                var tampon: [UInt8] = []
+                // Ham baytlar korunur. Tam satırlar, geriye dönük olayları toplu işlemek için birleştirilir.
+                var satir: [UInt8] = []
                 do {
                     for try await b in baytlar {
-                        tampon.append(b)
-                        if b == 0x0A || b == 0x0D { k.yield(tampon); tampon.removeAll(keepingCapacity: true) }
+                        satir.append(b)
+                        if b == 0x0A || b == 0x0D {
+                            await parcalar.ekle(satir)
+                            satir.removeAll(keepingCapacity: true)
+                        }
                     }
-                    if !tampon.isEmpty { k.yield(tampon) }
-                    k.finish()
+                    if !satir.isEmpty { await parcalar.ekle(satir) }
+                    await parcalar.bitir()
                 } catch {
-                    k.finish(throwing: error)
+                    await parcalar.bitir(hata: error)
                 }
                 oturum.invalidateAndCancel()
             }
@@ -119,9 +163,15 @@ public struct URLOlayKaynagi: OlayKaynagi {
     }
 }
 
+/// İş ekranları arasında saklanan veri. Akış ve geri çağrı her ekranın kendi yükleyicisine aittir.
+@MainActor @Observable
+final class OlayGecmisi {
+    fileprivate var olaylar: [Olay] = []
+}
+
 @MainActor @Observable
 public final class OlayAkisi {
-    public private(set) var olaylar: [Olay] = []
+    public var olaylar: [Olay] { gecmis.olaylar }
     public private(set) var bagli = false
     public var yeniOlay: ((Olay) -> Void)?
 
@@ -129,13 +179,20 @@ public final class OlayAkisi {
     static let enUzunBekleme = 30
 
     @ObservationIgnored private let kaynak: OlayKaynagi
+    @ObservationIgnored private let gecmis: OlayGecmisi
     @ObservationIgnored private let uyu: @Sendable (Duration) async -> Void
     @ObservationIgnored nonisolated(unsafe) private var gorev: Task<Void, Never>?
     @ObservationIgnored private var nesil = 0
-    @ObservationIgnored private var enBuyuk = 0
+    private var sonSira: Int { olaylar.last?.sira ?? 0 }
 
-    public init(kaynak: OlayKaynagi, uyu: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
+    public convenience init(kaynak: OlayKaynagi, uyu: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
+        self.init(kaynak: kaynak, gecmis: OlayGecmisi(), uyu: uyu)
+    }
+
+    init(kaynak: OlayKaynagi, gecmis: OlayGecmisi,
+         uyu: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
         self.kaynak = kaynak
+        self.gecmis = gecmis
         self.uyu = uyu
     }
 
@@ -165,18 +222,16 @@ public final class OlayAkisi {
         var bekleme = 1
         while sahip?.gecerli(benim) == true {
             do {
-                guard let sonra = sahip?.enBuyuk else { return }
+                guard let sonra = sahip?.sonSira else { return }
                 let akis = try await kaynak.ac(sonra: sonra)
                 // Güçlü referans askıya almaların (await) üstünden taşınmaz.
                 guard acildi(sahip, benim) else { return }
                 bekleme = 1
                 var ayristirici = SSEAyristirici()
                 for try await parca in akis {
-                    for o in ayristirici.besle(parca) {
-                        // Olay başına denetim: `yeniOlay` içinde `durdur()` çağrılırsa kalan olaylar atılır.
-                        guard let s = sahip, s.gecerli(benim) else { return }
-                        s.isle(o)
-                    }
+                    guard let s = sahip, s.gecerli(benim) else { return }
+                    s.isle(ayristirici.besle(parca), nesil: benim)
+                    guard s.gecerli(benim) else { return }
                 }
             } catch {}
             guard kapandi(sahip, benim) else { return }
@@ -197,13 +252,20 @@ public final class OlayAkisi {
         return true
     }
 
-    private func isle(_ s: SSEOlayi) {
-        guard s.olay == "olay",
-              let olay = try? StudyoJSON.coz(Olay.self, Data(s.veri.utf8)),
-              olay.sira > enBuyuk else { return }
-        enBuyuk = olay.sira
-        olaylar.append(olay)
-        if olaylar.count > Self.enCok { olaylar.removeFirst(olaylar.count - Self.enCok) }
-        yeniOlay?(olay)
+    private func isle(_ parca: [SSEOlayi], nesil benim: Int) {
+        var son = sonSira
+        var yeni: [Olay] = []
+        for s in parca {
+            // Geri çağrı akışı durdurabilir. O ana dek kabul edilenler bu parçanın güncellemesine girer.
+            guard gecerli(benim) else { break }
+            guard s.olay == "olay",
+                  let olay = try? StudyoJSON.coz(Olay.self, Data(s.veri.utf8)),
+                  olay.sira > son else { continue }
+            son = olay.sira
+            yeni.append(olay)
+            yeniOlay?(olay)
+        }
+        guard !yeni.isEmpty else { return }
+        gecmis.olaylar = Array((gecmis.olaylar + yeni).suffix(Self.enCok))
     }
 }

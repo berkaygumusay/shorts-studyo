@@ -28,14 +28,20 @@ public final class KayitYukleyici<T: Decodable & Sendable> {
     @ObservationIgnored nonisolated(unsafe) private var zamanlayici: Task<Void, Never>?
     @ObservationIgnored nonisolated(unsafe) private var okumalar: [Int: Task<Void, Never>] = [:]
 
-    public init(oku: @escaping @Sendable () async -> ApiSonuc<T>, kaynak: OlayKaynagi?, enAz: Duration = .milliseconds(500),
-                uyu: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
-                simdi: @escaping @Sendable () -> ContinuousClock.Instant = { .now }) {
+    public convenience init(oku: @escaping @Sendable () async -> ApiSonuc<T>, kaynak: OlayKaynagi?, enAz: Duration = .milliseconds(500),
+                            uyu: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
+                            simdi: @escaping @Sendable () -> ContinuousClock.Instant = { .now }) {
+        self.init(oku: oku, akis: kaynak.map { OlayAkisi(kaynak: $0, uyu: uyu) }, enAz: enAz, uyu: uyu, simdi: simdi)
+    }
+
+    init(oku: @escaping @Sendable () async -> ApiSonuc<T>, akis: OlayAkisi?, enAz: Duration = .milliseconds(500),
+         uyu: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
+         simdi: @escaping @Sendable () -> ContinuousClock.Instant = { .now }) {
         self.oku = oku
         self.enAz = enAz
         self.uyu = uyu
         self.simdi = simdi
-        self.akis = kaynak.map { OlayAkisi(kaynak: $0, uyu: uyu) }
+        self.akis = akis
         akis?.yeniOlay = { [weak self] _ in self?.tetik() }
     }
 

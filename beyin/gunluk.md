@@ -2,6 +2,11 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-11-27 — Shorts Stüdyo kenar işareti ve motor günlüğü (`arayuz-hatalari`)
+- Kenar listesi başlık ve kayıtları tek listede çiziyor. Satırın görünüm kimliği bölüm ve işaret değişince yenileniyor. Başarılı durum yanıtı modelde doğrudan uygulanıyor. Eski kırmızı X'in SwiftUI kimlik eşlemesinden kaynaklandığı hipotezi uygulamada henüz doğrulanmadı.
+- İş günlüğü aynı model oturumunda en son açılan 8 iş için iş başına son 500 olayı saklıyor. Geri girişte akış son sıradan devam ediyor ve her parça tek gözlemlenebilir değişiklikle ekleniyor.
+- Dört regresyon testi eklendi. Swift derlemesi ve test koşusu bekliyor.
+
 ## 2026-11-27 — Geçen sürüm koruması (`9149619`)
 - Capri işi: ses düzeldikten sonra 2. tur kontrolden geçti, son bakışın istediği 3. tur karanlık bir sahne seçip "görüntü donması"ndan düştü ve geçen video kayboldu.
 - Düzeltme: son bakış düzeltmesinden önce geçen sürüm `ara/gecen/`'e alınır; düzeltme kontrolde düşerse geçen sürüm (sha doğrulanarak) geri konup paketlenir, öneri kare uyarısı olur. Geri koyma sırasında müzik değişikliği 409.

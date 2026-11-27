@@ -16,8 +16,8 @@ struct UretimEkrani: View {
 
     var body: some View {
         ZStack {
-            if let kayit = o.kayit {
-                icerik(kayit: kayit, sureVerisi: sureler.deger)
+            if o.kayit != nil || !o.gunluk.isEmpty {
+                icerik(kayit: o.kayit, sureVerisi: sureler.deger)
             } else {
                 IlkYukleme(yukleyici: o.yukleyici)
             }
@@ -38,26 +38,33 @@ struct UretimEkrani: View {
         }
     }
 
-    private func icerik(kayit: IsKaydi, sureVerisi: AsamaSureleri?) -> some View {
+    private func icerik(kayit: IsKaydi?, sureVerisi: AsamaSureleri?) -> some View {
         SayfaDuzeni {
             VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
-                canliKart(kayit: kayit, sureVerisi: sureVerisi)
-                if let serit = o.serit { UretimSeritKarti(o: o, serit: serit) }
-                if let hata = o.hata { HataKutusu(ileti: hata) }
-                if let bilgi = o.bilgi { BilgiKutusu(metin: bilgi) }
+                if let kayit {
+                    canliKart(kayit: kayit, sureVerisi: sureVerisi)
+                    if let serit = o.serit { UretimSeritKarti(o: o, serit: serit) }
+                    if let hata = o.hata { HataKutusu(ileti: hata) }
+                    if let bilgi = o.bilgi { BilgiKutusu(metin: bilgi) }
+                } else {
+                    IlkYukleme(yukleyici: o.yukleyici)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 HStack(alignment: .top, spacing: Tema.Boy.oluk) {
                     KaydirmaAlani { UretimGunlukKarti(olaylar: o.gunluk) }
                         .frame(maxWidth: .infinity)
-                    KaydirmaAlani {
-                        VStack(alignment: .leading, spacing: Tema.Bosluk.l) {
-                            AsamaZamanCizgisi(adimlar: o.adimlar, sureler: sureVerisi)
-                            if muzikDegistirilebilir(kayit) || stilDegistirilebilir(kayit),
-                               let model = kitaplikModeli ?? UygulamaModeli.ortak.acilis.model, let yanit = isOturumu.veri {
-                                IsKitaplikKarti(isOturumu: isOturumu, model: model, yanit: yanit)
+                    if let kayit {
+                        KaydirmaAlani {
+                            VStack(alignment: .leading, spacing: Tema.Bosluk.l) {
+                                AsamaZamanCizgisi(adimlar: o.adimlar, sureler: sureVerisi)
+                                if muzikDegistirilebilir(kayit) || stilDegistirilebilir(kayit),
+                                   let model = kitaplikModeli ?? UygulamaModeli.ortak.acilis.model, let yanit = isOturumu.veri {
+                                    IsKitaplikKarti(isOturumu: isOturumu, model: model, yanit: yanit)
+                                }
                             }
                         }
+                        .frame(width: Tema.Boy.metinSagSutun)
                     }
-                    .frame(width: Tema.Boy.metinSagSutun)
                 }
                 .frame(maxHeight: .infinity, alignment: .top)
             }
@@ -185,9 +192,17 @@ private struct UretimGunlukKarti: View {
                         }
                     }
                 }
+                .transaction {
+                    $0.animation = nil
+                    $0.disablesAnimations = true
+                }
                 if olaylar.count > 6 {
                     DisclosureGroup {
                         OlayGunlugu(olaylar: olaylar, saatli: true, yukseklik: 260, etiket: "Motor günlüğü")
+                            .transaction {
+                                $0.animation = nil
+                                $0.disablesAnimations = true
+                            }
                     } label: {
                         Text(verbatim: "Bütün günlük")
                     }
