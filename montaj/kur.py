@@ -950,6 +950,25 @@ def sinirla(x, tavan, w_ms=20.0):
     return x * g[:, None]
 
 
+def hedefe_getir(x, hedef, tavan, tur=4, tolerans=0.3, *, ozet: list[str] | None = None) -> tuple[np.ndarray, float | None]:
+    ilk = son = lufs_olc(x)
+    if son is None:
+        return sinirla(x, tavan), None
+
+    for sira in range(1, max(1, tur) + 1):
+        kazanc = min(hedef - son, 6.0)
+        x = sinirla(x * 10 ** (kazanc / 20), tavan)
+        son = lufs_olc(x)
+        if son is None or abs(hedef - son) <= tolerans:
+            break
+
+    if ozet is not None:
+        son_metin = f"{son:.1f}" if son is not None else "bilinmiyor"
+        uyari = " (hedefe ulaşılamadı)" if son is None or abs(hedef - son) > tolerans else ""
+        ozet.append(f"miks {ilk:.1f} -> {son_metin} LUFS ({sira} tur){uyari}")
+    return x, son
+
+
 def _ayni(x, k):
     """np.convolve(x, k, 'same') ama çekirdek sinyalden uzun olsa da çıktı len(x) uzunluğunda
     (numpy 'same' o durumda max(len) döndürür; çok kısa --bas/--son aralığı patlıyordu)."""
@@ -1042,11 +1061,7 @@ def miks(T, cekimler, bas, son, cikti: Path, *, muzik_zorunlu=False):
         ozet.append(f"kaynak sesi {varsayilan} dB")
     toplam = nar + muz + sfx + kay
     hedef = float(A.get("ses_lufs", -14))
-    lufs = lufs_olc(toplam)
-    if lufs is not None:
-        toplam *= 10 ** ((hedef - lufs) / 20)
-        ozet.append(f"miks {lufs:.1f} -> {hedef:.0f} LUFS")
-    toplam = sinirla(toplam, 10 ** (-1.5 / 20))
+    toplam, _ = hedefe_getir(toplam, hedef, 10 ** (-2.0 / 20), ozet=ozet)   # örnek tepe -2 dBFS: AAC sonrası gerçek tepe <= -1 dBTP payı
     ara = cikti.with_name(f"{cikti.stem}.yarim{cikti.suffix}")   # geçici + os.replace: yarım wav kalmaz
     try:
         r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", "-",

@@ -1350,6 +1350,7 @@ describe("üretim: taslak anlık görüntüsü ve tükenme (inceleme 2)", () => 
 const RAPOR_BASLIK = "# KONTROL — x.mp4\n\n| Madde | Sonuç | Ayrıntı |\n|---|---|---|\n";
 const SURE_SATIRI = "| Süre <= 59 sn (telif kuralı 5: 61-180 sn Shorts Content ID'de küresel engellenir) | HAYIR | 61.2 sn |\n";
 const KANCA_SATIRI = "| Kanca kuralı: ilk cümlede 'RDR2' (B kalıbı) | HAYIR | ilk cümle: \"Nobody knows.\" |\n";
+const SES_SATIRI = "| Ses yüksekliği -14 LUFS ±1, tepe <= -1 dBTP | HAYIR | -15.4 LUFS, tepe -1.4 dBTP |\n";
 const DIGER_SATIR = "| Hiçbir kaynak videonun çoğu değil (<= %55) | HAYIR | A %80 |\n";
 const EVET_SATIRI = "| Biçim 1080x1920 30 fps | EVET | 1080x1920 |\n";
 const SENTEZ = "\n## SENTEZ §6 yayın öncesi listesi\n\n| # | Soru | Cevap |\n|---|---|---|\n| 5 | 4,0 sn'den uzun durağan plan yok mu? | HAYIR (tablo) |\n";
@@ -1448,6 +1449,41 @@ describe("üretim: anlatım süresi ve metin kaynaklı kontrol düşüşü", () 
     const { akis, ajan } = kur();
     await kos(akis);
     expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu", "kurgu_duzelt", "kurgu_bak"]);
+  });
+});
+
+describe("üretim: ses yüksekliği kontrolü", () => {
+  it("yalnız ses yüksekliği düşerse kurgu ajanı çağrılmaz, tur harcanmaz ve Sürdür yeniden render eder", async () => {
+    kayitHazirla();
+    kontrolSonuclari = [1, 0];
+    kontrolRaporlari = [RAPOR_BASLIK + EVET_SATIRI + SES_SATIRI + SENTEZ];
+    const { akis, ajan } = kur();
+    const hata = await kos(akis);
+    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu"]);
+    expect(hata).toMatchObject({
+      durum: "hata",
+      adimlar: { kontrol: "hata" },
+      hata: { adim: "kontrol", ileti: "ses yüksekliği hedefe getirilemedi (kurgu düzeltmesi sesi değiştirmez): -15.4 LUFS, tepe -1.4 dBTP" },
+      kontrol_turu: 0,
+      paket: null,
+    });
+    expect(hata.tukendi ?? false).toBe(false);
+    expect([sayim("kur"), sayim("kontrol"), sayim("paket")]).toEqual([1, 1, 0]);
+
+    const son = await kos(akis);
+    expect(son).toMatchObject({ durum: "bitti", kontrol_turu: 0 });
+    expect([sayim("kur"), sayim("kontrol"), sayim("seslendir")]).toEqual([2, 2, 1]);
+    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu", "kurgu_bak"]);
+  });
+
+  it("ses yüksekliği ve başka bir madde düşerse kurgu_duzelt çağrılır", async () => {
+    kayitHazirla();
+    kontrolSonuclari = [1, 0];
+    kontrolRaporlari = [RAPOR_BASLIK + SES_SATIRI + DIGER_SATIR + SENTEZ];
+    const { akis, ajan } = kur();
+    const son = await kos(akis);
+    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu", "kurgu_duzelt", "kurgu_bak"]);
+    expect(son).toMatchObject({ durum: "bitti", kontrol_turu: 1 });
   });
 });
 

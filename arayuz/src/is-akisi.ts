@@ -150,6 +150,8 @@ function normalles(metin: string): string {
 
 /** `KONTROL.md` raporu yalnız metinden kaynaklanan maddelerle mi düştü (ilk tablodaki sonucu tam "HAYIR" olan maddeler). */
 const METIN_MADDELERI = [/^Süre <= 59/u, /^Kanca kuralı:/u];
+const SES_MADDELERI = [/^Ses yüksekliği/u];
+const SES_KONTROL_HATASI = "ses yüksekliği hedefe getirilemedi (kurgu düzeltmesi sesi değiştirmez): ";
 
 function dusenMaddeler(rapor: string): { madde: string; ayrinti: string }[] {
   const sonuc: { madde: string; ayrinti: string }[] = [];
@@ -1204,7 +1206,10 @@ export class IsAkisi {
       yeni = gecis(gecis(yeni, "onay", "suruyor"), "onay", "bitti");
     }
     const ilk = ilkBitmeyen(yeni);
-    if (ilk !== null && yeni.adimlar[ilk] === "hata") yeni = sifirla(yeni, [ilk]);
+    if (ilk !== null && yeni.adimlar[ilk] === "hata") {
+      const sesHatasi = ilk === "kontrol" && yeni.hata?.adim === "kontrol" && yeni.hata.ileti.startsWith(SES_KONTROL_HATASI);
+      yeni = sifirla(yeni, [sesHatasi ? "kur" : ilk]);
+    }
     // Turları tükenmiş iş: sürdür, insanın "yeniden dene" kararıdır; tur sıfırlanır, kurgu baştan (ses yeniden üretilmez).
     if (kayit.asama === "uretim" && kayit.tukendi === true) {
       yeni = { ...sifirla(yeni, ["kurgu"]), kontrol_turu: 0, on_kapi_turu: 0, son_red: null, bakis: null, taslak_hazir: false, tukendi: false };
@@ -2496,6 +2501,11 @@ export class IsAkisi {
           if (maddeler.length > 0 && maddeler.every((m) => METIN_MADDELERI.some((d) => d.test(m.madde)))) {
             const ozet = maddeler.map((m) => `${m.madde.replace(/ \(.*$/u, "")}${m.ayrinti !== "" ? `: ${m.ayrinti}` : ""}`).join(" | ");
             this.metneDon(ad, `kontrol yalnız metinden kaynaklanan maddeden düştü (${ozet}): metni düzelt`, "kontrol metin kaynaklı maddeden düştü: metin onayı bekleniyor");
+            return;
+          }
+          if (maddeler.length > 0 && maddeler.every((m) => SES_MADDELERI.some((d) => d.test(m.madde)))) {
+            const ayrinti = maddeler.map((m) => m.ayrinti).join(" | ");
+            this.adimiSonlandir(ad, "kontrol", "hata", SES_KONTROL_HATASI + ayrinti);
             return;
           }
           const kayit = this.varOlan(ad);

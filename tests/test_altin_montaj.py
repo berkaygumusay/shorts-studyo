@@ -275,10 +275,10 @@ def test_miks_hedef_lufs_ve_tepe(ses_dosyalari):
          "sfx": [{"t": .5, "dosya": str(d / "s.wav"), "db": -10}]}
     cikti = d / "tam.wav"
     metin = kur.miks(T, [], 0.0, 2.0, cikti)
-    assert re.fullmatch(r"anlatım, müzik, 1 SFX, miks -15\.\d -> -14 LUFS", metin), metin
+    assert re.fullmatch(r"anlatım, müzik, 1 SFX, miks -15\.\d -> -1[34]\.\d LUFS \(\d tur\)", metin), metin
     lufs, tepe = olc(cikti)
     assert lufs == pytest.approx(-14.0, abs=0.15)
-    assert tepe <= -1.5 + 1e-6
+    assert tepe <= -2.0 + 1e-6
     ak = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,sample_rate,channels",
                          "-of", "csv=p=0", str(cikti)], capture_output=True, text=True).stdout.strip()
     assert ak == "pcm_s24le,48000,2"
@@ -289,7 +289,7 @@ def test_miks_yalniz_anlatim_ve_ozel_hedef(ses_dosyalari):
     d = ses_dosyalari
     cikti = d / "az.wav"
     metin = kur.miks({"ayar": {"anlatim": str(d / "n.wav"), "ses_lufs": -20}}, [], 0.0, 1.0, cikti)
-    assert re.fullmatch(r"anlatım, miks -1\d\.\d -> -20 LUFS", metin), metin
+    assert re.fullmatch(r"anlatım, miks -1\d\.\d -> -(19|20)\.\d LUFS \(\d tur\)", metin), metin
     assert olc(cikti)[0] == pytest.approx(-20.0, abs=0.3)
     assert kur.ses_oku(cikti).shape == (SR, 2)
 

@@ -142,7 +142,7 @@ def test_kur_cikti_biçimi(gecen):
     kok, d, kur, _, _ = gecen
     assert kur.returncode == 0, kur.stderr[-1500:]
     assert kur.stdout.strip() == str(d / "cikti" / "altin.mp4")
-    assert "ses: anlatım, müzik, miks" in kur.stderr and "-> -14 LUFS" in kur.stderr
+    assert "ses: anlatım, müzik, miks" in kur.stderr and re.search(r"-> -1[34]\.\d LUFS \(\d tur\)", kur.stderr)
     v, a, sure = video_ozeti(d / "cikti" / "altin.mp4")
     assert (v["codec_name"], v["pix_fmt"], v["width"], v["height"], v["r_frame_rate"]) == ("h264", "yuv420p", 1080, 1920, "30/1")
     assert int(v["nb_read_frames"]) == 90   # 3 sn x 30 fps
