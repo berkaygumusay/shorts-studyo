@@ -352,6 +352,16 @@ describe("konuSec", () => {
     expect(adlar).toHaveLength(1);
     expect(adlar[0]!.length).toBeLessThanOrEqual(64);
   });
+
+  it.each(["1", "2", "3"])("-v-%s ile biten ana iş adına -k ekler", async (sonek) => {
+    const aday = `${ADAY}-v-${sonek}`;
+    kesifKaydet({ konular: [kart(aday, "Uzun", true)] });
+    const { akis } = kur();
+    await akis.konuSec(KESIF, aday);
+    await sira.bosalt();
+    expect(isOku(k, `${AD}-v-${sonek}-k`)?.aday).toBe(aday);
+    expect(isOku(k, `${AD}-v-${sonek}`)).toBeNull();
+  });
 });
 
 function olaylaraBak(): string[] {

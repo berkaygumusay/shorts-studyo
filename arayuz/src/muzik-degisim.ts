@@ -5,7 +5,8 @@ import { isListele, isOku } from "./durum.js";
 import { Reddedildi } from "./hatalar.js";
 import { muzikBilgisiOku } from "./muzik.js";
 import type { IsKaydi } from "./tipler.js";
-import { KONTROL_DOSYALARI, dosyalariYedekle, duzDosyaSha, geriYukle, jsonOku, jsonYaz, yanKosuDizininiDenetle } from "./yan-kosu.js";
+import { VARYANT_DOSYASI, eskiVaryantCiktilariniSil } from "./varyantlar.js";
+import { KONTROL_DOSYALARI, dosyalariYedekle, duzDosyaSha, geriYukle, jsonOku, jsonYaz, paketGeriAl, yanKosuDizininiDenetle } from "./yan-kosu.js";
 import { gercekYol, isYolu, type Kokler } from "./yollar.js";
 
 const NIYET = "niyet.json";
@@ -13,6 +14,7 @@ const BITTI = "bitti.json";
 const PAKET_ARA_ONEKI = ".muzik-degisim-";
 const KAPANIS_HATASI = "sunucu kapandı; önceki müzik geri yüklendi";
 const dosyalar = (ad: string) => ["ses/muzik.wav", "ses/muzik.json", "cekimler.json", `cikti/${ad}.mp4`, ...KONTROL_DOSYALARI, "is.json"];
+const guncelDosyalar = (ad: string) => [...dosyalar(ad), VARYANT_DOSYASI];
 const paketAraAdi = (ad: string, yedek: string) => `${PAKET_ARA_ONEKI}${ad}-${path.basename(yedek)}`;
 const Sha = z.string().regex(/^[a-f0-9]{64}$/u);
 const Niyet = z.strictObject({
@@ -23,7 +25,7 @@ const Niyet = z.strictObject({
   paket_yeni: z.string().nullable(),
   paket_video_sha_eski: Sha,
   cekimler_sha_eski: Sha,
-  dosya_ozetleri: z.array(Sha.nullable()).length(dosyalar("").length),
+  dosya_ozetleri: z.array(Sha.nullable()).min(dosyalar("").length).max(guncelDosyalar("").length),
 });
 type Niyet = z.infer<typeof Niyet>;
 
@@ -63,18 +65,6 @@ export function muzikDegisimPaketYolu(k: Kokler, ad: string, kayitliYol: string,
   return { paket, inceleme, tarih };
 }
 
-function paketGeriAl(ad: string, paket: string, paketAra: string, eskiSha: string): void {
-  yanKosuDizininiDenetle(paketAra);
-  const eski = path.join(paketAra, "eski");
-  yanKosuDizininiDenetle(eski);
-  if (fs.existsSync(eski)) {
-    if (duzDosyaSha(path.join(eski, `${ad}.mp4`)) !== eskiSha) throw new Error("eski paket videosu doğrulanamadı");
-    if (fs.existsSync(paket)) fs.renameSync(paket, path.join(paketAra, "geri-alinan"));
-    fs.renameSync(eski, paket);
-  }
-  if (duzDosyaSha(path.join(paket, `${ad}.mp4`)) !== eskiSha) throw new Error("geri yüklenen paket videosu doğrulanamadı");
-}
-
 export class MuzikDegisimi {
   private constructor(
     private readonly k: Kokler, private readonly ad: string, private readonly yedek: string,
@@ -99,7 +89,7 @@ export class MuzikDegisimi {
       const niyet: Niyet = {
         asama: "yedeklendi", paket_eski: kayit.paket, paket_ara, paket_yeni: null,
         paket_video_sha_eski: paketSha, cekimler_sha_eski: kayit.cekimler_sha,
-        dosya_ozetleri: dosyalariYedekle(dizin, yedek, dosyalar(ad)).map(({ sha }) => sha),
+        dosya_ozetleri: dosyalariYedekle(dizin, yedek, guncelDosyalar(ad)).map(({ sha }) => sha),
       };
       const islem = new MuzikDegisimi(k, ad, yedek, niyet, paketAra);
       islem.asamayiYaz("yedeklendi");
@@ -151,10 +141,10 @@ export class MuzikDegisimi {
     const { niyet } = this;
     const { paket } = muzikDegisimPaketYolu(this.k, this.ad, niyet.paket_eski, false);
     for (const alt of ["ses", "cikti", "kontrol"]) yanKosuDizininiDenetle(path.join(dizin, alt));
-    const yedekler = dosyalar(this.ad).map((alt, i) => ({
+    const yedekler = guncelDosyalar(this.ad).slice(0, niyet.dosya_ozetleri.length).map((alt, i) => ({
       yol: path.join(dizin, alt), kopya: path.join(this.yedek, String(i)), sha: niyet.dosya_ozetleri[i]!,
     }));
-    const kayitYedegi = yedekler.pop()!;
+    const kayitYedegi = yedekler.splice(dosyalar(this.ad).length - 1, 1)[0]!;
     if (yedekler[2]?.sha !== niyet.cekimler_sha_eski || kayitYedegi.sha === null) throw new Error("iş kaydı yedeği eksik");
     paketGeriAl(this.ad, paket, this.paketAra, niyet.paket_video_sha_eski);
     const hatalar = geriYukle(dizin, yedekler);
@@ -169,6 +159,7 @@ export class MuzikDegisimi {
 
   temizle(): void {
     try {
+      eskiVaryantCiktilariniSil(this.k, this.ad, isDizini(this.k, this.ad));
       fs.rmSync(this.paketAra, { recursive: true, force: true });
       for (const ad of [NIYET, BITTI]) fs.rmSync(path.join(this.yedek, ad), { force: true });
       fs.rmSync(this.yedek, { recursive: true, force: true });

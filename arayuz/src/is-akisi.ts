@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { type Ajan, type AjanAsamasi } from "./ajan.js";
 import { KILIT_ILETISI, type Butunluk, type Izin } from "./butunluk.js";
+import { CEKIM_YENIDEN_DOSYASI, CekimYenilemesi, cekimYenidenBekliyor, cekimYenidenSonucuYaz } from "./cekim-yeniden.js";
 import { CEKIMLER_AZAMI, cekimlerOku, donmusTabloOku, guvenliIsDizini, kaynakAnaliziOkuyucu, tabloKaynaklariVar, videoKimligi } from "./cekimler-oku.js";
 import { cekimMuziginiHazirla, cekimleriDogrula, cekimleriKur, ffprobeBoyut, ffprobeSure, metniDondur, onayliMetniDogrula, paketiKur, sfxDosyasi, type BoyutOlcer, type KapiUyarisi, type SureOlcer } from "./dondur.js";
 import { kancayiAyir, kelimeAzamiOku, metinSorunu, oyunBilgisi, type OyunHam } from "./kanca.js";
@@ -23,8 +24,8 @@ import { ADIMLAR, ADIM_SURELERI_AZAMI, type Adim, type AdimSuresi, type IsKaydi,
 import { duzDosyaOku } from "./duz-dosya.js";
 import { ayiracMi, kontrolAyristir, maddeSatiri, SATIR_BAYT_AZAMI } from "./kontrol-raporu.js";
 import { ihlaliSinifla, kurbanKaydi, KURBAN_ILETISI } from "./ihlal.js";
-import { KONTROL_DOSYALARI, dosyalariYedekle, duzDosyayiKopyala, geriYukle, jsonOku, jsonYaz, paketiDegistir, yanKosuDizininiDenetle as taslakDizininiDenetle } from "./yan-kosu.js";
-import { CekimYenidenSonuc, VaryantDosyasi, VaryantKimligi, varyantIsAdi, varyantMetni, type CekimYenidenDurumu, type VaryantKaydi } from "./varyantlar.js";
+import { duzDosyayiKopyala, jsonOku, jsonYaz, paketiDegistir, yanKosuDizininiDenetle as taslakDizininiDenetle } from "./yan-kosu.js";
+import { CekimYenidenSonuc, VARYANT_AD_SONEKI, VARYANT_DOSYASI, VaryantKimligi, varyantArtiklariniSil, varyantDosyasiniOku, varyantIsAdi, varyantMetni, varyantlariEskit, type CekimYenidenDurumu, type VaryantKaydi } from "./varyantlar.js";
 import { anlatimZamanlariniDogrula, zamanAlanlariniEsle, zamanDizisiniEsle, zamanEsle } from "./varyant-zaman.js";
 import { adGecerli, gercekYol, icinde, isYolu, type Kokler } from "./yollar.js";
 
@@ -66,8 +67,6 @@ const BAKIS_AZAMI = 500;
 const KARE_NEDEN_AZAMI = 200;
 const KONU_DEGISTI = "konu değişti; keşfi yenile";
 const YASAKLI_KARAKTER = /[\p{Cc}\p{Cf}\u2028\u2029]/gu;
-const VARYANT_DOSYASI = "varyantlar.json";
-const CEKIM_YENIDEN_DOSYASI = "cekim-yeniden.json";
 const ZAMAN_DOSYASI = "zaman/anlatim.json";
 const ZAMAN_AZAMI = 1024 * 1024;
 const SfxYolu = z.object({ dosya: z.string().regex(/^ses\/sfx\/m-[a-z0-9]{10}\.wav$/u) });
@@ -243,7 +242,7 @@ export class IsAkisi {
     if (this.bekleyenMuzikDegisimleri.has(ad) || (kayit.asama === "bitti" && isKosusuVar(this.b.sira, ad, etiket))) {
       throw new Cakisma("işte yan koşu var", "kullanimda");
     }
-    if (kayit.asama === "bitti") this.muzikToparlamaKapisi(ad);
+    if (kayit.asama === "bitti") this.yanKosuToparlamaKapisi(ad);
     const sha = kayit.cekimler_sha;
     if (sha === null) throw new Cakisma("çekim tablosu yok; önce kurgu", "tablo_yok");
     if (!cekimlerOku(this.b.k, ad, kayit).kaynaklar_var) throw new Cakisma(TASLAK_KAYNAK_YOK, "kaynak_yok");
@@ -536,7 +535,7 @@ export class IsAkisi {
     this.kurcalandiDenetle(kayit);
     if (kayit.asama === "bitti" && kayit.paket) {
       this.yanKosuBosMu(ad);
-      this.muzikToparlamaKapisi(ad);
+      this.yanKosuToparlamaKapisi(ad);
       this.muzikDegisimKapisi(ad, kayit);
       muzikDegisimPaketYolu(this.b.k, ad, kayit.paket);
     } else if (kayit.asama === "bitti" || kayit.adimlar.kur === "bitti") {
@@ -629,6 +628,11 @@ export class IsAkisi {
     if (muzikDegisimiBekliyor(this.b.k, ad)) throw new Cakisma("müzik değişimi geri yükleme bekliyor", "muzik_geri_yukleme");
   }
 
+  private yanKosuToparlamaKapisi(ad: string): void {
+    this.muzikToparlamaKapisi(ad);
+    if (cekimYenidenBekliyor(this.b.k, ad)) throw new Cakisma("çekim yenileme geri yükleme bekliyor", "cekim_geri_yukleme");
+  }
+
   private async muzikDegisimKosusu(ad: string, secim: NonNullable<IsKaydi["muzik_secim"]>, sinyal: AbortSignal): Promise<void> {
     const { k, motor } = this.b;
     const kayit = this.varOlan(ad, false);
@@ -637,7 +641,7 @@ export class IsAkisi {
     let hata: string | null = null;
     try {
       sinyal.throwIfAborted();
-      this.muzikToparlamaKapisi(ad);
+      this.yanKosuToparlamaKapisi(ad);
       this.muzikDegisimKapisi(ad, kayit);
       if (kayit.asama !== "bitti" || !kayit.paket) throw new Cakisma("işin bitmiş paketi yok", "is_bitti");
       const { paket, tarih } = muzikDegisimPaketYolu(k, ad, kayit.paket);
@@ -674,10 +678,12 @@ export class IsAkisi {
       kosu.asamayiYaz("paket_hazir", yeniPaket);
       paketiDegistir(paket, kosu.paketAra, yeniPaket, ad, () => {
         this.yaz(ad, { ...guncel, paket, muzik_secim: secim }, true, false);
+        varyantlariEskit(this.taslakIsDizini(ad));
         kosu.asamayiYaz("kayit_yazildi");
       }, (asama) => kosu.asamayiYaz(asama));
       muzikDegisimSonucuYaz(k, ad, muzikDegisimSonucu(k, ad, null));
       kosu.tamamla();
+      this.varyantBellek.delete(ad);
       this.yazilamayanMuzikSonuclari.delete(ad);
       temizlenebilir = true;
     } catch (h) {
@@ -769,6 +775,7 @@ export class IsAkisi {
     const tablo = this.bitmisIsKapisi(ad, kayit);
     if (!Number.isSafeInteger(sira) || sira < 0 || sira >= tablo.cekimler.length) throw new GecersizGirdi("çekim sırası geçersiz");
     this.yanKosuBosMu(ad);
+    this.yanKosuToparlamaKapisi(ad);
     this.kaynakKapisi(tablo);
     this.cekimYenidenBellek.set(ad, { durum: "sirada", sira, hata: null });
     void this.b.sira.ekle(`cekim-yeniden:${ad}`, (sinyal) => this.cekimYenidenKosusu(ad, sira, not, sinyal)).catch(() => {
@@ -781,15 +788,14 @@ export class IsAkisi {
     const { k, motor } = this.b;
     const kayit = this.varOlan(ad, false);
     const dizin = this.taslakIsDizini(ad);
-    let yedek: string | undefined;
-    let paketAra: string | undefined;
-    let yedekler: ReturnType<typeof dosyalariYedekle> | undefined;
-    let guncel = kayit;
+    let islem: CekimYenilemesi | undefined;
+    let geriAlindi = false;
     let hata: string | null = null;
     this.cekimYenidenBellek.set(ad, { durum: "calisiyor", sira, hata: null });
     const altDizinler = ["ara", "ara/cekim", "taslak", "ses", "zaman", "cikti", "kontrol"];
     try {
       sinyal.throwIfAborted();
+      this.yanKosuToparlamaKapisi(ad);
       const tablo = this.bitmisIsKapisi(ad, kayit);
       this.kaynakKapisi(tablo);
       for (const alt of altDizinler) taslakDizininiDenetle(path.join(dizin, alt));
@@ -801,12 +807,7 @@ export class IsAkisi {
       const onceki = tablo.cekimler[sira];
       if (!onceki) throw new GecersizGirdi("çekim sırası geçersiz");
 
-      const ara = path.join(dizin, "ara");
-      fs.mkdirSync(ara, { recursive: true });
-      yedek = fs.mkdtempSync(path.join(ara, "cekim-yedek-"));
-      yedekler = dosyalariYedekle(dizin, yedek, ["cekimler.json", video, "taslak/kurgu.json", ...KONTROL_DOSYALARI]);
-      // SHA yedekteki tabloya aittir ve geri yükleme sırasında kayıtla birlikte geri alınır.
-      jsonYaz(path.join(yedek, "kayit.json"), { cekimler_sha: tablo.sha });
+      islem = CekimYenilemesi.baslat(k, ad, kayit, sira);
       taslakYaz(k, ad, "kurgu.json", JSON.stringify({ ayar: tablo.ayar, cekimler: tablo.cekimler }, null, 1) + "\n");
 
       const kalip = this.kalipTalimatlari(kalipKataloguOku(k.depo), kayit.kalip);
@@ -836,7 +837,7 @@ export class IsAkisi {
         throw new Reddedildi(`yalnız çekim ${sira} yeniden dondurulabilir`);
       }
       taslakYaz(k, ad, "kurgu.json", JSON.stringify({ ayar: dondurulan.ayar, cekimler: dondurulan.cekimler }, null, 1) + "\n");
-      guncel = this.yaz(ad, { ...kayit, cekimler_sha }, true, false);
+      const guncel = this.yaz(ad, { ...kayit, cekimler_sha }, true, false);
       this.bitmisIsKapisi(ad, guncel);
       await motor.kur(ad, sinyal);
       sinyal.throwIfAborted();
@@ -845,27 +846,27 @@ export class IsAkisi {
       if (!kontrol.gecti || kontrol.rapor.trim() === "") throw new Reddedildi("çekim yenileme kontrolü geçmedi");
       sinyal.throwIfAborted();
       this.bitmisIsKapisi(ad, guncel);
-      paketAra = fs.mkdtempSync(path.join(tablo.inceleme, ".cekim-yeniden-"));
-      const yeniPaket = await motor.paket(ad, sinyal, paketAra, tablo.tarih);
+      fs.mkdirSync(islem.paketAra);
+      const yeniPaket = await motor.paket(ad, sinyal, islem.paketAra, tablo.tarih);
       sinyal.throwIfAborted();
       this.bitmisIsKapisi(ad, guncel);
-      paketiDegistir(tablo.paket, paketAra, yeniPaket, ad, () => {
-        guncel = this.yaz(ad, { ...guncel, paket: tablo.paket }, true, false);
-      });
+      const degisti = cekimler_sha !== tablo.sha;
+      paketiDegistir(tablo.paket, islem.paketAra, yeniPaket, ad, () => {
+        this.yaz(ad, { ...guncel, paket: tablo.paket }, true, false);
+        if (degisti) varyantlariEskit(dizin);
+      }, undefined, !degisti);
+      cekimYenidenSonucuYaz(k, ad, { durum: "bitti", sira, hata: null });
+      islem.tamamla();
+      if (degisti) this.varyantBellek.delete(ad);
+      islem.temizle();
     } catch (h) {
       hata = kisalt(h instanceof Error ? h.message : "çekim yenileme başarısız");
-      if (yedekler) {
+      if (islem) {
         try {
-          this.taslakIsDizini(ad);
-          for (const alt of altDizinler) taslakDizininiDenetle(path.join(dizin, alt));
-          const hatalar = geriYukle(dizin, yedekler);
-          if (!hatalar.includes("cekimler.json") && guncel !== kayit) {
-            isYaz(k, ad, kayit);
-            this.bellek.delete(ad);
-          }
-          if (hatalar.length) throw new Error(hatalar.join(", "));
+          islem.geriAl();
+          this.bellek.delete(ad);
+          geriAlindi = true;
         } catch (geriAlma) {
-          yedek = undefined; // sorunlu geri yüklemede doğrulanmış yedek korunur
           hata = kisalt(`geri yükleme başarısız: ${geriAlma instanceof Error ? geriAlma.message : "çekim yenileme"}`);
         }
       }
@@ -876,17 +877,18 @@ export class IsAkisi {
         this.yaz(ad, { ...this.varOlan(ad, false), kurcalandi: true }, false, false);
       }
     } finally {
-      for (const yol of [yedek, paketAra && (hata === null || !fs.existsSync(path.join(paketAra, "eski"))) ? paketAra : undefined]) {
-        if (yol) fs.rmSync(yol, { recursive: true, force: true });
-      }
       this.bellekTemizle(ad);
     }
-    const sonuc = { durum: hata === null ? "bitti" as const : "hata" as const, sira, hata };
+    this.cekimYenidenBellek.delete(ad);
+    if (hata === null) return;
+    const sonuc = { durum: "hata" as const, sira, hata };
     this.cekimYenidenBellek.set(ad, sonuc);
     try {
-      const yol = this.yanKosuDosyasi(ad, CEKIM_YENIDEN_DOSYASI);
-      fs.mkdirSync(path.dirname(yol), { recursive: true });
-      jsonYaz(yol, sonuc);
+      cekimYenidenSonucuYaz(k, ad, sonuc);
+      if (islem && geriAlindi) {
+        islem.tamamla();
+        islem.temizle();
+      }
       this.cekimYenidenBellek.delete(ad);
     } catch {
       /* durum bellekte kalır */
@@ -896,18 +898,14 @@ export class IsAkisi {
   private varyantKayitlari(ad: string): VaryantKaydi[] {
     const bellek = this.varyantBellek.get(ad);
     if (bellek) return bellek;
-    const ham = jsonOku(this.yanKosuDosyasi(ad, VARYANT_DOSYASI), 16 * 1024);
-    if (ham === undefined) return [];
-    const sonuc = VaryantDosyasi.safeParse(ham);
-    if (!sonuc.success) throw new Reddedildi("varyant kayıtları okunamadı");
-    return sonuc.data.ogeler.map((o) => o.durum === "sirada" || o.durum === "calisiyor"
+    return varyantDosyasiniOku(this.taslakIsDizini(ad)).map((o) => o.durum === "sirada" || o.durum === "calisiyor"
       ? { ...o, durum: "hata", hata: "varyant koşusu yarıda kaldı" }
       : o);
   }
 
   private varyantlariYaz(ad: string, ogeler: VaryantKaydi[]): void {
     this.varyantBellek.set(ad, ogeler);
-    const yol = this.yanKosuDosyasi(ad, VARYANT_DOSYASI);
+    const yol = this.yanKosuDosyasi(ad, path.basename(VARYANT_DOSYASI));
     fs.mkdirSync(path.dirname(yol), { recursive: true });
     jsonYaz(yol, { ogeler });
   }
@@ -938,7 +936,10 @@ export class IsAkisi {
   }
 
   private varyantMetinSorunu(kanca: string, govde: string, kayit: IsKaydi, azami: number): string | null {
+    if (govde.trim() === "") return "onaylı metin tek cümle: varyant için gövde yok";
+    if (/[\n\r]/u.test(kanca)) return "kanca tek cümle olmalı";
     if (kanca.trim() === "" || kanca.length > 400 || gizliKarakterVar(kanca)) return "kanca 1–400 karakter olmalı ve gizli karakter içermemeli";
+    if (kancayiAyir(kanca, kayit.oyun).govde.trim() !== "") return "kanca tek cümle olmalı";
     return metinSorunu(varyantMetni(kanca, govde), kayit.oyun, azami);
   }
 
@@ -952,17 +953,21 @@ export class IsAkisi {
     const kayit = this.varOlan(ad, false);
     const tablo = this.bitmisIsKapisi(ad, kayit);
     this.yanKosuBosMu(ad);
-    this.kaynakKapisi(tablo);
-    const ogeler = this.varyantKayitlari(ad);
-    const kimlik = VaryantKimligi.options.find((v) => !ogeler.some((o) => o.kimlik === v));
-    if (kimlik === undefined) throw new Cakisma("en çok üç varyant üretilebilir", "sinir");
+    this.yanKosuToparlamaKapisi(ad);
     const { kanca: eskiKanca, govde } = kancayiAyir(tablo.metin, kayit.oyun);
     const neden = this.varyantMetinSorunu(kanca, govde, kayit, kelimeAzamiOku(this.b.k.depo));
     if (neden !== null) throw new Reddedildi(neden);
+    this.kaynakKapisi(tablo);
+    const ogeler = this.varyantKayitlari(ad);
+    const isler = new Set(isListele(this.b.k));
+    const kimlik = VaryantKimligi.options.find((v) => {
+      const adayi = varyantIsAdi(ad, v);
+      return !ogeler.some((o) => o.kimlik === v) && !this.bellek.has(adayi) && !isler.has(adayi) &&
+        !fs.lstatSync(isYolu(this.b.k, adayi), { throwIfNoEntry: false });
+    });
+    if (kimlik === undefined) throw new Cakisma("en çok üç varyant üretilebilir", "sinir");
     this.anlatimZamanlariniOku(tablo.dizin);
     const varyantAd = varyantIsAdi(ad, kimlik);
-    const varyantDizini = this.taslakIsDizini(varyantAd);
-    if (fs.lstatSync(varyantDizini, { throwIfNoEntry: false })) throw new Cakisma("varyant iş dizini kullanımda", "kullanimda");
     this.yeniVaryantMedyaYolu(tablo.paket, kimlik);
     const kayitlar: VaryantKaydi[] = [...ogeler, { kimlik, kanca: kanca.trim(), durum: "sirada", sure_sn: null, kontrol: null, hata: null, medya: null, olusturma: this.simdi() }];
     const yanit = this.varyantlarOku(ad, kayitlar);
@@ -999,7 +1004,9 @@ export class IsAkisi {
     const sonuc = { ...ogeler.at(-1)!, durum: "calisiyor" as VaryantKaydi["durum"] };
     const kayitlar = [...ogeler.slice(0, -1), sonuc];
     let yayinlanan: string | undefined;
+    let dizinOlusturuldu = false;
     try {
+      this.yanKosuToparlamaKapisi(ad);
       const anaKapi = () => {
         sinyal.throwIfAborted();
         const kayit = this.varOlan(ad, false);
@@ -1015,8 +1022,10 @@ export class IsAkisi {
       for (const alt of ["ses", "dokum"]) taslakDizininiDenetle(path.join(tablo.dizin, alt));
       const eskiZaman = this.anlatimZamanlariniOku(tablo.dizin);
       const hedef = this.yeniVaryantMedyaYolu(tablo.paket, sonuc.kimlik);
+      if (this.bellek.has(varyantAd)) throw new Cakisma("varyant iş adı kullanımda", "kullanimda");
       this.varyantlariYaz(ad, kayitlar); // ücretli çağrıdan önce slot diskte ayrılır
       fs.mkdirSync(dizin);
+      dizinOlusturuldu = true;
       fs.writeFileSync(path.join(dizin, "metin.txt"), metin, { flag: "wx" });
       fs.symlinkSync(kaynakBagi, path.join(dizin, "kaynak"), "dir");
       fs.mkdirSync(path.join(dizin, "ses"));
@@ -1116,6 +1125,12 @@ export class IsAkisi {
         this.varyantBellek.delete(ad);
       } catch {
         /* durum bellekte kalır, diskte ayrılmış ücretli slot tekrar kullanılmaz */
+      }
+    } finally {
+      try {
+        if (dizinOlusturuldu) varyantArtiklariniSil(k, varyantAd, true);
+      } catch {
+        console.warn(`varyant geçici dosyaları temizlenemedi (${varyantAd})`);
       }
     }
   }
@@ -1253,7 +1268,9 @@ export class IsAkisi {
     const kes = (s: string, uzunluk: number): string => s.slice(0, uzunluk).replace(/-+$/u, "");
     for (let n = 1; n < 1000; n++) {
       const sonek = n === 1 ? "" : `-${n}`;
-      const ad = kes(taban, AZAMI_AD - sonek.length) + sonek;
+      let ad = kes(taban, AZAMI_AD - sonek.length) + sonek;
+      const varyantSonu = VARYANT_AD_SONEKI.exec(ad)?.[0];
+      if (varyantSonu) ad = kes(ad.slice(0, -varyantSonu.length), AZAMI_AD - varyantSonu.length - 2) + varyantSonu + "-k";
       if (!adGecerli(ad)) throw new GecersizGirdi(`geçersiz iş adı üretildi: ${ad}`);
       if (!this.bellek.has(ad) && !fs.existsSync(isYolu(this.b.k, ad))) return ad;
     }

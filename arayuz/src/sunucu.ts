@@ -22,6 +22,7 @@ import { ozgunlukOlustur } from "./ozgunluk.js";
 import { surelerOlustur } from "./sureler.js";
 import { isKanali, kesifKanali, type OlayYayini, type Sira } from "./sira.js";
 import { stiller } from "./stiller.js";
+import { VaryantKimligi, varyantArtiklariniSil, varyantIsAdi } from "./varyantlar.js";
 import { ADIMLAR, SfxSecimSemasi, type IsKaydi, type Olay } from "./tipler.js";
 import { TodoEkleGirdisi, TodoGuncelleGirdisi, Todolar, todoOnerileri } from "./todolar.js";
 import { API_SURUMU, OZELLIKLER } from "./yetenekler.js";
@@ -660,6 +661,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
         if (b.butunluk.kilitli || sinyal.aborted) return;
         const kaynak = g.anahtarlar.includes("kaynaklar");
         const ara = g.anahtarlar.includes("ara");
+        if (!kaynak && !ara) return;
         for (const ad of new Set(g.isler ?? b.is.listele())) {
           if (bakimIsKaydi(ad)?.asama !== "bitti" || isKosusuVar(b.sira, ad)) continue;
           for (const sil of [kaynak ? kaynaklariSil : null, ara ? araSil : null]) {
@@ -667,6 +669,14 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
               sil?.(b.k, ad);
             } catch (h) {
               console.warn(`bakım temizliği tamamlanamadı (${ad}): ${h instanceof Error ? h.name : typeof h}`);
+            }
+          }
+          for (const kimlik of VaryantKimligi.options) {
+            const varyantAd = varyantIsAdi(ad, kimlik);
+            try {
+              varyantArtiklariniSil(b.k, varyantAd);
+            } catch (h) {
+              console.warn(`varyant bakım temizliği tamamlanamadı (${varyantAd}): ${h instanceof Error ? h.name : typeof h}`);
             }
           }
         }

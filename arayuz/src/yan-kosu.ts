@@ -85,6 +85,7 @@ export function jsonYaz(yol: string, veri: unknown): void {
 export function paketiDegistir(
   paket: string, ara: string, yeni: string, ad: string, kaydet: () => void,
   asamaDegisti?: (asama: "eski_ayrildi" | "yeni_yerinde") => void,
+  kancalariKoru = false,
 ): void {
   if (path.dirname(yeni) !== ara || !fs.lstatSync(yeni).isDirectory() ||
       duzDosyaSha(path.join(yeni, `${ad}.mp4`)) === null) throw new Reddedildi("yeni paket reddedildi");
@@ -93,8 +94,10 @@ export function paketiDegistir(
   const yeniKancalar = path.join(yeni, "kancalar");
   yanKosuDizininiDenetle(kancalar);
   yanKosuDizininiDenetle(yeniKancalar);
-  if (fs.existsSync(kancalar)) {
-    fs.cpSync(kancalar, yeniKancalar, { recursive: true, force: false, verbatimSymlinks: true });
+  if (kancalariKoru) {
+    if (fs.existsSync(kancalar)) fs.cpSync(kancalar, yeniKancalar, { recursive: true, force: false, verbatimSymlinks: true });
+  } else {
+    fs.rmSync(yeniKancalar, { recursive: true, force: true });
   }
   const eski = path.join(ara, "eski");
   fs.renameSync(paket, eski);
@@ -108,6 +111,18 @@ export function paketiDegistir(
     fs.renameSync(eski, paket);
     throw h;
   }
+}
+
+export function paketGeriAl(ad: string, paket: string, paketAra: string, eskiSha: string): void {
+  yanKosuDizininiDenetle(paketAra);
+  const eski = path.join(paketAra, "eski");
+  yanKosuDizininiDenetle(eski);
+  if (fs.existsSync(eski)) {
+    if (duzDosyaSha(path.join(eski, `${ad}.mp4`)) !== eskiSha) throw new Error("eski paket videosu doğrulanamadı");
+    if (fs.existsSync(paket)) fs.renameSync(paket, path.join(paketAra, "geri-alinan"));
+    fs.renameSync(eski, paket);
+  }
+  if (duzDosyaSha(path.join(paket, `${ad}.mp4`)) !== eskiSha) throw new Error("geri yüklenen paket videosu doğrulanamadı");
 }
 
 export function jsonOku(yol: string, sinir: number): unknown {

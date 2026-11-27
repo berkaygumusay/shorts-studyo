@@ -22,6 +22,7 @@ import { gercekCalistirici, Motor, type Calistirici, type SurecKaydi } from "./m
 import { Oturum } from "./oturum.js";
 import { motorSatirlari } from "./motor-gunlugu.js";
 import { muzikDegisimleriniToparla } from "./muzik-degisim.js";
+import { cekimYenilemeleriniToparla } from "./cekim-yeniden.js";
 import { muzikKoku, muzikKokunuHazirla } from "./muzik.js";
 import { kaydetVeYayinla, OlayYayini, Rezervasyon, Sira, YAZ_ONEKI } from "./sira.js";
 import { sunucuyuKur } from "./sunucu.js";
@@ -362,6 +363,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
     const ozet = { isler: 0, kesifler: 0, okunamayan: 0 };
     const baslangiciTamamla = (): void => {
       muzikDegisimleriniToparla(k);
+      cekimYenilemeleriniToparla(k);
       const yarida = yaridaKalanlariIsaretle(k);
       ozet.isler = yarida.isler.length;
       ozet.kesifler = yarida.kesifler.length;

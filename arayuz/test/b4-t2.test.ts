@@ -140,6 +140,14 @@ it("kaynaklar olmadan sesi değiştirir ve aynı tarihli paketi günceller", asy
   yaz(path.join(paketYolu(), "inceleme-notu.txt"), "inceleme notu");
   yaz(path.join(paketYolu(), "kapak", "kapak-2.jpg"), "artık kapak");
   yaz(path.join(paketYolu(), "kancalar", "v-1.mp4"), "varyant");
+  yaz(isYolu("cikti/film-v-1.mp4", "film-v-1"), "önceki sürümün varyant çıktısı");
+  yaz(isYolu("ses/anlatim/ham.mp3", "film-v-1"), "ham ses");
+  const medya = "/api/is/film/varyant/v-1/medya/video";
+  yaz(isYolu("ara/varyantlar.json"), JSON.stringify({ ogeler: [
+    { kimlik: "v-1", kanca: "Look inside GTA 6.", durum: "bitti", sure_sn: 4, kontrol: null, hata: null, medya, olusturma: "2026-11-27T00:00:00Z" },
+    { kimlik: "v-2", kanca: "Look inside GTA 6.", durum: "hata", sure_sn: null, kontrol: null, hata: "kontrol", medya: null, olusturma: "2026-11-27T00:00:00Z" },
+  ] }));
+  expect((await iste(medya)).status).toBe(200);
   expect(await durum()).toEqual({ durum: "yok", hata: null, muzik: null });
   const birak = beklet("baska");
   try {
@@ -158,7 +166,13 @@ it("kaynaklar olmadan sesi değiştirir ve aynı tarihli paketi günceller", asy
   expect(fs.readFileSync(path.join(paketYolu(), "film.mp4"), "utf8")).toBe("yeni paket videosu");
   expect(fs.existsSync(path.join(paketYolu(), "inceleme-notu.txt"))).toBe(false);
   expect(fs.readdirSync(path.join(paketYolu(), "kapak")).sort()).toEqual(["kapak-1.jpg", "kapak.json"]);
-  expect(fs.readFileSync(path.join(paketYolu(), "kancalar", "v-1.mp4"), "utf8")).toBe("varyant");
+  expect(fs.existsSync(path.join(paketYolu(), "kancalar"))).toBe(false);
+  expect(fs.existsSync(isYolu("cikti", "film-v-1"))).toBe(false);
+  expect(fs.readFileSync(isYolu("ses/anlatim/ham.mp3", "film-v-1"), "utf8")).toBe("ham ses");
+  expect(JSON.parse(oku("ara/varyantlar.json")).ogeler).toMatchObject([
+    { durum: "eski", hata: "ana video değişti", medya: null }, { durum: "hata", hata: "kontrol", medya: null },
+  ]);
+  expect((await iste(medya)).status).toBe(404);
   const { adaylar: kapak } = JSON.parse(fs.readFileSync(path.join(paketYolu(), "kapak", "kapak.json"), "utf8"));
   expect(JSON.parse(fs.readFileSync(path.join(paketYolu(), "paket-bilgi.json"), "utf8"))).toEqual({ tarih: "2025-01-02", muzik_gecici: true, kapak });
   expect(fs.readdirSync(k.inceleme)).toEqual(["2025-01-02-film"]);

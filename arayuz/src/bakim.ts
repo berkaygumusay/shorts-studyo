@@ -3,6 +3,7 @@
 // (belgedeki örnekte yok; yalnız gerektiğinde bulunur).
 import fs from "node:fs";
 import path from "node:path";
+import { VaryantKimligi, varyantIsAdi } from "./varyantlar.js";
 import { adGecerli, type Kokler } from "./yollar.js";
 
 export type BakimKalemi = { anahtar: string; ad: string; boyut: number; adet: number; silinebilir: boolean; aciklama: string };
@@ -126,6 +127,15 @@ async function dizinMi(yol: string): Promise<boolean> {
   }
 }
 
+async function isKaydiVar(dizin: string): Promise<boolean> {
+  try {
+    await fs.promises.lstat(path.join(dizin, "is.json"));
+    return true;
+  } catch (h) {
+    return (h as NodeJS.ErrnoException).code !== "ENOENT";
+  }
+}
+
 export async function bakimOlc(k: Kokler, s: BakimSecenekleri): Promise<BakimYaniti> {
   const y = new Yuruyus(s.azamiGirdi ?? BAKIM_AZAMI_GIRDI, s.azamiMs ?? BAKIM_AZAMI_MS);
   const isler: BakimIsi[] = [];
@@ -137,34 +147,56 @@ export async function bakimOlc(k: Kokler, s: BakimSecenekleri): Promise<BakimYan
   let bitmisKaynak = 0;
   let bitmisAra = 0;
 
+  const dizinler = new Map<string, boolean>();
   for (const ad of (await altDizinler(k.isler)).sort()) {
-    if (y.eksik) break;
+    if (!y.harca()) break;
     if (!adGecerli(ad)) continue;
     const dizin = path.join(k.isler, ad);
     if (!(await dizinMi(dizin))) continue;
+    dizinler.set(ad, await isKaydiVar(dizin));
+  }
+  const varyantlar = new Map<string, string[]>();
+  const varyantAdlari = new Set<string>();
+  for (const [ad, kayitVar] of dizinler) {
+    if (!kayitVar) continue;
+    const bagli = VaryantKimligi.options.map((kimlik) => varyantIsAdi(ad, kimlik))
+      .filter((aday) => dizinler.get(aday) === false && !varyantAdlari.has(aday));
+    if (bagli.length === 0) continue;
+    varyantlar.set(ad, bagli);
+    for (const varyant of bagli) varyantAdlari.add(varyant);
+  }
+
+  for (const ad of dizinler.keys()) {
+    if (y.eksik) break;
+    if (varyantAdlari.has(ad)) continue;
     let boyut = 0;
     let kaynakBoyut = 0;
     const bitti = s.bitti?.(ad) ?? false;
-    for (const alt of (await altDizinler(dizin)).sort()) {
-      if (!y.harca()) break;
-      let c = yeniSay();
-      let kok = 0;
-      try {
-        const yol = path.join(dizin, alt);
-        const st = await fs.promises.lstat(yol);
-        if (st.isDirectory()) c = await y.say(yol); // bağ olan alt dizin izlenmez (lstat)
-        else if (y.yeni(st)) kok = st.size;
-      } catch {
-        continue; // ajan sürerken kayboldu
-      }
-      boyut += c.boyut + kok;
-      if (alt === "kaynak") {
-        kaynakBoyut += c.boyut + kok;
-        kaynakAdet += c.video;
-      } else if (ARA_DIZINLERI.has(alt)) {
-        araToplam += c.boyut;
-        araAdet += c.dosya;
-        if (bitti) bitmisAra += c.boyut;
+    for (const dizinAdi of [ad, ...(varyantlar.get(ad) ?? [])]) {
+      if (y.eksik) break;
+      const dizin = path.join(k.isler, dizinAdi);
+      if (!(await dizinMi(dizin))) continue;
+      for (const alt of (await altDizinler(dizin)).sort()) {
+        if (!y.harca()) break;
+        let c = yeniSay();
+        let kok = 0;
+        try {
+          const yol = path.join(dizin, alt);
+          const st = await fs.promises.lstat(yol);
+          if (st.isDirectory()) c = await y.say(yol); // bağ olan alt dizin izlenmez (lstat)
+          else if (y.yeni(st)) kok = st.size;
+        } catch {
+          continue; // ajan sürerken kayboldu
+        }
+        boyut += c.boyut + kok;
+        if (alt === "kaynak" && dizinAdi === ad) {
+          kaynakBoyut += c.boyut + kok;
+          kaynakAdet += c.video;
+        } else if (ARA_DIZINLERI.has(alt) || (alt === "cikti" && dizinAdi !== ad)) {
+          araToplam += c.boyut;
+          araAdet += c.dosya;
+          if (bitti) bitmisAra += c.boyut;
+        }
       }
     }
     if (bitti) bitmisKaynak += kaynakBoyut;
