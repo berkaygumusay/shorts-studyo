@@ -148,12 +148,12 @@ it("kaynaklar olmadan sesi değiştirir ve aynı tarihli paketi günceller", asy
     { kimlik: "v-2", kanca: "Look inside GTA 6.", durum: "hata", sure_sn: null, kontrol: null, hata: "kontrol", medya: null, olusturma: "2026-11-27T00:00:00Z" },
   ] }));
   expect((await iste(medya)).status).toBe(200);
-  expect(await durum()).toEqual({ durum: "yok", hata: null, muzik: null });
+  expect(await durum()).toEqual({ durum: "yok", hata: null, muzik: null, eskiyecek_varyant: 1 });
   const birak = beklet("baska");
   try {
     expect((await degistir()).status).toBe(202);
     expect(sira.bekleyenler()).toContain("muzik-degisim:film");
-    expect(await durum()).toMatchObject({ durum: "sirada" });
+    expect(await durum()).toMatchObject({ durum: "sirada", eskiyecek_varyant: 1 });
     expect(argv).toEqual([]);
   } finally {
     birak();
@@ -176,7 +176,7 @@ it("kaynaklar olmadan sesi değiştirir ve aynı tarihli paketi günceller", asy
   const { adaylar: kapak } = JSON.parse(fs.readFileSync(path.join(paketYolu(), "kapak", "kapak.json"), "utf8"));
   expect(JSON.parse(fs.readFileSync(path.join(paketYolu(), "paket-bilgi.json"), "utf8"))).toEqual({ tarih: "2025-01-02", muzik_gecici: true, kapak });
   expect(fs.readdirSync(k.inceleme)).toEqual(["2025-01-02-film"]);
-  expect(await durum()).toEqual({ durum: "bitti", hata: null, muzik: { gecici: true, ad: null, kimlik: null } });
+  expect(await durum()).toEqual({ durum: "bitti", hata: null, muzik: { gecici: true, ad: null, kimlik: null }, eskiyecek_varyant: 0 });
   expect(olaylariOku(k, AD, 0)).toEqual(expect.arrayContaining([expect.objectContaining({ tur: "motor" })]));
 });
 
@@ -281,6 +281,7 @@ it.each(["paket öncesi", "iki taşıma arası", "paket yerinde", "kayıt yazıl
       expect(u.is.muzikDegisimDurumu(AD)).toEqual({
         durum: "hata", hata: "sunucu kapandı; önceki müzik geri yüklendi",
         muzik: { kimlik: "m-abcdefghij", ad: "Eski", gecici: false },
+        eskiyecek_varyant: 0,
       });
       if (asama === "eski sürüm") {
         expect(isOku(k, AD)).toMatchObject({ paket: once.paket, cekimler_sha: once.cekimler_sha });
@@ -312,7 +313,7 @@ it("geri yükleme yarıda başarısızsa yedekleri saklar ve yeni açılışta y
     await sira.bosalt();
     expect(await durum()).toMatchObject({ durum: "hata", hata: expect.stringContaining("geri yükleme başarısız") });
     expect((await degistir()).status).toBe(409);
-    expect((await iste("/api/bakim/temizle", { anahtarlar: ["ara"] })).status).toBe(202);
+    expect((await iste("/api/bakim/temizle", { anahtarlar: ["ara"], isler: [AD] })).status).toBe(202);
     await sira.bosalt();
     const yedekKoku = isYolu("ara/muzik-yedek");
     const yedek = path.join(yedekKoku, fs.readdirSync(yedekKoku)[0]!);
@@ -426,21 +427,37 @@ it("yan koşu sürerken 409, kilitliyken 423 ve kurcalanmış kayıtta 422 verir
   expect(argv).toEqual([]);
 });
 
-it("bakım yalnız bitmiş ve boşta olan işleri temizler, önbelleği yeniler", async () => {
+it("bakım iş seçimi olmadan temizlik başlatmaz ve iş adlarını doğrular", async () => {
+  isKur();
+  yaz(isYolu("kaynak/A.mp4"), "kaynak");
+  for (const secim of [{}, { isler: [] }]) {
+    const yanit = await iste("/api/bakim/temizle", { anahtarlar: ["kaynaklar"], ...secim });
+    expect(yanit.status).toBe(400);
+    expect(await yanit.json()).toEqual({ hata: "temizlenecek işleri seç" });
+  }
+  for (const isler of [AD, [AD, "../baska"], Array.from({ length: 201 }, (_, i) => `is-${i}`)]) {
+    expect((await iste("/api/bakim/temizle", { anahtarlar: ["kaynaklar"], isler })).status).toBe(400);
+  }
+  await sira.bosalt();
+  expect(oku("kaynak/A.mp4")).toBe("kaynak");
+});
+
+it("bakım yalnız seçilen bitmiş ve boşta işleri temizler, önbelleği yeniler", async () => {
   isKur();
   isKur("uret", { asama: "uretim", durum: "durduruldu", paket: null });
   isKur("yan-kosu");
-  for (const ad of [AD, "uret", "yan-kosu"]) {
+  isKur("secimsiz");
+  for (const ad of [AD, "uret", "yan-kosu", "secimsiz"]) {
     yaz(isYolu("kaynak/A.mp4", ad), "kaynak");
     yaz(isYolu("ara/cekim/anahtar.mp4", ad), "onbellek");
   }
   const bakim = async () => (await iste("/api/bakim")).json();
   const once = await bakim();
-  expect(once.kalemler.slice(0, 2)).toMatchObject([{ adet: 3, silinebilir: true }, { adet: 3, silinebilir: true }]);
-  expect((await iste("/api/bakim/temizle", { anahtarlar: ["paketler"] })).status).toBe(400);
+  expect(once.kalemler.slice(0, 2)).toMatchObject([{ adet: 4, silinebilir: true }, { adet: 4, silinebilir: true }]);
+  expect((await iste("/api/bakim/temizle", { anahtarlar: ["paketler"], isler: [AD] })).status).toBe(400);
   const birak = beklet("kapı");
   try {
-    const r = await iste("/api/bakim/temizle", { anahtarlar: ["kaynaklar", "ara"] });
+    const r = await iste("/api/bakim/temizle", { anahtarlar: ["kaynaklar", "ara"], isler: [AD, "uret", "yan-kosu"] });
     expect(r.status).toBe(202);
     expect(await r.json()).toEqual({ kabul: true });
     expect(sira.bekleyenler()).toContain("bakim");
@@ -453,8 +470,9 @@ it("bakım yalnız bitmiş ve boşta olan işleri temizler, önbelleği yeniler"
     expect(fs.existsSync(isYolu(alt))).toBe(false);
     expect(fs.existsSync(isYolu(alt, "uret"))).toBe(true);
     expect(fs.existsSync(isYolu(alt, "yan-kosu"))).toBe(true);
+    expect(fs.existsSync(isYolu(alt, "secimsiz"))).toBe(true);
   }
-  expect((await bakim()).kalemler.slice(0, 2)).toMatchObject([{ adet: 2 }, { adet: 2 }]);
+  expect((await bakim()).kalemler.slice(0, 2)).toMatchObject([{ adet: 3 }, { adet: 3 }]);
   expect((await iste("/api/bakim/temizle", { anahtarlar: ["ara"], isler: ["yan-kosu"] })).status).toBe(202);
   await sira.bosalt();
   expect(fs.existsSync(isYolu("ara", "yan-kosu"))).toBe(false);

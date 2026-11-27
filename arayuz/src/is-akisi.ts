@@ -112,6 +112,7 @@ export type TaslakDurumu = {
 
 export type MuzikDegisimDurumu = Omit<z.infer<typeof MuzikDegisimSonuc>, "durum"> & {
   durum: "yok" | "sirada" | "calisiyor" | "bitti" | "hata";
+  eskiyecek_varyant: number;
 };
 
 /** İşe ait üretim ve yan koşular aynı dosyaları kullanır. */
@@ -189,7 +190,7 @@ export class IsAkisi {
   private readonly bekleyenMuzikDegisimleri = new Set<string>();
   private readonly cekimYenidenBellek = new Map<string, z.infer<typeof CekimYenidenSonuc>>();
   private readonly varyantBellek = new Map<string, VaryantKaydi[]>();
-  private readonly yazilamayanMuzikSonuclari = new Map<string, MuzikDegisimDurumu>();
+  private readonly yazilamayanMuzikSonuclari = new Map<string, z.infer<typeof MuzikDegisimSonuc>>();
 
   /** `isler/` kökünün gerçek yolu: başlangıçta bir kez çözülür; ajan çalıştıktan sonra yeniden çözülmez. */
   readonly #islerGercek: string;
@@ -584,21 +585,24 @@ export class IsAkisi {
 
   muzikDegisimDurumu(ad: string): MuzikDegisimDurumu {
     this.varOlan(ad, false);
-    const muzik = muzikBilgisiOku(this.b.k, ad);
+    const eskiyecek_varyant = this.eskiyecekVaryantSayisi(ad);
     if (this.bekleyenMuzikDegisimleri.has(ad)) {
-      return { durum: this.b.sira.calisan() === `muzik-degisim:${ad}` ? "calisiyor" : "sirada", hata: null, muzik };
+      return { durum: this.b.sira.calisan() === `muzik-degisim:${ad}` ? "calisiyor" : "sirada", hata: null,
+        muzik: muzikBilgisiOku(this.b.k, ad), eskiyecek_varyant };
     }
     const yazilamayan = this.yazilamayanMuzikSonuclari.get(ad);
-    if (yazilamayan !== undefined) return yazilamayan;
+    if (yazilamayan !== undefined) return { ...yazilamayan, eskiyecek_varyant };
     try {
       const ara = path.join(this.taslakIsDizini(ad), "ara");
       taslakDizininiDenetle(ara);
       const dosya = duzDosyaOku(path.join(ara, "muzik-degisim.json"), undefined, 4096);
-      if (dosya.tur === "dosya" && !dosya.kesik) return MuzikDegisimSonuc.parse(JSON.parse(dosya.bytes.toString("utf8")));
+      if (dosya.tur === "dosya" && !dosya.kesik) {
+        return { ...MuzikDegisimSonuc.parse(JSON.parse(dosya.bytes.toString("utf8"))), eskiyecek_varyant };
+      }
     } catch {
       /* okunamayan durum dosyası için varsayılan */
     }
-    return { durum: "yok", hata: null, muzik: null };
+    return { durum: "yok", hata: null, muzik: null, eskiyecek_varyant };
   }
 
   private muzikDegisimKapisi(ad: string, kayit: IsKaydi) {
@@ -757,15 +761,16 @@ export class IsAkisi {
 
   cekimYenidenDurumu(ad: string): CekimYenidenDurumu {
     this.varOlan(ad, false);
+    const eskiyecek_varyant = this.eskiyecekVaryantSayisi(ad);
     const bellek = this.cekimYenidenBellek.get(ad);
-    if (bellek) return { ...bellek };
+    if (bellek) return { ...bellek, eskiyecek_varyant };
     try {
       const sonuc = CekimYenidenSonuc.safeParse(jsonOku(this.yanKosuDosyasi(ad, CEKIM_YENIDEN_DOSYASI), 4096));
-      if (sonuc.success) return sonuc.data;
+      if (sonuc.success) return { ...sonuc.data, eskiyecek_varyant };
     } catch {
       /* okunamayan durum gösterilmez */
     }
-    return { durum: "yok", sira: null, hata: null };
+    return { durum: "yok", sira: null, hata: null, eskiyecek_varyant };
   }
 
   cekimYeniden(ad: string, sira: number, not: string): IsKaydi {
@@ -903,6 +908,10 @@ export class IsAkisi {
       : o);
   }
 
+  private eskiyecekVaryantSayisi(ad: string): number {
+    return this.varyantKayitlari(ad).filter((oge) => oge.durum === "bitti").length;
+  }
+
   private varyantlariYaz(ad: string, ogeler: VaryantKaydi[]): void {
     this.varyantBellek.set(ad, ogeler);
     const yol = this.yanKosuDosyasi(ad, path.basename(VARYANT_DOSYASI));
@@ -969,6 +978,7 @@ export class IsAkisi {
     this.anlatimZamanlariniOku(tablo.dizin);
     const varyantAd = varyantIsAdi(ad, kimlik);
     this.yeniVaryantMedyaYolu(tablo.paket, kimlik);
+    this.diskDenetle();
     const kayitlar: VaryantKaydi[] = [...ogeler, { kimlik, kanca: kanca.trim(), durum: "sirada", sure_sn: null, kontrol: null, hata: null, medya: null, olusturma: this.simdi() }];
     const yanit = this.varyantlarOku(ad, kayitlar);
     yanit.ucret.karakter = Array.from(varyantMetni(kanca, govde)).length;
@@ -1052,6 +1062,7 @@ export class IsAkisi {
         if (sonuc.cekimler_sha) cekimleriDogrula(k, varyantAd, sonuc.cekimler_sha);
       };
       varyantKapi();
+      this.diskDenetle();
       await motor.seslendir(varyantAd, sinyal);
       varyantKapi();
       await motor.sik(varyantAd, sinyal);

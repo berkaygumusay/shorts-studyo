@@ -42,6 +42,7 @@ let argv: string[][];
 let ajanIstegi: Parameters<Ajan["calistir"]>[0] | undefined;
 let ajanDuzenle: (taslak: typeof TABLO) => void;
 let kilitli: boolean;
+let diskGb: number;
 let kontrolKodu: number;
 let sesKodu: number;
 let sesBekle: ((sinyal: AbortSignal | undefined) => Promise<void>) | undefined;
@@ -105,6 +106,7 @@ beforeEach(() => {
   ajanIstegi = undefined;
   ajanDuzenle = (t) => { t.cekimler[0]!.kt = 5; };
   kilitli = false;
+  diskGb = 10;
   kontrolKodu = 0;
   sesKodu = 0;
   sesBekle = undefined;
@@ -148,14 +150,14 @@ beforeEach(() => {
   }, {}, undefined, { kilitli: () => kilitli });
   const yayin = new OlayYayini();
   akis = new IsAkisi({ k, motor, sira, yayin, butunluk: butunluk as unknown as Butunluk, rezervasyon: new Rezervasyon(),
-    ajan, kesifOku: () => null, diskBosGb: () => 10,
+    ajan, kesifOku: () => null, diskBosGb: () => diskGb,
     sureOlcer: (yol) => yol.includes("-v-") ? varyantSure : 4, boyutOlcer: () => ({ w: 1920, h: 1080, sure: 30 }) });
   const degerler = ["a1".repeat(32), CEREZ];
   const oturum = new Oturum(() => degerler.shift()!);
   oturum.degistir("a1".repeat(32));
   app = sunucuyuKur({ k, is: akis, sira, yayin, butunluk, motor, oturum, port: PORT,
     kesif: { listele: () => [] } as unknown as KesifArayuzu, modeller: new AjanModelleri({ isler: k.isler, sira }),
-    diskBosGb: () => 10, turler: {} });
+    diskBosGb: () => diskGb, turler: {} });
 });
 
 afterEach(async () => {
@@ -179,7 +181,7 @@ it("tek çekimi yeni ajan oturumuyla değiştirir, tabloyu dondurur ve paketler"
   expect(isOku(k, AD)).toMatchObject({ asama: kayit.asama, durum: kayit.durum, adimlar: kayit.adimlar,
     kurgu_oturum: kayit.kurgu_oturum, cekimler_sha: sha(oku("cekimler.json")) });
   expect(oku("paket.json")).toBe('{"not":"önceki"}');
-  expect(await cekimDurumu()).toEqual({ durum: "bitti", sira: 0, hata: null });
+  expect(await cekimDurumu()).toEqual({ durum: "bitti", sira: 0, hata: null, eskiyecek_varyant: 0 });
   expect(fs.readFileSync(path.join(isOku(k, AD)!.paket!, "film.mp4"), "utf8")).toBe("yeni video");
 });
 
@@ -209,7 +211,7 @@ it.each(["tablo kaydı", "iki taşıma arası", "paket kaydı", "tamamlandı", "
   } finally {
     izle.mockRestore();
   }
-  expect(await cekimDurumu()).toEqual({ durum: "bitti", sira: 0, hata: null });
+  expect(await cekimDurumu()).toEqual({ durum: "bitti", sira: 0, hata: null, eskiyecek_varyant: 0 });
   expect(await varyantlar()).toMatchObject({ ogeler: [{ durum: "eski", hata: "ana video değişti", medya: null }] });
   expect(fs.existsSync(path.join(paketYolu(), "kancalar"))).toBe(false);
   expect(fs.existsSync(isYolu("cikti", "film-v-1"))).toBe(false);
@@ -250,8 +252,8 @@ it.each(["tablo kaydı", "iki taşıma arası", "paket kaydı", "tamamlandı", "
   const u = kur();
   try {
     const bitti = asama === "tamamlandı";
-    expect(u.is.cekimYenidenDurumu(AD)).toEqual(bitti ? { durum: "bitti", sira: 0, hata: null }
-      : { durum: "hata", sira: 0, hata: "sunucu kapandı; önceki çekim geri yüklendi" });
+    expect(u.is.cekimYenidenDurumu(AD)).toEqual(bitti ? { durum: "bitti", sira: 0, hata: null, eskiyecek_varyant: 0 }
+      : { durum: "hata", sira: 0, hata: "sunucu kapandı; önceki çekim geri yüklendi", eskiyecek_varyant: 1 });
     expect(u.is.varyantlarOku(AD).ogeler[0]?.durum).toBe(bitti ? "eski" : "bitti");
     expect(fs.existsSync(path.join(paketYolu(), "kancalar/v-1.mp4"))).toBe(!bitti);
     expect(fs.existsSync(isYolu("cikti", "film-v-1"))).toBe(!bitti);
@@ -278,7 +280,7 @@ it("çekim tablosu aynı kalırsa bitmiş kanca varyantı yayında kalır", asyn
   ajanDuzenle = () => {};
   await kod(await yeniden(), 202);
   await sira.bosalt();
-  expect(await cekimDurumu()).toEqual({ durum: "bitti", sira: 0, hata: null });
+  expect(await cekimDurumu()).toEqual({ durum: "bitti", sira: 0, hata: null, eskiyecek_varyant: 1 });
   expect(isOku(k, AD)?.cekimler_sha).toBe(kayit.cekimler_sha);
   expect(await varyantlar()).toMatchObject({ ogeler: [{ durum: "bitti", hata: null }] });
   await kod(await iste("/api/is/film/varyant/v-1/medya/video"), 200);
@@ -346,6 +348,34 @@ it("açık ücretli onay ister, kancayı ve tam metnin kelime sınırını kontr
   expect((await varyantlar()).adaylar[0]).toMatchObject({ gecerli: false, neden: expect.stringContaining("kelime") });
   await kod(await varyant(), 422);
   expect(argv).toEqual([]);
+});
+
+it("disk 2 GB'tan azsa varyant isteğini 507 ile reddeder ve seslendirme başlamaz", async () => {
+  isKur();
+  diskGb = 1.9;
+  const yanit = await varyant();
+  await sira.bosalt();
+  expect(yanit.status).toBe(507);
+  expect(await yanit.json()).toEqual({ hata: "disk boş alanı 2 GB'tan az" });
+  expect(argv).toEqual([]);
+  expect((await varyantlar()).ogeler).toEqual([]);
+});
+
+it("kabulden sonra disk 2 GB'ın altına düşerse varyant seslendirilmeden hata alır", async () => {
+  isKur();
+  diskGb = 2;
+  let birak!: () => void;
+  void sira.ekle("baska", () => new Promise<void>((coz) => { birak = coz; }));
+  try {
+    await kod(await varyant(), 202);
+    expect(sira.bekleyenler()).toEqual(["varyant:film:v-1"]);
+    diskGb = 1.9;
+  } finally {
+    birak();
+    await sira.bosalt();
+  }
+  expect(argv).toEqual([]);
+  expect((await varyantlar()).ogeler).toMatchObject([{ kimlik: "v-1", durum: "hata", hata: "disk boş alanı 2 GB'tan az", medya: null }]);
 });
 
 it.each([ILK, `${ILK}${GOVDE}`])("ayrılabilir gövdesi olmayan onaylı metni reddeder (%s)", async (metin) => {
