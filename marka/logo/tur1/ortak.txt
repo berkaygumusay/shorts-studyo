@@ -1,0 +1,6 @@
+Logo for a YouTube channel called "Easter Egg Lab" (videos about hidden easter eggs and mysteries in video games). Square 1:1 canvas.
+FIXED CONCEPT: solid pure black background (#000000). In the upper part, a single upright egg whose body colour is BLACK, covered with irregular WHITE blotches/marks. Directly below the egg, the word "LAB" in a sharp, angular display lettering, white. Nothing else: no other words, no tagline, no frame, no badge, no icons.
+STRICT STYLE: flat two-tone vector logo, only pure #000000 and pure #FFFFFF. No gray, no gradients, no glow, no shadows, no 3D, no shine highlights, no texture, no noise, no paper grain. Crisp hard edges like a screen-printed or vector mark.
+The white marks must be irregular and asymmetric (organic, varied sizes, uneven spacing) — NOT evenly spaced round polka dots, NOT any existing game character's egg, not resembling any existing game, studio or brand logo.
+Lettering: custom sharp letterforms, must spell exactly L-A-B, legible at very small size; do not use a generic geometric sans like Montserrat/Inter/Poppins/Futura.
+Composition: centred, egg roughly 55% of canvas height, LAB width close to egg width, generous black margin (at least 12% on every side) so the whole mark fits inside a circular avatar crop. It must stay readable as a tiny 64px avatar.

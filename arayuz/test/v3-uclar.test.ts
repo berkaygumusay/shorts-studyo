@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AjanModelleri } from "../src/ajan-modelleri.js";
 import type { Butunluk } from "../src/butunluk.js";
@@ -20,7 +21,7 @@ import type { Kokler } from "../src/yollar.js";
 const PORT = 4318;
 const TOKEN = "a1".repeat(32);
 const CEREZ = "b2".repeat(32);
-const ORNEK = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..", "ornekler", "v3");
+const ORNEK = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "ornekler", "v3");
 const ornek = (ad: string): any => JSON.parse(fs.readFileSync(path.join(ORNEK, `${ad}.json`), "utf8"));
 const sha = (b: string): string => createHash("sha256").update(b).digest("hex");
 

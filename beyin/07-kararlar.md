@@ -1,0 +1,31 @@
+# 07 — Önemli kararlar
+
+Ayrıntılı ve tarihli kayıtlar `docs/superpowers/` altındadır: `specs/` (tasarımlar), `plans/*-kararlar.md` (her planın kararları).
+
+## Ürün
+
+| Tarih | Karar | Neden |
+|---|---|---|
+| 22 Kas | Yalnız oyun (film/dizi kilitli), yalnız İngilizce video, yalnız Mac, Claude aboneliği | Kullanıcı kapsamı |
+| 22 Kas | İki insan kapısı: konu ve metin onayı; metin görülmeden üretim yok | Doğruluk ve ücret kontrolü |
+| 22 Kas | Konu en az iki farklı kanaldan video ister; haber/wiki ikinci kaynak sayılmaz | `kontrol.py` iki video kaynağı ister |
+| 23 Kas | Web arayüzü yerine **tamamen native SwiftUI** uygulama; siyah + gümüş, kırmızı yalnız hata | Kullanıcı "web hissi istemiyorum" |
+| 25 Kas | Sahte ajan kipi üründen tamamen kaldırıldı | Yanlış oyunla arama yapıyordu; gereksiz |
+| 25 Kas | Plan 3 "superapp": frontend + backend iki paralel oturum | Kullanıcı isteği |
+| 26 Kas | Kanca kuralı oyunun **resmi tam adını** da kabul eder (ör. "Grand Theft Auto VI"); kısaltma/başka ad genişlemesi yok | Kullanıcı kararı ana oturuma bıraktı |
+| 26 Kas | Cartesia kelime zamanı bayrağı **kapalı** kalır (tek ücretli deneme iyi çıktı) | Kullanıcı kararı; tek örnek |
+| 26 Kas | Bigfoot'un kırık kaynak bağları onarılmaz | Kullanıcı: "gerek yok şimdilik" |
+| 27 Kas | Kanal adı "Easter Egg Lab"; proje klasörü `~/Developer/Easter Egg Lab`; marka + beyin tek klasörde | Kullanıcı isteği |
+
+## Teknik
+
+- Ajan dosya yazmaz; yapılandırılmış çıktı döner, sunucu yazar. Ajan kum havuzunda (sandbox-exec).
+- Bütünlük kapısı: ajan çalışırken korunan yollarda değişiklik → kalıcı kilit; kilitliyken hiçbir motor süreci başlamaz.
+- Kontrol kuralını erken uygulayan "ön kapılar" ücretli sesten önce; kontrol turu bütçesini yemez.
+- Render önbelleği + taslak önizleme (VideoToolbox yalnız taslak; teslim libx264).
+- Bakım temizliği yalnız seçilen bitmiş işlerin `kaynak/` ve `ara/` klasörleri; `inceleme/` paketleri asla.
+- Kanca varyantı: her biri ayrı ücretli tıklama, tek çağrı; ana video değişince "eski".
+
+## Kod üretimi
+
+- 22–25 Kas: Sonnet kodlar, Opus denetler. 26 Kas'tan beri: **Codex (gpt-6.2-sol, high, hızlı kip) kodlar**, Opus denetler.

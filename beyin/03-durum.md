@@ -1,0 +1,37 @@
+# 03 — Güncel durum
+
+Son güncelleme: **2026-11-27**. `main` = GitHub `berkaygumusay/shorts-studyo` (özel), son büyük birleştirme `6ae3753` (Plan 3).
+
+## Çalışıyor (testlerle doğrulandı)
+
+- Tüm akış: oyun → tür → konu → metin onayı → üretim → paket. Gerçek Claude ajanı (sahte kip kaldırıldı).
+- Shorts Stüdyo arayüzü (Plan 3): ana sayfa, oyun/tür/konu, metin stüdyosu, üretim, bitmiş video (oynatıcı,
+  yayın paketi, kontrol, çekimler, kareler), galeri + karşılaştırma, kitaplık (stil, marka seti, müzik),
+  yapılacaklar, kuyruk, ayarlar + bakım, ⌘K.
+- Hız: render çekim önbelleği (değişmeyen yeniden render ~4 sn), taslak önizleme, hızlı `topla`.
+- Kalite: altyazı stil hazır ayarları, kelime vurgusu, döngü kapanışı, kare analizi (siyah/donuk/bulanık/HUD),
+  kurgu kalıpları (27 birleşim, tekrarı azaltır), yerel müzik/SFX kitaplığı (lisans kaydı), özgünlük ölçümü.
+- Özellikler: yayın paketi (başlık, kapak adayları, SRT), müzik değiştirme, tek çekim yeniden üretme,
+  kanca varyantları (ücretli, ayrı onaylı), otomatik SFX, kaynak saklama + bakım temizliği.
+- Testler (2026-11-27, yeni klasörde): TS 1042, Python 444, Swift 747; GitHub Actions başarılı.
+
+## Henüz denenmedi (önce bunlar)
+
+1. **Gerçek uçtan uca video:** metin/kurgu aşamaları gerçek ajanla hiç koşmadı (`metin_duzelt`, `metin_denetle`,
+   `kurgu`, `kurgu_duzelt`, `kurgu_bak`). Abonelikten harcar, Cartesia ücretlidir; kullanıcı onayıyla tek oyunla dene.
+2. **Arayüz gözle:** yeni arayüz kullanıcı tarafından tam gezilmedi; ajan ekran görüntüsü alamıyor (izin yok).
+3. B4 özellikleri (müzik değiştir, varyant, tek çekim) gerçek işte denenmedi.
+4. Cartesia kelime zamanı: tek ücretli denemede iyi çıktı ama **kapalı** (kullanıcı kararı).
+
+## Açık öneriler / küçük işler
+
+- Eskiyen kanca varyantını kayıtlı sesle ücretsiz yenileme ucu (`POST /api/is/:ad/varyant/:kimlik/yenile`) — onay bekliyor.
+- `isler/bigfoot` kaynak bağlantıları kırık (eski Desktop yolu); yeniden render gerekmedikçe dokunma (kullanıcı kararı).
+- Kanal: henüz video yok.
+
+## Bilinen ortam durumu
+
+- Disk sık doluyor (~12 GB boş). `~/.cache/uv` 27 Kasım'da kendiliğinden boşaldı ve yeniden indirildi.
+- Masaüstü başlatıcısı yeni yolu (`~/Developer/Easter Egg Lab`) kullanıyor.
+- Eski yol `~/Developer/gta6-easteregg-shorts` bir kısayol. `~/Developer/gta6-easteregg-shorts-yedek-2026-11-25` kimin
+  oluşturduğu bilinmeyen bir yedek; dokunulmadı.

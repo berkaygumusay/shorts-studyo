@@ -1,0 +1,37 @@
+# Günlük
+
+En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
+
+## 2026-11-27 — Proje "Easter Egg Lab" oldu, beyin kuruldu
+- Klasör `~/Developer/gta6-easteregg-shorts` → `~/Developer/Easter Egg Lab` (eski yol kısayol olarak kaldı). Masaüstü başlatıcısı yeni yola alındı.
+- Marka dosyaları (`~/Developer/easter-egg-lab-marka`) → `marka/`. Plan 3 çalışma notları/ekranları → `arsiv/plan3-calisma/` (git dışı).
+- Birleşmiş eski worktree'ler (`shorts-studyo-backend/frontend/plan3-ana`, `.claude/worktrees/*`) ve dalları kaldırıldı.
+- Klasör adındaki boşluk bir testi bozdu (`v3-uclar.test.ts` URL yolunu çözmüyordu); düzeltildi. Yeni yolda TS 1042, Python 444, Swift 747, duman açılışı geçti.
+- `beyin/` kuruldu; `AGENTS.md` buraya yönlendiriyor.
+
+## 2026-11-27 — Kanal ve marka
+- YouTube kanalı açıldı: `@easteregg_lab` (UCosHxddbFF6ubTdq7Wsq8Ew). Profil: logo A1, kapak K3. Henüz video yok.
+- Logo ve kapak bir yan oturumda Codex'in görsel üretimiyle yapıldı (4 yön → A1 seçildi; 3 kapak → K3 yayında).
+
+## 2026-11-27 — Plan 3 bitti (`main` 6ae3753, GitHub)
+- B4/F4: yayın paketi, yapılacaklar, kuyruk, müzik değiştir, tek çekim yeniden, kanca varyantları, otomatik SFX, bakım temizliği.
+- Son denetim düzeltmeleri: kilitliyken motor yok (C1), v3 null uyumu, varyantta ücret öncesi disk denetimi, eskiyecek varyant uyarısı.
+
+## 2026-11-26 — Plan 3 ortası (`main` 04c9cd8)
+- B1 sağlamlık + altın testler, B2 hız, B3 kalite; F1–F3 ve F4a ekranları. Kod üretimi Codex'e geçti (hızlı kip).
+- Kullanıcı kuralları: %85 kullanımda dur; testler ekrana pencere getirmesin.
+- Kanca resmi tam ad kararı; Cartesia tek ücretli deneme (kapalı kalsın).
+- `~/.cache/uv` kendiliğinden boşaldı; yeniden indirildi (704 MB).
+
+## 2026-11-25 — Gerçek ajan, sahte kip kaldırıldı, Plan 3 başladı
+- Plan 2b (gerçek Agent SDK ajanı, kum havuzu) main'e (`fa5a715`), sahte kip kaldırıldı (`17b2f75`).
+- Plan 3 araştırması (YouTube ilkeleri, rakipler, Cartesia, whisper, Apple tasarım) ve iş paylaşımı: `docs/superpowers/specs/2026-11-25-plan-3-superapp.md`.
+
+## 2026-11-23 / 24 — Sunucu, ekranlar, native uygulama
+- Plan 2a sunucu (sahte ajanla), 2c web ekranları, sonra kullanıcı kararıyla native SwiftUI uygulamaya geçiş; "önceki videolar".
+
+## 2026-11-22 — Tasarım ve Plan 1
+- "Shorts Stüdyo" tasarımı; motor GTA 6'dan her oyuna genelleşti (Plan 1). Çalışma biçimi: Sonnet kodlar, Opus denetler.
+
+## 2026-11-21 — Başlangıç
+- MIT lisanslı GTA 6 easter egg Shorts motoru tabanı; ilk video "bigfoot" komut satırından üretildi (`inceleme/2026-11-21-bigfoot/`).

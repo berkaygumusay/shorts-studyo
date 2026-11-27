@@ -1,4 +1,6 @@
-# GTA 6 easter egg Shorts motoru — ajan yönergesi
+# Easter Egg Lab (Shorts motoru + Shorts Stüdyo) — ajan yönergesi
+
+**Önce `beyin/README.md`'yi oku**: projenin durumu, sistemin nasıl çalıştığı, kanal, tasarım dili, çalışma biçimi ve günlük oradadır. Önemli bir işi bitirince `beyin/gunluk.md`'ye tarihli giriş ekle.
 
 Bu depo Claude Code, Codex ve Antigravity ile aynı biçimde çalışır. Akışın tamamı
 `.agents/skills/gta6-easteregg-shorts/SKILL.md` içindedir; işe başlamadan onu ve `README.md`'yi oku.
@@ -10,5 +12,5 @@ Bu depo Claude Code, Codex ve Antigravity ile aynı biçimde çalışır. Akış
 - Yalnız doğrulanmış bilgi yaz; bilinmeyeni "bilinmiyor" diye bırak.
 - Görünüm tek yerden: `ayar.json > stil`.
 
-English: this repo runs the same way in Claude Code, Codex and Antigravity. Read the skill above and `README.md` first.
+English: start with `beyin/README.md` (project brain: status, system, channel, design, decisions, log). This repo runs the same way in Claude Code, Codex and Antigravity. Read the skill above and `README.md` first.
 Never upload, never send messages, never approve candidates or enable the scheduler on the user's behalf.

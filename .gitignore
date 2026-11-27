@@ -11,3 +11,7 @@ kuyruk/*
 izin/izinler.jsonl
 masaustu/.build/
 masaustu/.swiftpm/
+
+# çalışma arşivi (plan notları, ekran görüntüleri; yerel)
+arsiv/
+.DS_Store
