@@ -2,6 +2,10 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-11-27 — Saw ve Capri Shorts Gizli yüklendi
+- Her iki videonun fonuna YouTube Ses Kitaplığı’ndan DivKid’in “The Empty Moons of Jupiter” parçası eklendi. `inceleme/muzikli-kopyalar/` altındaki yeni paketler teknik kontrolden geçti. Ana MP4’lerin görüntü akışları orijinallerle birebir eşleşti.
+- [Saw / Hyde Island](https://studio.youtube.com/video/r4V-ZUpcfKY/edit) ve [Capri / Pentagram](https://studio.youtube.com/video/lw1VsgfmHY8/edit) İngilizce başlıkları, açıklamaları ve künyeleriyle yüklendi. Studio ikisini de **Gizli** gösterdi ve telif kontrollerinde sorun raporlamadı.
+
 ## 2026-11-27 — Shorts Stüdyo kenar işareti ve motor günlüğü (`arayuz-hatalari`)
 - Kenar listesi başlık ve kayıtları tek listede çiziyor. Satırın görünüm kimliği bölüm ve işaret değişince yenileniyor. Başarılı durum yanıtı modelde doğrudan uygulanıyor. Eski kırmızı X'in SwiftUI kimlik eşlemesinden kaynaklandığı hipotezi uygulamada henüz doğrulanmadı.
 - İş günlüğü aynı model oturumunda en son açılan 8 iş için iş başına son 500 olayı saklıyor. Geri girişte akış son sıradan devam ediyor ve her parça tek gözlemlenebilir değişiklikle ekleniyor.

@@ -26,7 +26,7 @@ Son güncelleme: **2026-11-27**. `main` = GitHub `berkaygumusay/shorts-studyo` (
 
 - Eskiyen kanca varyantını kayıtlı sesle ücretsiz yenileme ucu (`POST /api/is/:ad/varyant/:kimlik/yenile`) — onay bekliyor.
 - `isler/bigfoot` kaynak bağlantıları kırık (eski Desktop yolu); yeniden render gerekmedikçe dokunma (kullanıcı kararı).
-- Kanal: Vice City Portal Studio’ya **Gizli** olarak yüklendi. Herkese açık video sayısı 0.
+- Studio’da **Gizli** üç Short var: Vice City Portal, Saw / Hyde Island ve Capri / Pentagram. Herkese açık video sayısı 0.
 
 ## Bilinen ortam durumu
 

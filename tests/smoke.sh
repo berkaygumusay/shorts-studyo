@@ -22,8 +22,12 @@ grep -q '^<!-- MOTOR_KOKU -->' "$S" || dus "skill root marker"
 [ "$(readlink "$M/.claude/skills/gta6-easteregg-shorts")" = ../../.agents/skills/gta6-easteregg-shorts ] || dus "claude skill link"
 [ -f "$M/.claude/skills/gta6-easteregg-shorts/SKILL.md" ] || dus "claude skill link target"
 grep -qx '@AGENTS.md' "$M/CLAUDE.md" || dus "CLAUDE.md -> AGENTS.md"
-grep -q 'Yükleme yok' "$M/AGENTS.md" || dus "AGENTS.md upload rule"
 gec "skill visible to Claude Code (.claude/skills), Codex and Antigravity (.agents/skills, AGENTS.md)"
+
+Y="$M/.agents/skills/youtube-short-yukle/SKILL.md"
+grep -qx 'name: youtube-short-yukle' "$Y" || dus "YouTube upload skill frontmatter"
+grep -Fq '.agents/skills/youtube-short-yukle/SKILL.md' "$M/AGENTS.md" || dus "AGENTS.md -> YouTube upload skill"
+gec "YouTube upload skill discoverable from AGENTS.md"
 
 "$M/motor.sh" | grep -q 'motor.sh tara' || dus "motor.sh usage"; gec "motor.sh usage"
 
