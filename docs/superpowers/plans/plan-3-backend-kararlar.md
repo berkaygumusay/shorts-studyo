@@ -50,3 +50,10 @@ Sözleşme: `docs/api-v3.md`. Spec: `../specs/2026-11-25-plan-3-superapp.md`. Da
 - Ruling: kalıp seçimi üçlü birleşim düzeyinde (27 birleşim) en az kullanılan; analiz bulguları ajana "kaçın, gözle doğrula" sezgisi olarak verilir (kesin kural değil); özgünlükte geçici müzik ve klasik stil ortak sayılmaz.
 - Ertelenen (B4): `muzik_degistir` (bitmiş işte yalnız ses yeniden karma); otomatik SFX yerleşimi (kitaplıkta `tur: sfx` var, yerleşim yok); döngüde ilk karenin altyazısı son saniyede üst üste biner (bilinen, küçük).
 - B3 son durum: TS 956/956, denetle temiz, pytest 434 + 1 atlandı; Opus dar denetim 1 kritik + 4 önemli + 2 orta → hepsi düzeltildi (yeniden denetim koşulmadı; düzeltmeler testli).
+
+## B4
+- Kaynaklar iş bitince disk ≥ 5 GB ise saklanır (tek çekim ve varyant için); bakım ucu siler.
+- Varyant: ayrı iş dizini `isler/<ad>-v-N` (is.json yok), ajansız deterministik yeniden zamanlama (gövde kelimeleri eşlenir); ücretli ses yalnız `POST /varyant` + `ucretli_onay: true` ile, tek kez; ham ses saklanır. Ana video değişince varyantlar `eski`.
+- Yan koşular (taslak, müzik değişimi, tek çekim, varyant) iş kaydının asama/durumunu değiştirmez; müzik değişimi ve tek çekim niyet dosyasıyla açılışta kurtarılır.
+- Ortam olayı (27 Kas): `~/.cache/uv` bilinmeyen bir nedenle boşaldı; ana oturum onayıyla yalnız projenin paketleri PyPI'den geri indirildi (uv önbelleği 704 MB; whisper modeli yeniden inmedi).
+- B4 son durum: TS 1037/1037, denetle temiz, pytest 443 + 1 atlandı. Opus 2 dar denetim; bulgular düzeltildi (son tur yeniden denetlenmedi, testli).

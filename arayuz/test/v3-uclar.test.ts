@@ -5,9 +5,13 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AjanModelleri } from "../src/ajan-modelleri.js";
+import type { Butunluk } from "../src/butunluk.js";
+import { metniDondur } from "../src/dondur.js";
+import { isYaz } from "../src/durum.js";
+import { IsAkisi } from "../src/is-akisi.js";
 import { Motor } from "../src/motor.js";
 import { Oturum } from "../src/oturum.js";
-import { OlayYayini, Sira } from "../src/sira.js";
+import { OlayYayini, Rezervasyon, Sira } from "../src/sira.js";
 import { sunucuyuKur, type IsArayuzu, type KesifArayuzu } from "../src/sunucu.js";
 import { IsKaydiSemasi, KesifSemasi, type IsKaydi } from "../src/tipler.js";
 import { OZELLIKLER } from "../src/yetenekler.js";
@@ -25,17 +29,29 @@ let k: Kokler;
 let kayitlar: Record<string, Record<string, unknown>>;
 let kilitli: boolean;
 let app: ReturnType<typeof sunucuyuKur>;
+let sira: Sira;
 
 function kur(ek: { bakimSiniri?: { azamiGirdi?: number; azamiMs?: number } } = {}): void {
-  const sira = new Sira();
+  sira = new Sira();
   const degerler = [TOKEN, CEREZ];
   const oturum = new Oturum(() => degerler.shift() ?? "d4".repeat(32));
   oturum.degistir(TOKEN);
+  const motor = new Motor(k, async () => ({ kod: 0, err: "", out: JSON.stringify({
+    ...ornek("muzik"), ogeler: ornek("muzik").ogeler.map((oge: object) => ({ ...oge, tur: "muzik" })),
+  }) }), {});
+  const butunluk = { get kilitli() { return kilitli; }, get kilitNedeni() { return null; } };
+  const yayin = new OlayYayini();
+  const akis = new IsAkisi({ k, motor, sira, yayin, butunluk: butunluk as Butunluk,
+    rezervasyon: new Rezervasyon(), ajan: { calistir: async () => { throw new Error("salt okunur test"); } },
+    diskBosGb: () => 12.5, kesifOku: () => null });
   const is = {
     listele: () => Object.keys(kayitlar),
     oku: (ad: string) => (ad in kayitlar ? (kayitlar[ad] as unknown as IsKaydi) : null),
     taslakOku: () => ornek("is").taslak,
     onayliMetinOku: () => ornek("is").onayli_metin,
+    cekimYenidenDurumu: akis.cekimYenidenDurumu.bind(akis),
+    varyantlarOku: akis.varyantlarOku.bind(akis),
+    muzikDegisimDurumu: () => ({ durum: "bitti", hata: null, muzik: { kimlik: "m-abcdefghij", ad: "Ses", gecici: false } }),
   };
   const kesifKaydi = KesifSemasi.parse(ornek("kesif"));
   app = sunucuyuKur({
@@ -44,15 +60,13 @@ function kur(ek: { bakimSiniri?: { azamiGirdi?: number; azamiMs?: number } } = {
     is: is as unknown as IsArayuzu,
     sira,
     modeller: new AjanModelleri({ isler: k.isler, sira }),
-    motor: new Motor(k, async () => ({ kod: 0, err: "", out: JSON.stringify({
-      ...ornek("muzik"), ogeler: ornek("muzik").ogeler.map((oge: object) => ({ ...oge, tur: "muzik" })),
-    }) }), {}),
-    yayin: new OlayYayini(),
+    motor,
+    yayin,
     oturum,
     port: PORT,
     diskBosGb: () => 12.5,
     turler: { gizem: { ad: "Gizem", aciklama: "açıklama", uretilebilir: true, sorgular: ["{oyun} mystery"] } },
-    butunluk: { get kilitli() { return kilitli; }, get kilitNedeni() { return null; } },
+    butunluk,
     ...ek,
   });
 }
@@ -394,6 +408,30 @@ function fark(ornekDeger: unknown, gercek: unknown, yol = "$"): string[] {
 }
 
 describe("ornekler/v3 sözleşmesi (örnek anahtar kümesi = gerçek yanıt)", () => {
+  it("yayın, yapılacaklar ve kuyruk örnekleriyle aynı anahtarları döndürür", async () => {
+    const ad = "rdr2-ornek-konu";
+    const p = path.join(k.inceleme, `2026-11-27-${ad}`);
+    kayitlar[ad] = bitenIs({ paket: p });
+    dosya(path.join(p, "kapak", "kapak.json"), JSON.stringify({ adaylar: [{ sira: 1, zaman: 0.5, netlik: 10.2, dosya: "kapak-1.jpg" }] }));
+    dosya(path.join(k.isler, ad, "kaynaklar.json"), JSON.stringify({ A: { kanal: "A", url: "https://example.invalid/a" } }));
+    dosya(path.join(k.isler, ".arayuz-todo.json"), JSON.stringify([{ ...ornek("todolar").ogeler[0], kimlik: "t-0123456789" }]));
+    kur();
+    let coz!: () => void;
+    const blok = new Promise<void>((c) => { coz = c; });
+    const calisan = sira.ekle(`is:${ad}`, () => blok);
+    try {
+      for (const [ornekAd, yol] of [["yayin", `/api/is/${ad}/yayin`], ["todolar", "/api/todolar"], ["kuyruk", "/api/kuyruk"]] as const) {
+        const r = await ist(yol);
+        expect(r.status).toBe(200);
+        const g = await r.json();
+        expect(fark(ornek(ornekAd), g)).toEqual([]);
+      }
+    } finally {
+      coz();
+      await calisan;
+    }
+  });
+
   async function kosu(): Promise<Record<string, [unknown, unknown]>> {
     // Gerçekçi bir iş: örnek kaydı gerçek şemadan geçirilir (şema örnekten sapıyorsa fark burada görünür).
     const metin = JSON.stringify({
@@ -412,6 +450,11 @@ describe("ornekler/v3 sözleşmesi (örnek anahtar kümesi = gerçek yanıt)", (
     const kayit = { ...IsKaydiSemasi.parse(ornek("is").kayit), cekimler_sha: sha(metin), adim_sureleri: [adimSure("kur", 31600), adimSure("kontrol", null, "suruyor")] } as Record<string, unknown>;
     dosya(path.join(k.isler, "diger", "cekimler.json"), metin);
     kayitlar = { [isAdi]: kayit, diger: { ...kayit, adim_sureleri: [adimSure("kontrol", 7900)] } };
+    const onayli_metin_sha = metniDondur(k, isAdi, "Look inside RDR2. Follow the tracks.", []);
+    isYaz(k, isAdi, { ...IsKaydiSemasi.parse(kayit), onayli_metin_sha });
+    dosya(path.join(dizin, "taslak", "metin.json"), JSON.stringify({ kanca_varyantlari: [" A clue in RDR2. "] }));
+    const [varyant] = ornek("varyantlar").ogeler;
+    dosya(path.join(dizin, "ara", "varyantlar.json"), JSON.stringify({ ogeler: [{ ...varyant, cekimler_sha: "a".repeat(64) }] }));
     fs.copyFileSync(new URL("../../ayar.json", import.meta.url), path.join(k.depo, "ayar.json"));
     kur();
     const stiller = ornek("stiller");
@@ -439,6 +482,9 @@ describe("ornekler/v3 sözleşmesi (örnek anahtar kümesi = gerçek yanıt)", (
       stiller: [stiller, await json("/api/stiller")],
       marka: [ornek("marka"), await json("/api/marka")],
       muzik: [muzik, await json("/api/muzik")],
+      "cekim-yeniden": [ornek("cekim-yeniden"), await json(`/api/is/${isAdi}/cekim-yeniden`)],
+      varyantlar: [ornek("varyantlar"), await json(`/api/is/${isAdi}/varyantlar`)],
+      "muzik-degisim": [ornek("muzik-degisim"), await json(`/api/is/${isAdi}/muzik-degisim`)],
     };
   }
 
@@ -450,6 +496,11 @@ describe("ornekler/v3 sözleşmesi (örnek anahtar kümesi = gerçek yanıt)", (
       if (f.length > 0) farklar[ad] = f;
     }
     expect(farklar).toEqual({});
+    const karakter = "A clue in RDR2. Follow the tracks.".length;
+    expect(r.varyantlar?.[1]).toMatchObject({
+      adaylar: [{ kanca: " A clue in RDR2. ", karakter }],
+      ucret: { saglayici: "cartesia", karakter, govde_karakter: "Follow the tracks.".length },
+    });
   });
 
   it("özgünlük salt okunurdur ve olmayan iş 404 döner", async () => {

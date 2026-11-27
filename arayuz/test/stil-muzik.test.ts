@@ -12,7 +12,7 @@ const ORNEK = new URL("../ornekler/v3/is.json", import.meta.url);
 const PARCA = "m-abcdefghij";
 const SFX = "m-jihgfedcba";
 const CEREZ = "b".repeat(64);
-const VARSAYILAN_MARKA = { stil: null, vurgu: null, acilis: null, not: "" };
+const VARSAYILAN_MARKA = { stil: null, vurgu: null, acilis: null, not: "", sfx: { kimlik: null, db: -18 } };
 const LISANS = { tur: "CC BY 4.0", kaynak: "https://example.test/track", not: "Credit: A & B" };
 const OGE = { kimlik: PARCA, ad: "Parça", sanatci: "A & B", tur: "muzik", sure_sn: 128.4, lisans: LISANS, bpm: null, kullanim: 0, eklendi: "2026-11-25T18:00:00+00:00" };
 
@@ -119,7 +119,7 @@ describe("stil ve marka", () => {
     const { bekleme, birak } = engel();
     void app.sira.ekle("kapı", () => bekleme);
     const yol = path.join(app.k.isler, ".arayuz-marka.json");
-    const yeni = { stil: "temiz", vurgu: "#0a10ff", acilis: "soru-karti", not: "Metin" };
+    const yeni = { stil: "temiz", vurgu: "#0a10ff", acilis: "soru-karti", not: "Metin", sfx: VARSAYILAN_MARKA.sfx };
     try {
       await govde("/api/marka", { stil: yeni.stil, acilis: yeni.acilis });
       expect(await govde("/api/marka", { vurgu: yeni.vurgu, not: yeni.not })).toEqual(yeni);
@@ -282,4 +282,20 @@ it("tüm yeni uçlarda oturum, POST'larda X-Arayuz ve bütünlük kilidi aranır
     expect((await ist(yol, veri)).status).toBe(423);
   }
   expect((await ist("/api/muzik")).status).toBe(423);
+});
+
+it("marka ve iş SFX seçimlerini katalog türü ve dB aralığıyla doğrular", async () => {
+  const kayit = isKur();
+  for (const [url, govdeEki] of [["/api/marka", {}], ["/api/is/iyi/stil", { stil: null }]] as const) {
+    for (const kimlik of [PARCA, "m-yok0000000", "../dis"]) {
+      expect((await ist(url, { ...govdeEki, sfx: { kimlik, db: -18 } })).status).toBe(422);
+    }
+    expect((await ist(url, { ...govdeEki, sfx: { kimlik: SFX, db: -5 } })).status).toBe(400);
+  }
+  const sfx = { kimlik: SFX, db: -30 };
+  expect(await govde("/api/marka", { sfx })).toEqual({ ...VARSAYILAN_MARKA, sfx });
+  expect(await govde("/api/is/iyi/stil", { stil: null, sfx: { kimlik: SFX } })).toMatchObject({ sfx_secim: { kimlik: SFX } });
+  expect(await govde("/api/is/iyi/stil", { stil: null, sfx: { kimlik: null } })).toMatchObject({ sfx_secim: { kimlik: null } });
+  isKur({ adimlar: { ...kayit.adimlar, kurgu: "bitti" } });
+  expect((await ist("/api/is/iyi/stil", { stil: null, sfx: { kimlik: SFX } })).status).toBe(409);
 });

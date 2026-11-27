@@ -94,6 +94,11 @@ export function ilkCumleGecer(metin: string, oyun: Parameters<typeof adDeseni>[0
   return [desen.test(ilk), ilk];
 }
 
+export function kancayiAyir(metin: string, oyun: OyunHam | Oyun): { kanca: string; govde: string } {
+  const [, kanca] = ilkCumleGecer(metin, oyunBilgisi(oyun));
+  return { kanca, govde: metin.trim().slice(kanca.length).trimStart() };
+}
+
 /** Anlatım tavanı (sn) ve varsayılan hedef hız (kelime/sn; ayar.json > seslendir.hedef_wps ile aynı). */
 export const ANLATIM_TAVANI_SN = 59;
 export const HEDEF_WPS_VARSAYILAN = 3.5;

@@ -406,3 +406,60 @@ def test_sigterm_temiz(is_dizini, isci, gruba):
                     except ProcessLookupError:
                         pass
             raise
+
+
+def test_yalniz_ses_goruntuyu_ve_sureyi_korur(is_dizini):
+    dizin = is_dizini
+    video = dizin / "cikti/x.mp4"
+    tablo = json.loads((dizin / "cekimler.json").read_text())
+    del tablo["ayar"]["konu"]
+    tablo["ayar"].update(
+        sure=2.99, genislik=320, yukseklik=480,
+        muzik={"dosya": "muzik.wav", "db": -10},
+    )
+    tablo["cekimler"][-1]["son"] = 2.99
+    (dizin / "cekimler.json").write_text(json.dumps(tablo))
+    ff("-f", "lavfi", "-i", "sine=f=440:r=48000:d=3", str(dizin / "muzik.wav"))
+    sonuc = kur(dizin)
+    assert sonuc.returncode == 0, sonuc.stderr
+
+    def md5(akis, *secenekler):
+        return subprocess.check_output([
+            "ffmpeg", "-nostdin", "-v", "error", "-i", str(video), "-map", akis,
+            *secenekler, "-f", "md5", "-",
+        ])
+
+    def sure():
+        return float(subprocess.check_output([
+            "ffprobe", "-v", "error", "-show_entries", "format=duration",
+            "-of", "default=noprint_wrappers=1:nokey=1", str(video),
+        ]))
+
+    once = (md5("0:v"), md5("0:v", "-c:v", "copy"), md5("0:a"), sure())
+    for harf in "AB":
+        (dizin / f"{harf}.mp4").unlink()
+    shutil.rmtree(dizin / "ara")
+    ff("-f", "lavfi", "-i", "sine=f=660:r=48000:d=3", str(dizin / "muzik.wav"))
+    sonuc = kur(dizin, "--yalniz-ses")
+    assert sonuc.returncode == 0, sonuc.stderr
+    assert md5("0:v") == once[0]
+    assert md5("0:v", "-c:v", "copy") == once[1]
+    assert md5("0:a") != once[2]
+    assert sure() == pytest.approx(once[3], abs=0.001)
+    assert not (dizin / "ara/cekim").exists()
+
+    yeni_video = video.read_bytes()
+    tablo["ayar"]["muzik"]["ofset"] = 600
+    (dizin / "cekimler.json").write_text(json.dumps(tablo))
+    sonuc = kur(dizin, "--yalniz-ses")
+    assert sonuc.returncode == 1
+    assert "müzik ofsetinde ses yok" in sonuc.stderr
+    assert video.read_bytes() == yeni_video
+
+
+def test_yalniz_ses_video_yoksa_tek_satir(is_dizini):
+    sonuc = kur(is_dizini, "--yalniz-ses")
+    assert sonuc.returncode == 1
+    assert len(sonuc.stderr.splitlines()) == 1
+    assert "cikti/x.mp4" in sonuc.stderr
+    assert sonuc.stdout == ""

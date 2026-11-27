@@ -24,6 +24,26 @@ export function duzOku(yol: string, enFazla?: number): Buffer | null {
   }
 }
 
+/** Sınırı aşan dosyanın kısmi içeriği kullanılmaz. */
+export function duzOkuSinirli(yol: string, enFazla: number): Buffer | null {
+  try {
+    const o = duzDosyaOku(yol, undefined, enFazla);
+    return o.tur === "dosya" && o.kesik !== true ? o.bytes : null;
+  } catch {
+    return null;
+  }
+}
+
+export function ekJsonOku(yol: string, enFazla = EK_AZAMI): unknown {
+  const b = duzOkuSinirli(yol, enFazla);
+  if (b === null) return null;
+  try {
+    return JSON.parse(b.toString("utf8"));
+  } catch {
+    return null;
+  }
+}
+
 function ekranYazilari(dizin: string, sha: string | null): string[] {
   if (sha === null) return [];
   const b = duzOku(path.join(dizin, "cekimler.json"));

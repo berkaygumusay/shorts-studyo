@@ -53,6 +53,25 @@ describe("Sira", () => {
     expect(q.bekleyenler()).toEqual([]);
   });
 
+  it("sirala tam listeyi atomik değiştirir ve eş etiketli işleri kendi sırasında tutar", async () => {
+    const q = new Sira();
+    const d = ertelenmis();
+    const calisan = q.ekle("a", () => d.s);
+    const kosanlar: number[] = [];
+    const bekleyenler = ["x", "y", "x"].map((etiket, i) => q.ekle(etiket, async () => { kosanlar.push(i); }));
+    try {
+      expect(() => q.sirala(["y", "x", "y"])).toThrow(Cakisma);
+      expect(q.bekleyenler()).toEqual(["x", "y", "x"]);
+      q.sirala(["y", "x", "x"]);
+      expect(q.calisan()).toBe("a");
+      expect(q.bekleyenler()).toEqual(["y", "x", "x"]);
+    } finally {
+      d.coz();
+      await Promise.all([calisan, ...bekleyenler]);
+    }
+    expect(kosanlar).toEqual([1, 0, 2]);
+  });
+
   it("ilki reddedilse de ikincisi çalışır", async () => {
     const q = new Sira();
     const a = q.ekle("a", async () => {

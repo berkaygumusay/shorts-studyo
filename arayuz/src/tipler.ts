@@ -90,6 +90,9 @@ export const MuzikDuzeySemasi = z.object({
 });
 export type MuzikDuzeyi = z.infer<typeof MuzikDuzeySemasi>;
 export const MuzikSecimSemasi = MuzikDuzeySemasi.extend({ kimlik: z.string().nullable() });
+export const SfxDuzeyi = z.number().min(-30).max(-6);
+export const SfxSecimSemasi = z.strictObject({ kimlik: z.string().nullable(), db: SfxDuzeyi.optional() });
+export const SFX_KIMLIK_DESENI = /^m-[a-z0-9]{10}$/;
 
 export const IsKaydiSemasi = z.object({
   aday: z.string(),
@@ -115,6 +118,7 @@ export const IsKaydiSemasi = z.object({
   kalip: z.object({ acilis: z.string(), ritim: z.string(), kart: z.string() }).nullable().optional(),
   stil: z.string().nullable().optional(),
   muzik_secim: MuzikSecimSemasi.optional(),
+  sfx_secim: SfxSecimSemasi.optional(),
   /** Dondurulan karışımın tabanı ve yarıda kalırsa doğrulanacak bir sonraki tablo özeti. */
   muzik_tablo: z.object({ taban: MuzikDuzeySemasi, bekleyen_sha: z.string().nullable() }).nullable().optional(),
   kontrol_turu: z.number(),

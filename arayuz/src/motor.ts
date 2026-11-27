@@ -464,6 +464,14 @@ export class Motor {
     await this.muzikKomutu(["sec", this.isAdi(is), kimlik === null ? "gecici" : muzikKimligi(kimlik), "--uzerine-yaz"], { is, sinyal });
   }
 
+  async sfxKopyala(is: string, kimlik: string, sinyal?: AbortSignal): Promise<void> {
+    await this.muzikKomutu(["sfx-kopyala", this.isAdi(is), muzikKimligi(kimlik)], { is, sinyal });
+  }
+
+  async sesYeniden(is: string, sinyal?: AbortSignal): Promise<void> {
+    await this.basarili(["ses-yeniden", this.isAdi(is)], { is, sinyal });
+  }
+
   async kur(is: string, sinyal?: AbortSignal): Promise<void> {
     await this.basarili(["kur", this.isAdi(is)], { is, sinyal });
   }
@@ -499,13 +507,15 @@ export class Motor {
     throw this.hata(arg, r);
   }
 
-  async paket(is: string, sinyal?: AbortSignal): Promise<string> {
+  async paket(is: string, sinyal?: AbortSignal, inceleme = this.k.inceleme, tarih?: string): Promise<string> {
     const arg = ["paket", this.isAdi(is)];
-    const { out } = await this.basarili(arg, { is, sinyal });
+    if (tarih !== undefined) arg.push("--tarih", tarih);
+    const ekEnv = inceleme === this.k.inceleme ? undefined : { MOTOR_INCELEME: inceleme };
+    const { out } = await this.basarili(arg, { is, sinyal, ekEnv });
     const ilk = out.split("\n")[0]?.trim() ?? "";
     if (ilk === "") throw new MotorHatasi("paket", 0, [], "paket dizini çıktıda yok");
     const yol = path.resolve(this.k.depo, ilk);
-    if (!icinde(yol, path.resolve(this.k.inceleme)) || yol === path.resolve(this.k.inceleme)) {
+    if (!icinde(yol, path.resolve(inceleme)) || yol === path.resolve(inceleme)) {
       throw new MotorHatasi("paket", 0, [], `paket dizini inceleme kökünün dışında: ${yol}`);
     }
     return yol;
@@ -513,7 +523,7 @@ export class Motor {
 }
 
 // motor.sh değil, doğrudan dosya sistemi: yalnız <iş>/<alt>/ altını siler (sembolik bağ izlenmez, iş dizininin dışına çıkılmaz).
-function altDiziniSil(k: Kokler, is: string, alt: "kaynak" | "ara"): void {
+function altDiziniSil(k: Kokler, is: string, alt: "kaynak" | "ara", koru?: string): void {
   const hedef = path.join(isYolu(k, is), alt);
   let st: fs.Stats;
   try {
@@ -526,7 +536,21 @@ function altDiziniSil(k: Kokler, is: string, alt: "kaynak" | "ara"): void {
   if (st.isSymbolicLink() || fs.realpathSync.native(hedef) !== beklenen) {
     throw new GecersizGirdi(`${alt} dizini beklenen yerde değil: ${hedef}`);
   }
-  fs.rmSync(hedef, { recursive: true, force: true });
+
+  if (alt === "kaynak" || !st.isDirectory()) {
+    fs.rmSync(hedef, { recursive: true, force: true });
+    return;
+  }
+  const korunanAdlar = new Set(["muzik-yedek", "muzik-degisim.json", "cekim-yeniden.json", "cekim-yedek", "varyantlar.json"]);
+  let korunanVar = false;
+  for (const girdi of fs.readdirSync(hedef, { withFileTypes: true })) {
+    if (korunanAdlar.has(girdi.name) || girdi.name.startsWith("cekim-yedek-") || (girdi.name === koru && girdi.isDirectory())) {
+      korunanVar = true;
+      continue;
+    }
+    fs.rmSync(path.join(hedef, girdi.name), { recursive: true, force: true });
+  }
+  if (!korunanVar) fs.rmdirSync(hedef);
 }
 
 // yalnız <iş>/kaynak/ altını siler.
@@ -535,6 +559,6 @@ export function kaynaklariSil(k: Kokler, is: string): void {
 }
 
 // yalnız <iş>/ara/ altını siler (ara ürünler; temizlikte).
-export function araSil(k: Kokler, is: string): void {
-  altDiziniSil(k, is, "ara");
+export function araSil(k: Kokler, is: string, cekimiKoru = false): void {
+  altDiziniSil(k, is, "ara", cekimiKoru ? "cekim" : undefined);
 }

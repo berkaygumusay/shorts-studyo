@@ -118,6 +118,11 @@ describe("sunucu kipi istemleri", () => {
     expect(d).toMatch(/- `oyun`: /);
     expect(d).toMatch(/Süre maddesi \(59 sn\)[^\n]*kurguyla düzelmez/);
   });
+  it("kurgu_duzelt: girdi.yeniden tek çekimin tarifini sınırlar", () => {
+    const m = okuyucu("kurgu_duzelt").split("## Tek çekimi yeniden üret")[1];
+    for (const alan of ["girdi.yeniden", "yeniden.sira", "yeniden.not", "bas", "son", "ayar"]) expect(m).toContain(alan);
+    expect(m).toMatch(/aynen/);
+  });
   it("kurgu_duzelt: onaylı metin girdi.metin'dir; konuşma başı ya da taslak/metin.json'a dayanmaz", () => {
     const m = okuyucu("kurgu_duzelt");
     expect(m).toContain("girdi.metin");

@@ -217,10 +217,19 @@ export function donmusTabloOku(k: Kokler, ad: string, kayit: { cekimler_sha?: st
     if (!nesne(ham) || !Array.isArray(ham.cekimler) || !nesne(ham.kaynaklar)) return null;
     const cekimler: unknown[] = ham.cekimler.slice(0, CEKIM_SAYISI_AZAMI);
     if (!cekimler.every(nesne)) return null;
-    return { dizin, sha, ayar: nesne(ham.ayar) ? ham.ayar : {}, kaynaklar: ham.kaynaklar, cekimler };
+    return { dizin, sha, ayar: nesne(ham.ayar) ? ham.ayar : {}, kaynaklar: ham.kaynaklar, cekimler, sfx: ham.sfx };
   } catch {
     return null;
   }
+}
+
+export function tabloKaynaklariVar(tablo: ReturnType<typeof donmusTabloOku>): boolean {
+  if (tablo === null) return false;
+  const kullanilan = new Set(tablo.cekimler.map((c) => metin(c.kaynak)).filter((h) => h !== null));
+  return kullanilan.size > 0 && [...kullanilan].every((h) => {
+    const kaynak = tablo.kaynaklar[h];
+    return nesne(kaynak) && kaynakDosyasiVar(tablo.dizin, kaynak.dosya);
+  });
 }
 
 export function cekimlerOku(k: Kokler, ad: string, kayit: { cekimler_sha?: string | null }, boyutOlc: BoyutOlcer = ffprobeBoyut): CekimlerYaniti {
@@ -235,10 +244,8 @@ export function cekimlerOku(k: Kokler, ad: string, kayit: { cekimler_sha?: strin
     .map(([harf, v]) => ({ harf, kanal: nesne(v) ? metin(v.kanal) : null, etiket: nesne(v) ? metin(v.etiket) : null, url: nesne(v) ? metin(v.url) : null }));
 
   const cekimler: CekimlerYaniti["cekimler"] = [];
-  const kullanilan = new Set<string>();
   for (const [sira, c] of tablo.cekimler.entries()) {
     const kaynak = metin(c.kaynak);
-    if (kaynak !== null) kullanilan.add(kaynak);
     const cekim: CekimlerYaniti["cekimler"][number] = {
       sira,
       bas: sayi(c.bas),
@@ -260,11 +267,5 @@ export function cekimlerOku(k: Kokler, ad: string, kayit: { cekimler_sha?: strin
     }
     cekimler.push(cekim);
   }
-  const kaynakVar =
-    kullanilan.size > 0 &&
-    [...kullanilan].every((h) => {
-      const t = tanimli[h];
-      return nesne(t) && kaynakDosyasiVar(dizin, t.dosya);
-    });
-  return { var: true, sha, sure_sn: sayi(tablo.ayar.sure), kaynaklar_var: kaynakVar, kaynaklar, cekimler };
+  return { var: true, sha, sure_sn: sayi(tablo.ayar.sure), kaynaklar_var: tabloKaynaklariVar(tablo), kaynaklar, cekimler };
 }

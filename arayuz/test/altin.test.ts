@@ -358,6 +358,7 @@ const BEKLENEN_OLAYLAR: (string | number | null)[][] = [
   ["adim", "paket bitti", "paket", 0],
   ["adim", "temizlik başlıyor", "temizlik", null],
   ["adim", "temizlik bitti", "temizlik", 0],
+  ["motor", "kaynaklar ve çekim önbelleği saklandı", null, null],
   ["durum", "iş bitti: paket incelemede", null, null],
 ];
 const CEKIMLER_SHA = "4d54a8479ecd44335e1cb59791cfec4d40d3b76e2c18b15b1c71414586b4f047";

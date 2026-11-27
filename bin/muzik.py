@@ -255,6 +255,31 @@ def sec(kok, ogeler, isler, a):
     print(muzik)
 
 
+def sfx_kopyala(kok, ogeler, isler, is_adi, kimlik):
+    if not ciplak_ad_mi(is_adi):
+        raise ValueError("gecersiz is adi")
+    oge = oge_bul(ogeler, kimlik)
+    if oge["tur"] != "sfx":
+        raise ValueError("yalniz sfx parcalari kopyalanabilir")
+
+    dizin = isler / is_adi / "ses" / "sfx"
+    if dizin.resolve() != isler.resolve() / is_adi / "ses" / "sfx":
+        raise ValueError("sfx dizini reddedildi")
+    kaynak = kok / "parcalar" / f"{kimlik}.wav"
+    if not stat.S_ISREG(kaynak.lstat().st_mode):
+        raise ValueError("kitapliktaki sfx duz dosya degil")
+    dizin.mkdir(exist_ok=True)
+    hedef = dizin / f"{kimlik}.wav"
+    with tempfile.TemporaryDirectory(dir=dizin) as gecici:
+        ara = Path(gecici) / hedef.name
+        shutil.copyfile(kaynak, ara)
+        if ozet(ara)["sha256"] != oge["sha256"]:
+            raise ValueError("kitapliktaki parcanin ozeti degismis")
+        os.replace(ara, hedef)
+    json_yaz(hedef.with_suffix(".json"), {k: oge[k] for k in ("kimlik", "ad", "sanatci", "lisans")})
+    print(hedef)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     komut = ap.add_subparsers(dest="komut", required=True)
@@ -270,6 +295,9 @@ def main():
     sec_ap.add_argument("is_adi", metavar="is")
     sec_ap.add_argument("kimlik", metavar="kimlik|gecici")
     sec_ap.add_argument("--uzerine-yaz", action="store_true")
+    sfx_ap = komut.add_parser("sfx-kopyala")
+    sfx_ap.add_argument("is_adi", metavar="is")
+    sfx_ap.add_argument("kimlik")
     a = ap.parse_args()
     if a.komut == "al" and not (a.lisans_tur.strip() and a.lisans_kaynak.strip()):
         print("muzik: lisans turu ve kaynagi bos olamaz", file=sys.stderr)
@@ -289,6 +317,9 @@ def main():
                 ogeler = sil(kok, katalog, ogeler, isler, a.kimlik)
             elif a.komut == "sec":
                 sec(kok, ogeler, isler, a)
+                return
+            elif a.komut == "sfx-kopyala":
+                sfx_kopyala(kok, ogeler, isler, a.is_adi, a.kimlik)
                 return
             listele(kok, ogeler, isler)
     except (OSError, ValueError, TypeError, KeyError) as exc:

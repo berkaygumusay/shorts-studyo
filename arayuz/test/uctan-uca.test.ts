@@ -189,7 +189,8 @@ describe("uçtan uca", () => {
       const rapor = fs.readFileSync(path.join(paket, "KONTROL.md"), "utf8");
       expect(rapor).toMatch(/\| Kanca kuralı: ilk cümlede 'Red Dead Redemption 2' \(B kalıbı\) \| EVET \|/);
       // Temizlik ve kayıtlar
-      expect(fs.existsSync(path.join(k.isler, ad, "kaynak"))).toBe(false);
+      expect(fs.existsSync(path.join(k.isler, ad, "kaynak"))).toBe(true);
+      expect(fs.existsSync(path.join(k.isler, ad, "ara", "cekim"))).toBe(true);
       const satirlar = fs.readFileSync(k.islenen, "utf8").split("\n").filter((x) => x.trim() !== "");
       expect(satirlar).toHaveLength(1);
       expect(JSON.parse(satirlar[0]!)).toMatchObject({ oyun: "Red Dead Redemption 2", aday, durum: "inceleme" });

@@ -13,6 +13,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -22,7 +23,8 @@ from pathlib import Path
 import gecici_muzik
 import oyun as oyunmod
 
-MOTOR = Path(__file__).resolve().parents[1]
+BIN = Path(__file__).resolve().parent
+MOTOR = BIN.parent
 ILK_MAXRATE = ("5M", "10M")     # paylaşım kopyası: önce bu (maxrate, bufsize)
 AZAMI_MB = 30                   # paylaşım kopyası bunun altında kalmalı
 
@@ -111,19 +113,68 @@ def muzik_kunyesi(is_dizini):
     return None
 
 
+def sfx_kunyeleri(is_dizini, tablo):
+    """Kurguda kullanılan her kitaplık efektini bir kez kredilendir."""
+    sfx = tablo.get("sfx")
+    if not isinstance(sfx, list) or not sfx:
+        return []
+    dizin = is_dizini / "ses" / "sfx"
+    try:
+        if dizin.resolve() != dizin:
+            return []
+    except (OSError, RuntimeError):
+        return []
+    kunyeler = {}
+    for girdi in sfx:
+        dosya = girdi.get("dosya") if isinstance(girdi, dict) else None
+        eslesme = re.fullmatch(r"ses/sfx/(m-[a-z0-9]{10})\.wav", dosya) if isinstance(dosya, str) else None
+        if not eslesme:
+            continue
+        kimlik = eslesme[1]
+        if kimlik in kunyeler:
+            continue
+        ses = is_dizini / dosya
+        yol = dizin / f"{kimlik}.json"
+        try:
+            if ses.is_symlink() or not ses.is_file() or yol.is_symlink() or not yol.is_file():
+                continue
+            veri = json.loads(yol.read_text(encoding="utf-8"))
+            if not isinstance(veri, dict) or veri.get("kimlik") != kimlik:
+                continue
+            lisans = veri.get("lisans")
+            if (all(isinstance(veri.get(k), str) for k in ("ad", "sanatci")) and isinstance(lisans, dict)
+                    and all(isinstance(lisans.get(k), str) and lisans[k].strip() for k in ("tur", "kaynak"))):
+                kunyeler[kimlik] = {k: veri[k] for k in ("kimlik", "ad", "sanatci", "lisans")}
+        except (OSError, ValueError):
+            continue
+    return list(kunyeler.values())
+
+
+def yayin_ekleri(is_dizini, hedef):
+    r = subprocess.run(["uv", "run", "--offline", "--script", str(BIN / "yayin_paketi.py"), str(is_dizini), str(hedef)],
+                       capture_output=True, text=True, errors="replace")
+    if r.returncode:
+        satirlar = r.stderr.strip().splitlines()
+        raise ValueError(satirlar[-1] if satirlar else f"çıkış {r.returncode}")
+    kapak = json.loads((hedef / "kapak" / "kapak.json").read_text(encoding="utf-8"))["adaylar"]
+    srt = hedef / f"{is_dizini.name}.srt"
+    return kapak, srt.name if srt.is_file() else None
+
+
 def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))   # iptalde finally çalışsın: geçici silinir
     ap = argparse.ArgumentParser()
     ap.add_argument("is_klasoru")
-    ap.add_argument("--tarih", default=dt.date.today().isoformat())
+    ap.add_argument("--tarih", type=dt.date.fromisoformat, default=dt.date.today())
     a = ap.parse_args()
+    tarih = a.tarih.isoformat()
     J = Path(a.is_klasoru).resolve()
     T = json.loads((J / "cekimler.json").read_text())
     P = json.loads((J / "paket.json").read_text())
     ad = J.name
     oyun = oyunmod.is_oyunu(J, T["ayar"])
     kok = oyunmod.inceleme_koku()
-    hedef = kok / f"{a.tarih}-{ad}"
+    hedef = kok / f"{tarih}-{ad}"
     video = J / T["ayar"]["cikti"]
     paylas = hedef / f"{ad}-paylas.mp4"
     kunye = ["Clips:"]
@@ -179,10 +230,15 @@ def main():
           "motor mesaj göndermez)",
           f"- Video: `{ad}.mp4` · paylaşım kopyası: `{paylas.name}` ({mb:.1f} MB)",
           f"- Kanca klipleri: `kancalar/` ({', '.join(p.name for p in sorted(kanca_dir.glob('*.mp4'))) if kanca_dir.exists() else 'yok'})"]
+    ek_konumu = len(md)
     muzik = muzik_kunyesi(J)
     if muzik:
         lisans = muzik["lisans"]
         md.append(f"- **Müzik:** {muzik['ad']} — {muzik['sanatci']} (lisans: {lisans['tur']}, kaynak: {lisans['kaynak']})")
+    sfx = sfx_kunyeleri(J, T)
+    for efekt in sfx:
+        lisans = efekt["lisans"]
+        md.append(f"- **SFX:** {efekt['ad']} — {efekt['sanatci']} (lisans: {lisans['tur']}, kaynak: {lisans['kaynak']})")
     md += ["", "## Başlık önerileri", ""]
     md += [f"{i}. {b}" for i, b in enumerate(P["basliklar"], 1)]
     md += ["", "## Açıklama taslağı", "", "```", aciklama, "```", "", "## Sabit yorum önerisi", "", "```", P["sabit_yorum"], "```"]
@@ -191,14 +247,28 @@ def main():
     gecici = gecici_muzik.gecici_mi(J)
     is_json = J / "is.json"
     tur = json.loads(is_json.read_text()).get("tur") if is_json.exists() else None
-    bilgi = {"ad": ad, "tarih": a.tarih, "oyun": oyun, "tur": tur, "konu": T["ayar"].get("konu"),
+    bilgi = {"ad": ad, "tarih": tarih, "oyun": oyun, "tur": tur, "konu": T["ayar"].get("konu"),
              "sure": T["ayar"].get("sure"),
              "kaynaklar": [{"kanal": s["kanal"], "etiket": s["etiket"], "url": s["url"]} for s in T["kaynaklar"].values()],
              "basliklar": P["basliklar"], "muzik_gecici": gecici, "video": f"{ad}.mp4", "paylas": paylas.name}
     if muzik:
         bilgi["muzik"] = muzik
+    if sfx:
+        bilgi["sfx"] = sfx
+    bilgi.update(kapak=[], srt=None)
     atomik_yaz(hedef / "paket-bilgi.json", json.dumps(bilgi, ensure_ascii=False, indent=1) + "\n")
     atomik_yaz(hedef / "YAYIN.md", "\n".join(md) + "\n")
+    try:
+        kapak, srt = yayin_ekleri(J, hedef)
+        ekler = [f"- Kapak adayları: kapak/ ({len(kapak)})"]
+        if srt:
+            ekler.append(f"- Altyazı: {srt}")
+        md[ek_konumu:ek_konumu] = ekler
+        bilgi.update(kapak=kapak, srt=srt)
+        atomik_yaz(hedef / "paket-bilgi.json", json.dumps(bilgi, ensure_ascii=False, indent=1) + "\n")
+        atomik_yaz(hedef / "YAYIN.md", "\n".join(md) + "\n")
+    except (OSError, ValueError, KeyError) as e:
+        print("UYARI: yayın ekleri: " + " ".join(str(e).splitlines()), file=sys.stderr)
     print(hedef)
     print("\n".join(md))
 

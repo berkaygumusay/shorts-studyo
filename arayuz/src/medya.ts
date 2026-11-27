@@ -6,7 +6,15 @@ import { Bulunamadi, Reddedildi } from "./hatalar.js";
 import type { IsKaydi } from "./tipler.js";
 import { gercekYol as gercekYolHam, icinde, isYolu, type Kokler } from "./yollar.js";
 
-export type MedyaAnahtari = "video" | "paylas" | "kareler" | "kanca" | "taslak";
+type KapakAnahtari = "kapak" | `kapak-${1 | 2 | 3 | 4 | 5 | 6}`;
+export type MedyaAnahtari = "video" | "paylas" | "kareler" | "kanca" | "taslak" | KapakAnahtari;
+
+export function varyantMedyaYolu(k: Kokler, paket: string, kimlik: string) {
+  if (!/^v-[1-3]$/.test(kimlik)) throw new Bulunamadi("medya bulunamadı");
+  const kok = isPaketiKoku(k, paket);
+  if (!fs.lstatSync(paket, { throwIfNoEntry: false })?.isDirectory()) throw new Reddedildi(REDDEDILDI);
+  return koktenYol(paket, kok, { altYol: path.join("kancalar", `${kimlik}.mp4`), tur: "video/mp4" });
+}
 
 const REDDEDILDI = "medya reddedildi";
 
@@ -23,8 +31,17 @@ function gercekYol(p: string): string {
 
 type Esleme = { altYol: string; tur: "video/mp4" | "image/jpeg" };
 
+function kapakMi(anahtar: string): anahtar is KapakAnahtari {
+  return /^(?:kapak|kapak-[1-6])$/.test(anahtar);
+}
+
 /** Anahtar → paket içi alt yol (iş ve inceleme paketi için ortak). `videoVar`: video/paylas anahtarları geçerli mi. */
 function anahtarEsle(anahtar: string, ad: string, videoVar: boolean, taslakVar = false): Esleme {
+  if (kapakMi(anahtar)) {
+    if (!videoVar) throw new Bulunamadi("medya bulunamadı");
+    const dosya = anahtar === "kapak" ? "kapak-1" : anahtar;
+    return { altYol: path.join("kapak", `${dosya}.jpg`), tur: "image/jpeg" };
+  }
   switch (anahtar) {
     case "taslak":
       if (!taslakVar) throw new Bulunamadi("medya bulunamadı");
@@ -51,17 +68,25 @@ function koktenYol(kok: string, kokGercek: string, { altYol, tur }: Esleme): { y
   return { yol, tur };
 }
 
+/** İş kaydındaki paket yolu yalnız inceleme kökü altında çözülebilir. */
+export function isPaketiKoku(k: Kokler, paket: string): string {
+  const kok = gercekYol(paket);
+  const inceleme = gercekYol(k.inceleme);
+  if (!icinde(kok, inceleme) || kok === inceleme) throw new Reddedildi(REDDEDILDI);
+  return kok;
+}
+
 export function medyaYolu(k: Kokler, ad: string, kayit: IsKaydi, anahtar: string): { yol: string; tur: "video/mp4" | "image/jpeg" } {
-  const paketli = kayit.durum === "bitti" && kayit.paket !== null;
+  const paketli = kapakMi(anahtar)
+    ? kayit.asama === "bitti" && Boolean(kayit.paket)
+    : kayit.durum === "bitti" && kayit.paket !== null;
   const e = anahtarEsle(anahtar, ad, paketli, true);
 
   let kok: string;
   let kokGercek: string;
   if (paketli && anahtar !== "taslak") {
     kok = path.resolve(kayit.paket as string);
-    kokGercek = gercekYol(kok);
-    const incelemeGercek = gercekYol(k.inceleme);
-    if (!icinde(kokGercek, incelemeGercek) || kokGercek === incelemeGercek) throw new Reddedildi(REDDEDILDI);
+    kokGercek = isPaketiKoku(k, kok);
   } else {
     kok = isYolu(k, ad);
     kokGercek = gercekYol(kok);

@@ -38,11 +38,30 @@ export class Sira {
     return this.calisiyor?.etiket ?? null;
   }
 
+  sirala(etiketler: readonly string[]): void {
+    const degisti = () => new Cakisma("bekleyen kuyruk değişti", "kuyruk_degisti");
+    if (etiketler.length !== this.bekleyen.length) throw degisti();
+
+    // Aynı etiketi taşıyan girişler (örn. muzik:al) kendi aralarındaki sırayı korur.
+    const gruplar = new Map<string, Giris[]>();
+    for (let i = this.bekleyen.length - 1; i >= 0; i--) {
+      const g = this.bekleyen[i]!;
+      const grup = gruplar.get(g.etiket) ?? [];
+      grup.push(g);
+      gruplar.set(g.etiket, grup);
+    }
+    this.bekleyen = etiketler.map((etiket) => {
+      const g = gruplar.get(etiket)?.pop();
+      if (g === undefined) throw degisti();
+      return g;
+    });
+  }
+
   // Bekleyen aynı etiketlilerin HEPSİ düşer (Durdur, sıradaki devam girişiyle aşılamasın);
   // çalışan etiketle eşleşiyorsa sinyali de iptal edilir.
-  iptal(etiket: string): boolean {
+  iptal(etiket: string, sadeceBekleyen = false): boolean {
     let oldu = false;
-    if (this.calisiyor?.etiket === etiket) {
+    if (!sadeceBekleyen && this.calisiyor?.etiket === etiket) {
       this.calisiyor.denetci.abort();
       oldu = true;
     }

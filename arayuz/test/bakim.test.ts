@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { bakimOlc } from "../src/bakim.js";
+import { varyantIsAdi } from "../src/varyantlar.js";
 import type { Kokler } from "../src/yollar.js";
 
 let t: string;
@@ -70,6 +71,24 @@ describe("bakimOlc", () => {
     dosya(path.join(k.isler, "a", "x.bin"), 500);
     fs.linkSync(path.join(k.isler, "a", "x.bin"), path.join(k.isler, "a", "y.bin"));
     expect((await bakimOlc(k, { durum })).toplam).toBe(500);
+  });
+
+  it("kayıtsız varyantları ana işe, is.json bulunan benzer adlı işi ayrı satıra sayar", async () => {
+    const uzun = `uzun-${"a".repeat(58)}`;
+    dosya(path.join(k.isler, uzun, "is.json"), 5);
+    dosya(path.join(k.isler, varyantIsAdi(uzun, "v-1"), "cikti", "video.mp4"), 9);
+    dosya(path.join(k.isler, "a", "is.json"), 10);
+    dosya(path.join(k.isler, "a-v-1", "ses", "anlatim", "ham.mp3"), 25);
+    dosya(path.join(k.isler, "a-v-1", "ara", "miks.wav"), 50);
+    fs.symlinkSync("../a/kaynak", path.join(k.isler, "a-v-1", "kaynak"));
+    dosya(path.join(k.isler, "a-v-2", "is.json"), 20);
+    dosya(path.join(k.isler, "b-v-1", "metin.txt"), 3);
+    const bag = fs.lstatSync(path.join(k.isler, "a-v-1", "kaynak")).size;
+
+    const r = await bakimOlc(k, { durum, bitti: (ad) => ad === "a" });
+    expect(r.isler.map(({ ad, boyut }) => [ad, boyut])).toEqual([["a", 85 + bag], ["a-v-2", 20], [uzun, 14], ["b-v-1", 3]]);
+    expect(r.kalemler).toContainEqual(expect.objectContaining({ anahtar: "ara", adet: 2, boyut: 59, silinebilir: true }));
+    expect(r.toplam).toBe(122 + bag);
   });
 
   it("girdi sınırı aşılınca eksik:true; zaman sınırı da", async () => {
