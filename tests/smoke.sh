@@ -22,6 +22,9 @@ grep -q '^<!-- MOTOR_KOKU -->' "$S" || dus "skill root marker"
 [ "$(readlink "$M/.claude/skills/gta6-easteregg-shorts")" = ../../.agents/skills/gta6-easteregg-shorts ] || dus "claude skill link"
 [ -f "$M/.claude/skills/gta6-easteregg-shorts/SKILL.md" ] || dus "claude skill link target"
 grep -qx '@AGENTS.md' "$M/CLAUDE.md" || dus "CLAUDE.md -> AGENTS.md"
+# yükleme kuralı (27 Kas, kullanıcı kararı): yalnız açık istekle ve Gizli; mesaj yok; zamanlayıcı onaysız açılmaz
+grep -q 'açıkça istediğinde' "$M/AGENTS.md" && grep -q '\*\*Gizli\*\*' "$M/AGENTS.md" || dus "AGENTS.md upload rule"
+grep -q 'mesaj göndermez' "$M/AGENTS.md" && grep -q 'zamanlayıcıyı kullanıcı onaysız açmaz' "$M/AGENTS.md" || dus "AGENTS.md message/scheduler rule"
 gec "skill visible to Claude Code (.claude/skills), Codex and Antigravity (.agents/skills, AGENTS.md)"
 
 Y="$M/.agents/skills/youtube-short-yukle/SKILL.md"
