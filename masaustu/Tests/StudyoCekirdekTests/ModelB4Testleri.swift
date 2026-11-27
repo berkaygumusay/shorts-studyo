@@ -36,6 +36,11 @@ struct ModelB4Testleri {
         """)
     }
 
+    @Test func sunucu_sifir_bildirdiginde_bitmis_varyant_uyarisi_gosterilmez() throws {
+        let liste = try varyantListesi(durumlar: ["bitti"])
+        #expect(varyantEskimeUyarisi(eskiyecekVaryantSayisi(sunucu: 0, liste: liste)) == nil)
+    }
+
     @Test func varyant_eskime_uyarisi_iki_onayda_gosterilir() throws {
         let kaynak = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -43,6 +48,7 @@ struct ModelB4Testleri {
         let kod = try String(contentsOf: kaynak, encoding: .utf8)
 
         #expect(kod.components(separatedBy: "varyantEskimeUyarisi(").count - 1 == 2)
+        #expect(kod.components(separatedBy: "eskiyecekVaryantSayisi(sunucu:").count - 1 == 2)
         #expect(!kod.contains("HataKutusu(ileti: varyantEskimeUyarisi"))
     }
 
@@ -121,6 +127,18 @@ struct ModelB4Testleri {
         #expect(yeni.durum == "yeni_durum" && !yeni.suruyor && yeni.sira == 2)
         #expect(DegisimDurumu(durum: "sirada").suruyor)
         #expect(DegisimDurumu(durum: "calisiyor").suruyor)
+    }
+
+    @Test func degisim_durumu_eskiyecek_varyant_alanini_hosgorulu_cozer() throws {
+        let gecerli = Data(#"{"durum":"yok","sira":null,"hata":null,"eskiyecek_varyant":2}"#.utf8)
+        let eksik = Data(#"{"durum":"yok","sira":null,"hata":null}"#.utf8)
+        let bozuk = Data(#"{"durum":"hata","sira":1,"hata":"örnek","eskiyecek_varyant":"x"}"#.utf8)
+
+        #expect(try StudyoJSON.coz(DegisimDurumu.self, gecerli).eskiyecekVaryant == 2)
+        #expect(try StudyoJSON.coz(DegisimDurumu.self, eksik).eskiyecekVaryant == nil)
+        let cozulmus = try StudyoJSON.coz(DegisimDurumu.self, bozuk)
+        #expect(cozulmus.eskiyecekVaryant == nil)
+        #expect(cozulmus.durum == "hata" && cozulmus.sira == 1 && cozulmus.hata == "örnek")
     }
 
     @Test func yayin_null_alanlari_ve_bozuk_dizi_ogeleri() throws {

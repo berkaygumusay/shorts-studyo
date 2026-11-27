@@ -5,14 +5,28 @@ public struct DegisimDurumu: Codable, Equatable, Sendable {
     public var hata: String?
     public var muzik: IsMuzigi?
     public var sira: Int?
+    public var eskiyecekVaryant: Int?
 
     public var suruyor: Bool { durum == "sirada" || durum == "calisiyor" }
 
-    public init(durum: String, hata: String? = nil, muzik: IsMuzigi? = nil, sira: Int? = nil) {
+    enum CodingKeys: String, CodingKey { case durum, hata, muzik, sira, eskiyecekVaryant = "eskiyecek_varyant" }
+
+    public init(durum: String, hata: String? = nil, muzik: IsMuzigi? = nil, sira: Int? = nil,
+                eskiyecekVaryant: Int? = nil) {
         self.durum = durum
         self.hata = hata
         self.muzik = muzik
         self.sira = sira
+        self.eskiyecekVaryant = eskiyecekVaryant
+    }
+
+    public init(from decoder: Decoder) throws {
+        let kutu = try decoder.container(keyedBy: CodingKeys.self)
+        durum = try kutu.decode(String.self, forKey: .durum)
+        hata = try kutu.decodeIfPresent(String.self, forKey: .hata)
+        muzik = try kutu.decodeIfPresent(IsMuzigi.self, forKey: .muzik)
+        sira = try kutu.decodeIfPresent(Int.self, forKey: .sira)
+        eskiyecekVaryant = try? kutu.decode(Int.self, forKey: .eskiyecekVaryant)
     }
 }
 

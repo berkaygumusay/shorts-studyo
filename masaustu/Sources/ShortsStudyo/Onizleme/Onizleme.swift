@@ -287,7 +287,9 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         return .tamam(durum: d, veri: paket)
     }
     func muzikDegisimi(ad: String) async -> ApiSonuc<DegisimDurumu> {
-        if senaryo == "bitti-muzik" { return .tamam(durum: 200, veri: DegisimDurumu(durum: "yok")) }
+        if senaryo == "bitti-muzik" {
+            return .tamam(durum: 200, veri: DegisimDurumu(durum: "yok", eskiyecekVaryant: 1))
+        }
         return oku("v3/muzik-degisim.json", DegisimDurumu.self)
     }
     func cekimYenidenDurumu(ad: String) async -> ApiSonuc<DegisimDurumu> {

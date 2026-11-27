@@ -726,7 +726,9 @@ struct MuzikDegisimPaneli: View {
         VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
             Text("Paketteki video güncellenecek. Devam edilsin mi?")
                 .font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.acik)
-            if let uyari = varyantEskimeUyarisi(eskiyecekVaryantSayisi(liste: varyantlar?.deger)) {
+            if let uyari = varyantEskimeUyarisi(
+                eskiyecekVaryantSayisi(sunucu: durum?.eskiyecekVaryant, liste: varyantlar?.deger)
+            ) {
                 BilgiKutusu(metin: uyari)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -785,7 +787,9 @@ struct CekimYenidenFormu: View {
                 .accessibilityLabel(Text(verbatim: "Kurgu notu"))
                 .disabled(degisimSuruyor)
             B4Notu(metin: "Kurgu ajanı yalnız bu çekimi yeniden yazar (abonelikten; ücretli ses yok). Kontrol geçmezse eski video kalır.")
-            if let uyari = varyantEskimeUyarisi(eskiyecekVaryantSayisi(liste: varyantlar?.deger)) {
+            if let uyari = varyantEskimeUyarisi(
+                eskiyecekVaryantSayisi(sunucu: oturum.okuma.deger?.eskiyecekVaryant, liste: varyantlar?.deger)
+            ) {
                 BilgiKutusu(metin: uyari)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -799,7 +803,10 @@ struct CekimYenidenFormu: View {
                 Button("Vazgeç", action: kapat).dugme(.sessiz, .kucuk)
             }
         }
-        .onAppear { varyantlar?.yenile() }
+        .onAppear {
+            varyantlar?.yenile()
+            oturum.okuma.yenile()
+        }
     }
 }
 

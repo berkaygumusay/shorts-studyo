@@ -1,6 +1,7 @@
 {
  "durum": "bitti",
  "hata": null,
+ "eskiyecek_varyant": 0,
  "muzik": {
   "kimlik": "m-ornek00001",
   "ad": "Örnek parça",
