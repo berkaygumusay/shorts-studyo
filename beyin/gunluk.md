@@ -2,6 +2,11 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+
+## 2026-11-27 — İlk Gizli Short ve YouTube yükleme becerisi
+- Vice City Portal, DivKid’in “The Empty Moons of Jupiter” parçasıyla ayrı bir kopyada hazırlandı ve makine kontrolünden geçti. Kullanıcı son videoyu izledi.
+- [İlk Short](https://studio.youtube.com/video/bVzoNQMsoYc/edit) başlığı, İngilizce açıklaması ve kaynak künyeleriyle Easter Egg Lab kanalına **Gizli** olarak yüklendi. Studio telif kontrolü “Sorun bulunmadı” sonucunu verdi.
+- Açıkça istenen hazır videoları Chrome’da Gizli yükleme akışı `.agents/skills/youtube-short-yukle/SKILL.md` olarak kaydedildi.
 ## 2026-11-27 — Geçen sürüm koruması (`9149619`)
 - Capri işi: ses düzeldikten sonra 2. tur kontrolden geçti, son bakışın istediği 3. tur karanlık bir sahne seçip "görüntü donması"ndan düştü ve geçen video kayboldu.
 - Düzeltme: son bakış düzeltmesinden önce geçen sürüm `ara/gecen/`'e alınır; düzeltme kontrolde düşerse geçen sürüm (sha doğrulanarak) geri konup paketlenir, öneri kare uyarısı olur. Geri koyma sırasında müzik değişikliği 409.

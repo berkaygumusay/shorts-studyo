@@ -41,14 +41,14 @@ yazısız); `cekimler.json`'da `ayar.kip: "sunucu"` + `ayar.sunucu` + `ayar.anla
   spoiler / ara sahne / çıplaklık yok; oyun içi radyo müziği yok. Özgün analiz katmanı (konum kartı, ok, daire,
   adım sayacı, kanıt/gönderme kartı) hedefi >= %50 (uyarı).
 - **İzin:** şablon `izin/SABLON.md`, metin `bin/izin.py mesaj <iş>`, arşiv `izin/izinler.jsonl`. Motor mesaj GÖNDERMEZ.
-**Yükleme yok** — yükleme yalnız kullanıcı onayıyla, elle. Zamanlayıcıyı kullanıcı onaysız etkinleştirme.
+- **Üretim inceleme paketiyle biter.** Açık YouTube yükleme isteği için [Gizli yükleme becerisini](../youtube-short-yukle/SKILL.md) kullan. Zamanlayıcıyı kullanıcı onaysız etkinleştirme.
 - Yalnız doğrulanmış bilgi; `metin.md`'de iddia → dayanak tablosu.
 - **Görünüm tek yerden:** `ayar.json > stil` (Montserrat, vurgu #FFD400, Shorts altyazısı, üst bant, künye kapsülü, kartlar).
   Görünümü kur.py'de sabit kodla değiştirme; stil bölümünü düzenle.
 
 ## İnsan kapıları
 
-Aday onayı · kanca/son izleme (ajan sesi dinleyemez, yalnız ölçer) · izin mesajlarını gönderme · başlık seçimi ve yükleme · zamanlayıcıyı açma.
+Aday onayı · kanca/son izleme (ajan sesi dinleyemez, yalnız ölçer) · izin mesajlarını gönderme · yükleme isteği ve herkese açık yayın kararı · zamanlayıcıyı açma.
 
 ## Sık hatalar
 

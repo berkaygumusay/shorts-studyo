@@ -32,7 +32,7 @@ Claude aboneliği (Pro) ve ChatGPT/Codex girişi var. Seslendirme Cartesia (ücr
 
 ## Kesin kurallar (çiğnenmez; ayrıntı: `AGENTS.md`)
 
-1. **Yükleme yok.** Hiçbir video yüklenmez, hiçbir mesaj gönderilmez, zamanlayıcı kullanıcı onaysız açılmaz.
+1. **YouTube yükleme:** Üretim inceleme paketiyle biter. Kullanıcı hazır videonun yüklenmesini açıkça isterse Chrome üzerinden **Gizli** kaydedilir. Mesaj gönderilmez, zamanlayıcı kullanıcı onaysız açılmaz.
 2. **İki insan kapısı:** konu onayı ve metin onayı yalnız kullanıcının açık tıklamasıyla. Klavye, ⌘K, otomatik akış
    bu kapıları geçemez. `./motor.sh onayla` kullanıcı söylemeden çalıştırılmaz.
 3. **`bin/kontrol.py` gevşetilmez.** Kural düşürürse metin/kurgu düzeltilir. (İki istisna kullanıcı/ana oturum

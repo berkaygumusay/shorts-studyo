@@ -8,7 +8,7 @@ Bilgiler 2026-11-27'de kanal sayfasından ve YouTube Studio'dan doğrulandı.
 | Kullanıcı adı | `@easteregg_lab` |
 | Adres | https://www.youtube.com/@easteregg_lab |
 | Kanal kimliği | `UCosHxddbFF6ubTdq7Wsq8Ew` |
-| Video | henüz yok (27 Kasım) |
+| Video | 1 Gizli Short, 0 herkese açık video (27 Kasım) |
 | Abone | sayfada görünmüyor (bilinmiyor) |
 
 ## Açıklama (kanalda yayında olan metin)
@@ -27,6 +27,7 @@ Not affiliated with any studio, publisher or brand featured.
 
 - Tarayıcı yükleme varsayılanları: kategori **Oyun**, video dili **İngilizce**, görünürlük **Gizli**.
 - Kanalın Ana Sayfa sekmesi kapalı. Birkaç Short yayımlandığında kısa videoları öne çıkarmak için açılabilir.
+- İlk Short: [This GTA 6 Portal Takes You Back to the 2002 Malibu Club](https://studio.youtube.com/video/bVzoNQMsoYc/edit), **Gizli**.
 
 ## Görseller (yayında)
 
@@ -36,7 +37,7 @@ Not affiliated with any studio, publisher or brand featured.
 
 ## Yayın ilkeleri (sistemin uyduğu)
 
-- Videolar Shorts, ≤ 59 sn, İngilizce. Yükleme her zaman elle, kullanıcı tarafından.
+- Videolar Shorts, ≤ 59 sn, İngilizce. Hazır video açık istek üzerine [Gizli yükleme becerisiyle](../.agents/skills/youtube-short-yukle/SKILL.md) Chrome’dan yüklenir. Herkese açık yayın kararı kullanıcıya aittir.
 - Künye: ekranda `clip: @kanal`, açıklamada kaynak linkleri; izin mesajları `./motor.sh izin <iş>` ile yazılır, motor göndermez.
 - "Not affiliated with …" satırı pakette oyunun yayıncısına göre yazılır.
 - YouTube ilkeleri (araştırma, 25 Kasım): yeniden kullanılan içerik ancak özgün anlatı ve anlamlı kurguyla
