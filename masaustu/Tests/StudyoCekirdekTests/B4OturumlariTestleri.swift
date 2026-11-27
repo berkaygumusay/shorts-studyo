@@ -48,6 +48,20 @@ struct B4OturumlariTestleri {
         #expect(api.cagri("bakim") == 0)
     }
 
+    @Test func bakim_temizleme_400_sunucu_iletisini_korur() async throws {
+        let model = try await modelYukle(["bakim", "bakim_temizle"])
+        defer { model.durdur() }
+        let oturum = model.bakimOturumu()
+        defer { oturum.durdur() }
+        let ileti = "temizlenecek işleri seç"
+        api.ekle("bakimTemizle", ApiSonuc<BakimTemizlemeYaniti>.hata(durum: 400, ileti: ileti))
+
+        oturum.temizle(anahtarlar: ["kaynaklar"], isler: ["rdr2-ornek-konu"])
+
+        #expect(await bekle { api.cagri("bakimTemizle") == 1 && !oturum.bekliyor })
+        #expect(oturum.hata == ileti)
+    }
+
     @Test func todo_bos_metin_istek_atmaz_ve_sinir_iletisi() async throws {
         let model = try await modelYukle(["todolar"])
         defer { model.durdur() }
@@ -212,6 +226,28 @@ struct B4OturumlariTestleri {
         await yarat()
         #expect(api.cagri("varyantUret") == 0)
         #expect(oturum.hata != nil)
+    }
+
+    @Test(arguments: [
+        (507, "disk boş alanı 2 GB'tan az", Istemci.VARYANT_DISK_DOLU),
+        (422, "x", "x"),
+    ])
+    func varyant_yalniz_507_iletisini_degistirir(ornekYanit: (Int, String, String)) async throws {
+        let (durum, sunucuIletisi, beklenenIleti) = ornekYanit
+        let model = try await modelYukle(["varyantlar"])
+        defer { model.durdur() }
+        let isOturumu = try await isYukle(model)
+        defer { isOturumu.durdur() }
+        let oturum = isOturumu.varyantOturumu()
+        let liste = try StudyoJSON.coz(VaryantListesi.self, ornek("v3/varyantlar.json"))
+        oturum.okuma.uygula(liste)
+        api.ekle("varyantUret", ApiSonuc<VaryantListesi>.hata(durum: durum, ileti: sunucuIletisi))
+
+        oturum.uret(kanca: "Yeni kanca")
+
+        #expect(await bekle { api.cagri("varyantUret") == 1 && !oturum.uretim.bekliyor })
+        #expect(oturum.hata == beklenenIleti)
+        #expect(oturum.uretim.hataDurumu == durum)
     }
 
     @Test func cekim_yeniden_kaynak_yokken_istek_atmaz() async throws {

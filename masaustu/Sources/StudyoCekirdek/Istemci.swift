@@ -236,6 +236,7 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
     public static let GECERSIZ_AD = "geçersiz ad"
     static let TODO_SINIRI = "En çok 500 yapılacak tutulabilir"
     static let VARYANT_SINIRI = "En çok 3 varyant üretilebilir"
+    public static let VARYANT_DISK_DOLU = "Diskte 2 GB'tan az boş alan var; varyant üretilmedi ve ücret doğmadı. Yer açıp yeniden dene."
     static let HAM_KAYNAK_YOK = "Ham kaynak videolar silindi; bu çekim yeniden üretilemez"
     private static let DEGISIM_KULLANIMDA = "Bu işte başka bir değişiklik sürüyor"
 

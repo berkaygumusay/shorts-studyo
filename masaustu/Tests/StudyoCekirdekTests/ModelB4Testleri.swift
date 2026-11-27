@@ -32,7 +32,7 @@ struct ModelB4Testleri {
         #expect(varyantEskimeUyarisi(nil) == nil)
         #expect(varyantEskimeUyarisi(0) == nil)
         #expect(varyantEskimeUyarisi(2) == """
-        Bu işlem 2 bitmiş kanca varyantını geçersiz yapar; videoları silinir ve 3 haktan düşmez. Ücretli sesler korunur ama şimdilik yeniden kullanılamaz.
+        Bu işlem 2 bitmiş kanca varyantını geçersiz yapar; videoları silinir ve kullanılan haklar geri gelmez. Ücretli sesler korunur ama şimdilik yeniden kullanılamaz.
         """)
     }
 

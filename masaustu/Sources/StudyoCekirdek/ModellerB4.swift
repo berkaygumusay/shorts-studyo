@@ -198,7 +198,7 @@ public func eskiyecekVaryantSayisi(sunucu: Int? = nil, liste: VaryantListesi?) -
 /// Sayı > 0 ise uyarı metni, değilse nil.
 public func varyantEskimeUyarisi(_ sayi: Int?) -> String? {
     guard let sayi, sayi > 0 else { return nil }
-    return "Bu işlem \(sayi) bitmiş kanca varyantını geçersiz yapar; videoları silinir ve \(VaryantListesi.VARYANT_EN_COK) haktan düşmez. Ücretli sesler korunur ama şimdilik yeniden kullanılamaz."
+    return "Bu işlem \(sayi) bitmiş kanca varyantını geçersiz yapar; videoları silinir ve kullanılan haklar geri gelmez. Ücretli sesler korunur ama şimdilik yeniden kullanılamaz."
 }
 
 public struct Varyant: Codable, Equatable, Sendable {
