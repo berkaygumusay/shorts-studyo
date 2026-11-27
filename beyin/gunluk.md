@@ -2,6 +2,11 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-11-27 — Geçen sürüm koruması (`9149619`)
+- Capri işi: ses düzeldikten sonra 2. tur kontrolden geçti, son bakışın istediği 3. tur karanlık bir sahne seçip "görüntü donması"ndan düştü ve geçen video kayboldu.
+- Düzeltme: son bakış düzeltmesinden önce geçen sürüm `ara/gecen/`'e alınır; düzeltme kontrolde düşerse geçen sürüm (sha doğrulanarak) geri konup paketlenir, öneri kare uyarısı olur. Geri koyma sırasında müzik değişikliği 409.
+- Saw işi paketlendi (`inceleme/2026-11-27-gta-6-saw-jigsaw-tuzag-hyde-island/`). Capri, Sürdür ile yeniden denenecek.
+
 ## 2026-11-27 — Ses yüksekliği düzeltmesi (`f25bdf2`)
 - Saw/Jigsaw işi kontrolde "ses yüksekliği" maddesinden düştü (-15,4 LUFS). Sebep: miks -14'e ölçeklenip sonra sınırlayıcı sesi düşürüyordu; kurgu ajanı sesi değiştiremediği için 3 tur boşa gitti.
 - Düzeltme: `montaj/kur.py` `hedefe_getir` (sınırlamadan sonra yeniden ölçüp en çok 4 tur), örnek tepe tavanı -2 dBFS; yalnız ses maddesi düşerse ajan çağrılmaz, Sürdür yeniden render eder.
