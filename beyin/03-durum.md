@@ -17,8 +17,7 @@ Son güncelleme: **2026-11-27**. `main` = GitHub `berkaygumusay/shorts-studyo` (
 
 ## Henüz denenmedi (önce bunlar)
 
-1. **Gerçek uçtan uca video:** metin/kurgu aşamaları gerçek ajanla hiç koşmadı (`metin_duzelt`, `metin_denetle`,
-   `kurgu`, `kurgu_duzelt`, `kurgu_bak`). Abonelikten harcar, Cartesia ücretlidir; kullanıcı onayıyla tek oyunla dene.
+1. **Gerçek uçtan uca video:** 27 Kasım'da ilk gerçek video çıktı (Vice City portalı). Saw işi ses kuralına takıldı, `f25bdf2` ile düzeltildi; Sürdür ile yeniden denenmeli.
 2. **Arayüz gözle:** yeni arayüz kullanıcı tarafından tam gezilmedi; ajan ekran görüntüsü alamıyor (izin yok).
 3. B4 özellikleri (müzik değiştir, varyant, tek çekim) gerçek işte denenmedi.
 4. Cartesia kelime zamanı: tek ücretli denemede iyi çıktı ama **kapalı** (kullanıcı kararı).

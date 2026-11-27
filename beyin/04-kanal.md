@@ -1,6 +1,6 @@
 # 04 — YouTube kanalı
 
-Bilgiler 2026-11-27'de kanal sayfasından (oturum açmadan) okundu.
+Bilgiler 2026-11-27'de kanal sayfasından ve YouTube Studio'dan doğrulandı.
 
 | Alan | Değer |
 |---|---|
@@ -16,12 +16,17 @@ Bilgiler 2026-11-27'de kanal sayfasından (oturum açmadan) okundu.
 ```
 Hidden things, found and checked.
 
-Easter eggs, secret details and unsolved mysteries hiding in plain sight. Starting with video games, and the lab will keep expanding.
+Short videos about easter eggs, secret details, and unsolved mysteries in video games.
 
 Every find is checked against at least two sources. No filler, no fake leaks.
 
 Not affiliated with any studio, publisher or brand featured.
 ```
+
+## YouTube Studio
+
+- Tarayıcı yükleme varsayılanları: kategori **Oyun**, video dili **İngilizce**, görünürlük **Gizli**.
+- Kanalın Ana Sayfa sekmesi kapalı. Birkaç Short yayımlandığında kısa videoları öne çıkarmak için açılabilir.
 
 ## Görseller (yayında)
 

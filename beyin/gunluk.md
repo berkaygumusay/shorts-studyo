@@ -2,6 +2,16 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-11-27 — Ses yüksekliği düzeltmesi (`f25bdf2`)
+- Saw/Jigsaw işi kontrolde "ses yüksekliği" maddesinden düştü (-15,4 LUFS). Sebep: miks -14'e ölçeklenip sonra sınırlayıcı sesi düşürüyordu; kurgu ajanı sesi değiştiremediği için 3 tur boşa gitti.
+- Düzeltme: `montaj/kur.py` `hedefe_getir` (sınırlamadan sonra yeniden ölçüp en çok 4 tur), örnek tepe tavanı -2 dBFS; yalnız ses maddesi düşerse ajan çağrılmaz, Sürdür yeniden render eder.
+- Gerçek iş kopyasında -14,2 LUFS / -1,8 dBTP, kontrol geçti. Aynı gün 13:30'daki indirme hatası geçici DNS kesintisiydi (kod değişmedi).
+- Sabahki Vice City işi gerçek ajanla uçtan uca bitti: `inceleme/2026-11-27-gta-6-2002-vice-city-ye-aclan-gizli-portal/` (ilk tam gerçek video).
+
+## 2026-11-27 — YouTube kanal açıklaması ve yükleme varsayılanları
+- `@easteregg_lab` kanal açıklaması YouTube Studio'da güncellendi. Giriş, oyunlardaki gizli ayrıntıları ve gizemleri anlatan kısa videoları tanımlıyor.
+- Tarayıcı yükleme varsayılanları Oyun, İngilizce ve Gizli olarak kaydedildi ve yeniden açılarak doğrulandı. Ana Sayfa sekmesi kapalı. Video yüklemesi yapılmadı.
+
 ## 2026-11-27 — Proje "Easter Egg Lab" oldu, beyin kuruldu
 - Klasör `~/Developer/gta6-easteregg-shorts` → `~/Developer/Easter Egg Lab` (eski yol kısayol olarak kaldı). Masaüstü başlatıcısı yeni yola alındı.
 - Marka dosyaları (`~/Developer/easter-egg-lab-marka`) → `marka/`. Plan 3 çalışma notları/ekranları → `arsiv/plan3-calisma/` (git dışı).
