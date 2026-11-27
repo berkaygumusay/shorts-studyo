@@ -74,7 +74,7 @@ const OnayGirdisi = z.strictObject({ metin: z.string(), uyarilari_kabul: z.boole
 const IsStilGirdisi = z.strictObject({ stil: z.string().nullable(), sfx: SfxSecimSemasi.optional() });
 const BakimTemizleGirdisi = z.strictObject({
   anahtarlar: z.array(z.enum(["kaynaklar", "ara"])),
-  isler: z.array(z.string().refine((is) => adGecerli(is))).optional(),
+  isler: z.array(z.string().refine(adGecerli)).max(200).optional(),
 });
 const KuyrukSiralaGirdisi = z.strictObject({ etiketler: z.array(z.string()) });
 const KuyrukTuru = z.enum(["is", "kesif", "taslak", "muzik", "muzik-degisim", "cekim-yeniden", "varyant"]);
@@ -655,14 +655,16 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
   app.post("/api/bakim/temizle", async (c) => {
     const g = await govdeOku(c, BakimTemizleGirdisi);
     if (g instanceof Response) return g;
+    const { anahtarlar, isler } = g;
+    if (!isler?.length) throw new GecersizGirdi("temizlenecek işleri seç");
     if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
     void b.sira.ekle("bakim", async (sinyal) => {
       try {
         if (b.butunluk.kilitli || sinyal.aborted) return;
-        const kaynak = g.anahtarlar.includes("kaynaklar");
-        const ara = g.anahtarlar.includes("ara");
+        const kaynak = anahtarlar.includes("kaynaklar");
+        const ara = anahtarlar.includes("ara");
         if (!kaynak && !ara) return;
-        for (const ad of new Set(g.isler ?? b.is.listele())) {
+        for (const ad of new Set(isler)) {
           if (bakimIsKaydi(ad)?.asama !== "bitti" || isKosusuVar(b.sira, ad)) continue;
           for (const sil of [kaynak ? kaynaklariSil : null, ara ? araSil : null]) {
             try {

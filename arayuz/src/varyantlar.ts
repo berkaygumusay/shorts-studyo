@@ -12,7 +12,9 @@ export const CekimYenidenSonuc = z.strictObject({
   sira: z.number().int().nonnegative(),
   hata: z.string().nullable(),
 });
-export type CekimYenidenDurumu = z.infer<typeof CekimYenidenSonuc> | { durum: "yok"; sira: null; hata: null };
+export type CekimYenidenDurumu = (z.infer<typeof CekimYenidenSonuc> | { durum: "yok"; sira: null; hata: null }) & {
+  eskiyecek_varyant: number;
+};
 
 export const VaryantKimligi = z.enum(["v-1", "v-2", "v-3"]);
 export type VaryantKimligi = z.infer<typeof VaryantKimligi>;

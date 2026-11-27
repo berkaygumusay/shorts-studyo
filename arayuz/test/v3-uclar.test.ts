@@ -51,7 +51,7 @@ function kur(ek: { bakimSiniri?: { azamiGirdi?: number; azamiMs?: number } } = {
     onayliMetinOku: () => ornek("is").onayli_metin,
     cekimYenidenDurumu: akis.cekimYenidenDurumu.bind(akis),
     varyantlarOku: akis.varyantlarOku.bind(akis),
-    muzikDegisimDurumu: () => ({ durum: "bitti", hata: null, muzik: { kimlik: "m-abcdefghij", ad: "Ses", gecici: false } }),
+    muzikDegisimDurumu: akis.muzikDegisimDurumu.bind(akis),
   };
   const kesifKaydi = KesifSemasi.parse(ornek("kesif"));
   app = sunucuyuKur({
@@ -408,6 +408,23 @@ function fark(ornekDeger: unknown, gercek: unknown, yol = "$"): string[] {
 }
 
 describe("ornekler/v3 sözleşmesi (örnek anahtar kümesi = gerçek yanıt)", () => {
+  it.each(["muzik-degisim", "cekim-yeniden"])("%s yalnız o işin bitmiş varyantlarını sayar", async (uc) => {
+    const kayit = IsKaydiSemasi.parse(ornek("is").kayit);
+    isYaz(k, "varyantli", kayit);
+    isYaz(k, "varyantsiz", kayit);
+    const [varyant] = ornek("varyantlar").ogeler;
+    dosya(path.join(k.isler, "varyantli", "ara", "varyantlar.json"), JSON.stringify({ ogeler: [
+      varyant,
+      { ...varyant, kimlik: "v-2", durum: "eski", medya: null },
+      { ...varyant, kimlik: "v-3", durum: "hata", medya: null },
+    ] }));
+    for (const [ad, sayi] of [["varyantli", 1], ["varyantsiz", 0]] as const) {
+      const yanit = await ist(`/api/is/${ad}/${uc}`);
+      expect(yanit.status).toBe(200);
+      expect(await yanit.json()).toMatchObject({ durum: "yok", eskiyecek_varyant: sayi });
+    }
+  });
+
   it("yayın, yapılacaklar ve kuyruk örnekleriyle aynı anahtarları döndürür", async () => {
     const ad = "rdr2-ornek-konu";
     const p = path.join(k.inceleme, `2026-11-27-${ad}`);
@@ -455,6 +472,7 @@ describe("ornekler/v3 sözleşmesi (örnek anahtar kümesi = gerçek yanıt)", (
     dosya(path.join(dizin, "taslak", "metin.json"), JSON.stringify({ kanca_varyantlari: [" A clue in RDR2. "] }));
     const [varyant] = ornek("varyantlar").ogeler;
     dosya(path.join(dizin, "ara", "varyantlar.json"), JSON.stringify({ ogeler: [{ ...varyant, cekimler_sha: "a".repeat(64) }] }));
+    dosya(path.join(dizin, "ara", "muzik-degisim.json"), JSON.stringify({ durum: "bitti", hata: null, muzik: { kimlik: "m-abcdefghij", ad: "Ses", gecici: false } }));
     fs.copyFileSync(new URL("../../ayar.json", import.meta.url), path.join(k.depo, "ayar.json"));
     kur();
     const stiller = ornek("stiller");
