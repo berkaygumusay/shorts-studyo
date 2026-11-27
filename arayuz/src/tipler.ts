@@ -93,6 +93,8 @@ export const MuzikSecimSemasi = MuzikDuzeySemasi.extend({ kimlik: z.string().nul
 export const SfxDuzeyi = z.number().min(-30).max(-6);
 export const SfxSecimSemasi = z.strictObject({ kimlik: z.string().nullable(), db: SfxDuzeyi.optional() });
 export const SFX_KIMLIK_DESENI = /^m-[a-z0-9]{10}$/;
+const MuzikTabloSemasi = z.object({ taban: MuzikDuzeySemasi, bekleyen_sha: z.string().nullable() }).nullable().optional();
+const KareUyarilariSemasi = z.array(z.object({ zaman: z.number(), neden: z.string() }));
 
 export const IsKaydiSemasi = z.object({
   aday: z.string(),
@@ -111,7 +113,7 @@ export const IsKaydiSemasi = z.object({
   /** Uyarıların üretildiği (normalleşmiş) metnin sha-256'sı; eski kayıtta yok = null. */
   metin_uyarilari_sha: z.string().nullable().optional(),
   geri_donus_nedeni: z.string().nullable(),
-  kare_uyarilari: z.array(z.object({ zaman: z.number(), neden: z.string() })),
+  kare_uyarilari: KareUyarilariSemasi,
   oturum: z.string().nullable(),
   /** Kurgu ailesinin (kurgu, kurgu_duzelt) ayrı oturumu; eski kayıtta yok = null. */
   kurgu_oturum: z.string().nullable().optional(),
@@ -120,7 +122,15 @@ export const IsKaydiSemasi = z.object({
   muzik_secim: MuzikSecimSemasi.optional(),
   sfx_secim: SfxSecimSemasi.optional(),
   /** Dondurulan karışımın tabanı ve yarıda kalırsa doğrulanacak bir sonraki tablo özeti. */
-  muzik_tablo: z.object({ taban: MuzikDuzeySemasi, bekleyen_sha: z.string().nullable() }).nullable().optional(),
+  muzik_tablo: MuzikTabloSemasi,
+  gecen_surum: z.object({
+    cekimler_sha: z.string(),
+    muzik_tablo: MuzikTabloSemasi,
+    neden: z.string(),
+    kare_uyarilari: KareUyarilariSemasi.optional(),
+  }).nullable().optional(),
+  /** Son bakışın tek düzeltme hakkı ve yarıda kesilebilen geri yükleme. */
+  bakis_turu: z.enum(["kullanildi", "geri_aliniyor"]).nullable().optional(),
   kontrol_turu: z.number(),
   /** Ön kapı (cekimleriKur) ret sayacı: kontrol turu bütçesini yemez; sınır 3, dolarsa `tukendi`. Taslak kabul edilince sıfırlanır. */
   on_kapi_turu: z.number().optional(),

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -6,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Butunluk } from "../src/butunluk.js";
 import { cekimleriKur, metniDondur } from "../src/dondur.js";
 import { isOku, isYaz, olaylariOku, taslakYaz, yaridaKalanlariIsaretle } from "../src/durum.js";
-import { KapiIhlali } from "../src/hatalar.js";
+import { Cakisma, KapiIhlali } from "../src/hatalar.js";
 import { AjanCiktiHatasi, AjanGirisHatasi, AjanOturumYokHatasi, AjanSinirHatasi, AltyapiHatasi, DiskDolu, Kilitli } from "../src/hatalar.js";
 import { IsAkisi } from "../src/is-akisi.js";
 import { Motor, type Calistirici } from "../src/motor.js";
@@ -1484,6 +1485,258 @@ describe("üretim: ses yüksekliği kontrolü", () => {
     const son = await kos(akis);
     expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu", "kurgu_duzelt", "kurgu_bak"]);
     expect(son).toMatchObject({ durum: "bitti", kontrol_turu: 1 });
+  });
+});
+
+describe("üretim: son bakıştan önceki geçen sürüm", () => {
+  const gecen = () => path.join(is(), "ara", "gecen");
+  const uyari = { zaman: 0, neden: "son bakışın önerisi uygulanamadı (yeni kurgu kontrolden geçmedi); kontrolden geçen önceki sürüm paketlendi. Öneri: kanca karesi karanlık" };
+
+  it.each([
+    { madde: "görüntü", satir: DIGER_SATIR, ilkDusme: false, tur: 1 },
+    { madde: "metin", satir: SURE_SATIRI, ilkDusme: false, tur: 1 },
+    { madde: "ses", satir: SES_SATIRI, ilkDusme: false, tur: 1 },
+    { madde: "Capri (son hak)", satir: DIGER_SATIR, ilkDusme: true, tur: 2 },
+  ])("$madde düşüşünde geçen sürümün dosyalarıyla paketler", async ({ satir, ilkDusme, tur }) => {
+    kayitHazirla({ muzik_secim: { kimlik: null, db: -12 } });
+    kontrolSonuclari = ilkDusme ? [1, 0, 1] : [0, 1];
+    kontrolRaporlari = [...(ilkDusme ? [RAPOR_BASLIK + DIGER_SATIR] : []), RAPOR_BASLIK + satir];
+    const taslak = JSON.parse(TASLAK_KURGU) as { ayar: { muzik?: { db: number } }; cekimler: { kt: number }[] };
+    taslak.cekimler[0]!.kt += 0.5;
+    taslak.ayar.muzik = { db: -22 };
+    const paket = JSON.parse(TASLAK_PAKET) as { basliklar: string[] };
+    paket.basliklar[0] = "Yeni kurgu";
+    const yeniKurgu = kurguAdimi(JSON.stringify(taslak), JSON.stringify(paket));
+    const videoYolu = path.join("cikti", `${AD}.mp4`);
+    const dosyalar = ["cekimler.json", videoYolu, "paket.json", "KONTROL.md", "kontrol/kareler.jpg", "kontrol/kare-0.2.png"];
+    const baytlariOku = (dizin: string) => dosyalar.map((yol) => fs.readFileSync(path.join(dizin, yol)));
+    let ilkBaytlar: Buffer[] = [];
+    let ilkTaban: IsKaydi["muzik_tablo"];
+    let dustuguTur: number | undefined;
+    let sonBaytlar: Buffer[] = [];
+    let yeniTablo: Buffer | undefined;
+    let yeniTaban: IsKaydi["muzik_tablo"];
+    onceKancasi.kontrol = () => {
+      const siraNo = sayim("kontrol");
+      yaz(path.join(is(), videoYolu), `video ${siraNo}`);
+      yaz(path.join(is(), "kontrol/kareler.jpg"), `jpg ${siraNo}`);
+      yaz(path.join(is(), "kontrol/kare-0.2.png"), `png ${siraNo}`);
+      if (siraNo === tur + 1) {
+        yaz(path.join(is(), "kontrol/yeni.jpg"), "başarısız turun karesi");
+        dustuguTur = isOku(k, AD)?.kontrol_turu;
+        yeniTaban = isOku(k, AD)?.muzik_tablo;
+        yeniTablo = fs.readFileSync(path.join(is(), "cekimler.json"));
+      }
+    };
+    ajanOnce = (asama) => {
+      if (asama === "kurgu_bak" && ilkBaytlar.length === 0) {
+        ilkTaban = isOku(k, AD)?.muzik_tablo;
+        ilkBaytlar = baytlariOku(is());
+      }
+      if (asama === "kurgu_duzelt" && ilkBaytlar.length > 0) {
+        expect(isOku(k, AD)?.gecen_surum).toMatchObject({ neden: "kanca karesi karanlık", muzik_tablo: ilkTaban });
+        expect(baytlariOku(gecen())).toEqual(ilkBaytlar);
+      }
+    };
+    onceKancasi.paket = () => {
+      sonBaytlar = baytlariOku(is());
+    };
+    const { akis, ajan } = kur({ ...ILK_SENARYO(ilkDusme ? [kurguAdimi(), yeniKurgu] : [yeniKurgu, yeniKurgu]), kurgu_bak: [BAK_SORUNLU, BAK_TEMIZ] });
+
+    const son = await kos(akis);
+
+    expect(son).toMatchObject({ durum: "bitti", adimlar: { kontrol: "bitti", paket: "bitti" }, kontrol_turu: tur, gecen_surum: null, kurcalandi: false });
+    expect(dustuguTur).toBe(son.kontrol_turu);
+    expect(son.tukendi).toBeUndefined();
+    expect(son.kare_uyarilari).toContainEqual(uyari);
+    expect(sayim("kontrol")).toBe(tur + 1);
+    expect(sayim("paket")).toBe(1);
+    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu", ...(ilkDusme ? ["kurgu_duzelt"] : []), "kurgu_bak", "kurgu_duzelt"]);
+    expect(sonBaytlar).toEqual(ilkBaytlar);
+    expect(yeniTablo).not.toEqual(ilkBaytlar[0]);
+    expect(son.cekimler_sha).toBe(createHash("sha256").update(ilkBaytlar[0]!).digest("hex"));
+    expect(yeniTaban).not.toEqual(ilkTaban);
+    expect(son.muzik_tablo).toEqual(ilkTaban);
+    expect(fs.existsSync(path.join(is(), "kontrol/yeni.jpg"))).toBe(false);
+    expect(fs.existsSync(gecen())).toBe(false);
+  });
+
+  it("düzeltme geçince yedeği temizler ve ikinci bakış sorununu yeni tur açmadan paketler", async () => {
+    kayitHazirla();
+    let paketOncesiYedek: boolean | undefined;
+    onceKancasi.paket = () => { paketOncesiYedek = fs.existsSync(gecen()); };
+    const { akis, ajan } = kur({ ...ILK_SENARYO([kurguAdimi(), kurguAdimi()]), kurgu_bak: [BAK_SORUNLU, BAK_SORUNLU, BAK_TEMIZ] });
+
+    const son = await kos(akis);
+
+    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu", "kurgu_bak", "kurgu_duzelt", "kurgu_bak"]);
+    expect(son).toMatchObject({ durum: "bitti", kontrol_turu: 1, gecen_surum: null });
+    expect(son.kare_uyarilari).toContainEqual({ zaman: 0, neden: "son bakış: kanca karesi karanlık" });
+    expect(paketOncesiYedek).toBe(false);
+  });
+
+  it("geri dönüşte geçen sürümün kare ve ön kapı uyarılarını notla birlikte sınır içinde paketler", async () => {
+    kayitHazirla();
+    kontrolSonuclari = [0, 1];
+    boyutOlcuHook = (yol) => ({ w: 1920, h: 1080, sure: yol.endsWith("A.mp4") ? 10 : 60 });
+    const taslak = JSON.parse(TASLAK_KURGU) as { cekimler: { kt: number }[] };
+    taslak.cekimler[0]!.kt = 9;
+    const ilkKurgu = kurguAdimi(JSON.stringify(taslak));
+    taslak.cekimler[0]!.kt = 9.2;
+    const yeniKurgu = kurguAdimi(JSON.stringify(taslak), TASLAK_PAKET, {
+      ...KURGU_CIKTISI, emin_olunmayan_kareler: [{ zaman: 2, neden: "başarısız kurgunun karesi" }],
+    });
+    const kareler = Array.from({ length: 25 }, (_, i) => ({ zaman: i / 5, neden: `son bakış karesi ${i}` }));
+    const kapi = { zaman: 0, neden: expect.stringMatching(/^ön kapı: .*kt 9 \+ .*kaynağı aşıyor/u) };
+    let basarisiz: IsKaydi | null = null;
+    onceKancasi.kontrol = () => {
+      if (sayim("kontrol") === 2) basarisiz = isOku(k, AD);
+    };
+    const { akis } = kur({
+      kurgu: ilkKurgu,
+      kurgu_duzelt: yeniKurgu,
+      kurgu_bak: { cikti: { sorun: { neden: "kanca karesi karanlık" }, emin_olunmayan_kareler: kareler } },
+    });
+
+    const son = await kos(akis);
+
+    expect(son.durum).toBe("bitti");
+    expect(basarisiz).toMatchObject({ kare_uyarilari: [
+      { zaman: 2, neden: "başarısız kurgunun karesi" },
+      { zaman: 0, neden: expect.stringMatching(/^ön kapı: .*kt 9,2 \+ .*kaynağı aşıyor/u) },
+    ] });
+    expect(son.kare_uyarilari).toEqual([...kareler.slice(0, 18), uyari, kapi]);
+    expect(basarisiz).toMatchObject({ gecen_surum: { kare_uyarilari: [...kareler.slice(0, 18), kapi] } });
+  });
+
+  it.each(["gecen_surum", "geri_aliniyor"] as const)("%s varken müzik seçimi 409 döner, kayıt ve dosyalar korunur", async (durum) => {
+    kayitHazirla();
+    onceKancasi.kur = () => { if (sayim("kur") === 2) throw new Error("render durdu"); };
+    const { akis } = kur({ ...ILK_SENARYO([kurguAdimi()]), kurgu_bak: BAK_SORUNLU });
+    const hata = await kos(akis);
+    expect(hata).toMatchObject({ durum: "hata", adimlar: { kur: "hata" }, gecen_surum: { neden: "kanca karesi karanlık" } });
+    if (durum === "geri_aliniyor") isYaz(k, AD, { ...hata, gecen_surum: null, bakis_turu: "geri_aliniyor" });
+    const dosyalar = ["is.json", "cekimler.json", "ses/muzik.wav", "ses/muzik.json", "ara/gecen/cekimler.json"];
+    const oku = () => dosyalar.map((yol) => fs.readFileSync(path.join(is(), yol)));
+    const once = oku();
+
+    const sonuc = await akis.muzikAyarla(AD, { kimlik: "m-abcdefghij", db: -18 }).catch((h: unknown) => h);
+    await sira.bosalt();
+
+    expect(sonuc).toBeInstanceOf(Cakisma);
+    expect(sonuc).toMatchObject({
+      durum: 409, message: "önceki sürüm geri konurken müzik değiştirilemez; iş bitince değiştir",
+    });
+    expect(sayim("muzik")).toBe(0);
+    expect(oku()).toEqual(once);
+  });
+
+  it("düzeltme ajanı metne döndürürse bırakılan geçen sürümü metin onayı nedeninde gösterir", async () => {
+    kayitHazirla();
+    const neden = "Kancayı kısalt. " + "x".repeat(400);
+    const degismeli = { ...KURGU_CIKTISI, metin_degismeli: { neden } };
+    const { akis } = kur({
+      ...ILK_SENARYO([kurguAdimi(TASLAK_KURGU, TASLAK_PAKET, degismeli)]), kurgu_bak: BAK_SORUNLU,
+    });
+
+    const geri = await kos(akis);
+
+    expect(geri).toMatchObject({ asama: "metin_onayi", durum: "bekliyor", gecen_surum: null });
+    expect(geri.geri_donus_nedeni).toMatch(/^Kancayı kısalt\. .* \(kontrolden geçen önceki sürüm bırakıldı\)$/u);
+    expect(geri.geri_donus_nedeni!.length).toBeLessThanOrEqual(300);
+    expect(fs.existsSync(gecen())).toBe(false);
+    expect(sayim("paket")).toBe(0);
+  });
+
+  it("geçen tablonun SHA'sı tutmazsa paketlemez ve kurcalandı yazmaz", async () => {
+    kayitHazirla();
+    kontrolSonuclari = [0, 1];
+    onceKancasi.kontrol = () => {
+      if (sayim("kontrol") === 2 && fs.existsSync(gecen())) yaz(path.join(gecen(), "cekimler.json"), "{}");
+    };
+    const { akis } = kur({ ...ILK_SENARYO([kurguAdimi()]), kurgu_bak: BAK_SORUNLU });
+
+    const son = await kos(akis);
+
+    expect(son).toMatchObject({ durum: "hata", adimlar: { kontrol: "hata" }, hata: { ileti: expect.stringMatching(/^geçen sürüm geri konamadı: /u) }, kurcalandi: false });
+    expect(sayim("paket")).toBe(0);
+  });
+
+  it("düzeltme ajanı çökerse geçen sürüm kayıtta kalır ve sürdürmede geri konur", async () => {
+    kayitHazirla();
+    kontrolSonuclari = [0, 1];
+    const { akis } = kur({ ...ILK_SENARYO([{ cikti: {}, hata: "ajan çöktü" }]), kurgu_bak: BAK_SORUNLU });
+    const hata = await kos(akis);
+    expect(hata).toMatchObject({ durum: "hata", kontrol_turu: 0, gecen_surum: { neden: "kanca karesi karanlık" } });
+    expect(sayim("paket")).toBe(0);
+
+    const son = await kos(kur({ ...ILK_SENARYO([kurguAdimi()]) }).akis);
+
+    expect(son).toMatchObject({ durum: "bitti", kontrol_turu: 1, gecen_surum: null });
+    expect(son.kare_uyarilari).toContainEqual(uyari);
+    expect([sayim("seslendir"), sayim("paket")]).toEqual([1, 1]);
+  });
+
+  it("yedek kopyalanamazsa mevcut düzeltme turu yine çalışır ve kalan hakla yeni bakış düzeltmesi açılır", async () => {
+    kayitHazirla();
+    const kopyala = fs.copyFileSync;
+    const kopya = vi.spyOn(fs, "copyFileSync").mockImplementation((kaynak, hedef, kip) => {
+      if (String(hedef).startsWith(gecen() + path.sep)) throw new Error("disk dolu");
+      kopyala(kaynak, hedef, kip);
+    });
+    const { akis, ajan } = kur({ ...ILK_SENARYO([kurguAdimi(), kurguAdimi()]), kurgu_bak: [BAK_SORUNLU, BAK_SORUNLU, BAK_TEMIZ] });
+
+    const son = await kos(akis);
+
+    expect(kopya).toHaveBeenCalled();
+    expect(son).not.toHaveProperty("gecen_surum");
+    expect(son.bakis_turu).not.toBe("kullanildi");
+    expect(son).toMatchObject({ durum: "bitti", kontrol_turu: 2 });
+    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu", "kurgu_bak", "kurgu_duzelt", "kurgu_bak", "kurgu_duzelt", "kurgu_bak"]);
+  });
+
+  it("video geri konamazsa canlı tablo değişmez, sürdür yeni kontrol veya ajan çağırmaz", async () => {
+    kayitHazirla();
+    kontrolSonuclari = [0, 1];
+    const video = path.join(is(), "cikti", `${AD}.mp4`);
+    const tabloYolu = path.join(is(), "cekimler.json");
+    const taslak = JSON.parse(TASLAK_KURGU) as { cekimler: { kt: number }[] };
+    taslak.cekimler[0]!.kt += 0.5;
+    let yeniTablo: Buffer | undefined;
+    onceKancasi.kontrol = () => { if (sayim("kontrol") === 2) yeniTablo = fs.readFileSync(tabloYolu); };
+    const yenidenAdlandir = fs.renameSync;
+    const kesinti = vi.spyOn(fs, "renameSync").mockImplementation((kaynak, hedef) => {
+      if (hedef === video) throw new Error("video yazılamadı");
+      yenidenAdlandir(kaynak, hedef);
+    });
+    const { akis } = kur({ ...ILK_SENARYO([kurguAdimi(JSON.stringify(taslak))]), kurgu_bak: BAK_SORUNLU });
+    const hata = await kos(akis);
+    expect(hata).toMatchObject({ durum: "hata", hata: { ileti: expect.stringMatching(/^geçen sürüm geri konamadı: /u) }, kurcalandi: false });
+    expect(sayim("paket")).toBe(0);
+    expect(fs.readFileSync(path.join(gecen(), "cekimler.json"))).not.toEqual(yeniTablo);
+    expect(fs.readFileSync(tabloYolu)).toEqual(yeniTablo);
+
+    kesinti.mockRestore();
+    const yeni = kur();
+    const son = await kos(yeni.akis);
+
+    expect(son).toMatchObject({ durum: "bitti", kontrol_turu: 1, gecen_surum: null });
+    expect(son.kare_uyarilari).toContainEqual(uyari);
+    expect(yeni.ajan.cagrilar).toEqual([]);
+    expect([sayim("kur"), sayim("kontrol"), sayim("paket")]).toEqual([2, 2, 1]);
+  });
+
+  it("geçen sürüm alanı olmayan eski kayıtta normal kontrol düzeltmesi çalışır", async () => {
+    kayitHazirla();
+    expect(isOku(k, AD)).not.toHaveProperty("gecen_surum");
+    kontrolSonuclari = [1, 0];
+    const { akis, ajan } = kur();
+
+    const son = await kos(akis);
+
+    expect(son).toMatchObject({ durum: "bitti", kontrol_turu: 1 });
+    expect(son).not.toHaveProperty("gecen_surum");
+    expect(ajan.cagrilar.map((c) => c.asama)).toEqual(["kurgu", "kurgu_duzelt", "kurgu_bak"]);
   });
 });
 

@@ -148,6 +148,18 @@ function normalles(metin: string): string {
   return metin.replace(/\r\n?/g, "\n").trim();
 }
 
+const GECEN_DOSYALARI = ["paket.json", "KONTROL.md"];
+const GECEN_EKLERI = ["kanca/*/cikti/*.mp4", "kanca/*/cekimler.json", "kontrol/*.jpg", "kontrol/kare-0.2.png"];
+
+function gecenDosyaYolu(dizin: string, goreli: string): string {
+  const dosya = path.resolve(dizin, goreli);
+  if (path.isAbsolute(goreli) || dosya === dizin || !icinde(dosya, dizin) ||
+      gercekYol(path.dirname(dosya)) !== path.resolve(gercekYol(dizin), path.relative(dizin, path.dirname(dosya)))) {
+    throw new Reddedildi("geçen sürüm dosya yolu reddedildi");
+  }
+  return dosya;
+}
+
 /** `KONTROL.md` raporu yalnız metinden kaynaklanan maddelerle mi düştü (ilk tablodaki sonucu tam "HAYIR" olan maddeler). */
 const METIN_MADDELERI = [/^Süre <= 59/u, /^Kanca kuralı:/u];
 const SES_MADDELERI = [/^Ses yüksekliği/u];
@@ -536,6 +548,9 @@ export class IsAkisi {
     this.kilitDenetle();
     const kayit = this.varOlan(ad);
     this.kurcalandiDenetle(kayit);
+    if (kayit.gecen_surum != null || kayit.bakis_turu === "geri_aliniyor") {
+      throw new Cakisma("önceki sürüm geri konurken müzik değiştirilemez; iş bitince değiştir");
+    }
     if (kayit.asama === "bitti" && kayit.paket) {
       this.yanKosuBosMu(ad);
       this.yanKosuToparlamaKapisi(ad);
@@ -1212,7 +1227,10 @@ export class IsAkisi {
     }
     // Turları tükenmiş iş: sürdür, insanın "yeniden dene" kararıdır; tur sıfırlanır, kurgu baştan (ses yeniden üretilmez).
     if (kayit.asama === "uretim" && kayit.tukendi === true) {
-      yeni = { ...sifirla(yeni, ["kurgu"]), kontrol_turu: 0, on_kapi_turu: 0, son_red: null, bakis: null, taslak_hazir: false, tukendi: false };
+      yeni = {
+        ...sifirla(yeni, ["kurgu"]), kontrol_turu: 0, on_kapi_turu: 0, son_red: null, bakis: null, taslak_hazir: false, tukendi: false,
+        ...(kayit.gecen_surum == null && kayit.bakis_turu !== undefined ? { bakis_turu: null } : {}),
+      };
     }
     yeni = { ...yeni, durum: "sirada", hata: null };
     this.girisYaz(ad, yeni);
@@ -1964,9 +1982,10 @@ export class IsAkisi {
   }
 
   /** Son bakış/ajan kare uyarıları yazılırken ön kapı uyarıları korunur (toplam en çok 20). */
-  private kapiUyarilariylaBirlestir(ad: string, kareler: { zaman: number; neden: string }[]): { zaman: number; neden: string }[] {
-    const kapi = this.varOlan(ad).kare_uyarilari.filter((u) => u.neden.startsWith(KAPI_UYARI_ONEKI));
-    return [...kareler.slice(0, Math.max(0, KARE_UYARI_AZAMI - kapi.length)), ...kapi];
+  private kapiUyarilariylaBirlestir(uyarilar: IsKaydi["kare_uyarilari"], kareler: IsKaydi["kare_uyarilari"], sonBakis: IsKaydi["kare_uyarilari"], ayrilan = 0): IsKaydi["kare_uyarilari"] {
+    const azami = KARE_UYARI_AZAMI - sonBakis.length - ayrilan;
+    const kapi = uyarilar.filter((u) => u.neden.startsWith(KAPI_UYARI_ONEKI)).slice(0, azami);
+    return [...kareler.slice(0, azami - kapi.length), ...sonBakis, ...kapi];
   }
 
   /**
@@ -2112,6 +2131,88 @@ export class IsAkisi {
     return this.kurguOturumluCalistir(ad, "kurgu_bak", girdi, KurguBakisiSemasi, null, sinyal, takip, false, false);
   }
 
+  private gecenDizini(ad: string): string {
+    const ara = path.join(this.taslakIsDizini(ad), "ara");
+    taslakDizininiDenetle(ara);
+    return path.join(ara, "gecen");
+  }
+
+  private gecenSurumuSil(ad: string): void {
+    try {
+      fs.rmSync(this.gecenDizini(ad), { recursive: true, force: true });
+    } catch {
+      // Kayıt yedeğe işaret etmiyorsa artığı üretim temizliği kaldırır.
+    }
+  }
+
+  private gecenSurumuSakla(ad: string, kayit: IsKaydi, neden: string, kareler: IsKaydi["kare_uyarilari"]): NonNullable<IsKaydi["gecen_surum"]> | null {
+    const tablo = donmusTabloOku(this.b.k, ad, kayit);
+    if (tablo === null || typeof tablo.ayar.cikti !== "string") return null;
+    try {
+      const yedek = this.gecenDizini(ad);
+      const dizin = this.taslakIsDizini(ad);
+      fs.rmSync(yedek, { recursive: true, force: true });
+      const dosyalar = ["cekimler.json", ...GECEN_DOSYALARI, tablo.ayar.cikti, ...fs.globSync(GECEN_EKLERI, { cwd: dizin })];
+      for (const yol of dosyalar) {
+        const kaynak = gecenDosyaYolu(dizin, yol);
+        const hedef = gecenDosyaYolu(yedek, yol);
+        fs.mkdirSync(path.dirname(hedef), { recursive: true });
+        duzDosyayiKopyala(kaynak, hedef);
+      }
+      // Geri dönüş notu için yer ayır; geri koyarken saklanan kapı uyarıları kesilmesin.
+      const kare_uyarilari = this.kapiUyarilariylaBirlestir(kayit.kare_uyarilari, kareler, [], 1);
+      return { cekimler_sha: tablo.sha, muzik_tablo: kayit.muzik_tablo, neden, kare_uyarilari };
+    } catch {
+      this.gecenSurumuSil(ad);
+      return null;
+    }
+  }
+
+  private gecenSurumuGeriAl(ad: string, kayit: IsKaydi, gecen: NonNullable<IsKaydi["gecen_surum"]>): boolean {
+    try {
+      // Dosyalar ile kayıt farklı yazımlarda değişir. Sürdür, arada kesilirse geri yüklemeyi tamamlar.
+      if (kayit.bakis_turu !== "geri_aliniyor") this.yaz(ad, { ...kayit, bakis_turu: "geri_aliniyor" }, true);
+      const yedek = this.gecenDizini(ad);
+      taslakDizininiDenetle(yedek);
+      const tablo = donmusTabloOku({ ...this.b.k, isler: path.dirname(yedek) }, path.basename(yedek), gecen);
+      if (tablo === null || typeof tablo.ayar.cikti !== "string") throw new Error("yedek çekim tablosu doğrulanamadı");
+
+      const dizin = this.taslakIsDizini(ad);
+      const ekler = new Set(fs.globSync(GECEN_EKLERI, { cwd: yedek }));
+      const dosyayiGeriKoy = (yol: string) => {
+        const kaynak = gecenDosyaYolu(yedek, yol);
+        const hedef = gecenDosyaYolu(dizin, yol);
+        const gecici = `${hedef}.${randomUUID()}.tmp`;
+        fs.mkdirSync(path.dirname(hedef), { recursive: true });
+        try {
+          duzDosyayiKopyala(kaynak, gecici);
+          fs.renameSync(gecici, hedef);
+        } finally {
+          fs.rmSync(gecici, { force: true });
+        }
+      };
+      for (const yol of [...GECEN_DOSYALARI, tablo.ayar.cikti, ...ekler]) dosyayiGeriKoy(yol);
+      for (const yol of fs.globSync(GECEN_EKLERI, { cwd: dizin })) {
+        if (!ekler.has(yol)) fs.rmSync(gecenDosyaYolu(dizin, yol), { force: true });
+      }
+      // Canlı tablo, diğer dosyalar ve temizlik tamamlanınca yer değiştirir.
+      dosyayiGeriKoy("cekimler.json");
+      cekimleriDogrula(this.b.k, ad, gecen.cekimler_sha);
+    } catch (h) {
+      const neden = h instanceof Error ? ajanMetniTemizle(h.message) : "bilinmeyen hata";
+      this.adimiSonlandir(ad, "kontrol", "hata", `geçen sürüm geri konamadı: ${neden}`);
+      return false;
+    }
+
+    const neden = ajanMetniTemizle("son bakışın önerisi uygulanamadı (yeni kurgu kontrolden geçmedi); kontrolden geçen önceki sürüm paketlendi. Öneri: " + gecen.neden, KARE_NEDEN_AZAMI);
+    const oncekiUyarilar = gecen.kare_uyarilari ?? [];
+    const kareler = oncekiUyarilar.filter((u) => !u.neden.startsWith(KAPI_UYARI_ONEKI));
+    const kare_uyarilari = this.kapiUyarilariylaBirlestir(oncekiUyarilar, kareler, [{ zaman: 0, neden }]);
+    this.adimBitir(ad, "kontrol", { cekimler_sha: gecen.cekimler_sha, muzik_tablo: gecen.muzik_tablo, gecen_surum: null, bakis_turu: "kullanildi", kare_uyarilari });
+    this.gecenSurumuSil(ad);
+    return true;
+  }
+
   /** `kurgu_duzelt` turu; ajan metnin değişmesini isterse iş metne döner ve `null` gelir. */
   private async duzeltTuru(ad: string, girdi: unknown, tur: number, sinyal: AbortSignal, takip: Takip): Promise<KurguCiktisi | null> {
     // Ajan süresi kurgu kaydına yazılır: kontrol kaydı kapanır ("tekrar"), kurgu kaydı açılır; adım durumları değişmez.
@@ -2156,12 +2257,14 @@ export class IsAkisi {
   private metneDon(ad: string, neden: string, olayIletisi = "kurgu metnin değişmesini istedi: metin onayı bekleniyor"): void {
     this.taslagiOnayliMetneCek(ad); // sha sıfırlanmadan ÖNCE: onaylı metin doğrulanabilir
     const kayit = this.varOlan(ad);
+    const ek = kayit.gecen_surum != null ? " (kontrolden geçen önceki sürüm bırakıldı)" : "";
+    const temizNeden = ajanMetniTemizle(neden, NEDEN_AZAMI - ek.length) || "kurgu ajanı metnin değişmesini istedi";
     const yeni = sifirla(
       {
         ...kayit,
         asama: "metin_onayi",
         durum: "bekliyor",
-        geri_donus_nedeni: ajanMetniTemizle(neden) || "kurgu ajanı metnin değişmesini istedi",
+        geri_donus_nedeni: temizNeden + ek,
         onayli_metin_sha: null,
         cekimler_sha: null,
         kurgu_oturum: null,
@@ -2169,6 +2272,8 @@ export class IsAkisi {
         on_kapi_turu: 0,
         son_red: null,
         bakis: null,
+        ...(kayit.gecen_surum !== undefined ? { gecen_surum: null } : {}),
+        ...(kayit.bakis_turu !== undefined ? { bakis_turu: null } : {}),
         taslak_hazir: false,
         tukendi: false,
         kare_uyarilari: [],
@@ -2177,6 +2282,7 @@ export class IsAkisi {
       ["seslendir"],
     );
     this.yaz(ad, yeni);
+    if (kayit.gecen_surum != null) this.gecenSurumuSil(ad);
     this.olay(ad, "durum", olayIletisi);
   }
 
@@ -2474,26 +2580,42 @@ export class IsAkisi {
         }
         case "kontrol": {
           this.adimBasla(ad, adim, takip);
+          const onceki = this.varOlan(ad);
+          if (onceki.gecen_surum != null && onceki.bakis_turu === "geri_aliniyor") {
+            this.uretimKapisi(ad, false);
+            if (!this.gecenSurumuGeriAl(ad, onceki, onceki.gecen_surum)) return;
+            break;
+          }
           this.uretimKapisi(ad, true);
           const sonuc = await this.kontrolKos(ad, sinyal);
+          const kayit = this.varOlan(ad);
           if (sonuc.gecti) {
+            if (kayit.gecen_surum != null) {
+              this.yaz(ad, { ...kayit, gecen_surum: null, bakis_turu: "kullanildi" }, true);
+              this.gecenSurumuSil(ad);
+            }
             // Son bakış başarısızsa (ajan sınırı, bozuk çıktı, kapı ihlali, iptal) kontrol adımı hata olur ve iş hata'ya düşer;
             // paketlenmez. Sürdür kontrolü ve bakışı yeniden dener (kurgu_bak her zaman yeni oturumla koşar).
             const bakis: KurguBakisi = await this.kurguBak(ad, sonuc.rapor, sinyal, takip);
-            const kareler = this.kareleriTemizle(bakis.emin_olunmayan_kareler, bakis.sorun === null ? KARE_UYARI_AZAMI : KARE_UYARI_AZAMI - 1);
-            const tur = this.varOlan(ad).kontrol_turu;
-            if (bakis.sorun !== null && tur + 1 < AZAMI_KONTROL_TURU) {
-              const neden = ajanMetniTemizle(bakis.sorun.neden, BAKIS_AZAMI);
+            const guncel = this.varOlan(ad);
+            const tur = guncel.kontrol_turu;
+            const neden = bakis.sorun === null ? null : ajanMetniTemizle(bakis.sorun.neden, BAKIS_AZAMI);
+            const kareler = this.kareleriTemizle(bakis.emin_olunmayan_kareler);
+            if (neden !== null && guncel.bakis_turu == null && tur + 1 < AZAMI_KONTROL_TURU) {
+              const gecen = this.gecenSurumuSakla(ad, guncel, neden, kareler);
               // Düzeltme turu çökerse sürdürme kontrol/bakışı yeniden koşmadan kurgu'dan başlar ve bu nedeni ajana verir.
-              this.yaz(ad, { ...sifirla(this.varOlan(ad), ["kurgu"]), bakis: neden });
+              this.yaz(ad, { ...sifirla(guncel, ["kurgu"]), bakis: neden, ...(gecen === null ? {} : { gecen_surum: gecen, bakis_turu: "kullanildi" }) });
               const cikti = await this.duzeltTuru(ad, { rapor: null, red: null, bakis: neden }, tur, sinyal, takip);
               if (cikti === null) return;
               bekleyenKurgu = cikti;
               break;
             }
-            if (bakis.sorun !== null) kareler.push({ zaman: 0, neden: ajanMetniTemizle("son bakış: " + ajanMetniTemizle(bakis.sorun.neden, BAKIS_AZAMI), KARE_NEDEN_AZAMI) });
-            this.yaz(ad, { ...this.varOlan(ad), kare_uyarilari: this.kapiUyarilariylaBirlestir(ad, kareler) });
-            this.adimBitir(ad, adim);
+            const sonBakis = neden === null ? [] : [{ zaman: 0, neden: ajanMetniTemizle("son bakış: " + neden, KARE_NEDEN_AZAMI) }];
+            this.adimBitir(ad, adim, { kare_uyarilari: this.kapiUyarilariylaBirlestir(guncel.kare_uyarilari, kareler, sonBakis) });
+            break;
+          }
+          if (kayit.gecen_surum != null) {
+            if (!this.gecenSurumuGeriAl(ad, kayit, kayit.gecen_surum)) return;
             break;
           }
           // Yalnız metinden kaynaklanan maddeler (süre, kanca) düştüyse kurgu düzeltmek işe yaramaz: tur harcanmadan metne dön.
@@ -2508,7 +2630,6 @@ export class IsAkisi {
             this.adimiSonlandir(ad, "kontrol", "hata", SES_KONTROL_HATASI + ayrinti);
             return;
           }
-          const kayit = this.varOlan(ad);
           if (kayit.kontrol_turu + 1 >= AZAMI_KONTROL_TURU) {
             this.adimiSonlandir(ad, "kontrol", "hata", `kontrol geçmedi (${AZAMI_KONTROL_TURU} tur)`);
             this.yaz(ad, { ...this.varOlan(ad), tukendi: true });
