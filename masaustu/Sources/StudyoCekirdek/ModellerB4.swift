@@ -5,14 +5,28 @@ public struct DegisimDurumu: Codable, Equatable, Sendable {
     public var hata: String?
     public var muzik: IsMuzigi?
     public var sira: Int?
+    public var eskiyecekVaryant: Int?
 
     public var suruyor: Bool { durum == "sirada" || durum == "calisiyor" }
 
-    public init(durum: String, hata: String? = nil, muzik: IsMuzigi? = nil, sira: Int? = nil) {
+    enum CodingKeys: String, CodingKey { case durum, hata, muzik, sira, eskiyecekVaryant = "eskiyecek_varyant" }
+
+    public init(durum: String, hata: String? = nil, muzik: IsMuzigi? = nil, sira: Int? = nil,
+                eskiyecekVaryant: Int? = nil) {
         self.durum = durum
         self.hata = hata
         self.muzik = muzik
         self.sira = sira
+        self.eskiyecekVaryant = eskiyecekVaryant
+    }
+
+    public init(from decoder: Decoder) throws {
+        let kutu = try decoder.container(keyedBy: CodingKeys.self)
+        durum = try kutu.decode(String.self, forKey: .durum)
+        hata = try kutu.decodeIfPresent(String.self, forKey: .hata)
+        muzik = try kutu.decodeIfPresent(IsMuzigi.self, forKey: .muzik)
+        sira = try kutu.decodeIfPresent(Int.self, forKey: .sira)
+        eskiyecekVaryant = try? kutu.decode(Int.self, forKey: .eskiyecekVaryant)
     }
 }
 
@@ -172,6 +186,19 @@ public struct VaryantListesi: Codable, Equatable, Sendable {
         ucret = (try? kutu.decode(VaryantUcreti.self, forKey: .ucret)) ?? VaryantUcreti(saglayici: nil, karakter: nil)
         kaynaklarVar = (try? kutu.decode(Bool.self, forKey: .kaynaklarVar)) ?? false
     }
+}
+
+/// Ana video değişince eskiyecek (geçersiz olacak) bitmiş kanca varyantı sayısı.
+/// `sunucu` verilirse o kullanılır (negatifse 0); yoksa listedeki `durum == "bitti"` öğeler sayılır; liste de yoksa nil.
+public func eskiyecekVaryantSayisi(sunucu: Int? = nil, liste: VaryantListesi?) -> Int? {
+    if let sunucu { return max(0, sunucu) }
+    return liste?.ogeler.filter { $0.durum == "bitti" }.count
+}
+
+/// Sayı > 0 ise uyarı metni, değilse nil.
+public func varyantEskimeUyarisi(_ sayi: Int?) -> String? {
+    guard let sayi, sayi > 0 else { return nil }
+    return "Bu işlem \(sayi) bitmiş kanca varyantını geçersiz yapar; videoları silinir ve kullanılan haklar geri gelmez. Ücretli sesler korunur ama şimdilik yeniden kullanılamaz."
 }
 
 public struct Varyant: Codable, Equatable, Sendable {

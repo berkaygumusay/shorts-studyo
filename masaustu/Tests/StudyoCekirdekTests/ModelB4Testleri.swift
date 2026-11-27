@@ -17,6 +17,49 @@ struct ModelB4Testleri {
         #expect(!kancaTekCumleMi("One… Two."))
     }
 
+    @Test func eskiyecek_varyant_sayisi_yalniz_bitmisleri_sayar() throws {
+        let bosListe = try varyantListesi(durumlar: [])
+        let liste = try varyantListesi(durumlar: ["bitti", "eski", "bitti", "calisiyor", "hata", "sirada"])
+
+        #expect(eskiyecekVaryantSayisi(liste: nil) == nil)
+        #expect(eskiyecekVaryantSayisi(liste: bosListe) == 0)
+        #expect(eskiyecekVaryantSayisi(liste: liste) == 2)
+        #expect(eskiyecekVaryantSayisi(sunucu: 5, liste: liste) == 5)
+        #expect(eskiyecekVaryantSayisi(sunucu: -1, liste: liste) == 0)
+    }
+
+    @Test func varyant_eskime_uyarisi_yalniz_pozitif_sayida_gosterilir() {
+        #expect(varyantEskimeUyarisi(nil) == nil)
+        #expect(varyantEskimeUyarisi(0) == nil)
+        #expect(varyantEskimeUyarisi(2) == """
+        Bu işlem 2 bitmiş kanca varyantını geçersiz yapar; videoları silinir ve kullanılan haklar geri gelmez. Ücretli sesler korunur ama şimdilik yeniden kullanılamaz.
+        """)
+    }
+
+    @Test func sunucu_sifir_bildirdiginde_bitmis_varyant_uyarisi_gosterilmez() throws {
+        let liste = try varyantListesi(durumlar: ["bitti"])
+        #expect(varyantEskimeUyarisi(eskiyecekVaryantSayisi(sunucu: 0, liste: liste)) == nil)
+    }
+
+    @Test func varyant_eskime_uyarisi_iki_onayda_gosterilir() throws {
+        let kaynak = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/ShortsStudyo/Ekranlar/BittiB4.swift")
+        let kod = try String(contentsOf: kaynak, encoding: .utf8)
+
+        #expect(kod.components(separatedBy: "varyantEskimeUyarisi(").count - 1 == 2)
+        #expect(kod.components(separatedBy: "eskiyecekVaryantSayisi(sunucu:").count - 1 == 2)
+        #expect(!kod.contains("HataKutusu(ileti: varyantEskimeUyarisi"))
+    }
+
+    private func varyantListesi(durumlar: [String]) throws -> VaryantListesi {
+        let ogeler = durumlar.enumerated().map { sira, durum in
+            ["kimlik": "v-\(sira)", "kanca": "Kanca \(sira)", "durum": durum, "olusturma": ""]
+        }
+        let veri = try JSONSerialization.data(withJSONObject: ["ogeler": ogeler])
+        return try StudyoJSON.coz(VaryantListesi.self, veri)
+    }
+
     @Test func varyant_karakter_sayisi_adaya_ve_duzenlenen_kancaya_bagli() throws {
         let veri = Data(#"""
         {"adaylar":[{"sira":0,"kanca":"İzle","gecerli":true,"karakter":24},
@@ -84,6 +127,18 @@ struct ModelB4Testleri {
         #expect(yeni.durum == "yeni_durum" && !yeni.suruyor && yeni.sira == 2)
         #expect(DegisimDurumu(durum: "sirada").suruyor)
         #expect(DegisimDurumu(durum: "calisiyor").suruyor)
+    }
+
+    @Test func degisim_durumu_eskiyecek_varyant_alanini_hosgorulu_cozer() throws {
+        let gecerli = Data(#"{"durum":"yok","sira":null,"hata":null,"eskiyecek_varyant":2}"#.utf8)
+        let eksik = Data(#"{"durum":"yok","sira":null,"hata":null}"#.utf8)
+        let bozuk = Data(#"{"durum":"hata","sira":1,"hata":"örnek","eskiyecek_varyant":"x"}"#.utf8)
+
+        #expect(try StudyoJSON.coz(DegisimDurumu.self, gecerli).eskiyecekVaryant == 2)
+        #expect(try StudyoJSON.coz(DegisimDurumu.self, eksik).eskiyecekVaryant == nil)
+        let cozulmus = try StudyoJSON.coz(DegisimDurumu.self, bozuk)
+        #expect(cozulmus.eskiyecekVaryant == nil)
+        #expect(cozulmus.durum == "hata" && cozulmus.sira == 1 && cozulmus.hata == "örnek")
     }
 
     @Test func yayin_null_alanlari_ve_bozuk_dizi_ogeleri() throws {

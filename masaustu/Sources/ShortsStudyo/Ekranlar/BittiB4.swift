@@ -613,6 +613,7 @@ private struct VaryantAdayKarti: View {
 struct MuzikDegisimPaneli: View {
     let oturum: MuzikDegisimOturumu
     let muzikler: YetenekliOkuma<MuzikKitapligi>
+    let varyantlar: YetenekliOkuma<VaryantListesi>?
     let yanit: IsYaniti
     let baskaDegisimSuruyor: Bool
     @Environment(\.bittiOnizlemeBaslangici) private var onizleme
@@ -661,6 +662,7 @@ struct MuzikDegisimPaneli: View {
                 onay = true
             }
             muzikler.yenile()
+            varyantlar?.yenile()
             oturum.okuma.yenile()
             oturum.izle()
         }
@@ -724,6 +726,12 @@ struct MuzikDegisimPaneli: View {
         VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
             Text("Paketteki video güncellenecek. Devam edilsin mi?")
                 .font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.acik)
+            if let uyari = varyantEskimeUyarisi(
+                eskiyecekVaryantSayisi(sunucu: durum?.eskiyecekVaryant, liste: varyantlar?.deger)
+            ) {
+                BilgiKutusu(metin: uyari)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             AkisDuzeni(aralik: Tema.Bosluk.s) {
                 Button("Evet, müziği değiştir") {
                     oturum.degistir(muzik: seciliMuzik, db: db, ofset: ofset)
@@ -764,6 +772,7 @@ struct CekimYenidenDurumSeridi: View {
 
 struct CekimYenidenFormu: View {
     let oturum: CekimYenidenOturumu
+    let varyantlar: YetenekliOkuma<VaryantListesi>?
     let sira: Int
     let degisimSuruyor: Bool
     let kapat: () -> Void
@@ -778,6 +787,12 @@ struct CekimYenidenFormu: View {
                 .accessibilityLabel(Text(verbatim: "Kurgu notu"))
                 .disabled(degisimSuruyor)
             B4Notu(metin: "Kurgu ajanı yalnız bu çekimi yeniden yazar (abonelikten; ücretli ses yok). Kontrol geçmezse eski video kalır.")
+            if let uyari = varyantEskimeUyarisi(
+                eskiyecekVaryantSayisi(sunucu: oturum.okuma.deger?.eskiyecekVaryant, liste: varyantlar?.deger)
+            ) {
+                BilgiKutusu(metin: uyari)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             HStack(spacing: Tema.Bosluk.s) {
                 Button("Yeniden üret") {
                     oturum.uret(sira: sira, not: not)
@@ -787,6 +802,10 @@ struct CekimYenidenFormu: View {
                 .disabled(degisimSuruyor)
                 Button("Vazgeç", action: kapat).dugme(.sessiz, .kucuk)
             }
+        }
+        .onAppear {
+            varyantlar?.yenile()
+            oturum.okuma.yenile()
         }
     }
 }

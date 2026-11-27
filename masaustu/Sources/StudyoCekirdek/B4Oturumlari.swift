@@ -178,7 +178,13 @@ public final class VaryantOturumu {
         }
         dogrulamaHatasi = nil
         let api = self.api, ad = self.ad
-        uretim.gonder({ await api.varyantUret(ad: ad, kanca: kanca) }) { [weak self] liste in
+        uretim.gonder({ () async -> ApiSonuc<VaryantListesi> in
+            let sonuc = await api.varyantUret(ad: ad, kanca: kanca)
+            if case .hata(507, _) = sonuc {
+                return .hata(durum: 507, ileti: Istemci.VARYANT_DISK_DOLU)
+            }
+            return sonuc
+        }) { [weak self] liste in
             self?.okuma.uygula(liste)
             self?.uretim.anahtarDegisti(UUID().uuidString)
         }
