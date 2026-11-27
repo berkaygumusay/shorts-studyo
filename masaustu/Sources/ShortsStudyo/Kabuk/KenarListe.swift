@@ -144,7 +144,7 @@ struct KenarAlti: View {
 }
 
 /// Kenar listesindeki kaydırma kimlikleri.
-enum KenarKimligi: Hashable { case ana, yeni, kayit(Rota) }
+enum KenarKimligi: Hashable { case ana, yeni, sayfa(Rota), kayit(KenarListeOgesi.Kimlik) }
 
 /// Her rota geçişinden sonra seçili satır listede ilk göründüğünde bir kez kaydırılır.
 /// Aradaki rotanın satırı olmasa da geri dönüşte karar sıfırlanır.
@@ -188,11 +188,13 @@ struct KenarListe: View {
         return liste.ogeler.filter { !$0.bitti }.count + liste.oneriler.count
     }
 
-    private var seciliKimlik: KenarKimligi { anaSecili ? .ana : (yeniSecili ? .yeni : .kayit(model.rota)) }
-    private var seciliSatirVar: Bool {
-        if model.rota == .yapilacaklar { return model.yetenek("todolar") }
-        if model.rota == .kuyruk { return model.yetenek("kuyruk") }
-        return anaSecili || yeniSecili || bolumler.tumu.contains { $0.rota == model.rota }
+    private var seciliKimlik: KenarKimligi? {
+        if anaSecili { return .ana }
+        if yeniSecili { return .yeni }
+        if model.rota == .yapilacaklar { return model.yetenek("todolar") ? .sayfa(.yapilacaklar) : nil }
+        if model.rota == .kuyruk { return model.yetenek("kuyruk") ? .sayfa(.kuyruk) : nil }
+        guard let kayit = bolumler.tumu.first(where: { $0.rota == model.rota }) else { return nil }
+        return .kayit(KenarListeOgesi.kayit(kayit).id)
     }
 
     var body: some View {
@@ -212,22 +214,25 @@ struct KenarListe: View {
                         if model.yetenek("todolar") {
                             GezinmeSatiri(simge: "checklist", ad: "Yapılacaklar", kisayol: "", secili: model.rota == .yapilacaklar,
                                           alan: oynatma, sayac: acikSayisi, sayacAciklamasi: "açık") { uygulama.git(.yapilacaklar) }
-                                .id(KenarKimligi.kayit(.yapilacaklar))
+                                .id(KenarKimligi.sayfa(.yapilacaklar))
                         }
                         if model.yetenek("kuyruk") {
                             GezinmeSatiri(simge: "list.number", ad: "Kuyruk", kisayol: "", secili: model.rota == .kuyruk,
                                           alan: oynatma, sayac: kuyruk.deger?.bekleyenler.count) { uygulama.git(.kuyruk) }
-                                .id(KenarKimligi.kayit(.kuyruk))
+                                .id(KenarKimligi.sayfa(.kuyruk))
                         }
 
                         if bolumler.bos && model.durum != nil && paketler.yuklendi && paketler.hata == nil {
                             Text(verbatim: "Başlamak için Yeni video").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
                                 .padding(.horizontal, Tema.Bosluk.s).padding(.top, Tema.Bosluk.l)
                         }
-                        ForEach(bolumler.dolular, id: \.bolum) { b in
-                            bolum(b.bolum.baslik, adet: b.kayitlar.count)
-                            ForEach(b.kayitlar) { k in
-                                KayitSatiri(kayit: k, secili: model.rota == k.rota, alan: oynatma) { uygulama.git(k.rota) }.id(KenarKimligi.kayit(k.rota))
+                        ForEach(bolumler.listeOgeleri) { oge in
+                            switch oge {
+                            case .baslik(let b, let adet):
+                                bolum(b.baslik, adet: adet)
+                            case .kayit(let k):
+                                KayitSatiri(kayit: k, secili: model.rota == k.rota, alan: oynatma) { uygulama.git(k.rota) }
+                                    .id(KenarKimligi.kayit(oge.id))
                             }
                         }
                         if let h = paketler.hata {
@@ -241,7 +246,7 @@ struct KenarListe: View {
                 .scrollIndicators(.never)
                 // Seçili satır kaydırma alanının dışındaysa görünür kılınır: rota değişince, ilk açılışta ve satır listeye geç girince (bir kez).
                 .onChange(of: model.rota) { kaydir(okuyucu) }
-                .onChange(of: seciliSatirVar) { kaydir(okuyucu) }
+                .onChange(of: seciliKimlik) { kaydir(okuyucu) }
                 .onAppear { kaydir(okuyucu) }
             }
             KenarAlti(uygulama: uygulama, model: model, alan: oynatma)
@@ -259,7 +264,8 @@ struct KenarListe: View {
     }
 
     private func kaydir(_ okuyucu: ScrollViewProxy) {
-        if kaydirma.gerekli(rota: model.rota, satirVar: seciliSatirVar) { okuyucu.scrollTo(seciliKimlik) }
+        let kimlik = seciliKimlik
+        if kaydirma.gerekli(rota: model.rota, satirVar: kimlik != nil), let kimlik { okuyucu.scrollTo(kimlik) }
     }
 
     private func bolum(_ ad: String, adet: Int) -> some View {

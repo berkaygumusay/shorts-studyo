@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import Testing
 @testable import StudyoCekirdek
 
@@ -132,6 +133,35 @@ struct OlayAkisiTestleri {
         #expect(a.olaylar.count == 500)
         #expect(a.olaylar.first?.sira == 152)
         #expect(k.sonralar.prefix(2).last == 650)
+    }
+
+    @Test func tek_parca_tek_guncelleme_yapar_ve_kuyrugu_sinirlar() async {
+        let tek = (1...650).flatMap { olayBlogu($0) + olayBlogu($0) }
+        let (a, _, _) = kur([.parcalar([tek], hataIle: false)])
+        let guncellemeler = Sayac()
+        var gelen: [Int] = []
+        var izlenen = 0
+        func izle() {
+            withObservationTracking { _ = a.olaylar } onChange: { guncellemeler.artir() }
+        }
+        izle()
+        a.yeniOlay = { o in
+            gelen.append(o.sira)
+            // Gözlem tek kullanımlık: olay başına atama varsa sıradaki atamayı da say.
+            if guncellemeler.deger > izlenen {
+                izlenen = guncellemeler.deger
+                izle()
+            }
+        }
+        a.baslat()
+        defer {
+            a.yeniOlay = nil
+            a.durdur()
+        }
+        #expect(await bekle { a.olaylar.last?.sira == 650 })
+        #expect(guncellemeler.deger == 1)
+        #expect(a.olaylar.map(\.sira) == Array(151...650))
+        #expect(gelen == Array(1...650))
     }
 
     @Test func durdur_sonrasi_olay_yok() async {
