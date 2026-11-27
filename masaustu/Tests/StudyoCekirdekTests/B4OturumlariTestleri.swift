@@ -170,8 +170,8 @@ struct B4OturumlariTestleri {
         #expect(api.cagri("kuyrukSirala") == 1 && api.cagri("kuyruk") == 1)
     }
 
-    @Test(arguments: [false, true])
-    func varyant_bitmemis_iste_veya_sinirda_istek_atmaz(bitti: Bool) async throws {
+    @Test(arguments: [(false, false), (true, false), (true, true)])
+    func varyant_bitmemis_iste_veya_sinirda_istek_atmaz(bitti: Bool, eskiVar: Bool) async throws {
         let model = try await modelYukle(["varyantlar"])
         defer { model.durdur() }
         let isOturumu = try await isYukle(model, asama: bitti ? .bitti : .uretim)
@@ -183,6 +183,10 @@ struct B4OturumlariTestleri {
             liste.ogeler = ["v-1", "v-2", "v-3"].map { kimlik in
                 var oge = varyant
                 oge.kimlik = kimlik
+                if eskiVar && kimlik == "v-3" {
+                    oge.durum = "eski"
+                    oge.medya = nil
+                }
                 return oge
             }
         }
@@ -191,7 +195,7 @@ struct B4OturumlariTestleri {
         oturum.uret(kanca: "Yeni kanca")
         await yarat()
         #expect(api.cagri("varyantUret") == 0)
-        #expect(oturum.hata != nil)
+        #expect(oturum.hata == (bitti ? Istemci.VARYANT_SINIRI : "Varyant üretmek için iş bitmiş olmalı"))
     }
 
     @Test func varyant_ayni_kanca_calisirken_istek_atmaz() async throws {

@@ -400,9 +400,15 @@ struct VaryantlarIcerigi: View {
         oturum.okuma.deger?.ogeler.contains { $0.durum == "sirada" || $0.durum == "calisiyor" } == true
     }
 
+    private var varyantBilgisi: String {
+        let bilgi = "Her varyant aynı gövdeyle farklı bir açılış üretir. Seslendirme baştan yapılır ve ücretlidir; ana video değişmez. En çok 3 varyant."
+        guard let liste = oturum.okuma.deger else { return bilgi }
+        return "\(bilgi)\nKullanılan: \(liste.ogeler.count) / \(VaryantListesi.VARYANT_EN_COK) (eski varyantlar da sayılır)."
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
-            BilgiKutusu(metin: "Her varyant aynı gövdeyle farklı bir açılış üretir. Seslendirme baştan yapılır ve ücretlidir; ana video değişmez. En çok 3 varyant.")
+            BilgiKutusu(metin: varyantBilgisi)
             switch oturum.okuma.durum {
             case .gizli: BilgiKutusu(metin: "Varyant listesi bulunamadı.")
             case .yukleniyor: YukleniyorDurumu()
@@ -434,9 +440,11 @@ struct VaryantlarIcerigi: View {
                 VaryantKarti(varyant: varyant, videoURL: videoURL, cerez: cerez, oynatilabilir: oynatilabilir)
             }
         }
-        if !liste.kaynaklarVar {
+        if liste.ogeler.count >= VaryantListesi.VARYANT_EN_COK {
+            BilgiKutusu(metin: "Üç varyant hakkı kullanıldı; eski varyantlar da sayılır.")
+        } else if !liste.kaynaklarVar {
             BilgiKutusu(metin: "Ham kaynak videolar silindiği için yeni varyant üretilemez.")
-        } else if liste.ogeler.count < VaryantListesi.VARYANT_EN_COK {
+        } else {
             KenarBasligi(metin: "Adaylar")
             if liste.adaylar.isEmpty { B4Notu(metin: "Kanca adayı yok") }
             ForEach(liste.adaylar, id: \.sira) { aday in
@@ -468,7 +476,11 @@ private struct VaryantKarti: View {
                 }
             }
             if let hata = varyant.hata { HataKutusu(ileti: hata) }
-            if varyant.durum == "bitti" {
+            if varyant.durum == "eski" {
+                Text("Ana video değişti; bu varyant artık geçerli değil ve oynatılamaz.")
+                    .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if varyant.durum == "bitti" {
                 Button(oynaticiAcik ? "Kapat" : "Oynat") {
                     oynaticiAcik.toggle()
                     if oynaticiAcik, agaCik, oynatilabilir {
@@ -493,6 +505,7 @@ private struct VaryantKarti: View {
         case "sirada": Rozet(metin: "Sırada")
         case "calisiyor": Rozet(metin: "Üretiliyor")
         case "bitti": Rozet(metin: "Hazır", tur: .parlak)
+        case "eski": Rozet(metin: "Eski", tur: .bilinmiyor)
         case "hata": Rozet(metin: "Hata", tur: .hata)
         default: Rozet(metin: varyant.durum)
         }
@@ -526,7 +539,8 @@ func varyantUcretOnayMetni(kanca: String, aday: VaryantAdayi, ucret: VaryantUcre
     let saglayici = ucret.saglayici ?? "bilinmiyor"
     let karakter = varyantKarakterSayisi(kanca: kanca, aday: aday, ucret: ucret)
     let karakterMetni = karakter.map { "Seslendirilecek metin: \($0) karakter." } ?? "Seslendirilecek karakter sayısı bilinmiyor."
-    return "Sağlayıcı: \(saglayici). \(karakterMetni) Tutar burada hesaplanmaz; sağlayıcının fiyatına göre faturalanır."
+    return "Sağlayıcı: \(saglayici). \(karakterMetni) Tutar burada hesaplanmaz; sağlayıcının fiyatına göre faturalanır. "
+        + "Her yeni varyant yeniden seslendirilir ve ayrıca ücretlendirilir; aynı kanca metni de yeniden ücretlidir."
 }
 
 private struct VaryantAdayKarti: View {
@@ -545,8 +559,9 @@ private struct VaryantAdayKarti: View {
     }
 
     private var onaylaniyor: Bool { onayAcik == aday.sira }
+    private var kancaGecerli: Bool { kancaTekCumleMi(kanca) }
     private var uretilebilir: Bool {
-        aday.gecerli && !oturum.uretim.bekliyor && !kanca.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        aday.gecerli && !oturum.uretim.bekliyor && kancaGecerli
     }
 
     var body: some View {
@@ -555,6 +570,10 @@ private struct VaryantAdayKarti: View {
                 .accessibilityLabel(Text(verbatim: "Kanca"))
                 .lineLimit(2...4).font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
                 .disabled(onaylaniyor || oturum.uretim.bekliyor)
+                .onChange(of: kanca) { _, yeni in
+                    guard yeni.rangeOfCharacter(from: .newlines) != nil else { return }
+                    kanca = yeni.components(separatedBy: .newlines).joined(separator: " ")
+                }
             if !aday.gecerli {
                 Text(verbatim: aday.neden ?? "Kanca geçerli değil")
                     .font(Tema.Yazi.kucuk).foregroundStyle(Tema.hataMetin)
@@ -565,6 +584,10 @@ private struct VaryantAdayKarti: View {
                 Button("Varyant üret") { onayAcik = aday.sira }
                     .dugme(.ikincil, .kucuk)
                     .disabled(!uretilebilir)
+            }
+            if !kancaGecerli {
+                Text("Kanca tek cümle olmalı.")
+                    .font(Tema.Yazi.kucuk).foregroundStyle(Tema.hataMetin)
             }
         }
     }

@@ -247,6 +247,14 @@ public struct VaryantUcreti: Codable, Equatable, Sendable {
     }
 }
 
+public func kancaTekCumleMi(_ s: String) -> Bool {
+    let metin = jsKirp(s)
+    guard !metin.isEmpty, s.rangeOfCharacter(from: .newlines) == nil else { return false }
+    // Boşluk ve büyük harfle başlayan devamı ikinci cümle say; 3.5 içindeki noktayı ayırma.
+    let ikinciCumleVeyaIsaretObegi = #"[.!?…]\s+(?:\p{Lu}|[.!?…]+$)"#
+    return metin.range(of: ikinciCumleVeyaIsaretObegi, options: .regularExpression) == nil
+}
+
 public func varyantKarakterSayisi(kanca: String, aday: VaryantAdayi, ucret: VaryantUcreti) -> Int? {
     if tamEsit(kanca, aday.kanca) { return aday.karakter }
     guard let govdeKarakter = ucret.govdeKarakter else { return nil }

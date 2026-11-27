@@ -56,6 +56,23 @@ struct BittiB4Testleri {
         #expect(kod.contains("Tutar burada hesaplanmaz; sağlayıcının fiyatına göre faturalanır."))
     }
 
+    @Test func eskiVaryantOynatilamaz() throws {
+        let kod = try kaynakKodu()
+        let baslangic = try #require(kod.range(of: "private struct VaryantKarti: View"))
+        let bitis = try #require(kod.range(of: "\nfunc varyantUcretOnayMetni("))
+        let kart = String(kod[baslangic.lowerBound..<bitis.lowerBound])
+        #expect(kart.contains(#"case "eski": Rozet(metin: "Eski", tur: .bilinmiyor)"#))
+        #expect(kart.contains("Ana video değişti; bu varyant artık geçerli değil ve oynatılamaz."))
+
+        let oynatmaDali = try #require(kart.range(
+            of: #"(?ms)^([ \t]*)(?:\} else )?if varyant\.durum == "bitti" \{\s*Button\(oynaticiAcik \? "Kapat" : "Oynat"\).*?^\1\}"#,
+            options: .regularExpression
+        ))
+        let oynatmaDisi = kart.replacingCharacters(in: oynatmaDali, with: "")
+        #expect(!oynatmaDisi.contains(#""Oynat""#))
+        #expect(!oynatmaDisi.contains("video.ac("))
+    }
+
     @Test func backendOrnegiyleVaryantOnayi() throws {
         let ornek = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -65,10 +82,11 @@ struct BittiB4Testleri {
         #expect(liste.ucret.govdeKarakter == 603)
         #expect(varyantKarakterSayisi(kanca: aday.kanca, aday: aday, ucret: liste.ucret) == 612)
         #expect(varyantKarakterSayisi(kanca: "Yeni kanca.", aday: aday, ucret: liste.ucret) == 615)
+        let ekUcretMetni = "Her yeni varyant yeniden seslendirilir ve ayrıca ücretlendirilir; aynı kanca metni de yeniden ücretlidir."
         #expect(varyantUcretOnayMetni(kanca: aday.kanca, aday: aday, ucret: liste.ucret)
-            == "Sağlayıcı: cartesia. Seslendirilecek metin: 612 karakter. Tutar burada hesaplanmaz; sağlayıcının fiyatına göre faturalanır.")
+            == "Sağlayıcı: cartesia. Seslendirilecek metin: 612 karakter. Tutar burada hesaplanmaz; sağlayıcının fiyatına göre faturalanır. \(ekUcretMetni)")
         #expect(varyantUcretOnayMetni(kanca: "Yeni kanca.", aday: aday, ucret: liste.ucret)
-            == "Sağlayıcı: cartesia. Seslendirilecek metin: 615 karakter. Tutar burada hesaplanmaz; sağlayıcının fiyatına göre faturalanır.")
+            == "Sağlayıcı: cartesia. Seslendirilecek metin: 615 karakter. Tutar burada hesaplanmaz; sağlayıcının fiyatına göre faturalanır. \(ekUcretMetni)")
     }
 
     private func onayDugmesiniDogrula(_ kod: String, istek: String, dugme: String) throws {

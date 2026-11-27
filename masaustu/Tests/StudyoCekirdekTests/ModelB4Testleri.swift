@@ -3,6 +3,20 @@ import Testing
 @testable import StudyoCekirdek
 
 struct ModelB4Testleri {
+    @Test func kanca_tek_cumle_ve_tek_satir_olmali() {
+        #expect(kancaTekCumleMi("There's a strange sound in RDR2."))
+        #expect(!kancaTekCumleMi("One. Two."))
+        #expect(!kancaTekCumleMi("Line\nbreak"))
+        #expect(kancaTekCumleMi("Version 3.5 is out."))
+        #expect(!kancaTekCumleMi(""))
+        #expect(!kancaTekCumleMi("   "))
+        #expect(!kancaTekCumleMi("Line\r\nbreak"))
+        #expect(!kancaTekCumleMi("Line\n"))
+        #expect(kancaTekCumleMi("  Did you hear that?!  "))
+        #expect(!kancaTekCumleMi("One. !"))
+        #expect(!kancaTekCumleMi("One… Two."))
+    }
+
     @Test func varyant_karakter_sayisi_adaya_ve_duzenlenen_kancaya_bagli() throws {
         let veri = Data(#"""
         {"adaylar":[{"sira":0,"kanca":"İzle","gecerli":true,"karakter":24},

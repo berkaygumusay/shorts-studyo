@@ -52,7 +52,7 @@ enum OnizlemeVerileri {
     ]
 
     static let ekVaryant = Varyant(kimlik: "v-2", kanca: "There's a strange sound in Red Dead Redemption 2.",
-                                   durum: "calisiyor", sureSn: nil, kontrol: nil, hata: nil, medya: nil, olusturma: olusturma)
+                                   durum: "eski", sureSn: nil, kontrol: nil, hata: nil, medya: nil, olusturma: olusturma)
 
     static let ekVaryantAdaylari = [
         VaryantAdayi(sira: 1, kanca: ekVaryant.kanca, gecerli: true, neden: nil, karakter: 653),
