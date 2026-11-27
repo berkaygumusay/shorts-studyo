@@ -82,4 +82,17 @@ struct AlanBicimi: ViewModifier {
 
 extension View {
     func alan() -> some View { modifier(AlanBicimi()) }
+
+    func alan(yerTutucu: String, bos: Bool) -> some View {
+        alan().overlay(alignment: .leading) {
+            if bos {
+                Text(verbatim: yerTutucu)
+                    .font(Tema.Yazi.ikincil)
+                    .foregroundStyle(Tema.solukGumus)
+                    .padding(.leading, Tema.Bosluk.m)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
 }

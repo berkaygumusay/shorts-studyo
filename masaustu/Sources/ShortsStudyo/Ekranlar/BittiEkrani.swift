@@ -17,18 +17,22 @@ private enum BittiSekmesi: String {
     case yayin = "Yayın"
     case kontrol = "Kontrol"
     case cekimler = "Çekimler"
+    case varyantlar = "Varyantlar"
     case kareler = "Kareler"
 }
 
-/// Bitmiş işi ve önceki video paketini incelemek için ortak salt okunur ekran.
+/// Bitmiş işi ve önceki video paketini incelemek için ortak ekran.
 struct BittiEkrani: View {
     private let isOturumu: IsOturumu?
     @Environment(\.sayfaPayi) private var sayfaPayi
     @Environment(\.gorselYukle) private var agaCik
+    @Environment(\.bittiOnizlemeBaslangici) private var onizleme
     @State private var o: any BittiKaynagi
     @State private var video = VideoYoneticisi()
     @State private var kontrol: YetenekliOkuma<KontrolRaporuV3>?
     @State private var cekimler: YetenekliOkuma<CekimListesi>?
+    @State private var b4: BittiB4Oturumlari?
+    @State private var muzikPaneliAcik = false
     @State private var guvenliAlan = false
     @State private var secim: BittiSekmesi = .yayin
 
@@ -37,6 +41,7 @@ struct BittiEkrani: View {
         _o = State(initialValue: isOturumu.bittiOturumu(eylemler: .sistem))
         _kontrol = State(initialValue: isOturumu.kontrolOkuma())
         _cekimler = State(initialValue: isOturumu.cekimOkuma())
+        _b4 = State(initialValue: BittiB4Oturumlari(isOturumu: isOturumu))
     }
 
     init(paketOturumu: PaketOturumu) {
@@ -68,12 +73,35 @@ struct BittiEkrani: View {
             if video.oynatici == nil { videoyuAyarla(o.videoAcik) }
             kontrol?.baslat()
             cekimler?.baslat()
+            switch onizleme {
+            case .varyant?: secim = .varyantlar
+            case .muzik?: muzikPaneliAcik = true
+            case .cekim?: secim = .cekimler
+            case .yayin?, nil: break
+            }
         }
         .onDisappear {
             kontrol?.durdur()
             cekimler?.durdur()
             video.kapat()
             o.kapat()
+        }
+        .onChange(of: b4?.model.yetenek("cekimler")) { _, mevcut in
+            if mevcut == true, cekimler?.durum == .gizli { cekimler?.baslat() }
+        }
+        .onChange(of: b4?.muzik.okuma.deger) { _, durum in
+            if durum?.durum == "bitti" {
+                isOturumu?.yukleyici.yenile()
+                kontrol?.yenile()
+                videoyuAyarla(o.videoAcik)
+            }
+        }
+        .onChange(of: b4?.cekim.okuma.deger) { _, durum in
+            if durum?.durum == "bitti" {
+                cekimler?.yenile()
+                kontrol?.yenile()
+                videoyuAyarla(o.videoAcik)
+            }
         }
     }
 
@@ -84,6 +112,8 @@ struct BittiEkrani: View {
 
     private var ustBolum: some View {
         let b = baslikBol(o.baslik)
+        // Dört düğme varken dar pencerede başlığa yer bırak.
+        let baslikEnAz: CGFloat? = o.paketVar && muzikDegisimiVar ? 180 : nil
         return VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
             HStack(alignment: .top, spacing: Tema.Boy.oluk) {
                 VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
@@ -113,19 +143,23 @@ struct BittiEkrani: View {
                         }
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(minWidth: baslikEnAz, maxWidth: .infinity, alignment: .leading)
 
-                HStack(spacing: Tema.Bosluk.s) {
-                    if o.paketVar {
-                        Button { o.finderdaGoster() } label: { Text(verbatim: "Finder'da göster") }
-                            .dugme(.birincil, .orta)
-                        Button { o.yoluKopyala() } label: { Text(verbatim: "Yolu kopyala") }
-                            .dugme(.ikincil, .orta)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Tema.Bosluk.s) {
+                        if o.paketVar { paketEylemleri }
+                        incelemeEylemleri
                     }
-                    Button { o.raporuAc() } label: { Text(verbatim: "Kontrol raporu") }
-                        .dugme(.ikincil, .orta)
+                    .fixedSize()
+                    VStack(alignment: .trailing, spacing: Tema.Bosluk.s) {
+                        if o.paketVar {
+                            HStack(spacing: Tema.Bosluk.s) { paketEylemleri }
+                        }
+                        HStack(spacing: Tema.Bosluk.s) { incelemeEylemleri }
+                    }
+                    .fixedSize()
                 }
-                .fixedSize(horizontal: true, vertical: false)
+                .layoutPriority(1)
             }
             Text(verbatim: o.paket ?? "Paket yolu bilinmiyor")
                 .font(Tema.gunlukKucuk).foregroundStyle(Tema.solukGumus).textSelection(.enabled)
@@ -137,7 +171,31 @@ struct BittiEkrani: View {
                     HataKutusu(ileti: sonuc.ileti)
                 }
             }
+            if let b4 { B4DurdurmaNotu(oturum: b4.durdurma) }
         }
+    }
+
+    @ViewBuilder private var paketEylemleri: some View {
+        Button { o.finderdaGoster() } label: { Text(verbatim: "Finder'da göster") }
+            .dugme(.birincil, .orta)
+        Button { o.yoluKopyala() } label: { Text(verbatim: "Yolu kopyala") }
+            .dugme(.ikincil, .orta)
+    }
+
+    @ViewBuilder private var incelemeEylemleri: some View {
+        Button { o.raporuAc() } label: { Text(verbatim: "Kontrol raporu") }
+            .dugme(.ikincil, .orta)
+        if muzikDegisimiVar {
+            Button("Müziği değiştir") { muzikPaneliAcik.toggle() }
+                .dugme(.ikincil, .orta)
+                .accessibilityValue(Text(verbatim: muzikPaneliAcik ? "açık" : "kapalı"))
+        }
+    }
+
+    private var muzikDegisimiVar: Bool {
+        guard let b4, let kayit = isOturumu?.veri?.kayit, kayit.asama == .bitti else { return false }
+        return b4.model.yetenek("muzik_kitapligi")
+            && muzikDegistirilebilir(kayit, bitmisteDegistirmeVar: b4.model.yetenek("muzik_degistir"))
     }
 
     private var studyoGovdesi: some View {
@@ -163,6 +221,7 @@ struct BittiEkrani: View {
         var gorunen: [BittiSekmesi] = [.yayin]
         if let kontrol, kontrol.durum != .gizli { gorunen.append(.kontrol) }
         if let cekimler, cekimler.durum != .gizli { gorunen.append(.cekimler) }
+        if b4?.model.yetenek("varyantlar") == true { gorunen.append(.varyantlar) }
         gorunen.append(.kareler)
         return gorunen.map { (deger: $0, baslik: $0.rawValue) }
     }
@@ -170,7 +229,20 @@ struct BittiEkrani: View {
     private var yanPanel: some View {
         let secenekler = sekmeler
         return VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
-            Segment(secenekler: secenekler, secim: $secim, etiket: "Video inceleme sekmeleri")
+            if muzikPaneliAcik, muzikDegisimiVar, let b4, let yanit = isOturumu?.veri {
+                MuzikDegisimPaneli(oturum: b4.muzik, muzikler: b4.muzikler, yanit: yanit,
+                                  baskaDegisimSuruyor: b4.cekim.uretim.bekliyor || (secim == .cekimler && b4.cekimSuruyor))
+            }
+            let segment = Segment(secenekler: secenekler, secim: $secim, etiket: "Video inceleme sekmeleri")
+            if secenekler.contains(where: { $0.deger == .varyantlar }) {
+                ViewThatFits(in: .horizontal) {
+                    segment
+                    ScrollView(.horizontal) { segment.padding(Tema.Bosluk.xs) }
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } else {
+                segment
+            }
             KaydirmaAlani {
                 sekmeIcerigi.frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -187,7 +259,12 @@ struct BittiEkrani: View {
     @ViewBuilder private var sekmeIcerigi: some View {
         switch secim {
         case .yayin:
-            YayinKutusu(m: o.yayinMetinleri)
+            if let b4, let isOturumu, b4.model.yetenek("yayin_paketi") {
+                YayinPaketiIcerigi(okuma: b4.yayin, paket: o.paket, isAdi: isOturumu.ad,
+                                   kapakAdayiOku: b4.kapakAdayiOku)
+            } else {
+                YayinKutusu(m: o.yayinMetinleri)
+            }
         case .kontrol:
             if let kontrol {
                 switch kontrol.durum {
@@ -203,18 +280,30 @@ struct BittiEkrani: View {
                 }
             }
         case .cekimler:
-            if let cekimler {
-                switch cekimler.durum {
-                case .gizli: EmptyView()
-                case .yukleniyor: YukleniyorDurumu()
-                case .hata(let h): HataKutusu(ileti: h)
-                case .hazir(let l):
-                    if l.varMi {
-                        CekimIcerigi(liste: l)
-                    } else {
-                        BilgiKutusu(metin: "Çekim tablosu yok.")
+            let yeniden = b4.flatMap { $0.model.yetenek("cekim_yeniden") ? $0 : nil }
+            VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
+                if let yeniden { CekimYenidenDurumSeridi(oturum: yeniden.cekim) }
+                if let cekimler {
+                    switch cekimler.durum {
+                    case .gizli: EmptyView()
+                    case .yukleniyor: YukleniyorDurumu()
+                    case .hata(let h): HataKutusu(ileti: h)
+                    case .hazir(let l):
+                        if l.varMi {
+                            CekimIcerigi(liste: l, yeniden: yeniden?.cekim, degisimSuruyor: yeniden.map {
+                                $0.cekim.okuma.deger == nil || $0.cekimSuruyor || $0.muzik.muzikKaydi.bekliyor
+                                    || (muzikPaneliAcik && muzikDegisimiVar && $0.muzikSuruyor)
+                            } ?? false)
+                        } else {
+                            BilgiKutusu(metin: "Çekim tablosu yok.")
+                        }
                     }
                 }
+            }
+        case .varyantlar:
+            if let b4, b4.model.yetenek("varyantlar") {
+                VaryantlarIcerigi(oturum: b4.varyant, videoURL: b4.varyantVideoURL,
+                                 cerez: { o.videoCerezi() }, oynatilabilir: !b4.model.kilitli)
             }
         case .kareler:
             karelerIcerigi
@@ -376,32 +465,15 @@ private struct YayinKutusu: View {
     }
 }
 
-private struct YayinSatiri: View {
+struct YayinSatiri: View {
     let metin: String
-    @State private var kopyalamaAni: UUID?
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Tema.Bosluk.s) {
             Text(verbatim: metin).font(Tema.Yazi.govde).foregroundStyle(Tema.acik).textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
-            Button {
-                let pano = NSPasteboard.general
-                pano.clearContents()
-                if pano.setString(metin, forType: .string) { kopyalamaAni = UUID() }
-            } label: {
-                ZStack {
-                    Text(verbatim: "Kopyalandı").hidden().accessibilityHidden(true)
-                    Text(verbatim: kopyalamaAni == nil ? "Kopyala" : "Kopyalandı")
-                }
-            }
-            .dugme(.sessiz, .kucuk)
-            .fixedSize(horizontal: true, vertical: false)
-        }
-        .task(id: kopyalamaAni) { [an = kopyalamaAni] in
-            guard let an else { return }
-            try? await Task.sleep(for: .milliseconds(1500))
-            if !Task.isCancelled, kopyalamaAni == an { kopyalamaAni = nil }
+            BittiKopyalamaDugmesi(metin: metin)
         }
     }
 }
@@ -462,9 +534,17 @@ private struct KontrolIcerigi: View {
 
 private struct CekimIcerigi: View {
     let liste: CekimListesi
+    let yeniden: CekimYenidenOturumu?
+    let degisimSuruyor: Bool
+    @Environment(\.bittiOnizlemeBaslangici) private var onizleme
+    @State private var acikSira: Int?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
+            if !liste.kaynaklarVar {
+                Text(verbatim: "Ham kaynak videolar silindi; çekimler yeniden üretilemez.")
+                    .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
+            }
             CekimZamanSeridi(liste: liste)
             ForEach(liste.cekimler.indices, id: \.self) { i in
                 cekimSatiri(liste.cekimler[i])
@@ -473,10 +553,13 @@ private struct CekimIcerigi: View {
             ForEach(liste.kaynaklar.indices, id: \.self) { i in
                 kaynakSatiri(liste.kaynaklar[i])
             }
-            if !liste.kaynaklarVar {
-                Text(verbatim: "Ham kaynak videolar silindi; çekimler yeniden üretilemez.")
-                    .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
-            }
+        }
+        .onAppear {
+            if case .cekim(let sira)? = onizleme, yeniden != nil, liste.kaynaklarVar { acikSira = sira }
+        }
+        .onChange(of: yeniden != nil && liste.kaynaklarVar, initial: true) { _, kaynaklarVar in
+            yeniden?.kaynaklarVar = kaynaklarVar
+            if !kaynaklarVar { acikSira = nil }
         }
     }
 
@@ -503,9 +586,21 @@ private struct CekimIcerigi: View {
                     ForEach(c.katmanlar.indices, id: \.self) { i in Rozet(metin: c.katmanlar[i]) }
                     if c.hiz != 1 { Rozet(metin: "\(c.hiz)x") }
                 }
+                if yeniden != nil, liste.kaynaklarVar, acikSira != c.sira {
+                    Spacer(minLength: 0)
+                    Button("Yeniden üret") { acikSira = c.sira }
+                        .dugme(.sessiz, .kucuk)
+                        .fixedSize()
+                        .disabled(degisimSuruyor)
+                        .accessibilityLabel(Text(verbatim: "Çekim \(c.sira + 1) yeniden üret"))
+                }
             }
             ForEach(c.oneriler.indices, id: \.self) { i in
                 Text(verbatim: c.oneriler[i].aciklama).font(Tema.Yazi.kucuk).foregroundStyle(Tema.ortaGumus)
+            }
+            if let yeniden, liste.kaynaklarVar, acikSira == c.sira {
+                CekimYenidenFormu(oturum: yeniden, sira: c.sira, degisimSuruyor: degisimSuruyor,
+                                  kapat: { acikSira = nil })
             }
         }
     }
@@ -582,6 +677,6 @@ private struct CekimZamanSeridi: View {
     }
 }
 
-private func cekimSuresi(_ saniye: Double) -> String {
+func cekimSuresi(_ saniye: Double) -> String {
     saniye.formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "tr_TR")))
 }

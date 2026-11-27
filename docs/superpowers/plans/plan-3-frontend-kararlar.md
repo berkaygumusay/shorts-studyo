@@ -99,3 +99,24 @@ Kararlar:
 - Lisans örnekleri "örn." önekli ve sönük (uydurma lisans izlenimi olmasın).
 Doğrulanmayan: canlı uygulama açılmadı — müzik dinleme (wav, çerez), marka kaydetme ve işe seçim istekleri gerçek sunucuyla denenmedi.
 PNG: `.superpowers/plan3-sonra/f4a/` (stiller, marka, muzik, muzik-bos, metin-muzik-onay, bitti).
+
+## F4b sonu (2026-11-27) — rapor
+Commit aralığı `04c9cd8..HEAD` (6 kod commit'i). Swift: 721 test geçti (F4a sonu 669 + null uyumu). Sözleşme backend `e2a5dde` (api-v3 §7) ve uçlar `0ed6dd6` (yayin_paketi, todolar, kuyruk); muzik_degistir, cekim_yeniden, varyantlar sunucuda sonraki commit'lerde — yetenek gelene dek gizli. Kod Codex (hızlı kip), derleme/test/çizim/commit oturum, dar Opus denetimi (kritik yok; 2 önemli + 3 küçük kapandı).
+Yapılan:
+- B4 çekirdeği: yayın paketi, yapılacaklar, kuyruk, varyantlar, çekim yeniden ve müzik değişimi durum uçları; yeteneğe bağlı okumalar; oturumlar (TekIstek; ücretli `ucretli_onay` yalnız `varyantUret`te).
+- Yapılacaklar ekranı (ekle, bitti, düzenle, taşı, satır içi onaylı sil, öneriyi listeye ekle, tamamlananlar) ve Kuyruk ekranı (çalışan + sıradakiler, yukarı/aşağı sıralama; kapı yok, çıkarma yok); kenarda sayaçlı satırlar ve ⌘K komutları.
+- Stüdyo: Yayın paketi (başlık seçenekleri + kopyala, kapak adayları + Finder, SRT kopyala/Finder, kaynak izinleri), Varyantlar sekmesi (her aday ayrı "Varyant üret" → satır içi ücret onayı → "Ücretli üret"; tutar uydurulmaz), bitmiş videoda "Müziği değiştir" (seçim + satır içi onay; durum izleme), Çekimlerde "Yeniden üret" (not + açıklama; durum şeridi).
+Kararlar:
+- Yayın için yazma ucu yok → başlık/kapak seçimi yalnız istemcide (kopyalama ve Finder).
+- Varyant onayında karakter sayısı aday başına sunucudan gelmedikçe "bilinmiyor" yazılır (`ucret.karakter` tek değer ve aday başına doğru değil); backend'den `adaylar[].karakter` istendi.
+- Otomatik SFX (`sfx_otomatik`) ve bakım temizleme kapsam dışı bırakıldı (istenmedi).
+- Yer tutucu kök nedeni: macOS'ta `TextField` başlığı yer tutucu olarak çiziliyor ve `prompt` rengi uygulanmıyor → başlık boş, yer tutucu bindirme (`alan(yerTutucu:bos:)`), erişilebilirlik adı korunur.
+- Kenarda ölü "Galeri · Plan 3" satırı kalmamıştı (F1'de kaldırılmıştı).
+Doğrulanmayan: canlı uygulama/sunucu ile hiçbir B4 isteği denenmedi; müzik değişimi, çekim yeniden ve varyant uçları sunucuda henüz yetenek olarak yok.
+PNG: `.superpowers/plan3-sonra/f4b/` ve `f4b-son/`.
+
+## F4c sonu (2026-11-27) — rapor
+Commit aralığı `9cdc456..HEAD` (3 kod commit'i). Swift: 738 test geçti. Backend: 3720873 (müzik değiştir, SFX, bakım temizliği), fc3bb55 + c6c1c90 (tek çekim, varyantlar, `adaylar[].karakter`, `ucret.govde_karakter`). Kod Codex (hızlı), derleme/test/çizim/commit oturum, dar Opus denetimi (kritik yok; 2 önemli + 3 küçük kapandı).
+Yapılan: varyant karakter sayısı aday başına ve düzenlenmiş kanca için (sunucuyla aynı: JS trim + kod noktası sayısı + 1 + gövde; alan yoksa "bilinmiyor"); otomatik SFX (marka formu ve işe özel seçim; yetenek `sfx_otomatik`); bakım temizliği (yetenek `bakim_temizle`; satır içi onayda silinecek yollar `isler/<iş>/kaynak|ara/`, boyut ve sonuç uyarısı; işler açıkça gönderilir; silmeyi sunucu yapar); T3 uyumu (uç-uç karşılaştırma, kuyruk türleri, `durdur` uyarısı ve `varyant_calisiyor`); bitmiş iş ekranında sıradaki yan koşuları iptal (satır içi onaylı, neyin iptal edileceği listeli; çalışan varyant durmaz).
+Kararlar: Ayarlar kaynak testindeki "silme düğmesi yok" kuralı yeteneğe bağlı sunucu temizliği için bilinçli güncellendi (istemci dosya silmez; `removeItem`/`FileManager` yasağı kalır). Karakter sayımı ilk brifteki UTF-16 yerine sunucunun gerçek uygulamasına (kod noktası) uyduruldu. "Sıradaki koşuları iptal et" Codex'in önerdiği ek; denetimden geçirilip onaylı hâle getirilerek tutuldu.
+Doğrulanmayan: canlı sunucuyla hiçbir B4 isteği denenmedi.

@@ -47,14 +47,21 @@ private struct SimgeSutunu<I: View>: View {
     var body: some View { icerik.frame(width: Tema.Boy.simgeSutunu, height: Tema.Boy.simgeSutunu) }
 }
 
-/// Gezinme satırı (Ana sayfa, Yeni video, Ayarlar): 32 pt, simge, ad, sağda düz kısayol yazısı.
+/// Gezinme satırı: simge, ad ve sağda sayaç ya da kısayol.
 private struct GezinmeSatiri: View {
     let simge: String
     let ad: String
     let kisayol: String
     let secili: Bool
     let alan: Namespace.ID
+    var sayac: Int? = nil
+    var sayacAciklamasi = "bekleyen"
     let eylem: () -> Void
+
+    private var gorunenSayac: Int? {
+        guard let sayac, sayac > 0 else { return nil }
+        return sayac
+    }
 
     var body: some View {
         Button(action: eylem) {
@@ -62,12 +69,17 @@ private struct GezinmeSatiri: View {
                 SimgeSutunu { Image(systemName: simge).font(Tema.Yazi.simge13).foregroundStyle(secili ? Tema.parlak : Tema.ortaGumus) }
                 Text(verbatim: ad).font(Tema.Yazi.ikincil).foregroundStyle(secili ? Tema.parlak : Tema.acik).lineLimit(1)
                 Spacer(minLength: Tema.Bosluk.xs)
-                Text(verbatim: kisayol).font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus).accessibilityHidden(true)
+                if let n = gorunenSayac {
+                    Text("\(n)").font(Tema.Yazi.kucuk).monospacedDigit().foregroundStyle(Tema.solukGumus)
+                        .accessibilityHidden(true)
+                } else if !kisayol.isEmpty {
+                    Text(verbatim: kisayol).font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus).accessibilityHidden(true)
+                }
             }
         }
         .buttonStyle(KenarSatirStili(secili: secili, alan: alan)).focusEffectDisabled()
-        .accessibilityLabel(Text(verbatim: ad))
-        .accessibilityHint(Text(verbatim: "Kısayol \(kisayol)"))
+        .accessibilityLabel(Text(verbatim: gorunenSayac.map { "\(ad), \($0) \(sayacAciklamasi)" } ?? ad))
+        .accessibilityHint(Text(verbatim: kisayol.isEmpty ? "" : "Kısayol \(kisayol)"))
         .accessibilityAddTraits(secili ? .isSelected : [])
     }
 }
@@ -157,13 +169,31 @@ struct KenarListe: View {
     let bolumler: KenarBolumleri
     @Namespace private var oynatma
     @State private var kaydirma = KenarKaydirma()
+    @State private var todolar: YetenekliOkuma<TodoListesi>
+    @State private var kuyruk: YetenekliOkuma<KuyrukDurumu>
+
+    init(uygulama: UygulamaModeli, model: StudyoModeli, bolumler: KenarBolumleri) {
+        self.uygulama = uygulama
+        self.model = model
+        self.bolumler = bolumler
+        _todolar = State(initialValue: model.todoOkuma())
+        _kuyruk = State(initialValue: model.kuyrukOkuma())
+    }
 
     private var anaSecili: Bool { model.rota == .ana }
     private var yeniSecili: Bool { if case .yeni = model.rota { return true } else { return false } }
 
+    private var acikSayisi: Int? {
+        guard let liste = todolar.deger else { return nil }
+        return liste.ogeler.filter { !$0.bitti }.count + liste.oneriler.count
+    }
+
     private var seciliKimlik: KenarKimligi { anaSecili ? .ana : (yeniSecili ? .yeni : .kayit(model.rota)) }
-    /// Seçili satır listede mi (ana sayfa ve yeni video her zaman; kayıtlar yalnız veri gelince).
-    private var seciliSatirVar: Bool { anaSecili || yeniSecili || bolumler.tumu.contains { $0.rota == model.rota } }
+    private var seciliSatirVar: Bool {
+        if model.rota == .yapilacaklar { return model.yetenek("todolar") }
+        if model.rota == .kuyruk { return model.yetenek("kuyruk") }
+        return anaSecili || yeniSecili || bolumler.tumu.contains { $0.rota == model.rota }
+    }
 
     var body: some View {
         let paketler = model.paketListesi
@@ -178,6 +208,16 @@ struct KenarListe: View {
                             .accessibilityHint(Text(verbatim: ""))
                         if model.yetenek("stil_hazir") || model.yetenek("marka_seti") || model.yetenek("muzik_kitapligi") {
                             GezinmeSatiri(simge: "books.vertical", ad: "Kitaplık", kisayol: "", secili: model.rota == .kitaplik, alan: oynatma) { uygulama.git(.kitaplik) }
+                        }
+                        if model.yetenek("todolar") {
+                            GezinmeSatiri(simge: "checklist", ad: "Yapılacaklar", kisayol: "", secili: model.rota == .yapilacaklar,
+                                          alan: oynatma, sayac: acikSayisi, sayacAciklamasi: "açık") { uygulama.git(.yapilacaklar) }
+                                .id(KenarKimligi.kayit(.yapilacaklar))
+                        }
+                        if model.yetenek("kuyruk") {
+                            GezinmeSatiri(simge: "list.number", ad: "Kuyruk", kisayol: "", secili: model.rota == .kuyruk,
+                                          alan: oynatma, sayac: kuyruk.deger?.bekleyenler.count) { uygulama.git(.kuyruk) }
+                                .id(KenarKimligi.kayit(.kuyruk))
                         }
 
                         if bolumler.bos && model.durum != nil && paketler.yuklendi && paketler.hata == nil {
@@ -205,6 +245,16 @@ struct KenarListe: View {
                 .onAppear { kaydir(okuyucu) }
             }
             KenarAlti(uygulama: uygulama, model: model, alan: oynatma)
+        }
+        .onAppear {
+            todolar.baslat()
+            kuyruk.baslat()
+        }
+        .onChange(of: model.yetenek("todolar")) { todolar.baslat() }
+        .onChange(of: model.yetenek("kuyruk")) { kuyruk.baslat() }
+        .onChange(of: model.durum) {
+            todolar.yenile()
+            kuyruk.yenile()
         }
     }
 

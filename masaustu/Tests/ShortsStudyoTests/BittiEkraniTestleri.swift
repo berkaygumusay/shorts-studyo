@@ -4,12 +4,15 @@ import Testing
 
 @MainActor
 struct BittiEkraniTestleri {
-    @Test func kaynakTaramasiSaltOkunurEkran() throws {
+    private func kaynakKodu() throws -> String {
         let kaynak = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/ShortsStudyo/Ekranlar/BittiEkrani.swift")
-        let kod = try String(contentsOf: kaynak, encoding: .utf8)
+        return try String(contentsOf: kaynak, encoding: .utf8)
+    }
 
+    @Test func kaynakTaramasiSaltOkunurEkran() throws {
+        let kod = try kaynakKodu()
         #expect(!kod.contains("keyboardShortcut"))
         #expect(!kod.contains("Yükle"))
         #expect(!kod.contains("Paylaş"))
@@ -20,5 +23,17 @@ struct BittiEkraniTestleri {
         #expect(kod.contains("kontrol?.baslat()"))
         #expect(kod.contains("cekimler?.baslat()"))
         #expect(kod.components(separatedBy: ".dugme(.birincil").count == 2)
+    }
+
+    @Test func ustEylemlerYatayDuzendenIkiSatiraIner() throws {
+        let kod = try kaynakKodu()
+        let kalip = #"(?s)ViewThatFits\(in: \.horizontal\) \{.*?\.layoutPriority\(1\)"#
+        let aralik = try #require(kod.range(of: kalip, options: .regularExpression))
+        let duzenler = String(kod[aralik]).components(separatedBy: "VStack(")
+        try #require(duzenler.count == 2)
+        #expect(duzenler[0].components(separatedBy: "HStack(").count - 1 == 1)
+        #expect(duzenler[0].contains("paketEylemleri") && duzenler[0].contains("incelemeEylemleri"))
+        #expect(duzenler[1].contains("HStack(spacing: Tema.Bosluk.s) { paketEylemleri }"))
+        #expect(duzenler[1].contains("HStack(spacing: Tema.Bosluk.s) { incelemeEylemleri }"))
     }
 }

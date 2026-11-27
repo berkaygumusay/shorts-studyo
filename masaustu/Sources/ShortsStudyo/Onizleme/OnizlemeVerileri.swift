@@ -7,6 +7,16 @@ enum OnizlemeVerileri {
     static let kimlik = "kesif-20261123-a1"
     static let olusturma = "2026-11-23T10:00:00.000Z"
 
+    static let bittiBaslangiclari: [String: BittiOnizlemeBaslangici] = [
+        "bitti-yayin": .yayin,
+        "bitti-varyant": .varyant(sira: 0),
+        "bitti-muzik": .muzik(kimlik: "m-ornek00003"),
+        "bitti-cekim": .cekim(sira: 0),
+    ]
+    static let bittiYetenekleri: Set<String> = [
+        "yayin_paketi", "varyantlar", "muzik_degistir", "cekim_yeniden", "muzik_kitapligi", "cekimler", "kontrol_yapisal",
+    ]
+
     static let ekStiller = [
         StilHazirAyari(kimlik: "neon", ad: "Neon", aciklama: "Parlak camgöbeği vurgu", hazir: true, varsayilan: false,
                       renkler: ["vurgu": "#3DF5FF"], altyazi: StilAltyazi(boy: 92, buyukHarf: true)),
@@ -21,6 +31,38 @@ enum OnizlemeVerileri {
         MuzikParcasi(kimlik: "m-ornek00003", ad: "Şehir ışıkları", sanatci: "Örnek İkili", sureSn: 142.5,
                      lisans: MuzikLisansi(tur: "CC BY 4.0", kaynak: "https://example.com/sehir-isiklari", not: "Sanatçı adı belirtilmeli."),
                      bpm: 96, kullanim: 2, eklendi: olusturma),
+    ]
+
+    static let ekTodolar = [
+        Todo(kimlik: "t-ornek00002", metin: "Klip kredilerini kontrol et", bitti: true, is: "rdr2-ornek-konu",
+             sira: 1, olusturma: olusturma, guncelleme: olusturma),
+        Todo(kimlik: "t-ornek00003", metin: "Yeni video fikirlerini gözden geçir", bitti: false, is: nil,
+             sira: 2, olusturma: olusturma, guncelleme: olusturma),
+    ]
+
+    static let ekTodoOnerileri = [
+        TodoOnerisi(tur: "kontrol_uyari", metin: "Kontrol raporundaki uyarıyı incele", is: "rdr2-ornek-konu"),
+    ]
+
+    static let ekKuyrukOgeleri = [
+        KuyrukOgesi(etiket: "is:is-gta6-yeni", tur: "is", ad: "is-gta6-yeni", baslik: "GTA 6 helikopter",
+                    sira: 1, asama: "uretim", tahminMs: 95_000),
+        KuyrukOgesi(etiket: "kesif:kesif-c3", tur: "kesif", ad: "kesif-c3", baslik: "Hades II",
+                    sira: 2, asama: nil, tahminMs: nil),
+    ]
+
+    static let ekVaryant = Varyant(kimlik: "v-2", kanca: "There's a strange sound in Red Dead Redemption 2.",
+                                   durum: "eski", sureSn: nil, kontrol: nil, hata: nil, medya: nil, olusturma: olusturma)
+
+    static let ekVaryantAdaylari = [
+        VaryantAdayi(sira: 1, kanca: ekVaryant.kanca, gecerli: true, neden: nil, karakter: 653),
+        VaryantAdayi(sira: 2, kanca: "Listen to the cabin after midnight.", gecerli: false,
+                     neden: "Oyun adı ilk cümlede yok", karakter: 639),
+    ]
+
+    static let ekKapakAdaylari = [
+        KapakAdayi(zaman: 3.4, medya: "/api/is/rdr2-ornek-konu/medya/kapak-3", netlik: 149.0),
+        KapakAdayi(zaman: 12.1, medya: "/api/is/rdr2-ornek-konu/medya/kapak-4", netlik: 147.6),
     ]
 
     static let rdr2 = Oyun(ad: "Red Dead Redemption 2", kisaAd: "RDR2", takmaAdlar: ["Red Dead 2"], yayinci: "Rockstar Games")
@@ -119,6 +161,7 @@ enum OnizlemeVerileri {
     static let galeriSenaryolari = ["galeri", "galeri-bos", "galeri-secim", "karsilastir"]
     static let kitaplikSenaryolari = ["stiller", "marka", "muzik", "muzik-bos"]
     static let metinKitaplikSenaryolari = ["metin", "metin-muzik-onay"]
+    static let planlamaRotalari: [String: Rota] = ["todolar": .yapilacaklar, "kuyruk": .kuyruk, "todolar-bos": .yapilacaklar]
 
     static func isKitaplikOnizlemeMuzigi(senaryo: String) -> String? {
         senaryo == "metin-muzik-onay" ? "m-ornek00001" : nil
@@ -185,6 +228,13 @@ enum OnizlemeVerileri {
                            kesifOzeti("kesif-b2", .turBekliyor, gta, "2026-11-25T08:00:00.000Z")],
                 isler: [isOzeti("is-zelda-kule", "Zelda kule gizemi", zelda, .bekliyor, .metinOnayi, "2026-11-24T07:00:00.000Z")],
                 sira: Sira(calisan: nil, bekleyenler: []), diskBosGb: 42.5, kilitli: false)
+        case "todolar", "todolar-bos", "kuyruk":
+            return DurumYaniti(
+                kesifler: [kesifOzeti("kesif-c3", .taraniyor, hades, olusturma)],
+                isler: [isOzeti("rdr2-ornek-konu", "Örnek konu", rdr2, .calisiyor, .uretim, olusturma),
+                        isOzeti("is-gta6-yeni", "GTA 6 helikopter", gta, .sirada, .uretim, olusturma)],
+                sira: Sira(calisan: "is:rdr2-ornek-konu", bekleyenler: ekKuyrukOgeleri.map(\.etiket)),
+                diskBosGb: 42.5, kilitli: false)
         case "yalniz-suren":
             return DurumYaniti(
                 kesifler: [kesifOzeti("kesif-c3", .taraniyor, hades, "2026-11-26T09:30:00.000Z")],

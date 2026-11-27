@@ -322,6 +322,49 @@ public final class IsOturumu {
         YetenekliOkuma(yetenek: "cekimler", model: model) { [api, ad] in await api.cekimler(ad: ad) }
     }
 
+    public func yayinOkuma() -> YetenekliOkuma<YayinPaketi> {
+        YetenekliOkuma(yetenek: "yayin_paketi", model: model) { [api, ad] in await api.yayinPaketi(ad: ad) }
+    }
+
+    public func muzikDegisimOkuma() -> YetenekliOkuma<DegisimDurumu> {
+        muzikDegisimOkumasi().okuma
+    }
+
+    public func cekimYenidenOkuma() -> YetenekliOkuma<DegisimDurumu> {
+        cekimYenidenOkumasi().okuma
+    }
+
+    func muzikDegisimOkumasi() -> DegisimOkumasi {
+        DegisimOkumasi(yetenek: "muzik_degistir", model: model) { [api, ad] in await api.muzikDegisimi(ad: ad) }
+    }
+
+    func cekimYenidenOkumasi() -> DegisimOkumasi {
+        DegisimOkumasi(yetenek: "cekim_yeniden", model: model) { [api, ad] in await api.cekimYenidenDurumu(ad: ad) }
+    }
+
+    public func varyantOkuma() -> YetenekliOkuma<VaryantListesi> { model.varyantOkuma(ad: ad) }
+
+    public func varyantOturumu() -> VaryantOturumu {
+        VaryantOturumu(api: api, model: model, ad: ad, yukleyici: yukleyici)
+    }
+
+    public func cekimYenidenOturumu() -> CekimYenidenOturumu {
+        CekimYenidenOturumu(api: api, model: model, ad: ad, yukleyici: yukleyici, degisimOkumasi: cekimYenidenOkumasi())
+    }
+
+    public func muzikDegisimOturumu() -> MuzikDegisimOturumu {
+        MuzikDegisimOturumu(api: api, model: model, ad: ad, yukleyici: yukleyici, degisimOkumasi: muzikDegisimOkumasi())
+    }
+
+    public func bittiB4Kaynaklari() -> (
+        model: StudyoModeli,
+        kapakAdayiOku: @Sendable (Int) async -> ApiSonuc<Data>,
+        varyantVideoURL: @MainActor (String) -> URL
+    ) {
+        (model, { [api, ad] n in await api.kapakAdayi(ad: ad, n: n) },
+         { [api, ad] kimlik in api.varyantVideoURL(ad: ad, kimlik: kimlik) })
+    }
+
     public func kitaplikSecimi() -> IsKitaplikSecimi {
         IsKitaplikSecimi(api: api, model: model, ad: ad,
                         kaydiOku: { [weak yukleyici] in (yukleyici?.veri?.kayit, yukleyici?.okumaSayisi ?? 0) },

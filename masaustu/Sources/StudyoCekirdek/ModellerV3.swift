@@ -19,6 +19,12 @@ public struct BakimOzeti: Codable, Equatable, Sendable {
     }
 }
 
+public struct BakimTemizlemeYaniti: Codable, Equatable, Sendable {
+    public var kabul: Bool
+
+    public init(kabul: Bool) { self.kabul = kabul }
+}
+
 public struct BakimKalemi: Codable, Equatable, Sendable {
     public var anahtar: String
     public var ad: String
@@ -26,6 +32,12 @@ public struct BakimKalemi: Codable, Equatable, Sendable {
     public var adet: Int
     public var silinebilir: Bool
     public var aciklama: String
+
+    static func temizlemeAnahtariGecerli(_ anahtar: String) -> Bool {
+        anahtar == "kaynaklar" || anahtar == "ara"
+    }
+
+    public var temizlenebilir: Bool { silinebilir && Self.temizlemeAnahtariGecerli(anahtar) }
 }
 
 public struct BakimIsi: Codable, Equatable, Sendable {
