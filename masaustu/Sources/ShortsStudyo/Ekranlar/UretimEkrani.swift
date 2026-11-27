@@ -44,6 +44,7 @@ struct UretimEkrani: View {
                 canliKart(kayit: kayit, sureVerisi: sureVerisi)
                 if let serit = o.serit { UretimSeritKarti(o: o, serit: serit) }
                 if let hata = o.hata { HataKutusu(ileti: hata) }
+                if let bilgi = o.bilgi { BilgiKutusu(metin: bilgi) }
                 HStack(alignment: .top, spacing: Tema.Boy.oluk) {
                     KaydirmaAlani { UretimGunlukKarti(olaylar: o.gunluk) }
                         .frame(maxWidth: .infinity)

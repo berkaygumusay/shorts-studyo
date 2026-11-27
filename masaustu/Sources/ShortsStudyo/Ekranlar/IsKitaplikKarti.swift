@@ -27,6 +27,26 @@ private extension IsKitaplikSecimi {
 }
 
 struct IsKitaplikKarti: View {
+    private enum SfxTercihi: Hashable {
+        case marka, yok, parca(String)
+
+        init(_ secim: IsSfxSecimi?) {
+            if let secim {
+                self = secim.kimlik.map(Self.parca) ?? .yok
+            } else {
+                self = .marka
+            }
+        }
+
+        var isSecimi: IsSfxSecimi? {
+            switch self {
+            case .marka: nil
+            case .yok: IsSfxSecimi(kimlik: nil)
+            case .parca(let kimlik): IsSfxSecimi(kimlik: kimlik)
+            }
+        }
+    }
+
     let model: StudyoModeli
     let yanit: IsYaniti
 
@@ -35,6 +55,7 @@ struct IsKitaplikKarti: View {
     @State private var stiller: YetenekliOkuma<StilListesi>
     @State private var muzikler: YetenekliOkuma<MuzikKitapligi>
     @State private var seciliStil: String?
+    @State private var seciliSfx: SfxTercihi
     @State private var seciliMuzik: String?
     @State private var db: Double?
     @State private var ofset: Double?
@@ -48,20 +69,32 @@ struct IsKitaplikKarti: View {
         _stiller = State(initialValue: model.stilOkuma())
         _muzikler = State(initialValue: model.muzikOkuma())
         _seciliStil = State(initialValue: yanit.stil)
+        _seciliSfx = State(initialValue: SfxTercihi(yanit.sfxSecim))
         _seciliMuzik = State(initialValue: yanit.muzik?.kimlik)
     }
 
     private var stilVar: Bool { model.yetenek("stil_hazir") }
     private var muzikVar: Bool { model.yetenek("muzik_kitapligi") }
+    private var sfxVar: Bool { model.yetenek("sfx_otomatik") }
     private var stilAcik: Bool { stilDegistirilebilir(yanit.kayit) }
     private var muzikAcik: Bool { muzikDegistirilebilir(yanit.kayit) }
     private var stilSecenekleri: [StilHazirAyari] { stiller.deger?.ogeler ?? [] }
     private var muzikSecenekleri: [MuzikParcasi] { muzikler.deger?.ogeler.filter(\.isteSecilebilir) ?? [] }
+    private var sfxSecenekleri: [MuzikParcasi] { muzikler.deger?.ogeler.filter { $0.tur == "sfx" } ?? [] }
     private var seciliStilAyari: StilHazirAyari? { stilSecenekleri.first { $0.kimlik == seciliStil } }
     private var seciliParca: MuzikParcasi? { muzikSecenekleri.first { $0.kimlik == seciliMuzik } }
 
     private var stilDegisti: Bool {
         stilVar && stilAcik && seciliStil != yanit.stil && (seciliStil == nil || seciliStilAyari != nil)
+    }
+
+    private var sfxDegisti: Bool {
+        guard sfxVar, stilAcik, seciliSfx != SfxTercihi(yanit.sfxSecim) else { return false }
+        switch seciliSfx {
+        case .marka: return false
+        case .yok: return true
+        case .parca(let kimlik): return sfxSecenekleri.contains { $0.kimlik == kimlik }
+        }
     }
 
     private var muzikDegisti: Bool {
@@ -70,12 +103,13 @@ struct IsKitaplikKarti: View {
     }
 
     var body: some View {
-        if stilVar || muzikVar {
+        if stilVar || muzikVar || sfxVar {
             kart
                 .onAppear {
                     stiller.baslat()
                     muzikler.baslat()
                     seciliStil = yanit.stil
+                    seciliSfx = SfxTercihi(yanit.sfxSecim)
                     seciliMuzik = yanit.muzik?.kimlik
                     db = nil
                     ofset = nil
@@ -103,6 +137,7 @@ struct IsKitaplikKarti: View {
                 .onChange(of: yanit) { onceki, yeni in
                     // Diğer satırın kaydı yenilenirken henüz uygulanmamış seçimi koru.
                     if onceki.stil != yeni.stil || !stilAcik { seciliStil = yeni.stil }
+                    if onceki.sfxSecim != yeni.sfxSecim || !stilAcik { seciliSfx = SfxTercihi(yeni.sfxSecim) }
                     if onceki.muzik?.kimlik != yeni.muzik?.kimlik || !muzikAcik {
                         seciliMuzik = yeni.muzik?.kimlik
                         db = nil
@@ -133,10 +168,13 @@ struct IsKitaplikKarti: View {
             Text("Görünüm ve müzik").font(Tema.Yazi.ikincilKalin).foregroundStyle(Tema.acik)
                 .accessibilityAddTraits(.isHeader)
             if stilVar { stilSatiri }
+            if sfxVar { sfxSatiri }
             if muzikVar { muzikSatiri }
             Button("Uygula") {
                 kayitBildirimi = nil
-                if stilDegisti { secim.stilSec(seciliStil) }
+                if stilDegisti || sfxDegisti {
+                    secim.stilSec(stilDegisti ? seciliStil : yanit.stil, sfx: sfxDegisti ? seciliSfx.isSecimi : nil)
+                }
                 if muzikDegisti {
                     if yanit.kayit.adimlar[.muzik] == .bitti {
                         onayBekliyor = true
@@ -146,7 +184,7 @@ struct IsKitaplikKarti: View {
                 }
             }
             .dugme(.ikincil, .orta)
-            .disabled(secim.bekliyor || onayBekliyor || !(stilDegisti || muzikDegisti))
+            .disabled(secim.bekliyor || onayBekliyor || !(stilDegisti || sfxDegisti || muzikDegisti))
             if let hata = secim.hata { HataKutusu(ileti: hata) }
             if kayitBildirimi != nil {
                 bilgi("Seçim kaydedildi; sonraki adımlarda kullanılacak.")
@@ -180,6 +218,26 @@ struct IsKitaplikKarti: View {
                 }
             }
             if !stilAcik { bilgi("Kurgu tamamlandı; stil artık değiştirilemez.") }
+        }
+        .font(Tema.Yazi.ikincil).foregroundStyle(Tema.acik)
+    }
+
+    private var sfxSatiri: some View {
+        VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+            Picker("Ses efekti", selection: $seciliSfx) {
+                Text("Marka ayarı").tag(SfxTercihi.marka).disabled(yanit.sfxSecim != nil)
+                Text("Yok").tag(SfxTercihi.yok)
+                ForEach(sfxSecenekleri, id: \.kimlik) { parca in
+                    Text(verbatim: parca.ad).tag(SfxTercihi.parca(parca.kimlik))
+                }
+                if case .parca(let kimlik) = seciliSfx, !sfxSecenekleri.contains(where: { $0.kimlik == kimlik }) {
+                    Text(verbatim: kimlik).tag(SfxTercihi.parca(kimlik)).disabled(true)
+                }
+            }
+            .disabled(!stilAcik || secim.bekliyor || onayBekliyor)
+            if stilAcik, yanit.sfxSecim != nil {
+                bilgi("Bu sunucu sürümünde kaydedilmiş iş seçimi marka ayarına döndürülemiyor.")
+            }
         }
         .font(Tema.Yazi.ikincil).foregroundStyle(Tema.acik)
     }

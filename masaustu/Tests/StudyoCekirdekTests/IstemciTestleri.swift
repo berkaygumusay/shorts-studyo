@@ -188,6 +188,180 @@ struct IstemciTestleri {
         #expect(kayitlar.allSatisfy { $0.metot == "GET" && $0.govde.isEmpty })
     }
 
+    @Test func b4_okuma_uclari() async {
+        let i = kur([
+            SahteProtokol.json(200, metin(ornek("v3/yayin.json"))),
+            SahteProtokol.json(200, metin(ornek("v3/todolar.json"))),
+            SahteProtokol.json(200, metin(ornek("v3/kuyruk.json"))),
+            SahteProtokol.json(200, metin(ornek("v3/varyantlar.json"))),
+        ])
+        let yayin = await i.yayinPaketi(ad: "x-1")
+        let todolar = await i.todolar()
+        let kuyruk = await i.kuyruk()
+        let varyantlar = await i.varyantlar(ad: "x-1")
+        #expect(yayin.veri?.basliklar.count == 3)
+        #expect(todolar.veri?.ogeler.count == 1)
+        #expect(kuyruk.veri?.calisan != nil)
+        #expect(varyantlar.veri?.ogeler.count == 1)
+        #expect(istekler.map { $0.url.path } == ["/api/is/x-1/yayin", "/api/todolar", "/api/kuyruk", "/api/is/x-1/varyantlar"])
+        #expect(istekler.allSatisfy { $0.metot == "GET" && $0.govde.isEmpty && $0.basliklar["X-Arayuz"] == nil })
+    }
+
+    @Test func b4_post_yollari_ve_govdeleri() async {
+        let todo = SahteProtokol.json(200, metin(ornek("v3/todolar.json")))
+        let i = kur([
+            todo, todo, todo, todo,
+            SahteProtokol.json(200, metin(ornek("v3/kuyruk.json"))),
+            SahteProtokol.json(202, metin(ornek("v3/varyantlar.json"))),
+            SahteProtokol.json(202, metin(ornek("is-bitti.json")).replacingOccurrences(of: "\n", with: " ").extractKayit()),
+        ])
+        let kanca = "  There's a strange cabin.\nListen to this.  "
+        let ekle = await i.todoEkle(metin: "Not", is: nil)
+        let iseEkle = await i.todoEkle(metin: "Not", is: "x-1")
+        let guncelle = await i.todoGuncelle(kimlik: "t-ornek00001", metin: nil, bitti: false, sira: 0)
+        let sil = await i.todoSil(kimlik: "t-ornek00001")
+        let sirala = await i.kuyrukSirala(etiketler: ["kesif:k-1", "is:x-1"])
+        let varyant = await i.varyantUret(ad: "x-1", kanca: kanca)
+        let cekim = await i.cekimYeniden(ad: "x-1", sira: 2, not: "Yeni kadraj")
+        #expect(ekle.veri != nil && iseEkle.veri != nil && guncelle.veri != nil && sil.veri != nil)
+        #expect(sirala.veri != nil && varyant.veri != nil && cekim.veri != nil)
+
+        let kayitlar = istekler
+        #expect(kayitlar.map { $0.url.path } == [
+            "/api/todolar", "/api/todolar", "/api/todolar/t-ornek00001", "/api/todolar/t-ornek00001/sil",
+            "/api/kuyruk/sirala", "/api/is/x-1/varyant", "/api/is/x-1/cekim/2/yeniden",
+        ])
+        #expect(kayitlar.allSatisfy { $0.metot == "POST" && $0.basliklar["X-Arayuz"] == "1" })
+        #expect(kayitlar.map { metin($0.govde) } == [
+            #"{"metin":"Not"}"#, #"{"is":"x-1","metin":"Not"}"#, #"{"bitti":false,"sira":0}"#, "{}",
+            #"{"etiketler":["kesif:k-1","is:x-1"]}"#,
+            #"{"kanca":"  There's a strange cabin.\nListen to this.  ","ucretli_onay":true}"#,
+            #"{"not":"Yeni kadraj"}"#,
+        ])
+    }
+
+    @Test func b4_degisim_durumu_uclari() async {
+        let i: any StudyoAPI = kur([
+            SahteProtokol.json(200, metin(ornek("v3/muzik-degisim.json"))),
+            SahteProtokol.json(200, metin(ornek("v3/cekim-yeniden.json"))),
+        ])
+        let muzik = await i.muzikDegisimi(ad: "x-1")
+        let cekim = await i.cekimYenidenDurumu(ad: "x-1")
+        #expect(muzik.veri?.durum == "bitti" && cekim.veri?.durum == "yok")
+        #expect(istekler.map { $0.url.path } == ["/api/is/x-1/muzik-degisim", "/api/is/x-1/cekim-yeniden"])
+        #expect(istekler.allSatisfy { $0.metot == "GET" && $0.govde.isEmpty })
+    }
+
+    @Test(arguments: [("kaynak_yok", "Ham kaynak videolar silindi; varyant üretilemez"),
+                      ("kullanimda", "Bu işte başka bir değişiklik sürüyor"),
+                      ("sinir", "En çok 3 varyant üretilebilir")])
+    func varyant_cakisma_kodlari(ornek: (kod: String, ileti: String)) async {
+        let (kod, ileti) = ornek
+        let i = kur([SahteProtokol.json(409, #"{"hata":"çakışma","kod":"\#(kod)"}"#)])
+        #expect(await i.varyantUret(ad: "x-1", kanca: "Kanca").hataIletisi == ileti)
+    }
+
+    @Test func varyant_ucretli_onay_hatasi_sunucu_iletisini_korur() async {
+        let i = kur([SahteProtokol.json(422, #"{"hata":"ücretli seslendirme onayı gerekli","kod":"ucretli_onay_gerekli"}"#)])
+        let sonuc = await i.varyantUret(ad: "x-1", kanca: "Kanca")
+        if case .hata(let durum, let ileti) = sonuc {
+            #expect(durum == 422 && ileti == "ücretli seslendirme onayı gerekli")
+        } else {
+            Issue.record("422 yanıtı bekleniyordu")
+        }
+    }
+
+    @Test func durdur_yaniti_duz_kaydi_ve_iki_uyari_bicimini_okur() async throws {
+        let kayit = metin(ornek("is-bitti.json")).extractKayit()
+        let uyari = "çalışan varyant durdurulmadı; ücretli seslendirme başlamış olabilir"
+        let i = kur([
+            SahteProtokol.json(200, kayit),
+            SahteProtokol.json(200, String(kayit.dropLast()) + #","uyari":"\#(uyari)"}"#),
+            SahteProtokol.json(409, #"{"hata":"\#(uyari)","kod":"varyant_calisiyor"}"#),
+            SahteProtokol.json(409, #"{"hata":"durdurulacak çalışan ya da bekleyen bir iş yok"}"#),
+        ])
+        #expect(await i.durdur(ad: "x-1").veri?.asama == .bitti)
+        let beklenenKayit = try StudyoJSON.coz(IsKaydi.self, Data(kayit.utf8))
+        #expect(await i.durdurSonucu(ad: "x-1") == .tamam(durum: 200, kayit: beklenenKayit, uyari: uyari))
+        #expect(await i.durdurSonucu(ad: "x-1") == .varyantCalisiyor(uyari))
+        #expect(await i.durdurSonucu(ad: "x-1") == .hata(durum: 409, ileti: "durdurulacak çalışan ya da bekleyen bir iş yok"))
+        #expect(istekler.count == 4)
+    }
+
+    @Test func cekim_yeniden_gecersiz_sira_ve_notu_gondermez() async {
+        let i = kur([])
+        #expect(await i.cekimYeniden(ad: "x-1", sira: -1, not: "").veri == nil)
+        #expect(await i.cekimYeniden(ad: "x-1", sira: 0, not: String(repeating: "😀", count: 251)).veri == nil)
+        #expect(await i.cekimYeniden(ad: "x-1", sira: 0, not: "Çekim\nnotu").veri == nil)
+        #expect(istekler.isEmpty)
+    }
+
+    @Test func b4_gecersiz_parametrelerle_istek_atmaz() async {
+        let i = kur([])
+        let yayin = await i.yayinPaketi(ad: "../x")
+        let varyantlar = await i.varyantlar(ad: "../x")
+        let varyant = await i.varyantUret(ad: "../x", kanca: "Kanca")
+        let sil = await i.todoSil(kimlik: "../x")
+        let guncelle = await i.todoGuncelle(kimlik: "t/x", metin: "Not", bitti: nil, sira: nil)
+        let kisaTodo = await i.todoSil(kimlik: "t-kisa")
+        let uzunTodo = await i.todoGuncelle(kimlik: "t-ornek000001", metin: nil, bitti: nil, sira: 0)
+        #expect(yayin.hataIletisi == Istemci.GECERSIZ_AD)
+        #expect(varyantlar.hataIletisi == Istemci.GECERSIZ_AD)
+        #expect(varyant.hataIletisi == Istemci.GECERSIZ_AD)
+        #expect(sil.hataIletisi == Istemci.GECERSIZ_AD)
+        #expect(guncelle.hataIletisi == Istemci.GECERSIZ_AD)
+        #expect(kisaTodo.hataIletisi == Istemci.GECERSIZ_AD && uzunTodo.hataIletisi == Istemci.GECERSIZ_AD)
+        let uzun = await i.cekimYeniden(ad: "x-1", sira: 0, not: String(repeating: "a", count: 501))
+        guard case .hata(400, _) = uzun else { Issue.record("Yerel doğrulama bekleniyordu"); return }
+        #expect(istekler.isEmpty)
+    }
+
+    @Test func b4_medya_yollari_ve_ad_dogrulamasi() {
+        let i: any StudyoAPI = kur([])
+        #expect(i.kapakURL(ad: "x-1").path == "/api/is/x-1/medya/kapak")
+        #expect(i.kapakURL(ad: "../x").path == "/api/is/_gecersiz/medya/kapak")
+        #expect(i.kapakAdayiURL(ad: "x-1", n: 1).path == "/api/is/x-1/medya/kapak-1")
+        #expect(i.kapakAdayiURL(ad: "x-1", n: 7).path == "/api/is/x-1/medya/_gecersiz")
+        #expect(i.varyantVideoURL(ad: "x-1", kimlik: "v-1").path == "/api/is/x-1/varyant/v-1/medya/video")
+        #expect(i.varyantVideoURL(ad: "../x", kimlik: "../y").path == "/api/is/_gecersiz/varyant/_gecersiz/medya/video")
+        #expect(i.varyantVideoURL(ad: "x-1", kimlik: "v-4").path == "/api/is/x-1/varyant/_gecersiz/medya/video")
+    }
+
+    @Test func kapak_adayi_mevcut_medya_yoluyla_okunur() async {
+        let jpeg = Data([0xFF, 0xD8, 0xFF])
+        let i = kur([
+            .yanit(durum: 200, basliklar: ["Content-Type": "image/jpeg"], govde: jpeg),
+            .yanit(durum: 200, basliklar: ["Content-Type": "image/jpeg"], govde: Data("bozuk".utf8)),
+        ])
+        let gecersiz = await i.kapakAdayi(ad: "x-1", n: 7)
+        #expect(gecersiz.hataIletisi == Istemci.GECERSIZ_AD)
+        #expect(istekler.isEmpty)
+        let kapak = await i.kapakAdayi(ad: "x-1", n: 1)
+        let bozuk = await i.kapakAdayi(ad: "x-1", n: 2)
+        #expect(kapak.veri == jpeg && bozuk.hataIletisi == GORSEL_YUKLENEMEDI)
+        #expect(istekler.map { $0.url.path } == ["/api/is/x-1/medya/kapak-1", "/api/is/x-1/medya/kapak-2"])
+    }
+
+    @Test func b4_cakisma_kodlari() async {
+        let i = kur([
+            SahteProtokol.json(409, #"{"hata":"sınır","kod":"sinir"}"#),
+            SahteProtokol.json(409, #"{"hata":"kaynak yok","kod":"kaynak_yok"}"#),
+            SahteProtokol.json(409, #"{"hata":"iş bitmedi","kod":"is_bitmedi"}"#),
+            SahteProtokol.json(409, #"{"hata":"sunucu iletisi","kod":"kullanimda"}"#),
+            SahteProtokol.json(409, #"{"hata":"sunucu iletisi","kod":"kullanimda"}"#),
+        ])
+        let sinir = await i.todoEkle(metin: "Not", is: nil)
+        let kaynakYok = await i.cekimYeniden(ad: "x-1", sira: 0, not: "")
+        let isBitmedi = await i.cekimYeniden(ad: "x-1", sira: 0, not: "")
+        let cekimKullanimda = await i.cekimYeniden(ad: "x-1", sira: 0, not: "")
+        let muzikKullanimda = await i.isMuzigiSec(ad: "x-1", muzik: nil, db: nil, ofset: nil)
+        #expect(sinir.hataIletisi == "En çok 500 yapılacak tutulabilir")
+        #expect(kaynakYok.hataIletisi == "Ham kaynak videolar silindi; bu çekim yeniden üretilemez")
+        #expect(isBitmedi.hataIletisi == "iş bitmedi")
+        #expect(cekimKullanimda.hataIletisi == "Bu işte başka bir değişiklik sürüyor")
+        #expect(muzikKullanimda.hataIletisi == "Bu işte başka bir değişiklik sürüyor")
+    }
+
     @Test func kitaplik_okuma_uclari() async {
         let istemci = kur([
             SahteProtokol.json(200, metin(ornek("v3/stiller.json"))),
@@ -234,6 +408,46 @@ struct IstemciTestleri {
             ##"{"vurgu":"#112233"}"##,
             #"{"acilis":null}"#,
             #"{"acilis":"soru-karti","not":"","stil":"klasik"}"#,
+        ])
+    }
+
+    @Test func marka_sfx_null_kimlik_ve_db_gonderir() async {
+        let i = kur([SahteProtokol.json(200, metin(ornek("v3/marka.json")))])
+        let yanit = await i.markaKaydet(MarkaGovdesi(sfx: MarkaSfx(kimlik: nil, db: -18)))
+        #expect(yanit.veri?.sfx == MarkaSfx(kimlik: nil, db: -18))
+        #expect(istekler.map { metin($0.govde) } == [#"{"sfx":{"db":-18,"kimlik":null}}"#])
+    }
+
+    @Test func is_stili_istege_bagli_sfx_gonderir() async {
+        let kayit = SahteProtokol.json(200, metin(ornek("is-bitti.json")).extractKayit())
+        let api: any StudyoAPI = kur([kayit, kayit, kayit, kayit])
+        _ = await api.isStiliSec(ad: "x-1", stil: nil, sfx: nil)
+        _ = await api.isStiliSec(ad: "x-1", stil: nil, sfx: IsSfxSecimi(kimlik: nil))
+        _ = await api.isStiliSec(ad: "x-1", stil: "klasik", sfx: IsSfxSecimi(kimlik: "m-ornek00002"))
+        _ = await api.isStiliSec(ad: "x-1", stil: "klasik", sfx: IsSfxSecimi(kimlik: "m-ornek00002", db: -18))
+        #expect(istekler.allSatisfy { $0.metot == "POST" && $0.url.path == "/api/is/x-1/stil" })
+        #expect(istekler.map { metin($0.govde) } == [
+            #"{"stil":null}"#,
+            #"{"sfx":{"kimlik":null},"stil":null}"#,
+            #"{"sfx":{"kimlik":"m-ornek00002"},"stil":"klasik"}"#,
+            #"{"sfx":{"db":-18,"kimlik":"m-ornek00002"},"stil":"klasik"}"#,
+        ])
+    }
+
+    @Test func bakim_temizleme_post_govdesi_ve_gecersiz_anahtar() async {
+        let kabul = SahteProtokol.json(202, #"{"kabul":true}"#)
+        let api: any StudyoAPI = kur([kabul, kabul])
+        let gecersiz = await api.bakimTemizle(anahtarlar: ["ara", "paketler"], isler: nil)
+        #expect(gecersiz.veri == nil)
+        #expect(istekler.isEmpty)
+
+        let tumu = await api.bakimTemizle(anahtarlar: ["kaynaklar"], isler: nil)
+        let secili = await api.bakimTemizle(anahtarlar: ["ara"], isler: ["x-1"])
+        #expect(tumu.veri?.kabul == true && secili.veri?.kabul == true)
+        #expect(istekler.allSatisfy { $0.metot == "POST" && $0.url.path == "/api/bakim/temizle" })
+        #expect(istekler.map { metin($0.govde) } == [
+            #"{"anahtarlar":["kaynaklar"]}"#,
+            #"{"anahtarlar":["ara"],"isler":["x-1"]}"#,
         ])
     }
 
@@ -385,7 +599,7 @@ struct IstemciTestleri {
     @Test func medya_url_ve_veri() async throws {
         let i = await oturumlu([.yanit(durum: 200, basliklar: ["Content-Type": "image/png"], govde: Data([1, 2, 3]))])
         #expect(i.medyaURL(ad: "x-1", anahtar: .kareler).absoluteString == "http://127.0.0.1:4317/api/is/x-1/medya/kareler")
-        #expect(MedyaAnahtari.allCases.map(\.rawValue) == ["video", "paylas", "kareler", "kanca"])
+        #expect(MedyaAnahtari.allCases.map(\.rawValue) == ["video", "paylas", "kareler", "kanca", "kapak"])
         let s = await i.medya(ad: "x-1", anahtar: .kanca)
         #expect(s.veri == Data([1, 2, 3]))
         let r = try #require(istekler.last)

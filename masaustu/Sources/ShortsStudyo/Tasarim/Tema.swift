@@ -208,6 +208,7 @@ enum Tema {
         static let oynaticiEnCok: CGFloat = 620, studyoOynaticiSutunEnAz: CGFloat = 180
         static let studyoPanelEnAz: CGFloat = 320
         static let studyoGorselBoy: CGFloat = 220, studyoKancaEn: CGFloat = 140
+        static let studyoKapakEn: CGFloat = 96, studyoKapakSecimCizgisi: CGFloat = 2
         static let cekimSeridi: CGFloat = 28, studyoCizgi: CGFloat = 1
         static let guvenliAlanKesik: [CGFloat] = [4, 4]
     }

@@ -72,6 +72,36 @@ struct YetenekliOkumaTestleri {
         #expect(okuma.durum == .gizli)
     }
 
+    @Test func b4_yetenekleri_yokken_okumalar_istek_atmaz() async throws {
+        let yetenekler = Yetenekler(surum: 3, ozellikler: ["ozgunluk"])
+        api.ekle("yetenekler", .tamam(durum: 200, veri: yetenekler))
+        api.ekle("durum", .tamam(durum: 200, veri: durumYaniti()))
+        let model = StudyoModeli(api: api, uyu: saat.uyu)
+        model.baslat()
+        defer { model.durdur() }
+        let yuklendi = await bekle { model.yetenekler == yetenekler }
+        try #require(yuklendi)
+
+        let isOturumu = model.isOturumu("ornek")
+        let todo = model.todoOkuma()
+        let kuyruk = model.kuyrukOkuma()
+        let yayin = isOturumu.yayinOkuma()
+        let varyant = isOturumu.varyantOkuma()
+        todo.baslat()
+        kuyruk.baslat()
+        yayin.baslat()
+        varyant.baslat()
+        todo.yenile()
+        kuyruk.yenile()
+        yayin.yenile()
+        varyant.yenile()
+        await yarat()
+        #expect(todo.durum == .gizli && api.cagri("todolar") == 0)
+        #expect(kuyruk.durum == .gizli && api.cagri("kuyruk") == 0)
+        #expect(yayin.durum == .gizli && api.cagri("yayinPaketi") == 0)
+        #expect(varyant.durum == .gizli && api.cagri("varyantlar") == 0)
+    }
+
     @Test func yetenek_varken_veriyi_okur() async throws {
         let okuma = try await okumaKur()
         api.ekle("isSureleri", .tamam(durum: 200, veri: veri))

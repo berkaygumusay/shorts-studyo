@@ -6,9 +6,7 @@ import Testing
 @MainActor
 struct KitaplikEkraniTestleri {
     @Test func kaynakTaramasi() throws {
-        let kaynak = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/ShortsStudyo/Ekranlar/KitaplikEkrani.swift")
+        let kaynak = kaynakDizini.appendingPathComponent("Ekranlar/KitaplikEkrani.swift")
         let kod = try String(contentsOf: kaynak, encoding: .utf8)
 
         for yasak in ["keyboardShortcut", "ColorPicker", "NSOpenPanel", "confirmationDialog",
@@ -17,9 +15,40 @@ struct KitaplikEkraniTestleri {
         }
         #expect(kod.components(separatedBy: ".dugme(.birincil").count - 1 <= 2)
         #expect(kod.contains("calar.durdur()"))
+    }
 
-        for yerTutucu in kod.components(separatedBy: "prompt: Text(").dropFirst() {
-            #expect(yerTutucu.prefix(120).contains("foregroundStyle(Tema.solukGumus)"))
+    private var kaynakDizini: URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/ShortsStudyo")
+    }
+
+    @Test func yerTutucularOrtakSolukGumusBiciminiKullanir() throws {
+        let ortak = try String(contentsOf: kaynakDizini.appendingPathComponent("Kabuk/Ortak.swift"), encoding: .utf8)
+        let imza = try #require(ortak.range(of: "func alan(yerTutucu: String, bos: Bool)"))
+        let yardimci = ortak[imza.upperBound...]
+        #expect(yardimci.contains(".foregroundStyle(Tema.solukGumus)"))
+        #expect(yardimci.contains(".allowsHitTesting(false)"))
+        #expect(yardimci.contains(".accessibilityHidden(true)"))
+
+        for (ekran, adet) in [("KitaplikEkrani", 2), ("YapilacaklarEkrani", 1), ("BittiB4", 1)] {
+            let dosya = kaynakDizini.appendingPathComponent("Ekranlar/\(ekran).swift")
+            let kod = try String(contentsOf: dosya, encoding: .utf8)
+            #expect(!kod.contains("prompt:"), "\(ekran)")
+            #expect(kod.components(separatedBy: ".alan(yerTutucu:").count - 1 == adet, "\(ekran)")
+        }
+    }
+
+    @Test func yerTutucuKullanilanDosyalardaTextFieldBasliklariBos() throws {
+        let kaynakKoku = kaynakDizini.deletingLastPathComponent()
+        let dosyalar = try #require(FileManager.default.enumerator(at: kaynakKoku, includingPropertiesForKeys: nil))
+
+        for case let dosya as URL in dosyalar where dosya.pathExtension == "swift" {
+            let kod = try String(contentsOf: dosya, encoding: .utf8)
+            guard kod.contains("alan(yerTutucu") else { continue }
+
+            #expect(kod.range(of: #"TextField\("[^"]"#, options: .regularExpression) == nil, "\(dosya.path)")
+            #expect(!kod.contains("prompt:"), "\(dosya.path)")
         }
     }
 

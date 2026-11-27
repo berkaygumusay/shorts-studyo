@@ -1,0 +1,25 @@
+{
+ "ogeler": [
+  {
+   "kimlik": "t-ornek00001",
+   "metin": "Müziği değiştir",
+   "bitti": false,
+   "is": "rdr2-ornek-konu",
+   "sira": 0,
+   "olusturma": "2026-11-25T18:00:00.000Z",
+   "guncelleme": "2026-11-25T18:00:00.000Z"
+  }
+ ],
+ "oneriler": [
+  {
+   "tur": "gecici_muzik",
+   "metin": "Geçici müzik lisanslı müzikle değiştirilmeli",
+   "is": "rdr2-ornek-konu"
+  },
+  {
+   "tur": "izin_istenmedi",
+   "metin": "Örnek Kanal 1 kanalına izin istenmedi",
+   "is": "rdr2-ornek-konu"
+  }
+ ]
+}

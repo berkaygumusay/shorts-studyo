@@ -171,23 +171,26 @@ public struct IsKaydi: Codable, Equatable, Sendable {
     public var guncelleme: String
     public var paket: String?
     public var kurcalandi: Bool?
+    public var sfxSecim: IsSfxSecimi?
     public init(aday: String, oyun: Oyun, tur: String, baslik: String, kartVideolari: [String]? = nil, kesif: String, asama: Asama,
                 durum: IsDurumu, adimlar: [Adim: AdimDurumu], onayliMetinSha: String? = nil, cekimlerSha: String? = nil,
                 metinUyarilari: [MetinUyarisi] = [], geriDonusNedeni: String? = nil, kareUyarilari: [KareUyarisi] = [],
                 oturum: String? = nil, kontrolTuru: Int = 0, tukendi: Bool? = nil, sonRed: String? = nil, hata: IsHatasi? = nil,
-                olusturma: String, guncelleme: String, paket: String? = nil, kurcalandi: Bool? = nil) {
+                olusturma: String, guncelleme: String, paket: String? = nil, kurcalandi: Bool? = nil,
+                sfxSecim: IsSfxSecimi? = nil) {
         self.aday = aday; self.oyun = oyun; self.tur = tur; self.baslik = baslik; self.kartVideolari = kartVideolari
         self.kesif = kesif; self.asama = asama; self.durum = durum; self.adimlar = adimlar; self.onayliMetinSha = onayliMetinSha
         self.cekimlerSha = cekimlerSha; self.metinUyarilari = metinUyarilari; self.geriDonusNedeni = geriDonusNedeni
         self.kareUyarilari = kareUyarilari; self.oturum = oturum; self.kontrolTuru = kontrolTuru; self.tukendi = tukendi
         self.sonRed = sonRed; self.hata = hata; self.olusturma = olusturma; self.guncelleme = guncelleme
         self.paket = paket; self.kurcalandi = kurcalandi
+        self.sfxSecim = sfxSecim
     }
     enum CodingKeys: String, CodingKey {
         case aday, oyun, tur, baslik, kartVideolari = "kart_videolari", kesif, asama, durum, adimlar
         case onayliMetinSha = "onayli_metin_sha", cekimlerSha = "cekimler_sha", metinUyarilari = "metin_uyarilari"
         case geriDonusNedeni = "geri_donus_nedeni", kareUyarilari = "kare_uyarilari", oturum, kontrolTuru = "kontrol_turu"
-        case tukendi, sonRed = "son_red", hata, olusturma, guncelleme, paket, kurcalandi
+        case tukendi, sonRed = "son_red", hata, olusturma, guncelleme, paket, kurcalandi, sfxSecim = "sfx_secim"
     }
 }
 
@@ -250,16 +253,18 @@ public struct IsYaniti: Codable, Equatable, Sendable {
     public var yayin: Yayin?
     public var stil: String?
     public var muzik: IsMuzigi?
+    public var sfxSecim: IsSfxSecimi?
     public init(kayit: IsKaydi, taslak: Taslak? = nil, taslakOkunamadi: Bool? = nil, onayliMetin: String? = nil,
                 kontrolRaporu: String? = nil, ekranYazilari: [String] = [], yayin: Yayin? = nil,
-                stil: String? = nil, muzik: IsMuzigi? = nil) {
+                stil: String? = nil, muzik: IsMuzigi? = nil, sfxSecim: IsSfxSecimi? = nil) {
         self.kayit = kayit; self.taslak = taslak; self.taslakOkunamadi = taslakOkunamadi; self.onayliMetin = onayliMetin
         self.kontrolRaporu = kontrolRaporu; self.ekranYazilari = ekranYazilari; self.yayin = yayin
         self.stil = stil; self.muzik = muzik
+        self.sfxSecim = sfxSecim ?? kayit.sfxSecim
     }
     enum CodingKeys: String, CodingKey {
         case kayit, taslak, taslakOkunamadi = "taslak_okunamadi", onayliMetin = "onayli_metin"
-        case kontrolRaporu = "kontrol_raporu", ekranYazilari = "ekran_yazilari", yayin, stil, muzik
+        case kontrolRaporu = "kontrol_raporu", ekranYazilari = "ekran_yazilari", yayin, stil, muzik, sfxSecim = "sfx_secim"
     }
 
     public init(from decoder: Decoder) throws {
@@ -273,6 +278,7 @@ public struct IsYaniti: Codable, Equatable, Sendable {
         yayin = try kutu.decodeIfPresent(Yayin.self, forKey: .yayin)
         stil = try? kutu.decodeIfPresent(String.self, forKey: .stil)
         muzik = try? kutu.decodeIfPresent(IsMuzigi.self, forKey: .muzik)
+        sfxSecim = (try? kutu.decodeIfPresent(IsSfxSecimi.self, forKey: .sfxSecim)) ?? kayit.sfxSecim
     }
 }
 

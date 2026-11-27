@@ -54,6 +54,7 @@ struct KenarBolumTestleri {
             case .paket: #expect(k.bolum == .video)
             case .ana, .yeni, .galeri: Issue.record("kayıt rotası ana/yeni/galeri olamaz")
             case .kitaplik: Issue.record("kayıt rotası kitaplık olamaz")
+            case .yapilacaklar, .kuyruk: Issue.record("kayıt rotası yapılacaklar ya da kuyruk olamaz")
             }
         }
     }

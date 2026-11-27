@@ -82,6 +82,29 @@ struct UretimOturumuTestleri {
 
     // MARK: durdur / sürdür
 
+    @Test func bekleyen_varyant_baslarsa_durdurma_yaniti_bilgi_olarak_gorunur() async {
+        let m = await modelKur(durum: durumYaniti(bekleyenler: ["varyant:is-1:v-1"]))
+        let kayit = isOrnegi(asama: .bitti, durum: .bitti)
+        let (io, _) = await kur(m, kayit)
+        let uyari = "çalışan varyant durdurulmadı; ücretli seslendirme başlamış olabilir"
+        let yanit = SahteProtokol.json(409, #"{"hata":"\#(uyari)","kod":"varyant_calisiyor"}"#)
+        let istemci = Istemci(taban: IstemciTestleri.taban,
+                              yapilandirma: SahteProtokol.yapilandirma(anahtar: UUID().uuidString, [yanit]))
+        let o = UretimOturumu(ad: "is-1", api: istemci, model: m, yukleyici: io.yukleyici, rapor: io.rapor)
+        #expect(o.durdurEtkin)
+
+        api.ekle("durum", .tamam(durum: 200, veri: durumYaniti(calisan: "varyant:is-1:v-1")))
+        api.ekle("isOku", .tamam(durum: 200, veri: IsYaniti(kayit: kayit)))
+        o.durdur()
+        #expect(await bekle { o.bilgi == uyari })
+        #expect(o.hata == nil)
+        #expect(await bekle { !o.durdurGorunur })
+        o.durdurmaSirasiDegisti()
+        #expect(!o.bekliyor && o.bilgi == uyari)
+        io.durdur()
+        m.durdur()
+    }
+
     @Test func tik_yigini_tek_durdur_ve_anahtar_degisince_acilir() async {
         let m = await modelKur()
         let (io, o) = await kur(m, isOrnegi(durum: .calisiyor))

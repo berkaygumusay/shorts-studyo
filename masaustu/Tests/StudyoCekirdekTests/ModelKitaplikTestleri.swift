@@ -3,6 +3,21 @@ import Testing
 @testable import StudyoCekirdek
 
 struct ModelKitaplikTestleri {
+    @Test func is_yaniti_sfx_secimini_ust_alandan_ve_kayittan_okur() throws {
+        let veri = ornek("is-bitti.json")
+        #expect(try StudyoJSON.coz(IsYaniti.self, veri).sfxSecim == nil)
+        var yanit = try #require(JSONSerialization.jsonObject(with: veri) as? [String: Any])
+        var kayit = try #require(yanit["kayit"] as? [String: Any])
+        kayit["sfx_secim"] = ["kimlik": NSNull()]
+        yanit["kayit"] = kayit
+        let kayitli = try StudyoJSON.coz(IsYaniti.self, JSONSerialization.data(withJSONObject: yanit))
+        #expect(kayitli.sfxSecim == IsSfxSecimi(kimlik: nil))
+
+        yanit["sfx_secim"] = ["kimlik": "m-ornek00002", "db": -16]
+        let ustAlan = try StudyoJSON.coz(IsYaniti.self, JSONSerialization.data(withJSONObject: yanit))
+        #expect(ustAlan.sfxSecim == IsSfxSecimi(kimlik: "m-ornek00002", db: -16))
+    }
+
     @Test func stiller_ornegi() throws {
         let liste = try StudyoJSON.coz(StilListesi.self, ornek("v3/stiller.json"))
         let stil = try #require(liste.ogeler.first)
@@ -121,6 +136,12 @@ struct ModelKitaplikTestleri {
         let bitti = isOrnegi(asama: .bitti, adimlar: [:])
         #expect(!stilDegistirilebilir(bitti))
         #expect(!muzikDegistirilebilir(bitti))
+        #expect(!muzikDegistirilebilir(bitti, bitmisteDegistirmeVar: false))
+        #expect(muzikDegistirilebilir(bitti, bitmisteDegistirmeVar: true))
+
+        let render = isOrnegi(asama: .uretim, durum: .calisiyor, adimlar: [.kur: .bitti])
+        #expect(!muzikDegistirilebilir(render, bitmisteDegistirmeVar: false))
+        #expect(!muzikDegistirilebilir(render, bitmisteDegistirmeVar: true))
 
         let erken = isOrnegi(adimlar: [.kurgu: .suruyor, .muzik: .bitti])
         #expect(stilDegistirilebilir(erken))

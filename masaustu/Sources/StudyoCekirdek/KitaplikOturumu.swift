@@ -15,7 +15,8 @@ public final class MarkaOturumu {
         okuma = model.markaOkuma()
     }
 
-    public func kaydet(stil: String? = nil, vurgu: String? = nil, acilis: AlanDegeri<String> = .dokunma, not: String? = nil) {
+    public func kaydet(stil: String? = nil, vurgu: String? = nil, acilis: AlanDegeri<String> = .dokunma,
+                       not: String? = nil, sfx: MarkaSfx? = nil) {
         guard !kayit.bekliyor else { return }
         if let vurgu, !renkGecerli(vurgu) {
             dogrulamaHatasi = "Renk #RRGGBB biçiminde olmalı"
@@ -23,7 +24,7 @@ public final class MarkaOturumu {
         }
         dogrulamaHatasi = nil
         let api = self.api
-        let govde = MarkaGovdesi(stil: stil, vurgu: vurgu, acilis: acilis, not: not)
+        let govde = MarkaGovdesi(stil: stil, vurgu: vurgu, acilis: acilis, not: not, sfx: sfx)
         kayit.gonder({ await api.markaKaydet(govde) }) { [weak self] marka in
             MainActor.assumeIsolated {
                 guard let self else { return }
@@ -117,10 +118,11 @@ public final class IsKitaplikSecimi {
         return okuma.kayit
     }
 
-    public func stilSec(_ kimlik: String?) {
-        guard !stilKaydi.bekliyor, let kayit = guncelKayit, stilDegistirilebilir(kayit) else { return }
+    public func stilSec(_ kimlik: String?, sfx: IsSfxSecimi? = nil) {
+        guard !stilKaydi.bekliyor, let kayit = guncelKayit, stilDegistirilebilir(kayit),
+              sfx == nil || model.yetenek("sfx_otomatik") else { return }
         let api = self.api, ad = self.ad
-        gonder(stilKaydi) { await api.isStiliSec(ad: ad, stil: kimlik) }
+        gonder(stilKaydi) { await api.isStiliSec(ad: ad, stil: kimlik, sfx: sfx) }
     }
 
     public func muzikSec(_ kimlik: String?, db: Double?, ofset: Double?) {
