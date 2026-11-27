@@ -230,7 +230,9 @@ struct BittiEkrani: View {
         let secenekler = sekmeler
         return VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
             if muzikPaneliAcik, muzikDegisimiVar, let b4, let yanit = isOturumu?.veri {
-                MuzikDegisimPaneli(oturum: b4.muzik, muzikler: b4.muzikler, yanit: yanit,
+                MuzikDegisimPaneli(oturum: b4.muzik, muzikler: b4.muzikler,
+                                  varyantlar: b4.model.yetenek("varyantlar") ? b4.varyant.okuma : nil,
+                                  yanit: yanit,
                                   baskaDegisimSuruyor: b4.cekim.uretim.bekliyor || (secim == .cekimler && b4.cekimSuruyor))
             }
             let segment = Segment(secenekler: secenekler, secim: $secim, etiket: "Video inceleme sekmeleri")
@@ -290,10 +292,14 @@ struct BittiEkrani: View {
                     case .hata(let h): HataKutusu(ileti: h)
                     case .hazir(let l):
                         if l.varMi {
-                            CekimIcerigi(liste: l, yeniden: yeniden?.cekim, degisimSuruyor: yeniden.map {
-                                $0.cekim.okuma.deger == nil || $0.cekimSuruyor || $0.muzik.muzikKaydi.bekliyor
-                                    || (muzikPaneliAcik && muzikDegisimiVar && $0.muzikSuruyor)
-                            } ?? false)
+                            CekimIcerigi(liste: l, yeniden: yeniden?.cekim,
+                                        varyantlar: yeniden.flatMap {
+                                            $0.model.yetenek("varyantlar") ? $0.varyant.okuma : nil
+                                        },
+                                        degisimSuruyor: yeniden.map {
+                                            $0.cekim.okuma.deger == nil || $0.cekimSuruyor || $0.muzik.muzikKaydi.bekliyor
+                                                || (muzikPaneliAcik && muzikDegisimiVar && $0.muzikSuruyor)
+                                        } ?? false)
                         } else {
                             BilgiKutusu(metin: "Çekim tablosu yok.")
                         }
@@ -535,6 +541,7 @@ private struct KontrolIcerigi: View {
 private struct CekimIcerigi: View {
     let liste: CekimListesi
     let yeniden: CekimYenidenOturumu?
+    let varyantlar: YetenekliOkuma<VaryantListesi>?
     let degisimSuruyor: Bool
     @Environment(\.bittiOnizlemeBaslangici) private var onizleme
     @State private var acikSira: Int?
@@ -599,7 +606,7 @@ private struct CekimIcerigi: View {
                 Text(verbatim: c.oneriler[i].aciklama).font(Tema.Yazi.kucuk).foregroundStyle(Tema.ortaGumus)
             }
             if let yeniden, liste.kaynaklarVar, acikSira == c.sira {
-                CekimYenidenFormu(oturum: yeniden, sira: c.sira, degisimSuruyor: degisimSuruyor,
+                CekimYenidenFormu(oturum: yeniden, varyantlar: varyantlar, sira: c.sira, degisimSuruyor: degisimSuruyor,
                                   kapat: { acikSira = nil })
             }
         }

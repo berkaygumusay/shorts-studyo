@@ -17,6 +17,43 @@ struct ModelB4Testleri {
         #expect(!kancaTekCumleMi("One… Two."))
     }
 
+    @Test func eskiyecek_varyant_sayisi_yalniz_bitmisleri_sayar() throws {
+        let bosListe = try varyantListesi(durumlar: [])
+        let liste = try varyantListesi(durumlar: ["bitti", "eski", "bitti", "calisiyor", "hata", "sirada"])
+
+        #expect(eskiyecekVaryantSayisi(liste: nil) == nil)
+        #expect(eskiyecekVaryantSayisi(liste: bosListe) == 0)
+        #expect(eskiyecekVaryantSayisi(liste: liste) == 2)
+        #expect(eskiyecekVaryantSayisi(sunucu: 5, liste: liste) == 5)
+        #expect(eskiyecekVaryantSayisi(sunucu: -1, liste: liste) == 0)
+    }
+
+    @Test func varyant_eskime_uyarisi_yalniz_pozitif_sayida_gosterilir() {
+        #expect(varyantEskimeUyarisi(nil) == nil)
+        #expect(varyantEskimeUyarisi(0) == nil)
+        #expect(varyantEskimeUyarisi(2) == """
+        Bu işlem 2 bitmiş kanca varyantını geçersiz yapar; videoları silinir ve 3 haktan düşmez. Ücretli sesler korunur ama şimdilik yeniden kullanılamaz.
+        """)
+    }
+
+    @Test func varyant_eskime_uyarisi_iki_onayda_gosterilir() throws {
+        let kaynak = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/ShortsStudyo/Ekranlar/BittiB4.swift")
+        let kod = try String(contentsOf: kaynak, encoding: .utf8)
+
+        #expect(kod.components(separatedBy: "varyantEskimeUyarisi(").count - 1 == 2)
+        #expect(!kod.contains("HataKutusu(ileti: varyantEskimeUyarisi"))
+    }
+
+    private func varyantListesi(durumlar: [String]) throws -> VaryantListesi {
+        let ogeler = durumlar.enumerated().map { sira, durum in
+            ["kimlik": "v-\(sira)", "kanca": "Kanca \(sira)", "durum": durum, "olusturma": ""]
+        }
+        let veri = try JSONSerialization.data(withJSONObject: ["ogeler": ogeler])
+        return try StudyoJSON.coz(VaryantListesi.self, veri)
+    }
+
     @Test func varyant_karakter_sayisi_adaya_ve_duzenlenen_kancaya_bagli() throws {
         let veri = Data(#"""
         {"adaylar":[{"sira":0,"kanca":"İzle","gecerli":true,"karakter":24},

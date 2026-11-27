@@ -174,6 +174,19 @@ public struct VaryantListesi: Codable, Equatable, Sendable {
     }
 }
 
+/// Ana video değişince eskiyecek (geçersiz olacak) bitmiş kanca varyantı sayısı.
+/// `sunucu` verilirse o kullanılır (negatifse 0); yoksa listedeki `durum == "bitti"` öğeler sayılır; liste de yoksa nil.
+public func eskiyecekVaryantSayisi(sunucu: Int? = nil, liste: VaryantListesi?) -> Int? {
+    if let sunucu { return max(0, sunucu) }
+    return liste?.ogeler.filter { $0.durum == "bitti" }.count
+}
+
+/// Sayı > 0 ise uyarı metni, değilse nil.
+public func varyantEskimeUyarisi(_ sayi: Int?) -> String? {
+    guard let sayi, sayi > 0 else { return nil }
+    return "Bu işlem \(sayi) bitmiş kanca varyantını geçersiz yapar; videoları silinir ve \(VaryantListesi.VARYANT_EN_COK) haktan düşmez. Ücretli sesler korunur ama şimdilik yeniden kullanılamaz."
+}
+
 public struct Varyant: Codable, Equatable, Sendable {
     public var kimlik: String
     public var kanca: String
