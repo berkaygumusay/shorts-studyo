@@ -17,10 +17,11 @@ Son güncelleme: **2026-11-27**. `main` = GitHub `berkaygumusay/shorts-studyo` (
 
 ## Henüz denenmedi (önce bunlar)
 
-1. **Gerçek uçtan uca video:** 27 Kasım'da ilk gerçek video çıktı (Vice City portalı). Saw işi ses kuralına takıldı, `f25bdf2` ile düzeltildi; Sürdür ile yeniden denenmeli.
-2. **Arayüz gözle:** yeni arayüz kullanıcı tarafından tam gezilmedi; ajan ekran görüntüsü alamıyor (izin yok).
-3. B4 özellikleri (müzik değiştir, varyant, tek çekim) gerçek işte denenmedi.
-4. Cartesia kelime zamanı: tek ücretli denemede iyi çıktı ama **kapalı** (kullanıcı kararı).
+1. **Gerçek uçtan uca video:** tamam. 27 Kasım'da üç video bitti ve paketlendi (Vice City portalı, Saw/Hyde Island, Capri/Pentagram); ses (`f25bdf2`) ve geçen sürüm (`9149619`) düzeltmeleri gerçek işlerde çalıştı.
+2. **Kenar "X" düzeltmesi** (`e8b33d9`) canlıda henüz görülmedi: bir sonraki hata → Sürdür → bitti işinde kontrol et.
+3. **Arayüz gözle:** yeni arayüz kullanıcı tarafından tam gezilmedi; ajan ekran görüntüsü alamıyor (izin yok).
+4. B4 özellikleri (müzik değiştir, varyant, tek çekim) gerçek işte denenmedi.
+5. Cartesia kelime zamanı: tek ücretli denemede iyi çıktı ama **kapalı** (kullanıcı kararı).
 
 ## Açık öneriler / küçük işler
 
