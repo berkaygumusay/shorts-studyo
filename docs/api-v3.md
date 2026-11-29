@@ -86,6 +86,7 @@ varyant, kısayol ya da toplu işlem bunları geçemez. Ücretli çağrı doğur
 | `varyantlar` | 4.11 | B4 |
 | `cekim_yeniden` | 4.4 | B4 |
 | `yayin_paketi`, `ozgunluk`, `kanit_defteri` | 4.12 | B4 |
+| `is_sil`, `is_yeniden_adlandir`, `paket_sil` | 4.14 | B5 |
 
 ### 4.2 Aşama süreleri — `asama_sureleri`
 `GET /api/is/:ad/sureler` → `is-sureler.json`
@@ -167,6 +168,24 @@ Video: `GET /api/is/:ad/varyant/:kimlik/medya/video`.
 `anahtar`: `kaynaklar, ara, onbellek, paketler, isler` (açık küme). `kaynaklar` ve `ara`, `isler`in alt kümesidir; `ara` render ara dosyalarıdır. `eksik:true` yalnız sayım sınırı aşıldıysa vardır; `disk_bos` ölçülemezse `null`. `toplam` iki kez saymaz (`isler + onbellek + paketler`).
 `POST /api/bakim/temizle` `{anahtarlar: string[]}` → 202 `{kabul: true}`. Yalnız `silinebilir:true` kalemler; paketler, onaylar, sesler ve süren/sürdürülebilir işin kaynakları silinmez.
 
+### 4.14 İş silme, yeniden adlandırma, paket silme — `is_sil`, `is_yeniden_adlandir`, `paket_sil` [B5]
+
+**Yeniden adlandırma (`is_yeniden_adlandir`).** `POST /api/is/:ad/ad` `{baslik}` → 200 `{ad, baslik}` → `is-ad.json`. Yalnız `is.json > baslik` değişir; klasör, iş adı (`ad`), paket kimliği, rotalar ve medya yolları aynı kalır. `baslik` baştan/sondan kırpılır, kırpılmış hâli 1–120 karakter, satır sonu ve denetim karakteri içermez (yoksa 400). Ücretsiz; insan kapısı değildir; iş sürerken de yapılabilir (kayıt bellekte tutulur, §2 "Sıra"). Paket dizinindeki dosyalar (YAYIN.md vb.) değişmez.
+
+**Silme önizlemesi.** `GET /api/is/:ad/silme-onizleme` → `silme-onizleme.json`
+`{ad, baslik, ogeler: [{yol, tur: "dizin"|"dosya", boyut}], toplam_bayt, paket_var, uyari: string[]}`.
+`yol` proje köküne göre göreli yoldur (ör. `isler/<ad>`, `inceleme/<tarih>-<ad>`); `boyut` bayt (dizinlerde içerik toplamı; ölçülemezse `null`, `toplam_bayt` o zaman ölçülenlerin toplamıdır; yapılacaklar ve kuyruk girdileri dosya değil kayıt olarak silinir ve listede yer almaz). Önizleme hiçbir şeyi değiştirmez ve yalnız o an silinecekleri listeler. Silinenler: iş dizini, inceleme paketi ve paketin kanca varyantları, işin render ve medya önbellekleri, galeri ve özgünlük kayıtları, işe bağlı yapılacaklar ve kuyruk girdileri. Silinmeyenler: keşif kaydı, müzik kitaplığı, YouTube'a yüklenmiş videolar. `uyari` her zaman `"YouTube'a yüklenmiş videolar silinmez; yalnız bu bilgisayardaki kopyalar silinir"` metnini içerir; diğer uyarılar açık metindir (ör. keşif kaydının kaldığı, bitmiş işin konusunun taramada yeniden çıkmayacağı).
+
+**İş silme (`is_sil`).** `POST /api/is/:ad/sil` `{onay}` → 200 `{silindi: true, ad}` → `is-sil.json`. `onay` iş adının (`ad`, başlık değil) birebir aynısı olmalı; değilse 400 `kod: "onay_tutmadi"`. Geri alınamaz; çöp kutusu yoktur.
+- İş çalışıyorsa 409 `kod: "calisiyor"`; sırada bekliyorsa 409 `kod: "sirada"` (önce durdurulmalı ya da kuyruktan çıkmalı).
+- Yazma sırası başka bir koşuyu yürütüyorsa 409 `kod: "sira_mesgul"`; istemci "başka bir iş sürüyor, bitince yeniden deneyin" der. (Silme korunan köklere yazdığı için ajan koşusu sürerken yapılamaz; yanıtın dakikalarca beklememesi için sıraya girmez.)
+- Bütünlük kilidi varken 423 (§2). Yoksa 404.
+- Yarıda kalan silme (ör. kapanma) sunucu açılınca kendiliğinden tamamlanır; o arada iş `GET /api/durum` listesinde görünmez.
+
+**Paket silme (`paket_sil`).** Uygulama kaydı olmayan önceki videolar (`GET /api/paketler`) için:
+`GET /api/paket/:kimlik/silme-onizleme` → `paket-silme-onizleme.json` `{kimlik, ad, ogeler, toplam_bayt, uyari}` (alanlar iş önizlemesiyle aynı anlamda; `uyari` aynı YouTube metnini içerir).
+`POST /api/paket/:kimlik/sil` `{onay}` → 200 `{silindi: true, kimlik}`; `onay` paket kimliğinin birebir aynısı olmalı (400 `onay_tutmadi`). Kimlik `GET /api/paketler` listesinde değilse 404; uygulamanın bir işine aitse 409 `kod: "is_paketi"` (iş silme kullanılır). Sıra/kilit kuralları iş silmeyle aynı.
+
 ## 5. Bugünkü gövdelere eklenen isteğe bağlı alanlar
 
 | Yer | Alan | Yetenek |
@@ -177,7 +196,7 @@ Video: `GET /api/is/:ad/varyant/:kimlik/medya/video`.
 | `GET /api/durum` iş satırı | `adim: string \| null`, `paketli: boolean` | `galeri` |
 
 ## 6. `kod` değerleri (açık küme)
-`ucretli_onay_gerekli, kaynak_yok, tablo_yok, is_bitti, is_bitmedi, sinir, kuyruk_degisti, kullanimda`
+`ucretli_onay_gerekli, kaynak_yok, tablo_yok, is_bitti, is_bitmedi, sinir, kuyruk_degisti, kullanimda, onay_tutmadi, calisiyor, sirada, sira_mesgul, is_paketi`
 
 ## 7. B4 ayrıntıları (2026-11-27; uygulandıkça yetenek anahtarı eklenir)
 
@@ -205,3 +224,4 @@ Ek (B4 son): `adaylar[].karakter` ve `ucret.govde_karakter` (düzenlenmiş kanca
 - 2026-11-26: B3: `stil_hazir`, `marka_seti`, `muzik_kitapligi`, `cekim_onerileri`, `ozgunluk` çalışıyor; §4.6–4.7 ayrıntıları.
 - 2026-11-27: §7 B4 ayrıntıları (yayın paketi, yapılacaklar, kuyruk, müzik değiştir, otomatik SFX, tek çekim, varyantlar, kaynak saklama). Yetenek anahtarları uygulandıkça eklenir.
 - 2026-11-27: B4 uygulandı: yayin_paketi, todolar, kuyruk, muzik_degistir, sfx_otomatik, bakim_temizle, cekim_yeniden, varyantlar.
+- 2026-11-30: §4.14 iş silme, yeniden adlandırma, paket silme sözleşmesi (`is_sil`, `is_yeniden_adlandir`, `paket_sil`; B5, henüz uygulanmadı).
