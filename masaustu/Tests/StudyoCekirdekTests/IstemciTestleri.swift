@@ -758,7 +758,9 @@ extension IstemciTestleri {
         yerel400(await i.isSil(ad: "x", onay: " x"), Istemci.SILME_ONAYI_TUTMUYOR)
         yerel400(await i.paketSil(kimlik: k, onay: "\(k) "), Istemci.SILME_ONAYI_TUTMUYOR)
         yerel400(await i.isBasligiDegistir(ad: "x", baslik: " \t\n "), Istemci.BASLIK_BOS)
-        yerel400(await i.isBasligiDegistir(ad: "x", baslik: "A\nB"), "Başlık tek satır olmalı")
+        yerel400(await i.isBasligiDegistir(ad: "x", baslik: "A\nB"), "Başlık tek satır olmalı ve denetim karakteri içermemeli")
+        yerel400(await i.isBasligiDegistir(ad: "x", baslik: "a\u{0007}b"), "Başlık tek satır olmalı ve denetim karakteri içermemeli")
+        yerel400(await i.isBasligiDegistir(ad: "x", baslik: String(repeating: "ş", count: 121)), "Başlık en çok 120 karakter olabilir")
         yerel400(await i.isSilmeOnizlemesi(ad: "../x"), Istemci.GECERSIZ_AD)
         yerel400(await i.isSil(ad: "../x", onay: "../x"), Istemci.GECERSIZ_AD)
         yerel400(await i.isBasligiDegistir(ad: "../x", baslik: "Yeni"), Istemci.GECERSIZ_AD)
@@ -768,16 +770,46 @@ extension IstemciTestleri {
     }
 
     @Test func silme_409_kodlarini_cevirir_ve_423_iletisini_korur() async {
+        let kimlik = "2026-11-21-bigfoot"
         let i = kur([
             SahteProtokol.json(409, #"{"kod":"calisiyor","hata":"çalışıyor"}"#),
             SahteProtokol.json(409, #"{"kod":"sirada","hata":"sırada"}"#),
-            SahteProtokol.json(423, #"{"hata":"bütünlük kilidi"}"#),
+            SahteProtokol.json(409, #"{"kod":"sira_mesgul","hata":"sıra meşgul"}"#),
+            SahteProtokol.json(409, #"{"kod":"is_paketi","hata":"bir işe ait"}"#),
+            SahteProtokol.json(423, #"{"kod":"sira_mesgul","hata":"bütünlük kilidi"}"#),
+            SahteProtokol.json(409, #"{"kod":"yeni_kod","hata":"başka çakışma"}"#),
         ])
         let calisan = await i.isSil(ad: "x", onay: "x")
         let sirada = await i.isSil(ad: "x", onay: "x")
+        let mesgul = await i.isSil(ad: "x", onay: "x")
+        let isPaketi = await i.paketSil(kimlik: kimlik, onay: kimlik)
         let kilitli = await i.isSil(ad: "x", onay: "x")
+        let bilinmeyen = await i.isSil(ad: "x", onay: "x")
         #expect(calisan.hataIletisi == "Bu iş şu an çalışıyor; bitince ya da durdurulunca silinebilir.")
         #expect(sirada.hataIletisi == "Bu iş kuyrukta bekliyor; önce kuyruktan çıkar.")
+        #expect(mesgul.hataIletisi == "Başka bir iş sürüyor; bitince yeniden dene.")
+        #expect(isPaketi.hataIletisi == "Bu video uygulamadaki bir işe ait; işi Videolar listesinden sil.")
         #expect(kilitli.hataIletisi == "bütünlük kilidi")
+        #expect(bilinmeyen.hataIletisi == "başka çakışma")
+    }
+
+    @Test func sunucunun_silme_onayi_400_kodu_cevrilir() async {
+        let kimlik = "2026-11-21-bigfoot"
+        let hata = SahteProtokol.json(400, #"{"kod":"onay_tutmadi","hata":"sunucu onayı reddetti"}"#)
+        let i = kur([hata, hata])
+        let ileti = "Onay metni kimlikle aynı değil"
+        #expect(Istemci.SILME_ONAYI_TUTMUYOR == ileti)
+        yerel400(await i.isSil(ad: "x", onay: "x"), ileti)
+        yerel400(await i.paketSil(kimlik: kimlik, onay: kimlik), ileti)
+        #expect(istekler.count == 2)
+    }
+
+    @Test func baslikta_yuz_yirmi_swift_karakteri_gonderilir_ve_sunucu_400_iletisi_korunur() async throws {
+        let baslik = String(repeating: "👩🏽‍💻", count: 120)
+        let i = kur([SahteProtokol.json(400, #"{"hata":"sunucu başlığı reddetti"}"#)])
+        yerel400(await i.isBasligiDegistir(ad: "x", baslik: " \(baslik) "), "sunucu başlığı reddetti")
+        #expect(istekler.count == 1)
+        let giden = try #require(istekler.first)
+        #expect(try StudyoJSON.coz([String: String].self, giden.govde) == ["baslik": baslik])
     }
 }

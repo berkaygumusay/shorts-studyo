@@ -215,6 +215,28 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         }
         return .tamam(durum: d, veri: yanit)
     }
+    func isSilmeOnizlemesi(ad: String) async -> ApiSonuc<SilmeOnizlemesi> {
+        let sonuc = oku("v3/silme-onizleme.json", SilmeOnizlemesi.self)
+        guard case .tamam(let durumKodu, var onizleme) = sonuc, onizleme.kimlik != ad else { return sonuc }
+        let eskiAd = onizleme.kimlik
+        let isler = await durum().veri?.isler
+        onizleme.kimlik = ad
+        onizleme.baslik = isler?.first(where: { $0.ad == ad })?.baslik ?? ad
+        for i in onizleme.ogeler.indices {
+            let yol = onizleme.ogeler[i].yol
+            onizleme.ogeler[i].yol = yol.replacingOccurrences(of: eskiAd, with: ad)
+        }
+        return .tamam(durum: durumKodu, veri: onizleme)
+    }
+    func isSil(ad: String, onay: String) async -> ApiSonuc<SilmeYaniti> {
+        oku("v3/is-sil.json", SilmeYaniti.self)
+    }
+    func isBasligiDegistir(ad: String, baslik: String) async -> ApiSonuc<BaslikYaniti> {
+        let sonuc = oku("v3/is-ad.json", BaslikYaniti.self)
+        guard case .tamam(let durum, var yanit) = sonuc else { return sonuc }
+        yanit.ad = ad
+        return .tamam(durum: durum, veri: yanit)
+    }
     func metinDuzelt(ad: String, not: String) async -> ApiSonuc<IsKaydi> { .hata(durum: 400, ileti: Self.yok) }
     func metinOnayla(ad: String, metin: String, taslakSha: String, uyarilariKabul: Bool) async -> ApiSonuc<IsKaydi> { .hata(durum: 400, ileti: Self.yok) }
     func durdur(ad: String) async -> ApiSonuc<IsKaydi> { .hata(durum: 400, ileti: Self.yok) }
@@ -234,6 +256,22 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         return .tamam(durum: d, veri: p)
     }
     func paketMedya(kimlik: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> { .hata(durum: 404, ileti: Self.yok) }
+    func paketSilmeOnizlemesi(kimlik: String) async -> ApiSonuc<SilmeOnizlemesi> {
+        let sonuc = oku("v3/paket-silme-onizleme.json", SilmeOnizlemesi.self)
+        guard case .tamam(let durum, var onizleme) = sonuc, onizleme.kimlik != kimlik else { return sonuc }
+        let eskiKimlik = onizleme.kimlik
+        let paketler = await self.paketler().veri?.paketler
+        onizleme.kimlik = kimlik
+        onizleme.baslik = paketler?.first(where: { $0.kimlik == kimlik })?.ad ?? paketAdi(kimlik: kimlik)
+        for i in onizleme.ogeler.indices {
+            let yol = onizleme.ogeler[i].yol
+            onizleme.ogeler[i].yol = yol.replacingOccurrences(of: eskiKimlik, with: kimlik)
+        }
+        return .tamam(durum: durum, veri: onizleme)
+    }
+    func paketSil(kimlik: String, onay: String) async -> ApiSonuc<SilmeYaniti> {
+        oku("v3/is-sil.json", SilmeYaniti.self)
+    }
     func ajanModelleri() async -> ApiSonuc<AjanModelleri> { oku("ajan-modeller.json", AjanModelleri.self) }
     func ajanModelleriKaydet(genel: String?, asamalar: [String: String?]?) async -> ApiSonuc<AjanModelleri> { .hata(durum: 400, ileti: Self.yok) }
     func markaKaydet(_ g: MarkaGovdesi) async -> ApiSonuc<MarkaSeti> { .hata(durum: 400, ileti: Self.yok) }

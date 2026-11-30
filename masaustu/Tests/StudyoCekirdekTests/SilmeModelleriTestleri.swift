@@ -5,18 +5,31 @@ import Testing
 struct SilmeModelleriTestleri {
     @Test func silme_onizlemesi_tam_ornek() throws {
         let o = try StudyoJSON.coz(SilmeOnizlemesi.self, ornek("v3/silme-onizleme.json"))
-        #expect(o.kimlik == "is-rdr2-gizem")
-        #expect(o.baslik == "RDR2 gizemi")
+        #expect(o.kimlik == "rdr2-ornek-konu")
+        #expect(o.baslik == "Örnek konu")
         #expect(o.ogeler.map(\.yol) == [
-            "isler/is-rdr2-gizem/",
-            "inceleme/2026-11-27-rdr2-gizem/",
-            "kesif/k-ornek/konular/is-rdr2-gizem.json",
+            "isler/rdr2-ornek-konu",
+            "inceleme/2026-11-21-rdr2-ornek-konu",
+            "isler/rdr2-ornek-konu-v-1",
         ])
-        #expect(o.ogeler.map(\.dizin) == [true, true, false])
-        #expect(o.ogeler.map(\.boyut) == [734003200, 52428800, 4096])
-        #expect(o.toplamBayt == 786436096)
+        #expect(o.ogeler.map(\.dizin) == [true, true, true])
+        #expect(o.ogeler.map(\.boyut) == [525000000, 61000000, nil])
+        #expect(o.toplamBayt == 586000000)
         #expect(o.paketVar == true)
-        #expect(o.uyarilar == ["YouTube'a yüklenmiş videolar silinmez"])
+        #expect(o.uyarilar == [
+            "YouTube'a yüklenmiş videolar silinmez; yalnız bu bilgisayardaki kopyalar silinir",
+            "Keşif kaydı silinmez",
+            "Bu konu taramada yeniden önerilmez (bitmiş iş)",
+        ])
+        #expect(o.gosterilecekUyarilar == o.uyarilar)
+    }
+
+    @Test func paket_onizlemesi_kimlik_ve_gorunen_adi_ayirir() throws {
+        let o = try StudyoJSON.coz(SilmeOnizlemesi.self, ornek("v3/paket-silme-onizleme.json"))
+        #expect(o.kimlik == "2026-11-21-ornek" && o.baslik == "ornek")
+        #expect(o.paketVar == nil)
+        #expect(o.ogeler == [SilmeOgesi(yol: "inceleme/2026-11-21-ornek", dizin: true, boyut: 48000000)])
+        #expect(o.toplamBayt == 48000000)
         #expect(o.gosterilecekUyarilar == o.uyarilar)
     }
 
@@ -42,10 +55,17 @@ struct SilmeModelleriTestleri {
     }
 
     @Test func uyarilarda_bosluk_ve_harf_buyuklugu_yinelenmeye_yol_acmaz() throws {
-        let json = #"{"ad":"is","kimlik":"paket","uyari":["Diğer uyarı",7,"  YouTube'a YÜKLENMİŞ videolar SİLİNMEZ  "]}"#
+        let json = #"{"ad":"is","kimlik":"paket","baslik":"Başlık","uyari":["Diğer uyarı",7,"  YouTube'a YÜKLENMİŞ videolar SİLİNMEZ  "]}"#
         let o = try StudyoJSON.coz(SilmeOnizlemesi.self, Data(json.utf8))
-        #expect(o.kimlik == "is")
+        #expect(o.kimlik == "paket" && o.baslik == "Başlık")
         #expect(o.gosterilecekUyarilar == ["Diğer uyarı", "  YouTube'a YÜKLENMİŞ videolar SİLİNMEZ  "])
+    }
+
+    @Test func youtube_notu_basta_yoksa_uyarilarin_basina_eklenir() throws {
+        let json = #"{"ad":"is","uyari":["Not: YouTube'a yüklenmiş videolar silinmez"]}"#
+        let o = try StudyoJSON.coz(SilmeOnizlemesi.self, Data(json.utf8))
+        #expect(o.kimlik == "is" && o.baslik == nil)
+        #expect(o.gosterilecekUyarilar == [YOUTUBE_NOTU, "Not: YouTube'a yüklenmiş videolar silinmez"])
     }
 
     @Test func silindi_eksik_veya_bozuksa_basari_sayilmaz() throws {
@@ -53,6 +73,8 @@ struct SilmeModelleriTestleri {
             let yanit = try StudyoJSON.coz(SilmeYaniti.self, Data(json.utf8))
             #expect(!yanit.silindi)
         }
+        let yanit = try StudyoJSON.coz(SilmeYaniti.self, ornek("v3/is-sil.json"))
+        #expect(yanit.silindi)
     }
 
     private let tumYetenekler: Set<String> = ["is_sil", "is_yeniden_adlandir", "paket_sil"]

@@ -7,10 +7,11 @@ struct SilmeOturumuTestleri {
     let saat = SahteSaat()
     let hedef = SilmeHedefi.is(ad: "x", baslik: "B x")
 
-    private func modelYukle(_ ozellikler: Set<String> = ["is_sil", "is_yeniden_adlandir"], kilitli: Bool = false) async throws -> StudyoModeli {
+    private func modelYukle(_ ozellikler: Set<String> = ["is_sil", "is_yeniden_adlandir"], kilitli: Bool = false,
+                            isDurumu: IsDurumu = .bitti) async throws -> StudyoModeli {
         let model = StudyoModeli(api: api, uyu: saat.uyu)
         let yetenekler = Yetenekler(surum: 3, ozellikler: ozellikler)
-        var durum = durumOrnegi(isler: [isOzetiOrnegi(ad: "x", durum: .bitti, asama: .bitti)])
+        var durum = durumOrnegi(isler: [isOzetiOrnegi(ad: "x", durum: isDurumu, asama: .bitti)])
         durum.kilitli = kilitli
         api.ekle("durum", .tamam(durum: 200, veri: durum))
         api.ekle("yetenekler", .tamam(durum: 200, veri: yetenekler))
@@ -183,11 +184,32 @@ struct SilmeOturumuTestleri {
         oturum.kaydet(" \n ")
         #expect(oturum.hata == Istemci.BASLIK_BOS && model.basligiDuzenlenen == "x")
         oturum.kaydet("Yeni\r\nBaşlık")
-        #expect(oturum.hata == "Başlık tek satır olmalı" && model.basligiDuzenlenen == "x")
+        #expect(oturum.hata == "Başlık tek satır olmalı ve denetim karakteri içermemeli" && model.basligiDuzenlenen == "x")
         oturum.kaydet(" B x ")
         #expect(model.basligiDuzenlenen == nil && oturum.hata == nil)
         await yarat()
         #expect(api.cagri("isBasligiDegistir") == 0)
+    }
+
+    @Test func baslik_siniri_ve_denetim_karakteri_calisan_isin_basligini_kaydederken_denetlenir() async throws {
+        let model = try await modelYukle(isDurumu: .calisiyor)
+        defer { model.durdur() }
+        let baslik = String(repeating: "👩🏽‍💻", count: 120)
+        api.ekle("isBasligiDegistir", .tamam(durum: 200, veri: BaslikYaniti(ad: "x", baslik: baslik)))
+        model.baslikDuzenlemeyiAc(ad: "x")
+        let oturum = model.baslikOturumu(ad: "x")
+
+        oturum.kaydet(baslik + "a")
+        #expect(oturum.hata == "Başlık en çok 120 karakter olabilir")
+        oturum.kaydet("a\u{0007}b")
+        #expect(oturum.hata == "Başlık tek satır olmalı ve denetim karakteri içermemeli")
+        await yarat()
+        #expect(api.cagri("isBasligiDegistir") == 0 && model.basligiDuzenlenen == "x")
+
+        oturum.kaydet(baslik)
+        #expect(await bekle { model.basligiDuzenlenen == nil })
+        #expect(api.cagri("isBasligiDegistir") == 1)
+        #expect(model.durum?.isler.first?.baslik == baslik && oturum.hata == nil)
     }
 
     @Test func baslik_yaniti_tek_istekle_basligi_degistirir_ve_duzenlemeyi_kapatir() async throws {

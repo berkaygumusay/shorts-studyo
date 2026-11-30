@@ -10,7 +10,7 @@ public final class SilmeOturumu {
     public var hata: String? { silme.hata }
 
     public var silinebilir: Bool {
-        onizleme.deger != nil && onayMetni == hedef.kimlik && !silme.bekliyor
+        onizleme.deger != nil && tamEsit(onayMetni, hedef.kimlik) && !silme.bekliyor
             && model?.kilitli == false && model?.yetenek(hedef.yetenek) == true
     }
 
@@ -34,7 +34,7 @@ public final class SilmeOturumu {
     public func sil() {
         guard silinebilir else { return }
         let api = self.api, hedef = self.hedef, onay = onayMetni
-        silme.gonder({
+        silme.gonder({ () async -> ApiSonuc<SilmeYaniti> in
             let sonuc: ApiSonuc<SilmeYaniti>
             switch hedef {
             case .is(let ad, _): sonuc = await api.isSil(ad: ad, onay: onay)
@@ -44,7 +44,7 @@ public final class SilmeOturumu {
                 return .hata(durum: durum, ileti: "Sunucu silmeyi onaylamadı.")
             }
             return sonuc
-        }) { [weak self, weak model = self.model] _ in
+        }) { [weak self, weak model = self.model] (_: SilmeYaniti) in
             guard let model else { return }
             model.silindi(hedef)
             if let self, model.silmeOnayi === self { model.silmeyiKapat() }
@@ -79,10 +79,12 @@ public final class BaslikOturumu {
             return
         }
 
-        let api = self.api, ad = self.ad
-        kayit.gonder({ await api.isBasligiDegistir(ad: ad, baslik: kirpilmis) }) { [weak model, weak self] yanit in
-            model?.basligiGuncellendi(ad: ad, baslik: yanit.baslik)
-            if model?.basligiDuzenlenen == ad { model?.baslikDuzenlemeyiKapat() }
+        let api = self.api, isAdi = self.ad
+        kayit.gonder({ () async -> ApiSonuc<BaslikYaniti> in
+            await api.isBasligiDegistir(ad: isAdi, baslik: kirpilmis)
+        }) { [weak model, weak self] (yanit: BaslikYaniti) in
+            model?.basligiGuncellendi(ad: isAdi, baslik: yanit.baslik)
+            if model?.basligiDuzenlenen == isAdi { model?.baslikDuzenlemeyiKapat() }
             self?.kayit.anahtarDegisti(UUID().uuidString)
         }
     }

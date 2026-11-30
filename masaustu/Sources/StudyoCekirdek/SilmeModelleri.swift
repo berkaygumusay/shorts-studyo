@@ -31,15 +31,16 @@ public struct SilmeOnizlemesi: Decodable, Equatable, Sendable {
     public var paketVar: Bool?
     public var uyarilar: [String]
 
-    /// Sunucu aynı uyarıyı zaten verdiyse yazımını korur.
+    /// Sunucu YouTube notuyla başlayan bir uyarı zaten verdiyse yazımını korur.
     public var gosterilecekUyarilar: [String] {
         let turkce = Locale(identifier: "tr")
+        let secenekler: String.CompareOptions = [.anchored, .caseInsensitive]
         let youtubeNotuVar = uyarilar.contains { uyari in
             let metin = uyari.trimmingCharacters(in: .whitespacesAndNewlines)
-            return metin.caseInsensitiveCompare(YOUTUBE_NOTU) == .orderedSame
-                || metin.compare(YOUTUBE_NOTU, options: .caseInsensitive, locale: turkce) == .orderedSame
+            return metin.range(of: YOUTUBE_NOTU, options: secenekler) != nil
+                || metin.range(of: YOUTUBE_NOTU, options: secenekler, locale: turkce) != nil
         }
-        return youtubeNotuVar ? uyarilar : uyarilar + [YOUTUBE_NOTU]
+        return youtubeNotuVar ? uyarilar : [YOUTUBE_NOTU] + uyarilar
     }
 
     public init(kimlik: String, baslik: String?, ogeler: [SilmeOgesi], toplamBayt: Int64?, paketVar: Bool?, uyarilar: [String]) {
@@ -57,8 +58,9 @@ public struct SilmeOnizlemesi: Decodable, Equatable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        kimlik = try (try? c.decode(String.self, forKey: .ad)) ?? c.decode(String.self, forKey: .kimlik)
-        baslik = try? c.decode(String.self, forKey: .baslik)
+        kimlik = try (try? c.decode(String.self, forKey: .kimlik)) ?? c.decode(String.self, forKey: .ad)
+        let paketAdi = c.contains(.kimlik) ? (try? c.decode(String.self, forKey: .ad)) : nil
+        baslik = (try? c.decode(String.self, forKey: .baslik)) ?? paketAdi
         ogeler = c.b4Dizisi(SilmeOgesi.self, forKey: .ogeler)
         toplamBayt = try? c.decode(Int64.self, forKey: .toplamBayt)
         paketVar = try? c.decode(Bool.self, forKey: .paketVar)
