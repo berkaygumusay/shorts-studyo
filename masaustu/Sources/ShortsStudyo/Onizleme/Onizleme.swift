@@ -74,6 +74,9 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     private var bittiSenaryosu: String? {
         OnizlemeVerileri.bittiBaslangiclari[senaryo ?? ""] == nil ? senaryo : "bitti"
     }
+    private var kenarSenaryosu: Bool { OnizlemeVerileri.kenarSenaryolari.contains(senaryo ?? "") }
+    private let silmeKilidi = NSLock()
+    private var silinenIs: String?
     /// "ulasilamiyor": ilk durum okuması geçer, sonrakiler sunucuya ulaşılamıyormuş gibi döner.
     private let kesildi = KesildiBayragi()
 
@@ -117,7 +120,11 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         if kesildi.deger { return .hata(durum: 0, ileti: "sunucuya ulaşılamıyor") }
         if senaryo == "ana-yukleniyor" { return await asilKal() }
         if senaryo == "ana-hata" { return .hata(durum: 500, ileti: "sunucu hatası (500)") }
-        if var d = OnizlemeVerileri.anaDurum(senaryo: senaryo) { d.diskBosGb = diskGb; return .tamam(durum: 200, veri: d) }
+        if var d = OnizlemeVerileri.anaDurum(senaryo: senaryo) {
+            d.diskBosGb = diskGb
+            if let ad = silmeKilidi.withLock({ silinenIs }) { d.isler.removeAll { $0.ad == ad } }
+            return .tamam(durum: 200, veri: d)
+        }
         guard case .tamam(_, var d) = oku("durum.json", DurumYaniti.self) else { return oku("durum.json", DurumYaniti.self) }
         let rdr2 = Oyun(ad: "Red Dead Redemption 2", kisaAd: "RDR2", takmaAdlar: [], yayinci: nil)
         let gta = Oyun(ad: "Grand Theft Auto VI", kisaAd: "GTA 6", takmaAdlar: [], yayinci: "Rockstar Games")
@@ -215,6 +222,36 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         }
         return .tamam(durum: d, veri: yanit)
     }
+    func isSilmeOnizlemesi(ad: String) async -> ApiSonuc<SilmeOnizlemesi> {
+        let sonuc = oku("v3/silme-onizleme.json", SilmeOnizlemesi.self)
+        guard case .tamam(let durumKodu, var onizleme) = sonuc, onizleme.kimlik != ad else { return sonuc }
+        let eskiAd = onizleme.kimlik
+        let isler = await durum().veri?.isler
+        onizleme.kimlik = ad
+        onizleme.baslik = isler?.first(where: { $0.ad == ad })?.baslik ?? ad
+        for i in onizleme.ogeler.indices {
+            let yol = onizleme.ogeler[i].yol
+            onizleme.ogeler[i].yol = yol.replacingOccurrences(of: eskiAd, with: ad)
+        }
+        return .tamam(durum: durumKodu, veri: onizleme)
+    }
+    func isSil(ad: String, onay: String) async -> ApiSonuc<SilmeYaniti> {
+        if senaryo == OnizlemeVerileri.KenarBaslangici.silHata.rawValue {
+            // Sunucunun sira_mesgul yanıtı istemcide durum kodu ve ileti olarak görünür.
+            return .hata(durum: 409, ileti: "Başka bir iş sürüyor; bitince yeniden dene.")
+        }
+        if senaryo == OnizlemeVerileri.KenarBaslangici.silKismi.rawValue {
+            silmeKilidi.withLock { silinenIs = ad }
+            return .hata(durum: 500, ileti: "silme hedefi beklenen dizin değil")
+        }
+        return oku("v3/is-sil.json", SilmeYaniti.self)
+    }
+    func isBasligiDegistir(ad: String, baslik: String) async -> ApiSonuc<BaslikYaniti> {
+        let sonuc = oku("v3/is-ad.json", BaslikYaniti.self)
+        guard case .tamam(let durum, var yanit) = sonuc else { return sonuc }
+        yanit.ad = ad
+        return .tamam(durum: durum, veri: yanit)
+    }
     func metinDuzelt(ad: String, not: String) async -> ApiSonuc<IsKaydi> { .hata(durum: 400, ileti: Self.yok) }
     func metinOnayla(ad: String, metin: String, taslakSha: String, uyarilariKabul: Bool) async -> ApiSonuc<IsKaydi> { .hata(durum: 400, ileti: Self.yok) }
     func durdur(ad: String) async -> ApiSonuc<IsKaydi> { .hata(durum: 400, ileti: Self.yok) }
@@ -234,6 +271,22 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         return .tamam(durum: d, veri: p)
     }
     func paketMedya(kimlik: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> { .hata(durum: 404, ileti: Self.yok) }
+    func paketSilmeOnizlemesi(kimlik: String) async -> ApiSonuc<SilmeOnizlemesi> {
+        let sonuc = oku("v3/paket-silme-onizleme.json", SilmeOnizlemesi.self)
+        guard case .tamam(let durum, var onizleme) = sonuc, onizleme.kimlik != kimlik else { return sonuc }
+        let eskiKimlik = onizleme.kimlik
+        let paketler = await self.paketler().veri?.paketler
+        onizleme.kimlik = kimlik
+        onizleme.baslik = paketler?.first(where: { $0.kimlik == kimlik })?.ad ?? paketAdi(kimlik: kimlik)
+        for i in onizleme.ogeler.indices {
+            let yol = onizleme.ogeler[i].yol
+            onizleme.ogeler[i].yol = yol.replacingOccurrences(of: eskiKimlik, with: kimlik)
+        }
+        return .tamam(durum: durum, veri: onizleme)
+    }
+    func paketSil(kimlik: String, onay: String) async -> ApiSonuc<SilmeYaniti> {
+        oku("v3/is-sil.json", SilmeYaniti.self)
+    }
     func ajanModelleri() async -> ApiSonuc<AjanModelleri> { oku("ajan-modeller.json", AjanModelleri.self) }
     func ajanModelleriKaydet(genel: String?, asamalar: [String: String?]?) async -> ApiSonuc<AjanModelleri> { .hata(durum: 400, ileti: Self.yok) }
     func markaKaydet(_ g: MarkaGovdesi) async -> ApiSonuc<MarkaSeti> { .hata(durum: 400, ileti: Self.yok) }
@@ -248,6 +301,9 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         let uretim: Set<String> = ["asama_sureleri", "kontrol_yapisal", "cekimler"]
         let planlama: Set<String> = ["todolar", "kuyruk"]
         let bitti = planlama.union(["yayin_paketi", "varyantlar", "cekim_yeniden", "muzik_degistir"])
+        if kenarSenaryosu {
+            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: planlama.union(OnizlemeVerileri.kenarYetenekleri)))
+        }
         switch bittiSenaryosu {
         case "stiller", "muzik", "muzik-bos":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: kitaplik))
@@ -418,7 +474,7 @@ private struct OnizlemeOlayKaynagi: OlayKaynagi {
 }
 
 enum Onizleme {
-    static let ekranlar = ["kabuk", "kilit", "acilamadi", "ayarlar", "ayarlar-temizle", "uyari", "palet", "yeni-kesif", "tur", "konu", "kesif-calisiyor", "kesif-hata",
+    static let ekranlar: [String] = ["kabuk", "kilit", "acilamadi", "ayarlar", "ayarlar-temizle", "uyari", "palet", "yeni-kesif", "tur", "konu", "kesif-calisiyor", "kesif-hata",
                             "metin", "metin-muzik-onay", "metin-cakisma", "metin-uyari", "metin-dar", "uretim", "uretim-hata", "rapor", "bitti", "bitti-dar", "paket", "paket-eksik",
                             "tur-uzun", "konu-cok", "konu-bos", "oyun-secimi", "sirada", "ulasilamiyor", "aciliyor", "konum-uzun", "gorsel-galeri", "bilesenler", "kenar-dip"] +
         OnizlemeVerileri.anaSenaryolari + OnizlemeVerileri.galeriSenaryolari + OnizlemeVerileri.kitaplikSenaryolari +
@@ -513,13 +569,15 @@ enum Onizleme {
         let kitaplikBaslangici = OnizlemeVerileri.kitaplikBaslangici(senaryo: ad)
         let planlamaRotasi = OnizlemeVerileri.planlamaRotalari[ad]
         let bittiBaslangici = OnizlemeVerileri.bittiBaslangiclari[ad]
+        let kenarBaslangici = OnizlemeVerileri.KenarBaslangici(rawValue: ad)
+        let anaSayfaSenaryosu = OnizlemeVerileri.anaSenaryolari.contains(ad)
         let senaryo: String? = ["tur": "tur", "kesif-calisiyor": "calisiyor", "kesif-hata": "hata",
                                 "metin-cakisma": "metin-cakisma", "metin-uyari": "metin-uyari", "metin-dar": "metin-dar",
                                 "uretim": "uretim", "uretim-hata": "uretim-hata", "rapor": "rapor", "bitti": "bitti", "bitti-dar": "bitti-dar",
                                 "paket": "paket", "paket-eksik": "paket-eksik", "tur-uzun": "tur-uzun", "konu-cok": "konu-cok", "konu-bos": "konu-bos",
                                 "oyun-secimi": "oyun-secimi", "sirada": "sirada", "ulasilamiyor": "ulasilamiyor", "konum-uzun": "ana-uzun", "uyari": "ana", "kenar-dip": "kenar-uzun",
                                 "ayarlar": "ayarlar", "ayarlar-temizle": "ayarlar-temizle"][ad]
-            ?? (OnizlemeVerileri.anaSenaryolari.contains(ad) || galeriSenaryosu || metinKitaplikSenaryosu
+            ?? (anaSayfaSenaryosu || galeriSenaryosu || metinKitaplikSenaryosu
                 || kitaplikBaslangici != nil || planlamaRotasi != nil || bittiBaslangici != nil ? ad : nil)
         let api = OnizlemeAPI(klasor: klasor, kilitli: ad == "kilit", diskGb: ad == "uyari" ? 1.2 : 42.5, senaryo: senaryo)
         let surec = OnizlemeSureci(stderr: ad == "acilamadi" ? [
@@ -578,7 +636,7 @@ enum Onizleme {
                 m.rota = .kitaplik
             } else if let planlamaRotasi {
                 m.rota = planlamaRotasi
-            } else if OnizlemeVerileri.anaSenaryolari.contains(ad) || ad == "uyari" {
+            } else if anaSayfaSenaryosu || ad == "uyari" {
                 m.rota = .ana
             } else {
                 m.rota = ad == "yeni-kesif" ? .yeni(oyun: "Red Dead Redemption 2") : .kesif("kesif-20261123-a1")
@@ -607,7 +665,10 @@ enum Onizleme {
                         OnizlemeVerileri.bittiYetenekleri.allSatisfy { m.yetenek($0) }
                     }
                 }
-                if m.durum?.sira.calisan != nil, OnizlemeVerileri.anaSenaryolari.contains(ad) || ad == "uyari" { try await bekle("ilerleme") { m.anaSayfa.ilerleme != nil } }
+                if m.durum?.sira.calisan != nil, anaSayfaSenaryosu || ad == "uyari" {
+                    try await bekle("ilerleme") { m.anaSayfa.ilerleme != nil }
+                }
+                if let kenarBaslangici { try await kenariHazirla(kenarBaslangici, model: m) }
             }
             if ad == "palet" || ad.hasPrefix("palet-") { uyg.palet.ac() }
             if ad == "ulasilamiyor" {
@@ -653,6 +714,48 @@ enum Onizleme {
             .environment(\.kaynaklarAcik, ad == "konu").environment(\.kesifKancasi, kanca).environment(\.uretimKancasi, uretimKancasi))
         try await yaz(tam, boyut: boyut, cikti: cikti)
         await akis.kapat()
+    }
+
+    @MainActor
+    private static func kenariHazirla(_ baslangic: OnizlemeVerileri.KenarBaslangici, model: StudyoModeli) async throws {
+        try await bekle("kenar menüsü yetenekleri") {
+            OnizlemeVerileri.kenarYetenekleri.allSatisfy { model.yetenek($0) }
+        }
+        if baslangic == .menu { return }
+
+        let videolar = kenarBolumleri(durum: model.durum, paketler: model.paketListesi.paketler).videolar
+        if baslangic == .silPaket {
+            guard let ilkPaket = videolar.first(where: {
+                if case .paket = $0.rota { return true }
+                return false
+            }),
+                  case .paket(let kimlik) = ilkPaket.rota else {
+                throw Hata(description: "önizleme paketi bulunamadı")
+            }
+            model.silmeyiAc(.paket(kimlik: kimlik, ad: ilkPaket.ad))
+        } else {
+            guard let ilkIs = videolar.first(where: {
+                if case .isKaydi = $0.rota { return true }
+                return false
+            }),
+                  case .isKaydi(let ad) = ilkIs.rota else {
+                throw Hata(description: "bitmiş önizleme işi bulunamadı")
+            }
+            if baslangic == .ad {
+                model.baslikDuzenlemeyiAc(ad: ad)
+                return
+            }
+            model.silmeyiAc(.is(ad: ad, baslik: ilkIs.ad))
+        }
+        guard let oturum = model.silmeOnayi else { throw Hata(description: "silme onayı açılamadı") }
+        try await bekle("silme önizlemesi") { oturum.onizleme.deger != nil }
+        if baslangic == .silOnayHazir || baslangic == .silHata || baslangic == .silKismi {
+            oturum.onayMetni = oturum.hedef.kimlik
+        }
+        if baslangic == .silHata || baslangic == .silKismi {
+            oturum.sil()
+            try await bekle("silme hatası") { oturum.hata != nil }
+        }
     }
 
     @MainActor

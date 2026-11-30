@@ -93,6 +93,18 @@ import Testing
         }
     }
 
+    @Test func silme_yazmalari_yalniz_istemci_oturum_ve_onizlemede() throws {
+        let dosyalar = try Self.dosyalar()
+        let izinli: Set<String> = ["Istemci.swift", "SilmeOturumu.swift", "Onizleme.swift"]
+        let desen = #"\b(isSil|paketSil)\s*\("#
+        let yazanlar = Set(dosyalar.filter { !Self.eslesmeler(desen, Self.kod($0.metin)).isEmpty }.map(\.ad))
+        #expect(yazanlar == izinli)
+
+        let palet = try #require(dosyalar.first { $0.ad == "KomutPaleti.swift" })
+        let kod = Self.kod(palet.metin)
+        #expect(!kod.contains("silmeyiAc") && !kod.contains("isSil") && !kod.contains("paketSil"))
+    }
+
     @Test func tarayici_zararli_ornekleri_yakalar() {
         let kotu: [(String, String)] = [
             ("X.swift", "@AppStorage(\"a\") var a = 1"),

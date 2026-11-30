@@ -21,14 +21,19 @@ struct KabukTestleri {
 
     @Test func komutlar_yalniz_hazir_ve_kilitsizken_acik() {
         let h = AcilisHatasi(tur: .diger, ileti: "x")
-        let acik = kabukKomutDurumu(asama: .hazir, kilitli: false)
+        let acik = kabukKomutDurumu(asama: .hazir, kilitli: false, modalAcik: false)
         #expect(acik.yeniKesifEtkin && acik.paletEtkin && acik.gezinmeEtkin)
-        let kilitli = kabukKomutDurumu(asama: .hazir, kilitli: true)
+        let kilitli = kabukKomutDurumu(asama: .hazir, kilitli: true, modalAcik: false)
         #expect(!kilitli.yeniKesifEtkin && !kilitli.paletEtkin && !kilitli.gezinmeEtkin)
         for a in [AcilisAkisi.Asama.basliyor, .acilamadi(h), .durdu(h), .kapandi] {
-            let d = kabukKomutDurumu(asama: a, kilitli: false)
+            let d = kabukKomutDurumu(asama: a, kilitli: false, modalAcik: false)
             #expect(!d.yeniKesifEtkin && !d.paletEtkin && !d.gezinmeEtkin)
         }
+    }
+
+    @Test func modal_acikken_komutlar_kapali() {
+        let d = kabukKomutDurumu(asama: .hazir, kilitli: false, modalAcik: true)
+        #expect(!d.yeniKesifEtkin && !d.paletEtkin && !d.gezinmeEtkin)
     }
 
     @Test func palet_durumun_kendisiyle_kapanir_ve_geri_gelmez() async {

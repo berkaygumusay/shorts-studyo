@@ -33,7 +33,9 @@ final class UygulamaModeli {
     }()
 
     var kilitli: Bool { acilis.model?.kilitli ?? false }
-    var komutlar: KabukKomutDurumu { kabukKomutDurumu(asama: acilis.asama, kilitli: kilitli) }
+    var komutlar: KabukKomutDurumu {
+        kabukKomutDurumu(asama: acilis.asama, kilitli: kilitli, modalAcik: acilis.model?.silmeOnayi != nil)
+    }
     var paletGorunur: Bool { palet.acik }
 
     /// Ana pencere görünür ve anahtar mı (kapalıyken ya da Ayarlar öndeyken hayır).
@@ -52,7 +54,8 @@ final class UygulamaModeli {
 
     /// Menü ⌘K'si pencereyi öne getirmeden önce `anaPencereOnde`'yi okur; karar çekirdekte (`PaletModeli.menudenDegistir`).
     func paletDegistir(anaPencereOnde: Bool = true) {
-        if komutlar.paletEtkin { acilis.model?.seciliRapor?.kapat() }   // ⌘K açık raporu kapatır, sonra palet açılır/kapanır
+        guard komutlar.paletEtkin else { return }
+        acilis.model?.seciliRapor?.kapat()   // ⌘K açık raporu kapatır, sonra palet açılır/kapanır
         palet.menudenDegistir(anaPencereOnde: anaPencereOnde)
     }
     func paletKapat() { palet.kapat() }

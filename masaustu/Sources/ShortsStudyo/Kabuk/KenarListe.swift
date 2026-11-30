@@ -70,7 +70,7 @@ private struct GezinmeSatiri: View {
                 Text(verbatim: ad).font(Tema.Yazi.ikincil).foregroundStyle(secili ? Tema.parlak : Tema.acik).lineLimit(1)
                 Spacer(minLength: Tema.Bosluk.xs)
                 if let n = gorunenSayac {
-                    Text("\(n)").font(Tema.Yazi.kucuk).monospacedDigit().foregroundStyle(Tema.solukGumus)
+                    Text(verbatim: "\(n)").font(Tema.Yazi.kucuk).monospacedDigit().foregroundStyle(Tema.solukGumus)
                         .accessibilityHidden(true)
                 } else if !kisayol.isEmpty {
                     Text(verbatim: kisayol).font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus).accessibilityHidden(true)
@@ -84,15 +84,44 @@ private struct GezinmeSatiri: View {
     }
 }
 
-/// Kayıt satırı: hepsi 40 pt, iki satır (ad 13, durum 12); ad satırın tam genişliğini kullanır, uzunsa sonu kesilir.
-/// Seçili satırda durum A3A3A8 (yüzey3 üstünde okunur).
+/// Kayıt satırı: iki satırlı gezinme düğmesinin üzerinde ayrı bir eylem menüsü.
 private struct KayitSatiri: View {
+    let model: StudyoModeli
     let kayit: KenarKaydi
+    let menu: KenarMenusu?
     let secili: Bool
     let alan: Namespace.ID
     let eylem: () -> Void
+    @Environment(\.zorlaHal) private var zorla
+    @State private var uzerinde = false
+    @FocusState private var odak: Odak?
+
+    private enum Odak: Hashable { case satir, eylemler }
+
+    private var menuGorunur: Bool {
+        menu != nil && (uzerinde || odak != nil || zorla == .hover || zorla == .odak)
+    }
 
     var body: some View {
+        if let menu {
+            gezinme
+                .contextMenu { menuOgeleri(menu) }
+                .accessibilityActions {
+                    if menu.yenidenAdlandir, case .is(let ad, _) = menu.hedef {
+                        yenidenAdlandirDugmesi(ad)
+                    }
+                    if menu.sil == .uygun {
+                        silmeDugmesi(menu, baslik: "Sil")
+                    }
+                }
+                .overlay(alignment: .trailing) { menuDugmesi(menu) }
+                .onHover { uzerinde = $0 }
+        } else {
+            gezinme
+        }
+    }
+
+    private var gezinme: some View {
         Button(action: eylem) {
             HStack(spacing: Tema.Bosluk.s) {
                 SimgeSutunu { KayitIsaretiGorunumu(isaret: kayit.kayitIsareti) }
@@ -104,12 +133,68 @@ private struct KayitSatiri: View {
                 }
                 Spacer(minLength: 0)
             }
+            .padding(.trailing, menuGorunur ? Tema.Boy.kenarMenu + Tema.Bosluk.xs : 0)
             .frame(minHeight: Tema.Boy.kenarSatirIki)
         }
         .buttonStyle(KenarSatirStili(secili: secili, alan: alan)).focusEffectDisabled()
+        .focused($odak, equals: .satir)
         .help(Text(verbatim: kayit.ad))
         .accessibilityLabel(Text(verbatim: "\(kayit.ad), \(kayit.durum)"))
         .accessibilityAddTraits(secili ? .isSelected : [])
+    }
+
+    private func menuDugmesi(_ menu: KenarMenusu) -> some View {
+        let etiket = "\(kayit.ad) için eylemler"
+        let ipucu = menu.silmeNedeni.map { "\(etiket)\n\($0)" } ?? etiket
+        return Menu {
+            menuOgeleri(menu)
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(Tema.Yazi.simge13)
+                .foregroundStyle(Tema.acik)
+                .frame(width: Tema.Boy.kenarMenu, height: Tema.Boy.kenarMenu)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .focused($odak, equals: .eylemler)
+        .frame(width: Tema.Boy.kenarMenu, height: Tema.Boy.kenarMenu)
+        .padding(.trailing, Tema.Bosluk.s)
+        .opacity(menuGorunur ? 1 : 0)
+        .allowsHitTesting(menuGorunur)
+        .disabled(!menuGorunur)
+        .accessibilityHidden(!menuGorunur)
+        .accessibilityLabel(Text(verbatim: etiket))
+        .help(Text(verbatim: ipucu))
+    }
+
+    @ViewBuilder
+    private func menuOgeleri(_ menu: KenarMenusu) -> some View {
+        if menu.yenidenAdlandir, case .is(let ad, _) = menu.hedef {
+            yenidenAdlandirDugmesi(ad)
+        }
+        if let uygunluk = menu.sil {
+            Divider()
+            silmeDugmesi(menu, baslik: "Sil…")
+                .disabled(uygunluk != .uygun)
+            if uygunluk != .uygun {
+                Text(verbatim: menu.silmeNedeni ?? "")
+                    .disabled(true)
+            }
+        }
+    }
+
+    private func yenidenAdlandirDugmesi(_ ad: String) -> some View {
+        let baslik = "Yeniden adlandır"
+        return Button { model.baslikDuzenlemeyiAc(ad: ad) } label: {
+            Label(baslik, systemImage: "pencil")
+        }
+    }
+
+    private func silmeDugmesi(_ menu: KenarMenusu, baslik: String) -> some View {
+        Button(role: .destructive) { model.silmeyiAc(menu.hedef) } label: {
+            Label(baslik, systemImage: "trash")
+        }
     }
 }
 
@@ -231,7 +316,7 @@ struct KenarListe: View {
                             case .baslik(let b, let adet):
                                 bolum(b.baslik, adet: adet)
                             case .kayit(let k):
-                                KayitSatiri(kayit: k, secili: model.rota == k.rota, alan: oynatma) { uygulama.git(k.rota) }
+                                kayitSatiri(k)
                                     .id(KenarKimligi.kayit(oge.id))
                             }
                         }
@@ -247,6 +332,11 @@ struct KenarListe: View {
                 // Seçili satır kaydırma alanının dışındaysa görünür kılınır: rota değişince, ilk açılışta ve satır listeye geç girince (bir kez).
                 .onChange(of: model.rota) { kaydir(okuyucu) }
                 .onChange(of: seciliKimlik) { kaydir(okuyucu) }
+                .onChange(of: model.basligiDuzenlenen, initial: true) { _, ad in
+                    if let ad, let kayit = bolumler.tumu.first(where: { $0.rota == .isKaydi(ad) }) {
+                        okuyucu.scrollTo(KenarKimligi.kayit(KenarListeOgesi.kayit(kayit).id), anchor: .center)
+                    }
+                }
                 .onAppear { kaydir(okuyucu) }
             }
             KenarAlti(uygulama: uygulama, model: model, alan: oynatma)
@@ -260,6 +350,17 @@ struct KenarListe: View {
         .onChange(of: model.durum) {
             todolar.yenile()
             kuyruk.yenile()
+        }
+    }
+
+    @ViewBuilder
+    private func kayitSatiri(_ k: KenarKaydi) -> some View {
+        if case .isKaydi(let ad) = k.rota, model.basligiDuzenlenen == ad {
+            BaslikDuzenlemeSatiri(model: model, ad: ad, mevcut: k.ad)
+        } else {
+            KayitSatiri(model: model, kayit: k,
+                       menu: kenarMenusu(kayit: k, durum: model.durum, yetenek: model.yetenek),
+                       secili: model.rota == k.rota, alan: oynatma) { uygulama.git(k.rota) }
         }
     }
 
