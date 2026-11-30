@@ -10,6 +10,7 @@ import {
   cekimleriKur,
   metniDondur,
   onayliMetniDogrula,
+  oyunBirlestirKurallari,
   paketiKur,
   boyutOnbelleginiTemizle,
   ffprobeBoyut,
@@ -142,6 +143,21 @@ describe("onayliMetniDogrula", () => {
   });
 });
 
+describe("oyunBirlestirKurallari", () => {
+  it("iki ve üç kelimeli oyun adlarını girdi sırasında ve birer kez tutar", () => {
+    expect(oyunBirlestirKurallari({
+      ad: "Grand Theft Auto VI", kisa_ad: "GTA 6", takma_adlar: ["GTA VI", "GTA6", "Grand Theft Auto 6", "GTA 6"],
+    })).toEqual([["GTA", "6", "GTA 6"], ["GTA", "VI", "GTA VI"]]);
+    expect(oyunBirlestirKurallari({
+      ad: "Red Dead Redemption 2", kisa_ad: "RDR2", takma_adlar: ["Red Dead 2"],
+    })).toEqual([["Red", "Dead", "2", "Red Dead 2"]]);
+  });
+
+  it("31 karakterlik kelimeyi ve 30 karakteri aşan birleşik adı atlar", () => {
+    expect(oyunBirlestirKurallari({ ad: `${"x".repeat(31)} 2`, kisa_ad: `${"x".repeat(29)} 2` })).toEqual([]);
+  });
+});
+
 describe("cekimleriKur", () => {
   it("taslaktaki izinli alanları alır, sunucu alanlarını yazar", () => {
     const { h, cikti } = kur();
@@ -154,7 +170,7 @@ describe("cekimleriKur", () => {
       kelimeler: "zaman/anlatim.json",
       kaynak_ses_db: null,
       muzik: { dosya: "ses/muzik.wav" },
-      altyazi: { birlestir: [] },
+      altyazi: { birlestir: [["GTA", "6", "GTA 6"], ["GTA", "VI", "GTA VI"]] },
       kunye: { y: 392 },
     });
     expect(cikti.cekimler).toHaveLength(4);
@@ -196,7 +212,7 @@ describe("cekimleriKur", () => {
     expect(cikti.ayar.kaynak_ses_db).toBeNull();
     expect(cikti.ayar.muzik).toEqual({ dosya: "ses/muzik.wav", ofset: 1.5, db: -20, konusmada_kis_db: -8 });
     expect(cikti.ayar).not.toHaveProperty("ust_baslik");
-    expect(cikti.ayar.altyazi).toEqual({ birlestir: [["GTA", "6", "GTA 6"]] });
+    expect(cikti.ayar.altyazi).toEqual({ birlestir: [["GTA", "6", "GTA 6"], ["GTA", "VI", "GTA VI"]] });
     expect(cikti.ayar.kunye).toEqual({ y: 392 });
     expect(cikti.ayar.sayac).toEqual([{ t: 1, metin: "1/3" }]);
     expect(cikti.ayar.flas).toEqual([{ t: 1.5, sure_once: 0.1, guc: 0.8 }, { t: 3 }]);
@@ -206,6 +222,55 @@ describe("cekimleriKur", () => {
     expect(Object.keys(cikti.kaynaklar)).toEqual(["A", "B"]);
     expect(cikti).not.toHaveProperty("sfx");
     expect(Object.keys(cikti).sort()).toEqual(["ayar", "cekimler", "kaynaklar"]);
+  });
+
+  it("otomatik oyun kurallarını ajan kurallarından sonra ekler, birebir eşleşeni atlar", () => {
+    const t = taslak((x) => {
+      x.ayar.altyazi = { birlestir: [["old", "-school", "old-school"], ["gta", "6", "gta 6"], ["GTA", "VI", "GTA VI"]] };
+    });
+    expect(kur(t).cikti.ayar.altyazi.birlestir).toEqual([
+      ["old", "-school", "old-school"], ["gta", "6", "gta 6"], ["GTA", "VI", "GTA VI"], ["GTA", "6", "GTA 6"],
+    ]);
+  });
+
+  it("20 kural sınırında ajan kurallarına öncelik verir", () => {
+    const ajan = Array.from({ length: 19 }, (_, i) => ["Part", String(i), `Part ${i}`]);
+    const t = taslak((x) => { x.ayar.altyazi = { birlestir: ajan }; });
+    expect(kur(t).cikti.ayar.altyazi.birlestir).toEqual([...ajan, ["GTA", "6", "GTA 6"]]);
+  });
+
+  it("SHA denetimli tabloyu yeniden dondururken oyun kurallarını yinelemez", () => {
+    const t = taslak((x) => { x.ayar.altyazi = { birlestir: [["old", "-school", "old-school"]] }; });
+    const { h, cikti } = kur(t);
+    cekimleriDogrula(s.koklar, s.ad, h);
+    const yeniSha = cekimleriKur(s.koklar, s.ad, kayit(), cikti, sabitSure(6), () => ({ w: 1920, h: 1080, sure: 60 }),
+      undefined, undefined, { donmus: cikti });
+    expect(yeniSha).toBe(h);
+    const yeniden = JSON.parse(readFileSync(join(s.is, "cekimler.json"), "utf8"));
+    expect(yeniden.ayar.altyazi.birlestir).toEqual([
+      ["old", "-school", "old-school"], ["GTA", "6", "GTA 6"], ["GTA", "VI", "GTA VI"],
+    ]);
+  });
+
+  it("eski SHA denetimli tabloyu aynı işe korur, yeni çıktıya oyun kurallarını ekler", () => {
+    const { cikti } = kur();
+    const eskiKurallar = [["old", "-school", "old-school"]];
+    cikti.ayar.altyazi = { birlestir: eskiKurallar };
+    const eskiBaytlar = JSON.stringify(cikti, null, 1) + "\n";
+    boz(join(s.is, "cekimler.json"), eskiBaytlar);
+    const eskiSha = sha(eskiBaytlar);
+    cekimleriDogrula(s.koklar, s.ad, eskiSha);
+
+    const olc = () => ({ w: 1920, h: 1080, sure: 60 });
+    const secenek = { donmus: cikti };
+    expect(cekimleriKur(s.koklar, s.ad, kayit(), cikti, sabitSure(6), olc, undefined, undefined, secenek)).toBe(eskiSha);
+
+    const varyant = join(s.koklar.isler, "varyant");
+    mkdirSync(join(varyant, "ses"), { recursive: true });
+    writeFileSync(join(varyant, "kaynaklar.json"), readFileSync(join(s.is, "kaynaklar.json")));
+    cekimleriKur(s.koklar, "varyant", kayit(), cikti, sabitSure(6), olc, undefined, undefined, secenek);
+    const yeni = JSON.parse(readFileSync(join(varyant, "cekimler.json"), "utf8"));
+    expect(yeni.ayar.altyazi.birlestir).toEqual([["old", "-school", "old-school"], ["GTA", "6", "GTA 6"], ["GTA", "VI", "GTA VI"]]);
   });
 
   it("varsayılan oyunda ayar.oyun yazılmaz, başka oyunda kayıttaki oyun yazılır", () => {
@@ -458,7 +523,7 @@ describe("değer doğrulama", () => {
 
   it("altyazi.birlestir kuralları: geçerliler geçer, yeniden yazanlar reddedilir", () => {
     const ok = [["GTA", "6", "GTA 6"], ["2", "a", ".m.", "2AM"]];
-    expect(kur(ayar({ altyazi: { birlestir: ok } })).cikti.ayar.altyazi.birlestir).toEqual(ok);
+    expect(kur(ayar({ altyazi: { birlestir: ok } })).cikti.ayar.altyazi.birlestir).toEqual([...ok, ["GTA", "VI", "GTA VI"]]);
     for (const kotu of [["GTA", "6", "FIFA"], ["GTA"], ["a", "a"], ["a", "", "a"], [1, 2, "12"], ["x".repeat(31), "y", "z"], "GTA"]) {
       expect(() => kur(ayar({ altyazi: { birlestir: [kotu] } })), JSON.stringify(kotu)).toThrow(Reddedildi);
     }
