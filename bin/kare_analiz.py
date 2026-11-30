@@ -8,6 +8,7 @@ import argparse
 import json
 import math
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -82,9 +83,24 @@ def siyah_bant(satirlar):
     return int(np.count_nonzero(np.logical_and.accumulate(siyah)))
 
 
-def olc(video, boyut, pencereler, donus_suzgeci):
+class CozmeHatasi(ValueError):
+    pass
+
+
+def olc(video, boyut, pencereler, donus_suzgeci, *, donanim=False):
+    if donanim and sys.platform == "darwin":
+        try:
+            return olc_tek(video, boyut, pencereler, donus_suzgeci, ("-hwaccel", "videotoolbox"))
+        except CozmeHatasi:
+            print("UYARI: donanım çözücü başarısız, yazılıma düşüldü (kare_analiz)", file=sys.stderr, flush=True)
+            pencereler.seek(0)
+            pencereler.truncate()
+    return olc_tek(video, boyut, pencereler, donus_suzgeci, ())
+
+
+def olc_tek(video, boyut, pencereler, donus_suzgeci, giris_secenekleri):
     komut = ["ffmpeg", "-nostdin", "-v", "error", "-xerror", "-protocol_whitelist", "file,pipe",
-             *(["-noautorotate"] if donus_suzgeci else []), "-i", str(video), "-map", "0:v:0",
+             *(["-noautorotate"] if donus_suzgeci else []), *giris_secenekleri, "-i", str(video), "-map", "0:v:0",
              "-vf", donus_suzgeci + "fps=2,scale=320:-2,format=gray",
              "-an", "-sn", "-dn", "-threads:v", "1", "-f", "rawvideo", "-"]
     parlaklik, lap, farklar, donuk_farklar = [], [], [], []
@@ -93,12 +109,14 @@ def olc(video, boyut, pencereler, donus_suzgeci):
     bant_siniri = boyut[0] * 12 // 100
     onceki = None
     onceki_ust = onceki_alt = 0
+    eksik_kare = False
     with tempfile.TemporaryFile() as stderr, subprocess.Popen(
             komut, stdout=subprocess.PIPE, stderr=stderr) as surec:
         try:
             while veri := surec.stdout.read(enerji.size):
                 if len(veri) != enerji.size:
-                    raise ValueError("eksik ham kare")
+                    eksik_kare = True
+                    break
                 i = len(parlaklik)
                 if i and i % PENCERE_ORNEK == 0:
                     enerji.tofile(pencereler)
@@ -123,11 +141,16 @@ def olc(video, boyut, pencereler, donus_suzgeci):
         except BaseException:
             surec.kill()
             raise
-        if surec.wait():
+        kod = surec.wait()
+        if kod == 255 or any(kod in (-iptal, 128 + iptal) for iptal in (signal.SIGINT, signal.SIGKILL, signal.SIGTERM)):
+            raise SystemExit(128 - kod if kod < 0 else kod)
+        if eksik_kare:
+            raise CozmeHatasi("eksik ham kare")
+        if kod:
             stderr.seek(0)
-            raise ValueError(f"ffmpeg: {hata_metni(stderr.read().decode(errors='replace'))}")
+            raise CozmeHatasi(f"ffmpeg: {hata_metni(stderr.read().decode(errors='replace'))}")
     if not parlaklik:
-        raise ValueError("ornek kare yok")
+        raise CozmeHatasi("ornek kare yok")
     enerji.tofile(pencereler)
     pencereler.seek(0)
     n = len(parlaklik)
@@ -228,13 +251,13 @@ def kadrajlar(pencereler, boyut, kutular, farklar, sure):
         yield {"bas": bas, "son": round(min(bas + PENCERE, sure), 2), "x": x, "y": y}
 
 
-def analiz(video):
+def analiz(video, *, donanim=False):
     w, h, sure, donus_suzgeci = kaynak_bilgisi(video)
     # scale=320:-2, orani koruyan yuksekligi en yakin cift sayiya yuvarlar.
     boyut = (max(2, 2 * ((GENISLIK * h + w) // (2 * w))), GENISLIK)
     # Katmanlar son kareden sonra belli olur. Pencere haritalari RAM yerine gecici dosyada tutulur.
     with tempfile.TemporaryFile() as pencereler:
-        parlaklik, lap, fark, donuk_fark, kutular = olc(video, boyut, pencereler, donus_suzgeci)
+        parlaklik, lap, fark, donuk_fark, kutular = olc(video, boyut, pencereler, donus_suzgeci, donanim=donanim)
         sure = sure or len(parlaklik) / HZ
         return {"surum": 1, "kaynak": {"w": w, "h": h, "sure": round(sure, 2)}, "ornek_hz": HZ,
                 "kotu": kotu_araliklar(parlaklik, lap, donuk_fark, sure),
@@ -246,9 +269,10 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("video", type=Path)
     ap.add_argument("--cikti", required=True, type=Path)
+    ap.add_argument("--donanim", action="store_true", help="macOS'ta VideoToolbox'u dene")
     a = ap.parse_args()
     try:
-        veri = analiz(a.video.resolve())
+        veri = analiz(a.video.resolve(), donanim=a.donanim)
         with tempfile.TemporaryDirectory(dir=a.cikti.parent) as gecici:
             ara = Path(gecici) / "analiz.json"
             ara.write_text(json.dumps(veri, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")

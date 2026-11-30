@@ -10,7 +10,7 @@ Damga: sol üstte sarı yazı, siyah kutu; yazı tipi montaj/font/Montserrat.ttf
 
 Kullanım:
   kare_sayfasi.py <video> --cikti <yol> (--aralik SN | --zamanlar t1,t2,… | --fps N --sure SN)
-                  --kare GxY --izgara SxR [--damga hms|sn]
+                  --kare GxY --izgara SxR [--damga hms|sn] [--donanim]
   Yükseklik -1 ise en-boy oranı korunur. Çıktı yolunda %02d varsa sayfalar 1'den başlayarak numaralanır
   (36 karelik sayfalar vb.); yoksa tek dosya üretilir. --zamanlar'da kare çıkmayan (video sonunu aşan)
   zaman atlanır ve stderr'e yazılır; hiç kare çıkmazsa hata. --aralik/--fps'te i. kare, zamanı i*adım'ı ilk
@@ -19,6 +19,7 @@ Kullanım:
 import argparse
 import json
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -64,8 +65,23 @@ def damga_metni(t, biçim):
     return f"{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}"
 
 
-def ffmpeg(args, olumcul=True, ek_secenek=("-v", "error")):
-    r = subprocess.run(["ffmpeg", "-nostdin", *ek_secenek, "-y", *args], capture_output=True, text=True, errors="replace")
+def ffmpeg(args, olumcul=True, ek_secenek=("-v", "error"), *, donanim=False):
+    komut = ["ffmpeg", "-nostdin", *ek_secenek, "-y", *args]
+    for donanimli in (True, False) if donanim and sys.platform == "darwin" else (False,):
+        deneme = komut
+        if donanimli:
+            giris = komut.index("-i")
+            deneme = [*komut[:giris], "-hwaccel", "videotoolbox", *komut[giris:]]
+        r = subprocess.run(deneme, capture_output=True, text=True, errors="replace")
+        kod = r.returncode
+        if kod == 255 or any(kod in (-iptal, 128 + iptal) for iptal in (signal.SIGINT, signal.SIGKILL, signal.SIGTERM)):
+            raise SystemExit(128 - kod if kod < 0 else kod)
+        if not kod or not donanimli:
+            break
+        print("UYARI: donanım çözücü başarısız, yazılıma düşüldü (kare_sayfasi)", file=sys.stderr, flush=True)
+        hedef = Path(args[-1])
+        for dosya in hedef.parent.glob(hedef.name.replace("%05d", "[0-9]" * 5)):
+            dosya.unlink()
     if r.returncode and olumcul:
         satirlar = [x for x in r.stderr.strip().splitlines() if x.strip() and "Parsed_showinfo" not in x]
         hata("ffmpeg başarısız: " + (satirlar or ["?"])[-1])
@@ -87,6 +103,7 @@ def gecikme(video):
 def kareleri_cikar(a, g, y, tmp):
     """-> [(zaman, dosya)]"""
     olcek = f"scale={g}:{y}"
+    donanim = getattr(a, "donanim", False)
     cikan = []
     if a.zamanlar:
         try:
@@ -97,7 +114,7 @@ def kareleri_cikar(a, g, y, tmp):
         for i, t in enumerate(zamanlar):
             f = tmp / f"{i:05d}.jpg"
             ffmpeg(["-ss", f"{t:.3f}", "-i", a.video, "-frames:v", "1", "-vf", olcek, "-q:v", "2", str(f)],
-                   olumcul=False)
+                   olumcul=False, donanim=donanim)
             if f.exists():
                 cikan.append((t, f))
             else:
@@ -124,7 +141,7 @@ def kareleri_cikar(a, g, y, tmp):
     suzgec = (f"select='{ilk}(isnan(prev_selected_t)+gte(t,(floor((prev_selected_t+0.002)/{ad})+1)*{ad}-0.002)){sinir}',"
               f"{olcek},showinfo")
     r = ffmpeg([*giris_sinir, "-i", a.video, "-vf", suzgec, "-fps_mode", "passthrough", "-q:v", "2", str(tmp / "%05d.jpg")],
-               ek_secenek=["-v", "info", "-nostats"])
+               ek_secenek=["-v", "info", "-nostats"], donanim=donanim)
     gercek = [float(m.group(1)) for m in (re.search(r"pts_time:\s*(-?[\d.]+)", x) for x in r.stderr.splitlines()
                                           if "Parsed_showinfo" in x) if m]
     dosyalar = sorted(tmp.glob("*.jpg"))
@@ -165,6 +182,7 @@ def main():
     ap.add_argument("--kare", required=True)
     ap.add_argument("--izgara", required=True)
     ap.add_argument("--damga", choices=["hms", "sn"], default=None)
+    ap.add_argument("--donanim", action="store_true", help="macOS'ta VideoToolbox'u dene")
     a = ap.parse_args()
 
     if not Path(a.video).is_file():
