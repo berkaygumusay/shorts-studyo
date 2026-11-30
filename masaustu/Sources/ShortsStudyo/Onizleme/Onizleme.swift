@@ -301,7 +301,7 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         let uretim: Set<String> = ["asama_sureleri", "kontrol_yapisal", "cekimler"]
         let planlama: Set<String> = ["todolar", "kuyruk"]
         let bitti = planlama.union(["yayin_paketi", "varyantlar", "cekim_yeniden", "muzik_degistir"])
-        if kenarSenaryosu {
+        if kenarSenaryosu || OnizlemeVerileri.anaEtkilesimSenaryolari.contains(senaryo ?? "") {
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: planlama.union(OnizlemeVerileri.kenarYetenekleri)))
         }
         switch bittiSenaryosu {
@@ -474,7 +474,7 @@ private struct OnizlemeOlayKaynagi: OlayKaynagi {
 }
 
 enum Onizleme {
-    static let ekranlar: [String] = ["kabuk", "kilit", "acilamadi", "ayarlar", "ayarlar-temizle", "uyari", "palet", "yeni-kesif", "tur", "konu", "kesif-calisiyor", "kesif-hata",
+    static let ekranlar: [String] = ["kilit", "acilamadi", "ayarlar", "ayarlar-temizle", "uyari", "palet", "yeni-kesif", "tur", "konu", "kesif-calisiyor", "kesif-hata",
                             "metin", "metin-muzik-onay", "metin-cakisma", "metin-uyari", "metin-dar", "uretim", "uretim-hata", "rapor", "bitti", "bitti-dar", "paket", "paket-eksik",
                             "tur-uzun", "konu-cok", "konu-bos", "oyun-secimi", "sirada", "ulasilamiyor", "aciliyor", "konum-uzun", "gorsel-galeri", "bilesenler", "kenar-dip"] +
         OnizlemeVerileri.anaSenaryolari + OnizlemeVerileri.galeriSenaryolari + OnizlemeVerileri.kitaplikSenaryolari +
@@ -648,6 +648,10 @@ enum Onizleme {
             } else {
                 try await bekle("durum") { m.durum != nil }
                 try await bekle("önceki videolar") { m.paketListesi.yuklendi }
+                if OnizlemeVerileri.anaEtkilesimSenaryolari.contains(ad) {
+                    let ozellikler = OnizlemeVerileri.kenarYetenekleri.union(["kuyruk"])
+                    try await bekle("ana sayfa eylemleri") { ozellikler.allSatisfy { m.yetenek($0) } }
+                }
                 if galeriSenaryosu {
                     try await bekle("galeri yetenekleri") { m.yetenek("kontrol_yapisal") && m.yetenek("asama_sureleri") }
                 }
@@ -704,7 +708,9 @@ enum Onizleme {
             return { (o: UretimOturumu) in o.rapor.ac() }
         }()
         let tam = AnyView(govde.environment(\.kenarMalzemeli, false).environment(\.gorselYukle, false)
-            .environment(\.onizlemeGorseli, { OnizlemeGorselleri.resim(anahtar: $0, oran: $1) }).environment(\.zorlaHal, s.hal)
+            .environment(\.onizlemeGorseli, { OnizlemeGorselleri.resim(anahtar: $0, oran: $1) })
+            .environment(\.zorlaHal, s.hal ?? (ad == "ana-hover" ? .hover : nil))
+            .environment(\.anaOynatmaOnizlemesi, ad == "ana-oynatma")
             .environment(\.onizlemePaletSorgusu, ad == "palet-sonuc" ? "gizem" : (ad == "palet-bos" ? "zzz" : nil))
             .environment(\.galeriOnizlemeBaslangici, OnizlemeVerileri.galeriBaslangici(senaryo: ad))
             .environment(\.kitaplikOnizlemeBaslangici, kitaplikBaslangici)

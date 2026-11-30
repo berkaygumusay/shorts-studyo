@@ -55,6 +55,7 @@ enum Tema {
     static let hataCerceve = Color(hex: 0xE5484D).opacity(0.35)
 
     static let playheadPay = Color.black.opacity(0.55)
+    static let anaDenetimZemini = yuzey1.opacity(0.85)
     static let halka = Color(hex: 0xF5F5F6)
     static let halkaSoluk = Color.white.opacity(0.16)
     static let golge = Color(hex: 0x000000)
@@ -186,7 +187,7 @@ enum Tema {
         static let alanCerceve: CGFloat = 1, alanCerceveOdak: CGFloat = 1.5, alanHalka: CGFloat = 3
         static let isaretNokta: CGFloat = 6, isaretHalka: CGFloat = 8, isaretCizgi: CGFloat = 2, isaretHalkaCizgi: CGFloat = 1.5
         // Ana sayfa: 12 sütunlu ızgara (oluk 16), kart 84, kare kutusu 72, canlı kart 176
-        static let oynatDaire: CGFloat = 44
+        static let oynatDaire: CGFloat = 44, anaDenetim: CGFloat = 24, anaAyirac: CGFloat = 1
         static let afisOrani: CGFloat = 9.0 / 16.0, afisKirpma: CGFloat = 1.45, afisYukOrani: CGFloat = 0.25
         static let iskeletBaslik: CGFloat = 14, iskeletKucuk: CGFloat = 90, iskeletOrta: CGFloat = 120, iskeletBuyuk: CGFloat = 150
         static let kahramanIzgaraEsigi: CGFloat = 900
@@ -198,7 +199,7 @@ enum Tema {
         static let konuKucukKareEn: CGFloat = 48, konuKucukKareBoy: CGFloat = 27
         static let kanitNokta: CGFloat = 6, kanitNoktaAralik: CGFloat = 3
         static let kareEtiketYatayPay: CGFloat = 6, kareEtiketDikeyPay: CGFloat = 2
-        static let canliKart: CGFloat = 176, canliKare: CGFloat = 99, canliCubuk: CGFloat = 5, sSatir: CGFloat = 30
+        static let canliKart: CGFloat = 176, canliKare: CGFloat = 99, canliCubuk: CGFloat = 5, canliIcPay: CGFloat = 20, sSatir: CGFloat = 30
         static let afisEnAz: CGFloat = 128, afisEnCok: CGFloat = 200, eylemCagrisi: CGFloat = 30, adimKart: CGFloat = 168
         static let galeriAfisEn: CGFloat = 168, galeriAramaEnCok: CGFloat = 360, galeriOynaticiEnCok: CGFloat = 240
         static let kenarDisk: CGFloat = 24, simgeSutunu: CGFloat = 16, durumRozeti: CGFloat = 56, durumRozetiKucuk: CGFloat = 36

@@ -32,7 +32,7 @@ struct OnizlemeTestleri {
             #expect(Onizleme.ekranlar.contains(ad), "\(ad)")
             #expect(OnizlemeVerileri.anaSenaryolari.contains(ad), "\(ad)")
         }
-        // Dolu ana sayfa dört bölümün hepsini ve en az beş oyunu gösterir.
+        // Dolu senaryonun kenar listesi bütün bölümleri, ana sayfa en az beş oyunu alır.
         let dolu = OnizlemeVerileri.anaDurum(senaryo: "ana")
         let paket = PaketOzeti(kimlik: "2026-11-21-bigfoot", ad: "bigfoot", tarih: "2026-11-21")
         let b = kenarBolumleri(durum: dolu, paketler: [paket])
@@ -44,6 +44,21 @@ struct OnizlemeTestleri {
         let uzun = kenarBolumleri(durum: OnizlemeVerileri.anaDurum(senaryo: "kenar-uzun"), paketler: OnizlemeVerileri.anaPaketler(senaryo: "kenar-uzun")?.paketler ?? [PaketOzeti]())
         #expect(uzun.tumu.count >= 20)
         #expect(OnizlemeVerileri.anaDurum(senaryo: "tur") == nil)   // ana ailesi dışı: fikstür dosyası
+    }
+
+    @Test(arguments: ["kabuk", "ana-hover", "ana-oynatma"])
+    func anaSayfaEtkilesimSenaryolari(ad: String) {
+        #expect(Onizleme.ekranlar.contains(ad))
+        #expect(Onizleme.ayristir([ad, "a.png", "--hal", "hover"])?.hal == .hover)
+        let durum = OnizlemeVerileri.anaDurum(senaryo: ad)
+        let paketler = OnizlemeVerileri.anaPaketler(senaryo: ad)?.paketler ?? []
+        let sayfa = anaSayfa(durum: durum, paketler: paketler)
+        #expect(sayfa.surenler.contains { $0.kayitIsareti == .sirada })
+        #expect(sayfa.sonVideolar.first?.rota == .isKaydi("is-gta6-ufo"))
+        #expect(sayfa.sonVideolar.contains {
+            if case .paket = $0.rota { return true }
+            return false
+        })
     }
 
     @Test(arguments: 0..<OnizlemeGorselleri.sahneSayisi) func sahneCizilirVeBosDegildir(n: Int) throws {

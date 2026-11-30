@@ -33,13 +33,13 @@ extension EnvironmentValues {
 /// kayıt değişince (`.id`) sahne, onunla yükleyici, SSE akışı ve istek kapıları bırakılır.
 struct EkranYonlendirici: View {
     let model: StudyoModeli
-    /// Ana sayfanın gezinmesi (kapı denetimi `UygulamaModeli.git`'te).
-    let git: (Rota) -> Void
+    let uygulama: UygulamaModeli
 
     var body: some View {
+        let git = uygulama.git
         switch model.rota {
         case .ana:
-            AnaSayfaEkrani(model: model, git: git).id(model.rota)
+            AnaSayfaEkrani(model: model, uygulama: uygulama).id(model.rota)
         case .galeri:
             GaleriEkrani(model: model, git: git).id(model.rota)
         case .kitaplik:

@@ -105,13 +105,13 @@ private struct KayitSatiri: View {
     var body: some View {
         if let menu {
             gezinme
-                .contextMenu { menuOgeleri(menu) }
+                .contextMenu { kenarMenuOgeleri(menu, model: model, adlandir: model.baslikDuzenlemeyiAc(ad:)) }
                 .accessibilityActions {
                     if menu.yenidenAdlandir, case .is(let ad, _) = menu.hedef {
-                        yenidenAdlandirDugmesi(ad)
+                        yenidenAdlandirDugmesi(ad, adlandir: model.baslikDuzenlemeyiAc(ad:))
                     }
                     if menu.sil == .uygun {
-                        silmeDugmesi(menu, baslik: "Sil")
+                        silmeDugmesi(menu, model: model, baslik: "Sil")
                     }
                 }
                 .overlay(alignment: .trailing) { menuDugmesi(menu) }
@@ -147,7 +147,7 @@ private struct KayitSatiri: View {
         let etiket = "\(kayit.ad) için eylemler"
         let ipucu = menu.silmeNedeni.map { "\(etiket)\n\($0)" } ?? etiket
         return Menu {
-            menuOgeleri(menu)
+            kenarMenuOgeleri(menu, model: model, adlandir: model.baslikDuzenlemeyiAc(ad:))
         } label: {
             Image(systemName: "ellipsis")
                 .font(Tema.Yazi.simge13)
@@ -167,34 +167,35 @@ private struct KayitSatiri: View {
         .accessibilityLabel(Text(verbatim: etiket))
         .help(Text(verbatim: ipucu))
     }
+}
 
-    @ViewBuilder
-    private func menuOgeleri(_ menu: KenarMenusu) -> some View {
-        if menu.yenidenAdlandir, case .is(let ad, _) = menu.hedef {
-            yenidenAdlandirDugmesi(ad)
-        }
-        if let uygunluk = menu.sil {
-            Divider()
-            silmeDugmesi(menu, baslik: "Sil…")
-                .disabled(uygunluk != .uygun)
-            if uygunluk != .uygun {
-                Text(verbatim: menu.silmeNedeni ?? "")
-                    .disabled(true)
-            }
+@MainActor @ViewBuilder
+func kenarMenuOgeleri(_ menu: KenarMenusu, model: StudyoModeli, adlandir: @escaping (String) -> Void) -> some View {
+    if menu.yenidenAdlandir, case .is(let ad, _) = menu.hedef {
+        yenidenAdlandirDugmesi(ad, adlandir: adlandir)
+    }
+    if let uygunluk = menu.sil {
+        Divider()
+        silmeDugmesi(menu, model: model, baslik: "Sil…")
+            .disabled(uygunluk != .uygun)
+        if let neden = menu.silmeNedeni {
+            Text(verbatim: neden).disabled(true)
         }
     }
+}
 
-    private func yenidenAdlandirDugmesi(_ ad: String) -> some View {
-        let baslik = "Yeniden adlandır"
-        return Button { model.baslikDuzenlemeyiAc(ad: ad) } label: {
-            Label(baslik, systemImage: "pencil")
-        }
+@MainActor
+func yenidenAdlandirDugmesi(_ ad: String, adlandir: @escaping (String) -> Void) -> some View {
+    let baslik = "Yeniden adlandır"
+    return Button { adlandir(ad) } label: {
+        Label(baslik, systemImage: "pencil")
     }
+}
 
-    private func silmeDugmesi(_ menu: KenarMenusu, baslik: String) -> some View {
-        Button(role: .destructive) { model.silmeyiAc(menu.hedef) } label: {
-            Label(baslik, systemImage: "trash")
-        }
+@MainActor
+private func silmeDugmesi(_ menu: KenarMenusu, model: StudyoModeli, baslik: String) -> some View {
+    Button(role: .destructive) { model.silmeyiAc(menu.hedef) } label: {
+        Label(baslik, systemImage: "trash")
     }
 }
 

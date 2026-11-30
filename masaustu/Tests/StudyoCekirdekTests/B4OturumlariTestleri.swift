@@ -1,6 +1,22 @@
 import Testing
 @testable import StudyoCekirdek
 
+struct KuyrukBasaAlmaTestleri {
+    @Test func hedef_basa_tasinir_kalanlarin_sirasi_korunur() {
+        let sira = ["is:a", "kesif:b", "yaz:c", "varyant:d:v-1"]
+        let durumlar: [(sira: [String], hedef: String, beklenen: [String]?)] = [
+            (sira, "is:a", ["is:a", "kesif:b", "yaz:c", "varyant:d:v-1"]),
+            (sira, "kesif:b", ["kesif:b", "is:a", "yaz:c", "varyant:d:v-1"]),
+            (sira, "varyant:d:v-1", ["varyant:d:v-1", "is:a", "kesif:b", "yaz:c"]),
+            (sira, "varyant:d", nil),
+            (["is:a"], "is:a", ["is:a"]),
+            ([], "is:a", nil),
+        ]
+        for durum in durumlar {
+            #expect(basaAlinmisSira(durum.sira, etiket: durum.hedef) == durum.beklenen)
+        }
+    }
+}
 @MainActor
 struct B4OturumlariTestleri {
     let api = SahteAPI()
@@ -182,6 +198,38 @@ struct B4OturumlariTestleri {
         #expect(await bekle { oturum.okuma.deger == yeni })
         #expect(oturum.hata == "Kuyruk bu arada değişti; yeniden okundu")
         #expect(api.cagri("kuyrukSirala") == 1 && api.cagri("kuyruk") == 1)
+    }
+
+    @Test func basa_alma_yanitindan_sonra_kuyruktaki_yeni_kayit_okunur() async throws {
+        let model = try await modelYukle(["kuyruk"])
+        defer { model.durdur() }
+        let oturum = model.kuyrukOturumu()
+        let bir = KuyrukOgesi(etiket: "is:x-1", tur: "is", ad: "x-1", baslik: nil, sira: 1, asama: nil, tahminMs: nil)
+        let iki = KuyrukOgesi(etiket: "kesif:k-1", tur: "kesif", ad: "k-1", baslik: nil, sira: 2, asama: nil, tahminMs: nil)
+        let onceki = KuyrukDurumu(calisan: nil, bekleyenler: [bir, iki])
+        let uc = KuyrukOgesi(etiket: "is:x-2", tur: "is", ad: "x-2", baslik: nil, sira: 3, asama: nil, tahminMs: nil)
+        var siraliBir = bir, siraliIki = iki
+        siraliBir.sira = 2
+        siraliIki.sira = 1
+        let siralanmis = KuyrukDurumu(calisan: nil, bekleyenler: [siraliIki, siraliBir])
+        let guncel = KuyrukDurumu(calisan: nil, bekleyenler: [siraliIki, siraliBir, uc])
+        let eskiOkuma = Kapi(iptalDuyarli: false)
+        defer { eskiOkuma.ac() }
+        oturum.okuma.uygula(onceki)
+        api.ekle("kuyruk", .tamam(durum: 200, veri: onceki), kapi: eskiOkuma, iptaliYoksay: true)
+        api.ekle("kuyruk", .tamam(durum: 200, veri: guncel))
+        api.ekle("kuyrukSirala", .tamam(durum: 200, veri: siralanmis))
+        api.ekle("durum", .tamam(durum: 200, veri: durumYaniti()))
+
+        oturum.okuma.yenile()
+        try #require(await bekle { api.cagri("kuyruk") == 1 })
+        oturum.basaAl(etiket: iki.etiket)
+        #expect(await bekle { oturum.okuma.deger == guncel })
+        #expect(api.cagri("kuyrukSirala") == 1)
+        eskiOkuma.ac()
+        #expect(await bekle { api.biten("kuyruk") == 2 })
+        await yarat()
+        #expect(oturum.okuma.deger == guncel)
     }
 
     @Test(arguments: [(false, false), (true, false), (true, true)])

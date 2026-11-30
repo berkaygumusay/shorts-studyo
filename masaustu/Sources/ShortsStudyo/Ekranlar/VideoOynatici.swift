@@ -12,8 +12,10 @@ import StudyoCekirdek
 final class VideoYoneticisi {
     private(set) var oynatici: AVPlayer?
     private(set) var hata: String?
+    private(set) var bitti = false
     @ObservationIgnored private var gozlem: NSKeyValueObservation?
     @ObservationIgnored private var bildirim: NSObjectProtocol?
+    @ObservationIgnored private var bitisBildirimi: NSObjectProtocol?
 
     func ac(url: URL, cerez: HTTPCookie?) {
         kapat()
@@ -27,6 +29,12 @@ final class VideoYoneticisi {
         bildirim = NotificationCenter.default.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main) { [weak self] n in
             let ileti = (n.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? NSError)?.localizedDescription
             Task { @MainActor in self?.hataVer(item, ileti) }
+        }
+        bitisBildirimi = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.oynatici?.currentItem === item else { return }
+                self.bitti = true
+            }
         }
         let p = AVPlayer(playerItem: item)
         p.allowsExternalPlayback = false            // AirPlay'e akmaz
@@ -56,20 +64,23 @@ final class VideoYoneticisi {
     func kapat() {
         gozlem?.invalidate(); gozlem = nil
         if let b = bildirim { NotificationCenter.default.removeObserver(b); bildirim = nil }
+        if let b = bitisBildirimi { NotificationCenter.default.removeObserver(b); bitisBildirimi = nil }
         oynatici?.pause()
         oynatici?.replaceCurrentItem(with: nil)
         oynatici = nil
         hata = nil
+        bitti = false
     }
 }
 
 /// macOS'un kendi oynatıcısı (satır içi denetimler). Görünüm kaldırılırken oynatıcı bırakılır.
 struct OynaticiGorunumu: NSViewRepresentable {
     let oynatici: AVPlayer?
+    var denetimler: AVPlayerViewControlsStyle = .inline
 
     func makeNSView(context: Context) -> AVPlayerView {
         let v = AVPlayerView()
-        v.controlsStyle = .inline
+        v.controlsStyle = denetimler
         v.videoGravity = .resizeAspect
         v.showsFullScreenToggleButton = false
         v.allowsPictureInPicturePlayback = false

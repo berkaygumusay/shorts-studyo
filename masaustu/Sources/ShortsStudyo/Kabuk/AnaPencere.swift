@@ -230,7 +230,7 @@ private struct Detay: View {
                 }
                 .padding(.horizontal, sayfaPayiAyar).padding(.top, Tema.Bosluk.m).padding(.bottom, Tema.Bosluk.s)
             }
-            EkranYonlendirici(model: model) { uygulama.git($0) }
+            EkranYonlendirici(model: model, uygulama: uygulama)
         }
         .background(Tema.zemin)
         // Eylem hatası yalnız gösterildiği ekrana aittir: gezinme ya da model değişimi (sunucu yeniden denemesi) onu siler.
