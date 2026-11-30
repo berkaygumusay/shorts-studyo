@@ -9,6 +9,13 @@ En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı
 - Kanal sahibinin talimatıyla [Vice City Portal](https://youtube.com/shorts/bVzoNQMsoYc) Herkese Açık yapıldı. Studio’nun Shorts listesi 30 Kasım 2026 tarihini ve “Yayınlandı” durumunu gösterdi. Saw / Hyde Island ve Capri / Pentagram Gizli olarak göründü.
 - Kanal sahibi kaynak klipler için izin almadığını ve kaynakların video açıklamasında belirtildiğini bildirdi.
 
+## 2026-11-30 — [BID] Animasyon hattı kuruldu (1. aşama, dal `claude/bid-asama1-83180a`)
+- `kanallar/before-it-drops/` iskeleti, `animasyon/lemo-opuscar/` (MIT, SliverStudio'dan; `.venv`/`node_modules` git dışı APFS klonu).
+- `animasyon/araclar/`: İngilizce Cartesia TTS (ağsız `tahmin`, `script/onay.json` kapısı), stil önerisi/seçimi, müzik seçimi (tekrar yok, katalog sha), karıştırma (YouTube müzikli, Instagram müziksiz), kontroller. Profiller: `animasyon/profiller/` (BID, Plak Arkası). Şablon: `animasyon/sablon/` ("Before the Premiere" girişi, "Before It Drops" künyesi).
+- Sözleşme taslağı (backend bağlanacak): `beyin/hatlar/animasyon.md`; sınıflar: `beyin/kanallar/before-it-drops/siniflar.md`.
+- Ücretsiz deneme bölümü uçtan uca geçti (sessiz, DENEME). Gerçek ses + müzik yolu yalnız sentetik testte denendi.
+- Açık: logo seçimi (`kanallar/before-it-drops/marka/logo/tur1/`), Ses Kitaplığı parça adayları, güvenli alanın telefonda denenmesi, Doomsday seri planı v2 (taslak).
+
 ## 2026-11-30 — Haftalık kullanım %91: duruldu
 - Sıradaki işler 2 Aralık 13:00 sıfırlanmasından sonra:
   - backend: silme/adlandırma uçlarının kodu, ardından araştırma kararları (`beyin/arastirma/2026-11-29-paralel-hiz-kalite.md` §9);

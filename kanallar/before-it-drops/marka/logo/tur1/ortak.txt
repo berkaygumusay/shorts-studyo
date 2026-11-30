@@ -1,0 +1,6 @@
+Logo for a new short-form video channel called "Before It Drops": vertical videos published in the days before big upcoming releases (first series: a superhero film premiere), telling each character's backstory. The idea is anticipation: the moment just before something lands. Square 1:1 canvas.
+FIXED CONCEPT: a single bold SYMBOL in the upper part and the wordmark "BEFORE IT DROPS" below it (exactly these words, spelled B-E-F-O-R-E  I-T  D-R-O-P-S; stacked on 2 or 3 lines is fine). Nothing else: no tagline, no badge, no frame, no film characters, no superhero imagery, no studio logos.
+STRICT STYLE: flat vector logo, only three colours: pure black #000000 background, pure white #FFFFFF, and ONE accent: signal red-orange #FF3B1F. No gradients, no glow, no shadows, no 3D, no texture. Crisp hard edges.
+Must NOT resemble any existing brand, studio, streaming service or film logo (no Marvel-like red box, no Netflix-like N, no clapperboard cliché).
+Lettering: custom condensed, heavy display letters, legible small; do not use a generic geometric sans like Montserrat/Inter/Poppins/Futura.
+Composition: centred, generous black margin (at least 12% each side). The SYMBOL alone must read as a tiny 64px circular avatar.

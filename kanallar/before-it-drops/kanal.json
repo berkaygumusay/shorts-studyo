@@ -1,0 +1,27 @@
+{
+  "_aciklama": "TASLAK (1. aşama, 2026-11-30). Şema 2. aşamada backend oturumunda kesinleşir (docs/superpowers/specs/2026-11-30-cok-kanal-design.md).",
+  "kimlik": "before-it-drops",
+  "ad": "Before It Drops",
+  "kullanici_adi": "bilinmiyor",
+  "platformlar": ["youtube-shorts", "instagram-reels"],
+  "dil": "en",
+  "diller": ["en"],
+  "uretim_turu": "animasyon",
+  "motor": "animasyon/lemo-opuscar",
+  "araclar": "animasyon/araclar",
+  "format": {"genislik": 1080, "yukseklik": 1920, "fps": 30, "azami_sure_sn": 59},
+  "animasyon_profili": "animasyon/profiller/shorts-reels.json",
+  "ses": {"anlatim": "cartesia", "muzik": "yerel-kitaplik-lisansli"},
+  "siniflar": {
+    "film-dizi": {"program_adi": "Before the Premiere", "acik": true},
+    "spor": {"program_adi": "Before Kickoff", "acik": false},
+    "oyun": {"program_adi": "Before Launch", "acik": false},
+    "muzik-konser": {"program_adi": "Before Showtime", "acik": false},
+    "siyaset": {"program_adi": "Before the Vote", "acik": false},
+    "teknoloji": {"program_adi": "Before the Keynote", "acik": false}
+  },
+  "kapanis_kunyesi": "Before It Drops",
+  "marka_paleti": {"zemin": "#2B0130", "krem": "#FEF6D4", "kivilcim": "#FE5001"},
+  "marka": {"logo": "bilinmiyor (aday seçimi bekliyor)", "kapak": "bilinmiyor (aday seçimi bekliyor)"},
+  "yayin": {"youtube": "yalnız açık istekle, Gizli", "instagram": "paket; paylaşımı kullanıcı yapar"}
+}

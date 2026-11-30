@@ -1,0 +1,9 @@
+{
+  "baslik": "PLACEHOLDER",
+  "lines": [
+    {"id": "hook", "text": "What happens when the lights go out?", "facts": []},
+    {"id": "origin", "text": "Every story starts with a choice.", "facts": []},
+    {"id": "turn", "text": "One choice changes the shape of everything.", "facts": []},
+    {"id": "end", "text": "What would you do next?", "facts": []}
+  ]
+}

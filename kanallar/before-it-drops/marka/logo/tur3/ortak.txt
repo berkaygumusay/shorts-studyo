@@ -1,0 +1,5 @@
+AVATAR logo (profile picture) for a short-form video channel called "Before It Drops" (videos posted just before big releases; the name means "the instant just before something drops"). Square 1:1 canvas, designed for a CIRCULAR crop.
+CONTENT: ONLY the abbreviation "BID" and/or a symbol. The full name "Before It Drops" must NOT appear anywhere. No other text.
+GOAL: creative, witty, characterful — capture "the moment just before it happens". Must NOT reuse: water drop, down arrow/chevron, curtain, a drop replacing the I in BID, microphone, teetering O, popcorn, film-leader countdown.
+Must read instantly at 64px: one bold idea, big simple shapes, thick letters, few colours (2–3 flat, your choice), centred with a generous margin inside the circle. No gradients-heavy rendering, no photorealism, no tiny details.
+Must NOT use or resemble any existing brand, studio, game or streaming logo, font or character.
