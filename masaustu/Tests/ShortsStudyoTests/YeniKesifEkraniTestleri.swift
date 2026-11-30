@@ -19,7 +19,17 @@ struct YeniKesifEkraniTestleri {
         #expect(!kod.contains(".keyboardShortcut"))
         #expect(!kod.contains("defaultAction"))
         #expect(kod.components(separatedBy: "taramayiBaslat()").count == 2)
+        #expect(kod.contains(#"Button { oturum.taramayiBaslat() } label: { Text(verbatim: "Taramayı başlat") }"#))
+        #expect(kod.contains(".disabled(!oturum.taramaEtkin)"))
+        #expect(kod.components(separatedBy: "oturum.oyunSec(").count == 2)
+        #expect(kod.contains("Button { oturum.oyunSec(b.ad) }"))
+        #expect(kod.components(separatedBy: "oturum.turIsaretle(").count == 2)
+        #expect(kod.contains("Button { oturum.turIsaretle(t.anahtar) }"))
+        #expect(kod.range(of: #"\.foregroundStyle\(Tema\.filigran\)\s*\.opacity\(Tema\.filigranOpaklik\)"#,
+                          options: .regularExpression) != nil)
         #expect(!kod.contains(".ara("))
         #expect(!kod.contains("onTapGesture(count: 2"))
+        #expect(!kod.contains("Video bu bilgisayarda üretilir"))
+        #expect(!kod.contains("Film ve dizi yakında"))
     }
 }

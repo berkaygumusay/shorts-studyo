@@ -69,7 +69,7 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     let klasor: URL
     let kilitli: Bool
     let diskGb: Double
-    /// Keşif ekranı senaryosu: nil/"konu" (konu_bekliyor), "tur", "calisiyor" (taraniyor + olaylar), "hata".
+    /// Keşif ekranı senaryosu: "tur", "calisiyor" (taraniyor + olaylar), "hata" (taraniyor → hata).
     let senaryo: String?
     private var bittiSenaryosu: String? {
         OnizlemeVerileri.bittiBaslangiclari[senaryo ?? ""] == nil ? senaryo : "bitti"
@@ -77,6 +77,11 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     private var kenarSenaryosu: Bool { OnizlemeVerileri.kenarSenaryolari.contains(senaryo ?? "") }
     private let silmeKilidi = NSLock()
     private var silinenIs: String?
+    private let kesifHataKilidi = NSLock()
+    private var kesifHatali = false
+    private let kesifOlusturma = Date.now.addingTimeInterval(-72).ISO8601Format()
+
+    func kesifHatasiniGoster() { kesifHataKilidi.withLock { kesifHatali = true } }
     /// "ulasilamiyor": ilk durum okuması geçer, sonrakiler sunucuya ulaşılamıyormuş gibi döner.
     private let kesildi = KesildiBayragi()
 
@@ -91,7 +96,7 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         switch senaryo {
         case "tur": return .turBekliyor
         case "calisiyor": return .taraniyor
-        case "hata": return .hata
+        case "hata": return kesifHataKilidi.withLock { kesifHatali ? .hata : .taraniyor }
         case "tur-uzun": return .turBekliyor
         case "sirada": return .taraniyor
         case "oyun-secimi": return .oyunBekliyor
@@ -150,6 +155,10 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         }
         d.isler.append(IsOzeti(ad: "is-rdr2-kanit", aday: "aday-3", baslik: "RDR2 ayak izi", tur: "gizem", oyun: rdr2, kesif: "kesif-20261123-a1",
                                asama: .uretim, durum: .hata, guncelleme: "2026-11-23T10:10:00.000Z"))
+        switch senaryo {
+        case "tur", "calisiyor", "hata", "sirada": d.isler.append(OnizlemeVerileri.kesifOyunKaresi)
+        default: break
+        }
         if !d.kesifler.isEmpty { d.kesifler[0].durum = senaryoDurumu }
         if senaryo == "oyun-secimi", !d.kesifler.isEmpty { d.kesifler[0].oyun = nil; d.kesifler[0].girdi = "gta" }
         if senaryo == "tur-uzun", !d.kesifler.isEmpty { d.kesifler[0].oyun = OnizlemeVerileri.turUzun().oyun; d.kesifler[0].girdi = "zelda totk" }
@@ -175,7 +184,8 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
             if senaryo != "tur" {
                 k.secilenTur = "gizem"
                 k.durum = senaryoDurumu
-                if senaryo == "hata" { k.hata = "Ajan 120 sn içinde yanıt vermedi; keşif yarıda kaldı" }
+                k.olusturma = kesifOlusturma
+                if k.durum == .hata { k.hata = "Tarama aşaması başarısız: tarama dosyası okunamadı." }
             }
             return .tamam(durum: d, veri: k)
         default:
@@ -418,7 +428,7 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     func medyaCerezi() -> HTTPCookie? { nil }
     func olayKaynagi(yol: OlayYolu) -> OlayKaynagi? {
         switch (senaryo, yol) {
-        case ("calisiyor", _): return OnizlemeOlayKaynagi()
+        case ("calisiyor", .kesif): return OnizlemeOlayKaynagi()
         case ("uretim", .isKaydi): return OnizlemeOlayKaynagi(ilet: UretimOrnegi.olaylar, tur: "adim", adim: "kur")
         case ("uretim-hata", .isKaydi), ("rapor", .isKaydi): return OnizlemeOlayKaynagi(ilet: UretimOrnegi.hataOlaylari, tur: "motor")
         default: return nil
@@ -455,11 +465,10 @@ private struct OnizlemeOlayKaynagi: OlayKaynagi {
     var tur = "motor"
     var adim: String?
     static let tarama = [
-        "Oyun doğrulandı: Red Dead Redemption 2",
-        "Kaynaklar taranıyor: video aramaları",
-        "18 aday video bulundu",
-        "Başlıklar ve kanallar eleniyor",
-        "Gizem konuları kümeleniyor",
+        "Tür önerisi için ajan başladı",
+        "Tür önerisi hazır",
+        "Tür seçimi bekleniyor",
+        "YouTube kaynakları taranıyor",
     ]
     func ac(sonra: Int) async throws -> AsyncThrowingStream<[UInt8], Error> {
         AsyncThrowingStream { k in
@@ -571,7 +580,7 @@ enum Onizleme {
         let bittiBaslangici = OnizlemeVerileri.bittiBaslangiclari[ad]
         let kenarBaslangici = OnizlemeVerileri.KenarBaslangici(rawValue: ad)
         let anaSayfaSenaryosu = OnizlemeVerileri.anaSenaryolari.contains(ad)
-        let senaryo: String? = ["tur": "tur", "kesif-calisiyor": "calisiyor", "kesif-hata": "hata",
+        let senaryo: String? = ["yeni-kesif": "yeni-kesif", "tur": "tur", "kesif-calisiyor": "calisiyor", "kesif-hata": "hata",
                                 "metin-cakisma": "metin-cakisma", "metin-uyari": "metin-uyari", "metin-dar": "metin-dar",
                                 "uretim": "uretim", "uretim-hata": "uretim-hata", "rapor": "rapor", "bitti": "bitti", "bitti-dar": "bitti-dar",
                                 "paket": "paket", "paket-eksik": "paket-eksik", "tur-uzun": "tur-uzun", "konu-cok": "konu-cok", "konu-bos": "konu-bos",
@@ -699,6 +708,13 @@ enum Onizleme {
             case "tur": return { o in if let t = o.veri?.turler.first(where: { !$0.kilitli }) { o.turIsaretle(t.anahtar) } }
             case "konu", "konu-cok": return { o in if let k = o.veri?.konular.first(where: \.tiklanabilir) { o.konuIsaretle(k) } }
             case "tur-uzun": return { o in if let t = o.veri?.turler.first(where: { !$0.kilitli }) { o.turIsaretle(t.anahtar) } }
+            case "kesif-hata":
+                return { o in
+                    guard o.veri?.durum == .taraniyor else { return }
+                    api.kesifHatasiniGoster()
+                    o.yukleyici.yenile()
+                    akis.model?.yenile()
+                }
             default: return nil
             }
         }()

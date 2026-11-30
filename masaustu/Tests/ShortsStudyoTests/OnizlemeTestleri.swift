@@ -27,6 +27,15 @@ struct OnizlemeTestleri {
         }
     }
 
+    @Test func yeniKesifOnizlemesindeDortFarkliOyunVar() {
+        let durum = OnizlemeVerileri.anaDurum(senaryo: "yeni-kesif")
+        let oyunlar = sonOyunlar(durum: durum)
+        let kare = oyunKaresiKaynagi(durum: durum)
+        #expect(oyunlar.count >= 4)
+        #expect(oyunlar.contains { kare($0.ad) != nil })
+        #expect(oyunlar.contains { kare($0.ad) == nil })
+    }
+
     @Test func anaSayfaSenaryolariKayitliVeVerisiTutarli() {
         for ad in ["ana", "ana-bos", "ana-yukleniyor", "ana-hata", "ana-uzun", "palet-sonuc", "palet-bos", "kenar-uzun"] {
             #expect(Onizleme.ekranlar.contains(ad), "\(ad)")

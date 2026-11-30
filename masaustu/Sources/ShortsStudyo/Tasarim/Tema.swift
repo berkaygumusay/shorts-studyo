@@ -35,6 +35,9 @@ enum Tema {
     static let kartHover = Color.white.opacity(0.06)
     /// Yüzen panel satırı hover tonu: panel yüzeyinden hafif açık, seçili satırdan (yüzey3) koyu.
     static let satirHover = Color.white.opacity(0.035)
+    static let filigran = Color.white
+    static let filigranOpaklik: Double = 0.06
+    static let gumusParlama = Color.white.opacity(0.16)
 
     // MARK: Gümüş (soluk siyahta ≥ 4,5:1)
     static let parlak = Color(hex: 0xF5F5F6)
@@ -130,6 +133,9 @@ enum Tema {
         static let paletArama = Font.system(size: 17)
         static let kucukKalin = Font.system(size: 12, weight: .medium)
         static let onayIsareti = Font.system(size: 10, weight: .bold)
+        static let turSimgesi = Font.system(size: 40, weight: .light)
+        static let turFiligrani = Font.system(size: 124, weight: .ultraLight)
+        static let kareEnKucukOlcek: CGFloat = 0.6
     }
     static let baslik = Yazi.baslik2
     static let govde = Yazi.ikincil
@@ -145,6 +151,7 @@ enum Tema {
     // MARK: Boşluk, köşe, boy
     enum Bosluk {
         static let xs: CGFloat = 4, s: CGFloat = 8, m: CGFloat = 12, l: CGFloat = 16, xl: CGFloat = 24, xxl: CGFloat = 32
+        static let kareYatayPay: CGFloat = 6
     }
     enum Kose {
         static let kontrol: CGFloat = 8, kart: CGFloat = 12, kahraman: CGFloat = 16, kare: CGFloat = 8, tus: CGFloat = 5
@@ -165,6 +172,7 @@ enum Tema {
         static let ilerlemeCubuk: CGFloat = 3, ilerlemePlayheadYuk: CGFloat = 11, ilerlemeAralik: CGFloat = 2
         static let kareSimge: CGFloat = 20, bosSimge: CGFloat = 28, bosMetinEn: CGFloat = 360, tusEn: CGFloat = 20
         static let halkaKalinlik: CGFloat = 2, halkaAralik: CGFloat = 2
+        static let inceCizgi: CGFloat = 1
         static let playheadKalinlik: CGFloat = 2
         static let kartPlayhead: CGFloat = 3, kartSeciliCerceve: CGFloat = 1.5
         /// Seçili görsel kartta içerik soldan: playhead (5 pt pay dahil 10 pt) + 8 pt.
@@ -193,7 +201,13 @@ enum Tema {
         static let kahramanIzgaraEsigi: CGFloat = 900
         static let oluk: CGFloat = 16, kahramanEnCok: CGFloat = 760, kahramanUstPay: CGFloat = 20, bolumAra: CGFloat = 24
         static let anaKart: CGFloat = 84, anaSatirKart: CGFloat = 72, anaKutu: CGFloat = 72, anaKartEnAz: CGFloat = 240, anaIkiSutun: CGFloat = 700
-        static let turKart: CGFloat = 132
+        static let turKart: CGFloat = 180
+        static let kesifAramaEn: CGFloat = 720, sonOyunKartEnAz: CGFloat = 168
+        static let kesifGorselOrani: CGFloat = 16.0 / 9.0, kesifOyunGorseliEn: CGFloat = 144
+        static let kesifOyunSatiri: CGFloat = 64, kesifAsamaIsareti: CGFloat = 36
+        static let kesifTaramaCizgisiEn: CGFloat = 112, kesifParlama: CGFloat = 12
+        static let olayGunluguBoy: CGFloat = 118, olayGunluguSatirAra: CGFloat = 2
+        static let olayGunluguSimge: CGFloat = 10, olayGunluguSimgeAra: CGFloat = 6, olayGunluguYanPay: CGFloat = 10
         static let konuPanelEsigi: CGFloat = 940
         static let konuPanel: CGFloat = 360, konuKartEnAz: CGFloat = 280, konuAyrintiDar: CGFloat = 320
         static let konuKucukKareEn: CGFloat = 48, konuKucukKareBoy: CGFloat = 27
@@ -220,6 +234,7 @@ enum Tema {
     }
     enum Sure {
         static let hover = 0.12, secim = 0.22
+        static let kesifGecisi = 0.24, belirsizIlerleme = 1.1, kesifTarama = 2.4
     }
 }
 

@@ -1,7 +1,7 @@
 import SwiftUI
 import StudyoCekirdek
 
-/// Kahraman: soru başlığı, büyük oyun arama alanı ("Oyunu bul"), altında son oyun / örnek çipleri. Ana sayfa ve Oyun ekranı kullanır.
+/// Kahraman: soru başlığı, büyük oyun arama alanı ("Oyunu bul"), altında son oyunlar veya örnek oyun çipleri.
 /// Return ve düğme yalnız aramayı başlatır (`KesifBaslatici.ara`: disk/kilit/bekliyor kapıları aynı); çip yalnız alana yazar.
 /// Arama kapalıyken (disk, kilit, ulaşılamıyor) alan ve çipler kapalıdır; neden alanın altında bir kez yazılır.
 struct OyunKahramani: View {
@@ -19,10 +19,11 @@ struct OyunKahramani: View {
     var genislik: CGFloat = Tema.Boy.kahramanEnCok
     var baslangic = ""
     var otomatikOdak = false
+    var sonOyunlariKartGoster = false
 
     init(model: StudyoModeli, baslik: String = "Hangi oyunun videosunu yapıyoruz?", sonOyunlar: [SonOyun] = [], ornekler: [String] = [],
          baslangic: String = "", genislik: CGFloat = Tema.Boy.kahramanEnCok, ekran: BaslaticiEkrani = .ana,
-         otomatikOdak: Bool = false) {
+         otomatikOdak: Bool = false, sonOyunlariKartGoster: Bool = false) {
         self.model = model
         self.ekran = ekran
         self.baslik = baslik
@@ -31,6 +32,7 @@ struct OyunKahramani: View {
         self.baslangic = baslangic
         self.genislik = genislik
         self.otomatikOdak = otomatikOdak
+        self.sonOyunlariKartGoster = sonOyunlariKartGoster
     }
 
     var body: some View {
@@ -58,7 +60,13 @@ struct OyunKahramani: View {
                 }
             }
             .frame(maxWidth: genislik, alignment: .leading)
-            if !sonOyunlar.isEmpty || !ornekler.isEmpty {
+            if sonOyunlariKartGoster && !sonOyunlar.isEmpty {
+                SonOyunIzgarasi(model: model, oyunlar: sonOyunlar) { ad in
+                    oyunYaz(kahraman, ad)
+                }
+                .disabled(kahraman.kapali)
+                .padding(.top, Tema.Bosluk.xxl)
+            } else if !sonOyunlar.isEmpty || !ornekler.isEmpty {
                 AkisDuzeni(aralik: Tema.Bosluk.s) {
                     Text(verbatim: ornekler.isEmpty ? "Son oyunlar" : "Örneğin").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
                         .padding(.trailing, Tema.Bosluk.xs).frame(height: Tema.Boy.cip)
@@ -68,7 +76,7 @@ struct OyunKahramani: View {
                         ForEach(ornekler, id: \.self) { cip(kahraman, kisa: $0, tam: $0) }
                     }
                 }
-                .frame(maxWidth: genislik, alignment: .leading)
+                .frame(maxWidth: sonOyunlariKartGoster ? .infinity : genislik, alignment: .leading)
             }
         }
         .onAppear {
@@ -79,10 +87,15 @@ struct OyunKahramani: View {
     }
 
     private func cip(_ kahraman: KahramanModeli, kisa: String, tam: String) -> some View {
-        Cip(metin: kisa) { kahraman.cipSec(tam); odakta = true }
+        Cip(metin: kisa) { oyunYaz(kahraman, tam) }
             .disabled(kahraman.kapali)
             .help(Text(verbatim: "\(tam): alana yaz"))
             .accessibilityLabel(Text(verbatim: "\(tam), alana yaz"))
+    }
+
+    private func oyunYaz(_ kahraman: KahramanModeli, _ ad: String) {
+        kahraman.cipSec(ad)
+        odakta = true
     }
 }
 

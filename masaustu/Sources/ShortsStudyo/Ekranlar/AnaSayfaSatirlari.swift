@@ -90,22 +90,38 @@ struct KayitKaresi: View {
     let kayit: KenarKaydi
 
     var body: some View {
-        let ad = AnaMetin.kutuYazisi(kayit.oyunAdi ?? kayit.ad)
-        KareKaynakli(model: model, kaynak: kayit.oyunKaresi) { durum in
+        let ad = kayit.oyunAdi ?? kayit.ad
+        OyunKaresi(model: model, kaynak: kayit.oyunKaresi, kisaAd: ad)
+            .overlay(alignment: .trailing) { Tema.kartCizgi.frame(width: Tema.Boy.inceCizgi) }
+    }
+}
+
+/// Oyun görsellerinde ortak kanca karesi ve kısa ad yer tutucusu.
+struct OyunKaresi: View {
+    let model: StudyoModeli
+    let kaynak: MedyaKaynagi?
+    let kisaAd: String
+    var buyuk = false
+
+    var body: some View {
+        KareKaynakli(model: model, kaynak: kaynak) { durum in
             ZStack {
                 Tema.yuzey3
-                if case .hazir(let r) = durum {
+                switch durum {
+                case .hazir(let r):
                     GeometryReader { g in r.resizable().scaledToFill().frame(width: g.size.width, height: g.size.height).clipped() }
                     Tema.kareKarartma
-                }
-                if case .hazir = durum {} else {   // görsel varken yazı yok; yalnız görsel yokken tipografik kutu
-                    Text(verbatim: ad).font(Tema.Yazi.kutuAd).foregroundStyle(Tema.acik)
-                        .lineLimit(2).minimumScaleFactor(0.6).multilineTextAlignment(.center).padding(.horizontal, Tema.Bosluk.xs + 2)
+                case .yukleniyor where buyuk:
+                    EmptyView()
+                default:
+                    Text(verbatim: AnaMetin.kutuYazisi(kisaAd))
+                        .font(buyuk ? Tema.Yazi.canliAd : Tema.Yazi.kutuAd).foregroundStyle(Tema.acik)
+                        .lineLimit(2).minimumScaleFactor(Tema.Yazi.kareEnKucukOlcek)
+                        .multilineTextAlignment(.center).padding(.horizontal, Tema.Bosluk.kareYatayPay)
                 }
             }
         }
         .clipped()
-        .overlay(alignment: .trailing) { Tema.kartCizgi.frame(width: 1) }
         .accessibilityHidden(true)
     }
 }
@@ -293,6 +309,7 @@ struct SiradaSatiri: View {
 
     @Environment(\.zorlaHal) private var zorla
     @State private var uzerinde = false
+    @State private var eylemGenisligi: CGFloat = 0
     @FocusState private var odak: Odak?
 
     private enum Odak: Hashable { case satir, devam, menu }
@@ -305,10 +322,12 @@ struct SiradaSatiri: View {
         Group {
             if canli {
                 canliSatir
-                    .overlay(alignment: .bottomTrailing) {
+                    .overlay(alignment: .topTrailing) {
                         eylemler
+                            .fixedSize()
+                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { eylemGenisligi = $0 }
                             .padding(.trailing, Tema.Boy.canliIcPay)
-                            .padding(.bottom, Tema.Boy.canliIcPay + Tema.Boy.canliCubuk + Tema.Bosluk.s)
+                            .padding(.top, Tema.Boy.canliIcPay)
                     }
             } else {
                 HStack(spacing: 0) {
@@ -355,7 +374,8 @@ struct SiradaSatiri: View {
                 KayitKaresi(model: model, kayit: kayit).frame(width: Tema.Boy.canliKare)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(verbatim: kayit.ad).font(Tema.Yazi.canliAd).foregroundStyle(Tema.parlak).lineLimit(2).truncationMode(.tail)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(minHeight: eylemlerGorunur ? Tema.Boy.dugmeKucuk : nil, alignment: .topLeading)
+                        .padding(.trailing, eylemlerGorunur ? eylemGenisligi + Tema.Bosluk.s : 0)
                     Spacer(minLength: Tema.Bosluk.s)
                     VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
                         HStack(spacing: Tema.Bosluk.s) {
@@ -368,14 +388,13 @@ struct SiradaSatiri: View {
                     }
                     Spacer(minLength: Tema.Bosluk.s)
                     VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
-                        if eylemlerGorunur {
-                            Color.clear.frame(height: Tema.Boy.dugmeKucuk)
-                        } else if let sayac {
+                        if let sayac {
                             Text(verbatim: sayac).font(Tema.Yazi.canliSayac).foregroundStyle(Tema.ortaGumus).lineLimit(1)
                                 .frame(maxWidth: .infinity, alignment: .trailing)
                         }
                         IlerlemeCizgisi(deger: ilerleme?.oran, etiket: "İlerleme", kalin: Tema.Boy.canliCubuk)
                     }
+                    .layoutPriority(1)
                 }
                 .padding(Tema.Boy.canliIcPay)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

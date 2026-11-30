@@ -159,6 +159,16 @@ public func yeniKesifGorunumu(kesif: Kesif?, sira: Sira?) -> YeniKesifGorunumu {
     }
 }
 
+/// Keşif SSE'si bugün adım göndermiyor. Mevcut `Olay.adim` değerleri üretim adımlarıdır ve keşif
+/// aşamalarıyla eşleşmez. Hata için 0, önceki durum bilinmediğinde çizginin başlangıç konumudur.
+public func kesifAsamasi(durum: KesifDurumu, olaylar _: [Olay]) -> Int {
+    switch durum {
+    case .calisiyor, .oyunBekliyor, .turBekliyor, .hata: 0
+    case .taraniyor: 1
+    case .konuBekliyor: 4
+    }
+}
+
 /// Sunucuya gidecek oyun adı: JS `trim()` ile aynı boşluk kümesi kırpılır.
 public func kirpilmisOyunAdi(_ metin: String) -> String { jsKirp(metin) }
 

@@ -13,6 +13,27 @@ struct YeniKesifGorunumuTestleri {
         #expect(yeniKesifGorunumu(kesif: nil, sira: nil) == .giris)
     }
 
+    @Test func kesifAsamasiDurumVeAdimTablosu() {
+        let tablo: [(KesifDurumu, Int)] = [
+            (.calisiyor, 0),
+            (.oyunBekliyor, 0),
+            (.turBekliyor, 0),
+            (.taraniyor, 1),
+            (.konuBekliyor, 4),
+            (.hata, 0),
+        ]
+        let adimlar: [Adim?] = [nil] + Adim.allCases.map { Optional($0) }
+        for (durum, beklenen) in tablo {
+            #expect(kesifAsamasi(durum: durum, olaylar: []) == beklenen)
+            for adim in adimlar {
+                let olay = Olay(sira: 1, zaman: "", tur: .adim, adim: adim,
+                                ileti: "Videoları ele → Konuları kümele → Hazır")
+                #expect(kesifAsamasi(durum: durum, olaylar: [olay]) == beklenen,
+                        "\(durum.rawValue), adım: \(String(describing: adim))")
+            }
+        }
+    }
+
     @Test func kesif_calisiyor_sirada() {
         let s = Sira(calisan: "is-x", bekleyenler: ["kesif:k1"])
         #expect(yeniKesifGorunumu(kesif: kesifOrnegi(.calisiyor), sira: s) == .calisiyor(sirada: true))

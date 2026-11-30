@@ -80,7 +80,7 @@ struct TemaAcilirStili: DisclosureGroupStyle {
         var body: some View {
             VStack(alignment: .leading, spacing: 8) {
                 Button {
-                    withAnimation(azalt ? nil : .easeOut(duration: 0.12)) { configuration.isExpanded.toggle() }
+                    withAnimation(azalt ? nil : Tema.Hareket.hover) { configuration.isExpanded.toggle() }
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: configuration.isExpanded ? "chevron.down" : "chevron.right").font(.system(size: 8, weight: .bold))
