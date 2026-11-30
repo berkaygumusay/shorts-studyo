@@ -20,7 +20,7 @@ transkript() {  # <ses/video> <çıkış dizini> <dil>
   if command -v nvidia-smi >/dev/null 2>&1 && [ "$(uname -s)" = Linux ]; then
     ek=(--with 'nvidia-cublas-cu12>=12.8' --with 'nvidia-cudnn-cu12>=9')   # GPU varsa CUDA kütüphaneleri
   fi
-  uv run --python "${GTA6_WHISPER_PYTHON:->=3.10,<3.14}" --with faster-whisper --with numpy ${ek[@]+"${ek[@]}"} \
+  uv run --python "${GTA6_WHISPER_PYTHON:-3.12}" --with faster-whisper --with numpy ${ek[@]+"${ek[@]}"} \
     python "$WHISPER" "$kaynak" "$@" --out "$cikti" --dil "$dil"
 }
 
