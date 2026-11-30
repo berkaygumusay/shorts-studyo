@@ -23,6 +23,7 @@
   "varyantlar",
   "is_sil",
   "is_yeniden_adlandir",
-  "paket_sil"
+  "paket_sil",
+  "oncelik"
  ]
 }

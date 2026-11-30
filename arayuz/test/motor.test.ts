@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import * as surecler from "node:child_process";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -9,6 +10,8 @@ import { GecersizGirdi, Kilitli, MotorHatasi } from "../src/hatalar.js";
 import type { Oyun } from "../src/tipler.js";
 import { araSil, gercekCalistirici, kaynaklariSil, Motor, MUTLAK_SINIRLAR_MS, SURE_SINIRLARI_MS, VARSAYILAN_SURE_MS, type Calistirici, type SurecKaydi, type Zamanci } from "../src/motor.js";
 import { dosyaIcerigiBekle, kosulBekle } from "./yardimci/bekle.js";
+
+vi.mock("node:child_process", { spy: true });
 
 type Cagri = { komut: string; arg: string[]; cwd: string; env: Record<string, string> };
 type Sonuc = { kod: number; out: string; err: string };
@@ -583,6 +586,111 @@ describe("gercekCalistirici", () => {
     baslatilan.clear();
   });
   const sahteYol = (ad: string) => path.resolve(import.meta.dirname, "sahte-motor", ad);
+
+  const ps = surecler.spawnSync("/bin/ps", ["-o", "comm=", "-p", String(process.pid)]);
+  const psYasak = ["EPERM", "EACCES"].includes((ps.error as NodeJS.ErrnoException | undefined)?.code ?? "");
+  const niceVar = fs.existsSync("/usr/bin/nice");
+
+  it.skipIf(!niceVar)("normal kip boş PATH ile mutlak nice yolunu kullanır", async () => {
+    const spawn = vi.mocked(surecler.spawn);
+    spawn.mockClear();
+    const s = { cwd: k.depo, env: { PATH: "" }, oncelik: "normal" as const };
+    const r = await gercekCalistirici("/bin/sh", ["-c", "printf çalıştı"], s);
+    expect(r).toMatchObject({ kod: 0, out: "çalıştı" });
+    expect(spawn).toHaveBeenCalledWith("/usr/bin/nice", ["-n", "10", "/bin/sh", "-c", "printf çalıştı"],
+      expect.objectContaining({ detached: true }));
+  });
+
+  it.skipIf(psYasak || !niceVar)("normal kip gerçek nice ile önceliği 10 yapar", async () => {
+    const s = { cwd: k.depo, env: { PATH: "" }, oncelik: "normal" as const };
+    const r = await gercekCalistirici("/bin/sh", ["-c", "/bin/ps -o ni= -p $$"], s);
+    expect(r.kod).toBe(0);
+    // nice göreli: test süreci zaten düşük öncelikle koşuyorsa (ör. `nice npm test`) 10 eklenir, en çok 20
+    expect(Number(r.out.trim())).toBe(Math.min(20, os.getPriority() + 10));
+  });
+
+  it.skipIf(process.platform !== "darwin" || !niceVar || !fs.existsSync("/usr/sbin/taskpolicy"))(
+    "sessiz kipte kaydedilen PID sleep olarak devam eder ve iptal gerçek grubu öldürür",
+    async () => {
+      const ac = new AbortController();
+      let pgid = 0;
+      let hazirPid: number | undefined;
+      const s = {
+        cwd: k.depo, env: { PATH: "" }, oncelik: "sessiz" as const, sinyal: ac.signal,
+        basladi: (pid: number) => { pgid = pid; izle(pid); },
+        satir: (akis: string, metin: string) => { if (akis === "out") hazirPid = Number(metin); },
+      };
+      const spawn = vi.mocked(surecler.spawn);
+      spawn.mockClear();
+      const arg = ["-c", '/bin/sleep 30 & printf "%s\\n" "$$"; exec /bin/sleep 30'];
+      const p = gercekCalistirici("/bin/sh", arg, s);
+      const sonuc = p.catch((hata: unknown) => hata);
+      try {
+        await Promise.race([
+          kosulBekle(() => hazirPid !== undefined, 8000),
+          p.then(({ kod, err }) => { throw new Error(`sleep erken çıktı (${kod}): ${err.trim()}`); }),
+        ]);
+        expect(hazirPid).toBe(pgid);
+        expect(spawn).toHaveBeenCalledWith("/usr/sbin/taskpolicy",
+          ["-c", "background", "/usr/bin/nice", "-n", "10", "/bin/sh", ...arg],
+          expect.objectContaining({ detached: true }));
+        // Kum havuzu ps'i engellerse macOS'ta yalnız kendi çocuğumuzun adını libproc ile oku.
+        const procAdi = [
+          "import ctypes, sys",
+          "ad = ctypes.create_string_buffer(1024)",
+          "n = ctypes.CDLL('libproc.dylib').proc_name(int(sys.argv[1]), ad, len(ad))",
+          "print(ad.value.decode()) if n > 0 else sys.exit(1)",
+        ].join("\n");
+        await kosulBekle(() => {
+          const durum = psYasak
+            ? surecler.spawnSync("/usr/bin/python3", ["-B", "-c", procAdi, String(pgid)], { encoding: "utf8" })
+            : surecler.spawnSync("/bin/ps", ["-o", "comm=", "-p", String(pgid)], { encoding: "utf8" });
+          return durum.status === 0 && path.basename(durum.stdout.trim()) === "sleep";
+        }, 1000);
+        expect(() => process.kill(-pgid, 0)).not.toThrow();
+        ac.abort();
+        await expect(p).rejects.toMatchObject({ name: "AbortError" });
+        await kosulBekle(() => {
+          try {
+            process.kill(-pgid, 0);
+            return false;
+          } catch (e) {
+            const kod = (e as NodeJS.ErrnoException).code;
+            if (kod === "EPERM") return false; // macOS, grupta yalnız zombi kaldığında
+            expect(kod).toBe("ESRCH");
+            return true;
+          }
+        }, 3000);
+      } finally {
+        ac.abort();
+        await sonuc;
+      }
+    },
+    15000,
+  );
+
+  it("sarmalayıcı eksikse komutu doğrudan çalıştırır ve yalnız bir uyarı verir", async () => {
+    const eris = fs.accessSync;
+    const erisim = vi.spyOn(fs, "accessSync").mockImplementation((...arg) => {
+      if (arg[0] === "/usr/bin/nice" || arg[0] === "/usr/sbin/taskpolicy") {
+        throw Object.assign(new Error("yok"), { code: "ENOENT" });
+      }
+      eris(...arg);
+    });
+    const uyari = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      for (const oncelik of ["normal", "sessiz"] as const) {
+        const s = { cwd: k.depo, env: { PATH: "" }, oncelik };
+        const sonuc = await gercekCalistirici("/bin/sh", ["-c", "printf çalıştı"], s);
+        expect(sonuc).toEqual({ kod: 0, out: "çalıştı", err: "" });
+      }
+      expect(uyari).toHaveBeenCalledTimes(1);
+      expect(uyari).toHaveBeenCalledWith(expect.stringContaining("/usr/bin/nice"));
+    } finally {
+      erisim.mockRestore();
+      uyari.mockRestore();
+    }
+  });
 
   async function iptalDene(betik: string, sinirMs: number): Promise<void> {
     const pidDosyasi = path.join(k.depo, `${betik}.pid`);

@@ -1505,7 +1505,7 @@ def parca_yaz(baglam, parca, threads):
             with sigterm_ertele():
                 enc = subprocess.Popen(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24",
                                         "-s", f"{boyut[0]}x{boyut[1]}", "-r", str(fps), "-i", "-", "-an",
-                                        "-c:v", "libx264", "-preset", "veryfast" if taslak else "medium", "-crf", str(baglam.crf),
+                                        "-c:v", "libx264", "-preset", "veryfast", "-crf", str(baglam.crf),
                                         "-threads", str(threads), "-pix_fmt", "yuv420p", str(parca.yarim)],
                                        stdin=subprocess.PIPE, stderr=enc_hata)
                 cekim.ac(fps, max(parca.bas / fps, cekim.bas))

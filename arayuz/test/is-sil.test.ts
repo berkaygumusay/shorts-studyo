@@ -363,9 +363,9 @@ it("işe bağlı paket her iki silme ucunda is_paketi kodunu verir", async () =>
   expect(fs.existsSync(paketYolu())).toBe(true);
 });
 
-it("yetenekler üç B5 anahtarını sonda bildirir", async () => {
+it("yetenekler B5 anahtarlarını ve B6 oncelik anahtarını sonda sırayla bildirir", async () => {
   const r = await iste("/api/yetenekler");
-  expect((await r.json()).ozellikler.slice(-3)).toEqual(["is_sil", "is_yeniden_adlandir", "paket_sil"]);
+  expect((await r.json()).ozellikler.slice(-4)).toEqual(["is_sil", "is_yeniden_adlandir", "paket_sil", "oncelik"]);
 });
 
 it("is.json'u olan <ad>-v-N gerçek iştir ve silinmez; işten önceki tarihli aynı adlı paket silinmez", async () => {

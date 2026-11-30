@@ -234,3 +234,4 @@ Ek (B4 son): `adaylar[].karakter` ve `ucret.govde_karakter` (düzenlenmiş kanca
 - 2026-11-30: §4.14 iş silme, yeniden adlandırma, paket silme sözleşmesi (`is_sil`, `is_yeniden_adlandir`, `paket_sil`; B5, henüz uygulanmadı).
 - 2026-11-30: B5 uygulandı: is_sil, is_yeniden_adlandir, paket_sil.
 - 2026-11-30: §4.15 motor önceliği (`oncelik`, B6; sözleşme).
+- 2026-11-30: B6 uygulandı: oncelik.

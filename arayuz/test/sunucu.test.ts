@@ -235,6 +235,7 @@ it("kilitliyken kayıtlı GET API uçlarının hiçbiri motor başlatmaz", async
   const yollar = app.routes.filter((r) => r.method === "GET" && r.path.startsWith("/api/")).map((r) => r.path);
   expect(yollar.filter((yol) => yol.includes(":")).sort()).toEqual(Object.keys(ornekler).sort());
   expect(yollar).toContain("/api/muzik");
+  expect(yollar).toContain("/api/oncelik");
 
   for (const yol of yollar) {
     const yanit = await ist(ornekler[yol] ?? yol);

@@ -74,12 +74,30 @@ exec "$GERCEK_FFMPEG" "$@"
 """
 
 
-def sahte_ortam(tmp_path):
+def sahte_ortam(tmp_path, betik=SAHTE_FFMPEG):
     sahte = tmp_path / "_sahte"
     sahte.mkdir()
-    (sahte / "ffmpeg").write_text(SAHTE_FFMPEG)
+    (sahte / "ffmpeg").write_text(betik)
     (sahte / "ffmpeg").chmod(0o755)
     return {**os.environ, "PATH": f"{sahte}:{os.environ['PATH']}", "GERCEK_FFMPEG": shutil.which("ffmpeg")}
+
+
+def test_teslim_render_veryfast_ve_crf17_kullanir(tmp_path):
+    is_kur(tmp_path, None, sade=True)
+    betik = """#!/bin/sh
+case "$*" in *rawvideo*"-i -"*) printf '%s\\n' "$@" > "kodlayici-$$.argv";; esac
+exec "$GERCEK_FFMPEG" "$@"
+"""
+    r = subprocess.run([sys.executable, str(KUR), "cekimler.json"], cwd=tmp_path, capture_output=True, text=True,
+                       env=sahte_ortam(tmp_path, betik))
+    assert r.returncode == 0, r.stderr
+    kayitlar = list(tmp_path.glob("kodlayici-*.argv"))
+    assert kayitlar
+    for kayit in kayitlar:
+        argv = kayit.read_text().splitlines()
+        assert argv[argv.index("-c:v") + 1] == "libx264"
+        assert argv[argv.index("-preset") + 1] == "veryfast"
+        assert argv[argv.index("-crf") + 1] == "17"
 
 
 def test_kodlayici_hatasi_anlasilir_eski_cikti_korunur(tmp_path):
