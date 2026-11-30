@@ -1,0 +1,149 @@
+{
+ "_": "TASLAK (2026-11-21) hızlı sürüm pilotu: 4 yeni cümle (new: true). Bağımsız fact-check ve kullanıcı onayı bekliyor. Mevcut cümlelerin metni değişmedi. Zamanlama yok; ses gelince üretimde doldurulur.",
+ "template": "v3 (iki cümle)",
+ "lines": [
+  {
+   "id": "s1a",
+   "card": 1,
+   "part": "baslik",
+   "text": "Bu şarkı, Kaliforniya’ya yazılmış bir güzelleme değil.",
+   "facts": [
+    "f10"
+   ]
+  },
+  {
+   "id": "s1b",
+   "card": 1,
+   "part": "baslik",
+   "text": "Anlattığı hikâye çok daha karanlık.",
+   "facts": [
+    "f2",
+    "f10"
+   ]
+  },
+  {
+   "id": "s2a",
+   "card": 2,
+   "part": "tarihce",
+   "text": "Eagles, Hotel California’yı 1976’da yayımladı.",
+   "facts": [
+    "f1"
+   ]
+  },
+  {
+   "id": "s2b",
+   "card": 2,
+   "part": "tarihce",
+   "text": "Şarkı birkaç ay içinde ABD’de bir numaraya yükseldi.",
+   "facts": [
+    "f7"
+   ]
+  },
+  {
+   "id": "s2c",
+   "card": 2,
+   "part": "tarihce",
+   "text": "1978’de Grammy’de Yılın Kaydı ödülünü kazandı.",
+   "facts": [
+    "f8"
+   ],
+   "new": true
+  },
+  {
+   "id": "y1a",
+   "card": 3,
+   "part": "yapim",
+   "text": "Müziği gitarist Don Felder, Malibu’da kiraladığı bir sahil evinde 12 telli gitarla buldu.",
+   "facts": [
+    "f4"
+   ],
+   "new": true
+  },
+  {
+   "id": "y1b",
+   "card": 3,
+   "part": "yapim",
+   "text": "Demonun çalışma adı “Mexican Reggae”ydi; sözleri Don Henley ile Glenn Frey yazdı.",
+   "facts": [
+    "f5",
+    "f6"
+   ],
+   "new": true
+  },
+  {
+   "id": "s3a",
+   "card": 4,
+   "part": "anlam",
+   "text": "Şarkıda, gece çölde yol alan yorgun bir yolcu uzakta bir ışık görür.",
+   "facts": [
+    "f3"
+   ]
+  },
+  {
+   "id": "s3b",
+   "card": 4,
+   "part": "anlam",
+   "text": "Geceyi geçirmek için o otelde durur.",
+   "facts": [
+    "f3"
+   ]
+  },
+  {
+   "id": "s4a",
+   "card": 5,
+   "part": "anlam",
+   "text": "İçeride aynalar, şampanya, bitmeyen bir eğlence vardır.",
+   "facts": [
+    "f12"
+   ]
+  },
+  {
+   "id": "s4b",
+   "card": 5,
+   "part": "anlam",
+   "text": "Ama yolcu oradan bir daha çıkamaz.",
+   "facts": [
+    "f3",
+    "f12"
+   ]
+  },
+  {
+   "id": "s5a",
+   "card": 6,
+   "part": "anlam",
+   "text": "Grup şarkıyı, Los Angeles’taki şatafatlı hayatın bir yorumu olarak anlattı.",
+   "facts": [
+    "f13"
+   ]
+  },
+  {
+   "id": "s5b",
+   "card": 6,
+   "part": "anlam",
+   "text": "Henley’e göre ise asıl konu, Amerikan rüyasının karanlık yüzüydü.",
+   "facts": [
+    "f2",
+    "f10"
+   ]
+  },
+  {
+   "id": "s5c",
+   "card": 6,
+   "part": "anlam",
+   "text": "Henley, şarkıyı “masumiyetten deneyime bir yolculuk” diye tanımladı.",
+   "facts": [
+    "f10"
+   ],
+   "new": true
+  },
+  {
+   "id": "s6a",
+   "card": 7,
+   "part": "kapanis",
+   "text": "Girmek kolay. Ya çıkmak?",
+   "facts": [
+    "f3"
+   ]
+  }
+ ]
+}

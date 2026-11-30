@@ -1,0 +1,283 @@
+[
+ {
+  "id": "f1",
+  "claim": "Bohemian Rhapsody'yi Queen için Freddie Mercury yazdı; şarkı yaklaşık altı dakika sürer (5:55).",
+  "number": "5:55",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Bohemian_Rhapsody",
+   "https://www.songfacts.com/facts/queen/bohemian-rhapsody"
+  ],
+  "confidence": "high",
+  "on_screen": true,
+  "note": "Wikipedia: yazar Mercury, süre 5:55, yapımcılar Roy Thomas Baker ve Queen. Songfacts da 5:55 diyor. Resmî Queen sitesi açılamadı."
+ },
+ {
+  "id": "f2",
+  "claim": "Şarkı, Ekim 1975'te A Night at the Opera albümünün ilk single'ı olarak yayımlandı.",
+  "number": "1975",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Bohemian_Rhapsody",
+   "https://www.todayifoundout.com/?p=41084",
+   "https://officialcharts.com/chart-news/queen-bohemian-rhapsody-50-years/"
+  ],
+  "confidence": "high",
+  "on_screen": true,
+  "note": "Wikipedia ve TodayIFoundOut: UK çıkışı 31 Ekim 1975. Official Charts: 'October 1975'. Albüm adı (A Night at the Opera) bu açılan kaynaklarda yalnız Wikipedia'da açıkça doğrulandı; ikinci bağımsız kaynak açılan sayfalarda yok, albüm bilgisi için ek kaynak (ör. resmî site) önerilir."
+ },
+ {
+  "id": "f3",
+  "claim": "Şarkının nakaratı yok; farklı bölümlerden oluşan bir süit gibidir: giriş, balad, gitar solosu, opera, hard rock ve sakin bir kapanış.",
+  "number": null,
+  "sources": [
+   "https://en.wikipedia.org/wiki/Bohemian_Rhapsody",
+   "https://www.songfacts.com/facts/queen/bohemian-rhapsody"
+  ],
+  "confidence": "medium",
+  "on_screen": false,
+  "note": "Wikipedia: 'no chorus', giriş a cappella (0:00-0:49), balad, solo, opera (3:05-4:07), hard rock, outro. Songfacts girişi 'piano intro' diye anlatıyor; a cappella/piyano ayrımı kaynaklarda küçük tutarsızlık. Saniye aralıkları yalnız Wikipedia'da; ekranda kullanma. Songfacts: şarkı gong ile biter."
+ },
+ {
+  "id": "f4",
+  "claim": "Mercury, şarkının aslında bir araya getirdiği üç ayrı şarkı gibi olduğunu söylemiş.",
+  "number": "3",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Bohemian_Rhapsody",
+   "http://www.radiox.co.uk/artists/queen/true-meaning-of-bohemian-rhapsody/"
+  ],
+  "confidence": "medium",
+  "on_screen": false,
+  "note": "Wikipedia ve Radio X, Mercury'nin şarkıyı birleştirdiği üç ayrı şarkıdan söz ettiğini aktarıyor; birincil söyleşi açılmadı, dolaylı aktarım."
+ },
+ {
+  "id": "f5",
+  "claim": "Kayıt 24 Ağustos 1975'te Galler'deki Rockfield Studios'ta başladı ve Londra'daki birkaç stüdyoda tamamlandı.",
+  "number": "24 Ağustos 1975",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Bohemian_Rhapsody",
+   "https://udiscovermusic.com/stories/queen-bohemian-rhapsody-song-history/",
+   "https://officialcharts.com/chart-news/christmas-number-1-flashback-queens-bohemian-rhapsody__34637"
+  ],
+  "confidence": "medium",
+  "on_screen": false,
+  "note": "Rockfield başlangıcı üç kaynakta tutarlı. Stüdyo sayısı çelişiyor: Wikipedia ve uDiscover beş stüdyo (Rockfield, Roundhouse, Sarm, Scorpio Sound, Wessex), Mental Floss 'beş stüdyo, üç hafta', Radio X 'üç hafta, üç stüdyo' (Rockfield, Scorpio, Sarm). Ekranda 'birkaç stüdyo' de, sayı verme."
+ },
+ {
+  "id": "f6",
+  "claim": "Opera bölümünün vokal katmanları için yaklaşık 180 ayrı overdub yapıldığı söylenir; rakam kaynaklara göre değişir.",
+  "number": "~180",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Bohemian_Rhapsody",
+   "http://www.radiox.co.uk/artists/queen/true-meaning-of-bohemian-rhapsody/",
+   "https://www.mentalfloss.com/entertainment/music/10-operatic-facts-about-bohemian-rhapsody",
+   "https://www.songfacts.com/facts/queen/bohemian-rhapsody",
+   "https://udiscovermusic.com/stories/queen-bohemian-rhapsody-song-history/"
+  ],
+  "confidence": "low",
+  "on_screen": false,
+  "note": "ÇELİŞKİ: Wikipedia (bir yerde 'nearly 200 tracks', başka yerde 180 overdub), Radio X, Mental Floss, Songfacts: ~180. uDiscover: 160 vokal overdub. Wikipedia: 24 kanallık bantta sekiz kuşak bounce. Opera kaydı süresi: uDiscover 'bir hafta', Songfacts (Kutner ve Leigh kitabı) '70+ saat'. Ekranda sayı kullanılırsa 'yaklaşık 180' ve 'kaynaklara göre' ifadesi şart."
+ },
+ {
+  "id": "f7",
+  "claim": "Bant o kadar çok çalıştırıldı ki aşınıp neredeyse şeffaflaştı; Brian May bantın sürekli yıprandığını anlatmış.",
+  "number": null,
+  "sources": [
+   "https://udiscovermusic.com/stories/queen-bohemian-rhapsody-song-history/",
+   "https://www.songfacts.com/facts/queen/bohemian-rhapsody",
+   "https://www.mentalfloss.com/entertainment/music/10-operatic-facts-about-bohemian-rhapsody"
+  ],
+  "confidence": "high",
+  "on_screen": false,
+  "note": "uDiscover (May): 'We ran the tape through so many times it kept wearing out.' Songfacts: May bantın içinden görebildiğini hatırlıyor. Mental Floss: bant neredeyse saydam."
+ },
+ {
+  "id": "f8",
+  "claim": "Plak şirketi ve çevre, yaklaşık altı dakikalık şarkının fazla uzun olduğunu, radyoda çalınmayacağını söyleyip kısaltılmasını istedi; grup reddetti.",
+  "number": null,
+  "sources": [
+   "https://en.wikipedia.org/wiki/Bohemian_Rhapsody",
+   "https://www.songfacts.com/facts/queen/bohemian-rhapsody",
+   "https://www.todayifoundout.com/?p=41084"
+  ],
+  "confidence": "high",
+  "on_screen": true,
+  "note": "Wikipedia: 'various executives' 5:55'in çok uzun olduğunu söyledi, Mercury kısaltmadı. TodayIFoundOut: EMI kısaltma önerdi, grup reddetti; EMI ilk single olarak You're My Best Friend'i istemişti. Songfacts: iki yakada da şirketler kısaltma istedi. PBS yönetici olarak John Reid'i anıyor ama bu isim diğer kaynaklarda yok; kullanma."
+ },
+ {
+  "id": "f9",
+  "claim": "DJ Kenny Everett, şarkıyı resmî çıkıştan önce Capital Radio'da çaldı; dinleyici talebi plak şirketini single çıkarmaya yöneltti.",
+  "number": null,
+  "sources": [
+   "https://officialcharts.com/chart-news/christmas-number-1-flashback-queens-bohemian-rhapsody__34637",
+   "https://www.todayifoundout.com/?p=41084",
+   "https://en.wikipedia.org/wiki/Bohemian_Rhapsody",
+   "https://www.pbs.org/newshour/arts/8-things-didnt-know-bohemian-rhapsody"
+  ],
+  "confidence": "high",
+  "on_screen": false,
+  "note": "Official Charts: kasetten çaldı, hayranlar pazartesi plak aradı. TodayIFoundOut: 'I won't play it' deyip göz kırptığı Roy Baker aktarımı; kopyayı kimin verdiği çelişiyor (Baker'a sorması mı, Mercury'nin göndermesi mi; Gary Langan 'kopyayı ben verdim' diyor, Langan sayfasında bu cümle açılan metinde yok, arama özetinde)."
+ },
+ {
+  "id": "f10",
+  "claim": "Kaynakların çoğuna göre Everett şarkıyı iki gün içinde 14 kez çaldı.",
+  "number": "14",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Bohemian_Rhapsody",
+   "https://officialcharts.com/chart-news/christmas-number-1-flashback-queens-bohemian-rhapsody__34637",
+   "http://www.radiox.co.uk/artists/queen/true-meaning-of-bohemian-rhapsody/",
+   "https://www.todayifoundout.com/?p=41084",
+   "https://www.mentalfloss.com/entertainment/music/10-operatic-facts-about-bohemian-rhapsody",
+   "https://www.flareaudio.com/blogs/my-audio-world/gary-langan-my-audio-world"
+  ],
+  "confidence": "medium",
+  "on_screen": false,
+  "note": "'14 kez, iki gün': Wikipedia, Official Charts, Radio X, Mental Floss, TodayIFoundOut. uDiscover: 'bir hafta sonunda 14 kez'. Gary Langan (mühendis): 14 küçük parça halinde (snippet), en son tam şarkı. Yani 14 sayısı tutarlı ama 'tamamı mı, parça parça mı' ve 'iki gün mü, hafta sonu mu' kaynaklarda değişiyor. Ekranda 'yaklaşık 14 kez' denebilir; 'tam şarkıyı 14 kez' deme."
+ },
+ {
+  "id": "f11",
+  "claim": "Şarkı Birleşik Krallık single listesinde dokuz hafta boyunca bir numarada kaldı ve 1975 Noel'inde zirvedeydi.",
+  "number": "9",
+  "sources": [
+   "https://officialcharts.com/chart-news/queen-bohemian-rhapsody-50-years/",
+   "https://www.guinnessworldrecords.com/world-records/101553-first-single-to-reach-no-1-on-two-separate-occasions-uk",
+   "https://en.wikipedia.org/wiki/Bohemian_Rhapsody",
+   "https://udiscovermusic.com/stories/queen-bohemian-rhapsody-song-history/"
+  ],
+  "confidence": "high",
+  "on_screen": true,
+  "note": "Dört kaynakta 9 hafta. Zirveyi ABBA'nın 'Mamma Mia'sı bıraktırdı (Official Charts). Başlangıç tarihi: Guinness 29 Kasım 1975; Official Charts sayfalarında kesin tarih açıkça yok. Tarih kullanma."
+ },
+ {
+  "id": "f12",
+  "claim": "Mercury'nin ölümünden sonra, Aralık 1991'de 'These Are the Days of Our Lives' ile çift A-yüzlü olarak yeniden yayımlandı ve İngiltere'de yeniden bir numara oldu (beş hafta); gelirler hayır kurumuna gitti.",
+  "number": "5",
+  "sources": [
+   "https://www.guinnessworldrecords.com/world-records/101553-first-single-to-reach-no-1-on-two-separate-occasions-uk",
+   "https://officialcharts.com/chart-news/queen-bohemian-rhapsody-50-years/",
+   "https://en.wikipedia.org/wiki/Bohemian_Rhapsody",
+   "https://officialcharts.com/chart-news/christmas-number-1-flashback-queens-bohemian-rhapsody__34637"
+  ],
+  "confidence": "high",
+  "on_screen": false,
+  "note": "Beş hafta: Guinness (ve Wikipedia). Official Charts hafta sayısı yazmıyor ama 1991/92 zirvesini, hayır amaçlı çift A-yüzlüyü ve Wet Wet Wet'in 'Goodnight Girl'ünün onu düşürdüğünü doğruluyor. Dört takvim yılında (1975, 76, 91, 92) bir numara olan tek single (Guinness, Official Charts). Mercury'nin ölüm tarihi açılan kaynaklarda net yok ('yaklaşık bir ay önce')."
+ },
+ {
+  "id": "f13",
+  "claim": "ABD'de 1976'da en çok 9. sıraya çıktı; 1992'de Wayne's World filmindeki araba sahnesiyle yeniden yükselip Billboard Hot 100'de 2. sıraya kadar çıktı ve Kris Kross'un 'Jump'ı geçemedi.",
+  "number": "9 → 2",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Bohemian_Rhapsody",
+   "https://www.songfacts.com/facts/queen/bohemian-rhapsody",
+   "https://www.pbs.org/newshour/arts/8-things-didnt-know-bohemian-rhapsody",
+   "https://officialcharts.com/chart-news/christmas-number-1-flashback-queens-bohemian-rhapsody__34637"
+  ],
+  "confidence": "high",
+  "on_screen": false,
+  "note": "1976 #9: Wikipedia, PBS. 1992 #2: Wikipedia, Songfacts, PBS, Official Charts. 'Jump' engeli: Wikipedia ve Songfacts. Wikipedia: Mike Myers sahnede ısrar etti, Penelope Spheeris tereddütlüydü. Listede kalış süresi (Wikipedia 17 hafta) başka kaynakta açılmadı; kullanma."
+ },
+ {
+  "id": "f14",
+  "claim": "Bruce Gowers'ın yönettiği video klip Kasım 1975'te Elstree Studios'ta kısa sürede çekildi ve Top of the Pops'ta yayımlandı; şarkıyı videoyla öne çıkaran ilk plaklardan biri olarak anılır.",
+  "number": null,
+  "sources": [
+   "https://en.wikipedia.org/wiki/Bohemian_Rhapsody",
+   "https://www.mentalfloss.com/entertainment/music/10-operatic-facts-about-bohemian-rhapsody",
+   "https://www.pbs.org/newshour/arts/8-things-didnt-know-bohemian-rhapsody"
+  ],
+  "confidence": "medium",
+  "on_screen": false,
+  "note": "ÇELİŞKİ: süre ve maliyet. Wikipedia: yaklaşık 4 saat, ~4.500 sterlin; Mental Floss: 4 saatten az, 4.500 sterlin; PBS: yaklaşık 3 saat, 3.500 sterlin. Rakam kullanma. 'Video ile öne çıkan ilk plak' sözü Wikipedia'da DJ Tommy Vance'e atfediliyor (görüş, tek kaynak): 'It became the first record to be pushed into the forefront by virtue of a video.' Klibin önemi için ikinci bağımsız analiz açılamadı."
+ },
+ {
+  "id": "f15",
+  "claim": "Mercury şarkının anlamını hiç açıklamadı; dinleyicinin kendi yorumunu yapmasını istedi.",
+  "number": null,
+  "sources": [
+   "http://www.radiox.co.uk/artists/queen/true-meaning-of-bohemian-rhapsody/",
+   "https://udiscovermusic.com/stories/queen-bohemian-rhapsody-song-history/",
+   "https://www.pbs.org/newshour/arts/8-things-didnt-know-bohemian-rhapsody",
+   "https://www.songfacts.com/facts/queen/bohemian-rhapsody"
+  ],
+  "confidence": "high",
+  "on_screen": true,
+  "note": "Radio X: bilmediğini söylemiş ve açıklamanın 'gizemi bozacağını' belirtmiş (dolaylı aktarım). uDiscover/PBS: dinleyiciler kendi kararını versin. Songfacts: Mercury'nin 1986'da Lesley-Ann Jones'a 'ilişkilerle ilgili' dediği aktarılıyor; Wikipedia ve Songfacts: Everett'e sözler için 'random rhyming nonsense' demiş (Everett aktarımı). Bunlar vague ve dolaylı; tek bir kesin 'anlam' yok."
+ },
+ {
+  "id": "f16",
+  "claim": "Brian May, Mercury'nin sözleri hiç açıklamadığını ama şarkıya kendinden çok şey kattığını düşündüğünü söyledi; çocukluk ve geçmişinin payı olduğuna inanıyor.",
+  "number": null,
+  "sources": [
+   "https://en.wikipedia.org/wiki/Bohemian_Rhapsody",
+   "https://faroutmagazine.co.uk/what-is-bohemian-rhapsody-actually-about/",
+   "https://udiscovermusic.com/stories/queen-bohemian-rhapsody-song-history/",
+   "https://www.songfacts.com/facts/queen/bohemian-rhapsody"
+  ],
+  "confidence": "high",
+  "on_screen": true,
+  "note": "May: 'he put a lot of himself into that song' (Wikipedia, Far Out, uDiscover). Çocukluk bağlantısı: Far Out ve uDiscover. Songfacts: May DVD röportajında anlamı 'soru işaretiyle bırakmak' gerektiğini söylemiş. Bu May'in yorumudur, kanıtlanmış gerçek değil."
+ },
+ {
+  "id": "f17",
+  "claim": "Roger Taylor, anlamın büyük ölçüde kendiliğinden anlaşılır olduğunu, ortada biraz saçmalık bulunduğunu söyledi; Mojo'ya şarkıyı idam edilmek üzere olan bir adamın evrensel trajedisi olarak anlattığı aktarılıyor.",
+  "number": null,
+  "sources": [
+   "https://en.wikipedia.org/wiki/Bohemian_Rhapsody",
+   "https://www.songfacts.com/facts/queen/bohemian-rhapsody",
+   "https://www.pbs.org/newshour/arts/8-things-didnt-know-bohemian-rhapsody"
+  ],
+  "confidence": "medium",
+  "on_screen": false,
+  "note": "Wikipedia: 'fairly self-explanatory with just a bit of nonsense in the middle'. Songfacts: Mojo'ya 'evrensel trajedi, idam edilecek, pişman ama felsefi'. PBS: Taylor 2004 BBC Three belgeselinde anlamı bildiğini ima etti (farklı çerçeve). Birincil kaynaklara ulaşılmadı; alıntıyı ekranda kullanma, parafraz kullan."
+ },
+ {
+  "id": "f18",
+  "claim": "Yaygın yorumlar şunlardır: şarkıyı Mercury'nin 'coming out'u sayan görüş (biyografi yazarı Lesley-Ann Jones; Tim Rice de katılmış), Camus'nün Yabancı'sından esinlenen, idam mahkûmunun son anları okuması (bazı eleştirmenler) ve kişisel/çocukluk temelli okumalar; bunların hiçbiri grup tarafından doğrulanmadı.",
+  "number": null,
+  "sources": [
+   "https://www.songfacts.com/facts/queen/bohemian-rhapsody",
+   "https://en.wikipedia.org/wiki/Bohemian_Rhapsody",
+   "https://faroutmagazine.co.uk/what-is-bohemian-rhapsody-actually-about/"
+  ],
+  "confidence": "low",
+  "on_screen": false,
+  "note": "YORUM, GERÇEK DEĞİL. Songfacts: Jones, Jim Hutton'ın bunu kendisine söylediğini iddia ediyor; Tim Rice katılıyor. Wikipedia: eleştirmenler idam edilecek adam / Camus The Stranger okumasını öneriyor. Far Out: yazarın kendi yorumu, Zoroastrizm ve Zanzibar göçüne bağlıyor (kaynaksız). Videoda 'bazıları ... yorumluyor' kalıbını kullan, kimin yorumu olduğunu belirt."
+ },
+ {
+  "id": "f19",
+  "claim": "Şarkı, annesine bir cinayeti itiraf eden genç bir adamla başlar: yaptığı şey geri alınamaz, hayatını geride bırakıp kaçmak ister.",
+  "number": null,
+  "sources": [
+   "https://faroutmagazine.co.uk/what-is-bohemian-rhapsody-actually-about/",
+   "https://www.songfacts.com/facts/queen/bohemian-rhapsody"
+  ],
+  "confidence": "high",
+  "on_screen": true,
+  "kind": "song_content",
+  "note": "Birincil kaynak şarkının kendisi (A Night at the Opera, 1975); ben sesi dinleyemedim, özet sözlerin bilinen içeriğine dayanıyor. İkincil teyit: Far Out ('confession to a mother'), Songfacts/Taylor: cinayet ve pişmanlık. Söz alıntısı yok."
+ },
+ {
+  "id": "f20",
+  "claim": "Opera bölümünde anlatıcının ruhu için bir mücadele yürür: kurtuluş ile mahkûm edilme arasında gidip gelen kalabalık bir ses ordusu, korku, yalvarış ve itiraz sahnesi.",
+  "number": null,
+  "sources": [
+   "https://en.wikipedia.org/wiki/Bohemian_Rhapsody",
+   "https://www.songfacts.com/facts/queen/bohemian-rhapsody"
+  ],
+  "confidence": "medium",
+  "on_screen": true,
+  "kind": "song_content",
+  "note": "Şarkının kendisine dayalı özet (dinlenmedi, bilinen sözler). Wikipedia opera bölümünü çok katmanlı sahte-operatik orta kısım olarak tarif ediyor; Songfacts bölümleri anıyor. Opera karakterlerinin tek tek anlamı üzerine kaynak açılmadı."
+ },
+ {
+  "id": "f21",
+  "claim": "Hard rock bölümünde anlatıcı isyan eder, bir şeyleri reddedip özgür olmak ister; sonunda sakin bir kapanışta durumu kabullenir ve hiçbir şeyin gerçekten önemli olmadığı duygusuna varır.",
+  "number": null,
+  "sources": [
+   "https://en.wikipedia.org/wiki/Bohemian_Rhapsody",
+   "https://www.songfacts.com/facts/queen/bohemian-rhapsody"
+  ],
+  "confidence": "medium",
+  "on_screen": true,
+  "kind": "song_content",
+  "note": "Şarkının kendisine dayalı özet (dinlenmedi). Wikipedia hard rock ve outro bölümlerini ayırıyor, outro 'reflective' ve gong ile bitiyor. Taylor'ın 'pişman ama felsefi' tarifi (Songfacts/Mojo) kapanışla uyumlu ama farklı kaynak türü."
+ }
+]

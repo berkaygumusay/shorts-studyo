@@ -1,0 +1,815 @@
+[
+ {
+  "id": "f1",
+  "claim": "Stairway to Heaven, 8 Kasım 1971'de Atlantic Records'tan çıkan Led Zeppelin'in adsız dördüncü albümünde (yaygın adıyla Led Zeppelin IV) yayımlandı.",
+  "number": "1971",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Stairway_to_Heaven",
+   "https://en.wikipedia.org/wiki/Led_Zeppelin_IV",
+   "https://www.todayifoundout.com/index.php/2012/12/greatest-rock-song-ever/"
+  ],
+  "confidence": "high",
+  "on_screen": true,
+  "note": "Wikipedia (iki makale) ve Today I Found Out: 8 Kasım 1971, Atlantic. Wikipedia'nın albüm makalesi ayrı UK/US tarihi vermiyor; ABD ve İngiltere tarihlerini ayırt eden bir kaynak bulunamadı, ekranda yalnız '8 Kasım 1971' de, ülke belirtme. Resmî Led Zeppelin sitesi (stairway.ledzeppelin.com) açıldı ama tarih/künye içermiyordu."
+ },
+ {
+  "id": "f2",
+  "claim": "Albümün kapağında ve sırtında ad yok; grup üyelerinin her biri bir sembol seçti. Albüm 'Four Symbols', 'ZoSo', 'Untitled', 'Led Zeppelin IV' gibi adlarla anılır.",
+  "number": "4",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Led_Zeppelin_IV",
+   "https://ultimateclassicrock.com/led-zeppelin-stairway-to-heaven/",
+   "https://www.todayifoundout.com/index.php/2012/12/greatest-rock-song-ever/"
+  ],
+  "confidence": "high",
+  "on_screen": true,
+  "note": "Wikipedia albüm makalesi: her üye bir el çizimi sembol seçti; Atlantic katalogları 'Four Symbols'/'The Fourth Album' kullanmış. UCR (2013) ve TIFO: 'untitled fourth album'. Ekranda 'adsız dördüncü albüm' demek yeterli."
+ },
+ {
+  "id": "f3",
+  "claim": "Şarkının müziğini Jimmy Page, sözlerini Robert Plant yazdı.",
+  "number": "2",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Stairway_to_Heaven",
+   "https://www.todayifoundout.com/index.php/2012/12/greatest-rock-song-ever/",
+   "https://www.songfacts.com/facts/led-zeppelin/stairway-to-heaven"
+  ],
+  "confidence": "high",
+  "on_screen": true,
+  "note": "Wikipedia: Page (müzik), Plant (söz). TIFO: Plant söz, Page melodi. Songfacts: Page müziği, Plant sözleri. Kredilerde ikisi birlikte yazar."
+ },
+ {
+  "id": "f4",
+  "claim": "Albüm-versiyonu süresi 8:02 (bazı kaynaklarda 8:03).",
+  "number": "8:02",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Stairway_to_Heaven",
+   "https://www.songfacts.com/facts/led-zeppelin/stairway-to-heaven"
+  ],
+  "confidence": "medium",
+  "on_screen": true,
+  "note": "Wikipedia: 8:02 (Sunset Sound miksi 8:04). Songfacts: 'at 8:03'. Bir saniyelik tutarsızlık; ekranda 'yaklaşık sekiz dakika' kullan."
+ },
+ {
+  "id": "f5",
+  "claim": "Albümün yapımcısı Jimmy Page'dir; Peter Grant yönetici yapımcı olarak anılır, mühendis Andy Johns'tur.",
+  "number": "1",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Led_Zeppelin_IV",
+   "https://ultimateclassicrock.com/led-zeppelin-iv-recording/"
+  ],
+  "confidence": "medium",
+  "on_screen": false,
+  "note": "Wikipedia albüm makalesi: yapımcı Page, Grant 'executive producer'. UCR (kayıt makalesi) 'producer' kelimesini açıkça yazmıyor ama Page'in Sunset Sound miksini baştan yaptığını ve Johns'un mühendis olduğunu doğruluyor. Yapımcı kredisi için resmî albüm kaydı (ör. Rhino/Atlantic) açılamadı; ikinci bağımsız kaynak kısmi."
+ },
+ {
+  "id": "f6",
+  "claim": "Kayıtlar Aralık 1970'te Londra'da Island/Basing Street stüdyolarında başladı, sonra Headley Grange (Hampshire) malikânesinde seyyar stüdyoyla sürdü, Şubat 1971'de Island'da overdub yapıldı, miks Los Angeles'ta Sunset Sound'da başladı.",
+  "number": "1970-71",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Led_Zeppelin_IV",
+   "https://ultimateclassicrock.com/led-zeppelin-iv-recording/",
+   "https://www.openculture.com/2015/01/jimmy-page-tells-the-story-of-stairway-to-heaven.html"
+  ],
+  "confidence": "high",
+  "on_screen": false,
+  "note": "Wikipedia: 5 Aralık 1970–Şubat 1971; miks 9 Şubat 1971'de Sunset Sound. UCR: Aralık 1970 Basing Street, Headley Grange'de Rolling Stones seyyar stüdyosu, Şubat'ta Island overdub, Sunset Sound miksi. Open Culture: 1970-71, Basing Street ve Headley Grange. Tutarsızlık: Wikipedia'nın Stairway makalesi seyyar stüdyoyu Ronnie Lane'in (Headley) ve Stones'un (Stargroves) diye ayırıyor, albüm makalesi/UCR Headley'de Stones stüdyosu diyor; şarkının tam hangi stüdyoda bittiğini ekranda belirtme."
+ },
+ {
+  "id": "f7",
+  "claim": "Page, Sunset Sound miksinden memnun kalmayıp albümü Island'da yeniden miksledi; bu yüzden çıkış Nisan'dan Kasım 1971'e kaydı.",
+  "number": "1971",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Stairway_to_Heaven",
+   "https://ultimateclassicrock.com/led-zeppelin-iv-recording/"
+  ],
+  "confidence": "medium",
+  "on_screen": false,
+  "note": "Wikipedia (Sunset Sound miksi, Page memnun değil, Island'da nihai miks); UCR: Page miksleri yeniden yaptı, çıkış Nisan'dan Kasım 1971'e ertelendi. Nisan hedef tarihi yalnız UCR'de."
+ },
+ {
+  "id": "f8",
+  "claim": "Stairway to Heaven ABD'de ya da İngiltere'de hiçbir zaman resmî ticari single olarak çıkmadı; yalnızca radyolara promosyon single'ı gönderildi.",
+  "number": "0",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Stairway_to_Heaven",
+   "https://www.songfacts.com/facts/led-zeppelin/stairway-to-heaven",
+   "https://www.todayifoundout.com/index.php/2012/12/greatest-rock-song-ever/",
+   "https://americansongwriter.com/behind-the-song-stairway-to-heaven-meaning/"
+  ],
+  "confidence": "high",
+  "on_screen": true,
+  "note": "Wikipedia: 'promotional single' çıktı, Page 1975 Rolling Stone'da 'single yapmamaya dikkat ettik' demiş. Songfacts ve TIFO: radyolara giden promosyon single'lar koleksiyon objesi. American Songwriter (2019): resmî single olarak yayımlanmadı. 'ABD single listesine hiç girmedi' çıkarımı Songfacts'tan."
+ },
+ {
+  "id": "f9",
+  "claim": "Page, 1975 Rolling Stone söyleşisinde şarkıyı bilerek single olarak çıkarmadıklarını söylemiş.",
+  "number": "1975",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Stairway_to_Heaven",
+   "https://www.songfacts.com/facts/led-zeppelin/stairway-to-heaven"
+  ],
+  "confidence": "medium",
+  "on_screen": false,
+  "note": "Wikipedia ve Songfacts aynı Rolling Stone 1975 söyleşisine atıf yapıyor (kısa ifade: 'careful to never release it as a single'). Özgün Rolling Stone sayfası paywall/tollbit yönlendirmesi nedeniyle açılamadı. İki kaynak birbirinden bağımsız değil olabilir."
+ },
+ {
+  "id": "f10",
+  "claim": "Atlantic single istedi; menajer Peter Grant 1972 ve 1973'te reddetti.",
+  "number": "1972-73",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Stairway_to_Heaven"
+  ],
+  "confidence": "low",
+  "on_screen": false,
+  "note": "Yalnız Wikipedia (Stairway makalesi). İkinci kaynak bulunamadı."
+ },
+ {
+  "id": "f11",
+  "claim": "Led Zeppelin'in özgün kaydı İngiltere single listesine ancak 2007'de, katalog yasal dijital indirmeye açılınca girdi: 24 Kasım 2007'de başladı, zirvesi 37. sıra, 8 hafta listede kaldı.",
+  "number": "37",
+  "sources": [
+   "https://www.officialcharts.com/songs/led-zeppelin-stairway-to-heaven/",
+   "https://en.wikipedia.org/wiki/Stairway_to_Heaven",
+   "https://www.songfacts.com/facts/led-zeppelin/stairway-to-heaven"
+  ],
+  "confidence": "high",
+  "on_screen": true,
+  "note": "Official Charts (birincil): ilk giriş 24/11/2007, zirve 37, 8 hafta; indirme listesinde zirve 31. Wikipedia 2007 UK 37 diyor. Songfacts: orijinal UK listesine 2007'de girdi. Official Charts'ta Rock & Metal listesinde zirve 3 ve çok uzun süre kalma var (ekranda kullanma, daha az net)."
+ },
+ {
+  "id": "f12",
+  "claim": "İngiltere single listesinde şarkının cover'ları orijinalden yüksek çıktı: Rolf Harris versiyonu 13 Şubat 1993'te 7. sıraya kadar çıktı.",
+  "number": "7",
+  "sources": [
+   "https://www.officialcharts.com/search/singles/stairway-to-heaven/",
+   "https://www.songfacts.com/facts/led-zeppelin/stairway-to-heaven"
+  ],
+  "confidence": "high",
+  "on_screen": true,
+  "note": "Official Charts arama sayfası: Rolf Harris 13 Şub 1993 zirve 7, 6 hafta; Far Corporation (1985) zirve 8; Dread Zeppelin (1991) zirve 62; Led Zeppelin (2007) zirve 37. Songfacts de Rolf Harris'in 1993'te 7 olduğunu yazıyor. Hâlâ Official Charts'ta Neil Sedaka'nın 1960 tarihli aynı adlı farklı şarkısı da var (karıştırma)."
+ },
+ {
+  "id": "f13",
+  "claim": "Şarkı ABD'de FM rock radyolarının en çok istek alan şarkısı olarak anılır; ancak bu iddiayı doğrulayan ölçülebilir birincil veri bulunamadı.",
+  "number": "0",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Stairway_to_Heaven",
+   "https://www.songfacts.com/facts/led-zeppelin/stairway-to-heaven",
+   "https://www.todayifoundout.com/index.php/2012/12/greatest-rock-song-ever/",
+   "https://americansongwriter.com/behind-the-song-stairway-to-heaven-meaning/"
+  ],
+  "confidence": "medium",
+  "on_screen": false,
+  "note": "Dört ikincil kaynak aynı iddiayı yineliyor ('most requested FM song', Songfacts: 'most-played in American FM radio history', AS: '70'lerin en çok istenen rock radyo şarkısı'). Hiçbiri anket/veri sunmuyor. Ekranda mutlak 'tarihin en çok çalınan şarkısı' DEME; gerekirse 'en çok istek alan şarkılardan biri olarak anılır'."
+ },
+ {
+  "id": "f14",
+  "claim": "'ABD radyolarında yaklaşık 2.874.000 kez çalındı' rakamı yaygın, ama kökeni belirsiz bir tahmindir.",
+  "number": "2874000",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Stairway_to_Heaven",
+   "https://www.todayifoundout.com/index.php/2012/12/greatest-rock-song-ever/"
+  ],
+  "confidence": "low",
+  "on_screen": false,
+  "note": "Wikipedia: 20. yıl dönümünde ABD radyo kaynaklarından duyurulan tahmin. TIFO: 1991'e kadar tahmini 2.874.000 çalma. İki kaynak da aynı belirsiz kökene dayanıyor; birincil veri (radyo izleme şirketi) bulunamadı. Ekranda kullanma.",
+  "kind": "rumor"
+ },
+ {
+  "id": "f15",
+  "claim": "WAXQ (New York) yıllık 'en iyi şarkılar' geri sayımlarında 2001'den beri şarkı her seferinde 1. sırada.",
+  "number": "1",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Stairway_to_Heaven"
+  ],
+  "confidence": "low",
+  "on_screen": false,
+  "note": "Yalnız Wikipedia. Ayrıca bir arama sonucu 2024 geri sayımını da aynı yönde andı ama sayfa açılmadı."
+ },
+ {
+  "id": "f16",
+  "claim": "Şarkı sıralamalarda üst sıralarda yer aldı: VH1 (2000) '100 Greatest Rock Songs'ta 3., Rolling Stone '500 Greatest Songs' listesinde 2004'te 31., revize 2021 listesinde 61.",
+  "number": "31",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Stairway_to_Heaven"
+  ],
+  "confidence": "low",
+  "on_screen": false,
+  "note": "Yalnız Wikipedia açılıp okundu. Rolling Stone liste sayfaları paywall/tollbit yüzünden açılamadı; arama sonuçlarında au.rollingstone.com ve Almanca Wikipedia da 31 (2004) ve 61 (2021) diyor ama bu sayfalar okunmadı, kaynak sayılmadı."
+ },
+ {
+  "id": "f17",
+  "claim": "Led Zeppelin IV, ABD'de RIAA tarafından 24x Platin sertifikalı (8 Kasım 2021 tarihli).",
+  "number": "24",
+  "sources": [
+   "https://www.riaa.com/gold-platinum/?tab_active=default-award&ar=Led+Zeppelin",
+   "https://en.wikipedia.org/wiki/Led_Zeppelin_IV"
+  ],
+  "confidence": "high",
+  "on_screen": true,
+  "note": "RIAA Gold & Platinum veri tabanı kaydı (WebFetch özeti) 24x Platin, tarih 8 Kasım 2021. Wikipedia albüm makalesi 24x Platin (2021). Bir arama özeti Cheatsheet'in 23 milyon dediğini de belirtti (eski sayı olabilir). 24x Platin = 24 milyon ABD birimi (sertifika), 'satış' olarak ifade etmek için 'sertifikalı' de."
+ },
+ {
+  "id": "f18",
+  "claim": "Albümün dünya genelinde 37 milyondan fazla sattığı söylenir.",
+  "number": "37000000",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Led_Zeppelin_IV"
+  ],
+  "confidence": "low",
+  "on_screen": false,
+  "note": "Yalnız Wikipedia. Bir arama sonucunda bestsellingalbums.org 37 milyonu Rhino'ya atfediyor ama sayfa açılmadı. Resmî satış verisi yok; ekranda 'tahmini' de."
+ },
+ {
+  "id": "f19",
+  "claim": "Albüm İngiltere'de 1. (listeye 10. girdi), ABD Billboard 200'de 2. sıraya çıktı.",
+  "number": "1",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Led_Zeppelin_IV"
+  ],
+  "confidence": "low",
+  "on_screen": false,
+  "note": "Yalnız Wikipedia. Official Charts albüm sayfası 404 verdi; Billboard açılmadı."
+ },
+ {
+  "id": "f20",
+  "claim": "Şarkı 2023'te ABD Kongre Kütüphanesi Ulusal Ses Kayıtları Sicili'ne alındı (12 Nisan 2023 duyurusu); Led Zeppelin'in o yılki tek kaydıydı.",
+  "number": "2023",
+  "sources": [
+   "https://loudwire.com/led-zeppelin-stairway-to-heaven-leads-2023-national-recording-registry-inductees/",
+   "https://blabbermouth.net/news/led-zeppelins-stairway-to-heaven-added-to-national-recording-registry"
+  ],
+  "confidence": "high",
+  "on_screen": true,
+  "note": "Loudwire ve Blabbermouth (12 Nisan 2023): Kütüphane Başkanı Carla Hayden 25 kaydı duyurdu. Kütüphane açıklamasının özeti: şarkının tanıdıklığı özenle kurulmuş bir yapıyı gizleyebilir; tempo yavaş yavaş hızlanıyor, enstrümanlar tek tek giriyor. Kütüphanenin kendi sayfası (loc.gov) 403 verdi, açılamadı."
+ },
+ {
+  "id": "f21",
+  "claim": "Şarkı, tek bir rock parçası olarak en çok satan nota (sheet music) örneklerinden biri sayılır.",
+  "number": "15000",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Stairway_to_Heaven",
+   "https://www.songfacts.com/facts/led-zeppelin/stairway-to-heaven"
+  ],
+  "confidence": "medium",
+  "on_screen": false,
+  "note": "Wikipedia: 'biggest-selling single piece of rock sheet music', yılda ortalama 15.000 kopya. Songfacts: 'sold more sheet music than any other rock song'. Her ikisi de birincil veriye atıf yapmıyor; '15.000' yalnız Wikipedia."
+ },
+ {
+  "id": "f22",
+  "claim": "Page şarkının ilk bölümünün 1970'te Galler'deki Bron-Yr-Aur kulübesinde, bir gece ortaya çıktığını söylemiş.",
+  "number": "1970",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Stairway_to_Heaven",
+   "https://americansongwriter.com/what-do-led-zeppelins-stairway-to-heaven-lyrics-mean",
+   "https://www.openculture.com/2015/01/jimmy-page-tells-the-story-of-stairway-to-heaven.html"
+  ],
+  "confidence": "medium",
+  "on_screen": false,
+  "note": "Page (Guitar World, Ocak 1998 – Wikipedia'nın atfı; MOJO 2000 – American Songwriter'ın atfı): müzik uzun sürede yazıldı, ilk kısım Bron-Yr-Aur'da bir gece geldi. Open Culture (2015) Page ve Plant'in temel bölümleri Bron Yr Aur'da yazdığını aktarıyor. Özgün söyleşiler açılamadı (Guitar World/MOJO). Aşağıdaki mahkeme ifadesiyle çelişen bir hikâye."
+ },
+ {
+  "id": "f23",
+  "claim": "Page, 2016'daki mahkeme ifadesinde müziği tek başına yazdığını ve gruba ilk kez Headley Grange'de çaldığını söylemiş; bu, Bron-Yr-Aur anlatısıyla çelişir.",
+  "number": "2016",
+  "sources": [
+   "https://www.songfacts.com/facts/led-zeppelin/stairway-to-heaven"
+  ],
+  "confidence": "low",
+  "on_screen": false,
+  "note": "Yalnız Songfacts (Plant'in de bunu desteklediği iddiası aynı kaynakta). Mahkeme tutanağı ya da ayrı haber açılamadı (Guitar World başlığı 'Plant ifade verdi: Jimmy ve ben ateşin başında oturduk' vardı ama metin yüklenmedi). Ekranda kullanma."
+ },
+ {
+  "id": "f24",
+  "claim": "Plant'in ilk söz denemeleri Hampshire'daki Headley Grange'de akşam şömine ateşi başında, Page akorları çalarken kâğıt kalemle yazıldı; sözlerin büyük kısmı o gece doğdu, tamamı 1971 oturumlarında bitti.",
+  "number": "1971",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Stairway_to_Heaven",
+   "https://americansongwriter.com/what-do-led-zeppelins-stairway-to-heaven-lyrics-mean",
+   "https://americansongwriter.com/robert-plant-was-in-a-very-bad-mood-when-he-wrote-led-zeppelins-biggest-hit/"
+  ],
+  "confidence": "medium",
+  "on_screen": false,
+  "note": "Wikipedia: Page'in 'sözlerin büyük yüzdesi orada yazıldı' demesi (Guitar World 1998'e atıf), Plant'ın sözleri 1971 Headley Grange oturumlarında bitirmesi (Rolling Stone 1985'e atıf). American Songwriter (Page, MOJO 2000 atfı): sözler Headley Grange'de kendiliğinden doğdu. Özgün söyleşiler açılamadı."
+ },
+ {
+  "id": "f25",
+  "claim": "Plant kendi anlatımıyla çok kötü bir ruh halindeydi; elinde kalem ve kâğıt varken eli sözleri kendiliğinden yazıyormuş gibi geldi, okuyunca yerinden fırlayacak gibi oldu.",
+  "number": "0",
+  "sources": [
+   "https://americansongwriter.com/robert-plant-was-in-a-very-bad-mood-when-he-wrote-led-zeppelins-biggest-hit/",
+   "https://www.songfacts.com/facts/led-zeppelin/stairway-to-heaven"
+  ],
+  "confidence": "medium",
+  "on_screen": false,
+  "note": "Plant (özgün söyleşi/tarih bulunamadı; American Songwriter bunu Louder söyleşisine atfediyor, Louder sayfası açılamadı). Özgün ifade (kısa): 'in a very bad mood' ve 'almost leapt out of my seat'. Songfacts da 'ani ilham' ve 'eli yazıyor gibiydi' anlatımını Plant'e atfediyor. Ekranda 'Plant'in anlatımına göre' diye ver; tarih belirtme."
+ },
+ {
+  "id": "f26",
+  "claim": "Şarkı 5 Mart 1971'de Belfast'taki Ulster Hall'da, grubun 'Back to the Clubs' turunun ilk gecesinde ilk kez canlı çalındı.",
+  "number": "1971-03-05",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Stairway_to_Heaven",
+   "https://americansongwriter.com/on-this-day-in-1971-led-zeppelin-debuted-stairway-to-heaven-during-the-first-night-of-their-back-to-the-clubs-tour",
+   "https://www.hotpress.com/culture/on-this-day-in-1971-led-zeppelin-play-stairway-to-heaven-in-belfasts-ulster-hall-22844084",
+   "https://www.openculture.com/2015/01/jimmy-page-tells-the-story-of-stairway-to-heaven.html"
+  ],
+  "confidence": "high",
+  "on_screen": true,
+  "note": "Dört kaynak aynı tarih ve mekânda hemfikir. American Songwriter: turun 13 duraklık ilk gecesi, albümden üç şarkıdan biri. Hot Press (5 Mart 2021): 'tam 50 yıl önce'. Ulster Hall'un blogu tarih vermiyor ama Plant'in onayladığını söylüyor."
+ },
+ {
+  "id": "f27",
+  "claim": "İlk canlı çalışta seyirci şarkıya heyecan göstermedi; John Paul Jones'a göre herkes tanıdık bir şarkı bekleyip sıkıldı.",
+  "number": "0",
+  "sources": [
+   "https://www.hotpress.com/culture/on-this-day-in-1971-led-zeppelin-play-stairway-to-heaven-in-belfasts-ulster-hall-22844084",
+   "https://en.wikipedia.org/wiki/Stairway_to_Heaven",
+   "https://www.openculture.com/2015/01/jimmy-page-tells-the-story-of-stairway-to-heaven.html"
+  ],
+  "confidence": "medium",
+  "on_screen": false,
+  "note": "Jones (özgün söyleşi açılamadı), üç ikincil kaynakta: 'They were all bored to tears waiting to hear something they knew.' Başka tanık anlatımları (Belfast Telegraph'tan Gerry Fitzgerald, Page) yalnız arama özetlerinde geçti, sayfa açılmadı. Page'in sonradan 'Los Angeles Forum'da (Ağustos 1971) ayakta alkışlandı' dediği de arama özetinde."
+ },
+ {
+  "id": "f28",
+  "claim": "Page şarkıyı 1970 başında 'Dazed and Confused'ın yerine konsere merkez olacak bir parça olarak planlamış, Nisan 1970'te 15 dakikaya çıkabileceğini söylemiş.",
+  "number": "1970",
+  "sources": [
+   "https://www.songfacts.com/facts/led-zeppelin/stairway-to-heaven"
+  ],
+  "confidence": "low",
+  "on_screen": false,
+  "note": "Yalnız Songfacts. İkinci kaynak yok. Ekranda kullanma."
+ },
+ {
+  "id": "f29",
+  "claim": "Şarkının akustik girişindeki flüt benzeri sesler blok flütlerdir; bunları John Paul Jones çaldı.",
+  "number": "4",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Stairway_to_Heaven",
+   "https://www.openculture.com/2015/01/jimmy-page-tells-the-story-of-stairway-to-heaven.html",
+   "https://blabbermouth.net/news/led-zeppelins-stairway-to-heaven-added-to-national-recording-registry"
+  ],
+  "confidence": "high",
+  "on_screen": true,
+  "note": "Wikipedia: dört blok flüt (Jones overdub). Open Culture: Jones önerip çaldı, Page elektrikli piyanoyu tercih edecekmiş, Page 'hafif ortaçağ havası' demiş. Kütüphane özeti (Blabbermouth): 'John Paul Jones wrote the recorder melody'. Songfacts da Jones'un blok flüt/klavye eklediğini yazıyor."
+ },
+ {
+  "id": "f30",
+  "claim": "Davul, sekiz dakikalık şarkının yaklaşık 4:18'inde, yani şarkının yarısına yakın bir yerde girer.",
+  "number": "4:18",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Stairway_to_Heaven",
+   "https://www.songfacts.com/facts/led-zeppelin/stairway-to-heaven",
+   "https://blabbermouth.net/news/led-zeppelins-stairway-to-heaven-added-to-national-recording-registry"
+  ],
+  "confidence": "high",
+  "on_screen": true,
+  "note": "Wikipedia ve Songfacts: 4:18. Kütüphane özeti: davul şarkının yaklaşık yarısında giriyor. Sürüm/remaster'a göre saniye oynayabilir; ekranda 'yaklaşık 4. dakika' de."
+ },
+ {
+  "id": "f31",
+  "claim": "Page'in gitar solosu 1959 Fender Telecaster ile Supro amfiden çalındı; Telecaster'ı Jeff Beck'ten hediye aldığı söylenir.",
+  "number": "1959",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Stairway_to_Heaven"
+  ],
+  "confidence": "low",
+  "on_screen": false,
+  "note": "Wikipedia: Beck'in verdiği 1959 Telecaster, Supro amfi; Songfacts da Telecaster/Supro'yu Page'e atfediyor (Guitar Player 1977) ama 'Beck hediye' yalnız Wikipedia."
+ },
+ {
+  "id": "f32",
+  "claim": "Şarkı çok bölümlü bir yapıyla kurulur: tek bir akustik gitar ve blok flütlerle sakin başlar, sonra elektrikli bir orta bölüme geçer, ardından gitar solosu gelir ve davul/elektrik gitarla hızlanan sert bir final çıkar; tempo ve enstrüman sayısı baştan sona artar. Şarkı, Plant'in tek başına söylediği sakin bir kapanışla biter.",
+  "number": "3",
+  "sources": [
+   "SES: Led Zeppelin – Stairway to Heaven (Led Zeppelin IV, 1971) — ajan tarafından DİNLENEMEDİ",
+   "https://en.wikipedia.org/wiki/Stairway_to_Heaven",
+   "https://blabbermouth.net/news/led-zeppelins-stairway-to-heaven-added-to-national-recording-registry"
+  ],
+  "confidence": "medium",
+  "on_screen": true,
+  "note": "Wikipedia: akustik giriş, yavaş elektrikli orta bölüm, solo, hızlı hard rock final, yalnız vokalli epilog. Kütüphane özeti: tempo yavaş yavaş hızlanıyor, enstrümanlar tek tek giriyor. Şarkının sesi ajan tarafından dinlenemedi; yapı ikincil kaynaklara dayanıyor. Saniye aralıkları (akustik 0:00–2:15, orta 2:16–5:33, solo 5:34–6:44, final 6:45–7:45) yalnız Wikipedia'da: ekranda kullanma.",
+  "kind": "song_content"
+ },
+ {
+  "id": "f33",
+  "claim": "Plant'in ilk sözü, şarkı başladıktan yaklaşık 52-54 saniye sonra, uzun enstrümantal girişin ardından girer.",
+  "number": "0:54",
+  "sources": [
+   "SES: Led Zeppelin – Stairway to Heaven (Led Zeppelin IV, 1971) — ajan tarafından DİNLENEMEDİ",
+   "https://aaronkrerowicz.com/pop-music-blog/an-analysis-of-stairway-to-heaven-part-2-intro",
+   "https://aaronkrerowicz.com/pop-music-blog/an-analysis-of-stairway-to-heaven-part-3-verses-1-2"
+  ],
+  "confidence": "medium",
+  "on_screen": false,
+  "note": "Aaron Krerowicz'in dinleme analizi: giriş 0:00–0:54, vokal 0:54'te. Bir arama özeti Louder'ın 0:52 dediğini belirtti (sayfa açılamadı). Giriş süresi sürüme göre birkaç saniye oynar; ekranda 'yaklaşık bir dakikaya yakın' de. Şarkının sesi ajan tarafından dinlenemedi.",
+  "kind": "song_content"
+ },
+ {
+  "id": "f34",
+  "claim": "Sözler özetle şöyle gider: bir kadın, maddi şeylerle cennete bir yol satın alabileceğine inanır; şarkıcı ise doğaya ve basit güzelliğe dayanan farklı bir yol önerir. Sonra bir 'kaval çalan' (piper) insanları akla ve yeni bir güne çağırır; kapanışta dinleyiciye katı olmayıp yürümeyi, dinlemeyi ve öğrenmeyi sürdürmesi söylenir.",
+  "number": "0",
+  "sources": [
+   "SES: Led Zeppelin – Stairway to Heaven (Led Zeppelin IV, 1971) — ajan tarafından DİNLENEMEDİ",
+   "https://americansongwriter.com/what-do-led-zeppelins-stairway-to-heaven-lyrics-mean",
+   "https://www.songfacts.com/facts/led-zeppelin/stairway-to-heaven"
+  ],
+  "confidence": "medium",
+  "on_screen": false,
+  "note": "Özet bu araştırmanın kendi cümleleridir; söz alıntısı yok. American Songwriter (Jacob Uitti, 22 Mayıs 2023) bu okumayı yazarın yorumu olarak veriyor, Plant/Page'e atfetmiyor. Songfacts: açılış, para biriktirip hayatının anlamsız çıktığını anlayan bir kadınla ilgili. Songfacts'ın okur yorumları ('May queen', 'yeni gün') resmî kaynak değildir. Şarkının sesi ajan tarafından dinlenemedi; sözler insan tarafından doğrulanmalı.",
+  "kind": "song_content"
+ },
+ {
+  "id": "f35",
+  "claim": "'May queen', Druid/Kelt, Tolkien (Arwen) gibi spesifik sembol okumaları yalnız hayran yorumudur; Plant ya da Page bunları doğrulamadı.",
+  "number": "0",
+  "sources": [
+   "https://www.songfacts.com/facts/led-zeppelin/stairway-to-heaven",
+   "https://faroutmagazine.co.uk/who-is-the-lady-from-led-zeppelin-song-stairway-to-heaven/"
+  ],
+  "confidence": "low",
+  "on_screen": false,
+  "note": "Far Out: Arwen teorisi hayranlardan geliyor ve yazar 'abartı' diyor. Songfacts'ta bu okumalar okur yorumlarında. Plant'in Tolkien ve C. S. Lewis'ten 'söz ettiğini' (Far Out, tarihsiz) kabul ettiği aktarılıyor ama kaynaksız.",
+  "kind": "rumor"
+ },
+ {
+  "id": "f36",
+  "claim": "Plant, şarkının açılışındaki kadının 'her şeyi karşılığında bir şey vermeden alan' biri olduğunu söylemiş; şarkının yalnız bu kısmını açıklamış.",
+  "number": "0",
+  "sources": [
+   "https://www.songfacts.com/facts/led-zeppelin/stairway-to-heaven",
+   "https://www.todayifoundout.com/index.php/2012/12/greatest-rock-song-ever/",
+   "https://faroutmagazine.co.uk/who-is-the-lady-from-led-zeppelin-song-stairway-to-heaven/"
+  ],
+  "confidence": "medium",
+  "on_screen": false,
+  "note": "Özgün ifade (kısa, ikincil aktarım): Far Out: 'some cynical aside about a woman getting everything she wanted'. Songfacts: 'a woman getting everything she wanted without giving anything back'. TIFO: 'cynical aside'. Özgün söyleşi ve tarih DOĞRULANAMADI: bir arama özeti ifadeyi Total Guitar ve Rolling Stone (1988) söyleşisine atfetti; Rolling Stone sayfası paywall nedeniyle açılamadı, Total Guitar bulunamadı. Page'in anlama dair kendi açıklaması bulunamadı (TIFO: Page 'herkesin kendi yorumu var' demiş, tek kaynak)."
+ },
+ {
+  "id": "f37",
+  "claim": "Plant, şarkının soyut olduğunu ve gününe göre kendisinin bile farklı yorumladığını söylemiş.",
+  "number": "0",
+  "sources": [
+   "https://www.songfacts.com/facts/led-zeppelin/stairway-to-heaven",
+   "https://www.todayifoundout.com/index.php/2012/12/greatest-rock-song-ever/"
+  ],
+  "confidence": "medium",
+  "on_screen": false,
+  "note": "Songfacts: soyutluk çekiciliğin parçası, gününe göre farklı yorumlar. TIFO: sabit anlamı yok. Özgün söyleşi bulunamadı; bir arama özeti ifadeyi 'Depending on what day it is, I still interpret the song a different way' olarak aktardı (kaynak sayfası açılmadı)."
+ },
+ {
+  "id": "f38",
+  "claim": "Plant, 2022 Rolling Stone söyleşisine göre şarkıyı grupla çalarken 'umut şarkısı' diye tanıtırdı; bugün ise şarkı onu bunaltıyor.",
+  "number": "2022",
+  "sources": [
+   "https://www.cheatsheet.com/entertainment/led-zeppelin-singer-robert-plant-reveals-perspective-stairway-to-heaven-changed.html/"
+  ],
+  "confidence": "low",
+  "on_screen": false,
+  "note": "Yalnız Cheatsheet (30 Ekim 2022), Rolling Stone söyleşisine atıf; özgün Rolling Stone sayfası açılamadı. Aktarılan ifade: 'I used to say it in Zeppelin, \"This is a song of hope.\"'. Songfacts okur yorumunda da 'umut şarkısı' geçiyor ama bu kaynak sayılmaz. Ekranda kullanma; doğrulanmadan 'Plant şarkının sonundaki umudu anlattı' DEME."
+ },
+ {
+  "id": "f39",
+  "claim": "Plant, 2019'da bir radyo programında şarkının müzikal kurgusunu çok iyi bulurken sözlerle artık bağ kuramadığını söyledi.",
+  "number": "2019",
+  "sources": [
+   "https://blabbermouth.net/news/robert-plant-cant-relate-to-stairway-to-heaven-anymore",
+   "https://blabbermouth.net/news/robert-plant-says-he-will-probably-never-sing-led-zeppelins-stairway-to-heaven-again",
+   "https://faroutmagazine.co.uk/that-bloody-wedding-song-the-led-zeppelin-songs-that-robert-plant-will-always-regret/"
+  ],
+  "confidence": "medium",
+  "on_screen": false,
+  "note": "Blabbermouth (5 Kasım 2019, Ultimate Classic Rock Nights radyo programı): 'Lyrically, now, I can't relate to it, because it was so long ago.' Aynı alıntıyı Blabbermouth (14 Şubat 2024) ve Far Out da tekrarlıyor. Radyo kaydı açılmadı."
+ },
+ {
+  "id": "f40",
+  "claim": "Plant yıllar içinde şarkıya mesafeli durdu: 1988 civarında 'o lanet düğün şarkısı' dediği ve 'çok gösterişliydi' dediği aktarılıyor; 2023'te Vulture söyleşisinde artık kendini 'voyeur' gibi hissettiğini söyledi.",
+  "number": "1988",
+  "sources": [
+   "https://faroutmagazine.co.uk/that-bloody-wedding-song-the-led-zeppelin-songs-that-robert-plant-will-always-regret/",
+   "https://faroutmagazine.co.uk/the-led-zeppelin-song-robert-plant-pompous/",
+   "https://ultimateclassicrock.com/robert-plant-feels-like-a-voyeur-over-stairway-to-heaven/"
+  ],
+  "confidence": "low",
+  "on_screen": false,
+  "note": "Far Out: 'that bloody wedding song' (kaynak/tarih belirtilmiyor; arama özeti Los Angeles Times 1988 dedi, açılmadı). Far Out: Q dergisi 1988, 'so pompous' (kaynak açılmadı). UCR (7 Ocak 2023): Vulture söyleşisi, 'I'm now a voyeur. I'm not responsible for it anymore.' Hepsi ikincil; özgün söyleşiler açılamadı. Ekranda ancak 'Plant'in sonraki yıllarda şarkıdan uzaklaştığı aktarılır' düzeyinde kullan."
+ },
+ {
+  "id": "f41",
+  "claim": "Page şarkının grubun özünü yakaladığını söylemiş.",
+  "number": "0",
+  "sources": [
+   "https://ultimateclassicrock.com/led-zeppelin-stairway-to-heaven/",
+   "https://www.songfacts.com/facts/led-zeppelin/stairway-to-heaven"
+  ],
+  "confidence": "medium",
+  "on_screen": false,
+  "note": "Kaynak/tarih tutarsız: UCR (2013) Page'in Guitar World 2008'de 'Stairway crystallized the essence of the band' dediğini yazıyor; Songfacts aynı sözü Rolling Stone 1975'e atfediyor. Özgün söyleşilerin hiçbiri açılamadı. Ekranda tarih verme."
+ },
+ {
+  "id": "f42",
+  "claim": "Plant, Ekim 2023'te bir hayır konserinde şarkıyı 16 yıl sonra ilk kez söyledi ve bunu 'arındırıcı' diye tarif etti.",
+  "number": "2023",
+  "sources": [
+   "https://blabbermouth.net/news/robert-plant-says-he-will-probably-never-sing-led-zeppelins-stairway-to-heaven-again"
+  ],
+  "confidence": "low",
+  "on_screen": false,
+  "note": "Yalnız Blabbermouth (14 Şubat 2024, Rolling Stone söyleşisine atıf): Soho Farmhouse hayır konseri; 'cathartic', 'trial by fire'. '16 yıl' bilgisi yalnız bir arama sonucu başlığında; sayfa açılmadı. Wikipedia'ya göre son Led Zeppelin gösterisi 10 Aralık 2007'ydi."
+ },
+ {
+  "id": "f43",
+  "claim": "Ocak 1982'de Trinity Broadcasting Network'ün 'Praise the Lord' programında Paul Crouch, rock şarkılarında tersten çalınca duyulan gizli mesajlar olduğunu iddia etti; örneklerden biri Stairway to Heaven'dı.",
+  "number": "1982",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Stairway_to_Heaven",
+   "https://americansongwriter.com/44-years-ago-led-zeppelin-was-at-the-center-of-a-government-hearing-about-rocks-hidden-satanic-agenda/"
+  ],
+  "confidence": "medium",
+  "on_screen": false,
+  "note": "Wikipedia ve American Songwriter ('44 years ago...'): Crouch, Ocak 1982, Stairway örneği. Her ikisi de özgün yayını göstermiyor. Mesajların içeriğini ekrana taşıma ve sözleri çevirme."
+ },
+ {
+  "id": "f44",
+  "claim": "Nisan 1982'de Kaliforniya Meclisi'nin Tüketici Koruma ve Toksik Maddeler Komitesi, Phil Wyman'ın tersten maskeleme uyarı etiketi tasarısını dinledi; Stairway kasetten tersten çalındı.",
+  "number": "1982",
+  "sources": [
+   "https://www.upi.com/Archives/1982/04/28/Legislature-investigating-the-devil-and-rock-n-roll/7894388814400/",
+   "https://americansongwriter.com/44-years-ago-led-zeppelin-was-at-the-center-of-a-government-hearing-about-rocks-hidden-satanic-agenda/",
+   "https://en.wikipedia.org/wiki/Stairway_to_Heaven"
+  ],
+  "confidence": "high",
+  "on_screen": true,
+  "note": "UPI (28 Nisan 1982): komite (başkan Sally Tanner), Wyman tasarısı albüm kapaklarında 'backward masking' uyarısı, Stairway örnekleri küçük kasetçalarla dinletildi, oylama sonbahara ertelendi. 'Uzman' William Yarroll: 'a teenager listening to this three times has stored it as truth'. American Songwriter ve Wikipedia da hearing'i doğruluyor. Tasarının sonu: AS 'geçmedi' diyor, bir arama özeti çelişkili; DOĞRULANMADI, ekranda kullanma."
+ },
+ {
+  "id": "f45",
+  "claim": "Swan Song Records (Led Zeppelin'in plak şirketi) iddiaya 'pikaplarımız yalnız bir yöne döner' benzeri bir esprili yanıt verdi.",
+  "number": "0",
+  "sources": [
+   "https://americansongwriter.com/44-years-ago-led-zeppelin-was-at-the-center-of-a-government-hearing-about-rocks-hidden-satanic-agenda/",
+   "https://en.wikipedia.org/wiki/Stairway_to_Heaven"
+  ],
+  "confidence": "medium",
+  "on_screen": false,
+  "note": "American Songwriter: 'Our turntables only rotate in one direction.' Wikipedia: 'Our turntables only play in one direction—forwards.' İfade iki kaynakta farklı; UPI makalesinde yanıt yok. Ekranda tırnak içinde verme, paraphrase et."
+ },
+ {
+  "id": "f46",
+  "claim": "Plant, 1983 Musician söyleşisinde iddiaları üzücü bulduğunu ve şarkının 'en iyi niyetle' yazıldığını söyledi.",
+  "number": "1983",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Stairway_to_Heaven",
+   "https://www.songfacts.com/facts/led-zeppelin/stairway-to-heaven"
+  ],
+  "confidence": "medium",
+  "on_screen": false,
+  "note": "Wikipedia: Musician 1983, Plant 'sad' buldu, 'with every best intention'. Songfacts de Musician dergisini ve aynı ifadeyi anıyor (yıl yok). Özgün söyleşi açılamadı. Mühendis Eddie Kramer'in 'totally and utterly ridiculous' demesi yalnız Wikipedia'da: low."
+ },
+ {
+  "id": "f47",
+  "claim": "Spirit'in 'Taurus' adlı enstrümantali Kasım 1967'de kaydedilip Ocak 1968'de grubun ilk albümünde çıktı; azalan akustik gitar figürü Stairway'in girişine benzetilir.",
+  "number": "1968",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Taurus_(instrumental)",
+   "https://en.wikipedia.org/wiki/Stairway_to_Heaven",
+   "https://www.songfacts.com/facts/led-zeppelin/stairway-to-heaven",
+   "https://fortune.com/2020/03/09/led-zeppelin-stairway-to-heaven-plagiarism-case"
+  ],
+  "confidence": "high",
+  "on_screen": true,
+  "note": "Wikipedia (Taurus makalesi): kayıt Kasım 1967, çıkış Ocak 1968. Fortune: 'Taurus' (1968). Songfacts: Spirit'in 1968 albümü, Page o albüme sahip olduğunu kabul etmiş. Benzerlik iddiası taraflarca tartışmalı; mahkeme sonucuna bak."
+ },
+ {
+  "id": "f48",
+  "claim": "Led Zeppelin, ilk ABD turlarında Spirit'in açılışını yaptı; bu da grubun 'Taurus'u duymuş olabileceği iddiasının dayanağıydı.",
+  "number": "1968",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Taurus_(instrumental)",
+   "https://www.songfacts.com/facts/led-zeppelin/stairway-to-heaven"
+  ],
+  "confidence": "medium",
+  "on_screen": false,
+  "note": "Wikipedia: Zeppelin erken ABD turunda Spirit için açılış yaptı. Songfacts: Spirit ABD'de Zeppelin'le turneye çıkmış. 2016 jürisi erişim (access) olduğunu kabul etti."
+ },
+ {
+  "id": "f49",
+  "claim": "Randy California (Wolfe) hayattayken dava açmadı; 1996 albüm notlarında benzerliği sorulan bir şey olarak dile getirdi, 1997'de öldü. Dava 2014'te mirası adına açıldı.",
+  "number": "2014",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Taurus_(instrumental)",
+   "https://www.songfacts.com/facts/led-zeppelin/stairway-to-heaven",
+   "https://fortune.com/2020/03/09/led-zeppelin-stairway-to-heaven-plagiarism-case"
+  ],
+  "confidence": "medium",
+  "on_screen": false,
+  "note": "Wikipedia (Taurus): 1996 liner notes, 1997 ölüm, 2014 dava (mirasın tarafından). Songfacts: California hiç dava açmadı, mirası sonradan açtı. Fortune: 2014'te mirası dava açtı. 1996 notunun metni açılmadı."
+ },
+ {
+  "id": "f50",
+  "claim": "Davayı Randy California'nın mirasının mütevellisi Michael Skidmore 2014'te açtı; Mayıs 2014 tarihi anılır.",
+  "number": "2014-05",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Stairway_to_Heaven",
+   "https://fortune.com/2020/03/09/led-zeppelin-stairway-to-heaven-plagiarism-case"
+  ],
+  "confidence": "medium",
+  "on_screen": false,
+  "note": "Wikipedia: Mayıs 2014, Mark Andes ve bir vakıf adına. Fortune yalnız 2014 diyor. Mayıs ayı yalnız Wikipedia'da. Mütevelli adı: NatLawReview/Loeb Skidmore v. Led Zeppelin olarak anıyor."
+ },
+ {
+  "id": "f51",
+  "claim": "Nisan 2016'da yargıç Gary Klausner davanın jüriye gidecek kadar benzerlik içerdiğine karar verdi; jüri Haziran 2016'da Led Zeppelin lehine karar verdi.",
+  "number": "2016",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Stairway_to_Heaven",
+   "https://en.wikipedia.org/wiki/Taurus_(instrumental)",
+   "https://fortune.com/2020/03/09/led-zeppelin-stairway-to-heaven-plagiarism-case"
+  ],
+  "confidence": "high",
+  "on_screen": true,
+  "note": "Wikipedia: 11 Nisan 2016 karar; jüri 23 Haziran 2016. Wikipedia Taurus makalesi: duruşma 14 Haziran, Page 15 Haziran ifade verdi. Fortune: jüri Haziran 2016'da bir gün müzakere etti. Müzakere süresi kaynaklarda tutarsız (Wikipedia Taurus: yaklaşık bir saat, Fortune: bir gün): süre belirtme. 23 Haziran tarihi Wikipedia ve arama sonuçlarındaki çok sayıda haberde, ama haber sayfaları açılamadı."
+ },
+ {
+  "id": "f52",
+  "claim": "2016 jürisi, Page ve Plant'in 'Taurus'a erişimi olduğunu kabul etti ama iki şarkının girişinin özünde benzer olmadığına karar verdi.",
+  "number": "2016",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Taurus_(instrumental)",
+   "https://www.songfacts.com/facts/led-zeppelin/stairway-to-heaven"
+  ],
+  "confidence": "medium",
+  "on_screen": false,
+  "note": "Wikipedia (Taurus): access kabul, 'not intrinsically similar'. Songfacts: jüri akor ilerleyişinin yaygın olduğu gerekçesine dayandığını yazıyor (jüri gerekçe açıklamaz; yorum). Bir arama özeti de aynı kararı özetledi."
+ },
+ {
+  "id": "f53",
+  "claim": "Page 2016'daki ifadesinde 'Taurus'u yakın zamana kadar duymadığını söyledi; Songfacts'a göre Spirit albümü koleksiyonunda olduğunu kabul etmişti.",
+  "number": "2016",
+  "sources": [
+   "https://www.songfacts.com/facts/led-zeppelin/stairway-to-heaven"
+  ],
+  "confidence": "low",
+  "on_screen": false,
+  "note": "Yalnız Songfacts (ifade ayrıntıları ve 'totally alien' tabiri). Wikipedia Taurus makalesi Page'in 15 Haziran 2016'da ifade verdiğini doğruluyor ama içeriğini vermiyor. Mahkeme tutanağı açılamadı."
+ },
+ {
+  "id": "f54",
+  "claim": "Eylül 2018'de üç hâkimli Ninth Circuit heyeti jüri talimatlarındaki hatalar yüzünden 2016 kararını bozdu ve yeniden yargılama emretti.",
+  "number": "2018",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Stairway_to_Heaven",
+   "https://en.wikipedia.org/wiki/Taurus_(instrumental)",
+   "https://natlawreview.com/article/appeals-court-rules-favor-zeppelin"
+  ],
+  "confidence": "high",
+  "on_screen": false,
+  "note": "Wikipedia: 28 Eylül 2018. Wikipedia Taurus: 3-0. NatLawReview: 2018 heyeti jüri talimatları yüzünden bozmuş, en banc önceki kararı ters çevirdi. Songfacts da 2018'de davanın geri gönderildiğini söylüyor."
+ },
+ {
+  "id": "f55",
+  "claim": "9 Mart 2020'de Ninth Circuit tam kurulu (en banc, 11 yargıç), Led Zeppelin lehine karar verdi: şarkı 'Taurus'u ihlal etmiyor ve 2016 jüri kararı geçerli.",
+  "number": "2020-03-09",
+  "sources": [
+   "https://fortune.com/2020/03/09/led-zeppelin-stairway-to-heaven-plagiarism-case",
+   "https://natlawreview.com/article/appeals-court-rules-favor-zeppelin",
+   "https://www.loeb.com/en/insights/publications/2020/03/skidmore-v-led-zeppelin",
+   "https://en.wikipedia.org/wiki/Stairway_to_Heaven"
+  ],
+  "confidence": "high",
+  "on_screen": true,
+  "note": "Fortune (9 Mart 2020): 9 Mart 2020, en banc, 11 yargıç, çoğunluk görüşü M. Margaret McKeown. NatLawReview ve Loeb: 2016 jüri kararı yeniden geçerli. Oy dağılımı kaynaklarda tutarsız/belirtilmemiş (Wikipedia Taurus: 9-2; bir arama özeti 8+1+2): oy sayısını ekranda kullanma. Mahkemenin kendi karar PDF'i (cdn.ca9.uscourts.gov) ve Justia açılamadı (okunamayan PDF / 403)."
+ },
+ {
+  "id": "f56",
+  "claim": "Mahkeme, Taurus'un 1909 Telif Yasası kapsamında yalnızca 1967'de depo edilen tek sayfalık notayla korunduğuna karar verdi; bu yüzden jüri Taurus'un ses kaydını dinlemedi. Ayrıca 'inverse ratio' kuralını kaldırdı.",
+  "number": "1967",
+  "sources": [
+   "https://natlawreview.com/article/appeals-court-rules-favor-zeppelin",
+   "https://www.loeb.com/en/insights/publications/2020/03/skidmore-v-led-zeppelin",
+   "https://www.cll.com/CopyrightDevelopmentsBlog/denial-of-certiorari-leaves-in-place-ninth",
+   "https://fortune.com/2020/03/09/led-zeppelin-stairway-to-heaven-plagiarism-case"
+  ],
+  "confidence": "high",
+  "on_screen": true,
+  "note": "NatLawReview: 1967 depo kopyası 'Taurus'un kapsamını belirler, ses kaydı delil olamaz; inverse ratio rule kaldırıldı. Loeb: 'defines the four corners' ifadesi, ses kaydının dışlanması. CLL (Ekim 2020): aynı iki nokta, ayrıca Griffin v. Sheeran davasına etkisi. Fortune: 'copyright covered only the sheet music, not the recording'."
+ },
+ {
+  "id": "f57",
+  "claim": "ABD Yüksek Mahkemesi Ekim 2020'de davanın temyiz başvurusunu reddetti ve dava fiilen bitti.",
+  "number": "2020",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Stairway_to_Heaven",
+   "https://en.wikipedia.org/wiki/Taurus_(instrumental)",
+   "https://www.cll.com/CopyrightDevelopmentsBlog/denial-of-certiorari-leaves-in-place-ninth"
+  ],
+  "confidence": "high",
+  "on_screen": true,
+  "note": "Wikipedia: 5 Ekim 2020 reddedildi. Wikipedia Taurus: Ekim 2020. CLL (15 Ekim 2020): 'yakın zamanda' reddedildi, LEXIS 4591 atfı. Kesin gün (5 Ekim) yalnız Wikipedia'da; ekranda 'Ekim 2020' de."
+ },
+ {
+  "id": "f58",
+  "claim": "Stairway bugün efsane olsa da Led Zeppelin'in özgün kaydı İngiltere single listesinde yalnız 37. oldu; aynı şarkıyı Rolf Harris 1993'te 7. sıraya çıkardı.",
+  "number": "37 / 7",
+  "sources": [
+   "https://www.officialcharts.com/songs/led-zeppelin-stairway-to-heaven/",
+   "https://www.officialcharts.com/search/singles/stairway-to-heaven/"
+  ],
+  "confidence": "high",
+  "on_screen": true,
+  "note": "Bkz. f11 ve f12: Official Charts, iki ayrı sayfa (şarkı sayfası + arama sayfası). Şaşırtıcı çünkü orijinal yıllarca single olarak çıkmadı, cover'lar listelere girdi."
+ },
+ {
+  "id": "f59",
+  "claim": "Stairway to Heaven hiçbir zaman ABD'de single olmadı; yine de radyoda en çok çalınan/istek alan şarkılardan biri sayıldı.",
+  "number": "0",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Stairway_to_Heaven",
+   "https://www.songfacts.com/facts/led-zeppelin/stairway-to-heaven",
+   "https://americansongwriter.com/behind-the-song-stairway-to-heaven-meaning/"
+  ],
+  "confidence": "medium",
+  "on_screen": true,
+  "note": "Bkz. f8, f13. 'En çok çalınan' ifadesi doğrulanamıyor; 'en çok istek alanlardan' hedge'li kullan."
+ },
+ {
+  "id": "f60",
+  "claim": "Şarkının sakin gitar girişi sandığınız gibi tek gitar değil: blok flütleri John Paul Jones yazıp çaldı ve davul yaklaşık 4:18'e kadar hiç girmez.",
+  "number": "4:18",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Stairway_to_Heaven",
+   "https://www.openculture.com/2015/01/jimmy-page-tells-the-story-of-stairway-to-heaven.html",
+   "https://blabbermouth.net/news/led-zeppelins-stairway-to-heaven-added-to-national-recording-registry",
+   "https://www.songfacts.com/facts/led-zeppelin/stairway-to-heaven"
+  ],
+  "confidence": "high",
+  "on_screen": true,
+  "note": "Bkz. f29, f30. Kütüphane Kongresi kayıt özeti de aynı yapıyı vurguluyor."
+ },
+ {
+  "id": "f61",
+  "claim": "Davada jüri Taurus'un kaydını hiç dinlemedi: mahkeme 1909 yasasına göre yalnız 1967'de depo edilen tek sayfalık notaya baktı.",
+  "number": "1967",
+  "sources": [
+   "https://natlawreview.com/article/appeals-court-rules-favor-zeppelin",
+   "https://www.loeb.com/en/insights/publications/2020/03/skidmore-v-led-zeppelin",
+   "https://www.cll.com/CopyrightDevelopmentsBlog/denial-of-certiorari-leaves-in-place-ninth",
+   "https://fortune.com/2020/03/09/led-zeppelin-stairway-to-heaven-plagiarism-case"
+  ],
+  "confidence": "high",
+  "on_screen": true,
+  "note": "Bkz. f56. Hukuk özeti kaynaklarından üçü ayrı hukuk sitesi (NatLawReview, Loeb, CLL)."
+ },
+ {
+  "id": "f62",
+  "claim": "'Şarkı tersten çalınca şeytani mesaj veriyor' iddiası doğrulanmış değildir; incelenen kaynaklarda şeytani mesajı destekleyen bağımsız bir kanıt yok.",
+  "number": "0",
+  "sources": [
+   "https://www.upi.com/Archives/1982/04/28/Legislature-investigating-the-devil-and-rock-n-roll/7894388814400/",
+   "https://en.wikipedia.org/wiki/Stairway_to_Heaven",
+   "https://www.songfacts.com/facts/led-zeppelin/stairway-to-heaven"
+  ],
+  "confidence": "low",
+  "on_screen": false,
+  "note": "UPI (1982): 'garbled audio' olarak anılıyor; Yarroll'ın iddiası tek tanıklık. Songfacts: söylenti, Page'in Boleskine House'u (Aleister Crowley'nin eski evi) satın almasıyla ilişkilendiriliyor; Plant reddetmiş. Eddie Kramer'in 'tamamen saçma' demesi yalnız Wikipedia'da. Skeptic.org.uk ve Atlas Obscura sayfaları arama sonuçlarında göründü ama açılamadı (403).",
+  "kind": "rumor"
+ },
+ {
+  "id": "f63",
+  "claim": "Şarkının tamamının Bron-Yr-Aur'da yazıldığı yaygın bir söylentidir; Page'in 2016 mahkeme ifadesi bunu zayıflatır.",
+  "number": "0",
+  "sources": [
+   "https://www.songfacts.com/facts/led-zeppelin/stairway-to-heaven",
+   "https://americansongwriter.com/what-do-led-zeppelins-stairway-to-heaven-lyrics-mean"
+  ],
+  "confidence": "low",
+  "on_screen": false,
+  "note": "Bkz. f22, f23. Anlatılar çelişkili; hangisinin 'doğru' olduğu bağımsız doğrulanamadı.",
+  "kind": "rumor"
+ },
+ {
+  "id": "f64",
+  "claim": "Şarkının sözleri albümün iç kapağında basılan tek şarkıdır.",
+  "number": "0",
+  "sources": [
+   "https://www.songfacts.com/facts/led-zeppelin/stairway-to-heaven"
+  ],
+  "confidence": "low",
+  "on_screen": false,
+  "note": "Yalnız Songfacts. Ekranda kullanma."
+ },
+ {
+  "id": "f65",
+  "claim": "Plant, 'Stairway'i çalmayacağım' diyen Portland'daki KBOO radyosuna, DJ'in sözünden sonra 10.000 dolar bağışladı.",
+  "number": "10000",
+  "sources": [
+   "https://en.wikipedia.org/wiki/Stairway_to_Heaven"
+  ],
+  "confidence": "low",
+  "on_screen": false,
+  "note": "Yalnız Wikipedia. İkinci kaynak yok."
+ }
+]

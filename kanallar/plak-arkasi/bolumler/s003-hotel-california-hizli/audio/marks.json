@@ -1,0 +1,8 @@
+{"_":"Kullanıcının verdiği söz zaman damgaları (sn); söz metni yazılmaz, sadece imge kimlikleri.",
+ "vocal_in": 52.0,
+ "marks": [
+  {"id":"highway","t":52},{"id":"light","t":64},{"id":"stop","t":67},{"id":"doorway_bell","t":77},
+  {"id":"candle","t":90},{"id":"corridor_voices","t":97},{"id":"chorus1","t":104},{"id":"courtyard","t":143},
+  {"id":"captain_wine","t":156},{"id":"chorus2","t":182},{"id":"mirrors_champagne","t":208},
+  {"id":"prisoners","t":214},{"id":"feast","t":221},{"id":"running_door","t":234},{"id":"night_man","t":244},{"id":"never_leave","t":251}
+ ]}

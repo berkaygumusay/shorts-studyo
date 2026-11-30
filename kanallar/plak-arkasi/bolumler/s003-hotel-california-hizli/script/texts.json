@@ -1,0 +1,87 @@
+{
+ "_": "Anlatım dışındaki ekran yazıları. from/to = [bar, beat]; from null = ilk karede hazır. v8: başlık kapak kadrajında 2.1'e kadar okunur (sonra itişte pass, yalnız bütünüyle görünürken); künye sönmenin başında (18.1,5) biter; tabela çan (plaque2) ve kapı (plaque3) sahnelerinde okunur. pass = okunması beklenmeyen tabela. Hızlı sürüm pilotu (2026-11-21): bütün zamanlar sese göre kayan cümlelere taşındı — başlık 1.4,5'e kadar (s1a +3 vuruş: itiş başlar), tabela sign0 3.1 (yol sahnesi), plaque2 s2b +½ vuruş → s2c başı (4.2 → 5.2), plaque3 s3b içinde (10.4 → 11.2,5; sahne 2,5 vuruş = 2,05 sn, 'HOTEL CALIFORNIA' 2,5 sn ister → pass: kapı tabelası geçerken görülür, adı çan sahnesinde okunur), künye sönmenin başında (17.4,5) biter.",
+ "texts": [
+  {
+   "id": "sig",
+   "kind": "header",
+   "text": "PLAK ARKASI · No. 001",
+   "from": null,
+   "to": [
+    17,
+    4.5
+   ],
+   "factpass": true
+  },
+  {
+   "id": "hotel",
+   "kind": "title",
+   "text": "HOTEL",
+   "from": null,
+   "to": [
+    1,
+    4.5
+   ]
+  },
+  {
+   "id": "california",
+   "kind": "title",
+   "text": "CALIFORNIA",
+   "from": null,
+   "to": [
+    1,
+    4.5
+   ]
+  },
+  {
+   "id": "artist",
+   "kind": "artist",
+   "text": "EAGLES · 1976",
+   "facts": [
+    "f1"
+   ],
+   "from": null,
+   "to": [
+    1,
+    4.5
+   ]
+  },
+  {
+   "id": "sign0",
+   "kind": "sign",
+   "text": "HOTEL CALIFORNIA",
+   "from": null,
+   "to": [
+    3,
+    1
+   ],
+   "pass": true
+  },
+  {
+   "id": "plaque2",
+   "kind": "sign",
+   "text": "HOTEL CALIFORNIA",
+   "from": [
+    4,
+    2
+   ],
+   "to": [
+    5,
+    2
+   ]
+  },
+  {
+   "id": "plaque3",
+   "kind": "sign",
+   "text": "HOTEL CALIFORNIA",
+   "from": [
+    10,
+    4
+   ],
+   "to": [
+    11,
+    2.5
+   ],
+   "pass": true
+  }
+ ]
+}

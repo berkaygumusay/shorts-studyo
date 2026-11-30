@@ -1,9 +1,35 @@
 {
-  "_": "Plak Arkası; SliverStudio VIDEO-URETIM-KILAVUZU 2026-11-17 değerleri",
-  "kare": {"w": 1080, "h": 1920, "fps": 30, "azami_sure_sn": 59.0},
-  "metin": {"x0": 60, "x1": 940, "y0": 180, "y1": 1700},
-  "nesne_bandi": {"y0": 180, "y1": 1390},
-  "ses": {"lufs": -14.0, "lufs_tol": 1.0, "tp_max": -1.0, "muzik_db_alti": 18},
-  "ciktilar": [{"ad": "instagram", "muzik": false}],
-  "dil": "tr"
+ "_": "Plak Arkası; SliverStudio VIDEO-URETIM-KILAVUZU 2026-11-17 değerleri",
+ "kare": {
+  "w": 1080,
+  "h": 1920,
+  "fps": 30,
+  "azami_sure_sn": 90.0
+ },
+ "metin": {
+  "x0": 60,
+  "x1": 940,
+  "y0": 180,
+  "y1": 1700
+ },
+ "nesne_bandi": {
+  "y0": 180,
+  "y1": 1390
+ },
+ "ses": {
+  "lufs": -14.0,
+  "lufs_tol": 1.0,
+  "tp_max": -1.0,
+  "muzik_db_alti": 18
+ },
+ "ciktilar": [
+  {
+   "ad": "instagram",
+   "muzik": false
+  }
+ ],
+ "dil": "tr",
+ "_azami_sure": "Plak Arkası bölümleri 61–75 sn. 90 sn, SliverStudio dönemindeki tutucu sınır; Instagram'ın güncel Reels sınırı bu depoda doğrulanmadı.",
+ "araclar": "animasyon/araclar/pa",
+ "zamanlama": "vurus (bölümün timeline.json vuruş haritası; animasyon/araclar/pa/beatcheck.py --map)"
 }

@@ -22,3 +22,19 @@ kanallar/*/bolumler/*
 # animasyon motorunun yerel bağımlılıkları (APFS klonu, git dışı)
 animasyon/lemo-opuscar/.venv/
 animasyon/lemo-opuscar/node_modules/
+
+# Plak Arkası bölümleri: kaynak, script, research, publish metinleri ve CREDITS git'e girer;
+# büyük çıktılar, ses dosyaları (şarkı = kullanıcının dosyası, Cartesia sesleri) ve videolar girmez (diskte durur).
+!kanallar/plak-arkasi/bolumler/*
+kanallar/plak-arkasi/bolumler/*/out/
+kanallar/plak-arkasi/bolumler/*/preview/
+kanallar/plak-arkasi/bolumler/*/review/
+kanallar/plak-arkasi/**/*.mp4
+kanallar/plak-arkasi/**/*.wav
+kanallar/plak-arkasi/**/*.mp3
+kanallar/plak-arkasi/**/*.npy
+kanallar/plak-arkasi/**/*.bak
+kanallar/plak-arkasi/**/*.bak_*
+kanallar/plak-arkasi/**/.cache/
+kanallar/plak-arkasi/**/out_*.log
+kanallar/plak-arkasi/marka/logo/out/

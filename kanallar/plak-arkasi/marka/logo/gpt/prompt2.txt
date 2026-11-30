@@ -1,0 +1,11 @@
+Use your image generation tool to create ONE image, then save it in the current directory as gpt_logo2.png (do NOT touch gpt_logo.png) (copy it here from wherever the tool writes it). Do not create or edit any other files.
+
+The image: a logo / Instagram profile picture for a Turkish Instagram account called "Plak Arkası" (handle @plak.arkasi; Turkish for "behind the record"). The account makes short vertical videos telling the stories and meanings behind famous songs, each episode drawn in its own illustration style (art deco, stained glass, silkscreen travel poster).
+
+Requirements:
+- Square, 1024x1024. It will be cropped to a circle by Instagram, so keep everything important inside the central circle.
+- Must still read at 110 px (profile size): one bold, simple mark, few details.
+- If there is text, it must be exactly "PLAK ARKASI" (all caps, no other words, correct spelling, no dotted İ). No handle, no taglines.
+- Warm, vintage, editorial feel; flat graphic, not photographic. No real band logos, album covers, artist likenesses or trademarks.
+
+IMPORTANT: a previous attempt (gpt_logo.png in this folder: a black vinyl record shaped as a speech bubble with an orange label) already exists. Make a clearly DIFFERENT concept: a different central idea and silhouette, not a speech bubble and not a plain front-on record. Think about the "behind" / "back of the record" meaning (e.g. the record seen from behind its sleeve, a record half hidden, a peek behind, a turned-over record, a needle/tonearm, a sleeve with a cut-out), but pick one strong idea and keep it simple and bold.

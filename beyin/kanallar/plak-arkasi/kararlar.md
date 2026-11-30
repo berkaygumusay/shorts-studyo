@@ -1,0 +1,17 @@
+# Plak Arkası — Kullanıcı kararları
+
+- **2026-11-15/16** · Hotel California'nın ilk üretiminde kullanıcı isteğiyle Fable kullanıldı. (`VIDEO-URETIM-KILAVUZU.md` §9, `learnings.md` s001)
+- **2026-11-16** · Hotel California'nın v7 anlatımı için altta sabit blok, ekran başına en çok 16 kelimelik iki tam ve sıcak cümle, gerekince filmin 18 ölçüye uzaması ve kapanışta sönme ile logo alanı seçildi. (`VIDEO-URETIM-KILAVUZU.md` §0, §14, `learnings.md` s001)
+- **2026-11-16** · Blokta aynı anda tek cümle kalır ve yalnız gerektiği kadar okunur. Her cümleye bir görüntü, her ölçüye bir görsel olay düşer. Okuma hesabı boşluksuz harf / 15 + 1,5 sn'dir. (`VIDEO-URETIM-KILAVUZU.md` G13–G14, §14, `learnings.md` G13–G14 turu)
+- **2026-11-17** · Hesap adı Plak Arkası, kullanıcı adı `@plak.arkasi`, künye `PLAK ARKASI · No. 00X` ve etiket `#plakarkasi` oldu. (`VIDEO-URETIM-KILAVUZU.md` §14, `BRAND.md`)
+- **2026-11-17** · Kodla çizilmiş kırmızı etiketli plak logosu seçildi. Etikete `PLAK / ARKASI` yazıldı, profil fotoğrafı ve kapanış aynı çizimden üretildi. (`VIDEO-URETIM-KILAVUZU.md` §14, `BRAND.md`)
+- **2026-11-17** · Instagram önizlemesine göre metin bloğu y 1400–1680'e indirildi. Görüntü bandı y 180–1390, metin güvenli alanı x 60–940 ve y 180–1700 oldu. (`VIDEO-URETIM-KILAVUZU.md` G3, §14)
+- **2026-11-17** · Görüntünün üstünü açmak için künye, sabit anlatım bloğunun içine ve alt kenarına taşındı. (`VIDEO-URETIM-KILAVUZU.md` §2, §14)
+- **2026-11-17** · Türkçe Cartesia Sonic 3.6 ve Taylan anlatımı seçildi. s004'te başlayan seslendirme s002 ve s003'e de eklendi. Teslim yalnız anlatım içerir, şarkı Instagram'da kullanıcı tarafından eklenir. (`VIDEO-URETIM-KILAVUZU.md` G15, §14, `learnings.md` s004)
+- **2026-11-17** · Onaylı s004 cümleleri 54 px'te iki satıra sığmayınca en çok üç satır kuralı belirlendi. (`VIDEO-URETIM-KILAVUZU.md` §4, `learnings.md` s004)
+- **2026-11-17** · Stairway kapanışının havada bırakan bir tonda ve normal hızda okunması istendi. Beğenilen 500 ms aralı, `contemplative` çekim önbelleğe alındı. (`learnings.md` s004)
+- **2026-11-17** · Stairway'de şarkının farklı kısımları arasında geçiş denemesi beğenilmedi ve rafa kaldırıldı. (`learnings.md` s004)
+- **2026-11-18** · Telefonda yeni blok ölçüldü, metnin sağ sınırı x 940'ta tutuldu. (`VIDEO-URETIM-KILAVUZU.md` §14)
+- **2026-11-18** · Logo yaklaşık iki saniye tam görünür kalacak şekilde s002–s004 son ölçüden sonra iki vuruş uzatıldı. (`VIDEO-URETIM-KILAVUZU.md` G5, §14)
+- **2026-11-18** · Künye yayın sırasını izler, klasör kodu üretim kimliği olarak sabit kalır. No. 001 Hotel California, No. 002 Bohemian Rhapsody, No. 003 Stairway to Heaven. (`VIDEO-URETIM-KILAVUZU.md` §14, `YAYIN-PLANI.md`)
+- **2026-11-18** · Kapak ayrı çizilir. Anlatım bloğu ve künye kaldırılır, sahne karenin dibine uzatılır, başlık yaklaşık %10 büyür. Filmin ilk karesi korunur. (`VIDEO-URETIM-KILAVUZU.md` §2, §14)

@@ -1,0 +1,364 @@
+{
+ "_": "ÜRETİLDİ: tools/gen_lines.mjs (narration.json + texts.json + timeline.json [+ audio/voice/dur.json]). Elle düzenleme.",
+ "mode": "voice",
+ "dur": 75.116553,
+ "fade": {
+  "t0": 70.995011,
+  "t1": 72.655238,
+  "at": "22.2",
+  "until": "22.4"
+ },
+ "lines": [
+  {
+   "id": "sig",
+   "kind": "header",
+   "text": "PLAK ARKASI · No. 003",
+   "t0": -1,
+   "t1": 70.995011,
+   "facts": [],
+   "pass": true
+  },
+  {
+   "id": "title1",
+   "kind": "title",
+   "text": "STAIRWAY",
+   "t0": -1,
+   "t1": 3.157914,
+   "facts": []
+  },
+  {
+   "id": "title2",
+   "kind": "title",
+   "text": "TO HEAVEN",
+   "t0": -1,
+   "t1": 3.157914,
+   "facts": []
+  },
+  {
+   "id": "artist",
+   "kind": "artist",
+   "text": "LED ZEPPELIN · 1971",
+   "t0": -1,
+   "t1": 3.157914,
+   "facts": [
+    "f1"
+   ]
+  },
+  {
+   "id": "s1a",
+   "kind": "narration",
+   "text": "Rock tarihinin en ünlü şarkılarından biri, bir kadın hakkında alaycı bir sözle başlıyor.",
+   "t0": 0.38313,
+   "t1": 7.267846,
+   "facts": [
+    "f36",
+    "f34"
+   ],
+   "card": 1,
+   "at": "1.1.5",
+   "until": "3.2",
+   "voice": 4.96,
+   "voice_at": 0.265943,
+   "lead": 0.117186,
+   "rows": [
+    {
+     "text": "Rock tarihinin en ünlü",
+     "t0": 0.38313
+    },
+    {
+     "text": "şarkılarından biri, bir kadın",
+     "t0": 0.38313
+    },
+    {
+     "text": "hakkında alaycı bir sözle başlıyor.",
+     "t0": 0.38313
+    }
+   ]
+  },
+  {
+   "id": "s1b",
+   "kind": "narration",
+   "text": "Ama şarkı orada kalmıyor.",
+   "t0": 7.267846,
+   "t1": 10.646349,
+   "facts": [],
+   "card": 1,
+   "at": "3.2",
+   "until": "4.2",
+   "voice": 1.44,
+   "voice_at": 7.148461,
+   "lead": 0.119385,
+   "rows": [
+    {
+     "text": "Ama şarkı orada kalmıyor.",
+     "t0": 7.267846
+    }
+   ]
+  },
+  {
+   "id": "s2a",
+   "kind": "narration",
+   "text": "Led Zeppelin bu şarkıyı 1971'de, kapağında adı bile yazmayan dördüncü albümünde yayımladı.",
+   "t0": 10.646349,
+   "t1": 17.83873,
+   "facts": [
+    "f1",
+    "f2"
+   ],
+   "card": 2,
+   "at": "4.2",
+   "until": "6.2.5",
+   "voice": 6.32,
+   "voice_at": 10.527195,
+   "lead": 0.119154,
+   "rows": [
+    {
+     "text": "Led Zeppelin bu şarkıyı 1971'de,",
+     "t0": 10.646349
+    },
+    {
+     "text": "kapağında adı bile yazmayan",
+     "t0": 10.646349
+    },
+    {
+     "text": "dördüncü albümünde yayımladı.",
+     "t0": 10.646349
+    }
+   ]
+  },
+  {
+   "id": "s2b",
+   "kind": "narration",
+   "text": "Grup onu single olarak çıkarmadı; yine de ABD radyolarının en çok istenen şarkılarından biri oldu.",
+   "t0": 17.83873,
+   "t1": 25.39102,
+   "facts": [
+    "f8",
+    "f13"
+   ],
+   "card": 2,
+   "at": "6.2.5",
+   "until": "8.3.5",
+   "voice": 5.44,
+   "voice_at": 17.719346,
+   "lead": 0.119384,
+   "rows": [
+    {
+     "text": "Grup onu single olarak çıkarmadı;",
+     "t0": 17.83873
+    },
+    {
+     "text": "yine de ABD radyolarının en çok",
+     "t0": 17.83873
+    },
+    {
+     "text": "istenen şarkılarından biri oldu.",
+     "t0": 17.83873
+    }
+   ]
+  },
+  {
+   "id": "s3a",
+   "kind": "narration",
+   "text": "Şarkıdaki kadın, her şeyin satın alınabileceğinden emindir; cennete çıkan merdivenin bile.",
+   "t0": 25.39102,
+   "t1": 32.473107,
+   "facts": [
+    "f34"
+   ],
+   "card": 3,
+   "at": "8.3.5",
+   "until": "10.4",
+   "voice": 5.12,
+   "voice_at": 25.274471,
+   "lead": 0.11655,
+   "rows": [
+    {
+     "text": "Şarkıdaki kadın, her şeyin",
+     "t0": 25.39102
+    },
+    {
+     "text": "satın alınabileceğinden emindir;",
+     "t0": 25.39102
+    },
+    {
+     "text": "cennete çıkan merdivenin bile.",
+     "t0": 25.39102
+    }
+   ]
+  },
+  {
+   "id": "s3b",
+   "kind": "narration",
+   "text": "Ama şarkı ilerledikçe sert ton yumuşar ve yol değiştirmenin hâlâ mümkün olduğunu sezdirir.",
+   "t0": 32.473107,
+   "t1": 39.671292,
+   "facts": [
+    "f34",
+    "f36"
+   ],
+   "card": 3,
+   "at": "10.4",
+   "until": "12.4.5",
+   "voice": 5.84,
+   "voice_at": 32.353292,
+   "lead": 0.119815,
+   "rows": [
+    {
+     "text": "Ama şarkı ilerledikçe sert ton",
+     "t0": 32.473107
+    },
+    {
+     "text": "yumuşar ve yol değiştirmenin",
+     "t0": 32.473107
+    },
+    {
+     "text": "hâlâ mümkün olduğunu sezdirir.",
+     "t0": 32.473107
+    }
+   ]
+  },
+  {
+   "id": "s4a",
+   "kind": "narration",
+   "text": "Müzik de bu yolu izler: bir akustik gitar ve flütlerle fısıltı gibi başlar, adım adım büyür.",
+   "t0": 39.671292,
+   "t1": 46.823039,
+   "facts": [
+    "f32",
+    "f29"
+   ],
+   "card": 4,
+   "at": "12.4.5",
+   "until": "15.1",
+   "voice": 5.6,
+   "voice_at": 39.552121,
+   "lead": 0.119172,
+   "rows": [
+    {
+     "text": "Müzik de bu yolu izler: bir akustik",
+     "t0": 39.671292
+    },
+    {
+     "text": "gitar ve flütlerle fısıltı gibi",
+     "t0": 39.671292
+    },
+    {
+     "text": "başlar, adım adım büyür.",
+     "t0": 39.671292
+    }
+   ]
+  },
+  {
+   "id": "s4b",
+   "kind": "narration",
+   "text": "Davul ancak dördüncü dakikayı geçince girer; şarkı sert bir finale tırmanır ve tek bir sesle biter.",
+   "t0": 46.823039,
+   "t1": 54.125714,
+   "facts": [
+    "f30",
+    "f32"
+   ],
+   "card": 4,
+   "at": "15.1",
+   "until": "17.1.5",
+   "voice": 6.08,
+   "voice_at": 46.703728,
+   "lead": 0.119311,
+   "rows": [
+    {
+     "text": "Davul ancak dördüncü dakikayı",
+     "t0": 46.823039
+    },
+    {
+     "text": "geçince girer; şarkı sert bir finale",
+     "t0": 46.823039
+    },
+    {
+     "text": "tırmanır ve tek bir sesle biter.",
+     "t0": 46.823039
+    }
+   ]
+  },
+  {
+   "id": "s5a",
+   "kind": "narration",
+   "text": "Robert Plant, ilk dizelerin bir akşam şömine başında, Jimmy Page gitar çalarken geldiğini anlattı.",
+   "t0": 54.125714,
+   "t1": 61.550295,
+   "facts": [
+    "f24"
+   ],
+   "card": 5,
+   "at": "17.1.5",
+   "until": "19.2.5",
+   "voice": 5.76,
+   "voice_at": 54.005601,
+   "lead": 0.120113,
+   "rows": [
+    {
+     "text": "Robert Plant, ilk dizelerin bir",
+     "t0": 54.125714
+    },
+    {
+     "text": "akşam şömine başında, Jimmy Page",
+     "t0": 54.125714
+    },
+    {
+     "text": "gitar çalarken geldiğini anlattı.",
+     "t0": 54.125714
+    }
+   ]
+  },
+  {
+   "id": "s5b",
+   "kind": "narration",
+   "text": "Ona göre şarkıdaki kadın, istediği her şeyi hep elde eden biriydi.",
+   "t0": 61.550295,
+   "t1": 67.326258,
+   "facts": [
+    "f36"
+   ],
+   "card": 5,
+   "at": "19.2.5",
+   "until": "21.1.5",
+   "voice": 3.92,
+   "voice_at": 61.430474,
+   "lead": 0.119821,
+   "rows": [
+    {
+     "text": "Ona göre şarkıdaki kadın, istediği",
+     "t0": 61.550295
+    },
+    {
+     "text": "her şeyi hep elde eden biriydi.",
+     "t0": 61.550295
+    }
+   ]
+  },
+  {
+   "id": "s6",
+   "kind": "narration",
+   "text": "Bir merdiven. Peki satılık mı?",
+   "t0": 67.326258,
+   "t1": 70.995011,
+   "facts": [],
+   "card": 6,
+   "at": "21.1.5",
+   "until": "22.2",
+   "voice": 3.38,
+   "voice_at": 67.213258,
+   "lead": 0.113,
+   "rows": [
+    {
+     "text": "Bir merdiven.",
+     "t0": 67.326258
+    },
+    {
+     "text": "Peki satılık mı?",
+     "t0": 67.326258
+    }
+   ]
+  }
+ ]
+}

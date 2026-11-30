@@ -1,0 +1,672 @@
+{
+ "s1a": [
+  {
+   "w": "Bu",
+   "start": 0.0993,
+   "end": 0.1667
+  },
+  {
+   "w": "şarkı,",
+   "start": 0.2333,
+   "end": 0.7
+  },
+  {
+   "w": "Kaliforniya’ya",
+   "start": 0.7951,
+   "end": 1.4333
+  },
+  {
+   "w": "yazılmış",
+   "start": 1.4333,
+   "end": 1.8333
+  },
+  {
+   "w": "bir",
+   "start": 1.9,
+   "end": 1.9
+  },
+  {
+   "w": "güzelleme",
+   "start": 1.9,
+   "end": 2.3667
+  },
+  {
+   "w": "değil.",
+   "start": 2.4333,
+   "end": 2.6333
+  }
+ ],
+ "s1b": [
+  {
+   "w": "Anlattığı",
+   "start": 0.0995,
+   "end": 0.5
+  },
+  {
+   "w": "hikâye",
+   "start": 0.5,
+   "end": 0.8333
+  },
+  {
+   "w": "çok",
+   "start": 0.9,
+   "end": 1.0333
+  },
+  {
+   "w": "daha",
+   "start": 1.1,
+   "end": 1.2333
+  },
+  {
+   "w": "karanlık.",
+   "start": 1.2333,
+   "end": 1.7
+  }
+ ],
+ "s2a": [
+  {
+   "w": "Eagles,",
+   "start": 0.0999,
+   "end": 0.5667
+  },
+  {
+   "w": "Hotel",
+   "start": 0.6844,
+   "end": 0.9667
+  },
+  {
+   "w": "California’yı",
+   "start": 0.9667,
+   "end": 1.5667
+  },
+  {
+   "w": "bin",
+   "start": 1.6333,
+   "end": 1.7
+  },
+  {
+   "w": "dokuz",
+   "start": 1.7667,
+   "end": 1.9
+  },
+  {
+   "w": "yüz",
+   "start": 1.9667,
+   "end": 2.0333
+  },
+  {
+   "w": "yetmiş",
+   "start": 2.0333,
+   "end": 2.2333
+  },
+  {
+   "w": "altıda",
+   "start": 2.3,
+   "end": 2.5
+  },
+  {
+   "w": "yayımladı.",
+   "start": 2.5,
+   "end": 2.9667
+  }
+ ],
+ "s2b": [
+  {
+   "w": "Şarkı",
+   "start": 0.0996,
+   "end": 0.6333
+  },
+  {
+   "w": "birkaç",
+   "start": 0.6333,
+   "end": 0.9
+  },
+  {
+   "w": "ay",
+   "start": 0.9667,
+   "end": 0.9667
+  },
+  {
+   "w": "içinde",
+   "start": 1.0333,
+   "end": 1.4333
+  },
+  {
+   "w": "ABD’de",
+   "start": 1.488,
+   "end": 2.1
+  },
+  {
+   "w": "bir",
+   "start": 2.1,
+   "end": 2.2333
+  },
+  {
+   "w": "numaraya",
+   "start": 2.3,
+   "end": 2.5
+  },
+  {
+   "w": "yükseldi.",
+   "start": 2.5,
+   "end": 3.0333
+  }
+ ],
+ "s2c": [
+  {
+   "w": "Bin",
+   "start": 0.0999,
+   "end": 0.2333
+  },
+  {
+   "w": "dokuz",
+   "start": 0.3,
+   "end": 0.4333
+  },
+  {
+   "w": "yüz",
+   "start": 0.5,
+   "end": 0.5667
+  },
+  {
+   "w": "yetmiş",
+   "start": 0.6333,
+   "end": 0.7667
+  },
+  {
+   "w": "sekizde",
+   "start": 0.7667,
+   "end": 1.3
+  },
+  {
+   "w": "Grammy’de",
+   "start": 1.3006,
+   "end": 1.6333
+  },
+  {
+   "w": "Yılın",
+   "start": 1.7,
+   "end": 1.9
+  },
+  {
+   "w": "Kaydı",
+   "start": 1.9667,
+   "end": 2.1
+  },
+  {
+   "w": "ödülünü",
+   "start": 2.1,
+   "end": 2.4333
+  },
+  {
+   "w": "kazandı.",
+   "start": 2.4333,
+   "end": 2.9
+  }
+ ],
+ "y1a": [
+  {
+   "w": "Şarkının",
+   "start": 0.0991,
+   "end": 0.5
+  },
+  {
+   "w": "akorlarını",
+   "start": 0.5,
+   "end": 0.9667
+  },
+  {
+   "w": "gitarist",
+   "start": 1.0333,
+   "end": 1.3667
+  },
+  {
+   "w": "Don",
+   "start": 1.3667,
+   "end": 1.5
+  },
+  {
+   "w": "Felder,",
+   "start": 1.5667,
+   "end": 2.0333
+  },
+  {
+   "w": "Malibu’da",
+   "start": 2.1398,
+   "end": 2.5
+  },
+  {
+   "w": "kiraladığı",
+   "start": 2.5,
+   "end": 2.9667
+  },
+  {
+   "w": "bir",
+   "start": 3.0333,
+   "end": 3.0333
+  },
+  {
+   "w": "sahil",
+   "start": 3.1,
+   "end": 3.3667
+  },
+  {
+   "w": "evinde",
+   "start": 3.3667,
+   "end": 3.7667
+  },
+  {
+   "w": "on",
+   "start": 3.9015,
+   "end": 4.0333
+  },
+  {
+   "w": "iki",
+   "start": 4.0333,
+   "end": 4.1667
+  },
+  {
+   "w": "telli",
+   "start": 4.2333,
+   "end": 4.3667
+  },
+  {
+   "w": "gitarla",
+   "start": 4.4333,
+   "end": 4.7
+  },
+  {
+   "w": "buldu.",
+   "start": 4.7,
+   "end": 4.8333
+  }
+ ],
+ "y1b": [
+  {
+   "w": "Demonun",
+   "start": 0.0992,
+   "end": 0.3667
+  },
+  {
+   "w": "çalışma",
+   "start": 0.4333,
+   "end": 0.7667
+  },
+  {
+   "w": "adı",
+   "start": 0.7667,
+   "end": 1.1
+  },
+  {
+   "w": "“Mexican",
+   "start": 1.107,
+   "end": 1.5702
+  },
+  {
+   "w": "Reggae”ydi;",
+   "start": 1.5702,
+   "end": 2.0333
+  },
+  {
+   "w": "sözleri",
+   "start": 2.1521,
+   "end": 2.6333
+  },
+  {
+   "w": "Don",
+   "start": 2.7,
+   "end": 2.7667
+  },
+  {
+   "w": "Henley,",
+   "start": 2.7667,
+   "end": 3.3
+  },
+  {
+   "w": "Glenn",
+   "start": 3.3809,
+   "end": 3.6333
+  },
+  {
+   "w": "Frey’le",
+   "start": 3.7,
+   "end": 3.9
+  },
+  {
+   "w": "birlikte",
+   "start": 3.9,
+   "end": 4.2333
+  },
+  {
+   "w": "yazdı.",
+   "start": 4.3,
+   "end": 4.5667
+  }
+ ],
+ "s3a": [
+  {
+   "w": "Şarkıda,",
+   "start": 0.0989,
+   "end": 0.7
+  },
+  {
+   "w": "gece",
+   "start": 0.8281,
+   "end": 1.1
+  },
+  {
+   "w": "çölde",
+   "start": 1.1667,
+   "end": 1.3667
+  },
+  {
+   "w": "yol",
+   "start": 1.3667,
+   "end": 1.5667
+  },
+  {
+   "w": "alan",
+   "start": 1.6333,
+   "end": 1.7667
+  },
+  {
+   "w": "yorgun",
+   "start": 1.7667,
+   "end": 2.1667
+  },
+  {
+   "w": "bir",
+   "start": 2.2333,
+   "end": 2.2333
+  },
+  {
+   "w": "yolcu",
+   "start": 2.3,
+   "end": 2.7
+  },
+  {
+   "w": "uzakta",
+   "start": 2.7243,
+   "end": 3.1
+  },
+  {
+   "w": "bir",
+   "start": 3.1667,
+   "end": 3.1667
+  },
+  {
+   "w": "ışık",
+   "start": 3.2333,
+   "end": 3.4333
+  },
+  {
+   "w": "görür.",
+   "start": 3.4333,
+   "end": 3.8333
+  }
+ ],
+ "s3b": [
+  {
+   "w": "Geceyi",
+   "start": 0.098,
+   "end": 0.4333
+  },
+  {
+   "w": "geçirmek",
+   "start": 0.5,
+   "end": 0.7667
+  },
+  {
+   "w": "için",
+   "start": 0.7667,
+   "end": 0.9667
+  },
+  {
+   "w": "o",
+   "start": 1.0333,
+   "end": 1.1
+  },
+  {
+   "w": "otelde",
+   "start": 1.1667,
+   "end": 1.4333
+  },
+  {
+   "w": "durur.",
+   "start": 1.4333,
+   "end": 1.6333
+  }
+ ],
+ "s4a": [
+  {
+   "w": "İçeride",
+   "start": 0.0999,
+   "end": 0.4333
+  },
+  {
+   "w": "aynalar,",
+   "start": 0.4333,
+   "end": 1.0333
+  },
+  {
+   "w": "şampanya,",
+   "start": 1.1009,
+   "end": 1.9
+  },
+  {
+   "w": "bitmeyen",
+   "start": 2.0248,
+   "end": 2.3667
+  },
+  {
+   "w": "bir",
+   "start": 2.4333,
+   "end": 2.5667
+  },
+  {
+   "w": "eğlence",
+   "start": 2.5667,
+   "end": 2.8333
+  },
+  {
+   "w": "vardır.",
+   "start": 2.9,
+   "end": 3.2333
+  }
+ ],
+ "s4b": [
+  {
+   "w": "Ama",
+   "start": 0.0996,
+   "end": 0.2333
+  },
+  {
+   "w": "yolcu",
+   "start": 0.3,
+   "end": 0.5667
+  },
+  {
+   "w": "oradan",
+   "start": 0.5667,
+   "end": 0.8333
+  },
+  {
+   "w": "bir",
+   "start": 0.9,
+   "end": 0.9
+  },
+  {
+   "w": "daha",
+   "start": 0.9667,
+   "end": 1.0333
+  },
+  {
+   "w": "çıkamaz.",
+   "start": 1.0333,
+   "end": 1.6333
+  }
+ ],
+ "s5a": [
+  {
+   "w": "Grup",
+   "start": 0.0999,
+   "end": 0.3
+  },
+  {
+   "w": "şarkıyı,",
+   "start": 0.3,
+   "end": 0.9
+  },
+  {
+   "w": "Los",
+   "start": 1.0344,
+   "end": 1.1667
+  },
+  {
+   "w": "Angeles’taki",
+   "start": 1.1667,
+   "end": 1.6333
+  },
+  {
+   "w": "şatafatlı",
+   "start": 1.6333,
+   "end": 2.1
+  },
+  {
+   "w": "hayatın",
+   "start": 2.1667,
+   "end": 2.5
+  },
+  {
+   "w": "bir",
+   "start": 2.5667,
+   "end": 2.6333
+  },
+  {
+   "w": "yorumu",
+   "start": 2.6333,
+   "end": 2.9
+  },
+  {
+   "w": "olarak",
+   "start": 2.9667,
+   "end": 3.1667
+  },
+  {
+   "w": "anlattı.",
+   "start": 3.1667,
+   "end": 3.6333
+  }
+ ],
+ "s5b": [
+  {
+   "w": "Henley’e",
+   "start": 0.0988,
+   "end": 0.4333
+  },
+  {
+   "w": "göre",
+   "start": 0.5,
+   "end": 0.6333
+  },
+  {
+   "w": "ise",
+   "start": 0.6333,
+   "end": 0.9667
+  },
+  {
+   "w": "asıl",
+   "start": 1.0902,
+   "end": 1.3
+  },
+  {
+   "w": "konu,",
+   "start": 1.3,
+   "end": 1.7
+  },
+  {
+   "w": "Amerikan",
+   "start": 1.8077,
+   "end": 2.2333
+  },
+  {
+   "w": "rüyasının",
+   "start": 2.3,
+   "end": 2.7
+  },
+  {
+   "w": "karanlık",
+   "start": 2.7,
+   "end": 3.1
+  },
+  {
+   "w": "yüzüydü.",
+   "start": 3.1,
+   "end": 3.5
+  }
+ ],
+ "s5c": [
+  {
+   "w": "Henley,",
+   "start": 0.0978,
+   "end": 0.6333
+  },
+  {
+   "w": "şarkıyı",
+   "start": 0.6744,
+   "end": 1.3
+  },
+  {
+   "w": "“masumiyetten",
+   "start": 1.3021,
+   "end": 2.1
+  },
+  {
+   "w": "deneyime",
+   "start": 2.1,
+   "end": 2.4333
+  },
+  {
+   "w": "bir",
+   "start": 2.4333,
+   "end": 2.5
+  },
+  {
+   "w": "yolculuk”",
+   "start": 2.5667,
+   "end": 2.9667
+  },
+  {
+   "w": "diye",
+   "start": 3.0333,
+   "end": 3.1
+  },
+  {
+   "w": "tanımladı.",
+   "start": 3.1,
+   "end": 3.5
+  }
+ ],
+ "s6a": [
+  {
+   "w": "Girmek",
+   "start": 0.0987,
+   "end": 0.5
+  },
+  {
+   "w": "kolay.",
+   "start": 0.5,
+   "end": 0.7667
+  },
+  {
+   "w": "Ya",
+   "start": 1.3892,
+   "end": 1.5167
+  },
+  {
+   "w": "çıkmak?",
+   "start": 1.5167,
+   "end": 1.9833
+  }
+ ]
+}

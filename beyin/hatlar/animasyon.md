@@ -133,3 +133,48 @@ Tam yapım, kilidi aldıktan sonra `publish/` içindeki platform MP4’lerini ve
 İki profil de 1080×1920, 30 fps, en fazla 59 sn ve −14 ± 1 LUFS, ≤ −1 dBTP kullanır. Instagram müziğini kullanıcı Instagram'da ekler. Plak Arkası taşındığında kanal profili `reels-tr.json` olur. Şarkıya göre vuruş zamanlaması bölümün kendi `tools/gen_lines.mjs` dosyasında kalır ve ortak `lines.json` sözleşmesini üretir.
 
 Renderler başsızdır. `nice -n 15`, iki render worker'ı, `ffmpeg -threads 2` ve `LEMO_FF_THREADS=2` kullanılır. `out/.kilit` bölümün eşzamanlı build ve karışım çağrılarını engeller ve çıkışta kalkar. Backend farklı bölümlerdeki yapımları da sıraya alır. Müzik seçimi kanal içinde kilitlenir.
+
+## Plak Arkası (reels-tr)
+
+Kanalın `animasyon_profili` alanı `animasyon/profiller/reels-tr.json` dosyasını gösterir. Bölümler `kanallar/plak-arkasi/bolumler/` altında kendi `build.sh` dosyalarını ve sayfalarını taşır. Üretim kararları ve G1–G15 [Plak Arkası üretim kılavuzunda](../kanallar/plak-arkasi/uretim-kilavuzu.md) bulunur.
+
+`animasyon/araclar/pa/` içindeki araçlar ve [kullanım satırları](../../animasyon/araclar/pa/README.md).
+
+| Araç | İşlev |
+|---|---|
+| `songsync.py` | Kullanıcının verdiği şarkıdan vuruşları ve ölçü başlarını çıkarır. `timeline.json` ve istenirse vuruş tıklı yerel önizleme üretir. |
+| `beatcheck.py` | `script/lines.json` ve `events.json` zamanlarının haritadaki vuruşlara veya yarım vuruşlara oturduğunu denetler. |
+| `factlint.py` | Ekrandaki sayıların kaynaklı iddialarda bulunduğunu denetler. |
+| `textcheck.mjs` | Görünen metinlerin güvenli alanını, çakışmasını ve seri künyesi boşluğunu ölçer. |
+| `motioncheck.py` | y 180–1390 bandında durağanlığı ve kareler arası görsel farkı ölçer. |
+| `voice_track.py` | Cümle kliplerinin ilk kelimesini kendi vuruşuna oturtur ve ses düzeyini ayarlayıp anlatım WAV'ı yazar. |
+| `voice_mux.sh` | Anlatımı AAC olarak ayrı kodlar, sessiz görüntüyle birleştirir ve `voicecheck.py` çalıştırır. |
+| `voicecheck.py` | Tek ses izi, −14 ± 1 LUFS, ≤ −1,0 dBTP, ilk kelime senkronu ve sönme sırasında sessizlik denetimi yapar. |
+
+### Zamanlama, ses ve teslim
+
+`timeline.json`, gerçek vuruşları (`beats`), ölçü başlarını (`downbeats`), `song_start`, `vocal_in` ve varsa imge zamanlarını taşır. Bölümün `tools/gen_lines.mjs` betiği haritayı, `script/narration.json` ve `script/texts.json` ile birleştirip `script/lines.json` üretir. Aynı betik `kanallar/plak-arkasi/marka/kimlik/seri.json` dosyasını `script/series.json` olarak kopyalar. Sahne olayları da ölçü/vuruş zamanından türetilir.
+
+Ortak komut `python3 animasyon/araclar/tts_cartesia.py <bölüm> --voice <id> --lang tr` ses üretmeden önce `script/onay.json` kaydını denetler. Yayın için `publish/final.mp4` tek AAC izinde yalnız Türkçe anlatım taşır. Şarkı, müzik ve efekt teslim sesine girmez. Kullanıcının `audio/song.mp3` dosyası yerel analiz ve `preview/` altındaki şarkılı önizleme içindir. Kullanıcı şarkıyı ve videoyu Instagram'da birleştirip paylaşır.
+
+| Komut | İşlev |
+|---|---|
+| `sh build.sh check` | Bölüm dizininde zamanlamayı ve olay listesini üretir, tam film renderı olmadan vuruş, sayı, metin ve okuma denetimlerini çalıştırır. |
+| `sh build.sh proxy` | s004'te 2 fps `out/proxy.mp4` üretir ve hareket ile siyah kare bulgularını raporlar. Proxy hareket denetimi rapor amaçlı çalışır. |
+| `sh build.sh cover` | `src/cover.js` ve `?cover=1` ile ayrı çizilen `publish/cover.jpg` dosyasını üretir. |
+| `sh build.sh` | Tam yapım. Zamanlama, denetimler, render ve kodlamadan sonra `publish/final.mp4`, kapak ve `review/` kareleri hazırlanır. Şarkı dosyası varsa yerel önizleme üretilir. |
+
+s004 tam yapımda bölüm içindeki `tools/voice_track.py` ve `tools/voicecheck.py` kopyalarını çağırır. s002, s003 ve s003 hızlı pilotunun tam yapımdaki ses adımı hâlâ `$HERE/../../tools/voice_mux.sh` yolunu çağırır. Bu yol worktree'de yoktur. Taşınan betik `animasyon/araclar/pa/voice_mux.sh` altındadır. `script/vN/` önceki sürümlerin arşividir.
+
+Bölümlerin `out/`, `preview/`, `review/` ve `.cache/` dizinleri ile `*.mp4`, `*.wav`, `*.mp3`, `*.npy` dosyaları Git dışıdır. Buna yayın MP4'ü, TTS klipleri ve yerel şarkı dosyası dahildir. Kullanıcının şarkı kaydı yüklenmez.
+
+### Before It Drops ile farklar
+
+| Konu | Before It Drops (BID) | Plak Arkası (PA) |
+|---|---|---|
+| Profil ve dil | `shorts-reels.json`, İngilizce | `reels-tr.json`, Türkçe |
+| Görüntü ve azami süre | 1080×1920, 30 fps, profilde 59 sn | 1080×1920, 30 fps, profilde 90 sn |
+| Zaman kaynağı | Profilin kare ızgarası ve anlatım/klip süreleri | Şarkının gerçek vuruş haritası `timeline.json` |
+| Metin ve nesne bandı | Metin x 60–940, y 250–1480, nesne y 250–1480 | Metin x 60–940, y 180–1700, nesne y 180–1390 |
+| Denetimler ve ses birleştirme | Ortak `animasyon/araclar/`, `izgaracheck.py`, `karistir.sh`, `sescheck.py` | `animasyon/araclar/pa/`, `beatcheck.py`, `voice_mux.sh`, `voicecheck.py` |
+| Teslim | Sessiz ana kopya. YouTube anlatım ve lisanslı müzik, Instagram yalnız anlatım. | Instagram `publish/final.mp4`, yalnız anlatım. Şarkılı kopya yerel `preview/` altında. |

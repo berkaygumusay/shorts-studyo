@@ -1,0 +1,132 @@
+{
+ "_": "Sahne haritası: her anlatım kartı = şarkıdan birebir bir görüntü. Zaman bar/beat (timeline.json). timeline.json'da lyric_marks yok (geçici ızgara); gerçek harita gelince 'lyric' alanları işaretlere bağlanabilir. v2 (ANLATI-SABLONU): her sahne tek anlatım cümlesine bağlı; film.js'deki sahne tablosu bir sonraki render'da bununla eşlenmeli.",
+ "scenes": [
+  {
+   "id": "poster",
+   "bars": [
+    1,
+    2
+   ],
+   "narration": [
+    "n1"
+   ],
+   "image": "Afiş: gece çöl otoyolu otelin kapısına gider; tabelada HOTEL CALIFORNIA",
+   "lyric": "otoyol, otel",
+   "move": "yol çizgileri vuruş başına bir adım akar; güneş vuruşta atar; CALIFORNIA sözcüğü altyazı inince kayıt dışına kayar",
+   "in": "ilk kare (kapak)"
+  },
+  {
+   "id": "road",
+   "bars": [
+    3,
+    4
+   ],
+   "narration": [
+    "n2"
+   ],
+   "image": "Uzak plan: çölde yol, ufukta titreyen tek ışık (otel küçücük)",
+   "lyric": "uzakta titreyen ışık",
+   "move": "her vuruşta bir adım yaklaşma (×1,2); ışığın çevresinde kâğıt halkalar yarım vuruşta göz kırpar",
+   "in": "aşağı doğru tam çekiş (gece mürekkebi)"
+  },
+  {
+   "id": "bell",
+   "bars": [
+    5,
+    6
+   ],
+   "narration": [
+    "n3"
+   ],
+   "image": "Çan kulesi yakın plan; kapının üstündeki tabelada HOTEL CALIFORNIA (MEXICAN REGGAE ara baskısı v2'de kaldırıldı: omurga dışı bilgi)",
+   "lyric": "çan",
+   "move": "çan vuruşlarda sallanır, ses = gökyüzünden oyulmuş kâğıt yaylar",
+   "in": "kamera: hızlı yaklaşma + yukarı (yarım vuruş, yerleşmeli)"
+  },
+  {
+   "id": "door",
+   "bars": [
+    7,
+    8
+   ],
+   "narration": [
+    "n4"
+   ],
+   "image": "Kapıda mum tutan kadın (silüet), arkasında gün batımı kemerleri",
+   "lyric": "kapıdaki kadın, mum",
+   "move": "kadın bir mürekkep çekişiyle basılır, güneş çekilir: ışık artık elindeki mum; alev yarım vuruşta titrer",
+   "in": "kamera: çandan kapıya iniş (1 vuruş)"
+  },
+  {
+   "id": "hall",
+   "bars": [
+    9,
+    10
+   ],
+   "narration": [
+    "n5"
+   ],
+   "image": "Mumlarla aydınlanan koridor: iç içe kemerler, sonunda ışık",
+   "lyric": "koridor, mumlar",
+   "move": "her vuruşta bir kemer ilerlenir ama resim aynı kalır (bitmeyen koridor)",
+   "in": "sağa doğru çekiş, tek rakelde üç mürekkep (gül, şeftali, turuncu)"
+  },
+  {
+   "id": "mirror",
+   "bars": [
+    11,
+    11
+   ],
+   "narration": [
+    "n6"
+   ],
+   "image": "Aynalı tavan: aynı baskı ters çevrilmiş, kâğıt derzlerle karolara bölünmüş; kadeh aynada dolar",
+   "lyric": "tavandaki aynalar",
+   "move": "kadeh 2-3-4. vuruşlarda üç adımda dolar",
+   "in": "yukarı doğru çekiş"
+  },
+  {
+   "id": "champagne",
+   "bars": [
+    12,
+    12
+   ],
+   "narration": [
+    "n6"
+   ],
+   "image": "Buz kovasında pembe şampanya ve dolu kadeh",
+   "lyric": "pembe şampanya, buz",
+   "move": "kamera tavandan masaya iner (1 vuruş); kabarcıklar yükselir",
+   "in": "kamera: aşağı iniş"
+  },
+  {
+   "id": "run",
+   "bars": [
+    13,
+    14
+   ],
+   "narration": [
+    "n7",
+    "n8"
+   ],
+   "image": "Kapıya koşan yolcu; koridorun ucunda dışarısı: gece, yol, otel",
+   "lyric": "kapıya koşmak",
+   "move": "yarım vuruşta bir kemer (hızlanma, tempo aynı); şeftali mürekkebi gitmiş, yerine mor; uçtaki 'çıkış' hiç yaklaşmaz",
+   "in": "sola doğru (ters yöne) çekiş"
+  },
+  {
+   "id": "noexit",
+   "bars": [
+    15,
+    16
+   ],
+   "narration": [
+    "n9"
+   ],
+   "image": "Koridorun ucundaki çıkış bir afiş: aynı otelin afişi. Kamera içine girer, afiş kâğıdı doldurur",
+   "lyric": "çıkış yok",
+   "move": "tek uzun itiş (15.1 → 16.3); 16.3'te başlık yeniden basılır; son kare = ilk kare",
+   "in": "kamera: itiş"
+  }
+ ]
+}

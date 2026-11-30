@@ -1,0 +1,8 @@
+{
+ "_": "Yalnız okunuş (G15): ekrandaki metin narration.json'daki onaylı metindir. s2a: sayı yazıyla. s6: kullanıcı seçimi 2026-11-17 (deneme F: düşünceli, normal hız, 0,5 sn es).",
+ "s2a": "Led Zeppelin bu şarkıyı bin dokuz yüz yetmiş birde, kapağında adı bile yazmayan dördüncü albümünde yayımladı.",
+ "s6": {
+  "say": "Bir merdiven. <break time=\"500ms\"/> Peki... satılık mı?",
+  "emotion": "contemplative"
+ }
+}

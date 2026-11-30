@@ -2,6 +2,13 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-11-30 — [PA] Plak Arkası SliverStudio'dan taşındı (dal `claude/plak-arkasi-tasima`)
+- `kanallar/plak-arkasi/`: `kanal.json`, `marka/` (= SliverStudio `brand/`), `bolumler/` (s002, s003, s003-hizli, s004). Kaynak, script, research, publish metinleri ve CREDITS git'te; out/preview/review, mp4/wav/mp3 diskte (APFS klonu), git dışı. SliverStudio salt okunur yedek olarak kaldı (yalnız kopyalandı).
+- Araçlar `animasyon/araclar/pa/` (SliverStudio `tools/` birebir, yalnız yol düzeltmeleri); profil `animasyon/profiller/reels-tr.json` (azami süre 90 sn, araçlar pa). Türkçe TTS ortak `tts_cartesia.py --lang tr` (onay kapısı).
+- Bölüm `build.sh` yolları yeni yerlere; boşluklu klasör adı ("Easter Egg Lab") için temas sayfası kare listesi düzeltildi.
+- s004 yeni yerden ücretsiz yeniden üretildi (Cartesia çağrısı yok): exit 0, 75,136 sn, 2253 kare, voicecheck/motioncheck/textcheck ok; görüntü özgünle PSNR 46 dB.
+- Kanal beyni: `beyin/kanallar/plak-arkasi/` (kanal, durum, kararlar, üretim kılavuzu G1–G15); hat: `beyin/hatlar/animasyon.md` PA bölümü.
+
 ## 2026-11-30 — [ortak] Haftalık kullanım %95: duruş (main `7ffd0e3`, GitHub'da)
 - main'de: B5 silme/adlandırma + kenar menüsü, K1–K3, `.claude/worktrees` bütünlük dışı, Python 3.12, aşama 2a (veryfast, nice, sessiz kip), Before It Drops 1. aşama (animasyon hattı, marka: logo tur3-I, kapak K3).
 - Bekleyen dallar:

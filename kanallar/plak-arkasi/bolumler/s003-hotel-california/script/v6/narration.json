@@ -1,0 +1,434 @@
+{
+ "_": "Anlatım senaryosu v6 — ana cümle ekranın üst satırında başlık gibi kalır (slot top); detay ve bağlayıcı alt satırda birbirinin yerine geçer (slot bottom, her satırın kendi bitişi = bars_hold). Önceki: script/v4/narration_v5_stack.json.",
+ "template": "v2.1",
+ "lines": [
+  {
+   "id": "s1a",
+   "card": 1,
+   "part": "baslik",
+   "role": "ana",
+   "text": "Bu şarkı Kaliforniya’yı anlatmıyor.",
+   "facts": [
+    "f10"
+   ],
+   "bar": 1,
+   "beat": 1.5,
+   "bars_hold": 2.875,
+   "rows": [
+    {
+     "text": "Bu şarkı",
+     "bar": 1,
+     "beat": 1.5
+    },
+    {
+     "text": "Kaliforniya’yı anlatmıyor.",
+     "bar": 1,
+     "beat": 2.0
+    }
+   ],
+   "image": "Açılış afişi (kapak); cümleler gökyüzünde, başlığın altında",
+   "slot": "top"
+  },
+  {
+   "id": "s1d",
+   "card": 1,
+   "part": "baslik",
+   "role": "detay",
+   "text": "Anlattığı şey çok daha karanlık.",
+   "facts": [
+    "f2",
+    "f10"
+   ],
+   "bar": 1,
+   "beat": 2.5,
+   "bars_hold": 1.5,
+   "rows": [
+    {
+     "text": "Anlattığı şey",
+     "bar": 1,
+     "beat": 2.5
+    },
+    {
+     "text": "çok daha karanlık.",
+     "bar": 1,
+     "beat": 3.0
+    }
+   ],
+   "image": "Açılış afişi (kapak); cümleler gökyüzünde, başlığın altında",
+   "slot": "bottom"
+  },
+  {
+   "id": "s1b",
+   "card": 1,
+   "part": "baslik",
+   "role": "bag",
+   "text": "Gelin birlikte bakalım.",
+   "facts": [],
+   "bar": 2,
+   "beat": 4.5,
+   "bars_hold": 1.125,
+   "rows": [
+    {
+     "text": "Gelin birlikte bakalım.",
+     "bar": 2,
+     "beat": 4.5
+    }
+   ],
+   "image": "Açılış afişi (kapak); cümleler gökyüzünde, başlığın altında",
+   "slot": "bottom"
+  },
+  {
+   "id": "s2a",
+   "card": 2,
+   "part": "tarihce",
+   "role": "ana",
+   "text": "Eagles grubunun, 1976’da çıkan Hotel California şarkısı.",
+   "facts": [
+    "f1"
+   ],
+   "bar": 4,
+   "beat": 1,
+   "bars_hold": 3.0,
+   "rows": [
+    {
+     "text": "Eagles grubunun, 1976’da çıkan",
+     "bar": 4,
+     "beat": 1.0
+    },
+    {
+     "text": "Hotel California şarkısı.",
+     "bar": 4,
+     "beat": 1.5
+    }
+   ],
+   "image": "Gece çöl yolu, uzakta tek ışık; çan ve HOTEL CALIFORNIA tabelası",
+   "slot": "top"
+  },
+  {
+   "id": "s2d",
+   "card": 2,
+   "part": "tarihce",
+   "role": "detay",
+   "text": "Müzik: Felder. Sözler: Henley ve Frey.",
+   "facts": [
+    "f4",
+    "f6"
+   ],
+   "bar": 4,
+   "beat": 2,
+   "bars_hold": 1.625,
+   "rows": [
+    {
+     "text": "Müzik: Felder.",
+     "bar": 4,
+     "beat": 2.0
+    },
+    {
+     "text": "Sözler: Henley ve Frey.",
+     "bar": 4,
+     "beat": 2.5
+    }
+   ],
+   "image": "Gece çöl yolu, uzakta tek ışık; çan ve HOTEL CALIFORNIA tabelası",
+   "slot": "bottom"
+  },
+  {
+   "id": "s2b",
+   "card": 2,
+   "part": "tarihce",
+   "role": "bag",
+   "text": "1977’de ABD’de 1 numara.",
+   "facts": [
+    "f7"
+   ],
+   "bar": 5,
+   "beat": 4.5,
+   "bars_hold": 1.125,
+   "rows": [
+    {
+     "text": "1977’de ABD’de 1 numara.",
+     "bar": 5,
+     "beat": 4.5
+    }
+   ],
+   "image": "Gece çöl yolu, uzakta tek ışık; çan ve HOTEL CALIFORNIA tabelası",
+   "slot": "bottom"
+  },
+  {
+   "id": "s3a",
+   "card": 3,
+   "part": "anlam",
+   "role": "ana",
+   "text": "Şarkı, Los Angeles’ın şatafatlı hayatını anlatıyor.",
+   "facts": [
+    "f13"
+   ],
+   "bar": 7,
+   "beat": 1,
+   "bars_hold": 3.0,
+   "rows": [
+    {
+     "text": "Şarkı, Los Angeles’ın",
+     "bar": 7,
+     "beat": 1.0
+    },
+    {
+     "text": "şatafatlı hayatını anlatıyor.",
+     "bar": 7,
+     "beat": 1.5
+    }
+   ],
+   "image": "Kapıda mumlu kadın, ışıklı kapı (davet)",
+   "slot": "top"
+  },
+  {
+   "id": "s3d",
+   "card": 3,
+   "part": "anlam",
+   "role": "detay",
+   "text": "Grubun deyişiyle: “yüksek hayatın yorumu”.",
+   "facts": [
+    "f13"
+   ],
+   "bar": 7,
+   "beat": 2,
+   "bars_hold": 1.75,
+   "rows": [
+    {
+     "text": "Grubun deyişiyle:",
+     "bar": 7,
+     "beat": 2.0
+    },
+    {
+     "text": "“yüksek hayatın yorumu”.",
+     "bar": 7,
+     "beat": 2.5
+    }
+   ],
+   "image": "Kapıda mumlu kadın, ışıklı kapı (davet)",
+   "slot": "bottom"
+  },
+  {
+   "id": "s3b",
+   "card": 3,
+   "part": "anlam",
+   "role": "bag",
+   "text": "Kapı herkese açık.",
+   "facts": [
+    "f12"
+   ],
+   "bar": 9,
+   "beat": 1.0,
+   "bars_hold": 1.0,
+   "rows": [
+    {
+     "text": "Kapı herkese açık.",
+     "bar": 9,
+     "beat": 1.0
+    }
+   ],
+   "image": "Kapıda mumlu kadın, ışıklı kapı (davet)",
+   "slot": "bottom"
+  },
+  {
+   "id": "s4a",
+   "card": 4,
+   "part": "anlam",
+   "role": "ana",
+   "text": "İçeride aynalar, şampanya, bitmeyen bir eğlence.",
+   "facts": [
+    "f12"
+   ],
+   "bar": 10,
+   "beat": 1,
+   "bars_hold": 3.0,
+   "rows": [
+    {
+     "text": "İçeride aynalar, şampanya,",
+     "bar": 10,
+     "beat": 1.0
+    },
+    {
+     "text": "bitmeyen bir eğlence.",
+     "bar": 10,
+     "beat": 1.5
+    }
+   ],
+   "image": "Aynalı tavan + şampanya masası, sonra bitmeyen koridor ve koşu",
+   "slot": "top"
+  },
+  {
+   "id": "s4d",
+   "card": 4,
+   "part": "anlam",
+   "role": "detay",
+   "text": "Ama bu hayata giren, bir daha çıkamıyor.",
+   "facts": [
+    "f3",
+    "f12"
+   ],
+   "bar": 10,
+   "beat": 2,
+   "bars_hold": 1.75,
+   "rows": [
+    {
+     "text": "Ama bu hayata giren,",
+     "bar": 10,
+     "beat": 2.0
+    },
+    {
+     "text": "bir daha çıkamıyor.",
+     "bar": 10,
+     "beat": 2.5
+    }
+   ],
+   "image": "Aynalı tavan + şampanya masası, sonra bitmeyen koridor ve koşu",
+   "slot": "bottom"
+  },
+  {
+   "id": "s4b",
+   "card": 4,
+   "part": "anlam",
+   "role": "bag",
+   "text": "Otel onu bırakmıyor.",
+   "facts": [
+    "f3"
+   ],
+   "bar": 12,
+   "beat": 1.0,
+   "bars_hold": 1.0,
+   "rows": [
+    {
+     "text": "Otel onu bırakmıyor.",
+     "bar": 12,
+     "beat": 1.0
+    }
+   ],
+   "image": "Aynalı tavan + şampanya masası, sonra bitmeyen koridor ve koşu",
+   "slot": "bottom"
+  },
+  {
+   "id": "s5a",
+   "card": 5,
+   "part": "anlam",
+   "role": "ana",
+   "text": "Henley’e göre konu Amerika: rüyanın karanlık yüzü.",
+   "facts": [
+    "f2",
+    "f10"
+   ],
+   "bar": 13,
+   "beat": 1,
+   "bars_hold": 2.5,
+   "rows": [
+    {
+     "text": "Henley’e göre konu Amerika:",
+     "bar": 13,
+     "beat": 1.0
+    },
+    {
+     "text": "rüyanın karanlık yüzü.",
+     "bar": 13,
+     "beat": 1.5
+    }
+   ],
+   "image": "Koridorun sonundaki kapı: açılış afişinin baskısı",
+   "slot": "top"
+  },
+  {
+   "id": "s5d",
+   "card": 5,
+   "part": "anlam",
+   "role": "detay",
+   "text": "Başarının ve aşırılığın öyküsü.",
+   "facts": [
+    "f2",
+    "f13"
+   ],
+   "bar": 13,
+   "beat": 2,
+   "bars_hold": 1.25,
+   "rows": [
+    {
+     "text": "Başarının ve aşırılığın",
+     "bar": 13,
+     "beat": 2.0
+    },
+    {
+     "text": "öyküsü.",
+     "bar": 13,
+     "beat": 2.5
+    }
+   ],
+   "image": "Koridorun sonundaki kapı: açılış afişinin baskısı",
+   "slot": "bottom"
+  },
+  {
+   "id": "s5b",
+   "card": 5,
+   "part": "anlam",
+   "role": "bag",
+   "text": "Yer değil, bir hayat.",
+   "facts": [
+    "f10"
+   ],
+   "bar": 14,
+   "beat": 3.0,
+   "bars_hold": 1.0,
+   "rows": [
+    {
+     "text": "Yer değil, bir hayat.",
+     "bar": 14,
+     "beat": 3.0
+    }
+   ],
+   "image": "Koridorun sonundaki kapı: açılış afişinin baskısı",
+   "slot": "bottom"
+  },
+  {
+   "id": "s6a",
+   "card": 6,
+   "part": "dongu",
+   "role": "ana",
+   "text": "Girmek kolay.",
+   "facts": [
+    "f3"
+   ],
+   "bar": 15,
+   "beat": 3,
+   "bars_hold": 1.0,
+   "rows": [
+    {
+     "text": "Girmek kolay.",
+     "bar": 15,
+     "beat": 3.0
+    }
+   ],
+   "image": "Kamera afişin içine girer, başlık yeniden basılır; son kare = ilk kare",
+   "slot": "top"
+  },
+  {
+   "id": "s6b",
+   "card": 6,
+   "part": "dongu",
+   "role": "bag",
+   "text": "Çıkış yok.",
+   "facts": [
+    "f3",
+    "f12"
+   ],
+   "bar": 15,
+   "beat": 3.5,
+   "bars_hold": 0.875,
+   "rows": [
+    {
+     "text": "Çıkış yok.",
+     "bar": 15,
+     "beat": 3.5
+    }
+   ],
+   "image": "Kamera afişin içine girer, başlık yeniden basılır; son kare = ilk kare",
+   "slot": "bottom"
+  }
+ ]
+}

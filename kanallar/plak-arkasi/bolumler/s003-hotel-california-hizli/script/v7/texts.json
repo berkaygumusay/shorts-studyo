@@ -1,0 +1,73 @@
+{
+ "_": "Anlatım dışındaki ekran yazıları (künye, başlık, tabela). from/to = [bar, beat]; from null = ilk karede hazır (t0 = -1). Bar 19 = bitiş. Künye sönmenin başında (18.2) biter. pass = okunması beklenmeyen tabela (factlint ve readcheck saymaz). v7: döngü yeniden basımı (*_b) kaldırıldı.",
+ "texts": [
+  {
+   "id": "sig",
+   "kind": "header",
+   "text": "ŞARKILARIN HİKÂYELERİ · No. 003",
+   "from": null,
+   "to": [
+    18,
+    2
+   ],
+   "factpass": true
+  },
+  {
+   "id": "hotel",
+   "kind": "title",
+   "text": "HOTEL",
+   "from": null,
+   "to": [
+    4,
+    1
+   ]
+  },
+  {
+   "id": "california",
+   "kind": "title",
+   "text": "CALIFORNIA",
+   "from": null,
+   "to": [
+    4,
+    1
+   ]
+  },
+  {
+   "id": "artist",
+   "kind": "artist",
+   "text": "EAGLES · 1976",
+   "facts": [
+    "f1"
+   ],
+   "from": null,
+   "to": [
+    4,
+    1
+   ]
+  },
+  {
+   "id": "sign0",
+   "kind": "sign",
+   "text": "HOTEL CALIFORNIA",
+   "from": null,
+   "to": [
+    4,
+    1
+   ],
+   "pass": true
+  },
+  {
+   "id": "plaque2",
+   "kind": "sign",
+   "text": "HOTEL CALIFORNIA",
+   "from": [
+    5,
+    1.5
+   ],
+   "to": [
+    10,
+    1
+   ]
+  }
+ ]
+}

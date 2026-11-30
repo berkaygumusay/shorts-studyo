@@ -1,0 +1,15 @@
+{
+ "_": "Plak Arkası (@plak.arkasi) — seri künyesinin tek kaynağı. 2026-11-17'den beri künye üstte şerit değil, sabit anlatım bloğunun İÇİNDE, alt kenarında: ortalı, küçük, harf aralıklı büyük harf, bloğun kendi mürekkebinin sönük hâli (her stil kendi yazı tipi/mürekkebiyle). place = 'block-bottom' (başka değer yok; eski 'y'/'band' alanları kaldırıldı, filmler bulursa durur). block = anlatım bloğu [x, y, w, h] (G3; 2026-11-17'de Instagram önizlemesine göre y 1236–1516'dan y 1400–1680'e indi, kullanıcı onayı; filmler kendi bloklarını bununla karşılaştırır, tools/textcheck.mjs künyeyi buna göre denetler). Künye taban çizgisi bu blokla y 1654. size = künye px. inset = künye taban çizgisinin blok alt kenarından yukarı uzaklığı (px; taban çizgisi y = block.y + block.h − inset). gap = en alttaki cümle satırı (inen harfler dahil) ile künyenin büyük harf üstü arasında en az boşluk (px); sığmazsa film cümle merkez çizgisini yukarı kaydırır, yine sığmazsa durur. Bölümlerde tools/gen_lines.mjs bunu script/series.json'a kopyalar.",
+ "header": {
+  "place": "block-bottom",
+  "block": [
+   40,
+   1400,
+   1000,
+   280
+  ],
+  "size": 24,
+  "inset": 26,
+  "gap": 14
+ }
+}

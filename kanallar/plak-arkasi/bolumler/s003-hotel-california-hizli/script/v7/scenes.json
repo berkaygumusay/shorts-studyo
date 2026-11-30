@@ -1,0 +1,140 @@
+{
+ "_": "Sahne haritası v7 (18 ölçü, gerçek vuruş haritası; anlatım v7: ekran başına iki cümle, altta sabit yazı bloğu y 1236–1516). 'bars' = filmde uygulanan sıra (src/film.js BAR tablosu). 'event3' = ekranın 3. ölçüsünün başındaki görüntü olayı. Bütün sahnelerin ana öğesi y 330–1220 arasında. Önceki: script/v6/scenes.json.",
+ "scenes": [
+  {
+   "id": "poster",
+   "screen": 1,
+   "bars": [
+    1,
+    3
+   ],
+   "narration": [
+    "s1a",
+    "s1b"
+   ],
+   "image": "Afiş (kapak): HOTEL CALIFORNIA başlığı (y 320–624) + otel ve kapı kemeri, kamera s 0,82 ile küçültülüp yukarı alındı (otelin tabanı y 1222); blok kapakta boş",
+   "move": "yol çizgileri akar, güneş vuruşta atar; 1.2,5'te CALIFORNIA kayıt dışına kayar",
+   "event3": "3.1: sözcük bir kez daha sarsılır, güneş parlar",
+   "in": "ilk kare (kapak)"
+  },
+  {
+   "id": "road",
+   "screen": 2,
+   "bars": [
+    4,
+    4
+   ],
+   "narration": [
+    "s2a"
+   ],
+   "image": "Uzak plan: çölde yol, ufukta titreyen tek ışık (y ≈ 900)",
+   "move": "her vuruşta bir adım yaklaşma (×1,36); kâğıt halkalar yarım vuruşta göz kırpar",
+   "in": "aşağı doğru tam çekiş (blok değişimi bu rakele biner)"
+  },
+  {
+   "id": "bell",
+   "screen": 2,
+   "bars": [
+    5,
+    6
+   ],
+   "narration": [
+    "s2a",
+    "s2b"
+   ],
+   "image": "Çan yakın plan; tabelaya HOTEL CALIFORNIA basılır (5.1,5)",
+   "move": "çan vuruşlarda sallanır, ses = kâğıt yaylar",
+   "event3": "6.1: kamera çana bir adım yaklaşır",
+   "in": "kamera: hızlı yaklaşma + yukarı"
+  },
+  {
+   "id": "door",
+   "screen": 3,
+   "bars": [
+    7,
+    9
+   ],
+   "narration": [
+    "s3a",
+    "s3b"
+   ],
+   "image": "Kapıda mum tutan kadın (ayakları y ≈ 1125–1150), arkasında gün batımı kemerleri",
+   "move": "kadın bir çekişle basılır; alev yarım vuruşta titrer",
+   "event3": "9.1: mum parlar — alevden iki kâğıt halka açılır",
+   "in": "kamera: çandan kapıya iniş (1 vuruş)"
+  },
+  {
+   "id": "mirror_champagne",
+   "screen": 4,
+   "bars": [
+    10,
+    11
+   ],
+   "narration": [
+    "s4a",
+    "s4b"
+   ],
+   "image": "Tek sabit kompozisyon: altta masa (masa üstü y 1084), üstte çerçeveli tavan aynası aynı masayı ters gösterir",
+   "move": "yansıma 10.2'de basılır; kadeh 10.3, 11.1, 11.3'te dolar",
+   "in": "yukarı doğru tam çekiş (blok değişimi bu rakele biner)"
+  },
+  {
+   "id": "corridor_run",
+   "screen": 4,
+   "bars": [
+    12,
+    12
+   ],
+   "narration": [
+    "s4a",
+    "s4b"
+   ],
+   "image": "Koridor: 12.1'de mumlu ve sıcak, 12.3'te şeftalisiz yeniden mürekkeplenir; yolcu koşar (y 832–1112)",
+   "move": "yarım vuruşta bir kemer",
+   "event3": "12.1: koridora giren çekiş (tek rakelde üç mürekkep)",
+   "in": "sağa çekiş, sonra sola yeniden mürekkepleme"
+  },
+  {
+   "id": "exit",
+   "screen": 5,
+   "bars": [
+    13,
+    16
+   ],
+   "narration": [
+    "s5a",
+    "s5b"
+   ],
+   "image": "Yolcu çıkışa varır: çıkış, açılış afişinin bir baskısı (y 418–1238). Önünde durur",
+   "move": "13. ölçüde baskı büyür, 14.1'de durur; baskıdaki ışık vuruşta atar",
+   "event3": "15.1: bir adım geri çekilir; 16.1: yeniden yaklaşır",
+   "in": "kamera: yolcunun ardından"
+  },
+  {
+   "id": "push",
+   "screen": 6,
+   "bars": [
+    17,
+    18
+   ],
+   "narration": [
+    "s6a"
+   ],
+   "image": "Kamera baskının içine girer (17.1 → 18.1); yolcu afişteki yoldan otelin kapısına yürür; baskı sayfanın kendisi olur (başlıksız afiş)",
+   "move": "tek itiş",
+   "in": "kamera: itiş"
+  },
+  {
+   "id": "fade",
+   "screen": 0,
+   "bars": [
+    18.25,
+    19
+   ],
+   "narration": [],
+   "image": "Sönme: 18.2 → 18.4 sayfa basamaklı şeritlerle (stilin gradyan yerine geçen bantları) koyu mürekkebe (PAL.near) kapanır; 18.4 → son (0,81 sn) boş koyu zemin, kâğıt kenarı kalır. Logo ileride buraya",
+   "move": "şeritler üstten alta, ease",
+   "in": "basamaklı koyu mürekkep"
+  }
+ ]
+}

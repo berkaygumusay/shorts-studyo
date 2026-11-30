@@ -1,0 +1,313 @@
+{
+ "_": "Anlatım senaryosu v7 — her ekranda birbirine bağlanan iki tam cümle (slot s1 = bloğun üst yarısı, slot s2 = alt yarısı; rol cumle1 | cumle2 | kapanis). İkisi de ekranın sonuna kadar kalır; bitişleri (bars_hold) = sonraki ekranın ilk vuruşu, son ekranda sönmenin başlangıcı (fade.from). Metin ana oturum ve kullanıcıdan, kelimesi kelimesine. Önceki: script/v6/narration.json.",
+ "template": "v3 (iki cümle)",
+ "fade": {
+  "_": "Kapanış cümlesi okunduktan sonra görüntü koyu mürekkebe (PAL.near) söner; to'dan filmin sonuna kadar boş koyu zemin (ileride logo).",
+  "from": [
+   18,
+   2
+  ],
+  "to": [
+   18,
+   4
+  ]
+ },
+ "lines": [
+  {
+   "id": "s1a",
+   "card": 1,
+   "part": "baslik",
+   "role": "cumle1",
+   "slot": "s1",
+   "text": "Bu şarkı, Kaliforniya’ya yazılmış bir güzelleme değil.",
+   "facts": [
+    "f10"
+   ],
+   "bar": 1,
+   "beat": 1.5,
+   "bars_hold": 2.875,
+   "rows": [
+    {
+     "text": "Bu şarkı, Kaliforniya’ya",
+     "bar": 1,
+     "beat": 1.5
+    },
+    {
+     "text": "yazılmış bir güzelleme değil.",
+     "bar": 1,
+     "beat": 2.0
+    }
+   ],
+   "image": "Açılış afişi (kapak): başlık, otel ve kapı; yazı bloğu altta"
+  },
+  {
+   "id": "s1b",
+   "card": 1,
+   "part": "baslik",
+   "role": "cumle2",
+   "slot": "s2",
+   "text": "Anlattığı hikâye çok daha karanlık.",
+   "facts": [
+    "f2",
+    "f10"
+   ],
+   "bar": 2,
+   "beat": 4.0,
+   "bars_hold": 1.25,
+   "rows": [
+    {
+     "text": "Anlattığı hikâye",
+     "bar": 2,
+     "beat": 4.0
+    },
+    {
+     "text": "çok daha karanlık.",
+     "bar": 2,
+     "beat": 4.5
+    }
+   ],
+   "image": "Açılış afişi (kapak): başlık, otel ve kapı; yazı bloğu altta"
+  },
+  {
+   "id": "s2a",
+   "card": 2,
+   "part": "tarihce",
+   "role": "cumle1",
+   "slot": "s1",
+   "text": "Eagles, Hotel California’yı 1976’da yayımladı.",
+   "facts": [
+    "f1"
+   ],
+   "bar": 4,
+   "beat": 1,
+   "bars_hold": 3.0,
+   "rows": [
+    {
+     "text": "Eagles, Hotel California’yı",
+     "bar": 4,
+     "beat": 1.0
+    },
+    {
+     "text": "1976’da yayımladı.",
+     "bar": 4,
+     "beat": 1.5
+    }
+   ],
+   "image": "Gece çöl yolu, uzakta tek ışık; çan ve HOTEL CALIFORNIA tabelası"
+  },
+  {
+   "id": "s2b",
+   "card": 2,
+   "part": "tarihce",
+   "role": "cumle2",
+   "slot": "s2",
+   "text": "Şarkı birkaç ay içinde ABD’de bir numaraya yükseldi.",
+   "facts": [
+    "f7"
+   ],
+   "bar": 5,
+   "beat": 3.0,
+   "bars_hold": 1.5,
+   "rows": [
+    {
+     "text": "Şarkı birkaç ay içinde",
+     "bar": 5,
+     "beat": 3.0
+    },
+    {
+     "text": "ABD’de bir numaraya yükseldi.",
+     "bar": 5,
+     "beat": 3.5
+    }
+   ],
+   "image": "Gece çöl yolu, uzakta tek ışık; çan ve HOTEL CALIFORNIA tabelası"
+  },
+  {
+   "id": "s3a",
+   "card": 3,
+   "part": "anlam",
+   "role": "cumle1",
+   "slot": "s1",
+   "text": "Şarkıda, gece çölde yol alan yorgun bir yolcu uzakta bir ışık görür.",
+   "facts": [
+    "f3"
+   ],
+   "bar": 7,
+   "beat": 1,
+   "bars_hold": 3.0,
+   "rows": [
+    {
+     "text": "Şarkıda, gece çölde yol alan",
+     "bar": 7,
+     "beat": 1.0
+    },
+    {
+     "text": "yorgun bir yolcu uzakta bir ışık görür.",
+     "bar": 7,
+     "beat": 1.5
+    }
+   ],
+   "image": "Kapıda mumlu kadın, ışıklı kapı (davet)"
+  },
+  {
+   "id": "s3b",
+   "card": 3,
+   "part": "anlam",
+   "role": "cumle2",
+   "slot": "s2",
+   "text": "Geceyi geçirmek için o otelde durur.",
+   "facts": [
+    "f3"
+   ],
+   "bar": 8,
+   "beat": 4.5,
+   "bars_hold": 1.125,
+   "rows": [
+    {
+     "text": "Geceyi geçirmek için",
+     "bar": 8,
+     "beat": 4.5
+    },
+    {
+     "text": "o otelde durur.",
+     "bar": 9,
+     "beat": 1.0
+    }
+   ],
+   "image": "Kapıda mumlu kadın, ışıklı kapı (davet)"
+  },
+  {
+   "id": "s4a",
+   "card": 4,
+   "part": "anlam",
+   "role": "cumle1",
+   "slot": "s1",
+   "text": "İçeride aynalar, şampanya, bitmeyen bir eğlence vardır.",
+   "facts": [
+    "f12"
+   ],
+   "bar": 10,
+   "beat": 1,
+   "bars_hold": 3.0,
+   "rows": [
+    {
+     "text": "İçeride aynalar, şampanya,",
+     "bar": 10,
+     "beat": 1.0
+    },
+    {
+     "text": "bitmeyen bir eğlence vardır.",
+     "bar": 10,
+     "beat": 1.5
+    }
+   ],
+   "image": "Aynalı tavan + şampanya masası, sonra bitmeyen koridor ve koşu"
+  },
+  {
+   "id": "s4b",
+   "card": 4,
+   "part": "anlam",
+   "role": "cumle2",
+   "slot": "s2",
+   "text": "Ama yolcu oradan bir daha çıkamaz.",
+   "facts": [
+    "f3",
+    "f12"
+   ],
+   "bar": 11,
+   "beat": 4,
+   "bars_hold": 1.25,
+   "rows": [
+    {
+     "text": "Ama yolcu oradan",
+     "bar": 11,
+     "beat": 4.0
+    },
+    {
+     "text": "bir daha çıkamaz.",
+     "bar": 11,
+     "beat": 4.5
+    }
+   ],
+   "image": "Aynalı tavan + şampanya masası, sonra bitmeyen koridor ve koşu"
+  },
+  {
+   "id": "s5a",
+   "card": 5,
+   "part": "anlam",
+   "role": "cumle1",
+   "slot": "s1",
+   "text": "Grup şarkıyı, Los Angeles’taki şatafatlı hayatın bir yorumu olarak anlattı.",
+   "facts": [
+    "f13"
+   ],
+   "bar": 13,
+   "beat": 1,
+   "bars_hold": 4.0,
+   "rows": [
+    {
+     "text": "Grup şarkıyı, Los Angeles’taki şatafatlı",
+     "bar": 13,
+     "beat": 1.0
+    },
+    {
+     "text": "hayatın bir yorumu olarak anlattı.",
+     "bar": 13,
+     "beat": 1.5
+    }
+   ],
+   "image": "Koridorun sonundaki kapı: açılış afişinin baskısı; yolcu önünde durur"
+  },
+  {
+   "id": "s5b",
+   "card": 5,
+   "part": "anlam",
+   "role": "cumle2",
+   "slot": "s2",
+   "text": "Henley’e göre ise asıl konu, Amerikan rüyasının karanlık yüzüydü.",
+   "facts": [
+    "f2",
+    "f10"
+   ],
+   "bar": 15,
+   "beat": 1.5,
+   "bars_hold": 1.875,
+   "rows": [
+    {
+     "text": "Henley’e göre ise asıl konu,",
+     "bar": 15,
+     "beat": 1.5
+    },
+    {
+     "text": "Amerikan rüyasının karanlık yüzüydü.",
+     "bar": 15,
+     "beat": 2.0
+    }
+   ],
+   "image": "Koridorun sonundaki kapı: açılış afişinin baskısı; yolcu önünde durur"
+  },
+  {
+   "id": "s6a",
+   "card": 6,
+   "part": "kapanis",
+   "role": "kapanis",
+   "slot": "s1",
+   "text": "Girmek kolay. Ya çıkmak?",
+   "facts": [
+    "f3"
+   ],
+   "bar": 17,
+   "beat": 1,
+   "bars_hold": 1.25,
+   "rows": [
+    {
+     "text": "Girmek kolay. Ya çıkmak?",
+     "bar": 17,
+     "beat": 1.0,
+     "key": "Ya çıkmak?"
+    }
+   ],
+   "image": "Kamera baskının içine girer, yolcu afişteki yoldan kapıya yürür; sonra ekran koyu mürekkebe söner"
+  }
+ ]
+}

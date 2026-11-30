@@ -1,0 +1,14 @@
+Bohemian Rhapsody — intro page / cover · Şarkıların Hikâyeleri No. 002 · Art Deco style
+
+Picture: everything drawn in code (Canvas2D, src/main.js); no generated images, no stock, no photos,
+no album art, no music-video imagery, no likeness of the band. The song title, artist name and year
+appear under the series rule (names from the song may be shown literally).
+
+Drawing helpers: src/deco.js copied unchanged from the lemo-opuscar art-deco style engine
+(engine/lemo-opuscar/styles/art-deco/demo/engine/deco.js; library licence in engine/lemo-opuscar/LICENSE).
+
+Fonts (both SIL Open Font License 1.1, https://openfontlicense.org — copied from brand/kimlik/fonts/):
+  Cinzel (fonts/Cinzel.ttf) — Copyright 2020 The Cinzel Project Authors (https://github.com/NDISCOVER/Cinzel), designer Natanael Gama. Used for the title.
+  Archivo variable (fonts/Archivo-VF.ttf) — Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo), designer Héctor Gatti. Used at width 125 for the series header, artist and year.
+
+Audio: none (silent page; the song is added in Instagram by the user).

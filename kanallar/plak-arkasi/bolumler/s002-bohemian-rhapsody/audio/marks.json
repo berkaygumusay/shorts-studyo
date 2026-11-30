@@ -1,0 +1,3 @@
+{"_": "Yalnız imge kimliği + saniye (söz metni yok). Ses analizinden: ilk ses 2,05 sn; bas ve piyanonun girdiği balad bölümü ~51 sn. Kullanıcının verdiği zaman damgaları bu dosyayla örtüşmüyor (bkz. ana oturum notu).",
+ "vocal_in": 2.05,
+ "marks": [{"id": "ballad_in", "t": 51.0}]}

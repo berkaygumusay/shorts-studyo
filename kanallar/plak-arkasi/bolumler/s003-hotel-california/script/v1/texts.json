@@ -1,0 +1,16 @@
+{
+ "_": "Anlatım dışındaki ekran yazıları (künye, başlık, tabela). from/to = [bar, beat]; from null = ilk karede hazır (t0 = -1). Bar 17 = bitiş. pass = okunması beklenmeyen tabela / seri künyesi (factlint ve readcheck saymaz).",
+ "texts": [
+  {"id":"sig","kind":"header","text":"ŞARKILARIN HİKÂYELERİ · No. 003","from":null,"to":[17,1],"factpass":true},
+  {"id":"hotel","kind":"title","text":"HOTEL","from":null,"to":[3,1]},
+  {"id":"california","kind":"title","text":"CALIFORNIA","from":null,"to":[3,1]},
+  {"id":"artist","kind":"artist","text":"EAGLES · 1976","facts":["f1"],"from":null,"to":[3,1]},
+  {"id":"sign0","kind":"sign","text":"HOTEL CALIFORNIA","from":null,"to":[3,1],"pass":true},
+  {"id":"plaque1","kind":"sign","text":"MEXICAN REGGAE","facts":["f5"],"from":[5,1.5],"to":[6,1]},
+  {"id":"plaque2","kind":"sign","text":"HOTEL CALIFORNIA","from":[6,1],"to":[9,1]},
+  {"id":"hotel_b","kind":"title","text":"HOTEL","from":[16,3],"to":[17,1]},
+  {"id":"california_b","kind":"title","text":"CALIFORNIA","from":[16,3.5],"to":[17,1]},
+  {"id":"artist_b","kind":"artist","text":"EAGLES · 1976","facts":["f1"],"from":[16,4],"to":[17,1]},
+  {"id":"sign0_b","kind":"sign","text":"HOTEL CALIFORNIA","from":[16,3],"to":[17,1],"pass":true}
+ ]
+}

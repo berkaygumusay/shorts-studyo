@@ -1,0 +1,28 @@
+// timeline.js · the only clock. Pure ESM (the page and tools/gen_lines.mjs both import it).
+// Reads beats[] / downbeats[] (never bpm): replace timeline.json with a real, drifting beat map and everything re-times.
+export function makeTL(j) {
+  const B = j.beats, D = j.downbeats;
+  if (!Array.isArray(B) || B.length < 2 || !Array.isArray(D) || D.length < 2) throw new Error('timeline.json needs beats[] and downbeats[]');
+  // index (in beats) of each bar's first beat
+  const bi = D.map(d => { let k = 0, best = 1e9; for (let i = 0; i < B.length; i++) { const e = Math.abs(B[i] - d); if (e < best) { best = e; k = i; } } return k; });
+  const n = B.length - 1;
+  const posToT = (p) => {
+    if (p <= 0) return B[0] + p * (B[1] - B[0]);
+    if (p >= n) return B[n] + (p - n) * (B[n] - B[n - 1]);
+    const i = Math.floor(p); return B[i] + (B[i + 1] - B[i]) * (p - i);
+  };
+  // at(bar, beat): bar 1-based, beat 1-based and may be fractional (1.5 = the "and" of one). Bar bars+1 = the end.
+  const at = (bar, beat = 1) => {
+    const b0 = bar - 1 < bi.length ? bi[bar - 1] : bi[bi.length - 1] + (bar - bi.length) * 4;
+    return posToT(b0 + (beat - 1));
+  };
+  // continuous beat position of a time (inverse of posToT)
+  const pos = (t) => {
+    if (t <= B[0]) return (t - B[0]) / (B[1] - B[0]);
+    if (t >= B[n]) return n + (t - B[n]) / (B[n] - B[n - 1]);
+    let lo = 0, hi = n; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (B[m] <= t) lo = m; else hi = m; }
+    return lo + (t - B[lo]) / (B[lo + 1] - B[lo]);
+  };
+  const posAt = (bar, beat = 1) => (bar - 1 < bi.length ? bi[bar - 1] : bi[bi.length - 1] + (bar - bi.length) * 4) + (beat - 1);
+  return { at, pos, posAt, dur: j.dur ?? B[n], bars: D.length - 1, beats: B };
+}

@@ -1,0 +1,17 @@
+{
+ "_": "TASLAK (2026-11-16). Kullanıcı onayı ve bağımsız fact-check bekliyor. Şablon v3.1: blokta tek cümle, her cümlenin kendi görüntüsü. Zamanlama ses dosyası gelince doldurulur.",
+ "template": "v3.1",
+ "lines": [
+  {"id": "s1a", "card": 1, "part": "baslik",  "text": "Rock'ın en ünlü şarkılarından biri, bir kadına yöneltilmiş alaycı bir sözle başlıyor.", "facts": ["f36", "f34"]},
+  {"id": "s1b", "card": 1, "part": "baslik",  "text": "O kadın, cenneti parayla satın alabileceğine inanıyor.", "facts": ["f34"]},
+  {"id": "s2a", "card": 2, "part": "tarihce", "text": "Led Zeppelin bu şarkıyı 1971'de, kapağında adı bile yazmayan dördüncü albümünde yayımladı.", "facts": ["f1", "f2"]},
+  {"id": "s2b", "card": 2, "part": "tarihce", "text": "Hiç single olarak satılmadı, yine de radyoların en çok istenen şarkılarından biri oldu.", "facts": ["f8", "f13"]},
+  {"id": "s3a", "card": 3, "part": "anlam",   "text": "Şarkıdaki kadın her şeyin satın alınabileceğinden emindir; cennete çıkan merdivenin bile.", "facts": ["f34"]},
+  {"id": "s3b", "card": 3, "part": "anlam",   "text": "Ama şarkı ilerledikçe sesi yumuşar ve ona başka bir yolun da olduğunu sezdirir.", "facts": ["f34", "f36"]},
+  {"id": "s4a", "card": 4, "part": "anlam",   "text": "Müzik de bu yolu izler: tek bir gitarla, fısıltı gibi başlar ve adım adım büyür.", "facts": ["f32", "f29"]},
+  {"id": "s4b", "card": 4, "part": "anlam",   "text": "Davul ancak dördüncü dakikada girer; şarkı sert bir finale tırmanır ve tek bir sesle biter.", "facts": ["f30", "f32"]},
+  {"id": "s5a", "card": 5, "part": "anlam",   "text": "Robert Plant, sözlerin çoğunu bir akşam şömine başında, neredeyse kendiliğinden yazdığını anlattı.", "facts": ["f24", "f25"]},
+  {"id": "s5b", "card": 5, "part": "anlam",   "text": "Ona göre o kadın, karşılığında hiçbir şey vermeden her istediğini alan biriydi.", "facts": ["f36"]},
+  {"id": "s6",  "card": 6, "part": "kapanis", "text": "Bir merdiven. Peki satılık mı?", "facts": []}
+ ]
+}

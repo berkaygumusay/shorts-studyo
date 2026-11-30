@@ -1,0 +1,35 @@
+{
+ "_aciklama": "Plak Arkası kanal tanımı (2026-11-30 SliverStudio'dan taşındı). Şema 2. aşamada backend ile kesinleşir.",
+ "kimlik": "plak-arkasi",
+ "ad": "Plak Arkası",
+ "kullanici_adi": "@plak.arkasi",
+ "platformlar": [
+  "instagram-reels"
+ ],
+ "dil": "tr",
+ "diller": [
+  "tr"
+ ],
+ "uretim_turu": "animasyon",
+ "motor": "animasyon/lemo-opuscar",
+ "araclar": "animasyon/araclar/pa",
+ "animasyon_profili": "animasyon/profiller/reels-tr.json",
+ "ses": {
+  "anlatim": "cartesia",
+  "muzik": "yok",
+  "sarki_sozu": "yok"
+ },
+ "seri_kunyesi": "kanallar/plak-arkasi/marka/kimlik/seri.json",
+ "marka": {
+  "logo": "kanallar/plak-arkasi/marka/logo/ (kod: logo.js, index.html)",
+  "video_sonu": "kanallar/plak-arkasi/marka/logo/plak-arkasi_video-sonu.jpg"
+ },
+ "marka_renkleri": {
+  "etiket": "#c4472f",
+  "yazi": "#f3ead8"
+ },
+ "kurallar": "beyin/kanallar/plak-arkasi/uretim-kilavuzu.md (G1–G15)",
+ "yayin": {
+  "instagram": "paket; paylaşımı kullanıcı yapar"
+ }
+}

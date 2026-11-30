@@ -1,0 +1,4 @@
+{
+ "_": "2026-11-21 hızlı sürüm pilotu: voice/ içindeki bütün cümleler voice_1x_kaynak/ dosyalarından ffmpeg atempo=1.2 ile %20 hızlandırıldı (perde korunur). words.json zamanları 1.2’ye bölündü.",
+ "atempo": 1.2
+}
