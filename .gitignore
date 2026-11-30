@@ -15,3 +15,10 @@ masaustu/.swiftpm/
 # çalışma arşivi (plan notları, ekran görüntüleri; yerel)
 arsiv/
 .DS_Store
+
+# çok kanal: bölüm çıktıları git dışı (kanal.json ve marka/ girer)
+kanallar/*/bolumler/*
+!kanallar/*/bolumler/.gitkeep
+# animasyon motorunun yerel bağımlılıkları (APFS klonu, git dışı)
+animasyon/lemo-opuscar/.venv/
+animasyon/lemo-opuscar/node_modules/
