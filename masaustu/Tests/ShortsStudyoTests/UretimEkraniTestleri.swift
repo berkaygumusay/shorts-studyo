@@ -29,9 +29,18 @@ struct UretimEkraniTestleri {
         #expect(kod.contains("DisclosureGroup(isExpanded: acik)"))
         #expect(kod.contains("var gunlukAcik = false"))
         #expect(kod.contains("acik: $gunlukAcik"))
-        #expect(kod.contains("var hataGunluguAcik = true"))
+        #expect(kod.contains("var hataGunluguAcik = false"))
         #expect(kod.contains("acik: $hataGunluguAcik"))
+        #expect(kod.components(separatedBy: "hataGunluguAcik = true").count == 2)
         #expect(kod.components(separatedBy: "OlayGunlugu(").count == 2)
+    }
+
+    @Test func kaynakTaramasiDusulenMaddeSimgesiOpakKirmizi() throws {
+        let kod = try uretimKaynagi()
+        let simge = try #require(kod.range(of: #"Image(systemName: "xmark.circle.fill")"#))
+        let gorunum = kod[simge.upperBound...].prefix(while: { $0 != "}" })
+        #expect(gorunum.contains(".foregroundStyle(Tema.hata)"))
+        #expect(!gorunum.contains(".opacity("))
     }
 
     @Test func hataEylemleriMevcutOturumCagrilariylaSinirli() throws {

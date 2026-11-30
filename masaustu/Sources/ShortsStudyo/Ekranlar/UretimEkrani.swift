@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import SwiftUI
 import StudyoCekirdek
 
@@ -13,7 +14,7 @@ struct UretimEkrani: View {
     @State private var kare: CGImage?
     @State private var kareEtiketi = "Kanca karesi"
     @State private var gunlukAcik = false
-    @State private var hataGunluguAcik = true
+    @State private var hataGunluguAcik = false
     @State private var hataGunluguKimligi = 0
     @Environment(\.uretimKancasi) private var kanca
     @Environment(\.isKitaplikOnizlemeModeli) private var kitaplikModeli
@@ -42,7 +43,7 @@ struct UretimEkrani: View {
             kanca?(o)
             sureler.baslat()
             taslak.baslat()
-            if o.hataGorunur { hataGunluguAcik = true }
+            hataGunluguAcik = false
             o.hataKontrolunuGuncelle()
         }
         .onDisappear {
@@ -64,9 +65,7 @@ struct UretimEkrani: View {
         .onChange(of: isOturumu.taslakOnizlemeVar) { _, _ in taslak.baslat() }
         .onChange(of: isOturumu.taslakKuyrukta) { _, _ in taslak.baslat() }
         .onChange(of: o.hataKontrolKaydi) { _, _ in o.hataKontrolunuGuncelle() }
-        .onChange(of: o.hataGorunur) { _, hata in
-            if hata { hataGunluguAcik = true }
-        }
+        .onChange(of: o.hataGorunur) { _, _ in hataGunluguAcik = false }
         .onChange(of: taslakKaynagi, initial: true) { _, kaynak in
             if kaynak != nil, let url = isOturumu.taslakVideoURL() {
                 video.ac(url: url, cerez: isOturumu.medyaCerezi(), sessizDongu: true)
@@ -134,25 +133,26 @@ struct UretimEkrani: View {
             let cizgi = zamanCizgisi(adimlar: adimlar, tamamlananSureler: tamamlananSureler, tahminler: tahminler,
                                      etkin: etkin, baslangic: baslangic, en: alan.size.width - 2 * sayfaPayi)
             SayfaDuzeni {
-                VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
-                    if let kayit, o.hataGorunur {
-                        baslik { EmptyView() }
-                        cizgi
-                        ScrollViewReader { vekil in
-                            KaydirmaAlani {
-                                VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
-                                    hataSahnesi(kayit: kayit) {
-                                        hataGunluguAcik = true
-                                        hataGunluguKimligi += 1
-                                    }
-                                    gunlukCekmecesi(yukseklik: min(120, alan.size.height * 0.20), acik: $hataGunluguAcik)
-                                        .frame(maxHeight: 160)
-                                        .id(hataGunluguKimligi)
+                if let kayit, o.hataGorunur {
+                    ScrollViewReader { vekil in
+                        KaydirmaAlani {
+                            VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
+                                baslik { EmptyView() }
+                                cizgi
+                                hataSahnesi(kayit: kayit) {
+                                    hataGunluguAcik = true
+                                    hataGunluguKimligi += 1
                                 }
+                                gunlukCekmecesi(yukseklik: nil, acik: $hataGunluguAcik)
+                                    .id(hataGunluguKimligi)
                             }
-                            .onChange(of: hataGunluguKimligi) { _, kimlik in vekil.scrollTo(kimlik, anchor: .bottom) }
+                            .padding(.top, Tema.Bosluk.xs)
+                            .padding(.bottom, Tema.Bosluk.l)
                         }
-                    } else {
+                        .onChange(of: hataGunluguKimligi) { _, kimlik in vekil.scrollTo(kimlik, anchor: .bottom) }
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
                         if let kayit {
                             baslik {
                                 if kayit.durum == .calisiyor, !adimlar.contains(where: { $0.isaret == .hata }) {
@@ -171,9 +171,9 @@ struct UretimEkrani: View {
                         }
                         gunlukCekmecesi(yukseklik: min(260, alan.size.height * 0.30), acik: $gunlukAcik)
                     }
+                    .padding(.top, Tema.Bosluk.xs)
+                    .padding(.bottom, Tema.Bosluk.l)
                 }
-                .padding(.top, Tema.Bosluk.xs)
-                .padding(.bottom, Tema.Bosluk.l)
             }
         }
     }
@@ -205,20 +205,20 @@ struct UretimEkrani: View {
                 Text(verbatim: parcalar.ana).font(Tema.Yazi.baslik1).foregroundStyle(Tema.parlak)
                     .lineLimit(2)
                     .accessibilityAddTraits(.isHeader)
-                if let alt = parcalar.alt {
+                if !o.hataGorunur, let alt = parcalar.alt {
                     Text(verbatim: alt).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
                         .lineLimit(1)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let ilerleme = o.ilerleme {
+            if !o.hataGorunur, let ilerleme = o.ilerleme {
                 VStack(alignment: .trailing, spacing: Tema.Bosluk.xs) {
                     Text(verbatim: ilerleme.etiket).font(Tema.Yazi.canliSayac).foregroundStyle(Tema.acik)
                     kalanSure()
                 }
                 .fixedSize()
             }
-            if let etiket = o.durumEtiketi { Rozet(metin: etiket).fixedSize() }
+            if !o.hataGorunur, let etiket = o.durumEtiketi { Rozet(metin: etiket).fixedSize() }
             if o.durdurGorunur {
                 Button { o.durdur() } label: { Text(verbatim: "Durdur") }
                     .dugme(.ikincil, .orta)
@@ -232,7 +232,7 @@ struct UretimEkrani: View {
         let asamalar = adimlar.map { satir in
             let durum: AsamaSeridi.Durum
             let ayrinti: String?
-            var yardim = satir.ileti
+            var yardim = o.hataGorunur ? nil : satir.ileti
             if satir.isaret == .hata {
                 durum = .hata
                 ayrinti = nil
@@ -256,7 +256,8 @@ struct UretimEkrani: View {
         let gorunecek = en < enAz ? adimlar.firstIndex { $0.adim == odak } : nil
         return ScrollViewReader { vekil in
             ScrollView(.horizontal) {
-                AsamaSeridi(asamalar: asamalar, etiket: "Üretim aşamaları", aralik: Tema.Bosluk.s)
+                AsamaSeridi(asamalar: asamalar, etiket: "Üretim aşamaları", aralik: Tema.Bosluk.s,
+                            adlarBelirgin: o.hataGorunur)
                     .frame(width: max(en, enAz))
             }
             .onChange(of: gorunecek, initial: true) { _, sira in
@@ -272,6 +273,10 @@ struct UretimEkrani: View {
         let baslik = o.hataAdimi.map { "\(adimAdi($0)) adımında durdu" } ?? "Üretim durdu"
         let ileti = kayit.hata?.ileti ?? o.serit?.metin ?? "Sunucu hata iletisi paylaşmadı."
         let oneri = o.hataIcinOneri
+        let kenar = CharacterSet.whitespacesAndNewlines.union(.punctuationCharacters)
+        func iletiTekrari(_ metin: String) -> Bool {
+            metin.trimmingCharacters(in: kenar).caseInsensitiveCompare(ileti.trimmingCharacters(in: kenar)) == .orderedSame
+        }
         return VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
             VStack(alignment: .leading, spacing: Tema.Bosluk.l) {
                 VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
@@ -298,9 +303,12 @@ struct UretimEkrani: View {
                         Text(verbatim: "Ne yapabilirsin")
                             .font(Tema.Yazi.baslik2).foregroundStyle(Tema.parlak)
                             .accessibilityAddTraits(.isHeader)
-                        Text(verbatim: oneri.aciklama)
-                            .font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
-                            .fixedSize(horizontal: false, vertical: true)
+                        if !iletiTekrari(oneri.aciklama) {
+                            Text(verbatim: oneri.aciklama)
+                                .font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                         AkisDuzeni(aralik: Tema.Bosluk.s) {
                             ForEach(oneri.eylemler, id: \.self) { eylem in
                                 hataEylemDugmesi(eylem, aile: eylem == oneri.eylemler.first ? .birincil : .ikincil,
@@ -309,8 +317,8 @@ struct UretimEkrani: View {
                         }
                     }
                 }
-                if let hata = o.hata { HataKutusu(ileti: hata) }
-                if let bilgi = o.bilgi { BilgiKutusu(metin: bilgi) }
+                if let hata = o.hata, !iletiTekrari(hata) { HataKutusu(ileti: hata) }
+                if let bilgi = o.bilgi, !iletiTekrari(bilgi), bilgi != o.hata { BilgiKutusu(metin: bilgi) }
             }
             .padding(Tema.Bosluk.l)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -340,7 +348,9 @@ struct UretimEkrani: View {
     private func kontrolMaddeleriKarti(_ rapor: KontrolRaporuV3) -> some View {
         let dusen = rapor.maddeler.filter { $0.tur == .hayir }
         let uyarilar = rapor.maddeler.filter { $0.tur == .uyari }
-        return VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
+        let dusenMaddeler = dusen.isEmpty ? rapor.dusen.map { KontrolMaddesi(madde: $0, sonuc: "HAYIR", ayrinti: "") } : dusen
+        let uyariMaddeleri = uyarilar.isEmpty ? rapor.uyari.map { KontrolMaddesi(madde: $0, sonuc: "UYARI", ayrinti: "") } : uyarilar
+        return VStack(alignment: .leading, spacing: 20) {
             HStack(spacing: Tema.Bosluk.s) {
                 Text(verbatim: "Kontrol raporu")
                     .font(Tema.Yazi.baslik2).foregroundStyle(Tema.parlak)
@@ -349,31 +359,21 @@ struct UretimEkrani: View {
                 Button { o.raporuAc() } label: { Text(verbatim: "Tüm raporu aç") }
                     .dugme(.sessiz, .kucuk)
             }
-            if !dusen.isEmpty { kontrolMaddeleri(dusen, baslik: "Düşen maddeler", soluk: false) }
-            if !uyarilar.isEmpty { kontrolMaddeleri(uyarilar, baslik: "Uyarılar", soluk: true) }
+            if !dusenMaddeler.isEmpty { kontrolMaddeleri(dusenMaddeler, baslik: "Düşen maddeler") }
+            if !uyariMaddeleri.isEmpty { kontrolMaddeleri(uyariMaddeleri, baslik: "Uyarılar") }
         }
         .padding(Tema.Bosluk.l)
         .frame(maxWidth: .infinity, alignment: .leading)
         .yukseltiKabi()
     }
 
-    private func kontrolMaddeleri(_ maddeler: [KontrolMaddesi], baslik: String, soluk: Bool) -> some View {
-        VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+    private func kontrolMaddeleri(_ maddeler: [KontrolMaddesi], baslik: String) -> some View {
+        VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
             Text(verbatim: baslik)
-                .font(Tema.Yazi.ikincilKalin).foregroundStyle(soluk ? Tema.solukGumus : Tema.hataMetin)
+                .font(Tema.Yazi.ikincilKalin).foregroundStyle(Tema.acik)
                 .accessibilityAddTraits(.isHeader)
             ForEach(maddeler.indices, id: \.self) { sira in
-                let madde = maddeler[sira]
-                VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
-                    Text(verbatim: madde.madde)
-                        .font(Tema.Yazi.govde).bold().foregroundStyle(soluk ? Tema.solukGumus : Tema.acik)
-                    if !madde.ayrinti.isEmpty {
-                        Text(verbatim: madde.ayrinti)
-                            .font(Tema.Yazi.ikincil).foregroundStyle(soluk ? Tema.solukGumus : Tema.ortaGumus)
-                            .lineLimit(1)
-                            .help(Text(verbatim: madde.ayrinti))
-                    }
-                }
+                KontrolMaddesiSatiri(madde: maddeler[sira])
             }
         }
     }
@@ -465,12 +465,13 @@ struct UretimEkrani: View {
         }
     }
 
-    private func gunlukCekmecesi(yukseklik: CGFloat, acik: Binding<Bool>) -> some View {
+    private func gunlukCekmecesi(yukseklik: CGFloat?, acik: Binding<Bool>) -> some View {
         DisclosureGroup(isExpanded: acik) {
             if o.gunluk.isEmpty {
                 Text(verbatim: "Henüz günlük satırı yok").font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
             } else {
-                OlayGunlugu(olaylar: o.gunluk, saatli: true, yukseklik: yukseklik, etiket: "Motor günlüğü")
+                OlayGunlugu(olaylar: o.gunluk, saatli: true, yukseklik: yukseklik, etiket: "Motor günlüğü",
+                            kaydirilabilir: yukseklik != nil)
                     .transaction {
                         $0.animation = nil
                         $0.disablesAnimations = true
@@ -483,6 +484,81 @@ struct UretimEkrani: View {
         .padding(.horizontal, Tema.Bosluk.l)
         .padding(.vertical, Tema.Bosluk.s)
         .yukseltiKabi()
+    }
+}
+
+private struct KontrolMaddesiSatiri: View {
+    let madde: KontrolMaddesi
+    @State private var acik = false
+
+    private var ozet: String? {
+        let ayrinti = madde.ayrinti.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        guard !ayrinti.isEmpty else { return nil }
+        let son = ayrinti.range(of: #"[.!?](?=\s|$)"#, options: .regularExpression)?.upperBound
+        let cumle = son.map { String(ayrinti[..<$0]) } ?? ayrinti
+        // Motorun ölçümleri, ham listeleri ve dosya adları yalnız açıldığında okunur.
+        let teknik = #"(?i)\d\s*(?:[x×/]\s*\d|sn\b|mb\b|fps\b|lufs\b|db(?:tp|fs)?\b|%)|%\s*\d|\[[^\]]*\]|https?://|[\w.]+=\S|\b[\w.-]+\.(?:json|txt|md)\b"#
+        guard cumle.range(of: teknik, options: .regularExpression) == nil else { return nil }
+        return son != nil || cumle.count <= 80 ? cumle : String(cumle.prefix(80)) + "…"
+    }
+
+    var body: some View {
+        let aciklama = ozet
+        let ayrinti = madde.ayrinti.trimmingCharacters(in: .whitespacesAndNewlines)
+        let acilabilir = !ayrinti.isEmpty && ayrinti != aciklama
+        VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+            if acilabilir {
+                Button { acik.toggle() } label: { satir(aciklama, acilabilir: true) }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(Text(verbatim: acik ? "Ayrıntılar açık" : "Ayrıntılar kapalı"))
+                if acik {
+                    Text(verbatim: ayrinti)
+                        .font(Tema.Yazi.ikincil).foregroundStyle(Tema.acik)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.leading, Tema.Boy.kareSimge + Tema.Bosluk.s)
+                }
+            } else {
+                satir(aciklama, acilabilir: false)
+            }
+        }
+        .onChange(of: madde) { _, _ in acik = false }
+    }
+
+    private func satir(_ aciklama: String?, acilabilir: Bool) -> some View {
+        let dustu = madde.tur == .hayir
+        return HStack(alignment: .firstTextBaseline, spacing: Tema.Bosluk.s) {
+            Group {
+                if dustu {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Tema.hata)
+                } else {
+                    Image(systemName: "exclamationmark.triangle").foregroundStyle(Tema.ortaGumus)
+                }
+            }
+            .font(Tema.Yazi.durumSimgesiKucuk)
+            .frame(width: Tema.Boy.kareSimge, alignment: .leading)
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+                Text(verbatim: madde.madde)
+                    .font(dustu ? Tema.Yazi.govdeKalin : Tema.Yazi.govde)
+                    .foregroundStyle(dustu ? Tema.parlak : Tema.acik)
+                    .lineLimit(1)
+                    .help(Text(verbatim: madde.madde))
+                if let aciklama {
+                    Text(verbatim: aciklama)
+                        .font(Tema.Yazi.ikincil).foregroundStyle(Tema.acik)
+                        .lineLimit(1)
+                        .help(Text(verbatim: madde.ayrinti))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if acilabilir {
+                Image(systemName: acik ? "chevron.down" : "chevron.right")
+                    .font(Tema.Yazi.simge13).foregroundStyle(Tema.ortaGumus)
+                    .accessibilityHidden(true)
+            }
+        }
+        .contentShape(Rectangle())
     }
 }
 

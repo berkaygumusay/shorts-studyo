@@ -295,24 +295,18 @@ public final class UretimOturumu {
     public var hataIcinOneri: HataOnerisi? {
         guard hataGorunur, let kayit else { return nil }
         if yeniKesifGorunur {
-            let aciklama = kayit.kurcalandi == true
-                ? "Ajan bu işin dosyalarına dokundu. Yeni video ile bir konu seçebilirsin."
-                : "Kaynak videolarda yeterli kullanılabilir görüntü yok. Yeni video ile farklı bir konu seçebilirsin."
-            return HataOnerisi(aciklama: aciklama, eylemler: [.yeniKesif])
+            return HataOnerisi(aciklama: "Yeni video ile farklı bir konu seçebilirsin.", eylemler: [.yeniKesif])
         }
-        let oneri = hataOnerisi(adim: hataAdimi, durum: kayit.durum, hataIletisi: kayit.hata?.ileti, kontrol: hataKontrolRaporu)
+        let adim = hataAdimi
+        let oneri = hataOnerisi(adim: adim, durum: kayit.durum, hataIletisi: kayit.hata?.ileti, kontrol: hataKontrolRaporu)
         var aciklama = oneri.aciklama
         var eylemler = oneri.eylemler
         // Seslendirme tamamlanmadan mevcut Sürdür düğmesi önerinin dışında kalır.
         if !surdurGorunur || (kayit.asama == .uretim && kayit.adimlar[.seslendir] != .bitti) {
             eylemler.removeAll { $0 == .surdur }
-            if !eylemler.contains(.kontrolRaporu) { aciklama = "Günlüğe bak ve hatanın ayrıntılarını incele." }
-        } else if kayit.asama == .metinOnayi {
+            if adim != .kontrol { aciklama = "Günlükte hatanın ayrıntılarını inceleyebilirsin." }
+        } else if adim != .kontrol && kayit.asama == .metinOnayi {
             aciklama = "Günlüğe bak. Sürdür, metin onayı ekranına döner."
-        } else if hataAdimi == .kontrol && !eylemler.contains(.kontrolRaporu) {
-            aciklama = kayit.tukendi == true
-                ? "Günlüğe veya kontrol raporuna bak. Sürdür, kurguyu yeniden dener."
-                : "Günlüğe bak. Sürdür, üretimi yeniden dener."
         }
         if serit?.rapor == true && !eylemler.contains(.kontrolRaporu) { eylemler.append(.kontrolRaporu) }
         return HataOnerisi(aciklama: aciklama, eylemler: eylemler)

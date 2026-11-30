@@ -31,6 +31,7 @@ struct AsamaSeridi: View {
     let asamalar: [Asama]
     let etiket: String
     var aralik = Tema.Bosluk.m
+    var adlarBelirgin = false
 
     var body: some View {
         HStack(alignment: .top, spacing: aralik) {
@@ -49,7 +50,8 @@ struct AsamaSeridi: View {
         let vurgu = hatali ? Tema.hata : Tema.parlak
         let darSerit = asamalar.count > 8
         let tekKelime = asama.ad.split(whereSeparator: \.isWhitespace).count == 1
-        let adYazisi = darSerit ? Tema.Yazi.kucuk : (belirgin ? Tema.Yazi.ikincilKalin : Tema.Yazi.ikincil)
+        let adYazisi = darSerit && !adlarBelirgin ? Tema.Yazi.kucuk : (belirgin ? Tema.Yazi.ikincilKalin : Tema.Yazi.ikincil)
+        let adRengi = etkin ? Tema.parlak : (hatali ? Tema.hataMetin : (tamam || adlarBelirgin ? Tema.ortaGumus : Tema.solukGumus))
         let canli = asama.gecenBaslangici != nil
         let erisilebilirDurum = [asama.durum.erisilebilirlik, canli ? nil : asama.ayrinti].compactMap { $0 }.joined(separator: ", ")
         return VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
@@ -67,7 +69,7 @@ struct AsamaSeridi: View {
                 .accessibilityHidden(true)
             Text(verbatim: asama.ad)
                 .font(adYazisi)
-                .foregroundStyle(etkin ? Tema.parlak : (hatali ? Tema.hataMetin : (tamam ? Tema.ortaGumus : Tema.solukGumus)))
+                .foregroundStyle(adRengi)
                 .lineLimit(darSerit && tekKelime ? 1 : 2)
                 .minimumScaleFactor(darSerit ? 0.75 : 1)
                 .allowsTightening(darSerit)

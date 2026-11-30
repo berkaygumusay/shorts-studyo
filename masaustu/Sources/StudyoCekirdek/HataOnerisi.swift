@@ -15,17 +15,15 @@ public func hataOnerisi(adim: Adim?, durum: IsDurumu, hataIletisi _: String?, ko
             eylemler: [.surdur]
         )
     }
-    if adim == .kontrol, let kontrol, kontrol.varMi {
-        let maddeler = kontrol.maddeler.filter { $0.tur == .hayir }.map(\.madde)
-        let dusen = maddeler.isEmpty ? kontrol.dusen : maddeler
-        if !dusen.isEmpty {
-            return HataOnerisi(aciklama: "Kontrol şu maddelerde geçmedi: \(dusen.joined(separator: ", "))",
-                               eylemler: [.kontrolRaporu, .surdur])
-        }
-    }
     switch adim {
+    case .kontrol:
+        let dusenVar = kontrol.map { rapor in
+            rapor.varMi && (!rapor.dusen.isEmpty || rapor.maddeler.contains { $0.tur == .hayir })
+        } ?? false
+        return HataOnerisi(aciklama: "Kontrol bazı maddelerde geçmedi.",
+                           eylemler: dusenVar ? [.kontrolRaporu, .surdur] : [.surdur, .gunlugeBak])
     case .kurgu, .kur:
-        return HataOnerisi(aciklama: "Kurgu ya da render sırasında hata; Sürdür aynı adımdan yeniden dener.",
+        return HataOnerisi(aciklama: "Sürdür aynı adımdan yeniden dener.",
                            eylemler: [.surdur, .gunlugeBak])
     default:
         return HataOnerisi(aciklama: "Günlüğe bak; Sürdür aynı adımdan yeniden dener.",

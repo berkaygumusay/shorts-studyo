@@ -446,40 +446,53 @@ struct OlayGunlugu: View {
     /// nil: verilen alanı doldurur (üretim ekranı).
     var yukseklik: CGFloat? = Tema.Boy.olayGunluguBoy
     var etiket = "Tarama günlüğü"
+    /// Dış kaydırma alanına açılan günlükte ayrı kaydırma alanı kurulmaz.
+    var kaydirilabilir = true
     @State private var altta = true
     private static let son = "olay-gunlugu-son"
 
     var body: some View {
-        ScrollViewReader { vekil in
-            KaydirmaAlani {
-                LazyVStack(alignment: .leading, spacing: Tema.Boy.olayGunluguSatirAra) {
-                    ForEach(olaylar, id: \.sira) { o in
-                        HStack(alignment: .firstTextBaseline, spacing: Tema.Boy.olayGunluguSimgeAra) {
-                            if o.tur == .hata { IsaretGorunumu(isaret: .hata, boyut: Tema.Boy.olayGunluguSimge) }
-                            if saatli {
-                                // Dar sütun: yalnız saat; tam tarih yardım ve erişilebilirlik metninde.
-                                Text(verbatim: saatBicimi(o.zaman)).font(Tema.gunlukKucuk).foregroundStyle(Tema.soluk)
-                                    .help(Text(verbatim: tarihBicimi(o.zaman)))
-                                    .accessibilityLabel(Text(verbatim: tarihBicimi(o.zaman)))
-                            }
-                            Text(verbatim: o.ileti).font(Tema.gunlukKucuk).foregroundStyle(Tema.ikincil).textSelection(.enabled)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    // Alt işaretçi: görünürse kullanıcı en alttadır.
-                    Color.clear.frame(height: Tema.Boy.inceCizgi).id(Self.son)
-                        .onAppear { altta = true }
-                        .onDisappear { altta = false }
+        Group {
+            if kaydirilabilir {
+                ScrollViewReader { vekil in
+                    KaydirmaAlani { satirlar }
+                        .onAppear { vekil.scrollTo(Self.son, anchor: .bottom) }
+                        .onChange(of: olaylar.last?.sira) { _, _ in if altta { vekil.scrollTo(Self.son, anchor: .bottom) } }
                 }
-                .padding(.horizontal, Tema.Boy.olayGunluguYanPay).padding(.vertical, Tema.Bosluk.s)
+            } else {
+                satirlar
             }
-            .onAppear { vekil.scrollTo(Self.son, anchor: .bottom) }
-            .onChange(of: olaylar.last?.sira) { _, _ in if altta { vekil.scrollTo(Self.son, anchor: .bottom) } }
         }
         .frame(height: yukseklik)
         .frame(maxHeight: yukseklik == nil ? .infinity : nil)
         .background(Tema.kenar, in: RoundedRectangle(cornerRadius: Tema.Kose.kontrol))
         .overlay { RoundedRectangle(cornerRadius: Tema.Kose.kontrol).strokeBorder(Tema.ustCizgi, lineWidth: Tema.Boy.inceCizgi) }
         .accessibilityLabel(Text(verbatim: etiket))
+    }
+
+    private var satirlar: some View {
+        LazyVStack(alignment: .leading, spacing: Tema.Boy.olayGunluguSatirAra) {
+            ForEach(olaylar, id: \.sira) { o in
+                HStack(alignment: .firstTextBaseline, spacing: Tema.Boy.olayGunluguSimgeAra) {
+                    if o.tur == .hata { IsaretGorunumu(isaret: .hata, boyut: Tema.Boy.olayGunluguSimge) }
+                    if saatli {
+                        // Dar sütun: yalnız saat; tam tarih yardım ve erişilebilirlik metninde.
+                        Text(verbatim: saatBicimi(o.zaman)).font(Tema.gunlukKucuk)
+                            .foregroundStyle(kaydirilabilir ? Tema.soluk : Tema.ortaGumus)
+                            .help(Text(verbatim: tarihBicimi(o.zaman)))
+                            .accessibilityLabel(Text(verbatim: tarihBicimi(o.zaman)))
+                    }
+                    Text(verbatim: o.ileti).font(Tema.gunlukKucuk).foregroundStyle(Tema.ikincil).textSelection(.enabled)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if kaydirilabilir {
+                // Alt işaretçi: görünürse kullanıcı en alttadır.
+                Color.clear.frame(height: Tema.Boy.inceCizgi).id(Self.son)
+                    .onAppear { altta = true }
+                    .onDisappear { altta = false }
+            }
+        }
+        .padding(.horizontal, Tema.Boy.olayGunluguYanPay).padding(.vertical, Tema.Bosluk.s)
     }
 }
