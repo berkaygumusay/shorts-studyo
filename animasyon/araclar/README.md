@@ -18,5 +18,5 @@ Gereksinimler Node 20+, FFmpeg/FFprobe ve lemo-opuscar Python ortamında NumPy, 
 
 ```sh
 animasyon/lemo-opuscar/.venv/bin/python -m unittest discover -s animasyon/araclar/tests -v
-node --test animasyon/araclar/tests/ animasyon/sablon/tools/ animasyon/sablon/src/
+node --test "animasyon/araclar/tests/*.test.mjs" "animasyon/sablon/**/*.test.mjs"
 ```

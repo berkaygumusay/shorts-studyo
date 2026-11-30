@@ -103,6 +103,8 @@ Başarılı TTS, `audio/voice/kaynak.json` dosyasına `{metin_sha256, voice, mod
 
 `audio/voice/dur.json` satır kimliğini klip süresine, `words.json` satır kimliğini `{w,start,end}` dizisine eşler. `lines.json` ekran zamanlarını profilin kare ızgarasında tutar. `lead` ve `voice_at` ses hassasiyetindedir. İlk kelime `t0` anına oturur. Sonraki cümle klip bitişi + 0,15 sn sonrasındaki ilk karede başlar. Son cümle klip bitişi + 0,6 sn sonrasındaki ilk kareye kadar kalır. Bir saniyelik sönme ve iki saniyelik künye alanı süreye dahildir. Ses klibi sıfırdan önce başlıyor veya önceki kliple çakışıyorsa zamanlama renderdan önce durur.
 
+Künye varsa kanalın `script/kanal.json`'a kopyalanan `marka_paleti` alanını kullanır. BID işaretinin kıvılcımı sönme tamamlandıktan sonra fitilde 1,2 saniye ilerler ve D'ye yaklaşık 12 piksel kala titreşir. Paletsiz bölümler varsayılan künyeyi kullanır.
+
 ## Denetimler ve çıkış kodları
 
 | Komut | Kontrol ve girdi | Çıktı |

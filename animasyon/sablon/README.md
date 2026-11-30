@@ -15,6 +15,6 @@
 | `tools/gen_lines.mjs`, `src/plan.mjs` | Okuma ve ses zamanlaması, kare ızgarası, süre ve onay denetimi |
 | `build.sh` | `check`, `kare <t…>`, `stil`, `proxy`, `cover`, `temizle` veya tam yapım |
 
-İlk cümle üçüncü karede görünür. Rozet ilk kareden itibaren görünür ve 1,0–1,4 sn arasında sol üste küçülür. Kapanış künyesi sönmenin ardından belirir. İleride yerel bir SVG yolu veya SVG metni `script/kanal.json > logo_svg` ile eklenebilir.
+İlk cümle üçüncü karede görünür. Rozet ilk kareden itibaren görünür ve 1,0–1,4 sn arasında sol üste küçülür. Kapanış künyesi sönmenin ardından yarım saniyede belirir. Kanalda `marka_paleti` varsa `yeni_bolum.py` bu alanı `script/kanal.json`'a kopyalar. BID künyesinde `zemin`, `krem` ve `kivilcim` kapanışın renklerini belirler. Kıvılcım 1,2 saniyede fitili yakar ve D'ye yaklaşık 12 piksel kala durup titreşir. `logo_svg` alanındaki yerel SVG yolu veya SVG metni çizilen işaretin yerini alır. Paletsiz bölümler varsayılan künyeyi kullanır.
 
 `DENEME=1 sh build.sh` sessiz ana kopyayı, kapağı ve temas sayfasını `review/` altında üretir. Gerçek bölüm için stil ve metin onayı aranır. Çıkış dosyaları ve kodları [hat sözleşmesinde](../../beyin/hatlar/animasyon.md) yer alır.

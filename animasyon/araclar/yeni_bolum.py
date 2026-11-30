@@ -43,6 +43,8 @@ def main():
     }
     summary = {key: meta[key] for key in ("program_adi", "kapanis_kunyesi")}
     summary["profil"] = oku_profil(meta["profil"])
+    if "marka_paleti" in channel:
+        summary["marka_paleti"] = channel["marka_paleti"]
     target.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=target.parent) as temp:
         pending = Path(temp) / args.bolum

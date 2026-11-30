@@ -21,6 +21,7 @@
     "teknoloji": {"program_adi": "Before the Keynote", "acik": false}
   },
   "kapanis_kunyesi": "Before It Drops",
+  "marka_paleti": {"zemin": "#2B0130", "krem": "#FEF6D4", "kivilcim": "#FE5001"},
   "marka": {"logo": "bilinmiyor (aday seçimi bekliyor)", "kapak": "bilinmiyor (aday seçimi bekliyor)"},
   "yayin": {"youtube": "yalnız açık istekle, Gizli", "instagram": "paket; paylaşımı kullanıcı yapar"}
 }

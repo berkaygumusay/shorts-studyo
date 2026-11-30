@@ -39,6 +39,16 @@ class NewEpisodeTest(TempRepoTest):
             "program_adi": "Before the Premiere", "kapanis_kunyesi": "Before It Drops", "profil": self.profile,
         })
 
+    def test_copies_channel_brand_palette_to_local_summary(self):
+        palette = {"zemin": "#2B0130", "krem": "#FEF6D4", "kivilcim": "#FE5001"}
+        channel_path = self.ep.parents[1] / "kanal.json"
+        channel = json.loads(channel_path.read_text())
+        write(channel_path, {**channel, "marka_paleti": palette})
+
+        self.expect(self.cli("yeni_bolum.py", "x", self.ep.name), 0)
+        summary = json.loads((self.ep / "script/kanal.json").read_text())
+        self.assertEqual(summary.get("marka_paleti"), palette)
+
     def test_does_not_replace_existing_episode(self):
         marker = write(self.ep / "bolum.json", {"existing": True})
         self.expect(self.cli("yeni_bolum.py", "x", self.ep.name), 1)
