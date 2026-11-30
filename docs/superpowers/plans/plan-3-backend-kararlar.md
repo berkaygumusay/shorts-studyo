@@ -58,3 +58,11 @@ Sözleşme: `docs/api-v3.md`. Spec: `../specs/2026-11-25-plan-3-superapp.md`. Da
 - Ortam olayı (27 Kas): `~/.cache/uv` bilinmeyen bir nedenle boşaldı; ana oturum onayıyla yalnız projenin paketleri PyPI'den geri indirildi (uv önbelleği 704 MB; whisper modeli yeniden inmedi).
 - B4 son durum: TS 1037/1037, denetle temiz, pytest 443 + 1 atlandı. Opus 2 dar denetim; bulgular düzeltildi (son tur yeniden denetlenmedi, testli).
 - Önerilen, onay bekliyor (27 Kas): `POST /api/is/:ad/varyant/:kimlik/yenile` — eski ya da hatalı varyantı AYNI kimlikle, saklı ham sesi (ses önbelleği isabeti, ücretsiz) kullanarak yeniden zamanlama + render + kontrol ile yeniden üretir; ücretli çağrı yapmaz (ses önbelleği tutmazsa 409 ve yeni ücretli varyant gerekir). Bugün eski varyantlar 3 hakkına sayılıyor ve yeni varyant yeniden ücretli. Ana oturum ya da kullanıcı onay verince yapılacak.
+
+## B5: iş silme ve yeniden adlandırma (30 Kas)
+- Yeniden adlandırma yalnız `is.json > baslik`'ı değiştirir. Klasör, iş adı, paket kimliği ve rotalar aynı kalır (ana oturum kararı). Böylece yollar, medya bağlantıları ve paketler kırılmaz. Paket dosyaları (YAYIN.md) güncellenmez.
+- `islenen.jsonl` satırı silinmez. Bu satır yalnız paket çıkınca yazılır, yani bitmiş bir konuyu gösterir. Satır kalırsa konu taramada yeniden önerilmez ve yüklenmiş bir videonun kopyası istemeden üretilmez. Konuyu yeniden açmak ayrı ve bilinçli bir işlem olmalıdır (bugün yok).
+- Keşif kaydı silinmez. Keşif birden çok adayı ve kaynak doğrulamasını taşır; bir iş silinince öteki adaylar ve geçmiş kaybolmamalı.
+- Silinmeyenler: müzik kitaplığı ve YouTube'daki videolar. Önizleme yalnız yerel kopyaların silindiğini söyler.
+- Silme sıraya girer, ama sıra başka bir koşuyu yürütüyorsa beklemez: 409 `sira_mesgul` döner. Silme korunan köklere yazar ve ajan koşarken yapılamaz. Beklerse HTTP yanıtı dakikalarca asılı kalırdı.
+- Yeniden başlatılabilirlik: önce günlük (`.silme-<ad>.json`) yazılır, hedefler `.silinen-*` adına taşınıp silinir, açılışta kalanlar tamamlanır. Hedef bağ ise ya da beklenen kökün doğrudan çocuğu değilse silinmez (bakım temizliğiyle aynı güvenlik).
