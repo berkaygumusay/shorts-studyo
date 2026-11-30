@@ -1,0 +1,28 @@
+# İngilizce kaba sözler. Sondaki * sözcük önekini eşler; yalnız yanlış eşleşmesi olmayan köklerde kullan
+# ("shit*" OCR'nin "SWITCHGEAR"ı "SHITCHEAR" okumasını yakaladığı için açık biçimler yazıldı).
+shit
+shits
+shitty
+shitting
+shithead*
+shithole*
+shitshow*
+fuck*
+motherfuck*
+bitch*
+asshole*
+bastard*
+cunt*
+dick
+dickhead*
+pussy
+whore*
+slut*
+nigg*
+fag
+faggot*
+retard*
+cock
+cocksuck*
+bullshit*
+goddamn*

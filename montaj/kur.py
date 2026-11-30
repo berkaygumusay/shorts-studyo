@@ -630,6 +630,17 @@ class UstBaslik:
         return bindir(img, self.arr, 0, self.y)
 
 
+def sayac_metni(onek: str, metin: str) -> str:
+    kok = onek.strip()
+    if not kok:
+        return (onek + metin).upper()
+    metin = metin.strip()
+    # yalnız harf/rakamla biten önekte (ör. "STEP"): "#" + "#3" gibi noktalama öneklerinde eski davranış
+    if kok[-1].isalnum() and re.match(rf"{re.escape(kok)}(?!\w)", metin, re.IGNORECASE):
+        return metin.upper()
+    return (onek + metin).upper()
+
+
 class Sayac:
     """Adım sayacı rozeti (stil.sayac): [{t, metin}] ; metin null -> gizle."""
 
@@ -648,7 +659,7 @@ class Sayac:
         if not etkin or not etkin.get("metin"):
             return img
         S = STIL.get("sayac", {})
-        m = (S.get("onek", "") + etkin["metin"]).upper()
+        m = sayac_metni(S.get("onek", ""), etkin["metin"])
         if m not in self.onbellek:
             f = stil_font(S.get("agirlik", "Black"), int(S.get("boyut", 40)))
             bb = f.getbbox(m)

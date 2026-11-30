@@ -10,6 +10,8 @@ import numpy as np
 import pytest
 from PIL import Image
 
+pytestmark = pytest.mark.usefixtures("bos_ocr")
+
 KOK = Path(__file__).resolve().parent.parent
 KUR = KOK / "montaj" / "kur.py"
 KONTROL = KOK / "bin" / "kontrol.py"
