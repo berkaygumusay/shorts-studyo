@@ -341,7 +341,7 @@ struct SiradaSatiri: View {
         }
         .contentShape(Rectangle())
         .onHover { uzerinde = $0 }
-        .contextMenu { menuOgeleri }
+        .contextMenu { menuOgeleri() }
     }
 
     private var kuyrukSatiri: some View {
@@ -363,6 +363,7 @@ struct SiradaSatiri: View {
         .focused($odak, equals: .satir)
         .help(Text(verbatim: kayit.ad))
         .accessibilityLabel(Text(verbatim: "\(kayit.kayitIsareti.erisilebilirlik), \(kayit.ad), \(durum)"))
+        .accessibilityActions { menuOgeleri(yalnizEtkin: true) }
     }
 
     private var canliSatir: some View {
@@ -405,6 +406,7 @@ struct SiradaSatiri: View {
         .focused($odak, equals: .satir)
         .help(Text(verbatim: kayit.ad))
         .accessibilityLabel(Text(verbatim: [kayit.kayitIsareti.erisilebilirlik, kayit.ad, adim, sonra.map { "sonra \($0)" }, sayac].compactMap { $0 }.joined(separator: ", ")))
+        .accessibilityActions { menuOgeleri(yalnizEtkin: true) }
     }
 
     private var eylemler: some View {
@@ -413,7 +415,7 @@ struct SiradaSatiri: View {
                 .dugme(.ikincil, .kucuk)
                 .fixedSize()
                 .focused($odak, equals: .devam)
-            AnaEylemMenusu(ad: kayit.ad) { menuOgeleri }
+            AnaEylemMenusu(ad: kayit.ad) { menuOgeleri() }
                 .focused($odak, equals: .menu)
         }
         .opacity(eylemlerGorunur ? 1 : 0)
@@ -427,12 +429,15 @@ struct SiradaSatiri: View {
     }
 
     @ViewBuilder
-    private var menuOgeleri: some View {
+    private func menuOgeleri(yalnizEtkin: Bool = false) -> some View {
         devamDugmesi
         if let etiket = kuyrukEtiketi, let liste = kuyruk.okuma.deger,
            liste.bekleyenler.contains(where: { $0.etiket == etiket }) {
-            Button("Sıranın başına al") { kuyruk.basaAl(etiket: etiket) }
-                .disabled(kuyruk.siralama.bekliyor || liste.bekleyenler.first?.etiket == etiket)
+            let etkin = !kuyruk.siralama.bekliyor && liste.bekleyenler.first?.etiket != etiket
+            if !yalnizEtkin || etkin {
+                Button("Sıranın başına al") { kuyruk.basaAl(etiket: etiket) }
+                    .disabled(!etkin)
+            }
         }
         if !model.kilitli, case .isKaydi(let ad) = kayit.rota,
            kenarMenusu(kayit: kayit, durum: model.durum, yetenek: model.yetenek)?.yenidenAdlandir
@@ -506,11 +511,21 @@ struct VideoAfisi: View {
         let tarih = kayit.zaman.map { AnaMetin.tarih($0, yilli: !Calendar.current.isDate($0, equalTo: Date(), toGranularity: .year)) } ?? kayit.durum
         let kaynak = videoKaynagi
         gezinme(tarih: tarih, oynatilabilir: kaynak != nil)
+            .accessibilityActions {
+                if let kaynak {
+                    if oynuyor {
+                        Button("Durdur", action: onizlemeyiDurdur)
+                    } else {
+                        Button("Küçük kutuda oynat") { onizlemeyiOynat(kaynak) }
+                    }
+                }
+                menuOgeleri(yalnizEtkin: true)
+            }
             .overlay(alignment: .top) { afisDenetimleri(kaynak: kaynak) }
             .onHover { uzerinde = $0 }
             .onDisappear(perform: oynatmayiKapat)
             .hareket(deger: eylemlerGorunur)
-            .contextMenu { menuOgeleri }
+            .contextMenu { menuOgeleri() }
     }
 
     private func gezinme(tarih: String, oynatilabilir: Bool) -> some View {
@@ -551,8 +566,7 @@ struct VideoAfisi: View {
                 .accessibilityHidden(true)
             } else if eylemlerGorunur, let kaynak {
                 Button {
-                    oynat(kaynak)
-                    if odak == .oynat { odak = .durdur }
+                    onizlemeyiOynat(kaynak)
                 } label: {
                     Image(systemName: "play.fill").font(Tema.Yazi.oynat).foregroundStyle(Tema.siyahMetin)
                         .frame(width: Tema.Boy.oynatDaire, height: Tema.Boy.oynatDaire)
@@ -568,10 +582,7 @@ struct VideoAfisi: View {
         .frame(width: en, height: yukseklik)
         .overlay(alignment: .topLeading) {
             if oynuyor {
-                Button {
-                    oynatmayiKapat()
-                    if odak == .durdur { afisOdagi.wrappedValue = kayit.rota }
-                } label: {
+                Button(action: onizlemeyiDurdur) {
                     AnaDenetimSimgesi(sistemAdi: "stop.fill")
                 }
                 .buttonStyle(.plain)
@@ -582,7 +593,7 @@ struct VideoAfisi: View {
             }
         }
         .overlay(alignment: .topTrailing) {
-            AnaEylemMenusu(ad: kayit.ad) { menuOgeleri }
+            AnaEylemMenusu(ad: kayit.ad) { menuOgeleri() }
                 .focused($odak, equals: .menu)
                 .opacity(eylemlerGorunur ? 1 : 0)
                 .allowsHitTesting(eylemlerGorunur)
@@ -592,11 +603,21 @@ struct VideoAfisi: View {
         }
     }
 
+    private func onizlemeyiOynat(_ kaynak: MedyaKaynagi) {
+        oynat(kaynak)
+        if odak == .oynat { odak = .durdur }
+    }
+
+    private func onizlemeyiDurdur() {
+        oynatmayiKapat()
+        if odak == .durdur { afisOdagi.wrappedValue = kayit.rota }
+    }
+
     @ViewBuilder
-    private var menuOgeleri: some View {
+    private func menuOgeleri(yalnizEtkin: Bool = false) -> some View {
         Button("Aç") { git(kayit.rota) }
         if let menu = kenarMenusu(kayit: kayit, durum: model.durum, yetenek: model.yetenek) {
-            kenarMenuOgeleri(menu, model: model, adlandir: adlandir)
+            kenarMenuOgeleri(menu, model: model, adlandir: adlandir, yalnizEtkin: yalnizEtkin)
         }
     }
 }

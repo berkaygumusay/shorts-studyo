@@ -170,15 +170,16 @@ private struct KayitSatiri: View {
 }
 
 @MainActor @ViewBuilder
-func kenarMenuOgeleri(_ menu: KenarMenusu, model: StudyoModeli, adlandir: @escaping (String) -> Void) -> some View {
+func kenarMenuOgeleri(_ menu: KenarMenusu, model: StudyoModeli, adlandir: @escaping (String) -> Void,
+                    yalnizEtkin: Bool = false) -> some View {
     if menu.yenidenAdlandir, case .is(let ad, _) = menu.hedef {
         yenidenAdlandirDugmesi(ad, adlandir: adlandir)
     }
-    if let uygunluk = menu.sil {
-        Divider()
+    if let uygunluk = menu.sil, !yalnizEtkin || uygunluk == .uygun {
+        if !yalnizEtkin { Divider() }
         silmeDugmesi(menu, model: model, baslik: "Sil…")
             .disabled(uygunluk != .uygun)
-        if let neden = menu.silmeNedeni {
+        if !yalnizEtkin, let neden = menu.silmeNedeni {
             Text(verbatim: neden).disabled(true)
         }
     }

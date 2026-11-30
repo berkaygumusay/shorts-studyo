@@ -330,7 +330,7 @@ public struct AnaSayfa: Equatable, Sendable {
     public var sonVideolar: [KenarKaydi]
     /// Gerçek video sayısı (`sonVideolar` kırpılmıştır).
     public var sonVideoToplam: Int = 0
-    public var bos: Bool { bekleyenler.isEmpty && surenler.isEmpty && tamamlanmayanlar.isEmpty && sonVideolar.isEmpty }
+    public var bos: Bool { bekleyenler.isEmpty && surenler.isEmpty && sonVideolar.isEmpty }
 }
 
 public let SON_VIDEO_EN_COK = 12
@@ -356,7 +356,7 @@ public func anaSayfaDurumu(durum: DurumYaniti?, ulasilamiyor: Bool, hata: String
         if let h = hata { return .hata(h) }
         return .yukleniyor
     }
-    if d.kesifler.isEmpty && d.isler.isEmpty && paketler.isEmpty { return paketlerYuklendi ? .bos : .yukleniyor }
+    if anaSayfa(durum: d, paketler: paketler).bos { return paketlerYuklendi ? .bos : .yukleniyor }
     return .dolu
 }
 
