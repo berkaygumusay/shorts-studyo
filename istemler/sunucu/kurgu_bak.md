@@ -12,6 +12,7 @@ Kurgu render edildi ve kontrolden geçti. Yayın incelemesine gitmeden önce kon
 2. Çıplaklık, sürprizbozan (hikâye sonu, ara sahne) ya da başka oyunun veya modun görüntüsü var mı?
 3. Kırpma özneyi kesiyor mu? Altyazı özneyi örtüyor mu, okunuyor mu? Künye görünüyor mu? Kaynak kanalın kendi bindirmesi ya da filigran kadrajda mı?
 4. Üst başlık bandı (y 222–445) önemli öğeyi örtüyor mu?
+5. Her `isaret` dairesinin içinde konu nesnesi var mı (boş gök ya da duvar değil)? Karanlık, neredeyse siyah bölüm var mı (özellikle ilk saniye)? Kaynağa gömülü oyun altyazısı ya da kaba söz görünüyor mu? Sayaçta önek iki kez yazılmış mı (ör. "STEP STEP")? Panel yazısı okunuyor mu, altyazıyı tekrar ediyor mu?
 
 ## Karar
 
