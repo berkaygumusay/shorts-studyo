@@ -18,12 +18,16 @@ from unittest.mock import patch
 import wave
 
 
+from fixtures import prepare_mix_repo, style_fixture
+
+
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 
 
 class EpisodeTest(unittest.TestCase):
     def setUp(self):
+        self.tools = TOOLS
         self.temp = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.ep = self.temp / "test episode's cut"
         self.narration = {"lines": [{"id": "intro", "text": "Hello", "facts": ["intro-fact"]}]}
@@ -39,9 +43,17 @@ class EpisodeTest(unittest.TestCase):
         path.write_text(json.dumps(data), encoding="utf-8")
         return path
 
+    def approve(self):
+        say = self.ep / "script/say.json"
+        digest = hashlib.sha256(self.narration_path.read_bytes() + b"\0"
+                                + (say.read_bytes() if say.exists() else b"")).hexdigest()
+        return self.write("script/onay.json", {
+            "metin_sha256": digest, "onaylayan": "Ada", "tarih": "2026-11-30T10:00:00+03:00",
+        })
+
     def cli(self, script, *args, env=None):
         launcher = ["sh"] if script.endswith(".sh") else [sys.executable]
-        return subprocess.run([*launcher, TOOLS / script, *args], cwd=self.temp,
+        return subprocess.run([*launcher, self.tools / script, *args], cwd=self.temp,
                               env=env, text=True, capture_output=True, timeout=90)
 
     def assert_exit(self, result, code):
@@ -96,12 +108,12 @@ class EpisodeTest(unittest.TestCase):
         env.pop("CARTESIA_API_KEY", None)
         self.narration["lines"][0]["say"] = "Hi"
         self.write("script/narration.json", self.narration)
-        result = self.cli("tts_cartesia.py", "tahmin", self.ep, env=env)
+        result = self.cli("tts_cartesia.py", "tahmin", self.ep, "--voice", "test-voice", env=env)
         self.assert_exit(result, 0)
         self.assertEqual(result.stdout.splitlines()[-1],
                          "tahmin: 2 ücretli karakter (önbellekte 0) · Cartesia ≈ 1 kredi/karakter")
         self.write("script/say.json", {"intro": "Welcome"})
-        result = self.cli("tts_cartesia.py", "tahmin", self.ep, env=env)
+        result = self.cli("tts_cartesia.py", "tahmin", self.ep, "--voice", "test-voice", env=env)
         self.assert_exit(result, 0)
         self.assertEqual(result.stdout.splitlines()[-1],
                          "tahmin: 7 ücretli karakter (önbellekte 0) · Cartesia ≈ 1 kredi/karakter")
@@ -119,30 +131,77 @@ class EpisodeTest(unittest.TestCase):
             self.assert_exit(result, 0)
             self.assertIn(f"tahmin: {paid} ücretli karakter (önbellekte {cached})", result.stdout)
 
-    def test_tts_approval_stops_before_network_and_keychain(self):
+    def rejected_tts(self, args, message):
         script = TOOLS / "tts_cartesia.py"
-        approval = self.ep / "onay.json"
-        for args, name in [([], "--onay"), (["--onay", str(approval)], str(approval)),
-                           (["--onay", str(self.write("bad.json", {"narration_sha256": "wrong"}))], "bad.json")]:
-            with self.subTest(args=args), patch.object(sys, "argv", [str(script), str(self.ep), "--voice", "test", *args]), \
-                    patch("urllib.request.urlopen", side_effect=AssertionError("network")) as network, \
-                    patch("subprocess.run", side_effect=AssertionError("keychain")) as keychain, \
-                    contextlib.redirect_stderr(io.StringIO()) as err, contextlib.redirect_stdout(io.StringIO()) as out:
-                with self.assertRaises(SystemExit) as stopped:
-                    runpy.run_path(str(script), run_name="__main__")
-                self.assertEqual(stopped.exception.code, 2)
-                self.assertIn("onay yok ya da metin onaydan sonra değişmiş: ", err.getvalue() + out.getvalue())
-                self.assertIn(name, err.getvalue() + out.getvalue())
-                network.assert_not_called()
-                keychain.assert_not_called()
+        with patch.object(sys, "argv", [str(script), *map(str, args)]), \
+                patch("urllib.request.urlopen", side_effect=AssertionError("network")) as network, \
+                patch("subprocess.run", side_effect=AssertionError("keychain")) as keychain, \
+                contextlib.redirect_stderr(io.StringIO()) as err:
+            with self.assertRaises(SystemExit) as stopped:
+                runpy.run_path(str(script), run_name="__main__")
+            self.assertEqual(stopped.exception.code, 2)
+            self.assertIn(message, err.getvalue())
+            network.assert_not_called()
+            keychain.assert_not_called()
+
+    def test_tts_approval_stops_before_network_and_keychain(self):
+        args = [self.ep, "--voice", "test"]
+        prefix = "onay yok ya da metin onaydan sonra değişmiş: script/onay.json ("
+        self.write("onay.json", json.loads(self.approve().read_text()))
+        (self.ep / "script/onay.json").unlink()
+        self.rejected_tts(args, prefix + "onay.json yok")
+        self.rejected_tts([*args, "--onay", self.ep / "onay.json"], "unrecognized arguments: --onay")
+        self.write("script/onay.json", {"narration_sha256": hashlib.sha256(self.narration_path.read_bytes()).hexdigest()})
+        self.rejected_tts(args, prefix + "eski onay şeması")
+
+    def test_tts_rejects_changed_pronunciation_before_network(self):
+        self.write("script/say.json", {"intro": "Hello"})
+        self.approve()
+        self.write("script/say.json", {"intro": "Hi"})
+        self.rejected_tts([self.ep, "--voice", "test"], "script/onay.json (metin onaydan sonra değişmiş)")
+
+    def test_approval_requires_name_and_iso_date(self):
+        ortak = importlib.import_module("ortak")
+        path = self.approve()
+        approved = json.loads(path.read_text())
+        self.assertEqual(ortak.metin_ozeti(self.ep), approved["metin_sha256"])
+        self.assertTrue(ortak.onay_gecerli(self.ep)[0])
+        for invalid in ({"onaylayan": "  "}, {"tarih": "2026-02-30"}, {"tarih": "dün"}):
+            with self.subTest(invalid=invalid):
+                self.write("script/onay.json", approved | invalid)
+                self.assertFalse(ortak.onay_gecerli(self.ep)[0])
+
+    def test_tts_say_needs_paid_flag_and_estimate_needs_voice(self):
+        self.rejected_tts(["say", "Hello", "--voice", "test"],
+                          "say: ücretli deneme; --ucretli ile çağır (insan onayıyla)")
+        self.rejected_tts(["tahmin", self.ep], "required: --voice")
+
+    def test_voice_matches_current_approval_and_exact_wav_ids(self):
+        ortak = importlib.import_module("ortak")
+        approved = json.loads(self.approve().read_text())
+        valid = {"metin_sha256": approved["metin_sha256"]}
+        self.assertFalse(ortak.ses_gecerli(self.ep)[0])
+        self.write("audio/voice/kaynak.json", {"metin_sha256": "wrong"})
+        self.assertFalse(ortak.ses_gecerli(self.ep)[0])
+        self.write("audio/voice/kaynak.json", valid)
+        self.assertFalse(ortak.ses_gecerli(self.ep)[0])
+        (self.ep / "audio/voice/intro.wav").touch()
+        (self.ep / "audio/voice/extra.wav").touch()
+        self.assertFalse(ortak.ses_gecerli(self.ep)[0])
+        (self.ep / "audio/voice/extra.wav").unlink()
+        self.assertTrue(ortak.ses_gecerli(self.ep)[0])
+        (self.ep / "script/onay.json").unlink()
+        self.assertFalse(ortak.ses_gecerli(self.ep)[0])
 
     def test_tts_approved_with_mocked_response(self):
         tts = importlib.import_module("tts_cartesia")
-        approval = self.write("onay.json", {"narration_sha256": hashlib.sha256(self.narration_path.read_bytes()).hexdigest()})
+        approval = json.loads(self.approve().read_text())
+        (self.ep / "audio/voice").mkdir(parents=True)
+        (self.ep / "audio/voice/removed.wav").touch()
         event = {"type": "timestamps", "word_timestamps": {"words": ["Hello"], "start": [0.01], "end": [0.08]}}
         audio = {"type": "chunk", "data": base64.b64encode(b"\0\0" * 4410).decode()}
         response = b"".join(b"data: " + json.dumps(part).encode() + b"\n" for part in (audio, event, {"type": "done"}))
-        argv = ["tts_cartesia.py", str(self.ep), "--voice", "mock", "--onay", str(approval)]
+        argv = ["tts_cartesia.py", str(self.ep), "--voice", "mock"]
         with patch.object(sys, "argv", argv), patch("urllib.request.urlopen", return_value=io.BytesIO(response)) as network, \
                 patch.object(tts, "api_key", return_value="mock-only"), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(tts.main(), 0)
@@ -151,38 +210,18 @@ class EpisodeTest(unittest.TestCase):
             self.assertEqual(json.loads(network.call_args.args[0].data)["language"], "en")
         voice = self.ep / "audio/voice"
         self.assertTrue((voice / "intro.wav").is_file())
+        self.assertFalse((voice / "removed.wav").exists())
+        source = json.loads((voice / "kaynak.json").read_text())
+        self.assertEqual(source.pop("tarih")[:2], "20")
+        self.assertEqual(source, {"metin_sha256": approval["metin_sha256"], "voice": "mock",
+                                  "model": "sonic-3.6", "lang": "en", "speed": None, "emotion": None})
+        estimate = self.cli("tts_cartesia.py", "tahmin", self.ep, "--voice", "mock")
+        self.assert_exit(estimate, 0)
+        self.assertIn("tahmin: 0 ücretli karakter (önbellekte 5)", estimate.stdout)
         self.assertEqual(json.loads((voice / "dur.json").read_text()), {"intro": 0.1})
         self.assertEqual(json.loads((voice / "words.json").read_text()), {
             "intro": [{"w": "Hello", "start": 0.01, "end": 0.08}],
         })
-
-    def test_music_selection(self):
-        library = self.temp / "music library"
-        library.mkdir()
-        track = b"synthetic catalogue fixture"
-        (library / "piece.wav").write_bytes(track)
-        checksum = hashlib.sha256(track).hexdigest()
-        license_info = {"tur": "CC0", "kaynak": "https://example.com/music", "not": "fixture"}
-        item = {"kimlik": "piece", "ad": "Piece", "sanatci": "Artist", "tur": "muzik",
-                "dosya": "piece.wav", "sure_sn": 3, "sha256": checksum, "lisans": license_info}
-        env = dict(os.environ, MOTOR_MUZIK=str(library))
-        for variant in [{"sure_sn": 2.4}, {"lisans": {}}, {"tur": "sfx"}, {"sha256": "wrong"}, {}]:
-            with self.subTest(variant=variant):
-                (library / "kitaplik.json").write_text(json.dumps({"ogeler": [item | variant]}), encoding="utf-8")
-                result = self.cli("muzik_sec.py", self.ep, "piece", env=env)
-                self.assert_exit(result, 1 if variant else 0)
-                if variant:
-                    self.assertIn("muzik_sec: ", result.stdout + result.stderr)
-                    self.assertFalse((self.ep / "audio/music.wav").exists())
-                    self.assertFalse((self.ep / "audio/music.json").exists())
-        self.assertEqual((self.ep / "audio/music.wav").read_bytes(), track)
-        self.assertEqual(json.loads((self.ep / "audio/music.json").read_text()), {
-            "kimlik": "piece", "ad": "Piece", "sanatci": "Artist", "lisans": license_info,
-            "sha256": checksum, "boyut": len(track),
-        })
-        result = self.cli("muzik_sec.py", "liste", env=env)
-        self.assert_exit(result, 0)
-        self.assertRegex(result.stdout.strip(), r"^piece  Piece — Artist  \[3 sn\]  CC0  \| bölümler: .+$")
 
     def test_grid_for_lines_and_events(self):
         self.lines["lines"][0]["t0"] = -0.05
@@ -251,18 +290,36 @@ class EpisodeTest(unittest.TestCase):
         self.assertIn("SHARE", result.stdout)
 
     def test_raw_voice_and_full_mix(self):
-        final = self.video()
-        original = final.read_bytes()
-        result = self.cli("karistir.sh", self.ep)
-        self.assert_exit(result, 1)
-        self.assertIn("karistir: lisanslı müzik yok (muzik_sec.py)", result.stdout + result.stderr)
+        root = self.temp / "mix-repo"
+        self.tools = root / "animasyon/araclar"
+        shutil.copytree(TOOLS, self.tools, ignore=shutil.ignore_patterns("tests", "__pycache__"))
+        prepare_mix_repo(root, self.tools)
+        ep = root / "kanallar/x/bolumler" / self.ep.name
+        ep.parent.mkdir(parents=True)
+        shutil.move(self.ep, ep)
+        self.ep = ep
+        self.narration_path = ep / "script/narration.json"
+        self.write("bolum.json", {"kanal": "x", "profil": "animasyon/profiller/shorts-reels.json"})
+        self.write("stil/secim.json", style_fixture(ep))
+        approved = json.loads(self.approve().read_text())
+        self.write("audio/voice/kaynak.json", {"metin_sha256": approved["metin_sha256"]})
         self.write("audio/voice/words.json", {"intro": [{"w": "Hello", "start": 0.1, "end": 0.55}]})
         self.ffmpeg("-f", "lavfi", "-i", "sine=frequency=500:sample_rate=44100:duration=0.5",
                     "-af", "adelay=100", self.ep / "audio/voice/intro.wav")
+        library = root / "music"
+        library.mkdir()
+        env = dict(os.environ, MOTOR_MUZIK=str(library))
+        final = self.video()
+        original = final.read_bytes()
+        result = self.cli("karistir.sh", self.ep, env=env)
+        self.assert_exit(result, 1)
+        self.assertIn("karistir: müzik: lisanslı müzik yok (muzik_sec.py)", result.stdout + result.stderr)
         self.ffmpeg("-f", "lavfi", "-i", "sine=frequency=160:sample_rate=48000:duration=3", self.ep / "audio/music.wav")
-        music = {"lisans": {"tur": "CC0", "kaynak": "https://example.org"},
+        music = {"kimlik": "piece", "ad": "Piece", "sanatci": "Artist",
+                 "boyut": (self.ep / "audio/music.wav").stat().st_size, "lisans": {"tur": "CC0", "kaynak": "https://example.org"},
                  "sha256": hashlib.sha256((self.ep / "audio/music.wav").read_bytes()).hexdigest()}
         self.write("audio/music.json", music)
+        (library / "kitaplik.json").write_text(json.dumps({"ogeler": [music | {"tur": "muzik"}]}))
         voice = self.ep / "voice.wav"
         self.assert_exit(self.cli("ses_izi.py", self.ep, voice), 0)
         with wave.open(str(voice), "rb") as wav:
@@ -272,7 +329,7 @@ class EpisodeTest(unittest.TestCase):
         self.assert_exit(self.cli("ses_izi.py", self.ep, voice), 1)
         del self.lines["lines"][0]["voice_at"]
         self.write("script/lines.json", self.lines)
-        result = self.cli("karistir.sh", self.ep)
+        result = self.cli("karistir.sh", self.ep, env=env)
         self.assert_exit(result, 0)
         self.assertIn("0.0000 0.0333 0.0667 0.1000 ok", result.stdout)
         stem = self.ep / "out/voice.wav"
@@ -283,11 +340,11 @@ class EpisodeTest(unittest.TestCase):
         self.assert_exit(delivery, 0)
         self.assertIn("ok süre: 2 sn (", delivery.stdout)
         self.assert_exit(self.cli("teslimcheck.py", self.ep, final, "--sessiz"), 0)
-        self.assert_exit(self.cli("karistir.sh", self.ep), 0)
+        self.assert_exit(self.cli("karistir.sh", self.ep, env=env), 0)
         self.assertEqual(final.read_bytes(), original)
         audio_master = youtube.read_bytes()
         final.write_bytes(audio_master)
-        self.assert_exit(self.cli("karistir.sh", self.ep), 1)
+        self.assert_exit(self.cli("karistir.sh", self.ep, env=env), 1)
         self.assertEqual(final.read_bytes(), audio_master)
         final.write_bytes(original)
         clean_stem = stem.read_bytes()

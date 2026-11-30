@@ -46,3 +46,13 @@ class StyleTest(TempRepoTest):
         self.assertEqual(chosen, expected | {"secen": "Ada"})
         self.expect(self.dry(self.options), 0)
         self.assertEqual(json.loads(self.choice.read_text())["id"], "first")
+
+    def test_missing_proposals_does_not_raise(self):
+        for has_directory in (False, True):
+            with self.subTest(has_directory=has_directory):
+                if has_directory:
+                    self.choice.parent.mkdir(parents=True)
+                result = self.cli("stil_sec.py", self.ep, "first", "--secen", "Ada")
+                self.expect(result, 1)
+                self.assertEqual(result.stderr.strip(), "stil_sec: stil/oneriler.json yok")
+                self.assertFalse(self.choice.exists())

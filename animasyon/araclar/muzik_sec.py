@@ -8,16 +8,7 @@ import shutil
 import sys
 import tempfile
 
-from ortak import ROOT, Parser, licensed, read_json, sha256, write_json
-
-
-def kitaplik_koku():
-    location = os.environ.get("MOTOR_MUZIK")
-    if location:
-        return Path(location).expanduser().resolve()
-    base = (Path.home() / "Library" / "Application Support" if sys.platform == "darwin"
-            else Path(os.environ.get("XDG_DATA_HOME") or "~/.local/share").expanduser())
-    return (base / "shorts-studyo" / "muzik").resolve()
+from ortak import ROOT, Parser, kanal_bolumleri, kitaplik_koku, licensed, muzik_tekrari, read_json, sha256, write_json
 
 
 def usage(files):
@@ -27,7 +18,7 @@ def usage(files):
     return used
 
 
-def select(ep, identity, root, entries):
+def select(ep, identity, root, entries, repeat):
     item = next((entry for entry in entries if entry["kimlik"] == identity), None)
     if item is None:
         raise ValueError(f"öğe bulunamadı: {identity}")
@@ -50,6 +41,8 @@ def select(ep, identity, root, entries):
         if digest != item["sha256"]:
             raise ValueError(f"SHA-256 eşleşmedi: {identity}")
         meta = {field: item[field] for field in ("kimlik", "ad", "sanatci", "lisans")}
+        if repeat:
+            meta["tekrar_izin"] = True
         write_json(info, meta | {"sha256": digest, "boyut": wav.stat().st_size})
         os.replace(wav, audio / wav.name)
         os.replace(info, audio / info.name)
@@ -57,12 +50,8 @@ def select(ep, identity, root, entries):
 
 
 def select_episode(ep, identity, root, entries, repeat):
-    meta = ep / "bolum.json"
-    if not meta.is_file():  # Legacy episodes need not have a channel.
-        return select(ep, identity, root, entries)
-    channel = read_json(meta)["kanal"]
-    episodes = ROOT / "kanallar" / channel / "bolumler"
-    if episodes.resolve() != ep.parent or Path(channel).name != channel or channel in (".", ".."):
+    episodes, original = kanal_bolumleri(ep)
+    if original != ep:
         raise ValueError("bölüm kendi kanalının bolumler/ klasöründe olmalı")
     lock = episodes / ".muzik-kilidi"
     try:
@@ -70,13 +59,9 @@ def select_episode(ep, identity, root, entries, repeat):
     except FileExistsError:
         raise ValueError("kanalda başka bir müzik seçimi çalışıyor") from None
     try:
-        if not repeat:
-            files = (file for file in episodes.glob("*/audio/music.json") if file.parents[1].resolve() != ep)
-            used = usage(files).get(identity, [])
-            if used:
-                raise ValueError(f"parça {identity} zaten {used[0].name} bölümünde kullanıldı "
-                                 "(tekrar yok; --tekrar-izin ile geç)")
-        return select(ep, identity, root, entries)
+        if not repeat and (issue := muzik_tekrari(ep, identity)):
+            raise ValueError(issue)
+        return select(ep, identity, root, entries, repeat)
     finally:
         lock.rmdir()
 
@@ -91,6 +76,9 @@ def main():
     if listing == bool(args.kimlik) or (listing and args.tekrar_izin):
         parser.error("<EP> <kimlik> veya liste kullanın")
     try:
+        ep = None if listing else Path(args.ep).resolve()
+        if ep is not None and not (ep / "bolum.json").is_file():
+            raise ValueError("bolum.json yok")
         root = kitaplik_koku()
         entries = read_json(root / "kitaplik.json")["ogeler"]
         if listing:
@@ -101,7 +89,7 @@ def main():
                 print(f"{item['kimlik']}  {item['ad']} — {item['sanatci']}  [{item['sure_sn']} sn]  "
                       f"{license_type}  | bölümler: {episodes or 'yok'}")
         else:
-            select_episode(Path(args.ep).resolve(), args.kimlik, root, entries, args.tekrar_izin)
+            select_episode(ep, args.kimlik, root, entries, args.tekrar_izin)
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f"muzik_sec: {error}", file=sys.stderr)
         return 1

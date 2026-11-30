@@ -37,7 +37,9 @@ export function fit(g, text, { weight, max, min, width, height }) {
 }
 
 export function drawText(g, id, block, center, top, color) {
+  g.save();
   g.font = block.font;
+  g.letterSpacing = `${block.letterSpacing ?? 0}px`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillStyle = color;
@@ -54,5 +56,6 @@ export function drawText(g, id, block, center, top, color) {
     y0 = Math.min(y0, y - ink.actualBoundingBoxAscent);
     y1 = Math.max(y1, y + ink.actualBoundingBoxDescent);
   }
+  g.restore();
   return { id, x0, y0, x1, y1 };
 }

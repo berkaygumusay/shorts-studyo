@@ -13,8 +13,8 @@
 | `src/marka.js` | Açılış rozeti ve kapanış künyesi. Üretim sırasında korunur |
 | `src/kapak.js` | Aynı sahneden karakter başlıklı ayrı kapak |
 | `tools/gen_lines.mjs`, `src/plan.mjs` | Okuma ve ses zamanlaması, kare ızgarası, süre ve onay denetimi |
-| `build.sh` | `check`, `kare <t…>`, `stil`, `proxy`, `cover` veya tam yapım |
+| `build.sh` | `check`, `kare <t…>`, `stil`, `proxy`, `cover`, `temizle` veya tam yapım |
 
 İlk cümle üçüncü karede görünür. Rozet ilk kareden itibaren görünür ve 1,0–1,4 sn arasında sol üste küçülür. Kapanış künyesi sönmenin ardından belirir. İleride yerel bir SVG yolu veya SVG metni `script/kanal.json > logo_svg` ile eklenebilir.
 
-`DENEME=1 sh build.sh` ücretli ses olmadan şablonun sessiz ana kopyasını, kapağını ve temas sayfasını üretir. Gerçek bölüm için stil ve metin onayı aranır. Çıkış dosyaları ve kodları [hat sözleşmesinde](../../beyin/hatlar/animasyon.md) yer alır.
+`DENEME=1 sh build.sh` sessiz ana kopyayı, kapağı ve temas sayfasını `review/` altında üretir. Gerçek bölüm için stil ve metin onayı aranır. Çıkış dosyaları ve kodları [hat sözleşmesinde](../../beyin/hatlar/animasyon.md) yer alır.

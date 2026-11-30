@@ -1,11 +1,10 @@
-"""Kullanım: python tts_cartesia.py <EP> --voice <id> --onay <dosya> | tahmin <EP> | voices | say <metin> --voice <id>."""
+"""Kullanım: python tts_cartesia.py <EP> --voice <id> | tahmin <EP> --voice <id> | voices | say <metin> --voice <id> --ucretli."""
 
 import base64
 import hashlib
 import json
 import os
 from pathlib import Path
-import re
 import subprocess
 import sys
 import tempfile
@@ -14,7 +13,8 @@ import urllib.parse
 import urllib.request
 import wave
 
-from ortak import ROOT, Parser, calistir, read_json, write_json
+from ortak import (ROOT, SATIR_KIMLIGI, Parser, calistir, dolu_metin, iso_now, metin_girdileri, metin_ozeti,
+                   onay_gecerli, onay_sorunu, read_json, write_json, write_json_atomic)
 
 
 API = "https://api.cartesia.ai"
@@ -95,13 +95,13 @@ def write_wav(path, pcm):
         wav.writeframes(pcm)
 
 
-def effective_lines(ep, narration, args):
-    say_path = ep / "script/say.json"
-    overrides = read_json(say_path) if say_path.exists() else {}
+def effective_lines(narration, overrides, args):
+    seen = set()
     for line in narration["lines"]:
         identity = line["id"]
-        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", identity):
+        if not isinstance(identity, str) or not SATIR_KIMLIGI.fullmatch(identity) or identity in seen:
             raise ValueError(f"geçersiz satır kimliği: {identity}")
+        seen.add(identity)
         override = overrides.get(identity, {})
         if isinstance(override, str):
             override = {"say": override}
@@ -114,33 +114,53 @@ def effective_lines(ep, narration, args):
 
 def episode(args, estimate):
     ep = Path(args.ep)
-    script = ep / "script/narration.json"
-    if estimate:
-        raw = script.read_bytes()
-    else:
-        try:
-            raw = script.read_bytes()
-            approved = isinstance(args.onay, Path) and read_json(args.onay).get("narration_sha256") == hashlib.sha256(raw).hexdigest()
-        except (OSError, ValueError, AttributeError):
-            approved = False
-        if not approved:
-            print(f"onay yok ya da metin onaydan sonra değişmiş: {args.onay or '--onay'}", file=sys.stderr)
+    if not estimate:
+        valid, issue = onay_gecerli(ep)
+        if not valid:
+            print(f"onay yok ya da metin onaydan sonra değişmiş: script/onay.json ({issue})", file=sys.stderr)
             return 2
-        if not args.voice:
+        if not dolu_metin(args.voice):
             print("Kullanım: bölüm modu --voice <id> gerektirir", file=sys.stderr)
             return 2
-    lines = list(effective_lines(ep, json.loads(raw), args))
-    out = ep / "audio/voice"
+    raw, say, digest = metin_girdileri(ep)
+    lines = list(effective_lines(json.loads(raw), json.loads(say) if say is not None else {}, args))
+    if not lines:
+        raise ValueError("anlatım satırı yok")
+    if estimate:
+        return render_episode(ep / "audio/voice", lines, args, digest, estimate=True)
+
+    lock = ep / "out/.kilit"
+    lock.parent.mkdir(exist_ok=True)
+    try:
+        lock.mkdir()
+    except FileExistsError:
+        print("tts_cartesia: bu bölümde başka bir ses, yapım veya karışım çalışıyor (out/.kilit)", file=sys.stderr)
+        return 1
+    try:
+        # Validate the same byte snapshot that will actually be sent for synthesis.
+        issue = onay_sorunu(ep, digest)
+        if issue or metin_ozeti(ep) != digest:
+            print("onay yok ya da metin onaydan sonra değişmiş: script/onay.json "
+                  f"({issue or 'metin onaydan sonra değişmiş'})", file=sys.stderr)
+            return 2
+        return render_episode(ep / "audio/voice", lines, args, digest, estimate=False)
+    finally:
+        lock.rmdir()
+
+
+def render_episode(out, lines, args, digest, *, estimate):
     cache = out / ".cache"
+    source = out / "kaynak.json"
     if not estimate:
         cache.mkdir(parents=True, exist_ok=True)
+        source.unlink(missing_ok=True)
     durations, all_words, seen = {}, {}, set()
     paid = cached = 0
-    for identity, options, digest in lines:
+    for identity, options, cache_key in lines:
         text = options[0]
-        wav_path, json_path = cache / f"{digest}.wav", cache / f"{digest}.json"
+        wav_path, json_path = cache / f"{cache_key}.wav", cache / f"{cache_key}.json"
         exists = wav_path.is_file() and json_path.is_file()
-        repeat = digest in seen
+        repeat = cache_key in seen
         hit = not args.force and (exists or repeat)
         if hit and exists:
             cached += len(text)
@@ -150,7 +170,7 @@ def episode(args, estimate):
             status = "önbellekte" if hit and exists else "tekrar" if hit else "ücretli"
             print(f"{identity}: {len(text)} karakter · {status}")
             if not exists:
-                seen.add(digest)
+                seen.add(cache_key)
             continue
         if not hit:
             pcm, words = synth(*options)
@@ -171,8 +191,17 @@ def episode(args, estimate):
     if estimate:
         print(f"tahmin: {paid} ücretli karakter (önbellekte {cached}) · Cartesia ≈ 1 kredi/karakter")
     else:
-        write_json(out / "dur.json", durations)
-        write_json(out / "words.json", all_words)
+        ep = out.parent.parent
+        if metin_ozeti(ep) != digest or onay_sorunu(ep, digest):
+            raise ValueError("ses üretilirken metin veya onay değişti")
+        expected = {f"{identity}.wav" for identity in durations}
+        for path in out.iterdir():
+            if path.name.lower().endswith(".wav") and path.is_file() and path.name not in expected:
+                path.unlink()
+        write_json_atomic(out / "dur.json", durations)
+        write_json_atomic(out / "words.json", all_words)
+        settings = {key: getattr(args, key) for key in ("voice", "model", "lang", "speed", "emotion")}
+        write_json_atomic(source, settings | {"metin_sha256": digest, "tarih": iso_now()})
         print(f"toplam {sum(durations.values()):.1f} sn · bu çalıştırmada ücretli karakter ≈ {paid} (≈1 kredi/karakter)")
     return 0
 
@@ -192,14 +221,20 @@ def main():
         for voice in voices if isinstance(voices, list) else voices.get("data", []):
             print(f"{voice.get('id')}  {voice.get('name')}  [{voice.get('gender', '?')}]  {(voice.get('description') or '')[:70]}")
         return 0
-    parser.add_argument("--voice", required=mode == "say")
+    parser.add_argument("--voice", required=mode == "tahmin")
     parser.add_argument("--model", default=MODEL)
     parser.add_argument("--speed", type=float)
     parser.add_argument("--emotion")
     if mode == "say":
         parser.add_argument("text")
+        parser.add_argument("--ucretli", action="store_true")
         parser.add_argument("-o", type=Path, default=Path("deneme.wav"))
         args = parser.parse_args(sys.argv[2:])
+        if not args.ucretli:
+            print("say: ücretli deneme; --ucretli ile çağır (insan onayıyla)", file=sys.stderr)
+            return 2
+        if not dolu_metin(args.voice):
+            parser.error("say --voice <id> gerektirir")
         pcm, words = synth(args.text, args.voice, args.model, args.speed, args.emotion, args.lang)
         write_wav(args.o, pcm)
         write_json(args.o.with_suffix(".json"), {"say": args.text, "voice": args.voice, "model": args.model,
@@ -208,9 +243,11 @@ def main():
         return 0
     parser.add_argument("ep")
     parser.add_argument("--force", action="store_true")
-    if mode != "tahmin":
-        parser.add_argument("--onay", type=Path)
-    return episode(parser.parse_args(sys.argv[2:] if mode == "tahmin" else None), mode == "tahmin")
+    estimate = mode == "tahmin"
+    args = parser.parse_args(sys.argv[2:] if estimate else None)
+    if estimate and not dolu_metin(args.voice):
+        parser.error("--voice boş olamaz")
+    return episode(args, estimate)
 
 
 if __name__ == "__main__":

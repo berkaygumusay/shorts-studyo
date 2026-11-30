@@ -30,7 +30,8 @@ import tempfile
 tools, ep = (Path(path).resolve() for path in sys.argv[1:])
 sys.path.insert(0, str(tools))
 
-from ortak import SES_HIZI, calistir, ffmpeg, ffprobe, loudness, music_error, profil, read_json
+from ortak import SES_HIZI, calistir, ffmpeg, ffprobe, loudness, muzik_kapisi, onay_gecerli, profil, read_json, ses_gecerli
+from stil_sec import stil_gecerli
 
 
 def run_check(name, *args):
@@ -128,7 +129,7 @@ def mix_platforms(video, out, outputs, duration, config):
                 voice.unlink(missing_ok=True)
 
 
-def mix(out):
+def mix(out, outputs, config):
     video = ep / "publish/final.mp4"
     if not video.is_file():
         raise FileNotFoundError(video)
@@ -141,17 +142,6 @@ def mix(out):
     if not math.isfinite(start) or abs(start) >= 1e-6:
         print(f"karistir: final.mp4 görüntüsü 0'da başlamıyor ({start:g} sn; -bf 0 ile kodlayın)", file=sys.stderr)
         return 1
-    config = profil(ep)
-    outputs = config["ciktilar"]
-    names = [item["ad"] for item in outputs]
-    if not names or len(names) != len(set(names)) or any(
-            not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name) or name == "final" for name in names):
-        raise ValueError("karistir: profil çıktı adları geçersiz")
-    if any(type(item["muzik"]) is not bool for item in outputs):
-        raise ValueError("karistir: profil müzik bayrağı geçersiz")
-    if any(item["muzik"] for item in outputs) and (issue := music_error(ep)):
-        print(f"karistir: {issue}", file=sys.stderr)
-        return 1
     duration = read_json(ep / "script/lines.json")["dur"]
     if not 0 < duration <= config["kare"]["azami_sure_sn"]:
         raise ValueError("karistir: zamanlama süresi geçersiz")
@@ -163,8 +153,24 @@ def mix(out):
 
 
 def main():
-    if not ep.is_dir():
-        raise FileNotFoundError(ep)
+    for gate, validate in (("stil", stil_gecerli), ("onay", onay_gecerli), ("ses", ses_gecerli)):
+        valid, issue = validate(ep)
+        if not valid:
+            print(f"karistir: {gate}: {issue}", file=sys.stderr)
+            return 1
+    config = profil(ep)
+    outputs = config["ciktilar"]
+    names = [item["ad"] for item in outputs]
+    if not names or len(names) != len(set(names)) or any(
+            not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name) or name == "final" for name in names):
+        raise ValueError("karistir: profil çıktı adları geçersiz")
+    if any(type(item["muzik"]) is not bool for item in outputs):
+        raise ValueError("karistir: profil müzik bayrağı geçersiz")
+    if any(item["muzik"] for item in outputs):
+        valid, issue = muzik_kapisi(ep)
+        if not valid:
+            print(f"karistir: müzik: {issue}", file=sys.stderr)
+            return 1
     out = ep / "out"
     out.mkdir(exist_ok=True)
     lock = out / ".kilit"
@@ -174,7 +180,7 @@ def main():
         print("karistir: bu bölümde başka bir yapım veya karışım çalışıyor (out/.kilit)", file=sys.stderr)
         return 1
     try:
-        return mix(out)
+        return mix(out, outputs, config)
     finally:
         lock.rmdir()
 

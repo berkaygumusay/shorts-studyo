@@ -1,4 +1,5 @@
 import hashlib
+import json
 import os
 
 from fixtures import TempRepoTest, write
@@ -28,6 +29,13 @@ class MusicRotationTest(TempRepoTest):
                          "muzik_sec: parça piece zaten older bölümünde kullanıldı (tekrar yok; --tekrar-izin ile geç)")
         self.assertFalse((self.ep / "audio/music.json").exists())
         self.expect(self.cli("muzik_sec.py", self.ep, "piece", "--tekrar-izin", env=self.env), 0)
+        self.assertIs(json.loads((self.ep / "audio/music.json").read_text())["tekrar_izin"], True)
+
+    def test_missing_episode_metadata_fails_before_catalog(self):
+        (self.ep / "bolum.json").unlink()
+        result = self.cli("muzik_sec.py", self.ep, "piece", env=dict(self.env, MOTOR_MUZIK="/nonexistent"))
+        self.expect(result, 1)
+        self.assertEqual(result.stderr.strip(), "muzik_sec: bolum.json yok")
 
     def test_reselecting_same_episode_does_not_count(self):
         self.meta.unlink()
@@ -39,3 +47,32 @@ class MusicRotationTest(TempRepoTest):
         self.expect(result, 0)
         self.assertIn("x/older", result.stdout)
         self.assertIn("y/unrelated", result.stdout)
+
+    def test_music_selection(self):
+        self.meta.unlink()
+        library = self.root / "music library"
+        library.mkdir()
+        track = b"synthetic catalogue fixture"
+        (library / "piece.wav").write_bytes(track)
+        checksum = hashlib.sha256(track).hexdigest()
+        license_info = {"tur": "CC0", "kaynak": "https://example.com/music", "not": "fixture"}
+        item = {"kimlik": "piece", "ad": "Piece", "sanatci": "Artist", "tur": "muzik",
+                "dosya": "piece.wav", "sure_sn": 3, "sha256": checksum, "lisans": license_info}
+        env = dict(os.environ, MOTOR_MUZIK=str(library))
+        for variant in [{"sure_sn": 2.4}, {"lisans": {}}, {"tur": "sfx"}, {"sha256": "wrong"}, {}]:
+            with self.subTest(variant=variant):
+                (library / "kitaplik.json").write_text(json.dumps({"ogeler": [item | variant]}), encoding="utf-8")
+                result = self.cli("muzik_sec.py", self.ep, "piece", env=env)
+                self.expect(result, 1 if variant else 0)
+                if variant:
+                    self.assertIn("muzik_sec: ", result.stdout + result.stderr)
+                    self.assertFalse((self.ep / "audio/music.wav").exists())
+                    self.assertFalse((self.ep / "audio/music.json").exists())
+        self.assertEqual((self.ep / "audio/music.wav").read_bytes(), track)
+        self.assertEqual(json.loads((self.ep / "audio/music.json").read_text()), {
+            "kimlik": "piece", "ad": "Piece", "sanatci": "Artist", "lisans": license_info,
+            "sha256": checksum, "boyut": len(track),
+        })
+        result = self.cli("muzik_sec.py", "liste", env=env)
+        self.expect(result, 0)
+        self.assertRegex(result.stdout.strip(), r"^piece  Piece — Artist  \[3 sn\]  CC0  \| bölümler: .+$")

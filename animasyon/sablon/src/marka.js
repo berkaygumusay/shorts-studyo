@@ -20,30 +20,41 @@ export async function loadLogo(source) {
   return image;
 }
 
-export function drawProgram(g, label, frame, bounds) {
+export function drawProgram(g, label, frame, bounds, frameWidth = 1080) {
   const u = frame.programProgress;
-  const height = lerp(64, 28, u);
-  const size = lerp(35, 16, u);
-  const padding = lerp(20, 9, u);
+  const scale = frameWidth / 1080;
+  const minInkHeight = lerp(44, 36, u) * scale;
+  const padding = lerp(20, 12, u) * scale;
+  const verticalPadding = lerp(10, 6, u) * scale;
   g.save();
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.letterSpacing = '0px';
+  let size = minInkHeight;
   g.font = `800 ${size}px Montserrat`;
+  let ink = g.measureText(label);
+  let inkHeight = ink.actualBoundingBoxAscent + ink.actualBoundingBoxDescent;
+  while (inkHeight > 0 && inkHeight < minInkHeight) {
+    size = Math.max(size + 0.5, size * minInkHeight / inkHeight);
+    g.font = `800 ${size}px Montserrat`;
+    ink = g.measureText(label);
+    inkHeight = ink.actualBoundingBoxAscent + ink.actualBoundingBoxDescent;
+  }
+  const height = inkHeight + 2 * verticalPadding;
   const limit = bounds.x1 - bounds.x0 - 2 * padding;
-  const textWidth = Math.min(limit, g.measureText(label).width);
+  const textWidth = Math.min(limit, ink.width);
   const width = textWidth + 2 * padding;
   const left = lerp((bounds.x0 + bounds.x1 - width) / 2, bounds.x0, u);
   const top = bounds.y0;
   const x = left + width / 2;
-  const y = top + height / 2;
+  const y = top + verticalPadding + ink.actualBoundingBoxAscent;
   g.fillStyle = '#f5ecdd';
   g.fillRect(left, top, width, height);
   g.fillStyle = END_GROUND;
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
   g.fillText(label, x, y, textWidth);
-  const ink = g.measureText(label);
-  const scale = Math.min(1, textWidth / ink.width);
-  const box = { id: 'prog', x0: x - ink.actualBoundingBoxLeft * scale, y0: y - ink.actualBoundingBoxAscent,
-    x1: x + ink.actualBoundingBoxRight * scale, y1: y + ink.actualBoundingBoxDescent };
+  const xScale = Math.min(1, textWidth / (ink.width || 1));
+  const box = { id: 'prog', x0: x - ink.actualBoundingBoxLeft * xScale, y0: y - ink.actualBoundingBoxAscent,
+    x1: x + ink.actualBoundingBoxRight * xScale, y1: y + ink.actualBoundingBoxDescent };
   g.restore();
   return box;
 }

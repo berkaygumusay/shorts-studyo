@@ -57,7 +57,7 @@ function render(time) {
       const { id } = frame.line;
       boxes.push(drawNarration(g, id, narrationBlocks.get(id), bounds, palette));
     }
-    if (frame.program) boxes.push(drawProgram(g, program, frame, bounds));
+    if (frame.program) boxes.push(drawProgram(g, program, frame, bounds, w));
     if (frame.creditOpacity > 0) boxes.push(...drawCredit(g, credit, frame, bounds, palette, logo));
   }
   g.restore();

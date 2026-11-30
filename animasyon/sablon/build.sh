@@ -2,7 +2,7 @@
 # Build a silent master or run one review mode. All outputs stay in the episode.
 set -eu
 usage() {
-    printf '%s\n' 'Kullanım: sh build.sh [check | kare <t…> | stil | proxy | cover]' >&2
+    printf '%s\n' 'Kullanım: sh build.sh [check | kare <t…> | stil | proxy | cover | temizle]' >&2
     exit 2
 }
 mode=${1:-}
@@ -17,7 +17,7 @@ case $mode in
             esac
         done
         ;;
-    check|stil|proxy|cover) [ "$#" -eq 1 ] || usage ;;
+    check|stil|proxy|cover|temizle) [ "$#" -eq 1 ] || usage ;;
     *) usage ;;
 esac
 
@@ -36,13 +36,37 @@ tool() {
     run "$PY" -B "$A/$name" "$@"
 }
 
-if [ -z "$mode" ]; then
-    if [ "${DENEME:-0}" = 1 ]; then
-        printf '%s\n' 'DENEME'
-    else
-        [ -f "$HERE/stil/secim.json" ] || abort 'build: stil seçilmedi (stil_sec.py)'
-        [ -f "$HERE/script/onay.json" ] || abort 'build: metin onaylanmadı (script/onay.json)'
-    fi
+clean_publish() {
+    for file in "$HERE/publish/"*.mp4; do
+        [ "${file##*/}" = final.mp4 ] || rm -f -- "$file"
+    done
+    rm -f -- "$HERE/publish/cover.jpg"
+}
+
+made_out=0
+if mkdir "$HERE/out" 2>/dev/null; then
+    made_out=1
+elif [ ! -d "$HERE/out" ]; then
+    abort 'build: out/ açılamadı'
+fi
+LOCK="$HERE/out/.kilit"
+mkdir "$LOCK" 2>/dev/null || abort 'build: bu bölümde başka bir yapım çalışıyor (out/.kilit)'
+WORK=
+cleanup() {
+    if [ -n "$WORK" ]; then rm -rf "$WORK"; fi
+    rmdir "$LOCK"
+    if [ "$made_out" = 1 ]; then rmdir "$HERE/out" 2>/dev/null || :; fi
+}
+trap cleanup 0
+trap 'exit 1' HUP INT TERM
+
+case $mode in
+    '') clean_publish ;;
+    temizle) clean_publish; exit 0 ;;
+esac
+if [ -z "$mode" ] && [ "${DENEME:-0}" != 1 ]; then
+    [ -f "$HERE/stil/secim.json" ] || abort 'build: stil seçilmedi (stil_sec.py)'
+    [ -f "$HERE/script/onay.json" ] || abort 'build: metin onaylanmadı (script/onay.json)'
 fi
 [ -x "$PY" ] && [ -f "$LIB/core/render/video.mjs" ] || abort 'build: lemo-opuscar ortamı yok' 2
 require() {
@@ -55,17 +79,6 @@ case $mode in
     '') require ffmpeg ffprobe ;;
     proxy|cover) require ffmpeg ;;
 esac
-
-mkdir -p "$HERE/out"
-LOCK="$HERE/out/.kilit"
-mkdir "$LOCK" 2>/dev/null || abort 'build: bu bölümde başka bir yapım çalışıyor (out/.kilit)'
-WORK=
-cleanup() {
-    if [ -n "$WORK" ]; then rm -rf "$WORK"; fi
-    rmdir "$LOCK"
-}
-trap cleanup 0
-trap 'exit 1' HUP INT TERM
 WORK=$(mktemp -d "$HERE/out/build.XXXXXX")
 
 # The page can only read the local copy. Reject a stale copy before rendering.
@@ -74,23 +87,22 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, sys.argv[1])
-from ortak import calistir, profil, read_json
+from ortak import calistir, onay_gecerli, profil, read_json
+from stil_sec import stil_gecerli
 
 
 def main():
     ep = Path(sys.argv[2])
+    if not sys.argv[3] and sys.argv[4] != "1":
+        for gate, validate in (("stil", stil_gecerli), ("onay", onay_gecerli)):
+            valid, issue = validate(ep)
+            if not valid:
+                print(f"build: {gate}: {issue}", file=sys.stderr)
+                return 1
     source = profil(ep)
     if source != read_json(ep / "script/kanal.json")["profil"]:
         print("build: script/kanal.json profil kopyası güncel değil", file=sys.stderr)
         return 1
-    if not sys.argv[3] and sys.argv[4] != "1":
-        choice = read_json(ep / "stil/secim.json")
-        if (not isinstance(choice, dict) or not all(
-                isinstance(choice.get(key), str) and choice[key].strip()
-                for key in ("id", "ad", "lemo_stil", "secen", "tarih"))
-                or not isinstance(choice.get("palet"), dict)):
-            print("build: stil seçim kaydı geçersiz (stil_sec.py)", file=sys.stderr)
-            return 1
     frame = source["kare"]
     print(f"{frame['w']}x{frame['h']} {frame['fps']}")
     return 0
@@ -102,7 +114,8 @@ PYTHON
 SIZE=${format% *}
 FPS=${format##* }
 
-mkdir -p "$HERE/publish" "$HERE/review"
+mkdir -p "$HERE/review"
+if [ -n "$mode" ] || [ "${DENEME:-0}" != 1 ]; then mkdir -p "$HERE/publish"; fi
 cd "$LIB"
 
 generate() { run node "$HERE/tools/gen_lines.mjs"; }
@@ -163,16 +176,16 @@ tool teslimcheck.py "$HERE" "$WORK/final.mp4" --sessiz
 STAGE="$WORK/teslim"
 mkdir -p "$STAGE/publish"
 mv "$WORK/final.mp4" "$STAGE/publish/final.mp4"
-if [ ! -f "$HERE/audio/voice/dur.json" ]; then
-    printf '%s\n' 'ses yok: yalnız sessiz ana kopya (deneme)'
-elif [ "${DENEME:-0}" = 1 ]; then
-    printf '%s\n' 'DENEME: platform sesleri yalnız onaylı yapımda üretilir'
-else
-    # Mix against staged video and read-only episode inputs until the whole build passes.
-    ln -s "$HERE/bolum.json" "$STAGE/bolum.json"
-    ln -s "$HERE/script" "$STAGE/script"
-    ln -s "$HERE/audio" "$STAGE/audio"
-    sh "$A/karistir.sh" "$STAGE"
+if [ "${DENEME:-0}" != 1 ]; then
+    if [ -f "$HERE/audio/voice/dur.json" ]; then
+        # Mix against staged video and read-only episode inputs until the whole build passes.
+        for input in bolum.json stil script audio; do
+            ln -s "$HERE/$input" "$STAGE/$input"
+        done
+        sh "$A/karistir.sh" "$STAGE"
+    else
+        printf '%s\n' 'ses yok: yalnız sessiz ana kopya (deneme)'
+    fi
 fi
 
 make_cover
@@ -187,6 +200,11 @@ set --
 for t in $TIMES; do set -- "$@" "$WORK/contact/t_$t.jpg"; done
 run "$PY" -B core/render/sheet.py "$WORK/contact.jpg" "$@" --cols 6 --w 360
 mv "$WORK/cover.jpg" "$STAGE/publish/cover.jpg"
+if [ "${DENEME:-0}" = 1 ]; then
+    mv "$STAGE/publish/final.mp4" "$STAGE/publish/cover.jpg" "$WORK/contact.jpg" "$HERE/review/"
+    printf '%s\n' 'DENEME: yayınlanamaz (stil seçimi/metin onayı atlandı)'
+    exit 0
+fi
 for output in "$STAGE/publish/"*; do mv "$output" "$HERE/publish/"; done
 if [ -f "$STAGE/out/voice.wav" ]; then mv "$STAGE/out/voice.wav" "$HERE/out/voice.wav"; fi
 mv "$WORK/contact.jpg" "$HERE/review/contact.jpg"

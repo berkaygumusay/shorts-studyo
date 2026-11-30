@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
@@ -16,6 +17,25 @@ def write(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data), encoding="utf-8")
     return path
+
+
+def prepare_mix_repo(root, tools):
+    shutil.copytree(ROOT / "animasyon/profiller", root / "animasyon/profiller")
+    lemo = tools.parent / "lemo-opuscar"
+    python = lemo / ".venv/bin/python"
+    python.parent.mkdir(parents=True)
+    python.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n')
+    python.chmod(0o755)
+    (lemo / "styles/art-deco").mkdir(parents=True)
+
+
+def style_fixture(ep):
+    options = [{"id": f"option-{i}", "ad": f"Option {i}", "lemo_stil": "art-deco",
+                "palet": {"zemin": "#000000", "murekkep": "#FFFFFF", "vurgu": "#AABBCC"},
+                "gerekce": "fixture", "ornek_kare_t": 0.1} for i in range(3)]
+    write(ep / "stil/oneriler.json", {"oneriler": options})
+    chosen = {key: options[0][key] for key in ("id", "ad", "lemo_stil", "palet")}
+    return chosen | {"secen": "Test", "tarih": "2026-11-30"}
 
 
 class TempRepoTest(unittest.TestCase):
