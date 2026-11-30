@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { uygulamaKur, type Uygulama } from "../src/ana.js";
-import { metniDondur } from "../src/dondur.js";
+import { cekimleriKur, metniDondur } from "../src/dondur.js";
 import { isOku, isYaz, kesifYaz } from "../src/durum.js";
 import type { Calistirici } from "../src/motor.js";
 import type { Kesif } from "../src/tipler.js";
@@ -195,7 +195,7 @@ describe("aynı konudan ek iş", () => {
       .toEqual([[AD, ADAY], [`${AD}-2`, ADAY], [`${AD}-3`, ADAY]]);
     expect(motorCagrilari.filter(([komut]) => komut === "seslendir")).toHaveLength(0);
     expect(ajan.cagrilar[0]?.girdi).not.toHaveProperty("onceki_metinler");
-    expect(ajan.cagrilar[1]?.girdi).toHaveProperty("onceki_metinler", [METIN]);
+    expect(ajan.cagrilar[1]?.girdi).not.toHaveProperty("onceki_metinler");
   });
 
   it("ilk işin kaydını korumalı koşu sırasında yalnız bellekte günceller", async () => {
@@ -214,7 +214,7 @@ describe("aynı konudan ek iş", () => {
     expect(isOku(sunucu.k, AD)?.kardes).toEqual({ grup: AD, sira: 1 });
   });
 
-  it("onaylı metni taslağa tercih eder ve metni 3000 karakterle sınırlar", async () => {
+  it("yalnız onaylı metni alır ve 3000 karakterle sınırlar", async () => {
     expect((await istek(AYAR, { ayni_konu_en_cok: 3 })).status).toBe(200);
     expect((await istek(KONU, { aday: ADAY })).status).toBe(202);
     await beklemede(AD);
@@ -225,7 +225,80 @@ describe("aynı konudan ek iş", () => {
       expect((await istek(KONU, { aday: ADAY, ek: true })).status).toBe(202);
       await beklemede(`${AD}-${sira}`);
     }
-    expect(ajan.cagrilar[2]?.girdi).toHaveProperty("onceki_metinler", [onayli.slice(0, 3000), METIN]);
+    expect(sunucu.is.taslakOku(`${AD}-2`)?.cikti.metin).toBe(METIN);
+    expect(ajan.cagrilar[2]?.girdi).toHaveProperty("onceki_metinler", [onayli.slice(0, 3000)]);
+  });
+
+  it.each([
+    [`${AD}-v`],
+    [`${"a".repeat(60)}-vxy`],
+    [`${"a".repeat(61)}-xy`],
+  ])("ek iş adını geçerli ve varyant adlarından ayrı üretir (%s)", async (ilk) => {
+    expect((await istek(AYAR, { ayni_konu_en_cok: 2 })).status).toBe(200);
+    expect((await istek(KONU, { aday: ADAY })).status).toBe(202);
+    await beklemede(AD);
+    fs.renameSync(path.join(sunucu.k.isler, AD), path.join(sunucu.k.isler, ilk));
+
+    const yanit = await istek(KONU, { aday: ADAY, ek: true });
+    expect(yanit.status).toBe(202);
+    expect(await yanit.json()).toMatchObject({ kardes: { grup: ilk, sira: 2 } });
+    await sunucu.sira.bosalt();
+    const ek = sunucu.is.listele().find((ad) => ad !== ilk)!;
+    expect(ek).toMatch(/^[a-z0-9][a-z0-9-]{0,63}$/u);
+    expect(ek).not.toMatch(/-v-[1-3]$|--2$/u);
+    await beklemede(ek);
+  });
+
+  it("kuyrukta bekleyen ve dizini henüz olmayan bir varyantın adını ek işe vermez", async () => {
+    expect((await istek(AYAR, { ayni_konu_en_cok: 2 })).status).toBe(200);
+    expect((await istek(KONU, { aday: ADAY })).status).toBe(202);
+    await beklemede(AD);
+    const ilk = `${AD}-v`;
+    const dizin = path.join(sunucu.k.isler, AD);
+    fs.renameSync(dizin, path.join(sunucu.k.isler, ilk));
+    const paket = path.join(sunucu.k.inceleme, AD);
+    fs.mkdirSync(paket);
+    fs.mkdirSync(path.join(dizin, "kaynak"), { recursive: true });
+    fs.mkdirSync(path.join(dizin, "zaman"));
+    fs.mkdirSync(`${dizin}-v-1`);
+    const kaynaklar = Object.fromEntries(["A", "B"].map((harf, i) => {
+      const dosya = `kaynak/${harf}.mp4`;
+      fs.writeFileSync(path.join(dizin, dosya), "sahte video");
+      return [harf, { ...VIDEOLAR[i], dosya, etiket: `@${harf}` }];
+    }));
+    fs.writeFileSync(path.join(dizin, "kaynaklar.json"), JSON.stringify(kaynaklar));
+    fs.writeFileSync(path.join(dizin, "zaman", "anlatim.json"), JSON.stringify({ duration: 4, words: [{ word: "There's", start: 0, end: 0.5 }] }));
+    const kayit = { ...isOku(sunucu.k, ilk)!, aday: "ornek-oyun--ayri-konu", asama: "bitti" as const, durum: "bitti" as const,
+      paket, onayli_metin_sha: metniDondur(sunucu.k, AD, METIN, []) };
+    const cekimler_sha = cekimleriKur(sunucu.k, AD, kayit, { ayar: { konu: "TRAIN" }, cekimler: [
+      { bas: 0, son: 2, kaynak: "A", kt: 0 },
+      { bas: 2, son: 4, kaynak: "B", kt: 0 },
+    ] }, () => 4, () => ({ w: 1920, h: 1080, sure: 60 }));
+    isYaz(sunucu.k, AD, { ...kayit, cekimler_sha });
+
+    let devam!: () => void;
+    const blok = new Promise<void>((coz) => { devam = coz; });
+    const kosu = sunucu.sira.ekle("test:beklet", () => blok);
+    const etiket = `varyant:${AD}:v-2`;
+    try {
+      const varyant = await istek(`/api/is/${AD}/varyant`, { kanca: "Look inside Ornek.", ucretli_onay: true });
+      expect(varyant.status, await varyant.text()).toBe(202);
+      expect(sunucu.sira.bekleyenler()).toContain(etiket);
+      const varyantAdi = `${AD}-v-2`;
+      expect(fs.existsSync(path.join(sunucu.k.isler, varyantAdi))).toBe(false);
+      const yanit = await istek(KONU, { aday: ADAY, ek: true });
+      expect(yanit.status).toBe(202);
+      expect(await yanit.json()).toMatchObject({ kardes: { grup: ilk, sira: 2 } });
+      const ek = sunucu.is.listele(false).find((ad) => ad !== ilk && ad !== AD);
+      expect(ek).toBeDefined();
+      expect(ek).not.toBe(varyantAdi);
+    } finally {
+      sunucu.sira.iptal(etiket, true);
+      devam();
+      await kosu;
+      await sunucu.sira.bosalt();
+    }
+    expect(motorCagrilari.some(([komut]) => komut === "seslendir")).toBe(false);
   });
 
   it("uzun ilk adı son eke yer açacak kadar kırpar ve silinen sırayı yeniden kullanır", async () => {
@@ -252,6 +325,8 @@ describe("aynı konudan ek iş", () => {
     expect((await istek(AYAR, { ayni_konu_en_cok: 2 })).status).toBe(200);
     expect((await istek(KONU, { aday: ADAY })).status).toBe(202);
     await beklemede(AD);
+    const onayli_metin_sha = metniDondur(sunucu.k, AD, METIN, []);
+    isYaz(sunucu.k, AD, { ...isOku(sunucu.k, AD)!, onayli_metin_sha });
     expect((await istek(KONU, { aday: ADAY, ek: true })).status).toBe(202);
     await beklemede(`${AD}-2`);
     const kurcalanan = { ...isOku(sunucu.k, `${AD}-2`)!, kurcalandi: true };
@@ -264,5 +339,16 @@ describe("aynı konudan ek iş", () => {
     expect(isOku(sunucu.k, `${AD}-2`)).toEqual(kurcalanan);
     expect(ajan.cagrilar[2]?.girdi).toHaveProperty("onceki_metinler", [METIN]);
     await sinir(2);
+  });
+
+  it("kurcalanmış iki kardeş ek adları tutuyorsa sınır hatası döndürür", async () => {
+    expect((await istek(AYAR, { ayni_konu_en_cok: 3 })).status).toBe(200);
+    expect((await istek(KONU, { aday: ADAY })).status).toBe(202);
+    await beklemede(AD);
+    const ilk = isOku(sunucu.k, AD)!;
+    for (const sira of [2, 3] as const) {
+      isYaz(sunucu.k, `${AD}-${sira}`, { ...ilk, kurcalandi: true, kardes: { grup: AD, sira } });
+    }
+    await sinir(3);
   });
 });

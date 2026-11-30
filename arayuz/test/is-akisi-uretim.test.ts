@@ -839,6 +839,31 @@ describe("üretim: reddedilen taslak ve kontrol turları", () => {
 describe("üretim: ön kapı reddi ayrı bütçe", () => {
   const reddedilen = kurguAdimi(JSON.stringify({ cekimler: [{ bas: 0, son: 6, kaynak: "Z", kt: 0 }] }));
 
+  it("kardeş örtüşmesini kurgu düzeltmesine iletir ve düzeltilen tabloyu render eder", async () => {
+    const ilk = `${AD}-ilk`;
+    const kayit = kayitHazirla({ kardes: { grup: ilk, sira: 2 } });
+    const kaynaklar = fs.readFileSync(path.join(is(), "kaynaklar.json"), "utf8");
+    const dizin = path.join(k.isler, ilk);
+    yaz(path.join(dizin, "kaynaklar.json"), kaynaklar);
+    const tablo = { ayar: { konu: "GHOST TRAIN" }, cekimler: [
+      { bas: 0, son: 1.5, kaynak: "A", kt: 0 },
+      { bas: 1.5, son: 3, kaynak: "B", kt: 0.5 },
+      { bas: 3, son: 4.5, kaynak: "A", kt: 2.4 },
+      { bas: 4.5, son: 6, kaynak: "B", kt: 20 },
+    ] };
+    const cekimler_sha = cekimleriKur(k, ilk, kayit, tablo, () => 6, boyutOlcuHook);
+    isYaz(k, ilk, { ...kayit, kardes: { grup: ilk, sira: 1 }, cekimler_sha });
+    const duzeltme = JSON.parse(TASLAK_KURGU) as typeof tablo;
+    for (const cekim of duzeltme.cekimler) cekim.kt += 30;
+    const { akis, ajan } = kur({ kurgu: kurguAdimi(), kurgu_duzelt: kurguAdimi(JSON.stringify(duzeltme)) });
+
+    expect(await kos(akis)).toMatchObject({ durum: "bitti", son_red: null, kontrol_turu: 0, on_kapi_turu: 0 });
+    expect(ajan.cagrilar.filter((cagri) => cagri.asama === "kurgu_duzelt").map((cagri) => cagri.girdi)).toMatchObject([
+      { rapor: null, red: `kaynak aralığı ${ilk} ile %60 örtüşüyor (sınır %50): aynı görüntüyü tekrar kullanma, başka kaynak ya da başka anlar seç` },
+    ]);
+    expect([sayim("kur"), sayim("kontrol"), sayim("paket")]).toEqual([1, 1, 1]);
+  });
+
   it("iki ret sonrası kabul edilen taslak kontrol turu harcamadan tamamlanır", async () => {
     kayitHazirla();
     const { akis, ajan } = kur({ kurgu: reddedilen, kurgu_duzelt: [reddedilen, kurguAdimi()] });

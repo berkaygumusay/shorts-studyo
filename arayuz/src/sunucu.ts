@@ -6,10 +6,12 @@ import { KILIT_ILETISI, type Butunluk } from "./butunluk.js";
 import { kesifOlaylariOku, olaylariOku } from "./durum.js";
 import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, Kilitli, MotorHatasi, Reddedildi } from "./hatalar.js";
 import { bakimDosyalariniSil, bakimOlc, type BakimYaniti } from "./bakim.js";
-import { cekimlerOku, guvenliIsDizini } from "./cekimler-oku.js";
+import { cekimlerOku, donmusTabloOku, guvenliIsDizini } from "./cekimler-oku.js";
 import { isEkleriOku } from "./is-ekleri.js";
 import { bos as bosKontrol, kontrolDosyasiOku, type KontrolYaniti } from "./kontrol-raporu.js";
 import type { AjanModelleri } from "./ajan-modelleri.js";
+import { kancayiAyir } from "./kanca.js";
+import { kardesler, kaynakAraliklari, ortusme } from "./karsilastir.js";
 import { Marka, MarkaGirdisi, sfxKimliginiDogrula } from "./marka.js";
 import { isPaketiKoku, medyaYaniti, medyaYolu, paketMedyaYolu, varyantMedyaYolu } from "./medya.js";
 import type { Motor } from "./motor.js";
@@ -617,27 +619,31 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     return kuyrukYaniti();
   });
 
-  app.get("/api/is/:ad/kontrol", (c) => {
-    const isAdi = ad(c, "ad", "iş adı");
-    const kayit = b.is.oku(isAdi);
-    if (kayit === null) throw new Bulunamadi(`iş bulunamadı: ${isAdi}`);
+  const isKontrolu = (isAdi: string, kayit: IsKaydi): KontrolYaniti => {
     const kt = kayit.adimlar?.kontrol;
     const okunur = kt === "bitti" || kt === "hata" || (kayit.durum === "bitti" && kayit.paket != null);
     // Kurcalanmış işin raporuna güvenilmez.
     const dizin = okunur && kayit.kurcalandi !== true ? guvenliIsDizini(b.k, isAdi) : null;
-    if (dizin === null) return yanit(200, bosKontrol());
+    if (dizin === null) return bosKontrol();
     const yol = path.join(dizin, "KONTROL.md");
     // Rapor son kontrol koşusundan ESKİYSE (kontrol yeniden koşuyor ya da çöktü; dosya önceki turdan kalmış) gösterilmez.
     const sonKontrol = [...(kayit.adim_sureleri ?? [])].reverse().find((e) => e.adim === "kontrol");
     if (sonKontrol !== undefined) {
       const bas = Date.parse(sonKontrol.baslangic);
       try {
-        if (Number.isFinite(bas) && fs.lstatSync(yol).mtimeMs < bas) return yanit(200, bosKontrol());
+        if (Number.isFinite(bas) && fs.lstatSync(yol).mtimeMs < bas) return bosKontrol();
       } catch {
-        return yanit(200, bosKontrol());
+        return bosKontrol();
       }
     }
-    return yanit(200, kontrolDosyasiOku(yol));
+    return kontrolDosyasiOku(yol);
+  };
+
+  app.get("/api/is/:ad/kontrol", (c) => {
+    const isAdi = ad(c, "ad", "iş adı");
+    const kayit = b.is.oku(isAdi);
+    if (kayit === null) throw new Bulunamadi(`iş bulunamadı: ${isAdi}`);
+    return yanit(200, isKontrolu(isAdi, kayit));
   });
 
   app.get("/api/paket/:kimlik/kontrol", (c) => {
@@ -659,6 +665,38 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     const kayit = b.is.oku(isAdi, false);
     if (kayit === null) throw new Bulunamadi(`iş bulunamadı: ${isAdi}`);
     return yanit(200, ozgunlukOlustur(b.k, isAdi, kayit, gecmisKayitlari));
+  });
+
+  app.get("/api/konu/:grup/karsilastir", (c) => {
+    const grup = ad(c, "grup", "konu grubu");
+    const kardesKayitlari = kardesler(grup, b.is.listele(false), (adi) => b.is.oku(adi, false));
+    if (kardesKayitlari.length === 0) throw new Bulunamadi(`konu grubu bulunamadı: ${grup}`);
+    const olcumler = kardesKayitlari.map(({ ad, kayit }) => {
+      const tablo = kayit.kurcalandi ? null : donmusTabloOku(b.k, ad, kayit);
+      return { ad, kayit, sure: tablo?.ayar.sure, araliklar: kaynakAraliklari(b.k, ad, tablo) };
+    });
+    const isler = olcumler.map(({ ad, kayit, sure, araliklar }) => {
+      const okunanMetin = !kayit.kurcalandi && kayit.onayli_metin_sha && guvenliIsDizini(b.k, ad) !== null
+        ? b.is.onayliMetinOku(ad, false) : null;
+      const kanca = okunanMetin ? kancayiAyir(okunanMetin, kayit.oyun).kanca || null : null;
+      const kontrol = isKontrolu(ad, kayit);
+      const ozgunluk = kayit.kurcalandi ? [] : ozgunlukOlustur(b.k, ad, kayit, () => []).olcumler
+        .map(({ ad, deger, birim }) => ({ ad, deger, birim }));
+      let kaynak_ortusme: number | null = null;
+      if (araliklar !== null) {
+        for (const diger of olcumler) {
+          if (diger.ad === ad || diger.araliklar === null) continue;
+          kaynak_ortusme = Math.max(kaynak_ortusme ?? 0, ortusme(araliklar, diger.araliklar));
+        }
+      }
+      return {
+        ad, baslik: kayit.baslik, asama: kayit.asama, durum: kayit.durum, kanca,
+        sure: typeof sure === "number" && Number.isFinite(sure) && sure > 0 ? sure : null,
+        kontrol: { dusen: kontrol.dusen.length, uyari: kontrol.uyari.length },
+        ozgunluk, kaynak_ortusme,
+      };
+    });
+    return yanit(200, { grup, isler });
   });
 
   app.post("/api/is/:ad/taslak", async (c) => {

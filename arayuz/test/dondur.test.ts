@@ -17,7 +17,8 @@ import {
   type BoyutOlcer,
 } from "../src/dondur.js";
 import { AltyapiHatasi, KapiIhlali, Reddedildi } from "../src/hatalar.js";
-import type { IsKaydi, Oyun } from "../src/tipler.js";
+import { IsKaydiSemasi, type IsKaydi, type Oyun } from "../src/tipler.js";
+import { isYaz } from "../src/durum.js";
 import { sentetikIs, type SentetikIs } from "./yardimci/sentetik.js";
 
 const DEPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -159,6 +160,47 @@ describe("oyunBirlestirKurallari", () => {
 });
 
 describe("cekimleriKur", () => {
+  it.each([
+    { kardes: true, son: 2.5, ret: true },
+    { kardes: true, son: 1.5, ret: false },
+    { kardes: true, son: 0.5, ret: false },
+    { kardes: false, son: 2.5, ret: false },
+  ])("kardeş ön kapısı ($kardes, ortak son aralık $son sn)", ({ kardes, son, ret }) => {
+    const kaynaklar = {
+      A: { dosya: "kaynak/A.mp4", etiket: "@a", url: "https://www.youtube.com/watch?v=AAAAAAAAAAA" },
+      B: { dosya: "kaynak/B.mp4", etiket: "@b", url: "https://www.youtube.com/watch?v=BBBBBBBBBBB" },
+    };
+    const cekimler = [
+      { bas: 0, son: 2.5, kaynak: "A", kt: 0 },
+      { bas: 2.5, son: 5, kaynak: "B", kt: 0 },
+      { bas: 5, son: 7.5, kaynak: "A", kt: 10 },
+      { bas: 7.5, son: 10, kaynak: "B", kt: 10 },
+    ];
+    const ortak = JSON.stringify({ kaynaklar, cekimler: [
+      { bas: 0, son: 2.5, kaynak: "A", kt: 0 },
+      { bas: 2.5, son: 3.5, kaynak: "A", kt: 10 },
+      { bas: 3.5, son: 3.5 + son, kaynak: "B", kt: 0 },
+    ] });
+    const ilk = join(s.koklar.isler, "ilk");
+    mkdirSync(ilk);
+    writeFileSync(join(ilk, "cekimler.json"), ortak);
+    writeFileSync(join(ilk, "kaynaklar.json"), JSON.stringify(kaynaklar));
+    const ornek = IsKaydiSemasi.parse(JSON.parse(readFileSync(new URL("../ornekler/v3/is.json", import.meta.url), "utf8")).kayit);
+    isYaz(s.koklar, "ilk", { ...ornek, kardes: { grup: "ilk", sira: 1 }, cekimler_sha: sha(ortak) });
+    writeFileSync(join(s.is, "kaynaklar.json"), JSON.stringify(kaynaklar));
+
+    const dondur = () => cekimleriKur(s.koklar, s.ad, {
+      ...ornek, ...(kardes ? { kardes: { grup: "ilk", sira: 2 } } : {}),
+    }, { ayar: { konu: "GHOST TRAIN" }, cekimler }, sabitSure(10), () => ({ w: 1920, h: 1080, sure: 60 }));
+    const tabloYolu = join(s.is, "cekimler.json");
+    if (ret) {
+      expect(dondur).toThrow(new Reddedildi("kaynak aralığı ilk ile %60 örtüşüyor (sınır %50): aynı görüntüyü tekrar kullanma, başka kaynak ya da başka anlar seç"));
+      expect(existsSync(tabloYolu)).toBe(false);
+    } else {
+      expect(dondur()).toBe(sha(readFileSync(tabloYolu)));
+    }
+  });
+
   it("taslaktaki izinli alanları alır, sunucu alanlarını yazar", () => {
     const { h, cikti } = kur();
     expect(h).toBe(sha(readFileSync(join(s.is, "cekimler.json"))));

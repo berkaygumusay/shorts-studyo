@@ -54,6 +54,16 @@ export type IsAkisiBagimliliklari = {
 type AdayIsi = { ad: string; kayit: IsKaydi | null };
 
 const AZAMI_AD = 64;
+
+function isAdiKur(taban: string, sonek: string): string {
+  const kes = (s: string, uzunluk: number): string => s.slice(0, uzunluk).replace(/-+$/u, "");
+  let ad = kes(taban, AZAMI_AD - sonek.length) + sonek;
+  const varyantSonu = VARYANT_AD_SONEKI.exec(ad)?.[0];
+  if (varyantSonu) ad = kes(ad.slice(0, -varyantSonu.length), AZAMI_AD - varyantSonu.length - 2) + varyantSonu + "-k";
+  if (!adGecerli(ad)) throw new GecersizGirdi(`geçersiz iş adı üretildi: ${ad}`);
+  return ad;
+}
+
 const AZAMI_NOT = 500;
 const AZAMI_METIN = 3000;
 const AZAMI_DISK_GB = 2;
@@ -264,8 +274,8 @@ export class IsAkisi {
   }
 
   /** Dondurulmuş onaylı metin (`onay/metin.txt`); sha kaydı yoksa ya da uyuşmazsa null. Hiçbir şeyi değiştirmez. */
-  onayliMetinOku(ad: string): string | null {
-    const kayit = this.oku(ad);
+  onayliMetinOku(ad: string, bekleyenleriYaz = true): string | null {
+    const kayit = this.oku(ad, bekleyenleriYaz);
     if (kayit === null || kayit.onayli_metin_sha === null) return null;
     const yol = path.join(this.b.k.isler, ad, "onay", "metin.txt");
     try {
@@ -1354,7 +1364,8 @@ export class IsAkisi {
 
   private ekIsSec(isler: AdayIsi[]): { ad: string; kardes: NonNullable<IsKaydi["kardes"]>; ilk: AdayIsi | undefined } {
     const sinir = this.b.uretimAyari?.durum().ayni_konu_en_cok ?? 1;
-    if (isler.length >= sinir) throw new Cakisma(`bu konudan en çok ${sinir} video açılabilir`, "sinir");
+    const sinirIletisi = `bu konudan en çok ${sinir} video açılabilir`;
+    if (isler.length >= sinir) throw new Cakisma(sinirIletisi, "sinir");
 
     const mevcutGrup = isler.find((i) => i.kayit?.kardes)?.kayit?.kardes?.grup;
     const sirali = isler.filter((i) => i.kayit !== null).sort((a, b) => a.kayit!.olusturma.localeCompare(b.kayit!.olusturma));
@@ -1365,25 +1376,23 @@ export class IsAkisi {
       throw new Reddedildi("iş dizini beklenen yerde değil");
     }
 
+    const varyantAdlari = new Set<string>();
+    for (const [sahip, varyantlar] of this.varyantBellek) {
+      for (const varyant of varyantlar) varyantAdlari.add(varyantIsAdi(sahip, varyant.kimlik));
+    }
     for (const sira of [2, 3] as const) {
-      const sonek = `-${sira}`;
-      const ad = grup.slice(0, AZAMI_AD - sonek.length) + sonek;
+      const ad = isAdiKur(grup, `-${sira}`);
       if (isler.some((i) => i.kayit?.kardes?.grup === grup && i.kayit.kardes.sira === sira)) continue;
-      if (this.bellek.has(ad) || fs.lstatSync(isYolu(this.b.k, ad), { throwIfNoEntry: false }) || isSiliniyor(this.b.k.isler, ad)) continue;
+      if (varyantAdlari.has(ad) || this.bellek.has(ad) || fs.lstatSync(isYolu(this.b.k, ad), { throwIfNoEntry: false }) || isSiliniyor(this.b.k.isler, ad)) continue;
       return { ad, kardes: { grup, sira }, ilk };
     }
-    throw new Cakisma("bu konu için boş ek iş adı yok");
+    throw new Cakisma(sinirIletisi, "sinir");
   }
 
   private adSec(oyunSlug: string, konuSlug: string): string {
     const taban = `${oyunSlug}-${konuSlug}`;
-    const kes = (s: string, uzunluk: number): string => s.slice(0, uzunluk).replace(/-+$/u, "");
     for (let n = 1; n < 1000; n++) {
-      const sonek = n === 1 ? "" : `-${n}`;
-      let ad = kes(taban, AZAMI_AD - sonek.length) + sonek;
-      const varyantSonu = VARYANT_AD_SONEKI.exec(ad)?.[0];
-      if (varyantSonu) ad = kes(ad.slice(0, -varyantSonu.length), AZAMI_AD - varyantSonu.length - 2) + varyantSonu + "-k";
-      if (!adGecerli(ad)) throw new GecersizGirdi(`geçersiz iş adı üretildi: ${ad}`);
+      const ad = isAdiKur(taban, n === 1 ? "" : `-${n}`);
       if (!this.bellek.has(ad) && !fs.existsSync(isYolu(this.b.k, ad)) && !isSiliniyor(this.b.k.isler, ad)) return ad;
     }
     throw new Error("iş adı üretilemedi");
@@ -1906,7 +1915,7 @@ export class IsAkisi {
     for (const diger of digerleri) {
       try {
         if (gercekYol(isYolu(this.b.k, diger.ad)) !== path.join(this.#islerGercek, diger.ad)) continue;
-        const metin = (this.onayliMetinOku(diger.ad) ?? this.taslakOku(diger.ad)?.cikti.metin)?.trim();
+        const metin = this.onayliMetinOku(diger.ad, false)?.trim();
         if (metin) metinler.push(metin.slice(0, AZAMI_METIN));
       } catch {
         // Önceki metin okunamıyorsa eldeki diğer metinlerle devam et.
