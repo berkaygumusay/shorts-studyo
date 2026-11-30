@@ -27,7 +27,7 @@ Son güncelleme: **2026-11-27**. `main` = GitHub `berkaygumusay/shorts-studyo` (
 
 - Eskiyen kanca varyantını kayıtlı sesle ücretsiz yenileme ucu (`POST /api/is/:ad/varyant/:kimlik/yenile`) — onay bekliyor.
 - `isler/bigfoot` kaynak bağlantıları kırık (eski Desktop yolu); yeniden render gerekmedikçe dokunma (kullanıcı kararı).
-- Studio’da **Gizli** üç Short var: Vice City Portal, Saw / Hyde Island ve Capri / Pentagram. Herkese açık video sayısı 0.
+- 30 Kasım’da [Vice City Portal](https://youtube.com/shorts/bVzoNQMsoYc) ve [Saw / Hyde Island](https://youtube.com/shorts/r4V-ZUpcfKY) **Herkese Açık** yayımlandı. Capri / Pentagram Studio’da **Gizli**.
 
 ## Bilinen ortam durumu
 

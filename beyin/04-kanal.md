@@ -1,6 +1,6 @@
 # 04 — YouTube kanalı
 
-Bilgiler 2026-11-27'de kanal sayfasından ve YouTube Studio'dan doğrulandı.
+Kanal bilgileri 2026-11-27'de kanal sayfasından ve YouTube Studio'dan doğrulandı. Video görünürlüğü 2026-11-30'da Studio'da doğrulandı.
 
 | Alan | Değer |
 |---|---|
@@ -8,7 +8,7 @@ Bilgiler 2026-11-27'de kanal sayfasından ve YouTube Studio'dan doğrulandı.
 | Kullanıcı adı | `@easteregg_lab` |
 | Adres | https://www.youtube.com/@easteregg_lab |
 | Kanal kimliği | `UCosHxddbFF6ubTdq7Wsq8Ew` |
-| Video | 3 Gizli Short, 0 herkese açık video (27 Kasım) |
+| Video | 2 Herkese Açık Short, 1 Gizli Short (30 Kasım) |
 | Abone | sayfada görünmüyor (bilinmiyor) |
 
 ## Açıklama (kanalda yayında olan metin)
@@ -27,8 +27,8 @@ Not affiliated with any studio, publisher or brand featured.
 
 - Tarayıcı yükleme varsayılanları: kategori **Oyun**, video dili **İngilizce**, görünürlük **Gizli**.
 - Kanalın Ana Sayfa sekmesi kapalı. Birkaç Short yayımlandığında kısa videoları öne çıkarmak için açılabilir.
-- [This GTA 6 Portal Takes You Back to the 2002 Malibu Club](https://studio.youtube.com/video/bVzoNQMsoYc/edit), **Gizli**.
-- [GTA 6 Has a Saw-Style Death Trap on Hyde Island](https://studio.youtube.com/video/r4V-ZUpcfKY/edit), **Gizli**.
+- [This GTA 6 Portal Takes You Back to the 2002 Malibu Club](https://youtube.com/shorts/bVzoNQMsoYc), **Herkese Açık** (30 Kasım 2026).
+- [GTA 6 Has a Saw-Style Death Trap on Hyde Island](https://youtube.com/shorts/r4V-ZUpcfKY), **Herkese Açık** (30 Kasım 2026).
 - [GTA 6's Hidden Satanic Sacrifice Ritual in Capri](https://studio.youtube.com/video/lw1VsgfmHY8/edit), **Gizli**.
 
 ## Görseller (yayında)
