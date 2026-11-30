@@ -40,6 +40,26 @@ def test_youtube_json3_cevir():
     assert "duration" not in topla.youtube_json3_cevir(veri, None)
 
 
+def test_youtube_json3_ortusen_olaylarin_zamanlari():
+    veri = {"events": [
+        {"tStartMs": 1000, "dDurationMs": 1000,
+         "segs": [{"utf8": "One"}, {"utf8": " two", "tOffsetMs": 300}]},
+        {"tStartMs": 1400, "dDurationMs": 300,
+         "segs": [{"utf8": "Three"}, {"utf8": " four", "tOffsetMs": 600}, {"utf8": " five"}]},
+        {"tStartMs": 1200, "dDurationMs": 300, "segs": [{"utf8": "Six"}]},
+    ]}
+    dokum = topla.youtube_json3_cevir(veri, None)
+    assert [segment["start"] for segment in dokum["segments"]] == [1.0, 1.4, 1.4]
+    assert dokum["words"] == [
+        {"word": "One", "start": 1.0, "end": 1.3},
+        {"word": "two", "start": 1.3, "end": 1.4},
+        {"word": "Three", "start": 1.4, "end": 1.7},
+        {"word": "four", "start": 1.7, "end": 1.7},
+        {"word": "five", "start": 1.7, "end": 1.7},
+        {"word": "Six", "start": 1.7, "end": 1.7},
+    ]
+
+
 @pytest.fixture
 def ortam(tmp_path, monkeypatch):
     motor = tmp_path / "motor"
@@ -77,7 +97,7 @@ def test_youtube_basarisinda_dokum_dosyalari(ortam, monkeypatch, capsys, yazilan
         assert komut == [
             "yt-dlp", "--skip-download", "--write-subs", "--write-auto-subs",
             "--sub-langs", "en.*,en", "--sub-format", "json3", "--no-warnings",
-            "-o", str(gecici / "%(id)s.%(ext)s"), URL,
+            "-o", str(gecici / "%(id)s.%(ext)s"), "--", URL,
         ]
         assert secenekler["timeout"] == 120
         assert not list(gecici.iterdir())
@@ -104,6 +124,54 @@ def test_youtube_basarisinda_dokum_dosyalari(ortam, monkeypatch, capsys, yazilan
     assert f"döküm: {VID} (önbellekten)" in capsys.readouterr().err
     assert len(cagrilar) == 1
     assert sorted(yol.suffix for yol in dokum.iterdir()) == [".json", ".srt", ".txt"]
+
+
+@pytest.mark.parametrize("kaynak,beklenen_model", [("whisper", "small"), ("youtube-once", "youtube")])
+def test_is_dizinindeki_youtube_dokumu(ortam, monkeypatch, kaynak, beklenen_model):
+    ayar, dokum, video = ortam
+    ayar.write_text(json.dumps({"transkript": {"kaynak": kaynak}}))
+    monkeypatch.setenv("MOTOR_ONBELLEK", "0")
+    onbellek = topla.Onbellek(False)
+    youtube = {"json": '{"model": "youtube"}', "txt": "YouTube\n", "srt": "YouTube altyazısı\n"}
+    whisper = {"json": '{"model": "small"}', "txt": "Whisper\n", "srt": "Whisper altyazısı\n"}
+    for uzanti, icerik in youtube.items():
+        (dokum / f"{VID}.{uzanti}").write_text(icerik)
+    cagrilar = []
+
+    def calistir(komut, **_):
+        cagrilar.append(komut)
+        assert komut == [str(topla.MOTOR / "motor.sh"), "transkript-coklu", str(dokum), "en", str(video)]
+        for uzanti, icerik in whisper.items():
+            topla.atomik_yaz(dokum / f"{VID}.{uzanti}", icerik)
+        return subprocess.CompletedProcess(komut, 0, "", "")
+
+    monkeypatch.setattr(topla, "alt_surec", calistir)
+    topla.dokum_hazirla(dokum, {VID: (video, onbellek.video_dizini(video), URL, 10, ())}, onbellek)
+    assert len(cagrilar) == int(kaynak == "whisper")
+    assert json.loads((dokum / f"{VID}.json").read_text())["model"] == beklenen_model
+    for uzanti, icerik in (whisper if kaynak == "whisper" else youtube).items():
+        assert (dokum / f"{VID}.{uzanti}").read_text() == icerik
+
+
+def test_indir_yt_dlp_url_ayirici(tmp_path, monkeypatch):
+    ham = tmp_path / "ham"
+    ham.mkdir()
+    video = ham / f"{VID}.mp4"
+    cagrilar = []
+
+    def calistir(komut, **_):
+        cagrilar.append(komut)
+        if "-j" in komut:
+            meta = {"id": VID, "channel": "Kanal", "webpage_url": URL, "duration": 10}
+            return subprocess.CompletedProcess(komut, 0, json.dumps(meta), "")
+        video.touch()
+        return subprocess.CompletedProcess(komut, 0, None, "")
+
+    monkeypatch.setattr(topla, "alt_surec", calistir)
+    monkeypatch.setattr(topla, "video_saglam_mi", lambda yol: yol == video and yol.is_file())
+    assert list(topla.indir([URL], 1, ham, {}, [])) == [(VID, video, URL, 10, ())]
+    assert len(cagrilar) == 2
+    assert all(komut[0] == "yt-dlp" and komut[-2:] == ["--", URL] for komut in cagrilar)
 
 
 def test_youtube_iptali_gecici_dizini_siler(ortam, monkeypatch):

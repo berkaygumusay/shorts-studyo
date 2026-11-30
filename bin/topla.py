@@ -141,10 +141,12 @@ def yerel_ilerleme(islem, vid):
         ilerleme(f"{islem} bitti: {vid} ({time.monotonic() - baslangic:.0f} sn)")
 
 
-def dokum_tamam_mi(dokum, vid):
-    """dokum/<id>.json geçerli JSON ve .txt var: transkript atlanır (yazım atomik; yarım dosya olmaz)."""
+def dokum_tamam_mi(dokum, vid, *, youtube_kabul=True):
+    """Geçerli JSON, .txt dosyası ve izin verilen kaynak varsa dökümü tamam say."""
     try:
-        json.loads((dokum / f"{vid}.json").read_text())
+        veri = json.loads((dokum / f"{vid}.json").read_text())
+        if not youtube_kabul and isinstance(veri, dict) and veri.get("model") == "youtube":
+            return False
         return (dokum / f"{vid}.txt").exists()
     except (OSError, ValueError):
         return False
@@ -191,18 +193,19 @@ def paket_whisper_mi(betik):
         return False
 
 
-def youtube_dokumu_etkin():
+def dokum_kaynagi():
     try:
         ayar = json.loads((MOTOR / "ayar.json").read_text())
-        return ayar.get("transkript", {}).get("kaynak", "youtube-once") == "youtube-once"
+        return ayar.get("transkript", {}).get("kaynak", "youtube-once")
     except (OSError, ValueError, AttributeError):
-        return True
+        return "youtube-once"
 
 
 class Onbellek:
     def __init__(self, whisper_yok):
         self.surumler = {}
-        self.youtube_dokumu = youtube_dokumu_etkin()
+        self.dokum_kaynagi = dokum_kaynagi()
+        self.youtube_dokumu = self.dokum_kaynagi == "youtube-once"
         self.whisper_yok = whisper_yok
         self.dokum_model = self.dokum_cihaz = None
         self.uyari_kilidi = threading.Lock()
@@ -438,12 +441,21 @@ def youtube_json3_cevir(veri: dict, sure: float | None) -> dict:
         if segments and segments[-1]["text"] == metin:
             segments[-1]["end"] = max(segments[-1]["end"], bitis)
             continue
-        segments.append({"id": len(segments), "start": round(bas / 1000, 3), "end": bitis, "text": metin})
-        kelimeler = [(parca["utf8"].strip(), round((bas + parca.get("tOffsetMs", 0)) / 1000, 3))
-                     for parca in parcalar if parca.get("utf8", "").strip()]
-        bitisler = [zaman for _, zaman in kelimeler[1:]] + [bitis]
-        words.extend({"word": kelime, "start": baslangic, "end": bitis}
-                     for (kelime, baslangic), bitis in zip(kelimeler, bitisler))
+        segment_baslangic = round(bas / 1000, 3)
+        if segments:
+            segment_baslangic = max(segment_baslangic, segments[-1]["start"])
+        segments.append({"id": len(segments), "start": segment_baslangic,
+                         "end": max(segment_baslangic, bitis), "text": metin})
+        for parca in parcalar:
+            kelime = parca.get("utf8", "").strip()
+            if not kelime:
+                continue
+            baslangic = round(min(bas + parca.get("tOffsetMs", 0), son) / 1000, 3)
+            if words:
+                onceki = words[-1]
+                baslangic = max(baslangic, onceki["start"])
+                onceki["end"] = min(onceki["end"], baslangic)
+            words.append({"word": kelime, "start": baslangic, "end": max(baslangic, bitis)})
 
     dokum = {"language": DOKUM_DIL, "model": "youtube", "cihaz": "youtube",
              "text": " ".join(segment["text"] for segment in segments), "segments": segments, "words": words}
@@ -463,7 +475,7 @@ def youtube_dokumu_yaz(dokum, gecici, vid, url, sure, manuel_diller):
         try:
             sonuc = alt_surec(["yt-dlp", "--skip-download", "--write-subs", "--write-auto-subs",
                                "--sub-langs", "en.*,en", "--sub-format", "json3", "--no-warnings",
-                               "-o", str(gecici / "%(id)s.%(ext)s"), url],
+                               "-o", str(gecici / "%(id)s.%(ext)s"), "--", url],
                               capture_output=True, text=True, errors="replace", timeout=120)
             if sonuc.returncode:
                 return False
@@ -512,7 +524,7 @@ def kaynak_dokumlerini_uret(dokum, videolar, onbellek):
     for vid, (video, dizin, url, sure, manuel_diller) in videolar.items():
         gecici = dokum / f".yt-{vid}"
         shutil.rmtree(gecici, ignore_errors=True)  # Zorla sonlandırılmış önceki çalışmadan kalabilir.
-        if dokum_tamam_mi(dokum, vid):
+        if dokum_tamam_mi(dokum, vid, youtube_kabul=onbellek.dokum_kaynagi != "whisper"):
             ilerleme(f"döküm: {vid} (var, atlandı)")
             continue
         dosyalar = {ad: dokum / f"{vid}{Path(ad).suffix}" for ad in DOKUM_DOSYALARI}
@@ -625,7 +637,7 @@ def indir(urller, azami, ham, kaynaklar, hatalar):
         if len(kaynaklar) >= azami:
             break
         ilerleme(f"meta: {url}")
-        r = alt_surec(["yt-dlp", "-j", "--skip-download", "--no-warnings", url], capture_output=True, text=True, errors="replace")
+        r = alt_surec(["yt-dlp", "-j", "--skip-download", "--no-warnings", "--", url], capture_output=True, text=True, errors="replace")
         m = None
         kalici = False
         if r.returncode:
@@ -658,7 +670,7 @@ def indir(urller, azami, ham, kaynaklar, hatalar):
                 ilerleme(f"indirme: {url}")
                 # --newline: her ilerleme güncellemesi ayrı satır; yt-dlp stdout'u stderr'e akar (stdout yalnız JSON kalır)
                 dr = calis(["yt-dlp", "-f", "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080]", "--merge-output-format",
-                            "mp4", "--write-info-json", "--newline", "-o", str(ham / "%(id)s.%(ext)s"), url],
+                            "mp4", "--write-info-json", "--newline", "-o", str(ham / "%(id)s.%(ext)s"), "--", url],
                            stdout=sys.stderr, stderr=subprocess.PIPE, text=True, errors="replace")
                 if dr.stderr and dr.stderr.strip():
                     print(dr.stderr.strip(), file=sys.stderr)

@@ -362,12 +362,12 @@ def test_topla_ayni_kanal_elenir_ve_azami_sinir(topla_sonucu):
 def test_topla_yt_dlp_arguman_yapisi(topla_sonucu):
     _, sahte, _, _ = topla_sonucu
     c = cagrilar(sahte)
-    assert c[0] == ["-j", "--skip-download", "--no-warnings", URLLER[0]]
+    assert c[0] == ["-j", "--skip-download", "--no-warnings", "--", URLLER[0]]
     indirme = next(x for x in c if "-f" in x and x[-1].endswith("vid00000001"))
     assert indirme[:5] == ["-f", "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080]", "--merge-output-format", "mp4", "--write-info-json"]
     # BİLEREK DEĞİŞTİ: ilerleme satırları için --newline eklendi (eskiden -o 5. dizindeydi, uzunluk 8)
     assert indirme[5] == "--newline" and indirme[6] == "-o" and indirme[7].endswith("/is1/kaynak/ham/%(id)s.%(ext)s")
-    assert indirme[8] == URL + "vid00000001" and len(indirme) == 9
+    assert indirme[8:] == ["--", URL + "vid00000001"]
 
 
 def test_topla_azami_ve_tek_kaynak_uyarisi(tmp_path, ornek_video):
