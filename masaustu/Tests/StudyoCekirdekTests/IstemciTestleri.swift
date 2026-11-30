@@ -47,6 +47,14 @@ struct IstemciTestleri {
         #expect(r.basliklar["Content-Type"] == "application/json")
     }
 
+    @Test func kanit_defteri_salt_okuma_ucu() async throws {
+        let istemci = kur([SahteProtokol.json(200, #"{"iddialar":[],"cumleler":["İlk."]}"#)])
+        let sonuc = await istemci.kanitDefteri(ad: "x-1")
+        #expect(sonuc.veri?.cumleler == ["İlk."])
+        let istek = try #require(istekler.first)
+        #expect(istek.metot == "GET" && istek.url.path == "/api/is/x-1/kanit" && istek.govde.isEmpty)
+    }
+
     @Test func get_istegi_basliksiz_govdesiz() async throws {
         let i = kur([SahteProtokol.json(200, String(decoding: ornek("turler.json"), as: UTF8.self))])
         let s = await i.turler()

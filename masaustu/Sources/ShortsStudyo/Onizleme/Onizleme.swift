@@ -319,6 +319,8 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: kitaplik))
         case "marka", "metin", "metin-muzik-onay":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: kitaplik.union(["sfx_otomatik"])))
+        case "metin-kanit-bagi":
+            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: ["kanit_defteri"]))
         case "bitti":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: uretim.union(kitaplik).union(bitti).union(["sfx_otomatik"])))
         case "bitti-dar":
@@ -351,6 +353,11 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         guard case .tamam(let d, var paket) = sonuc else { return sonuc }
         paket.kapakAdaylari.append(contentsOf: OnizlemeVerileri.ekKapakAdaylari)
         return .tamam(durum: d, veri: paket)
+    }
+
+    func kanitDefteri(ad: String) async -> ApiSonuc<KanitDefteri> {
+        guard senaryo == "metin-kanit-bagi", ad == MetinOrnegi.ad else { return .hata(durum: 404, ileti: Self.yok) }
+        return oku("v3/kanit.json", KanitDefteri.self)
     }
     func muzikDegisimi(ad: String) async -> ApiSonuc<DegisimDurumu> {
         if senaryo == "bitti-muzik" {
@@ -484,7 +491,8 @@ private struct OnizlemeOlayKaynagi: OlayKaynagi {
 
 enum Onizleme {
     static let ekranlar: [String] = ["kilit", "acilamadi", "ayarlar", "ayarlar-temizle", "uyari", "palet", "yeni-kesif", "tur", "konu", "konu-secilemez-acik", "kesif-calisiyor", "kesif-hata",
-                            "metin", "metin-muzik-onay", "metin-cakisma", "metin-uyari", "metin-dar", "uretim", "uretim-hata", "rapor", "bitti", "bitti-dar", "paket", "paket-eksik",
+                            "metin", "metin-muzik-onay", "metin-cakisma", "metin-uyari", "metin-dar", "metin-kanit-bagi", "metin-not",
+                            "uretim", "uretim-hata", "rapor", "bitti", "bitti-dar", "paket", "paket-eksik",
                             "tur-uzun", "konu-cok", "konu-bos", "oyun-secimi", "sirada", "ulasilamiyor", "aciliyor", "konum-uzun", "gorsel-galeri", "bilesenler", "kenar-dip"] +
         OnizlemeVerileri.anaSenaryolari + OnizlemeVerileri.galeriSenaryolari + OnizlemeVerileri.kitaplikSenaryolari +
         OnizlemeVerileri.planlamaRotalari.keys.sorted() + OnizlemeVerileri.bittiBaslangiclari.keys.sorted()
@@ -582,6 +590,7 @@ enum Onizleme {
         let anaSayfaSenaryosu = OnizlemeVerileri.anaSenaryolari.contains(ad)
         let senaryo: String? = ["yeni-kesif": "yeni-kesif", "tur": "tur", "kesif-calisiyor": "calisiyor", "kesif-hata": "hata",
                                 "metin-cakisma": "metin-cakisma", "metin-uyari": "metin-uyari", "metin-dar": "metin-dar",
+                                "metin-kanit-bagi": "metin-kanit-bagi", "metin-not": "metin-not",
                                 "uretim": "uretim", "uretim-hata": "uretim-hata", "rapor": "rapor", "bitti": "bitti", "bitti-dar": "bitti-dar",
                                 "paket": "paket", "paket-eksik": "paket-eksik", "tur-uzun": "tur-uzun", "konu-cok": "konu-cok", "konu-bos": "konu-bos",
                                 "oyun-secimi": "oyun-secimi", "sirada": "sirada", "ulasilamiyor": "ulasilamiyor", "konum-uzun": "ana-uzun", "uyari": "ana", "kenar-dip": "kenar-uzun",
@@ -630,6 +639,8 @@ enum Onizleme {
                     m.taslaklar.yaz(MetinOrnegi.ad, sha: MetinOrnegi.sha, metin: MetinOrnegi.metin, gonderilen: .some(MetinOrnegi.metin))
                 } else if ad == "metin-cakisma" {
                     m.taslaklar.yaz(MetinOrnegi.ad, sha: MetinOrnegi.sha, metin: MetinOrnegi.duzenlenmis, gonderilen: .some(nil))
+                } else if ad == "metin-not" {
+                    m.taslaklar.notYaz(MetinOrnegi.ad, "İlk cümleyi kısalt; gece yarısı bilgisini çıkar.")
                 }
             } else if bittiBaslangici != nil || ["uretim", "uretim-hata", "rapor", "bitti", "bitti-dar"].contains(ad) {
                 m.rota = .isKaydi(MetinOrnegi.ad)
@@ -669,6 +680,9 @@ enum Onizleme {
                 }
                 if metinKitaplikSenaryosu {
                     try await bekle("iş kitaplığı yetenekleri") { m.yetenek("stil_hazir") && m.yetenek("muzik_kitapligi") }
+                }
+                if ad == "metin-kanit-bagi" {
+                    try await bekle("kanıt defteri yeteneği") { m.yetenek("kanit_defteri") }
                 }
                 if planlamaRotasi != nil {
                     try await bekle("planlama yetenekleri") { m.yetenek("todolar") && m.yetenek("kuyruk") }
@@ -725,6 +739,12 @@ enum Onizleme {
             guard ad == "rapor" else { return nil }
             return { (o: UretimOturumu) in o.rapor.ac() }
         }()
+        let metinBaslangici: MetinBaslangici? = switch ad {
+        case "metin-kanit-bagi": .kanitBagi
+        case "metin-not": .not
+        case "metin-muzik-onay": .muzik
+        default: nil
+        }
         let tam = AnyView(govde.environment(\.kenarMalzemeli, false).environment(\.gorselYukle, false)
             .environment(\.onizlemeGorseli, { OnizlemeGorselleri.resim(anahtar: $0, oran: $1) })
             .environment(\.zorlaHal, s.hal ?? (ad == "ana-hover" ? .hover : nil))
@@ -734,6 +754,7 @@ enum Onizleme {
             .environment(\.kitaplikOnizlemeBaslangici, kitaplikBaslangici)
             .environment(\.isKitaplikOnizlemeModeli, akis.model)
             .environment(\.isKitaplikOnizlemeMuzigi, OnizlemeVerileri.isKitaplikOnizlemeMuzigi(senaryo: ad))
+            .environment(\.metinBaslangici, metinBaslangici)
             .environment(\.bittiOnizlemeBaslangici, bittiBaslangici)
             .environment(\.onizlemeSecilemezKonularAcik, ad == "konu-secilemez-acik")
             .environment(\.kaynaklarAcik, ad == "konu").environment(\.kesifKancasi, kanca).environment(\.uretimKancasi, uretimKancasi))

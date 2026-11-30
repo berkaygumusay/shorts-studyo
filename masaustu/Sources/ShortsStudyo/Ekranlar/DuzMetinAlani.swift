@@ -2,6 +2,11 @@ import SwiftUI
 import AppKit
 import StudyoCekirdek
 
+struct DuzMetinVurgusu: Equatable {
+    let aralik: NSRange
+    let bilinmiyor: Bool
+}
+
 /// Düz metin düzenleyici (`NSTextView`, TextKit 1): ajanın metni bayt bayt korunmalı, bu yüzden sistemin sessiz değiştirmeleri
 /// kapalıdır (akıllı tırnak/tire, otomatik düzeltme, metin değiştirme, bağlantı/veri algılama, yazım denetimi, yazma araçları, öngörü).
 ///
@@ -28,6 +33,8 @@ struct DuzMetinAlani: NSViewRepresentable {
     var baglan: ((UUID, (() -> String?)?) -> Void)?
     /// Giriş yöntemi bileşimi açıldı/kapandı (düzenleyici kimliğiyle).
     var bilesim: ((UUID, Bool) -> Void)?
+    var vurgular: ((String) -> [DuzMetinVurgusu])?
+    var imlecDegisti: ((Int?) -> Void)?
 
     func makeCoordinator() -> Koordinator { Koordinator(self) }
 
@@ -77,7 +84,10 @@ struct DuzMetinAlani: NSViewRepresentable {
         k.tv = tv
         tv.delegate = k
         tv.textStorage?.delegate = k
-        tv.odakDegisti = { [weak k] acik in k?.ust.odakDegisti?(acik) }
+        tv.odakDegisti = { [weak k] acik in
+            k?.ust.odakDegisti?(acik)
+            k?.imlecYayininiPlanla()
+        }
         tv.bilesimDegisti = { [weak k] in k?.bilesimDegisti() }
         tv.isaretYok = { [weak k] in k?.isaretYoksaYayinla() }
         k.stilUygula(tv, font: font)
@@ -88,6 +98,7 @@ struct DuzMetinAlani: NSViewRepresentable {
         tv.isSelectable = true
         k.sonSaltOkunur = saltOkunur
         kaydirma.documentView = tv
+        k.vurgulariUygula(tv)
         // İlk yerleşimden sonra en üste: kısa kutuda ilk satır üst kenara yapışık kalmasın (üst iç boşluk görünsün).
         DispatchQueue.main.async { [weak kaydirma] in
             guard let kaydirma else { return }
@@ -110,6 +121,8 @@ struct DuzMetinAlani: NSViewRepresentable {
         tv.setAccessibilityLabel(etiket)
         baglan?(k.kimlik, { [weak tv] in tv?.string })   // her güncellemede yeniden bağlanır: bırakma yalnız kimlikle yapıldığı için zararsız
         k.senkronla(tv, hedef: metin)
+        k.vurgulariUygula(tv)
+        k.imlecYayininiPlanla()
         if tv.hasMarkedText() != k.bilesimAcik { k.yenidenDegerlendir() }
     }
 
@@ -123,6 +136,7 @@ struct DuzMetinAlani: NSViewRepresentable {
             tv.bilesimDegisti = nil
             tv.isaretYok = nil
         }
+        k.tv = nil
         k.bilesimAcik = false
         k.ust.bilesim?(k.kimlik, false)
     }
@@ -136,6 +150,9 @@ struct DuzMetinAlani: NSViewRepresentable {
         var sonSaltOkunur = false
         var bilesimAcik = false
         private var guncelleniyor = false
+        private var uygulananVurgular: [DuzMetinVurgusu] = []
+        private var vurgularBayat = false
+        private var sonImlec: Int?
         init(_ u: DuzMetinAlani) { ust = u }
 
         func undoManager(for view: NSTextView) -> UndoManager? { geriAlma }
@@ -150,6 +167,26 @@ struct DuzMetinAlani: NSViewRepresentable {
             if let ts = tv.textStorage, ts.length > 0 {
                 ts.addAttributes([.font: font, .foregroundColor: Tema.metinNS, .paragraphStyle: paragraf], range: NSRange(location: 0, length: ts.length))
             }
+        }
+
+        func vurgulariUygula(_ tv: DuzTextView) {
+            guard let yerlesim = tv.layoutManager else { return }
+            let yeni = tv.hasMarkedText() ? [] : (ust.vurgular?(tv.string) ?? [])
+            guard vurgularBayat || yeni != uygulananVurgular else { return }
+            let uzunluk = tv.string.utf16.count
+            let tumMetin = NSRange(location: 0, length: uzunluk)
+            if !uygulananVurgular.isEmpty, uzunluk > 0 {
+                yerlesim.removeTemporaryAttribute(.backgroundColor, forCharacterRange: tumMetin)
+            }
+            for vurgu in yeni where vurgu.aralik.location >= 0 && vurgu.aralik.location < uzunluk
+                && vurgu.aralik.length > 0 && vurgu.aralik.length <= uzunluk - vurgu.aralik.location {
+                yerlesim.addTemporaryAttribute(.backgroundColor,
+                    value: vurgu.bilinmiyor ? Tema.bilinmiyorVurguZemin : Tema.vurguZemin,
+                    forCharacterRange: vurgu.aralik)
+            }
+            if uzunluk > 0 { yerlesim.invalidateDisplay(forCharacterRange: tumMetin) }
+            uygulananVurgular = yeni
+            vurgularBayat = false
         }
 
         private var model: String { ust.modelMetni?() ?? ust.metin }
@@ -184,7 +221,9 @@ struct DuzMetinAlani: NSViewRepresentable {
 
         /// Her depolama düzenlemesi (kullanıcı, yapıştırma, geri alma, yineleme) buradan geçer; programatik yazım ve bileşim hariç.
         func textStorage(_ ts: NSTextStorage, didProcessEditing mask: NSTextStorageEditActions, range: NSRange, changeInLength delta: Int) {
-            guard mask.contains(.editedCharacters), !guncelleniyor, let tv else { return }
+            guard mask.contains(.editedCharacters) else { return }
+            vurgularBayat = !uygulananVurgular.isEmpty
+            guard !guncelleniyor, let tv else { return }
             yenidenDegerlendir()   // geri alma/silme bileşimi sessizce kaldırmış olabilir: işaret yeniden okunur
             guard !tv.hasMarkedText() else { return }
             yayinla(tv)
@@ -204,10 +243,30 @@ struct DuzMetinAlani: NSViewRepresentable {
 
         /// İşareti her olaydan SONRA okur (olay sırasında henüz güncellenmemiş olabilir).
         func yenidenDegerlendir() {
-            DispatchQueue.main.async { [weak self] in self?.bilesimDegisti() }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let tv = self.tv else { return }
+                self.bilesimDegisti()
+                self.vurgulariUygula(tv)
+                self.imleciYayinla()
+            }
         }
 
         func textViewDidChangeSelection(_ n: Notification) { yenidenDegerlendir() }
+
+        func imlecYayininiPlanla() {
+            guard ust.imlecDegisti != nil else { sonImlec = nil; return }
+            DispatchQueue.main.async { [weak self] in self?.imleciYayinla() }
+        }
+
+        private func imleciYayinla() {
+            guard let tv, let geriBildir = ust.imlecDegisti else { return }
+            let secim = tv.selectedRange()
+            let konum = tv.window?.firstResponder === tv && !tv.hasMarkedText() && secim.length == 0
+                && secim.location != NSNotFound ? secim.location : nil
+            guard konum != sonImlec else { return }
+            sonImlec = konum
+            geriBildir(konum)
+        }
 
         /// Bileşim işareti kalmadıysa (bileşimsiz boş işaret, seçimi/aralığı silen `setMarkedText`) görünümdeki metin modele iner;
         /// eşitse hiçbir şey yapmaz.
@@ -223,6 +282,7 @@ struct DuzMetinAlani: NSViewRepresentable {
             DispatchQueue.main.async { [weak self, weak tv] in
                 guard let self, let tv else { return }
                 self.senkronla(tv, hedef: self.model)
+                self.vurgulariUygula(tv)
             }
         }
 

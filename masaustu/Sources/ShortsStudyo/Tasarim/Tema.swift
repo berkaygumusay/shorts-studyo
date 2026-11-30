@@ -92,6 +92,8 @@ enum Tema {
     static let metinNS = NSColor(srgbRed: 0xD6 / 255, green: 0xD6 / 255, blue: 0xD9 / 255, alpha: 1)
     static let imlecNS = NSColor(srgbRed: 0xF5 / 255, green: 0xF5 / 255, blue: 0xF6 / 255, alpha: 1)
     static let secimNS = NSColor(srgbRed: 0xA3 / 255, green: 0xA3 / 255, blue: 0xA8 / 255, alpha: 0.35)
+    static let vurguZemin = secimNS.withAlphaComponent(0.20)
+    static let bilinmiyorVurguZemin = secimNS.withAlphaComponent(0.11)
     static var notYazisiNS: NSFont { .systemFont(ofSize: 13) }
     static var belgeNS: NSFont {
         let taban = NSFont.systemFont(ofSize: 15)
@@ -218,12 +220,11 @@ enum Tema {
         static let afisEnAz: CGFloat = 128, afisEnCok: CGFloat = 200, eylemCagrisi: CGFloat = 30, adimKart: CGFloat = 168
         static let galeriAfisEn: CGFloat = 168, galeriAramaEnCok: CGFloat = 360, galeriOynaticiEnCok: CGFloat = 240
         static let kenarDisk: CGFloat = 24, simgeSutunu: CGFloat = 16, durumRozeti: CGFloat = 56, durumRozetiKucuk: CGFloat = 36
-        static let metinSagSutun: CGFloat = 340, metinEditor: CGFloat = 300, metinOnaySutun: CGFloat = 420
+        static let metinSagSutun: CGFloat = 380, metinUyariListesi: CGFloat = 104
         static let metinDarEsik: CGFloat = 980, metinSagSutunDar: CGFloat = 280
         static let sureOlcerEn: CGFloat = 180, sureOlcerBant: CGFloat = 4
         static let sureOlcerIsaretEn: CGFloat = 2, sureOlcerIsaretBoy: CGFloat = 12
         static let notAlani: CGFloat = 56, notYerTutucuYatayPay: CGFloat = 13
-        static let notAlaniEnAz: CGFloat = 300
         static let onayKutusu: CGFloat = 18, metinUyarisininIsareti: CGFloat = 12
         // Bitmiş video stüdyosu
         static let oynaticiEnCok: CGFloat = 620, studyoOynaticiSutunEnAz: CGFloat = 180

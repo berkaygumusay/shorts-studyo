@@ -326,6 +326,13 @@ public final class IsOturumu {
         YetenekliOkuma(yetenek: "yayin_paketi", model: model) { [api, ad] in await api.yayinPaketi(ad: ad) }
     }
 
+    public var kanitDefteriVar: Bool { model.yetenek("kanit_defteri") }
+
+    public func kanitDefteriOku() async -> KanitDefteri? {
+        guard kanitDefteriVar else { return nil }
+        return await api.kanitDefteri(ad: ad).veri
+    }
+
     public func muzikDegisimOkuma() -> YetenekliOkuma<DegisimDurumu> {
         muzikDegisimOkumasi().okuma
     }

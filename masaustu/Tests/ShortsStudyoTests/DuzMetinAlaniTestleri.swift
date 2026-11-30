@@ -15,6 +15,7 @@ final class DenemeModeli {
     var kutu = false
     var bilesim = false
     var goster = true
+    var vurgula = false
     /// Çağrı sırası günlüğü: "yaz", "bilesim:true/false".
     @ObservationIgnored var gunluk: [String] = []
     @ObservationIgnored var yazimlar = 0
@@ -37,7 +38,11 @@ private struct DenemeGorunumu: View {
                               bilesim: { _, a in
                                   m.bilesim = a
                                   m.gunluk.append("bilesim:\(a)")
-                              })
+                              }, vurgular: m.vurgula ? { (metin: String) -> [DuzMetinVurgusu] in
+                                  cumleAraliklari(metin: metin, cumleler: ["Base text here."])[0].map {
+                                      [DuzMetinVurgusu(aralik: $0, bilinmiyor: false)]
+                                  } ?? []
+                              } : nil)
                     .frame(height: 100)
             }
             DuzMetinAlani(metin: m.not, saltOkunur: m.salt, yaz: { m.notYaz($0) }, enCok: 10, etiket: "n", modelMetni: { m.not })
@@ -88,6 +93,27 @@ private final class Sahne {
 
 @MainActor
 struct DuzMetinAlaniTestleri {
+    @Test func vurgu_metni_ve_geri_alma_gecmisini_degistirmez() async throws {
+        let sahne = await Sahne.kur()
+        let yerlesim = try #require(sahne.editor.layoutManager)
+        sahne.m.vurgula = true
+        await sahne.spin()
+        #expect(yerlesim.temporaryAttribute(.backgroundColor, atCharacterIndex: 0, effectiveRange: nil) != nil)
+        #expect(sahne.editor.textStorage?.attribute(.backgroundColor, at: 0, effectiveRange: nil) == nil)
+        #expect(sahne.m.yazimlar == 0 && sahne.editor.undoManager?.canUndo == false)
+        sahne.editor.setSelectedRange(NSRange(location: 0, length: 4))
+        await sahne.yaz("New")
+        #expect(yerlesim.temporaryAttribute(.backgroundColor, atCharacterIndex: 0, effectiveRange: nil) == nil)
+        #expect(sahne.editor.undoManager?.canUndo == true)
+        sahne.editor.undoManager?.undo()
+        await sahne.spin()
+        #expect(yerlesim.temporaryAttribute(.backgroundColor, atCharacterIndex: 0, effectiveRange: nil) != nil)
+        sahne.m.vurgula = false
+        await sahne.spin()
+        #expect(yerlesim.temporaryAttribute(.backgroundColor, atCharacterIndex: 0, effectiveRange: nil) == nil)
+        #expect(sahne.esit())
+    }
+
     @Test func yazma_geri_alma_yineleme_gorunum_model_esit_ve_kutu_sifirlanir() async {
         let s = await Sahne.kur()
         s.editor.setSelectedRange(NSRange(location: (s.editor.string as NSString).length, length: 0))

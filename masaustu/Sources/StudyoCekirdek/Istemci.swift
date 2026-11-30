@@ -127,6 +127,7 @@ public protocol StudyoAPI: Sendable {
     func kontrolRaporu(kaynak: MedyaKaynagi) async -> ApiSonuc<KontrolRaporuV3>
     func cekimler(ad: String) async -> ApiSonuc<CekimListesi>
     func yayinPaketi(ad: String) async -> ApiSonuc<YayinPaketi>
+    func kanitDefteri(ad: String) async -> ApiSonuc<KanitDefteri>
     func muzikDegisimi(ad: String) async -> ApiSonuc<DegisimDurumu>
     func cekimYenidenDurumu(ad: String) async -> ApiSonuc<DegisimDurumu>
     func todolar() async -> ApiSonuc<TodoListesi>
@@ -170,6 +171,7 @@ public extension StudyoAPI {
     func kontrolRaporu(kaynak: MedyaKaynagi) async -> ApiSonuc<KontrolRaporuV3> { .hata(durum: 404, ileti: "yok") }
     func cekimler(ad: String) async -> ApiSonuc<CekimListesi> { .hata(durum: 404, ileti: "yok") }
     func yayinPaketi(ad: String) async -> ApiSonuc<YayinPaketi> { .hata(durum: 404, ileti: "yok") }
+    func kanitDefteri(ad: String) async -> ApiSonuc<KanitDefteri> { .hata(durum: 404, ileti: "yok") }
     func muzikDegisimi(ad: String) async -> ApiSonuc<DegisimDurumu> { .hata(durum: 404, ileti: "yok") }
     func cekimYenidenDurumu(ad: String) async -> ApiSonuc<DegisimDurumu> { .hata(durum: 404, ileti: "yok") }
     func todolar() async -> ApiSonuc<TodoListesi> { .hata(durum: 404, ileti: "yok") }
@@ -745,6 +747,10 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
 
     public func yayinPaketi(ad: String) async -> ApiSonuc<YayinPaketi> {
         await adli(ad) { await get(YayinPaketi.self, "/api/is/\(ad)/yayin") }
+    }
+
+    public func kanitDefteri(ad: String) async -> ApiSonuc<KanitDefteri> {
+        await adli(ad) { await get(KanitDefteri.self, "/api/is/\(ad)/kanit") }
     }
 
     public func muzikDegisimi(ad: String) async -> ApiSonuc<DegisimDurumu> {
