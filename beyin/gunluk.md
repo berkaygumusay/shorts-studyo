@@ -2,6 +2,12 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-11-30 — Haftalık kullanım %91: duruldu
+- Sıradaki işler 2 Aralık 13:00 sıfırlanmasından sonra:
+  - backend: silme/adlandırma uçlarının kodu, ardından araştırma kararları (`beyin/arastirma/2026-11-29-paralel-hiz-kalite.md` §9);
+  - frontend: kenar "…" menüsü (WIP `4871409`, dal `arayuz-kenar-menu`, worktree `~/Developer/eel-kenar-menu`, devam notu `.superpowers/codex/k-devam.md`), sonra UI listesi (`beyin/arastirma/2026-11-29-ui-geri-bildirim.md`).
+- Silme/adlandırma sözleşmesi `main`'de (`4a3bd52`).
+
 ## 2026-11-27 — Saw ve Capri Shorts Gizli yüklendi
 - Her iki videonun fonuna YouTube Ses Kitaplığı’ndan DivKid’in “The Empty Moons of Jupiter” parçası eklendi. `inceleme/muzikli-kopyalar/` altındaki yeni paketler teknik kontrolden geçti. Ana MP4’lerin görüntü akışları orijinallerle birebir eşleşti.
 - [Saw / Hyde Island](https://studio.youtube.com/video/r4V-ZUpcfKY/edit) ve [Capri / Pentagram](https://studio.youtube.com/video/lw1VsgfmHY8/edit) İngilizce başlıkları, açıklamaları ve künyeleriyle yüklendi. Studio ikisini de **Gizli** gösterdi ve telif kontrollerinde sorun raporlamadı.
