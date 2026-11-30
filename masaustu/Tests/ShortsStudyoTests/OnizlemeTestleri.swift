@@ -31,6 +31,12 @@ struct OnizlemeTestleri {
         #expect(Onizleme.ekranlar.contains("konu-secilemez-acik"))
     }
 
+    @Test(arguments: ["uretim-hata", "uretim-kontrol-hata", "rapor"])
+    func uretimHataOnizlemeleriKayitli(ad: String) {
+        #expect(Onizleme.ekranlar.contains(ad))
+        #expect(Onizleme.ayristir([ad, "a.png"])?.ad == ad)
+    }
+
     @Test func yeniKesifOnizlemesindeDortFarkliOyunVar() {
         let durum = OnizlemeVerileri.anaDurum(senaryo: "yeni-kesif")
         let oyunlar = sonOyunlar(durum: durum)

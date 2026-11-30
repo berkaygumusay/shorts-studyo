@@ -296,6 +296,40 @@ struct UretimOturumuTestleri {
 
     // MARK: rapor
 
+    @Test(arguments: [true, false])
+    func yapisal_kontrol_raporu_yalniz_yetenekli_hata_kaydinda_okunur(yetenekVar: Bool) async {
+        let ozellikler: Set<String> = yetenekVar ? ["kontrol_yapisal"] : []
+        api.ekle("yetenekler", .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: ozellikler)))
+        let m = await modelKur(durum: durumOrnegi())
+        if yetenekVar { #expect(await bekle { m.yetenek("kontrol_yapisal") }) }
+        var k = isOrnegi(asama: .uretim, durum: .hata, adimlar: adimlarOrnegi(.bitti, [.kontrol: .hata]))
+        k.hata = IsHatasi(adim: .kontrol, ileti: "kontrol hatası")
+        let (io, o) = await kur(m, k)
+        let rapor = KontrolRaporuV3(varMi: true, video: nil, gecti: false, maddeler: [
+            KontrolMaddesi(madde: "Biçim", sonuc: "HAYIR", ayrinti: "720x1280")
+        ], liste: [], dusen: ["Biçim"], uyari: [])
+        api.ekle("kontrolRaporu", .tamam(durum: 200, veri: rapor))
+        #expect(!o.raporDugmesiGorunur)
+        o.hataKontrolunuGuncelle()
+        if yetenekVar { #expect(await bekle { o.hataKontrolRaporu == rapor }) }
+        o.raporuAc()
+        #expect(o.rapor.acik == yetenekVar)
+        #expect(api.cagri("kontrolRaporu") == (yetenekVar ? 1 : 0))
+
+        k.durum = .calisiyor
+        k.hata = nil
+        k.adimlar[.kontrol] = .suruyor
+        api.ekle("isOku", .tamam(durum: 200, veri: IsYaniti(kayit: k)))
+        io.yukleyici.yenile()
+        #expect(await bekle { o.kayit?.durum == .calisiyor })
+        o.yanitUygula()
+        o.hataKontrolunuGuncelle()
+        #expect(o.hataKontrolRaporu == nil && !o.rapor.acik)
+        #expect(api.cagri("kontrolRaporu") == (yetenekVar ? 1 : 0))
+        io.durdur()
+        m.durdur()
+    }
+
     @Test func gec_gelen_durum_acik_raporu_kapatir() async {
         let m = await modelKur()
         m.rota = .isKaydi("is-1")
