@@ -2,6 +2,14 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-11-30 — [ortak] Haftalık kullanım %95: duruş (main `7ffd0e3`, GitHub'da)
+- main'de: B5 silme/adlandırma + kenar menüsü, K1–K3, `.claude/worktrees` bütünlük dışı, Python 3.12, aşama 2a (veryfast, nice, sessiz kip), Before It Drops 1. aşama (animasyon hattı, marka: logo tur3-I, kapak K3).
+- Bekleyen dallar:
+  - `arka/is-sil`: H1 YouTube altyazısı; Opus denetimi yapılmadı, birleştirilmedi.
+  - `arayuz-ui-duzeltme`: Ayarlar 13 pt, açılır kenar, ana sayfa, yeni video, tarama, tür seçimi ve hata ekranları onaylı, birleştirilmedi; C12 konu seçimi sürüyor.
+- Backend devam sırası: H1 denetimi → H2 → aşama 3, 4, 5 (canlı tarama verisi dahil) → 6 (çok kanal, motor `.venv`/`node_modules` kurulumu).
+- Kullanıcıda bekleyen: Before It Drops müzik parçaları (en sona), Doomsday seri planı v2 (taslak).
+
 ## 2026-11-30 — [EEL] Vice City Portal'daki gömülü küfür: kullanıcı kararı "böyle kalsın"
 - Yeni K3 kontrolü (`bin/kontrol.py`, OCR) yayımlanmış Vice City Portal videosunda kaynak klibin gömülü altyazısında iki kaba söz buldu (~38,5–40 sn). Kullanıcıya soruldu; video Herkese Açık olarak kalacak. Yeni videolarda bu durum kesin ret.
 
