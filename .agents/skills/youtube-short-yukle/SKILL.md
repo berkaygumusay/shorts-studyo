@@ -21,7 +21,10 @@ Kullanıcının belirli, hazır bir videoyu yükleme isteği, o videoyu Easter E
 3. **Ayrıntılar** bölümüne başlık ve açıklamayı gir. Kanalın tarayıcı varsayılanları video dili **İngilizce**, kategori **Oyun** ve görünürlük **Gizli**. Gerekli kitle ve içerik beyanlarını videonun gerçek içeriği ve kullanıcının talimatına göre doldur. Ayrı altyazı dosyası veya kapak istenmişse paketteki dosyayı ve Studio’nun sunduğu seçeneği kullan.
 4. **Kontroller** bölümünde Studio sonucunu oku. Kısıtlama çıkarsa onu raporla. **Görünürlük** ekranındaki seçim farklıysa **Gizli**’ye geçir. Seçimi doğrulayıp **Kaydet**’e bas. Bu akış videoyu herkese açma, planlama, paylaşma veya yorum gönderme işlemlerini kapsamaz.
 5. **İçerik → Shorts videoları** (uzun videoda **Videolar**) listesinden doğru başlığı ve **Gizli** durumunu doğrula. Kullanıcıya Studio bağlantısını ve işleme veya telif kontrolünün gerçek durumunu ver. Studio kontrolü, kaynakların kullanım hakkını doğrulamaz.
+6. Studio’da **Gizli** durumu doğrulandıktan sonra depo kökünden `bin/yukleme_kaydet.py --paket <paket klasörünün adı> --video-id <Studio'daki video kimliği> --kanal <yüklenen kanalın @etiketi>` komutunu çalıştır. Video kimliği belirsizse komutu çalıştırma; kullanıcıya bildir.
 
 ## Kesinti olduğunda
 
 Dosyayı seçmek bir Studio taslağı oluşturabilir. Kesinti sonrasında yeni yükleme başlatmadan önce aynı başlık, özgün dosya adı veya bilinen video kimliğiyle taslak ve içerik listesini kontrol et. Kesin eşleşen taslağı sürdür. Bu yüklemenin kaydı tamamlanmışsa ayrıntıları doğrula. Görünürlüğü farklıysa Gizli olarak kaydedip tekrar doğrula. Eşleşme belirsizse incelemeye devam et. Bir kopyanın oluşmadığı doğrulanırsa yeniden dene.
+
+Doğrulanan yükleme `ayar.json > yukleme.kayit` dosyasında zaten kayıtlıysa yeniden yazma. Aynı paket için son satır geçerlidir; yinelenen kayıt zararsız ama gereksizdir.

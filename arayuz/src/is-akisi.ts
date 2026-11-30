@@ -38,6 +38,7 @@ export type IsAkisiBagimliliklari = {
   rezervasyon: Rezervasyon;
   yayin: OlayYayini;
   diskBosGb: () => number;
+  isBitti?: () => void;
   saat?: () => Date;
   /** Keşif kaydını okur (keşif sınıfının `oku`'su enjekte edilir; bu sınıf ona bağımlı değildir). */
   kesifOku: (kimlik: string) => Kesif | null;
@@ -1501,6 +1502,7 @@ export class IsAkisi {
           this.kilitDenetle(); // sırada beklerken sunucu kilitlenmiş olabilir
           this.yaz(ad, this.varOlan(ad));
           await govde(sinyal, takip);
+          if (tur === "uretim" && this.varOlan(ad).asama === "bitti") this.b.isBitti?.();
         } catch (h) {
           this.basarisiz(ad, tur, takip, h);
         } finally {

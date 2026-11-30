@@ -13,6 +13,7 @@
   "sabit_yorum": "Örnek yorum"
  },
  "kontrol_raporu": null,
+ "yukleme": null,
  "medya": {
   "video": true,
   "paylas": true,

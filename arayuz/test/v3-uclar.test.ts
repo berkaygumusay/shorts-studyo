@@ -140,7 +140,7 @@ describe("yetenekler", () => {
   });
   it("dört yeni anahtar bildirilir", async () => {
     const g = await json("/api/yetenekler");
-    expect(g.ozellikler).toEqual(expect.arrayContaining(["asama_sureleri", "kontrol_yapisal", "cekimler", "bakim"]));
+    expect(g.ozellikler).toEqual(expect.arrayContaining(["asama_sureleri", "kontrol_yapisal", "cekimler", "bakim", "yukleme_kaydi"]));
     expect(g.ozellikler).toEqual([...OZELLIKLER]);
   });
 });
@@ -344,7 +344,7 @@ describe("GET /api/bakim", () => {
     vi.spyOn(Date, "now").mockImplementation(() => simdi);
     const g1 = await json("/api/bakim");
     expect(g1.kalemler.find((e: any) => e.anahtar === "paketler")).toMatchObject({ boyut: 500, adet: 1 });
-    expect(g1.isler).toEqual([{ ad: "a", boyut: 1000, kaynak_boyut: 1000, durum: "bitti" }]);
+    expect(g1.isler).toEqual([{ ad: "a", boyut: 1000, kaynak_boyut: 1000, durum: "bitti", yuklendi: false }]);
     expect(g1.toplam).toBe(1500);
     dosya(path.join(k.isler, "a", "yeni.bin"), Buffer.alloc(77));
     simdi += 9_999;
