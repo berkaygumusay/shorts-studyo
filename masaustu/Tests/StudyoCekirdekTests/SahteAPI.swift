@@ -121,6 +121,11 @@ final class SahteAPI: StudyoAPI, @unchecked Sendable {
     func konuSec(kimlik: String, aday: String) async -> ApiSonuc<IsKaydi> { await yanitla("konuSec") }
     func kesifIptal(kimlik: String) async -> ApiSonuc<IptalYaniti> { await yanitla("kesifIptal") }
     func isOku(ad: String) async -> ApiSonuc<IsYaniti> { await yanitla("isOku") }
+    func isSilmeOnizlemesi(ad: String) async -> ApiSonuc<SilmeOnizlemesi> { await yanitla("isSilmeOnizlemesi") }
+    func isSil(ad: String, onay: String) async -> ApiSonuc<SilmeYaniti> { await yanitla("isSil") }
+    func isBasligiDegistir(ad: String, baslik: String) async -> ApiSonuc<BaslikYaniti> { await yanitla("isBasligiDegistir") }
+    func paketSilmeOnizlemesi(kimlik: String) async -> ApiSonuc<SilmeOnizlemesi> { await yanitla("paketSilmeOnizlemesi") }
+    func paketSil(kimlik: String, onay: String) async -> ApiSonuc<SilmeYaniti> { await yanitla("paketSil") }
     func isSureleri(ad: String) async -> ApiSonuc<AsamaSureleri> { await yanitla("isSureleri") }
     func kontrolRaporu(kaynak: MedyaKaynagi) async -> ApiSonuc<KontrolRaporuV3> { await yanitla("kontrolRaporu") }
     func cekimler(ad: String) async -> ApiSonuc<CekimListesi> { await yanitla("cekimler") }

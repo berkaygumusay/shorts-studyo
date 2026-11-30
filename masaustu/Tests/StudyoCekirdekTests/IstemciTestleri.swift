@@ -721,3 +721,63 @@ private extension String {
         return String(decoding: v, as: UTF8.self)
     }
 }
+
+extension IstemciTestleri {
+    @Test func is_ve_paket_silme_onizlemeleri_ve_yazma_istekleri() async {
+        let k = "2026-11-21-bigfoot"
+        let i = kur([
+            SahteProtokol.json(200, #"{"ad":"x"}"#),
+            SahteProtokol.json(200, #"{"silindi":true,"ad":"x"}"#),
+            SahteProtokol.json(200, #"{"ad":"x","baslik":"Yeni"}"#),
+            SahteProtokol.json(200, #"{"kimlik":"2026-11-21-bigfoot"}"#),
+            SahteProtokol.json(200, #"{"silindi":true,"kimlik":"2026-11-21-bigfoot"}"#),
+        ])
+
+        #expect(await i.isSilmeOnizlemesi(ad: "x").veri?.kimlik == "x")
+        #expect(await i.isSil(ad: "x", onay: "x").veri?.silindi == true)
+        let baslik = await i.isBasligiDegistir(ad: "x", baslik: "\t Yeni \n")
+        #expect(baslik.veri?.ad == "x" && baslik.veri?.baslik == "Yeni")
+        #expect(await i.paketSilmeOnizlemesi(kimlik: k).veri?.kimlik == k)
+        #expect(await i.paketSil(kimlik: k, onay: k).veri?.silindi == true)
+
+        let giden = istekler
+        #expect(giden.map(\.metot) == ["GET", "POST", "POST", "GET", "POST"])
+        #expect(giden.map { $0.url.path } == ["/api/is/x/silme-onizleme", "/api/is/x/sil", "/api/is/x/ad",
+                                            "/api/paket/\(k)/silme-onizleme", "/api/paket/\(k)/sil"])
+        #expect(giden.map { metin($0.govde) } == ["", #"{"onay":"x"}"#, #"{"baslik":"Yeni"}"#, "", #"{"onay":"2026-11-21-bigfoot"}"#])
+    }
+
+    private func yerel400<T: Sendable>(_ sonuc: ApiSonuc<T>, _ ileti: String) {
+        guard case .hata(let durum, let mesaj) = sonuc else { Issue.record("Yerel 400 bekleniyordu"); return }
+        #expect(durum == 400 && mesaj == ileti)
+    }
+
+    @Test func silme_ve_baslik_dogrulamasi_istek_gondermez() async {
+        let i = kur([])
+        let k = "2026-11-21-bigfoot"
+        yerel400(await i.isSil(ad: "x", onay: " x"), Istemci.SILME_ONAYI_TUTMUYOR)
+        yerel400(await i.paketSil(kimlik: k, onay: "\(k) "), Istemci.SILME_ONAYI_TUTMUYOR)
+        yerel400(await i.isBasligiDegistir(ad: "x", baslik: " \t\n "), Istemci.BASLIK_BOS)
+        yerel400(await i.isBasligiDegistir(ad: "x", baslik: "A\nB"), "Başlık tek satır olmalı")
+        yerel400(await i.isSilmeOnizlemesi(ad: "../x"), Istemci.GECERSIZ_AD)
+        yerel400(await i.isSil(ad: "../x", onay: "../x"), Istemci.GECERSIZ_AD)
+        yerel400(await i.isBasligiDegistir(ad: "../x", baslik: "Yeni"), Istemci.GECERSIZ_AD)
+        yerel400(await i.paketSilmeOnizlemesi(kimlik: "x"), Istemci.GECERSIZ_AD)
+        yerel400(await i.paketSil(kimlik: "x", onay: "x"), Istemci.GECERSIZ_AD)
+        #expect(istekler.isEmpty)
+    }
+
+    @Test func silme_409_kodlarini_cevirir_ve_423_iletisini_korur() async {
+        let i = kur([
+            SahteProtokol.json(409, #"{"kod":"calisiyor","hata":"çalışıyor"}"#),
+            SahteProtokol.json(409, #"{"kod":"sirada","hata":"sırada"}"#),
+            SahteProtokol.json(423, #"{"hata":"bütünlük kilidi"}"#),
+        ])
+        let calisan = await i.isSil(ad: "x", onay: "x")
+        let sirada = await i.isSil(ad: "x", onay: "x")
+        let kilitli = await i.isSil(ad: "x", onay: "x")
+        #expect(calisan.hataIletisi == "Bu iş şu an çalışıyor; bitince ya da durdurulunca silinebilir.")
+        #expect(sirada.hataIletisi == "Bu iş kuyrukta bekliyor; önce kuyruktan çıkar.")
+        #expect(kilitli.hataIletisi == "bütünlük kilidi")
+    }
+}

@@ -48,6 +48,8 @@ public final class StudyoModeli {
     @ObservationIgnored public let taslaklar: TaslakDeposu
     /// "Önceki videolar" bölümü: yoklamaya katılmaz (sunucu hazır olunca, bir iş bitince ve pencere öne gelince okunur).
     public let paketListesi: PaketListesiModeli
+    public internal(set) var silmeOnayi: SilmeOturumu?
+    public internal(set) var basligiDuzenlenen: String?
 
     /// Sunucu bu özelliği bildiriyor mu (`model.yetenek("bakim")`).
     public func yetenek(_ anahtar: String) -> Bool { yetenekler.iceriyor(anahtar) }
@@ -170,11 +172,12 @@ public final class StudyoModeli {
     @ObservationIgnored private var nesil = 0
     @ObservationIgnored private var sirada = false
     @ObservationIgnored private var tekrar = false
+    @ObservationIgnored private var durumOkumasiEski = false
     @ObservationIgnored private var turlerOkundu = false
     @ObservationIgnored private var yeteneklerOkundu = false
     /// En son açılan sekiz işin geçmişi. Akış görevleri ve oturumlar ekranla birlikte bırakılır.
-    @ObservationIgnored private var isOlayGecmisleri: [String: OlayGecmisi] = [:]
-    @ObservationIgnored private var isOlayGecmisiSirasi: [String] = []
+    @ObservationIgnored private(set) var isOlayGecmisleri: [String: OlayGecmisi] = [:]
+    @ObservationIgnored private(set) var isOlayGecmisiSirasi: [String] = []
     /// Kalıcı hatada artan aralık: ardışık hata sayısı ve atlanacak durum okuması (3, 6, 12, 24, 30 sn sınırı).
     @ObservationIgnored private var yetenekHatalari = 0
     @ObservationIgnored private var yetenekAtla = 0
@@ -239,6 +242,56 @@ public final class StudyoModeli {
         return gecmis
     }
 
+    public func silmeOturumu(_ hedef: SilmeHedefi) -> SilmeOturumu {
+        SilmeOturumu(hedef: hedef, api: api, model: self)
+    }
+
+    public func baslikOturumu(ad: String) -> BaslikOturumu {
+        BaslikOturumu(ad: ad, api: api, model: self)
+    }
+
+    public func silmeyiAc(_ hedef: SilmeHedefi) {
+        guard !kilitli, yetenek(hedef.yetenek) else { return }
+        silmeOnayi?.onizleme.durdur()
+        let oturum = silmeOturumu(hedef)
+        silmeOnayi = oturum
+        oturum.onizleme.baslat()
+    }
+
+    public func silmeyiKapat() {
+        silmeOnayi?.onizleme.durdur()
+        silmeOnayi = nil
+    }
+
+    public func baslikDuzenlemeyiAc(ad: String) {
+        guard !kilitli, yetenek("is_yeniden_adlandir") else { return }
+        basligiDuzenlenen = ad
+    }
+
+    public func baslikDuzenlemeyiKapat() { basligiDuzenlenen = nil }
+
+    func silindi(_ hedef: SilmeHedefi) {
+        switch hedef {
+        case .is(let ad, _):
+            durum?.isler.removeAll { $0.ad == ad }
+            durumOkumasiEski = sirada
+            isOlayGecmisleri.removeValue(forKey: ad)
+            isOlayGecmisiSirasi.removeAll { $0 == ad }
+            taslaklar.sil(ad)
+        case .paket(let kimlik, _):
+            paketListesi.yereldeCikar(kimlik: kimlik)
+        }
+        if rota == hedef.rota { rota = .ana }
+        paketListesi.yenile()
+        yenile()
+    }
+
+    func basligiGuncellendi(ad: String, baslik: String) {
+        guard let i = durum?.isler.firstIndex(where: { $0.ad == ad }) else { return }
+        durum?.isler[i].baslik = baslik
+        durumOkumasiEski = sirada
+    }
+
     public func baslat() {
         guard dongu == nil else { return }
         nesil += 1
@@ -264,6 +317,7 @@ public final class StudyoModeli {
         anaSayfa.durdur()
         sirada = false
         tekrar = false
+        durumOkumasiEski = false
     }
 
     public func yenile() {
@@ -309,6 +363,13 @@ public final class StudyoModeli {
         guard benim == nesil else { return }
         sirada = false
         okuma = nil
+        // Yazmadan önce başlayan okuma, yerelde uygulanan silmeyi veya başlığı geri almasın.
+        if durumOkumasiEski {
+            durumOkumasiEski = false
+            tekrar = false
+            tetikle(elle: false)
+            return
+        }
         switch s {
         case .iptal:
             tekrar = false

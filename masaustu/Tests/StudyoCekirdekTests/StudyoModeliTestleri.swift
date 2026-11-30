@@ -88,6 +88,19 @@ struct StudyoModeliTestleri {
         #expect(ikinci.olaylar.map(\.sira) == [1, 2, 3])
     }
 
+    @Test func silinen_isin_olay_gecmisi_ve_sira_girdisi_temizlenir() {
+        let m = model()
+        api.kaynak = SahteKaynak([])
+        _ = m.isOturumu("is-a")
+        _ = m.isOturumu("is-b")
+        #expect(m.isOlayGecmisleri["is-a"] != nil)
+        #expect(m.isOlayGecmisiSirasi == ["is-a", "is-b"])
+
+        m.silindi(.is(ad: "is-a", baslik: "A"))
+        #expect(m.isOlayGecmisleri["is-a"] == nil && m.isOlayGecmisleri["is-b"] != nil)
+        #expect(m.isOlayGecmisiSirasi == ["is-b"])
+    }
+
     @Test func dokuzuncu_is_en_eski_olay_gecmisini_dusurur() async {
         let m = model()
         for n in 1...9 {

@@ -84,6 +84,10 @@ public final class PaketListesiModeli {
         }
     }
 
+    func yereldeCikar(kimlik: String) {
+        paketler.removeAll { $0.kimlik == kimlik }
+    }
+
     private func bitti(_ s: ApiSonuc<PaketListesi>, _ no: Int) {
         guard no == sayac, etkin, !Task.isCancelled else { return }
         gorev = nil

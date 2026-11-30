@@ -1,0 +1,12 @@
+{
+  "ad": "is-rdr2-gizem",
+  "baslik": "RDR2 gizemi",
+  "ogeler": [
+    {"yol": "isler/is-rdr2-gizem/", "tur": "dizin", "boyut": 734003200},
+    {"yol": "inceleme/2026-11-27-rdr2-gizem/", "tur": "dizin", "boyut": 52428800},
+    {"yol": "kesif/k-ornek/konular/is-rdr2-gizem.json", "tur": "dosya", "boyut": 4096}
+  ],
+  "toplam_bayt": 786436096,
+  "paket_var": true,
+  "uyari": ["YouTube'a yüklenmiş videolar silinmez"]
+}

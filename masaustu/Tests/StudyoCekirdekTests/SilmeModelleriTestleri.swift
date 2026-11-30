@@ -1,0 +1,106 @@
+import Foundation
+import Testing
+@testable import StudyoCekirdek
+
+struct SilmeModelleriTestleri {
+    @Test func silme_onizlemesi_tam_ornek() throws {
+        let o = try StudyoJSON.coz(SilmeOnizlemesi.self, ornek("v3/silme-onizleme.json"))
+        #expect(o.kimlik == "is-rdr2-gizem")
+        #expect(o.baslik == "RDR2 gizemi")
+        #expect(o.ogeler.map(\.yol) == [
+            "isler/is-rdr2-gizem/",
+            "inceleme/2026-11-27-rdr2-gizem/",
+            "kesif/k-ornek/konular/is-rdr2-gizem.json",
+        ])
+        #expect(o.ogeler.map(\.dizin) == [true, true, false])
+        #expect(o.ogeler.map(\.boyut) == [734003200, 52428800, 4096])
+        #expect(o.toplamBayt == 786436096)
+        #expect(o.paketVar == true)
+        #expect(o.uyarilar == ["YouTube'a yüklenmiş videolar silinmez"])
+        #expect(o.gosterilecekUyarilar == o.uyarilar)
+    }
+
+    @Test func paket_kimligi_gecerli_ogeler_ve_varsayilan_youtube_notu() throws {
+        let json = """
+        {"ad":false,"kimlik":"2026-11-21-bigfoot","baslik":42,"ogeler":[null,7,{"tur":"dosya"},
+        {"yol":2},{"yol":"dosya","boyut":"bilinmiyor"},{"yol":"dizin","tur":"dizin","boyut":5000000000}],
+        "toplam_bayt":"bilinmiyor","paket_var":"evet"}
+        """
+        let o = try StudyoJSON.coz(SilmeOnizlemesi.self, Data(json.utf8))
+        #expect(o.kimlik == "2026-11-21-bigfoot")
+        #expect(o.baslik == nil)
+        #expect(o.ogeler.map(\.yol) == ["dosya", "dizin"])
+        #expect(o.ogeler.map(\.dizin) == [false, true])
+        #expect(o.ogeler.map(\.boyut) == [nil, 5000000000])
+        #expect(o.toplamBayt == nil && o.paketVar == nil)
+        #expect(o.uyarilar.isEmpty)
+        #expect(o.gosterilecekUyarilar == [YOUTUBE_NOTU])
+
+        let yalnizPaket = try StudyoJSON.coz(SilmeOnizlemesi.self, Data(#"{"kimlik":"paket","ogeler":true}"#.utf8))
+        #expect(yalnizPaket.kimlik == "paket" && yalnizPaket.ogeler.isEmpty)
+        #expect(throws: DecodingError.self) { try StudyoJSON.coz(SilmeOnizlemesi.self, Data("{}".utf8)) }
+    }
+
+    @Test func uyarilarda_bosluk_ve_harf_buyuklugu_yinelenmeye_yol_acmaz() throws {
+        let json = #"{"ad":"is","kimlik":"paket","uyari":["Diğer uyarı",7,"  YouTube'a YÜKLENMİŞ videolar SİLİNMEZ  "]}"#
+        let o = try StudyoJSON.coz(SilmeOnizlemesi.self, Data(json.utf8))
+        #expect(o.kimlik == "is")
+        #expect(o.gosterilecekUyarilar == ["Diğer uyarı", "  YouTube'a YÜKLENMİŞ videolar SİLİNMEZ  "])
+    }
+
+    @Test func silindi_eksik_veya_bozuksa_basari_sayilmaz() throws {
+        for json in ["{}", #"{"silindi":"true"}"#] {
+            let yanit = try StudyoJSON.coz(SilmeYaniti.self, Data(json.utf8))
+            #expect(!yanit.silindi)
+        }
+    }
+
+    private let tumYetenekler: Set<String> = ["is_sil", "is_yeniden_adlandir", "paket_sil"]
+
+    private func satir(_ rota: Rota, _ bolum: KenarBolumu) -> KenarKaydi {
+        KenarKaydi(rota: rota, ad: "Görünen ad", durum: "", isaret: .hata, kayitIsareti: .hata,
+                   bolum: bolum, oyunAdi: nil, kare: nil, adim: nil, zaman: nil)
+    }
+
+    @Test func tamamlanmayan_is_ve_onceki_video_menuleri() throws {
+        let isMenusu = try #require(kenarMenusu(kayit: satir(.isKaydi("x"), .tamamlanmayan), durum: nil, yetenek: tumYetenekler.contains))
+        #expect(isMenusu.yenidenAdlandir && isMenusu.sil == .uygun && isMenusu.silmeNedeni == nil)
+        #expect(isMenusu.hedef == .is(ad: "x", baslik: "Görünen ad"))
+        #expect(isMenusu.hedef.kimlik == "x" && isMenusu.hedef.gorunenAd == "Görünen ad")
+        #expect(isMenusu.hedef.rota == .isKaydi("x") && isMenusu.hedef.yetenek == "is_sil")
+
+        let kimlik = "2026-11-21-bigfoot"
+        let paket = try #require(kenarMenusu(kayit: satir(.paket(kimlik), .video), durum: nil, yetenek: tumYetenekler.contains))
+        #expect(!paket.yenidenAdlandir && paket.sil == .uygun && paket.silmeNedeni == nil)
+        #expect(paket.hedef == .paket(kimlik: kimlik, ad: "Görünen ad"))
+        #expect(paket.hedef.kimlik == kimlik && paket.hedef.gorunenAd == "Görünen ad")
+        #expect(paket.hedef.rota == .paket(kimlik) && paket.hedef.yetenek == "paket_sil")
+    }
+
+    @Test func kuyruk_ve_is_ozeti_silmeyi_devre_disi_birakir() throws {
+        let kayit = satir(.isKaydi("x"), .video)
+        let durumlar: [(DurumYaniti, SilmeUygunlugu, String)] = [
+            (durumOrnegi(calisan: "is:x"), .calisiyor, "Çalışan iş silinemez"),
+            (durumOrnegi(bekleyenler: ["is:x"]), .sirada, "Kuyruktaki iş silinemez; önce kuyruktan çıkar"),
+            (durumOrnegi(isler: [isOzetiOrnegi(ad: "x", durum: .calisiyor)]), .calisiyor, "Çalışan iş silinemez"),
+            (durumOrnegi(isler: [isOzetiOrnegi(ad: "x", durum: .sirada)]), .sirada, "Kuyruktaki iş silinemez; önce kuyruktan çıkar"),
+        ]
+        for (durum, uygunluk, neden) in durumlar {
+            let menu = try #require(kenarMenusu(kayit: kayit, durum: durum, yetenek: tumYetenekler.contains))
+            #expect(menu.yenidenAdlandir)
+            #expect(menu.sil == uygunluk && menu.silmeNedeni == neden)
+        }
+    }
+
+    @Test func menu_yetenek_kilit_bolum_ve_rotaya_gore_gizlenir() {
+        let isSatiri = satir(.isKaydi("x"), .video)
+        #expect(kenarMenusu(kayit: isSatiri, durum: nil, yetenek: { _ in false }) == nil)
+        let yalnizBaslik = kenarMenusu(kayit: isSatiri, durum: nil, yetenek: { $0 == "is_yeniden_adlandir" })
+        #expect(yalnizBaslik?.yenidenAdlandir == true && yalnizBaslik?.sil == nil)
+        #expect(kenarMenusu(kayit: isSatiri, durum: durumYaniti(kilitli: true), yetenek: tumYetenekler.contains) == nil)
+        #expect(kenarMenusu(kayit: satir(.kesif("x"), .tamamlanmayan), durum: nil, yetenek: tumYetenekler.contains) == nil)
+        for bolum in [KenarBolumu.suren, .bekleyen, .gecmis] {
+            #expect(kenarMenusu(kayit: satir(.isKaydi("x"), bolum), durum: nil, yetenek: tumYetenekler.contains) == nil)
+        }
+    }
+}

@@ -298,7 +298,7 @@ private struct B4DiziOgesi<T: Decodable>: Decodable {
     }
 }
 
-private extension KeyedDecodingContainer {
+extension KeyedDecodingContainer {
     func b4Dizisi<T: Decodable>(_ tur: T.Type, forKey anahtar: Key) -> [T] {
         let ogeler = (try? decode([B4DiziOgesi<T>].self, forKey: anahtar)) ?? []
         return ogeler.compactMap(\.deger)
