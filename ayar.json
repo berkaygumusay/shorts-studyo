@@ -189,6 +189,10 @@
   "kural": "İlk cümle 'There's a/an <tuhaf şey> in <OYUN>, ...' kalıbında; oyun adı, kisa_ad ya da takma ad ilk cümlede ZORUNLU (büyük/küçük harf duyarlı)",
   "ust_baslik": "<KONU> IN <KISA AD>?"
  },
+ "topla": {
+  "donanim_cozucu": "sessiz",
+  "_aciklama": "VideoToolbox yalnız macOS'ta kullanılabilir: sessiz (varsayılan; eksik veya tanınmayan değer) yalnız sessiz kipte açar, true her kipte açar, false kapatır. Başarısızsa yazılıma düşer."
+ },
  "stil": {
   "_aciklama": "Montaj görünümünün tek kaynağı (montaj/kur.py). Tablo ayar.stil ile iş başına üzerine yazılabilir.",
   "font": "font/Montserrat.ttf",

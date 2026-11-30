@@ -692,6 +692,15 @@ describe("gercekCalistirici", () => {
     }
   });
 
+  it.each(["normal", "sessiz", undefined] as const)("%s kipinde çocuk ortamını ayarlar", async (oncelik) => {
+    const env = { PATH: "/usr/bin:/bin" };
+    await gercekCalistirici("/bin/sh", ["-c", "exit 0"], { cwd: k.depo, env, oncelik });
+    const cocukOrtami = vi.mocked(surecler.spawn).mock.lastCall?.[2]?.env;
+    expect(cocukOrtami).toEqual(oncelik === undefined ? env : { ...env, SHORTS_ONCELIK: oncelik });
+    expect(env).toEqual({ PATH: "/usr/bin:/bin" });
+    if (oncelik !== undefined) expect(cocukOrtami).not.toBe(env);
+  });
+
   async function iptalDene(betik: string, sinirMs: number): Promise<void> {
     const pidDosyasi = path.join(k.depo, `${betik}.pid`);
     const ac = new AbortController();

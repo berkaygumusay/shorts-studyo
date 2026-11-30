@@ -201,9 +201,29 @@ def dokum_kaynagi():
         return "youtube-once"
 
 
+def donanim_cozucu():
+    if sys.platform != "darwin":
+        return False
+    try:
+        ayar = json.loads((MOTOR / "ayar.json").read_text())
+        kip = ayar.get("topla", {}).get("donanim_cozucu")
+    except (OSError, ValueError, AttributeError):
+        kip = None
+    if isinstance(kip, bool):
+        return kip
+    return os.environ.get("SHORTS_ONCELIK") == "sessiz"
+
+
+def donanim_uyarisini_ilet(stderr):
+    for satir in stderr.splitlines():
+        if satir.startswith("UYARI: donanım çözücü başarısız, yazılıma düşüldü ("):
+            print(satir, file=sys.stderr, flush=True)
+
+
 class Onbellek:
     def __init__(self, whisper_yok):
         self.surumler = {}
+        self.donanim = donanim_cozucu()
         self.dokum_kaynagi = dokum_kaynagi()
         self.youtube_dokumu = self.dokum_kaynagi == "youtube-once"
         self.whisper_yok = whisper_yok
@@ -347,10 +367,13 @@ def kare_hazirla(kare_dir, vid, video, onbellek, dizin):
             ilerleme(f"kare sayfası: {vid} (önbellekten)")
             return True
         with yerel_ilerleme("kare sayfası", vid):
-            sonuc = calis([str(KARE_BETIK), str(video), *KARE_ARG, "--cikti", str(kare_dir / f"{vid}_%02d.jpg")],
+            donanim = ["--donanim"] if onbellek.donanim else []
+            sonuc = calis([str(KARE_BETIK), str(video), *KARE_ARG, *donanim,
+                           "--cikti", str(kare_dir / f"{vid}_%02d.jpg")],
                           capture_output=True, text=True, errors="replace")
             if sonuc.returncode:
                 raise RuntimeError(sonuc.stderr.strip())
+            donanim_uyarisini_ilet(sonuc.stderr)
             sayfalar = kare_dosyalari(kare_dir, f"{vid}_")
             if "01.jpg" not in sayfalar:
                 raise RuntimeError("ilk kare sayfası yok")
@@ -365,6 +388,20 @@ def kare_hazirla(kare_dir, vid, video, onbellek, dizin):
         return False
 
 
+def sahne_tara(video, donanim):
+    for donanimli in (True, False) if donanim else (False,):
+        secenek = ["-hwaccel", "videotoolbox"] if donanimli else []
+        sonuc = alt_surec(["ffmpeg", "-nostdin", *secenek, "-i", str(video), *SAHNE_ARG],
+                          capture_output=True, text=True, errors="replace")
+        kesinti_denetle()
+        kod = sonuc.returncode
+        if kod == 255 or any(kod in (-iptal, 128 + iptal) for iptal in (signal.SIGINT, signal.SIGKILL, signal.SIGTERM)):
+            raise SystemExit(128 - kod if kod < 0 else kod)
+        if not kod or not donanimli:
+            return sonuc
+        print("UYARI: donanım çözücü başarısız, yazılıma düşüldü (topla)", file=sys.stderr, flush=True)
+
+
 def sahne_hazirla(kare_dir, vid, video, onbellek, dizin, kare, paralel):
     try:
         if (not paralel or kare.done()) and not kare.result():
@@ -376,8 +413,7 @@ def sahne_hazirla(kare_dir, vid, video, onbellek, dizin, kare, paralel):
             onbellekten = onbellek.al(dizin, "sahne.txt", lambda ad: ara)
             if not onbellekten:
                 with yerel_ilerleme("sahne taraması", vid):
-                    sonuc = alt_surec(["ffmpeg", "-nostdin", "-i", str(video), *SAHNE_ARG],
-                                      capture_output=True, text=True, errors="replace")
+                    sonuc = sahne_tara(video, onbellek.donanim)
                     if sonuc.returncode:
                         raise RuntimeError(son_satirlar(sonuc.stderr))
                     sahne = [satir.split("pts_time:")[1].split()[0] for satir in sonuc.stderr.splitlines() if "pts_time:" in satir]
@@ -407,10 +443,12 @@ def analiz_hazirla(kare_dir, vid, video, onbellek, dizin):
     with yerel_ilerleme("kare analizi", vid), tempfile.TemporaryDirectory(dir=kare_dir) as gecici:
         ara = Path(gecici) / "analiz.json"
         ortam = {**os.environ, "UV_OFFLINE": "1", "UV_PYTHON_DOWNLOADS": "never"}
-        sonuc = calis([str(ANALIZ_BETIK), str(video), "--cikti", str(ara)], capture_output=True,
+        donanim = ["--donanim"] if onbellek.donanim else []
+        sonuc = calis([str(ANALIZ_BETIK), str(video), *donanim, "--cikti", str(ara)], capture_output=True,
                       text=True, errors="replace", env=ortam)
         if sonuc.returncode:
             raise RuntimeError(son_satirlar(sonuc.stderr))
+        donanim_uyarisini_ilet(sonuc.stderr)
         kesinti_denetle()
         os.replace(ara, hedef)
         onbellek.yaz(dizin, "analiz", {"analiz.json": hedef})

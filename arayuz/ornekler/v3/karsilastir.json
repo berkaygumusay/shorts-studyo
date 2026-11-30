@@ -1,0 +1,27 @@
+{
+ "grup": "rdr2-ornek-konu",
+ "isler": [
+  {
+   "ad": "rdr2-ornek-konu",
+   "baslik": "Örnek konu",
+   "asama": "bitti",
+   "durum": "bitti",
+   "kanca": "There's a ghost train in Red Dead Redemption 2 that nobody can explain.",
+   "sure": 41.2,
+   "kontrol": { "dusen": 0, "uyari": 1 },
+   "ozgunluk": [ { "ad": "analiz_katmani", "deger": 0.62, "birim": "oran" } ],
+   "kaynak_ortusme": 0.18
+  },
+  {
+   "ad": "rdr2-ornek-konu-2",
+   "baslik": "Örnek konu (2)",
+   "asama": "metin_onayi",
+   "durum": "bekliyor",
+   "kanca": null,
+   "sure": null,
+   "kontrol": { "dusen": 0, "uyari": 0 },
+   "ozgunluk": [],
+   "kaynak_ortusme": null
+  }
+ ]
+}

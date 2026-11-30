@@ -88,6 +88,9 @@ varyant, kısayol ya da toplu işlem bunları geçemez. Ücretli çağrı doğur
 | `yayin_paketi`, `ozgunluk`, `kanit_defteri` | 4.12 | B4 |
 | `is_sil`, `is_yeniden_adlandir`, `paket_sil` | 4.14 | B5 |
 | `oncelik` | 4.15 | B6 |
+| `paralel_uretim` | 4.16 | B7 |
+| `ayni_konu_coklu` | 4.17 | B7 |
+| `yukleme_kaydi` | 4.18 | B8 |
 
 ### 4.2 Aşama süreleri — `asama_sureleri`
 `GET /api/is/:ad/sureler` → `is-sureler.json`
@@ -193,6 +196,27 @@ Video: `GET /api/is/:ad/varyant/:kimlik/medya/video`.
 - `sessiz`: ek olarak macOS arka plan önceliği (verimli çekirdekler). Bilgisayar akıcı kalır ama üretim belirgin yavaşlar (ölçülen: render ~3,3 kat). `aciklama` bunu Türkçe tek cümleyle söyler; arayüz Ayarlar'da gösterir.
 - Seçim kalıcıdır; değişiklik bir sonraki motor komutundan itibaren geçerlidir (süren komut etkilenmez). Ajan (Claude) çağrıları etkilenmez. Ücretsiz; insan kapısı değildir. Kilitliyken POST 423; geçersiz `kip` 400.
 
+### 4.16 Paralel üretim — `paralel_uretim` [B7]
+Aynı anda en çok **bir ajan (Claude) koşusu** ve **bir ağır motor komutu** (render, kontrol, kaynak analizi, döküm) çalışır; indirmeler (yt-dlp) ayrı bir şeritte sürer. Böylece bir iş ajanı beklerken öteki işin indirmesi ya da render'ı ilerler. İnsan kapıları aynen: her konu ve her metin ayrı onaylanır; ücretli ses yalnız metin onayından sonra.
+- `GET /api/durum` → `sira` nesnesine eklenir: `calisanlar: [{etiket, serit: "ajan"|"motor"|"ag"}]` (açık küme `serit`). Eski `calisan` alanı kalır: çalışanlardan ilki ya da `null`.
+- `GET /api/kuyruk` öğelerinde `sira` 0 artık birden çok öğede olabilir (çalışanlar); `serit` alanı eklenir.
+- Bütünlük kapısı değişmez: ajan koşarken korunan köklere kimse yazmaz. Motor çıktıları o sırada kapı dışı bir hazırlık alanına yazılır ve ajan koşusu yokken kısa bir taşıma penceresinde işin dizinine taşınır. Bu iç ayrıntıdır; istemci yalnız ilerlemeyi görür.
+
+### 4.17 Aynı konudan birden çok video — `ayni_konu_coklu` [B7]
+Amaç: aynı konudan farklı açılarla en çok 3 video üretip **en iyisini seçmek** (hepsini yüklemek değil).
+- Ayar: `GET /api/uretim` → `uretim.json` `{ayni_konu_en_cok: 1|2|3}` (1 = kapalı, varsayılan). `POST /api/uretim` `{ayni_konu_en_cok}` → 200 aynı gövde; geçersiz 400; kilitli 423.
+- Ek iş açma: yalnız `POST /api/kesif/:kimlik/konu` `{aday, ek: true}` (**insan kapısı 1**, her ek video ayrı tıklama). Ayar izin veriyorsa ve o adaydan açılmış iş sayısı sınırın altındaysa yeni iş açılır; adı `<ilk iş adı>-2` / `-3`. Değilse 409 `kod: "sinir"`. `ek` verilmezse bugünkü davranış (ikinci iş 409).
+- Ek iş kaynakları ilk işten paylaşır (yeniden indirme/analiz yok). Metin ajanına önceki işlerin onaylı metinleri "tekrarlama" diye verilir ve farklı bir açı istenir; kurgu kalıbı, müzik ve ilk 3 sn farklı seçilir. Her metin ayrı `metin-onayla` ister (**insan kapısı 2**); ücretli ses onaydan sonra.
+- İş kaydına eklenir: `kardes: {grup: string, sira: 1|2|3}` (grup = ilk işin adı; ilk işte de bulunur, yalnız ikinci iş açılınca).
+- Karşılaştırma: `GET /api/konu/:grup/karsilastir` → `karsilastir.json` `{grup, isler: [{ad, baslik, asama, durum, kanca, sure, kontrol: {dusen, uyari}, ozgunluk: [{ad, deger, birim}], kaynak_ortusme: number|null}]}`. `kaynak_ortusme` = bu işin kullandığı kaynak aralıklarının öteki işlerle ortak payı (0–1; ölçülemezse null). Toplam puan yoktur; seçimi kullanıcı yapar.
+- Ön kapı: iki iş arasında kaynak aralığı örtüşmesi %50'yi aşarsa kurgu reddedilir (ajan düzeltir).
+- YouTube "tekrarlı içerik" riski nedeniyle arayüz karşılaştırma ekranında "yalnız birini yükleyin" uyarısı gösterir.
+
+### 4.18 Yükleme kaydı ve kaynakların kendiliğinden temizliği — `yukleme_kaydi` [B8]
+**Kayıt nereden gelir.** YouTube'a Gizli yükleme uygulamanın dışında, yükleme becerisiyle (`.agents/skills/youtube-short-yukle`) yapılır. Beceri, yüklemeyi Studio'da doğruladıktan sonra tek bir JSON satırını **yükleme kaydına** ekler: `{"paket": "<yyyy-aa-gg-ad>", "video_id": "<11 karakter>", "url": "https://youtu.be/<id>", "gorunurluk": "gizli", "kanal": "<@etiket>", "zaman": "<ISO 8601>"}`. Kayıt dosyasının yolu tek yerdedir: `ayar.json > yukleme.kayit` (varsayılan `~/Library/Application Support/shorts-studyo/yuklemeler.jsonl`; bütünlük kapısının dışında, çünkü beceri uygulama açıkken de yazabilir). Sunucu bu dosyayı yalnız okur; bozuk satır atlanır; aynı paket için son satır geçerlidir.
+**Görünür alanlar.** `GET /api/is/:ad` ve `GET /api/paket/:kimlik` gövdesine `yukleme: {video_id, url, gorunurluk, kanal, zaman} | null` eklenir. `GET /api/bakim` `isler[]` öğelerine `yuklendi: boolean` eklenir.
+**Kendiliğinden temizlik.** Kaydı olan, bitmiş (`asama: "bitti"`), çalışmayan ve sırada olmayan işin kaynak videoları ve render ara dosyaları sunucu açılışında ve her iş bitiminde sıra boşken silinir (bakım temizliğiyle aynı güvenlik kuralları). Video, paket, onaylar, sesler ve iş kaydı silinmez. Kaynak silinince tek çekim yeniden üretme ve varyant yapılamaz (`kaynaklar_var: false`, 409 `kaynak_yok`). Ayar: `ayar.json > yukleme.kaynaklari_temizle` (varsayılan `true`).
+
 ## 5. Bugünkü gövdelere eklenen isteğe bağlı alanlar
 
 | Yer | Alan | Yetenek |
@@ -235,3 +259,5 @@ Ek (B4 son): `adaylar[].karakter` ve `ucret.govde_karakter` (düzenlenmiş kanca
 - 2026-11-30: B5 uygulandı: is_sil, is_yeniden_adlandir, paket_sil.
 - 2026-11-30: §4.15 motor önceliği (`oncelik`, B6; sözleşme).
 - 2026-11-30: B6 uygulandı: oncelik.
+- 2026-11-30: §4.16 paralel üretim, §4.17 aynı konudan çoklu video (B7; sözleşme).
+- 2026-11-30: §4.18 yükleme kaydı ve yüklenmiş işlerin kaynak temizliği (B8; sözleşme).
