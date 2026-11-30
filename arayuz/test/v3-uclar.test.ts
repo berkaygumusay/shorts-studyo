@@ -516,6 +516,7 @@ describe("ornekler/v3 sözleşmesi (örnek anahtar kümesi = gerçek yanıt)", (
       yetenekler: [ornek("yetenekler"), await json("/api/yetenekler")],
       "ajan-modeller": [ornek("ajan-modeller"), await json("/api/ajan/modeller")],
       oncelik: [ornek("oncelik"), await json("/api/oncelik")],
+      uretim: [ornek("uretim"), await json("/api/uretim")],
       "is-sureler": [ornek("is-sureler"), await json(`/api/is/${isAdi}/sureler`)],
       kontrol: [ornek("kontrol"), await json(`/api/is/${isAdi}/kontrol`)],
       cekimler: [ornek("cekimler"), await json(`/api/is/${isAdi}/cekimler`)],

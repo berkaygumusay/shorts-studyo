@@ -236,6 +236,8 @@ it("kilitliyken kayıtlı GET API uçlarının hiçbiri motor başlatmaz", async
   expect(yollar.filter((yol) => yol.includes(":")).sort()).toEqual(Object.keys(ornekler).sort());
   expect(yollar).toContain("/api/muzik");
   expect(yollar).toContain("/api/oncelik");
+  expect(yollar).toContain("/api/uretim");
+  expect(app.routes.some((r) => r.method === "POST" && r.path === "/api/uretim")).toBe(true);
 
   for (const yol of yollar) {
     const yanit = await ist(ornekler[yol] ?? yol);
@@ -386,6 +388,7 @@ describe("uç noktalar", () => {
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({ surum: 3, ozellikler: [...OZELLIKLER] });
     expect(OZELLIKLER).toEqual(expect.arrayContaining(["onceki_videolar", "ajan_modelleri", "yukleme_kaydi"]));
+    expect(OZELLIKLER).not.toContain("ayni_konu_coklu");
   });
 
   it("OZELLIKLER: anahtar biçimi ve tekrarsızlık", () => {

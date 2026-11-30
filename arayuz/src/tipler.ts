@@ -98,6 +98,7 @@ const KareUyarilariSemasi = z.array(z.object({ zaman: z.number(), neden: z.strin
 
 export const IsKaydiSemasi = z.object({
   aday: z.string(),
+  kardes: z.object({ grup: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/u), sira: z.literal([1, 2, 3]) }).optional(),
   oyun: OyunSemasi,
   tur: z.string(),
   baslik: z.string(),

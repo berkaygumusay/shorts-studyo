@@ -19,6 +19,7 @@ import { isKosusuVar, isSiliniyor, type IsAkisi } from "./is-akisi.js";
 import { IsAdiGirdisi, IsSilme, SilmeGirdisi } from "./is-silme.js";
 import type { KesifAkisi, TurTanimi } from "./kesif-akisi.js";
 import { Oncelik, OncelikGirdisi } from "./oncelik.js";
+import { UretimAyari, UretimGirdisi } from "./uretim-ayari.js";
 import type { Oturum } from "./oturum.js";
 import { ozgunlukOlustur } from "./ozgunluk.js";
 import { surelerOlustur } from "./sureler.js";
@@ -42,6 +43,7 @@ export type SunucuBagimliliklari = {
   sira: Sira;
   modeller: Pick<AjanModelleri, "durum" | "ayarla">;
   oncelik?: Pick<Oncelik, "durum" | "ayarla">;
+  uretimAyari?: Pick<UretimAyari, "durum" | "ayarla">;
   marka?: Pick<Marka, "durum" | "ayarla">;
   motor: Pick<Motor, "muzikListe" | "muzikAl" | "muzikSil" | "muzikKoku">;
   yayin: OlayYayini;
@@ -72,7 +74,7 @@ const SHA_DESENI = /^[0-9a-f]{64}$/;
 const KesifGirdisi = z.strictObject({ oyun_adi: z.string() });
 const OyunGirdisi = z.strictObject({ ad: z.string() });
 const TurGirdisi = z.strictObject({ anahtar: z.string() });
-const KonuGirdisi = z.strictObject({ aday: z.string() });
+const KonuGirdisi = z.strictObject({ aday: z.string(), ek: z.boolean().optional() });
 const ModelGirdisi = z.strictObject({ genel: z.string().optional(), asamalar: z.record(z.string(), z.string().nullable()).optional() });
 const VaryantGirdisi = z.strictObject({ kanca: z.unknown().optional(), ucretli_onay: z.unknown().optional() });
 const DuzeltGirdisi = z.strictObject({ not: z.string() });
@@ -121,6 +123,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
   const yuklemeler = () => yuklemeleriOku(yuklemeYolu());
   const marka = b.marka ?? new Marka({ depo: b.k.depo, isler: b.k.isler, sira: b.sira });
   const oncelik = b.oncelik ?? new Oncelik({ isler: b.k.isler, sira: b.sira });
+  const uretimAyari = b.uretimAyari ?? new UretimAyari({ isler: b.k.isler, sira: b.sira });
   const todolar = new Todolar(b.k.isler, b.sira, () => b.butunluk.kilitli);
   const hostlar = new Set([`127.0.0.1:${b.port}`, `localhost:${b.port}`]);
   const kokenler = new Set([`http://127.0.0.1:${b.port}`, `http://localhost:${b.port}`]);
@@ -308,7 +311,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     const kimlik = ad(c, "kimlik", "keşif kimliği");
     const g = await govdeOku(c, KonuGirdisi);
     if (g instanceof Response) return g;
-    return yanit(202, await b.is.konuSec(kimlik, g.aday));
+    return yanit(202, await (g.ek === true ? b.is.konuSec(kimlik, g.aday, true) : b.is.konuSec(kimlik, g.aday)));
   });
 
   app.post("/api/kesif/:kimlik/iptal", (c) => {
@@ -771,6 +774,14 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     if (g instanceof Response) return g;
     if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
     return yanit(200, oncelik.ayarla(g.kip));
+  });
+
+  app.get("/api/uretim", () => yanit(200, uretimAyari.durum()));
+  app.post("/api/uretim", async (c) => {
+    const g = await govdeOku(c, UretimGirdisi);
+    if (g instanceof Response) return g;
+    if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
+    return yanit(200, uretimAyari.ayarla(g));
   });
 
   // ---- SSE ----

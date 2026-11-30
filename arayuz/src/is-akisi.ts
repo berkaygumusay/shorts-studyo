@@ -27,6 +27,7 @@ import { ihlaliSinifla, kurbanKaydi, KURBAN_ILETISI } from "./ihlal.js";
 import { duzDosyayiKopyala, jsonOku, jsonYaz, paketiDegistir, yanKosuDizininiDenetle as taslakDizininiDenetle } from "./yan-kosu.js";
 import { CekimYenidenSonuc, VARYANT_AD_SONEKI, VARYANT_DOSYASI, VaryantKimligi, varyantArtiklariniSil, varyantDosyasiniOku, varyantIsAdi, varyantMetni, varyantlariEskit, type CekimYenidenDurumu, type VaryantKaydi } from "./varyantlar.js";
 import { anlatimZamanlariniDogrula, zamanAlanlariniEsle, zamanDizisiniEsle, zamanEsle } from "./varyant-zaman.js";
+import type { UretimAyari } from "./uretim-ayari.js";
 import { adGecerli, gercekYol, icinde, isYolu, type Kokler } from "./yollar.js";
 
 export type IsAkisiBagimliliklari = {
@@ -47,7 +48,10 @@ export type IsAkisiBagimliliklari = {
   /** Kanıt kartlı çekimlerde kaynak video boyutu ölçer (varsayılan ffprobe); testlerde enjekte edilir. */
   boyutOlcer?: BoyutOlcer;
   marka?: () => MarkaDurumu;
+  uretimAyari?: Pick<UretimAyari, "durum">;
 };
+
+type AdayIsi = { ad: string; kayit: IsKaydi | null };
 
 const AZAMI_AD = 64;
 const AZAMI_NOT = 500;
@@ -393,15 +397,17 @@ export class IsAkisi {
     }
   }
 
-  async konuSec(kesifKimligi: string, aday: string): Promise<IsKaydi> {
-    // ---- eşzamanlı bölüm: hiçbir await yok ----
+  async konuSec(kesifKimligi: string, aday: string, ek = false): Promise<IsKaydi> {
     this.kilitDenetle();
     this.bosta();
     const kesif = this.b.kesifOku(kesifKimligi);
     if (kesif === null) throw new Bulunamadi(`keşif bulunamadı: ${kesifKimligi}`);
     const kart = kesif.konular.find((c) => c.aday === aday);
     if (kart === undefined) throw new Bulunamadi(`konu bulunamadı: ${aday}`);
-    if (kesif.durum !== "konu_bekliyor") throw new Cakisma("keşif konu seçimi beklemiyor");
+    const ekIsler = ek === true
+      ? this.adayIsleri(aday).filter((i) => i.kayit?.kurcalandi !== true && !isSiliniyor(this.b.k.isler, i.ad))
+      : [];
+    if (ekIsler.length === 0 && kesif.durum !== "konu_bekliyor") throw new Cakisma("keşif konu seçimi beklemiyor");
     if (!kart.tiklanabilir) throw new Reddedildi(kart.neden_tiklanamaz ?? "bu konu seçilemez");
     if (kesif.oyun === null) throw new Cakisma("keşif kaydında oyun yok");
     if (kesif.secilen_tur === null || kesif.secilen_tur === "") throw new Reddedildi("keşif kaydında tür yok");
@@ -411,31 +417,38 @@ export class IsAkisi {
     const rez = "aday:" + aday;
     if (!this.b.rezervasyon.al(rez)) throw new Cakisma("bu konu için iş zaten başlatılıyor");
     try {
-      // Bu adayın TÜM işleri değerlendirilir: kurcalanmış işler yeniden kullanılmaz (yeni ad alınır); kurcalanmamış
-      // işlerden biri bile çalışıyor/sırada/bitmiş/okunamıyorsa Cakisma; hepsi onayı hiç tamamlanmamış, durmuş işlerse
-      // ilki yeni tıklamayla aynı adla yeniden başlar.
-      const guvenilir = this.adayIsleri(aday).filter((i) => !(i.kayit !== null && i.kayit.kurcalandi === true));
-      let degisecek: string | null = null;
-      if (guvenilir.length > 0) {
-        const durabilir = (i: { ad: string; kayit: IsKaydi | null }): boolean =>
+      const ekIs = ekIsler.length > 0 ? this.ekIsSec(ekIsler) : null;
+      let ad: string;
+      let kardes: IsKaydi["kardes"] = ekIs?.kardes;
+      if (ekIs !== null) {
+        this.diskDenetle();
+        ad = ekIs.ad;
+      } else {
+        // Kurcalanmış işler yeniden kullanılmaz; hepsi onayı tamamlamadan durmuşsa ilk iş yeniden başlar.
+        const guvenilir = this.adayIsleri(aday).filter((i) => i.kayit?.kurcalandi !== true);
+        const durabilir = (i: AdayIsi): boolean =>
           i.kayit !== null && i.kayit.adimlar.onay !== "bitti" && (i.kayit.durum === "hata" || i.kayit.durum === "durduruldu" || i.kayit.durum === "yarida");
         if (!guvenilir.every(durabilir)) throw new Cakisma("bu konu için iş zaten var");
-        degisecek = guvenilir[0]!.ad;
-      }
-      this.diskDenetle();
+        this.diskDenetle();
 
-      const { oyun_slug: oyunSlug } = await this.b.motor.kimlik(oyun.kisa_ad, kart.baslik);
-      const { kuyruk_dizini: kuyrukDizini } = await this.b.motor.kimlik(oyun.ad);
-      this.kuyrukDizinleri.set(oyun.ad, kuyrukDizini);
-      // await sonrası: ad seçimi ile bellek kaydı arasında await yok (iki iş aynı adı alamaz).
-      const konuSlug = aday.includes("--") ? aday.slice(aday.indexOf("--") + 2) : aday;
-      let ad: string;
-      if (degisecek !== null && this.durmusMu(degisecek)) ad = degisecek;
-      else ad = this.adSec(oyunSlug, konuSlug);
+        const { oyun_slug: oyunSlug } = await this.b.motor.kimlik(oyun.kisa_ad, kart.baslik);
+        const { kuyruk_dizini: kuyrukDizini } = await this.b.motor.kimlik(oyun.ad);
+        this.kuyrukDizinleri.set(oyun.ad, kuyrukDizini);
+        const degisecek = guvenilir[0];
+        // Ad seçimi ile bellek kaydı arasında await yok (iki iş aynı adı alamaz).
+        if (degisecek !== undefined && this.durmusMu(degisecek.ad)) {
+          ad = degisecek.ad;
+          kardes = degisecek.kayit?.kardes;
+        } else {
+          const konuSlug = aday.includes("--") ? aday.slice(aday.indexOf("--") + 2) : aday;
+          ad = this.adSec(oyunSlug, konuSlug);
+        }
+      }
       const simdi = this.simdi();
       const adimlar = Object.fromEntries(ADIMLAR.map((a) => [a, "bekliyor"])) as IsKaydi["adimlar"];
       const kayit: IsKaydi = {
         aday,
+        ...(kardes === undefined ? {} : { kardes }),
         oyun,
         tur,
         baslik: kart.baslik,
@@ -461,6 +474,10 @@ export class IsAkisi {
         kurcalandi: false,
       };
       this.girisYaz(ad, kayit);
+      const ilk = ekIs?.ilk;
+      if (ilk?.kayit && ilk.kayit.kardes === undefined) {
+        this.girisYaz(ilk.ad, { ...ilk.kayit, kardes: { grup: ilk.ad, sira: 1 } });
+      }
       this.kuyrugaAl(ad, "hazirlik", (sinyal, takip) => this.hazirlikKosusu(ad, sinyal, takip));
       return structuredClone(kayit);
     } finally {
@@ -1313,8 +1330,8 @@ export class IsAkisi {
    * Bu adayın bütün işleri (ada göre sıralı). Bellekteki kayıtlara önce bakılır: çalışan işin is.json'ına (motor
    * yazıyor olabilir) dokunulmaz. Diskte yalnız aday anahtarı okunabilen işler eşleşir; tam kayıt okunamıyorsa `kayit` null olur.
    */
-  private adayIsleri(aday: string): { ad: string; kayit: IsKaydi | null }[] {
-    const sonuc: { ad: string; kayit: IsKaydi | null }[] = [];
+  private adayIsleri(aday: string): AdayIsi[] {
+    const sonuc: AdayIsi[] = [];
     for (const [ad, k] of this.bellek) if (k.aday === aday) sonuc.push({ ad, kayit: k });
     for (const ad of isListele(this.b.k)) {
       if (this.bellek.has(ad)) continue;
@@ -1333,6 +1350,29 @@ export class IsAkisi {
       sonuc.push({ ad, kayit });
     }
     return sonuc.sort((p, q) => (p.ad < q.ad ? -1 : p.ad > q.ad ? 1 : 0));
+  }
+
+  private ekIsSec(isler: AdayIsi[]): { ad: string; kardes: NonNullable<IsKaydi["kardes"]>; ilk: AdayIsi | undefined } {
+    const sinir = this.b.uretimAyari?.durum().ayni_konu_en_cok ?? 1;
+    if (isler.length >= sinir) throw new Cakisma(`bu konudan en çok ${sinir} video açılabilir`, "sinir");
+
+    const mevcutGrup = isler.find((i) => i.kayit?.kardes)?.kayit?.kardes?.grup;
+    const sirali = isler.filter((i) => i.kayit !== null).sort((a, b) => a.kayit!.olusturma.localeCompare(b.kayit!.olusturma));
+    const grup = mevcutGrup ?? sirali[0]?.ad;
+    if (grup === undefined) throw new Cakisma("bu konu için iş zaten var");
+    const ilk = isler.find((i) => i.ad === grup);
+    if (ilk?.kayit && gercekYol(isYolu(this.b.k, ilk.ad)) !== path.join(this.#islerGercek, ilk.ad)) {
+      throw new Reddedildi("iş dizini beklenen yerde değil");
+    }
+
+    for (const sira of [2, 3] as const) {
+      const sonek = `-${sira}`;
+      const ad = grup.slice(0, AZAMI_AD - sonek.length) + sonek;
+      if (isler.some((i) => i.kayit?.kardes?.grup === grup && i.kayit.kardes.sira === sira)) continue;
+      if (this.bellek.has(ad) || fs.lstatSync(isYolu(this.b.k, ad), { throwIfNoEntry: false }) || isSiliniyor(this.b.k.isler, ad)) continue;
+      return { ad, kardes: { grup, sira }, ilk };
+    }
+    throw new Cakisma("bu konu için boş ek iş adı yok");
   }
 
   private adSec(oyunSlug: string, konuSlug: string): string {
@@ -1413,6 +1453,9 @@ export class IsAkisi {
 
   /** Sıranın içinden: bellek ve disk birlikte. Yazım başarısızsa kayıt bellekte kalır. */
   private yaz(ad: string, kayit: IsKaydi, ilkDisk = false, sureTutarla = true): IsKaydi {
+    // Koşu sürerken açılan kardeş, koşunun await öncesinde okuduğu kayıtta henüz bulunmayabilir.
+    const kardes = this.bellek.get(ad)?.kardes;
+    if (kayit.kardes === undefined && kardes !== undefined) kayit = { ...kayit, kardes };
     kayit = this.baslikEkle(ad, kayit);
     const yeni = { ...(sureTutarla ? this.sureTutarla(ad, kayit) : kayit), guncelleme: this.simdi() };
     if (ilkDisk) {
@@ -1853,6 +1896,26 @@ export class IsAkisi {
     return t.cikti;
   }
 
+  private oncekiMetinler(ad: string, kayit: IsKaydi): string[] {
+    if (kayit.kardes === undefined) return [];
+    const grup = kayit.kardes.grup;
+    const digerleri = this.adayIsleri(kayit.aday)
+      .filter((i) => i.ad !== ad && i.kayit?.kardes?.grup === grup && i.kayit.kurcalandi !== true && !isSiliniyor(this.b.k.isler, i.ad))
+      .sort((a, b) => a.kayit!.kardes!.sira - b.kayit!.kardes!.sira);
+    const metinler: string[] = [];
+    for (const diger of digerleri) {
+      try {
+        if (gercekYol(isYolu(this.b.k, diger.ad)) !== path.join(this.#islerGercek, diger.ad)) continue;
+        const metin = (this.onayliMetinOku(diger.ad) ?? this.taslakOku(diger.ad)?.cikti.metin)?.trim();
+        if (metin) metinler.push(metin.slice(0, AZAMI_METIN));
+      } catch {
+        // Önceki metin okunamıyorsa eldeki diğer metinlerle devam et.
+      }
+      if (metinler.length === 2) break;
+    }
+    return metinler;
+  }
+
   // ---- iç: koşular ----
 
   private async hazirlikKosusu(ad: string, sinyal: AbortSignal, takip: Takip): Promise<void> {
@@ -1903,11 +1966,13 @@ export class IsAkisi {
       kayit = this.adimBasla(ad, "metin", takip);
       takip.asama = "ajan (metin)";
       const kaynaklar = this.kaynaklariOku(ad);
+      const onceki_metinler = this.oncekiMetinler(ad, kayit);
       this.olay(ad, "ajan", "metin için ajan başlıyor");
       const { cikti, oturum } = await this.ajanCalistir(
         ad,
         "metin",
-        { oyun: kayit.oyun, tur: kayit.tur, baslik: kayit.baslik, aciklama: this.konuAciklamasi(kayit), kaynaklar, is_dizini: isYolu(k, ad) },
+        { oyun: kayit.oyun, tur: kayit.tur, baslik: kayit.baslik, aciklama: this.konuAciklamasi(kayit), kaynaklar, is_dizini: isYolu(k, ad),
+          ...(onceki_metinler.length === 0 ? {} : { onceki_metinler }) },
         MetinCiktisiSemasi,
         kayit.oturum,
         sinyal,
