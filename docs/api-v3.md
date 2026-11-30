@@ -91,6 +91,10 @@ varyant, kısayol ya da toplu işlem bunları geçemez. Ücretli çağrı doğur
 | `paralel_uretim` | 4.16 | B7 |
 | `ayni_konu_coklu` | 4.17 | B7 |
 | `yukleme_kaydi` | 4.18 | B8 |
+| `canli_surec` | 4.19 | B9 |
+| `yayin_varyasyonlari` | 4.20 | B9 |
+| `uygulamadan_yukle` | 4.21 | B9 (tasarım) |
+| `oyun_kucuk_resmi` | 4.22 | B9 |
 
 ### 4.2 Aşama süreleri — `asama_sureleri`
 `GET /api/is/:ad/sureler` → `is-sureler.json`
@@ -217,6 +221,27 @@ Amaç: aynı konudan farklı açılarla en çok 3 video üretip **en iyisini se�
 **Görünür alanlar.** `GET /api/is/:ad` ve `GET /api/paket/:kimlik` gövdesine `yukleme: {video_id, url, gorunurluk, kanal, zaman} | null` eklenir. `GET /api/bakim` `isler[]` öğelerine `yuklendi: boolean` eklenir.
 **Kendiliğinden temizlik.** Kaydı olan, bitmiş (`asama: "bitti"`), çalışmayan ve sırada olmayan işin kaynak videoları ve render ara dosyaları sunucu açılışında ve her iş bitiminde sıra boşken silinir (bakım temizliğiyle aynı güvenlik kuralları). Video, paket, onaylar, sesler ve iş kaydı silinmez. Kaynak silinince tek çekim yeniden üretme ve varyant yapılamaz (`kaynaklar_var: false`, 409 `kaynak_yok`). Ayar: `ayar.json > yukleme.kaynaklari_temizle` (varsayılan `true`).
 
+### 4.19 Canlı süreç verisi — `canli_surec` [B9]
+SSE olay adı ve `tur` kümesi değişmez (§3); olaya yalnız isteğe bağlı alanlar eklenir.
+- **Keşif kaydı** (`GET /api/kesif/:kimlik`): `kesif_asamasi: "tarama"|"dogrulama"|"siralama"|null` (açık küme; o an süren alt aşama), `tarama_baslangici: ISO|null`, `hata_asamasi: string|null` (hata hangi alt aşamada çıktı), `kalan_sure_tahmini_ms: number|null` (geçmiş taramaların ortancasından; yoksa null, uydurulmaz).
+- **Olay** (`olay.json`): isteğe bağlı `ilerleme: {yuzde: 0–100|null, kalan_sure_tahmini_ms: number|null}` (motorun bildirdiği ya da aşama sürelerinden; bilinmiyorsa null) ve isteğe bağlı `ek` nesnesi; `ek.cesit` açık küme:
+  - `bulunan_video`: `{cesit, id, baslik, kanal, url, kucuk_resim_url}` (keşif taramasında bulunan her aday video; `kucuk_resim_url` YouTube'un `i.ytimg.com` adresi; istemci doğrudan yükler).
+  - `kesif_asamasi`: `{cesit, asama}` (alt aşama değişince).
+  - `son_kare`: `{cesit, medya_anahtari, uretim_zamani}` (render sürerken en çok 2 sn'de bir; `GET /api/is/:ad/medya/<medya_anahtari>` ile JPEG, 540 px; son kare yalnız son hâli tutulur).
+  - `ses_zarfi`: `{cesit, ornek_araligi_ms, tepe_degerleri: number[]}` (seslendirme bitince bir kez; 0–1 arası tepe değerleri, en çok 600 öğe).
+- Olay hızı: `son_kare` ve `ilerleme` iş başına saniyede en çok 1; olay günlüğü dosyasına yazılmaz (yalnız canlı akış), böylece günlük şişmez.
+
+### 4.20 Başlık, açıklama ve hashtag varyasyonları — `yayin_varyasyonlari` [B9]
+`GET /api/is/:ad/yayin` gövdesine (§4.12) eklenir: `varyasyonlar: {basliklar: string[] (3–5), aciklamalar: string[] (2–3), hashtag: [{etiket, neden, kaynak: "konu"|"guncel"}]}` ve `secim: {baslik, aciklama, hashtag: string[], kapak: number}`.
+- `POST /api/is/:ad/yayin/secim` `{baslik?, aciklama?, hashtag?, kapak?}` → 200 `secim`. Başlık ≤ 100, açıklama ≤ 5000 karakter, hashtag en çok 15 (her biri `#` + harf/rakam, ≤ 40); paket `YAYIN.md`'si güncellenir. Ücretsiz.
+- `POST /api/is/:ad/yayin/oner` `{}` → 202: yayın ajanı (abonelik; ücretli ses yok) varyasyonları yeniden üretir. `guncel` hashtag'ler YouTube aramasında konuya uygun son 30 günün sık geçen etiketlerinden derlenir (kaynak gösterilir); tutmazsa yalnız `konu` etiketleri döner. Kanala özgü sabit etiketler kanal ayarından okunur (sabit kod yok).
+
+### 4.21 Uygulamadan Gizli yükleme — `uygulamadan_yukle` [B9, tasarım; uygulanabilirlik ayrıca araştırılacak]
+`POST /api/is/:ad/yukle` `{gorunurluk: "gizli", onay: <ad>}` → 202. Yalnız bitmiş, kontrolden geçmiş, paketli işte; kullanıcının açık tıklamasıyla. Yükleme becerisiyle (`.agents/skills/youtube-short-yukle`) aynı kurallar: yalnız Gizli; herkese açma, planlama, paylaşma yok. Durum `GET /api/is/:ad/yukleme` → `{durum: "yok"|"sirada"|"calisiyor"|"bitti"|"hata", hata, yukleme}`; başarıda §4.18 kaydı yazılır. Tarayıcıda oturum ve Studio etkileşimi gerektirdiğinden uygulama yolu (ajan + tarayıcı) ayrı karar ister; bu bölüm yalnız arayüz sözleşmesidir.
+
+### 4.22 Oyun küçük resmi — `oyun_kucuk_resmi` [B9]
+`GET /api/oyun/:kisa_ad/kucuk-resim` → JPEG (400x225) ya da 404. Kaynak: oyunun resmî yayıncı/mağaza sayfasındaki tanıtım görseli (yerel önbelleğe bir kez indirilir; `kaynak.json`'da URL ve lisans notu tutulur; yalnız uygulama içinde gösterilir, videoya girmez). Görsel bulunamazsa 404 ve arayüz baş harf rozeti gösterir. `GET /api/turler` ve keşif kaydı oyun nesnesine `kucuk_resim: "/api/oyun/<kisa_ad>/kucuk-resim" | null` eklenir.
+
 ## 5. Bugünkü gövdelere eklenen isteğe bağlı alanlar
 
 | Yer | Alan | Yetenek |
@@ -262,3 +287,4 @@ Ek (B4 son): `adaylar[].karakter` ve `ucret.govde_karakter` (düzenlenmiş kanca
 - 2026-11-30: §4.16 paralel üretim, §4.17 aynı konudan çoklu video (B7; sözleşme).
 - 2026-11-30: §4.18 yükleme kaydı ve yüklenmiş işlerin kaynak temizliği (B8; sözleşme).
 - 2026-11-30: B8 uygulandı: yukleme_kaydi.
+- 2026-11-30: §4.19–4.22 canlı süreç verisi, yayın varyasyonları, uygulamadan Gizli yükleme (tasarım), oyun küçük resmi (B9; sözleşme).
