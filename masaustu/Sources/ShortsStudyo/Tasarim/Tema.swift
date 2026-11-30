@@ -24,6 +24,7 @@ enum Tema {
     /// Kart içi eylem çağrısı çerçevesi.
     static let cizgiEylem = Color.white.opacity(0.24)
     static let kareKarartma = Color.black.opacity(0.35)
+    static let secilemezPerde = Color.black.opacity(0.55)
     static let kareEtiketZemin = Color.black.opacity(0.65)
     static let guvenliAlanZemin = Color.black.opacity(0.45)
     static let cizgiBelirgin = Color.white.opacity(0.16)

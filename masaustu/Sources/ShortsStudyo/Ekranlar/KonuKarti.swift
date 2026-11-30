@@ -42,18 +42,19 @@ struct KonuKarti: View {
         let metin = konuKartMetni(konu)
         let kanit = konuKaniti(konu)
         let kanitYazisi = kanitMetni(kanit)
+        let secilebilir = konuGruplari([konu]).secilemez.isEmpty
 
         Button(action: sec) {
             VStack(alignment: .leading, spacing: 0) {
-                gorselBolgesi(metin)
+                gorselBolgesi(metin, secilebilir: secilebilir)
 
                 VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
                     Text(verbatim: konu.baslik)
                         .font(Tema.Yazi.baslik2)
-                        .foregroundStyle(konu.tiklanabilir ? Tema.parlak : Tema.ortaGumus)
+                        .foregroundStyle(secilebilir ? Tema.parlak : Tema.ortaGumus)
                         .lineLimit(1)
                     Text(verbatim: konu.aciklama)
-                        .font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+                        .font(Tema.Yazi.ikincil).foregroundStyle(secilebilir ? Tema.ortaGumus : Tema.solukGumus)
                         .lineLimit(2)
 
                     KanitNoktalari(kanal: kanit.kanal)
@@ -75,16 +76,21 @@ struct KonuKarti: View {
         .accessibilityAddTraits(secili ? .isSelected : [])
     }
 
-    private func gorselBolgesi(_ metin: KonuKartMetni) -> some View {
+    private func gorselBolgesi(_ metin: KonuKartMetni, secilebilir: Bool) -> some View {
         let kareler = konuKareleri(konu)
-        let griTon = konu.tiklanabilir ? 0.0 : 1.0
-        let opaklik = konu.tiklanabilir ? 1.0 : 0.55
+        let griTon = secilebilir ? 0.0 : 1.0
 
         return ZStack(alignment: .topLeading) {
             KonuKaresiGorunumu(kare: kareler.first, etiket: konu.baslik, kose: 0)
                 .frame(maxWidth: .infinity)
                 .grayscale(griTon)
-                .opacity(opaklik)
+                .overlay {
+                    if !secilebilir {
+                        Rectangle().fill(Tema.secilemezPerde)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
 
             if konu.onerilen {
                 Rozet(metin: "Önerilen", tur: .parlak)
@@ -113,7 +119,13 @@ struct KonuKarti: View {
                                 RoundedRectangle(cornerRadius: kose).strokeBorder(Tema.cizgiBelirgin, lineWidth: 1)
                             }
                             .grayscale(griTon)
-                            .opacity(opaklik)
+                            .overlay {
+                                if !secilebilir {
+                                    Rectangle().fill(Tema.secilemezPerde)
+                                        .allowsHitTesting(false)
+                                        .accessibilityHidden(true)
+                                }
+                            }
                     }
                 }
                 .padding(Tema.Bosluk.s)

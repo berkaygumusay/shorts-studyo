@@ -55,7 +55,7 @@ struct SonOyunIzgarasi: View {
         let kareKaynagi = oyunKaresiKaynagi(durum: model.durum)
         let sigan = Int((genislik + Tema.Boy.oluk) / (Tema.Boy.sonOyunKartEnAz + Tema.Boy.oluk))
         let sutunlar = Array(repeating: GridItem(.flexible(minimum: 0), spacing: Tema.Boy.oluk),
-                             count: min(max(4, sigan), oyunlar.count))
+                             count: max(4, sigan))
         VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
             SayfaBolumu(metin: "Son oyunlar")
             LazyVGrid(columns: sutunlar, spacing: Tema.Boy.oluk) {
