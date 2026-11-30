@@ -209,6 +209,7 @@ export async function bakimOlc(k: Kokler, s: BakimSecenekleri): Promise<BakimYan
   let paketAdet = 0;
   for (const ad of (await altDizinler(k.inceleme)).sort()) {
     if (y.eksik) break;
+    if (ad.startsWith(".")) continue;
     const p = path.join(k.inceleme, ad);
     if (!(await dizinMi(p))) continue;
     paketAdet++;

@@ -15,7 +15,8 @@ import { isPaketiKoku, medyaYaniti, medyaYolu, paketMedyaYolu, varyantMedyaYolu 
 import { araSil, kaynaklariSil, type Motor } from "./motor.js";
 import { IsMuzikGirdisi, MuzikAlGirdisi, muzikBilgisiOku, muzikKimligi, muzikMedyaYaniti } from "./muzik.js";
 import { kimlikCoz, paketBul, paketleriListele, paketOku, tamAdVar, uygulamaPaketleri, yayinPaketiOku, type Dislama } from "./paketler.js";
-import { isKosusuVar, type IsAkisi } from "./is-akisi.js";
+import { isKosusuVar, isSiliniyor, type IsAkisi } from "./is-akisi.js";
+import { IsAdiGirdisi, IsSilme, SilmeGirdisi } from "./is-silme.js";
 import type { KesifAkisi, TurTanimi } from "./kesif-akisi.js";
 import type { Oturum } from "./oturum.js";
 import { ozgunlukOlustur } from "./ozgunluk.js";
@@ -29,7 +30,8 @@ import { API_SURUMU, OZELLIKLER } from "./yetenekler.js";
 import { adGecerli, type Kokler } from "./yollar.js";
 
 export type KesifArayuzu = Pick<KesifAkisi, "baslat" | "oyunSec" | "turSec" | "oku" | "listele">;
-export type IsArayuzu = Pick<IsAkisi, "konuSec" | "oku" | "taslakOku" | "onayliMetinOku" | "metniDuzelt" | "metniOnayla" | "durdur" | "surdur" | "listele" | "taslakIste" | "taslakDurumu" | "stilAyarla" | "muzikAyarla" | "muzikDegisimDurumu" | "cekimYeniden" | "cekimYenidenDurumu" | "varyantBaslat" | "varyantlarOku" | "varyantMedyaPaketi">;
+export type IsArayuzu = Pick<IsAkisi, "konuSec" | "oku" | "taslakOku" | "onayliMetinOku" | "metniDuzelt" | "metniOnayla" | "durdur" | "surdur" | "listele" | "taslakIste" | "taslakDurumu" | "stilAyarla" | "muzikAyarla" | "muzikDegisimDurumu" | "cekimYeniden" | "cekimYenidenDurumu" | "varyantBaslat" | "varyantlarOku" | "varyantMedyaPaketi">
+  & Partial<Pick<IsAkisi, "basligiAyarla" | "unut">>;
 
 export type SunucuBagimliliklari = {
   k: Kokler;
@@ -158,9 +160,16 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     if (c.req.method === "HEAD") return new Response(null, { status: 405, headers: { Allow: "GET, POST" } });
     const site = c.req.header("sec-fetch-site");
     if (site !== undefined && site !== "same-origin" && site !== "none") return yanit(403, { hata: "yalnız aynı kökenden istek kabul edilir" });
-    if (c.req.method !== "GET") {
-      if (c.req.header("x-arayuz") !== "1") return yanit(403, { hata: "X-Arayuz başlığı gerekli" });
-      if (!oturumAcma && b.butunluk.kilitli) return yanit(423, { hata: KILIT_ILETISI });
+    const yazma = c.req.method !== "GET";
+    if (yazma && c.req.header("x-arayuz") !== "1") return yanit(403, { hata: "X-Arayuz başlığı gerekli" });
+    const isAdi = /^\/api\/is\/([^/]+)(?:\/|$)/u.exec(c.req.path)?.[1];
+    if (isAdi !== undefined && adGecerli(isAdi) && isSiliniyor(b.k.isler, isAdi)) {
+      return yanit(404, { hata: `iş bulunamadı: ${isAdi}` });
+    }
+    if (yazma && !oturumAcma && b.butunluk.kilitli) {
+      // İş silme kaydın varlığını kilitten önce denetler.
+      const isSilme = c.req.method === "POST" && /^\/api\/is\/[^/]+\/sil$/u.test(c.req.path);
+      if (!isSilme) return yanit(423, { hata: KILIT_ILETISI });
     }
     await next();
   });
@@ -381,22 +390,48 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
 
   // ---- önceki videolar: uygulamanın üretmediği inceleme paketleri (salt okunur) ----
   // Uygulamanın bir işinin `paket` alanı aynı gerçek yolu gösteriyorsa o paket burada yoktur (iş ekranı gösterir).
-  const dislama = (): Dislama => {
+  const dislama = (bekleyenleriYaz = true): Dislama => {
     const yollar: (string | null)[] = [];
-    for (const adi of b.is.listele()) {
+    for (const adi of b.is.listele(bekleyenleriYaz)) {
       try {
-        yollar.push(b.is.oku(adi)?.paket ?? null);
+        yollar.push(b.is.oku(adi, bekleyenleriYaz)?.paket ?? null);
       } catch {
         /* bozuk iş kaydı listeyi bozmaz */
       }
     }
-    return { yollar: uygulamaPaketleri(yollar), kayit: (ad) => b.is.oku(ad) };
+    return { yollar: uygulamaPaketleri(yollar), kayit: (ad) => b.is.oku(ad, bekleyenleriYaz) };
   };
   const paketKimligi = (c: Context): string => {
     const kimlik = c.req.param("kimlik") ?? "";
     if (kimlikCoz(kimlik) === null) throw new Bulunamadi("paket bulunamadı");
     return kimlik;
   };
+
+  const silme = new IsSilme({
+    k: b.k, is: b.is, sira: b.sira, todolar, kilitli: () => b.butunluk.kilitli,
+    dislama: () => dislama(false),
+  });
+
+  app.post("/api/is/:ad/ad", async (c) => {
+    const isAdi = ad(c, "ad", "iş adı");
+    const g = await govdeOku(c, IsAdiGirdisi);
+    if (g instanceof Response) return g;
+    if (!b.is.basligiAyarla) throw new Error("iş başlığı yazılamadı");
+    return yanit(200, b.is.basligiAyarla(isAdi, g.baslik));
+  });
+  app.get("/api/is/:ad/silme-onizleme", async (c) => yanit(200, await silme.isOnizle(ad(c, "ad", "iş adı"))));
+  app.post("/api/is/:ad/sil", async (c) => {
+    const isAdi = ad(c, "ad", "iş adı");
+    silme.isSilmeKaydi(isAdi);
+    const g = await govdeOku(c, SilmeGirdisi);
+    return g instanceof Response ? g : yanit(200, await silme.isSil(isAdi, g.onay));
+  });
+  app.get("/api/paket/:kimlik/silme-onizleme", async (c) => yanit(200, await silme.paketOnizle(paketKimligi(c))));
+  app.post("/api/paket/:kimlik/sil", async (c) => {
+    const kimlik = paketKimligi(c);
+    const g = await govdeOku(c, SilmeGirdisi);
+    return g instanceof Response ? g : yanit(200, await silme.paketSil(kimlik, g.onay));
+  });
 
   app.get("/api/paketler", () => yanit(200, { paketler: paketleriListele(b.k, dislama()) }));
 
@@ -798,7 +833,10 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
 
   app.onError((e) => {
     const durum = hataKodu(e);
-    if (durum !== null) return yanit(durum, { hata: e.message, ...(e instanceof Cakisma && e.kod !== undefined ? { kod: e.kod } : {}) });
+    if (durum !== null) {
+      const kod = e instanceof Cakisma || e instanceof GecersizGirdi ? e.kod : undefined;
+      return yanit(durum, { hata: e.message, ...(kod !== undefined ? { kod } : {}) });
+    }
     // Yalnız hata türü yazılır: iletide yol/sır olabilir, URL'de belirteç olabilir.
     console.error(`sunucu hatası: ${e instanceof Error ? e.name : typeof e}`);
     return yanit(500, { hata: "sunucu hatası" });

@@ -225,9 +225,11 @@ it("kilitliyken kayıtlı GET API uçlarının hiçbiri motor başlatmaz", async
     "/api/is/:ad/taslak": "/api/is/iyi/taslak",
     "/api/is/:ad/yayin": "/api/is/iyi/yayin",
     "/api/is/:ad/olaylar": "/api/is/iyi/olaylar",
+    "/api/is/:ad/silme-onizleme": "/api/is/iyi/silme-onizleme",
     "/api/paket/:kimlik": "/api/paket/2026-11-21-bigfoot",
     "/api/paket/:kimlik/medya/:anahtar": "/api/paket/2026-11-21-bigfoot/medya/video",
     "/api/paket/:kimlik/kontrol": "/api/paket/2026-11-21-bigfoot/kontrol",
+    "/api/paket/:kimlik/silme-onizleme": "/api/paket/2026-11-21-bigfoot/silme-onizleme",
     "/api/muzik/:kimlik/medya": "/api/muzik/m-abcdefghij/medya",
   };
   const yollar = app.routes.filter((r) => r.method === "GET" && r.path.startsWith("/api/")).map((r) => r.path);

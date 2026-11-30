@@ -67,6 +67,21 @@ function yarimPaketMi(dislama: Dislama, ad: string, paketGunu: string): boolean 
   return g !== null && g <= paketGunu;
 }
 
+export const paketSilmeGunluguYolu = (inceleme: string, kimlik: string): string =>
+  path.join(inceleme, `.silme-paket-${kimlik}.json`);
+
+export function uygulamaninPaketiMi(k: Kokler, kimlik: string, dislama: Dislama): boolean {
+  const c = kimlikCoz(kimlik);
+  if (c === null) return false;
+  try {
+    const dizin = path.join(gercekYol(k.inceleme), kimlik);
+    return fs.lstatSync(dizin).isDirectory() && fs.realpathSync.native(dizin) === dizin &&
+      (dislama.yollar.has(dizin) || yarimPaketMi(dislama, c.ad, c.tarih));
+  } catch {
+    return false;
+  }
+}
+
 /** Dizin içinde bu ad HARFİ HARFİNE var mı (büyük/küçük harfi duyarsız dosya sistemi `Bigfoot.mp4`'ü `bigfoot.mp4` saymasın). */
 export function tamAdVar(dizin: string, ad: string): boolean {
   try {
@@ -94,7 +109,8 @@ export function paketBul(k: Kokler, kimlik: string, dislama: Dislama): (PaketOze
     const dizin = path.join(kok, kimlik);
     const st = fs.lstatSync(dizin);
     if (!st.isDirectory()) return null; // bağ, dosya vb. değil
-    if (gercekYol(dizin) !== dizin || dislama.yollar.has(dizin) || yarimPaketMi(dislama, c.ad, c.tarih)) return null;
+    if (gercekYol(dizin) !== dizin || dislama.yollar.has(dizin) || yarimPaketMi(dislama, c.ad, c.tarih) ||
+        fs.lstatSync(paketSilmeGunluguYolu(kok, kimlik), { throwIfNoEntry: false }) !== undefined) return null;
     if (!duzDosyaMi(path.join(dizin, `${c.ad}.mp4`))) return null;
     return { kimlik, ad: c.ad, tarih: c.tarih, dizin };
   } catch {

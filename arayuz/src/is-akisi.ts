@@ -124,6 +124,12 @@ export function isKosusuVar(sira: Pick<Sira, "calisan" | "bekleyenler">, ad: str
   });
 }
 
+export const isSilmeGunluguYolu = (isler: string, ad: string): string => path.join(isler, `.silme-${ad}.json`);
+
+export function isSiliniyor(isler: string, ad: string): boolean {
+  return fs.lstatSync(isSilmeGunluguYolu(isler, ad), { throwIfNoEntry: false }) !== undefined;
+}
+
 /** Koşu türü: hazırlık/üretim durdurulunca `durduruldu`; yan koşular (düzelt/denetle) `bekliyor`a döner. */
 type Tur = "hazirlik" | "yan" | "uretim";
 type Takip = { adim: Adim | null; asama: string; durumKoru?: boolean };
@@ -198,6 +204,8 @@ export class IsAkisi {
   private readonly bellek = new Map<string, IsKaydi>();
   /** Diske henüz yazılmamış (ya da yazımı başarısız olmuş) kayıtlar; bellekteki kayıt kazanır. */
   private readonly yazilamayan = new Set<string>();
+  /** Koşunun son kaydına uygulanacak başlıklar; koşu sırasında diğer alanlar değişebilir. */
+  private readonly bekleyenBasliklar = new Map<string, string>();
   /** Oyun adı -> motorun kuyruk dizini (konu seçiminde öğrenilir; sürdürmede motor çağrılmadan okunur). */
   private readonly kuyrukDizinleri = new Map<string, string>();
   private readonly bekleyenTaslaklar = new Map<string, string>();
@@ -216,15 +224,30 @@ export class IsAkisi {
   /** Güncel kayıt: bellekteki (henüz yazılmamış olabilir) ya da diskteki; yoksa null. */
   oku(ad: string, bekleyenleriYaz = true): IsKaydi | null {
     if (!adGecerli(ad)) throw new GecersizGirdi(`geçersiz iş adı: ${ad}`);
+    if (isSiliniyor(this.b.k.isler, ad)) return null;
     if (bekleyenleriYaz) this.bosta();
     const kayit = this.bellek.get(ad) ?? isOku(this.b.k, ad);
-    return kayit === null ? null : structuredClone(kayit);
+    return kayit === null ? null : structuredClone(this.baslikEkle(ad, kayit));
   }
 
   /** Bilinen tüm iş adları: diskteki ve henüz yazılmamış bellektekiler (sıralı, tekrarsız). */
   listele(bekleyenleriYaz = true): string[] {
     if (bekleyenleriYaz) this.bosta();
-    return [...new Set([...isListele(this.b.k), ...this.bellek.keys()])].sort();
+    return [...new Set([...isListele(this.b.k), ...this.bellek.keys()])]
+      .filter((ad) => !isSiliniyor(this.b.k.isler, ad)).sort();
+  }
+
+  /** Silme sırasından çağrılır; sıradaki yazımlar dizini geri getirmesin. */
+  unut(ad: string): void {
+    this.bellek.delete(ad);
+    this.yazilamayan.delete(ad);
+    this.bekleyenBasliklar.delete(ad);
+    this.bekleyenTaslaklar.delete(ad);
+    this.bekleyenMuzikDegisimleri.delete(ad);
+    this.cekimYenidenBellek.delete(ad);
+    this.varyantBellek.delete(ad);
+    this.yazilamayanMuzikSonuclari.delete(ad);
+    this.b.sira.iptal(YAZ_ONEKI + ad, true);
   }
 
   /** Taslağın içeriği ve tam baytlarının sha256'sı; metniOnayla bu kimliği geri ister. */
@@ -542,6 +565,19 @@ export class IsAkisi {
       : kayit.adimlar;
     this.girisYaz(ad, { ...kayit, stil, adimlar, ...(sfx === undefined ? {} : { sfx_secim: sfx }) });
     return this.varOlan(ad);
+  }
+
+  basligiAyarla(ad: string, baslik: string): { ad: string; baslik: string } {
+    this.kilitDenetle();
+    this.varOlan(ad, false);
+    const dizin = isYolu(this.b.k, ad);
+    const st = fs.lstatSync(dizin, { throwIfNoEntry: false });
+    if (st !== undefined && (!st.isDirectory() || gercekYol(dizin) !== path.join(this.#islerGercek, ad))) {
+      throw new AltyapiHatasi("iş dizini beklenen yerde değil");
+    }
+    this.bekleyenBasliklar.set(ad, baslik);
+    this.yazimiSirala(ad);
+    return { ad, baslik };
   }
 
   private muzikAyarKaydi(ad: string): IsKaydi {
@@ -1268,7 +1304,8 @@ export class IsAkisi {
 
   /** Bu işin sırada bekleyen ya da çalışan koşusu yok. */
   private durmusMu(ad: string): boolean {
-    return this.b.sira.calisan() !== this.etiket(ad) && !this.b.sira.bekleyenler().includes(this.etiket(ad));
+    return this.b.sira.calisan() !== this.etiket(ad) && !this.b.sira.bekleyenler().includes(this.etiket(ad)) &&
+      !isSiliniyor(this.b.k.isler, ad);
   }
 
   /**
@@ -1306,7 +1343,7 @@ export class IsAkisi {
       const varyantSonu = VARYANT_AD_SONEKI.exec(ad)?.[0];
       if (varyantSonu) ad = kes(ad.slice(0, -varyantSonu.length), AZAMI_AD - varyantSonu.length - 2) + varyantSonu + "-k";
       if (!adGecerli(ad)) throw new GecersizGirdi(`geçersiz iş adı üretildi: ${ad}`);
-      if (!this.bellek.has(ad) && !fs.existsSync(isYolu(this.b.k, ad))) return ad;
+      if (!this.bellek.has(ad) && !fs.existsSync(isYolu(this.b.k, ad)) && !isSiliniyor(this.b.k.isler, ad)) return ad;
     }
     throw new Error("iş adı üretilemedi");
   }
@@ -1316,6 +1353,10 @@ export class IsAkisi {
     const yeni = { ...kayit, guncelleme: this.simdi() };
     this.bellek.set(ad, yeni);
     this.yazilamayan.add(ad);
+    this.yazimiSirala(ad);
+  }
+
+  private yazimiSirala(ad: string): void {
     if (this.b.sira.calisan() === null) {
       this.bosalt();
       return;
@@ -1328,6 +1369,7 @@ export class IsAkisi {
   /** Sıra boşken ya da sıranın içinden: yazılmamış kayıtlar diske boşaltılır. */
   private bosalt(): void {
     for (const ad of [...this.yazilamayan]) {
+      if (isSiliniyor(this.b.k.isler, ad)) continue;
       const kayit = this.bellek.get(ad);
       if (kayit === undefined) {
         this.yazilamayan.delete(ad);
@@ -1340,14 +1382,37 @@ export class IsAkisi {
       }
       this.bellekTemizle(ad);
     }
+    if (this.b.butunluk.kilitli) return;
+    for (const [ad, baslik] of this.bekleyenBasliklar) {
+      if (this.yazilamayan.has(ad) || isSiliniyor(this.b.k.isler, ad)) continue;
+      try {
+        const kayit = isOku(this.b.k, ad);
+        if (kayit !== null && kayit.baslik !== baslik) {
+          const dizin = isYolu(this.b.k, ad);
+          if (gercekYol(dizin) !== path.join(this.#islerGercek, ad)) throw new AltyapiHatasi("iş dizini beklenen yerde değil");
+          isYaz(this.b.k, ad, { ...kayit, baslik });
+        }
+        const bellek = this.bellek.get(ad);
+        if (bellek !== undefined) this.bellek.set(ad, { ...bellek, baslik });
+        this.bekleyenBasliklar.delete(ad);
+      } catch {
+        /* Bir sonraki yazımda yeniden denenir. */
+      }
+    }
   }
 
   private bosta(): void {
-    if (this.b.sira.calisan() === null && this.yazilamayan.size > 0) this.bosalt();
+    if (this.b.sira.calisan() === null && (this.yazilamayan.size > 0 || this.bekleyenBasliklar.size > 0)) this.bosalt();
+  }
+
+  private baslikEkle(ad: string, kayit: IsKaydi): IsKaydi {
+    const baslik = this.bekleyenBasliklar.get(ad);
+    return baslik === undefined ? kayit : { ...kayit, baslik };
   }
 
   /** Sıranın içinden: bellek ve disk birlikte. Yazım başarısızsa kayıt bellekte kalır. */
   private yaz(ad: string, kayit: IsKaydi, ilkDisk = false, sureTutarla = true): IsKaydi {
+    kayit = this.baslikEkle(ad, kayit);
     const yeni = { ...(sureTutarla ? this.sureTutarla(ad, kayit) : kayit), guncelleme: this.simdi() };
     if (ilkDisk) {
       // Disk yazımı başarısızsa bellek eski kayıtta kalır (işin kaydı hiç uretim aşamasına geçmiş görünmez).
