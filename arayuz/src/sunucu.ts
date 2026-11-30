@@ -18,6 +18,7 @@ import { kimlikCoz, paketBul, paketleriListele, paketOku, tamAdVar, uygulamaPake
 import { isKosusuVar, isSiliniyor, type IsAkisi } from "./is-akisi.js";
 import { IsAdiGirdisi, IsSilme, SilmeGirdisi } from "./is-silme.js";
 import type { KesifAkisi, TurTanimi } from "./kesif-akisi.js";
+import { Oncelik, OncelikGirdisi } from "./oncelik.js";
 import type { Oturum } from "./oturum.js";
 import { ozgunlukOlustur } from "./ozgunluk.js";
 import { surelerOlustur } from "./sureler.js";
@@ -39,6 +40,7 @@ export type SunucuBagimliliklari = {
   is: IsArayuzu;
   sira: Sira;
   modeller: Pick<AjanModelleri, "durum" | "ayarla">;
+  oncelik?: Pick<Oncelik, "durum" | "ayarla">;
   marka?: Pick<Marka, "durum" | "ayarla">;
   motor: Pick<Motor, "muzikListe" | "muzikAl" | "muzikSil" | "muzikKoku">;
   yayin: OlayYayini;
@@ -114,6 +116,7 @@ function tamSayi(d: string, ad: string): number {
 export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
   const app = new Hono();
   const marka = b.marka ?? new Marka({ depo: b.k.depo, isler: b.k.isler, sira: b.sira });
+  const oncelik = b.oncelik ?? new Oncelik({ isler: b.k.isler, sira: b.sira });
   const todolar = new Todolar(b.k.isler, b.sira, () => b.butunluk.kilitli);
   const hostlar = new Set([`127.0.0.1:${b.port}`, `localhost:${b.port}`]);
   const kokenler = new Set([`http://127.0.0.1:${b.port}`, `http://localhost:${b.port}`]);
@@ -756,6 +759,14 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     const g = await govdeOku(c, ModelGirdisi);
     if (g instanceof Response) return g;
     return yanit(200, b.modeller.ayarla({ ...(g.genel !== undefined ? { genel: g.genel } : {}), ...(g.asamalar !== undefined ? { asamalar: g.asamalar } : {}) }));
+  });
+
+  app.get("/api/oncelik", () => yanit(200, oncelik.durum()));
+  app.post("/api/oncelik", async (c) => {
+    const g = await govdeOku(c, OncelikGirdisi);
+    if (g instanceof Response) return g;
+    if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
+    return yanit(200, oncelik.ayarla(g.kip));
   });
 
   // ---- SSE ----

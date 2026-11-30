@@ -5,6 +5,7 @@ import path from "node:path";
 import { KILIT_ILETISI } from "./butunluk.js";
 import { GecersizGirdi, Kilitli, MotorHatasi } from "./hatalar.js";
 import { muzikKimligi, muzikKoku, muzikListesiCoz, type MuzikAlGirdisi, type MuzikListesi } from "./muzik.js";
+import type { OncelikKipi } from "./oncelik.js";
 import { DogrulamaKaydiSemasi, type DogrulamaKaydi, type Oyun } from "./tipler.js";
 import { adGecerli, isYolu, motorOrtami, type Kokler } from "./yollar.js";
 
@@ -14,6 +15,7 @@ export type Calistirici = (
   s: {
     cwd: string;
     env: Record<string, string>;
+    oncelik?: OncelikKipi;
     sinyal?: AbortSignal;
     satir?: (akis: "out" | "err", metin: string) => void;
     /** Süreç başlar başlamaz (pid = süreç grubu): çökme sonrası sahipsiz grubun bulunması için kayıt tutulur. */
@@ -104,13 +106,38 @@ function grubuOldur(pid: number): NodeJS.Timeout | undefined {
   }, OLDURME_BEKLEME_MS);
 }
 
+export const MOTOR_ONCELIK_ARACLARI = ["/usr/bin/nice", "/usr/sbin/taskpolicy"] as const;
+const [NICE, TASKPOLICY] = MOTOR_ONCELIK_ARACLARI;
+let oncelikUyarildi = false;
+
+function oncelikleSar(komut: string, arg: string[], kip: OncelikKipi): [string, string[]] {
+  const araclar = kip === "sessiz" ? MOTOR_ONCELIK_ARACLARI : [NICE];
+  for (const yol of araclar) {
+    try {
+      fs.accessSync(yol, fs.constants.X_OK);
+      if (fs.statSync(yol).isFile()) continue;
+    } catch {
+      /* Araç yok veya çalıştırılamıyor. */
+    }
+    if (!oncelikUyarildi) {
+      oncelikUyarildi = true;
+      console.warn(`motor öncelik aracı kullanılamıyor: ${yol}; komut doğrudan çalıştırılıyor`);
+    }
+    return [komut, arg];
+  }
+  const niceArg = ["-n", "10", komut, ...arg];
+  return kip === "sessiz" ? [TASKPOLICY, ["-c", "background", NICE, ...niceArg]] : [NICE, niceArg];
+}
+
 export const gercekCalistirici: Calistirici = (komut, arg, s) =>
   new Promise((coz, red) => {
     if (s.sinyal?.aborted) {
       red(iptalHatasi());
       return;
     }
-    const cocuk = spawn(komut, arg, { cwd: s.cwd, env: s.env, shell: false, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+    // nice ve taskpolicy exec ile komuta dönüşür: spawn PID'i süreç grubunun lideri kalır.
+    const [program, argv] = s.oncelik === undefined ? [komut, arg] : oncelikleSar(komut, arg, s.oncelik);
+    const cocuk = spawn(program, argv, { cwd: s.cwd, env: s.env, shell: false, detached: true, stdio: ["ignore", "pipe", "pipe"] });
     if (cocuk.pid !== undefined) {
       try {
         s.basladi?.(cocuk.pid);

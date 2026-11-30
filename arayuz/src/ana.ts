@@ -19,7 +19,8 @@ import { silmeleriToparla } from "./is-silme.js";
 import { Marka } from "./marka.js";
 import { KesifAkisi, type KesifAyari } from "./kesif-akisi.js";
 import { SANDBOX_EXEC } from "./kum-havuzu.js";
-import { gercekCalistirici, Motor, type Calistirici, type SurecKaydi } from "./motor.js";
+import { gercekCalistirici, Motor, MOTOR_ONCELIK_ARACLARI, type Calistirici, type SurecKaydi } from "./motor.js";
+import { Oncelik } from "./oncelik.js";
 import { Oturum } from "./oturum.js";
 import { motorSatirlari } from "./motor-gunlugu.js";
 import { muzikDegisimleriniToparla } from "./muzik-degisim.js";
@@ -379,8 +380,18 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
     // Motorun PATH'inde çalıştırdığı araçlar ve PATH dizinleri de korunur: ajan, motorun çalıştıracağı bir ikiliyi
     // değiştirir ya da PATH'te öne yeni bir ikili yerleştirirse sunucu kilitlenir.
     const araclar = motorAraclariniCoz(k, env);
+    // Öncelik araçları PATH'ten bağımsızdır; varsa sembolik bağın hedefi de korunur.
+    const aracYollari = [...araclar.yollar, ...MOTOR_ONCELIK_ARACLARI];
+    for (const yol of MOTOR_ONCELIK_ARACLARI) {
+      try {
+        const gercek = fs.realpathSync.native(yol);
+        if (gercek !== yol) aracYollari.push(gercek);
+      } catch {
+        /* Araç yoksa sabit yolun kendisi izlenir. */
+      }
+    }
     const yolDizinleri = motorYolDizinleri(k, env);
-    const butunluk = new Butunluk(k, { ekKorunanlar: araclar.yollar, yolDizinleri });
+    const butunluk = new Butunluk(k, { ekKorunanlar: aracYollari, yolDizinleri });
     muzikKokunuHazirla(muzikKoku(k.depo, env), [k.depo, ...kokKorunanlari(k), ...yolDizinleri]);
     if (oksuzBekliyor) {
       // Sıranın ilk işi: bu bitmeden hiçbir iş ya da ajan çalışmaz. Süre (200 sn) dolarsa doğrulamalı öldürme.
@@ -397,6 +408,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
     }
     const rezervasyon = new Rezervasyon();
     const modeller = new AjanModelleri({ isler: k.isler, sira });
+    const oncelik = new Oncelik({ isler: k.isler, sira });
     const marka = new Marka({ depo: k.depo, isler: k.isler, sira });
     let ajan: Ajan;
     if (o.ajan !== undefined) ajan = o.ajan;
@@ -439,7 +451,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
     }
     const motor = new Motor(
       k,
-      calistirici,
+      o.calistirici ?? ((komut, arg, s) => gercekCalistirici(komut, arg, { ...s, oncelik: oncelik.oku() })),
       env,
       motorSatirlari((ad, ileti) => void kaydetVeYayinla(k, yayin, ad, { tur: "motor", ileti })),
       { surecKaydi, bekleKaydi, kilitli: () => butunluk.kilitli },
@@ -481,6 +493,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       is,
       sira,
       modeller,
+      oncelik,
       marka,
       motor,
       yayin,
