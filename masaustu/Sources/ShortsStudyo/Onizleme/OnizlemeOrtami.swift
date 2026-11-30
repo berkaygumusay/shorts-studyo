@@ -9,6 +9,7 @@ enum ZorlananHal: String, CaseIterable, Sendable {
 private struct ZorlaHalAnahtari: EnvironmentKey { static let defaultValue: ZorlananHal? = nil }
 private struct OnizlemePaletSorgusuAnahtari: EnvironmentKey { static let defaultValue: String? = nil }
 private struct OnizlemeGorseliAnahtari: EnvironmentKey { static let defaultValue: ((String, CGFloat) -> NSImage?)? = nil }
+private struct OnizlemeSecilemezKonularAcikAnahtari: EnvironmentKey { static let defaultValue = false }
 
 extension EnvironmentValues {
     /// Yalnız önizleme: palet bu sorguyla açılır (uygulamada nil).
@@ -26,5 +27,10 @@ extension EnvironmentValues {
     var onizlemeGorseli: ((String, CGFloat) -> NSImage?)? {
         get { self[OnizlemeGorseliAnahtari.self] }
         set { self[OnizlemeGorseliAnahtari.self] = newValue }
+    }
+    /// Yalnız önizleme: seçilemez konular bölümü açık başlar.
+    var onizlemeSecilemezKonularAcik: Bool {
+        get { self[OnizlemeSecilemezKonularAcikAnahtari.self] }
+        set { self[OnizlemeSecilemezKonularAcikAnahtari.self] = newValue }
     }
 }

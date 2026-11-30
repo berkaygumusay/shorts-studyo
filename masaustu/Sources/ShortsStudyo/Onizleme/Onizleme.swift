@@ -483,7 +483,7 @@ private struct OnizlemeOlayKaynagi: OlayKaynagi {
 }
 
 enum Onizleme {
-    static let ekranlar: [String] = ["kilit", "acilamadi", "ayarlar", "ayarlar-temizle", "uyari", "palet", "yeni-kesif", "tur", "konu", "kesif-calisiyor", "kesif-hata",
+    static let ekranlar: [String] = ["kilit", "acilamadi", "ayarlar", "ayarlar-temizle", "uyari", "palet", "yeni-kesif", "tur", "konu", "konu-secilemez-acik", "kesif-calisiyor", "kesif-hata",
                             "metin", "metin-muzik-onay", "metin-cakisma", "metin-uyari", "metin-dar", "uretim", "uretim-hata", "rapor", "bitti", "bitti-dar", "paket", "paket-eksik",
                             "tur-uzun", "konu-cok", "konu-bos", "oyun-secimi", "sirada", "ulasilamiyor", "aciliyor", "konum-uzun", "gorsel-galeri", "bilesenler", "kenar-dip"] +
         OnizlemeVerileri.anaSenaryolari + OnizlemeVerileri.galeriSenaryolari + OnizlemeVerileri.kitaplikSenaryolari +
@@ -694,6 +694,7 @@ enum Onizleme {
             case "metin-dar", "bitti-dar": varsayilan = CGSize(width: 900, height: 600)
             case "metin", "metin-muzik-onay": varsayilan = CGSize(width: varsayilanBoyut.width, height: 1280)
             case "bitti-yayin", "bitti-varyant": varsayilan = CGSize(width: 1320, height: 1040)
+            case "konu-secilemez-acik": varsayilan = CGSize(width: 1440, height: 1000)
             case "ana-uzun", "konum-uzun": varsayilan = CGSize(width: 900, height: 720)
             case "muzik": varsayilan = CGSize(width: varsayilanBoyut.width, height: 1000)
             default: varsayilan = varsayilanBoyut
@@ -706,7 +707,8 @@ enum Onizleme {
         let kanca: (@MainActor (KesifOturumu) -> Void)? = {
             switch ad {
             case "tur": return { o in if let t = o.veri?.turler.first(where: { !$0.kilitli }) { o.turIsaretle(t.anahtar) } }
-            case "konu", "konu-cok": return { o in if let k = o.veri?.konular.first(where: \.tiklanabilir) { o.konuIsaretle(k) } }
+            case "konu", "konu-secilemez-acik", "konu-cok":
+                return { o in if let k = o.veri?.konular.first(where: \.tiklanabilir) { o.konuIsaretle(k) } }
             case "tur-uzun": return { o in if let t = o.veri?.turler.first(where: { !$0.kilitli }) { o.turIsaretle(t.anahtar) } }
             case "kesif-hata":
                 return { o in
@@ -733,6 +735,7 @@ enum Onizleme {
             .environment(\.isKitaplikOnizlemeModeli, akis.model)
             .environment(\.isKitaplikOnizlemeMuzigi, OnizlemeVerileri.isKitaplikOnizlemeMuzigi(senaryo: ad))
             .environment(\.bittiOnizlemeBaslangici, bittiBaslangici)
+            .environment(\.onizlemeSecilemezKonularAcik, ad == "konu-secilemez-acik")
             .environment(\.kaynaklarAcik, ad == "konu").environment(\.kesifKancasi, kanca).environment(\.uretimKancasi, uretimKancasi))
         try await yaz(tam, boyut: boyut, cikti: cikti)
         await akis.kapat()

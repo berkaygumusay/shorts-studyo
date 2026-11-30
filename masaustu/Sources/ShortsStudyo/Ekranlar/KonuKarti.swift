@@ -49,27 +49,20 @@ struct KonuKarti: View {
 
                 VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
                     Text(verbatim: konu.baslik)
-                        .font(Tema.Yazi.baslik2).foregroundStyle(Tema.parlak)
-                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        .font(Tema.Yazi.baslik2)
+                        .foregroundStyle(konu.tiklanabilir ? Tema.parlak : Tema.ortaGumus)
+                        .lineLimit(1)
                     Text(verbatim: konu.aciklama)
                         .font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
-                        .lineLimit(3)
+                        .lineLimit(2)
 
-                    HStack(spacing: Tema.Bosluk.s) {
-                        KanitNoktalari(kanal: kanit.kanal)
-                        Text(verbatim: kanitYazisi)
-                            .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
-                    }
+                    KanitNoktalari(kanal: kanit.kanal)
+                        .help(Text(verbatim: kanitYazisi))
 
-                    if metin.neden != nil || metin.surprizbozan {
-                        AkisDuzeni(aralik: Tema.Bosluk.xs + 2) {
-                            if let neden = metin.neden {
-                                Rozet(metin: "Seçilemez: \(neden)", tur: .bilinmiyor, simge: "lock")
-                            }
-                            if metin.surprizbozan {
-                                Rozet(metin: "Sürprizbozan", tur: .notr, simge: "eye.slash")
-                            }
-                        }
+                    if let neden = metin.neden {
+                        Rozet(metin: neden, tur: .bilinmiyor, simge: "lock")
+                    } else if metin.surprizbozan {
+                        Rozet(metin: "Sürprizbozan", tur: .notr, simge: "eye.slash")
                     }
                 }
                 .padding(Tema.Bosluk.l)
@@ -84,11 +77,13 @@ struct KonuKarti: View {
 
     private func gorselBolgesi(_ metin: KonuKartMetni) -> some View {
         let kareler = konuKareleri(konu)
-        let opaklik = konu.tiklanabilir ? 1.0 : 0.4
+        let griTon = konu.tiklanabilir ? 0.0 : 1.0
+        let opaklik = konu.tiklanabilir ? 1.0 : 0.55
 
         return ZStack(alignment: .topLeading) {
             KonuKaresiGorunumu(kare: kareler.first, etiket: konu.baslik, kose: 0)
                 .frame(maxWidth: .infinity)
+                .grayscale(griTon)
                 .opacity(opaklik)
 
             if konu.onerilen {
@@ -114,10 +109,11 @@ struct KonuKarti: View {
                     ForEach(kareler.dropFirst()) { kare in
                         KonuKaresiGorunumu(kare: kare, etiket: konu.baslik, kose: kose)
                             .frame(width: Tema.Boy.konuKucukKareEn, height: Tema.Boy.konuKucukKareBoy)
-                            .opacity(opaklik)
                             .overlay {
                                 RoundedRectangle(cornerRadius: kose).strokeBorder(Tema.cizgiBelirgin, lineWidth: 1)
                             }
+                            .grayscale(griTon)
+                            .opacity(opaklik)
                     }
                 }
                 .padding(Tema.Bosluk.s)
@@ -142,10 +138,6 @@ private struct KanitNoktalari: View {
             ForEach(0..<3) { nokta in
                 Circle().fill(nokta < kanal ? Tema.parlak : Tema.cizgiBelirgin)
                     .frame(width: Tema.Boy.kanitNokta, height: Tema.Boy.kanitNokta)
-            }
-            if kanal > 3 {
-                Text(verbatim: "+\(kanal - 3)")
-                    .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
             }
         }
         .accessibilityHidden(true)

@@ -27,6 +27,10 @@ struct OnizlemeTestleri {
         }
     }
 
+    @Test func secilemezKonularAcikOnizlemesiKayitli() {
+        #expect(Onizleme.ekranlar.contains("konu-secilemez-acik"))
+    }
+
     @Test func yeniKesifOnizlemesindeDortFarkliOyunVar() {
         let durum = OnizlemeVerileri.anaDurum(senaryo: "yeni-kesif")
         let oyunlar = sonOyunlar(durum: durum)

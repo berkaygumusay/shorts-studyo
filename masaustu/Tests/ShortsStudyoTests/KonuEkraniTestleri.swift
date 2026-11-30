@@ -25,6 +25,13 @@ struct KonuEkraniTestleri {
         #expect(!kod.contains(".disabled("))
     }
 
+    @Test func konuEkraniSubmitIleDevamEtmez() throws {
+        for ad in ["KonuKartlariEkrani.swift", "KonuKarti.swift"] {
+            let kod = try kaynakKodu(ad)
+            #expect(!kod.contains("onSubmit"), "\(ad)")
+        }
+    }
+
     private func kaynakKodu(_ ad: String) throws -> String {
         let kaynak = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
