@@ -1,0 +1,68 @@
+"""macOS Vision ile kareleri okur ve sözcük listesini uygular."""
+
+import hashlib
+import os
+import re
+import shutil
+import subprocess
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+KAYNAK = Path(__file__).with_name("ocr.swift")
+KABA_SOZLER = Path(__file__).with_name("kaba_sozler.txt")
+
+
+def ocr_ikili() -> Path | None:
+    try:
+        ozet = hashlib.sha256(KAYNAK.read_bytes()).hexdigest()[:12]
+        ozel_dizin = os.environ.get("SHORTS_ONBELLEK")
+        dizin = (Path(ozel_dizin).expanduser().resolve() if ozel_dizin
+                 else Path.home() / "Library/Caches/shorts-studyo/ocr")
+        ikili = dizin / f"ocr-{ozet}"
+        if ikili.is_file() and os.access(ikili, os.X_OK):
+            return ikili
+        swiftc = shutil.which("swiftc")
+        if swiftc is None:
+            return None
+        dizin.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=dizin) as gecici:
+            aday = Path(gecici) / ikili.name
+            subprocess.run([swiftc, "-O", str(KAYNAK), "-o", str(aday)],
+                           capture_output=True, check=True, timeout=120)
+            aday.replace(ikili)
+        return ikili
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def kareleri_oku(kareler: list[Path]) -> list[tuple[Path, float, str]] | None:
+    ikili = ocr_ikili()
+    if ikili is None:
+        return None
+    if not kareler:
+        return []
+    sonuc = subprocess.run([str(ikili), *(str(kare) for kare in kareler)],
+                           capture_output=True, check=True, timeout=120)
+    yollar = set(kareler)
+    satirlar = []
+    for satir in sonuc.stdout.decode("utf-8").splitlines():
+        dosya, guven, metin = satir.split("\t", 2)
+        yol, deger = Path(dosya), float(guven)
+        if yol not in yollar or not 0 <= deger <= 1:
+            raise ValueError("geçersiz OCR satırı")
+        satirlar.append((yol, deger, metin))
+    return satirlar
+
+
+def kaba_soz_listesi(yol: Path = KABA_SOZLER) -> list[str]:
+    oge = [satir.partition("#")[0].strip() for satir in yol.read_text(encoding="utf-8").splitlines()]
+    return [soz for soz in oge if soz]
+
+
+def kaba_soz_bul(metinler: list[str], liste: list[str]) -> list[str]:
+    tam = {soz.casefold() for soz in liste if not soz.endswith("*")}
+    onekler = tuple(soz[:-1].casefold() for soz in liste if soz.endswith("*"))
+    return list(dict.fromkeys(
+        soz for metin in metinler for soz in re.findall(r"\b\w+\b", metin.casefold())
+        if soz in tam or soz.startswith(onekler)
+    ))

@@ -8,7 +8,8 @@
 Ölçülenler (makine): biçim (1080x1920, 30 fps, süre), ses (bütünleşik LUFS, gerçek tepe, sessiz boşluk),
 donma, çekim süreleri (kural 5: sabit plan <= 4 sn), kaynak payları (tek kaynaktan art arda <= 6 sn,
 en az 2 kaynak, hiçbir kaynak > %55), künye (her çekimin kaynağında etiket var mı), altyazı (parça <= 3 kelime),
-müzik başlangıcı (<= 3,5 sn) ve sürekliliği (tablodan).
+müzik başlangıcı (<= 3,5 sn) ve sürekliliği (tablodan), görüntüde kaba söz (OCR; gömülü kaynak altyazısı dahil),
+karanlık karelerin oranı ve ilk 1 sn'deki karanlık kareler (uyarı).
 Üretilenler: kontrol/kareler.jpg (her çekimden bir kare + kesim kareleri), kontrol/kanca-3sn.jpg
 (ilk 3 sn, 0,25 sn arayla), KONTROL.md (SENTEZ §6 listesi: makine cevapları + insan sorusu olarak kalanlar).
 Sesi DİNLEMEZ; yalnız ölçer.
@@ -21,9 +22,16 @@ import json
 import re
 import subprocess
 import sys
+from itertools import groupby
 from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from PIL import Image, ImageStat
+
+from ocr import kaba_soz_bul, kaba_soz_listesi, kareleri_oku
 
 MOTOR = Path(__file__).resolve().parents[1]
+OCR_FPS = 2
 
 
 def kur_modul():
@@ -42,6 +50,102 @@ def oyun_modul():
 
 def calis(cmd):
     return subprocess.run(cmd, capture_output=True, text=True)
+
+
+def ocr_uyarisi(neden: str) -> tuple[str, str]:
+    return "UYARI", f"OCR yapılamadı: {neden}; kareler gözle bakılmalı"
+
+
+def ocr_maddesi(kareler: list[Path]) -> tuple[bool | str, str]:
+    try:
+        satirlar = kareleri_oku(kareler)
+        if satirlar is None:
+            return ocr_uyarisi("Vision ikilisi kullanılamıyor")
+        liste = kaba_soz_listesi()
+        if not liste:
+            return ocr_uyarisi("kaba söz listesi boş")
+    except subprocess.TimeoutExpired:
+        return ocr_uyarisi("120 sn zaman aşımı")
+    except subprocess.CalledProcessError as hata:
+        return ocr_uyarisi(f"OCR işlemi çıkış kodu {hata.returncode}")
+    except OSError as hata:
+        return ocr_uyarisi(hata.strerror or "OCR girdisi okunamadı")
+    except ValueError:
+        return ocr_uyarisi("OCR çıktısı okunamadı")
+
+    zamanlar = {kare: i / OCR_FPS for i, kare in enumerate(kareler)}
+    bulunan = set()
+    anlar = set()
+    dusuk = set()
+    for kare, guven, metin in satirlar:
+        sozler = kaba_soz_bul([metin], liste)
+        if not sozler:
+            continue
+        if guven >= 0.5:
+            bulunan.update(sozler)
+            anlar.add(zamanlar[kare])
+        else:
+            dusuk.update(sozler)
+    if not bulunan and dusuk:
+        return "UYARI", f"düşük güvenle okundu: {', '.join(sorted(dusuk))}; kareler gözle bakılmalı"
+    if not bulunan:
+        return True, "bulunan: yok"
+    sn = ", ".join(f"{t:.1f}" for t in sorted(anlar)[:5])
+    return False, f"{', '.join(sorted(bulunan))} @ {sn} sn"
+
+
+def karanlik_maddesi(kareler: list[Path], sure: float) -> tuple[bool | str, str]:
+    karanlik = []
+    for kare in kareler:
+        with Image.open(kare) as im:
+            karanlik.append(ImageStat.Stat(im.convert("L")).mean[0] < 35)
+    oran = sum(karanlik) / len(karanlik)
+    ilk = karanlik[:OCR_FPS]
+    ilk_karanlik = sum(ilk)
+    araliklar = []
+    for koyu, grup in groupby(enumerate(karanlik), key=lambda kare: kare[1]):
+        if koyu:
+            indisler = [i for i, _ in grup]
+            bas = indisler[0] / OCR_FPS
+            son = min((indisler[-1] + 1) / OCR_FPS, sure)
+            araliklar.append(f"{bas:.1f}–{son:.1f} sn")
+            if len(araliklar) == 5:
+                break
+    durum = "UYARI" if oran > 0.05 or ilk_karanlik > len(ilk) / 2 else True
+    aralik_metin = ", ".join(araliklar) or "yok"
+    return durum, f"karanlık kare %{oran * 100:.1f}, ilk 1 sn {ilk_karanlik}/{len(ilk)}; aralıklar: {aralik_metin}"
+
+
+def gorsel_maddeleri(video: Path, out: Path, sure: float, ekle):
+    dizin = out / "ocr"
+    try:
+        dizin.mkdir(exist_ok=True)
+        with TemporaryDirectory(dir=dizin, ignore_cleanup_errors=True) as gecici:
+            gecici = Path(gecici)
+            r = calis(["ffmpeg", "-nostdin", "-v", "error", "-i", str(video), "-map", "0:v:0",
+                       "-vf", f"fps={OCR_FPS}:start_time=0:round=up,scale=720:-2", "-q:v", "3",
+                       "-start_number", "0", str(gecici / "%06d.jpg")])
+            if r.returncode:
+                raise OSError(f"FFmpeg çıkış kodu {r.returncode}")
+            kareler = sorted(gecici.glob("*.jpg"))
+            if not kareler:
+                raise OSError("FFmpeg kare üretmedi")
+            ocr_sonuc = ocr_maddesi(kareler)
+            try:
+                karanlik_sonuc = karanlik_maddesi(kareler, sure)
+            except OSError:
+                karanlik_sonuc = "UYARI", "karanlık kareler ölçülemedi: kare okunamadı"
+    except OSError as hata:
+        neden = f"kareler hazırlanamadı ({hata.strerror or hata})"
+        ocr_sonuc = ocr_uyarisi(neden)
+        karanlik_sonuc = "UYARI", f"karanlık kareler ölçülemedi: {neden}"
+    finally:
+        try:
+            dizin.rmdir()
+        except OSError:
+            pass
+    ekle("Görüntüde kaba söz yok (OCR; gömülü kaynak altyazısı dahil)", *ocr_sonuc)
+    ekle("Karanlık bölüm (uyarı)", *karanlik_sonuc)
 
 
 def main():
@@ -206,6 +310,8 @@ def main():
     if kare_hata:
         print("UYARI: kare sayfası üretilemedi: " + " | ".join(kare_hata), file=sys.stderr)
     calis(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", "0.2", "-i", str(video), "-frames:v", "1", str(out / "kare-0.2.png")])
+
+    gorsel_maddeleri(video, out, sure, ekle)
 
     # rapor
     md = [f"# KONTROL — {video.name}", "", "Makine ölçümü (`bin/kontrol.py`). Ses dinlenmedi; yalnız ölçüldü.", "",

@@ -484,6 +484,7 @@ function cekimiSusle(ham: unknown, sira: number, kaynakHarfleri: Set<string>): R
   return c;
 }
 
+const BIRLESTIR_AZAMI = 20;
 const BIRLESTIR_SADE = /[\s.,'’-]/gu;
 function birlestirSade(s: string): string {
   return s.toLowerCase().replace(BIRLESTIR_SADE, "");
@@ -509,6 +510,37 @@ function birlestirKurali(ham: unknown, sira: number): string[] {
   return dizi;
 }
 
+export function oyunBirlestirKurallari(oyun: { ad: string; kisa_ad: string; takma_adlar?: readonly string[] }): string[][] {
+  const kurallar: string[][] = [];
+  for (const ad of new Set([oyun.ad, oyun.kisa_ad, ...(oyun.takma_adlar ?? [])])) {
+    const kelimeler = ad.trim().split(/\s+/u);
+    if (kelimeler.length < 2 || kelimeler.length > 3) continue;
+    try {
+      kurallar.push(birlestirKurali([...kelimeler, ad], kurallar.length));
+    } catch (hata) {
+      if (!(hata instanceof Reddedildi)) throw hata;
+    }
+  }
+  return kurallar;
+}
+
+function altyaziSusle(ham: unknown): { birlestir: string[][] } | undefined {
+  if (ham === undefined) return undefined;
+  if (!duzObje(ham)) throw new Reddedildi("ayar.altyazi nesne olmalı");
+  const birlestir = Object.hasOwn(ham, "birlestir") ? ham.birlestir : undefined;
+  if (birlestir !== undefined && !Array.isArray(birlestir)) throw new Reddedildi("ayar.altyazi.birlestir dizi olmalı");
+  const kurallar = birlestir ?? [];
+  if (kurallar.length > BIRLESTIR_AZAMI) throw new Reddedildi(`ayar.altyazi.birlestir en çok ${BIRLESTIR_AZAMI} kural alır`);
+  return { birlestir: kurallar.map(birlestirKurali) };
+}
+
+function altyaziKurallariniBirlestir(ajan: string[][], oyun: IsKaydi["oyun"]): string[][] {
+  if (ajan.length === BIRLESTIR_AZAMI) return ajan;
+  const varOlanlar = new Set(ajan.map((kural) => JSON.stringify(kural)));
+  const otomatik = oyunBirlestirKurallari(oyun).filter((kural) => !varOlanlar.has(JSON.stringify(kural)));
+  return [...ajan, ...otomatik.slice(0, BIRLESTIR_AZAMI - ajan.length)];
+}
+
 type Alan = (v: unknown, ad: string) => unknown;
 
 function girdiSusle(ham: unknown, ad: string, anahtarlar: ReadonlyMap<string, Alan>, zorunlu: readonly string[] = ["t"]): Record<string, unknown> {
@@ -530,10 +562,12 @@ function dizi10(ham: unknown, ad: string): unknown[] {
   return ham;
 }
 
-function ayariSusle(ham: unknown): Record<string, unknown> {
+type SusuluAyar = Record<string, unknown> & { altyazi?: { birlestir: string[][] } };
+
+function ayariSusle(ham: unknown): SusuluAyar {
   if (ham === undefined) return {};
   if (!duzObje(ham)) throw new Reddedildi("taslak.ayar nesne olmalı");
-  const o: Record<string, unknown> = {};
+  const o: SusuluAyar = {};
   if (Object.hasOwn(ham, "konu")) {
     const kn = ham.konu;
     if (typeof kn !== "string" || kn.trim() === "" || kn.length > 40 || YASAK_KARAKTER.test(kn)) {
@@ -576,15 +610,8 @@ function ayariSusle(ham: unknown): Record<string, unknown> {
       ),
     );
   }
-  const alt = Object.hasOwn(ham, "altyazi") ? ham.altyazi : undefined;
-  if (alt !== undefined) {
-    if (!duzObje(alt)) throw new Reddedildi("ayar.altyazi nesne olmalı");
-    const bir0 = Object.hasOwn(alt, "birlestir") ? alt.birlestir : undefined;
-    if (bir0 !== undefined && !Array.isArray(bir0)) throw new Reddedildi("ayar.altyazi.birlestir dizi olmalı");
-    const kurallar = (bir0 ?? []) as unknown[];
-    if (kurallar.length > 20) throw new Reddedildi("ayar.altyazi.birlestir en çok 20 kural alır");
-    o.altyazi = { birlestir: kurallar.map(birlestirKurali) };
-  }
+  const altyazi = altyaziSusle(Object.hasOwn(ham, "altyazi") ? ham.altyazi : undefined);
+  if (altyazi !== undefined) o.altyazi = altyazi;
   const muzik = Object.hasOwn(ham, "muzik") ? ham.muzik : undefined;
   if (muzik !== undefined) {
     if (!duzObje(muzik)) throw new Reddedildi("ayar.muzik nesne olmalı");
@@ -906,20 +933,32 @@ export function cekimleriKur(
   }
   sorunlar.push(...kuralSorunlari(cekimler, sure, ayarYolu.seriAzami));
   const uyarilar = kaynakUyarilari(cekimler, olc, analizOku ?? kaynakAnaliziOkuyucu(guvenliIsDizini(k, is), kaynaklar));
-  const muzik = muzikAyariniBirlestir(susulu.muzik, secenek?.donmus ? undefined : kayit.muzik_secim);
+  const donmus = secenek?.donmus;
+  const muzik = muzikAyariniBirlestir(susulu.muzik, donmus ? undefined : kayit.muzik_secim);
   const mz = muzikUyarisi(dizin, sure, sonlu(muzik.ofset) ? muzik.ofset : 0, sureOlc);
   if (mz !== null) uyarilar.push({ zaman: 0, neden: mz });
   if (sorunlar.length > 0) throw new Reddedildi(sorunlar.join(" | "));
   for (const u of uyarilar) uyari?.(u); // yalnız kabul edilen taslağın uyarıları
   const stil = kayit.stil ?? secenek?.marka?.stil;
   const vurgu = secenek?.marka?.vurgu?.slice(1).match(/../g)?.map((c) => Number.parseInt(c, 16));
+  const cikti = `cikti/${is}.mp4`;
+  // Tek çekim yenilenirken SHA denetimli ayar bütünüyle aynı kalmalı; varyant ayrı bir çıktıdır.
+  const ayniCikti = donmus?.ayar.cikti === cikti;
+  const donmusAltyazi = donmus?.ayar.altyazi;
+  const altyazi = ayniCikti ? donmusAltyazi : {
+    ...(duzObje(donmusAltyazi) ? donmusAltyazi : {}),
+    birlestir: altyaziKurallariniBirlestir(
+      (donmus ? altyaziSusle(donmusAltyazi) : susulu.altyazi)?.birlestir ?? [],
+      kayit.oyun,
+    ),
+  };
   const ayar: Record<string, unknown> = {
-    cikti: `cikti/${is}.mp4`,
+    cikti,
     sure,
     ...(susulu.konu !== undefined ? { konu: susulu.konu } : {}),
     kelimeler: "zaman/anlatim.json",
     anlatim: "ses/anlatim.wav",
-    altyazi: susulu.altyazi ?? { birlestir: [] },
+    altyazi,
     kunye: { y: 392 },
     ...(susulu.sayac !== undefined ? { sayac: susulu.sayac } : {}),
     ...(susulu.flas !== undefined ? { flas: susulu.flas } : {}),
@@ -933,7 +972,6 @@ export function cekimleriKur(
   const { kimlik, db } = etkinSfx(kayit.sfx_secim, secenek?.marka);
   const dosya = kimlik === null ? null : sfxDosyasi(k, is, kimlik);
   // Taslağın SFX alanı kullanılmaz. Yalnız işin kopyalanmış seçimi, sunucunun hesapladığı saatlere yerleşir.
-  const donmus = secenek?.donmus;
   const sfx = [];
   if (dosya !== null && !donmus) {
     let oncekiSinir = -Infinity;
@@ -946,7 +984,7 @@ export function cekimleriKur(
     }
   }
   const sfxSonuc = donmus ? donmus.sfx : sfx.length > 0 ? sfx : undefined;
-  const ayarSonuc = donmus ? { ...donmus.ayar, cikti: ayar.cikti, sure } : ayar;
+  const ayarSonuc = donmus ? { ...donmus.ayar, cikti, sure, ...(ayniCikti ? {} : { altyazi }) } : ayar;
   const icerik = jsonMetni({ ayar: ayarSonuc, cekimler, kaynaklar, ...(sfxSonuc === undefined ? {} : { sfx: sfxSonuc }) });
   atomikYaz(path.join(dizin, "cekimler.json"), icerik, true);
   secenek?.muzikTabani?.(MuzikDuzeySemasi.parse(susulu.muzik ?? {}));

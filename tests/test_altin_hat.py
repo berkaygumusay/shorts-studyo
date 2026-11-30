@@ -15,6 +15,8 @@ import pytest
 
 from test_kontrol_oyun import ff
 
+pytestmark = pytest.mark.usefixtures("bos_ocr")
+
 DEPO = Path(__file__).resolve().parent.parent
 SURE = 3.0
 
@@ -62,6 +64,8 @@ MADDELER_GECEN = [
     ("Künye: her kaynakta ekran etiketi ve URL var (ekranda 'clip: @kanal')", "EVET"),
     ("Kural 6: müzik <= 3,5 sn'de başlar, sona dek sürer (tablo)", "EVET"),
     ("Kural 7: altyazı parçası <= 3 kelime", "EVET"),
+    ("Görüntüde kaba söz yok (OCR; gömülü kaynak altyazısı dahil)", "EVET"),
+    ("Karanlık bölüm (uyarı)", "EVET"),
 ]
 
 
@@ -129,7 +133,7 @@ def normallestir(ayrinti):
 
 
 @pytest.fixture(scope="module")
-def gecen(tmp_path_factory):
+def gecen(tmp_path_factory, bos_ocr):
     kok = tmp_path_factory.mktemp("gecen")
     d = is_kur(kok)
     kur = motor(kok, "kur", "altin")
@@ -178,6 +182,8 @@ def test_kontrol_md_tam_metin(gecen):
     assert ayrinti["Üst başlık bandı '<KONU> IN GTA 6?'"] == "\"GHOST TRAIN IN GTA 6?\""
     assert ayrinti["İzin durumu (bilgi; düşürmez)"] == "Kanal A: istenmedi; Kanal B: istenmedi"
     assert ayrinti["Kural 7: altyazı parçası <= 3 kelime"].startswith("en uzun parça 3 kelime; ")
+    assert ayrinti["Görüntüde kaba söz yok (OCR; gömülü kaynak altyazısı dahil)"] == "bulunan: yok"
+    assert ayrinti["Karanlık bölüm (uyarı)"] == "karanlık kare %0.0, ilk 1 sn 0/2; aralıklar: yok"
     govde = [f"| {m} | {s_} | {ay} |" for m, s_, ay in satirlar]
     assert KONTROL_BASLIK == md.splitlines()[:len(KONTROL_BASLIK)]
     assert len(govde) == len(MADDELER_GECEN)

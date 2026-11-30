@@ -28,6 +28,13 @@ const mod = (yol: string): number => fs.statSync(yol).mode & 0o777;
 
 const GTA: Oyun = { ad: "GTA 6", kisa_ad: "GTA 6", takma_adlar: ["GTA VI"], yayinci: "Rockstar Games" };
 const RDR2: Oyun = { ad: "Red Dead Redemption 2", kisa_ad: "RDR2", takma_adlar: ["RDR 2"], yayinci: "Rockstar Games" };
+const GTA_BIRLESTIR = [["a", ".m.", "a.m."], ["GTA", "6", "GTA 6"], ["GTA", "VI", "GTA VI"]];
+
+function cekimAltini(dosya: string, birlestir: string[][]): string {
+  const tablo = JSON.parse(altin(dosya));
+  tablo.ayar.altyazi.birlestir = birlestir;
+  return JSON.stringify(tablo, null, 1) + "\n";
+}
 
 // ---------------------------------------------------------------- dondur.ts: sabit girdi -> sabit bayt
 // Her izinli alan ve alan sırası kullanılır; girdideki anahtar sırası bilerek karışıktır (çıktı sırası şemadan gelir).
@@ -83,20 +90,21 @@ describe("cekimleriKur: sabit girdi -> sabit bayt", () => {
   it("RDR2 işi: cekimler.json baytları, sha ve salt okunur kip", () => {
     const h = cekimleriKur(k, "deneme", kayit(RDR2), TASLAK, () => 6.0, boyut);
     const yazilan = fs.readFileSync(path.join(is, "cekimler.json"), "utf8");
-    expect(yazilan).toBe(altin("cekimler-rdr2.json"));
-    expect(h).toBe("77a9eb9390c6626555fa556b06a68ba216b4fee9998b17efad356102f868b85a");
+    expect(yazilan).toBe(cekimAltini("cekimler-rdr2.json", [["a", ".m.", "a.m."], ["RDR", "2", "RDR 2"]]));
+    expect(h).toBe("2b7a1dbaf3c3a471e5a589630840b516ce63210f29bd3cd50943ebc5f27c0495");
     expect(sha(yazilan)).toBe(h);
     expect(mod(path.join(is, "cekimler.json"))).toBe(0o444);
     expect(fs.readdirSync(is).sort()).toEqual(["cekimler.json", "kaynaklar.json", "ses"]); // geçici dosya kalmaz
   });
 
-  it("GTA işi: ayar.oyun yazılmaz, başka her bayt aynı", () => {
+  it("GTA işi: ayar.oyun yazılmaz, GTA altyazı kuralları sabittir", () => {
     const h = cekimleriKur(k, "deneme", kayit(GTA), TASLAK, () => 6.0, boyut);
     const yazilan = fs.readFileSync(path.join(is, "cekimler.json"), "utf8");
-    expect(yazilan).toBe(altin("cekimler-gta.json"));
-    expect(h).toBe("0d1f28bd549f1f81fb61030b506ddb313f83eb24f94e86e6392d6c56a6e72b7e");
+    expect(yazilan).toBe(cekimAltini("cekimler-gta.json", GTA_BIRLESTIR));
+    expect(h).toBe("92724109535c02006ef38a23c30f3f641e6848a7d1d7eb49fb574caa00a97270");
     const rdr = JSON.parse(altin("cekimler-rdr2.json"));
     delete rdr.ayar.oyun;
+    rdr.ayar.altyazi.birlestir = GTA_BIRLESTIR;
     expect(JSON.parse(yazilan)).toEqual(rdr);
   });
 
@@ -127,7 +135,7 @@ describe("cekimleriKur: sabit girdi -> sabit bayt", () => {
     const yazilan = fs.readFileSync(path.join(is, "cekimler.json"), "utf8");
     expect(JSON.parse(yazilan).ayar).toEqual({
       cikti: "cikti/deneme.mp4", sure: 6, konu: "UFO", kelimeler: "zaman/anlatim.json", anlatim: "ses/anlatim.wav",
-      altyazi: { birlestir: [] }, kunye: { y: 392 }, muzik: { dosya: "ses/muzik.wav" }, kaynak_ses_db: null,
+      altyazi: { birlestir: [["GTA", "6", "GTA 6"], ["GTA", "VI", "GTA VI"]] }, kunye: { y: 392 }, muzik: { dosya: "ses/muzik.wav" }, kaynak_ses_db: null,
     });
     expect(Object.keys(JSON.parse(yazilan).ayar)).toEqual(["cikti", "sure", "konu", "kelimeler", "anlatim", "altyazi", "kunye", "muzik", "kaynak_ses_db"]);
     expect(sha(yazilan)).toBe(h);
