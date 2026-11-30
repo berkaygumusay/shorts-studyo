@@ -382,7 +382,7 @@ def test_topla_whisper_cagrisi_whisper_yokta_atlanir(tmp_path, ornek_video):
     if sys.platform == "linux" and shutil.which("nvidia-smi", path=env["PATH"]):
         cuda = "--with nvidia-cublas-cu12>=12.8 --with nvidia-cudnn-cu12>=9 "
     assert satirlar == [
-        f"run --python >=3.10,<3.14 --with faster-whisper --with numpy {cuda}python {BIN / 'transkript.py'} "
+        f"run --python 3.12 --with faster-whisper --with numpy {cuda}python {BIN / 'transkript.py'} "
         f"{girdiler} --out {j / 'dokum'} --dil en"]
     # --whisper-yok: hiç çağrı yok
     tmp2 = tmp_path / "ikinci"
@@ -655,7 +655,7 @@ def test_motor_sh_transkript_python_kisiti(tmp_path, ornek_video, python):
     assert len(satirlar) == 2
     for satir in satirlar:
         args = satir.split()
-        assert args[args.index("--python") + 1] == (python or ">=3.10,<3.14")
+        assert args[args.index("--python") + 1] == (python or "3.12")
 
 
 def test_motor_sh_transkript_coklu_ozel_betik(tmp_path, ornek_video):

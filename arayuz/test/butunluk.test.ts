@@ -696,6 +696,85 @@ describe("depo kökü (listesi ve doğrudan altındaki dosyalar)", () => {
   });
 });
 
+describe(".claude/worktrees dışlaması", () => {
+  it.each(["oluşturma", "değiştirme", "silme"])("worktree dosyasında %s ihlal sayılmaz", (islem) => {
+    const dosya = join(k.depo, ".claude/worktrees/x/a.txt");
+    mkdirSync(dirname(dosya), { recursive: true });
+    if (islem !== "oluşturma") yaz(dosya, "ilk");
+    const b = new Butunluk(k);
+    const once = b.anlikGoruntuAl();
+    if (islem === "silme") rmSync(dosya);
+    else yaz(dosya, "yeni içerik");
+    expect(karsilastir(once, b.anlikGoruntuAl(), [])).toEqual([]);
+  });
+
+  it("worktrees dizini oluşup silindiğinde .claude girdi listesi değişmez", () => {
+    const claude = join(k.depo, ".claude");
+    const worktrees = join(claude, "worktrees");
+    mkdirSync(claude);
+    const b = new Butunluk(k, { yolDizinleri: [claude] });
+    const once = b.anlikGoruntuAl();
+    mkdirSync(worktrees);
+    const varOlan = b.anlikGoruntuAl();
+    rmSync(worktrees, { recursive: true });
+    expect(karsilastir(once, varOlan, [])).toEqual([]);
+    expect(karsilastir(varOlan, b.anlikGoruntuAl(), [])).toEqual([]);
+  });
+
+  it("worktrees sembolik bağının kendisi ve hedefi görüntüye girmez", () => {
+    const claude = join(k.depo, ".claude");
+    const hedef = join(tmp, "baska-depo");
+    mkdirSync(claude);
+    yaz(join(hedef, "a.txt"));
+    const b = new Butunluk(k, { yolDizinleri: [claude] });
+    const once = b.anlikGoruntuAl();
+    symlinkSync(hedef, join(claude, "worktrees"));
+    const sonra = b.anlikGoruntuAl();
+    expect(karsilastir(once, sonra, [])).toEqual([]);
+    expect(sonra.has(join(gercekTmp, "baska-depo/a.txt"))).toBe(false);
+  });
+
+  it("liste yolu olarak verilen worktrees bağı çözülmez", () => {
+    const worktrees = join(k.depo, ".claude/worktrees");
+    const hedef = join(tmp, "baska-depo");
+    mkdirSync(dirname(worktrees));
+    yaz(join(hedef, "bin/tool"));
+    symlinkSync(hedef, worktrees);
+    const b = new Butunluk(k, { yolDizinleri: [worktrees], ekKorunanlar: [join(worktrees, "bin/tool")] });
+    const once = b.anlikGoruntuAl();
+    yaz(join(hedef, "yeni.txt"));
+    yaz(join(hedef, "bin/tool"), "değişti");
+    expect(karsilastir(once, b.anlikGoruntuAl(), [])).toEqual([]);
+  });
+
+  it("depoKorunanlari üzerinden de worktree dosyaları okunmaz veya imzalanmaz", () => {
+    const altYol = ".claude/worktrees/x/a.txt";
+    yaz(join(k.depo, altYol));
+    const okunanlar: string[] = [];
+    const goruntu = anlikGoruntu(depoKorunanlari(k), (yol) => {
+      okunanlar.push(yol);
+      return readFileSync(yol);
+    });
+    const kok = join(gercekTmp, "depo/.claude/worktrees");
+    expect(okunanlar).not.toContain(join(gercekTmp, "depo", altYol));
+    expect([...goruntu.keys()].filter((yol) => yol === kok || yol.startsWith(`${kok}/`))).toEqual([]);
+  });
+
+  it.each([
+    [".claude/settings.json", "degisti"],
+    [".claude/skills/y/SKILL.md", "eklendi"],
+    ["bin/worktrees/z.py", "eklendi"],
+  ])("%s korunur (%s)", (goreliYol, tur) => {
+    const dosya = join(k.depo, goreliYol);
+    yaz(join(k.depo, ".claude/worktrees/x/a.txt"));
+    if (tur === "degisti") yaz(dosya, "ilk");
+    const b = new Butunluk(k);
+    const once = b.anlikGoruntuAl();
+    yaz(dosya, "yeni içerik");
+    expect(karsilastir(once, b.anlikGoruntuAl(), [])).toEqual([{ yol: join(gercekTmp, "depo", goreliYol), tur }]);
+  });
+});
+
 describe("gerçek depo", () => {
   it("tam görüntü (araçlar, PATH dizinleri, depo kökü) 3 sn altında; art arda iki görüntü ihlalsiz", () => {
     const gercek = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
