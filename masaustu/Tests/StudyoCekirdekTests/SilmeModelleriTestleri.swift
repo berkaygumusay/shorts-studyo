@@ -125,4 +125,25 @@ struct SilmeModelleriTestleri {
             #expect(kenarMenusu(kayit: satir(.isKaydi("x"), bolum), durum: nil, yetenek: tumYetenekler.contains) == nil)
         }
     }
+
+    @Test func sira_etiketinden_is_adi_alinir() {
+        let ornekler: [(String, String?)] = [
+            ("is:rdr2", "rdr2"), ("taslak:x", "x"), ("varyant:rdr2:v1", "rdr2"),
+            ("muzik:x", "x"), ("muzik:rdr2:m1:yenile", "rdr2"),
+            ("kesif:x", nil), ("yaz:x", nil), ("bilinmeyen:x", nil),
+            ("is", nil), ("is:", nil), ("varyant::v1", nil),
+        ]
+        for (etiket, ad) in ornekler {
+            #expect(siraEtiketiIsAdi(etiket) == ad, "\(etiket)")
+        }
+    }
+
+    @Test(arguments: ["varyant:x:v1", "taslak:x", "muzik:x:m1"])
+    func yan_islemler_ait_olduklari_isin_silmesini_engeller(_ etiket: String) {
+        let kayit = satir(.isKaydi("x"), .video)
+        let bekleyen = durumOrnegi(calisan: "taslak:y", bekleyenler: [etiket])
+        let calisan = durumOrnegi(calisan: etiket, bekleyenler: ["is:x"])
+        #expect(kenarMenusu(kayit: kayit, durum: bekleyen, yetenek: tumYetenekler.contains)?.sil == .sirada)
+        #expect(kenarMenusu(kayit: kayit, durum: calisan, yetenek: tumYetenekler.contains)?.sil == .calisiyor)
+    }
 }

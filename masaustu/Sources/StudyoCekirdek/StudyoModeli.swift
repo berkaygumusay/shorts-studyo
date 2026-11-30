@@ -273,6 +273,7 @@ public final class StudyoModeli {
     func silindi(_ hedef: SilmeHedefi) {
         switch hedef {
         case .is(let ad, _):
+            if basligiDuzenlenen == ad { baslikDuzenlemeyiKapat() }
             durum?.isler.removeAll { $0.ad == ad }
             durumOkumasiEski = sirada
             isOlayGecmisleri.removeValue(forKey: ad)
@@ -381,6 +382,12 @@ public final class StudyoModeli {
             // Bir iş `bitti`'ye geçtiyse paketi artık o işindir: önceki videolar listesi bir kez yeniden okunur.
             if let onceki = durum, yeniBitenIsVar(onceki: onceki, yeni: v) { paketListesi.yenile() }
             durum = v
+            if v.kilitli {
+                silmeyiKapat()
+                baslikDuzenlemeyiKapat()
+            } else if let ad = basligiDuzenlenen, !v.isler.contains(where: { $0.ad == ad }) {
+                baslikDuzenlemeyiKapat()
+            }
             ulasilamiyor = false
             hata = nil
             turleriOku()

@@ -24,7 +24,7 @@ public func kabukEkrani(asama: AcilisAkisi.Asama) -> KabukEkrani {
     }
 }
 
-/// Menü ve klavye kısayollarının açıklığı. Kilitliyken ya da sunucu hazır değilken gezinme ve yeni video kapalıdır.
+/// Menü ve klavye kısayollarının açıklığı. Kilit, açılış durumu ve silme onayı komutları engelleyebilir.
 /// Hiçbiri onay ya da üretim başlatamaz. (Ayarlar ve çıkış kapıya bağlı değildir.)
 public struct KabukKomutDurumu: Equatable, Sendable {
     public var yeniKesifEtkin: Bool
@@ -32,8 +32,8 @@ public struct KabukKomutDurumu: Equatable, Sendable {
     public var gezinmeEtkin: Bool
 }
 
-public func kabukKomutDurumu(asama: AcilisAkisi.Asama, kilitli: Bool) -> KabukKomutDurumu {
-    let acik = asama == .hazir && !kilitli
+public func kabukKomutDurumu(asama: AcilisAkisi.Asama, kilitli: Bool, modalAcik: Bool) -> KabukKomutDurumu {
+    let acik = asama == .hazir && !kilitli && !modalAcik
     return KabukKomutDurumu(yeniKesifEtkin: acik, paletEtkin: acik, gezinmeEtkin: acik)
 }
 
@@ -46,7 +46,10 @@ public final class PaletModeli {
 
     public init(acilis: AcilisAkisi) {
         // Güçlü yakalama: akış paletten uzun yaşar (uygulama ömrü); sahibi olmayan referans ömür sırasına bağlı olurdu.
-        etkin = { [acilis] in kabukKomutDurumu(asama: acilis.asama, kilitli: acilis.model?.kilitli ?? false).paletEtkin }
+        etkin = { [acilis] in
+            kabukKomutDurumu(asama: acilis.asama, kilitli: acilis.model?.kilitli ?? false,
+                            modalAcik: acilis.model?.silmeOnayi != nil).paletEtkin
+        }
         izle()
     }
 

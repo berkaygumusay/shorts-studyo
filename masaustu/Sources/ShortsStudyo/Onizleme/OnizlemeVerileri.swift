@@ -157,7 +157,19 @@ enum OnizlemeVerileri {
 
     // MARK: Ana sayfa ve kenar listesi senaryoları (kodla kurulur; ağ ve fikstür dosyası yok)
 
-    static let anaSenaryolari = ["ana", "ana-bos", "ana-yukleniyor", "ana-hata", "ana-uzun", "yalniz-bekleyen", "yalniz-suren", "palet-sonuc", "palet-bos", "kenar-uzun"]
+    enum KenarBaslangici: String, CaseIterable {
+        case menu = "kenar-menu"
+        case ad = "kenar-ad"
+        case silOnay = "sil-onay"
+        case silOnayHazir = "sil-onay-hazir"
+        case silPaket = "sil-paket"
+        case silHata = "sil-hata"
+        case silKismi = "sil-kismi"
+    }
+    static let kenarSenaryolari = KenarBaslangici.allCases.map(\.rawValue)
+    static let kenarYetenekleri: Set<String> = ["is_sil", "is_yeniden_adlandir", "paket_sil"]
+    static let anaSenaryolari = ["ana", "ana-bos", "ana-yukleniyor", "ana-hata", "ana-uzun", "yalniz-bekleyen", "yalniz-suren",
+                                 "palet-sonuc", "palet-bos", "kenar-uzun"] + kenarSenaryolari
     static let galeriSenaryolari = ["galeri", "galeri-bos", "galeri-secim", "karsilastir"]
     static let kitaplikSenaryolari = ["stiller", "marka", "muzik", "muzik-bos"]
     static let metinKitaplikSenaryolari = ["metin", "metin-muzik-onay"]
@@ -205,7 +217,7 @@ enum OnizlemeVerileri {
     static func anaDurum(senaryo: String?) -> DurumYaniti? {
         let rdr2 = Self.rdr2, gta = oyun("Grand Theft Auto VI", "GTA 6"), zelda = oyun("The Legend of Zelda: Tears of the Kingdom", "TotK")
         let elden = oyun("Elden Ring", "Elden Ring"), hades = oyun("Hades II", "Hades II")
-        switch senaryo {
+        switch anaVeriSenaryosu(senaryo) {
         case "ana", "palet-sonuc", "palet-bos", "galeri", "galeri-secim", "karsilastir":
             return DurumYaniti(
                 kesifler: [kesifOzeti("kesif-a1", .konuBekliyor, rdr2, "2026-11-25T09:00:00.000Z"),
@@ -279,7 +291,7 @@ enum OnizlemeVerileri {
 
     /// Önizleme senaryosuna göre önceki videolar; nil ise fikstür (`paketler.json`).
     static func anaPaketler(senaryo: String?) -> PaketListesi? {
-        switch senaryo {
+        switch anaVeriSenaryosu(senaryo) {
         case "ana", "palet-sonuc", "palet-bos", "galeri", "galeri-secim", "karsilastir":
             // Kare anahtarı = paket kimliği; kimlikler sentetik karelerde farklı sahnelere düşecek biçimde seçildi.
             return PaketListesi(paketler: [PaketOzeti(kimlik: "2026-11-21-bigfoot", ad: "bigfoot", tarih: "2026-11-21"),
@@ -301,5 +313,9 @@ enum OnizlemeVerileri {
             return PaketListesi(paketler: (1...6).map { PaketOzeti(kimlik: "2026-10-\(String(format: "%02d", $0 + 10))-video-\($0)", ad: "video-\($0)", tarih: "2026-10-\(String(format: "%02d", $0 + 10))") })
         default: return nil
         }
+    }
+
+    private static func anaVeriSenaryosu(_ senaryo: String?) -> String? {
+        kenarSenaryolari.contains(senaryo ?? "") ? "ana" : senaryo
     }
 }

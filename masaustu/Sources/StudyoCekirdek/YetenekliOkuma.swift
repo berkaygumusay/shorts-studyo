@@ -72,7 +72,9 @@ public final class YetenekliOkuma<T: Sendable & Equatable> {
         case .hata(404, _):
             sonVeri = nil
             durum = .gizli
-        case .hata(_, let ileti):
+        case .hata(let durumKodu, let ileti):
+            // Kayıt artık yoksa önceki başarılı okuma gösterilmez.
+            if durumKodu == 410 { sonVeri = nil }
             if let sonVeri {
                 if deger == nil { durum = .hazir(sonVeri) }
             } else {

@@ -124,20 +124,24 @@ public enum SilmeHedefi: Hashable, Sendable {
     }
 }
 
-public enum SilmeUygunlugu: Equatable, Sendable { case uygun, calisiyor, sirada }
+public enum SilmeUygunlugu: Equatable, Sendable {
+    case uygun, calisiyor, sirada
+
+    var neden: String? {
+        switch self {
+        case .calisiyor: return "Çalışan iş silinemez"
+        case .sirada: return "Kuyruktaki iş silinemez; önce kuyruktan çıkar"
+        case .uygun: return nil
+        }
+    }
+}
 
 public struct KenarMenusu: Equatable, Sendable {
     public var yenidenAdlandir: Bool
     public var sil: SilmeUygunlugu?
     public var hedef: SilmeHedefi
 
-    public var silmeNedeni: String? {
-        switch sil {
-        case .calisiyor: return "Çalışan iş silinemez"
-        case .sirada: return "Kuyruktaki iş silinemez; önce kuyruktan çıkar"
-        case .uygun, nil: return nil
-        }
-    }
+    public var silmeNedeni: String? { sil?.neden }
 }
 
 public func kenarMenusu(kayit: KenarKaydi, durum: DurumYaniti?, yetenek: (String) -> Bool) -> KenarMenusu? {
@@ -162,13 +166,21 @@ public func kenarMenusu(kayit: KenarKaydi, durum: DurumYaniti?, yetenek: (String
     return KenarMenusu(yenidenAdlandir: yenidenAdlandir, sil: sil, hedef: hedef)
 }
 
-private func isSilmeUygunlugu(ad: String, durum: DurumYaniti?) -> SilmeUygunlugu {
-    let etiket = "is:\(ad)"
-    if durum?.sira.calisan == etiket { return .calisiyor }
-    if durum?.sira.bekleyenler.contains(etiket) == true { return .sirada }
+func isSilmeUygunlugu(ad: String, durum: DurumYaniti?) -> SilmeUygunlugu {
+    if durum?.sira.calisan.flatMap(siraEtiketiIsAdi) == ad { return .calisiyor }
+    if durum?.sira.bekleyenler.contains(where: { siraEtiketiIsAdi($0) == ad }) == true { return .sirada }
     switch durum?.isler.first(where: { $0.ad == ad })?.durum {
     case .calisiyor: return .calisiyor
     case .sirada: return .sirada
     default: return .uygun
+    }
+}
+
+func siraEtiketiIsAdi(_ etiket: String) -> String? {
+    let alanlar = etiket.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false)
+    guard alanlar.count >= 2, !alanlar[1].isEmpty else { return nil }
+    switch alanlar[0] {
+    case "is", "taslak", "muzik", "varyant": return String(alanlar[1])
+    default: return nil
     }
 }

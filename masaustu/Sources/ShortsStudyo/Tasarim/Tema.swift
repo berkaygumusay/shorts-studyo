@@ -58,6 +58,7 @@ enum Tema {
     static let halka = Color(hex: 0xF5F5F6)
     static let halkaSoluk = Color.white.opacity(0.16)
     static let golge = Color(hex: 0x000000)
+    static let modalPerde = golge.opacity(0.5)
 
     // MARK: Eski adlar (F2 ekranları): yeni değerlere takma ad
     static let zemin = tuval
@@ -171,6 +172,8 @@ enum Tema {
         // Kabuk: kenar listesi, üst çubuk, adım şeridi, palet
         static let kenarGenislik: CGFloat = 232, trafikPayi: CGFloat = 44
         static let kenarSatir: CGFloat = 32, kenarSatirIki: CGFloat = 40
+        static let kenarMenu: CGFloat = 20, kenarBaslikAlani: CGFloat = 24
+        static let silmeKartiEn: CGFloat = 560, silmeListeYuk: CGFloat = 240, silmeOgeSatiri: CGFloat = 24
         static let ustCubuk: CGFloat = 52, komutCubugu: CGFloat = 260
         static let adimIz: CGFloat = 1, adimBitenIz: CGFloat = 2, adimTik: CGFloat = 6, adimPlayhead: CGFloat = 16
         static let paletEn: CGFloat = 640, paletArama: CGFloat = 52, paletSatir: CGFloat = 40, paletBaslik: CGFloat = 34

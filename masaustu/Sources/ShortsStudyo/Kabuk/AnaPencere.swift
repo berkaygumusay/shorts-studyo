@@ -46,7 +46,9 @@ private struct KabukIcerigi: View {
         let paletAcik = uygulama.paletGorunur
         let bolumler = kenarBolumleri(durum: model.durum, paketler: model.paketListesi.paketler)   // bir kez; kenar ve üst çubuk paylaşır
         let rapor = kilitli ? nil : model.seciliRapor.flatMap { $0.acik ? $0 : nil }
-        let raporAcik = rapor != nil
+        let silme = kilitli ? nil : model.silmeOnayi
+        let silmeAcik = silme != nil
+        let kabukEngelli = kilitli || paletAcik || rapor != nil || silmeAcik
         ZStack {
             // Sabit genişlikli kenar + içerik. (`NavigationSplitView`'in AppKit kenar malzemesi ekran dışı çizimde
             // yakalanmıyor ve rengi `Tema`'dan gelmiyor; bu yüzden düz bir HStack.)
@@ -59,24 +61,31 @@ private struct KabukIcerigi: View {
             }
             .focusScope(kapsam)
             .ignoresSafeArea()
-            // Kilitliyken altındaki her şey (kenar listesi, klavye dahil) devre dışı ve ekran okuyucudan gizli.
-            .disabled(kilitli || paletAcik || raporAcik)
-            .allowsHitTesting(!(kilitli || paletAcik || raporAcik))
-            .accessibilityHidden(kilitli || paletAcik || raporAcik)
+            .disabled(kabukEngelli)
+            .allowsHitTesting(!kabukEngelli)
+            .accessibilityHidden(kabukEngelli)
 
             if paletAcik && !kilitli {
                 KomutPaleti(uygulama: uygulama, model: model)
+                    .disabled(silmeAcik)
+                    .allowsHitTesting(!silmeAcik)
+                    .accessibilityHidden(silmeAcik)
             }
-            // Rapor sayfası kabuk düzeyinde modal (palet gibi): kenar listesi ve üst çubuk dahil altı devre dışı; kilit perdesi üstte.
             if let r = rapor {
                 KontrolRaporu(rapor: r) { r.kapat() }
+                    .disabled(silmeAcik)
+                    .allowsHitTesting(!silmeAcik)
+                    .accessibilityHidden(silmeAcik)
+            }
+            if let silme {
+                SilmeOnaySayfasi(oturum: silme, kapat: model.silmeyiKapat)
             }
             if kilitli {
                 KilitPerdesi(neden: model.durum?.kilitNedeni)
             }
         }
-        .onChange(of: paletAcik || raporAcik) { _, acik in
-            if !acik { odakSifirla(in: kapsam) }
+        .onChange(of: kabukEngelli) { _, engelli in
+            if !engelli { odakSifirla(in: kapsam) }
         }
     }
 }

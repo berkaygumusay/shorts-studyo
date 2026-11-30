@@ -86,12 +86,12 @@ struct SilmeOturumuTestleri {
         #expect(model.durum?.isler.isEmpty == true)
     }
 
-    @Test(arguments: [409, 404])
-    func sunucu_hatasinda_is_ve_onay_acik_kalir(_ durum: Int) async throws {
+    @Test func cakismanin_ardindan_is_ve_onay_acik_kalir() async throws {
         let model = try await modelYukle()
         defer { model.durdur() }
         onizlemeEkle(hedef)
-        let ileti = durum == 409 ? "Bu iş kuyrukta bekliyor; önce kuyruktan çıkar." : "iş yok"
+        let durum = 409
+        let ileti = "Bu iş kuyrukta bekliyor; önce kuyruktan çıkar."
         api.ekle("isSil", ApiSonuc<SilmeYaniti>.hata(durum: durum, ileti: ileti))
         model.rota = hedef.rota
         model.silmeyiAc(hedef)
@@ -104,6 +104,128 @@ struct SilmeOturumuTestleri {
         #expect(oturum.silme.hataDurumu == durum)
         #expect(model.durum?.isler.map(\.ad) == ["x"] && model.rota == hedef.rota)
         #expect(model.silmeOnayi === oturum)
+    }
+
+    @Test func acik_onayin_uygunlugu_canli_kuyrukla_degisebilir() async throws {
+        let model = try await modelYukle()
+        defer { model.durdur() }
+        let bosKuyruk = try #require(model.durum)
+        var calisan = bosKuyruk
+        calisan.sira = Sira(calisan: "is:x", bekleyenler: [])
+        onizlemeEkle(hedef)
+        model.silmeyiAc(hedef)
+        let oturum = try #require(model.silmeOnayi)
+        try #require(await bekle { oturum.onizleme.deger != nil })
+        oturum.onayMetni = "x"
+        #expect(oturum.silinebilir)
+
+        api.ekle("durum", .tamam(durum: 200, veri: calisan))
+        model.yenile()
+        try #require(await bekle { model.durum == calisan })
+        #expect(oturum.engel == "Çalışan iş silinemez")
+        #expect(!oturum.silinebilir)
+        oturum.sil()
+
+        api.ekle("durum", .tamam(durum: 200, veri: bosKuyruk))
+        model.yenile()
+        try #require(await bekle { model.durum == bosKuyruk })
+        #expect(api.cagri("isSil") == 0)
+        #expect(oturum.engel == nil && oturum.silinebilir)
+    }
+
+    @Test func gelen_kilit_silme_ve_baslik_duzenlemeyi_kapatir() async throws {
+        let model = try await modelYukle()
+        defer { model.durdur() }
+        var kilitli = try #require(model.durum)
+        kilitli.kilitli = true
+        onizlemeEkle(hedef)
+        model.silmeyiAc(hedef)
+        model.baslikDuzenlemeyiAc(ad: "x")
+        try #require(model.silmeOnayi != nil && model.basligiDuzenlenen == "x")
+
+        api.ekle("durum", .tamam(durum: 200, veri: kilitli))
+        model.yenile()
+        try #require(await bekle { model.kilitli })
+        #expect(model.silmeOnayi == nil && model.basligiDuzenlenen == nil)
+    }
+
+    @Test(arguments: [false, true])
+    func onizleme_404u_kaydin_yoklugunu_gosterir_ve_listeleri_bir_kez_yeniler(_ hazir: Bool) async throws {
+        let paketler = try StudyoJSON.coz(PaketListesi.self, ornek("paketler.json"))
+        api.ekle("paketler", .tamam(durum: 200, veri: paketler))
+        let model = try await modelYukle()
+        defer { model.durdur() }
+        try #require(await bekle { model.paketListesi.paketler == paketler.paketler })
+        if hazir { onizlemeEkle(hedef) }
+        api.ekle("isSilmeOnizlemesi", ApiSonuc<SilmeOnizlemesi>.hata(durum: 404, ileti: "iş yok"))
+        api.ekle("durum", .tamam(durum: 200, veri: durumYaniti()))
+        api.ekle("paketler", .tamam(durum: 200, veri: PaketListesi(paketler: [])))
+        model.silmeyiAc(hedef)
+        let oturum = try #require(model.silmeOnayi)
+        if hazir {
+            try #require(await bekle { oturum.onizleme.deger != nil })
+            oturum.onizleme.yenile()
+        }
+
+        #expect(await bekle { oturum.onizleme.durum == .hata("Bu kayıt artık yok; silinmiş olabilir.") })
+        #expect(await bekle { model.durum?.isler.isEmpty == true && model.paketListesi.paketler.isEmpty })
+        #expect(api.cagri("durum") == 2 && api.cagri("paketler") == 2)
+        #expect(model.silmeOnayi === oturum)
+    }
+
+    @Test func silinen_isin_baslik_duzenlemesi_kapanir() async throws {
+        let model = try await modelYukle()
+        defer { model.durdur() }
+        model.baslikDuzenlemeyiAc(ad: "x")
+        try #require(model.basligiDuzenlenen == "x")
+
+        model.silindi(hedef)
+        #expect(model.basligiDuzenlenen == nil)
+    }
+
+    @Test func durumdan_kaybolan_isin_baslik_duzenlemesi_kapanir_ve_silme_onayi_kalir() async throws {
+        let model = try await modelYukle()
+        defer { model.durdur() }
+        onizlemeEkle(hedef)
+        model.silmeyiAc(hedef)
+        let oturum = try #require(model.silmeOnayi)
+        model.baslikDuzenlemeyiAc(ad: "x")
+        try #require(model.basligiDuzenlenen == "x")
+
+        api.ekle("durum", .tamam(durum: 200, veri: durumYaniti()))
+        model.yenile()
+        try #require(await bekle { model.durum?.isler.isEmpty == true })
+        #expect(model.basligiDuzenlenen == nil)
+        #expect(model.silmeOnayi === oturum)
+    }
+
+    @Test(arguments: [500, 404])
+    func silmede_kismi_sonuc_veya_kayip_kayit_listeden_cikar_ve_onayda_gorunur(_ durum: Int) async throws {
+        let model = try await modelYukle()
+        defer { model.durdur() }
+        onizlemeEkle(hedef)
+        let ileti = "silme hedefi beklenen dizin değil"
+        api.ekle("isSil", ApiSonuc<SilmeYaniti>.hata(durum: durum, ileti: durum == 500 ? ileti : "iş yok"))
+        api.ekle("durum", .tamam(durum: 200, veri: durumYaniti()))
+        model.rota = hedef.rota
+        model.silmeyiAc(hedef)
+        let oturum = try #require(model.silmeOnayi)
+        try #require(await bekle { oturum.onizleme.deger != nil })
+        oturum.onayMetni = "x"
+        try #require(oturum.silinebilir)
+
+        oturum.sil()
+        let beklenen = durum == 500
+            ? "Silmenin bir kısmı yapılamadı: silme hedefi beklenen dizin değil. Kalanları Finder'da denetle."
+            : "Bu kayıt artık yok."
+        try #require(await bekle { oturum.hata == beklenen })
+        #expect(oturum.silme.hataDurumu == durum)
+        #expect(model.durum?.isler.isEmpty == true && model.rota == .ana)
+        #expect(model.silmeOnayi === oturum && !oturum.silinebilir)
+
+        oturum.sil()
+        await yarat()
+        #expect(api.cagri("isSil") == 1)
     }
 
     @Test func olumsuz_silme_yaniti_hata_gosterir_ve_yeniden_denenebilir() async throws {

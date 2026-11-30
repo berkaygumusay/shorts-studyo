@@ -64,18 +64,28 @@ struct KenarArkaplani: View {
 
 /// Metin alanı: sistem odak halkası yerine parlak çerçeve + soluk dış halka.
 struct AlanBicimi: ViewModifier {
-    @FocusState private var odakta: Bool
+    let yukseklik: CGFloat
+    let odak: FocusState<Bool>.Binding?
+    @FocusState private var icOdak: Bool
     @State private var uzerinde = false
+
+    init(yukseklik: CGFloat = Tema.Boy.dugmeOrta, odak: FocusState<Bool>.Binding? = nil) {
+        self.yukseklik = yukseklik
+        self.odak = odak
+    }
+
     func body(content: Content) -> some View {
+        let odakBagi = odak ?? $icOdak
+        let odakta = odakBagi.wrappedValue
         content
+            .focused(odakBagi)
             .textFieldStyle(.plain)
             .focusEffectDisabled()
             .font(Tema.Yazi.ikincil).foregroundStyle(Tema.parlak)
-            .padding(.horizontal, Tema.Bosluk.m).frame(minHeight: Tema.Boy.dugmeOrta)
+            .padding(.horizontal, Tema.Bosluk.m).frame(minHeight: yukseklik)
             .background(Tema.yuzey2, in: RoundedRectangle(cornerRadius: Tema.Kose.kontrol))
             .overlay { RoundedRectangle(cornerRadius: Tema.Kose.kontrol).strokeBorder(odakta ? Tema.parlak : (uzerinde ? Tema.cizgiHover : Tema.cizgiBelirgin), lineWidth: odakta ? Tema.Boy.alanCerceveOdak : Tema.Boy.alanCerceve) }
             .overlay { if odakta { RoundedRectangle(cornerRadius: Tema.Kose.kontrol + Tema.Boy.alanHalka).strokeBorder(Tema.halkaSoluk, lineWidth: Tema.Boy.alanHalka).padding(-Tema.Boy.alanHalka) } }
-            .focused($odakta)
             .onHover { uzerinde = $0 }
     }
 }
@@ -84,7 +94,24 @@ extension View {
     func alan() -> some View { modifier(AlanBicimi()) }
 
     func alan(yerTutucu: String, bos: Bool) -> some View {
-        alan().overlay(alignment: .leading) {
+        yerTutucuKatmani(alan(), yerTutucu: yerTutucu, bos: bos)
+    }
+
+    func alan(
+        yerTutucu: String,
+        bos: Bool,
+        yukseklik: CGFloat,
+        odak: FocusState<Bool>.Binding?
+    ) -> some View {
+        yerTutucuKatmani(
+            modifier(AlanBicimi(yukseklik: yukseklik, odak: odak)),
+            yerTutucu: yerTutucu,
+            bos: bos
+        )
+    }
+
+    private func yerTutucuKatmani(_ icerik: some View, yerTutucu: String, bos: Bool) -> some View {
+        icerik.overlay(alignment: .leading) {
             if bos {
                 Text(verbatim: yerTutucu)
                     .font(Tema.Yazi.ikincil)

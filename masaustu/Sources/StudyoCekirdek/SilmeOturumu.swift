@@ -8,9 +8,16 @@ public final class SilmeOturumu {
     public var onayMetni = ""
     public let silme = TekIstek()
     public var hata: String? { silme.hata }
+    private var kismiSilindi = false
+
+    public var engel: String? {
+        guard case .is(let ad, _) = hedef else { return nil }
+        return isSilmeUygunlugu(ad: ad, durum: model?.durum).neden
+    }
 
     public var silinebilir: Bool {
         onizleme.deger != nil && tamEsit(onayMetni, hedef.kimlik) && !silme.bekliyor
+            && !kismiSilindi && engel == nil
             && model?.kilitli == false && model?.yetenek(hedef.yetenek) == true
     }
 
@@ -23,27 +30,46 @@ public final class SilmeOturumu {
         self.model = model
         onizleme = YetenekliOkuma(yetenekVar: { [weak model] in
             model?.kilitli == false && model?.yetenek(hedef.yetenek) == true
-        }, oku: {
+        }, oku: { [weak model] in
+            let sonuc: ApiSonuc<SilmeOnizlemesi>
             switch hedef {
-            case .is(let ad, _): return await api.isSilmeOnizlemesi(ad: ad)
-            case .paket(let kimlik, _): return await api.paketSilmeOnizlemesi(kimlik: kimlik)
+            case .is(let ad, _): sonuc = await api.isSilmeOnizlemesi(ad: ad)
+            case .paket(let kimlik, _): sonuc = await api.paketSilmeOnizlemesi(kimlik: kimlik)
             }
+            if case .hata(404, _) = sonuc {
+                await MainActor.run { [weak model] in
+                    guard !Task.isCancelled else { return }
+                    model?.yenile()
+                    model?.paketListesi.yenile()
+                }
+                return .hata(durum: 410, ileti: "Bu kayıt artık yok; silinmiş olabilir.")
+            }
+            return sonuc
         })
     }
 
     public func sil() {
         guard silinebilir else { return }
         let api = self.api, hedef = self.hedef, onay = onayMetni
-        silme.gonder({ () async -> ApiSonuc<SilmeYaniti> in
+        silme.gonder({ [weak self, weak model = self.model] () async -> ApiSonuc<SilmeYaniti> in
             let sonuc: ApiSonuc<SilmeYaniti>
             switch hedef {
             case .is(let ad, _): sonuc = await api.isSil(ad: ad, onay: onay)
             case .paket(let kimlik, _): sonuc = await api.paketSil(kimlik: kimlik, onay: onay)
             }
-            if case .tamam(let durum, let yanit) = sonuc, !yanit.silindi {
+            switch sonuc {
+            case .hata(let durum, let ileti) where durum == 500 || durum == 404:
+                self?.kismiSilindi = true
+                model?.silindi(hedef)
+                let hata = durum == 500
+                    ? "Silmenin bir kısmı yapılamadı: \(ileti). Kalanları Finder'da denetle."
+                    : "Bu kayıt artık yok."
+                return .hata(durum: durum, ileti: hata)
+            case .tamam(let durum, let yanit) where !yanit.silindi:
                 return .hata(durum: durum, ileti: "Sunucu silmeyi onaylamadı.")
+            default:
+                return sonuc
             }
-            return sonuc
         }) { [weak self, weak model = self.model] (_: SilmeYaniti) in
             guard let model else { return }
             model.silindi(hedef)
