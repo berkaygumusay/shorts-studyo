@@ -72,9 +72,18 @@ function depoAdaylari(k: Kokler): string[] {
   return DEPO_GORELI.map((g) => path.join(k.depo, g));
 }
 
+function claudeWorktrees(depo: string): string {
+  return path.join(gercekYol(depo), ".claude", "worktrees");
+}
+
+// Depo listesi doğrudan anlikGoruntu'ye verildiğinde depo köküne özgü dışlama da kullanılır.
+const depoListesiWorktrees = new WeakMap<string[], string>();
+
 /** Motorun kendisi: ajan buralara dokunamaz; dokunursa sunucu kilitlenir. Olmayan yol atlanır. */
 export function depoKorunanlari(k: Kokler): string[] {
-  return depoAdaylari(k).filter((p) => fs.existsSync(p));
+  const yollar = depoAdaylari(k).filter((p) => fs.existsSync(p));
+  depoListesiWorktrees.set(yollar, claudeWorktrees(k.depo));
+  return yollar;
 }
 
 /** Kök düzeyi: kuyruk, inceleme, keşif, işlenenler ve tüm işler. */
@@ -135,7 +144,12 @@ function imzala(yol: string, dosyaOku: Okuyucu, sadeceStat: boolean): Imza | nul
   }
 }
 
-function yuru(yol: string, g: Goruntu, dosyaOku: Okuyucu, sadeceStat: boolean): void {
+function worktreesYoluMu(yol: string, worktrees: string): boolean {
+  return yol === worktrees || yol.startsWith(worktrees + path.sep);
+}
+
+function yuru(yol: string, g: Goruntu, dosyaOku: Okuyucu, sadeceStat: boolean, worktrees?: string): void {
+  if (yol === worktrees) return;
   const imza = imzala(yol, dosyaOku, sadeceStat);
   if (imza === null) return;
   g.set(yol, imza);
@@ -149,7 +163,7 @@ function yuru(yol: string, g: Goruntu, dosyaOku: Okuyucu, sadeceStat: boolean): 
   }
   for (const girdi of girdiler) {
     if (ATLANAN.has(girdi.name)) continue;
-    yuru(path.join(yol, girdi.name), g, dosyaOku, sadeceStat || (girdi.isDirectory() && SADECE_STAT.has(girdi.name)));
+    yuru(path.join(yol, girdi.name), g, dosyaOku, sadeceStat || (girdi.isDirectory() && SADECE_STAT.has(girdi.name)), worktrees);
   }
 }
 
@@ -158,11 +172,16 @@ function yuru(yol: string, g: Goruntu, dosyaOku: Okuyucu, sadeceStat: boolean): 
  * __pycache__ / site-packages dışındaki dosyalarda ayrıca sha256. Sembolik bağ izlenmez.
  */
 export function anlikGoruntu(yollar: string[], dosyaOku: Okuyucu = (p) => fs.readFileSync(p)): Goruntu {
+  return yollariTara(yollar, dosyaOku, depoListesiWorktrees.get(yollar));
+}
+
+function yollariTara(yollar: string[], dosyaOku: Okuyucu, worktrees?: string): Goruntu {
   const g: Goruntu = new Map();
   for (const y of yollar) {
     const kok = koklu(y);
     if (ATLANAN.has(path.basename(kok))) continue;
-    yuru(kok, g, dosyaOku, false);
+    if (worktrees !== undefined && worktreesYoluMu(kok, worktrees)) continue;
+    yuru(kok, g, dosyaOku, false, worktrees);
   }
   return g;
 }
@@ -172,7 +191,7 @@ export function anlikGoruntu(yollar: string[], dosyaOku: Okuyucu = (p) => fs.rea
  * dizin girdisinin değişmesidir (mtime/ctime/nlink kullanılmaz: yazan olmasa da oynaklık yanlış alarm üretirdi).
  * `.DS_Store` adlara girmez (Finder kendiliğinden oluşturur). Olmayan dizin görüntüye girmez ("eklendi" olur).
  */
-function dizinListesiEkle(g: Goruntu, yol: string, atlanan: ReadonlySet<string> = ATLANAN): void {
+function dizinListesiEkle(g: Goruntu, yol: string, atlanan: ReadonlySet<string>, worktrees: string): void {
   if (ATLANAN.has(path.basename(yol))) return;
   let st: fs.Stats;
   try {
@@ -187,8 +206,9 @@ function dizinListesiEkle(g: Goruntu, yol: string, atlanan: ReadonlySet<string> 
     return;
   }
   let adlar: string[];
+  const worktreesAdi = yol === path.dirname(worktrees) ? path.basename(worktrees) : undefined;
   try {
-    adlar = fs.readdirSync(yol).filter((a) => !atlanan.has(a)).sort();
+    adlar = fs.readdirSync(yol).filter((a) => a !== worktreesAdi && !atlanan.has(a)).sort();
   } catch (e) {
     if (!yoksa(e)) g.set(yol, { tur: "o", imza: "okunamadi", nlink: 1 });
     return;
@@ -296,6 +316,7 @@ export class Butunluk {
   readonly #dizinListeleri: string[];
   /** Depo kökünün gerçek yolu: kökün KENDİSİ (girdi adları) ve doğrudan altındaki dosyalar korunur. */
   readonly #depoGercek: string;
+  readonly #worktrees: string;
   /** Her biri tam bu yolda bir ihlal olursa depo düzeyi sayılan yollar. */
   readonly #kilitYollari: Set<string>;
   readonly #kokYollari: Set<string>;
@@ -331,18 +352,27 @@ export class Butunluk {
     this.#yollar = [...this.#depoKokleri, ...kokKorunanlari(k).map(koklu)];
     this.#isaretYolu = path.join(path.resolve(k.isler), KILIT_ISARETI_ADI);
     this.#depoGercek = koklu(k.depo);
-    this.#ekDosyalar = (secenek.ekKorunanlar ?? []).filter((y) => y !== "").map(koklu);
+    this.#worktrees = claudeWorktrees(k.depo);
+    // worktrees bir bağ olsa da seçeneklerdeki yolları onun içinden çözme.
+    const worktreesMutlak = path.resolve(k.depo, ".claude", "worktrees");
+    const kapsananSecenek = (y: string): boolean => {
+      const mutlak = path.resolve(y);
+      return y !== "" && !worktreesYoluMu(mutlak, worktreesMutlak) && !worktreesYoluMu(mutlak, this.#worktrees);
+    };
+    this.#ekDosyalar = (secenek.ekKorunanlar ?? []).filter(kapsananSecenek).map(koklu).filter((y) => !worktreesYoluMu(y, this.#worktrees));
     // PATH dizininin gerçek yolu (son bileşen bağ olabilir; `koklu` son bileşeni izlemez).
-    this.#dizinListeleri = [...(secenek.yolDizinleri ?? []).filter((y) => y !== "").map((y) => gercekYol(y)), this.#depoGercek];
+    const yolDizinleri = (secenek.yolDizinleri ?? []).filter(kapsananSecenek).map(gercekYol).filter((y) => !worktreesYoluMu(y, this.#worktrees));
+    this.#dizinListeleri = [...yolDizinleri, this.#depoGercek];
     this.#kilitYollari = new Set([...this.#ekDosyalar, ...this.#dizinListeleri]);
     this.#kokYollari = new Set(kokKorunanlari(k).map(koklu));
   }
 
   /** Kapının karşılaştırdığı tam görüntü (testler ve ölçüm için). */
   anlikGoruntuAl(): Goruntu {
-    const g = anlikGoruntu([...this.#yollar, ...this.#ekDosyalar]);
-    ustDosyalariEkle(g, this.#depoGercek, (p) => fs.readFileSync(p));
-    for (const d of this.#dizinListeleri) dizinListesiEkle(g, d, d === this.#depoGercek ? KOK_LISTESI_ATLANAN : ATLANAN);
+    const dosyaOku: Okuyucu = (p) => fs.readFileSync(p);
+    const g = yollariTara([...this.#yollar, ...this.#ekDosyalar], dosyaOku, this.#worktrees);
+    ustDosyalariEkle(g, this.#depoGercek, dosyaOku);
+    for (const d of this.#dizinListeleri) dizinListesiEkle(g, d, d === this.#depoGercek ? KOK_LISTESI_ATLANAN : ATLANAN, this.#worktrees);
     return g;
   }
 
