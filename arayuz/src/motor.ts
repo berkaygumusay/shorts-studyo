@@ -137,7 +137,8 @@ export const gercekCalistirici: Calistirici = (komut, arg, s) =>
     }
     // nice ve taskpolicy exec ile komuta dönüşür: spawn PID'i süreç grubunun lideri kalır.
     const [program, argv] = s.oncelik === undefined ? [komut, arg] : oncelikleSar(komut, arg, s.oncelik);
-    const cocuk = spawn(program, argv, { cwd: s.cwd, env: s.env, shell: false, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+    const env = s.oncelik === undefined ? s.env : { ...s.env, SHORTS_ONCELIK: s.oncelik };
+    const cocuk = spawn(program, argv, { cwd: s.cwd, env, shell: false, detached: true, stdio: ["ignore", "pipe", "pipe"] });
     if (cocuk.pid !== undefined) {
       try {
         s.basladi?.(cocuk.pid);

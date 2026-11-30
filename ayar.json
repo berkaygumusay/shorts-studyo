@@ -190,8 +190,8 @@
   "ust_baslik": "<KONU> IN <KISA AD>?"
  },
  "topla": {
-  "donanim_cozucu": true,
-  "_aciklama": "macOS'ta kaynak analizi videoyu VideoToolbox ile çözer (CPU ~%80 az, duvar süresi uzayabilir); başarısızsa yazılıma düşer"
+  "donanim_cozucu": "sessiz",
+  "_aciklama": "VideoToolbox yalnız macOS'ta kullanılabilir: sessiz (varsayılan; eksik veya tanınmayan değer) yalnız sessiz kipte açar, true her kipte açar, false kapatır. Başarısızsa yazılıma düşer."
  },
  "stil": {
   "_aciklama": "Montaj görünümünün tek kaynağı (montaj/kur.py). Tablo ayar.stil ile iş başına üzerine yazılabilir.",

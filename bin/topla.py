@@ -206,9 +206,12 @@ def donanim_cozucu():
         return False
     try:
         ayar = json.loads((MOTOR / "ayar.json").read_text())
-        return ayar.get("topla", {}).get("donanim_cozucu") is True
+        kip = ayar.get("topla", {}).get("donanim_cozucu")
     except (OSError, ValueError, AttributeError):
-        return False
+        kip = None
+    if isinstance(kip, bool):
+        return kip
+    return os.environ.get("SHORTS_ONCELIK") == "sessiz"
 
 
 def donanim_uyarisini_ilet(stderr):

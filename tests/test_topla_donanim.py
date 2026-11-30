@@ -39,6 +39,30 @@ def sahne_hazirla(tmp_path, video, onbellek):
     return tmp_path / f"{video.stem}_sahne.txt"
 
 
+@pytest.mark.parametrize("platform,ayar,kip,beklenen", [
+    ("darwin", {"donanim_cozucu": "sessiz"}, "sessiz", True),
+    ("darwin", {"donanim_cozucu": "sessiz"}, "normal", False),
+    ("darwin", {"donanim_cozucu": "sessiz"}, None, False),
+    ("darwin", {"donanim_cozucu": True}, None, True),
+    ("darwin", {"donanim_cozucu": False}, "sessiz", False),
+    ("darwin", {}, "sessiz", True),
+    ("darwin", {}, None, False),
+    ("darwin", {"donanim_cozucu": "bilinmiyor"}, "sessiz", True),
+    ("darwin", {"donanim_cozucu": 1}, "normal", False),
+    ("linux", {"donanim_cozucu": True}, "sessiz", False),
+    ("linux", {"donanim_cozucu": "sessiz"}, "sessiz", False),
+])
+def test_donanim_cozucu_kipi(tmp_path, monkeypatch, platform, ayar, kip, beklenen):
+    (tmp_path / "ayar.json").write_text(json.dumps({"topla": ayar}))
+    monkeypatch.setattr(topla, "MOTOR", tmp_path)
+    monkeypatch.setattr(sys, "platform", platform)
+    if kip is None:
+        monkeypatch.delenv("SHORTS_ONCELIK", raising=False)
+    else:
+        monkeypatch.setenv("SHORTS_ONCELIK", kip)
+    assert topla.donanim_cozucu() is beklenen
+
+
 @pytest.mark.parametrize("platform,etkin,beklenen", [("darwin", True, True), ("darwin", False, False),
                                                      ("linux", True, False)])
 def test_topla_ayar_ve_argv(tmp_path, monkeypatch, capsys, platform, etkin, beklenen):
