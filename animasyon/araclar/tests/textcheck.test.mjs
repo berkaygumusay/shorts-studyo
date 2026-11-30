@@ -1,11 +1,26 @@
 // Offline geometry tests: node --test animasyon/araclar/tests/
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { checkBoxes } from '../textcheck.mjs';
+import { checkBoxes as inspect, loadProfile } from '../textcheck.mjs';
 
 const box = (id, x0, y0, x1, y1, pass = false) => ({ id, x0, y0, x1, y1, pass });
+const shorts = loadProfile(fileURLToPath(new URL('../../sablon/', import.meta.url)));
+const checkBoxes = (boxes) => inspect(boxes, shorts);
+
+test('the episode profile controls geometry in the same checker', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'bid-boxes-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'bolum.json'), JSON.stringify({ profil: 'animasyon/profiller/reels-tr.json' }));
+  const turkish = loadProfile(dir);
+  const lower = box('line', 60, 1490, 940, 1700);
+  assert.deepEqual(inspect([lower], turkish).safe, []);
+  assert.deepEqual(inspect([lower], shorts).safe, ['line']);
+});
 
 test('safe-area edges are inclusive, exempt boxes still count toward area', () => {
   const frame = checkBoxes([box('line', 60, 250, 940, 1480), box('extra', 0, 0, 5, 10, true)]);

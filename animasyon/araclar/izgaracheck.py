@@ -3,14 +3,14 @@
 import math
 from pathlib import Path
 
-from ortak import Parser, calistir, guvenli_alan, read_json
+from ortak import Parser, calistir, profil, read_json
 
 
 def main():
     parser = Parser(description=__doc__)
     parser.add_argument("ep", type=Path)
     ep = parser.parse_args().ep
-    fps = guvenli_alan()["kare"]["fps"]
+    fps = profil(ep)["kare"]["fps"]
 
     def on_grid(seconds):
         return math.isfinite(seconds) and abs(seconds - round(seconds * fps) / fps) <= 1e-3

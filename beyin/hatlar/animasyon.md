@@ -1,0 +1,123 @@
+# TASLAK — Animasyon hattı
+
+Shorts Stüdyo backend'i bu hattı bölüm klasörü üzerinden çağırır. lemo-opuscar, kodla çizilen dikey görüntüyü üretir. Profil teslim biçimini ve ses politikasını belirler. İnsan stili seçer ve Cartesia harcamasından önce metni onaylar. Paketleme 2. aşamadadır.
+
+## Klasör düzeni
+
+`EP` mutlak bölüm yolu, `A` depo kökünden `animasyon/araclar`, `PY` ise `animasyon/lemo-opuscar/.venv/bin/python` yoludur. Örnek komutlar depo kökünden çalışır. Satırdaki ok yazandan okuyana gider.
+
+```text
+kanallar/<kanal>/
+├── kanal.json                  kanal yönetimi → yeni_bolum (sınıf, marka, profil yolu)
+└── bolumler/<bölüm>/           yeni_bolum şablonu kurar; var olan hedef korunur
+    ├── bolum.json              yeni_bolum → araçlar (seçili profil yolu, kimlikler)
+    ├── build.sh                şablon → backend veya operatör
+    ├── index.html              şablon → lemo-opuscar
+    ├── README.md               şablon → üretim ajanı
+    ├── src/                    şablon, sahne için üretim ajanı → sayfa motoru
+    ├── tools/                  şablon → build.sh (zamanlama, görüntü denetimi, Node testi)
+    ├── fonts/                  yeni_bolum → sayfa (Montserrat ve OFL)
+    ├── research/facts.json     araştırma ajanı → metin ajanı, factlint
+    ├── script/
+    │   ├── kanal.json          yeni_bolum → sayfa, gen_lines (marka ve profilin yerel kopyası)
+    │   ├── narration.json      metin ajanı ve insan → gen_lines, factlint, TTS, kapak
+    │   ├── say.json            isteğe bağlı telaffuz → TTS
+    │   ├── onay.json           insan → gen_lines, build.sh, ücretli TTS
+    │   └── lines.json          gen_lines → sayfa, izgaracheck, ses araçları, muzik_sec
+    ├── stil/
+    │   ├── oneriler.json       stil önerilerini hazırlayan ajan → stil_oner, stil_sec, sayfa
+    │   └── secim.json          insan (stil_sec) → build.sh, sayfa, üretim ajanı
+    ├── audio/
+    │   ├── voice/              TTS → gen_lines ve ses araçları (<id>.wav, dur.json, words.json, .cache/)
+    │   ├── music.wav           muzik_sec → karistir, sescheck
+    │   └── music.json          muzik_sec → karistir, sescheck, kanalın müzik geçmişi
+    ├── events.json             bölümün isteğe bağlı olayları → izgaracheck
+    ├── out/                    build.sh, karistir → denetimler (kilitler, proxy, voice.wav, blackdetect.txt)
+    ├── publish/                build.sh ve karistir → inceleme (final.mp4, platform MP4'leri, cover.jpg)
+    └── review/                 lemo-opuscar, stil_oner ve build.sh → insan (stil/, kare/, contact.jpg)
+```
+
+Araçlar `bolum.json > profil` yolunu depo köküne göre çözer. Bu dosya bulunamazsa eski bölümler için `shorts-reels.json` seçilir ve stderr'e uyarı yazılır. Sayfa yalnız bölüm içini okuyabildiği için `script/kanal.json` aynı profili gömer. Build profil kopyası ayrışırsa durur.
+
+## Adımlar ve komutlar
+
+| Adım | Komut | Girdi | Çıktı | Çıkış kodları | İnsan kapısı |
+|---|---|---|---|---|---|
+| Bölüm aç | `"$PY" "$A/yeni_bolum.py" <kanal> <bolum> [--sinif film-dizi]` | Kanal ayarı, profil, şablon, font | Bölüm, stdout'ta mutlak yol | 0 oluşturuldu, 1 kapalı sınıf/mevcut hedef/veri hatası, 2 kullanım/kanal yok/eksik bağımlılık | |
+| Araştırma | Ajan | Karakter ve güvenilir kaynaklar | `research/facts.json` | — | |
+| Stil örnekleri | `"$PY" "$A/stil_oner.py" "$EP" [--kuru]` | Öneriler, gerçek çizim için bölüm sayfası ve bölüm içi veriler | `review/stil/<id>.jpg`, varsa `<id>.poster.jpg`, `karsilastirma.jpg`, stdout'ta JSON | 0 hazır, 1 `STIL:` veri/render hatası, 2 kullanım | |
+| Stil seç | **[insan]** `"$PY" "$A/stil_sec.py" "$EP" <id> --secen <ad>` | Üç öneri ve insanın seçimi | `stil/secim.json`, stdout'ta dosya yolu | 0 yazıldı, 1 geçersiz öneriler/id/yazma hatası, 2 kullanım | Evet |
+| Metin | Ajan | Bölüm sınıfı, doğrulanmış olgular | `script/narration.json` | — | |
+| Ücret tahmini | `"$PY" "$A/tts_cartesia.py" tahmin "$EP" --voice <ses-id> --lang <dil>` | Anlatım, telaffuz, bölüm önbelleği ve sentez seçenekleri | stdout'ta ücretli ve önbellekteki karakter sayısı | 0 tahmin, 1 veri hatası, 2 kullanım/eksik girdi | |
+| Metin ve ücret onayı | **[insan]** `script/onay.json` | Metin, telaffuz ve Cartesia tahmini | İnsan onay kaydı | — | Evet |
+| Ses üret | `"$PY" "$A/tts_cartesia.py" "$EP" --voice <ses-id> --lang <dil> --onay "$EP/script/onay.json"` | Onay, aynı sentez seçenekleri, anlatım | `audio/voice/` dosyaları | 0 hazır, 1 sentez/veri hatası, 2 kullanım/onay eksik veya uyuşmuyor/eksik bağımlılık | Onayı tüketir |
+| Zamanlamayı yaz | `node "$EP/tools/gen_lines.mjs"` | Anlatım, profil, varsa onay ve ses zamanları | `script/lines.json` | 0 hazır, 1 `GEN:` ihlali veya dosya hatası, 2 kullanım | Mevcut onayı doğrular |
+| Müzik listele | `"$PY" "$A/muzik_sec.py" liste` | Yerel katalog ve kanalların müzik künyeleri | stdout'ta parça başına kullanıldığı `kanal/bölüm` listesi | 0 liste, 1 katalog/veri hatası, 2 kullanım | |
+| Müzik seç | `"$PY" "$A/muzik_sec.py" "$EP" <kimlik> [--tekrar-izin]` | Yerel katalog, süre, aynı kanalın geçmişi | `audio/music.wav`, `audio/music.json` | 0 seçildi, 1 lisans/SHA-256/süre/tekrar/kilit hatası, 2 kullanım | |
+| Denetle | `sh "$EP/build.sh" check` | Anlatım, profil, sayfa, varsa facts ve ses zamanları | `lines.json`, denetim raporları | 0 geçti, 1 ihlal/işlem hatası, 2 kullanım/çalışmadı | |
+| Kare al | `sh "$EP/build.sh" kare <t…>` | Saniye cinsinden zamanlar, sayfa | `review/kare/t_<t>.jpg`, `lines.json` | 0 hazır, 1 hata, 2 kullanım/çalışmadı | |
+| Stilleri göster | `sh "$EP/build.sh" stil` | Öneriler, sayfa | `stil_oner.py` ile aynı | 0 hazır, 1 hata, 2 kullanım/çalışmadı | |
+| Hareket ön izle | `sh "$EP/build.sh" proxy` | Sayfa ve zamanlama girdileri | 2 fps `out/proxy.mp4`, hareket raporu, `lines.json` | 0 geçti, 1 ihlal/hata, 2 kullanım/çalışmadı | |
+| Kapak al | `sh "$EP/build.sh" cover` | Sayfa, `narration.json > baslik` | `publish/cover.jpg`, `lines.json` | 0 hazır, 1 hata, 2 kullanım/çalışmadı | |
+| Tam yapım | `sh "$EP/build.sh"` | Stil seçimi, onay, sayfa, varsa ses ve profilde gerekli müzik | Sessiz `publish/final.mp4`, varsa platform MP4'leri, kapak, 12 karelik `review/contact.jpg` | 0 tamam, 1 kapı/denetim/kilit/işlem hatası, 2 kullanım/çalışmadı | Seçim ve onayı tüketir |
+| Platform seslerini karıştır | `sh "$A/karistir.sh" "$EP"` | Sessiz ana kopya, zamanlama, anlatım klipleri, profil (gerekirse lisanslı müzik) | `out/voice.wav`, `publish/<ad>.mp4` | 0 hazır, 1 karışım/denetim/kilit hatası, 2 kullanım/çalışmadı | |
+| Paket | 2. aşama | — | — | — | |
+
+`stil_oner --kuru` dosya yazmadan `{"kareler":[],"karsilastirma":null}` döndürür. Gerçek çağrının JSON yolları bölüme göredir. Temas sayfasının üst sırası üç örnek kareyi, alt sırası varsa referans posterlerini gösterir. Her hücre 375 px genişliğindedir. `karsilastirma` temas sayfasına ayrılmış kimliktir. İlk üretim öncesinde stil ön izlemesi, zamanlama dosyası henüz yoksa geçici okuma zamanlamasını bellekte hesaplar.
+
+`muzik_sec`, `MOTOR_MUZIK` ayarlıysa o dizindeki `kitaplik.json` dosyasını okur. Seçilen kayıt `tur: "muzik"`, geçerli lisans ve SHA-256 ile videodan en az 0,5 sn uzun olmalıdır. Aynı kanaldaki başka bir bölümde kullanılan parça ancak `--tekrar-izin` ile seçilebilir. Aynı bölüme tekrar seçilebilir.
+
+## JSON girdileri
+
+```json
+[
+  {
+    "id": "origin",
+    "claim": "<doğrulanabilir iddia>",
+    "sources": [{"url": "https://example.com/a"}, {"url": "https://example.org/b"}]
+  }
+]
+```
+
+`research/facts.json` olgu dizisidir. `number` ve `note` isteğe bağlıdır. `status: "unknown"` bilinmeyeni işaretler. Anlatım yalnız doğrulanmış olgulara bağlanır. Factlint en az iki farklı kaynak alan adı arar. Kaynakların gerçekten bağımsız olduğunu ajan doğrular.
+
+```json
+{"baslik":"CHARACTER NAME","lines":[{"id":"hook","text":"<screen text>","say":"<optional spoken text>","facts":["origin"]}]}
+```
+
+`script/narration.json` sıralı cümleleri taşır. `say` isteğe bağlıdır. TTS varsa önce `script/say.json` geçersiz kılmalarını, sonra `say`, son olarak `text` alanını kullanır. İnsan tahmindeki ses/model/dil/hız/duygu seçenekleri ve telaffuz ile metni birlikte değerlendirir.
+
+```json
+{"narration_sha256":"<narration.json ham baytlarının SHA-256 özeti>","onaylayan":"<ad>","tarih":"<ISO>"}
+```
+
+`script/onay.json` insanın metni ve ücretli Cartesia çağrısını onayladığını kaydeder. Metin değişirse özeti yeniden onaylamak gerekir. Metin yeniden onaylandığında ses girdileri yeni metin için yeniden üretilir. Onay dosyası olmadan zamanlama ön izleme uyarısı verir. Normal tam yapım ve ücretli TTS durur. `DENEME=1` ile tam yapım stil ve onay dosyası yokken ön izleme üretir ve stdout'a `DENEME` yazar. Uyuşmayan mevcut SHA-256 denemede de hatadır. Backend deneme kipini ön izleme kapsamında çağırır. Deneme yalnız sessiz ana kopyayı, kapağı ve temas sayfasını üretir.
+
+`stil/oneriler.json` tam üç `{id, ad, lemo_stil, gerekce, palet, ornek_kare_t}` kaydı içerir. Lemo dizini gerçek olmalı. Palet `zemin`, `murekkep`, `vurgu` için `#RRGGBB` değerleri taşır. İnsan seçimi `{id, ad, lemo_stil, palet, secen, tarih}` olarak kaydedilir.
+
+`audio/voice/dur.json` satır kimliğini klip süresine, `words.json` satır kimliğini `{w,start,end}` dizisine eşler. `lines.json` ekran zamanlarını profilin kare ızgarasında tutar. `lead` ve `voice_at` ses hassasiyetindedir. İlk kelime `t0` anına oturur. Sonraki cümle klip bitişi + 0,15 sn sonrasındaki ilk karede başlar. Son cümle klip bitişi + 0,6 sn sonrasındaki ilk kareye kadar kalır. Bir saniyelik sönme ve iki saniyelik künye alanı süreye dahildir. Ses klibi sıfırdan önce başlıyor veya önceki kliple çakışıyorsa zamanlama renderdan önce durur.
+
+## Denetimler ve çıkış kodları
+
+| Komut | Kontrol ve girdi | Çıktı |
+|---|---|---|
+| `"$PY" "$A/izgaracheck.py" "$EP"` | `lines.json` ve varsa `events.json` kare zamanları | stdout'ta ızgara ihlalleri |
+| `"$PY" "$A/factlint.py" "$EP"` | `facts.json`, `narration.json`, `lines.json` | stdout'ta kaynak ve sayı ihlalleri. Build, facts dosyası yoksa deneme iletisiyle atlar |
+| `node "$A/textcheck.mjs" "$EP" [--step 0.1]` | Sayfanın `TEXTS(t)` kutuları ve profil | stdout'ta güvenli alan, çakışma ve rozet denetimi |
+| `"$PY" "$A/motioncheck.py" "$EP" [--video <ep-göreli-veya-mutlak-MP4>]` | Sessiz video veya proxy, nesne bandı, varsa sönme sınırı | stdout'ta hareket ve görüntü farkları |
+| `"$PY" "$A/sescheck.py" "$EP" publish/<ad>.mp4 --muzik 0\|1` | Tek ses izi, profil LUFS/TP, `out/voice.wav`, klipler, 1 ise müzik lisansı ve doğrulama özeti | stdout'ta ses denetimi |
+| `"$PY" "$A/teslimcheck.py" "$EP" publish/<ad>.mp4` | Süre, çözünürlük, fps, H.264, BT.709, edit list, tek AAC izi | stdout'ta biçim denetimi |
+| `"$PY" "$A/teslimcheck.py" "$EP" publish/final.mp4 --sessiz` | Aynı görüntü kuralları, sıfır ses izi | stdout'ta sessiz ana kopya denetimi |
+
+Denetimlerde `0` temiz, `1` ihlal veya işlem hatası, `2` kullanım veya denetimin çalışmaması demektir. `--help` kullanım kodu 2 döndürür. Build alt komutun hatasıyla durur. Tam yapım görüntünün ilk PTS değerlerini ve sıfır video başlangıcını denetler. Sönme dışındaki siyah görüntü hatadır. Freezedetect uyarısı rapora yazılır, motioncheck sonucu yapımı durdurabilir. Karışım bütün platform dosyalarını denetledikten sonra yerlerine taşır. Yeniden karıştırma sessiz ana kopyayı korur ve görüntü süresinin zamanlamayla eşleşmesini ister. Tam yapım denetim, karışım, kapak ve temas sayfası bittikten sonra dosyaları teslim yollarına taşır. Ses girdisi bulunmayan yapım sessiz ön izleme üretir. Backend platform dosyalarını yalnız sesli bir yapımın başarılı çağrısından sonra ve o anki profilden okur.
+
+## Profiller ve yük
+
+| Kanal | Profil / dil | Metin | Nesne bandı | Teslim |
+|---|---|---|---|---|
+| Before It Drops | `shorts-reels.json` / İngilizce | x 60–940, y 250–1480 | y 250–1480 | YouTube anlatım + lisanslı müzik, Instagram yalnız anlatım |
+| Plak Arkası | `reels-tr.json` / Türkçe | x 60–940, y 180–1700 | y 180–1390 | Instagram yalnız anlatım |
+
+İki profil de 1080×1920, 30 fps, en fazla 59 sn ve −14 ± 1 LUFS, ≤ −1 dBTP kullanır. Instagram müziğini kullanıcı Instagram'da ekler. Plak Arkası taşındığında kanal profili `reels-tr.json` olur. Şarkıya göre vuruş zamanlaması bölümün kendi `tools/gen_lines.mjs` dosyasında kalır ve ortak `lines.json` sözleşmesini üretir.
+
+Renderler başsızdır. `nice -n 15`, iki render worker'ı, `ffmpeg -threads 2` ve `LEMO_FF_THREADS=2` kullanılır. `out/.kilit` bölümün eşzamanlı build ve karışım çağrılarını engeller ve çıkışta kalkar. Backend farklı bölümlerdeki yapımları da sıraya alır. Müzik seçimi kanal içinde kilitlenir.

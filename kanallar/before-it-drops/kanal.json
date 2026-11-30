@@ -10,7 +10,7 @@
   "motor": "animasyon/lemo-opuscar",
   "araclar": "animasyon/araclar",
   "format": {"genislik": 1080, "yukseklik": 1920, "fps": 30, "azami_sure_sn": 59},
-  "guvenli_alan": "animasyon/araclar/guvenli_alan.json",
+  "animasyon_profili": "animasyon/profiller/shorts-reels.json",
   "ses": {"anlatim": "cartesia", "muzik": "yerel-kitaplik-lisansli"},
   "siniflar": {
     "film-dizi": {"program_adi": "Before the Premiere", "acik": true},

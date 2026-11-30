@@ -49,7 +49,9 @@ class EpisodeTest(unittest.TestCase):
 
     def test_shared_config(self):
         ortak = importlib.import_module("ortak")
-        self.assertEqual(ortak.guvenli_alan(), json.loads((TOOLS / "guvenli_alan.json").read_text()))
+        path = "animasyon/profiller/shorts-reels.json"
+        self.write("bolum.json", {"profil": path})
+        self.assertEqual(ortak.profil(self.ep), json.loads((TOOLS.parents[1] / path).read_text()))
 
     def test_english_numbers(self):
         nums = importlib.import_module("factlint").nums
@@ -180,7 +182,7 @@ class EpisodeTest(unittest.TestCase):
         })
         result = self.cli("muzik_sec.py", "liste", env=env)
         self.assert_exit(result, 0)
-        self.assertEqual(result.stdout.strip(), "piece  Piece — Artist  [3 sn]  CC0")
+        self.assertRegex(result.stdout.strip(), r"^piece  Piece — Artist  \[3 sn\]  CC0  \| bölümler: .+$")
 
     def test_grid_for_lines_and_events(self):
         self.lines["lines"][0]["t0"] = -0.05
@@ -250,6 +252,7 @@ class EpisodeTest(unittest.TestCase):
 
     def test_raw_voice_and_full_mix(self):
         final = self.video()
+        original = final.read_bytes()
         result = self.cli("karistir.sh", self.ep)
         self.assert_exit(result, 1)
         self.assertIn("karistir: lisanslı müzik yok (muzik_sec.py)", result.stdout + result.stderr)
@@ -273,12 +276,20 @@ class EpisodeTest(unittest.TestCase):
         self.assert_exit(result, 0)
         self.assertIn("0.0000 0.0333 0.0667 0.1000 ok", result.stdout)
         stem = self.ep / "out/voice.wav"
+        youtube = self.ep / "publish/youtube.mp4"
         self.assertTrue(stem.exists())
-        self.assert_exit(self.cli("sescheck.py", self.ep, final), 0)
-        delivery = self.cli("teslimcheck.py", self.ep, final)
+        self.assert_exit(self.cli("sescheck.py", self.ep, youtube), 0)
+        delivery = self.cli("teslimcheck.py", self.ep, youtube)
         self.assert_exit(delivery, 0)
         self.assertIn("ok süre: 2 sn (", delivery.stdout)
+        self.assert_exit(self.cli("teslimcheck.py", self.ep, final, "--sessiz"), 0)
+        self.assert_exit(self.cli("karistir.sh", self.ep), 0)
+        self.assertEqual(final.read_bytes(), original)
+        audio_master = youtube.read_bytes()
+        final.write_bytes(audio_master)
         self.assert_exit(self.cli("karistir.sh", self.ep), 1)
+        self.assertEqual(final.read_bytes(), audio_master)
+        final.write_bytes(original)
         clean_stem = stem.read_bytes()
         with wave.open(str(stem), "rb") as wav:
             params = wav.getparams()
@@ -286,12 +297,12 @@ class EpisodeTest(unittest.TestCase):
         with wave.open(str(stem), "wb") as wav:
             wav.setparams(params)
             wav.writeframes(samples[:-4] + b"\x00\x20\x00\x20")
-        result = self.cli("sescheck.py", self.ep, final)
+        result = self.cli("sescheck.py", self.ep, youtube)
         self.assert_exit(result, 1)
         self.assertIn("BAD kapanış", result.stdout)
         stem.write_bytes(clean_stem)
         self.write("audio/music.json", music | {"sha256": "wrong"})
-        result = self.cli("sescheck.py", self.ep, final)
+        result = self.cli("sescheck.py", self.ep, youtube)
         self.assert_exit(result, 1)
         self.assertIn("BAD müzik SHA-256 eşleşmedi", result.stdout)
 

@@ -3,7 +3,7 @@
 import math
 from pathlib import Path
 
-from ortak import KELIME_TOL, Parser, calistir, ffprobe, guvenli_alan, loudness, music_error, narration_lines, read_json
+from ortak import KELIME_TOL, Parser, calistir, ffprobe, loudness, music_error, narration_lines, profil, read_json
 from ses_izi import clip_path, read_clip
 
 
@@ -39,14 +39,17 @@ def check_voice(ep):
     if not lines or not 0 <= fade <= len(samples) / rate:
         print("BAD anlatım satırı veya kapanış zamanı geçersiz")
         return 1
-    for index, line in enumerate(lines):
+    previous_end = 0
+    for line in lines:
         identity = line["id"]
         lead = words[identity][0]["start"]
-        scan_from = min(line["t0"] - 0.3, line.get("voice_at", line["t0"] - lead))
-        scan_to = lines[index + 1]["t0"] - 0.3 if index + 1 < len(lines) else fade
+        clip, clip_rate = read_clip(clip_path(ep, identity))
+        at = line.get("voice_at", line["t0"] - lead)
+        scan_from = max(previous_end, at - 0.3)
+        scan_to = min(fade, at + len(clip) / clip_rate)
+        previous_end = scan_to
         start, end = max(0, math.floor(scan_from / step)), max(0, math.floor(scan_to / step))
         found = onset(env[start:end])
-        clip, clip_rate = read_clip(clip_path(ep, identity))
         clip_env, clip_step = envelope(clip, clip_rate)
         clip_start = onset(clip_env)
         acoustic = None if found is None else (start + found) * step
@@ -69,6 +72,7 @@ def main():
     parser = Parser(description=__doc__)
     parser.add_argument("ep", type=Path)
     parser.add_argument("video", type=Path, nargs="?", default=Path("publish/final.mp4"))
+    parser.add_argument("--muzik", type=int, choices=(0, 1), default=1)
     args = parser.parse_args()
     video = args.ep / args.video
     if not video.is_file():
@@ -77,13 +81,14 @@ def main():
     print(f"{'ok' if len(streams) == 1 else 'BAD'} ses izi: {len(streams)}")
     if len(streams) != 1:
         return 1
-    target = guvenli_alan()["ses"]
+    target = profil(args.ep)["ses"]
     integrated, peak = loudness(video)
     ok = abs(integrated - target["lufs"]) <= target["lufs_tol"] and peak <= target["tp_max"]
     print(f"{'ok' if ok else 'BAD'} ses yüksekliği: {integrated:.1f} LUFS "
           f"(hedef {target['lufs']:g} ± {target['lufs_tol']:g}) · {peak:.1f} dBTP (≤ {target['tp_max']:g})")
-    music_issue = music_error(args.ep)
-    print(f"BAD {music_issue}" if music_issue else "ok müzik lisansı ve SHA-256")
+    music_issue = music_error(args.ep) if args.muzik else None
+    if args.muzik:
+        print(f"BAD {music_issue}" if music_issue else "ok müzik lisansı ve SHA-256")
     bad = (not ok) + bool(music_issue) + check_voice(args.ep)
     print("sescheck: " + (f"{bad} ihlal" if bad else "ok"))
     return int(bool(bad))

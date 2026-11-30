@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from ortak import Parser, calistir, ffmpeg, guvenli_alan, read_json
+from ortak import Parser, calistir, ffmpeg, profil, read_json
 
 
 def runs(mask):
@@ -18,20 +18,22 @@ def runs(mask):
 
 
 def main():
-    config = guvenli_alan()
-    band = config["nesne_bandi"]
     parser = Parser(description=__doc__)
     parser.add_argument("ep", type=Path)
     parser.add_argument("--video", type=Path, default=Path("publish/final.mp4"))
-    parser.add_argument("--y0", type=int, default=band["y0"])
-    parser.add_argument("--y1", type=int, default=band["y1"])
+    parser.add_argument("--y0", type=int)
+    parser.add_argument("--y1", type=int)
     parser.add_argument("--end", type=float)
     parser.add_argument("--max-still", type=float, default=2.5)
     parser.add_argument("--max-still-share", type=float, default=20)
     parser.add_argument("--window", type=float, default=5)
     parser.add_argument("--min-new", type=float, default=20)
     args = parser.parse_args()
-    if not 0 <= args.y0 < args.y1 <= config["kare"]["h"] or args.window < 0.5:
+    config = profil(args.ep)
+    band = config["nesne_bandi"]
+    y0 = band["y0"] if args.y0 is None else args.y0
+    y1 = band["y1"] if args.y1 is None else args.y1
+    if not 0 <= y0 < y1 <= config["kare"]["h"] or args.window < 0.5:
         parser.error("nesne bandı veya karşılaştırma penceresi geçersiz")
     import numpy as np
 
@@ -42,11 +44,11 @@ def main():
     schedule = args.ep / "script/lines.json"
     if end is None and schedule.is_file():
         end = read_json(schedule).get("fade", {}).get("t0")
-    width, height = config["kare"]["w"], args.y1 - args.y0
+    width, height = config["kare"]["w"], y1 - y0
     small_w, small_h = max(1, round(width / 10)), max(1, round(height / 10))
     sample_rate = 2
     raw = ffmpeg("-v", "error", "-i", video, "-vf",
-                 f"crop={width}:{height}:0:{args.y0},scale={small_w}:{small_h},fps={sample_rate},format=gray",
+                 f"crop={width}:{height}:0:{y0},scale={small_w}:{small_h},fps={sample_rate},format=gray",
                  "-threads", "2", "-f", "rawvideo", "-", text=False).stdout
     frames = np.frombuffer(raw, np.uint8).reshape(-1, small_h, small_w).astype(np.int16)
     if end is not None:

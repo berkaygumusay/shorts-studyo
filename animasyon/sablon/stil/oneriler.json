@@ -1,0 +1,28 @@
+{
+  "oneriler": [
+    {
+      "id": "deco",
+      "ad": "Art Deco",
+      "lemo_stil": "art-deco",
+      "gerekce": "Broad amber shapes leave the silhouette easy to read.",
+      "palet": {"zemin": "#182338", "murekkep": "#f5ecdd", "vurgu": "#ffbd59"},
+      "ornek_kare_t": 0.5
+    },
+    {
+      "id": "blueprint",
+      "ad": "Blueprint",
+      "lemo_stil": "blueprint",
+      "gerekce": "Cool ink and bright edges separate foreground and depth.",
+      "palet": {"zemin": "#142743", "murekkep": "#e3f7fa", "vurgu": "#66d8e4"},
+      "ornek_kare_t": 0.5
+    },
+    {
+      "id": "paper",
+      "ad": "Papercut Red",
+      "lemo_stil": "papercut-red",
+      "gerekce": "A warm paper palette emphasizes the cutout geometry.",
+      "palet": {"zemin": "#442327", "murekkep": "#fff0d8", "vurgu": "#ff795f"},
+      "ornek_kare_t": 0.5
+    }
+  ]
+}

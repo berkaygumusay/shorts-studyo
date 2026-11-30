@@ -1,18 +1,24 @@
 """BID araçları için ortak yapılandırma, dosya ve FFmpeg işlevleri; içe aktararak kullanın."""
 
 import argparse
+from datetime import UTC, datetime
 import hashlib
 import json
 from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 
 
 TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parents[1]
+LEMO = TOOLS.parent / "lemo-opuscar"
+VARSAYILAN_PROFIL = "animasyon/profiller/shorts-reels.json"
 SES_HIZI = 48000
 KELIME_TOL = 0.05
+ANLATIM_ARASI = 0.15
+SON_ANLATIM_PAYI = 0.6
 
 
 class Parser(argparse.ArgumentParser):
@@ -28,8 +34,31 @@ def write_json(path, data):
     Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-def guvenli_alan() -> dict:
-    return read_json(TOOLS / "guvenli_alan.json")
+def write_json_atomic(path, data):
+    with tempfile.TemporaryDirectory(dir=path.parent) as temp:
+        pending = Path(temp) / path.name
+        write_json(pending, data)
+        pending.replace(path)
+
+
+def iso_now():
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def oku_profil(relative) -> dict:
+    path = (ROOT / relative).resolve()
+    if Path(relative).is_absolute() or not path.is_relative_to(ROOT):
+        raise ValueError("profil yolu depo köküne göre olmalı")
+    return read_json(path)
+
+
+def profil(ep) -> dict:
+    try:
+        meta = read_json(Path(ep) / "bolum.json")
+    except FileNotFoundError:
+        print("UYARI: bolum.json yok, shorts-reels varsayıldı", file=sys.stderr)
+        return oku_profil(VARSAYILAN_PROFIL)
+    return oku_profil(meta["profil"])
 
 
 def sha256(path):

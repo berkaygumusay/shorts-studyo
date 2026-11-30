@@ -3,7 +3,8 @@
 from pathlib import Path
 import re
 
-from ortak import KELIME_TOL, SES_HIZI, Parser, calistir, ffmpeg, guvenli_alan, narration_lines, read_json
+from ortak import (ANLATIM_ARASI, KELIME_TOL, SES_HIZI, SON_ANLATIM_PAYI, Parser,
+                   calistir, ffmpeg, narration_lines, profil, read_json)
 
 
 def clip_path(ep, identity):
@@ -35,14 +36,14 @@ def main():
     lines = narration_lines(schedule)
     duration = schedule["dur"]
     fade = schedule["fade"]["t0"]
-    if not lines or not 0 <= fade <= duration or not 0 < duration <= guvenli_alan()["kare"]["azami_sure_sn"]:
+    if not lines or not 0 <= fade <= duration or not 0 < duration <= profil(args.ep)["kare"]["azami_sure_sn"]:
         print("BAD anlatım satırı, süre ya da kapanış zamanı geçersiz")
         return 1
     rate, stem = None, None
     previous_end = 0
     bad = 0
     print("anlatım yerleşimi (ilk kelime / satır başlangıcı):")
-    for line in lines:
+    for index, line in enumerate(lines):
         identity = line["id"]
         path = clip_path(args.ep, identity)
         if not path.is_file() or not words.get(identity):
@@ -63,9 +64,14 @@ def main():
         end = start + len(samples)
         word = start / rate + lead
         offset = word - line["t0"]
+        hold, rounding = 0.3, 1e-9
+        if schedule.get("mode") == "voice":
+            hold = SON_ANLATIM_PAYI if index == len(lines) - 1 else ANLATIM_ARASI
+            # The TTS duration JSON is rounded to milliseconds.
+            rounding = 0.0005 + 0.5 / rate + 1e-9
         ok = (len(samples) > 0 and 0 <= lead < len(samples) / rate and abs(offset) <= KELIME_TOL + 1e-9
               and start >= previous_end and end <= len(stem)
-              and end / rate + 0.3 <= line["t1"] + 1e-9 and end / rate <= fade)
+              and end / rate + hold <= line["t1"] + rounding and end / rate <= fade)
         print(f"  {identity:4s} t0 {line['t0']:7.3f} sn · klip {start / rate:7.3f}–{end / rate:7.3f} · "
               f"ilk kelime {word:7.3f} ({offset * 1000:+5.1f} ms) · t1 {line['t1']:7.3f} {'ok' if ok else 'BAD'}")
         if not ok:

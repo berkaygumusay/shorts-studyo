@@ -4,5 +4,7 @@
   "kare": {"w": 1080, "h": 1920, "fps": 30, "azami_sure_sn": 59.0},
   "metin": {"x0": 60, "x1": 940, "y0": 250, "y1": 1480},
   "nesne_bandi": {"y0": 250, "y1": 1480},
-  "ses": {"lufs": -14.0, "lufs_tol": 1.0, "tp_max": -1.0, "muzik_db_alti": 18}
+  "ses": {"lufs": -14.0, "lufs_tol": 1.0, "tp_max": -1.0, "muzik_db_alti": 18},
+  "ciktilar": [{"ad": "youtube", "muzik": true}, {"ad": "instagram", "muzik": false}],
+  "dil": "en"
 }

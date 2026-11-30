@@ -4,10 +4,28 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
-const config = JSON.parse(fs.readFileSync(new URL('./guvenli_alan.json', import.meta.url), 'utf8'));
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const read = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 const LIB = process.env.LIB || fileURLToPath(new URL('../lemo-opuscar', import.meta.url));
 
-export function checkBoxes(boxes) {
+export function loadProfile(ep) {
+  let meta;
+  try {
+    meta = read(path.join(ep, 'bolum.json'));
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    console.error('UYARI: bolum.json yok, shorts-reels varsayıldı');
+    meta = { profil: 'animasyon/profiller/shorts-reels.json' };
+  }
+  const selected = fs.realpathSync(path.resolve(root, meta.profil));
+  const relative = path.relative(root, selected);
+  if (path.isAbsolute(meta.profil) || relative === '..' || relative.startsWith(`..${path.sep}`)) {
+    throw new Error('profil yolu depo köküne göre olmalı');
+  }
+  return read(selected);
+}
+
+export function checkBoxes(boxes, config) {
   const { metin: bounds, kare: { w: width, h: height } } = config;
   const contains = (box, limits) => box.x0 >= limits.x0 && box.y0 >= limits.y0 &&
     box.x1 <= limits.x1 && box.y1 <= limits.y1 && box.x0 <= box.x1 && box.y0 <= box.y1;
@@ -55,6 +73,7 @@ async function main(args) {
   }
   let browser;
   try {
+    const config = loadProfile(dir);
     const { w, h } = config.kare;
     const demo = await engine.openDemo(dir, { w, h, gl: false });
     browser = demo.browser;
@@ -79,7 +98,7 @@ async function main(args) {
     const safe = new Set(), frame = new Set(), over = new Set();
     let areaSum = 0, areaMax = 0;
     for (const { time, boxes } of samples) {
-      const report = checkBoxes(boxes);
+      const report = checkBoxes(boxes, config);
       const stamp = +time.toFixed(2);
       areaSum += report.area;
       areaMax = Math.max(areaMax, report.area);
