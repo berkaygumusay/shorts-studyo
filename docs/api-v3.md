@@ -87,6 +87,7 @@ varyant, kısayol ya da toplu işlem bunları geçemez. Ücretli çağrı doğur
 | `cekim_yeniden` | 4.4 | B4 |
 | `yayin_paketi`, `ozgunluk`, `kanit_defteri` | 4.12 | B4 |
 | `is_sil`, `is_yeniden_adlandir`, `paket_sil` | 4.14 | B5 |
+| `oncelik` | 4.15 | B6 |
 
 ### 4.2 Aşama süreleri — `asama_sureleri`
 `GET /api/is/:ad/sureler` → `is-sureler.json`
@@ -186,6 +187,12 @@ Video: `GET /api/is/:ad/varyant/:kimlik/medya/video`.
 `GET /api/paket/:kimlik/silme-onizleme` → `paket-silme-onizleme.json` `{kimlik, ad, ogeler, toplam_bayt, uyari}` (alanlar iş önizlemesiyle aynı anlamda; `uyari` aynı YouTube metnini içerir).
 `POST /api/paket/:kimlik/sil` `{onay}` → 200 `{silindi: true, kimlik}`; `onay` paket kimliğinin birebir aynısı olmalı (400 `onay_tutmadi`). Kimlik `GET /api/paketler` listesinde değilse 404; uygulamanın bir işine aitse 409 `kod: "is_paketi"` (iş silme kullanılır). Sıra/kilit kuralları iş silmeyle aynı.
 
+### 4.15 Motor önceliği (sessiz kip) — `oncelik` [B6]
+`GET /api/oncelik` → `oncelik.json` `{kip: "normal"|"sessiz", aciklama: string}`. `POST /api/oncelik` `{kip}` → 200 aynı gövde.
+- `normal` (varsayılan): motor komutları (render, kontrol, kaynak analizi, döküm, ffmpeg) düşük öncelikle (`nice` 10) koşar; boşta makinede hız aynıdır, başka uygulama çalışırken onlara yer açar.
+- `sessiz`: ek olarak macOS arka plan önceliği (verimli çekirdekler). Bilgisayar akıcı kalır ama üretim belirgin yavaşlar (ölçülen: render ~3,3 kat). `aciklama` bunu Türkçe tek cümleyle söyler; arayüz Ayarlar'da gösterir.
+- Seçim kalıcıdır; değişiklik bir sonraki motor komutundan itibaren geçerlidir (süren komut etkilenmez). Ajan (Claude) çağrıları etkilenmez. Ücretsiz; insan kapısı değildir. Kilitliyken POST 423; geçersiz `kip` 400.
+
 ## 5. Bugünkü gövdelere eklenen isteğe bağlı alanlar
 
 | Yer | Alan | Yetenek |
@@ -226,3 +233,4 @@ Ek (B4 son): `adaylar[].karakter` ve `ucret.govde_karakter` (düzenlenmiş kanca
 - 2026-11-27: B4 uygulandı: yayin_paketi, todolar, kuyruk, muzik_degistir, sfx_otomatik, bakim_temizle, cekim_yeniden, varyantlar.
 - 2026-11-30: §4.14 iş silme, yeniden adlandırma, paket silme sözleşmesi (`is_sil`, `is_yeniden_adlandir`, `paket_sil`; B5, henüz uygulanmadı).
 - 2026-11-30: B5 uygulandı: is_sil, is_yeniden_adlandir, paket_sil.
+- 2026-11-30: §4.15 motor önceliği (`oncelik`, B6; sözleşme).
