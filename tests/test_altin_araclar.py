@@ -178,10 +178,18 @@ if "-j" in a:
         sys.exit(1)
     print(json.dumps(m))
     sys.exit(0)
+sablon = a[a.index("-o") + 1]
+if "--write-subs" in a:
+    if os.environ.get("SAHTE_YOUTUBE_ALTYAZI"):
+        altyazilar = {"en": "auto hello", **{dil: "manual hello" for dil in m.get("subtitles", {})}}
+        for dil, metin in altyazilar.items():
+            hedef = sablon.replace("%(id)s", m["id"]).replace("%(ext)s", dil + ".json3")
+            with open(hedef, "w") as dosya:
+                json.dump({"events": [{"tStartMs": 0, "dDurationMs": 1000, "segs": [{"utf8": metin}]}]}, dosya)
+    sys.exit(0)
 if url in json.load(open(os.path.join(d, "indirilemez.json"))):
     sys.exit(1)
 print("[download]  50.0% of 1.00MiB at 1.00MiB/s ETA 00:01", flush=True)
-sablon = a[a.index("-o") + 1]
 hedef = sablon.replace("%(id)s", m["id"]).replace("%(ext)s", "mp4")
 shutil.copy(os.path.join(d, "ornek.mp4"), hedef)
 json.dump(m, open(hedef[:-4] + ".info.json", "w"))
@@ -279,7 +287,7 @@ def topla_kur(tmp_path, ornek_video):
            "GERCEK_UV": shutil.which("uv") or "", "MOTOR_ISLER": str(tmp / "isler"), "UV_OFFLINE": "1",
            "MOTOR_ONBELLEK": "0", "GTA6_TRANSKRIPT": str(BIN / "transkript.py"),
            "GTA6_WHISPER_PYTHON": "", "SAHTE_WHISPER_YAZ": "", "SAHTE_WHISPER_HATA": "", "SAHTE_KARE_YAZ": "",
-           "SAHTE_ANALIZ_HATA": ""}
+           "SAHTE_ANALIZ_HATA": "", "SAHTE_YOUTUBE_ALTYAZI": ""}
     return tmp, sahte, env
 
 
@@ -331,7 +339,7 @@ def test_topla_dizin_duzeni_ve_baglar(topla_sonucu):
         assert bag.resolve() == (j / "kaynak" / "ham" / f"{vid}.mp4").resolve()
         assert os.readlink(bag) == f"ham/{vid}.mp4"   # göreli: iş dizini taşınınca kırılmaz
         assert bag.stat().st_size > 0
-    assert list((j / "dokum").iterdir()) == []      # --whisper-yok
+    assert list((j / "dokum").iterdir()) == []      # Sahte yt-dlp altyazısız, Whisper kapalı.
     assert sorted(p.name for p in (j / "kare").iterdir()) == sorted(
         f"vid0000000{n}{s}" for n in (1, 3, 4) for s in ("_01.jpg", "_sahne.txt", "_analiz.json"))
     for n in (1, 3, 4):
@@ -344,7 +352,7 @@ def test_topla_ayni_kanal_elenir_ve_azami_sinir(topla_sonucu):
     meta_cagrilari = [c[-1] for c in cagrilar(sahte) if "-j" in c]
     # bozuk, indirilemez1, v1, v2 (elenir), v3, v3b (kanal adı aynı, elenir), v4 -> 3. kaynakta döngü biter: v5'e sorulmaz
     assert meta_cagrilari == URLLER[:7]
-    indirmeler = [c[-1] for c in cagrilar(sahte) if "-j" not in c]
+    indirmeler = [c[-1] for c in cagrilar(sahte) if "-f" in c]
     assert indirmeler == [URL + x for x in ("indirilemez1", "vid00000001", "vid00000003", "vid00000004")]
     assert f"meta veri alınamadı: {URLLER[0]}" in r.stderr
     assert f"indirilemedi: {URL}indirilemez1" in r.stderr
@@ -355,7 +363,7 @@ def test_topla_yt_dlp_arguman_yapisi(topla_sonucu):
     _, sahte, _, _ = topla_sonucu
     c = cagrilar(sahte)
     assert c[0] == ["-j", "--skip-download", "--no-warnings", URLLER[0]]
-    indirme = next(x for x in c if "-j" not in x and x[-1].endswith("vid00000001"))
+    indirme = next(x for x in c if "-f" in x and x[-1].endswith("vid00000001"))
     assert indirme[:5] == ["-f", "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080]", "--merge-output-format", "mp4", "--write-info-json"]
     # BİLEREK DEĞİŞTİ: ilerleme satırları için --newline eklendi (eskiden -o 5. dizindeydi, uzunluk 8)
     assert indirme[5] == "--newline" and indirme[6] == "-o" and indirme[7].endswith("/is1/kaynak/ham/%(id)s.%(ext)s")
@@ -384,12 +392,32 @@ def test_topla_whisper_cagrisi_whisper_yokta_atlanir(tmp_path, ornek_video):
     assert satirlar == [
         f"run --python >=3.10,<3.14 --with faster-whisper --with numpy {cuda}python {BIN / 'transkript.py'} "
         f"{girdiler} --out {j / 'dokum'} --dil en"]
-    # --whisper-yok: hiç çağrı yok
+    # --whisper-yok: Whisper çağrısı yok.
     tmp2 = tmp_path / "ikinci"
     tmp2.mkdir()
     tmp2, sahte2, env2 = topla_kur(tmp2, ornek_video)
     topla(env2, "is4", URL + "vid00000001", "--whisper-yok")
     assert not (sahte2 / "whisper.log").exists()
+
+
+@pytest.mark.parametrize("manuel", [False, True])
+def test_topla_whisper_yokta_youtube_altyazisi_yazilir(tmp_path, ornek_video, manuel):
+    tmp, sahte, env = topla_kur(tmp_path, ornek_video)
+    env.update(SAHTE_YOUTUBE_ALTYAZI="1", SAHTE_KARE_YAZ="1")
+    vid = "vid00000001"
+    if manuel:
+        meta_yolu = sahte / "meta.json"
+        veri = json.loads(meta_yolu.read_text())
+        veri[URL + vid]["subtitles"] = {"en-US": [{"ext": "json3"}]}
+        meta_yolu.write_text(json.dumps(veri))
+    r = topla(env, "altyazi", URL + vid, "--whisper-yok")
+    assert r.returncode == 0, r.stderr
+    assert [c[-1] for c in cagrilar(sahte) if "--write-subs" in c] == [URL + vid]
+    assert not (sahte / "whisper.log").exists()
+    dokum = tmp / "isler" / "altyazi" / "dokum"
+    veri = json.loads((dokum / f"{vid}.json").read_text())
+    assert (veri["model"], veri["text"], veri["duration"]) == ("youtube", "manual hello" if manuel else "auto hello", 10)
+    assert sorted(yol.name for yol in dokum.iterdir()) == [f"{vid}.{uzanti}" for uzanti in ("json", "srt", "txt")]
 
 
 def test_topla_tum_kaynaklar_basarisizsa_bos_kaynaklar_json(tmp_path, ornek_video):
@@ -460,12 +488,12 @@ def test_topla_yeniden_calisinca_inen_dosya_yeniden_inmez(tmp_path, ornek_video)
     tmp, sahte, env = topla_kur(tmp_path, ornek_video)
     r1 = topla(env, "y1", URL + "vid00000001", URL + "vid00000004", "--whisper-yok")
     assert r1.returncode == 0
-    once = {c[-1] for c in cagrilar(sahte) if "-j" not in c}
+    once = {c[-1] for c in cagrilar(sahte) if "-f" in c}
     assert once == {URL + "vid00000001", URL + "vid00000004"}
     (sahte / "cagrilar.jsonl").unlink()
     r2 = topla(env, "y1", URL + "vid00000001", URL + "vid00000004", "--whisper-yok")
     assert r2.returncode == 0
-    assert [c for c in cagrilar(sahte) if "-j" not in c] == []       # yalnız meta soruldu
+    assert [c for c in cagrilar(sahte) if "-f" in c] == []       # videolar yeniden indirilmedi
     assert list(json.loads(r2.stdout)) == ["A", "B"]
 
 
@@ -477,7 +505,7 @@ def test_topla_yarim_mp4_hazir_sanilmaz(tmp_path, ornek_video):
     (ham.parent / "vid00000004.mp4.part").write_bytes(b"x" * 100)     # .part hazır dosya sayılmaz
     r = topla(env, "y2", URL + "vid00000001", URL + "vid00000004", "--whisper-yok")
     assert r.returncode == 0, r.stderr[-800:]
-    assert {c[-1] for c in cagrilar(sahte) if "-j" not in c} == {URL + "vid00000001", URL + "vid00000004"}
+    assert {c[-1] for c in cagrilar(sahte) if "-f" in c} == {URL + "vid00000001", URL + "vid00000004"}
     assert "bozuk" in r.stderr and "vid00000001" in r.stderr
     assert ham.stat().st_size == ornek_video.stat().st_size            # yeniden indirilen sağlam dosya
 
@@ -698,9 +726,9 @@ def test_topla_yerel_isler_indirme_ve_dokumle_ortusur(tmp_path, monkeypatch):
     ilk_sahne = kare_dir / "ilk_sahne.txt"
 
     def indir(*args):
-        yield "ilk", tmp_path / "ilk.mp4"
+        yield "ilk", tmp_path / "ilk.mp4", URL + "ilk", 10, ()
         assert kare_basladi.wait(5) and sahne_basladi.wait(5)
-        yield "ikinci", tmp_path / "ikinci.mp4"
+        yield "ikinci", tmp_path / "ikinci.mp4", URL + "ikinci", 10, ()
 
     def kare(_dizin, vid, *args):
         if vid == "ilk":
@@ -875,7 +903,8 @@ def test_topla_surdurmede_dokum_kare_sahne_yeniden_yapilmaz(tmp_path, ornek_vide
     (sahte / "cagrilar.jsonl").unlink()
     r2 = topla(env, "s1", URL + "vid00000001", URL + "vid00000004")
     assert r2.returncode == 0, r2.stderr[-800:]
-    assert [c for c in cagrilar(sahte) if "-j" not in c] == []   # indirme yok
+    assert [c for c in cagrilar(sahte) if "-f" in c] == []   # video indirme yok
+    assert [c[-1] for c in cagrilar(sahte) if "--write-subs" in c] == [URL + "vid00000004"]
     assert (sahte / "whisper.log").read_text().count("vid00000004") == 1
     assert "vid00000001" not in (sahte / "whisper.log").read_text()
     ff_log = (sahte / "ffmpeg.log").read_text()
@@ -941,7 +970,7 @@ def test_topla_ilerleme_satirlari_stderr_stdout_temiz(topla_sonucu):
         assert parca in r.stderr, parca
     assert "[download]  50.0%" in r.stderr                        # yt-dlp ilerlemesi stderr'e geçti
     assert "[download]" not in r.stdout and r.stdout.lstrip().startswith("{")   # stdout yalnız JSON
-    assert any("--newline" in c for c in cagrilar(sahte) if "-j" not in c)
+    assert any("--newline" in c for c in cagrilar(sahte) if "-f" in c)
 
 
 def test_topla_dokum_ilerleme_satiri(tmp_path, ornek_video):

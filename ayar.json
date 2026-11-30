@@ -47,7 +47,8 @@
   ]
  },
  "transkript": {
-  "_aciklama": "Kelime zamanlı transkript betiği. Boş = paketle gelen bin/transkript.py (faster-whisper; GPU varsa GPU, yoksa CPU). GTA6_TRANSKRIPT ortam değişkeni önceliklidir. Arayüz: python <betik> <ses|video> --out <dizin> --dil <kod>; çıktı <dizin>/<ad>.json|srt|txt. Göreli yol motor köküne göre.",
+  "_aciklama": "Kelime zamanlı transkript betiği. Boş = paketle gelen bin/transkript.py (faster-whisper; GPU varsa GPU, yoksa CPU). GTA6_TRANSKRIPT ortam değişkeni önceliklidir. Arayüz: python <betik> <ses|video> --out <dizin> --dil <kod>; çıktı <dizin>/<ad>.json|srt|txt. Göreli yol motor köküne göre. Kaynak videolar için youtube-once (varsayılan) önce İngilizce YouTube altyazısını dener, whisper doğrudan yerel dökümü kullanır.",
+  "kaynak": "youtube-once",
   "betik": ""
  },
  "seslendir": {
