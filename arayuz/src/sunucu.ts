@@ -29,7 +29,7 @@ import { ADIMLAR, SfxSecimSemasi, type IsKaydi, type Olay } from "./tipler.js";
 import { TodoEkleGirdisi, TodoGuncelleGirdisi, Todolar, todoOnerileri } from "./todolar.js";
 import { API_SURUMU, OZELLIKLER } from "./yetenekler.js";
 import { adGecerli, type Kokler } from "./yollar.js";
-import { paketYuklemesi, yuklemeKaydiYolu, yuklemeleriOku } from "./yukleme.js";
+import { isYuklemesi, paketYuklemesi, yuklemeKaydiYolu, yuklemeleriOku } from "./yukleme.js";
 
 export type KesifArayuzu = Pick<KesifAkisi, "baslat" | "oyunSec" | "turSec" | "oku" | "listele">;
 export type IsArayuzu = Pick<IsAkisi, "konuSec" | "oku" | "taslakOku" | "onayliMetinOku" | "metniDuzelt" | "metniOnayla" | "durdur" | "surdur" | "listele" | "taslakIste" | "taslakDurumu" | "stilAyarla" | "muzikAyarla" | "muzikDegisimDurumu" | "cekimYeniden" | "cekimYenidenDurumu" | "varyantBaslat" | "varyantlarOku" | "varyantMedyaPaketi">
@@ -335,7 +335,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
       ...isEkleriOku(b.k, isAdi, kayit),
       ...(kayit.stil === undefined ? {} : { stil: kayit.stil }),
       muzik: muzikBilgisiOku(b.k, isAdi),
-      yukleme: paketYuklemesi(yuklemeler(), kayit.paket),
+      yukleme: isYuklemesi(yuklemeler(), kayit),
     });
   });
 
@@ -696,7 +696,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     const kayitlar = yuklemeler();
     return yanit(200, { ...sonuc, isler: sonuc.isler.map((is) => ({
       ...is,
-      yuklendi: kayitlar.size > 0 && paketYuklemesi(kayitlar, bakimIsKaydi(is.ad)?.paket) !== null,
+      yuklendi: kayitlar.size > 0 && isYuklemesi(kayitlar, bakimIsKaydi(is.ad)) !== null,
     })) });
   });
 

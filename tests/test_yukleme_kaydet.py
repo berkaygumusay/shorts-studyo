@@ -19,6 +19,7 @@ def kosucu(tmp_path, monkeypatch):
     depo = tmp_path / "depo"
     ev = tmp_path / "ev"
     monkeypatch.setenv("HOME", str(ev))
+    monkeypatch.delenv("MOTOR_YUKLEME_KAYDI", raising=False)
     kayit = ev / "Library" / "Application Support" / "shorts-studyo" / "yuklemeler.jsonl"
     betik = depo / "bin" / BETIK.name
     betik.parent.mkdir(parents=True)
@@ -86,11 +87,11 @@ def test_yarim_satirdan_sonra_yeni_satir(kosucu):
     assert json.loads(son)["paket"] == PAKET
 
 
-def test_ortam_degiskeni_kayit_yolunu_belirler(tmp_path):
-    import subprocess, sys, os
-    from pathlib import Path
+def test_ortam_degiskeni_varken_ayar_dosyasi_gerekmez(kosucu, tmp_path, monkeypatch):
+    kos, _, depo = kosucu
+    (depo / "ayar.json").unlink()
     hedef = tmp_path / "y.jsonl"
-    betik = Path(__file__).resolve().parents[1] / "bin" / "yukleme_kaydet.py"
-    r = subprocess.run([sys.executable, str(betik), "--paket", "2026-11-27-ornek", "--video-id", "abcdefghijk",
-                        "--kanal", "@deneme"], env={**os.environ, "MOTOR_YUKLEME_KAYDI": str(hedef)})
-    assert r.returncode == 0 and hedef.read_text().count("\n") == 1
+    monkeypatch.setenv("MOTOR_YUKLEME_KAYDI", str(hedef))
+    sonuc = kos()
+    assert sonuc.returncode == 0, sonuc.stderr
+    assert json.loads(hedef.read_text(encoding="utf-8"))["paket"] == PAKET

@@ -31,7 +31,7 @@ import { kaydetVeYayinla, OlayYayini, Rezervasyon, Sira, YAZ_ONEKI } from "./sir
 import { sunucuyuKur } from "./sunucu.js";
 import { Todolar } from "./todolar.js";
 import { kokleriCoz, motorAraclariniCoz, motorOrtami, motorYolDizinleri, type Kokler } from "./yollar.js";
-import { paketYuklemesi, yuklemeKaydiYolu, yuklemeleriOku, yuklemeTemizligiAcik } from "./yukleme.js";
+import { isYuklemesi, yuklemeKaydiYolu, yuklemeleriOku, yuklemeTemizligiAcik } from "./yukleme.js";
 
 type Ortam = Record<string, string | undefined>;
 
@@ -499,7 +499,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
             if (isKosusuVar(sira, ad)) continue;
             try {
               const kayit = is.oku(ad, false);
-              if (kayit?.asama !== "bitti" || paketYuklemesi(kayitlar, kayit.paket) === null) continue;
+              if (kayit?.asama !== "bitti" || isYuklemesi(kayitlar, kayit) === null) continue;
               if (yuklenmisIsDosyalariniSil(k, ad)) {
                 kaydetVeYayinla(k, yayin, ad, { tur: "motor", ileti: "yüklenmiş işin kaynakları temizlendi" });
               }

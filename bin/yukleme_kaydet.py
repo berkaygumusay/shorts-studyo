@@ -40,9 +40,10 @@ def main():
 
     depo = Path(__file__).resolve().parents[1]
     try:
-        ayar = json.loads((depo / "ayar.json").read_text(encoding="utf-8"))
-        # Sunucuyla aynı öncelik: MOTOR_YUKLEME_KAYDI (testler) ayar.json'dan önce gelir
-        kayit = os.environ.get("MOTOR_YUKLEME_KAYDI") or ayar["yukleme"]["kayit"]
+        kayit = os.environ.get("MOTOR_YUKLEME_KAYDI")
+        if kayit is None:
+            ayar = json.loads((depo / "ayar.json").read_text(encoding="utf-8"))
+            kayit = ayar["yukleme"]["kayit"]
         if not isinstance(kayit, str) or not kayit:
             raise ValueError("boş kayıt yolu")
         yol = depo / Path(kayit).expanduser()

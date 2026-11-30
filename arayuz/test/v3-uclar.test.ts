@@ -127,10 +127,32 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   fs.rmSync(t, { recursive: true, force: true });
 });
 
 const bitenIs = (ek: Record<string, unknown> = {}): Record<string, unknown> => ({ ...IsKaydiSemasi.parse(ornek("is").kayit), ...ek });
+
+it("test kipinde açık yol verilmedikçe ev dizinindeki yükleme kaydı okunmaz", async () => {
+  const ev = path.join(t, "ev");
+  const paket = "2026-11-30-harici";
+  const yukleme = {
+    video_id: "Abc_012-xYz", url: "https://youtu.be/Abc_012-xYz", gorunurluk: "gizli",
+    kanal: "@ornek.kanal", zaman: "2026-11-30T11:12:13.000Z",
+  };
+  vi.stubEnv("ARAYUZ_TEST", "1");
+  vi.stubEnv("HOME", ev);
+  vi.stubEnv("MOTOR_YUKLEME_KAYDI", undefined);
+  fs.copyFileSync(new URL("../../ayar.json", import.meta.url), path.join(k.depo, "ayar.json"));
+  const kayitYolu = path.join(ev, "Library", "Application Support", "shorts-studyo", "yuklemeler.jsonl");
+  dosya(kayitYolu, JSON.stringify({ paket, ...yukleme }) + "\n");
+  dosya(path.join(k.inceleme, paket, "harici.mp4"), "v");
+  kur();
+
+  expect(await json(`/api/paket/${paket}`)).toHaveProperty("yukleme", null);
+  vi.stubEnv("MOTOR_YUKLEME_KAYDI", kayitYolu);
+  expect(await json(`/api/paket/${paket}`)).toHaveProperty("yukleme", yukleme);
+});
 
 describe("yetenekler", () => {
   it("çekim önerileri ve özgünlük yeteneklerini bildirir", async () => {

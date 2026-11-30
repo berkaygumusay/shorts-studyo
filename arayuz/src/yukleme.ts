@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { z } from "zod";
+import type { IsKaydi } from "./tipler.js";
 import type { Kokler } from "./yollar.js";
 
 const AZAMI_BAYT = 5 * 1024 * 1024;
@@ -29,7 +30,9 @@ function yuklemeAyariOku(k: Kokler): z.infer<typeof YuklemeAyari> | undefined {
 }
 
 export function yuklemeKaydiYolu(k: Kokler, env: NodeJS.ProcessEnv = process.env): string | null {
-  const yol = env.MOTOR_YUKLEME_KAYDI || yuklemeAyariOku(k)?.kayit;
+  const ortamYolu = env.MOTOR_YUKLEME_KAYDI;
+  if (!ortamYolu && (env.ARAYUZ_TEST === "1" || process.env.ARAYUZ_TEST === "1")) return null;
+  const yol = ortamYolu || yuklemeAyariOku(k)?.kayit;
   if (typeof yol !== "string" || yol === "") return null;
   const ev = env.HOME || os.homedir();
   return path.resolve(k.depo, yol === "~" ? ev : yol.startsWith("~/") ? path.join(ev, yol.slice(2)) : yol);
@@ -81,4 +84,10 @@ export function yuklemeleriOku(yol: string | null): Map<string, Yukleme> {
 
 export function paketYuklemesi(kayitlar: ReadonlyMap<string, Yukleme>, paket: string | null | undefined): Yukleme | null {
   return paket ? kayitlar.get(path.basename(paket)) ?? null : null;
+}
+
+export function isYuklemesi(kayitlar: ReadonlyMap<string, Yukleme>, is: Pick<IsKaydi, "paket" | "olusturma"> | null): Yukleme | null {
+  if (is === null) return null;
+  const yukleme = paketYuklemesi(kayitlar, is.paket);
+  return yukleme !== null && Date.parse(yukleme.zaman) >= Date.parse(is.olusturma) ? yukleme : null;
 }

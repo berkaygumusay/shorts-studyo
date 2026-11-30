@@ -84,6 +84,7 @@ describe("yükleme kaydı", () => {
   it("eksik dosya boştur, ortam ayarın önüne geçer, ~ açılır", () => {
     expect(yuklemeKaydiYolu(k)).toBe(kayitYolu);
     expect(yuklemeleriOku(kayitYolu).size).toBe(0);
+    vi.stubEnv("ARAYUZ_TEST", undefined);
     vi.stubEnv("MOTOR_YUKLEME_KAYDI", undefined);
     vi.stubEnv("HOME", kok);
     expect(yuklemeKaydiYolu(k)).toBe(path.join(kok, "ornek.jsonl"));
@@ -112,6 +113,24 @@ describe("yükleme kaydı", () => {
 });
 
 describe("yüklenmiş işlerin kendiliğinden temizliği", () => {
+  it.each([
+    ["2026-11-30T14:12:12.999+03:00", false],
+    ["2026-11-30T14:12:13.000+03:00", true],
+    ["2026-11-30T14:12:13.001+03:00", true],
+  ])("%s zamanlı yükleme için işe aitlik ve temizlik: %s", async (zaman, yuklendi) => {
+    isHazirla("ornek", PAKET, { olusturma: "2026-11-30T11:12:13.000Z" });
+    yaz(kayitYolu, satir(PAKET, { zaman }));
+    const u = baslat();
+    await Promise.resolve();
+    await u.sira.bosalt();
+
+    expect(varMi("ornek", "kaynak")).toBe(!yuklendi);
+    expect(varMi("ornek", "ara")).toBe(!yuklendi);
+    expect(temizlikOlaylari("ornek")).toHaveLength(yuklendi ? 1 : 0);
+    expect(await getir(u, "/api/is/ornek")).toHaveProperty("yukleme", yuklendi ? { ...YUKLEME, zaman } : null);
+    expect((await getir(u, "/api/bakim")).isler).toMatchObject([{ ad: "ornek", yuklendi }]);
+  });
+
   it("açılışta yalnız kayıtlı bitmiş işin kaynak/ ve ara/ dosyalarını siler, bir olay yazar", async () => {
     isHazirla("ornek", PAKET);
     isHazirla("kayitsiz", "2026-11-30-kayitsiz");
