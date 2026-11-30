@@ -90,6 +90,7 @@ varyant, kısayol ya da toplu işlem bunları geçemez. Ücretli çağrı doğur
 | `oncelik` | 4.15 | B6 |
 | `paralel_uretim` | 4.16 | B7 |
 | `ayni_konu_coklu` | 4.17 | B7 |
+| `yukleme_kaydi` | 4.18 | B8 |
 
 ### 4.2 Aşama süreleri — `asama_sureleri`
 `GET /api/is/:ad/sureler` → `is-sureler.json`
@@ -211,6 +212,11 @@ Amaç: aynı konudan farklı açılarla en çok 3 video üretip **en iyisini se�
 - Ön kapı: iki iş arasında kaynak aralığı örtüşmesi %50'yi aşarsa kurgu reddedilir (ajan düzeltir).
 - YouTube "tekrarlı içerik" riski nedeniyle arayüz karşılaştırma ekranında "yalnız birini yükleyin" uyarısı gösterir.
 
+### 4.18 Yükleme kaydı ve kaynakların kendiliğinden temizliği — `yukleme_kaydi` [B8]
+**Kayıt nereden gelir.** YouTube'a Gizli yükleme uygulamanın dışında, yükleme becerisiyle (`.agents/skills/youtube-short-yukle`) yapılır. Beceri, yüklemeyi Studio'da doğruladıktan sonra tek bir JSON satırını **yükleme kaydına** ekler: `{"paket": "<yyyy-aa-gg-ad>", "video_id": "<11 karakter>", "url": "https://youtu.be/<id>", "gorunurluk": "gizli", "kanal": "<@etiket>", "zaman": "<ISO 8601>"}`. Kayıt dosyasının yolu tek yerdedir: `ayar.json > yukleme.kayit` (varsayılan `~/Library/Application Support/shorts-studyo/yuklemeler.jsonl`; bütünlük kapısının dışında, çünkü beceri uygulama açıkken de yazabilir). Sunucu bu dosyayı yalnız okur; bozuk satır atlanır; aynı paket için son satır geçerlidir.
+**Görünür alanlar.** `GET /api/is/:ad` ve `GET /api/paket/:kimlik` gövdesine `yukleme: {video_id, url, gorunurluk, kanal, zaman} | null` eklenir. `GET /api/bakim` `isler[]` öğelerine `yuklendi: boolean` eklenir.
+**Kendiliğinden temizlik.** Kaydı olan, bitmiş (`asama: "bitti"`), çalışmayan ve sırada olmayan işin kaynak videoları ve render ara dosyaları sunucu açılışında ve her iş bitiminde sıra boşken silinir (bakım temizliğiyle aynı güvenlik kuralları). Video, paket, onaylar, sesler ve iş kaydı silinmez. Kaynak silinince tek çekim yeniden üretme ve varyant yapılamaz (`kaynaklar_var: false`, 409 `kaynak_yok`). Ayar: `ayar.json > yukleme.kaynaklari_temizle` (varsayılan `true`).
+
 ## 5. Bugünkü gövdelere eklenen isteğe bağlı alanlar
 
 | Yer | Alan | Yetenek |
@@ -254,3 +260,4 @@ Ek (B4 son): `adaylar[].karakter` ve `ucret.govde_karakter` (düzenlenmiş kanca
 - 2026-11-30: §4.15 motor önceliği (`oncelik`, B6; sözleşme).
 - 2026-11-30: B6 uygulandı: oncelik.
 - 2026-11-30: §4.16 paralel üretim, §4.17 aynı konudan çoklu video (B7; sözleşme).
+- 2026-11-30: §4.18 yükleme kaydı ve yüklenmiş işlerin kaynak temizliği (B8; sözleşme).
