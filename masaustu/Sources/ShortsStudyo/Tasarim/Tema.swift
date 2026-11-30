@@ -118,6 +118,7 @@ enum Tema {
         static let ikincil = Font.system(size: 13)
         static let ikincilKalin = Font.system(size: 13, weight: .semibold)
         static let kucuk = Font.system(size: 12)
+        static let ayarSayi = Font.system(size: 17, weight: .semibold).monospacedDigit()
         static let paletSimge = Font.system(size: 17, weight: .medium)
         static let boslukSimgesi = Font.system(size: 24, weight: .thin)
         static let durumSimgesi = Font.system(size: 20, weight: .medium)

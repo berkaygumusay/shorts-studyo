@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 import StudyoCekirdek
 
 struct AyarlarEkrani: View {
@@ -6,6 +7,13 @@ struct AyarlarEkrani: View {
     let ajanModelleri: AjanModelleriModeli?
     var bakim: BakimOturumu? = nil
     var onizlemeBakimSecimi: String? = nil
+    @State private var cubukEni: CGFloat = AyarlarEkrani.tercihEdilenCubukEni
+
+    private static var tercihEdilenCubukEni: CGFloat {
+        NSScroller.preferredScrollerStyle == .legacy
+            ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy)
+            : 0
+    }
 
     var body: some View {
         KaydirmaAlani {
@@ -22,8 +30,13 @@ struct AyarlarEkrani: View {
                         .id(ObjectIdentifier(bakim))
                 }
             }
-            .padding(Tema.Bosluk.xl)
+            .padding(.leading, Tema.Bosluk.xl)
+            .padding(.trailing, max(Tema.Bosluk.s, Tema.Bosluk.xl - cubukEni))
+            .padding(.vertical, Tema.Bosluk.xl)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSScroller.preferredScrollerStyleDidChangeNotification)) { _ in
+            cubukEni = Self.tercihEdilenCubukEni
         }
         .background(Tema.tuval)
         .tint(Tema.acik)
@@ -36,7 +49,7 @@ struct AyarlarEkrani: View {
         let alan = ayarlar.portAlani
         return HStack(spacing: Tema.Bosluk.m) {
             VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
-                Text(verbatim: "Port").font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
+                Text(verbatim: "Port").font(Tema.Yazi.ikincil).foregroundStyle(Tema.acik)
                 if let ortam = alan.ortamdan {
                     Text(verbatim: "ortamdan: \(ortam)").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
                 }
@@ -56,7 +69,7 @@ struct AyarlarKarti<Icerik: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tema.Bosluk.l) {
-            Text(verbatim: baslik).font(Tema.Yazi.baslik2).foregroundStyle(Tema.parlak)
+            Text(verbatim: baslik).font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.parlak)
                 .accessibilityAddTraits(.isHeader)
             icerik
         }
@@ -135,7 +148,7 @@ private struct BakimBolumu: View {
     private func olcu(_ etiket: String, bayt: Int64, ton: Color) -> some View {
         VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
             Text(verbatim: etiket).font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
-            Text(verbatim: boyutBicimi(bayt)).font(Tema.Yazi.canliAd).foregroundStyle(ton).monospacedDigit()
+            Text(verbatim: boyutBicimi(bayt)).font(Tema.Yazi.ayarSayi).foregroundStyle(ton)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -167,7 +180,7 @@ private struct BakimBolumu: View {
             Rectangle().fill(ton).frame(width: Tema.Boy.bakimIsaret, height: Tema.Boy.bakimIsaret)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
-                Text(verbatim: kalem.ad).font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
+                Text(verbatim: kalem.ad).font(Tema.Yazi.ikincil).foregroundStyle(Tema.acik)
                 Text(verbatim: kalem.aciklama).font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
                 if kalem.silinebilir { Rozet(metin: "Güvenle silinebilir", tur: .notr) }
             }
@@ -222,7 +235,7 @@ private struct BakimBolumu: View {
     private func isSatiri(_ isKaydi: BakimIsi) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Tema.Bosluk.m) {
             VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
-                Text(verbatim: isKaydi.ad).font(Tema.Yazi.govde).foregroundStyle(Tema.acik).lineLimit(1)
+                Text(verbatim: isKaydi.ad).font(Tema.Yazi.ikincil).foregroundStyle(Tema.acik).lineLimit(1)
                 Text(verbatim: isKaydi.durum ?? "durum bilinmiyor")
                     .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
             }

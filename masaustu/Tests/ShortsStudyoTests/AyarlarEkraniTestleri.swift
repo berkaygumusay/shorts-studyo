@@ -41,4 +41,16 @@ struct AyarlarEkraniTestleri {
             options: .regularExpression))
         #expect(oturum[temizle].contains("api.bakimTemizle(anahtarlar: anahtarlar, isler: isler)"))
     }
+
+    @Test func ayarlarYaziOlcegiVeKaydirmaCubuguTercihi() throws {
+        let kaynak = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/ShortsStudyo/Ekranlar/AyarlarEkrani.swift")
+        let kod = try String(contentsOf: kaynak, encoding: .utf8)
+
+        #expect(!kod.contains("Tema.Yazi.canliAd"))
+        #expect(!kod.contains("Tema.Yazi.baslik2"))
+        #expect(kod.contains("preferredScrollerStyle"))
+        #expect(!kod.contains("UserDefaults"))
+    }
 }
