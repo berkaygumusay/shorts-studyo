@@ -10,11 +10,12 @@ import { z } from "zod";
 import { ytDlpKaynagi } from "./adaylar.js";
 import type { Ajan, AjanSinirlari } from "./ajan.js";
 import { AjanModelleri } from "./ajan-modelleri.js";
+import { yuklenmisIsDosyalariniSil } from "./bakim.js";
 import { Butunluk, KILIT_ISARETI_ADI, kokKorunanlari, nedenTemizle } from "./butunluk.js";
 import type { BoyutOlcer, SureOlcer } from "./dondur.js";
 import { yaridaKalanlariIsaretle } from "./durum.js";
 import { GercekAjan, artikAjaniTemizle, baslangicOku, komutMotorMu, kayitSil, kayitYaz, oksuzSeslendirBitsin, oksuzSeslendirVarMi } from "./gercek-ajan.js";
-import { IsAkisi } from "./is-akisi.js";
+import { IsAkisi, isKosusuVar } from "./is-akisi.js";
 import { silmeleriToparla } from "./is-silme.js";
 import { Marka } from "./marka.js";
 import { KesifAkisi, type KesifAyari } from "./kesif-akisi.js";
@@ -30,6 +31,7 @@ import { kaydetVeYayinla, OlayYayini, Rezervasyon, Sira, YAZ_ONEKI } from "./sir
 import { sunucuyuKur } from "./sunucu.js";
 import { Todolar } from "./todolar.js";
 import { kokleriCoz, motorAraclariniCoz, motorOrtami, motorYolDizinleri, type Kokler } from "./yollar.js";
+import { isYuklemesi, yuklemeKaydiYolu, yuklemeleriOku, yuklemeTemizligiAcik } from "./yukleme.js";
 
 type Ortam = Record<string, string | undefined>;
 
@@ -471,6 +473,43 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       ...(o.saat !== undefined ? { saat: o.saat } : {}),
     });
     const diskBosGb = o.diskBosGb ?? varsayilanDisk(k);
+    const yuklemeYolu = () => yuklemeKaydiYolu(k, env);
+    let kapanis: Promise<void> | null = null;
+    let temizlikBekliyor = false;
+    const yuklenenleriTemizle = (): void => {
+      if (temizlikBekliyor || kapanis !== null) return;
+      temizlikBekliyor = true;
+      void sira.bosalt().then(() => {
+        temizlikBekliyor = false;
+        if (kapanis !== null || butunluk.kilitli || !yuklemeTemizligiAcik(k)) return;
+        if (sira.calisan() !== null || sira.bekleyenler().length > 0) {
+          yuklenenleriTemizle();
+          return;
+        }
+        const kayitlar = yuklemeleriOku(yuklemeYolu());
+        if (kayitlar.size === 0) return;
+        return sira.ekle("bakim", async (sinyal) => {
+          if (sinyal.aborted || kapanis !== null || butunluk.kilitli || !yuklemeTemizligiAcik(k)) return;
+          if (sira.bekleyenler().length > 0) {
+            yuklenenleriTemizle();
+            return;
+          }
+          for (const ad of is.listele(false)) {
+            if (sinyal.aborted || butunluk.kilitli) return;
+            if (isKosusuVar(sira, ad)) continue;
+            try {
+              const kayit = is.oku(ad, false);
+              if (kayit?.asama !== "bitti" || isYuklemesi(kayitlar, kayit) === null) continue;
+              if (yuklenmisIsDosyalariniSil(k, ad)) {
+                kaydetVeYayinla(k, yayin, ad, { tur: "motor", ileti: "yüklenmiş işin kaynakları temizlendi" });
+              }
+            } catch (h) {
+              console.warn(`bakım temizliği tamamlanamadı (${ad}): ${h instanceof Error ? h.name : typeof h}`);
+            }
+          }
+        });
+      }).catch(() => undefined);
+    };
     const is = new IsAkisi({
       k,
       motor,
@@ -480,6 +519,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       rezervasyon,
       yayin,
       diskBosGb,
+      isBitti: yuklenenleriTemizle,
       marka: () => marka.durum(),
       kesifOku: (kimlik) => kesif.oku(kimlik),
       ...(o.saat !== undefined ? { saat: o.saat } : {}),
@@ -502,9 +542,10 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       diskBosGb,
       turler: ayar.turler,
       butunluk,
+      yuklemeYolu,
       ...(o.kalpAtisiMs !== undefined ? { kalpAtisiMs: o.kalpAtisiMs } : {}),
     });
-    let kapanis: Promise<void> | null = null;
+    yuklenenleriTemizle();
     const kapat = (): Promise<void> => {
       kapanis ??= (async () => {
         // Önce bekleyen iş koşuları (çalışan bitince sırada yeni iş başlamasın), sonra çalışan. Yazım girdileri

@@ -327,6 +327,7 @@ describe("GET /api/paket/:kimlik", () => {
         sabit_yorum: "Sabit yorum metni",
       },
       kontrol_raporu: "# Kontrol\nhepsi tamam",
+      yukleme: null,
       medya: { video: true, paylas: true, kareler: true, kanca: true },
     });
   });

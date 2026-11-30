@@ -261,3 +261,4 @@ Ek (B4 son): `adaylar[].karakter` ve `ucret.govde_karakter` (düzenlenmiş kanca
 - 2026-11-30: B6 uygulandı: oncelik.
 - 2026-11-30: §4.16 paralel üretim, §4.17 aynı konudan çoklu video (B7; sözleşme).
 - 2026-11-30: §4.18 yükleme kaydı ve yüklenmiş işlerin kaynak temizliği (B8; sözleşme).
+- 2026-11-30: B8 uygulandı: yukleme_kaydi.

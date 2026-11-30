@@ -5,14 +5,14 @@ import { z } from "zod";
 import { KILIT_ILETISI, type Butunluk } from "./butunluk.js";
 import { kesifOlaylariOku, olaylariOku } from "./durum.js";
 import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, Kilitli, MotorHatasi, Reddedildi } from "./hatalar.js";
-import { bakimOlc, type BakimYaniti } from "./bakim.js";
+import { bakimDosyalariniSil, bakimOlc, type BakimYaniti } from "./bakim.js";
 import { cekimlerOku, guvenliIsDizini } from "./cekimler-oku.js";
 import { isEkleriOku } from "./is-ekleri.js";
 import { bos as bosKontrol, kontrolDosyasiOku, type KontrolYaniti } from "./kontrol-raporu.js";
 import type { AjanModelleri } from "./ajan-modelleri.js";
 import { Marka, MarkaGirdisi, sfxKimliginiDogrula } from "./marka.js";
 import { isPaketiKoku, medyaYaniti, medyaYolu, paketMedyaYolu, varyantMedyaYolu } from "./medya.js";
-import { araSil, kaynaklariSil, type Motor } from "./motor.js";
+import type { Motor } from "./motor.js";
 import { IsMuzikGirdisi, MuzikAlGirdisi, muzikBilgisiOku, muzikKimligi, muzikMedyaYaniti } from "./muzik.js";
 import { kimlikCoz, paketBul, paketleriListele, paketOku, tamAdVar, uygulamaPaketleri, yayinPaketiOku, type Dislama } from "./paketler.js";
 import { isKosusuVar, isSiliniyor, type IsAkisi } from "./is-akisi.js";
@@ -29,6 +29,7 @@ import { ADIMLAR, SfxSecimSemasi, type IsKaydi, type Olay } from "./tipler.js";
 import { TodoEkleGirdisi, TodoGuncelleGirdisi, Todolar, todoOnerileri } from "./todolar.js";
 import { API_SURUMU, OZELLIKLER } from "./yetenekler.js";
 import { adGecerli, type Kokler } from "./yollar.js";
+import { isYuklemesi, paketYuklemesi, yuklemeKaydiYolu, yuklemeleriOku } from "./yukleme.js";
 
 export type KesifArayuzu = Pick<KesifAkisi, "baslat" | "oyunSec" | "turSec" | "oku" | "listele">;
 export type IsArayuzu = Pick<IsAkisi, "konuSec" | "oku" | "taslakOku" | "onayliMetinOku" | "metniDuzelt" | "metniOnayla" | "durdur" | "surdur" | "listele" | "taslakIste" | "taslakDurumu" | "stilAyarla" | "muzikAyarla" | "muzikDegisimDurumu" | "cekimYeniden" | "cekimYenidenDurumu" | "varyantBaslat" | "varyantlarOku" | "varyantMedyaPaketi">
@@ -56,6 +57,7 @@ export type SunucuBagimliliklari = {
   azamiAkis?: number;
   /** Test için: `GET /api/bakim` yürüyüş sınırları (girdi, ms). */
   bakimSiniri?: { azamiGirdi?: number; azamiMs?: number };
+  yuklemeYolu?: () => string | null;
 };
 
 const CEREZ_ADI = "arayuz_oturum";
@@ -115,6 +117,8 @@ function tamSayi(d: string, ad: string): number {
 
 export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
   const app = new Hono();
+  const yuklemeYolu = b.yuklemeYolu ?? (() => yuklemeKaydiYolu(b.k));
+  const yuklemeler = () => yuklemeleriOku(yuklemeYolu());
   const marka = b.marka ?? new Marka({ depo: b.k.depo, isler: b.k.isler, sira: b.sira });
   const oncelik = b.oncelik ?? new Oncelik({ isler: b.k.isler, sira: b.sira });
   const todolar = new Todolar(b.k.isler, b.sira, () => b.butunluk.kilitli);
@@ -331,6 +335,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
       ...isEkleriOku(b.k, isAdi, kayit),
       ...(kayit.stil === undefined ? {} : { stil: kayit.stil }),
       muzik: muzikBilgisiOku(b.k, isAdi),
+      yukleme: isYuklemesi(yuklemeler(), kayit),
     });
   });
 
@@ -441,7 +446,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
   app.get("/api/paket/:kimlik", (c) => {
     const p = paketOku(b.k, paketKimligi(c), dislama());
     if (p === null) throw new Bulunamadi("paket bulunamadı");
-    return yanit(200, p);
+    return yanit(200, { ...p, yukleme: paketYuklemesi(yuklemeler(), p.kimlik) });
   });
 
   app.get("/api/paket/:kimlik/medya/:anahtar", (c) => {
@@ -687,7 +692,12 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
       });
       bakimOnbellek = kayit;
     }
-    return yanit(200, await bakimOnbellek.sonuc);
+    const sonuc = await bakimOnbellek.sonuc;
+    const kayitlar = yuklemeler();
+    return yanit(200, { ...sonuc, isler: sonuc.isler.map((is) => ({
+      ...is,
+      yuklendi: kayitlar.size > 0 && isYuklemesi(kayitlar, bakimIsKaydi(is.ad)) !== null,
+    })) });
   });
 
   app.post("/api/bakim/temizle", async (c) => {
@@ -704,13 +714,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
         if (!kaynak && !ara) return;
         for (const ad of new Set(isler)) {
           if (bakimIsKaydi(ad)?.asama !== "bitti" || isKosusuVar(b.sira, ad)) continue;
-          for (const sil of [kaynak ? kaynaklariSil : null, ara ? araSil : null]) {
-            try {
-              sil?.(b.k, ad);
-            } catch (h) {
-              console.warn(`bakım temizliği tamamlanamadı (${ad}): ${h instanceof Error ? h.name : typeof h}`);
-            }
-          }
+          bakimDosyalariniSil(b.k, ad, kaynak, ara);
           for (const kimlik of VaryantKimligi.options) {
             const varyantAd = varyantIsAdi(ad, kimlik);
             try {

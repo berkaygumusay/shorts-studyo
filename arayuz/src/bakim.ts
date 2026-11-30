@@ -3,12 +3,40 @@
 // (belgedeki örnekte yok; yalnız gerektiğinde bulunur).
 import fs from "node:fs";
 import path from "node:path";
+import { araSil, kaynaklariSil } from "./motor.js";
 import { VaryantKimligi, varyantIsAdi } from "./varyantlar.js";
-import { adGecerli, type Kokler } from "./yollar.js";
+import { adGecerli, isYolu, type Kokler } from "./yollar.js";
 
 export type BakimKalemi = { anahtar: string; ad: string; boyut: number; adet: number; silinebilir: boolean; aciklama: string };
 export type BakimIsi = { ad: string; boyut: number; kaynak_boyut: number; durum: string | null };
 export type BakimYaniti = { disk_bos: number | null; toplam: number; kalemler: BakimKalemi[]; isler: BakimIsi[]; eksik?: true };
+
+export function bakimDosyalariniSil(k: Kokler, ad: string, kaynak: boolean, ara: boolean): boolean {
+  let tamam = true;
+  for (const sil of [kaynak ? kaynaklariSil : null, ara ? araSil : null]) {
+    try {
+      sil?.(k, ad);
+    } catch (h) {
+      tamam = false;
+      console.warn(`bakım temizliği tamamlanamadı (${ad}): ${h instanceof Error ? h.name : typeof h}`);
+    }
+  }
+  return tamam;
+}
+
+export function yuklenmisIsDosyalariniSil(k: Kokler, ad: string): boolean {
+  const dizin = isYolu(k, ad);
+  if (!fs.lstatSync(dizin, { throwIfNoEntry: false })?.isDirectory()) return false;
+  const kaynakVar = fs.lstatSync(path.join(dizin, "kaynak"), { throwIfNoEntry: false }) !== undefined;
+  const ara = path.join(dizin, "ara");
+  const araDurumu = (): number => {
+    const bilgi = fs.lstatSync(ara, { throwIfNoEntry: false });
+    return bilgi === undefined ? -1 : bilgi.isDirectory() ? fs.readdirSync(ara).length : 0;
+  };
+  const once = araDurumu();
+  if (!kaynakVar && once === -1) return false;
+  return bakimDosyalariniSil(k, ad, true, true) && (kaynakVar || araDurumu() !== once);
+}
 
 export type BakimSecenekleri = {
   /** Gezilecek en çok girdi (dosya + dizin); varsayılan 50 000. */

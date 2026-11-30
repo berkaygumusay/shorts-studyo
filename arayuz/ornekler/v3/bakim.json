@@ -16,7 +16,8 @@
    "ad": "rdr2-ornek-konu",
    "boyut": 525000000,
    "kaynak_boyut": 480000000,
-   "durum": "bekliyor"
+   "durum": "bekliyor",
+   "yuklendi": false
   }
  ]
 }

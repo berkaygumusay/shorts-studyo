@@ -24,6 +24,7 @@
   "is_sil",
   "is_yeniden_adlandir",
   "paket_sil",
-  "oncelik"
+  "oncelik",
+  "yukleme_kaydi"
  ]
 }

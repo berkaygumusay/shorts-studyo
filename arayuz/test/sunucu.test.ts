@@ -385,7 +385,7 @@ describe("uç noktalar", () => {
     const r = await ist("/api/yetenekler");
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({ surum: 3, ozellikler: [...OZELLIKLER] });
-    expect(OZELLIKLER).toEqual(expect.arrayContaining(["onceki_videolar", "ajan_modelleri"]));
+    expect(OZELLIKLER).toEqual(expect.arrayContaining(["onceki_videolar", "ajan_modelleri", "yukleme_kaydi"]));
   });
 
   it("OZELLIKLER: anahtar biçimi ve tekrarsızlık", () => {

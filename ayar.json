@@ -1,4 +1,9 @@
 {
+ "yukleme": {
+  "_aciklama": "Studio'da doğrulanan Gizli yüklemelerin kaydı. Kaydı olan bitmiş işlerin kaynakları ve render ara dosyaları sıra boşken temizlenir.",
+  "kayit": "~/Library/Application Support/shorts-studyo/yuklemeler.jsonl",
+  "kaynaklari_temizle": true
+ },
  "tara": {
   "sorgular": [
    "GTA 6 easter egg",
