@@ -124,65 +124,81 @@ struct UretimEkrani: View {
 
     private func icerik(kayit: IsKaydi?, sureVerisi: AsamaSureleri?) -> some View {
         let adimlar = o.adimlar
+        let tahminler = sureVerisi?.tahmin ?? []
         let etkin = kayit?.durum == .calisiyor ? adimlar.first { $0.suruyor && $0.isaret != .hata }?.adim : nil
         let baslangic = etkin.flatMap { uretimAdimiBaslangici($0, sureler: sureVerisi?.adimlar ?? [], olaylar: o.gunluk) }
         let tamamlananSureler = adimlar.filter { $0.isaret == .tamam }.reduce(into: [Adim: Int]()) { sonuc, satir in
             sonuc[satir.adim] = bitenUretimAdimiSuresi(satir.adim, sureler: sureVerisi?.adimlar ?? [], olaylar: o.gunluk)
         }
         return GeometryReader { alan in
-            TimelineView(.periodic(from: .now, by: 1)) { zaman in
-                let gecen = baslangic.map { max(0, zaman.date.timeIntervalSince($0)) }
-                let tahminler = sureVerisi?.tahmin ?? []
-                let cizgi = zamanCizgisi(adimlar: adimlar, tamamlananSureler: tamamlananSureler, tahminler: tahminler,
-                                         etkin: etkin, gecen: gecen, en: alan.size.width - 2 * sayfaPayi)
-                SayfaDuzeni {
+            let cizgi = zamanCizgisi(adimlar: adimlar, tamamlananSureler: tamamlananSureler, tahminler: tahminler,
+                                     etkin: etkin, baslangic: baslangic, en: alan.size.width - 2 * sayfaPayi)
+            SayfaDuzeni {
+                VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
                     if let kayit, o.hataGorunur {
-                        VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
-                            baslik(kalan: nil)
-                            cizgi
+                        baslik { EmptyView() }
+                        cizgi
+                        ScrollViewReader { vekil in
                             KaydirmaAlani {
-                                hataSahnesi(kayit: kayit) {
-                                    hataGunluguAcik = true
-                                    hataGunluguKimligi += 1
+                                VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
+                                    hataSahnesi(kayit: kayit) {
+                                        hataGunluguAcik = true
+                                        hataGunluguKimligi += 1
+                                    }
+                                    gunlukCekmecesi(yukseklik: min(120, alan.size.height * 0.20), acik: $hataGunluguAcik)
+                                        .frame(maxHeight: 160)
+                                        .id(hataGunluguKimligi)
                                 }
                             }
-                            gunlukCekmecesi(yukseklik: min(132, alan.size.height * 0.20), acik: $hataGunluguAcik)
-                                .id(hataGunluguKimligi)
+                            .onChange(of: hataGunluguKimligi) { _, kimlik in vekil.scrollTo(kimlik, anchor: .bottom) }
                         }
-                        .padding(.top, Tema.Bosluk.xs)
-                        .padding(.bottom, Tema.Bosluk.l)
                     } else {
-                        VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
-                            if let kayit {
-                                baslik(kalan: kalanSure(kayit: kayit, adimlar: adimlar, tahminler: tahminler, etkin: etkin, gecen: gecen))
-                                cizgi
-                                if let serit = o.serit { UretimSeritKarti(o: o, serit: serit) }
-                                if let hata = o.hata { HataKutusu(ileti: hata) }
-                                if let bilgi = o.bilgi { BilgiKutusu(metin: bilgi) }
-                                sahne(kayit: kayit, etkin: etkin, gecen: gecen)
-                            } else {
-                                IlkYukleme(yukleyici: o.yukleyici)
+                        if let kayit {
+                            baslik {
+                                if kayit.durum == .calisiyor, !adimlar.contains(where: { $0.isaret == .hata }) {
+                                    let kalan = adimlar.filter { $0.durum != .bitti }.map(\.adim)
+                                    kalanSureSatiri(durum: kayit.durum, adimlar: kalan, tahminler: tahminler,
+                                                     etkin: etkin, baslangic: baslangic)
+                                }
                             }
-                            gunlukCekmecesi(yukseklik: min(260, alan.size.height * 0.30), acik: $gunlukAcik)
+                            cizgi
+                            if let serit = o.serit { UretimSeritKarti(o: o, serit: serit) }
+                            if let hata = o.hata { HataKutusu(ileti: hata) }
+                            if let bilgi = o.bilgi { BilgiKutusu(metin: bilgi) }
+                            sahne(kayit: kayit, etkin: etkin, baslangic: baslangic)
+                        } else {
+                            IlkYukleme(yukleyici: o.yukleyici)
                         }
-                        .padding(.top, Tema.Bosluk.xs)
-                        .padding(.bottom, Tema.Bosluk.l)
+                        gunlukCekmecesi(yukseklik: min(260, alan.size.height * 0.30), acik: $gunlukAcik)
                     }
                 }
+                .padding(.top, Tema.Bosluk.xs)
+                .padding(.bottom, Tema.Bosluk.l)
             }
         }
     }
 
-    private func kalanSure(kayit: IsKaydi, adimlar: [AdimSatiri], tahminler: [AdimTahmini],
-                           etkin: Adim?, gecen: TimeInterval?) -> TimeInterval? {
-        guard kayit.durum == .calisiyor || kayit.durum == .sirada, etkin == nil || gecen != nil,
-              !adimlar.contains(where: { $0.isaret == .hata }) else { return nil }
-        let kalan = adimlar.filter { $0.durum != .bitti }.map(\.adim)
-        guard !kalan.isEmpty else { return nil }
-        return kalanSureTahmini(adimlar: kalan, tahmin: tahminler, etkinAdim: etkin, gecen: gecen ?? 0)
+    @ViewBuilder
+    private func kalanSureSatiri(durum: IsDurumu, adimlar: [Adim], tahminler: [AdimTahmini], etkin: Adim?, baslangic: Date?) -> some View {
+        if let baslangic {
+            TimelineView(.periodic(from: .now, by: 1)) { zaman in
+                kalanSureEtiketi(kalanSureYazisi(durum: durum, adimlar: adimlar, tahmin: tahminler, etkinAdim: etkin,
+                                                gecen: zaman.date.timeIntervalSince(baslangic)))
+            }
+        } else {
+            kalanSureEtiketi(kalanSureYazisi(durum: durum, adimlar: adimlar, tahmin: tahminler, etkinAdim: etkin, gecen: nil))
+        }
     }
 
-    private func baslik(kalan: TimeInterval?) -> some View {
+    @ViewBuilder
+    private func kalanSureEtiketi(_ metin: String?) -> some View {
+        if let metin {
+            Text(verbatim: metin).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+                .help(Text(verbatim: "Bu bilgisayardaki önceki işlerin ortancası"))
+        }
+    }
+
+    private func baslik<Kalan: View>(@ViewBuilder kalanSure: () -> Kalan) -> some View {
         let parcalar = baslikBol(o.baslik)
         return HStack(spacing: Tema.Bosluk.m) {
             VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
@@ -198,11 +214,7 @@ struct UretimEkrani: View {
             if let ilerleme = o.ilerleme {
                 VStack(alignment: .trailing, spacing: Tema.Bosluk.xs) {
                     Text(verbatim: ilerleme.etiket).font(Tema.Yazi.canliSayac).foregroundStyle(Tema.acik)
-                    if let kalan {
-                        Text(verbatim: "~\(Int((kalan / 60).rounded(.up))) dk kaldı (tahmini)")
-                            .font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
-                            .help(Text(verbatim: "Bu bilgisayardaki önceki işlerin ortancası"))
-                    }
+                    kalanSure()
                 }
                 .fixedSize()
             }
@@ -216,7 +228,7 @@ struct UretimEkrani: View {
     }
 
     private func zamanCizgisi(adimlar: [AdimSatiri], tamamlananSureler: [Adim: Int], tahminler: [AdimTahmini],
-                              etkin: Adim?, gecen: TimeInterval?, en: CGFloat) -> some View {
+                              etkin: Adim?, baslangic: Date?, en: CGFloat) -> some View {
         let asamalar = adimlar.map { satir in
             let durum: AsamaSeridi.Durum
             let ayrinti: String?
@@ -230,16 +242,14 @@ struct UretimEkrani: View {
             } else if satir.adim == etkin {
                 durum = .etkin
                 let ortanca = tahminler.first { $0.adim == satir.adim.rawValue && $0.ornek > 0 && $0.ortancaMs >= 0 }
-                let tahmini = ortanca.map { "~\(sureBicimi(ms: $0.ortancaMs))" }
-                let gecenMetni = gecen.map(gecenSureMetni)
-                let satirlar = [gecenMetni, tahmini].compactMap { $0 }
-                ayrinti = satirlar.isEmpty ? nil : satirlar.joined(separator: "\n")
+                ayrinti = ortanca.map { "~\(sureBicimi(ms: $0.ortancaMs))" }
                 yardim = ortanca.map { "Tahmini adım süresi: bu bilgisayardaki \($0.ornek) örneğin ortancası" }
             } else {
                 durum = .bekliyor
                 ayrinti = nil
             }
-            return AsamaSeridi.Asama(ad: satir.ad, simge: uretimAdimiSimgesi(satir.adim), durum: durum, ayrinti: ayrinti, yardim: yardim)
+            return AsamaSeridi.Asama(ad: satir.ad, simge: uretimAdimiSimgesi(satir.adim), durum: durum, ayrinti: ayrinti,
+                                    yardim: yardim, gecenBaslangici: durum == .etkin ? baslangic : nil)
         }
         let enAz = CGFloat(asamalar.count) * 72
         let odak = etkin ?? adimlar.first { $0.isaret == .hata }?.adim
@@ -337,7 +347,7 @@ struct UretimEkrani: View {
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 Button { o.raporuAc() } label: { Text(verbatim: "Tüm raporu aç") }
-                    .buttonStyle(.link)
+                    .dugme(.sessiz, .kucuk)
             }
             if !dusen.isEmpty { kontrolMaddeleri(dusen, baslik: "Düşen maddeler", soluk: false) }
             if !uyarilar.isEmpty { kontrolMaddeleri(uyarilar, baslik: "Uyarılar", soluk: true) }
@@ -368,10 +378,10 @@ struct UretimEkrani: View {
         }
     }
 
-    private func sahne(kayit: IsKaydi, etkin: Adim?, gecen: TimeInterval?) -> some View {
+    private func sahne(kayit: IsKaydi, etkin: Adim?, baslangic: Date?) -> some View {
         GeometryReader { alan in
             HStack(spacing: Tema.Boy.oluk) {
-                etkinAdimKarti(kayit: kayit, etkin: etkin, gecen: gecen)
+                etkinAdimKarti(kayit: kayit, etkin: etkin, baslangic: baslangic)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .yukseltiKabi()
                 if videoGosterilir || (kareAnahtari != nil && kare != nil) {
@@ -404,7 +414,7 @@ struct UretimEkrani: View {
         }
     }
 
-    private func etkinAdimKarti(kayit: IsKaydi, etkin: Adim?, gecen: TimeInterval?) -> some View {
+    private func etkinAdimKarti(kayit: IsKaydi, etkin: Adim?, baslangic: Date?) -> some View {
         let hataAdimi = o.adimlar.first { $0.isaret == .hata }
         let suAn = o.suAn
         let olaylar = o.gunluk.dropLast(suAn == nil ? 0 : 1)
@@ -417,8 +427,8 @@ struct UretimEkrani: View {
                             .font(Tema.Yazi.baslik2).foregroundStyle(Tema.parlak)
                             .accessibilityAddTraits(.isHeader)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        if let gecen {
-                            Text(verbatim: "Geçen: \(gecenSureMetni(gecen))")
+                        if let baslangic {
+                            GecenSureYazisi(baslangic: baslangic, onEk: "Geçen: ")
                                 .font(Tema.Yazi.canliSayac).foregroundStyle(Tema.acik)
                                 .fixedSize()
                         }
@@ -474,10 +484,6 @@ struct UretimEkrani: View {
         .padding(.vertical, Tema.Bosluk.s)
         .yukseltiKabi()
     }
-}
-
-private func gecenSureMetni(_ saniye: TimeInterval) -> String {
-    sureBicimi(ms: Int(saniye.rounded(.down)) * 1_000)
 }
 
 private func uretimAdimiSimgesi(_ adim: Adim) -> String {

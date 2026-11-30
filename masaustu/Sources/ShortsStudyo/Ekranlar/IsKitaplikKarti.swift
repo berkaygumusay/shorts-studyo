@@ -49,6 +49,7 @@ struct IsKitaplikKarti: View {
 
     let model: StudyoModeli
     let yanit: IsYaniti
+    let odaklanabilir: Bool
 
     @Environment(\.isKitaplikOnizlemeMuzigi) private var onizlemeMuzigi
     @State private var secim: IsKitaplikSecimi
@@ -62,9 +63,10 @@ struct IsKitaplikKarti: View {
     @State private var onayBekliyor = false
     @State private var kayitBildirimi: UUID?
 
-    init(isOturumu: IsOturumu, model: StudyoModeli, yanit: IsYaniti) {
+    init(isOturumu: IsOturumu, model: StudyoModeli, yanit: IsYaniti, odaklanabilir: Bool = true) {
         self.model = model
         self.yanit = yanit
+        self.odaklanabilir = odaklanabilir
         _secim = State(initialValue: isOturumu.kitaplikSecimi())
         _stiller = State(initialValue: model.stilOkuma())
         _muzikler = State(initialValue: model.muzikOkuma())
@@ -185,6 +187,7 @@ struct IsKitaplikKarti: View {
             }
             .dugme(.ikincil, .orta)
             .disabled(secim.bekliyor || onayBekliyor || !(stilDegisti || sfxDegisti || muzikDegisti))
+            .focusable(odaklanabilir)
             if let hata = secim.hata { HataKutusu(ileti: hata) }
             if kayitBildirimi != nil {
                 bilgi("Seçim kaydedildi; sonraki adımlarda kullanılacak.")
@@ -208,6 +211,7 @@ struct IsKitaplikKarti: View {
                     }
                 }
                 .disabled(!stilAcik || secim.bekliyor || onayBekliyor)
+                .focusable(odaklanabilir)
                 if let stil = seciliStilAyari {
                     let en = Tema.Boy.kitaplikStilEn
                     StilOnizlemesi(stil: stil)
@@ -235,6 +239,7 @@ struct IsKitaplikKarti: View {
                 }
             }
             .disabled(!stilAcik || secim.bekliyor || onayBekliyor)
+            .focusable(odaklanabilir)
             if stilAcik, yanit.sfxSecim != nil {
                 bilgi("Bu sunucu sürümünde kaydedilmiş iş seçimi marka ayarına döndürülemiyor.")
             }
@@ -263,8 +268,9 @@ struct IsKitaplikKarti: View {
                     db = nil
                     ofset = nil
                 }
+                .focusable(odaklanabilir)
                 DisclosureGroup("Seviye ve başlangıç") { muzikAyarlari }
-                    .disclosureGroupStyle(TemaAcilirStili())
+                    .disclosureGroupStyle(TemaAcilirStili(odaklanabilir: odaklanabilir))
             }
             .disabled(!muzikAcik || secim.bekliyor || onayBekliyor)
             if !muzikAcik {
@@ -295,11 +301,13 @@ struct IsKitaplikKarti: View {
         VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
             HStack(spacing: Tema.Bosluk.s) {
                 Slider(value: dbBinding, in: MUZIK_DB_ARALIGI, step: 1, label: { Text("Seviye") })
+                    .focusable(odaklanabilir)
                 bilgi(db.map { "\(Int($0)) dB" } ?? "varsayılan").fixedSize()
             }
             HStack(spacing: Tema.Bosluk.s) {
                 if ofsetAraligi.lowerBound < ofsetAraligi.upperBound {
                     Slider(value: ofsetBinding, in: ofsetAraligi, step: 1, label: { Text("Başlangıç") })
+                        .focusable(odaklanabilir)
                 } else {
                     Text("Başlangıç")
                 }
@@ -319,10 +327,12 @@ struct IsKitaplikKarti: View {
                 }
                 .dugme(.ikincil, .kucuk)
                 .disabled(secim.bekliyor || !muzikDegisti)
+                .focusable(odaklanabilir)
                 Button("Vazgeç") {
                     onayBekliyor = false
                 }
                 .dugme(.sessiz, .kucuk)
+                .focusable(odaklanabilir)
             }
         }
     }

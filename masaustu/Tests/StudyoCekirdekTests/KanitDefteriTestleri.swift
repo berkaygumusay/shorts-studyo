@@ -18,6 +18,12 @@ struct KanitDefteriTestleri {
                      beklenen: [0: NSRange(location: 0, length: 5), 3: NSRange(location: 6, length: 5)]),
         AralikOrnegi(metin: "🎮 Şaşırtıcı!\nÜç.", cumleler: ["🎮 Şaşırtıcı!", "Üç."],
                      beklenen: [0: NSRange(location: 0, length: 13), 1: NSRange(location: 14, length: 3)]),
+        AralikOrnegi(metin: "Oyun 1998'de çıktı.", cumleler: ["1998'de çıktı.", "Oyun 1998'de çıktı."],
+                     beklenen: [1: NSRange(location: 0, length: 19)]),
+        AralikOrnegi(metin: "1998'de çıktı. Oyun 1998'de çıktı.", cumleler: ["1998'de çıktı.", "Oyun 1998'de çıktı."],
+                     beklenen: [0: NSRange(location: 0, length: 14), 1: NSRange(location: 15, length: 19)]),
+        AralikOrnegi(metin: "ÖnSon. Son.Ek\tSon.\nSon.", cumleler: ["Son.", "Son.", "Son."],
+                     beklenen: [0: NSRange(location: 14, length: 4), 1: NSRange(location: 19, length: 4)]),
     ])
     private func araliklar(_ ornek: AralikOrnegi) {
         #expect(cumleAraliklari(metin: ornek.metin, cumleler: ornek.cumleler) == ornek.beklenen)

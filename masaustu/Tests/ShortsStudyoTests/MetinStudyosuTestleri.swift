@@ -24,6 +24,14 @@ struct MetinStudyosuTestleri {
         #expect(kod.contains(".help(metin)"))
     }
 
+    @Test func sekmeDegisimiPanelKimliginiSifirlamaz() throws {
+        let kaynak = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/ShortsStudyo/Ekranlar/MetinOnayiEkrani.swift")
+        let kod = try String(contentsOf: kaynak, encoding: .utf8)
+        #expect(!kod.contains(".id(sekme)"))
+    }
+
     @Test func kanit_vurgusu_yalniz_gecici_ozenitelik() throws {
         let kaynak = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

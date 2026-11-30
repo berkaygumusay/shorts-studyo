@@ -229,6 +229,7 @@ struct KonuKartlariEkrani: View {
             devamEtkin: oturum.devamEtkin,
             ayrintiGorunur: ayrintiGorunur
         ))
+        .focusable(false)
     }
 }
 

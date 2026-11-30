@@ -35,11 +35,13 @@ struct DuzMetinAlani: NSViewRepresentable {
     var bilesim: ((UUID, Bool) -> Void)?
     var vurgular: ((String) -> [DuzMetinVurgusu])?
     var imlecDegisti: ((Int?) -> Void)?
+    var gizli = false
 
     func makeCoordinator() -> Koordinator { Koordinator(self) }
 
     func makeNSView(context: Context) -> NSScrollView {
         let kaydirma = NSScrollView()
+        kaydirma.isHidden = gizli
         kaydirma.drawsBackground = false
         kaydirma.borderType = .noBorder
         kaydirma.hasVerticalScroller = true
@@ -113,6 +115,7 @@ struct DuzMetinAlani: NSViewRepresentable {
         guard let tv = kaydirma.documentView as? DuzTextView else { return }
         let k = context.coordinator
         k.ust = self
+        kaydirma.isHidden = gizli
         tv.isEditable = !saltOkunur
         if k.sonSaltOkunur != saltOkunur {   // salt okunurken geri alınacak bir şey kalmaz
             k.sonSaltOkunur = saltOkunur

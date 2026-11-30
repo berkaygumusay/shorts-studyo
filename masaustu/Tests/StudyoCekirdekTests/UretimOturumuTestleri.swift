@@ -50,6 +50,34 @@ struct UretimOturumuTestleri {
         #expect(kalanSureTahmini(adimlar: kalan, tahmin: satir.tahmin, etkinAdim: etkin, gecen: gecen) == satir.beklenen)
     }
 
+    private struct KalanSureOrnegi: Sendable {
+        var durum: IsDurumu = .calisiyor
+        var adimlar: [Adim] = [.kur, .kontrol]
+        var tahmin: [AdimTahmini] = [AdimTahmini(adim: "kur", ortancaMs: 30_000, ornek: 3),
+                                     AdimTahmini(adim: "kontrol", ortancaMs: 12_000, ornek: 2)]
+        var etkinAdim: Adim? = .kur
+        var gecen: TimeInterval? = 5
+        let beklenen: String?
+    }
+
+    @Test(arguments: [
+        KalanSureOrnegi(beklenen: "~1 dk kaldı (tahmini)"),
+        KalanSureOrnegi(gecen: 30, beklenen: "~1 dk kaldı (tahmini)"),
+        KalanSureOrnegi(gecen: 31, beklenen: "az kaldı (tahmini)"),
+        KalanSureOrnegi(adimlar: [.kur], gecen: 30, beklenen: "az kaldı (tahmini)"),
+        KalanSureOrnegi(adimlar: [.kur], tahmin: [AdimTahmini(adim: "kur", ortancaMs: 0, ornek: 1)],
+                        etkinAdim: nil, gecen: nil, beklenen: "az kaldı (tahmini)"),
+        KalanSureOrnegi(durum: .sirada, etkinAdim: nil, gecen: nil, beklenen: nil),
+        KalanSureOrnegi(durum: .hata, beklenen: nil),
+        KalanSureOrnegi(gecen: nil, beklenen: nil),
+        KalanSureOrnegi(adimlar: [], beklenen: nil),
+        KalanSureOrnegi(tahmin: [], beklenen: nil),
+    ])
+    private func kalan_sure_yazisi(_ ornek: KalanSureOrnegi) {
+        #expect(kalanSureYazisi(durum: ornek.durum, adimlar: ornek.adimlar, tahmin: ornek.tahmin,
+                                etkinAdim: ornek.etkinAdim, gecen: ornek.gecen) == ornek.beklenen)
+    }
+
     @Test func yeniden_baslayan_adimin_suresi_eski_denemenin_suresi_degildir() throws {
         let ilk = "2026-11-25T18:00:00.000Z", bitis = "2026-11-25T18:00:30.000Z"
         let yeni = "2026-11-25T18:01:00.000Z"

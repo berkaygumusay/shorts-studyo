@@ -28,7 +28,7 @@ struct MetinOnayiEkrani: View {
     /// Ekran görününce bir kez kurulur (üst görünümün her çiziminde yeniden kurulmaz); yanıt yoksa kurulmaz.
     @State private var o: MetinOnayiOturumu?
     @State private var sekme = MetinSekmesi.kanitlar
-    @State private var kanitOkumasi: (anahtar: String, veri: KanitDefteri)?
+    @State private var kanitOkumasi: (anahtar: String, metin: String?, veri: KanitDefteri, araliklar: [Int: NSRange])?
     @State private var uzerindekiIddia: Int?
     @State private var imlec: Int?
     @Environment(\.metinOturumuKancasi) private var kanca
@@ -57,8 +57,14 @@ struct MetinOnayiEkrani: View {
     private func icerik(_ o: MetinOnayiOturumu) -> some View {
         let kanitAnahtari = isOturumu.kanitDefteriVar && o.taslakHatasi == nil
             ? metinIstekAnahtari(ad: o.ad, yanit: o.durum.yanit) : nil
-        let defter = kanitOkumasi.flatMap { $0.anahtar == kanitAnahtari ? $0.veri : nil }
-        let araliklar = defter.map { cumleAraliklari(metin: o.durum.metin, cumleler: $0.cumleler) } ?? [:]
+        let sunucuMetni = o.durum.yanit.onayliMetin ?? o.durum.yanit.taslak?.cikti.metin
+        let kanit = kanitOkumasi?.anahtar == kanitAnahtari ? kanitOkumasi : nil
+        let kaynakMetni = kanit?.metin
+        let eslesiyor = !o.metinBilesimiAcik && (kaynakMetni.map { tamEsit(o.durum.metin, $0) } ?? false)
+        let araliklar = eslesiyor ? (kanit?.araliklar ?? [:]) : [:]
+        let imlecDegisti: ((Int?) -> Void)? = kaynakMetni.map { kaynak in
+            { konum in imlec = o.canliMetin.map { tamEsit($0, kaynak) } == true ? konum : nil }
+        }
         let seciliIddia = sekme == .kanitlar ? (uzerindekiIddia ?? (baslangic == .kanitBagi ? 1 : nil)) : nil
         return VStack(spacing: 0) {
             ust(o)
@@ -71,10 +77,11 @@ struct MetinOnayiEkrani: View {
                 GeometryReader { alan in
                     let sagSutunEni = alan.size.width < Tema.Boy.metinDarEsik ? Tema.Boy.metinSagSutunDar : Tema.Boy.metinSagSutun
                     HStack(alignment: .top, spacing: Tema.Boy.oluk) {
-                        SolSutun(o: o, vurgular: vurgular(defter, seciliIddia), imlecDegisti: defter == nil ? nil : { imlec = $0 })
+                        SolSutun(o: o, vurgular: vurgular(kanit?.veri, seciliIddia, metin: kaynakMetni, araliklar: araliklar),
+                                 imlecDegisti: imlecDegisti)
                             .frame(maxWidth: .infinity)
                         SagSutun(o: o, isOturumu: isOturumu, model: kitaplikModeli ?? UygulamaModeli.ortak.acilis.model,
-                                 sekme: $sekme, defter: defter, araliklar: araliklar, imlec: imlec,
+                                 sekme: $sekme, defter: kanit?.veri, araliklar: araliklar, imlec: eslesiyor ? imlec : nil,
                                  seciliIddia: seciliIddia, iddiaUzerinde: { dizin, uzerinde in
                                      if uzerinde { uzerindekiIddia = dizin }
                                      else if uzerindekiIddia == dizin { uzerindekiIddia = nil }
@@ -95,15 +102,17 @@ struct MetinOnayiEkrani: View {
             uzerindekiIddia = nil
             imlec = nil
             guard let kanitAnahtari, let veri = await isOturumu.kanitDefteriOku(), !Task.isCancelled else { return }
-            kanitOkumasi = (kanitAnahtari, veri)
+            let araliklar = sunucuMetni.map { cumleAraliklari(metin: $0, cumleler: veri.cumleler) } ?? [:]
+            kanitOkumasi = (kanitAnahtari, sunucuMetni, veri, araliklar)
         }
     }
 
-    private func vurgular(_ defter: KanitDefteri?, _ secim: Int?) -> ((String) -> [DuzMetinVurgusu])? {
-        guard let defter, let secim, defter.iddialar.indices.contains(secim) else { return nil }
+    private func vurgular(_ defter: KanitDefteri?, _ secim: Int?, metin kaynak: String?,
+                          araliklar: [Int: NSRange]) -> ((String) -> [DuzMetinVurgusu])? {
+        guard let kaynak, let defter, let secim, defter.iddialar.indices.contains(secim) else { return nil }
         let iddia = defter.iddialar[secim]
         return { metin in
-            let araliklar = cumleAraliklari(metin: metin, cumleler: defter.cumleler)
+            guard tamEsit(metin, kaynak) else { return [] }
             return iddia.cumleler.compactMap { dizin in
                 araliklar[dizin].map { DuzMetinVurgusu(aralik: $0, bilinmiyor: iddia.durum == .bilinmiyor) }
             }
@@ -298,26 +307,35 @@ private struct SagSutun: View {
             Segment(secenekler: [(.kanitlar, "Kanıtlar (\(satirlar.count))"), (.kancalar, "Kancalar (\(o.kancalar.count))"), (.not, "Not")],
                     secim: $sekme, etiket: "Metin onayı sekmeleri")
                 .padding(.horizontal, Tema.Bosluk.s)
-            KaydirmaAlani {
-                VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
-                    switch sekme {
-                    case .kanitlar: iddialar
-                    case .kancalar:
+            ZStack(alignment: .topLeading) {
+                sekmeGovdesi(.kanitlar) { iddialar }
+                sekmeGovdesi(.kancalar) {
+                    VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
                         kancaSecenekleri
                         if let model, let yanit = isOturumu.veri {
-                            IsKitaplikKarti(isOturumu: isOturumu, model: model, yanit: yanit)
+                            IsKitaplikKarti(isOturumu: isOturumu, model: model, yanit: yanit, odaklanabilir: sekme == .kancalar)
                         }
-                    case .not: DuzeltmeNotu(o: o)
                     }
                 }
-                .padding(Tema.Bosluk.m)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                sekmeGovdesi(.not) { DuzeltmeNotu(o: o, etkin: sekme == .not) }
             }
-            .id(sekme)
         }
         .padding(.top, Tema.Bosluk.s)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .yukseltiKabi()
+    }
+
+    private func sekmeGovdesi<Icerik: View>(_ hedef: MetinSekmesi, @ViewBuilder icerik: () -> Icerik) -> some View {
+        let etkin = sekme == hedef
+        return KaydirmaAlani {
+            icerik()
+                .padding(Tema.Bosluk.m)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .opacity(etkin ? 1 : 0)
+        .allowsHitTesting(etkin)
+        .accessibilityHidden(!etkin)
+        .focusable(etkin)
     }
 
     private var satirlar: [(satir: IddiaSatiri, cumleler: [Int])] {
@@ -378,6 +396,7 @@ private struct SagSutun: View {
                         Button { o.kancaKullan(kanca.metin) } label: { Text(verbatim: "Bunu kullan") }
                             .dugme(.sessiz, .kucuk)
                             .disabled(!o.kancaEtkin)
+                            .focusable(sekme == .kancalar)
                             .accessibilityLabel(Text(verbatim: "Bunu kullan: \(kanca.metin)"))
                     }
                 }
@@ -392,6 +411,7 @@ private struct SagSutun: View {
 
 private struct DuzeltmeNotu: View {
     let o: MetinOnayiOturumu
+    let etkin: Bool
 
     var body: some View {
         VStack(alignment: .trailing, spacing: Tema.Bosluk.s) {
@@ -401,10 +421,11 @@ private struct DuzeltmeNotu: View {
                 Text(verbatim: o.notSayaci).font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus).monospacedDigit()
                     .fixedSize()
             }
-            NotAlani(o: o)
+            NotAlani(o: o, etkin: etkin)
             Button { o.yenidenYaz() } label: { Text(verbatim: "Notla yeniden yaz") }
                 .dugme(.ikincil, .orta)
                 .disabled(!o.duzeltEtkin)
+                .focusable(etkin)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -444,13 +465,14 @@ private struct AltCubuk: View {
 /// Düzeltme notu: 500 sınırı çekirdekte (`notYaz`) ve düzenleyicide (yapıştırma kısaltılır); bekleme sırasında salt okunur.
 private struct NotAlani: View {
     let o: MetinOnayiOturumu
+    let etkin: Bool
     @State private var odakta = false
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             DuzMetinAlani(metin: o.not, saltOkunur: o.notKilitli, yaz: { o.notYaz($0) }, font: Tema.notYazisiNS,
                           enCok: NOT_EN_COK, etiket: "Düzeltme notu", odakDegisti: { odakta = $0 },
-                          modelMetni: { o.not }, bilesim: { o.bilesimDegisti(not: $1, kimlik: $0) })
+                          modelMetni: { o.not }, bilesim: { o.bilesimDegisti(not: $1, kimlik: $0) }, gizli: !etkin)
             if o.not.isEmpty {
                 Text(verbatim: "Kancayı biraz daha merak uyandırıcı yap…").font(Tema.Yazi.ikincil).foregroundStyle(Tema.solukGumus)
                     .lineLimit(2)

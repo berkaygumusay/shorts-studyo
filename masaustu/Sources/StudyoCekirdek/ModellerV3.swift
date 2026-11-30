@@ -302,6 +302,19 @@ public func kalanSureTahmini(adimlar: [Adim], tahmin: [AdimTahmini], etkinAdim: 
     return toplam
 }
 
+public func kalanSureYazisi(durum: IsDurumu, adimlar: [Adim], tahmin: [AdimTahmini],
+                            etkinAdim: Adim?, gecen: TimeInterval?) -> String? {
+    guard durum == .calisiyor, !adimlar.isEmpty, etkinAdim == nil || gecen != nil else { return nil }
+    let azKaldi = "az kaldı (tahmini)"
+    if let etkinAdim, let gecen, adimlar.contains(etkinAdim),
+       let ortanca = tahmin.first(where: { $0.adim == etkinAdim.rawValue && $0.ornek > 0 && $0.ortancaMs >= 0 }),
+       gecen > TimeInterval(ortanca.ortancaMs) / 1_000 {
+        return azKaldi
+    }
+    guard let kalan = kalanSureTahmini(adimlar: adimlar, tahmin: tahmin, etkinAdim: etkinAdim, gecen: gecen ?? 0) else { return nil }
+    return kalan == 0 ? azKaldi : "~\(Int((kalan / 60).rounded(.up))) dk kaldı (tahmini)"
+}
+
 private func sonUretimAdimiOlayi(_ adim: Adim, olaylar: [Olay]) -> Olay? {
     olaylar.last {
         $0.adim == adim && $0.tur == .adim &&
