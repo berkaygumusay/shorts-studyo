@@ -2,6 +2,9 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-11-30 — [EEL] Vice City Portal'daki gömülü küfür: kullanıcı kararı "böyle kalsın"
+- Yeni K3 kontrolü (`bin/kontrol.py`, OCR) yayımlanmış Vice City Portal videosunda kaynak klibin gömülü altyazısında iki kaba söz buldu (~38,5–40 sn). Kullanıcıya soruldu; video Herkese Açık olarak kalacak. Yeni videolarda bu durum kesin ret.
+
 ## 2026-11-30 — Saw / Hyde Island yayımlandı
 - Kanal sahibinin talimatıyla [Saw / Hyde Island](https://youtube.com/shorts/r4V-ZUpcfKY) Herkese Açık yapıldı. Studio’nun Shorts listesinde 30 Kasım 2026 tarihli “Yayınlandı” durumu doğrulandı. Capri / Pentagram Gizli olarak göründü.
 
