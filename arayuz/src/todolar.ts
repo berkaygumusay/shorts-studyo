@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { guvenliIsDizini } from "./cekimler-oku.js";
-import { Bulunamadi, Cakisma, GecersizGirdi } from "./hatalar.js";
+import { AltyapiHatasi, Bulunamadi, Cakisma, GecersizGirdi } from "./hatalar.js";
 import { ekJsonOku } from "./is-ekleri.js";
 import { kontrolDosyasiOku } from "./kontrol-raporu.js";
 import { isPaketiKoku } from "./medya.js";
@@ -75,6 +75,20 @@ export class Todolar {
     this.bostaYaz();
   }
 
+  /** Silme koşusunun içinde (ya da açılışta) günlük kapanmadan kalıcılaştırılır. */
+  isinTodolariniSil(ad: string): void {
+    const once = this.ogeler;
+    const kalan = once.filter((oge) => oge.is !== ad);
+    if (kalan.length === once.length && !this.bekliyor) return;
+    this.ogeler = kalan;
+    try {
+      this.yaz(true);
+    } catch (h) {
+      this.ogeler = once;
+      throw h;
+    }
+  }
+
   private indis(kimlik: string): number {
     const i = this.ogeler.findIndex((oge) => oge.kimlik === kimlik);
     if (i < 0) throw new Bulunamadi("yapılacak bulunamadı");
@@ -94,8 +108,11 @@ export class Todolar {
     });
   }
 
-  private yaz(): void {
-    if (this.kilitli()) return;
+  private yaz(zorunlu = false): void {
+    if (this.kilitli()) {
+      if (zorunlu) throw new AltyapiHatasi("işin yapılacakları yazılamadı");
+      return;
+    }
     const gecici = `${this.yol}.${process.pid}.${Date.now()}.tmp`;
     try {
       fs.mkdirSync(this.isler, { recursive: true });
@@ -107,6 +124,7 @@ export class Todolar {
       } catch {
         /* yazım hatasında güncel liste bellekte kalır */
       }
+      if (zorunlu) throw new AltyapiHatasi("işin yapılacakları yazılamadı");
     }
   }
 }

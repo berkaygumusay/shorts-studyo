@@ -20,6 +20,9 @@
   "sfx_otomatik",
   "bakim_temizle",
   "cekim_yeniden",
-  "varyantlar"
+  "varyantlar",
+  "is_sil",
+  "is_yeniden_adlandir",
+  "paket_sil"
  ]
 }

@@ -1,6 +1,6 @@
 export class GecersizGirdi extends Error {
   readonly durum = 400;
-  constructor(mesaj: string) {
+  constructor(mesaj: string, readonly kod?: string) {
     super(mesaj);
     this.name = "GecersizGirdi";
   }

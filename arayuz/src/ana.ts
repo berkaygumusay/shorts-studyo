@@ -15,6 +15,7 @@ import type { BoyutOlcer, SureOlcer } from "./dondur.js";
 import { yaridaKalanlariIsaretle } from "./durum.js";
 import { GercekAjan, artikAjaniTemizle, baslangicOku, komutMotorMu, kayitSil, kayitYaz, oksuzSeslendirBitsin, oksuzSeslendirVarMi } from "./gercek-ajan.js";
 import { IsAkisi } from "./is-akisi.js";
+import { silmeleriToparla } from "./is-silme.js";
 import { Marka } from "./marka.js";
 import { KesifAkisi, type KesifAyari } from "./kesif-akisi.js";
 import { SANDBOX_EXEC } from "./kum-havuzu.js";
@@ -26,6 +27,7 @@ import { cekimYenilemeleriniToparla } from "./cekim-yeniden.js";
 import { muzikKoku, muzikKokunuHazirla } from "./muzik.js";
 import { kaydetVeYayinla, OlayYayini, Rezervasyon, Sira, YAZ_ONEKI } from "./sira.js";
 import { sunucuyuKur } from "./sunucu.js";
+import { Todolar } from "./todolar.js";
 import { kokleriCoz, motorAraclariniCoz, motorOrtami, motorYolDizinleri, type Kokler } from "./yollar.js";
 
 type Ortam = Record<string, string | undefined>;
@@ -360,6 +362,8 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
     const oksuzSecenek = { ev: os.homedir(), isler: k.isler, komutDogru: (komut: string) => komutMotorMu(komut, motorSh) };
     const oksuzBekliyor = o.oksuz !== undefined ? o.oksuz.varMi() : gercekSurec && oksuzSeslendirVarMi(oksuzSecenek);
     if (o.oksuz === undefined && gercekSurec && !oksuzBekliyor) kayitSil(os.homedir(), k.isler, "bekle");
+    const sira = new Sira();
+    silmeleriToparla(k, new Todolar(k.isler, sira, () => false));
     const ozet = { isler: 0, kesifler: 0, okunamayan: 0 };
     const baslangiciTamamla = (): void => {
       muzikDegisimleriniToparla(k);
@@ -378,7 +382,6 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
     const yolDizinleri = motorYolDizinleri(k, env);
     const butunluk = new Butunluk(k, { ekKorunanlar: araclar.yollar, yolDizinleri });
     muzikKokunuHazirla(muzikKoku(k.depo, env), [k.depo, ...kokKorunanlari(k), ...yolDizinleri]);
-    const sira = new Sira();
     if (oksuzBekliyor) {
       // Sıranın ilk işi: bu bitmeden hiçbir iş ya da ajan çalışmaz. Süre (200 sn) dolarsa doğrulamalı öldürme.
       console.warn("öksüz seslendir grubu yaşıyor: bitmesi bekleniyor (en çok 200 sn); iş ve ajan bundan sonra başlar");

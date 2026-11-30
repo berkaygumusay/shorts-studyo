@@ -225,3 +225,4 @@ Ek (B4 son): `adaylar[].karakter` ve `ucret.govde_karakter` (düzenlenmiş kanca
 - 2026-11-27: §7 B4 ayrıntıları (yayın paketi, yapılacaklar, kuyruk, müzik değiştir, otomatik SFX, tek çekim, varyantlar, kaynak saklama). Yetenek anahtarları uygulandıkça eklenir.
 - 2026-11-27: B4 uygulandı: yayin_paketi, todolar, kuyruk, muzik_degistir, sfx_otomatik, bakim_temizle, cekim_yeniden, varyantlar.
 - 2026-11-30: §4.14 iş silme, yeniden adlandırma, paket silme sözleşmesi (`is_sil`, `is_yeniden_adlandir`, `paket_sil`; B5, henüz uygulanmadı).
+- 2026-11-30: B5 uygulandı: is_sil, is_yeniden_adlandir, paket_sil.
