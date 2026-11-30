@@ -172,6 +172,7 @@ enum Tema {
         static let kenarPayi: CGFloat = 32, darKenarPayi: CGFloat = 24
         // Kabuk: kenar listesi, üst çubuk, adım şeridi, palet
         static let kenarGenislik: CGFloat = 232, trafikPayi: CGFloat = 44
+        static let trafikIsigiPayi: CGFloat = 78, kenarDugmesi: CGFloat = 24, kenarAlgilama: CGFloat = 6
         static let kenarSatir: CGFloat = 32, kenarSatirIki: CGFloat = 40
         static let kenarMenu: CGFloat = 20, kenarBaslikAlani: CGFloat = 24
         static let silmeKartiEn: CGFloat = 560, silmeListeYuk: CGFloat = 240, silmeOgeSatiri: CGFloat = 24

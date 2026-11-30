@@ -24,6 +24,15 @@ public func kabukEkrani(asama: AcilisAkisi.Asama) -> KabukEkrani {
     }
 }
 
+public enum KenarGorunumu: Equatable, Sendable {
+    case sutun, ustte, gizli
+}
+
+public func kenarGorunumu(sabit: Bool, gecici: Bool) -> KenarGorunumu {
+    if sabit { return .sutun }
+    return gecici ? .ustte : .gizli
+}
+
 /// Menü ve klavye kısayollarının açıklığı. Kilit, açılış durumu ve silme onayı komutları engelleyebilir.
 /// Hiçbiri onay ya da üretim başlatamaz. (Ayarlar ve çıkış kapıya bağlı değildir.)
 public struct KabukKomutDurumu: Equatable, Sendable {
@@ -178,25 +187,27 @@ public struct AyarAlani: Equatable, Sendable {
     public var saltOkunur: Bool { ortamdan != nil }
 }
 
-/// Ayarlar penceresinin durumu. Değişiklik `UserDefaults`'a yazılır; sunucuya yansıması bir sonraki açılışta.
+/// Kullanıcı ayarlarının durumu. Kalıcı depo verilmezse değişiklikler bellekte kalır.
 /// Geçersiz port yazılmaz (önceki geçerli değer kalır) ve `portHatasi` görünür.
 @MainActor @Observable
 public final class AyarlarModeli {
     public static let NOT = "Değişiklik uygulamanın bir sonraki açılışında geçerli"
     public var port: String { didSet { kaydet() } }
     public private(set) var portHatasi: String?
+    public var kenarSabit: Bool { didSet { kaydet() } }
 
     public let portAlani: AyarAlani
 
-    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let defaults: UserDefaults?
     @ObservationIgnored private var kayitta = true
     @ObservationIgnored private var son: StudyoAyarlari
 
-    public init(ortam: [String: String], defaults: UserDefaults) {
+    public init(ortam: [String: String], defaults: UserDefaults? = nil) {
         func dolu(_ a: String) -> String? { ortam[a].flatMap { $0.isEmpty ? nil : $0 } }
-        let kayitli = StudyoAyarlari.oku(defaults)
+        let kayitli = defaults.map(StudyoAyarlari.oku) ?? StudyoAyarlari()
         self.defaults = defaults
         self.son = kayitli
+        kenarSabit = kayitli.kenarSabit
         let portOrtam = dolu("ARAYUZ_PORT")
         portAlani = AyarAlani(deger: portOrtam ?? String(kayitli.port ?? 4317), ortamdan: portOrtam)
         port = portAlani.deger
@@ -206,6 +217,7 @@ public final class AyarlarModeli {
     private func kaydet() {
         guard !kayitta else { return }
         var yeni = son
+        yeni.kenarSabit = kenarSabit
         if !portAlani.saltOkunur {
             let p = port.trimmingCharacters(in: .whitespaces)
             if p.isEmpty { yeni.port = nil; portHatasi = nil }
@@ -214,6 +226,6 @@ public final class AyarlarModeli {
         }
         guard yeni != son else { return }
         son = yeni
-        yeni.yaz(defaults)
+        if let defaults { yeni.yaz(defaults) }
     }
 }

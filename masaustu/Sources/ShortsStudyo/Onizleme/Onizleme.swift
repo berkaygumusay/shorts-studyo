@@ -3,7 +3,7 @@ import AppKit
 import StudyoCekirdek
 
 // `ShortsStudyo --onizleme <ad> <png>`: bir ekranı fikstürle ekran dışı pencerede çizip PNG'ye yazar.
-// Gerçek sunucu, `Istemci` ya da `UserDefaults.standard` yoktur; fikstür `<depo>/masaustu/Ornekler`'den okunur.
+// Sahte sunucu ve istemciyle çalışır, ayarlar bellekte kalır. Fikstür `<depo>/masaustu/Ornekler`'den okunur.
 
 /// Önizleme sahte süreci: hemen `.hazir` (ya da verilen çıktıyla `.cikti`) olayı verir.
 private final class OnizlemeSureci: SunucuSureciArayuzu, @unchecked Sendable {
@@ -586,14 +586,14 @@ enum Onizleme {
             "    at Server.setupListenHandle [as _listen2] (node:net:1908:16)",
             "arayuz: 4317 portu kullanımda",
         ] : nil)
-        // Ayar önizlemesi `UserDefaults.standard`'a yazmaz: geçici bir alan.
-        let alan = "studyo.onizleme.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: alan)!
-        defer { defaults.removePersistentDomain(forName: alan) }
         let ortam = ["ayarlar", "ayarlar-temizle"].contains(ad) ? ["ARAYUZ_PORT": "4317"] : [:]
         let akis = AcilisAkisi(depo: klasor.deletingLastPathComponent().deletingLastPathComponent(), ortam: [:], ayarlar: StudyoAyarlari(),
                                surecUret: { _ in surec }, istemciUret: { _ in api })
-        let uyg = UygulamaModeli(acilis: akis, ayarlar: AyarlarModeli(ortam: ortam, defaults: defaults))
+        let uyg = UygulamaModeli(acilis: akis, ayarlar: AyarlarModeli(ortam: ortam))
+        if let kenar = OnizlemeVerileri.kenarGorunumleri[ad] {
+            uyg.kenarSabit = kenar == .sutun
+            uyg.kenarGecici = kenar == .ustte
+        }
         if ad != "aciliyor" { await akis.baslat() }   // açılıyor: sunucu hiç hazır olmaz, ilk aşamada kalır
 
         let boyut: CGSize

@@ -27,12 +27,12 @@ import Testing
 
     // Kalıcı depo kuralı. Adlar dosya adıdır.
     /// `UserDefaults` türü yalnız ayar hattında anılır (bir model parametresi ve açılış kuruculari dahil).
-    static let userDefaultsDosyalari: Set<String> = ["StudyoAyarlari.swift", "Kabuk.swift", "Onizleme.swift"]
+    static let userDefaultsDosyalari: Set<String> = ["StudyoAyarlari.swift", "Kabuk.swift"]
     /// `.standard` kısayolu (örn. `StudyoAyarlari.oku(.standard)`) yalnız uygulama açılışında.
     static let standardDosyalari: Set<String> = ["AcilisModeli.swift"]
-    /// Yazma (`set`/`setValue(forKey:)`/`removeObject`/`register(defaults:)`) yalnız burada, yalnız `port` anahtarıyla.
+    /// Yazma (`set`/`setValue(forKey:)`/`removeObject`/`register(defaults:)`) yalnız burada, izinli anahtarlarla.
     static let yazanDosya = "StudyoAyarlari.swift"
-    static let izinliAnahtarlar: Set<String> = ["port"]
+    static let izinliAnahtarlar: Set<String> = ["port", "kenarSabit"]
 
     /// Ayar hattı kuralının ihlalleri (boş = temiz).
     static func depoIhlalleri(ad: String, metin: String) -> [String] {
@@ -68,7 +68,7 @@ import Testing
         #expect(!Self.kod(taslak.metin).contains("UserDefaults"))
     }
 
-    @Test func ayar_yazimi_yalniz_port_anahtariyla() throws {
+    @Test func ayar_yazimi_yalniz_izinli_anahtarlarla() throws {
         let metin = try #require(try Self.dosyalar().first { $0.ad == Self.yazanDosya }?.metin)
         let kod = Self.kod(metin)
         let yazilan = Set(Self.eslesmeler(#"(?:\.set\(|removeObject\(forKey:)[^\n]*?Anahtar\.(\w+)"#, kod))
@@ -78,8 +78,16 @@ import Testing
         // Her yazma/silme çağrısı `Anahtar.` sabitiyle yapılır (düz yazı anahtarı üçüncü anahtar sayılmaz, kaçamaz).
         let cagrilar = Self.eslesmeler(#"(?:\.set\(|removeObject\()([^()\n]*)\)"#, kod)
         #expect(cagrilar.count == Self.eslesmeler(#"(\.set\(|removeObject\()"#, kod).count, "çağrı biçimi tanınmadı")
-        #expect(cagrilar.count >= 2)
+        #expect(cagrilar.count >= 3)
         for c in cagrilar { #expect(c.contains("forKey: Anahtar."), "düz anahtarla yazma: \(c)") }
+    }
+
+    @Test func ana_pencere_depo_kullanmaz_ve_kenar_kisayolu_menude() throws {
+        let dosyalar = try Self.dosyalar()
+        let pencere = try #require(dosyalar.first { $0.ad == "AnaPencere.swift" })
+        let uygulama = try #require(dosyalar.first { $0.ad == "ShortsStudyoUygulamasi.swift" })
+        #expect(!pencere.metin.contains("UserDefaults"))
+        #expect(Self.kod(uygulama.metin).contains(#""s", modifiers: [.command, .control]"#))
     }
 
     /// Önceki videolar çekirdeği yalnız okur: yazan API çağrısı, istek kapısı (`TekIstek`) ya da POST yolu içermez.

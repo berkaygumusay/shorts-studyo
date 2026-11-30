@@ -22,7 +22,9 @@ struct OnizlemeTestleri {
     }
 
     @Test func yeniSenaryolarKayitli() {
-        for ad in ["tur-uzun", "konu-cok", "konu-bos", "oyun-secimi", "sirada", "ulasilamiyor"] { #expect(Onizleme.ekranlar.contains(ad)) }
+        for ad in ["tur-uzun", "konu-cok", "konu-bos", "oyun-secimi", "sirada", "ulasilamiyor", "kenar-gizli", "kenar-ustte"] {
+            #expect(Onizleme.ekranlar.contains(ad))
+        }
     }
 
     @Test func anaSayfaSenaryolariKayitliVeVerisiTutarli() {

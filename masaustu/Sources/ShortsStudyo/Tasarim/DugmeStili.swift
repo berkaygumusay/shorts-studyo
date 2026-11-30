@@ -141,8 +141,10 @@ struct DonenIsaret: View {
 
 extension View {
     /// Düğmeye aile ve boy verir; sistem odak halkasını kapatır. `yukleniyor` klavye, VoiceOver ve kısayolu da kapatır.
-    func dugme(_ aile: DugmeStili.Aile = .ikincil, _ boy: DugmeStili.Boy = .orta, yukleniyor: Bool = false) -> some View {
-        buttonStyle(DugmeStili(aile: aile, boy: boy, yukleniyor: yukleniyor)).focusEffectDisabled().disabled(yukleniyor)
+    func dugme(_ aile: DugmeStili.Aile = .ikincil, _ boy: DugmeStili.Boy = .orta, yukleniyor: Bool = false,
+               ozelYukseklik: CGFloat? = nil) -> some View {
+        buttonStyle(DugmeStili(aile: aile, boy: boy, yukleniyor: yukleniyor, ozelYukseklik: ozelYukseklik))
+            .focusEffectDisabled().disabled(yukleniyor)
     }
 }
 

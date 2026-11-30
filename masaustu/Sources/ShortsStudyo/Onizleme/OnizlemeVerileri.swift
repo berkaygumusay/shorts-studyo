@@ -167,9 +167,10 @@ enum OnizlemeVerileri {
         case silKismi = "sil-kismi"
     }
     static let kenarSenaryolari = KenarBaslangici.allCases.map(\.rawValue)
+    static let kenarGorunumleri: [String: KenarGorunumu] = ["kenar-gizli": .gizli, "kenar-ustte": .ustte]
     static let kenarYetenekleri: Set<String> = ["is_sil", "is_yeniden_adlandir", "paket_sil"]
     static let anaSenaryolari = ["ana", "ana-bos", "ana-yukleniyor", "ana-hata", "ana-uzun", "yalniz-bekleyen", "yalniz-suren",
-                                 "palet-sonuc", "palet-bos", "kenar-uzun"] + kenarSenaryolari
+                                 "palet-sonuc", "palet-bos", "kenar-uzun"] + kenarSenaryolari + kenarGorunumleri.keys.sorted()
     static let galeriSenaryolari = ["galeri", "galeri-bos", "galeri-secim", "karsilastir"]
     static let kitaplikSenaryolari = ["stiller", "marka", "muzik", "muzik-bos"]
     static let metinKitaplikSenaryolari = ["metin", "metin-muzik-onay"]
@@ -316,6 +317,8 @@ enum OnizlemeVerileri {
     }
 
     private static func anaVeriSenaryosu(_ senaryo: String?) -> String? {
-        kenarSenaryolari.contains(senaryo ?? "") ? "ana" : senaryo
+        guard let senaryo else { return nil }
+        if kenarSenaryolari.contains(senaryo) || kenarGorunumleri[senaryo] != nil { return "ana" }
+        return senaryo
     }
 }

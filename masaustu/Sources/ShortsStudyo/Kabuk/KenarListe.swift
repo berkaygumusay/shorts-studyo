@@ -209,7 +209,10 @@ struct KenarAlti: View {
             Rectangle().fill(Tema.cizgi).frame(height: 1)
             VStack(alignment: .leading, spacing: 2) {
                 if let gb = model.durum?.diskBosGb { disk(gb) }
-                GezinmeSatiri(simge: "gearshape", ad: "Ayarlar", kisayol: "⌘,", secili: false, alan: alan) { uygulama.ayarlariAc() }
+                GezinmeSatiri(simge: "gearshape", ad: "Ayarlar", kisayol: "⌘,", secili: false, alan: alan) {
+                    uygulama.kenarGeciciKapat()
+                    uygulama.ayarlariAc()
+                }
             }
             .padding(Tema.Bosluk.s)
         }
@@ -268,6 +271,20 @@ struct KenarListe: View {
     private var anaSecili: Bool { model.rota == .ana }
     private var yeniSecili: Bool { if case .yeni = model.rota { return true } else { return false } }
 
+    private var sabitlemeDugmesi: some View {
+        let sabit = uygulama.kenarSabit
+        let etiket = sabit ? "Kenar çubuğunu gizle" : "Kenar çubuğunu sabitle"
+        return Button { uygulama.kenarSabitliginiDegistir() } label: {
+            Image(systemName: sabit ? "sidebar.left" : "pin").font(Tema.Yazi.simge13)
+        }
+        .dugme(.simge, .kucuk, ozelYukseklik: Tema.Boy.kenarDugmesi)
+        .help(Text(verbatim: "\(etiket) (⌃⌘S)"))
+        .accessibilityLabel(Text(verbatim: etiket))
+        .padding(.trailing, Tema.Bosluk.s)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .frame(height: Tema.Boy.trafikPayi)
+    }
+
     private var acikSayisi: Int? {
         guard let liste = todolar.deger else { return nil }
         return liste.ogeler.filter { !$0.bitti }.count + liste.oneriler.count
@@ -285,25 +302,29 @@ struct KenarListe: View {
     var body: some View {
         let paketler = model.paketListesi
         VStack(spacing: 0) {
-            Color.clear.frame(height: Tema.Boy.trafikPayi)   // trafik ışıkları payı kaydırmanın dışında
+            sabitlemeDugmesi
             ScrollViewReader { okuyucu in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) {
-                        GezinmeSatiri(simge: "house", ad: "Ana sayfa", kisayol: "⌘0", secili: anaSecili, alan: oynatma) { uygulama.git(.ana) }.id(KenarKimligi.ana)
-                        GezinmeSatiri(simge: "plus", ad: "Yeni video", kisayol: "⌘N", secili: yeniSecili, alan: oynatma) { uygulama.yeniKesif() }.id(KenarKimligi.yeni)
-                        GezinmeSatiri(simge: "square.grid.2x2", ad: "Galeri", kisayol: "", secili: model.rota == .galeri, alan: oynatma) { uygulama.git(.galeri) }
+                        GezinmeSatiri(simge: "house", ad: "Ana sayfa", kisayol: "⌘0", secili: anaSecili, alan: oynatma) { gezin(.ana) }.id(KenarKimligi.ana)
+                        GezinmeSatiri(simge: "plus", ad: "Yeni video", kisayol: "⌘N", secili: yeniSecili, alan: oynatma) {
+                            uygulama.yeniKesif()
+                            uygulama.kenarGeciciKapat()
+                        }
+                        .id(KenarKimligi.yeni)
+                        GezinmeSatiri(simge: "square.grid.2x2", ad: "Galeri", kisayol: "", secili: model.rota == .galeri, alan: oynatma) { gezin(.galeri) }
                             .accessibilityHint(Text(verbatim: ""))
                         if model.yetenek("stil_hazir") || model.yetenek("marka_seti") || model.yetenek("muzik_kitapligi") {
-                            GezinmeSatiri(simge: "books.vertical", ad: "Kitaplık", kisayol: "", secili: model.rota == .kitaplik, alan: oynatma) { uygulama.git(.kitaplik) }
+                            GezinmeSatiri(simge: "books.vertical", ad: "Kitaplık", kisayol: "", secili: model.rota == .kitaplik, alan: oynatma) { gezin(.kitaplik) }
                         }
                         if model.yetenek("todolar") {
                             GezinmeSatiri(simge: "checklist", ad: "Yapılacaklar", kisayol: "", secili: model.rota == .yapilacaklar,
-                                          alan: oynatma, sayac: acikSayisi, sayacAciklamasi: "açık") { uygulama.git(.yapilacaklar) }
+                                          alan: oynatma, sayac: acikSayisi, sayacAciklamasi: "açık") { gezin(.yapilacaklar) }
                                 .id(KenarKimligi.sayfa(.yapilacaklar))
                         }
                         if model.yetenek("kuyruk") {
                             GezinmeSatiri(simge: "list.number", ad: "Kuyruk", kisayol: "", secili: model.rota == .kuyruk,
-                                          alan: oynatma, sayac: kuyruk.deger?.bekleyenler.count) { uygulama.git(.kuyruk) }
+                                          alan: oynatma, sayac: kuyruk.deger?.bekleyenler.count) { gezin(.kuyruk) }
                                 .id(KenarKimligi.sayfa(.kuyruk))
                         }
 
@@ -360,8 +381,13 @@ struct KenarListe: View {
         } else {
             KayitSatiri(model: model, kayit: k,
                        menu: kenarMenusu(kayit: k, durum: model.durum, yetenek: model.yetenek),
-                       secili: model.rota == k.rota, alan: oynatma) { uygulama.git(k.rota) }
+                       secili: model.rota == k.rota, alan: oynatma) { gezin(k.rota) }
         }
+    }
+
+    private func gezin(_ rota: Rota) {
+        uygulama.git(rota)
+        uygulama.kenarGeciciKapat()
     }
 
     private func kaydir(_ okuyucu: ScrollViewProxy) {

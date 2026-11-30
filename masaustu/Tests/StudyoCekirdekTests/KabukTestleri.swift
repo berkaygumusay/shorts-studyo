@@ -36,6 +36,18 @@ struct KabukTestleri {
         #expect(!d.yeniKesifEtkin && !d.paletEtkin && !d.gezinmeEtkin)
     }
 
+    @Test func kenar_gorunumu_sabit_ve_gecici_durumdan_secilir() {
+        let durumlar: [(sabit: Bool, gecici: Bool, gorunum: KenarGorunumu)] = [
+            (true, false, .sutun),
+            (true, true, .sutun),
+            (false, true, .ustte),
+            (false, false, .gizli),
+        ]
+        for d in durumlar {
+            #expect(kenarGorunumu(sabit: d.sabit, gecici: d.gecici) == d.gorunum)
+        }
+    }
+
     @Test func palet_durumun_kendisiyle_kapanir_ve_geri_gelmez() async {
         let s0 = SahteSurec(), s1 = SahteSurec()
         let k = AkisKurulumu(surecler: [s0, s1])
@@ -155,6 +167,23 @@ struct KabukTestleri {
     }
 
     // MARK: ayarlar
+
+    @Test func kenar_sabitleme_ayari_varsayilan_ve_kalicilik() {
+        geciciAlan { d in
+            #expect(StudyoAyarlari.oku(d).kenarSabit)
+            d.set("bozuk", forKey: "studyo.kenarSabit")
+            #expect(StudyoAyarlari.oku(d).kenarSabit)
+
+            StudyoAyarlari(port: 5000, kenarSabit: false).yaz(d)
+            #expect(StudyoAyarlari.oku(d) == StudyoAyarlari(port: 5000, kenarSabit: false))
+
+            let ayarlar = AyarlarModeli(ortam: [:], defaults: d)
+            #expect(!ayarlar.kenarSabit)
+            ayarlar.port = "geçersiz"
+            ayarlar.kenarSabit = true
+            #expect(StudyoAyarlari.oku(d) == StudyoAyarlari(port: 5000, kenarSabit: true))
+        }
+    }
 
     @Test func ayarlar_varsayilan_ve_kalicilik() {
         geciciAlan { d in

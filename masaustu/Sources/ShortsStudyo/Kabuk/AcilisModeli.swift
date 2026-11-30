@@ -9,6 +9,11 @@ final class UygulamaModeli {
     let acilis: AcilisAkisi
     let ayarlar: AyarlarModeli
     let palet: PaletModeli
+    var kenarSabit: Bool {
+        get { ayarlar.kenarSabit }
+        set { ayarlar.kenarSabit = newValue }
+    }
+    var kenarGecici = false
     @ObservationIgnored var kapanis = KapanisDurumu()
     /// Paletten "Finder'da göster" başarısızsa görünür ileti (pencerede HataKutusu); kapatılana ya da bir sonraki başarıya dek durur.
     var eylemHatasi: String?
@@ -37,6 +42,17 @@ final class UygulamaModeli {
         kabukKomutDurumu(asama: acilis.asama, kilitli: kilitli, modalAcik: acilis.model?.silmeOnayi != nil)
     }
     var paletGorunur: Bool { palet.acik }
+
+    func kenarSabitliginiDegistir() {
+        kenarSabit.toggle()
+        if kenarSabit { kenarGeciciKapat() }
+    }
+
+    func kenarGeciciAc() {
+        if !kenarSabit { kenarGecici = true }
+    }
+
+    func kenarGeciciKapat() { kenarGecici = false }
 
     /// Ana pencere görünür ve anahtar mı (kapalıyken ya da Ayarlar öndeyken hayır).
     static var anaPencereOnde: Bool {

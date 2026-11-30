@@ -37,11 +37,20 @@ struct UstCubuk: View {
     let model: StudyoModeli
     /// Kenar listesiyle paylaşılan, bir kez hesaplanmış bölümler.
     let bolumler: KenarBolumleri
+    let kenarGorunumu: KenarGorunumu
     @Environment(\.sayfaPayi) private var sayfaPayi
 
     var body: some View {
         let konum = konumParcalari(rota: model.rota, durum: model.durum, bolumler: bolumler)
         HStack(spacing: Tema.Bosluk.l) {
+            if kenarGorunumu == .gizli {
+                Button { uygulama.kenarGeciciAc() } label: {
+                    Image(systemName: "sidebar.left").font(Tema.Yazi.simge13)
+                }
+                .dugme(.simge, .kucuk, ozelYukseklik: Tema.Boy.kenarDugmesi)
+                .help(Text(verbatim: "Kenar çubuğunu göster"))
+                .accessibilityLabel(Text(verbatim: "Kenar çubuğunu göster"))
+            }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: Tema.Bosluk.m) {
                     ad(konum.ad).fixedSize()
@@ -68,7 +77,8 @@ struct UstCubuk: View {
             .accessibilityLabel(Text(verbatim: "Komut paleti"))
             .accessibilityHint(Text(verbatim: "Kısayol ⌘K"))
         }
-        .padding(.horizontal, sayfaPayi)
+        .padding(.leading, kenarGorunumu == .sutun ? sayfaPayi : Tema.Boy.trafikIsigiPayi)
+        .padding(.trailing, sayfaPayi)
         .frame(height: Tema.Boy.ustCubuk)
         .overlay(alignment: .bottom) { Rectangle().fill(Tema.cizgi).frame(height: 1) }
     }

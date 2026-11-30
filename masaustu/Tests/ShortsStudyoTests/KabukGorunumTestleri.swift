@@ -150,6 +150,20 @@ struct KabukGorunumTestleri {
 
     // MARK: T2c: kenar kaydırma, palet duyuru ve solma, kaydırma çubuğu
 
+    @MainActor @Test func kenariSabitlemekGeciciAcikligiKapatir() {
+        let akis = AcilisAkisi(depo: nil, ortam: [:], ayarlar: StudyoAyarlari(),
+                               surecUret: { SunucuSureci(komut: $0) }, istemciUret: { Istemci(taban: $0) })
+        let uygulama = UygulamaModeli(acilis: akis, ayarlar: AyarlarModeli(ortam: [:]))
+        #expect(uygulama.kenarSabit && !uygulama.kenarGecici)
+        uygulama.kenarGeciciAc()
+        #expect(!uygulama.kenarGecici)
+        uygulama.kenarSabitliginiDegistir()
+        uygulama.kenarGeciciAc()
+        #expect(!uygulama.kenarSabit && uygulama.kenarGecici)
+        uygulama.kenarSabitliginiDegistir()
+        #expect(uygulama.kenarSabit && !uygulama.kenarGecici)
+    }
+
     @Test func kenarKaydirmaSatirGecGirinceBirKezKaydirir() {
         var k = KenarKaydirma()
         let r = Rota.kesif("k9")
