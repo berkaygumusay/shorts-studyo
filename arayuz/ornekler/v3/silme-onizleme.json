@@ -1,0 +1,16 @@
+{
+ "ad": "rdr2-ornek-konu",
+ "baslik": "Örnek konu",
+ "ogeler": [
+  { "yol": "isler/rdr2-ornek-konu", "tur": "dizin", "boyut": 525000000 },
+  { "yol": "inceleme/2026-11-21-rdr2-ornek-konu", "tur": "dizin", "boyut": 61000000 },
+  { "yol": "isler/rdr2-ornek-konu-v-1", "tur": "dizin", "boyut": null }
+ ],
+ "toplam_bayt": 586000000,
+ "paket_var": true,
+ "uyari": [
+  "YouTube'a yüklenmiş videolar silinmez; yalnız bu bilgisayardaki kopyalar silinir",
+  "Keşif kaydı silinmez",
+  "Bu konu taramada yeniden önerilmez (bitmiş iş)"
+ ]
+}
