@@ -164,3 +164,14 @@ Taban çizgisi: video başına ~55 CPU-dakika, ~%88'i `topla` [tahmin, §1b]. En
 6. **Paralellik için bütünlük kapısı:** "hazırlık alanı + taşıma penceresi" (güvenlik modeli aynı) tasarımı onaylanıyor mu? Kapı izin listesini genişletmek gibi alternatifler güvenliği zayıflatır, önerilmez.
 7. **Kalite:** kaynakta gömülü küfürlü altyazı (K3) kesin ret mi olsun, yoksa uyarı mı? Döngü kapanışı (K10) varsayılan açılsın mı?
 8. **Disk:** yayınlanmış işlerin kaynakları kendiliğinden temizlensin mi, yoksa yalnız bakım ekranından elle mi?
+
+## 9. Kullanıcının kararları (2026-11-30)
+
+1. YouTube otomatik altyazısı döküm kaynağı olsun, Whisper yedek: **evet**.
+2. Teslim render'ı x264 `veryfast`: **evet**.
+3. Öncelik: varsayılan `nice` + isteğe bağlı sessiz kip (Ayarlar): **evet**.
+4. Paralel üretim sınırı: aynı anda **1 ajan + 1 ağır motor**.
+5. Aynı konudan çoklu video: **en çok 3**, varsayılan kapalı. Amaç kopyaları yüklemek değil, **en iyisini seçmek**. Bu yüzden ayrışma kuralları en iyiyi bulmaya hizmet etmeli; yayın aralığı önerisi gerekmez.
+6. Hazırlık alanı + taşıma penceresi tasarımı: **onaylandı**.
+7. Kaynakta gömülü küfürlü altyazı: **kesin ret**. Döngü kapanışı: **varsayılan açık**.
+8. YouTube'a yüklenmiş işlerin kaynakları: **kendiliğinden silinsin** (paket kalır).
