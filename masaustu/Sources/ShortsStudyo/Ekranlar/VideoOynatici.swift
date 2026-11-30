@@ -13,15 +13,16 @@ final class VideoYoneticisi {
     private(set) var oynatici: AVPlayer?
     private(set) var hata: String?
     private(set) var bitti = false
+    private(set) var hazir = false
     @ObservationIgnored private var gozlem: NSKeyValueObservation?
     @ObservationIgnored private var bildirim: NSObjectProtocol?
     @ObservationIgnored private var bitisBildirimi: NSObjectProtocol?
 
-    func ac(url: URL, cerez: HTTPCookie?) {
+    func ac(url: URL, cerez: HTTPCookie?, sessizDongu: Bool = false) {
         kapat()
         let secenekler: [String: Any]? = cerez.map { [AVURLAssetHTTPCookiesKey: [$0]] }
         let item = AVPlayerItem(asset: AVURLAsset(url: url, options: secenekler))
-        gozlem = item.observe(\.status, options: [.new]) { [weak self] item, _ in
+        gozlem = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
             let durum = item.status, ileti = item.error?.localizedDescription
             Task { @MainActor in self?.durumDegisti(item, durum, ileti) }
         }
@@ -32,17 +33,28 @@ final class VideoYoneticisi {
         }
         bitisBildirimi = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
             Task { @MainActor in
-                guard let self, self.oynatici?.currentItem === item else { return }
-                self.bitti = true
+                guard let self, let oynatici = self.oynatici, oynatici.currentItem === item else { return }
+                if sessizDongu {
+                    oynatici.seek(to: .zero)
+                    oynatici.play()
+                } else {
+                    self.bitti = true
+                }
             }
         }
         let p = AVPlayer(playerItem: item)
         p.allowsExternalPlayback = false            // AirPlay'e akmaz
         oynatici = p
+        if sessizDongu {
+            p.isMuted = true
+            p.play()
+        }
     }
 
     /// Geç gelen durum yalnız hâlâ geçerli öğe içinse uygulanır (kapat/yeniden aç arasında kalan eski öğe yok sayılır).
     private func durumDegisti(_ item: AVPlayerItem, _ durum: AVPlayerItem.Status, _ ileti: String?) {
+        guard oynatici?.currentItem === item else { return }
+        hazir = durum == .readyToPlay
         if durum == .failed { hataVer(item, ileti) }
     }
 
@@ -70,6 +82,7 @@ final class VideoYoneticisi {
         oynatici = nil
         hata = nil
         bitti = false
+        hazir = false
     }
 }
 

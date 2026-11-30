@@ -175,6 +175,17 @@ struct IstemciTestleri {
         #expect(istekler.count == 3)
     }
 
+    @Test func uretim_taslagi_salt_okunur() async throws {
+        let istemci = kur([SahteProtokol.json(200, #"{"durum":"hazir","uretim":"2026-11-25T18:00:00Z","cekimler_sha":"abc"}"#)])
+        let sonuc = await istemci.taslakOnizlemeDurumu(ad: "x-1")
+        #expect(sonuc.veri?.durum == "hazir" && sonuc.veri?.cekimlerSha == "abc")
+        let istek = try #require(istekler.first)
+        #expect(istek.metot == "GET" && istek.url.path == "/api/is/x-1/taslak" && istek.govde.isEmpty)
+        #expect(istemci.taslakVideoURL(ad: "x-1")?.path == "/api/is/x-1/medya/taslak")
+        _ = await istemci.taslakOnizlemeDurumu(ad: "../x")
+        #expect(istekler.count == 1)
+    }
+
     @Test func v3_okuma_uclari() async {
         let istemci = kur([
             SahteProtokol.json(200, metin(ornek("v3/is-sureler.json"))),

@@ -96,6 +96,14 @@ public struct AdimTahmini: Codable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey { case adim, ortancaMs = "ortanca_ms", ornek }
 }
 
+public struct TaslakOnizlemeDurumu: Codable, Equatable, Sendable {
+    public var durum: String
+    public var uretim: String?
+    public var cekimlerSha: String?
+
+    enum CodingKeys: String, CodingKey { case durum, uretim, cekimlerSha = "cekimler_sha" }
+}
+
 public struct KontrolRaporuV3: Codable, Equatable, Sendable {
     public var varMi: Bool
     public var video: String?
@@ -282,6 +290,47 @@ public func sureBicimi(ms: Int) -> String {
     if milisaniye < 60_000 { return "\(saniye + (milisaniye % 1_000 >= 500 ? 1 : 0)) sn" }
     if milisaniye < 3_600_000 { return "\(saniye / 60) dk \(String(format: "%02d", saniye % 60)) sn" }
     return "\(saniye / 3_600) sa \(String(format: "%02d", saniye / 60 % 60)) dk"
+}
+
+public func kalanSureTahmini(adimlar: [Adim], tahmin: [AdimTahmini], etkinAdim: Adim?, gecen: TimeInterval) -> TimeInterval? {
+    var toplam: TimeInterval = 0
+    for adim in adimlar {
+        guard let ortanca = tahmin.first(where: { $0.adim == adim.rawValue && $0.ornek > 0 && $0.ortancaMs >= 0 }) else { return nil }
+        let saniye = TimeInterval(ortanca.ortancaMs) / 1_000
+        toplam += adim == etkinAdim ? max(0, saniye - max(0, gecen)) : saniye
+    }
+    return toplam
+}
+
+private func sonUretimAdimiOlayi(_ adim: Adim, olaylar: [Olay]) -> Olay? {
+    olaylar.last {
+        $0.adim == adim && $0.tur == .adim &&
+            ($0.ileti == "\(adim.rawValue) başlıyor" || $0.ileti == "\(adim.rawValue) bitti")
+    }
+}
+
+public func uretimAdimiBaslangici(_ adim: Adim, sureler: [AdimSuresi], olaylar: [Olay]) -> Date? {
+    let kayit = sureler.last { $0.adim == adim.rawValue }
+    let kayitZamani = kayit.flatMap { isoTarih($0.bitis ?? $0.baslangic) }
+    if let olay = sonUretimAdimiOlayi(adim, olaylar: olaylar), let zaman = isoTarih(olay.zaman),
+       zaman >= (kayitZamani ?? .distantPast) {
+        return olay.ileti == "\(adim.rawValue) başlıyor" ? zaman : nil
+    }
+    return kayit?.sonuc == "suruyor" ? kayitZamani : nil
+}
+
+public func bitenUretimAdimiSuresi(_ adim: Adim, sureler: [AdimSuresi], olaylar: [Olay]) -> Int? {
+    let kayit = sureler.last { $0.adim == adim.rawValue }
+    let kayitSuresi = kayit?.sonuc == "bitti" || kayit?.sonuc == "taslaktan" ? kayit?.sureMs : nil
+    let kayitZamani = kayit.flatMap { isoTarih($0.bitis ?? $0.baslangic) }
+    if let olay = sonUretimAdimiOlayi(adim, olaylar: olaylar), let zaman = isoTarih(olay.zaman),
+       zaman >= (kayitZamani ?? .distantPast) {
+        guard olay.ileti == "\(adim.rawValue) bitti" else { return nil }
+        if let sure = olay.sureMs { return sure }
+        let sonBaslangic = olaylar.last { $0.adim == adim && $0.tur == .adim && $0.ileti == "\(adim.rawValue) başlıyor" }
+        if let baslangic = sonBaslangic.flatMap({ isoTarih($0.zaman) }), let kayitZamani, baslangic > kayitZamani { return nil }
+    }
+    return kayitSuresi
 }
 
 public func kalanTahmini(sureler: AsamaSureleri, gorunenAdimlar: [String]) -> Int? {

@@ -386,42 +386,17 @@ private struct KesifAsamaCizgisi: View {
     ]
 
     var body: some View {
-        HStack(alignment: .top, spacing: Tema.Bosluk.m) {
-            ForEach(Self.asamalar.indices, id: \.self) { sira in
-                let asama = Self.asamalar[sira]
-                let simdiki = etkin == sira
-                let tamam = etkin.map { sira < $0 } ?? false
-                let hatali = simdiki && hata
-                let vurgu = hatali ? Tema.hata : Tema.parlak
-                let erisilebilirDurum = etkin == nil ? "Bilinmiyor"
-                    : hatali ? "Son bilinen aşama, hata"
-                    : simdiki ? "Etkin"
-                    : tamam ? "Tamamlandı" : "Bekliyor"
-                VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
-                    Image(systemName: hatali ? "exclamationmark" : (tamam ? "checkmark" : asama.simge))
-                        .font(Tema.Yazi.durumSimgesiKucuk)
-                        .foregroundStyle(simdiki ? vurgu : (tamam ? Tema.acik : Tema.solukGumus))
-                        .frame(width: Tema.Boy.kesifAsamaIsareti, height: Tema.Boy.kesifAsamaIsareti)
-                        .background(simdiki ? Tema.yuzey3 : Tema.yuzey1, in: Circle())
-                        .overlay { Circle().strokeBorder(simdiki ? vurgu : Tema.cizgiBelirgin, lineWidth: Tema.Boy.inceCizgi) }
-                    Capsule()
-                        .fill(simdiki ? vurgu : (tamam ? Tema.ortaGumus : Tema.cizgiBelirgin))
-                        .frame(height: Tema.Boy.ilerlemeCubuk)
-                        .shadow(color: simdiki && !hata ? Tema.gumusParlama : .clear, radius: Tema.Boy.kesifParlama)
-                    Text(verbatim: asama.ad)
-                        .font(simdiki ? Tema.Yazi.ikincilKalin : Tema.Yazi.ikincil)
-                        .foregroundStyle(simdiki ? Tema.parlak : (tamam ? Tema.ortaGumus : Tema.solukGumus))
-                        .lineLimit(2)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(verbatim: asama.ad))
-                .accessibilityValue(Text(verbatim: erisilebilirDurum))
+        let asamalar = Self.asamalar.enumerated().map { sira, asama in
+            let durum: AsamaSeridi.Durum
+            if let etkin {
+                if sira == etkin { durum = hata ? .sonBilinenHata : .etkin }
+                else { durum = sira < etkin ? .tamam : .bekliyor }
+            } else {
+                durum = .bilinmiyor
             }
+            return AsamaSeridi.Asama(ad: asama.ad, simge: asama.simge, durum: durum)
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text(verbatim: "Araştırma aşamaları"))
-        .hareket(Tema.Hareket.kesifGecisi, deger: etkin, azaltincaDurgun: true)
+        AsamaSeridi(asamalar: asamalar, etiket: "Araştırma aşamaları")
     }
 }
 

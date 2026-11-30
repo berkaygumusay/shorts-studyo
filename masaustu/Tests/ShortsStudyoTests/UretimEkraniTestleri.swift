@@ -17,4 +17,15 @@ struct UretimEkraniTestleri {
         #expect(kod.contains("sureler.baslat()"))
         #expect(kod.contains("sureler.durdur()"))
     }
+
+    @Test func kaynakTaramasiGunlukCekmecede() throws {
+        let kaynak = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/ShortsStudyo/Ekranlar/UretimEkrani.swift")
+        let kod = try String(contentsOf: kaynak, encoding: .utf8)
+
+        #expect(kod.contains("DisclosureGroup(isExpanded: $gunlukAcik)"))
+        #expect(kod.contains("var gunlukAcik = false"))
+        #expect(kod.components(separatedBy: "OlayGunlugu(").count == 2)
+    }
 }

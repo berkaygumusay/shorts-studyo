@@ -32,6 +32,36 @@ struct UretimOturumuTestleri {
 
     // MARK: ilerleme ve adımlar
 
+    @Test(arguments: ["tam", "eksik", "etkin-eksik", "asildi", "sirada", "bos"])
+    func kalan_sure_tahmini(senaryo: String) {
+        let render = AdimTahmini(adim: "kur", ortancaMs: 30_000, ornek: 3)
+        let kontrol = AdimTahmini(adim: "kontrol", ortancaMs: 12_000, ornek: 2)
+        let kalan: [Adim] = senaryo == "bos" ? [] : [.kur, .kontrol]
+        let etkin: Adim? = senaryo == "sirada" || senaryo == "bos" ? nil : .kur
+        let gecen: TimeInterval = senaryo == "asildi" ? 40 : 5
+        let satir: (tahmin: [AdimTahmini], beklenen: TimeInterval?) = switch senaryo {
+        case "tam": ([render, kontrol], 37)
+        case "eksik": ([render], nil)
+        case "etkin-eksik": ([kontrol], nil)
+        case "asildi": ([render, kontrol], 12)
+        case "sirada": ([render, kontrol], 42)
+        default: ([], 0)
+        }
+        #expect(kalanSureTahmini(adimlar: kalan, tahmin: satir.tahmin, etkinAdim: etkin, gecen: gecen) == satir.beklenen)
+    }
+
+    @Test func yeniden_baslayan_adimin_suresi_eski_denemenin_suresi_degildir() throws {
+        let ilk = "2026-11-25T18:00:00.000Z", bitis = "2026-11-25T18:00:30.000Z"
+        let yeni = "2026-11-25T18:01:00.000Z"
+        let eski = AdimSuresi(adim: "kur", deneme: 1, baslangic: ilk, bitis: bitis, sureMs: 30_000, sonuc: "bitti")
+        let yeniBaslangic = Olay(sira: 2, zaman: yeni, tur: .adim, adim: .kur, ileti: "kur başlıyor")
+        let json = #"{"sira":3,"zaman":"2026-11-25T18:01:34.000Z","tur":"adim","adim":"kur","ileti":"kur bitti","sure_ms":34000}"#
+        let yeniBitis = try StudyoJSON.coz(Olay.self, Data(json.utf8))
+        #expect(uretimAdimiBaslangici(.kur, sureler: [eski], olaylar: [yeniBaslangic]) == isoTarih(yeni))
+        #expect(bitenUretimAdimiSuresi(.kur, sureler: [eski], olaylar: [yeniBaslangic]) == nil)
+        #expect(bitenUretimAdimiSuresi(.kur, sureler: [eski], olaylar: [yeniBaslangic, yeniBitis]) == 34_000)
+    }
+
     @Test func ilerleme_adimlar_ve_hata_iletisi() async {
         let m = await modelKur()
         var k = isOrnegi(adimlar: adimlarOrnegi(.bekliyor, [.onay: .bitti, .topla: .bitti, .metin: .bitti, .seslendir: .bitti, .sik: .bitti, .zaman: .bitti, .muzik: .bitti, .kurgu: .bitti, .kur: .suruyor]))

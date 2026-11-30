@@ -124,6 +124,7 @@ public protocol StudyoAPI: Sendable {
     func muzikAl(_ g: MuzikAlGovdesi) async -> ApiSonuc<MuzikKitapligi>
     func muzikSil(kimlik: String) async -> ApiSonuc<MuzikKitapligi>
     func isSureleri(ad: String) async -> ApiSonuc<AsamaSureleri>
+    func taslakOnizlemeDurumu(ad: String) async -> ApiSonuc<TaslakOnizlemeDurumu>
     func kontrolRaporu(kaynak: MedyaKaynagi) async -> ApiSonuc<KontrolRaporuV3>
     func cekimler(ad: String) async -> ApiSonuc<CekimListesi>
     func yayinPaketi(ad: String) async -> ApiSonuc<YayinPaketi>
@@ -145,6 +146,7 @@ public protocol StudyoAPI: Sendable {
     func paketMedyaURL(kimlik: String, anahtar: MedyaAnahtari) -> URL
     func muzikMedyaURL(kimlik: String) -> URL
     func varyantVideoURL(ad: String, kimlik: String) -> URL
+    func taslakVideoURL(ad: String) -> URL?
     func kapakURL(ad: String) -> URL
     func kapakAdayiURL(ad: String, n: Int) -> URL
     func medyaCerezi() -> HTTPCookie?
@@ -168,6 +170,8 @@ public extension StudyoAPI {
     func paketSilmeOnizlemesi(kimlik: String) async -> ApiSonuc<SilmeOnizlemesi> { .hata(durum: 404, ileti: "yok") }
     func paketSil(kimlik: String, onay: String) async -> ApiSonuc<SilmeYaniti> { .hata(durum: 404, ileti: "yok") }
     func isSureleri(ad: String) async -> ApiSonuc<AsamaSureleri> { .hata(durum: 404, ileti: "yok") }
+    func taslakOnizlemeDurumu(ad: String) async -> ApiSonuc<TaslakOnizlemeDurumu> { .hata(durum: 404, ileti: "yok") }
+    func taslakVideoURL(ad: String) -> URL? { nil }
     func kontrolRaporu(kaynak: MedyaKaynagi) async -> ApiSonuc<KontrolRaporuV3> { .hata(durum: 404, ileti: "yok") }
     func cekimler(ad: String) async -> ApiSonuc<CekimListesi> { .hata(durum: 404, ileti: "yok") }
     func yayinPaketi(ad: String) async -> ApiSonuc<YayinPaketi> { .hata(durum: 404, ileti: "yok") }
@@ -732,6 +736,10 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
         await adli(ad) { await get(AsamaSureleri.self, "/api/is/\(ad)/sureler") }
     }
 
+    public func taslakOnizlemeDurumu(ad: String) async -> ApiSonuc<TaslakOnizlemeDurumu> {
+        await adli(ad) { await get(TaslakOnizlemeDurumu.self, "/api/is/\(ad)/taslak") }
+    }
+
     public func kontrolRaporu(kaynak: MedyaKaynagi) async -> ApiSonuc<KontrolRaporuV3> {
         switch kaynak {
         case .isKaydi(let ad):
@@ -844,6 +852,10 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
     public func varyantVideoURL(ad: String, kimlik: String) -> URL {
         let parca = ["v-1", "v-2", "v-3"].contains(kimlik) ? kimlik : Self.gecersizParca
         return adres("/api/is/\(Self.yolParcasi(ad))/varyant/\(parca)/medya/video")
+    }
+
+    public func taslakVideoURL(ad: String) -> URL? {
+        adres("/api/is/\(Self.yolParcasi(ad))/medya/taslak")
     }
 
     public func muzikMedyaURL(kimlik: String) -> URL {

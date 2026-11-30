@@ -80,6 +80,7 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     private let kesifHataKilidi = NSLock()
     private var kesifHatali = false
     private let kesifOlusturma = Date.now.addingTimeInterval(-72).ISO8601Format()
+    private let uretimOnizlemeBaslangici = Date.now
 
     func kesifHatasiniGoster() { kesifHataKilidi.withLock { kesifHatali = true } }
     /// "ulasilamiyor": ilk durum okuması geçer, sonrakiler sunucuya ulaşılamıyormuş gibi döner.
@@ -215,7 +216,12 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
             y.kayit.hata = IsHatasi(adim: .kontrol, ileti: "kontrol 3 turda geçmedi: ses seviyesi ve kare netliği")
             y.kontrolRaporu = UretimOrnegi.rapor
             return .tamam(durum: d, veri: y)
-        case "uretim": return oku("is-uretim.json", IsYaniti.self)
+        case "uretim":
+            let sonuc = oku("is-uretim.json", IsYaniti.self)
+            guard case .tamam(let durum, var yanit) = sonuc else { return sonuc }
+            yanit.kayit.adimlar[.kur] = .bitti
+            yanit.kayit.adimlar[.kontrol] = .suruyor
+            return .tamam(durum: durum, veri: yanit)
         default: break
         }
         guard let s = senaryo, s.hasPrefix("metin") else { return oku("is-uretim.json", IsYaniti.self) }
@@ -337,7 +343,20 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
             return .hata(durum: 404, ileti: Self.yok)
         }
     }
-    func isSureleri(ad: String) async -> ApiSonuc<AsamaSureleri> { oku("v3/is-sureler.json", AsamaSureleri.self) }
+    func isSureleri(ad: String) async -> ApiSonuc<AsamaSureleri> {
+        let sonuc = oku("v3/is-sureler.json", AsamaSureleri.self)
+        guard senaryo == "uretim", case .tamam(let durum, var sureler) = sonuc,
+              let suren = sureler.adimlar.last(where: { $0.sonuc == "suruyor" }),
+              let baslangic = isoTarih(suren.baslangic) else { return sonuc }
+        let fark = uretimOnizlemeBaslangici.timeIntervalSince(baslangic)
+        sureler.adimlar = sureler.adimlar.map { kayit in
+            var yeni = kayit
+            if let zaman = isoTarih(kayit.baslangic) { yeni.baslangic = zaman.addingTimeInterval(fark).ISO8601Format() }
+            if let bitis = kayit.bitis, let zaman = isoTarih(bitis) { yeni.bitis = zaman.addingTimeInterval(fark).ISO8601Format() }
+            return yeni
+        }
+        return .tamam(durum: durum, veri: sureler)
+    }
     func kontrolRaporu(kaynak: MedyaKaynagi) async -> ApiSonuc<KontrolRaporuV3> {
         if senaryo == "karsilastir", case .paket = kaynak { return .hata(durum: 404, ileti: Self.yok) }
         return oku("v3/kontrol.json", KontrolRaporuV3.self)
@@ -436,7 +455,7 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     func olayKaynagi(yol: OlayYolu) -> OlayKaynagi? {
         switch (senaryo, yol) {
         case ("calisiyor", .kesif): return OnizlemeOlayKaynagi()
-        case ("uretim", .isKaydi): return OnizlemeOlayKaynagi(ilet: UretimOrnegi.olaylar, tur: "adim", adim: "kur")
+        case ("uretim", .isKaydi): return OnizlemeOlayKaynagi(ilet: UretimOrnegi.olaylar)
         case ("uretim-hata", .isKaydi), ("rapor", .isKaydi): return OnizlemeOlayKaynagi(ilet: UretimOrnegi.hataOlaylari, tur: "motor")
         default: return nil
         }
@@ -449,6 +468,7 @@ private enum UretimOrnegi {
         "sahne 4/7 · panel katmanı",
         "sahne 5/7 · sayaç",
         "ses karıştırılıyor −14 LUFS",
+        "Kontrol başladı",
     ]
     static let hataOlaylari = [
         "kontrol turu 3 başladı",
