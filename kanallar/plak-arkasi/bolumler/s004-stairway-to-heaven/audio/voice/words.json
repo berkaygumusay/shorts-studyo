@@ -1,0 +1,675 @@
+{
+ "s1a": [
+  {
+   "w": "Rock",
+   "start": 0.11718619,
+   "end": 0.28
+  },
+  {
+   "w": "tarihinin",
+   "start": 0.36,
+   "end": 0.92
+  },
+  {
+   "w": "en",
+   "start": 0.9231474,
+   "end": 1.08
+  },
+  {
+   "w": "ünlü",
+   "start": 1.16,
+   "end": 1.32
+  },
+  {
+   "w": "şarkılarından",
+   "start": 1.32,
+   "end": 2.12
+  },
+  {
+   "w": "biri,",
+   "start": 2.2,
+   "end": 2.52
+  },
+  {
+   "w": "bir",
+   "start": 2.674429,
+   "end": 2.76
+  },
+  {
+   "w": "kadın",
+   "start": 2.8400002,
+   "end": 3
+  },
+  {
+   "w": "hakkında",
+   "start": 3,
+   "end": 3.48
+  },
+  {
+   "w": "alaycı",
+   "start": 3.5600078,
+   "end": 3.88
+  },
+  {
+   "w": "bir",
+   "start": 3.96,
+   "end": 3.96
+  },
+  {
+   "w": "sözle",
+   "start": 3.96,
+   "end": 4.36
+  },
+  {
+   "w": "başlıyor.",
+   "start": 4.44,
+   "end": 4.84
+  }
+ ],
+ "s1b": [
+  {
+   "w": "Ama",
+   "start": 0.11938484,
+   "end": 0.28
+  },
+  {
+   "w": "şarkı",
+   "start": 0.36,
+   "end": 0.6
+  },
+  {
+   "w": "orada",
+   "start": 0.68,
+   "end": 0.84
+  },
+  {
+   "w": "kalmıyor.",
+   "start": 0.84000003,
+   "end": 1.32
+  }
+ ],
+ "s2a": [
+  {
+   "w": "Led",
+   "start": 0.11915393,
+   "end": 0.28
+  },
+  {
+   "w": "Zeppelin",
+   "start": 0.36000004,
+   "end": 0.84
+  },
+  {
+   "w": "bu",
+   "start": 0.91999996,
+   "end": 0.92
+  },
+  {
+   "w": "şarkıyı",
+   "start": 0.92,
+   "end": 1.64
+  },
+  {
+   "w": "bin",
+   "start": 1.64,
+   "end": 1.8
+  },
+  {
+   "w": "dokuz",
+   "start": 1.88,
+   "end": 2.04
+  },
+  {
+   "w": "yüz",
+   "start": 2.12,
+   "end": 2.2
+  },
+  {
+   "w": "yetmiş",
+   "start": 2.2,
+   "end": 2.6
+  },
+  {
+   "w": "birde,",
+   "start": 2.68,
+   "end": 3.08
+  },
+  {
+   "w": "kapağında",
+   "start": 3.1831813,
+   "end": 3.72
+  },
+  {
+   "w": "adı",
+   "start": 3.8000002,
+   "end": 3.96
+  },
+  {
+   "w": "bile",
+   "start": 4.04,
+   "end": 4.12
+  },
+  {
+   "w": "yazmayan",
+   "start": 4.12,
+   "end": 4.68
+  },
+  {
+   "w": "dördüncü",
+   "start": 4.6800003,
+   "end": 5.16
+  },
+  {
+   "w": "albümünde",
+   "start": 5.2400002,
+   "end": 5.56
+  },
+  {
+   "w": "yayımladı.",
+   "start": 5.56,
+   "end": 6.2
+  }
+ ],
+ "s2b": [
+  {
+   "w": "Grup",
+   "start": 0.11938418,
+   "end": 0.36
+  },
+  {
+   "w": "onu",
+   "start": 0.44,
+   "end": 0.52
+  },
+  {
+   "w": "single",
+   "start": 0.52,
+   "end": 0.84
+  },
+  {
+   "w": "olarak",
+   "start": 0.92,
+   "end": 1.16
+  },
+  {
+   "w": "çıkarmadı;",
+   "start": 1.1600001,
+   "end": 1.8
+  },
+  {
+   "w": "yine",
+   "start": 2.0032306,
+   "end": 2.2
+  },
+  {
+   "w": "de",
+   "start": 2.28,
+   "end": 2.28
+  },
+  {
+   "w": "ABD",
+   "start": 2.2800012,
+   "end": 2.44
+  },
+  {
+   "w": "radyolarının",
+   "start": 2.4404995,
+   "end": 3.4
+  },
+  {
+   "w": "en",
+   "start": 3.480002,
+   "end": 3.56
+  },
+  {
+   "w": "çok",
+   "start": 3.64,
+   "end": 3.8
+  },
+  {
+   "w": "istenen",
+   "start": 3.8,
+   "end": 4.12
+  },
+  {
+   "w": "şarkılarından",
+   "start": 4.12,
+   "end": 4.84
+  },
+  {
+   "w": "biri",
+   "start": 4.92,
+   "end": 5
+  },
+  {
+   "w": "oldu.",
+   "start": 5.08,
+   "end": 5.32
+  }
+ ],
+ "s3a": [
+  {
+   "w": "Şarkıdaki",
+   "start": 0.11654971,
+   "end": 0.68
+  },
+  {
+   "w": "kadın,",
+   "start": 0.68,
+   "end": 1.08
+  },
+  {
+   "w": "her",
+   "start": 1.3111602,
+   "end": 1.48
+  },
+  {
+   "w": "şeyin",
+   "start": 1.56,
+   "end": 1.72
+  },
+  {
+   "w": "satın",
+   "start": 1.72,
+   "end": 2.04
+  },
+  {
+   "w": "alınabileceğinden",
+   "start": 2.04,
+   "end": 2.84
+  },
+  {
+   "w": "emindir;",
+   "start": 2.8400002,
+   "end": 3.4
+  },
+  {
+   "w": "cennete",
+   "start": 3.6372406,
+   "end": 3.96
+  },
+  {
+   "w": "çıkan",
+   "start": 3.96,
+   "end": 4.2
+  },
+  {
+   "w": "merdivenin",
+   "start": 4.28,
+   "end": 4.76
+  },
+  {
+   "w": "bile.",
+   "start": 4.76,
+   "end": 5
+  }
+ ],
+ "s3b": [
+  {
+   "w": "Ama",
+   "start": 0.11981472,
+   "end": 0.28
+  },
+  {
+   "w": "şarkı",
+   "start": 0.36,
+   "end": 0.6
+  },
+  {
+   "w": "ilerledikçe",
+   "start": 0.6000001,
+   "end": 1.48
+  },
+  {
+   "w": "sert",
+   "start": 1.4808784,
+   "end": 2.04
+  },
+  {
+   "w": "ton",
+   "start": 2.1200016,
+   "end": 2.44
+  },
+  {
+   "w": "yumuşar",
+   "start": 2.4400017,
+   "end": 3.16
+  },
+  {
+   "w": "ve",
+   "start": 3.24,
+   "end": 3.24
+  },
+  {
+   "w": "yol",
+   "start": 3.2400002,
+   "end": 3.48
+  },
+  {
+   "w": "değiştirmenin",
+   "start": 3.5600002,
+   "end": 4.12
+  },
+  {
+   "w": "hâlâ",
+   "start": 4.1200004,
+   "end": 4.52
+  },
+  {
+   "w": "mümkün",
+   "start": 4.6,
+   "end": 4.76
+  },
+  {
+   "w": "olduğunu",
+   "start": 4.76,
+   "end": 5.16
+  },
+  {
+   "w": "sezdirir.",
+   "start": 5.24,
+   "end": 5.72
+  }
+ ],
+ "s4a": [
+  {
+   "w": "Müzik",
+   "start": 0.11917188,
+   "end": 0.44
+  },
+  {
+   "w": "de",
+   "start": 0.52,
+   "end": 0.52
+  },
+  {
+   "w": "bu",
+   "start": 0.6,
+   "end": 0.6
+  },
+  {
+   "w": "yolu",
+   "start": 0.68,
+   "end": 0.84
+  },
+  {
+   "w": "izler:",
+   "start": 0.84000003,
+   "end": 1.4
+  },
+  {
+   "w": "bir",
+   "start": 1.5337691,
+   "end": 1.72
+  },
+  {
+   "w": "akustik",
+   "start": 1.72,
+   "end": 2.04
+  },
+  {
+   "w": "gitar",
+   "start": 2.1200001,
+   "end": 2.36
+  },
+  {
+   "w": "ve",
+   "start": 2.44,
+   "end": 2.44
+  },
+  {
+   "w": "flütlerle",
+   "start": 2.44,
+   "end": 3.08
+  },
+  {
+   "w": "fısıltı",
+   "start": 3.0800002,
+   "end": 3.48
+  },
+  {
+   "w": "gibi",
+   "start": 3.56,
+   "end": 3.72
+  },
+  {
+   "w": "başlar,",
+   "start": 3.72,
+   "end": 4.36
+  },
+  {
+   "w": "adım",
+   "start": 4.584729,
+   "end": 4.76
+  },
+  {
+   "w": "adım",
+   "start": 4.76,
+   "end": 5
+  },
+  {
+   "w": "büyür.",
+   "start": 5.08,
+   "end": 5.48
+  }
+ ],
+ "s4b": [
+  {
+   "w": "Davul",
+   "start": 0.119311005,
+   "end": 0.36
+  },
+  {
+   "w": "ancak",
+   "start": 0.44000646,
+   "end": 0.76
+  },
+  {
+   "w": "dördüncü",
+   "start": 0.76000005,
+   "end": 1.16
+  },
+  {
+   "w": "dakikayı",
+   "start": 1.24,
+   "end": 1.64
+  },
+  {
+   "w": "geçince",
+   "start": 1.64,
+   "end": 2.04
+  },
+  {
+   "w": "girer;",
+   "start": 2.04,
+   "end": 2.6
+  },
+  {
+   "w": "şarkı",
+   "start": 2.798132,
+   "end": 3.16
+  },
+  {
+   "w": "sert",
+   "start": 3.16,
+   "end": 3.56
+  },
+  {
+   "w": "bir",
+   "start": 3.64,
+   "end": 3.64
+  },
+  {
+   "w": "finale",
+   "start": 3.72,
+   "end": 4.04
+  },
+  {
+   "w": "tırmanır",
+   "start": 4.04,
+   "end": 4.6
+  },
+  {
+   "w": "ve",
+   "start": 4.6800003,
+   "end": 4.84
+  },
+  {
+   "w": "tek",
+   "start": 4.840062,
+   "end": 5.08
+  },
+  {
+   "w": "bir",
+   "start": 5.16,
+   "end": 5.16
+  },
+  {
+   "w": "sesle",
+   "start": 5.16,
+   "end": 5.56
+  },
+  {
+   "w": "biter.",
+   "start": 5.56,
+   "end": 5.96
+  }
+ ],
+ "s5a": [
+  {
+   "w": "Robert",
+   "start": 0.12011272,
+   "end": 0.44
+  },
+  {
+   "w": "Plant,",
+   "start": 0.52000004,
+   "end": 0.84
+  },
+  {
+   "w": "ilk",
+   "start": 1.0159731,
+   "end": 1.24
+  },
+  {
+   "w": "dizelerin",
+   "start": 1.24,
+   "end": 1.8
+  },
+  {
+   "w": "bir",
+   "start": 1.88,
+   "end": 1.88
+  },
+  {
+   "w": "akşam",
+   "start": 1.9600003,
+   "end": 2.28
+  },
+  {
+   "w": "şömine",
+   "start": 2.28,
+   "end": 2.68
+  },
+  {
+   "w": "başında,",
+   "start": 2.76,
+   "end": 3.24
+  },
+  {
+   "w": "Jimmy",
+   "start": 3.3636067,
+   "end": 3.64
+  },
+  {
+   "w": "Page",
+   "start": 3.72,
+   "end": 3.8
+  },
+  {
+   "w": "gitar",
+   "start": 3.805389,
+   "end": 4.2
+  },
+  {
+   "w": "çalarken",
+   "start": 4.28,
+   "end": 4.68
+  },
+  {
+   "w": "geldiğini",
+   "start": 4.68,
+   "end": 5.08
+  },
+  {
+   "w": "anlattı.",
+   "start": 5.16,
+   "end": 5.64
+  }
+ ],
+ "s5b": [
+  {
+   "w": "Ona",
+   "start": 0.11982076,
+   "end": 0.28
+  },
+  {
+   "w": "göre",
+   "start": 0.36,
+   "end": 0.52
+  },
+  {
+   "w": "şarkıdaki",
+   "start": 0.52000004,
+   "end": 1.08
+  },
+  {
+   "w": "kadın,",
+   "start": 1.16,
+   "end": 1.48
+  },
+  {
+   "w": "istediği",
+   "start": 1.6319385,
+   "end": 2.04
+  },
+  {
+   "w": "her",
+   "start": 2.1200001,
+   "end": 2.28
+  },
+  {
+   "w": "şeyi",
+   "start": 2.28,
+   "end": 2.68
+  },
+  {
+   "w": "hep",
+   "start": 2.76,
+   "end": 2.84
+  },
+  {
+   "w": "elde",
+   "start": 2.92,
+   "end": 3.08
+  },
+  {
+   "w": "eden",
+   "start": 3.16,
+   "end": 3.32
+  },
+  {
+   "w": "biriydi.",
+   "start": 3.32,
+   "end": 3.8
+  }
+ ],
+ "s6": [
+  {
+   "w": "Bir",
+   "start": 0.113,
+   "end": null,
+   "_": "ölçülen ses başlangıcı (deneme kelime zamanı kaydetmemişti)"
+  }
+ ]
+}

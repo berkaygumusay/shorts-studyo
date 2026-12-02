@@ -1,0 +1,25 @@
+{
+ "_": "Anlatım senaryosu. Zaman saniye değil: bar/beat (timeline.json). rows = ekrandaki satırlar (her satır bir vuruşta basılır); key = şeftali mürekkebiyle vurgulanan söz. Şarkı sözü alıntısı yok.",
+ "lines": [
+  {"id":"n1","card":1,"text":"Bu şarkı aslında Kaliforniya’yı anlatmıyor.","facts":["f10"],"bar":1,"beat":1.5,"bars_hold":1.875,
+   "rows":[{"text":"Bu şarkı aslında","bar":1,"beat":1.5},{"text":"Kaliforniya’yı anlatmıyor.","bar":1,"beat":2,"key":"anlatmıyor."}]},
+  {"id":"n2","card":2,"text":"Müziği Don Felder yazdı: Malibu’da, bir sahil evinde.","facts":["f4"],"bar":3,"beat":1,"bars_hold":2,
+   "rows":[{"text":"Müziği Don Felder yazdı:","bar":3,"beat":1,"key":"Don Felder"},{"text":"Malibu’da, bir sahil evinde.","bar":3,"beat":3}]},
+  {"id":"n3","card":3,"text":"Demonun adı bambaşkaydı: “Mexican Reggae”.","facts":["f5"],"bar":5,"beat":1,"bars_hold":2,
+   "rows":[{"text":"Demonun adı bambaşkaydı:","bar":5,"beat":1},{"text":"“Mexican Reggae”.","bar":5,"beat":3,"key":"“Mexican Reggae”."}]},
+  {"id":"n4","card":4,"text":"Sözleri Don Henley ile Glenn Frey yazdı.","facts":["f6"],"bar":7,"beat":1,"bars_hold":2,
+   "rows":[{"text":"Sözleri Don Henley ile","bar":7,"beat":1,"key":"Don Henley"},{"text":"Glenn Frey yazdı.","bar":7,"beat":3,"key":"Glenn Frey"}]},
+  {"id":"n5","card":5,"text":"Yorgun bir yolcu, çölde bir ışık görür ve içeri girer.","facts":["f3"],"bar":9,"beat":1,"bars_hold":2,
+   "rows":[{"text":"Yorgun bir yolcu, çölde","bar":9,"beat":1},{"text":"bir ışık görür ve içeri girer.","bar":9,"beat":3,"key":"içeri girer."}]},
+  {"id":"n6","card":6,"text":"1977’de ABD listesinde 1 numara.","facts":["f7"],"bar":11,"beat":1,"bars_hold":2,
+   "rows":[{"text":"1977’de ABD listesinde 1 numara.","bar":11,"beat":1,"key":"1 numara."}]},
+  {"id":"n7","card":6,"text":"1978’de Yılın Kaydı Grammy’si.","facts":["f8"],"bar":11,"beat":3,"bars_hold":1.5,"row":2,
+   "rows":[{"text":"1978’de Yılın Kaydı Grammy’si.","bar":11,"beat":3,"key":"Grammy’si."}]},
+  {"id":"n8","card":7,"text":"Henley’e göre konu Amerika: rüyanın karanlık yüzü.","facts":["f2","f10"],"bar":13,"beat":1,"bars_hold":2,
+   "rows":[{"text":"Henley’e göre konu Amerika:","bar":13,"beat":1,"key":"Amerika:"},{"text":"rüyanın karanlık yüzü.","bar":13,"beat":3}]},
+  {"id":"n9","card":8,"text":"Girmek kolay.","facts":["f3"],"bar":15,"beat":1,"bars_hold":1.5,
+   "rows":[{"text":"Girmek kolay.","bar":15,"beat":1}]},
+  {"id":"n10","card":8,"text":"Çıkış yok.","facts":["f3"],"bar":15,"beat":3,"bars_hold":1,"row":2,
+   "rows":[{"text":"Çıkış yok.","bar":15,"beat":3,"key":"Çıkış yok."}]}
+ ]
+}

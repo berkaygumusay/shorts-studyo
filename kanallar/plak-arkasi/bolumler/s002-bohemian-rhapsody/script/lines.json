@@ -1,0 +1,317 @@
+{
+ "_": "ÜRETİLDİ: tools/gen_lines.mjs (narration.json + texts.json + timeline.json). Elle düzenleme.",
+ "dur": 63.007347,
+ "fade": {
+  "t0": 58.746485,
+  "t1": 60.464762
+ },
+ "lines": [
+  {
+   "id": "sig",
+   "kind": "header",
+   "text": "PLAK ARKASI · No. 002",
+   "t0": -1,
+   "t1": 58.746485,
+   "facts": [],
+   "pass": true
+  },
+  {
+   "id": "title1",
+   "kind": "title",
+   "text": "BOHEMIAN",
+   "t0": -1,
+   "t1": 4.481451,
+   "facts": []
+  },
+  {
+   "id": "title2",
+   "kind": "title",
+   "text": "RHAPSODY",
+   "t0": -1,
+   "t1": 4.481451,
+   "facts": []
+  },
+  {
+   "id": "artist",
+   "kind": "artist",
+   "text": "QUEEN",
+   "t0": -1,
+   "t1": 4.481451,
+   "facts": [
+    "f1"
+   ]
+  },
+  {
+   "id": "year",
+   "kind": "artist",
+   "text": "1975",
+   "t0": -1,
+   "t1": 4.481451,
+   "facts": [
+    "f2"
+   ]
+  },
+  {
+   "id": "s1a",
+   "kind": "narration",
+   "text": "Bu şarkı, annesine bir cinayeti itiraf eden bir gencin hikâyesi.",
+   "t0": 0.412154,
+   "t1": 6.188118,
+   "facts": [
+    "f19"
+   ],
+   "card": 1,
+   "rows": [
+    {
+     "text": "Bu şarkı, annesine bir cinayeti",
+     "t0": 0.412154
+    },
+    {
+     "text": "itiraf eden bir gencin hikâyesi.",
+     "t0": 0.412154
+    }
+   ]
+  },
+  {
+   "id": "s1b",
+   "kind": "narration",
+   "text": "Ya da en azından öyle görünüyor.",
+   "t0": 6.188118,
+   "t1": 10.083265,
+   "facts": [
+    "f15"
+   ],
+   "card": 1,
+   "rows": [
+    {
+     "text": "Ya da en azından öyle görünüyor.",
+     "t0": 6.188118
+    }
+   ]
+  },
+  {
+   "id": "s2a",
+   "kind": "narration",
+   "text": "Queen bu şarkıyı 1975’te yayımladı; sözünü ve müziğini Freddie Mercury yazmıştı.",
+   "t0": 10.083265,
+   "t1": 16.776417,
+   "facts": [
+    "f1",
+    "f2"
+   ],
+   "card": 2,
+   "rows": [
+    {
+     "text": "Queen bu şarkıyı 1975’te yayımladı; sözünü",
+     "t0": 10.083265
+    },
+    {
+     "text": "ve müziğini Freddie Mercury yazmıştı.",
+     "t0": 10.083265
+    }
+   ]
+  },
+  {
+   "id": "s2b",
+   "kind": "narration",
+   "text": "Çok uzun bulundu, ama İngiltere’de dokuz hafta bir numarada kaldı.",
+   "t0": 16.776417,
+   "t1": 22.523356,
+   "facts": [
+    "f8",
+    "f11"
+   ],
+   "card": 2,
+   "rows": [
+    {
+     "text": "Çok uzun bulundu, ama İngiltere’de",
+     "t0": 16.776417
+    },
+    {
+     "text": "dokuz hafta bir numarada kaldı.",
+     "t0": 16.776417
+    }
+   ]
+  },
+  {
+   "id": "s3a",
+   "kind": "narration",
+   "text": "Şarkıda genç bir adam, annesine bir insanı öldürdüğünü anlatır.",
+   "t0": 22.523356,
+   "t1": 28.456054,
+   "facts": [
+    "f19"
+   ],
+   "card": 3,
+   "rows": [
+    {
+     "text": "Şarkıda genç bir adam, annesine",
+     "t0": 22.523356
+    },
+    {
+     "text": "bir insanı öldürdüğünü anlatır.",
+     "t0": 22.523356
+    }
+   ]
+  },
+  {
+   "id": "s3b",
+   "kind": "narration",
+   "text": "Yaptığı geri alınamaz; her şeyi bırakıp kaçmak ister.",
+   "t0": 28.456054,
+   "t1": 33.390295,
+   "facts": [
+    "f19"
+   ],
+   "card": 3,
+   "rows": [
+    {
+     "text": "Yaptığı geri alınamaz;",
+     "t0": 28.456054
+    },
+    {
+     "text": "her şeyi bırakıp kaçmak ister.",
+     "t0": 28.456054
+    }
+   ]
+  },
+  {
+   "id": "s4a",
+   "kind": "narration",
+   "text": "Sonra şarkı bir operaya dönüşür: sesler, onun ruhu için çekişir.",
+   "t0": 33.390295,
+   "t1": 39.230113,
+   "facts": [
+    "f20"
+   ],
+   "card": 4,
+   "rows": [
+    {
+     "text": "Sonra şarkı bir operaya dönüşür:",
+     "t0": 33.390295
+    },
+    {
+     "text": "sesler, onun ruhu için çekişir.",
+     "t0": 33.390295
+    }
+   ]
+  },
+  {
+   "id": "s4b",
+   "kind": "narration",
+   "text": "Önce isyan eder, sonunda sakin bir kabullenişe varır.",
+   "t0": 39.230113,
+   "t1": 44.303673,
+   "facts": [
+    "f21"
+   ],
+   "card": 4,
+   "rows": [
+    {
+     "text": "Önce isyan eder, sonunda",
+     "t0": 39.230113
+    },
+    {
+     "text": "sakin bir kabullenişe varır.",
+     "t0": 39.230113
+    }
+   ]
+  },
+  {
+   "id": "s5a",
+   "kind": "narration",
+   "text": "Mercury, şarkının ne anlattığını hiçbir zaman açıkça söylemedi.",
+   "t0": 44.303673,
+   "t1": 50.294422,
+   "facts": [
+    "f15"
+   ],
+   "card": 5,
+   "rows": [
+    {
+     "text": "Mercury, şarkının ne anlattığını",
+     "t0": 44.303673
+    },
+    {
+     "text": "hiçbir zaman açıkça söylemedi.",
+     "t0": 44.303673
+    }
+   ]
+  },
+  {
+   "id": "s5b",
+   "kind": "narration",
+   "text": "Brian May’e göre ise şarkıya kendinden çok şey katmıştı.",
+   "t0": 50.294422,
+   "t1": 55.379592,
+   "facts": [
+    "f16"
+   ],
+   "card": 5,
+   "rows": [
+    {
+     "text": "Brian May’e göre ise şarkıya",
+     "t0": 50.294422
+    },
+    {
+     "text": "kendinden çok şey katmıştı.",
+     "t0": 50.294422
+    }
+   ]
+  },
+  {
+   "id": "s6a",
+   "kind": "narration",
+   "text": "Bir itiraf. Ama kimin?",
+   "t0": 55.379592,
+   "t1": 58.746485,
+   "facts": [
+    "f15",
+    "f16"
+   ],
+   "card": 6,
+   "rows": [
+    {
+     "text": "Bir itiraf. Ama kimin?",
+     "t0": 55.379592
+    }
+   ]
+  },
+  {
+   "id": "title1_b",
+   "kind": "title",
+   "text": "BOHEMIAN",
+   "t0": 56.25034,
+   "t1": 58.746485,
+   "facts": []
+  },
+  {
+   "id": "title2_b",
+   "kind": "title",
+   "text": "RHAPSODY",
+   "t0": 56.25034,
+   "t1": 58.746485,
+   "facts": []
+  },
+  {
+   "id": "artist_b",
+   "kind": "artist",
+   "text": "QUEEN",
+   "t0": 56.25034,
+   "t1": 58.746485,
+   "facts": [
+    "f1"
+   ]
+  },
+  {
+   "id": "year_b",
+   "kind": "artist",
+   "text": "1975",
+   "t0": 56.25034,
+   "t1": 58.746485,
+   "facts": [
+    "f2"
+   ]
+  }
+ ]
+}

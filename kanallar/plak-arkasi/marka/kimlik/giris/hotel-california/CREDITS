@@ -1,0 +1,18 @@
+Hotel California · intro page (Şarkıların Hikâyeleri No. 003) — silkscreen-poster style
+
+Picture: drawn entirely in code (Canvas 2D). The hotel is an original Mission-style façade drawn as paths;
+no photograph, poster, album cover or video frame was traced or copied. No likeness of the band.
+On-screen names (HOTEL CALIFORNIA, Eagles, 1976) appear under the series rule for song title / artist / year.
+
+Font (SIL Open Font License 1.1; full text in fonts/OFL-Archivo.txt):
+  Archivo (variable, wght 100–900, wdth 62–125) — Copyright 2020 The Archivo Project Authors
+  (https://github.com/Omnibus-Type/Archivo), designer Hector Gatti / Omnibus-Type.
+  File: fonts/Archivo-VF.ttf, copied from the project's brand/kimlik/fonts/ (no download).
+  Used at wdth 62 / wght 900 (CALIFORNIA), wdth 125 / wght 800 (HOTEL), wdth 112.5 / wght 600–700 (labels).
+
+Code:
+  src/silk.js — copied unchanged from lemo-opuscar styles/silkscreen-poster/demo/engine/silk.js
+  (MIT License, Copyright (c) 2026 LemoLab; licence text in engine/lemo-opuscar/LICENSE).
+  src/poster.js, src/main.js, index.html — written for this page.
+
+No audio, no music, no third-party images.

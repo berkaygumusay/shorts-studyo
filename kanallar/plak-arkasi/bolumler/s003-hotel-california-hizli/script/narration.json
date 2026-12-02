@@ -1,0 +1,442 @@
+{
+ "_": "Onaylı metin (kullanıcı onayı 2026-11-21, bağımsız fact-check sonrası: research/factcheck-v8.md). Hızlı sürüm pilotu, 15 cümle. METNE DOKUNMA; zamanlama ses gelince üretimde doldurulur.",
+ "template": "v3 (iki cümle)",
+ "lines": [
+  {
+   "id": "s1a",
+   "card": 1,
+   "part": "baslik",
+   "text": "Bu şarkı, Kaliforniya’ya yazılmış bir güzelleme değil.",
+   "facts": [
+    "f10"
+   ],
+   "bar": 1,
+   "beat": 1.5,
+   "bars_hold": 1.0,
+   "slot": "s1",
+   "role": "cumle1",
+   "rows": [
+    {
+     "text": "Bu şarkı, Kaliforniya’ya",
+     "bar": 1,
+     "beat": 1.5
+    },
+    {
+     "text": "yazılmış bir güzelleme değil.",
+     "bar": 1,
+     "beat": 1.5
+    }
+   ],
+   "image": "Açılış afişi (kapak karesi aynı): yavaş kayma, CALIFORNIA baskısı kayar; sonra kapıya itiş başlar"
+  },
+  {
+   "id": "s1b",
+   "card": 1,
+   "part": "baslik",
+   "text": "Anlattığı hikâye çok daha karanlık.",
+   "facts": [
+    "f2",
+    "f10"
+   ],
+   "bar": 2,
+   "beat": 1.5,
+   "bars_hold": 0.875,
+   "slot": "s1",
+   "role": "cumle2",
+   "rows": [
+    {
+     "text": "Anlattığı hikâye",
+     "bar": 2,
+     "beat": 1.5
+    },
+    {
+     "text": "çok daha karanlık.",
+     "bar": 2,
+     "beat": 1.5
+    }
+   ],
+   "hold_extra_beats": 1,
+   "_hold": "açılış kancası: \"karanlık\" kelimesinden sonra kapının kemerleri gece mavisine yeniden mürekkeplenir (görüntünün vuruşu); bu vuruş olmadan s6a vokal girişinden bir vuruş önce düşerdi",
+   "image": "Kapıya itiş sürer; güneş batar, \"karanlık\"tan sonra kemerler gece mavisine yeniden mürekkeplenir"
+  },
+  {
+   "id": "s2a",
+   "card": 2,
+   "part": "tarihce",
+   "text": "Eagles, Hotel California’yı 1976’da yayımladı.",
+   "facts": [
+    "f1"
+   ],
+   "bar": 3,
+   "beat": 1.0,
+   "bars_hold": 1.125,
+   "slot": "s1",
+   "role": "cumle1",
+   "rows": [
+    {
+     "text": "Eagles, Hotel California’yı",
+     "bar": 3,
+     "beat": 1.0
+    },
+    {
+     "text": "1976’da yayımladı.",
+     "bar": 3,
+     "beat": 1.0
+    }
+   ],
+   "image": "Gece çöl yolu, uzakta otelin ışığı; her vuruşta bir adım yaklaşma, odalar yanar"
+  },
+  {
+   "id": "s2b",
+   "card": 2,
+   "part": "tarihce",
+   "text": "Şarkı birkaç ay içinde ABD’de bir numaraya yükseldi.",
+   "facts": [
+    "f7"
+   ],
+   "bar": 4,
+   "beat": 1.5,
+   "bars_hold": 1.125,
+   "slot": "s1",
+   "role": "cumle2",
+   "rows": [
+    {
+     "text": "Şarkı birkaç ay içinde",
+     "bar": 4,
+     "beat": 1.5
+    },
+    {
+     "text": "ABD’de bir numaraya yükseldi.",
+     "bar": 4,
+     "beat": 1.5
+    }
+   ],
+   "image": "Çan ve HOTEL CALIFORNIA tabelası; çan her vuruşta çalar"
+  },
+  {
+   "id": "s2c",
+   "card": 2,
+   "part": "tarihce",
+   "text": "1978’de Grammy’de Yılın Kaydı ödülünü kazandı.",
+   "facts": [
+    "f8"
+   ],
+   "new": true,
+   "bar": 5,
+   "beat": 2.0,
+   "bars_hold": 1.0,
+   "slot": "s1",
+   "role": "cumle2",
+   "rows": [
+    {
+     "text": "1978’de Grammy’de",
+     "bar": 5,
+     "beat": 2.0
+    },
+    {
+     "text": "Yılın Kaydı ödülünü kazandı.",
+     "bar": 5,
+     "beat": 2.0
+    }
+   ],
+   "image": "YENİ: sahnede spot ışığı; ışığın içinde kaide üstünde pirinç bir gramofon (gerçek heykelcik değil), borusundan ses halkaları"
+  },
+  {
+   "id": "y1a",
+   "card": 3,
+   "part": "yapim",
+   "text": "Şarkının akorlarını gitarist Don Felder, Malibu’da kiraladığı bir sahil evinde 12 telli gitarla buldu.",
+   "facts": [
+    "f4"
+   ],
+   "new": true,
+   "bar": 6,
+   "beat": 2.0,
+   "bars_hold": 1.625,
+   "slot": "s1",
+   "role": "cumle1",
+   "rows": [
+    {
+     "text": "Şarkının akorlarını gitarist Don Felder,",
+     "bar": 6,
+     "beat": 2.0
+    },
+    {
+     "text": "Malibu’da kiraladığı bir sahil evinde",
+     "bar": 6,
+     "beat": 2.0
+    },
+    {
+     "text": "12 telli gitarla buldu.",
+     "bar": 6,
+     "beat": 2.0
+    }
+   ],
+   "image": "YENİ: alacakaranlıkta okyanus kıyısında ayaklar üstünde sahil evi, penceresi yanar; ön planda 12 telli gitar, her vuruşta bir akor"
+  },
+  {
+   "id": "y1b",
+   "card": 3,
+   "part": "yapim",
+   "text": "Demonun çalışma adı “Mexican Reggae”ydi; sözleri Don Henley, Glenn Frey’le birlikte yazdı.",
+   "facts": [
+    "f5",
+    "f6"
+   ],
+   "new": true,
+   "bar": 7,
+   "beat": 4.5,
+   "bars_hold": 1.5,
+   "slot": "s1",
+   "role": "cumle2",
+   "rows": [
+    {
+     "text": "Demonun çalışma adı",
+     "bar": 7,
+     "beat": 4.5
+    },
+    {
+     "text": "“Mexican Reggae”ydi; sözleri",
+     "bar": 7,
+     "beat": 4.5
+    },
+    {
+     "text": "Don Henley, Glenn Frey’le birlikte yazdı.",
+     "bar": 7,
+     "beat": 4.5
+    }
+   ],
+   "image": "YENİ: dönen makaralı teyp (demo); altında kâğıt, iki kalem sırayla okunmaz satırlar yazar"
+  },
+  {
+   "id": "s3a",
+   "card": 4,
+   "part": "anlam",
+   "text": "Şarkıda, gece çölde yol alan yorgun bir yolcu uzakta bir ışık görür.",
+   "facts": [
+    "f3"
+   ],
+   "bar": 9,
+   "beat": 2.5,
+   "bars_hold": 1.375,
+   "slot": "s1",
+   "role": "cumle1",
+   "rows": [
+    {
+     "text": "Şarkıda, gece çölde yol alan",
+     "bar": 9,
+     "beat": 2.5
+    },
+    {
+     "text": "yorgun bir yolcu uzakta bir ışık görür.",
+     "bar": 9,
+     "beat": 2.5
+    }
+   ],
+   "image": "Yorgun yolcu (arkadan) gece yolunda uzaktaki ışığa yürür"
+  },
+  {
+   "id": "s3b",
+   "card": 4,
+   "part": "anlam",
+   "text": "Geceyi geçirmek için o otelde durur.",
+   "facts": [
+    "f3"
+   ],
+   "bar": 10,
+   "beat": 4.0,
+   "bars_hold": 0.625,
+   "slot": "s1",
+   "role": "cumle2",
+   "rows": [
+    {
+     "text": "Geceyi geçirmek için",
+     "bar": 10,
+     "beat": 4.0
+    },
+    {
+     "text": "o otelde durur.",
+     "bar": 10,
+     "beat": 4.0
+    }
+   ],
+   "image": "Kapıda mumlu kadın; yolcu gelip durur"
+  },
+  {
+   "id": "s4a",
+   "card": 5,
+   "part": "anlam",
+   "text": "İçeride aynalar, şampanya, bitmeyen bir eğlence vardır.",
+   "facts": [
+    "f12"
+   ],
+   "bar": 11,
+   "beat": 2.5,
+   "bars_hold": 1.125,
+   "slot": "s1",
+   "role": "cumle1",
+   "rows": [
+    {
+     "text": "İçeride aynalar, şampanya,",
+     "bar": 11,
+     "beat": 2.5
+    },
+    {
+     "text": "bitmeyen bir eğlence vardır.",
+     "bar": 11,
+     "beat": 2.5
+    }
+   ],
+   "image": "Aynalı tavan ve pembe şampanya; yansıma, kadeh dolar"
+  },
+  {
+   "id": "s4b",
+   "card": 5,
+   "part": "anlam",
+   "text": "Ama yolcu oradan bir daha çıkamaz.",
+   "facts": [
+    "f3",
+    "f12"
+   ],
+   "bar": 12,
+   "beat": 3.0,
+   "bars_hold": 0.625,
+   "slot": "s1",
+   "role": "cumle2",
+   "rows": [
+    {
+     "text": "Ama yolcu oradan",
+     "bar": 12,
+     "beat": 3.0
+    },
+    {
+     "text": "bir daha çıkamaz.",
+     "bar": 12,
+     "beat": 3.0
+    }
+   ],
+   "image": "Mumlu sıcak koridorda yolcu koşar, koridor bitmez"
+  },
+  {
+   "id": "s5a",
+   "card": 6,
+   "part": "anlam",
+   "text": "Grup şarkıyı, Los Angeles’taki şatafatlı hayatın bir yorumu olarak anlattı.",
+   "facts": [
+    "f13"
+   ],
+   "bar": 13,
+   "beat": 1.5,
+   "bars_hold": 1.25,
+   "slot": "s1",
+   "role": "cumle1",
+   "rows": [
+    {
+     "text": "Grup şarkıyı, Los Angeles’taki şatafatlı",
+     "bar": 13,
+     "beat": 1.5
+    },
+    {
+     "text": "hayatın bir yorumu olarak anlattı.",
+     "bar": 13,
+     "beat": 1.5
+    }
+   ],
+   "image": "Otelin gece ışıkları ve palmiyeler; odalar yanıp söner, kamera kule tepesine kalkar"
+  },
+  {
+   "id": "s5b",
+   "card": 6,
+   "part": "anlam",
+   "text": "Henley’e göre ise asıl konu, Amerikan rüyasının karanlık yüzüydü.",
+   "facts": [
+    "f2",
+    "f10"
+   ],
+   "bar": 14,
+   "beat": 2.5,
+   "bars_hold": 1.25,
+   "slot": "s1",
+   "role": "cumle2",
+   "rows": [
+    {
+     "text": "Henley’e göre ise asıl konu,",
+     "bar": 14,
+     "beat": 2.5
+    },
+    {
+     "text": "Amerikan rüyasının karanlık yüzüydü.",
+     "bar": 14,
+     "beat": 2.5
+    }
+   ],
+   "image": "Yeniden mürekkeplenmiş koridorun sonunda açılış afişinin baskısı; yolcu koşup varır, baskı karanlık yüzüne çevrilir"
+  },
+  {
+   "id": "s5c",
+   "card": 6,
+   "part": "anlam",
+   "text": "Henley, şarkıyı “masumiyetten deneyime bir yolculuk” diye tanımladı.",
+   "facts": [
+    "f10"
+   ],
+   "new": true,
+   "bar": 15,
+   "beat": 3.5,
+   "bars_hold": 1.25,
+   "slot": "s1",
+   "role": "cumle2",
+   "rows": [
+    {
+     "text": "Henley, şarkıyı “masumiyetten",
+     "bar": 15,
+     "beat": 3.5
+    },
+    {
+     "text": "deneyime bir yolculuk” diye tanımladı.",
+     "bar": 15,
+     "beat": 3.5
+    }
+   ],
+   "image": "YENİ: koridor açıktan koyuya basamaklı mürekkeplenir (yakında kâğıt/şeftali, uzakta gece); yolcu karanlığa doğru yürür, her vuruşta ışık bir basamak geri çekilir"
+  },
+  {
+   "id": "s6a",
+   "card": 7,
+   "part": "kapanis",
+   "text": "Girmek kolay. Ya çıkmak?",
+   "facts": [
+    "f3"
+   ],
+   "bar": 16,
+   "beat": 4.5,
+   "bars_hold": 1.0,
+   "slot": "s1",
+   "role": "kapanis",
+   "rows": [
+    {
+     "text": "Girmek kolay. Ya çıkmak?",
+     "bar": 16,
+     "beat": 4.5,
+     "key": "Ya çıkmak?"
+    }
+   ],
+   "image": "Kamera karanlık baskıya girer, yolcu afişin yolundan kapıya yürür; sonra ekran söner, logo",
+   "hold_extra_beats": 1,
+   "_hold": "kapanış sorusu bir vuruş daha kalır (itiş kapıya sürer); readcheck kapanış satırı için 2,90 sn ister, ses + 0,3 sn ile 2,40 sn kalıyordu. Film 58,55 → 59,36 sn (eski 60,20 sn'ye daha yakın)"
+  }
+ ],
+ "fade": {
+  "_": "Kapanış cümlesi (s6a) sesiyle birlikte biter bitmez görüntü koyu mürekkebe (PAL.near) söner; to vuruşunda seri logosu ½ vuruşta belirir.",
+  "_logo": "Hızlı sürüm pilotu (2026-11-21): filmin uzunluğu = fade.to + logo_beats vuruş (src/timeline.js filmEnd). 3 vuruş = önceki filmdekiyle aynı logo süresi (½ vuruş belirme + 2,5 vuruş tam görünür ≈ 2,03 sn). Eski tail_beats (timeline.json dur + 2 vuruş) burada kullanılmaz: s6a vokal girişinde başlayınca sönme 18. ölçünün ortasında biter ve logo 18.4 + 2 vuruşa kadar ~3–4 sn kalırdı.",
+  "from": [
+   17,
+   4.5
+  ],
+  "to": [
+   18,
+   3.0
+  ],
+  "logo_beats": 3
+ }
+}

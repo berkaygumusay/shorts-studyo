@@ -1,0 +1,161 @@
+[
+ {
+  "id": "f1",
+  "claim": "Hotel California, Eagles'ın Aralık 1976'da çıkan aynı adlı (beşinci stüdyo) albümündeki şarkıdır",
+  "number": "1976",
+  "sources": [
+   "https://www.soundonsound.com/techniques/classic-tracks-eagles-hotel-california",
+   "https://americansongwriter.com/49-years-ago-today-the-eagles-took-hotel-california-to-no-1-and-cemented-one-of-rocks-greatest-songs-ever/"
+  ],
+  "confidence": "high",
+  "on_screen": true,
+  "note": "Rolling Stone '10 Things' sayfası bu oturumda okunamadı (yönlendirme engellendi); kaynak listesinden çıkarıldı."
+ },
+ {
+  "id": "f2",
+  "claim": "Don Henley'e göre şarkı Amerikan rüyasının karanlık yüzü ve Amerika'daki aşırılık üzerinedir",
+  "number": null,
+  "sources": [
+   "https://www.cbsnews.com/news/don-henley-the-eagles-glenn-frey-kennedy-center-honor-hotel-california/",
+   "https://www.mprnews.org/story/2017/05/08/hotel-california-not-about-a-physical-place",
+   "https://www.smoothradio.com/features/the-story-of/eagles-hotel-california-lyrics-meaning-facts/"
+  ],
+  "confidence": "high",
+  "on_screen": true,
+  "note": "CBS (2016): 'the dark underbelly of the American dream'. MPR/AP (2017) ve Smooth Radio aynı ifadeyi 60 Minutes söyleşisinden aktarıyor (yıl kaynaklarda 2002/2007 diye değişiyor; yıl ekranda yok)."
+ },
+ {
+  "id": "f3",
+  "claim": "Şarkının anlatısı (alıntı değil): gece çöl otoyolunda yorgun bir yolcu uzakta bir ışık görür ve geceyi geçirmek için durur; içeride tuhaf, lüks bir dünya vardır; yolcu kapana kısıldığını hisseder, çıkamaz",
+  "number": null,
+  "sources": [
+   "https://americansongwriter.com/behind-the-song-the-eagles-hotel-california/",
+   "https://www.smoothradio.com/features/the-story-of/eagles-hotel-california-lyrics-meaning-facts/"
+  ],
+  "confidence": "high",
+  "on_screen": true,
+  "note": "American Songwriter: karanlık çöl otoyolu, uzakta titreyen ışık, geceyi geçirmek için durma. Smooth Radio (Frey'in anlatımı): çölde gece duran yorgun sürücü, tuhaf bir dünya, kapana kısılma hissi. Görseldeki çan, kapıdaki kadın, mum, aynalı tavan ve pembe şampanya şarkının kendi imgeleridir (seri kuralı: birebir gösterilebilir; söz alıntılanmaz)."
+ },
+ {
+  "id": "f4",
+  "claim": "Müziği Don Felder yazdı: Malibu'da kiraladığı sahil evinde, 12 telli gitarla çaldığı fikri dört kanallı kayıt cihazına demo olarak kaydetti",
+  "number": "12",
+  "sources": [
+   "https://ultimateclassicrock.com/hotel-california-mexican-reggae/",
+   "https://americansongwriter.com/behind-the-song-the-eagles-hotel-california/",
+   "https://www.soundonsound.com/techniques/classic-tracks-eagles-hotel-california"
+  ],
+  "confidence": "high",
+  "on_screen": true,
+  "note": "UCR (Felder'in kendi anlatımı): Malibu'da kiralık sahil evi, 12 telli gitar, dört kanallı kayıt. American Songwriter: Malibu sahil evi, dört kanallı TEAC. Sound On Sound: 12 telli riff, dört kanallı ev stüdyosu (yer adı yok). Kaynaklar yalnızca 'bir yaz günü' diyor; ekranda yıl verilmez."
+ },
+ {
+  "id": "f5",
+  "claim": "Demonun çalışma adı 'Mexican Reggae' idi; adı Don Henley taktı",
+  "number": null,
+  "sources": [
+   "https://ultimateclassicrock.com/hotel-california-mexican-reggae/",
+   "https://www.soundonsound.com/techniques/classic-tracks-eagles-hotel-california",
+   "https://www.smoothradio.com/features/the-story-of/eagles-hotel-california-lyrics-meaning-facts/"
+  ],
+  "confidence": "high",
+  "on_screen": false,
+  "use": "caption"
+ },
+ {
+  "id": "f6",
+  "claim": "Sözleri Don Henley ile Glenn Frey yazdı (müzik: Don Felder)",
+  "number": null,
+  "sources": [
+   "https://www.soundonsound.com/techniques/classic-tracks-eagles-hotel-california",
+   "https://bestclassicbands.com/eagles-hotel-california-number-1-5-7-177/",
+   "https://americansongwriter.com/49-years-ago-today-the-eagles-took-hotel-california-to-no-1-and-cemented-one-of-rocks-greatest-songs-ever/"
+  ],
+  "confidence": "high",
+  "on_screen": true
+ },
+ {
+  "id": "f7",
+  "claim": "Single Şubat 1977'de çıktı ve 7 Mayıs 1977 haftasında Billboard Hot 100'de 1 numaraya yükseldi (bir hafta)",
+  "number": "1977",
+  "sources": [
+   "https://bestclassicbands.com/eagles-hotel-california-number-1-5-7-177/",
+   "https://americansongwriter.com/49-years-ago-today-the-eagles-took-hotel-california-to-no-1-and-cemented-one-of-rocks-greatest-songs-ever/",
+   "https://www.smoothradio.com/features/the-story-of/eagles-hotel-california-lyrics-meaning-facts/"
+  ],
+  "confidence": "high",
+  "on_screen": true,
+  "note": "Ekranda '1977'de ABD listesinde 1 numara': single, Billboard Hot 100, 7 Mayıs 1977 haftası, bir hafta. (Albüm de Ocak 1977'de Billboard 200'de 1 numara oldu; karışmasın diye cümle tek listeye, ABD single listesine bağlandı.) Yerine geçen/ardından gelen şarkı konusunda kaynaklar çelişiyor; ekranda yok."
+ },
+ {
+  "id": "f8",
+  "claim": "Şarkı 1978'deki 20. Grammy Ödülleri'nde Yılın Kaydı (Record of the Year) ödülünü kazandı",
+  "number": "1978",
+  "sources": [
+   "https://www.grammy.com/awards/categories/record-of-the-year/1978/",
+   "https://americansongwriter.com/49-years-ago-today-the-eagles-took-hotel-california-to-no-1-and-cemented-one-of-rocks-greatest-songs-ever/",
+   "https://bestclassicbands.com/eagles-hotel-california-number-1-5-7-177/"
+  ],
+  "confidence": "high",
+  "on_screen": false,
+  "use": "caption"
+ },
+ {
+  "id": "f9",
+  "claim": "Albüm kapağındaki bina Beverly Hills Hotel'dir; fotoğraf gün batımına yakın, Sunset Bulvarı üstünde bir vinç sepetinden çekildi (David Alexander / Kosh)",
+  "number": null,
+  "sources": [
+   "https://americansongwriter.com/hotel-california-the-eagles-album-cover/",
+   "https://www.smoothradio.com/features/the-story-of/eagles-hotel-california-lyrics-meaning-facts/"
+  ],
+  "confidence": "low",
+  "on_screen": false,
+  "note": "Otel adı iki kaynakta aynı; fotoğrafçı/sanat yönetmeni rolleri kaynaklarda farklı anlatılıyor (bir arşiv sayfası başka çekim yeri ve Norman Seeff adını veriyor). Ekranda kullanılmadı."
+ },
+ {
+  "id": "f10",
+  "claim": "Henley'e göre şarkı aslında Kaliforniya hakkında değil, Amerika hakkındadır; gerçek bir yeri anlatmaz ('masumiyetten deneyime bir yolculuk')",
+  "number": null,
+  "sources": [
+   "https://www.cbsnews.com/news/don-henley-the-eagles-glenn-frey-kennedy-center-honor-hotel-california/",
+   "https://www.mprnews.org/story/2017/05/08/hotel-california-not-about-a-physical-place"
+  ],
+  "confidence": "high",
+  "on_screen": true,
+  "note": "CBS (Aralık 2016, Henley'in kendi sözü): 'It's not really about California; it's about America'. MPR/AP (Mayıs 2017, dava haberi): Henley şarkının gerçek bir yer hakkında olmadığını, Amerikan rüyasının karanlık yüzü ve Amerika'daki aşırılık hakkında olduğunu söylüyor. 'Kaliforniya değil' ifadesinin birebir hâli tek söyleşiden; 'konu Amerika' iki ayrı açıklamada."
+ },
+ {
+  "id": "f11",
+  "claim": "Zamanlama notu: timeline.json geçici sabit 74 BPM ızgarasıdır; şarkının enstrümantal girişinin uzunluğu doğrulanmadı",
+  "number": null,
+  "sources": [],
+  "confidence": "low",
+  "on_screen": false
+ },
+ {
+  "id": "f12",
+  "kind": "song_content",
+  "claim": "Şarkının kendi anlatısında (alıntı değil): çölde gece yolculuk ve uzakta bir ışık, çan sesi, kapıda elinde mum olan bir kadın, koridor, tavanda aynalar, buzda pembe şampanya, anlatıcının kapıya koşması ve çıkamaması",
+  "number": null,
+  "sources": [
+   "Eagles – Hotel California (1976), şarkının kendisi (birincil kaynak)"
+  ],
+  "confidence": "high",
+  "on_screen": true,
+  "note": "Şablon §3: şarkının içeriği için kaynak şarkının kendisidir. İkincil analiz yazıları (americansongwriter 2021 'revisiting', auralcrave 2018) bu sahneleri tek tek anlatmıyor; kontrol edildi."
+ },
+ {
+  "id": "f13",
+  "claim": "Eagles (grup) şarkıyı 'Los Angeles'taki yüksek hayatın yorumu' olarak tanımladı",
+  "number": null,
+  "sources": [
+   "https://www.songfacts.com/facts/eagles/hotel-california",
+   "https://en.wikipedia.org/wiki/Hotel_California",
+   "https://www.goldradio.com/artists/eagles/hotel-california-lyrics-meaning-facts/",
+   "https://faroutmagazine.co.uk/eagles-is-hotel-california-a-real-place/"
+  ],
+  "confidence": "high",
+  "on_screen": true,
+  "note": "Bağımsız fact-check (ana oturum) bu dört sayfayı açarak doğruladı. Sözün kime ait olduğu kaynaklarda farklı (Henley / Felder; Rolling Stone 2003 / 2005): ekranda ad ve yıl yok, 'grup' deniyor. Frey'in 'başarının karanlık yüzü' (underbelly of success) sözü tek kaynaklı (Songfacts): ekrandaki 'karanlık yüz' ifadesi f2'ye (Henley, iki ayrı kaynak) dayanır, bu söze değil."
+ }
+]

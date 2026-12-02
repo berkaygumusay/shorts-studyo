@@ -1,0 +1,9 @@
+{
+ "_": "Anlatım dışındaki ekran yazıları (künye, oyma başlık, sanatçı · yıl). from/to = [bar, beat]; from null = ilk karede hazır (t0 = -1). Başlık kapak kadrajında 2.1'e kadar okunur (sonra kamera merdiveni aşağı iner). Künye sönmenin başında (22.2) biter. Bu aralıklar dışında kadrajda bütünüyle görünen başlık TEXTS'te pass:true bildirilir (film.js).",
+ "texts": [
+  {"id": "sig", "kind": "header", "text": "PLAK ARKASI · No. 003", "from": null, "to": [22, 2], "factpass": true},
+  {"id": "title1", "kind": "title", "text": "STAIRWAY", "from": null, "to": [2, 1]},
+  {"id": "title2", "kind": "title", "text": "TO HEAVEN", "from": null, "to": [2, 1]},
+  {"id": "artist", "kind": "artist", "text": "LED ZEPPELIN · 1971", "facts": ["f1"], "from": null, "to": [2, 1]}
+ ]
+}

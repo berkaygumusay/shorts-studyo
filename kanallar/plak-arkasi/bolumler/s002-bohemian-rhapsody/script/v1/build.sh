@@ -1,0 +1,73 @@
+#!/bin/sh
+# Bohemian Rhapsody (Şarkıların Hikâyeleri No. 002, art-deco) — one command re-renders everything from timeline.json.
+#   sh build.sh            full build: lines → events → checks → film (silent) → cover → contact sheet
+#   sh build.sh check      lines, events and the four checks only (no film render)
+# Re-timing: replace timeline.json (beats[], downbeats[], dur) and run this again. No seconds live in the code.
+# Load: nice -n 15, 2 render workers, ffmpeg -threads 2; never run two builds at once.
+set -e
+HERE=$(cd "$(dirname "$0")" && pwd)
+ROOT=$(cd "$HERE/../.." && pwd)
+LIB=${LIB:-$ROOT/engine/lemo-opuscar}
+export LIB
+export LEMO_FF_THREADS=2                                           # render-time ffmpeg/x264 threads (engine patch in core/render/video.mjs)
+[ -f "$LIB/core/render/video.mjs" ] || { echo "set LIB to the lemo-opuscar folder"; exit 1; }
+SIZE="--size 1080x1920"
+mkdir -p "$HERE/out" "$HERE/publish" "$HERE/review" "$HERE/stills"
+
+node "$HERE/tools/gen_lines.mjs"                                   # narration.json + texts.json + timeline.json → script/lines.json
+cd "$LIB"
+node core/render/events.mjs "$HERE" $SIZE                          # window.EV (same timeline) → events.json
+python3 "$ROOT/tools/beatcheck.py" "$HERE" --map timeline.json --sub 2
+python3 "$ROOT/tools/factlint.py" "$HERE"
+nice -n 15 node "$ROOT/tools/textcheck.mjs" "$HERE"
+python3 -c "import json,sys;d=json.load(open('$HERE/research/facts.json'));sys.exit(0 if isinstance(d,list) else 1)" || { echo "ERROR: research/facts.json must be a list (tools/factlint.py)"; exit 1; }
+nice -n 15 node core/render/readcheck.mjs "$HERE" $SIZE
+[ "$1" = "check" ] && { echo "checks ok"; exit 0; }
+
+nice -n 15 node core/render/video.mjs "$HERE" --fps 30 --workers 2 $SIZE --out "$HERE/out/video.mp4"
+# publish copy: silent (no audio stream), limited range BT.709 (accurate swscale rounding: without it colours drift ~1–3 levels), closed 2 s GOP, no edit list, moov first (Meta Reels spec)
+nice -n 15 ffmpeg -v error -y -threads 2 -i "$HERE/out/video.mp4" -an \
+  -vf "scale=in_range=full:in_color_matrix=bt601:out_range=tv:out_color_matrix=bt709:flags=accurate_rnd+full_chroma_int+full_chroma_inp,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709" \
+  -c:v libx264 -preset slow -crf 17 -maxrate 16M -bufsize 32M -g 60 -keyint_min 60 -sc_threshold 0 -profile:v high -level 4.1 \
+  -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -r 30 -movflags +faststart -use_editlist 0 "$HERE/publish/final.mp4"
+TAGS=$(ffprobe -v error -select_streams v:0 -show_entries stream=pix_fmt,color_range,color_space,color_primaries,color_transfer -of csv=p=0 "$HERE/publish/final.mp4")
+[ "$TAGS" = "yuv420p,tv,bt709,bt709,bt709" ] || { echo "ERROR: final.mp4 colour tags: $TAGS"; exit 1; }
+python3 -c "import sys;sys.exit(b'elst' in open('$HERE/publish/final.mp4','rb').read(4096))" || { echo "ERROR: final.mp4 has an edit list"; exit 1; }
+if ffprobe -v error -select_streams a -show_entries stream=index -of csv=p=0 "$HERE/publish/final.mp4" | grep -q .; then echo "ERROR: final.mp4 has an audio stream"; exit 1; fi
+# black frames: the film ends with the lights going out and two lacquer leaves shutting over the house on purpose (narration.json "fade" → script/lines.json fade.t0, from timeline.json).
+# A black stretch counts as an error unless it starts inside the film's last fade window (fade.t0 − 1 frame … end); every other one fails.
+FADE_T0=$(python3 -c "import json;print(json.load(open('$HERE/script/lines.json')).get('fade',{}).get('t0',1e9))")
+nice -n 15 ffmpeg -threads 2 -i "$HERE/publish/final.mp4" -vf blackdetect=d=0.03:pix_th=0.08 -an -f null - 2>&1 | grep -o "black_start:[0-9.]*" | cut -d: -f2 > "$HERE/out/blackdetect.txt" || true
+BLACK=$(python3 -c "
+f=$FADE_T0;s=[float(x) for x in open('$HERE/out/blackdetect.txt').read().split()]
+bad=[x for x in s if x < f-1/30];print(len(bad),' '.join(f'{x:.2f}' for x in bad),'| in the fade window:',' '.join(f'{x:.2f}' for x in s if x>=f-1/30) or 'none')")
+echo "blackdetect (outside the fade window from $FADE_T0 s): $BLACK"
+[ "${BLACK%% *}" = "0" ] || { echo "ERROR: black frames outside the closing fade ($BLACK)"; exit 1; }
+# frozen stretches (report only: a hold can be intended, but ≥ 2 s without any change is worth a look)
+FREEZE=$(nice -n 15 ffmpeg -threads 2 -i "$HERE/publish/final.mp4" -vf freezedetect=n=0.001:d=2 -an -f null - 2>&1 | grep -o "freeze_start: [0-9.]*" | tr '\n' ' ' || true)
+[ -z "$FREEZE" ] && echo "freezedetect: no frozen stretch ≥ 2 s" || echo "WARN freezedetect (≥ 2 s still): $FREEZE"
+# cover = frame 0.1; contact sheet = 12 frames spread over the film (times derived from the duration)
+nice -n 15 node core/render/still.mjs "$HERE" 0.1 $SIZE --out "$HERE/out/cover" >/dev/null
+ffmpeg -v error -y -i "$HERE/out/cover/t_0.1.jpg" -q:v 2 "$HERE/publish/cover.jpg"
+DUR=$(python3 -c "import json;print(json.load(open('$HERE/timeline.json'))['dur'])")
+TIMES=$(python3 -c "d=$DUR;print(' '.join(f'{d*(i+.5)/12:.2f}' for i in range(12)))")
+rm -rf "$HERE/out/contact"; nice -n 15 node core/render/still.mjs "$HERE" $TIMES $SIZE --out "$HERE/out/contact" >/dev/null
+"$LIB/.venv/bin/python" core/render/sheet.py "$HERE/review/contact.jpg" $(for t in $TIMES; do echo "$HERE/out/contact/t_$t.jpg"; done) --cols 6 --w 360
+# LOCAL preview with the song (never in publish/): the silent film + the recording cut from song_start. Only if audio/song.mp3 is there.
+if [ -f "$HERE/audio/song.mp3" ]; then
+  mkdir -p "$HERE/preview"
+  SS=$(python3 -c "import json;print(json.load(open('$HERE/timeline.json')).get('song_start',0))")
+  nice -n 15 ffmpeg -v error -y -threads 2 -i "$HERE/publish/final.mp4" -ss "$SS" -i "$HERE/audio/song.mp3" -map 0:v -map 1:a -c:v copy -c:a aac -shortest "$HERE/preview/sync_preview.mp4"
+  echo "local preview (with the song, song_start=$SS s): $HERE/preview/sync_preview.mp4"
+fi
+# review strips (v7): the block after each screen's sentence 2 has landed, and the closing fade (times from script/lines.json)
+STRIP_B=$(python3 -c "
+import json;L=json.load(open('$HERE/script/lines.json'));b=[l for l in L['lines'] if l['kind']=='narration']
+print(' '.join(f\"{l['t1']-0.4:.2f}\" for l in b if l['id'].endswith('b') or l['id']=='s6a'))")
+STRIP_F=$(python3 -c "
+import json;f=json.load(open('$HERE/script/lines.json'))['fade'];d=json.load(open('$HERE/timeline.json'))['dur'];a,b=f['t0'],f['t1']
+print(' '.join(f'{x:.2f}' for x in [a-0.2,a+(b-a)*.3,a+(b-a)*.6,b+.05,d-0.05]))")
+rm -rf "$HERE/out/strips"; nice -n 15 node core/render/still.mjs "$HERE" $STRIP_B $STRIP_F $SIZE --out "$HERE/out/strips" >/dev/null
+"$LIB/.venv/bin/python" core/render/sheet.py "$HERE/review/strip_block.jpg" $(for t in $STRIP_B; do echo "$HERE/out/strips/t_$t.jpg"; done) --cols 6 --w 360
+"$LIB/.venv/bin/python" core/render/sheet.py "$HERE/review/strip_fade.jpg" $(for t in $STRIP_F; do echo "$HERE/out/strips/t_$t.jpg"; done) --cols 5 --w 360
+echo "done: $HERE/publish/final.mp4 (silent) · cover.jpg · review/contact.jpg · review/strip_block.jpg · review/strip_fade.jpg"

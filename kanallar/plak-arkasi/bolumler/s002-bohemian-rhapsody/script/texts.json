@@ -1,0 +1,120 @@
+{
+ "_": "Anlatım dışındaki ekran yazıları (künye, başlık, sanatçı · yıl). from/to = [bar, beat]; from null = ilk karede hazır (t0 = -1). v2: başlık kapak kadrajında 2.2'ye kadar okunur (sonra kamera perdeye ilerler); kamera dışarı çekilip yerine oturunca (17.3) yeniden okunur (*_b). Künye sönmenin başında (18.2) biter. Bu aralıklar dışında kadrajda bütünüyle görünen başlık TEXTS'te pass:true bildirilir (film.js).",
+ "texts": [
+  {
+   "id": "sig",
+   "kind": "header",
+   "text": "PLAK ARKASI · No. 002",
+   "from": null,
+   "to": [
+    18,
+    2
+   ],
+   "factpass": true
+  },
+  {
+   "id": "title1",
+   "kind": "title",
+   "text": "BOHEMIAN",
+   "from": null,
+   "to": [
+    2,
+    2
+   ]
+  },
+  {
+   "id": "title2",
+   "kind": "title",
+   "text": "RHAPSODY",
+   "from": null,
+   "to": [
+    2,
+    2
+   ]
+  },
+  {
+   "id": "artist",
+   "kind": "artist",
+   "text": "QUEEN",
+   "facts": [
+    "f1"
+   ],
+   "from": null,
+   "to": [
+    2,
+    2
+   ]
+  },
+  {
+   "id": "year",
+   "kind": "artist",
+   "text": "1975",
+   "facts": [
+    "f2"
+   ],
+   "from": null,
+   "to": [
+    2,
+    2
+   ]
+  },
+  {
+   "id": "title1_b",
+   "kind": "title",
+   "text": "BOHEMIAN",
+   "from": [
+    17,
+    3
+   ],
+   "to": [
+    18,
+    2
+   ]
+  },
+  {
+   "id": "title2_b",
+   "kind": "title",
+   "text": "RHAPSODY",
+   "from": [
+    17,
+    3
+   ],
+   "to": [
+    18,
+    2
+   ]
+  },
+  {
+   "id": "artist_b",
+   "kind": "artist",
+   "text": "QUEEN",
+   "facts": [
+    "f1"
+   ],
+   "from": [
+    17,
+    3
+   ],
+   "to": [
+    18,
+    2
+   ]
+  },
+  {
+   "id": "year_b",
+   "kind": "artist",
+   "text": "1975",
+   "facts": [
+    "f2"
+   ],
+   "from": [
+    17,
+    3
+   ],
+   "to": [
+    18,
+    2
+   ]
+  }
+ ]
+}

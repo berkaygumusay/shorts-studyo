@@ -1,0 +1,439 @@
+{
+ "s1a": [
+  {
+   "w": "Bu",
+   "start": 0.11918564,
+   "end": 0.2
+  },
+  {
+   "w": "şarkı,",
+   "start": 0.28,
+   "end": 0.84
+  },
+  {
+   "w": "Kaliforniya’ya",
+   "start": 0.9540617,
+   "end": 1.72
+  },
+  {
+   "w": "yazılmış",
+   "start": 1.72,
+   "end": 2.2
+  },
+  {
+   "w": "bir",
+   "start": 2.28,
+   "end": 2.28
+  },
+  {
+   "w": "güzelleme",
+   "start": 2.28,
+   "end": 2.84
+  },
+  {
+   "w": "değil.",
+   "start": 2.92,
+   "end": 3.16
+  }
+ ],
+ "s1b": [
+  {
+   "w": "Anlattığı",
+   "start": 0.11945967,
+   "end": 0.6
+  },
+  {
+   "w": "hikâye",
+   "start": 0.6,
+   "end": 1
+  },
+  {
+   "w": "çok",
+   "start": 1.08,
+   "end": 1.24
+  },
+  {
+   "w": "daha",
+   "start": 1.32,
+   "end": 1.48
+  },
+  {
+   "w": "karanlık.",
+   "start": 1.48,
+   "end": 2.04
+  }
+ ],
+ "s2a": [
+  {
+   "w": "Eagles,",
+   "start": 0.11985264,
+   "end": 0.68
+  },
+  {
+   "w": "Hotel",
+   "start": 0.82125545,
+   "end": 1.16
+  },
+  {
+   "w": "California’yı",
+   "start": 1.1600002,
+   "end": 1.88
+  },
+  {
+   "w": "bin",
+   "start": 1.96,
+   "end": 2.04
+  },
+  {
+   "w": "dokuz",
+   "start": 2.12,
+   "end": 2.28
+  },
+  {
+   "w": "yüz",
+   "start": 2.36,
+   "end": 2.44
+  },
+  {
+   "w": "yetmiş",
+   "start": 2.44,
+   "end": 2.68
+  },
+  {
+   "w": "altıda",
+   "start": 2.76,
+   "end": 3
+  },
+  {
+   "w": "yayımladı.",
+   "start": 3,
+   "end": 3.56
+  }
+ ],
+ "s2b": [
+  {
+   "w": "Şarkı",
+   "start": 0.11947272,
+   "end": 0.76
+  },
+  {
+   "w": "birkaç",
+   "start": 0.76000065,
+   "end": 1.08
+  },
+  {
+   "w": "ay",
+   "start": 1.16,
+   "end": 1.16
+  },
+  {
+   "w": "içinde",
+   "start": 1.24,
+   "end": 1.72
+  },
+  {
+   "w": "ABD’de",
+   "start": 1.7855808,
+   "end": 2.52
+  },
+  {
+   "w": "bir",
+   "start": 2.52,
+   "end": 2.68
+  },
+  {
+   "w": "numaraya",
+   "start": 2.76,
+   "end": 3
+  },
+  {
+   "w": "yükseldi.",
+   "start": 3,
+   "end": 3.64
+  }
+ ],
+ "s3a": [
+  {
+   "w": "Şarkıda,",
+   "start": 0.11863816,
+   "end": 0.84
+  },
+  {
+   "w": "gece",
+   "start": 0.993726,
+   "end": 1.32
+  },
+  {
+   "w": "çölde",
+   "start": 1.4,
+   "end": 1.64
+  },
+  {
+   "w": "yol",
+   "start": 1.64,
+   "end": 1.88
+  },
+  {
+   "w": "alan",
+   "start": 1.96,
+   "end": 2.12
+  },
+  {
+   "w": "yorgun",
+   "start": 2.1200001,
+   "end": 2.6
+  },
+  {
+   "w": "bir",
+   "start": 2.68,
+   "end": 2.68
+  },
+  {
+   "w": "yolcu",
+   "start": 2.76,
+   "end": 3.24
+  },
+  {
+   "w": "uzakta",
+   "start": 3.2691188,
+   "end": 3.72
+  },
+  {
+   "w": "bir",
+   "start": 3.8,
+   "end": 3.8
+  },
+  {
+   "w": "ışık",
+   "start": 3.88,
+   "end": 4.12
+  },
+  {
+   "w": "görür.",
+   "start": 4.12,
+   "end": 4.6
+  }
+ ],
+ "s3b": [
+  {
+   "w": "Geceyi",
+   "start": 0.11758859,
+   "end": 0.52
+  },
+  {
+   "w": "geçirmek",
+   "start": 0.6,
+   "end": 0.92
+  },
+  {
+   "w": "için",
+   "start": 0.92,
+   "end": 1.16
+  },
+  {
+   "w": "o",
+   "start": 1.240001,
+   "end": 1.32
+  },
+  {
+   "w": "otelde",
+   "start": 1.4,
+   "end": 1.72
+  },
+  {
+   "w": "durur.",
+   "start": 1.72,
+   "end": 1.96
+  }
+ ],
+ "s4a": [
+  {
+   "w": "İçeride",
+   "start": 0.11982265,
+   "end": 0.52
+  },
+  {
+   "w": "aynalar,",
+   "start": 0.52000034,
+   "end": 1.24
+  },
+  {
+   "w": "şampanya,",
+   "start": 1.3210969,
+   "end": 2.28
+  },
+  {
+   "w": "bitmeyen",
+   "start": 2.4297872,
+   "end": 2.84
+  },
+  {
+   "w": "bir",
+   "start": 2.92,
+   "end": 3.08
+  },
+  {
+   "w": "eğlence",
+   "start": 3.08,
+   "end": 3.4
+  },
+  {
+   "w": "vardır.",
+   "start": 3.48,
+   "end": 3.88
+  }
+ ],
+ "s4b": [
+  {
+   "w": "Ama",
+   "start": 0.11947246,
+   "end": 0.28
+  },
+  {
+   "w": "yolcu",
+   "start": 0.36,
+   "end": 0.68
+  },
+  {
+   "w": "oradan",
+   "start": 0.68000007,
+   "end": 1
+  },
+  {
+   "w": "bir",
+   "start": 1.08,
+   "end": 1.08
+  },
+  {
+   "w": "daha",
+   "start": 1.16,
+   "end": 1.24
+  },
+  {
+   "w": "çıkamaz.",
+   "start": 1.24,
+   "end": 1.96
+  }
+ ],
+ "s5a": [
+  {
+   "w": "Grup",
+   "start": 0.11993574,
+   "end": 0.36
+  },
+  {
+   "w": "şarkıyı,",
+   "start": 0.36,
+   "end": 1.08
+  },
+  {
+   "w": "Los",
+   "start": 1.2412393,
+   "end": 1.4
+  },
+  {
+   "w": "Angeles’taki",
+   "start": 1.4000001,
+   "end": 1.96
+  },
+  {
+   "w": "şatafatlı",
+   "start": 1.96,
+   "end": 2.52
+  },
+  {
+   "w": "hayatın",
+   "start": 2.6,
+   "end": 3
+  },
+  {
+   "w": "bir",
+   "start": 3.08,
+   "end": 3.16
+  },
+  {
+   "w": "yorumu",
+   "start": 3.16,
+   "end": 3.48
+  },
+  {
+   "w": "olarak",
+   "start": 3.56,
+   "end": 3.8
+  },
+  {
+   "w": "anlattı.",
+   "start": 3.8,
+   "end": 4.36
+  }
+ ],
+ "s5b": [
+  {
+   "w": "Henley’e",
+   "start": 0.11854877,
+   "end": 0.52
+  },
+  {
+   "w": "göre",
+   "start": 0.6,
+   "end": 0.76
+  },
+  {
+   "w": "ise",
+   "start": 0.76,
+   "end": 1.16
+  },
+  {
+   "w": "asıl",
+   "start": 1.3082215,
+   "end": 1.56
+  },
+  {
+   "w": "konu,",
+   "start": 1.5600001,
+   "end": 2.04
+  },
+  {
+   "w": "Amerikan",
+   "start": 2.1692674,
+   "end": 2.68
+  },
+  {
+   "w": "rüyasının",
+   "start": 2.76,
+   "end": 3.24
+  },
+  {
+   "w": "karanlık",
+   "start": 3.24,
+   "end": 3.72
+  },
+  {
+   "w": "yüzüydü.",
+   "start": 3.72,
+   "end": 4.2
+  }
+ ],
+ "s6a": [
+  {
+   "w": "Girmek",
+   "start": 0.1183866,
+   "end": 0.6
+  },
+  {
+   "w": "kolay.",
+   "start": 0.6000001,
+   "end": 0.92
+  },
+  {
+   "w": "Ya",
+   "start": 1.6670951,
+   "end": 1.82
+  },
+  {
+   "w": "çıkmak?",
+   "start": 1.82,
+   "end": 2.38
+  }
+ ]
+}

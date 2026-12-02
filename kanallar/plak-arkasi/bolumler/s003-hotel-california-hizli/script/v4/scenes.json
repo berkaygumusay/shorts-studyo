@@ -1,0 +1,160 @@
+{
+ "_": "Sahne haritası v4 (şablon v2.1, 20 ölçü). 'bars' = filmde uygulanan sıra (src/film.js B tablosu). Görüntü–cümle birebir eşleşmesi zorunlu değil; 'anlam' ekranlarında arka plan anlatılanı görselleştirir. Önceki sürümler: script/v1..v3.",
+ "scenes": [
+  {
+   "id": "poster",
+   "screen": 1,
+   "bars": [
+    1,
+    3
+   ],
+   "narration": [
+    "s1a",
+    "s1d",
+    "s1b"
+   ],
+   "image": "Afiş: gece çöl otoyolu otelin kapısına gider; tabelada HOTEL CALIFORNIA",
+   "move": "yol çizgileri vuruş başına bir adım akar; güneş vuruşta atar; CALIFORNIA sözcüğü ana cümle inince kayıt dışına kayar",
+   "in": "ilk kare (kapak)"
+  },
+  {
+   "id": "road",
+   "screen": 2,
+   "bars": [
+    4,
+    4
+   ],
+   "narration": [
+    "s2a"
+   ],
+   "image": "Uzak plan: çölde yol, ufukta titreyen tek ışık (otel küçücük)",
+   "move": "her vuruşta bir adım yaklaşma (×1,36); ışığın çevresinde kâğıt halkalar yarım vuruşta göz kırpar",
+   "in": "aşağı doğru tam çekiş (gece mürekkebi)"
+  },
+  {
+   "id": "bell",
+   "screen": 2,
+   "bars": [
+    5,
+    6
+   ],
+   "narration": [
+    "s2a",
+    "s2d",
+    "s2b"
+   ],
+   "image": "Çan kulesi yakın plan; kapının üstündeki tabelaya HOTEL CALIFORNIA basılır",
+   "move": "çan vuruşlarda sallanır, ses = gökyüzünden oyulmuş kâğıt yaylar; tabela 5. ölçünün 1,5. vuruşunda basılır",
+   "in": "kamera: hızlı yaklaşma + yukarı (yarım vuruş, yerleşmeli)"
+  },
+  {
+   "id": "door",
+   "screen": 3,
+   "bars": [
+    7,
+    9
+   ],
+   "narration": [
+    "s3a",
+    "s3d",
+    "s3b"
+   ],
+   "image": "Kapıda mum tutan kadın (silüet), arkasında gün batımı kemerleri; iki yanda otel odalarının pencereleri",
+   "move": "kadın bir mürekkep çekişiyle basılır, güneş çekilir: ışık artık elindeki mum; alev yarım vuruşta titrer, hale vuruşta nefes alır",
+   "in": "kamera: çandan kapıya iniş (1 vuruş)"
+  },
+  {
+   "id": "mirror",
+   "screen": 4,
+   "bars": [
+    10,
+    11
+   ],
+   "narration": [
+    "s4a",
+    "s4d",
+    "s4b"
+   ],
+   "image": "Alçak aynalı tavan: aynı baskı ters çevrilmiş, kâğıt derzlerle karolara bölünmüş; kadeh ve şişe yansımalarıyla birlikte",
+   "move": "kadeh üç adımda dolar (10.3, 11.1, 11.3); kabarcıklar yükselir",
+   "in": "yukarı doğru çekiş"
+  },
+  {
+   "id": "champagne",
+   "screen": 4,
+   "bars": [
+    12,
+    12
+   ],
+   "narration": [
+    "s4a",
+    "s4d",
+    "s4b"
+   ],
+   "image": "Buz kovasında pembe şampanya ve dolu kadeh; ayna tavanda kalır",
+   "move": "kamera tavandan masaya iner (1 vuruş)",
+   "in": "kamera: aşağı iniş"
+  },
+  {
+   "id": "hall",
+   "screen": 5,
+   "bars": [
+    13,
+    13
+   ],
+   "narration": [
+    "s5a"
+   ],
+   "image": "Mumlarla aydınlanan koridor: iç içe kemerler, sonunda ışık; yolcu yürüyor",
+   "move": "her vuruşta bir kemer ilerlenir ama resim aynı kalır",
+   "in": "sağa doğru çekiş, tek rakelde üç mürekkep (gül, şeftali, turuncu)"
+  },
+  {
+   "id": "run",
+   "screen": 5,
+   "bars": [
+    14,
+    15
+   ],
+   "narration": [
+    "s5a",
+    "s5d",
+    "s5b"
+   ],
+   "image": "Kapıya koşan yolcu; koridorun ucundaki çıkış hiç yaklaşmaz",
+   "move": "yarım vuruşta bir kemer; şeftali mürekkebi gitmiş, yerine mor",
+   "in": "sola doğru (ters yöne) çekiş"
+  },
+  {
+   "id": "exit",
+   "screen": 6,
+   "bars": [
+    16,
+    18
+   ],
+   "narration": [
+    "s6a",
+    "s6d",
+    "s6b"
+   ],
+   "image": "Yolcu çıkışa varır: çıkış, açılış afişinin bir baskısı. Önünde durur",
+   "move": "16. ölçüde baskı büyür (varış); 17–18'de yolcu durur, 18.1'de bir adım geri çekilir; baskıdaki ışık vuruşta atar",
+   "in": "kamera: yolcunun ardından (baskı büyür)"
+  },
+  {
+   "id": "push",
+   "screen": 7,
+   "bars": [
+    19,
+    20
+   ],
+   "narration": [
+    "s7a",
+    "s7b"
+   ],
+   "image": "Kamera afişin içine girer; yolcu afişteki yoldan otelin kapısına yürür; afiş kâğıdı doldurur",
+   "move": "tek itiş (19.1 → 20.3); 20.3'te anlatım bandı afişin mürekkepleriyle örtülür ve başlık yeniden basılır; son kare = ilk kare",
+   "in": "kamera: itiş"
+  }
+ ]
+}

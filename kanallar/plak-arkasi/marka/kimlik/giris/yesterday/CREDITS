@@ -1,0 +1,31 @@
+"Yesterday" intro page (Şarkıların Hikâyeleri · No. 001) — asset sources and licences
+=====================================================================================
+
+FONTS (all SIL Open Font License 1.1, licence URL in each file's name record 14; licence text in fonts/OFL.md,
+       which is copied from LIB/core/fonts and whose table lists only the core fonts, i.e. not Cinzel or the full IM FELL Roman TTF)
+  IM FELL English Italic — Igino Marini, (c) 2007, Reserved Font Name "IM FELL English Italic".
+    fonts/IMFellEnglish-Italic-latin.woff2 = an unmodified copy of engine/lemo-opuscar/core/fonts/f6.woff2
+    (a Latin-only subset, U+0000-00FF etc.; used only for "Yesterday", "The Beatles · 1965").
+  IM FELL English Roman — "© 2007 Igino Marini (www.iginomarini.com) With Reserved Font Name IM FELL English Roman"
+    (name record 0 read from the file).
+    fonts/IMFellEnglish-Roman.ttf = an unmodified copy of brand/kimlik/fonts/IMFeENrm28P.ttf
+    (full character set incl. Ş İ Â; series header).
+  Cinzel — "Copyright 2020 The Cinzel Project Authors (https://github.com/NDISCOVER/Cinzel)", designer Natanael Gama
+    (name records 0 and 9 read from the file).
+    fonts/Cinzel.ttf = an unmodified copy of brand/kimlik/fonts/Cinzel.ttf
+    (only the figures "001" in the series header: IM FELL has old-style figures only).
+  Files were renamed, not modified. No font was downloaded.
+
+CODE
+  src/engine.js — the stroke engine of the lemo-opuscar Watercolor Brush demo
+    (engine/lemo-opuscar/styles/watercolor/demo/engine.js), copied; only the canvas size constants changed.
+  src/paper.py — the demo's paper generator, copied; size changed to 1080×1920 and fibre count raised.
+  src/main.js — written for this page (v2; v1 kept as src/main_v1.js).
+
+PICTURE
+  Paper, strokes, washes and every painted object are generated in code (src/paper.py, src/main.js).
+  No photographs, samples, stock images or third-party artwork. No likeness of any person.
+  Song title and artist name appear under the series rule (brand/kimlik/SARKI-HIKAYELERI.md).
+
+AUDIO
+  None. The page is silent; the song is added by the user in Instagram.

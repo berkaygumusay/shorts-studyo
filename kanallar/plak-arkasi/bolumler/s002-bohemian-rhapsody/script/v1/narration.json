@@ -1,0 +1,334 @@
+{
+ "_": "Onaylı metin (kullanıcı onayı 2026-11-16, bağımsız fact-check sonrası). METNE DOKUNMA. Zamanlama (bar, beat, bars_hold, rows) üretim agent'ı tarafından doldurulur; şema HC v7 (slot s1/s2, rol cumle1/cumle2/kapanis).",
+ "template": "v3",
+ "screens_bars": {
+  "1": [
+   1,
+   3
+  ],
+  "2": [
+   4,
+   6
+  ],
+  "3": [
+   7,
+   9
+  ],
+  "4": [
+   10,
+   12
+  ],
+  "5": [
+   13,
+   16
+  ],
+  "6": [
+   17,
+   18
+  ]
+ },
+ "lines": [
+  {
+   "id": "s1a",
+   "card": 1,
+   "part": "baslik",
+   "role": "cumle1",
+   "slot": "s1",
+   "text": "Bu şarkı, annesine bir cinayeti itiraf eden bir gencin hikâyesi.",
+   "facts": [
+    "f19"
+   ],
+   "bar": 1,
+   "beat": 1.5,
+   "bars_hold": 2.875,
+   "rows": [
+    {
+     "text": "Bu şarkı, annesine bir cinayeti",
+     "bar": 1,
+     "beat": 1.5
+    },
+    {
+     "text": "itiraf eden bir gencin hikâyesi.",
+     "bar": 1,
+     "beat": 2.0
+    }
+   ],
+   "image": "Kapak: opera prosenyumu, kapalı perde, kadran 1. bölümde"
+  },
+  {
+   "id": "s1b",
+   "card": 1,
+   "part": "baslik",
+   "role": "cumle2",
+   "slot": "s2",
+   "text": "Ya da en azından öyle görünüyor.",
+   "facts": [
+    "f15"
+   ],
+   "bar": 2,
+   "beat": 4.0,
+   "bars_hold": 1.25,
+   "rows": [
+    {
+     "text": "Ya da en azından öyle görünüyor.",
+     "bar": 2,
+     "beat": 4.0
+    }
+   ],
+   "image": "Perdenin ardında bir gölge belirir; 3.1’de ikinci ışıkla ikinci gölge"
+  },
+  {
+   "id": "s2a",
+   "card": 2,
+   "part": "tarihce",
+   "role": "cumle1",
+   "slot": "s1",
+   "text": "Queen bu şarkıyı 1975’te yayımladı; sözünü ve müziğini Freddie Mercury yazmıştı.",
+   "facts": [
+    "f1",
+    "f2"
+   ],
+   "bar": 4,
+   "beat": 1.0,
+   "bars_hold": 3.0,
+   "rows": [
+    {
+     "text": "Queen bu şarkıyı 1975’te yayımladı; sözünü",
+     "bar": 4,
+     "beat": 1.0
+    },
+    {
+     "text": "ve müziğini Freddie Mercury yazmıştı.",
+     "bar": 4,
+     "beat": 1.5
+    }
+   ],
+   "image": "Kamera künyeye yaklaşır; QUEEN ◆ 1975 parlar, ibre altı bölümü dolaşır"
+  },
+  {
+   "id": "s2b",
+   "card": 2,
+   "part": "tarihce",
+   "role": "cumle2",
+   "slot": "s2",
+   "text": "Çok uzun bulundu, ama İngiltere’de dokuz hafta bir numarada kaldı.",
+   "facts": [
+    "f8",
+    "f11"
+   ],
+   "bar": 5,
+   "beat": 3.5,
+   "bars_hold": 1.375,
+   "rows": [
+    {
+     "text": "Çok uzun bulundu, ama İngiltere’de",
+     "bar": 5,
+     "beat": 3.5
+    },
+    {
+     "text": "dokuz hafta bir numarada kaldı.",
+     "bar": 5,
+     "beat": 4.0
+    }
+   ],
+   "image": "Kamera geri çekilir; dokuz rampa ışığı tek tek yanar"
+  },
+  {
+   "id": "s3a",
+   "card": 3,
+   "part": "anlam",
+   "role": "cumle1",
+   "slot": "s1",
+   "text": "Şarkıda genç bir adam, annesine bir insanı öldürdüğünü anlatır.",
+   "facts": [
+    "f19"
+   ],
+   "bar": 7,
+   "beat": 1.0,
+   "bars_hold": 3.0,
+   "rows": [
+    {
+     "text": "Şarkıda genç bir adam, annesine",
+     "bar": 7,
+     "beat": 1.0
+    },
+    {
+     "text": "bir insanı öldürdüğünü anlatır.",
+     "bar": 7,
+     "beat": 1.5
+    }
+   ],
+   "image": "Perde ortadan açılır, kamera sahneye girer: genç adam ve annesi, tek spot"
+  },
+  {
+   "id": "s3b",
+   "card": 3,
+   "part": "anlam",
+   "role": "cumle2",
+   "slot": "s2",
+   "text": "Yaptığı geri alınamaz; her şeyi bırakıp kaçmak ister.",
+   "facts": [
+    "f19"
+   ],
+   "bar": 8,
+   "beat": 3.0,
+   "bars_hold": 1.5,
+   "rows": [
+    {
+     "text": "Yaptığı geri alınamaz;",
+     "bar": 8,
+     "beat": 3.0
+    },
+    {
+     "text": "her şeyi bırakıp kaçmak ister.",
+     "bar": 8,
+     "beat": 3.5
+    }
+   ],
+   "image": "Genç adam döner, ışığın dışına doğru adım atar"
+  },
+  {
+   "id": "s4a",
+   "card": 4,
+   "part": "anlam",
+   "role": "cumle1",
+   "slot": "s1",
+   "text": "Sonra şarkı bir operaya dönüşür: sesler, onun ruhu için çekişir.",
+   "facts": [
+    "f20"
+   ],
+   "bar": 10,
+   "beat": 1.0,
+   "bars_hold": 3.0,
+   "rows": [
+    {
+     "text": "Sonra şarkı bir operaya dönüşür:",
+     "bar": 10,
+     "beat": 1.0
+    },
+    {
+     "text": "sesler, onun ruhu için çekişir.",
+     "bar": 10,
+     "beat": 1.5
+    }
+   ],
+   "image": "Koro sıraları yükselir, terazi iki yana yatar"
+  },
+  {
+   "id": "s4b",
+   "card": 4,
+   "part": "anlam",
+   "role": "cumle2",
+   "slot": "s2",
+   "text": "Önce isyan eder, sonunda sakin bir kabullenişe varır.",
+   "facts": [
+    "f21"
+   ],
+   "bar": 11,
+   "beat": 3.0,
+   "bars_hold": 1.5,
+   "rows": [
+    {
+     "text": "Önce isyan eder, sonunda",
+     "bar": 11,
+     "beat": 3.0
+    },
+    {
+     "text": "sakin bir kabullenişe varır.",
+     "bar": 11,
+     "beat": 3.5
+    }
+   ],
+   "image": "Şimşekler (isyan), sonra sakinlik: koro iner, gong halkaları"
+  },
+  {
+   "id": "s5a",
+   "card": 5,
+   "part": "anlam",
+   "role": "cumle1",
+   "slot": "s1",
+   "text": "Mercury, şarkının ne anlattığını hiçbir zaman açıkça söylemedi.",
+   "facts": [
+    "f15"
+   ],
+   "bar": 13,
+   "beat": 1.0,
+   "bars_hold": 4.0,
+   "rows": [
+    {
+     "text": "Mercury, şarkının ne anlattığını",
+     "bar": 13,
+     "beat": 1.0
+    },
+    {
+     "text": "hiçbir zaman açıkça söylemedi.",
+     "bar": 13,
+     "beat": 1.5
+    }
+   ],
+   "image": "Boş sahne: spotun altında tek mikrofon"
+  },
+  {
+   "id": "s5b",
+   "card": 5,
+   "part": "anlam",
+   "role": "cumle2",
+   "slot": "s2",
+   "text": "Brian May’e göre ise şarkıya kendinden çok şey katmıştı.",
+   "facts": [
+    "f16"
+   ],
+   "bar": 15,
+   "beat": 1.0,
+   "bars_hold": 2.0,
+   "rows": [
+    {
+     "text": "Brian May’e göre ise şarkıya",
+     "bar": 15,
+     "beat": 1.0
+    },
+    {
+     "text": "kendinden çok şey katmıştı.",
+     "bar": 15,
+     "beat": 1.5
+    }
+   ],
+   "image": "Mikrofonun ardında, fonda genç adamın gölgesi belirir (15.2: piyano girer)"
+  },
+  {
+   "id": "s6a",
+   "card": 6,
+   "part": "kapanis",
+   "role": "kapanis",
+   "slot": "s1",
+   "text": "Bir itiraf. Ama kimin?",
+   "facts": [
+    "f15",
+    "f16"
+   ],
+   "bar": 17,
+   "beat": 1.0,
+   "bars_hold": 1.25,
+   "rows": [
+    {
+     "text": "Bir itiraf. Ama kimin?",
+     "bar": 17,
+     "beat": 1.0,
+     "key": "Ama kimin?"
+    }
+   ],
+   "image": "Kamera geri çekilir, perde kapanır, ışıklar sırayla söner; sonra ekran kararır"
+  }
+ ],
+ "fade": {
+  "_": "Kapanış cümlesi okunduktan sonra: ışıklar söner, iki lake kanat kapanır; to’dan filmin sonuna kadar boş koyu zemin (ileride logo).",
+  "from": [
+   18,
+   2
+  ],
+  "to": [
+   18,
+   4
+  ]
+ }
+}

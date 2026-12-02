@@ -1,0 +1,454 @@
+{
+ "_": "ÜRETİLDİ: tools/gen_lines.mjs (narration.json + texts.json + timeline.json). Elle düzenleme.",
+ "dur": 59.373424,
+ "fade": {
+  "t0": 54.897778,
+  "t1": 56.923719
+ },
+ "lines": [
+  {
+   "id": "sig",
+   "kind": "header",
+   "text": "PLAK ARKASI · No. 001",
+   "t0": -1,
+   "t1": 54.897778,
+   "facts": [],
+   "pass": true
+  },
+  {
+   "id": "hotel",
+   "kind": "title",
+   "text": "HOTEL",
+   "t0": -1,
+   "t1": 2.856054,
+   "facts": []
+  },
+  {
+   "id": "california",
+   "kind": "title",
+   "text": "CALIFORNIA",
+   "t0": -1,
+   "t1": 2.856054,
+   "facts": []
+  },
+  {
+   "id": "artist",
+   "kind": "artist",
+   "text": "EAGLES · 1976",
+   "t0": -1,
+   "t1": 2.856054,
+   "facts": [
+    "f1"
+   ]
+  },
+  {
+   "id": "sign0",
+   "kind": "sign",
+   "text": "HOTEL CALIFORNIA",
+   "t0": -1,
+   "t1": 6.501587,
+   "facts": [],
+   "pass": true
+  },
+  {
+   "id": "s1a",
+   "kind": "narration",
+   "text": "Bu şarkı, Kaliforniya’ya yazılmış bir güzelleme değil.",
+   "t0": 0.406349,
+   "t1": 3.674558,
+   "facts": [
+    "f10"
+   ],
+   "card": 1,
+   "at": "1.1.5",
+   "voice": 2.743,
+   "voice_at": 0.307049,
+   "lead": 0.0993,
+   "rows": [
+    {
+     "text": "Bu şarkı, Kaliforniya’ya",
+     "t0": 0.406349
+    },
+    {
+     "text": "yazılmış bir güzelleme değil.",
+     "t0": 0.406349
+    }
+   ]
+  },
+  {
+   "id": "s1b",
+   "kind": "narration",
+   "text": "Anlattığı hikâye çok daha karanlık.",
+   "t0": 3.674558,
+   "t1": 6.501587,
+   "facts": [
+    "f2",
+    "f10"
+   ],
+   "card": 1,
+   "at": "2.1.5",
+   "voice": 1.809,
+   "voice_at": 3.575058,
+   "lead": 0.0995,
+   "rows": [
+    {
+     "text": "Anlattığı hikâye",
+     "t0": 3.674558
+    },
+    {
+     "text": "çok daha karanlık.",
+     "t0": 3.674558
+    }
+   ]
+  },
+  {
+   "id": "s2a",
+   "kind": "narration",
+   "text": "Eagles, Hotel California’yı 1976’da yayımladı.",
+   "t0": 6.501587,
+   "t1": 10.15873,
+   "facts": [
+    "f1"
+   ],
+   "card": 2,
+   "at": "3.1",
+   "voice": 3.081,
+   "voice_at": 6.401687,
+   "lead": 0.0999,
+   "rows": [
+    {
+     "text": "Eagles, Hotel California’yı",
+     "t0": 6.501587
+    },
+    {
+     "text": "1976’da yayımladı.",
+     "t0": 6.501587
+    }
+   ]
+  },
+  {
+   "id": "s2b",
+   "kind": "narration",
+   "text": "Şarkı birkaç ay içinde ABD’de bir numaraya yükseldi.",
+   "t0": 10.15873,
+   "t1": 13.839093,
+   "facts": [
+    "f7"
+   ],
+   "card": 2,
+   "at": "4.1.5",
+   "voice": 3.142,
+   "voice_at": 10.05913,
+   "lead": 0.0996,
+   "rows": [
+    {
+     "text": "Şarkı birkaç ay içinde",
+     "t0": 10.15873
+    },
+    {
+     "text": "ABD’de bir numaraya yükseldi.",
+     "t0": 10.15873
+    }
+   ]
+  },
+  {
+   "id": "plaque2",
+   "kind": "sign",
+   "text": "HOTEL CALIFORNIA",
+   "t0": 10.565079,
+   "t1": 13.839093,
+   "facts": []
+  },
+  {
+   "id": "s2c",
+   "kind": "narration",
+   "text": "1978’de Grammy’de Yılın Kaydı ödülünü kazandı.",
+   "t0": 13.839093,
+   "t1": 17.101497,
+   "facts": [
+    "f8"
+   ],
+   "card": 2,
+   "at": "5.2",
+   "voice": 3.006,
+   "voice_at": 13.739193,
+   "lead": 0.0999,
+   "rows": [
+    {
+     "text": "1978’de Grammy’de",
+     "t0": 13.839093
+    },
+    {
+     "text": "Yılın Kaydı ödülünü kazandı.",
+     "t0": 13.839093
+    }
+   ]
+  },
+  {
+   "id": "y1a",
+   "kind": "narration",
+   "text": "Şarkının akorlarını gitarist Don Felder, Malibu’da kiraladığı bir sahil evinde 12 telli gitarla buldu.",
+   "t0": 17.101497,
+   "t1": 22.384036,
+   "facts": [
+    "f4"
+   ],
+   "card": 3,
+   "at": "6.2",
+   "voice": 4.942,
+   "voice_at": 17.002397,
+   "lead": 0.0991,
+   "rows": [
+    {
+     "text": "Şarkının akorlarını gitarist Don Felder,",
+     "t0": 17.101497
+    },
+    {
+     "text": "Malibu’da kiraladığı bir sahil evinde",
+     "t0": 17.101497
+    },
+    {
+     "text": "12 telli gitarla buldu.",
+     "t0": 17.101497
+    }
+   ]
+  },
+  {
+   "id": "y1b",
+   "kind": "narration",
+   "text": "Demonun çalışma adı “Mexican Reggae”ydi; sözleri Don Henley, Glenn Frey’le birlikte yazdı.",
+   "t0": 22.384036,
+   "t1": 27.277642,
+   "facts": [
+    "f5",
+    "f6"
+   ],
+   "card": 3,
+   "at": "7.4.5",
+   "voice": 4.684,
+   "voice_at": 22.284836,
+   "lead": 0.0992,
+   "rows": [
+    {
+     "text": "Demonun çalışma adı",
+     "t0": 22.384036
+    },
+    {
+     "text": "“Mexican Reggae”ydi; sözleri",
+     "t0": 22.384036
+    },
+    {
+     "text": "Don Henley, Glenn Frey’le birlikte yazdı.",
+     "t0": 22.384036
+    }
+   ]
+  },
+  {
+   "id": "s3a",
+   "kind": "narration",
+   "text": "Şarkıda, gece çölde yol alan yorgun bir yolcu uzakta bir ışık görür.",
+   "t0": 27.277642,
+   "t1": 31.741678,
+   "facts": [
+    "f3"
+   ],
+   "card": 4,
+   "at": "9.2.5",
+   "voice": 3.945,
+   "voice_at": 27.178742,
+   "lead": 0.0989,
+   "rows": [
+    {
+     "text": "Şarkıda, gece çölde yol alan",
+     "t0": 27.277642
+    },
+    {
+     "text": "yorgun bir yolcu uzakta bir ışık görür.",
+     "t0": 27.277642
+    }
+   ]
+  },
+  {
+   "id": "plaque3",
+   "kind": "sign",
+   "text": "HOTEL CALIFORNIA",
+   "t0": 31.741678,
+   "t1": 33.796644,
+   "facts": [],
+   "pass": true
+  },
+  {
+   "id": "s3b",
+   "kind": "narration",
+   "text": "Geceyi geçirmek için o otelde durur.",
+   "t0": 31.741678,
+   "t1": 33.796644,
+   "facts": [
+    "f3"
+   ],
+   "card": 4,
+   "at": "10.4",
+   "voice": 1.752,
+   "voice_at": 31.643678,
+   "lead": 0.098,
+   "rows": [
+    {
+     "text": "Geceyi geçirmek için",
+     "t0": 31.741678
+    },
+    {
+     "text": "o otelde durur.",
+     "t0": 31.741678
+    }
+   ]
+  },
+  {
+   "id": "s4a",
+   "kind": "narration",
+   "text": "İçeride aynalar, şampanya, bitmeyen bir eğlence vardır.",
+   "t0": 33.796644,
+   "t1": 37.442177,
+   "facts": [
+    "f12"
+   ],
+   "card": 5,
+   "at": "11.2.5",
+   "voice": 3.345,
+   "voice_at": 33.696744,
+   "lead": 0.0999,
+   "rows": [
+    {
+     "text": "İçeride aynalar, şampanya,",
+     "t0": 33.796644
+    },
+    {
+     "text": "bitmeyen bir eğlence vardır.",
+     "t0": 33.796644
+    }
+   ]
+  },
+  {
+   "id": "s4b",
+   "kind": "narration",
+   "text": "Ama yolcu oradan bir daha çıkamaz.",
+   "t0": 37.442177,
+   "t1": 39.491338,
+   "facts": [
+    "f3",
+    "f12"
+   ],
+   "card": 5,
+   "at": "12.3",
+   "voice": 1.736,
+   "voice_at": 37.342577,
+   "lead": 0.0996,
+   "rows": [
+    {
+     "text": "Ama yolcu oradan",
+     "t0": 37.442177
+    },
+    {
+     "text": "bir daha çıkamaz.",
+     "t0": 37.442177
+    }
+   ]
+  },
+  {
+   "id": "s5a",
+   "kind": "narration",
+   "text": "Grup şarkıyı, Los Angeles’taki şatafatlı hayatın bir yorumu olarak anlattı.",
+   "t0": 39.491338,
+   "t1": 43.56644,
+   "facts": [
+    "f13"
+   ],
+   "card": 6,
+   "at": "13.1.5",
+   "voice": 3.735,
+   "voice_at": 39.391438,
+   "lead": 0.0999,
+   "rows": [
+    {
+     "text": "Grup şarkıyı, Los Angeles’taki şatafatlı",
+     "t0": 39.491338
+    },
+    {
+     "text": "hayatın bir yorumu olarak anlattı.",
+     "t0": 39.491338
+    }
+   ]
+  },
+  {
+   "id": "s5b",
+   "kind": "narration",
+   "text": "Henley’e göre ise asıl konu, Amerikan rüyasının karanlık yüzüydü.",
+   "t0": 43.56644,
+   "t1": 47.624127,
+   "facts": [
+    "f2",
+    "f10"
+   ],
+   "card": 6,
+   "at": "14.2.5",
+   "voice": 3.595,
+   "voice_at": 43.46764,
+   "lead": 0.0988,
+   "rows": [
+    {
+     "text": "Henley’e göre ise asıl konu,",
+     "t0": 43.56644
+    },
+    {
+     "text": "Amerikan rüyasının karanlık yüzüydü.",
+     "t0": 43.56644
+    }
+   ]
+  },
+  {
+   "id": "s5c",
+   "kind": "narration",
+   "text": "Henley, şarkıyı “masumiyetten deneyime bir yolculuk” diye tanımladı.",
+   "t0": 47.624127,
+   "t1": 51.664399,
+   "facts": [
+    "f10"
+   ],
+   "card": 6,
+   "at": "15.3.5",
+   "voice": 3.61,
+   "voice_at": 47.526327,
+   "lead": 0.0978,
+   "rows": [
+    {
+     "text": "Henley, şarkıyı “masumiyetten",
+     "t0": 47.624127
+    },
+    {
+     "text": "deneyime bir yolculuk” diye tanımladı.",
+     "t0": 47.624127
+    }
+   ]
+  },
+  {
+   "id": "s6a",
+   "kind": "narration",
+   "text": "Girmek kolay. Ya çıkmak?",
+   "t0": 51.664399,
+   "t1": 54.897778,
+   "facts": [
+    "f3"
+   ],
+   "card": 7,
+   "at": "16.4.5",
+   "voice": 2.082,
+   "voice_at": 51.565699,
+   "lead": 0.0987,
+   "rows": [
+    {
+     "text": "Girmek kolay. Ya çıkmak?",
+     "t0": 51.664399
+    }
+   ]
+  }
+ ]
+}

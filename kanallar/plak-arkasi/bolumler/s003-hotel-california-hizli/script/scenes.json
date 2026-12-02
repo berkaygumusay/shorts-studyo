@@ -1,0 +1,148 @@
+{
+ "_hizli": "ESKİ (v8, 11 sahne, eski ölçüler). Hızlı sürüm pilotunda (2026-11-21) geçerli değil: 15 cümle / 15 görüntü; görüntü listesi script/narration.json 'image' alanlarında, sahne tablosu ve olaylar src/film.js (SCENES, B: cümle başı + yarım vuruşlar) ve src/newscenes.js'te.",
+ "_": "Sahne haritası v8 (G14): her cümleye kendi görüntüsü, her ölçüde bir olay. bars = [başlangıç, bitiş] (ondalık = vuruş/4 değil: 7.15 = ölçü 7 vuruş 1,5 gibi okunur). Kod: src/film.js SCENES / B. Önceki: script/v7/scenes.json.",
+ "scenes": [
+  {
+   "id": "P1",
+   "narration": [
+    "s1a"
+   ],
+   "bars": [
+    1.15,
+    2.4
+   ],
+   "image": "Afiş (kapak, kare 0,1 aynı)",
+   "events": "1.1→2.1 yavaş aşağı kayma; 1.2,5 CALIFORNIA kayar; 2.1 ikinci sarsıntı + güneş parlar; 2.1'den kapıya itiş başlar (başlık künyenin altına kayar)"
+  },
+  {
+   "id": "P2",
+   "narration": [
+    "s1b"
+   ],
+   "bars": [
+    2.4,
+    4.1
+   ],
+   "image": "Kapı yakın plan (aynı itiş devam eder, ×2,25)",
+   "events": "3.1→3.3 güneş ufkun altına iner; 3.3 kemerler sağa çekişle gece mavisine yeniden mürekkeplenir, odalar söner"
+  },
+  {
+   "id": "P3",
+   "narration": [
+    "s2a"
+   ],
+   "bars": [
+    4.1,
+    5.3
+   ],
+   "image": "Gece çöl yolu, uzakta otel ışığı",
+   "events": "aşağı tam çekiş; her vuruşta bir adım yaklaşma (6 adım); kâğıt halkalar; 5.1'den odalar yarım vuruşta bir bir yanar"
+  },
+  {
+   "id": "P4",
+   "narration": [
+    "s2b"
+   ],
+   "bars": [
+    5.3,
+    7.15
+   ],
+   "image": "Çan yakın plan, tabela",
+   "events": "5.3 kamera yukarı çana; 5.3,5 tabelaya HOTEL CALIFORNIA basılır; çan her vuruşta sallanır, ses halkaları; 6.1 ve 7.1 kamera adımı; yavaş itiş"
+  },
+  {
+   "id": "P5",
+   "narration": [
+    "s3a"
+   ],
+   "bars": [
+    7.15,
+    9.1
+   ],
+   "image": "Yorgun yolcu (arkadan) gece yolunda uzaktaki ışığa yürür",
+   "events": "aşağı tam çekiş; her vuruşta bir adım; yol çizgileri akar; sürekli yaklaşma; 8.1 ışıkta kâğıt halkalar; 8.3 ışık parlar"
+  },
+  {
+   "id": "P6",
+   "narration": [
+    "s3b"
+   ],
+   "bars": [
+    9.1,
+    10.2
+   ],
+   "image": "Kapıda mumlu kadın; yolcu soldan gelip durur",
+   "events": "sola tam çekiş; 9.1–9.3 iki adım; 9.2 kadın basılır; 9.3 durur, mum parlar (halkalar 9.3–10.1); yavaş itiş"
+  },
+  {
+   "id": "P7",
+   "narration": [
+    "s4a"
+   ],
+   "bars": [
+    10.2,
+    11.45
+   ],
+   "image": "Aynalı tavan + pembe şampanya masası",
+   "events": "yukarı tam çekiş; 10.3 yansıma basılır; 10.4, 11.2, 11.3,5 kadeh dolar; kabarcıklar; yavaş itiş"
+  },
+  {
+   "id": "P8",
+   "narration": [
+    "s4b"
+   ],
+   "bars": [
+    11.45,
+    13.15
+   ],
+   "image": "Mumlu sıcak koridor; yolcu koşar",
+   "events": "sağa üç mürekkepli çekiş; yarım vuruşta bir kemer; koşu adımları; 12.3 koridor sonundaki güneş parlar"
+  },
+  {
+   "id": "P9",
+   "narration": [
+    "s5a"
+   ],
+   "bars": [
+    13.15,
+    15.15
+   ],
+   "image": "Otelin gece ışıkları ve palmiyeler (dışarıdan)",
+   "events": "aşağı tam çekiş; odalar yarım vuruşta yanıp söner; yanal kaydırma; 14.1 bütün odalar yanar; 14.3 kamera çan kulesine çıkar; 15.1 güneş parlar"
+  },
+  {
+   "id": "P10",
+   "narration": [
+    "s5b"
+   ],
+   "bars": [
+    15.15,
+    17.1
+   ],
+   "image": "Koridorun sonunda açılış afişinin baskısı; yolcu varır",
+   "events": "sola yeniden mürekkepleme çekişi (gül/mor); 15.1,5–16.1 koşup varır; 16.1 baskı karanlık yüzüne çevrilir (rakel); 16.3 geri adım; 17.1 yeniden yaklaşır"
+  },
+  {
+   "id": "P11",
+   "narration": [
+    "s6a"
+   ],
+   "bars": [
+    17.1,
+    18.15
+   ],
+   "image": "Kamera karanlık baskının içine girer; yolcu yoldan kapıya yürür",
+   "events": "tek itiş (17.1→18.1,5), itiş sönme boyunca kapıya doğru sürer"
+  },
+  {
+   "id": "fade",
+   "narration": [],
+   "bars": [
+    18.15,
+    19
+   ],
+   "image": "Sönme 18.1,5→18.4 (2,03 sn); 18.4→son 0,81 sn düz koyu zemin (logo alanı)",
+   "events": "koyu mürekkebin saydam sırı, ease"
+  }
+ ]
+}

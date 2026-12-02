@@ -1,0 +1,86 @@
+{
+ "_": "Anlatım dışındaki ekran yazıları. from/to = [bar, beat]; from null = ilk karede hazır. v8: başlık kapak kadrajında 2.1'e kadar okunur (sonra itişte pass, yalnız bütünüyle görünürken); künye sönmenin başında (18.1,5) biter; tabela çan (plaque2) ve kapı (plaque3) sahnelerinde okunur. pass = okunması beklenmeyen tabela.",
+ "texts": [
+  {
+   "id": "sig",
+   "kind": "header",
+   "text": "PLAK ARKASI · No. 001",
+   "from": null,
+   "to": [
+    18,
+    1.5
+   ],
+   "factpass": true
+  },
+  {
+   "id": "hotel",
+   "kind": "title",
+   "text": "HOTEL",
+   "from": null,
+   "to": [
+    2,
+    1
+   ]
+  },
+  {
+   "id": "california",
+   "kind": "title",
+   "text": "CALIFORNIA",
+   "from": null,
+   "to": [
+    2,
+    1
+   ]
+  },
+  {
+   "id": "artist",
+   "kind": "artist",
+   "text": "EAGLES · 1976",
+   "facts": [
+    "f1"
+   ],
+   "from": null,
+   "to": [
+    2,
+    1
+   ]
+  },
+  {
+   "id": "sign0",
+   "kind": "sign",
+   "text": "HOTEL CALIFORNIA",
+   "from": null,
+   "to": [
+    4,
+    1
+   ],
+   "pass": true
+  },
+  {
+   "id": "plaque2",
+   "kind": "sign",
+   "text": "HOTEL CALIFORNIA",
+   "from": [
+    5,
+    3.5
+   ],
+   "to": [
+    7,
+    1.5
+   ]
+  },
+  {
+   "id": "plaque3",
+   "kind": "sign",
+   "text": "HOTEL CALIFORNIA",
+   "from": [
+    9,
+    1
+   ],
+   "to": [
+    10,
+    2
+   ]
+  }
+ ]
+}
