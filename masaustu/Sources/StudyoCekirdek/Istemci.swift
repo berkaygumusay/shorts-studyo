@@ -95,7 +95,7 @@ public protocol AnimasyonAPI: Sendable {
     func animasyonStilSec(bolum: String, id: String) async -> ApiSonuc<AnimasyonStilSecimYaniti>
     func animasyonMetinDuzelt(bolum: String, not: String) async -> ApiSonuc<AnimasyonKabulYaniti>
     func animasyonMetinOnayla(bolum: String, sha: String) async -> AnimasyonMetinOnaySonucu
-    func animasyonSurdur(bolum: String) async -> ApiSonuc<AnimasyonKabulYaniti>
+    func animasyonSurdur(bolum: String, sha: String?) async -> ApiSonuc<AnimasyonKabulYaniti>
     func animasyonMuzikSec(bolum: String, kimlik: String, tekrarIzin: Bool?) async -> ApiSonuc<AnimasyonMuzikYaniti>
     func animasyonMedya(bolum: String, anahtar: String) async -> ApiSonuc<Data>
     func animasyonMedyaURL(bolum: String, anahtar: String) -> URL?
@@ -1213,7 +1213,7 @@ public extension AnimasyonAPI {
     func animasyonStilSec(bolum: String, id: String) async -> ApiSonuc<AnimasyonStilSecimYaniti> { animasyonYok() }
     func animasyonMetinDuzelt(bolum: String, not: String) async -> ApiSonuc<AnimasyonKabulYaniti> { animasyonYok() }
     func animasyonMetinOnayla(bolum: String, sha: String) async -> AnimasyonMetinOnaySonucu { .sonuc(animasyonYok()) }
-    func animasyonSurdur(bolum: String) async -> ApiSonuc<AnimasyonKabulYaniti> { animasyonYok() }
+    func animasyonSurdur(bolum: String, sha: String?) async -> ApiSonuc<AnimasyonKabulYaniti> { animasyonYok() }
     func animasyonMuzikSec(bolum: String, kimlik: String, tekrarIzin: Bool?) async -> ApiSonuc<AnimasyonMuzikYaniti> { animasyonYok() }
     func animasyonMedya(bolum: String, anahtar: String) async -> ApiSonuc<Data> { animasyonYok() }
     func animasyonMedyaURL(bolum: String, anahtar: String) -> URL? { nil }
@@ -1315,10 +1315,15 @@ public extension Istemci {
         return .sonuc(.hata(durum: yanit.durum, ileti: hataIletisi(yanit, cakismalar: Self.animasyonHatalari)))
     }
 
-    func animasyonSurdur(bolum: String) async -> ApiSonuc<AnimasyonKabulYaniti> {
-        await adli(bolum) {
-            await post(AnimasyonKabulYaniti.self, "/api/bolum/\(bolum)/surdur", Optional<Bos2>.none,
-                       cakismalar: Self.animasyonHatalari)
+    func animasyonSurdur(bolum: String, sha: String? = nil) async -> ApiSonuc<AnimasyonKabulYaniti> {
+        if let sha, !animasyonShaGecerli(sha) {
+            return .hata(durum: 400, ileti: Self.GECERSIZ_AD)
+        }
+        let govde = sha.map { MetinUcretOnayGovdesi(metinSha: $0) }
+        return await adli(bolum) {
+            await post(AnimasyonKabulYaniti.self, "/api/bolum/\(bolum)/surdur", govde,
+                       cakismalar: Self.animasyonHatalari +
+                           [(409, "metin_degisti", "Metin değişti. Güncel metni yeniden incele ve onayla.")])
         }
     }
 

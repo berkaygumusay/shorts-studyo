@@ -206,9 +206,22 @@ public struct AnimasyonAdimi: Decodable, Equatable, Sendable {
     public let durum: String
 }
 
-public struct AnimasyonOCRBulgusu: Equatable, Sendable {
-    public let zaman: String
+public struct AnimasyonOCRBulgusu: Decodable, Equatable, Sendable {
+    public let t: Double?
     public let metin: String
+    /// Sunucu yeni türler ekleyebilir. Gösterilecek metin türden bağımsızdır.
+    public let tur: String
+    public let ileti: String
+}
+
+public struct AnimasyonOCRDenetimi: Decodable, Equatable, Sendable {
+    /// İstemcinin henüz tanımadığı durumlar da okunabilir.
+    public let durum: String
+    public let zaman: String?
+    public let kareSayisi: Int
+    public let bulgular: [AnimasyonOCRBulgusu]
+
+    enum CodingKeys: String, CodingKey { case durum, zaman, kareSayisi = "kare_sayisi", bulgular }
 }
 
 public struct AnimasyonBolumu: Decodable, Equatable, Sendable {
@@ -220,7 +233,26 @@ public struct AnimasyonBolumu: Decodable, Equatable, Sendable {
     public let adimlar: [AnimasyonAdimi]
     public let stil: AnimasyonStili
     public let metin: AnimasyonMetni
+    public let ocr: AnimasyonOCRDenetimi?
     public let medya: [String: String]
+    private let ocrAlaniVar: Bool
+
+    enum CodingKeys: String, CodingKey { case bolum, kanal, sinif, asama, durum, adimlar, stil, metin, ocr, medya }
+
+    public init(from decoder: Decoder) throws {
+        let alanlar = try decoder.container(keyedBy: CodingKeys.self)
+        bolum = try alanlar.decode(String.self, forKey: .bolum)
+        kanal = try alanlar.decode(String.self, forKey: .kanal)
+        sinif = try alanlar.decode(String.self, forKey: .sinif)
+        asama = try alanlar.decode(String.self, forKey: .asama)
+        durum = try alanlar.decode(String.self, forKey: .durum)
+        adimlar = try alanlar.decode([AnimasyonAdimi].self, forKey: .adimlar)
+        stil = try alanlar.decode(AnimasyonStili.self, forKey: .stil)
+        metin = try alanlar.decode(AnimasyonMetni.self, forKey: .metin)
+        ocr = try alanlar.decodeIfPresent(AnimasyonOCRDenetimi.self, forKey: .ocr)
+        medya = try alanlar.decode([String: String].self, forKey: .medya)
+        ocrAlaniVar = alanlar.contains(.ocr)
+    }
 
     public func adimDurumu(_ asama: String) -> String? { adimlar.last { $0.asama == asama }?.durum }
 
@@ -230,12 +262,23 @@ public struct AnimasyonBolumu: Decodable, Equatable, Sendable {
 
     public var stilOnayiBekliyor: Bool { asama == "stil" && durum == "bekliyor" && stil.secim == nil }
     public var metinOnayiBekliyor: Bool { asama == "ucret" && durum == "hazir" }
-    public var ocrReddedildi: Bool { adimDurumu("ocr") == "hata" }
-    public var paketHazir: Bool { asama == "paket" && durum == "bitti" && adimDurumu("ocr") == "bitti" }
+    public var ocrReddedildi: Bool {
+        ocrAlaniVar ? ocr?.durum == "ret" : adimDurumu("ocr") == "hata"
+    }
+    public var ocrUyarisi: String? {
+        if ocr?.durum == "yapilamadi" { return "OCR denetimi yapılamadı. Paket ve yükleme kapalı." }
+        if ocrReddedildi { return "Ekran metni denetimden geçmedi. Paket ve yükleme kapalı." }
+        return nil
+    }
+    public var paketHazir: Bool {
+        asama == "paket" && durum == "bitti" && adimDurumu("ocr") == "bitti" &&
+            !ocrReddedildi && ocr?.durum != "yapilamadi"
+    }
     public var youtubeTeslimiHazir: Bool { paketHazir && medyaVar("youtube") }
     var yapimDurdu: Bool {
         durum == "hata" && ["ses", "zamanlama", "muzik", "yapim", "ocr", "karistir", "paket"].contains(asama)
     }
+    var sesTekrariGerekli: Bool { asama == "ses" && durum == "hata" && adimDurumu("ses") != "bitti" }
     public var muzikDegistirilebilir: Bool {
         adimDurumu("zamanlama") == "bitti" && (paketHazir || yapimDurdu)
     }
@@ -273,8 +316,8 @@ public struct AnimasyonBolumu: Decodable, Equatable, Sendable {
 
     public func ocrBulgulari(olaylar: [Olay]) -> [AnimasyonOCRBulgusu] {
         guard ocrReddedildi else { return [] }
-        // Backend ilk reddi satır satır, sonraki hataları bir satıra sıkıştırarak yayımlar.
-        // Başarılı bir OCR'den önceki bulgular sonraki denetime taşınmaz.
+        if let ocr { return ocr.bulgular }
+        // Eski sunucularda başarılı bir OCR'den önceki bulgular sonraki denetime taşınmaz.
         let onEk = "onaysız ekran metni: "
         for olay in olaylar.reversed() {
             if olay.tur == .adim && olay.ileti == "ekran metni doğrulandı" { return [] }
@@ -285,7 +328,7 @@ public struct AnimasyonBolumu: Decodable, Equatable, Sendable {
                       let zaman = Double(satir[..<ayrac.lowerBound]), zaman.isFinite, zaman >= 0 else { return nil }
                 let metin = satir[ayrac.upperBound...]
                 guard !metin.isEmpty else { return nil }
-                return AnimasyonOCRBulgusu(zaman: String(satir[..<ayrac.lowerBound]), metin: String(metin))
+                return AnimasyonOCRBulgusu(t: zaman, metin: String(metin), tur: "onaysiz", ileti: "Onaysız ekran metni")
             }
         }
         return []

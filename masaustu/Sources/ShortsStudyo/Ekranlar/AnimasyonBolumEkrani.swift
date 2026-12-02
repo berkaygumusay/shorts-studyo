@@ -15,10 +15,12 @@ struct AnimasyonBolumEkrani: View {
     let depo: URL?
     let onizleme: Bool
     let onizlemePaketi: AnimasyonPaketi?
+    let onizlemeSesTekrarOnayiAcik: Bool
 
     init(oturum: BolumOturumu, model: StudyoModeli? = nil, depo: URL? = nil, onizleme: Bool = false,
-         onizlemePaketi: AnimasyonPaketi? = nil) {
+         onizlemePaketi: AnimasyonPaketi? = nil, onizlemeSesTekrarOnayiAcik: Bool = false) {
         self.model = model; self.depo = depo; self.onizleme = onizleme; self.onizlemePaketi = onizlemePaketi
+        self.onizlemeSesTekrarOnayiAcik = onizlemeSesTekrarOnayiAcik
         _oturum = State(initialValue: oturum)
     }
 
@@ -36,7 +38,9 @@ struct AnimasyonBolumEkrani: View {
                     AnimasyonBaslik(ad: karakter ?? bolum.bolum, aciklama: "Bölüm üretimi")
                     serit(bolum)
                     suAn(bolum)
-                    if bolum.ocrReddedildi { ocrUyarisi(bolum) }
+                    if let uyari = bolum.ocrUyarisi {
+                        ocrUyarisi(uyari, bulgular: bolum.ocrBulgulari(olaylar: oturum.olaylar))
+                    }
                     bolumIcerigi(bolum)
                     surdurme
                     gunluk
@@ -56,7 +60,10 @@ struct AnimasyonBolumEkrani: View {
             else if let kimlik = oturum.muzikTekrarOnayi { AnimasyonMuzikOnaySayfasi(oturum: oturum, kimlik: kimlik) }
         }
         .hareket(Tema.Hareket.kesifGecisi, deger: onayAcik, azaltincaDurgun: true)
-        .task { await oturum.baslat() }
+        .task {
+            await oturum.baslat()
+            if onizlemeSesTekrarOnayiAcik, !Task.isCancelled { oturum.sesTekrarOnayiniAc() }
+        }
         .task(id: oturum.bolum?.muzikDegistirilebilir) {
             if oturum.bolum?.muzikDegistirilebilir == true, model?.yetenek("muzik_kitapligi") == true { await oturum.muzikleriOku() }
         }
@@ -177,24 +184,27 @@ struct AnimasyonBolumEkrani: View {
         }
     }
 
-    private func ocrUyarisi(_ bolum: AnimasyonBolumu) -> some View {
-        let bulgular = bolum.ocrBulgulari(olaylar: oturum.olaylar)
-        return AnimasyonPanel {
+    private func ocrUyarisi(_ uyari: String, bulgular: [AnimasyonOCRBulgusu]) -> some View {
+        AnimasyonPanel {
             SayfaBolumu(metin: "OCR denetimi")
-            HataKutusu(ileti: bulgular.isEmpty
-                ? "Ekran metni denetimden geçmedi. Paket ve yükleme kapalı."
-                : "Onaysız ekran metni bulundu. Paket ve yükleme kapalı.")
+            HataKutusu(ileti: uyari)
             ForEach(bulgular.indices, id: \.self) { sira in
                 let bulgu = bulgular[sira]
-                Text(verbatim: "\(bulgu.zaman) sn · \(bulgu.metin)")
-                    .font(Tema.Yazi.govde).foregroundStyle(Tema.acik).textSelection(.enabled)
+                let zaman = bulgu.t.map { "\($0.formatted(.number.precision(.fractionLength(0...3)))) sn · " } ?? ""
+                VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+                    Text(verbatim: zaman + bulgu.ileti).font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
+                    if !bulgu.metin.isEmpty {
+                        Text(verbatim: bulgu.metin).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+                    }
+                }
+                .textSelection(.enabled)
             }
         }
     }
 
     @ViewBuilder private var surdurme: some View {
-        if oturum.sesTekrarOnaylanabilir {
-            Button("Seslendirmeyi yeniden dene…", action: oturum.sesTekrarOnayiniAc).dugme(.ikincil, .orta)
+        if oturum.sesTekrarOnayiAcilabilir {
+            Button("Ücretli seslendirmeyi yeniden dene…", action: oturum.sesTekrarOnayiniAc).dugme(.ikincil, .orta)
         } else if oturum.ucretsizSurdurulebilir {
             Button("Yapımı sürdür") { Task { await oturum.ucretsizSurdur() } }.dugme(.ikincil, .orta)
         }

@@ -129,6 +129,9 @@ struct SunucuOrnekSozlesmeTestleri {
         #expect(bolum.metin.sha == "62ded41edeb92bec011843c4f8866323cd06b430768e7bf784325370330e45a8")
         let ucret = try #require(bolum.metin.ucret)
         #expect(ucret.ucretliKarakter == 25 && ucret.onbellekKarakter == 7 && ucret.tahminiTutar == nil)
+        let ocr = try #require(bolum.ocr)
+        #expect(ocr.durum == "gecti" && ocr.zaman == "2026-12-02T00:00:00.000Z")
+        #expect(ocr.kareSayisi == 11 && ocr.bulgular.isEmpty)
         #expect(bolum.medya["kare-5"] == "/api/bolum/ornek-promiyer-1-cagla/medya/kare-5")
         #expect(bolum.paketHazir && bolum.youtubeTeslimiHazir)
         for anahtar in ["youtube", "instagram", "kapak", "final", "contact"] {

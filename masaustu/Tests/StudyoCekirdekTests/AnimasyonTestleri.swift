@@ -5,11 +5,13 @@ import Testing
 struct AnimasyonTestleri {
     static func bolum(ucret: String = #"{"ucretli_karakter":1240,"onbellek_karakter":300,"tahmini_tutar":null}"#,
                       sha: String? = String(repeating: "a", count: 64), asama: String = "ucret",
-                      durum: String = "hazir", adimlar: String = "[]") -> String {
+                      durum: String = "hazir", adimlar: String = "[]",
+                      ocr: String? = nil, medya: String = "{}") -> String {
         let shaAlani = sha.map { "\"\($0)\"" } ?? "null"
+        let ocrAlani = ocr.map { "\"ocr\":\($0)," } ?? ""
         return """
         {"bolum":"ornek","kanal":"ornek-a","sinif":"ornek","asama":"\(asama)","durum":"\(durum)",
-         "adimlar":\(adimlar),"stil":{"oneriler":[],"secim":null},"medya":{},
+         "adimlar":\(adimlar),"stil":{"oneriler":[],"secim":null},\(ocrAlani)"medya":\(medya),
          "metin":{"narration":{"baslik":"Örnek","lines":[{"id":"hook","text":"Örnek anlatım","facts":[]}]},"sha":\(shaAlani),"ucret":\(ucret)}}
         """
     }
@@ -210,10 +212,11 @@ struct AnimasyonTestleri {
         #expect(test.istekler.map(\.metot) == ["GET"])
     }
 
-    @MainActor @Test func sesHatasiniSurdurmekAyriUcretOnayiIster() async {
+    @MainActor @Test func sesHatasiniSurdurmekAyriUcretOnayiIster() async throws {
         let test = IstemciTestleri()
+        let sha = String(repeating: "b", count: 64)
         let adimlar = #"[{"asama":"ses","durum":"hata"}]"#
-        let api = test.kur([SahteProtokol.json(200, Self.bolum(asama: "ses", durum: "hata", adimlar: adimlar)),
+        let api = test.kur([SahteProtokol.json(200, Self.bolum(sha: sha, asama: "ses", durum: "hata", adimlar: adimlar)),
                             SahteProtokol.json(200, #"{"kabul":true}"#),
                             SahteProtokol.json(200, Self.bolum(asama: "ses", durum: "sirada"))])
         let oturum = BolumOturumu(api: api, kimlik: "ornek", akisAcik: false)
@@ -226,6 +229,116 @@ struct AnimasyonTestleri {
         #expect(test.istekler.count == 1)
         await oturum.sesTekrarOnayiniGonder()
         #expect(test.istekler.map { $0.url.path } == ["/api/bolum/ornek", "/api/bolum/ornek/surdur", "/api/bolum/ornek"])
+        let post = try #require(test.istekler.first { $0.metot == "POST" })
+        #expect(test.metin(post.govde) == #"{"metin_sha256":"\#(sha)","ucretli_onay":true}"#)
+    }
+
+    @MainActor @Test func sesBitmisseSurdurmedeUcretliOnayGonderilmez() async throws {
+        let test = IstemciTestleri()
+        let bolum = Self.bolum(ucret: "null", asama: "ocr", durum: "hata",
+                              adimlar: #"[{"asama":"ses","durum":"bitti"},{"asama":"ocr","durum":"hata"}]"#)
+        let api = test.kur([SahteProtokol.json(200, bolum), SahteProtokol.json(200, #"{"kabul":true}"#),
+                            SahteProtokol.json(200, Self.bolum(asama: "ocr", durum: "sirada"))])
+        let oturum = BolumOturumu(api: api, kimlik: "ornek", akisAcik: false)
+        await oturum.baslat()
+        #expect(oturum.ucretsizSurdurulebilir)
+        oturum.sesTekrarOnayiniAc()
+        #expect(oturum.sesTekrarOnayi == nil)
+        await oturum.ucretsizSurdur()
+        #expect(test.istekler.map(\.metot) == ["GET", "POST", "GET"])
+        let post = try #require(test.istekler.first { $0.metot == "POST" })
+        #expect(post.url.path == "/api/bolum/ornek/surdur")
+        #expect(test.metin(post.govde) == "{}")
+    }
+
+    @MainActor @Test func sesTekrarindaUcretYokkenOnayGonderilmez() async {
+        let test = IstemciTestleri()
+        let bolum = Self.bolum(ucret: "null", asama: "ses", durum: "hata")
+        let api = test.kur([SahteProtokol.json(200, bolum)])
+        let oturum = BolumOturumu(api: api, kimlik: "ornek", akisAcik: false)
+        await oturum.baslat()
+        oturum.sesTekrarOnayiniAc()
+        #expect(oturum.sesTekrarOnayi != nil)
+        #expect(!oturum.sesTekrarOnaylanabilir)
+        await oturum.sesTekrarOnayiniGonder()
+        await oturum.ucretsizSurdur()
+        #expect(test.istekler.map(\.metot) == ["GET"])
+    }
+
+    @MainActor @Test(arguments: [409, 422])
+    func sesTekrariReddedilinceBolumYenidenOkunurVeOnaySifirlanir(durum: Int) async {
+        let test = IstemciTestleri()
+        let eski = Self.bolum(asama: "ses", durum: "hata")
+        let yeniSha = String(repeating: "c", count: 64)
+        let yeni = Self.bolum(sha: yeniSha, asama: "ses", durum: "hata")
+        let kod = durum == 409 ? "metin_degisti" : "ucretli_onay_gerekli"
+        let api = test.kur([SahteProtokol.json(200, eski),
+                            SahteProtokol.json(durum, #"{"kod":"\#(kod)","hata":"Reddedildi"}"#),
+                            SahteProtokol.json(200, yeni)])
+        let oturum = BolumOturumu(api: api, kimlik: "ornek", akisAcik: false)
+        await oturum.baslat()
+        oturum.sesTekrarOnayiniAc()
+        await oturum.sesTekrarOnayiniGonder()
+        #expect(oturum.hata?.contains(durum == 409 ? "Metin değişti" : "ücretli seslendirme") == true)
+        #expect(oturum.bolum?.metin.sha == yeniSha)
+        #expect(oturum.sesTekrarOnayi == nil)
+        await oturum.sesTekrarOnayiniGonder()
+        #expect(test.istekler.map(\.metot) == ["GET", "POST", "GET"])
+        oturum.sesTekrarOnayiniAc()
+        #expect(oturum.sesTekrarOnayi?.sha == yeniSha)
+    }
+
+    @Test(arguments: ["yok", "gecti", "ret", "yapilamadi", "gelecek"])
+    func kaliciOcrAcikKumeOlarakCozulur(durum: String) throws {
+        let ocr = """
+        {"durum":"\(durum)","zaman":"2026-12-02T00:00:00.000Z","kare_sayisi":11,"yeni_alan":true,"bulgular":[
+          {"t":1.25,"metin":"REKLAM","tur":"onaysiz","ileti":"Onaysız yazı bulundu.","ek":true},
+          {"t":2,"metin":"Başlık","tur":"eksik","ileti":"Ekran cümlesi eksik."},
+          {"t":3,"metin":"Örnek","tur":"guvenli_alan","ileti":"Yazı güvenli alanın dışında."},
+          {"t":null,"metin":"","tur":"kunye","ileti":"Künye bulunamadı."},
+          {"t":null,"metin":"Örnek","tur":"gelecek","ileti":"Yeni OCR bulgusu."}
+        ]}
+        """
+        let bolum = try StudyoJSON.coz(AnimasyonBolumu.self, Data(Self.bolum(ocr: ocr).utf8))
+        let denetim = try #require(bolum.ocr)
+        #expect(denetim.durum == durum)
+        #expect(denetim.zaman == "2026-12-02T00:00:00.000Z")
+        #expect(denetim.kareSayisi == 11)
+        #expect(denetim.bulgular.map(\.tur) == ["onaysiz", "eksik", "guvenli_alan", "kunye", "gelecek"])
+        #expect(denetim.bulgular.first?.t == 1.25)
+        #expect(denetim.bulgular.last?.t == nil)
+        #expect(denetim.bulgular.last?.ileti == "Yeni OCR bulgusu.")
+        #expect(bolum.ocrBulgulari(olaylar: []) == (durum == "ret" ? denetim.bulgular : []))
+        #expect((bolum.ocrUyarisi != nil) == ["ret", "yapilamadi"].contains(durum))
+    }
+
+    @Test(arguments: ["null", #"{"durum":"yok","zaman":null,"kare_sayisi":0,"bulgular":[]}"#])
+    func kaliciOcrAlaniVarsaEskiOlaydanUyariCikmaz(ocr: String) throws {
+        let json = Self.bolum(asama: "ocr", durum: "hata", adimlar: #"[{"asama":"ocr","durum":"hata"}]"#, ocr: ocr)
+        let bolum = try StudyoJSON.coz(AnimasyonBolumu.self, Data(json.utf8))
+        let olay = Olay(sira: 9, zaman: "2026-12-03T12:00:00Z", tur: .hata, ileti: "onaysız ekran metni: 1.25 sn: REKLAM")
+        #expect((bolum.ocr == nil) == (ocr == "null"))
+        #expect(bolum.ocr?.zaman == nil)
+        #expect(bolum.ocrUyarisi == nil)
+        #expect(bolum.ocrBulgulari(olaylar: [olay]).isEmpty)
+    }
+
+    @Test(arguments: ["gecti", "ret", "yapilamadi"])
+    func kaliciOcrPaketVeYuklemeKapisi(durum: String) throws {
+        let ocr = #"{"durum":"\#(durum)","zaman":null,"kare_sayisi":0,"bulgular":[]}"#
+        let medya = #"{"youtube":"/api/bolum/ornek/medya/youtube"}"#
+        for adim in ["bitti", "hata"] {
+            let json = Self.bolum(asama: "paket", durum: "bitti", adimlar: #"[{"asama":"ocr","durum":"\#(adim)"}]"#,
+                                  ocr: ocr, medya: medya)
+            let bolum = try StudyoJSON.coz(AnimasyonBolumu.self, Data(json.utf8))
+            #expect(bolum.medyaVar("youtube"))
+            let hazir = durum == "gecti" && adim == "bitti"
+            #expect(bolum.paketHazir == hazir)
+            #expect(bolum.youtubeTeslimiHazir == hazir)
+            if durum == "yapilamadi" {
+                #expect(bolum.ocrUyarisi?.contains("OCR denetimi yapılamadı") == true)
+            }
+        }
     }
 
     @Test func ocrReddiOlayindanZamanVeMetinOkunur() throws {
@@ -234,7 +347,7 @@ struct AnimasyonTestleri {
         let olay = Olay(sira: 9, zaman: "2026-12-03T12:00:00Z", tur: .hata,
                         ileti: "onaysız ekran metni: 1.25 sn: REKLAM\n3 sn: ÖRNEK")
         let bulgular = bolum.ocrBulgulari(olaylar: [olay])
-        #expect(bulgular.map(\.zaman) == ["1.25", "3"])
+        #expect(bulgular.map(\.t) == [1.25, 3])
         #expect(bulgular.map(\.metin) == ["REKLAM", "ÖRNEK"])
         #expect(!bolum.paketHazir && !bolum.youtubeTeslimiHazir)
     }

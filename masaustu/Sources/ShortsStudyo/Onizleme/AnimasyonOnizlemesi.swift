@@ -3,7 +3,7 @@ import StudyoCekirdek
 
 struct AnimasyonOnizlemesi: View {
     static let sahneler = ["anim-ana", "anim-kapsam", "anim-seri", "anim-seri-onay", "anim-stil", "anim-metin",
-                          "anim-metin-ucretsiz", "anim-paket", "anim-ocr", "anim-yukle"]
+                          "anim-metin-ucretsiz", "anim-paket", "anim-ocr", "anim-yukle", "anim-surdur-ucretli"]
     let ad: String
     var model: StudyoModeli?
 
@@ -22,9 +22,10 @@ struct AnimasyonOnizlemesi: View {
                                 onizlemeOnayiAcik: ad == "anim-seri-onay")
         default:
             let kimlik = AnimasyonOnizlemeAPI.bolumKimligi
-            let oturum = model?.bolumOturumu(kimlik) ?? BolumOturumu(api: api, kimlik: kimlik, akisAcik: ad == "anim-ocr")
+            let oturum = model?.bolumOturumu(kimlik) ?? BolumOturumu(api: api, kimlik: kimlik, akisAcik: false)
             AnimasyonBolumEkrani(oturum: oturum, model: model, onizleme: true,
-                                  onizlemePaketi: AnimasyonOnizlemeAPI.paket.veri)
+                                  onizlemePaketi: AnimasyonOnizlemeAPI.paket.veri,
+                                  onizlemeSesTekrarOnayiAcik: ad == "anim-surdur-ucretli")
         }
     }
 }
@@ -102,6 +103,7 @@ struct AnimasyonOnizlemeAPI: AnimasyonAPI {
         switch sahne {
         case "anim-stil": asama = .stil; durum = "bekliyor"
         case "anim-ocr": asama = .ocr; durum = "hata"
+        case "anim-surdur-ucretli": asama = .ses; durum = "hata"
         case "anim-paket", "anim-yukle": asama = .paket; durum = "bitti"
         default: asama = .ucret; durum = "hazir"
         }
@@ -120,7 +122,7 @@ struct AnimasyonOnizlemeAPI: AnimasyonAPI {
         let tamamlananlar = AnimasyonAsamasi.allCases.prefix { $0 != asama }
         let adimlar = (Array(tamamlananlar) + [asama])
             .map { adim in
-                let adimDurumu = adim == .ocr && durum == "hata" ? "hata" : "bitti"
+                let adimDurumu = adim == asama && durum == "hata" ? "hata" : "bitti"
                 return #"{"asama":"\#(adim.rawValue)","durum":"\#(adimDurumu)"}"#
             }.joined(separator: ",")
         var anahtarlar = stiller.map { "stil-\($0.0)" }
@@ -134,12 +136,12 @@ struct AnimasyonOnizlemeAPI: AnimasyonAPI {
         return Self.coz(AnimasyonBolumu.self, """
         {"bolum":"\(bolum)","kanal":"\(OnizlemeKanallari.animasyon)","sinif":"ornek","asama":"\(asama.rawValue)",
          "durum":"\(durum)","adimlar":[\(adimlar)],"stil":{"oneriler":[\(oneriler)],"secim":\(secim)},
-         "metin":\(anlatim),"medya":{\(medya)}}
+         "metin":\(anlatim),"ocr":\(ocr),"medya":{\(medya)}}
         """)
     }
 
     private var metin: String {
-        let tutar = sahne == "anim-metin" ? #"{"deger":1.24,"para_birimi":"USD"}"# : "null"
+        let tutar = ["anim-metin", "anim-surdur-ucretli"].contains(sahne) ? #"{"deger":1.24,"para_birimi":"USD"}"# : "null"
         return """
         {"narration":{"baslik":"Bir dönüm noktası","lines":[
           {"id":"hook","text":"Her şey nasıl başladı?","facts":[]},
@@ -151,10 +153,19 @@ struct AnimasyonOnizlemeAPI: AnimasyonAPI {
         """
     }
 
-    func olayKaynagi(yol: OlayYolu) -> OlayKaynagi? {
-        guard sahne == "anim-ocr", case .bolum = yol else { return nil }
-        let olay = Olay(sira: 1, zaman: "2026-12-03T12:00:00Z", tur: .hata,
-                        ileti: "onaysız ekran metni: 1.25 sn: REKLAM\n3 sn: ÖRNEK")
-        return OnizlemeOlayKaynagi(ilet: [], canli: [olay])
+    private var ocr: String {
+        switch sahne {
+        case "anim-ocr":
+            """
+            {"durum":"ret","zaman":"2026-12-03T12:00:00Z","kare_sayisi":11,"bulgular":[
+              {"t":1.25,"metin":"REKLAM","tur":"onaysiz","ileti":"Onaylanmamış ekran yazısı bulundu."},
+              {"t":3,"metin":"ÖRNEK","tur":"guvenli_alan","ileti":"Ekran yazısı güvenli alanın dışında."}
+            ]}
+            """
+        case "anim-paket", "anim-yukle":
+            #"{"durum":"gecti","zaman":"2026-12-03T12:00:00Z","kare_sayisi":11,"bulgular":[]}"#
+        default:
+            "null"
+        }
     }
 }

@@ -261,10 +261,8 @@ public final class BolumOturumu {
     public var ucretsizSurdurulebilir: Bool {
         yazilabilir && bolum?.yapimDurdu == true && bolum?.adimDurumu("ses") == "bitti"
     }
-    public var sesTekrarOnaylanabilir: Bool {
-        yazilabilir && bolum?.asama == "ses" && bolum?.durum == "hata" &&
-            bolum?.adimDurumu("ses") != "bitti" && bolum?.metin.guncelUcretVar == true
-    }
+    public var sesTekrarOnayiAcilabilir: Bool { yazilabilir && bolum?.sesTekrariGerekli == true }
+    public var sesTekrarOnaylanabilir: Bool { sesTekrarOnayiAcilabilir && bolum?.metin.guncelUcretVar == true }
     public var youtubePaketGuncel: Bool { acik && etkin() && kayitGuncel && !okuyor && !bekliyor && bolum?.youtubeTeslimiHazir == true }
     private var yazilabilir: Bool { acik && etkin() && !kilitli && !bekliyor && !okuyor && kayitGuncel }
     private var kayitGuncel = false
@@ -348,8 +346,7 @@ public final class BolumOturumu {
         if let metinOnayi, !veri.metinOnayiBekliyor || veri.metin != metinOnayi {
             self.metinOnayi = nil; hata = "Metin ya da ücret tahmini değişti. Güncel metni yeniden incele."
         }
-        if let sesTekrarOnayi, veri.asama != "ses" || veri.durum != "hata" ||
-            veri.adimDurumu("ses") == "bitti" || veri.metin != sesTekrarOnayi {
+        if let sesTekrarOnayi, !veri.sesTekrariGerekli || veri.metin != sesTekrarOnayi {
             self.sesTekrarOnayi = nil
             hata = "Ses adımı ya da ücret tahmini değişti. Güncel durumu yeniden incele."
         }
@@ -413,25 +410,26 @@ public final class BolumOturumu {
     }
 
     public func sesTekrarOnayiniAc() {
-        guard sesTekrarOnaylanabilir else { return }
+        guard sesTekrarOnayiAcilabilir else { return }
         sesTekrarOnayi = bolum?.metin
         hata = nil
     }
 
     public func sesTekrarOnayiniGonder() async {
-        guard sesTekrarOnaylanabilir, let sesTekrarOnayi, sesTekrarOnayi == bolum?.metin else { return }
-        await yapimiSurdur()
+        guard sesTekrarOnaylanabilir, let sesTekrarOnayi,
+              sesTekrarOnayi == bolum?.metin, let sha = sesTekrarOnayi.sha else { return }
+        await yapimiSurdur(sha: sha)
     }
 
     public func ucretsizSurdur() async {
         guard ucretsizSurdurulebilir else { return }
-        await yapimiSurdur()
+        await yapimiSurdur(sha: nil)
     }
 
-    private func yapimiSurdur() async {
+    private func yapimiSurdur(sha: String?) async {
         bekliyor = true; hata = nil; sesTekrarOnayi = nil
         defer { bekliyor = false; okumaPlanla() }
-        let sonuc = await baglanti.iste { [kimlik] in await $0.animasyonSurdur(bolum: kimlik) }
+        let sonuc = await baglanti.iste { [kimlik] in await $0.animasyonSurdur(bolum: kimlik, sha: sha) }
         guard acik, etkin() else { return }
         hata = sonuc.hataIletisi
         await bolumuOku()

@@ -116,10 +116,19 @@ struct AnimasyonSesTekrarOnaySayfasi: View {
     let tekrar: AnimasyonMetni
 
     var body: some View {
-        AnimasyonOnaySayfasi(baslik: "Seslendirmeyi yeniden dene", birincil: "Ücreti onayla ve yeniden dene",
-                             etkin: oturum.sesTekrarOnaylanabilir && tekrar.ucret != nil,
+        AnimasyonOnaySayfasi(baslik: "Ücretli seslendirmeyi yeniden dene", birincil: "Ücreti onayla ve yeniden dene",
+                             etkin: oturum.sesTekrarOnaylanabilir,
                              bekliyor: oturum.bekliyor, hata: oturum.hata, kapat: oturum.onaylariKapat,
                              onayla: { Task { await oturum.sesTekrarOnayiniGonder() } }) {
+            if let anlatim = tekrar.narration {
+                Text(verbatim: "Kayıtlı anlatım").font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.acik)
+                KaydirmaAlani {
+                    Text(verbatim: anlatim.lines.map { $0.say ?? $0.text }.joined(separator: "\n\n"))
+                        .font(Tema.Yazi.govde).foregroundStyle(Tema.acik).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(height: 120)
+            }
             AnimasyonUcretKutusu(ucret: tekrar.ucret)
             BilgiKutusu(metin: "Yeniden deneme ücretli seslendirmeyi tekrar başlatabilir.")
         }

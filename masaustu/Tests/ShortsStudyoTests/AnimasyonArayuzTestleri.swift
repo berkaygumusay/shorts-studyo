@@ -1,4 +1,5 @@
 import Foundation
+import StudyoCekirdek
 import Testing
 @testable import ShortsStudyo
 
@@ -63,10 +64,11 @@ struct AnimasyonArayuzTestleri {
         #expect(bolum.contains("bolum.youtubeTeslimiHazir"))
         #expect(bolum.contains("model.animasyonAkisi"))
         #expect(onay.contains("AnimasyonUcretKutusu(ucret: tekrar.ucret)"))
+        #expect(onay.contains("Ücretli seslendirmeyi yeniden dene"))
     }
 
     @Test(arguments: ["anim-ana", "anim-kapsam", "anim-seri", "anim-seri-onay", "anim-stil", "anim-metin",
-                      "anim-metin-ucretsiz", "anim-paket", "anim-ocr", "anim-yukle"])
+                      "anim-metin-ucretsiz", "anim-paket", "anim-ocr", "anim-yukle", "anim-surdur-ucretli"])
     func senaryolarKayitli(ad: String) {
         #expect(Onizleme.ekranlar.contains(ad))
         #expect(Onizleme.ayristir([ad, "a.png"])?.ad == ad)
@@ -79,6 +81,22 @@ struct AnimasyonArayuzTestleri {
         let reddedilen = try #require(reddedilenYanit.veri)
         let teslim = try #require(teslimYanit.veri)
         #expect(reddedilen.ocrReddedildi && !reddedilen.youtubeTeslimiHazir)
+        let bulgular = reddedilen.ocrBulgulari(olaylar: [])
+        #expect(bulgular.map(\.tur) == ["onaysiz", "guvenli_alan"])
+        #expect(bulgular.allSatisfy { !$0.ileti.isEmpty })
         #expect(teslim.youtubeTeslimiHazir && teslim.medyaVar("instagram") && teslim.medyaVar("kapak"))
+    }
+
+    @MainActor @Test func ucretliSurdurOnizlemesiOnayIcinTahminSunar() async throws {
+        let api = AnimasyonOnizlemeAPI(sahne: "anim-surdur-ucretli")
+        let oturum = BolumOturumu(api: api, kimlik: AnimasyonOnizlemeAPI.bolumKimligi, akisAcik: false)
+        await oturum.baslat()
+        #expect(oturum.bolum?.adimDurumu("ses") == "hata")
+        #expect(oturum.sesTekrarOnaylanabilir && !oturum.ucretsizSurdurulebilir)
+        oturum.sesTekrarOnayiniAc()
+        let ucret = try #require(oturum.sesTekrarOnayi?.ucret)
+        #expect(ucret.ucretliKarakter == 1240 && ucret.onbellekKarakter == 300)
+        #expect(ucret.tahminiTutar?.deger == 1.24)
+        #expect(ucret.tahminiTutarMetni?.contains("doğrulanmadı") == true)
     }
 }
