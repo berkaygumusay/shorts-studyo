@@ -169,8 +169,11 @@ enum Tema {
         static let kitaplikKareCozunurlugu: CGFloat = 960, kitaplikKareBulanikligi: CGFloat = 6
         static let muzikDalgaBoy: CGFloat = 36, muzikDalgaCizgi: CGFloat = 1, muzikDalgaCubukOrani: CGFloat = 0.6
         static let muzikBirakmaBoy: CGFloat = 280
-        static let ayarlarEn: CGFloat = 640, ayarlarPortEn: CGFloat = 120, ayarlarSeciciEn: CGFloat = 220
-        static let ayarlarEnAzBoy: CGFloat = 360, ayarlarIdealBoy: CGFloat = 700, ayarlarEnCokBoy: CGFloat = 900
+        static let ayarlarEn: CGFloat = 720, ayarlarPortEn: CGFloat = 120, ayarlarSeciciEn: CGFloat = 220
+        static let ayarlarEtiketEn: CGFloat = 156, ayarlarSekmeEn: CGFloat = 76
+        static let ayarlarBakimEnCokBoy: CGFloat = 700
+        static let ayarlarOnizlemeBoy: CGFloat = 432, ayarlarAyrintiliOnizlemeBoy: CGFloat = 520
+        static let ayarlarBakimOnizlemeBoy: CGFloat = 490, ayarlarTemizleOnizlemeBoy: CGFloat = 660
         static let bakimCubuk: CGFloat = 8, bakimCubukAralik: CGFloat = 1, bakimIsaret: CGFloat = 8
         static let dugmeBuyuk: CGFloat = 44, dugmeOrta: CGFloat = 34, dugmeKucuk: CGFloat = 28
         static let aramaKahraman: CGFloat = 60, aramaOrta: CGFloat = 40, aramaKucuk: CGFloat = 32

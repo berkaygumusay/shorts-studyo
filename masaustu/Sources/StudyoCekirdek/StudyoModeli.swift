@@ -70,6 +70,8 @@ public final class StudyoModeli {
 
     public func bakimOturumu() -> BakimOturumu { BakimOturumu(api: api, model: self) }
 
+    public func ayarlarB6Oturumu() -> AyarlarB6Oturumu { AyarlarB6Oturumu(api: api, model: self) }
+
     public func stilOkuma() -> YetenekliOkuma<StilListesi> {
         YetenekliOkuma(yetenek: "stil_hazir", model: self) { [api] in await api.stiller() }
     }

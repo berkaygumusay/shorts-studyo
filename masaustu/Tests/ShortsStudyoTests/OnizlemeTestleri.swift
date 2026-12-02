@@ -31,6 +31,21 @@ struct OnizlemeTestleri {
         #expect(Onizleme.ekranlar.contains("konu-secilemez-acik"))
     }
 
+    @Test(arguments: ["ayarlar", "ayarlar-gelismis", "ayarlar-ajan", "ayarlar-bakim", "ayarlar-temizle"])
+    func ayarlarOnizlemeleriKayitli(ad: String) throws {
+        #expect(Onizleme.ekranlar.contains(ad))
+        #expect(Onizleme.ayristir([ad, "a.png"])?.ad == ad)
+        let ayarlar = try #require(Onizleme.ayarlarBaslangiclari[ad])
+        let sekme: AyarlarSekmesi = switch ad {
+        case "ayarlar-ajan": .ajan
+        case "ayarlar-bakim", "ayarlar-temizle": .bakim
+        default: .genel
+        }
+        #expect(ayarlar.sekme == sekme)
+        #expect(ayarlar.gelismisAcik == (ad == "ayarlar-gelismis"))
+        #expect(ayarlar.bakimSecimi == (ad == "ayarlar-temizle" ? "kaynaklar" : nil))
+    }
+
     @Test func cekimOnizlemeleriIkinciCekimdeBaslar() {
         for ad in ["bitti-cekim", "bitti-cekim-yeniden"] {
             #expect(Onizleme.ayristir([ad, "a.png"])?.ad == ad)

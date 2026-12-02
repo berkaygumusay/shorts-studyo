@@ -469,6 +469,34 @@ struct IstemciTestleri {
         ])
     }
 
+    @Test func ayarlar_uclari_yol_yontem_ve_govdeyi_kullanir() async throws {
+        let api: any StudyoAPI = kur([
+            SahteProtokol.json(200, #"{"kip":"normal","aciklama":"İlk açıklama."}"#),
+            SahteProtokol.json(200, #"{"kip":"sessiz","aciklama":"Yeni açıklama."}"#),
+            SahteProtokol.json(200, #"{"ayni_konu_en_cok":1}"#),
+            SahteProtokol.json(200, #"{"ayni_konu_en_cok":3}"#),
+        ])
+        let oncelik = await api.oncelik()
+        let sessiz = await api.oncelikAyarla(kip: "sessiz")
+        let uretim = await api.uretimAyari()
+        let coklu = await api.uretimAyarla(ayniKonuEnCok: 3)
+        #expect(oncelik.veri == OncelikDurumu(kip: "normal", aciklama: "İlk açıklama."))
+        #expect(sessiz.veri == OncelikDurumu(kip: "sessiz", aciklama: "Yeni açıklama."))
+        #expect(uretim.veri?.ayniKonuEnCok == 1)
+        #expect(coklu.veri?.ayniKonuEnCok == 3)
+
+        try #require(istekler.count == 4)
+        #expect(istekler.map(\.metot) == ["GET", "POST", "GET", "POST"])
+        #expect(istekler.map { $0.url.path } == ["/api/oncelik", "/api/oncelik", "/api/uretim", "/api/uretim"])
+        #expect(istekler.map { metin($0.govde) } == ["", #"{"kip":"sessiz"}"#, "", #"{"ayni_konu_en_cok":3}"#])
+    }
+
+    @Test func oncelik_bilinmeyen_kipi_cozer() async {
+        let api = kur([SahteProtokol.json(200, #"{"kip":"yeni-kip","aciklama":"Sunucunun açıklaması."}"#)])
+        let sonuc = await api.oncelik()
+        #expect(sonuc.veri == OncelikDurumu(kip: "yeni-kip", aciklama: "Sunucunun açıklaması."))
+    }
+
     @Test func bakim_temizleme_post_govdesi_ve_gecersiz_anahtar() async {
         let kabul = SahteProtokol.json(202, #"{"kabul":true}"#)
         let api: any StudyoAPI = kur([kabul, kabul])

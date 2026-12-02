@@ -1,5 +1,31 @@
 import Foundation
 
+public struct OncelikDurumu: Codable, Equatable, Sendable {
+    public let kip: String
+    public let aciklama: String
+
+    public init(kip: String, aciklama: String) {
+        self.kip = kip
+        self.aciklama = aciklama
+    }
+
+    public var sessiz: Bool? {
+        switch kip {
+        case "normal": return false
+        case "sessiz": return true
+        default: return nil
+        }
+    }
+}
+
+public struct UretimAyari: Codable, Equatable, Sendable {
+    public let ayniKonuEnCok: Int
+
+    public init(ayniKonuEnCok: Int) { self.ayniKonuEnCok = ayniKonuEnCok }
+
+    enum CodingKeys: String, CodingKey { case ayniKonuEnCok = "ayni_konu_en_cok" }
+}
+
 public struct BakimOzeti: Codable, Equatable, Sendable {
     public var diskBos: Int64?
     public var toplam: Int64

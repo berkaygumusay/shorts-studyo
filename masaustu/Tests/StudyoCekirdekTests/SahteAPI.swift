@@ -174,6 +174,10 @@ final class SahteAPI: StudyoAPI, @unchecked Sendable {
     }
     func ajanModelleri() async -> ApiSonuc<AjanModelleri> { await yanitla("ajanModelleri") }
     func yetenekler() async -> ApiSonuc<Yetenekler> { await yanitla("yetenekler") }
+    func oncelik() async -> ApiSonuc<OncelikDurumu> { await yanitla("oncelik") }
+    func oncelikAyarla(kip: String) async -> ApiSonuc<OncelikDurumu> { await yanitla("oncelikAyarla") }
+    func uretimAyari() async -> ApiSonuc<UretimAyari> { await yanitla("uretimAyari") }
+    func uretimAyarla(ayniKonuEnCok: Int) async -> ApiSonuc<UretimAyari> { await yanitla("uretimAyarla") }
     func bakim() async -> ApiSonuc<BakimOzeti> { await yanitla("bakim") }
     func bakimTemizle(anahtarlar: [String], isler: [String]?) async -> ApiSonuc<BakimTemizlemeYaniti> {
         await yanitla("bakimTemizle")

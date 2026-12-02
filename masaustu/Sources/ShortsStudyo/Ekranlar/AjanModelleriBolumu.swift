@@ -33,7 +33,9 @@ struct AjanModelleriBolumu: View {
                     }
                 }
                 if let h = model.kayit.hata { UyariSatiri(metin: h) }
-                Text(verbatim: AjanModelleriModeli.NOT).font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
+                Text(verbatim: AjanModelleriModeli.NOT)
+                    .font(Tema.Yazi.ikincil).foregroundStyle(Tema.acik)
+                    .padding(.top, Tema.Bosluk.xs)
             }
             .disabled(model.kayit.bekliyor)
         }
