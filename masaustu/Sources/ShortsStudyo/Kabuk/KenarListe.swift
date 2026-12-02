@@ -89,6 +89,8 @@ private struct KayitSatiri: View {
     let model: StudyoModeli
     let kayit: KenarKaydi
     let menu: KenarMenusu?
+    let kuyruk: KuyrukOturumu
+    let kuyrukOgesi: KuyrukOgesi?
     let secili: Bool
     let alan: Namespace.ID
     let eylem: () -> Void
@@ -98,37 +100,54 @@ private struct KayitSatiri: View {
 
     private enum Odak: Hashable { case satir, eylemler }
 
-    private var menuGorunur: Bool {
-        menu != nil && (uzerinde || odak != nil || zorla == .hover || zorla == .odak)
+    private var etkilesimVar: Bool { uzerinde || odak != nil || zorla == .hover || zorla == .odak }
+    private var siralanabilir: Bool { (kuyrukOgesi?.sira ?? 0) != 0 }
+    private var menuVar: Bool { menu != nil || siralanabilir }
+    private var menuGorunur: Bool { menuVar && etkilesimVar }
+    private var tutamakEtkin: Bool { siralanabilir && kuyruk.siralamaYapilabilir }
+    private var durumYazisi: String {
+        if let kuyrukOgesi, siralanabilir { return siraYazisi(kuyrukOgesi.sira) }
+        return kayit.durum
     }
 
     var body: some View {
-        if let menu {
+        VStack(spacing: 0) {
             gezinme
-                .contextMenu { kenarMenuOgeleri(menu, model: model, adlandir: model.baslikDuzenlemeyiAc(ad:)) }
-                .accessibilityActions {
-                    if menu.yenidenAdlandir, case .is(let ad, _) = menu.hedef {
-                        yenidenAdlandirDugmesi(ad, adlandir: model.baslikDuzenlemeyiAc(ad:))
-                    }
-                    if menu.sil == .uygun {
-                        silmeDugmesi(menu, model: model, baslik: "Sil")
+                .overlay(alignment: .leading) {
+                    if tutamakEtkin, let kuyrukOgesi {
+                        KuyrukTutamagi(etiket: kuyrukOgesi.etiket, gorunur: etkilesimVar)
+                            .padding(.leading, Tema.Bosluk.s - (Tema.Boy.kuyrukTutamak - Tema.Boy.simgeSutunu) / 2)
                     }
                 }
-                .overlay(alignment: .trailing) { menuDugmesi(menu) }
-                .onHover { uzerinde = $0 }
-        } else {
-            gezinme
+                .overlay(alignment: .trailing) { if menuVar { menuDugmesi } }
+            if kayit.bolum == .suren, kayit.kayitIsareti == .suruyor,
+               let oran = IlerlemeCizgisi.temizle(model.anaSayfa.ilerleme(kayit: kayit)?.oran) {
+                GeometryReader { alan in
+                    Capsule().fill(Tema.yuzey3)
+                        .overlay(alignment: .leading) {
+                            Capsule().fill(Tema.acik).frame(width: alan.size.width * oran)
+                        }
+                }
+                .frame(height: Tema.Boy.kuyrukCizgi)
+                .padding(.horizontal, Tema.Bosluk.s)
+                .accessibilityHidden(true)
+            }
         }
+        .contentShape(Rectangle())
+        .contextMenu { menuOgeleri() }
+        .onHover { uzerinde = $0 }
+        .kuyrukBirakma(kuyruk, oge: kuyrukOgesi)
     }
 
     private var gezinme: some View {
         Button(action: eylem) {
             HStack(spacing: Tema.Bosluk.s) {
                 SimgeSutunu { KayitIsaretiGorunumu(isaret: kayit.kayitIsareti) }
+                    .opacity(tutamakEtkin && etkilesimVar ? 0 : 1)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: kayit.ad).font(Tema.Yazi.ikincil).foregroundStyle(secili ? Tema.parlak : Tema.acik)
                         .lineLimit(1).truncationMode(.tail)
-                    Text(verbatim: kayit.durum).font(Tema.Yazi.kucuk).monospacedDigit()
+                    Text(verbatim: durumYazisi).font(Tema.Yazi.kucuk).monospacedDigit()
                         .foregroundStyle(secili ? Tema.ortaGumus : Tema.solukGumus).lineLimit(1)
                 }
                 Spacer(minLength: 0)
@@ -139,15 +158,24 @@ private struct KayitSatiri: View {
         .buttonStyle(KenarSatirStili(secili: secili, alan: alan)).focusEffectDisabled()
         .focused($odak, equals: .satir)
         .help(Text(verbatim: kayit.ad))
-        .accessibilityLabel(Text(verbatim: "\(kayit.ad), \(kayit.durum)"))
+        .accessibilityLabel(Text(verbatim: "\(kayit.ad), \(durumYazisi)"))
         .accessibilityAddTraits(secili ? .isSelected : [])
+        .accessibilityActions { menuOgeleri(yalnizEtkin: true) }
     }
 
-    private func menuDugmesi(_ menu: KenarMenusu) -> some View {
+    @ViewBuilder
+    private func menuOgeleri(yalnizEtkin: Bool = false) -> some View {
+        kuyrukSiralamaEylemleri(kuyruk, oge: kuyrukOgesi, yalnizEtkin: yalnizEtkin)
+        if let menu {
+            kenarMenuOgeleri(menu, model: model, adlandir: model.baslikDuzenlemeyiAc(ad:), yalnizEtkin: yalnizEtkin)
+        }
+    }
+
+    private var menuDugmesi: some View {
         let etiket = "\(kayit.ad) için eylemler"
-        let ipucu = menu.silmeNedeni.map { "\(etiket)\n\($0)" } ?? etiket
+        let ipucu = menu?.silmeNedeni.map { "\(etiket)\n\($0)" } ?? etiket
         return Menu {
-            kenarMenuOgeleri(menu, model: model, adlandir: model.baslikDuzenlemeyiAc(ad:))
+            menuOgeleri()
         } label: {
             Image(systemName: "ellipsis")
                 .font(Tema.Yazi.simge13)
@@ -257,17 +285,17 @@ struct KenarListe: View {
     let model: StudyoModeli
     /// Bir kez hesaplanıp kenar ve üst çubuk arasında paylaşılır.
     let bolumler: KenarBolumleri
+    let todolar: YetenekliOkuma<TodoListesi>
     @Namespace private var oynatma
     @State private var kaydirma = KenarKaydirma()
-    @State private var todolar: YetenekliOkuma<TodoListesi>
-    @State private var kuyruk: YetenekliOkuma<KuyrukDurumu>
+    @State private var kuyruk: KuyrukOturumu
 
-    init(uygulama: UygulamaModeli, model: StudyoModeli, bolumler: KenarBolumleri) {
+    init(uygulama: UygulamaModeli, model: StudyoModeli, bolumler: KenarBolumleri, todolar: YetenekliOkuma<TodoListesi>) {
         self.uygulama = uygulama
         self.model = model
         self.bolumler = bolumler
-        _todolar = State(initialValue: model.todoOkuma())
-        _kuyruk = State(initialValue: model.kuyrukOkuma())
+        self.todolar = todolar
+        _kuyruk = State(initialValue: model.kuyrukOturumu())
     }
 
     private var anaSecili: Bool { model.rota == .ana }
@@ -296,13 +324,14 @@ struct KenarListe: View {
         if anaSecili { return .ana }
         if yeniSecili { return .yeni }
         if model.rota == .yapilacaklar { return model.yetenek("todolar") ? .sayfa(.yapilacaklar) : nil }
-        if model.rota == .kuyruk { return model.yetenek("kuyruk") ? .sayfa(.kuyruk) : nil }
         guard let kayit = bolumler.tumu.first(where: { $0.rota == model.rota }) else { return nil }
         return .kayit(KenarListeOgesi.kayit(kayit).id)
     }
 
     var body: some View {
         let paketler = model.paketListesi
+        let sirada = siraliKenarKayitlari
+        let kuyrukSonu = sirada.ogeler.values.contains(where: { $0.sira != 0 }) ? sirada.kayitlar.last?.rota : nil
         VStack(spacing: 0) {
             sabitlemeDugmesi
             ScrollViewReader { okuyucu in
@@ -324,23 +353,22 @@ struct KenarListe: View {
                                           alan: oynatma, sayac: acikSayisi, sayacAciklamasi: "açık") { gezin(.yapilacaklar) }
                                 .id(KenarKimligi.sayfa(.yapilacaklar))
                         }
-                        if model.yetenek("kuyruk") {
-                            GezinmeSatiri(simge: "list.number", ad: "Kuyruk", kisayol: "", secili: model.rota == .kuyruk,
-                                          alan: oynatma, sayac: kuyruk.deger?.bekleyenler.count) { gezin(.kuyruk) }
-                                .id(KenarKimligi.sayfa(.kuyruk))
-                        }
-
                         if bolumler.bos && model.durum != nil && paketler.yuklendi && paketler.hata == nil {
                             Text(verbatim: "Başlamak için Yeni video").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
                                 .padding(.horizontal, Tema.Bosluk.s).padding(.top, Tema.Bosluk.l)
                         }
-                        ForEach(bolumler.listeOgeleri) { oge in
+                        ForEach(listeOgeleri(suren: sirada.kayitlar)) { oge in
                             switch oge {
                             case .baslik(let b, let adet):
                                 bolum(b.baslik, adet: adet)
                             case .kayit(let k):
-                                kayitSatiri(k)
-                                    .id(KenarKimligi.kayit(oge.id))
+                                VStack(spacing: 0) {
+                                    kayitSatiri(k, kuyrukOgesi: sirada.ogeler[k.rota])
+                                    if k.rota == kuyrukSonu {
+                                        KuyrukSonBirakmaAlani(kuyruk: kuyruk, satirYuksekligi: Tema.Boy.kenarSatirIki)
+                                    }
+                                }
+                                .id(KenarKimligi.kayit(oge.id))
                             }
                         }
                         if let h = paketler.hata {
@@ -364,25 +392,48 @@ struct KenarListe: View {
             }
             KenarAlti(uygulama: uygulama, model: model, alan: oynatma)
         }
-        .onAppear {
-            todolar.baslat()
-            kuyruk.baslat()
-        }
-        .onChange(of: model.yetenek("todolar")) { todolar.baslat() }
-        .onChange(of: model.yetenek("kuyruk")) { kuyruk.baslat() }
-        .onChange(of: model.durum) {
-            todolar.yenile()
-            kuyruk.yenile()
+        .onAppear { kuyruk.okuma.baslat() }
+        .onDisappear { kuyruk.okuma.durdur() }
+        .onChange(of: model.yetenek("kuyruk")) { kuyruk.okuma.baslat() }
+        .onChange(of: model.durum) { kuyruk.okuma.yenile() }
+        .onChange(of: kuyruk.hata) { onceki, hata in
+            if let hata {
+                uygulama.eylemHatasi = hata
+            } else if uygulama.eylemHatasi == onceki {
+                uygulama.eylemHatasi = nil
+            }
         }
     }
 
+    private func listeOgeleri(suren: [KenarKaydi]) -> [KenarListeOgesi] {
+        var gorunen = bolumler
+        gorunen.suren = suren
+        return gorunen.listeOgeleri
+    }
+
+    private var siraliKenarKayitlari: (kayitlar: [KenarKaydi], ogeler: [Rota: KuyrukOgesi]) {
+        guard model.yetenek("kuyruk"), let liste = kuyruk.okuma.deger else { return (bolumler.suren, [:]) }
+        let bekleyen = bolumler.suren.filter { $0.kayitIsareti == .sirada }
+        var ogeler: [Rota: KuyrukOgesi] = [:]
+        var sirali: [KenarKaydi] = []
+        for oge in liste.bekleyenler {
+            guard let rota = kuyrukRotasi(oge), ogeler[rota] == nil,
+                  let kayit = bekleyen.first(where: { $0.rota == rota }) else { continue }
+            ogeler[rota] = oge
+            sirali.append(kayit)
+        }
+        let canli = bolumler.suren.filter { $0.kayitIsareti != .sirada }
+        return (canli + sirali + bekleyen.filter { ogeler[$0.rota] == nil }, ogeler)
+    }
+
     @ViewBuilder
-    private func kayitSatiri(_ k: KenarKaydi) -> some View {
+    private func kayitSatiri(_ k: KenarKaydi, kuyrukOgesi: KuyrukOgesi?) -> some View {
         if case .isKaydi(let ad) = k.rota, model.basligiDuzenlenen == ad {
             BaslikDuzenlemeSatiri(model: model, ad: ad, mevcut: k.ad)
         } else {
             KayitSatiri(model: model, kayit: k,
                        menu: kenarMenusu(kayit: k, durum: model.durum, yetenek: model.yetenek),
+                       kuyruk: kuyruk, kuyrukOgesi: kuyrukOgesi,
                        secili: model.rota == k.rota, alan: oynatma) { gezin(k.rota) }
         }
     }

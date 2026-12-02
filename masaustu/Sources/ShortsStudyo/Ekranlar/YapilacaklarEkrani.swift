@@ -3,28 +3,25 @@ import StudyoCekirdek
 
 struct YapilacaklarEkrani: View {
     let model: StudyoModeli
+    let oturum: TodoOturumu
+    let bolumler: KenarBolumleri
     let git: (Rota) -> Void
 
-    @State private var oturum: TodoOturumu
-    @State private var yeni = ""
-
-    init(model: StudyoModeli, git: @escaping (Rota) -> Void) {
-        self.model = model
-        self.git = git
-        _oturum = State(initialValue: model.todoOturumu())
-    }
+    @State private var secim: String?
 
     var body: some View {
         KaydirmaAlani {
             SayfaDuzeni {
                 VStack(alignment: .leading, spacing: Tema.Bosluk.xl) {
-                    HStack(alignment: .firstTextBaseline, spacing: Tema.Bosluk.s) {
+                    HStack(alignment: .firstTextBaseline, spacing: Tema.Bosluk.m) {
                         Text("Yapılacaklar").font(Tema.Yazi.baslik1).foregroundStyle(Tema.parlak)
                             .accessibilityAddTraits(.isHeader)
-                        Text("\(oturum.acikSayisi) açık").font(Tema.Yazi.kucuk).monospacedDigit()
-                            .foregroundStyle(Tema.solukGumus)
+                        if oturum.okuma.deger != nil {
+                            Text("\(oturum.acikSayisi) açık").font(Tema.Yazi.ikincil).monospacedDigit()
+                                .foregroundStyle(Tema.ortaGumus)
+                        }
                     }
-                    if model.yetenek("todolar") { eklemeSatiri }
+                    if model.yetenek("todolar") { eklemeCubugu }
                     if let hata = oturum.hata { HataKutusu(ileti: hata) }
                     switch oturum.okuma.durum {
                     case .gizli: EmptyView()
@@ -38,58 +35,71 @@ struct YapilacaklarEkrani: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Tema.tuval)
-        .onAppear { oturum.okuma.baslat() }
-        .onChange(of: model.yetenek("todolar")) { oturum.okuma.baslat() }
-        .onChange(of: model.durum) { oturum.okuma.yenile() }
     }
 
-    private var eklenebilir: Bool {
-        model.yetenek("todolar") && !oturum.yaziyor && !yeni.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    private var eklemeSatiri: some View {
-        let metin = Binding(get: { yeni }, set: { yeni = String($0.prefix(500)) })
-        return HStack(spacing: Tema.Bosluk.s) {
-            TextField("", text: metin)
-                .alan(yerTutucu: "örn. Kapak karesini seç", bos: yeni.isEmpty)
-                .accessibilityLabel(Text(verbatim: "Yeni yapılacak"))
-                .onSubmit { ekle() }
-            Button("Ekle") { ekle() }
-                .dugme(.birincil, .orta)
-                .disabled(!eklenebilir)
+    private var eklemeCubugu: some View {
+        let isler = todoIsleriEnYeniOnce(model.durum?.isler ?? [])
+        let secili = isler.first { $0.ad == secim }
+        return TodoEklemeAlani(oturum: oturum, isAdi: secili?.ad, yerTutucu: "Yeni yapılacak…") {
+            Menu {
+                Button("Videoya bağlama") { secim = nil }
+                ForEach(isler, id: \.ad) { kayit in
+                    Button { secim = kayit.ad } label: { Text(verbatim: kayit.baslik) }
+                }
+            } label: {
+                HStack(spacing: Tema.Bosluk.s) {
+                    Image(systemName: "film")
+                    Text(verbatim: secili?.baslik ?? "Videoya bağlama").lineLimit(1)
+                    Image(systemName: "chevron.down").font(Tema.Yazi.simge13)
+                }
+                .font(Tema.Yazi.ikincilKalin)
+                .foregroundStyle(Tema.acik)
+                .padding(.horizontal, Tema.Bosluk.s)
+                .frame(maxWidth: Tema.Boy.todoBagEnCok)
+                .frame(height: Tema.Boy.dugmeOrta)
+                .background(Tema.yuzey2, in: RoundedRectangle(cornerRadius: Tema.Kose.kontrol))
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel(Text(verbatim: "Video bağlantısı"))
+            .accessibilityValue(Text(verbatim: secili?.baslik ?? "Bağsız"))
+            .help(Text(verbatim: secili?.baslik ?? "Yapılacağı bir videoya bağla"))
         }
-    }
-
-    private func ekle() {
-        guard eklenebilir else { return }
-        oturum.ekle(metin: yeni, is: nil)
-        yeni = ""
+        .padding(Tema.Bosluk.m)
+        .yukseltiKabi()
     }
 
     @ViewBuilder private func icerik(_ liste: TodoListesi) -> some View {
-        let sirali = liste.ogeler.sorted { $0.sira < $1.sira }
-        let aciklar = sirali.filter { !$0.bitti }
-        let tamamlananlar = sirali.filter(\.bitti)
+        let gruplar = todoGruplari(liste: liste, isler: model.durum?.isler ?? [])
+        let tamamlananSayisi = gruplar.reduce(0) { $0 + $1.tamamlananlar.count }
 
-        if liste.ogeler.isEmpty && liste.oneriler.isEmpty {
-            BosDurum(simge: "checklist", baslik: "Yapılacak yok", aciklama: "Üstteki alandan ekleyebilirsin.")
+        if gruplar.isEmpty {
+            Text("Henüz yapılacak yok; üstteki alandan ekleyebilirsin.")
+                .font(Tema.Yazi.govde).foregroundStyle(Tema.ortaGumus)
+                .frame(maxWidth: .infinity, alignment: .leading)
         } else {
-            if !aciklar.isEmpty {
+            ForEach(gruplar.filter { $0.acikSayisi > 0 }) { grup in
                 VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
-                    SayfaBolumu(metin: "Açık işler")
-                    ForEach(aciklar, id: \.kimlik) { todo in
-                        TodoSatiri(todo: todo, oturum: oturum, git: git, isBasligi: isBasligi(todo),
-                                   yukariEtkin: todo.kimlik != aciklar.first?.kimlik,
-                                   asagiEtkin: todo.kimlik != aciklar.last?.kimlik)
+                    grupBasligi(grup)
+                    ForEach(grup.aciklar, id: \.kimlik) { todo in
+                        TodoSatiri(todo: todo, oturum: oturum,
+                                   yukariEtkin: todo.kimlik != grup.aciklar.first?.kimlik,
+                                   asagiEtkin: todo.kimlik != grup.aciklar.last?.kimlik)
                     }
+                    TodoOneriSatirlari(oneriler: grup.oneriler, oturum: oturum)
                 }
             }
-            if !liste.oneriler.isEmpty { oneriler(liste.oneriler) }
-            if !tamamlananlar.isEmpty {
-                DisclosureGroup("Tamamlananlar") {
-                    VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
-                        ForEach(tamamlananlar, id: \.kimlik) { todo in
-                            TodoSatiri(todo: todo, oturum: oturum, git: git, isBasligi: isBasligi(todo))
+            if tamamlananSayisi > 0 {
+                DisclosureGroup("Tamamlananlar (\(tamamlananSayisi))") {
+                    VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
+                        ForEach(gruplar.filter { !$0.tamamlananlar.isEmpty }) { grup in
+                            VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+                                grupBasligi(grup)
+                                ForEach(grup.tamamlananlar, id: \.kimlik) { todo in
+                                    TodoSatiri(todo: todo, oturum: oturum)
+                                }
+                            }
                         }
                     }
                 }
@@ -98,94 +108,168 @@ struct YapilacaklarEkrani: View {
         }
     }
 
-    private func isBasligi(_ todo: Todo) -> String? {
-        guard let ad = todo.is else { return nil }
-        return model.durum?.isler.first(where: { $0.ad == ad })?.baslik ?? ad
-    }
-
-    private func oneriler(_ oneriler: [TodoOnerisi]) -> some View {
-        VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
-            SayfaBolumu(metin: "Öneriler")
-            Text("Durumdan türetilir; listeye eklenince kalıcı olur.")
-                .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
-            ForEach(Array(oneriler.enumerated()), id: \.offset) { _, oneri in
+    @ViewBuilder private func grupBasligi(_ grup: TodoGrubu) -> some View {
+        if let ad = grup.isAdi {
+            let baslik = grup.kayit?.baslik ?? ad
+            Button { git(.isKaydi(ad)) } label: {
                 HStack(spacing: Tema.Bosluk.m) {
-                    Image(systemName: oneriSimgesi(oneri.tur)).font(Tema.Yazi.simge14)
-                        .foregroundStyle(Tema.acik).frame(width: Tema.Boy.simgeSutunu)
-                        .accessibilityHidden(true)
-                    Text(verbatim: oneri.metin).font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    if let ad = oneri.is {
-                        Button("İşi aç") { git(.isKaydi(ad)) }.dugme(.sessiz, .kucuk)
+                    if let kare = bolumler.tumu.first(where: { $0.rota == .isKaydi(ad) })?.kare {
+                        AnaKare(model: model, kaynak: kare, etiket: baslik, oran: 1)
+                            .frame(width: Tema.Boy.todoKapak, height: Tema.Boy.todoKapak)
+                            .accessibilityHidden(true)
+                    } else {
+                        Image(systemName: "film").foregroundStyle(Tema.ortaGumus)
+                            .frame(width: Tema.Boy.todoKapak, height: Tema.Boy.todoKapak)
+                            .accessibilityHidden(true)
                     }
-                    Button("Listeye ekle") { oturum.oneriyiTodoYap(oneri) }
-                        .dugme(.ikincil, .kucuk)
-                        .disabled(oturum.yaziyor)
+                    Text(verbatim: baslik).font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.parlak)
+                        .lineLimit(1)
+                    if let kayit = grup.kayit {
+                        Text(verbatim: asamaBasligi(kayit.asama))
+                            .font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus).lineLimit(1)
+                            .fixedSize()
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(Tema.Yazi.simge13).foregroundStyle(Tema.acik)
+                        .accessibilityHidden(true)
                 }
-                .padding(Tema.Bosluk.m)
-                .yukseltiKabi()
+                .padding(.horizontal, Tema.Bosluk.s)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(KartDugmeStili()).focusEffectDisabled()
+            .accessibilityAddTraits(.isHeader)
+            .help(Text(verbatim: "\(baslik) videosunu aç"))
+        } else {
+            SayfaBolumu(metin: "Genel")
         }
     }
 
-    private func oneriSimgesi(_ tur: String) -> String {
-        switch tur {
-        case "metin_onayi": "text.badge.checkmark"
-        case "gecici_muzik": "music.note"
-        case "izin_istenmedi": "person.badge.key"
-        case "kontrol_uyari": "exclamationmark.triangle"
-        case "kare_uyarisi": "photo"
-        default: "lightbulb"
+    private func asamaBasligi(_ asama: Asama) -> String {
+        switch asama {
+        case .hazirlik: "Hazırlık"
+        case .metinOnayi: "Metin onayı"
+        case .uretim: "Üretim"
+        case .bitti: "Bitti"
         }
     }
 }
 
-private struct TodoSatiri: View {
+struct TodoEklemeAlani<Secici: View>: View {
+    let oturum: TodoOturumu
+    let isAdi: String?
+    let yerTutucu: String
+    @ViewBuilder let secici: () -> Secici
+
+    @State private var yeni = ""
+    @FocusState private var alanda: Bool
+
+    private var eklenebilir: Bool {
+        !oturum.yaziyor && !yeni.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var body: some View {
+        let metin = Binding(get: { yeni }, set: { yeni = String($0.prefix(500)) })
+        HStack(spacing: Tema.Bosluk.s) {
+            TextField("", text: metin)
+                .alan(yerTutucu: yerTutucu, bos: yeni.isEmpty, yukseklik: Tema.Boy.dugmeOrta, odak: $alanda)
+                .frame(maxWidth: .infinity)
+                .accessibilityLabel(Text(verbatim: yerTutucu))
+                .onSubmit(ekle)
+            secici()
+            Button(action: ekle) { Label("Ekle", systemImage: "plus") }
+                .dugme(.birincil, .orta)
+                .disabled(!eklenebilir)
+        }
+    }
+
+    private func ekle() {
+        guard eklenebilir else { return }
+        oturum.ekle(metin: yeni, is: isAdi)
+        yeni = ""
+        alanda = true
+    }
+}
+
+struct TodoOneriSatirlari: View {
+    let oneriler: [TodoOnerisi]
+    let oturum: TodoOturumu
+
+    var body: some View {
+        ForEach(Array(oneriler.enumerated()), id: \.offset) { _, oneri in
+            VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+                HStack(spacing: Tema.Bosluk.s) {
+                    Rozet(metin: "Öneri", simge: "lightbulb")
+                        .help(Text(verbatim: "Durumdan türetilir; listeye eklenince kalıcı olur."))
+                    Text(verbatim: oneri.metin).font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button("Listeye ekle") { oturum.oneriyiTodoYap(oneri) }
+                        .dugme(.ikincil, .kucuk)
+                        .fixedSize()
+                        .disabled(oturum.yaziyor)
+                }
+                if let aciklama = todoOneriAciklamasi(oneri.tur) {
+                    Text(verbatim: aciklama).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+                        .lineLimit(1)
+                        .help(Text(verbatim: aciklama))
+                }
+            }
+            .padding(Tema.Bosluk.m)
+            .yukseltiKabi()
+        }
+    }
+}
+
+struct TodoSatiri: View {
     private enum Kip { case normal, duzenleme, silme }
+    private enum Odak: Hashable { case onay, duzenle, sil, vazgec }
 
     let todo: Todo
     let oturum: TodoOturumu
-    let git: (Rota) -> Void
-    let isBasligi: String?
     var yukariEtkin = false
     var asagiEtkin = false
+    var panel = false
 
+    @Environment(\.zorlaHal) private var zorla
+    @FocusState private var odak: Odak?
+    @FocusState private var metinOdakta: Bool
+    @State private var uzerinde = false
     @State private var kip = Kip.normal
     @State private var taslak = ""
 
     private var duzenlenenMetin: String { taslak.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var eylemlerGorunur: Bool { panel || uzerinde || odak != nil || zorla == .hover || zorla == .odak }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
             HStack(spacing: Tema.Bosluk.m) {
                 onayKutusu
-                VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
-                    if kip == .duzenleme {
-                        duzenleyici
-                    } else {
-                        Text(verbatim: todo.metin).font(Tema.Yazi.govde)
-                            .foregroundStyle(todo.bitti ? Tema.solukGumus : Tema.acik)
-                            .strikethrough(todo.bitti)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if let ad = todo.is, let isBasligi {
-                        Button { git(.isKaydi(ad)) } label: {
-                            Label(isBasligi, systemImage: "film").lineLimit(1)
-                        }
-                        .dugme(.sessiz, .kucuk)
-                        .help(isBasligi)
-                    }
+                if kip == .duzenleme {
+                    duzenleyici
+                } else {
+                    Text(verbatim: todo.metin).font(Tema.Yazi.govde)
+                        .foregroundStyle(todo.bitti ? Tema.ortaGumus : Tema.acik)
+                        .strikethrough(todo.bitti)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
                 if kip == .normal { eylemler }
             }
             if kip == .silme { silmeOnayi }
         }
         .padding(Tema.Bosluk.m)
         .yukseltiKabi()
-        .onChange(of: todo.metin) { _, yeni in
-            if kip == .duzenleme, yeni == duzenlenenMetin { kip = .normal }
+        .onHover { uzerinde = $0 }
+        .contextMenu { tasiEylemleri }
+        .accessibilityActions {
+            tasiEylemleri
+            if !panel && !eylemlerGorunur && kip == .normal && !oturum.yaziyor {
+                if !todo.bitti { Button("Düzenle", action: duzenlemeyiAc) }
+                Button("Sil", action: silmeyiSor)
+            }
+        }
+        .onChange(of: todo.metin) { _, metin in
+            if kip == .duzenleme, metin == duzenlenenMetin { normaleDon() }
         }
     }
 
@@ -202,10 +286,11 @@ private struct TodoSatiri: View {
                     sekil.strokeBorder(Tema.cizgiBelirgin, lineWidth: Tema.Boy.alanCerceve)
                 }
             }
-            .frame(width: Tema.Boy.onayKutusu, height: Tema.Boy.onayKutusu)
+            .frame(width: Tema.Boy.todoOnayKutusu, height: Tema.Boy.todoOnayKutusu)
             .contentShape(Rectangle())
         }
         .buttonStyle(KartDugmeStili()).focusEffectDisabled()
+        .focused($odak, equals: .onay)
         .disabled(oturum.yaziyor || kip != .normal)
         .accessibilityLabel(Text(verbatim: todo.metin))
         .accessibilityValue(Text(verbatim: todo.bitti ? "tamamlandı" : "açık"))
@@ -216,60 +301,77 @@ private struct TodoSatiri: View {
         let metin = Binding(get: { taslak }, set: { taslak = String($0.prefix(500)) })
         return HStack(spacing: Tema.Bosluk.s) {
             TextField("", text: metin)
-                .alan().disabled(oturum.metinKaydi.bekliyor)
+                .modifier(AlanBicimi(odak: $metinOdakta)).disabled(oturum.metinKaydi.bekliyor)
                 .accessibilityLabel(Text(verbatim: "Yapılacak metni"))
             Button("Kaydet") {
                 if duzenlenenMetin == todo.metin {
-                    kip = .normal
+                    normaleDon()
                 } else {
                     oturum.metniDegistir(todo, duzenlenenMetin)
                 }
             }
             .dugme(.ikincil, .kucuk)
             .disabled(oturum.yaziyor || duzenlenenMetin.isEmpty)
-            Button("Vazgeç") { kip = .normal }.dugme(.sessiz, .kucuk).disabled(oturum.metinKaydi.bekliyor)
+            Button("Vazgeç", action: normaleDon).dugme(.sessiz, .kucuk).disabled(oturum.metinKaydi.bekliyor)
         }
     }
 
     private var eylemler: some View {
         HStack(spacing: Tema.Bosluk.xs) {
-            if !todo.bitti {
-                tasiDugmesi(yukari: true, etkin: yukariEtkin)
-                tasiDugmesi(yukari: false, etkin: asagiEtkin)
-                Button("Düzenle") {
-                    taslak = todo.metin
-                    kip = .duzenleme
-                }
-                .dugme(.sessiz, .kucuk)
+            if !panel && !todo.bitti {
+                Button(action: duzenlemeyiAc) { Label("Düzenle", systemImage: "pencil") }
+                    .dugme(.sessiz, .kucuk)
+                    .focused($odak, equals: .duzenle)
             }
-            Button("Sil") { kip = .silme }.dugme(.tehlike, .kucuk)
+            Button(action: silmeyiSor) { Label("Sil", systemImage: "trash") }
+                .dugme(.tehlike, .kucuk)
+                .focused($odak, equals: .sil)
         }
+        .fixedSize()
         .disabled(oturum.yaziyor)
+        .opacity(eylemlerGorunur ? 1 : 0)
+        .allowsHitTesting(eylemlerGorunur)
+        .accessibilityHidden(!eylemlerGorunur)
+        .hareket(deger: eylemlerGorunur, azaltincaDurgun: true)
     }
 
-    private func tasiDugmesi(yukari: Bool, etkin: Bool) -> some View {
-        let etiket = yukari ? "Yukarı taşı" : "Aşağı taşı"
-        return Button { oturum.tasi(todo, yukari: yukari) } label: {
-            Image(systemName: yukari ? "chevron.up" : "chevron.down")
+    @ViewBuilder private var tasiEylemleri: some View {
+        if !panel && !todo.bitti && kip == .normal && !oturum.yaziyor {
+            if yukariEtkin { Button("Yukarı taşı") { oturum.tasi(todo, yukari: true) } }
+            if asagiEtkin { Button("Aşağı taşı") { oturum.tasi(todo, yukari: false) } }
         }
-        .dugme(.simge, .kucuk)
-        .disabled(!etkin)
-        .accessibilityLabel(Text(verbatim: etiket))
-        .help(etiket)
     }
 
     private var silmeOnayi: some View {
         HStack(spacing: Tema.Bosluk.s) {
             Text("Bu yapılacak silinir.").font(Tema.Yazi.ikincil).foregroundStyle(Tema.acik)
             Spacer(minLength: Tema.Bosluk.s)
-            Button("Vazgeç") { kip = .normal }.dugme(.sessiz, .kucuk)
+            Button("Vazgeç", action: normaleDon).dugme(.sessiz, .kucuk)
+                .focused($odak, equals: .vazgec)
             Button("Sil") {
                 oturum.sil(todo)
-                kip = .normal
+                normaleDon()
             }
             .dugme(.tehlike, .kucuk)
             .disabled(oturum.yaziyor)
         }
         .padding(.top, Tema.Bosluk.s)
+    }
+
+    private func duzenlemeyiAc() {
+        taslak = todo.metin
+        kip = .duzenleme
+        metinOdakta = true
+    }
+
+    private func silmeyiSor() {
+        kip = .silme
+        odak = .vazgec
+    }
+
+    private func normaleDon() {
+        kip = .normal
+        metinOdakta = false
+        odak = .onay
     }
 }

@@ -189,7 +189,8 @@ public final class TodoOturumu {
     public func tasi(_ t: Todo, yukari: Bool) {
         guard model.yetenek("todolar"), !yaziyor, Istemci.todoKimligiGecerli(t.kimlik),
               let liste = okuma.deger else { return }
-        let ogeler = liste.ogeler.filter { !$0.bitti }.sorted { $0.sira < $1.sira }
+        // Ekran videoya göre gruplu: komşu yalnız aynı işe bağlı açık todolardan seçilir.
+        let ogeler = liste.ogeler.filter { !$0.bitti && $0.is == t.is }.sorted { $0.sira < $1.sira }
         guard let i = ogeler.firstIndex(where: { $0.kimlik == t.kimlik }) else { return }
         let hedef = i + (yukari ? -1 : 1)
         guard ogeler.indices.contains(hedef) else { return }
@@ -248,21 +249,36 @@ public final class KuyrukOturumu {
         }
     }
 
+    public var siralamaYapilabilir: Bool {
+        model.yetenek("kuyruk") && !model.kilitli && !siralama.bekliyor && okuma.deger != nil
+    }
+
     public func tasi(etiket: String, yukari: Bool) {
-        guard model.yetenek("kuyruk"), !siralama.bekliyor, let liste = okuma.deger else { return }
-        var etiketler = liste.bekleyenler.map(\.etiket)
+        guard siralamaYapilabilir, let liste = okuma.deger else { return }
+        let etiketler = liste.bekleyenler.filter { $0.sira != 0 }.map(\.etiket)
         guard let i = etiketler.firstIndex(of: etiket) else { return }
         let hedef = i + (yukari ? -1 : 1)
         guard etiketler.indices.contains(hedef) else { return }
-        etiketler.swapAt(i, hedef)
-        sirayiGonder(etiketler)
+        surukle(tasinan: etiket, hedef: etiketler[hedef], sonrasina: !yukari)
     }
 
     public func basaAl(etiket: String) {
-        guard model.yetenek("kuyruk"), !model.kilitli, !siralama.bekliyor, let liste = okuma.deger else { return }
+        guard siralamaYapilabilir, let liste = okuma.deger,
+              liste.bekleyenler.contains(where: { $0.etiket == etiket && $0.sira != 0 }) else { return }
         let etiketler = liste.bekleyenler.map(\.etiket)
         guard let yeni = basaAlinmisSira(etiketler, etiket: etiket), yeni != etiketler else { return }
         sirayiGonder(yeni, durumuYenile: true)
+    }
+
+    @discardableResult
+    public func surukle(tasinan: String, hedef: String, sonrasina: Bool) -> Bool {
+        guard siralamaYapilabilir, let liste = okuma.deger else { return false }
+        let siralanabilir = liste.bekleyenler.filter { $0.sira != 0 }.map(\.etiket)
+        guard siralanabilir.contains(tasinan), siralanabilir.contains(hedef),
+              let yeni = suruklenmisSira(liste.bekleyenler.map(\.etiket), tasinan: tasinan, hedef: hedef, sonrasina: sonrasina)
+        else { return false }
+        sirayiGonder(yeni, durumuYenile: true)
+        return true
     }
 
     private func sirayiGonder(_ etiketler: [String], durumuYenile: Bool = false) {

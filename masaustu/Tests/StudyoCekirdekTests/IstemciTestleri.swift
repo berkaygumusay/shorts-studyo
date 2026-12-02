@@ -21,6 +21,23 @@ struct IstemciTestleri {
 
     func metin(_ d: Data) -> String { String(decoding: d, as: UTF8.self) }
 
+    @Test func oyunKucukResmiYerelAdresiVeOturumCereziniKullanir() async throws {
+        let baytlar = Data([0xFF, 0xD8, 0xFF])
+        let istemci = await oturumlu([.yanit(durum: 200, basliklar: ["Content-Type": "image/jpeg"], govde: baytlar)])
+        let yol = "/api/oyun/A%2FB%20C/kucuk-resim"
+        let sonuc = await istemci.oyunKucukResmi(yol: yol)
+        #expect(sonuc.veri == baytlar)
+        for gecersiz in ["https://example.invalid/api/oyun/x", "/api/oyun/%GG/kucuk-resim", "/api/oyun/../durum"] {
+            let reddedilen = await istemci.oyunKucukResmi(yol: gecersiz)
+            #expect(reddedilen.veri == nil)
+        }
+        #expect(istekler.count == 2)
+        let istek = try #require(istekler.last)
+        #expect(istek.metot == "GET")
+        #expect(istek.url.absoluteString == Self.taban.absoluteString + yol)
+        #expect(istek.basliklar["Cookie"] == "arayuz_oturum=\(Self.cerez)")
+    }
+
     @Test func post_basliklari() async throws {
         let i = kur([SahteProtokol.json(202, String(decoding: ornek("is-bitti.json"), as: UTF8.self).replacingOccurrences(of: "\n", with: " ").extractKayit())])
         let s = await i.metinOnayla(ad: "x-1", metin: "m", taslakSha: "s", uyarilariKabul: false)
@@ -467,6 +484,34 @@ struct IstemciTestleri {
             #"{"sfx":{"kimlik":"m-ornek00002"},"stil":"klasik"}"#,
             #"{"sfx":{"db":-18,"kimlik":"m-ornek00002"},"stil":"klasik"}"#,
         ])
+    }
+
+    @Test func ayarlar_uclari_yol_yontem_ve_govdeyi_kullanir() async throws {
+        let api: any StudyoAPI = kur([
+            SahteProtokol.json(200, #"{"kip":"normal","aciklama":"İlk açıklama."}"#),
+            SahteProtokol.json(200, #"{"kip":"sessiz","aciklama":"Yeni açıklama."}"#),
+            SahteProtokol.json(200, #"{"ayni_konu_en_cok":1}"#),
+            SahteProtokol.json(200, #"{"ayni_konu_en_cok":3}"#),
+        ])
+        let oncelik = await api.oncelik()
+        let sessiz = await api.oncelikAyarla(kip: "sessiz")
+        let uretim = await api.uretimAyari()
+        let coklu = await api.uretimAyarla(ayniKonuEnCok: 3)
+        #expect(oncelik.veri == OncelikDurumu(kip: "normal", aciklama: "İlk açıklama."))
+        #expect(sessiz.veri == OncelikDurumu(kip: "sessiz", aciklama: "Yeni açıklama."))
+        #expect(uretim.veri?.ayniKonuEnCok == 1)
+        #expect(coklu.veri?.ayniKonuEnCok == 3)
+
+        try #require(istekler.count == 4)
+        #expect(istekler.map(\.metot) == ["GET", "POST", "GET", "POST"])
+        #expect(istekler.map { $0.url.path } == ["/api/oncelik", "/api/oncelik", "/api/uretim", "/api/uretim"])
+        #expect(istekler.map { metin($0.govde) } == ["", #"{"kip":"sessiz"}"#, "", #"{"ayni_konu_en_cok":3}"#])
+    }
+
+    @Test func oncelik_bilinmeyen_kipi_cozer() async {
+        let api = kur([SahteProtokol.json(200, #"{"kip":"yeni-kip","aciklama":"Sunucunun açıklaması."}"#)])
+        let sonuc = await api.oncelik()
+        #expect(sonuc.veri == OncelikDurumu(kip: "yeni-kip", aciklama: "Sunucunun açıklaması."))
     }
 
     @Test func bakim_temizleme_post_govdesi_ve_gecersiz_anahtar() async {

@@ -9,6 +9,7 @@ enum OnizlemeVerileri {
 
     static let bittiBaslangiclari: [String: BittiOnizlemeBaslangici] = [
         "bitti-yayin": .yayin,
+        "bitti-todo": .yayin,
         "bitti-karar": .karar(duzenlenmisBaslik: "What’s That Sound in RDR2? Listen Closely"),
         "bitti-varyant": .varyant(sira: 0),
         "bitti-muzik": .muzik(kimlik: "m-ornek00003"),
@@ -46,12 +47,44 @@ enum OnizlemeVerileri {
         TodoOnerisi(tur: "kontrol_uyari", metin: "Kontrol raporundaki uyarıyı incele", is: "rdr2-ornek-konu"),
     ]
 
+    static let ikinciVideoTodosu = Todo(kimlik: "t-ornek00004", metin: "Helikopter klibinin kaynak kredisini yaz",
+                                       bitti: false, is: "is-gta6-yeni", sira: 3, olusturma: olusturma, guncelleme: olusturma)
+
+    static func bitmisVideoTodolari(liste: TodoListesi, ad: String) -> TodoListesi {
+        var yeniListe = liste
+        yeniListe.ogeler = [Todo(kimlik: "t-ornek00005", metin: "Kapak karesini seç", bitti: false, is: ad,
+                                 sira: 0, olusturma: olusturma, guncelleme: olusturma)]
+        yeniListe.oneriler = [TodoOnerisi(tur: "kontrol_uyari", metin: "Kontrol raporundaki uyarıyı incele", is: ad)]
+        return yeniListe
+    }
+
     static let ekKuyrukOgeleri = [
         KuyrukOgesi(etiket: "is:is-gta6-yeni", tur: "is", ad: "is-gta6-yeni", baslik: "GTA 6 helikopter",
                     sira: 1, asama: "uretim", tahminMs: 95_000),
         KuyrukOgesi(etiket: "kesif:kesif-c3", tur: "kesif", ad: "kesif-c3", baslik: "Hades II",
                     sira: 2, asama: nil, tahminMs: nil),
     ]
+
+    private static let anaKuyrukTemel = KuyrukDurumu(
+        calisan: KuyrukOgesi(etiket: "is:is-rdr2-gizem", tur: "is", ad: "is-rdr2-gizem", baslik: "RDR2 gizemi",
+                             sira: 0, asama: "uretim", tahminMs: nil),
+        bekleyenler: ekKuyrukOgeleri)
+
+    static let anaKuyruk = KuyrukDurumu(calisan: anaKuyrukTemel.calisan, bekleyenler: anaKuyrukTemel.bekleyenler + [
+        KuyrukOgesi(etiket: "varyant:is-gta6-ufo:v-2", tur: "varyant", ad: "v-2", baslik: "GTA 6 UFO varyantı",
+                    sira: 3, asama: nil, tahminMs: 120_000),
+        KuyrukOgesi(etiket: "bakim:temizle", tur: "bakim", ad: nil, baslik: "Geçici dosyalar",
+                    sira: 4, asama: nil, tahminMs: nil),
+        KuyrukOgesi(etiket: "muzik:parca", tur: "muzik", ad: nil, baslik: "Ambiyans parçası",
+                    sira: 5, asama: nil, tahminMs: 14_000),
+        KuyrukOgesi(etiket: "taslak:is-rdr2-kanit", tur: "taslak", ad: "is-rdr2-kanit", baslik: "RDR2 ayak izi",
+                    sira: 6, asama: nil, tahminMs: nil),
+    ])
+
+    static func anaKuyrukListesi(senaryo: String?) -> KuyrukDurumu? {
+        if let senaryo, anaKuyrukSenaryolari.contains(senaryo) { return anaKuyruk }
+        return anaVeriSenaryosu(senaryo) == "ana" ? anaKuyrukTemel : nil
+    }
 
     static let ekVaryant = Varyant(kimlik: "v-2", kanca: "There's a strange sound in Red Dead Redemption 2.",
                                    durum: "eski", sureSn: nil, kontrol: nil, hata: nil, medya: nil, olusturma: olusturma)
@@ -172,12 +205,14 @@ enum OnizlemeVerileri {
     static let kenarGorunumleri: [String: KenarGorunumu] = ["kenar-gizli": .gizli, "kenar-ustte": .ustte]
     static let kenarYetenekleri: Set<String> = ["is_sil", "is_yeniden_adlandir", "paket_sil"]
     static let anaEtkilesimSenaryolari = ["kabuk", "ana-hover", "ana-oynatma"]
-    static let anaSenaryolari = ["ana", "ana-bos", "ana-yukleniyor", "ana-hata", "ana-uzun", "yalniz-bekleyen", "yalniz-suren",
-                                 "palet-sonuc", "palet-bos", "kenar-uzun"] + anaEtkilesimSenaryolari + kenarSenaryolari + kenarGorunumleri.keys.sorted()
+    static let anaKuyrukSenaryolari = ["ana-kuyruk", "ana-kuyruk-surukle"]
+    static let oyunResmiSenaryolari: [String: String] = ["ana-oyun-resmi": "yalniz-bekleyen", "yeni-kesif-oyun-resmi": "yeni-kesif"]
+    static let anaSenaryolari = ["ana", "ana-bos", "ana-yukleniyor", "ana-hata", "ana-uzun", "ana-oyun-resmi", "yalniz-bekleyen", "yalniz-suren",
+                                 "palet-sonuc", "palet-bos", "kenar-uzun"] + anaKuyrukSenaryolari + anaEtkilesimSenaryolari + kenarSenaryolari + kenarGorunumleri.keys.sorted()
     static let galeriSenaryolari = ["galeri", "galeri-hover", "galeri-bos", "galeri-secim", "karsilastir"]
-    static let kitaplikSenaryolari = ["stiller", "marka", "muzik", "muzik-bos"]
+    static let kitaplikSenaryolari = ["stiller", "marka", "muzik", "muzik-bos", "muzik-surukle"]
     static let metinKitaplikSenaryolari = ["metin", "metin-muzik-onay"]
-    static let planlamaRotalari: [String: Rota] = ["todolar": .yapilacaklar, "kuyruk": .kuyruk, "todolar-bos": .yapilacaklar]
+    static let planlamaRotalari: [String: Rota] = ["todolar": .yapilacaklar, "todolar-bos": .yapilacaklar]
 
     static func isKitaplikOnizlemeMuzigi(senaryo: String) -> String? {
         senaryo == "metin-muzik-onay" ? "m-ornek00001" : nil
@@ -185,13 +220,36 @@ enum OnizlemeVerileri {
 
     static func kitaplikBaslangici(senaryo: String) -> KitaplikOnizlemeBaslangici? {
         switch senaryo {
-        case "stiller": KitaplikOnizlemeBaslangici(sekme: .stiller)
+        case "stiller":
+            KitaplikOnizlemeBaslangici(
+                sekme: .stiller,
+                stilKaresi: OnizlemeGorselleri.resim(anahtar: "kitaplik-stilleri", oran: Tema.Boy.afisOrani)?
+                    .cgImage(forProposedRect: nil, context: nil, hints: nil)
+            )
         case "marka": KitaplikOnizlemeBaslangici(sekme: .marka)
-        case "muzik": KitaplikOnizlemeBaslangici(sekme: .muzik, gelenFormuAc: true)
+        case "muzik":
+            KitaplikOnizlemeBaslangici(sekme: .muzik, gelenFormuAc: true, dalgalar: kitaplikDalgalari,
+                                      calanParca: "m-ornek00001")
         case "muzik-bos": KitaplikOnizlemeBaslangici(sekme: .muzik)
+        case "muzik-surukle": KitaplikOnizlemeBaslangici(sekme: .muzik, birakmaKatmani: true)
         default: nil
         }
     }
+
+    // PNG örnekleri için deterministik tepe değerleri; canlı kitaplık medyadan hesaplar.
+    private static let kitaplikDalgalari: [String: [Float]] = {
+        let kimlikler = ["m-ornek00001", "m-ornek00002", "m-ornek00003"]
+        let kova = 120
+        return Dictionary(uniqueKeysWithValues: kimlikler.enumerated().map { sira, kimlik in
+            let tepeler = (0..<kova).map { adim -> Float in
+                let x = Double(adim) / Double(kova)
+                let girisCikis = sin(.pi * x)
+                let ritim = abs(sin(Double(adim) * (1.17 + 0.14 * Double(sira))))
+                return Float(0.08 + 0.9 * girisCikis * (0.26 + 0.74 * ritim))
+            }
+            return (kimlik, tepeler)
+        })
+    }()
 
     static func galeriBaslangici(senaryo: String) -> GaleriOnizlemeBaslangici? {
         let secilenler: [Rota] = [.isKaydi("is-gta6-ufo"), .isKaydi("is-rdr2-kabin")]
@@ -221,6 +279,18 @@ enum OnizlemeVerileri {
 
     /// Önizleme senaryosuna göre `/api/durum` gövdesi; senaryonun özel verileri yoksa fikstür dosyası kullanılır.
     static func anaDurum(senaryo: String?) -> DurumYaniti? {
+        if let senaryo, let taban = oyunResmiSenaryolari[senaryo], var durum = anaDurum(senaryo: taban) {
+            let gorselsiz = senaryo == "ana-oyun-resmi" ? "TotK" : "Hades II"
+            func resimli(_ oyun: Oyun) -> Oyun {
+                var oyun = oyun
+                let yol = oyunKucukResimYolu(oyun: nil, kisaAd: "onizleme-\(oyun.kisaAd)", yetenek: true)
+                oyun.kucukResim = oyun.kisaAd == gorselsiz ? nil : yol
+                return oyun
+            }
+            for sira in durum.kesifler.indices { durum.kesifler[sira].oyun = durum.kesifler[sira].oyun.map(resimli) }
+            for sira in durum.isler.indices { durum.isler[sira].oyun = resimli(durum.isler[sira].oyun) }
+            return durum
+        }
         let rdr2 = Self.rdr2, gta = oyun("Grand Theft Auto VI", "GTA 6"), zelda = oyun("The Legend of Zelda: Tears of the Kingdom", "TotK")
         let elden = oyun("Elden Ring", "Elden Ring"), hades = oyun("Hades II", "Hades II")
         switch anaVeriSenaryosu(senaryo) {
@@ -232,7 +302,8 @@ enum OnizlemeVerileri {
                            kesifOzeti("kesif-d4", .turBekliyor, elden, "2026-11-22T11:00:00.000Z")],
                 isler: [kesifOyunKaresi, isOzeti("is-gta6-ufo", "GTA 6 UFO", gta, .bitti, .bitti, "2026-11-24T18:00:00.000Z")],
                 sira: Sira(calisan: nil, bekleyenler: []), diskBosGb: 42.5, kilitli: false)
-        case "ana", "palet-sonuc", "palet-bos", "galeri", "galeri-secim", "karsilastir":
+        case "ana", "ana-kuyruk", "ana-kuyruk-surukle", "palet-sonuc", "palet-bos", "galeri", "galeri-secim", "karsilastir":
+            let kuyruk = anaKuyrukListesi(senaryo: senaryo) ?? anaKuyrukTemel
             return DurumYaniti(
                 kesifler: [kesifOzeti("kesif-a1", .konuBekliyor, rdr2, "2026-11-25T09:00:00.000Z"),
                            kesifOzeti("kesif-b2", .turBekliyor, gta, "2026-11-25T08:00:00.000Z"),
@@ -246,7 +317,7 @@ enum OnizlemeVerileri {
                         isOzeti("is-ufo-2", "GTA 6 UFO görüntüsü", gta, .bitti, .bitti, "2026-11-23T15:00:00.000Z"),
                         isOzeti("is-rdr2-kanit", "RDR2 ayak izi", rdr2, .hata, .uretim, "2026-11-23T10:10:00.000Z", adim: .kontrol),
                         isOzeti("is-elden-golge", "Elden Ring gölge", elden, .durduruldu, .uretim, "2026-11-22T12:00:00.000Z", kesif: "kesif-d4")],
-                sira: Sira(calisan: "is:is-rdr2-gizem", bekleyenler: ["is:is-gta6-yeni", "kesif:kesif-c3"]),
+                sira: Sira(calisan: kuyruk.calisan?.etiket, bekleyenler: kuyruk.bekleyenler.map(\.etiket)),
                 diskBosGb: 42.5, kilitli: false)
         case "yalniz-bekleyen":
             return DurumYaniti(
@@ -254,12 +325,12 @@ enum OnizlemeVerileri {
                            kesifOzeti("kesif-b2", .turBekliyor, gta, "2026-11-25T08:00:00.000Z")],
                 isler: [isOzeti("is-zelda-kule", "Zelda kule gizemi", zelda, .bekliyor, .metinOnayi, "2026-11-24T07:00:00.000Z")],
                 sira: Sira(calisan: nil, bekleyenler: []), diskBosGb: 42.5, kilitli: false)
-        case "todolar", "todolar-bos", "kuyruk":
+        case "todolar", "todolar-bos":
             return DurumYaniti(
                 kesifler: [kesifOzeti("kesif-c3", .taraniyor, hades, olusturma)],
-                isler: [isOzeti("rdr2-ornek-konu", "Örnek konu", rdr2, .calisiyor, .uretim, olusturma),
+                isler: [isOzeti("rdr2-ornek-konu", "RDR2 gece yarısı gizemi", rdr2, .bitti, .bitti, "2026-11-25T18:00:00.000Z"),
                         isOzeti("is-gta6-yeni", "GTA 6 helikopter", gta, .sirada, .uretim, olusturma)],
-                sira: Sira(calisan: "is:rdr2-ornek-konu", bekleyenler: ekKuyrukOgeleri.map(\.etiket)),
+                sira: Sira(calisan: nil, bekleyenler: ekKuyrukOgeleri.map(\.etiket)),
                 diskBosGb: 42.5, kilitli: false)
         case "yalniz-suren":
             return DurumYaniti(
@@ -306,7 +377,7 @@ enum OnizlemeVerileri {
     /// Önizleme senaryosuna göre önceki videolar; nil ise fikstür (`paketler.json`).
     static func anaPaketler(senaryo: String?) -> PaketListesi? {
         switch anaVeriSenaryosu(senaryo) {
-        case "ana", "palet-sonuc", "palet-bos", "galeri", "galeri-secim", "karsilastir":
+        case "ana", "ana-kuyruk", "ana-kuyruk-surukle", "palet-sonuc", "palet-bos", "galeri", "galeri-secim", "karsilastir":
             // Kare anahtarı = paket kimliği; kimlikler sentetik karelerde farklı sahnelere düşecek biçimde seçildi.
             return PaketListesi(paketler: [PaketOzeti(kimlik: "2026-11-21-bigfoot", ad: "bigfoot", tarih: "2026-11-21"),
                                            PaketOzeti(kimlik: "2026-11-20-yeti", ad: "yeti", tarih: "2026-11-20"),

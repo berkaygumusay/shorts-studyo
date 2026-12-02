@@ -34,6 +34,9 @@ extension EnvironmentValues {
 struct EkranYonlendirici: View {
     let model: StudyoModeli
     let uygulama: UygulamaModeli
+    let todoOturumu: TodoOturumu
+    let bolumler: KenarBolumleri
+    let todolariGoster: () -> Void
 
     var body: some View {
         let git = uygulama.git
@@ -45,15 +48,14 @@ struct EkranYonlendirici: View {
         case .kitaplik:
             KitaplikEkrani(model: model).id(model.rota)
         case .yapilacaklar:
-            YapilacaklarEkrani(model: model, git: git).id(model.rota)
-        case .kuyruk:
-            KuyrukEkrani(model: model, git: git).id(model.rota)
+            YapilacaklarEkrani(model: model, oturum: todoOturumu, bolumler: bolumler, git: git).id(model.rota)
         case .yeni(let oyun):
             YeniKesifEkrani(model: model, onek: oyun).id(model.rota)
         case .kesif(let kimlik):
             KesifSahnesi(model: model, kimlik: kimlik).id(model.rota)
         case .isKaydi(let ad):
-            IsSahnesi(model: model, ad: ad).id(model.rota)
+            IsSahnesi(model: model, ad: ad, todoOturumu: model.yetenek("todolar") ? todoOturumu : nil,
+                      todolariGoster: todolariGoster).id(model.rota)
         case .paket(let kimlik):
             PaketSahnesi(model: model, kimlik: kimlik).id(model.rota)
         }
@@ -117,9 +119,13 @@ private struct KesifSahnesi: View {
 private struct IsSahnesi: View {
     @Environment(\.sayfaPayi) private var sayfaPayi
     @State private var oturum: IsOturumu
+    let todoOturumu: TodoOturumu?
+    let todolariGoster: () -> Void
 
-    init(model: StudyoModeli, ad: String) {
+    init(model: StudyoModeli, ad: String, todoOturumu: TodoOturumu?, todolariGoster: @escaping () -> Void) {
         _oturum = State(initialValue: model.isOturumu(ad))
+        self.todoOturumu = todoOturumu
+        self.todolariGoster = todolariGoster
     }
 
     var body: some View {
@@ -139,11 +145,11 @@ private struct IsSahnesi: View {
             case .metin:
                 MetinOnayiEkrani(isOturumu: oturum)
             case .bitti:
-                BittiEkrani(isOturumu: oturum)
+                BittiEkrani(isOturumu: oturum, todoOturumu: todoOturumu, todolariGoster: todolariGoster)
             case .uretim:
                 UretimEkrani(isOturumu: oturum)
             case .galeri: Color.clear // f3b: GaleriEkrani
-            case .ana, .kitaplik, .yapilacaklar, .kuyruk, .yeni, .kesif, .konu, .paket:
+            case .ana, .kitaplik, .yapilacaklar, .yeni, .kesif, .konu, .paket:
                 EmptyView()   // iş rotasında ekranSec bunları döndürmez
             }
         }

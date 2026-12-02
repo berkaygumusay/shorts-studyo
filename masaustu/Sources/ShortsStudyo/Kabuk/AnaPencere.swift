@@ -22,7 +22,7 @@ struct AnaPencere: View {
                     Task { await uygulama.acilis.yenidenDene() }
                 }
             case .ana:
-                if let m = uygulama.acilis.model { KabukIcerigi(uygulama: uygulama, model: m) }
+                if let m = uygulama.acilis.model { KabukIcerigi(uygulama: uygulama, model: m).id(ObjectIdentifier(m)) }
             case .kapaniyor:
                 Text(verbatim: "Kapanıyor…").font(Tema.Yazi.govde).foregroundStyle(Tema.ortaGumus)
             }
@@ -41,7 +41,14 @@ private struct KabukIcerigi: View {
     let model: StudyoModeli
     @Namespace private var kapsam
     @State private var kenarKapatma: Task<Void, Never>?
+    @State private var todoOturumu: TodoOturumu
     @Environment(\.resetFocus) private var odakSifirla
+
+    init(uygulama: UygulamaModeli, model: StudyoModeli) {
+        self.uygulama = uygulama
+        self.model = model
+        _todoOturumu = State(initialValue: model.todoOturumu())
+    }
 
     var body: some View {
         let kilitli = uygulama.kilitli
@@ -56,12 +63,15 @@ private struct KabukIcerigi: View {
         ZStack {
             KabukDuzeni(
                 uygulama: uygulama, model: model, bolumler: bolumler, gorunum: gorunum,
-                engelli: kabukEngelli, kapsam: kapsam, kenarHover: kenarHover
+                engelli: kabukEngelli, kapsam: kapsam, kenarHover: kenarHover, todoOturumu: todoOturumu
             )
             ModalKatmanlar(
                 uygulama: uygulama, model: model, paletAcik: paletAcik && !kilitli,
                 rapor: rapor, silme: silme, kilitli: kilitli
             )
+        }
+        .onChange(of: gorunum != .gizli, initial: true) { _, gorunur in
+            model.kenarIlerlemesiGorunur(gorunur)
         }
         .onChange(of: gorunum) { (_: KenarGorunumu, yeni: KenarGorunumu) in
             if yeni != .ustte {
@@ -73,7 +83,12 @@ private struct KabukIcerigi: View {
             if engelli { uygulama.kenarGeciciKapat() }
             else if onceki { odakSifirla(in: kapsam) }
         }
+        .onAppear { todoOturumu.okuma.baslat() }
+        .onChange(of: model.yetenek("todolar")) { todoOturumu.okuma.baslat() }
+        .onChange(of: model.durum) { todoOturumu.okuma.yenile() }
         .onDisappear {
+            todoOturumu.okuma.durdur()
+            model.kenarIlerlemesiGorunur(false)
             kenarKapatma?.cancel()
             uygulama.kenarGeciciKapat()
         }
@@ -100,6 +115,8 @@ private struct KabukDuzeni: View {
     let engelli: Bool
     let kapsam: Namespace.ID
     let kenarHover: @MainActor (Bool) -> Void
+    let todoOturumu: TodoOturumu
+    @State private var todoAcik = false
     @Environment(\.accessibilityReduceMotion) private var hareketiAzalt
 
     var body: some View {
@@ -109,7 +126,8 @@ private struct KabukDuzeni: View {
             if gorunum == .sutun {
                 kenarSutunu
             }
-            Detay(uygulama: uygulama, model: model, bolumler: bolumler, kenarGorunumu: gorunum)
+            Detay(uygulama: uygulama, model: model, bolumler: bolumler, kenarGorunumu: gorunum,
+                  todoOturumu: todoOturumu, todoAcik: $todoAcik)
         }
         .overlay(alignment: .leading) { kenarKaplamasi }
         .animation(animasyon, value: gorunum)
@@ -119,10 +137,13 @@ private struct KabukDuzeni: View {
         .disabled(engelli)
         .allowsHitTesting(!engelli)
         .accessibilityHidden(engelli)
+        .onChange(of: model.rota) { todoAcik = false }
+        .onChange(of: model.yetenek("todolar")) { todoAcik = false }
+        .onChange(of: engelli) { if engelli { todoAcik = false } }
     }
 
     @ViewBuilder private var kenarSutunu: some View {
-        KenarListe(uygulama: uygulama, model: model, bolumler: bolumler)
+        KenarListe(uygulama: uygulama, model: model, bolumler: bolumler, todolar: todoOturumu.okuma)
             .frame(width: Tema.Boy.kenarGenislik)
             .background { KenarArkaplani() }
         Rectangle().fill(Tema.cizgi).frame(width: 1)
@@ -137,7 +158,7 @@ private struct KabukDuzeni: View {
     }
 
     @ViewBuilder private var kenarUstKatmani: some View {
-        KenarListe(uygulama: uygulama, model: model, bolumler: bolumler)
+        KenarListe(uygulama: uygulama, model: model, bolumler: bolumler, todolar: todoOturumu.okuma)
             .frame(width: Tema.Boy.kenarGenislik)
             .frame(maxHeight: .infinity)
             .background(Tema.yuzey1)
@@ -206,6 +227,8 @@ private struct Detay: View {
     let model: StudyoModeli
     let bolumler: KenarBolumleri
     let kenarGorunumu: KenarGorunumu
+    let todoOturumu: TodoOturumu
+    @Binding var todoAcik: Bool
 
     var body: some View {
         GeometryReader { g in
@@ -216,7 +239,8 @@ private struct Detay: View {
 
     private func icerik(pay sayfaPayiAyar: CGFloat) -> some View {
         VStack(spacing: 0) {
-            UstCubuk(uygulama: uygulama, model: model, bolumler: bolumler, kenarGorunumu: kenarGorunumu)
+            UstCubuk(uygulama: uygulama, model: model, bolumler: bolumler, kenarGorunumu: kenarGorunumu,
+                     todoOturumu: todoOturumu, todoAcik: $todoAcik)
             if model.seritGorunur { AdimSeridi(konum: model.seritKonumu, tamam: seritTamam(rota: model.rota, durum: model.durum)) }
             let u = kabukUyarilari(durum: model.durum, ulasilamiyor: model.ulasilamiyor, hata: model.hata)
             // Ana sayfada disk ve ulaşılamıyor nedeni kahramanın altında bir kez yazılır; kabuk satırı yinelenmez (sunucu hatası görünür kalır).
@@ -230,7 +254,8 @@ private struct Detay: View {
                 }
                 .padding(.horizontal, sayfaPayiAyar).padding(.top, Tema.Bosluk.m).padding(.bottom, Tema.Bosluk.s)
             }
-            EkranYonlendirici(model: model, uygulama: uygulama)
+            EkranYonlendirici(model: model, uygulama: uygulama, todoOturumu: todoOturumu, bolumler: bolumler,
+                             todolariGoster: { todoAcik = true })
         }
         .background(Tema.zemin)
         // Eylem hatası yalnız gösterildiği ekrana aittir: gezinme ya da model değişimi (sunucu yeniden denemesi) onu siler.

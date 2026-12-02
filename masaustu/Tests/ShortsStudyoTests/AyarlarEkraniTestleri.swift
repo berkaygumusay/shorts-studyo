@@ -51,6 +51,28 @@ struct AyarlarEkraniTestleri {
         #expect(!kod.contains("Tema.Yazi.canliAd"))
         #expect(!kod.contains("Tema.Yazi.baslik2"))
         #expect(kod.contains("preferredScrollerStyle"))
-        #expect(!kod.contains("UserDefaults"))
+    }
+
+    @Test func ayarlar_sekmeleri_bellekte_port_yalniz_gelismis_bolumunde() throws {
+        let kaynaklar = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/ShortsStudyo")
+        let ekran = try String(contentsOf: kaynaklar.appendingPathComponent("Ekranlar/AyarlarEkrani.swift"),
+                               encoding: .utf8)
+        for dosya in ["Ekranlar/AyarlarEkrani.swift", "Ekranlar/AjanModelleriBolumu.swift", "ShortsStudyoUygulamasi.swift"] {
+            let kod = try String(contentsOf: kaynaklar.appendingPathComponent(dosya), encoding: .utf8)
+            for yasak in ["UserDefaults", "@AppStorage", "@SceneStorage"] {
+                #expect(!kod.contains(yasak), "\(dosya): \(yasak)")
+            }
+        }
+        #expect(ekran.contains("TabView(selection:"))
+        #expect(ekran.contains("@FocusState"))
+        #expect(ekran.components(separatedBy: "TextField(").count == 2)
+        let gelismis = try #require(ekran.range(of: #"(?ms)^    private var gelismis: some View \{.*?^    \}"#,
+                                                options: .regularExpression))
+        #expect(ekran[gelismis].contains(#"DisclosureGroup(isExpanded: $gelismisAcik)"#))
+        #expect(ekran[gelismis].contains(#""Gelişmiş""#))
+        #expect(ekran[gelismis].contains(#"TextField("", text: $ayarlar.port)"#))
+        #expect(ekran[gelismis].contains("AyarlarModeli.NOT"))
     }
 }

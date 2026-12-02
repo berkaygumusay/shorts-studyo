@@ -1,4 +1,4 @@
-import AVFoundation
+@preconcurrency import AVFoundation
 import Foundation
 import Observation
 
@@ -22,12 +22,37 @@ final class CekimKaresiYukleyici {
         }
     }
 
+    struct VideoIstegi: Equatable {
+        let url: URL
+        let guncelleme: String
+    }
+
     private static let enCokEszamanli = 4
     private static let onbellek: NSCache<NSString, CGImage> = {
         let depo = NSCache<NSString, CGImage>()
         depo.countLimit = 128
         return depo
     }()
+
+    /// Stil kartlarının paylaştığı tek kare. Görünümün görevi iptal edilince üreteç de durur.
+    static func videoKaresi(_ istek: VideoIstegi, oran: Double, cerez: HTTPCookie?) async -> CGImage? {
+        let anahtar = "video|\(istek.url.absoluteString)|\(istek.guncelleme)|\(oran)" as NSString
+        if let kare = onbellek.object(forKey: anahtar) { return kare }
+        let varlik = videoVarligi(url: istek.url, cerez: cerez)
+        let uretici = kareUreticisi(varlik, enCokBoyut: Tema.Boy.kitaplikKareCozunurlugu)
+        let sonuc: CGImage? = await withTaskCancellationHandler {
+            guard !Task.isCancelled, let sure = try? await varlik.load(.duration),
+                  sure.seconds.isFinite, sure.seconds > 0, !Task.isCancelled else { return nil }
+            let zaman = CMTimeMultiplyByFloat64(sure, multiplier: oran)
+            return try? await uretici.image(at: zaman).image
+        } onCancel: {
+            varlik.cancelLoading()
+            uretici.cancelAllCGImageGeneration()
+        }
+        guard !Task.isCancelled, let sonuc else { return nil }
+        onbellek.setObject(sonuc, forKey: anahtar)
+        return sonuc
+    }
 
     private(set) var kareler: [Int: CGImage] = [:]
     @ObservationIgnored private var istek: Istek?
@@ -40,8 +65,7 @@ final class CekimKaresiYukleyici {
         durdur()
         guard let yeni, !yeni.zamanlar.isEmpty else { return }
         istek = yeni
-        let secenekler: [String: Any]? = cerez.map { [AVURLAssetHTTPCookiesKey: [$0]] }
-        varlik = AVURLAsset(url: yeni.videoURL, options: secenekler)
+        varlik = Self.videoVarligi(url: yeni.videoURL, cerez: cerez)
         var eksikler: [Zaman] = []
         for zaman in yeni.zamanlar {
             if let kare = Self.onbellek.object(forKey: yeni.anahtar(zaman) as NSString) {
@@ -70,11 +94,7 @@ final class CekimKaresiYukleyici {
         while calisanlar.count < Self.enCokEszamanli, let zaman = bekleyen.popFirst() {
             let kod = CMTime(seconds: zaman.saniye, preferredTimescale: 600)
             guard kod.isNumeric else { continue }
-            let uretici = AVAssetImageGenerator(asset: varlik)
-            uretici.appliesPreferredTrackTransform = true
-            uretici.maximumSize = CGSize(width: 320, height: 320)
-            uretici.requestedTimeToleranceBefore = .zero
-            uretici.requestedTimeToleranceAfter = .zero
+            let uretici = Self.kareUreticisi(varlik, enCokBoyut: 320)
 
             let kimlik = UUID()
             let anahtar = istek.anahtar(zaman)
@@ -92,5 +112,19 @@ final class CekimKaresiYukleyici {
                 }
             }
         }
+    }
+
+    private static func videoVarligi(url: URL, cerez: HTTPCookie?) -> AVURLAsset {
+        let secenekler: [String: Any]? = cerez.map { [AVURLAssetHTTPCookiesKey: [$0]] }
+        return AVURLAsset(url: url, options: secenekler)
+    }
+
+    private static func kareUreticisi(_ varlik: AVURLAsset, enCokBoyut: CGFloat) -> AVAssetImageGenerator {
+        let uretici = AVAssetImageGenerator(asset: varlik)
+        uretici.appliesPreferredTrackTransform = true
+        uretici.maximumSize = CGSize(width: enCokBoyut, height: enCokBoyut)
+        uretici.requestedTimeToleranceBefore = .zero
+        uretici.requestedTimeToleranceAfter = .zero
+        return uretici
     }
 }

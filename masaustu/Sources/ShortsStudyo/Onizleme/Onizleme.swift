@@ -311,6 +311,10 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     }
     func ajanModelleri() async -> ApiSonuc<AjanModelleri> { oku("ajan-modeller.json", AjanModelleri.self) }
     func ajanModelleriKaydet(genel: String?, asamalar: [String: String?]?) async -> ApiSonuc<AjanModelleri> { .hata(durum: 400, ileti: Self.yok) }
+    func oncelik() async -> ApiSonuc<OncelikDurumu> { oku("v3/oncelik.json", OncelikDurumu.self) }
+    func oncelikAyarla(kip: String) async -> ApiSonuc<OncelikDurumu> { .hata(durum: 404, ileti: Self.yok) }
+    func uretimAyari() async -> ApiSonuc<UretimAyari> { oku("v3/uretim-ayari.json", UretimAyari.self) }
+    func uretimAyarla(ayniKonuEnCok: Int) async -> ApiSonuc<UretimAyari> { .hata(durum: 404, ileti: Self.yok) }
     func markaKaydet(_ g: MarkaGovdesi) async -> ApiSonuc<MarkaSeti> { .hata(durum: 400, ileti: Self.yok) }
     func isStiliSec(ad: String, stil: String) async -> ApiSonuc<IsKaydi> { .hata(durum: 400, ileti: Self.yok) }
     func isMuzigiSec(ad: String, muzik: String?, db: Double?, ofset: Double?) async -> ApiSonuc<IsKaydi> {
@@ -319,6 +323,9 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     func muzikAl(_ g: MuzikAlGovdesi) async -> ApiSonuc<MuzikKitapligi> { .hata(durum: 400, ileti: Self.yok) }
     func muzikSil(kimlik: String) async -> ApiSonuc<MuzikKitapligi> { .hata(durum: 400, ileti: Self.yok) }
     func yetenekler() async -> ApiSonuc<Yetenekler> {
+        if let senaryo, OnizlemeVerileri.oyunResmiSenaryolari[senaryo] != nil {
+            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: [OYUN_KUCUK_RESMI_YETENEGI]))
+        }
         let kitaplik: Set<String> = ["stil_hazir", "marka_seti", "muzik_kitapligi"]
         let uretim: Set<String> = ["asama_sureleri", "kontrol_yapisal", "cekimler"]
         let planlama: Set<String> = ["todolar", "kuyruk"]
@@ -327,7 +334,7 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: planlama.union(OnizlemeVerileri.kenarYetenekleri)))
         }
         switch bittiSenaryosu {
-        case "stiller", "muzik", "muzik-bos":
+        case "stiller", "muzik", "muzik-bos", "muzik-surukle":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: kitaplik))
         case "marka", "metin", "metin-muzik-onay":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: kitaplik.union(["sfx_otomatik"])))
@@ -341,12 +348,12 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: uretim.union(bitti)))
         case "uretim", "uretim-hata", "uretim-kontrol-hata", "rapor", "paket":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: uretim))
-        case "ana", "todolar", "kuyruk", "todolar-bos":
+        case "ana", "ana-kuyruk", "ana-kuyruk-surukle", "todolar", "todolar-bos", "todo-panel":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: planlama))
         case "galeri", "galeri-hover", "galeri-bos", "galeri-secim", "karsilastir":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: OnizlemeVerileri.kenarYetenekleri.union(["asama_sureleri", "kontrol_yapisal"])))
-        case "ayarlar", "ayarlar-temizle":
-            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: ["bakim", "bakim_temizle"]))
+        case let ad? where Onizleme.ayarlarBaslangiclari[ad] != nil:
+            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: Onizleme.ayarlarYetenekleri))
         default:
             return .hata(durum: 404, ileti: Self.yok)
         }
@@ -419,16 +426,23 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     func todolar() async -> ApiSonuc<TodoListesi> {
         let sonuc = oku("v3/todolar.json", TodoListesi.self)
         guard case .tamam(let d, var liste) = sonuc else { return sonuc }
-        if senaryo == "todolar-bos" {
+        switch senaryo {
+        case "todolar-bos":
             liste.ogeler = []
             liste.oneriler = []
-        } else {
+        case "bitti-todo", "todo-panel":
+            liste = OnizlemeVerileri.bitmisVideoTodolari(liste: liste, ad: MetinOrnegi.ad)
+        default:
             liste.ogeler.append(contentsOf: OnizlemeVerileri.ekTodolar)
             liste.oneriler.append(contentsOf: OnizlemeVerileri.ekTodoOnerileri)
+            if senaryo == "todolar" { liste.ogeler.append(OnizlemeVerileri.ikinciVideoTodosu) }
         }
         return .tamam(durum: d, veri: liste)
     }
     func kuyruk() async -> ApiSonuc<KuyrukDurumu> {
+        if let liste = OnizlemeVerileri.anaKuyrukListesi(senaryo: senaryo) {
+            return .tamam(durum: 200, veri: liste)
+        }
         let sonuc = oku("v3/kuyruk.json", KuyrukDurumu.self)
         guard case .tamam(let d, var liste) = sonuc else { return sonuc }
         liste.bekleyenler.append(contentsOf: OnizlemeVerileri.ekKuyrukOgeleri)
@@ -469,7 +483,7 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     func muzikKitapligi() async -> ApiSonuc<MuzikKitapligi> {
         let sonuc = oku("v3/muzik.json", MuzikKitapligi.self)
         guard case .tamam(let d, var kitaplik) = sonuc else { return sonuc }
-        if senaryo == "muzik-bos" {
+        if senaryo == "muzik-bos" || senaryo == "muzik-surukle" {
             kitaplik.ogeler = []
             kitaplik.gelen = []
             return .tamam(durum: d, veri: kitaplik)
@@ -559,11 +573,21 @@ private struct OnizlemeOlayKaynagi: OlayKaynagi {
 }
 
 enum Onizleme {
-    static let ekranlar: [String] = ["kilit", "acilamadi", "ayarlar", "ayarlar-temizle", "uyari", "palet", "yeni-kesif", "tur", "konu", "konu-secilemez-acik", "kesif-calisiyor", "kesif-hata",
+    static let ayarlarBaslangiclari: [String: AyarlarOnizlemeBaslangici] = [
+        "ayarlar": .init(sekme: .genel),
+        "ayarlar-gelismis": .init(sekme: .genel, gelismisAcik: true),
+        "ayarlar-ajan": .init(sekme: .ajan),
+        "ayarlar-bakim": .init(sekme: .bakim),
+        "ayarlar-temizle": .init(sekme: .bakim, bakimSecimi: "kaynaklar"),
+    ]
+    static let ayarlarYetenekleri: Set<String> = ["oncelik", "ayni_konu_coklu", "paralel_uretim", "bakim", "bakim_temizle"]
+
+    static let ekranlar: [String] = ["kilit", "acilamadi", "uyari", "palet", "yeni-kesif", "yeni-kesif-oyun-resmi", "tur", "konu", "konu-secilemez-acik", "kesif-calisiyor", "kesif-hata",
                             "metin", "metin-muzik-onay", "metin-cakisma", "metin-uyari", "metin-dar", "metin-kanit-bagi", "metin-not",
-                            "uretim", "uretim-hata", "uretim-kontrol-hata", "rapor", "bitti", "bitti-dar", "paket", "paket-eksik",
+                            "uretim", "uretim-hata", "uretim-kontrol-hata", "rapor", "bitti", "bitti-dar", "paket", "paket-eksik", "todo-panel",
                             "tur-uzun", "konu-cok", "konu-bos", "oyun-secimi", "sirada", "ulasilamiyor", "aciliyor", "konum-uzun", "gorsel-galeri", "bilesenler", "kenar-dip"] +
-        OnizlemeVerileri.anaSenaryolari + OnizlemeVerileri.galeriSenaryolari + OnizlemeVerileri.kitaplikSenaryolari +
+        ayarlarBaslangiclari.keys.sorted() + OnizlemeVerileri.anaSenaryolari +
+        OnizlemeVerileri.galeriSenaryolari + OnizlemeVerileri.kitaplikSenaryolari +
         OnizlemeVerileri.planlamaRotalari.keys.sorted() + OnizlemeVerileri.bittiBaslangiclari.keys.sorted()
 
     static let varsayilanBoyut = CGSize(width: 1200, height: 800)
@@ -657,6 +681,9 @@ enum Onizleme {
         let bittiBaslangici = OnizlemeVerileri.bittiBaslangiclari[ad]
         let kenarBaslangici = OnizlemeVerileri.KenarBaslangici(rawValue: ad)
         let anaSayfaSenaryosu = OnizlemeVerileri.anaSenaryolari.contains(ad)
+        let oyunResmiSenaryosu = OnizlemeVerileri.oyunResmiSenaryolari[ad] != nil
+        let yeniKesifSenaryosu = ["yeni-kesif", "yeni-kesif-oyun-resmi"].contains(ad)
+        let ayarlarBaslangici = ayarlarBaslangiclari[ad]
         let senaryo: String? = ["yeni-kesif": "yeni-kesif", "tur": "tur", "kesif-calisiyor": "calisiyor", "kesif-hata": "hata",
                                 "metin-cakisma": "metin-cakisma", "metin-uyari": "metin-uyari", "metin-dar": "metin-dar",
                                 "metin-kanit-bagi": "metin-kanit-bagi", "metin-not": "metin-not",
@@ -664,9 +691,9 @@ enum Onizleme {
                                 "rapor": "rapor", "bitti": "bitti", "bitti-dar": "bitti-dar",
                                 "paket": "paket", "paket-eksik": "paket-eksik", "tur-uzun": "tur-uzun", "konu-cok": "konu-cok", "konu-bos": "konu-bos",
                                 "oyun-secimi": "oyun-secimi", "sirada": "sirada", "ulasilamiyor": "ulasilamiyor", "konum-uzun": "ana-uzun", "uyari": "ana", "kenar-dip": "kenar-uzun",
-                                "ayarlar": "ayarlar", "ayarlar-temizle": "ayarlar-temizle"][ad]
-            ?? (anaSayfaSenaryosu || galeriSenaryosu || metinKitaplikSenaryosu
-                || kitaplikBaslangici != nil || planlamaRotasi != nil || bittiBaslangici != nil ? ad : nil)
+                                "todo-panel": "todo-panel"][ad]
+            ?? (anaSayfaSenaryosu || oyunResmiSenaryosu || galeriSenaryosu || metinKitaplikSenaryosu
+                || kitaplikBaslangici != nil || planlamaRotasi != nil || bittiBaslangici != nil || ayarlarBaslangici != nil ? ad : nil)
         let api = OnizlemeAPI(klasor: klasor, kilitli: ad == "kilit", diskGb: ad == "uyari" ? 1.2 : 42.5, senaryo: senaryo)
         let surec = OnizlemeSureci(stderr: ad == "acilamadi" ? [
             "> shorts-arayuz@0.1.0 duman:sunucu",
@@ -674,7 +701,7 @@ enum Onizleme {
             "    at Server.setupListenHandle [as _listen2] (node:net:1908:16)",
             "arayuz: 4317 portu kullanımda",
         ] : nil)
-        let ortam = ["ayarlar", "ayarlar-temizle"].contains(ad) ? ["ARAYUZ_PORT": "4317"] : [:]
+        let ortam = ayarlarBaslangici?.gelismisAcik == true ? ["ARAYUZ_PORT": "4317"] : [:]
         let akis = AcilisAkisi(depo: klasor.deletingLastPathComponent().deletingLastPathComponent(), ortam: [:], ayarlar: StudyoAyarlari(),
                                surecUret: { _ in surec }, istemciUret: { _ in api })
         let uyg = UygulamaModeli(acilis: akis, ayarlar: AyarlarModeli(ortam: ortam))
@@ -687,16 +714,42 @@ enum Onizleme {
         let boyut: CGSize
         let govde: AnyView
         switch ad {
-        case "ayarlar", "ayarlar-temizle":
+        case "todo-panel":
             guard let model = akis.model else { throw Hata(description: "sunucu hazır olmadı: \(akis.asama)") }
+            try await bekle("yapılacaklar yeteneği") { model.yetenek("todolar") }
+            let oturum = model.todoOturumu()
+            oturum.okuma.baslat()
+            try await bekle("videonun yapılacakları") { oturum.okuma.deger != nil }
+            boyut = CGSize(width: s.genislik ?? Int(Tema.Boy.todoPanelEn + Tema.Bosluk.xl * 2),
+                           height: s.yukseklik ?? Int(Tema.Boy.todoPanelBoy))
+            govde = AnyView(VideoTodoPaneli(ad: MetinOrnegi.ad, oturum: oturum, tumunuAc: {})
+                .clipShape(RoundedRectangle(cornerRadius: Tema.Kose.kontrol))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Tema.tuval))
+        case _ where ayarlarBaslangici != nil:
+            guard let baslangic = ayarlarBaslangici, let model = akis.model else {
+                throw Hata(description: "ayarlar önizlemesi hazır olmadı: \(akis.asama)")
+            }
             await akis.ajanModelleri?.yukle()
-            try await bekle("bakım yeteneği") { model.yetenek("bakim") }
+            try await bekle("ayarlar yetenekleri") { ayarlarYetenekleri.allSatisfy { model.yetenek($0) } }
+            let uretim = model.ayarlarB6Oturumu()
             let bakim = model.bakimOturumu()
-            bakim.okuma.baslat()
-            try await bekle("bakım özeti") { bakim.okuma.deger != nil }
-            boyut = CGSize(width: s.genislik ?? Int(Tema.Boy.ayarlarEn), height: s.yukseklik ?? Int(Tema.Boy.ayarlarEnCokBoy))
-            govde = AnyView(AyarlarEkrani(ayarlar: uyg.ayarlar, ajanModelleri: akis.ajanModelleri, bakim: bakim,
-                                         onizlemeBakimSecimi: ad == "ayarlar-temizle" ? "kaynaklar" : nil))
+            let yukseklik: CGFloat
+            switch baslangic.sekme {
+            case .genel:
+                uretim.baslat()
+                try await bekle("üretim ayarları") { uretim.oncelik.deger != nil && uretim.uretim.deger != nil }
+                yukseklik = baslangic.gelismisAcik ? Tema.Boy.ayarlarAyrintiliOnizlemeBoy : Tema.Boy.ayarlarOnizlemeBoy
+            case .ajan:
+                yukseklik = Tema.Boy.ayarlarAyrintiliOnizlemeBoy
+            case .bakim:
+                bakim.okuma.baslat()
+                try await bekle("bakım özeti") { bakim.okuma.deger != nil }
+                yukseklik = baslangic.bakimSecimi == nil ? Tema.Boy.ayarlarBakimOnizlemeBoy : Tema.Boy.ayarlarTemizleOnizlemeBoy
+            }
+            boyut = CGSize(width: s.genislik ?? Int(Tema.Boy.ayarlarEn), height: s.yukseklik ?? Int(yukseklik))
+            govde = AnyView(AyarlarEkrani(ayarlar: uyg.ayarlar, ajanModelleri: akis.ajanModelleri,
+                                         uretim: uretim, bakim: bakim, onizleme: baslangic))
         case "acilamadi", "aciliyor":
             boyut = CGSize(width: s.genislik ?? 1200, height: s.yukseklik ?? 800)
             govde = AnyView(AnaPencere(uygulama: uyg))
@@ -729,7 +782,7 @@ enum Onizleme {
             } else if anaSayfaSenaryosu || ad == "uyari" {
                 m.rota = .ana
             } else {
-                m.rota = ad == "yeni-kesif" ? .yeni(oyun: "Red Dead Redemption 2") : .kesif("kesif-20261123-a1")
+                m.rota = yeniKesifSenaryosu ? .yeni(oyun: "Red Dead Redemption 2") : .kesif("kesif-20261123-a1")
             }
             if ad == "ana-yukleniyor" {
                 try await Task.sleep(for: .milliseconds(300))   // yanıt hiç gelmez: iskelet görünür
@@ -738,9 +791,15 @@ enum Onizleme {
             } else {
                 try await bekle("durum") { m.durum != nil }
                 try await bekle("önceki videolar") { m.paketListesi.yuklendi }
+                if oyunResmiSenaryosu {
+                    try await bekle("oyun küçük resmi yeteneği") { m.yetenek(OYUN_KUCUK_RESMI_YETENEGI) }
+                }
                 if OnizlemeVerileri.anaEtkilesimSenaryolari.contains(ad) {
                     let ozellikler = OnizlemeVerileri.kenarYetenekleri.union(["kuyruk"])
                     try await bekle("ana sayfa eylemleri") { ozellikler.allSatisfy { m.yetenek($0) } }
+                }
+                if OnizlemeVerileri.anaKuyrukSenaryolari.contains(ad) {
+                    try await bekle("kuyruk yeteneği") { m.yetenek("kuyruk") }
                 }
                 if galeriSenaryosu {
                     try await bekle("galeri yetenekleri") { m.yetenek("kontrol_yapisal") && m.yetenek("asama_sureleri") }
@@ -780,6 +839,7 @@ enum Onizleme {
             let varsayilan: CGSize
             switch ad {
             case "metin-dar", "bitti-dar": varsayilan = CGSize(width: 900, height: 600)
+            case "todolar", "bitti-todo": varsayilan = CGSize(width: 1200, height: 960)
             case "metin", "metin-muzik-onay": varsayilan = CGSize(width: varsayilanBoyut.width, height: 1280)
             case "bitti-yayin", "bitti-varyant", "bitti-cekim", "bitti-cekim-yeniden":
                 varsayilan = CGSize(width: 1320, height: 1040)
@@ -825,6 +885,7 @@ enum Onizleme {
             .environment(\.onizlemeGorseli, { OnizlemeGorselleri.resim(anahtar: $0, oran: $1) })
             .environment(\.zorlaHal, s.hal ?? (["ana-hover", "galeri-hover"].contains(ad) ? .hover : nil))
             .environment(\.anaOynatmaOnizlemesi, ad == "ana-oynatma")
+            .environment(\.anaKuyrukEklemeHedefi, ad == "ana-kuyruk-surukle" ? OnizlemeVerileri.anaKuyruk.bekleyenler.dropFirst(2).first?.etiket : nil)
             .environment(\.onizlemePaletSorgusu, ad == "palet-sonuc" ? "gizem" : (ad == "palet-bos" ? "zzz" : nil))
             .environment(\.galeriOnizlemeBaslangici, OnizlemeVerileri.galeriBaslangici(senaryo: ad))
             .environment(\.kitaplikOnizlemeBaslangici, kitaplikBaslangici)

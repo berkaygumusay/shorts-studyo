@@ -22,7 +22,12 @@ public final class YetenekliOkuma<T: Sendable & Equatable> {
 
     deinit { gorev?.cancel() }
 
-    public func baslat() { yukle(veriyiKoru: false) }
+    public func baslat() { baslat(oncekiVeriyiKoru: true) }
+
+    public func baslat(oncekiVeriyiKoru: Bool) {
+        if !oncekiVeriyiKoru { sonVeri = nil }
+        yukle(veriyiKoru: false)
+    }
     public func yenile() { yukle(veriyiKoru: true) }
 
     public func uygula(_ deger: T) {

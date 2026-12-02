@@ -23,6 +23,19 @@ struct KitaplikEkraniTestleri {
             .appendingPathComponent("Sources/ShortsStudyo")
     }
 
+    @Test func muzikAlFormuIkiLisansAlaniOlmadanGonderilemez() throws {
+        let kod = try String(contentsOf: kaynakDizini.appendingPathComponent("Ekranlar/KitaplikEkrani.swift"),
+                             encoding: .utf8)
+        let form = try #require(kod.components(separatedBy: "private struct MuzikAlFormu: View").dropFirst().first)
+        let dugme = try #require(form.range(of: #"Button("Kitaplığa ekle")"#))
+        let gonderim = String(form[dugme.lowerBound...]).components(separatedBy: "private func alan").first ?? ""
+        #expect(form[..<dugme.lowerBound].contains(
+            "muzikAlGecerli(dosya: dosya, ad: ad, lisansTur: lisansTur, lisansKaynak: lisansKaynak)"
+        ))
+        #expect(gonderim.contains("oturum.al("))
+        #expect(gonderim.contains(".disabled(!gecerli || bekliyor"))
+    }
+
     @Test func yerTutucularOrtakSolukGumusBiciminiKullanir() throws {
         let ortak = try String(contentsOf: kaynakDizini.appendingPathComponent("Kabuk/Ortak.swift"), encoding: .utf8)
         let imza = try #require(ortak.range(of: "func alan(yerTutucu: String, bos: Bool)"))

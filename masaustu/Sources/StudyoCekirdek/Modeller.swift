@@ -8,10 +8,39 @@ public struct Oyun: Codable, Equatable, Sendable {
     public var kisaAd: String
     public var takmaAdlar: [String]
     public var yayinci: String?
-    public init(ad: String, kisaAd: String, takmaAdlar: [String], yayinci: String?) {
-        self.ad = ad; self.kisaAd = kisaAd; self.takmaAdlar = takmaAdlar; self.yayinci = yayinci
+    private var kucukResimAlani: String??
+    public var kucukResim: String? {
+        get { kucukResimAlani ?? nil }
+        set { kucukResimAlani = .some(newValue) }
     }
-    enum CodingKeys: String, CodingKey { case ad, kisaAd = "kisa_ad", takmaAdlar = "takma_adlar", yayinci }
+    var kucukResimBelirtilmis: Bool { kucukResimAlani != nil }
+
+    public init(ad: String, kisaAd: String, takmaAdlar: [String], yayinci: String?, kucukResim: String? = nil) {
+        self.ad = ad; self.kisaAd = kisaAd; self.takmaAdlar = takmaAdlar; self.yayinci = yayinci
+        self.kucukResimAlani = kucukResim.map(Optional.some)
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case ad, kisaAd = "kisa_ad", takmaAdlar = "takma_adlar", yayinci, kucukResim = "kucuk_resim"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let alanlar = try decoder.container(keyedBy: CodingKeys.self)
+        ad = try alanlar.decode(String.self, forKey: .ad)
+        kisaAd = try alanlar.decode(String.self, forKey: .kisaAd)
+        takmaAdlar = try alanlar.decode([String].self, forKey: .takmaAdlar)
+        yayinci = try alanlar.decodeIfPresent(String.self, forKey: .yayinci)
+        kucukResimAlani = alanlar.contains(.kucukResim) ? .some(try? alanlar.decode(String.self, forKey: .kucukResim)) : nil
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var alanlar = encoder.container(keyedBy: CodingKeys.self)
+        try alanlar.encode(ad, forKey: .ad)
+        try alanlar.encode(kisaAd, forKey: .kisaAd)
+        try alanlar.encode(takmaAdlar, forKey: .takmaAdlar)
+        try alanlar.encodeIfPresent(yayinci, forKey: .yayinci)
+        if let kucukResimAlani { try alanlar.encode(kucukResimAlani, forKey: .kucukResim) }
+    }
 }
 
 public struct Video: Codable, Equatable, Sendable {
@@ -379,8 +408,10 @@ public struct TurBilgisi: Codable, Equatable, Sendable {
     public var ad: String
     public var aciklama: String
     public var uretilebilir: Bool
-    public init(anahtar: String, ad: String, aciklama: String, uretilebilir: Bool) {
+    public var oyun: Oyun?
+    public init(anahtar: String, ad: String, aciklama: String, uretilebilir: Bool, oyun: Oyun? = nil) {
         self.anahtar = anahtar; self.ad = ad; self.aciklama = aciklama; self.uretilebilir = uretilebilir
+        self.oyun = oyun
     }
 }
 

@@ -38,6 +38,8 @@ struct UstCubuk: View {
     /// Kenar listesiyle paylaşılan, bir kez hesaplanmış bölümler.
     let bolumler: KenarBolumleri
     let kenarGorunumu: KenarGorunumu
+    let todoOturumu: TodoOturumu
+    @Binding var todoAcik: Bool
     @Environment(\.sayfaPayi) private var sayfaPayi
 
     var body: some View {
@@ -64,6 +66,9 @@ struct UstCubuk: View {
             .accessibilityLabel(Text(verbatim: [konum.ad, konum.durum].compactMap { $0 }.joined(separator: ", ")))
             .accessibilityAddTraits(.isHeader)
 
+            if model.yetenek("todolar"), case .isKaydi(let ad) = model.rota {
+                videoTodoDugmesi(ad).id(ad)
+            }
             Button { uygulama.paletDegistir() } label: {
                 HStack(spacing: Tema.Bosluk.s + 2) {
                     Image(systemName: "magnifyingglass").font(Tema.Yazi.simge13).foregroundStyle(Tema.solukGumus)
@@ -83,6 +88,28 @@ struct UstCubuk: View {
         .overlay(alignment: .bottom) { Rectangle().fill(Tema.cizgi).frame(height: 1) }
     }
 
+    private func videoTodoDugmesi(_ ad: String) -> some View {
+        let sayi = todoOturumu.okuma.deger.map { videoTodoSayisi(liste: $0, is: ad) } ?? 0
+        let etiket = sayi > 0 ? "Yapılacaklar \(sayi)" : "Yapılacaklar"
+        return Button { todoAcik.toggle() } label: {
+            if sayi > 0 {
+                Label { Text(verbatim: etiket).monospacedDigit() } icon: { Image(systemName: "checklist") }
+            } else {
+                Image(systemName: "checklist")
+            }
+        }
+        .dugme(.ikincil, .orta)
+        .fixedSize()
+        .accessibilityLabel(Text(verbatim: etiket))
+        .help(Text(verbatim: "Videonun yapılacaklarını göster"))
+        .popover(isPresented: $todoAcik, arrowEdge: .top) {
+            VideoTodoPaneli(ad: ad, oturum: todoOturumu) {
+                todoAcik = false
+                uygulama.git(.yapilacaklar)
+            }
+        }
+    }
+
     private func ad(_ s: String) -> some View {
         Text(verbatim: s).font(Tema.Yazi.ikincilKalin).foregroundStyle(Tema.parlak).lineLimit(1).truncationMode(.tail)
     }
@@ -95,7 +122,7 @@ struct UstCubuk: View {
 func konumParcalari(rota: Rota, durum: DurumYaniti?, bolumler: KenarBolumleri) -> (ad: String, durum: String?) {
     switch rota {
     case .galeri: return (konumBasligi(rota: rota, durum: durum), nil) // f3b: GaleriEkrani
-    case .ana, .kitaplik, .yapilacaklar, .kuyruk, .yeni:
+    case .ana, .kitaplik, .yapilacaklar, .yeni:
         return (konumBasligi(rota: rota, durum: durum), nil)
     case .kesif, .isKaydi, .paket:
         if let k = bolumler.tumu.first(where: { $0.rota == rota }) { return (k.ad, k.durum) }

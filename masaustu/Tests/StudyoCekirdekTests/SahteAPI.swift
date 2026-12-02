@@ -64,6 +64,9 @@ final class SahteAPI: StudyoAPI, @unchecked Sendable {
     private var _todoEklemeleri: [TodoEkleme] = []
     private var _todoGuncellemeleri: [TodoGuncelleme] = []
 
+    private var _kuyrukSiralamalari: [[String]] = []
+    var kuyrukSiralamalari: [[String]] { kilit.withLock { _kuyrukSiralamalari } }
+
     struct TodoEkleme: Equatable { var metin: String; var isAdi: String? }
     struct TodoGuncelleme: Equatable { var kimlik: String; var metin: String?; var bitti: Bool?; var sira: Int? }
     var todoEklemeleri: [TodoEkleme] { kilit.withLock { _todoEklemeleri } }
@@ -146,7 +149,10 @@ final class SahteAPI: StudyoAPI, @unchecked Sendable {
         return await yanitla("todoGuncelle")
     }
     func todoSil(kimlik: String) async -> ApiSonuc<TodoListesi> { await yanitla("todoSil") }
-    func kuyrukSirala(etiketler: [String]) async -> ApiSonuc<KuyrukDurumu> { await yanitla("kuyrukSirala") }
+    func kuyrukSirala(etiketler: [String]) async -> ApiSonuc<KuyrukDurumu> {
+        kilit.withLock { _kuyrukSiralamalari.append(etiketler) }
+        return await yanitla("kuyrukSirala")
+    }
     func varyantUret(ad: String, kanca: String) async -> ApiSonuc<VaryantListesi> { await yanitla("varyantUret") }
     func cekimYeniden(ad: String, sira: Int, not: String) async -> ApiSonuc<IsKaydi> { await yanitla("cekimYeniden") }
     func metinDuzelt(ad: String, not: String) async -> ApiSonuc<IsKaydi> {
@@ -160,6 +166,7 @@ final class SahteAPI: StudyoAPI, @unchecked Sendable {
     func durdur(ad: String) async -> ApiSonuc<IsKaydi> { await yanitla("durdur") }
     func surdur(ad: String) async -> ApiSonuc<IsKaydi> { await yanitla("surdur") }
     func medya(ad: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> { await yanitla("medya") }
+    func oyunKucukResmi(yol: String) async -> ApiSonuc<Data> { await yanitla("oyunKucukResmi") }
     func paketler() async -> ApiSonuc<PaketListesi> { await yanitla("paketler") }
     func paketOku(kimlik: String) async -> ApiSonuc<PaketAyrintisi> { await yanitla("paketOku") }
     func paketMedya(kimlik: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> {
@@ -168,6 +175,10 @@ final class SahteAPI: StudyoAPI, @unchecked Sendable {
     }
     func ajanModelleri() async -> ApiSonuc<AjanModelleri> { await yanitla("ajanModelleri") }
     func yetenekler() async -> ApiSonuc<Yetenekler> { await yanitla("yetenekler") }
+    func oncelik() async -> ApiSonuc<OncelikDurumu> { await yanitla("oncelik") }
+    func oncelikAyarla(kip: String) async -> ApiSonuc<OncelikDurumu> { await yanitla("oncelikAyarla") }
+    func uretimAyari() async -> ApiSonuc<UretimAyari> { await yanitla("uretimAyari") }
+    func uretimAyarla(ayniKonuEnCok: Int) async -> ApiSonuc<UretimAyari> { await yanitla("uretimAyarla") }
     func bakim() async -> ApiSonuc<BakimOzeti> { await yanitla("bakim") }
     func bakimTemizle(anahtarlar: [String], isler: [String]?) async -> ApiSonuc<BakimTemizlemeYaniti> {
         await yanitla("bakimTemizle")
