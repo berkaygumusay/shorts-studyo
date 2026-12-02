@@ -86,7 +86,7 @@ struct CanliSurecTestleri {
         let akisCifti = AsyncThrowingStream<[UInt8], Error>.makeStream()
         let gonder = akisCifti.continuation
         api.kaynak = SahteKaynak([.akis(akisCifti.stream)])
-        let model = StudyoModeli(api: api, uyu: SahteSaat().uyu)  // gerçek uyku iptali test çalışma zamanında çöküyor
+        let model = StudyoModeli(api: api)
         api.ekle("yetenekler", .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: yetenekVar ? ["canli_surec"] : [])))
         api.ekle("durum", .tamam(durum: 200, veri: durumOrnegi()))
         model.baslat()
