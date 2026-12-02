@@ -51,4 +51,20 @@ struct BittiEkraniTestleri {
         #expect(duzenler[1].contains("HStack(spacing: Tema.Bosluk.s) { paketEylemleri }"))
         #expect(duzenler[1].contains("HStack(spacing: Tema.Bosluk.s) { incelemeEylemleri }"))
     }
+
+    @Test func cekimlerAyrintilardaKendiSecimVeFormunuGosterir() throws {
+        let kod = try kaynakKodu()
+        for ad in ["private var studyoGovdesi", "private var ustBolum", "private var yanPanel",
+                   "private var ayrintilar", "private var paketEylemleri", "YayinKararPaneli("] {
+            #expect(kod.contains(ad), "\(ad)")
+        }
+        let bas = try #require(kod.range(of: "private struct CekimIcerigi: View"))
+        let cekimler = String(kod[bas.lowerBound...])
+        #expect(cekimler.contains(#"DisclosureGroup("Teknik ayrıntılar")"#))
+        #expect(cekimler.contains("teknikAyrintilar("))
+        #expect(cekimler.contains(#"Button("Bu çekimi yeniden üret")"#))
+        #expect(cekimler.contains("CekimYenidenFormu("))
+        #expect(!cekimler.contains(".uret(sira:"))
+        #expect(!cekimler.localizedCaseInsensitiveContains("ucretli"))
+    }
 }

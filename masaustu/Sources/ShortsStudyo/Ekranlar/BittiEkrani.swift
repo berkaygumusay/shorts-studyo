@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import AVFoundation
 import StudyoCekirdek
 
 extension BittiEylemleri {
@@ -329,7 +330,15 @@ struct BittiEkrani: View {
                     case .hata(let h): HataKutusu(ileti: h)
                     case .hazir(let l):
                         if l.varMi {
-                            CekimIcerigi(liste: l, yeniden: yeniden?.cekim,
+                            CekimIcerigi(liste: l, isAdi: gorselAnahtari,
+                                        videoURL: o.videoAcik ? b4?.model.videoURL(.isKaydi(gorselAnahtari)) : nil,
+                                        cerez: { o.videoCerezi() }, sar: { saniye in
+                                            let zaman = CMTime(seconds: saniye, preferredTimescale: 600)
+                                            if zaman.isNumeric {
+                                                video.oynatici?.seek(to: zaman, toleranceBefore: .zero, toleranceAfter: .zero)
+                                            }
+                                        },
+                                        yeniden: yeniden?.cekim,
                                         varyantlar: yeniden.flatMap {
                                             $0.model.yetenek("varyantlar") ? $0.varyant.okuma : nil
                                         },
@@ -546,29 +555,56 @@ private struct KontrolIcerigi: View {
 
 private struct CekimIcerigi: View {
     let liste: CekimListesi
+    let isAdi: String
+    let videoURL: URL?
+    let cerez: () -> HTTPCookie?
+    let sar: (Double) -> Void
     let yeniden: CekimYenidenOturumu?
     let varyantlar: YetenekliOkuma<VaryantListesi>?
     let degisimSuruyor: Bool
     @Environment(\.bittiOnizlemeBaslangici) private var onizleme
+    @Environment(\.gorselYukle) private var gorselYukle
+    @State private var kareYukleyici = CekimKaresiYukleyici()
+    @State private var seciliSira: Int?
     @State private var acikSira: Int?
 
+    private var kareIstegi: CekimKaresiYukleyici.Istek? {
+        guard gorselYukle, let videoURL else { return nil }
+        let zamanlar = liste.cekimler.compactMap { c in
+            cekimOrtaZamani(c).map { CekimKaresiYukleyici.Zaman(sira: c.sira, saniye: $0) }
+        }
+        return .init(isAdi: isAdi, videoURL: videoURL, sha: liste.sha, zamanlar: zamanlar)
+    }
+
     var body: some View {
+        let secili = liste.cekimler.first { $0.sira == seciliSira } ?? liste.cekimler.first
         VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
-            if !liste.kaynaklarVar {
-                Text(verbatim: "Ham kaynak videolar silindi; çekimler yeniden üretilemez.")
-                    .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
+            if let secili {
+                CekimZamanSeridi(cekimler: liste.cekimler, seciliSira: secili.sira, isAdi: isAdi,
+                                 kareler: kareYukleyici.kareler, sec: cekimSec)
+                seciliCekimKarti(secili).id(secili.sira)
+            } else {
+                BilgiKutusu(metin: "Çekim bulunamadı.")
             }
-            CekimZamanSeridi(liste: liste)
-            ForEach(liste.cekimler.indices, id: \.self) { i in
-                cekimSatiri(liste.cekimler[i])
-            }
-            KenarBasligi(metin: "Kaynaklar")
-            ForEach(liste.kaynaklar.indices, id: \.self) { i in
-                kaynakSatiri(liste.kaynaklar[i])
+            if !liste.kaynaklar.isEmpty {
+                VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+                    KenarBasligi(metin: "Kaynaklar")
+                    ForEach(liste.kaynaklar, id: \.harf) { kaynakSatiri($0) }
+                }
             }
         }
         .onAppear {
-            if case .cekim(let sira)? = onizleme, yeniden != nil, liste.kaynaklarVar { acikSira = sira }
+            if case .cekim(let sira, let formAcik)? = onizleme,
+               liste.cekimler.contains(where: { $0.sira == sira }) {
+                seciliSira = sira
+                if formAcik, yeniden != nil, liste.kaynaklarVar { acikSira = sira }
+            }
+            kareleriYukle(kareIstegi)
+        }
+        .onChange(of: kareIstegi) { _, istek in kareleriYukle(istek) }
+        .onDisappear { kareYukleyici.durdur() }
+        .onChange(of: secili?.sira) { _, sira in
+            if acikSira != sira { acikSira = nil }
         }
         .onChange(of: yeniden != nil && liste.kaynaklarVar, initial: true) { _, kaynaklarVar in
             yeniden?.kaynaklarVar = kaynaklarVar
@@ -576,66 +612,120 @@ private struct CekimIcerigi: View {
         }
     }
 
-    private func cekimSatiri(_ c: Cekim) -> some View {
-        VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
-            HStack(alignment: .top, spacing: Tema.Bosluk.s) {
-                Text(verbatim: "\(c.sira + 1)").font(Tema.gunlukKucuk).foregroundStyle(Tema.solukGumus)
-                    .frame(height: Tema.Boy.rozet)
-                AkisDuzeni(aralik: Tema.Bosluk.xs) {
-                    if let bas = c.bas, let son = c.son {
-                        Text(verbatim: "\(cekimSuresi(bas))–\(cekimSuresi(son)) sn")
-                            .font(Tema.Yazi.ikincil).foregroundStyle(Tema.acik).frame(height: Tema.Boy.rozet)
-                    } else {
-                        Text(verbatim: "Zaman: bilinmiyor")
-                            .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus).frame(height: Tema.Boy.rozet)
+    private func kareleriYukle(_ istek: CekimKaresiYukleyici.Istek?) {
+        kareYukleyici.yukle(istek, cerez: istek == nil ? nil : cerez())
+    }
+
+    private func cekimSec(_ c: Cekim) {
+        seciliSira = c.sira
+        if let bas = c.bas, bas.isFinite, bas >= 0 { sar(bas) }
+    }
+
+    private func seciliCekimKarti(_ c: Cekim) -> some View {
+        let kaynak = liste.kaynaklar.first { $0.harf == c.kaynak }
+        let oneriler = c.oneriler.compactMap(oneriYazisi)
+        let teknik = teknikAyrintilar(c)
+        return VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
+            HStack(alignment: .top, spacing: Tema.Bosluk.m) {
+                CekimKaresi(cekim: c, isAdi: isAdi, kare: kareYukleyici.kareler[c.sira], boy: 144)
+                    .clipShape(RoundedRectangle(cornerRadius: Tema.Kose.kare))
+                VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+                    Text(verbatim: "Çekim \(c.sira + 1) · \(zamanAraligi(c))")
+                        .font(Tema.Yazi.baslik2).foregroundStyle(Tema.parlak)
+                        .accessibilityAddTraits(.isHeader)
+                    cekimKaynagi(kaynak, harf: c.kaynak)
+                    ForEach(oneriler.indices, id: \.self) { i in
+                        Text(verbatim: oneriler[i])
+                            .font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    if let kaynak = c.kaynak {
-                        Rozet(metin: kaynak)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let yeniden {
+                let neden = yenidenUretimEngeli(yeniden)
+                VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+                    if liste.kaynaklarVar, acikSira == c.sira {
+                        Divider()
+                        CekimYenidenFormu(oturum: yeniden, varyantlar: varyantlar, sira: c.sira,
+                                          degisimSuruyor: degisimSuruyor, kapat: { acikSira = nil })
                     } else {
-                        Text(verbatim: "Kaynak: bilinmiyor")
-                            .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus).frame(height: Tema.Boy.rozet)
+                        Button("Bu çekimi yeniden üret") { acikSira = c.sira }
+                            .dugme(.ikincil, .orta)
+                            .disabled(neden != nil)
                     }
-                    if c.altyazi { Rozet(metin: "Altyazı") }
-                    ForEach(c.katmanlar.indices, id: \.self) { i in Rozet(metin: c.katmanlar[i]) }
-                    if c.hiz != 1 { Rozet(metin: "\(c.hiz)x") }
-                }
-                if yeniden != nil, liste.kaynaklarVar, acikSira != c.sira {
-                    Spacer(minLength: 0)
-                    Button("Yeniden üret") { acikSira = c.sira }
-                        .dugme(.sessiz, .kucuk)
-                        .fixedSize()
-                        .disabled(degisimSuruyor)
-                        .accessibilityLabel(Text(verbatim: "Çekim \(c.sira + 1) yeniden üret"))
+                    if let neden {
+                        Text(verbatim: neden).font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
+                            .lineLimit(1)
+                    }
                 }
             }
-            ForEach(c.oneriler.indices, id: \.self) { i in
-                Text(verbatim: c.oneriler[i].aciklama).font(Tema.Yazi.kucuk).foregroundStyle(Tema.ortaGumus)
+            DisclosureGroup("Teknik ayrıntılar") {
+                VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+                    ForEach(teknik, id: \.self) { satir in
+                        Text(verbatim: satir).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(.top, Tema.Bosluk.xs)
             }
-            if let yeniden, liste.kaynaklarVar, acikSira == c.sira {
-                CekimYenidenFormu(oturum: yeniden, varyantlar: varyantlar, sira: c.sira, degisimSuruyor: degisimSuruyor,
-                                  kapat: { acikSira = nil })
-            }
+            .font(Tema.Yazi.kucuk).foregroundStyle(Tema.ortaGumus)
+        }
+        .padding(Tema.Bosluk.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Tema.yuzey2, in: RoundedRectangle(cornerRadius: Tema.Kose.kart))
+    }
+
+    private func yenidenUretimEngeli(_ oturum: CekimYenidenOturumu) -> String? {
+        if !liste.kaynaklarVar { return "Ham kaynak videolar bulunamadı." }
+        if oturum.okuma.deger == nil { return "Yeniden üretim durumu henüz okunmadı." }
+        return degisimSuruyor ? "Bu işte başka bir değişiklik sürüyor." : nil
+    }
+
+    private func zamanAraligi(_ c: Cekim) -> String {
+        guard let bas = c.bas, let son = c.son, bas >= 0, son >= bas,
+              let ilk = Int(exactly: bas.rounded(.down)), let sonuncu = Int(exactly: son.rounded(.down)) else {
+            return "Zaman bilinmiyor"
+        }
+        return "\(zamanYazisi(ilk))–\(zamanYazisi(sonuncu))"
+    }
+
+    private func zamanYazisi(_ saniye: Int) -> String {
+        "\(saniye / 60):\(String(format: "%02d", saniye % 60))"
+    }
+
+    private func oneriYazisi(_ oneri: CekimOnerisi) -> String? {
+        switch oneri.tur {
+        case "kotu_goruntu": return "Daha temiz bir görüntü için kaynaktan başka bir an seç."
+        case "katman_kadraj": return "Sabit yazı veya logoyu öne çıkarmamak için kadrajı kaydırmayı dene."
+        case "kadraj": return "Kadrajı hareketin olduğu bölgeye kaydırmayı dene."
+        default:
+            let metin = oneri.aciklama.trimmingCharacters(in: .whitespacesAndNewlines)
+            return metin.isEmpty ? nil : metin
         }
     }
 
-    private func kaynakSatiri(_ k: CekimKaynagi) -> some View {
-        let baglanti = k.url.flatMap(guvenliBaglanti)
-        let etiket = Text(verbatim: k.etiket ?? "bilinmiyor")
-            .underline(baglanti != nil)
-            .font(k.etiket == nil ? Tema.Yazi.kucuk : Tema.Yazi.ikincil)
-            .foregroundStyle(k.etiket == nil ? Tema.solukGumus : Tema.ortaGumus)
-        return HStack(spacing: Tema.Bosluk.s) {
-            Rozet(metin: k.harf).fixedSize()
-            if let kanal = k.kanal {
-                Text(verbatim: kanal).foregroundStyle(Tema.acik)
-            } else {
-                Text(verbatim: "bilinmiyor").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
-            }
+    private func cekimKaynagi(_ k: CekimKaynagi?, harf: String?) -> some View {
+        let ad = k?.etiket ?? k?.kanal ?? harf ?? "bilinmiyor"
+        let metin = "Kaynak: \(ad)"
+        let baglanti = k?.url.flatMap(guvenliBaglanti)
+        return Group {
             if let baglanti {
-                Link(destination: baglanti) { etiket }
-                    .accessibilityLabel(Text(verbatim: k.etiket ?? "Kaynağı aç"))
+                Link(destination: baglanti) { Text(verbatim: metin).underline() }
             } else {
-                etiket
+                Text(verbatim: metin)
+            }
+        }.font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+    }
+
+    private func kaynakSatiri(_ k: CekimKaynagi) -> some View {
+        HStack(spacing: Tema.Bosluk.s) {
+            Rozet(metin: k.harf).fixedSize()
+            Text(verbatim: k.kanal ?? k.etiket ?? "Kanal bilinmiyor").foregroundStyle(Tema.acik)
+            if let baglanti = k.url.flatMap(guvenliBaglanti) {
+                Link(destination: baglanti) {
+                    Text(verbatim: k.kanal == nil ? "Kaynağı aç" : (k.etiket ?? "Kaynağı aç")).underline()
+                }
+                .foregroundStyle(Tema.ortaGumus)
             }
         }
         .font(Tema.Yazi.ikincil)
@@ -643,50 +733,118 @@ private struct CekimIcerigi: View {
 }
 
 private struct CekimZamanSeridi: View {
-    let liste: CekimListesi
+    let cekimler: [Cekim]
+    let seciliSira: Int
+    let isAdi: String
+    let kareler: [Int: CGImage]
+    let sec: (Cekim) -> Void
+    private let kareBoy: CGFloat = 96
+    private let enAzEn: CGFloat = 64
 
     var body: some View {
-        VStack(spacing: Tema.Bosluk.xs) {
-            if let toplam = liste.sureSn, toplam > 0, !liste.cekimler.isEmpty {
-                let sureler = liste.cekimler.compactMap(\.sure)
-                let esitPay = 1.0 / Double(liste.cekimler.count)
-                GeometryReader { alan in
-                    HStack(spacing: 0) {
-                        ForEach(liste.cekimler.indices, id: \.self) { i in
-                            let c = liste.cekimler[i]
-                            let pay = sureler.count == liste.cekimler.count ? min(sureler[i] / toplam, 1) : esitPay
-                            let en = alan.size.width * CGFloat(pay)
-                            Rectangle().fill(Tema.yuzey3)
-                                .overlay {
-                                    Text(verbatim: c.kaynak ?? "bilinmiyor")
-                                        .font(c.kaynak == nil ? Tema.Yazi.kucuk : Tema.Yazi.kucukKalin)
-                                        .foregroundStyle(c.kaynak == nil ? Tema.solukGumus : Tema.acik)
-                                        .lineLimit(1)
-                                }
-                                .overlay(alignment: .trailing) {
-                                    if i < liste.cekimler.count - 1 {
-                                        Rectangle().fill(Tema.tuval).frame(width: Tema.Boy.studyoCizgi)
-                                    }
-                                }
-                                .frame(width: en)
-                                .clipped()
-                        }
-                    }
-                    .frame(width: alan.size.width, height: alan.size.height, alignment: .leading)
-                    .clipped()
-                }
-                .frame(height: Tema.Boy.cekimSeridi)
-                .background(Tema.yuzey1, in: Rectangle())
-                .accessibilityHidden(true)
-            }
-
-            HStack {
-                if liste.sureSn != nil { Text(verbatim: "0") }
-                Spacer()
-                Text(verbatim: liste.sureSn.map { "\(cekimSuresi($0)) sn" } ?? "Süre bilinmiyor")
-            }
-            .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
+        let sureler = cekimler.map { c in
+            cekimOrtaZamani(c) == nil ? 1 : (c.sure ?? 1)
         }
+        let enUzun = sureler.max() ?? 1
+        // Önce süre oranı korunur. Çok kısa kesimler için kaydırılabilir şeritte okunur bir alt sınır var.
+        let agirliklar = sureler.map { CGFloat(max(0.001, $0 / enUzun)) }
+        let aralik = Tema.Bosluk.xs
+        GeometryReader { alan in
+            let toplamEn = max(0, alan.size.width - CGFloat(cekimler.count - 1) * aralik)
+            let olcek = max(enAzEn / (agirliklar.min() ?? 1), toplamEn / max(1, agirliklar.reduce(0, +)))
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: aralik) {
+                    ForEach(cekimler.indices, id: \.self) { i in
+                        kutu(cekimler[i], en: agirliklar[i] * olcek)
+                    }
+                }
+                .padding(.vertical, aralik)
+            }
+        }
+        .frame(height: kareBoy + 50)
+        .accessibilityLabel(Text(verbatim: "Çekim zaman şeridi"))
+    }
+
+    private func kutu(_ c: Cekim, en: CGFloat) -> some View {
+        let secili = c.sira == seciliSira
+        let sure = cekimSureYazisi(c)
+        let sekil = RoundedRectangle(cornerRadius: Tema.Kose.kare)
+        return Button { sec(c) } label: {
+            VStack(spacing: 0) {
+                CekimKaresi(cekim: c, isAdi: isAdi, kare: kareler[c.sira], boy: kareBoy)
+                    .frame(width: en, height: kareBoy)
+                    .background(Tema.tuval)
+                    .overlay(alignment: .top) {
+                        if secili { oynatmaIsareti }
+                    }
+
+                VStack(spacing: 2) {
+                    Text(verbatim: "Çekim \(c.sira + 1)").font(Tema.Yazi.kucukKalin).foregroundStyle(Tema.acik)
+                    Text(verbatim: sure).font(Tema.Yazi.kucuk).foregroundStyle(Tema.ortaGumus)
+                        .monospacedDigit()
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .padding(.horizontal, Tema.Bosluk.xs)
+                .frame(width: en, height: 40)
+            }
+            .background(secili ? Tema.yuzey3 : Tema.yuzey2)
+            .clipShape(sekil)
+            .overlay { sekil.strokeBorder(secili ? Tema.parlak : Tema.cizgiBelirgin, lineWidth: secili ? 2 : 1) }
+            .contentShape(sekil)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(verbatim: "Çekim \(c.sira + 1), \(sure)"))
+        .accessibilityAddTraits(secili ? .isSelected : [])
+    }
+
+    private var oynatmaIsareti: some View {
+        VStack(spacing: 0) {
+            Path { yol in
+                yol.move(to: .zero)
+                yol.addLine(to: CGPoint(x: 12, y: 0))
+                yol.addLine(to: CGPoint(x: 6, y: 7))
+                yol.closeSubpath()
+            }
+            .fill(Tema.parlak)
+            .frame(width: 12, height: 7)
+            Rectangle().fill(Tema.parlak).frame(width: 2, height: 12)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct CekimKaresi: View {
+    let cekim: Cekim
+    let isAdi: String
+    let kare: CGImage?
+    let boy: CGFloat
+    @Environment(\.gorselYukle) private var gorselYukle
+    @Environment(\.onizlemeGorseli) private var onizlemeGorseli
+
+    private var resim: Image? {
+        if let kare { return Image(decorative: kare, scale: 1) }
+        guard !gorselYukle, let onizleme = onizlemeGorseli?("\(isAdi)-cekim-\(cekim.sira)", Tema.Boy.afisOrani) else {
+            return nil
+        }
+        return Image(nsImage: onizleme)
+    }
+
+    var body: some View {
+        ZStack {
+            Tema.yuzey1
+            if let resim {
+                resim.resizable().scaledToFill()
+            } else if let harf = cekim.kaynak {
+                Rozet(metin: harf)
+            } else {
+                Rozet(metin: "?", tur: .bilinmiyor)
+            }
+        }
+        .frame(width: boy * Tema.Boy.afisOrani, height: boy)
+        .clipped()
+        .accessibilityHidden(true)
     }
 }
 

@@ -12,7 +12,8 @@ enum OnizlemeVerileri {
         "bitti-karar": .karar(duzenlenmisBaslik: "What’s That Sound in RDR2? Listen Closely"),
         "bitti-varyant": .varyant(sira: 0),
         "bitti-muzik": .muzik(kimlik: "m-ornek00003"),
-        "bitti-cekim": .cekim(sira: 0),
+        "bitti-cekim": .cekim(sira: 1, formAcik: false),
+        "bitti-cekim-yeniden": .cekim(sira: 1, formAcik: true),
     ]
     static let bittiYetenekleri: Set<String> = [
         "yayin_paketi", "varyantlar", "muzik_degistir", "cekim_yeniden", "muzik_kitapligi", "cekimler", "kontrol_yapisal",

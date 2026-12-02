@@ -113,6 +113,26 @@ import Testing
         #expect(!kod.contains("silmeyiAc") && !kod.contains("isSil") && !kod.contains("paketSil"))
     }
 
+    @Test func cekim_yeniden_uretimi_yalniz_form_dugmesinden_baslar() throws {
+        let dosyalar = try Self.dosyalar()
+        let desen = #"\.\s*uret\s*\(\s*(sira)\s*:"#
+        let yazanlar = dosyalar.filter { !Self.eslesmeler(desen, Self.kod($0.metin)).isEmpty }
+        #expect(yazanlar.map(\.ad) == ["BittiB4.swift"])
+        let b4 = try #require(yazanlar.first).metin
+        let bas = try #require(b4.range(of: "struct CekimYenidenFormu: View"))
+        let son = try #require(b4.range(of: "private struct B4DegisimSeridi: View"))
+        let form = String(b4[bas.lowerBound..<son.lowerBound])
+        let dugme = try #require(form.range(
+            of: #"(?ms)^([ \t]*)Button\("Yeniden üret"\) \{.*?^\1\}"#,
+            options: .regularExpression
+        ))
+        #expect(Self.eslesmeler(desen, b4).count == 1)
+        #expect(Self.eslesmeler(desen, String(form[dugme])).count == 1)
+        #expect(!form.localizedCaseInsensitiveContains("ucretli"))
+        #expect(!form.localizedCaseInsensitiveContains("ücretli"))
+        #expect(form.contains("varyantEskimeUyarisi("))
+    }
+
     @Test func tarayici_zararli_ornekleri_yakalar() {
         let kotu: [(String, String)] = [
             ("X.swift", "@AppStorage(\"a\") var a = 1"),

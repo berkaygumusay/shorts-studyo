@@ -31,6 +31,18 @@ struct OnizlemeTestleri {
         #expect(Onizleme.ekranlar.contains("konu-secilemez-acik"))
     }
 
+    @Test func cekimOnizlemeleriIkinciCekimdeBaslar() {
+        for ad in ["bitti-cekim", "bitti-cekim-yeniden"] {
+            #expect(Onizleme.ayristir([ad, "a.png"])?.ad == ad)
+            guard case .cekim(let sira, let formAcik)? = OnizlemeVerileri.bittiBaslangiclari[ad] else {
+                Issue.record("Çekim önizlemesi eksik: \(ad)")
+                continue
+            }
+            #expect(sira == 1)
+            #expect(formAcik == (ad == "bitti-cekim-yeniden"))
+        }
+    }
+
     @Test(arguments: ["uretim-hata", "uretim-kontrol-hata", "rapor"])
     func uretimHataOnizlemeleriKayitli(ad: String) {
         #expect(Onizleme.ekranlar.contains(ad))

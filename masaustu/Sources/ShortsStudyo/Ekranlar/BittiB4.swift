@@ -8,7 +8,7 @@ enum BittiOnizlemeBaslangici: Sendable {
     case karar(duzenlenmisBaslik: String)
     case varyant(sira: Int)
     case muzik(kimlik: String)
-    case cekim(sira: Int)
+    case cekim(sira: Int, formAcik: Bool)
 }
 
 private struct BittiOnizlemeAnahtari: EnvironmentKey {
@@ -681,13 +681,13 @@ struct CekimYenidenFormu: View {
 
     var body: some View {
         let sinirliNot = Binding(get: { not }, set: { not = String($0.prefix(500)) })
-        B4Karti {
+        VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
             TextField("", text: sinirliNot, axis: .vertical)
                 .lineLimit(1...3)
                 .alan(yerTutucu: "örn. Daha yakın kadraj", bos: not.isEmpty)
                 .accessibilityLabel(Text(verbatim: "Kurgu notu"))
                 .disabled(degisimSuruyor)
-            B4Notu(metin: "Kurgu ajanı yalnız bu çekimi yeniden yazar (abonelikten; ücretli ses yok). Kontrol geçmezse eski video kalır.")
+            B4Notu(metin: "Kurgu ajanı abonelik kapsamında yalnız bu çekimi yeniden yazar. Kontrol geçmezse eski video kalır.")
             if let uyari = varyantEskimeUyarisi(
                 eskiyecekVaryantSayisi(sunucu: oturum.okuma.deger?.eskiyecekVaryant, liste: varyantlar?.deger)
             ) {

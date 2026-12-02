@@ -375,8 +375,21 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     }
     func cekimler(ad: String) async -> ApiSonuc<CekimListesi> {
         let sonuc = oku("v3/cekimler.json", CekimListesi.self)
-        guard senaryo == "bitti-cekim", case .tamam(let d, var liste) = sonuc else { return sonuc }
+        guard case .cekim? = OnizlemeVerileri.bittiBaslangiclari[senaryo ?? ""],
+              case .tamam(let d, var liste) = sonuc else { return sonuc }
         liste.kaynaklarVar = true
+        liste.sureSn = 9.5
+        liste.kaynaklar.append(CekimKaynagi(harf: "B", kanal: "Örnek Kanal 2", etiket: "@ornek2",
+                                           url: "https://www.youtube.com/watch?v=bbbbbbbbbbb"))
+        liste.cekimler += [
+            Cekim(sira: 1, bas: 2, son: 4, kaynak: "B", kt: 38, hiz: 1.2, altyazi: true,
+                  katmanlar: ["panel", "ok"], kadraj: [.init(u: 0, x: 0.5, y: 0.6, z: 1)],
+                  oneriler: [.init(tur: "kadraj", aciklama: "hareket merkezine göre öneri")]),
+            Cekim(sira: 2, bas: 4, son: 7.5, kaynak: "A", kt: 92, hiz: 1, altyazi: true,
+                  katmanlar: ["kart"], kadraj: [], oneriler: []),
+            Cekim(sira: 3, bas: 7.5, son: 9.5, kaynak: "B", kt: 45, hiz: 1, altyazi: true,
+                  katmanlar: [], kadraj: [], oneriler: []),
+        ]
         return .tamam(durum: d, veri: liste)
     }
     func yayinPaketi(ad: String) async -> ApiSonuc<YayinPaketi> {
@@ -768,7 +781,8 @@ enum Onizleme {
             switch ad {
             case "metin-dar", "bitti-dar": varsayilan = CGSize(width: 900, height: 600)
             case "metin", "metin-muzik-onay": varsayilan = CGSize(width: varsayilanBoyut.width, height: 1280)
-            case "bitti-yayin", "bitti-varyant": varsayilan = CGSize(width: 1320, height: 1040)
+            case "bitti-yayin", "bitti-varyant", "bitti-cekim", "bitti-cekim-yeniden":
+                varsayilan = CGSize(width: 1320, height: 1040)
             case "bitti-karar": varsayilan = CGSize(width: 1320, height: 1120)
             case "konu-secilemez-acik": varsayilan = CGSize(width: 1440, height: 1000)
             case "ana-uzun", "konum-uzun": varsayilan = CGSize(width: 900, height: 720)
