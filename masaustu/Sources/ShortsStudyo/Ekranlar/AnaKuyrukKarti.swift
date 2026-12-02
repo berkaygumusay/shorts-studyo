@@ -77,7 +77,10 @@ struct SurenKarti: View {
                     .kuyrukBirakma(kuyruk, oge: satir.oge,
                                     onizlemeHedefi: onizlemeEklemeHedefi.map { $0 == satir.oge?.etiket } ?? false)
             }
-            KuyrukSonBirakmaAlani(kuyruk: kuyruk, satirYuksekligi: Tema.Boy.sSatir)
+            // Daraltılmışken son alan gizli öğelerin arkasına koyardı; yalnız tüm liste görünürken var.
+            if tumu || icerik.satirlar.count <= Self.ilkSatirSayisi {
+                KuyrukSonBirakmaAlani(kuyruk: kuyruk, satirYuksekligi: Tema.Boy.sSatir)
+            }
             if icerik.satirlar.count > Self.ilkSatirSayisi {
                 Button(tumu ? "Daha az göster" : "Tümünü göster (\(icerik.satirlar.count))") { tumu.toggle() }
                     .dugme(.ikincil, .kucuk)
