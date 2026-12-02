@@ -6,10 +6,17 @@ import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url
 import { serve, pageURL } from './serve.mjs';
 import { createRequire } from 'module';
 import { EXE, ARGS, warnIfSoftwareGL, WATCH_GL_LOST, GL_LOST_HELP, glLost } from './browser.mjs';
+import { KAFES, cageArgs, cagePage, startCage, endCage, cageLogUrl, logBlockedLocalResource } from './kafes.mjs';
 export { GL_LOST_HELP, glLost };
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 let srv = null;
 export async function server() { if (!srv) srv = await serve(ROOT); return srv; }
+const episodeServers = new Map();
+function cagedServer(dir) {
+  const episode = path.resolve(dir);
+  if (!episodeServers.has(episode)) episodeServers.set(episode, serve(ROOT, 0, episode, true));
+  return episodeServers.get(episode);
+}
 // every entry script calls this before creating any output directory
 export function requireDemo(dir) {
   if (!dir || dir.startsWith('--')) { console.error('usage: <demo> is the folder that holds index.html (see core/README.md)'); process.exit(2); }
@@ -27,9 +34,17 @@ const FATAL = new Set(['script', 'document']);   // things the page must have; m
 // gl: check for a lost WebGL context before handing the page over (the tools that only read the page, readcheck and events, pass false)
 export async function openDemo(dir, { w = 1920, h = 1080, q = '', warnings = false, gl = true } = {}) {
   requireDemo(dir);
-  const { port } = await server();
+  const marked = fs.lstatSync(path.join(dir, '.ajan-kodu'), { throwIfNoEntry: false }) !== undefined;
+  if (marked) console.error('[kafes] .ajan-kodu: kafes zorunlu');
+  const caged = KAFES || marked;
+  if (caged) startCage();
+  const { port } = await (caged ? cagedServer(dir) : server());
   let browser;
-  try { browser = await chromium.launch({ executablePath: EXE, args: ARGS }); }
+  try {
+    browser = await chromium.launch(caged
+      ? { executablePath: EXE, args: [...ARGS.filter(a => !/^--(use-angle=|enable-gpu$|ignore-gpu-blocklist$)/.test(a)), '--disable-gpu', ...cageArgs(port)], chromiumSandbox: true }
+      : { executablePath: EXE, args: ARGS });
+  }
   catch (e) {   // playwright's own advice (npx playwright install) fetches the browser of another playwright version
     if (!EXE && /Executable doesn't exist|playwright install/i.test(String(e.message))) {
       const v = createRequire(import.meta.url)('playwright-core/package.json').version;
@@ -40,12 +55,15 @@ export async function openDemo(dir, { w = 1920, h = 1080, q = '', warnings = fal
     }
     throw e;
   }
-  const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+  const viewport = { viewport: { width: w, height: h }, deviceScaleFactor: 1 };
+  const origin = `http://127.0.0.1:${port}`;
+  const page = await (caged ? cagePage(browser, origin, viewport) : browser.newPage(viewport));
   await page.addInitScript(WATCH_GL_LOST);
   const log = [];   // recent errors, printed together if READY is slow to arrive
   const note = s => { log.push(s); if (log.length > 8) log.shift(); console.error(s); };
   page.on('console', m => {
     const t = m.text();
+    if (caged && logBlockedLocalResource(t)) return;
     if (m.type() === 'error' && /^Failed to load resource/.test(t)) return;   // printed with its URL by the response event below
     if (m.type() === 'error' || (warnings && m.type() === 'warning') || /too many active webgl contexts/i.test(t)) note('[page] ' + t.slice(0, 300));
   });
@@ -56,23 +74,39 @@ export async function openDemo(dir, { w = 1920, h = 1080, q = '', warnings = fal
     process.exit(1);
   });
   page.on('response', r => {
-    if (r.status() < 400) return;
-    const u = r.url(), p = new URL(u).pathname, type = r.request().resourceType();
+    const status = r.status();
+    if (status < 400) return;
+    const u = r.url(), url = new URL(u), p = url.pathname, type = r.request().resourceType();
     if (p === '/favicon.ico') return;
-    if (FATAL.has(type)) {
-      note(`[page] ${r.status()} ${u}`);
-      console.error(`the page needs ${p} (a ${type}) but the server answered ${r.status()}. Check the path: pages use absolute URLs like /core/lib.js (see core/README.md)`); process.exit(1);
+    const fatal = FATAL.has(type);
+    if (!fatal) {
+      if (warned.has(u)) return;
+      warned.add(u);
     }
-    if (warned.has(u)) return; warned.add(u);
+    if (caged && (url.origin !== origin || status === 403)) {
+      note(`[page] ${status} ${cageLogUrl(url)}`);
+      if (fatal) process.exit(1);
+      return;
+    }
+    if (fatal) {
+      note(`[page] ${status} ${u}`);
+      console.error(`the page needs ${p} (a ${type}) but the server answered ${status}. Check the path: pages use absolute URLs like /core/lib.js (see core/README.md)`); process.exit(1);
+    }
     if (type === 'font') {   // the text would come out in another face: say which file, and where fonts come from
       fontsMissing.push(p);
       let shown = p; try { shown = decodeURIComponent(p); } catch {}   // a bare % in a file name
-      note(`[page] font file missing: ${shown} (${r.status()}). Fonts are not kept in git: a library demo's build.sh fetches them ` +
+      note(`[page] font file missing: ${shown} (${status}). Fonts are not kept in git: a library demo's build.sh fetches them ` +
         `(its CREDITS names each face); in your own page, put the file there or correct the @font-face url`);
-    } else note(`[page] optional file missing: ${u} (${r.status()}, requested by ${type === 'fetch' || type === 'xhr' ? 'fetch/xhr' : type}; fine if the page has a fallback)`);
+    } else note(`[page] optional file missing: ${u} (${status}, requested by ${type === 'fetch' || type === 'xhr' ? 'fetch/xhr' : type}; fine if the page has a fallback)`);
   });
-  page.on('requestfailed', r => { if (!/favicon/.test(r.url()) && r.failure()?.errorText !== 'net::ERR_ABORTED') note(`[page] request failed ${r.url()} (${r.failure()?.errorText})`); });
-  await page.goto(pageURL(ROOT, port, dir) + (q ? '?' + q : ''));
+  page.on('requestfailed', r => {
+    const error = r.failure()?.errorText, u = r.url();
+    if (caged && error === 'net::ERR_BLOCKED_BY_CLIENT') return;   // the cage already logs the blocked request
+    if (/favicon/.test(u) || error === 'net::ERR_ABORTED') return;
+    const url = caged ? new URL(u) : null;
+    note(`[page] request failed ${url && url.origin !== origin ? cageLogUrl(url) : u} (${error})`);
+  });
+  await page.goto(pageURL(ROOT, port, dir, caged) + (q ? '?' + q : ''));
   const hint = setTimeout(() => {
     console.error(`still waiting for window.READY after 20 s. The page has to set window.READY = true once fonts and images are loaded.\n` +
       (log.length ? '  problems seen so far:\n    ' + log.join('\n    ') + '\n' : '  no console errors so far: is the <script> closed, does it reach the line that sets window.READY?\n') +
@@ -90,4 +124,9 @@ export async function openDemo(dir, { w = 1920, h = 1080, q = '', warnings = fal
   await warnIfSoftwareGL(page);
   return { browser, page };
 }
-export function closeServer() { if (srv) srv.server.close(); }
+export function closeServer() {
+  if (srv) srv.server.close();
+  endCage();
+  for (const pending of episodeServers.values()) void pending.then(({ server }) => server.close(), () => {});
+  episodeServers.clear();
+}

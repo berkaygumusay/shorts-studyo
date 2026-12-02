@@ -2,6 +2,18 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-12-02 — [BID] Render kafesi denetim düzeltmeleri
+
+- `arka/is-sil` çalışma ağacında `.ajan-kodu` bölüm için kafesi zorunlu kılıyor. Kafesli Chromium V8’i `--jitless` ile başlatıyor ve sayfa betiklerinden önce WebAssembly, Worker, SharedWorker ve SharedArrayBuffer erişimini kapatıyor.
+- Kafesli sunucu izin listesini bölüm yollarına ve çözümlenen dosya yollarına uyguluyor. Stil önizlemesine yalnız öneri kimlikleri ve palet renkleri gidiyor.
+- Üç port gerektirmeyen kafes testi ve 21 bayraksız şablon ve araç testi geçti. HTTP istek işleyicisi port açılmadan veri ve durum kodu denetimlerinden geçti. Yedi gerçek Chromium senaryosu ile bayraksız PA s002 ve s004 metin denetimleri loopback `EPERM` nedeniyle koşulamadı. HEAD `219b78c`.
+
+## 2026-12-02 — [BID] Lemo render kafesi
+
+- `arka/is-sil` çalışma ağacında `LEMO_KAFES=1` ile Chromium ağ istekleri kısıtlandı ve statik sunucu `/core/` ile bölümün `/@film/` dizinine sınırlandı. Kafes V8 bellek sınırını, render zaman aşımını ve düşük süreç önceliğini uygular.
+- Bayraksız ayar anlık görüntüsü, dosya yolu ve tarayıcı kuralı testleri geçti. Dört gerçek Chromium senaryosu yerel port izni (`EPERM`) olmadığı için atlandı. Bayraksız mevcut Node testlerinde 21 test geçti.
+- Python araç testlerinde 41 test geçti ve iki ses testi `soundfile` eksikliğiyle durdu. PA s004 geçici kopyada zamanlama üretimini geçti ve `playwright-core` eksikliği nedeniyle tarayıcı denetimine geçemedi.
+
 ## 2026-12-02 — [BID] b11bd2 Öner kaynak doğrulaması
 
 - `arka/is-sil` çalışma ağacında Öner şeması, kaynak adreslerini eşzamanlı ve DNS çağrısı olmadan doğruluyor. WebFetch, DNS denetimini araç izninde yapıyor.
