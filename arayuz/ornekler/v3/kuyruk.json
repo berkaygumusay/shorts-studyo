@@ -1,6 +1,7 @@
 {
  "calisan": {
   "etiket": "is:rdr2-ornek-konu",
+  "kanal": "easter-egg-lab",
   "tur": "is",
   "ad": "rdr2-ornek-konu",
   "baslik": "Örnek konu",
@@ -12,6 +13,7 @@
  "calisanlar": [
   {
    "etiket": "is:rdr2-ornek-konu",
+   "kanal": "easter-egg-lab",
    "tur": "is",
    "ad": "rdr2-ornek-konu",
    "baslik": "Örnek konu",
@@ -22,6 +24,7 @@
   },
   {
    "etiket": "is:rdr2-ikinci-konu",
+   "kanal": "easter-egg-lab",
    "tur": "is",
    "ad": "rdr2-ikinci-konu",
    "baslik": "İkinci konu",

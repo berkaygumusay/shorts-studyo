@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { kesitKanaliYaz } from "./yardimci/kanal.js";
 import { uygulamaKur, type Uygulama } from "../src/ana.js";
 import { metniDondur } from "../src/dondur.js";
 import { isYaz, olaylariOku } from "../src/durum.js";
@@ -59,6 +60,7 @@ async function getir(u: Uygulama, yol: string) {
 
 beforeEach(() => {
   kok = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "yukleme-")));
+  kesitKanaliYaz(kok);
   kayitYolu = path.join(kok, "yuklemeler.jsonl");
   env = { MOTOR_DEPO: kok, ARAYUZ_TEST: "1", HOME: kok, MOTOR_YUKLEME_KAYDI: kayitYolu };
   vi.stubEnv("MOTOR_YUKLEME_KAYDI", kayitYolu);

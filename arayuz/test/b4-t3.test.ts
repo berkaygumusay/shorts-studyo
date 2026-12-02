@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { kesitKanaliYaz } from "./yardimci/kanal.js";
 import type { Ajan } from "../src/ajan.js";
 import { AjanModelleri } from "../src/ajan-modelleri.js";
 import { uygulamaKur } from "../src/ana.js";
@@ -100,6 +101,7 @@ async function kod(r: Response, status: number, kod?: string) {
 beforeEach(() => {
   kok = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "b4-t3-")));
   k = { depo: kok, isler: path.join(kok, "isler"), inceleme: path.join(kok, "inceleme"), kuyruk: path.join(kok, "kuyruk"), kesif: path.join(kok, "kesif"), islenen: path.join(kok, "islenen.jsonl") };
+  kesitKanaliYaz(k.depo);
   fs.mkdirSync(k.isler);
   sira = new Sira();
   argv = [];

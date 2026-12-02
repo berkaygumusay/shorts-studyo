@@ -4,7 +4,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { Bulunamadi, Reddedildi } from "./hatalar.js";
 import type { IsKaydi } from "./tipler.js";
-import { gercekYol as gercekYolHam, icinde, isYolu, type Kokler } from "./yollar.js";
+import { gercekYol as gercekYolHam, goreliYolGecerli, icinde, isYolu, type Kokler } from "./yollar.js";
 
 type KapakAnahtari = "kapak" | `kapak-${1 | 2 | 3 | 4 | 5 | 6}`;
 export type MedyaAnahtari = "video" | "paylas" | "kareler" | "kanca" | "taslak" | "son-kare" | KapakAnahtari;
@@ -173,4 +173,34 @@ export function medyaYaniti(yol: string, tur: string, range: string | undefined,
   baslik["Content-Length"] = String(son - bas + 1);
   if (a !== "gecersiz") baslik["Content-Range"] = `bytes ${bas}-${son}/${boyut}`;
   return new Response(govde, { status: a === "gecersiz" ? 200 : 206, headers: baslik });
+}
+
+const LOGO_TURLERI = new Map([
+  [".png", "image/png"], [".jpg", "image/jpeg"], [".jpeg", "image/jpeg"], [".svg", "image/svg+xml"],
+]);
+
+export function kanalLogoDosyasi(kok: string, logo: string | null): { yol: string; tur: string } | null {
+  if (logo === null || !goreliYolGecerli(logo)) return null;
+  const tur = LOGO_TURLERI.get(path.extname(logo).toLowerCase());
+  if (tur === undefined) return null;
+  const yol = path.join(kok, logo);
+  try {
+    if (!icinde(yol, kok) || fs.realpathSync.native(yol) !== yol) return null;
+    const st = fs.lstatSync(yol);
+    return st.isFile() && st.nlink === 1 ? { yol, tur } : null;
+  } catch {
+    return null;
+  }
+}
+
+export function kanalLogoYaniti(kok: string, logo: string | null, range: string | undefined): Response {
+  const dosya = kanalLogoDosyasi(kok, logo);
+  if (dosya !== null) {
+    try {
+      return medyaYaniti(dosya.yol, dosya.tur, range);
+    } catch {
+      // Dosya denetimden sonra kaybolmuş veya değişmiş olabilir.
+    }
+  }
+  throw new Bulunamadi("kanal logosu bulunamadı");
 }

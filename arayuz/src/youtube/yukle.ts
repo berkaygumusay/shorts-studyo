@@ -6,6 +6,7 @@ import { guvenliIsDizini } from "../cekimler-oku.js";
 import { kontrolDosyasiOku } from "../kontrol-raporu.js";
 import { Bulunamadi, Cakisma, GecersizGirdi } from "../hatalar.js";
 import { duzOkuSinirli, ekJsonOku } from "../is-ekleri.js";
+import type { Kanal } from "../kanallar.js";
 import { paketMedyaYolu } from "../medya.js";
 import { kimlikCoz, seciliAciklama, yayinPaketiOku } from "../paketler.js";
 import { isKanali, NUMARASIZ_OLAY, type OlayYayini, type Sira } from "../sira.js";
@@ -14,7 +15,7 @@ import { gercekYol, icinde, type Kokler } from "../yollar.js";
 import { yayinKunyesiOlustur } from "../yayin-kunye.js";
 import { KayitliHashtagler, yayinSecimiOku, type YayinSecimKaydi } from "../yayin-verisi.js";
 import { isYuklemesi, yuklemeleriOku, type Yukleme } from "../yukleme.js";
-import { Google, KanalKimligi, YoutubeApi, type YoutubeKanal } from "./api.js";
+import { Google, KanalKimligi, YoutubeApi, type VideoAyari, type YoutubeKanal } from "./api.js";
 import { YoutubeHatasi, youtubeHatasi, type YoutubeHataGovdesi } from "./hata.js";
 import { YoutubeKota } from "./kota.js";
 import { YoutubeOAuth } from "./oauth.js";
@@ -26,10 +27,8 @@ export const YukleGirdisi = z.strictObject({ onay: z.string(), kanal_kimligi: Ka
 
 const YoutubeAyari = z.object({
   kota: z.object({ gunluk: z.number().int().positive(), yukleme_maliyeti: z.number().int().positive() }),
-  kategori: z.string().regex(/^\d+$/),
-  cocuklara_ozel: z.boolean(),
-  dil: z.string().min(1),
 });
+type YuklemeAyari = z.infer<typeof YoutubeAyari> & VideoAyari;
 const Secim = z.object({
   baslik: z.string().min(1).max(100),
   aciklama: z.string().max(5000),
@@ -91,7 +90,7 @@ export class YoutubeYukleme {
     return { durum: yukleme === null ? "yok" : "bitti", yuzde: yukleme === null ? null : 100, hata: null, yukleme };
   }
 
-  baslat(ad: string, kayit: IsKaydi, girdi: z.infer<typeof YukleGirdisi>, bekleyenSecim?: YayinSecimKaydi): YuklemeDurumu {
+  baslat(ad: string, kayit: IsKaydi, girdi: z.infer<typeof YukleGirdisi>, seciliKanal: Kanal, bekleyenSecim?: YayinSecimKaydi): YuklemeDurumu {
     if (this.omur.signal.aborted) throw new YoutubeHatasi("ag_hatasi");
     if (this.aktif.has(ad)) throw new Cakisma("bu işin YouTube yüklemesi sürüyor", "kullanimda");
     const video = videoBilgisi(this.o.k, ad, kayit, bekleyenSecim);
@@ -101,10 +100,16 @@ export class YoutubeYukleme {
     }
     if (!this.oauth.istemciVar()) throw new YoutubeHatasi("istemci_yok");
     const kanallar = this.oauth.kanallar();
-    if (girdi.kanal_kimligi === undefined && kanallar.length > 1) throw new GecersizGirdi("yükleme için bir YouTube kanalı seçin");
-    const kanal = girdi.kanal_kimligi === undefined ? kanallar[0] : kanallar.find((k) => k.kanal_kimligi === girdi.kanal_kimligi);
+    const { youtube_kanal_kimligi, kategori, cocuklara_ozel } = seciliKanal.yayin;
+    if (youtube_kanal_kimligi !== null && girdi.kanal_kimligi !== undefined && girdi.kanal_kimligi !== youtube_kanal_kimligi) {
+      throw new GecersizGirdi("YouTube hesabı seçili kanalın eşlemesiyle uyuşmuyor");
+    }
+    const kimlik = youtube_kanal_kimligi ?? girdi.kanal_kimligi;
+    if (kimlik === undefined && kanallar.length > 1) throw new GecersizGirdi("yükleme için bir YouTube kanalı seçin");
+    const kanal = kimlik === undefined ? kanallar[0] : kanallar.find((k) => k.kanal_kimligi === kimlik);
     if (kanal === undefined) throw new YoutubeHatasi("yetki_gerekli");
-    const ayar = this.ayarOku();
+    if (!/^\d+$/.test(kategori)) throw new GecersizGirdi("kanalın YouTube kategorisi eksik ya da geçersiz");
+    const ayar = { ...this.ayarOku(), kategori, cocuklara_ozel, dil: seciliKanal.dil };
     if (this.kota.bugun() + ayar.kota.yukleme_maliyeti > ayar.kota.gunluk) throw new YoutubeHatasi("kota_doldu");
     const yol = kayitYolunuDogrula(this.o.k, this.o.yuklemeYolu());
     const istek = this.oauth.yetkiliIstek(kanal.kanal_kimligi, this.omur.signal);
@@ -138,7 +143,7 @@ export class YoutubeYukleme {
   }
 
   private async yukle(
-    ad: string, video: VideoBilgisi, durum: YuklemeDurumu, ayar: z.infer<typeof YoutubeAyari>,
+    ad: string, video: VideoBilgisi, durum: YuklemeDurumu, ayar: YuklemeAyari,
     kanal: YoutubeKanal, yol: string, istek: ReturnType<YoutubeOAuth["yetkiliIstek"]>,
   ): Promise<void> {
     try {

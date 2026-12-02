@@ -61,6 +61,11 @@ export function icinde(yol: string, kok: string): boolean {
   return !disarida;
 }
 
+export function goreliYolGecerli(yol: string): boolean {
+  return !path.posix.isAbsolute(yol) && !path.win32.isAbsolute(yol) &&
+    !/[\\:\0]/.test(yol) && yol.split("/").every((parca) => parca !== "." && parca !== ".." && parca !== "");
+}
+
 /** Yol (henüz yoksa bile) gerçek depo içinde çözülüyor mu? Test kipi korumaları için. */
 export function gercekDepoIcinde(yol: string): boolean {
   return icinde(gercekYol(yol), gercekYol(GERCEK_DEPO));

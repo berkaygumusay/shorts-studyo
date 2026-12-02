@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { kesitKanaliYaz } from "./yardimci/kanal.js";
 import { AjanModelleri } from "../src/ajan-modelleri.js";
 import { Butunluk } from "../src/butunluk.js";
 import { isYaz } from "../src/durum.js";
@@ -87,6 +88,7 @@ const calistirici = vi.fn<Calistirici>(async (_komut, arg, sec) => {
 beforeEach(() => {
   kok = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "taslak-api-")));
   k = { depo: kok, isler: path.join(kok, "isler"), kuyruk: path.join(kok, "kuyruk"), inceleme: path.join(kok, "inceleme"), kesif: path.join(kok, "kesif"), islenen: path.join(kok, "islenen.jsonl") };
+  kesitKanaliYaz(k.depo);
   for (const klasor of [k.isler, k.kuyruk, k.inceleme, k.kesif]) fs.mkdirSync(klasor);
   dizin = path.join(k.isler, AD);
   video = path.join(dizin, "cikti", `${AD}-taslak.mp4`);

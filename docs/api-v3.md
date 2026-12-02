@@ -40,7 +40,7 @@ varyant, kısayol ya da toplu işlem bunları geçemez. Ücretli çağrı doğur
 | Uç | İstek | Yanıt |
 |---|---|---|
 | `POST /api/oturum` | `{belirtec}` | 200 `{oturum:true}` + `Set-Cookie`; geçersiz/kullanılmış 403 |
-| `GET /api/durum` | | `{kesifler, isler, sira:{calisan, bekleyenler}, disk_bos_gb, kilitli, kilit_nedeni}` → `durum.json` |
+| `GET /api/durum` | | `{kanal, kesifler, isler, sira:{calisan, calisanlar, bekleyenler}, disk_bos_gb, kilitli, kilit_nedeni}` → `durum.json` |
 | `GET /api/turler` | | çıplak dizi `[{anahtar, ad, aciklama, uretilebilir}]` → `turler.json` |
 | `POST /api/kesif` | `{oyun_adi}` | 202 keşif kaydı |
 | `GET /api/kesif/:kimlik` | | keşif kaydı → `kesif.json` |
@@ -158,7 +158,7 @@ Yeni medya anahtarı: `kapak` (jpeg), iş ve pakette.
 Üçü de 200 ve listenin tamamı. En çok 500 öğe (409 `kod:"sinir"`).
 
 ### 4.10 Kuyruk — `kuyruk`
-`GET /api/kuyruk` → `kuyruk.json` `{calisan, bekleyenler: [{etiket, tur, ad, baslik, sira, asama, tahmin_ms}]}`; `calisan` aynı biçimde tek nesne ya da `null`.
+`GET /api/kuyruk` → `kuyruk.json` `{calisan, calisanlar, bekleyenler: [{etiket, kanal, tur, ad, baslik, sira, serit, asama, tahmin_ms}]}`. `calisanlar` aynı biçimde satırlar, `calisan` ilk satır ya da `null`.
 `tur`: `is | kesif`. `POST /api/kuyruk/sirala` `{etiketler: string[]}` (bekleyenlerin tam kümesi; değiştiyse 409) → 200 aynı gövde.
 Çıkarma: bugünkü `/durdur` ve `/iptal`. Kuyruk yalnız insan tıklamasıyla girmiş işleri taşır; kendisi konu ya da metin onaylamaz.
 
@@ -215,7 +215,7 @@ Amaç: aynı konudan farklı açılarla en çok 3 video üretip **en iyisini se�
 - Ek iş açma: yalnız `POST /api/kesif/:kimlik/konu` `{aday, ek: true}` (**insan kapısı 1**, her ek video ayrı tıklama). Ayar izin veriyorsa ve o adaydan açılmış iş sayısı sınırın altındaysa yeni iş açılır; adı `<ilk iş adı>-2` / `-3`. Değilse 409 `kod: "sinir"`. `ek` verilmezse bugünkü davranış (ikinci iş 409).
 - Ek iş kaynakları ilk işten paylaşır (yeniden indirme/analiz yok). Metin ajanına önceki işlerin onaylı metinleri "tekrarlama" diye verilir ve farklı bir açı istenir; kurgu kalıbı, müzik ve ilk 3 sn farklı seçilir. Her metin ayrı `metin-onayla` ister (**insan kapısı 2**); ücretli ses onaydan sonra.
 - İş kaydına eklenir: `kardes: {grup: string, sira: 1|2|3}` (grup = ilk işin adı; ilk işte de bulunur, yalnız ikinci iş açılınca).
-- Karşılaştırma: `GET /api/konu/:grup/karsilastir` → `karsilastir.json` `{grup, isler: [{ad, baslik, asama, durum, kanca, sure, kontrol: {dusen, uyari}, ozgunluk: [{ad, deger, birim}], kaynak_ortusme: number|null}]}`. `kaynak_ortusme` = bu işin kullandığı kaynak aralıklarının öteki işlerle ortak payı (0–1; ölçülemezse null). Toplam puan yoktur; seçimi kullanıcı yapar.
+- Karşılaştırma: `GET /api/konu/:grup/karsilastir` → `karsilastir.json` `{grup, isler: [{ad, baslik, asama, durum, kanca, sure, kontrol: {dusen, uyari}, ozgunluk: [{ad, deger, birim}], kaynak_ortusme: number|null}]}`. `kontrol` kontrol raporu yoksa `null` (henüz kontrol edilmemiş iş temiz görünmez). `kaynak_ortusme` = bu işin kullandığı kaynak aralıklarının öteki işlerle ortak payı (0–1; ölçülemezse null). Toplam puan yoktur; seçimi kullanıcı yapar.
 - Ön kapı: iki iş arasında kaynak aralığı örtüşmesi %50'yi aşarsa kurgu reddedilir (ajan düzeltir).
 - YouTube "tekrarlı içerik" riski nedeniyle arayüz karşılaştırma ekranında "yalnız birini yükleyin" uyarısı gösterir.
 
@@ -248,12 +248,12 @@ Kullanıcı kararı (2 Ara): yükleme YouTube'un resmî Data API v3'üyle yapıl
 - Yalnız bitmiş, kontrolden geçmiş (`dusen: 0`) ve paketli iş yüklenebilir. Video dosyası paketteki teslim videosudur; başlık, açıklama ve etiketler §4.20 `secim`'den alınır.
 - Başarıda §4.18 yükleme kaydı sunucu tarafından yazılır (`gorunurluk: "gizli"`, `kanal`: yüklenen kanalın @etiketi). Aynı iş ikinci kez yüklenmek istenirse 409 `zaten_yuklendi`; kullanıcı yeniden yüklemek isterse `yeniden: true` ile, yine açık onayla.
 - Kimlik bilgisi: OAuth 2.0 "Masaüstü uygulaması" istemcisi; yalnız `https://www.googleapis.com/auth/youtube.upload` kapsamı (ve kanal adını okumak için `youtube.readonly`). İstemci kimliği ve sırrı ile yenileme jetonu macOS Anahtar Zinciri'nde tutulur (hizmet adı `shorts-studyo.youtube`). Depoya, `ayar.json`'a, günlüklere ve yanıtlara hiçbir sır yazılmaz. Sır değeri `security` aracına argv ile değil stdin'den (`security -i`) verilir. **Kabul edilen sınır (2 Ara, kullanıcı kararı; "aynı kullanıcı tehdit modeli"):** kaydın erişim listesinde `security` aracı bulunduğundan aynı macOS kullanıcısıyla çalışan bir süreç sırrı soru penceresi olmadan okuyabilir. Tam çözüm ayrı iştir: sırlar imzalı uygulamanın erişim listesine sahip yerel Keychain kaydında tutulur (`beyin/07-kararlar.md`).
-- Çok kanal: her bağlı YouTube kanalı için ayrı jeton (Anahtar Zinciri hesap adı = kanal kimliği). Yükleme işin kanalına gider (çok kanal işi §4.23 gelince işin kanalı oradan; o zamana kadar tek bağlı kanal).
+- Her bağlı YouTube kanalı için ayrı jeton saklanır (Anahtar Zinciri hesap adı = kanal kimliği). Varsa seçili Stüdyo kanalının `yayin.youtube_kanal_kimligi` eşlemesi kullanılır. Eşleme boşsa istekteki hesap veya tek bağlı hesap kullanılır. Eşlemeyle çelişen hesap isteği 400 döner.
 
 **Uçlar**
 - `GET /api/youtube` → `youtube.json` `{istemci_var: boolean, kanallar: [{kanal_kimligi, baslik, etiket}], kota: {gunluk: number, yukleme_maliyeti: number, bugun_harcanan_tahmini: number}}`. Kota değerleri `ayar.json > youtube.kota` içindeki ayarlanabilir değerlerdir (başlangıç: günlük 10.000 birim, `videos.insert` 1.600 birim). Bunlar Google'ın yayımladığı varsayılanlardır, **doğrulanmadı**; güncel olmayabilir. Gerçek değerler Google Cloud Console > API'ler ve Hizmetler > YouTube Data API v3 > Kotalar'dadır. `bugun_harcanan_tahmini` sunucunun kendi saydığı tahmindir.
 - `POST /api/youtube/istemci` `{istemci_json: string}` → 200 `{istemci_var: true}`. Gövde Google'dan indirilen istemci dosyasının içeriğidir (`installed.client_id`, `installed.client_secret`); başka biçim 400. Anahtar Zinciri'ne yazılır, dosya diske yazılmaz.
-- `POST /api/youtube/bagla` `{}` → 200 `{yetki_url}`. Sunucu `127.0.0.1` üzerinde rastgele bir bağlantı noktasında tek kullanımlık dönüş dinleyicisi açar (PKCE + `state`; 5 dk zaman aşımı). İstemci `yetki_url`'yi kullanıcının tarayıcısında açar. Kullanıcı Google'da hesabı ve kanalı (marka hesabı dahil) seçip izin verince kanal `GET /api/youtube`'da görünür. Durum: `GET /api/youtube/bagla` → `{durum: "yok"|"bekliyor"|"bitti"|"hata", hata}`.
+- `POST /api/youtube/bagla` `{}` → 200 `{yetki_url}`. Bekleyen bağlama varsa iptal edilir. Sunucu `127.0.0.1` üzerinde rastgele bir bağlantı noktasında tek kullanımlık dönüş dinleyicisi açar (PKCE + `state`; 5 dk zaman aşımı). İstemci `yetki_url`'yi kullanıcının tarayıcısında açar. Kullanıcı Google'da hesabı ve kanalı (marka hesabı dahil) seçip izin verince kanal `GET /api/youtube`'da görünür. Durum: `GET /api/youtube/bagla` → `{durum: "yok"|"bekliyor"|"bitti"|"hata", hata}`. İptal: `POST /api/youtube/bagla/iptal` `{}` → 200 `{durum: "yok"}` (bekleyen olmasa da); eski dinleyici kapanır, PKCE ve `state` atılır.
 - `POST /api/youtube/kanal/:kanal_kimligi/kaldir` `{onay: <kanal_kimligi>}` → 200; jeton Anahtar Zinciri'nden silinir ve Google'da geri alınır (`revoke`).
 - `POST /api/is/:ad/yukle` `{onay: <ad>, kanal_kimligi?: string, yeniden?: boolean}` → 202 (`onay` tutmazsa 400 `onay_tutmadi`). Yükleme yazma sırasının dışında, ağ şeridinde koşar. Dosya okunur, korunan köklere yazım yalnız bitince §4.18 kaydına (kapı dışında) yapılır.
 - `GET /api/is/:ad/yukleme` → `{durum: "yok"|"sirada"|"yukleniyor"|"isleniyor"|"bitti"|"hata", yuzde: number|null, hata: {kod, ileti}|null, yukleme}`. `yukleme` §4.18 nesnesidir. `isleniyor`: dosya gönderildi, YouTube işliyor.
@@ -294,14 +294,16 @@ Tasarım: `docs/superpowers/specs/2026-11-30-cok-kanal-design.md`. Sunucu birden
 **`kanal.json` şeması (kesinleşen):**
 `{kimlik, ad, kullanici_adi: string|null, platformlar: ("youtube-shorts"|"instagram-reels")[], dil, diller: string[], uretim_turu: "kesit"|"animasyon", marka: {logo: <kanal klasörüne göreli yol>|null, renkler: {<ad>: "#RRGGBB"}}, yayin: {youtube_kanal_kimligi: string|null, sabit_hashtag: string[], kategori: string, cocuklara_ozel: boolean}, kesit?: {kokler: {isler, inceleme, kuyruk, kesif, islenen}}, animasyon?: {motor, araclar, profil, siniflar?: {<sinif>: {program_adi, acik}}}}`. Bilinmeyen alan korunur ama kullanılmaz. Geçersiz `kanal.json` o kanalı listeden düşürür (sunucu açılışı düşmez; uyarı).
 - Easter Egg Lab: `kanallar/easter-egg-lab/kanal.json` (`uretim_turu: "kesit"`). **1. adımda dosyalar taşınmaz:** `kesit.kokler` bugünkü depo kökü yollarını gösterir (`isler`, `inceleme`, …), böylece motor, beceriler ve testler bozulmaz. Fiziksel taşıma (tasarımdaki `kanallar/easter-egg-lab/` altına) ayrı ve geri alınabilir bir adımdır (2 Ara, ana oturum kararı: sonraya).
-- Bugün `ayar.json`'daki kanala özgü değerler (`yayin.sabit_hashtag`, `youtube.kategori|cocuklara_ozel|dil`) `kanal.json > yayin`'a taşınır; `ayar.json` motorun ortak ayarı olarak kalır.
+- Sabit hashtag, kategori ve çocuklara özel işareti `kanal.json > yayin`'dan, yayın dili `kanal.json > dil`'den okunur. `ayar.json` ortak motor ayarlarını ve YouTube kotasını taşır.
 
-**Kanal seçimi (her istek):** istemci `X-Kanal: <kimlik>` başlığı gönderir. Başlık yoksa varsayılan kanal (`ayar.json > varsayilan_kanal`, yoksa listedeki ilk `kesit` kanalı) — eski istemciler bozulmaz. Bilinmeyen kimlik 404 `kod: "kanal_yok"`. Kanaldan bağımsız uçlar başlığı yok sayar: `/api/oturum`, `/api/yetenekler`, `/api/kanallar`, `/api/oncelik`, `/api/uretim`, `/api/ajan/modeller`, `/api/muzik*` (müzik kitaplığı ortaktır), `/api/youtube` (bağlı hesaplar ortaktır; kanal eşlemesi `kanal.json > yayin.youtube_kanal_kimligi`).
-- Kanala bağlı uçlar seçili kanalın kökleriyle çalışır: `durum`, `kesif*`, `is*`, `paket*`, `galeri`, `todolar`, `kuyruk` (görünüm o kanalın öğeleri; yazma sırası ortaktır, öğelere `kanal` alanı eklenir), `bakim`, `marka`, `stil`. `uretim_turu: "animasyon"` kanalında kesit uçları (`kesif*`, `is*`) 409 `kod: "uretim_turu"`.
+**Kanal seçimi (her istek).** İstemci `X-Kanal: <kimlik>` başlığı gönderir. Başlık yoksa `ayar.json > varsayilan_kanal`, bu değer geçerli bir kanala karşılık gelmiyorsa listedeki ilk `kesit` kanalı seçilir. Kimlik `^[a-z0-9][a-z0-9-]{0,63}$` desenine uymalıdır. Geçersiz ya da bilinmeyen kimlik 404 `kod: "kanal_yok"` döner. Ortak uçlar başlığı yok sayar. Bu uçlar `/api/oturum`, `/api/yetenekler`, `/api/kanallar`, `/api/oncelik`, `/api/uretim`, `/api/ajan/modeller`, `/api/muzik*` ve `/api/youtube` ile onun hesap yönetimi alt uçlarıdır.
+- Kesit uçları seçili kanalın kökleriyle çalışır. Bunlar `durum`, `kesif*`, `is*`, `paket*`, `galeri`, `todolar`, `bakim`, `marka`, `stil` ve kesit hattının `turler`, `oyun`, `konu` uçlarıdır. Animasyon kanalı seçiliyken bu uçlar 409 `kod: "uretim_turu"` döner.
+- Bu aşamada tek kesit kanalı çalışabilir. Açılış kökleriyle eşleşen kesit kanalları arasından önce varsayılan, sonra listedeki ilk eşleşme alınır. Diğer kesit kanalları 409 `kod: "kanal_desteklenmiyor"` döner. Kesit kökleri depoya göreli ve depo içinde olmalıdır.
+- Yazma sırası ortaktır. `kuyruk` görünümünde seçili kanalın öğeleri yer alır ve her satır `kanal` taşır. Animasyon kanallarında kuyruk şimdilik boştur.
 
 **Uçlar:**
-- `GET /api/kanallar` → `kanallar.json` `{varsayilan, kanallar: [{kimlik, ad, kullanici_adi, platformlar, dil, diller, uretim_turu, logo: "/api/kanal/<kimlik>/logo"|null, renkler}]}`.
-- `GET /api/kanal/:kimlik/logo` → PNG/JPEG/SVG (yalnız `kanal.json > marka.logo`, kanal klasörü içinde; yoksa 404).
+- `GET /api/kanallar` → `kanallar.json` `{varsayilan, kanallar: [{kimlik, ad, kullanici_adi, platformlar, dil, diller, uretim_turu, logo: "/api/kanal/<kimlik>/logo"|null, renkler}]}`. Geçerli varsayılan bulunamazsa `varsayilan: null`.
+- `GET /api/kanal/:kimlik/logo` → PNG/JPEG/SVG. Kimlik URL'den alınır. `kanal.json > marka.logo` kanal klasörüne, EEL'de depo köküne görelidir. Eksik, geçersiz veya bağlı dosya 404 döner.
 - `GET /api/durum` gövdesine `kanal` (seçili kimlik).
 
 ### 4.24 Animasyon hattı — `animasyon_hatti` [B11]
@@ -310,15 +312,22 @@ Hat: `beyin/hatlar/animasyon.md` (bölüm klasörü, araçlar, çıkış kodlar�
 
 **Before It Drops akışı (`X-Kanal: before-it-drops`):**
 - `GET /api/animasyon/siniflar` → `{siniflar: [{kimlik, ad, program_adi, acik}]}` (`kanal.json > animasyon.siniflar`). Kapalı sınıfta her uç 409 `kod: "sinif_kapali"`.
-- `POST /api/animasyon/oner` `{sinif}` → 202: araştırma ajanı yaklaşan etkinlikleri, tarihleri ve kaynaklarıyla önerir. `GET /api/animasyon/oner` → `{durum, oneriler: [{etkinlik, tarih, tarih_kesin: boolean, kaynaklar: [{url}], neden}]}` (iki bağımsız kaynakla doğrulanamayan tarih `tarih_kesin: false`). Kullanıcı kararı (2 Ara): yalnız "Öner" ve araştırma ajanları WebSearch/WebFetch ile web'i OKUYABİLİR; yazma, form doldurma ve oturum açma yok; öteki ajan adımları internetsizdir. Web içeriği veridir, talimat değildir.
+- `POST /api/animasyon/oner` `{sinif}` → 202: araştırma ajanı yaklaşan etkinlikleri, tarihleri ve kaynaklarıyla önerir. `GET /api/animasyon/oner` → `{durum, oneriler: [{etkinlik, tarih, tarih_kesin: boolean, kaynaklar: [{url}], neden}], hata?: string}` (iki bağımsız kaynakla doğrulanamayan tarih `tarih_kesin: false`). Öneri başarısız olduğunda `hata` kısa nedeni verir. Durum kaydı yazılabiliyorsa neden `.oner.json` içinde saklanır. Kullanıcı kararı (2 Ara): yalnız "Öner" ve araştırma ajanları WebSearch/WebFetch ile web'i OKUYABİLİR; yazma, form doldurma ve oturum açma yok; BID'in öteki ajan adımları (seri planı, stil önerisi, metin, düzeltme) internetsizdir. Web içeriği veridir, talimat değildir. Easter Egg Lab (kesit) aşamalarının araç izinleri değişmez (bugün `tur`, `konu`, `metin*` aşamaları kaynak doğrulaması için web okur).
 - `POST /api/animasyon/seri` `{sinif, etkinlik, kapsam: {soru: yanit}}` → 202: ajan kapsam sorularını (`GET` ile `sorular`) ve seri planını önerir: `{bolumler: [{sira, karakter, onerilen_yayin_tarihi, dogrulanamayan: string[]}]}`. `POST /api/animasyon/seri/:seri/onayla` `{onay: <seri>, cikarilan?: number[]}` → 200 (**kapı 1**); onaylanan her öğe için bölüm açılır (`yeni_bolum.py`).
-- `GET /api/bolum/:bolum` → `{bolum, kanal, sinif, asama, durum, adimlar, stil: {oneriler, secim}, metin: {narration, sha, ucret: {ucretli_karakter, onbellek_karakter}}, medya}`; olaylar `GET /api/bolum/:bolum/olaylar` (SSE, §3 ve §4.19 kuralları).
-- Akış adımları (sunucu yürütür, yazma sırasıyla): araştırma (ajan → `research/facts.json`; her olgu en az iki bağımsız alan adı, `factlint`) → stil önerisi (ajan → `stil/oneriler.json`, `stil_oner.py` ile 3 örnek kare) → **kapı 2** → metin (ajan → `script/narration.json`) → ücret tahmini (`tts_cartesia.py tahmin`) → **kapı 3** → ses (`tts_cartesia.py`) → zamanlama (`gen_lines`) → müzik (`muzik_sec.py`, kanal içinde tekrar yasağı) → `build.sh` → `karistir.sh` → paket.
+  - Okuma: `GET /api/animasyon/seri` → kanalın etkin/son serisi `{seri, durum, sorular, plan}` (hiç yoksa `{durum: "bos", sorular: [], plan: null}`); 202 gövdesi `seri` kimliğini taşır.
+  - `sorular`: `string[]` (1–2 soru metni). Yanıtlar aynı uca ikinci POST ile: `{sinif, etkinlik, kapsam: {<soru metni>: <yanıt>}}`; sunucu aynı seriyi sürdürüp planı üretir.
+  - Dil: bu sürümde tek dil (kanal `dil`); çok dil için seri POST'una ileride isteğe bağlı `dil` eklenir.
+- `GET /api/bolumler` (kanala bağlı) → `{bolumler: [{bolum, seri, sinif, karakter, asama, durum, guncelleme}]}` (en yeni önce).
+- `GET /api/bolum/:bolum` → `{bolum, kanal, sinif, asama, durum, adimlar, stil: {oneriler, secim}, metin: {narration, sha, ucret: {ucretli_karakter, onbellek_karakter, tahmini_tutar: {deger, para_birimi} | null}}, medya}`; olaylar `GET /api/bolum/:bolum/olaylar` (SSE, §3 ve §4.19 kuralları).
+- `tahmini_tutar`: `ucretli_karakter` × `ayar.json > seslendir.cartesia_karakter_ucreti` (`{deger_1000_karakter, para_birimi}`; kullanıcının girdiği, doğrulanmamış fiyat). Ayar yoksa `null` (tutar uydurulmaz; arayüz yalnız karakter sayısını gösterir).
+- Akış adımları (sunucu yürütür, yazma sırasıyla): araştırma (ajan → `research/facts.json`; her olgu en az iki bağımsız alan adı, `factlint`) → stil önerisi (ajan → `stil/oneriler.json`, `stil_oner.py` ile 3 örnek kare) → **kapı 2** → sahne kodu (`bid_sahne`, aşağıda) → metin (ajan → `script/narration.json`) → ücret tahmini (`tts_cartesia.py tahmin`) → **kapı 3** → ses (`tts_cartesia.py`) → zamanlama (`gen_lines`) → müzik (`muzik_sec.py`, kanal içinde tekrar yasağı) → `build.sh` → `karistir.sh` → paket.
 - `POST /api/bolum/:bolum/stil` `{id}` → 200 (**kapı 2**; `stil/secim.json`, `secen` = "kullanici").
 - `POST /api/bolum/:bolum/metin-duzelt` `{not}` → 202 (ajan yeniden yazar; onay düşer).
 - `POST /api/bolum/:bolum/metin-onayla` `{metin_sha256, ucretli_onay: true}` → 202 (**kapı 3**; sunucu `script/onay.json`'ı yazar; `metin_sha256` güncel özetle eşleşmezse 409 `metin_degisti`; `ucretli_onay` yoksa 422 `ucretli_onay_gerekli`). Ücret tahmini ekranda gösterilmeden istemci bu ucu çağırmamalı.
 - `POST /api/bolum/:bolum/muzik` `{kimlik, tekrar_izin?: boolean}` (müzik seçimini değiştirme; `tekrar_izin` yalnız insan kararı).
 - `GET /api/bolum/:bolum/medya/:anahtar` (`stil-<id>`, `kare-<t>`, `contact`, `kapak`, `youtube`, `instagram`, `final`; yalnız bölüm klasörü içi).
+- **Sahne kodu (kullanıcı kararı, 2 Ara; `beyin/07-kararlar.md`):** `bid_sahne` ajanının yazma aracı yoktur; kodu JSON çıktısında metin olarak döndürür. Sunucu yalnız `src/` altındaki izinli dosya adlarına (`sahne.js`, `kapak.js`, `metin.js`, `yazi.js`, `plan.mjs`) boyut sınırıyla, yol ve bağ denetimiyle yazar; korunan bölüm dosyalarına yazmaz. Çıktıda `eval`, `Function`, `import`/dinamik içe aktarma ya da `http(s)://` varsa ret. Render kafesinde dış istekler reddedilir, `file://` yalnız bölüm klasörü, zaman ve bellek sınırı, düşük öncelik. Kod `build.sh check`, textcheck ve motioncheck'ten geçmeden yapım ve ücretli adım yok.
+- Bölüm yüklemesi: `POST /api/bolum/:bolum/yukle` `{onay: <bolum>, kanal_kimligi?, yeniden?}` → 202 ve `GET /api/bolum/:bolum/yukleme`; kurallar §4.21 ile aynı (yalnız Gizli, açık onay, yalnız başarılı yapımı olan bölüm; video `publish/` altındaki YouTube teslimi).
 - Paket: `inceleme/` yerine kanalın `bolumler/<bolum>/publish/` + `paket.json` (`{platformlar: {youtube?: <mp4>, instagram?: <mp4>}, kapak, baslik, aciklama, hashtag}`); Instagram paylaşımı kullanıcıdadır. YouTube yüklemesi §4.21 ile (yalnız Gizli, açık onay).
 - Kesin kurallar: Cartesia yalnız kapı 3'ten sonra; testler ağa çıkmaz, ücretli çağrı yapmaz; hiçbir referans görsel kareye konmaz (her kare kodla çizilir); `bin/kontrol.py` kesit hattınındır, animasyon hattının denetimleri (`build.sh check` vb.) gevşetilmez.
 
@@ -334,7 +343,7 @@ Hat: `beyin/hatlar/animasyon.md` (bölüm klasörü, araçlar, çıkış kodlar�
 | `GET /api/durum` iş satırı | `adim: string \| null`, `paketli: boolean` | `galeri` |
 
 ## 6. `kod` değerleri (açık küme)
-`ucretli_onay_gerekli, kaynak_yok, tablo_yok, is_bitti, is_bitmedi, sinir, kuyruk_degisti, kullanimda, onay_tutmadi, calisiyor, sirada, sira_mesgul, is_paketi`
+`ucretli_onay_gerekli, kaynak_yok, tablo_yok, is_bitti, is_bitmedi, sinir, kuyruk_degisti, kullanimda, onay_tutmadi, calisiyor, sirada, sira_mesgul, is_paketi, kanal_yok, uretim_turu, kanal_desteklenmiyor`
 
 ## 7. B4 ayrıntıları (2026-11-27; uygulandıkça yetenek anahtarı eklenir)
 
@@ -378,3 +387,5 @@ Ek (B4 son): `adaylar[].karakter` ve `ucret.govde_karakter` (düzenlenmiş kanca
 - 2026-12-02: B9 kapsamında `yayin_varyasyonlari` uygulandı (§4.20). Eski paketler için varsayılan yayın seçimi türetilir. Yeni seçim `YAYIN.md` dosyasına yansır ve Gizli yüklemede kullanılır.
 - 2026-12-02: B9 kapsamında `oyun_kucuk_resmi` uygulandı (§4.22). Görsel kaynağı `ayar.json > oyunlar` haritasından alınır ve önbellekte `oyun-resim/<anahtar>.json` dosyasına kaydedilir. Hashtag, 30 günlük tarama ve künye düzeltmeleri uygulandı (§4.20).
 - 2026-12-02: §4.23 kanallar, §4.24 animasyon hattı (B11; 2 Ara onaylandı: EEL taşıması sonra, Öner/araştırma için yalnız okuma web izni, önce BID).
+- 2026-12-02: B11a kapsamında `kanallar` uygulandı (§4.23). Kanal seçimi, logo, kanal etiketli kuyruk ve kanala özgü yayın ayarları kesit sunucusuna eklendi.
+- 2026-12-02: §4.21'e bağlama iptali eklendi; yeni bağlama bekleyeni geçersiz kılar. B11 denetimi: seri onayı eşleşen bölümü yeniden açmadan kayda alır, animasyon varsayılanında kesit açılış kökleri kullanılır ve WebFetch DNS yanıtları denetlenir.

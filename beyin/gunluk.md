@@ -51,6 +51,18 @@ YouTube Studio yaklaşık 09.00, TikTok Studio 08.52–08.54 İstanbul saati. Yo
 - Toplam 244 görüntüleme (+65) ve 8 beğeni (+2). Capri 2 kez kaydedildi (+1). Capri izlenmelerinin %64,6’sı Sizin İçin akışından, %35,4’ü aramadan geldi. Arama sorguları işleniyor. Diğer iki gönderinin trafik kaynakları bilinmiyor.
 - Gönderi listesinde görünürlük ya da inceleme uyarısı görülmedi. Bu ölçümde ses oynatımı ayrıca sınanmadı. Son denetim 16.02’de (İstanbul).
 
+## 2026-12-02 — [ortak] B11b animasyon iskeleti, parça 1
+
+- `arka/is-sil` çalışma ağacında §4.24'ün BID sınıf listesi, etkinlik önerisi, seri kapsam soruları ve planı, insan onayıyla bölüm açma, bölüm kaydı ve SSE uçları eklendi. Araştırma aşaması tanımı ve istemi hazır. Araştırma akışı ile `animasyon_hatti` yeteneği parça 2 kapsamındadır.
+- Varsayılan kesit kanalı sunucunun açılış köklerini kullanır. Bütünlük kapısı kanal tanımlarını ve kanal dizini girdilerini izler. Kanal envanteri sunulabilen logoları listeler ve kanal hashtag'leri §4.20 biçimine göre süzülür.
+- Tür denetimi ve 244 odaklı test geçti. Geçici depo kopyasında gerçek bölüm betiği oluşturma ve hata kodlarıyla doğrulandı. Tam TypeScript koşusunda 1.313 test geçti. Değişiklik öncesiyle aynı 18 test sandbox veya gerçek montaj ortamında başarısız oldu, 7 test atlandı.
+
+## 2026-12-02 — [ortak] B11a kanal seçimi
+
+- `arka/is-sil` çalışma ağacında §4.23 uygulandı. EEL kendi kanal tanımını ve mevcut profil logosunu kullanıyor. BID ve PA taslak tanımları okunurken ortak şemaya eşleniyor.
+- Sunucu kanal envanterini, logo uçlarını ve kesit verileri için `X-Kanal` seçimini sunuyor. Yayın değerleri kanal tanımından geliyor. YouTube kotası ortak ayarda.
+- EEL dosyalarının taşınması ve animasyon hattının Stüdyo'ya bağlanması sonraki adımlar.
+
 ## 2026-12-01 — [EEL] TikTok 5 saatlik ölçümü
 
 5 saatlik denetim, 21.02–21.04 İstanbul saati. Üç gönderi **Herkes** görünürlüğünde. Yeni açılan içerik listesi ile Analytics sayaçları eşleşti. Parantezdeki farklar 3 saatlik ölçüme göre.

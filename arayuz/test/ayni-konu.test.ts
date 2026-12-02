@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { kesitKanaliYaz } from "./yardimci/kanal.js";
 import { uygulamaKur, type Uygulama } from "../src/ana.js";
 import { cekimleriKur, metniDondur } from "../src/dondur.js";
 import { isOku, isYaz, kesifYaz } from "../src/durum.js";
@@ -94,6 +95,7 @@ async function sinir(n: number): Promise<void> {
 
 beforeEach(() => {
   kok = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ayni-konu-")));
+  kesitKanaliYaz(kok);
   for (const dizin of ["isler", "kuyruk", "inceleme", "kesif", "deneme"]) fs.mkdirSync(path.join(kok, dizin));
   fs.writeFileSync(path.join(kok, "ayar.json"), JSON.stringify({ turler: {}, kara_liste: { spoiler: [], ciplak: [], supheli: [] } }));
   ayarYolu = path.join(kok, "isler", ".arayuz-uretim.json");
