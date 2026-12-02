@@ -23,6 +23,7 @@ private enum BittiSekmesi: String {
 
 /// Bitmiş işi ve önceki video paketini incelemek için ortak ekran.
 struct BittiEkrani: View {
+    @Environment(\.kanalMedyaOkuyucu) private var kanalMedyaOkuyucu
     private let isOturumu: IsOturumu?
     private let gorselAnahtari: String
     @Environment(\.sayfaPayi) private var sayfaPayi
@@ -131,7 +132,7 @@ struct BittiEkrani: View {
 
     private func videoyuAyarla(_ acik: Bool) {
         guard agaCik else { return }   // ekran dışı önizleme: ağa çıkılmaz
-        if acik && o.videoYokIletisi == nil { video.ac(url: o.videoURL, cerez: o.videoCerezi()) } else { video.kapat() }
+        if acik && o.videoYokIletisi == nil { video.ac(url: o.videoURL, cerez: o.videoCerezi(), okuyucu: kanalMedyaOkuyucu) } else { video.kapat() }
     }
 
     private var ustBolum: some View {
@@ -604,6 +605,7 @@ private struct KontrolIcerigi: View {
 }
 
 private struct CekimIcerigi: View {
+    @Environment(\.kanalMedyaOkuyucu) private var kanalMedyaOkuyucu
     let liste: CekimListesi
     let isAdi: String
     let videoURL: URL?
@@ -663,7 +665,7 @@ private struct CekimIcerigi: View {
     }
 
     private func kareleriYukle(_ istek: CekimKaresiYukleyici.Istek?) {
-        kareYukleyici.yukle(istek, cerez: istek == nil ? nil : cerez())
+        kareYukleyici.yukle(istek, cerez: istek == nil ? nil : cerez(), okuyucu: kanalMedyaOkuyucu)
     }
 
     private func cekimSec(_ c: Cekim) {

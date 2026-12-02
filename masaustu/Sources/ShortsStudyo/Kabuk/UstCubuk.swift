@@ -53,6 +53,9 @@ struct UstCubuk: View {
                 .help(Text(verbatim: "Kenar çubuğunu göster"))
                 .accessibilityLabel(Text(verbatim: "Kenar çubuğunu göster"))
             }
+            if model.yetenek("kanallar"), let liste = model.kanalListesi, !liste.kanallar.isEmpty {
+                HesapDegistirici(uygulama: uygulama, model: model, liste: liste, secili: model.seciliKanal)
+            }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: Tema.Bosluk.m) {
                     ad(konum.ad).fixedSize()
@@ -66,7 +69,16 @@ struct UstCubuk: View {
             .accessibilityLabel(Text(verbatim: [konum.ad, konum.durum].compactMap { $0 }.joined(separator: ", ")))
             .accessibilityAddTraits(.isHeader)
 
-            if model.yetenek("todolar"), case .isKaydi(let ad) = model.rota {
+            if let ileti = model.kanalIletisi {
+                Text(verbatim: ileti).font(Tema.Yazi.ikincil).foregroundStyle(Tema.acik)
+                    .lineLimit(1).frame(maxWidth: Tema.Boy.kanalIletiEn, alignment: .trailing)
+                    .help(Text(verbatim: ileti))
+                    .task(id: ileti) {
+                        try? await Task.sleep(for: Tema.Hareket.kanalIletiSuresi)
+                        if !Task.isCancelled { model.kanalIletisiniKapat(ileti) }
+                    }
+            }
+            if model.kesitAkisi, model.yetenek("todolar"), case .isKaydi(let ad) = model.rota {
                 videoTodoDugmesi(ad).id(ad)
             }
             Button { uygulama.paletDegistir() } label: {

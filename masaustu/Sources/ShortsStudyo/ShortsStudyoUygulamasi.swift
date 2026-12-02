@@ -42,6 +42,7 @@ struct ShortsStudyoUygulamasi: App {
                 AnaSayfaKomutu(uygulama: uygulama)
                 YeniKesifKomutu(uygulama: uygulama)
                 PaletKomutu(uygulama: uygulama)
+                KanalKomutlari(uygulama: uygulama)
             }
             CommandGroup(replacing: .sidebar) {
                 Button { uygulama.kenarSabitliginiDegistir() } label: {
@@ -63,12 +64,35 @@ private struct YeniKesifKomutu: View {
     let uygulama: UygulamaModeli
     @Environment(\.openWindow) private var pencereAc
     var body: some View {
-        Button {
-            pencereAc(id: "ana")
-            NSApp.activate(ignoringOtherApps: true)
-            uygulama.yeniKesif()
-        } label: { Text(verbatim: "Yeni video") }
-            .keyboardShortcut("n", modifiers: .command)
+        if uygulama.acilis.model?.kesitAkisi != false {
+            Button {
+                pencereAc(id: "ana")
+                NSApp.activate(ignoringOtherApps: true)
+                uygulama.yeniKesif()
+            } label: { Text(verbatim: "Yeni video") }
+                .keyboardShortcut("n", modifiers: .command)
+        }
+    }
+}
+
+private struct KanalKomutlari: View {
+    let uygulama: UygulamaModeli
+    @Environment(\.openWindow) private var pencereAc
+
+    var body: some View {
+        if let model = uygulama.acilis.model, model.yetenek("kanallar"), let liste = model.kanalListesi {
+            ForEach(Array(liste.kanallar.prefix(9).enumerated()), id: \.offset) { oge in
+                Button {
+                    guard model.kanalHazir, uygulama.komutlar.gezinmeEtkin else { return }
+                    pencereAc(id: "ana")
+                    NSApp.activate(ignoringOtherApps: true)
+                    uygulama.kanalSec(oge.element.kimlik)
+                } label: {
+                    Text(verbatim: oge.element.ad)
+                }
+                .keyboardShortcut(KeyEquivalent(Character(String(oge.offset + 1))), modifiers: [.control, .command])
+            }
+        }
     }
 }
 

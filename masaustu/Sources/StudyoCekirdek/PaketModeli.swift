@@ -84,6 +84,14 @@ public final class PaketListesiModeli {
         }
     }
 
+    func kanalDegisti() {
+        durdur()
+        paketler = []
+        gizli = false
+        hata = nil
+        yuklendi = false
+    }
+
     func yereldeCikar(kimlik: String) {
         paketler.removeAll { $0.kimlik == kimlik }
     }

@@ -338,22 +338,24 @@ struct KenarListe: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) {
                         GezinmeSatiri(simge: "house", ad: "Ana sayfa", kisayol: "⌘0", secili: anaSecili, alan: oynatma) { gezin(.ana) }.id(KenarKimligi.ana)
-                        GezinmeSatiri(simge: "plus", ad: "Yeni video", kisayol: "⌘N", secili: yeniSecili, alan: oynatma) {
-                            uygulama.yeniKesif()
-                            uygulama.kenarGeciciKapat()
+                        if model.kesitAkisi {
+                            GezinmeSatiri(simge: "plus", ad: "Yeni video", kisayol: "⌘N", secili: yeniSecili, alan: oynatma) {
+                                uygulama.yeniKesif()
+                                uygulama.kenarGeciciKapat()
+                            }
+                            .id(KenarKimligi.yeni)
+                            GezinmeSatiri(simge: "square.grid.2x2", ad: "Galeri", kisayol: "", secili: model.rota == .galeri, alan: oynatma) { gezin(.galeri) }
+                                .accessibilityHint(Text(verbatim: ""))
                         }
-                        .id(KenarKimligi.yeni)
-                        GezinmeSatiri(simge: "square.grid.2x2", ad: "Galeri", kisayol: "", secili: model.rota == .galeri, alan: oynatma) { gezin(.galeri) }
-                            .accessibilityHint(Text(verbatim: ""))
-                        if model.yetenek("stil_hazir") || model.yetenek("marka_seti") || model.yetenek("muzik_kitapligi") {
+                        if model.yetenek("muzik_kitapligi") || (model.kesitAkisi && (model.yetenek("stil_hazir") || model.yetenek("marka_seti"))) {
                             GezinmeSatiri(simge: "books.vertical", ad: "Kitaplık", kisayol: "", secili: model.rota == .kitaplik, alan: oynatma) { gezin(.kitaplik) }
                         }
-                        if model.yetenek("todolar") {
+                        if model.kanalHazir && model.yetenek("todolar") {
                             GezinmeSatiri(simge: "checklist", ad: "Yapılacaklar", kisayol: "", secili: model.rota == .yapilacaklar,
                                           alan: oynatma, sayac: acikSayisi, sayacAciklamasi: "açık") { gezin(.yapilacaklar) }
                                 .id(KenarKimligi.sayfa(.yapilacaklar))
                         }
-                        if bolumler.bos && model.durum != nil && paketler.yuklendi && paketler.hata == nil {
+                        if model.kesitAkisi && bolumler.bos && model.durum != nil && paketler.yuklendi && paketler.hata == nil {
                             Text(verbatim: "Başlamak için Yeni video").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
                                 .padding(.horizontal, Tema.Bosluk.s).padding(.top, Tema.Bosluk.l)
                         }
@@ -371,7 +373,7 @@ struct KenarListe: View {
                                 .id(KenarKimligi.kayit(oge.id))
                             }
                         }
-                        if let h = paketler.hata {
+                        if model.kesitAkisi, let h = paketler.hata {
                             Text(verbatim: "önceki videolar okunamadı: \(h)").font(Tema.Yazi.kucuk).foregroundStyle(Tema.hataMetin)
                                 .lineLimit(2).padding(.horizontal, Tema.Bosluk.s).padding(.vertical, Tema.Bosluk.xs)
                                 .accessibilityLabel(Text(verbatim: "Hata: önceki videolar okunamadı: \(h)"))

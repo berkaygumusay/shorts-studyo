@@ -32,7 +32,7 @@ import Testing
     static let standardDosyalari: Set<String> = ["AcilisModeli.swift"]
     /// Yazma (`set`/`setValue(forKey:)`/`removeObject`/`register(defaults:)`) yalnız burada, izinli anahtarlarla.
     static let yazanDosya = "StudyoAyarlari.swift"
-    static let izinliAnahtarlar: Set<String> = ["port", "kenarSabit"]
+    static let izinliAnahtarlar: Set<String> = ["port", "kenarSabit", "seciliKanal"]
 
     /// Ayar hattı kuralının ihlalleri (boş = temiz).
     static func depoIhlalleri(ad: String, metin: String) -> [String] {
@@ -55,6 +55,15 @@ import Testing
         for (ad, metin) in d {
             #expect(!metin.contains("AttributedString(markdown"), "\(ad): markdown yorumu")
             #expect(!metin.contains("LocalizedStringKey("), "\(ad): LocalizedStringKey")
+        }
+    }
+
+    @Test func kanalKimligiVeDepoKurulumuKaynagaGomulmez() throws {
+        for (ad, metin) in try Self.dosyalar() {
+            for yasak in ["Easter Egg Lab", "Before It Drops", "Plak Arkası", "@eastereggLab", "@easteregg_lab", "@plak.arkasi"] {
+                #expect(metin.range(of: yasak, options: .caseInsensitive) == nil, "\(ad): \(yasak)")
+            }
+            #expect(!metin.contains("UserDefaults("), "\(ad): doğrudan ayar deposu")
         }
     }
 

@@ -196,6 +196,15 @@ public final class AyarlarModeli {
     public private(set) var portHatasi: String?
     public var kenarSabit: Bool { didSet { kaydet() } }
 
+    public var seciliKanal: String? {
+        get { son.seciliKanal }
+        set {
+            guard newValue != son.seciliKanal else { return }
+            son.seciliKanal = newValue
+            if let defaults { son.yaz(defaults) }
+        }
+    }
+
     public let portAlani: AyarAlani
 
     @ObservationIgnored private let defaults: UserDefaults?

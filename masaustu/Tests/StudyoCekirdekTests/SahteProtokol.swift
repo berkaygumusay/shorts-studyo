@@ -20,14 +20,35 @@ final class SahteProtokol: URLProtocol, @unchecked Sendable {
     /// İstemci başına durum: yapılandırmadaki `X-Sahte-Anahtar` başlığıyla seçilir, paralel testler birbirini görmez.
     static let anahtarBasligi = "X-Sahte-Anahtar"
 
-    private struct Durum { var kuyruk: [Cevap] = []; var gelenler: [Kayit] = []; var durdurulan: [URL] = [] }
+    private struct Durum {
+        var kuyruk: [Cevap]
+        var yollaraGore: [String: [Cevap]]
+        var gelenler: [Kayit] = []
+        var durdurulan: [URL] = []
+
+        init(kuyruk: [Cevap] = [], yollaraGore: [String: [Cevap]] = [:]) {
+            self.kuyruk = kuyruk
+            self.yollaraGore = yollaraGore
+        }
+
+        mutating func cevap(yol: String) -> Cevap {
+            if var cevaplar = yollaraGore[yol], let ilk = cevaplar.first {
+                if cevaplar.count > 1 {
+                    cevaplar.removeFirst()
+                    yollaraGore[yol] = cevaplar
+                }
+                return ilk
+            }
+            return kuyruk.count > 1 ? kuyruk.removeFirst() : (kuyruk.first ?? .hata(.cannotConnectToHost))
+        }
+    }
     private static let kilit = NSLock()
     private static var durumlar: [String: Durum] = [:]
 
     /// Yanıtları sırayla verir (sonuncusu tükenince yinelenir) ve bu anahtara bağlı yeni bir yapılandırma döndürür.
-    static func yapilandirma(anahtar: String, _ cevaplar: [Cevap]) -> URLSessionConfiguration {
+    static func yapilandirma(anahtar: String, _ cevaplar: [Cevap], yollaraGore: [String: [Cevap]] = [:]) -> URLSessionConfiguration {
         kilit.lock()
-        durumlar[anahtar] = Durum(kuyruk: cevaplar)
+        durumlar[anahtar] = Durum(kuyruk: cevaplar, yollaraGore: yollaraGore)
         kilit.unlock()
         let y = URLSessionConfiguration.ephemeral
         y.protocolClasses = [SahteProtokol.self]
@@ -79,7 +100,7 @@ final class SahteProtokol: URLProtocol, @unchecked Sendable {
             Self.kilit.lock(); defer { Self.kilit.unlock() }
             var d = Self.durumlar[anahtar] ?? Durum()
             d.gelenler.append(kayit)
-            cevap = d.kuyruk.count > 1 ? d.kuyruk.removeFirst() : (d.kuyruk.first ?? .hata(.cannotConnectToHost))
+            cevap = d.cevap(yol: kayit.url.path)
             Self.durumlar[anahtar] = d
         }
         switch cevap {

@@ -2,6 +2,7 @@ import SwiftUI
 
 extension Tema {
     enum Hareket {
+        static let kanalIletiSuresi: Duration = .seconds(6)
         static let hover = Animation.easeOut(duration: Sure.hover)
         static let yay = Animation.spring(response: Sure.secim, dampingFraction: 0.86)
         static let galeriGiris = Animation.easeOut(duration: Sure.secim)

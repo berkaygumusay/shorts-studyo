@@ -117,9 +117,17 @@ struct KomutPaleti: View {
     @Environment(\.onizlemePaletSorgusu) private var onizlemeSorgusu
 
     private var sira: PaletSirasi {
-        let hepsi = paletKayitlari(durum: model.durum, isPaketi: model.seciliIsPaketi,
-                                   paketler: model.paketListesi.paketler, paketDizini: model.seciliPaketDizini,
-                                   yetenekler: model.yetenekler)
+        let kesit = model.kesitAkisi
+        let hepsi = paletKayitlari(durum: kesit ? model.durum : nil, isPaketi: kesit ? model.seciliIsPaketi : nil,
+                                   paketler: kesit ? model.paketListesi.paketler : [], paketDizini: kesit ? model.seciliPaketDizini : nil,
+                                   yetenekler: model.yetenekler).filter { kayit in
+            switch kayit.eylem {
+            case .git(.kitaplik): return kesit || model.yetenek("muzik_kitapligi")
+            case .git(let rota): return model.rotaKullanilabilir(rota)
+            case .yeniKesif: return kesit
+            case .ayarlar, .finderdaGoster: return true
+            }
+        }
         return PaletSirasi(paletSuz(hepsi, sorgu: sorgu))
     }
 

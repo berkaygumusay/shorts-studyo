@@ -22,7 +22,7 @@ struct AnaPencere: View {
                     Task { await uygulama.acilis.yenidenDene() }
                 }
             case .ana:
-                if let m = uygulama.acilis.model { KabukIcerigi(uygulama: uygulama, model: m).id(ObjectIdentifier(m)) }
+                if let m = uygulama.acilis.model { KabukIcerigi(uygulama: uygulama, model: m).id(m.kanalNesli).id(ObjectIdentifier(m)) }
             case .kapaniyor:
                 Text(verbatim: "Kapanıyor…").font(Tema.Yazi.govde).foregroundStyle(Tema.ortaGumus)
             }
@@ -53,7 +53,8 @@ private struct KabukIcerigi: View {
     var body: some View {
         let kilitli = uygulama.kilitli
         let paletAcik = uygulama.paletGorunur
-        let bolumler = kenarBolumleri(durum: model.durum, paketler: model.paketListesi.paketler)   // bir kez; kenar ve üst çubuk paylaşır
+        let bolumler = model.kesitAkisi ? kenarBolumleri(durum: model.durum, paketler: model.paketListesi.paketler)
+            : kenarBolumleri(durum: nil, paketler: [])   // bir kez; kenar ve üst çubuk paylaşır
         let rapor: RaporOturumu? = kilitli ? nil : model.seciliRapor.flatMap { (oturum: RaporOturumu) -> RaporOturumu? in
             oturum.acik ? oturum : nil
         }
@@ -202,7 +203,7 @@ private struct ModalKatmanlar: View {
                 SilmeOnaySayfasi(oturum: silme, kapat: model.silmeyiKapat)
             }
             if kilitli {
-                KilitPerdesi(neden: model.durum?.kilitNedeni)
+                KilitPerdesi(neden: model.kilitNedeni)
             }
         }
     }
@@ -241,11 +242,11 @@ private struct Detay: View {
         VStack(spacing: 0) {
             UstCubuk(uygulama: uygulama, model: model, bolumler: bolumler, kenarGorunumu: kenarGorunumu,
                      todoOturumu: todoOturumu, todoAcik: $todoAcik)
-            if model.seritGorunur { AdimSeridi(konum: model.seritKonumu, tamam: seritTamam(rota: model.rota, durum: model.durum)) }
+            if model.kesitAkisi && model.seritGorunur { AdimSeridi(konum: model.seritKonumu, tamam: seritTamam(rota: model.rota, durum: model.durum)) }
             let u = kabukUyarilari(durum: model.durum, ulasilamiyor: model.ulasilamiyor, hata: model.hata)
             // Ana sayfada disk ve ulaşılamıyor nedeni kahramanın altında bir kez yazılır; kabuk satırı yinelenmez (sunucu hatası görünür kalır).
-            if model.rota != .ana, let d = u.disk { UyariSatiri(metin: d).padding(.horizontal, sayfaPayiAyar).padding(.top, Tema.Bosluk.m).padding(.bottom, Tema.Bosluk.s) }
-            if !(model.rota == .ana && model.ulasilamiyor), let b = u.baglanti { UyariSatiri(metin: b).padding(.horizontal, sayfaPayiAyar).padding(.top, Tema.Bosluk.m).padding(.bottom, Tema.Bosluk.s) }
+            if (model.rota != .ana || !model.kesitAkisi), let d = u.disk { UyariSatiri(metin: d).padding(.horizontal, sayfaPayiAyar).padding(.top, Tema.Bosluk.m).padding(.bottom, Tema.Bosluk.s) }
+            if !(model.rota == .ana && model.kesitAkisi && model.ulasilamiyor), let b = u.baglanti { UyariSatiri(metin: b).padding(.horizontal, sayfaPayiAyar).padding(.top, Tema.Bosluk.m).padding(.bottom, Tema.Bosluk.s) }
             if let e = uygulama.eylemHatasi {
                 HStack(alignment: .top, spacing: 8) {
                     HataKutusu(ileti: e)
@@ -256,6 +257,7 @@ private struct Detay: View {
             }
             EkranYonlendirici(model: model, uygulama: uygulama, todoOturumu: todoOturumu, bolumler: bolumler,
                              todolariGoster: { todoAcik = true })
+                .environment(\.kanalMedyaOkuyucu, model.kanalMedyaOkuyucu())
         }
         .background(Tema.zemin)
         // Eylem hatası yalnız gösterildiği ekrana aittir: gezinme ya da model değişimi (sunucu yeniden denemesi) onu siler.

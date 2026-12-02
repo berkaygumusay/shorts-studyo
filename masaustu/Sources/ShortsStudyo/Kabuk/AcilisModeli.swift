@@ -32,9 +32,11 @@ final class UygulamaModeli {
         let yol = (Bundle.main.object(forInfoDictionaryKey: "StudyoDepo") as? String).flatMap { $0.isEmpty ? nil : $0 }
             ?? ortam["STUDYO_DEPO"].flatMap { $0.isEmpty ? nil : $0 }
         let depo = yol.map { URL(fileURLWithPath: $0) }
+        let ayarlar = AyarlarModeli(ortam: ortam, defaults: .standard)
         let akis = AcilisAkisi(depo: depo, ortam: ortam, ayarlar: StudyoAyarlari.oku(.standard),
-                               surecUret: { SunucuSureci(komut: $0) }, istemciUret: { Istemci(taban: $0) })
-        return UygulamaModeli(acilis: akis, ayarlar: AyarlarModeli(ortam: ortam, defaults: .standard))
+                               surecUret: { SunucuSureci(komut: $0) }, istemciUret: { Istemci(taban: $0) },
+                               modelUret: { StudyoModeli(api: $0, taslaklar: $1, ayarlar: ayarlar) })
+        return UygulamaModeli(acilis: akis, ayarlar: ayarlar)
     }()
 
     var kilitli: Bool { acilis.model?.kilitli ?? false }
@@ -67,7 +69,7 @@ final class UygulamaModeli {
 
     // Menü düğmeleri `.disabled` kullanmaz (NSMenuItem'ın etkinliği canlı yenilenmiyor); kapı her eylemin içindedir.
     func yeniKesif() {
-        guard komutlar.yeniKesifEtkin else { return }
+        guard komutlar.yeniKesifEtkin, acilis.model?.kesitAkisi == true else { return }
         eylemHatasi = nil
         acilis.model?.seciliRapor?.kapat()   // açık rapor sayfası kapanır, sonra eylem çalışır
         acilis.model?.rota = .yeni(oyun: nil)
@@ -82,9 +84,18 @@ final class UygulamaModeli {
     func paletKapat() { palet.kapat() }
 
     func git(_ rota: Rota) {
-        guard komutlar.gezinmeEtkin else { return }
+        guard komutlar.gezinmeEtkin, let model = acilis.model, model.rotaKullanilabilir(rota) else { return }
         eylemHatasi = nil
-        acilis.model?.rota = rota
+        model.rota = rota
+    }
+
+    func kanalSec(_ kimlik: String) {
+        guard komutlar.gezinmeEtkin, let model = acilis.model, model.kanalHazir,
+              kimlik != model.seciliKanal?.kimlik else { return }
+        paletKapat()
+        kenarGeciciKapat()
+        eylemHatasi = nil
+        model.kanalSec(kimlik)
     }
 
     /// Ana sayfa (⌘0): yalnız gezinir; açık rapor sayfası kapanır.

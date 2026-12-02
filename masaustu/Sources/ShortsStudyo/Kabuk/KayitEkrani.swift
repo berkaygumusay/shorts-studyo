@@ -39,10 +39,32 @@ struct EkranYonlendirici: View {
     let todolariGoster: () -> Void
 
     var body: some View {
+        if model.rotaKullanilabilir(model.rota) {
+            ekran
+        } else {
+            anaSayfa
+        }
+    }
+
+    @ViewBuilder private var anaSayfa: some View {
+        if model.kesitAkisi {
+            AnaSayfaEkrani(model: model, uygulama: uygulama).id(model.rota)
+        } else if model.kanalHazir, let kanal = model.seciliKanal {
+            AnimasyonAnaYerTutucu(kanal: kanal, hatVar: model.yetenek("animasyon_hatti"))
+        } else if !model.kanalHazir {
+            IlerlemeCizgisi(deger: nil).frame(width: Tema.Boy.acilisIz)
+                .accessibilityLabel(Text(verbatim: "Kanallar okunuyor"))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            Color.clear
+        }
+    }
+
+    @ViewBuilder private var ekran: some View {
         let git = uygulama.git
         switch model.rota {
         case .ana:
-            AnaSayfaEkrani(model: model, uygulama: uygulama).id(model.rota)
+            anaSayfa
         case .galeri:
             GaleriEkrani(model: model, git: git, adlandir: uygulama.kenardaBaslikDuzenle).id(model.rota)
         case .karsilastir(let grup):

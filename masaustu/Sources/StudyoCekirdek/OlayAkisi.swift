@@ -118,17 +118,32 @@ public struct URLOlayKaynagi: OlayKaynagi {
     let istemci: Istemci
     let yol: OlayYolu
 
-    public init(istemci: Istemci, yol: OlayYolu) { self.istemci = istemci; self.yol = yol }
+    private let kanalNesli: Int
+
+    public init(istemci: Istemci, yol: OlayYolu) {
+        self.istemci = istemci
+        self.yol = yol
+        self.kanalNesli = istemci.secimNesli
+    }
 
     public func ac(sonra: Int) async throws -> AsyncThrowingStream<[UInt8], Error> {
         let istek = istemci.olayIstegi(yol: yol, sonra: sonra)
+        guard istemci.secimNesli == kanalNesli else { throw CancellationError() }
         let oturum = istemci.olayOturumuYap()
         let baytlar: URLSession.AsyncBytes
         do {
             let (b, y) = try await oturum.bytes(for: istek)
-            guard let h = y as? HTTPURLResponse, h.statusCode == 200 else {
-                oturum.invalidateAndCancel()
-                throw OlayAkisiHatasi(durum: (y as? HTTPURLResponse)?.statusCode ?? 0)
+            let durum = (y as? HTTPURLResponse)?.statusCode ?? 0
+            guard durum == 200 else {
+                if istek.value(forHTTPHeaderField: "X-Kanal") != nil, durum == 404 || durum == 409 {
+                    var veri = Data()
+                    for try await bayt in b {
+                        veri.append(bayt)
+                        if veri.count >= 64 * 1024 { break }
+                    }
+                    await istemci.kanalHatasiniBildir(durum: durum, veri: veri, istek: istek, nesil: kanalNesli)
+                }
+                throw OlayAkisiHatasi(durum: durum)
             }
             baytlar = b
         } catch {

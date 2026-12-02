@@ -64,7 +64,7 @@ struct KitaplikEkrani: View {
     }
 
     var body: some View {
-        let sekmeler = KitaplikSekmesi.allCases.filter { model.yetenek($0.yetenek) }
+        let sekmeler = KitaplikSekmesi.allCases.filter { model.yetenek($0.yetenek) && (model.kesitAkisi || $0 == .muzik) }
         let istenen = secim ?? onizleme?.sekme
         let secili = sekmeler.first { $0 == istenen } ?? sekmeler.first
 
@@ -159,6 +159,7 @@ private struct KitaplikOkuma<Veri: Sendable & Equatable, Icerik: View>: View {
 }
 
 private struct StilIzgarasi: View {
+    @Environment(\.kanalMedyaOkuyucu) private var kanalMedyaOkuyucu
     let model: StudyoModeli
     let stiller: [StilHazirAyari]
 
@@ -193,7 +194,7 @@ private struct StilIzgarasi: View {
         .task(id: istek) {
             yuklenen = nil
             guard let istek, let kare = await CekimKaresiYukleyici.videoKaresi(
-                istek, oran: Tema.Oran.kitaplikVideoKaresi, cerez: model.medyaCerezi()
+                istek, oran: Tema.Oran.kitaplikVideoKaresi, cerez: model.medyaCerezi(), okuyucu: kanalMedyaOkuyucu
             ),
                   !Task.isCancelled else { return }
             yuklenen = (istek, kare)

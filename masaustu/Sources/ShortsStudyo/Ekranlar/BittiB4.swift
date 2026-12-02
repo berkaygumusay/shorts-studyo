@@ -360,6 +360,7 @@ struct VaryantlarIcerigi: View {
 }
 
 private struct VaryantKarti: View {
+    @Environment(\.kanalMedyaOkuyucu) private var kanalMedyaOkuyucu
     let varyant: Varyant
     let videoURL: @MainActor (String) -> URL
     let cerez: @MainActor () -> HTTPCookie?
@@ -389,7 +390,7 @@ private struct VaryantKarti: View {
                 Button(oynaticiAcik ? "Kapat" : "Oynat") {
                     oynaticiAcik.toggle()
                     if oynaticiAcik, agaCik, oynatilabilir {
-                        video.ac(url: videoURL(varyant.kimlik), cerez: cerez())
+                        video.ac(url: videoURL(varyant.kimlik), cerez: cerez(), okuyucu: kanalMedyaOkuyucu)
                         video.oynatici?.play()
                     } else if !oynaticiAcik {
                         video.kapat()
