@@ -131,6 +131,10 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     }
 
     func kanallar() async -> ApiSonuc<KanalListesi> {
+        if senaryo == "anim-yukle" {
+            return .tamam(durum: 200, veri: KanalListesi(varsayilan: OnizlemeKanallari.animasyon,
+                                                        kanallar: OnizlemeKanallari.liste.kanallar))
+        }
         guard OnizlemeKanallari.sahneler.contains(senaryo ?? "") else { return .hata(durum: 404, ileti: Self.yok) }
         return .tamam(durum: 200, veri: OnizlemeKanallari.liste)
     }
@@ -140,7 +144,18 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     }
 
     func animasyonBolumleri() async -> ApiSonuc<AnimasyonBolumListesi> {
-        await AnimasyonOnizlemeAPI(sahne: "anim-ana").animasyonBolumleri()
+        await AnimasyonOnizlemeAPI(sahne: senaryo ?? "anim-ana").animasyonBolumleri()
+    }
+
+    func animasyonBolumOku(bolum: String) async -> ApiSonuc<AnimasyonBolumu> {
+        await AnimasyonOnizlemeAPI(sahne: senaryo ?? "anim-ana").animasyonBolumOku(bolum: bolum)
+    }
+
+    func bolumYuklemeDurumu(bolum: String) async -> ApiSonuc<YuklemeDurumu> {
+        guard senaryo == "anim-yukle", bolum == AnimasyonOnizlemeAPI.bolumKimligi else {
+            return .hata(durum: 404, ileti: Self.yok)
+        }
+        return .tamam(durum: 200, veri: YuklemeDurumu(durum: "yok"))
     }
 
     func durum() async -> ApiSonuc<DurumYaniti> {
@@ -429,6 +444,9 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     }
 
     func yetenekler() async -> ApiSonuc<Yetenekler> {
+        if senaryo == "anim-yukle" {
+            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: ["kanallar", "animasyon_hatti", "uygulamadan_yukle"]))
+        }
         if OnizlemeKanallari.sahneler.contains(senaryo ?? "") {
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: [
                 "kanallar", "todolar", "kuyruk", "stil_hazir", "marka_seti", "muzik_kitapligi",
@@ -719,7 +737,7 @@ private enum CanliSurecOrnegi {
 }
 
 /// Taranırken akan olaylar (yalnız önizleme): bir kez akar, sonra biter.
-private struct OnizlemeOlayKaynagi: OlayKaynagi {
+struct OnizlemeOlayKaynagi: OlayKaynagi {
     var ilet = Self.tarama
     var tur = "motor"
     var adim: String?
@@ -844,8 +862,15 @@ enum Onizleme {
     static func uret(_ s: Secenekler) async throws {
         let ad = s.ad, cikti = s.cikti
         if AnimasyonOnizlemesi.sahneler.contains(ad) {
-            let ekran = AnimasyonOnizlemesi(ad: ad).environment(\.gorselYukle, false).environment(\.zorlaHal, s.hal)
-            try await yaz(AnyView(ekran), boyut: CGSize(width: s.genislik ?? 1120, height: s.yukseklik ?? (ad == "anim-paket" ? 1080 : 860)), cikti: cikti)
+            let model = ad == "anim-yukle" ? StudyoModeli(api: OnizlemeAPI(klasor: try fikstur(), senaryo: ad)) : nil
+            defer { model?.durdur() }
+            if let model {
+                model.baslat()
+                try await bekle("animasyon ve YouTube yükleme yetenekleri") { model.animasyonAkisi }
+            }
+            let ekran = AnimasyonOnizlemesi(ad: ad, model: model).environment(\.gorselYukle, false).environment(\.zorlaHal, s.hal)
+            let boy = ["anim-paket", "anim-yukle"].contains(ad) ? 1200 : 860
+            try await yaz(AnyView(ekran), boyut: CGSize(width: s.genislik ?? 1120, height: s.yukseklik ?? boy), cikti: cikti)
             return
         }
         if ad == "gorsel-galeri" {

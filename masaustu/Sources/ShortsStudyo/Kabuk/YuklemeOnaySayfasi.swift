@@ -9,6 +9,7 @@ struct YuklemeOnayBilgisi: Identifiable {
     let kotaMaliyeti: Int
     let yeniden: Bool
     let oncekiURL: String?
+    var bolumOnayi = false
 }
 
 struct YuklemeOnaySayfasi: View {
@@ -48,8 +49,8 @@ struct YuklemeOnaySayfasi: View {
                 BilgiKutusu(metin: "Bu konudan \(ad) zaten yüklendi; ikincisini yüklemek tekrarlı içerik sayılabilir.")
             }
             if bilgi.yeniden {
-                let onceki = bilgi.oncekiURL ?? "bağlantı bilinmiyor"
-                BilgiKutusu(metin: "Bu video zaten yüklendi (\(onceki)). Yeniden yükleme ayrı bir Gizli video oluşturur. Tekrarlı içerik riski vardır.")
+                let onceki = bilgi.bolumOnayi ? "" : " (\(bilgi.oncekiURL ?? "bağlantı bilinmiyor"))"
+                BilgiKutusu(metin: "Bu video zaten yüklendi\(onceki). Yeniden yükleme ayrı bir Gizli video oluşturur. Tekrarlı içerik riski vardır.")
                 Toggle("Evet, ikinci bir kopya yükle", isOn: $ikinciKopya).foregroundStyle(Tema.acik)
             }
             onayAlani
@@ -105,7 +106,8 @@ struct YuklemeOnaySayfasi: View {
     }
 
     private var onayAlani: some View {
-        let etiket = "Onaylamak için videonun adını yaz: \(bilgi.ad)"
+        let istenen = bilgi.bolumOnayi ? "bölüm kimliğini" : "videonun adını"
+        let etiket = "Onaylamak için \(istenen) yaz: \(bilgi.ad)"
         return VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
             Text(verbatim: etiket).foregroundStyle(Tema.acik).textSelection(.enabled)
             TextField("", text: $yazilan)

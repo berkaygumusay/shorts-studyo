@@ -3,27 +3,30 @@ import Testing
 @testable import StudyoCekirdek
 
 struct AnimasyonTestleri {
-    static func bolum(ucret: String = #"{"ucretli_karakter":1240,"onbellek_karakter":300}"#,
-                      sha: String? = String(repeating: "a", count: 64), asama: String = "metin_onayi") -> String {
-        let shaAlani = sha.map { ",\"sha\":\"\($0)\"" } ?? ""
-        let ucretAlani = ucret.isEmpty ? "" : ",\"ucret\":\(ucret)"
+    static func bolum(ucret: String = #"{"ucretli_karakter":1240,"onbellek_karakter":300,"tahmini_tutar":null}"#,
+                      sha: String? = String(repeating: "a", count: 64), asama: String = "ucret",
+                      durum: String = "hazir", adimlar: String = "[]") -> String {
+        let shaAlani = sha.map { "\"\($0)\"" } ?? "null"
         return """
-        {"bolum":"ornek","kanal":"ornek-a","sinif":"ornek","asama":"\(asama)","durum":"bekliyor",
-         "adimlar":{},"metin":{"narration":"Örnek anlatım"\(shaAlani)\(ucretAlani)}}
+        {"bolum":"ornek","kanal":"ornek-a","sinif":"ornek","asama":"\(asama)","durum":"\(durum)",
+         "adimlar":\(adimlar),"stil":{"oneriler":[],"secim":null},"medya":{},
+         "metin":{"narration":{"baslik":"Örnek","lines":[{"id":"hook","text":"Örnek anlatım","facts":[]}]},"sha":\(shaAlani),"ucret":\(ucret)}}
         """
     }
 
     @Test func metinKapisiTablosu() throws {
         let ornekler = [(Self.bolum(), false, false, true),
-                        (Self.bolum(ucret: ""), false, false, false),
                         (Self.bolum(ucret: "null"), false, false, false),
-                        (Self.bolum(ucret: "{}"), false, false, false),
                         (Self.bolum(sha: nil), false, false, false),
                         (Self.bolum(asama: "metin"), false, false, false),
+                        (Self.bolum(durum: "bekliyor"), false, false, false),
                         (Self.bolum(), true, false, false), (Self.bolum(), false, true, false)]
         for (json, bekliyor, kilitli, beklenen) in ornekler {
             let bolum = try StudyoJSON.coz(AnimasyonBolumu.self, Data(json.utf8))
             #expect(metinOnayiGonderilebilir(bolum: bolum, istekSuruyor: bekliyor, kilitli: kilitli) == beklenen)
+        }
+        #expect(throws: DecodingError.self) {
+            try StudyoJSON.coz(AnimasyonBolumu.self, Data(Self.bolum(ucret: "{}").utf8))
         }
     }
 
@@ -32,21 +35,21 @@ struct AnimasyonTestleri {
         #expect(seriOnayiTutar(yazilan: yazilan, seri: "seri-1") == (yazilan == "seri-1"))
     }
 
-    @Test(arguments: ["stil-1", "kare-12", "contact", "kapak", "youtube", "instagram", "final", "x", String(repeating: "a", count: 64)])
+    @Test(arguments: ["stil-ab", "kare-12", "contact", "kapak", "youtube", "instagram", "final", "kare-12.25", "stil-ink-wash"])
     func gecerliMedya(anahtar: String) { #expect(bolumMedyaAnahtariGecerli(anahtar)) }
 
-    @Test(arguments: ["", "../kapak", "kare/2", "YouTube", "-a", "a\n", "a%2f", String(repeating: "a", count: 65)])
+    @Test(arguments: ["", "../kapak", "kare/2", "YouTube", "x", "kare-2.", "stil-karsilastirma", "stil-a", "stil-aa\n", "kare-2%2f"])
     func gecersizMedya(anahtar: String) { #expect(!bolumMedyaAnahtariGecerli(anahtar)) }
 
     @Test func kaynakDetaylariVeGecersizSemaGosterilmez() throws {
-        let veri = Data(#"{"etkinlik":"Örnek","tarih_kesin":false,"neden":"Örnek","kaynaklar":[{"url":"https://duyuru.example/takvim?iz=1"},{"url":"file:///ornek"},{"url":"https://kullanici@not.example/"},{"url":"https://duyuru.example/arsiv"}]}"#.utf8)
+        let veri = Data(#"{"etkinlik":"Örnek","tarih":null,"tarih_kesin":false,"neden":"Örnek","kaynaklar":[{"url":"https://duyuru.example/takvim?iz=1"},{"url":"file:///ornek"},{"url":"https://kullanici@not.example/"},{"url":"https://duyuru.example/arsiv"}]}"#.utf8)
         let onerilen = try StudyoJSON.coz(AnimasyonOnerisi.self, veri)
         #expect(onerilen.kaynakAlanAdlari == ["duyuru.example"])
         #expect(!onerilen.tarihKesin)
     }
 
     @Test func bolumListesiAyrikSozlesmeyiCozuyor() throws {
-        let json = #"{"bolumler":[{"bolum":"ornek","seri":"seri-1","sinif":"ornek","karakter":"Karakter 1","asama":"stil_onayi","durum":"bekliyor","guncelleme":"2026-12-02T10:00:00Z"}]}"#
+        let json = #"{"bolumler":[{"bolum":"ornek","seri":"seri-1","sinif":"ornek","karakter":"Karakter 1","asama":"stil","durum":"bekliyor","guncelleme":"2026-12-02T10:00:00Z"}]}"#
         let liste = try StudyoJSON.coz(AnimasyonBolumListesi.self, Data(json.utf8))
         let bolum = try #require(liste.bolumler.first)
         #expect(bolum.seri == "seri-1")
@@ -55,6 +58,14 @@ struct AnimasyonTestleri {
         #expect(bolum.guncelleme == "2026-12-02T10:00:00Z")
         #expect(konumBasligi(rota: .bolum("ornek"), durum: nil, animasyonBolumleri: liste.bolumler) == "Karakter 1")
         #expect(!adimSeridiGorunur(rota: .bolum("ornek")))
+    }
+
+    @Test func bolumListesiSeriVeKarakterNullOlabilir() throws {
+        let json = #"{"bolumler":[{"bolum":"ornek","seri":null,"sinif":"ornek","karakter":null,"asama":"arastirma","durum":"bekliyor","guncelleme":"2026-12-02T10:00:00Z"}]}"#
+        let liste = try StudyoJSON.coz(AnimasyonBolumListesi.self, Data(json.utf8))
+        let bolum = try #require(liste.bolumler.first)
+        #expect(bolum.seri == nil && bolum.karakter == nil)
+        #expect(konumBasligi(rota: .bolum("ornek"), durum: nil, animasyonBolumleri: liste.bolumler) == "ornek")
     }
 
     @Test func bolumListesi404BosVeHatasiz() async {
@@ -79,21 +90,29 @@ struct AnimasyonTestleri {
         let tutar = varMi ? #"{"deger":12.346,"para_birimi":"USD"}"# : "null"
         let json = Self.bolum(ucret: #"{"ucretli_karakter":1240,"onbellek_karakter":300,"tahmini_tutar":\#(tutar)}"#)
         let bolum = try StudyoJSON.coz(AnimasyonBolumu.self, Data(json.utf8))
-        let ucret = try #require(bolum.metin?.ucret)
+        let ucret = try #require(bolum.metin.ucret)
         #expect(ucret.tahminiTutar?.deger == (varMi ? 12.346 : nil))
         #expect(ucret.tahminiTutarMetni == (varMi ? "Tahmini tutar: ~12,35 USD (kendi girdiğin birim fiyattan; doğrulanmadı)" : nil))
         #expect(metinOnayiGonderilebilir(bolum: bolum))
     }
 
     @Test func sunucudakiBolumIskeletiCozulur() throws {
-        let json = #"{"bolum":"ornek","kanal":"ornek-a","sinif":"ornek","asama":"arastirma","durum":"bekliyor","adimlar":[]}"#
+        let json = #"{"bolum":"ornek","kanal":"ornek-a","sinif":"ornek","asama":"arastirma","durum":"bekliyor","adimlar":[],"stil":{"oneriler":[],"secim":null},"metin":{"narration":null,"sha":null,"ucret":null},"medya":{},"yeni_alan":true}"#
         let bolum = try StudyoJSON.coz(AnimasyonBolumu.self, Data(json.utf8))
-        #expect(bolum.adimlar?.isEmpty == true)
+        #expect(bolum.adimlar.isEmpty)
     }
 
     @Test func uclarKanalVeGovde() async throws {
         let test = IstemciTestleri()
-        let api = test.kur([SahteProtokol.json(200, "{}")])
+        let bos = SahteProtokol.json(200, "{}")
+        let stil = SahteProtokol.json(200, ##"{"secim":{"id":"stil-1","ad":"Örnek","lemo_stil":"ink-wash","palet":{"zemin":"#111111","murekkep":"#eeeeee","vurgu":"#ff5500"},"secen":"kullanici","tarih":"2026-12-02T00:00:00.000Z"}}"##)
+        let kabul = SahteProtokol.json(202, #"{"kabul":true}"#)
+        let surdur = SahteProtokol.json(200, #"{"kabul":true}"#)
+        let muzik = SahteProtokol.json(200, #"{"kimlik":"ornek"}"#)
+        let yukleme = SahteProtokol.json(200, #"{"durum":"yok","yuzde":null,"hata":null,"yukleme":null}"#)
+        let sirada = SahteProtokol.json(202, #"{"durum":"sirada","yuzde":null,"hata":null,"yukleme":null}"#)
+        let api = test.kur(Array(repeating: bos, count: 8) +
+            [stil, kabul, kabul, surdur, muzik, muzik, bos, bos, yukleme, sirada, sirada])
         api.seciliKanal = "ornek-a"
         _ = await api.animasyonSiniflari()
         _ = await api.animasyonOner(sinif: "ornek")
@@ -103,15 +122,26 @@ struct AnimasyonTestleri {
         _ = await api.animasyonBolumleri()
         _ = await api.animasyonSeriOnayla(seri: "seri-1", onay: "seri-1", cikarilan: [2])
         _ = await api.animasyonBolumOku(bolum: "ornek")
-        _ = await api.animasyonStilSec(bolum: "ornek", id: "stil-1")
-        _ = await api.animasyonMetinDuzelt(bolum: "ornek", not: "Örnek")
+        #expect(await api.animasyonStilSec(bolum: "ornek", id: "stil-1").veri?.secim.id == "stil-1")
+        #expect(await api.animasyonMetinDuzelt(bolum: "ornek", not: "Örnek").veri?.kabul == true)
         let sha = String(repeating: "a", count: 64)
-        _ = await api.animasyonMetinOnayla(bolum: "ornek", sha: sha)
-        _ = await api.animasyonMuzikSec(bolum: "ornek", kimlik: "ornek", tekrarIzin: nil)
-        _ = await api.animasyonMuzikSec(bolum: "ornek", kimlik: "ornek", tekrarIzin: true)
-        _ = await api.animasyonMedya(bolum: "ornek", anahtar: "stil-1")
-        _ = await api.bolumYuklemeDurumu(bolum: "ornek")
-        _ = await api.bolumYukle(bolum: "ornek", onay: "ornek", kanalKimligi: "UC_a-9", yeniden: true)
+        guard case .sonuc(.tamam(202, let onay)) = await api.animasyonMetinOnayla(bolum: "ornek", sha: sha) else {
+            Issue.record("Ücret onayı 202 ile kabul edilmeliydi.")
+            return
+        }
+        #expect(onay.kabul)
+        #expect(await api.animasyonSurdur(bolum: "ornek").veri?.kabul == true)
+        #expect(await api.animasyonMuzikSec(bolum: "ornek", kimlik: "ornek", tekrarIzin: nil).veri?.kimlik == "ornek")
+        #expect(await api.animasyonMuzikSec(bolum: "ornek", kimlik: "ornek", tekrarIzin: true).veri?.kimlik == "ornek")
+        _ = await api.animasyonMedya(bolum: "ornek", anahtar: "stil-ab")
+        _ = await api.animasyonMedya(bolum: "ornek", anahtar: "kare-1.25")
+        #expect(await api.bolumYuklemeDurumu(bolum: "ornek").veri?.durum == "yok")
+        guard case .tamam(202, let yuklemeDurumu) = await api.bolumYukle(bolum: "ornek", onay: "ornek", kanalKimligi: "UC_a-9", yeniden: true) else {
+            Issue.record("Gizli yükleme 202 ile kabul edilmeliydi.")
+            return
+        }
+        #expect(yuklemeDurumu.durum == "sirada")
+        _ = await api.bolumYukle(bolum: "ornek", onay: "ornek", kanalKimligi: nil, yeniden: nil)
         let beklenen = [
             ("GET", "/api/animasyon/siniflar", ""), ("POST", "/api/animasyon/oner", #"{"sinif":"ornek"}"#),
             ("GET", "/api/animasyon/oner", ""),
@@ -121,11 +151,14 @@ struct AnimasyonTestleri {
             ("GET", "/api/bolum/ornek", ""), ("POST", "/api/bolum/ornek/stil", #"{"id":"stil-1"}"#),
             ("POST", "/api/bolum/ornek/metin-duzelt", #"{"not":"Örnek"}"#),
             ("POST", "/api/bolum/ornek/metin-onayla", "{\"metin_sha256\":\"\(sha)\",\"ucretli_onay\":true}"),
+            ("POST", "/api/bolum/ornek/surdur", "{}"),
             ("POST", "/api/bolum/ornek/muzik", #"{"kimlik":"ornek"}"#),
             ("POST", "/api/bolum/ornek/muzik", #"{"kimlik":"ornek","tekrar_izin":true}"#),
-            ("GET", "/api/bolum/ornek/medya/stil-1", ""),
+            ("GET", "/api/bolum/ornek/medya/stil-ab", ""),
+            ("GET", "/api/bolum/ornek/medya/kare-1.25", ""),
             ("GET", "/api/bolum/ornek/yukleme", ""),
             ("POST", "/api/bolum/ornek/yukle", #"{"kanal_kimligi":"UC_a-9","onay":"ornek","yeniden":true}"#),
+            ("POST", "/api/bolum/ornek/yukle", #"{"onay":"ornek"}"#),
         ]
         try #require(test.istekler.count == beklenen.count)
         for (istek, (metot, yol, govde)) in zip(test.istekler, beklenen) {
@@ -160,9 +193,76 @@ struct AnimasyonTestleri {
         #expect(test.istekler.map(\.metot) == ["GET", "GET"])
     }
 
+    @MainActor @Test func bolumKimligiBirebirTutmazsaYuklemePostuYok() async throws {
+        let test = IstemciTestleri()
+        let api = test.kur([SahteProtokol.json(200, #"{"durum":"yok","yuzde":null,"hata":null,"yukleme":null}"#)])
+        let oturum = YuklemeOturumu(ad: "ornek", yetenekVar: { true }, kilitli: { false }, eksikUcuGizle: true,
+                                   oku: { await api.bolumYuklemeDurumu(bolum: "ornek") },
+                                   gonder: { await api.bolumYukle(bolum: "ornek", onay: $0, kanalKimligi: $1, yeniden: $2) })
+        defer { oturum.durdur() }
+        oturum.baslat()
+        try #require(await bekle { oturum.okumaBasarili })
+        for onay in ["ornek ", "Ornek", "ornek\n", ""] {
+            oturum.yukle(onay: onay, kanalKimligi: "UC_a-9", yeniden: false)
+            _ = await api.bolumYukle(bolum: "ornek", onay: onay, kanalKimligi: nil, yeniden: nil)
+            #expect(!oturum.gonderiyor)
+        }
+        #expect(test.istekler.map(\.metot) == ["GET"])
+    }
+
+    @MainActor @Test func sesHatasiniSurdurmekAyriUcretOnayiIster() async {
+        let test = IstemciTestleri()
+        let adimlar = #"[{"asama":"ses","durum":"hata"}]"#
+        let api = test.kur([SahteProtokol.json(200, Self.bolum(asama: "ses", durum: "hata", adimlar: adimlar)),
+                            SahteProtokol.json(200, #"{"kabul":true}"#),
+                            SahteProtokol.json(200, Self.bolum(asama: "ses", durum: "sirada"))])
+        let oturum = BolumOturumu(api: api, kimlik: "ornek", akisAcik: false)
+        await oturum.baslat()
+        await oturum.ucretsizSurdur()
+        await oturum.sesTekrarOnayiniGonder()
+        #expect(test.istekler.map(\.metot) == ["GET"])
+        oturum.sesTekrarOnayiniAc()
+        #expect(oturum.sesTekrarOnayi?.ucret != nil)
+        #expect(test.istekler.count == 1)
+        await oturum.sesTekrarOnayiniGonder()
+        #expect(test.istekler.map { $0.url.path } == ["/api/bolum/ornek", "/api/bolum/ornek/surdur", "/api/bolum/ornek"])
+    }
+
+    @Test func ocrReddiOlayindanZamanVeMetinOkunur() throws {
+        let json = Self.bolum(asama: "ocr", durum: "hata", adimlar: #"[{"asama":"yapim","durum":"bitti"},{"asama":"ocr","durum":"hata"}]"#)
+        let bolum = try StudyoJSON.coz(AnimasyonBolumu.self, Data(json.utf8))
+        let olay = Olay(sira: 9, zaman: "2026-12-03T12:00:00Z", tur: .hata,
+                        ileti: "onaysız ekran metni: 1.25 sn: REKLAM\n3 sn: ÖRNEK")
+        let bulgular = bolum.ocrBulgulari(olaylar: [olay])
+        #expect(bulgular.map(\.zaman) == ["1.25", "3"])
+        #expect(bulgular.map(\.metin) == ["REKLAM", "ÖRNEK"])
+        #expect(!bolum.paketHazir && !bolum.youtubeTeslimiHazir)
+    }
+
+    @Test func yayinPaketiMetaverisiBolumKokundenOkunur() throws {
+        let depo = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let kok = depo.appendingPathComponent("kanallar/ornek-a/bolumler/ornek", isDirectory: true)
+        try FileManager.default.createDirectory(at: kok.appendingPathComponent("publish"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: depo) }
+        let dosya = kok.appendingPathComponent("paket.json")
+        let json = ##"{"platformlar":{"youtube":"publish/youtube.mp4","instagram":"publish/instagram.mp4"},"kapak":"publish/cover.jpg","baslik":"Örnek","aciklama":"Açıklama","hashtag":["#Ornek"],"gelecek":true}"##
+        try Data(json.utf8).write(to: dosya)
+        let bolum = try StudyoJSON.coz(AnimasyonBolumu.self, Data(Self.bolum(asama: "paket", durum: "bitti",
+            adimlar: #"[{"asama":"ocr","durum":"bitti"}]"#).utf8))
+        let paket = try #require(bolum.yayinPaketiOku(depo: depo))
+        #expect(paket.platformlar.youtube == "publish/youtube.mp4" && paket.platformlar.instagram == "publish/instagram.mp4")
+        #expect(paket.kapak == "publish/cover.jpg" && paket.baslik == "Örnek")
+        #expect(paket.aciklama == "Açıklama" && paket.hashtag == ["#Ornek"])
+
+        let baska = depo.appendingPathComponent("baska.json")
+        try FileManager.default.moveItem(at: dosya, to: baska)
+        try FileManager.default.createSymbolicLink(at: dosya, withDestinationURL: baska)
+        #expect(bolum.yayinPaketiOku(depo: depo) == nil)
+    }
+
     @MainActor @Test func baskaSerininPlaniOnaylanamaz() async {
         let test = IstemciTestleri()
-        let api = test.kur([SahteProtokol.json(200, #"{"seri":"seri-2","durum":"hazir","sorular":[],"plan":{"bolumler":[{"sira":1,"karakter":"Örnek","dogrulanamayan":[]}]}}"#)])
+        let api = test.kur([SahteProtokol.json(200, #"{"seri":"seri-2","durum":"hazir","sorular":[],"plan":{"bolumler":[{"sira":1,"karakter":"Örnek","onerilen_yayin_tarihi":null,"dogrulanamayan":[]}]}}"#)])
         let oturum = SeriOturumu(api: api, kimlik: "seri-1")
         await oturum.baslat()
         oturum.seriOnayiniAc()
@@ -192,7 +292,7 @@ struct AnimasyonTestleri {
     @MainActor @Test func ucretYokkenVeSeriKimligiYanliskenPostYok() async {
         let test = IstemciTestleri()
         let api = test.kur([SahteProtokol.json(200, Self.bolum(ucret: "null")),
-                            SahteProtokol.json(200, #"{"seri":"seri-1","durum":"hazir","sorular":[],"plan":{"bolumler":[{"sira":1,"karakter":"Örnek","dogrulanamayan":[]}]}}"#)])
+                            SahteProtokol.json(200, #"{"seri":"seri-1","durum":"hazir","sorular":[],"plan":{"bolumler":[{"sira":1,"karakter":"Örnek","onerilen_yayin_tarihi":null,"dogrulanamayan":[]}]}}"#)])
         let bolum = BolumOturumu(api: api, kimlik: "ornek", akisAcik: false)
         await bolum.baslat()
         bolum.metinOnayiniAc()
@@ -245,7 +345,7 @@ struct AnimasyonTestleri {
         oturum.metinOnayiniAc()
         await oturum.metinOnayiniGonder()
         #expect(oturum.metinOnayi == nil)
-        #expect(oturum.bolum?.metin?.sha == yeniSha)
+        #expect(oturum.bolum?.metin.sha == yeniSha)
         #expect(test.istekler.map(\.metot) == ["GET", "POST", "GET"])
         await oturum.metinOnayiniGonder()
         #expect(test.istekler.count == 3)
@@ -279,12 +379,12 @@ struct AnimasyonTestleri {
         let test = IstemciTestleri()
         let api = test.kur([SahteProtokol.json(200, #"{"siniflar":[{"kimlik":"ornek","ad":"Örnek","program_adi":"Örnek","acik":true}]}"#),
                             SahteProtokol.json(202, #"{"durum":"sirada","oneriler":[]}"#),
-                            SahteProtokol.json(200, #"{"durum":"hazir","oneriler":[{"etkinlik":"Örnek","tarih_kesin":false,"kaynaklar":[],"neden":"Örnek"}]}"#),
-                            SahteProtokol.json(202, #"{"seri":"seri-1"}"#),
+                            SahteProtokol.json(200, #"{"durum":"hazir","oneriler":[{"etkinlik":"Örnek","tarih":null,"tarih_kesin":false,"kaynaklar":[],"neden":"Örnek"}]}"#),
+                            SahteProtokol.json(202, #"{"seri":"seri-1","durum":"sirada","sorular":[],"plan":null}"#),
                             SahteProtokol.json(200, #"{"seri":"seri-1","durum":"calisiyor","sorular":[],"plan":null}"#),
                             SahteProtokol.json(200, #"{"seri":"seri-1","durum":"soru_bekliyor","sorular":["Hangi karakter?"],"plan":null}"#),
-                            SahteProtokol.json(202, #"{"seri":"seri-1"}"#),
-                            SahteProtokol.json(200, #"{"seri":"seri-1","durum":"hazir","sorular":[],"plan":{"bolumler":[{"sira":1,"karakter":"Karakter 1","dogrulanamayan":[]}]}}"#)])
+                            SahteProtokol.json(202, #"{"seri":"seri-1","durum":"sirada","sorular":[],"plan":null}"#),
+                            SahteProtokol.json(200, #"{"seri":"seri-1","durum":"hazir","sorular":[],"plan":{"bolumler":[{"sira":1,"karakter":"Karakter 1","onerilen_yayin_tarihi":null,"dogrulanamayan":[]}]}}"#)])
         let oturum = AnimasyonAnaOturumu(api: api, uyu: { _ in })
         await oturum.baslat()
         oturum.sinifSec(try #require(oturum.siniflar.first))

@@ -240,6 +240,7 @@ public final class BolumOturumu {
     public private(set) var bekliyor = false
     public private(set) var stilOnayi: AnimasyonStilOnerisi?
     public private(set) var metinOnayi: AnimasyonMetni?
+    public private(set) var sesTekrarOnayi: AnimasyonMetni?
     public private(set) var muzikTekrarOnayi: String?
     public private(set) var muzikler: [MuzikParcasi] = []
     public private(set) var muzikHatasi: String?
@@ -252,8 +253,19 @@ public final class BolumOturumu {
     public var metinSecilebilir: Bool {
         yazilabilir && metinGonderildi == nil && metinOnayiGonderilebilir(bolum: bolum, istekSuruyor: bekliyor, kilitli: kilitli)
     }
-    public var metinDuzeltilebilir: Bool { yazilabilir && metinGonderildi == nil && bolum?.metinOnayiBekliyor == true }
-    public var muzikSecilebilir: Bool { yazilabilir && bolum?.asama == "muzik" }
+    public var metinDuzeltilebilir: Bool {
+        yazilabilir && metinGonderildi == nil && bolum?.asama == "ucret" && bolum?.stil.secim != nil &&
+            ["hazir", "hata"].contains(bolum?.durum ?? "")
+    }
+    public var muzikSecilebilir: Bool { yazilabilir && bolum?.muzikDegistirilebilir == true }
+    public var ucretsizSurdurulebilir: Bool {
+        yazilabilir && bolum?.yapimDurdu == true && bolum?.adimDurumu("ses") == "bitti"
+    }
+    public var sesTekrarOnaylanabilir: Bool {
+        yazilabilir && bolum?.asama == "ses" && bolum?.durum == "hata" &&
+            bolum?.adimDurumu("ses") != "bitti" && bolum?.metin.guncelUcretVar == true
+    }
+    public var youtubePaketGuncel: Bool { acik && etkin() && kayitGuncel && !okuyor && !bekliyor && bolum?.youtubeTeslimiHazir == true }
     private var yazilabilir: Bool { acik && etkin() && !kilitli && !bekliyor && !okuyor && kayitGuncel }
     private var kayitGuncel = false
     private var metinGonderildi: AnimasyonMetni?
@@ -297,7 +309,7 @@ public final class BolumOturumu {
     public func durdur() {
         acik = false; nesil += 1; okuyor = false; kayitGuncel = false; yenidenOkunacak = false
         okumaGorevi?.cancel(); okumaGorevi = nil; akis?.durdur()
-        stilOnayi = nil; metinOnayi = nil; muzikTekrarOnayi = nil
+        stilOnayi = nil; metinOnayi = nil; sesTekrarOnayi = nil; muzikTekrarOnayi = nil
     }
 
     private func olayGeldi(_ olay: Olay) {
@@ -329,22 +341,26 @@ public final class BolumOturumu {
         let sonuc = await baglanti.iste { [kimlik] in await $0.animasyonBolumOku(bolum: kimlik) }
         guard acik, etkin(), nesil == benim, !Task.isCancelled else { return }
         guard let veri = sonuc.veri, veri.bolum == kimlik, kanal == nil || kanal == veri.kanal else {
-            kayitGuncel = false; stilOnayi = nil; metinOnayi = nil; muzikTekrarOnayi = nil
+            kayitGuncel = false; stilOnayi = nil; metinOnayi = nil; sesTekrarOnayi = nil; muzikTekrarOnayi = nil
             if hata == nil { hata = sonuc.hataIletisi ?? "Bölüm kimliği eşleşmiyor." }
             return
         }
         if let metinOnayi, !veri.metinOnayiBekliyor || veri.metin != metinOnayi {
             self.metinOnayi = nil; hata = "Metin ya da ücret tahmini değişti. Güncel metni yeniden incele."
         }
-        if let stilOnayi, !veri.stilOnayiBekliyor || veri.stil?.oneriler?.contains(stilOnayi) != true { self.stilOnayi = nil }
-        if veri.asama != "muzik" { muzikTekrarOnayi = nil }
+        if let sesTekrarOnayi, veri.asama != "ses" || veri.durum != "hata" ||
+            veri.adimDurumu("ses") == "bitti" || veri.metin != sesTekrarOnayi {
+            self.sesTekrarOnayi = nil
+            hata = "Ses adımı ya da ücret tahmini değişti. Güncel durumu yeniden incele."
+        }
+        if let stilOnayi, !veri.stilOnayiBekliyor || !veri.stil.oneriler.contains(stilOnayi) { self.stilOnayi = nil }
+        if !veri.muzikDegistirilebilir { muzikTekrarOnayi = nil }
         if metinGonderildi != veri.metin { metinGonderildi = nil }
         bolum = veri; kayitGuncel = !yenidenOkunacak
     }
 
     public func stilOnayiniAc(_ stil: AnimasyonStilOnerisi) {
-        guard stilSecilebilir, bolum?.stil?.oneriler?.contains(stil) == true,
-              bolumMedyaAnahtariGecerli(stil.id), bolumMedyaAnahtariGecerli("stil-\(stil.id)") else { return }
+        guard stilSecilebilir, bolum?.stil.oneriler.contains(stil) == true, animasyonStilKimligiGecerli(stil.id) else { return }
         stilOnayi = stil; hata = nil
     }
 
@@ -355,17 +371,17 @@ public final class BolumOturumu {
 
     public func onaylariKapat() {
         guard !bekliyor else { return }
-        stilOnayi = nil; metinOnayi = nil; muzikTekrarOnayi = nil
+        stilOnayi = nil; metinOnayi = nil; sesTekrarOnayi = nil; muzikTekrarOnayi = nil
     }
 
     public func stilOnayiniGonder() async {
-        guard stilSecilebilir, let stilOnayi, bolum?.stil?.oneriler?.contains(stilOnayi) == true else { return }
+        guard stilSecilebilir, let stilOnayi, bolum?.stil.oneriler.contains(stilOnayi) == true else { return }
         bekliyor = true; hata = nil; self.stilOnayi = nil
         defer { bekliyor = false; okumaPlanla() }
         let sonuc = await baglanti.iste { [kimlik] in await $0.animasyonStilSec(bolum: kimlik, id: stilOnayi.id) }
         guard acik, etkin() else { return }
         hata = sonuc.hataIletisi
-        if sonuc.veri != nil { stilGonderildi = true }
+        if sonuc.veri?.secim.id == stilOnayi.id { stilGonderildi = true }
         await bolumuOku()
     }
 
@@ -379,20 +395,45 @@ public final class BolumOturumu {
         case .metinDegisti: hata = "Metin değişti. Güncel metni yeniden incele ve onayla."
         case .sonuc(let yanit):
             hata = yanit.hataIletisi
-            if yanit.veri != nil { metinGonderildi = metinOnayi }
+            if yanit.veri?.kabul == true { metinGonderildi = metinOnayi }
         }
         await bolumuOku()
     }
 
     public func metinDuzelt(not: String) async {
         let duzeltme = not.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard metinDuzeltilebilir, !duzeltme.isEmpty, let onceki = bolum?.metin else { return }
+        guard metinDuzeltilebilir, (1...500).contains(duzeltme.utf16.count), let onceki = bolum?.metin else { return }
         bekliyor = true; hata = nil; metinOnayi = nil
         defer { bekliyor = false; okumaPlanla() }
         let sonuc = await baglanti.iste { [kimlik] in await $0.animasyonMetinDuzelt(bolum: kimlik, not: duzeltme) }
         guard acik, etkin() else { return }
         hata = sonuc.hataIletisi
-        if sonuc.veri != nil { metinGonderildi = onceki }
+        if sonuc.veri?.kabul == true { metinGonderildi = onceki }
+        await bolumuOku()
+    }
+
+    public func sesTekrarOnayiniAc() {
+        guard sesTekrarOnaylanabilir else { return }
+        sesTekrarOnayi = bolum?.metin
+        hata = nil
+    }
+
+    public func sesTekrarOnayiniGonder() async {
+        guard sesTekrarOnaylanabilir, let sesTekrarOnayi, sesTekrarOnayi == bolum?.metin else { return }
+        await yapimiSurdur()
+    }
+
+    public func ucretsizSurdur() async {
+        guard ucretsizSurdurulebilir else { return }
+        await yapimiSurdur()
+    }
+
+    private func yapimiSurdur() async {
+        bekliyor = true; hata = nil; sesTekrarOnayi = nil
+        defer { bekliyor = false; okumaPlanla() }
+        let sonuc = await baglanti.iste { [kimlik] in await $0.animasyonSurdur(bolum: kimlik) }
+        guard acik, etkin() else { return }
+        hata = sonuc.hataIletisi
         await bolumuOku()
     }
 
@@ -427,13 +468,13 @@ public final class BolumOturumu {
     }
 
     public func medya(_ anahtar: String) async -> Data? {
-        guard etkin(), bolumMedyaAnahtariGecerli(anahtar) else { return nil }
+        guard etkin(), bolum?.medyaVar(anahtar) == true else { return nil }
         let sonuc = await baglanti.iste { [kimlik] in await $0.animasyonMedya(bolum: kimlik, anahtar: anahtar) }
         return etkin() && !Task.isCancelled ? sonuc.veri : nil
     }
 
     public func videoURL(_ anahtar: String) -> URL? {
-        guard etkin(), bolumMedyaAnahtariGecerli(anahtar) else { return nil }
+        guard etkin(), bolum?.medyaVar(anahtar) == true else { return nil }
         return baglanti.api.animasyonMedyaURL(bolum: kimlik, anahtar: anahtar)
     }
 }

@@ -110,3 +110,18 @@ struct AnimasyonMuzikOnaySayfasi: View {
         }
     }
 }
+
+struct AnimasyonSesTekrarOnaySayfasi: View {
+    let oturum: BolumOturumu
+    let tekrar: AnimasyonMetni
+
+    var body: some View {
+        AnimasyonOnaySayfasi(baslik: "Seslendirmeyi yeniden dene", birincil: "Ücreti onayla ve yeniden dene",
+                             etkin: oturum.sesTekrarOnaylanabilir && tekrar.ucret != nil,
+                             bekliyor: oturum.bekliyor, hata: oturum.hata, kapat: oturum.onaylariKapat,
+                             onayla: { Task { await oturum.sesTekrarOnayiniGonder() } }) {
+            AnimasyonUcretKutusu(ucret: tekrar.ucret)
+            BilgiKutusu(metin: "Yeniden deneme ücretli seslendirmeyi tekrar başlatabilir.")
+        }
+    }
+}

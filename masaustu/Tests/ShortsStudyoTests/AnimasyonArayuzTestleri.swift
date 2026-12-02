@@ -11,7 +11,7 @@ struct AnimasyonArayuzTestleri {
         var kapilar: [String] = []
         for case let dosya as URL in dosyalar where dosya.pathExtension == "swift" {
             let metin = try String(contentsOf: dosya, encoding: .utf8)
-            if [".seriOnayiniGonder()", ".stilOnayiniGonder()", ".metinOnayiniGonder()", ".muzikTekrarOnayiniGonder()"].contains(where: { metin.contains($0) }) {
+            if [".seriOnayiniGonder()", ".stilOnayiniGonder()", ".metinOnayiniGonder()", ".muzikTekrarOnayiniGonder()", ".sesTekrarOnayiniGonder()"].contains(where: { metin.contains($0) }) {
                 kapilar.append(dosya.lastPathComponent)
                 #expect(!metin.contains("keyboardShortcut"))
             }
@@ -59,13 +59,26 @@ struct AnimasyonArayuzTestleri {
         #expect(onay.contains("AnimasyonUcretKutusu(ucret: metin.ucret)"))
         #expect(bolum.contains("YayinYoutubeBolumu("))
         #expect(bolum.contains("oturum.okumaBasarili"))
-        #expect(bolum.contains("YouTube'a Gizli yükleme: yakında"))
+        #expect(!bolum.contains("yakında"))
+        #expect(bolum.contains("bolum.youtubeTeslimiHazir"))
+        #expect(bolum.contains("model.animasyonAkisi"))
+        #expect(onay.contains("AnimasyonUcretKutusu(ucret: tekrar.ucret)"))
     }
 
     @Test(arguments: ["anim-ana", "anim-kapsam", "anim-seri", "anim-seri-onay", "anim-stil", "anim-metin",
-                      "anim-metin-ucretsiz", "anim-paket"])
+                      "anim-metin-ucretsiz", "anim-paket", "anim-ocr", "anim-yukle"])
     func senaryolarKayitli(ad: String) {
         #expect(Onizleme.ekranlar.contains(ad))
         #expect(Onizleme.ayristir([ad, "a.png"])?.ad == ad)
+    }
+
+    @Test func yeniBolumOnizlemeleriFarkliTeslimDurumlariGosterir() async throws {
+        let kimlik = AnimasyonOnizlemeAPI.bolumKimligi
+        let reddedilenYanit = await AnimasyonOnizlemeAPI(sahne: "anim-ocr").animasyonBolumOku(bolum: kimlik)
+        let teslimYanit = await AnimasyonOnizlemeAPI(sahne: "anim-yukle").animasyonBolumOku(bolum: kimlik)
+        let reddedilen = try #require(reddedilenYanit.veri)
+        let teslim = try #require(teslimYanit.veri)
+        #expect(reddedilen.ocrReddedildi && !reddedilen.youtubeTeslimiHazir)
+        #expect(teslim.youtubeTeslimiHazir && teslim.medyaVar("instagram") && teslim.medyaVar("kapak"))
     }
 }

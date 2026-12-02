@@ -9,6 +9,7 @@ struct YayinYoutubeBolumu: View {
     let isEngeli: String?
     let kardesGrubu: String?
     var oturumuYonet = true
+    var bolumOnayi = false
 
     @Environment(\.openSettings) private var ayarlariAc
     @State private var onay: YuklemeOnayBilgisi?
@@ -21,6 +22,7 @@ struct YayinYoutubeBolumu: View {
     }
 
     private var engel: String? { isEngeli ?? oturum.engel }
+    private var yuklemeBasligi: String { bolumOnayi ? "YouTube'a Gizli yükle" : "YouTube'da yayınla (Gizli)" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
@@ -79,12 +81,12 @@ struct YayinYoutubeBolumu: View {
         case .hazir(let bilgi) where bilgi.kanallar.isEmpty:
             ayarlarDugmesi("Önce Ayarlar > YouTube'da kanal bağla")
         case .hazir:
-            yuklemeDugmesi(oturum.yenidenGerekli ? "Yeniden yükle (Gizli)…" : "YouTube'da yayınla (Gizli)")
+            yuklemeDugmesi(oturum.yenidenGerekli ? "Yeniden yükle (Gizli)…" : yuklemeBasligi)
         case .hata(let ileti):
             HataKutusu(ileti: ileti)
             Button("Kanalları yeniden oku") { youtube.baslat() }.dugme(.ikincil, .kucuk)
         case .yukleniyor:
-            Button("YouTube'da yayınla (Gizli)") {}
+            Button(yuklemeBasligi) {}
                 .dugme(.birincil, .orta)
                 .disabled(true)
                 .help("YouTube kanalları okunuyor.")
@@ -103,7 +105,8 @@ struct YayinYoutubeBolumu: View {
     private func onayiAc() {
         guard engel == nil, let bilgi = youtube.deger, !bilgi.kanallar.isEmpty else { return }
         onay = .init(ad: oturum.ad, baslik: baslik, kanallar: bilgi.kanallar, kotaMaliyeti: bilgi.kota.yuklemeMaliyeti,
-                     yeniden: oturum.yenidenGerekli, oncekiURL: oturum.oncekiYukleme?.url)
+                     yeniden: oturum.yenidenGerekli, oncekiURL: bolumOnayi ? nil : oturum.oncekiYukleme?.url,
+                     bolumOnayi: bolumOnayi)
     }
 
     private func ayarlarDugmesi(_ baslik: String) -> some View {
@@ -134,7 +137,7 @@ struct YayinYoutubeBolumu: View {
     @ViewBuilder private func tamamlandi(_ durum: YuklemeDurumu) -> some View {
         durumSatiri("Gizli yüklendi", simge: "checkmark.circle")
         if let uyari = durum.hata { BilgiKutusu(metin: uyari.metin) }
-        if let yukleme = oturum.oncekiYukleme {
+        if !bolumOnayi, let yukleme = oturum.oncekiYukleme {
             AkisDuzeni(aralik: Tema.Bosluk.s) {
                 if let adres = yukleme.videoID.flatMap(studioAdresi(videoId:)) {
                     Link("YouTube Studio'da aç", destination: adres)

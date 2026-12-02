@@ -435,8 +435,8 @@ struct KenarListe: View {
             HStack(spacing: Tema.Bosluk.s) {
                 SimgeSutunu { Image(systemName: "film").foregroundStyle(Tema.ortaGumus).accessibilityHidden(true) }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: bolum.karakter).font(Tema.Yazi.ikincil).foregroundStyle(Tema.acik).lineLimit(1)
-                    Text(verbatim: AnimasyonAsamasi(sunucu: bolum.asama)?.ad ?? "Bilinmiyor")
+                    Text(verbatim: bolum.karakter ?? bolum.bolum).font(Tema.Yazi.ikincil).foregroundStyle(Tema.acik).lineLimit(1)
+                    Text(verbatim: AnimasyonAsamasi(rawValue: bolum.asama)?.ad ?? bolum.asama)
                         .font(Tema.Yazi.kucuk).foregroundStyle(Tema.ortaGumus).lineLimit(1)
                 }
             }
