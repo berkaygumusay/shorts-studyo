@@ -1,4 +1,5 @@
 import os from 'node:os';
+import { execFile } from 'node:child_process';
 
 export const KAFES = process.env.LEMO_KAFES === '1';
 
@@ -24,24 +25,109 @@ export function cageArgs(port) {
   ];
 }
 
-const browsers = new Set();
+const chromeGroups = new Set();
+const cleanupSignals = ['SIGTERM', 'SIGINT', 'SIGHUP'];
 let deadline;
+let rssTimer;
+let sampling = false;
+let cleanupRegistered = false;
+
+function killChromeGroup(pgid) {
+  try { process.kill(-pgid, 'SIGKILL'); }
+  catch (error) {
+    if (error.code !== 'ESRCH') console.error(`[kafes] Chrome grubu kapatılamadı (${error.code || error.name})`);
+  }
+}
+
+function killChromeGroups() {
+  for (const pgid of chromeGroups) killChromeGroup(pgid);
+}
+
+function exitOnSignal(signal) {
+  process.exit(128 + os.constants.signals[signal]);
+}
+
+function registerChromeCleanup() {
+  if (cleanupRegistered) return;
+  cleanupRegistered = true;
+  process.prependOnceListener('exit', killChromeGroups);
+  for (const signal of cleanupSignals) process.prependOnceListener(signal, exitOnSignal);
+}
+
+function releaseChromeCleanup() {
+  if (deadline || chromeGroups.size || !cleanupRegistered) return;
+  cleanupRegistered = false;
+  process.off('exit', killChromeGroups);
+  for (const signal of cleanupSignals) process.off(signal, exitOnSignal);
+}
+
+function sampleChromeRss(limit) {
+  if (sampling) return;
+  sampling = true;
+  // Playwright launches Chromium in a dedicated POSIX process group (PGID = browser PID).
+  execFile('/bin/ps', ['-axo', 'pgid=,rss='], { timeout: 2000 }, (error, stdout) => {
+    sampling = false;
+    if (chromeGroups.size === 0) return;
+    if (error) {
+      console.error(`[kafes] Chrome RSS ölçülemedi (${error.code || error.name})`);
+      process.exit(1);
+    }
+    let rss = 0;
+    for (const line of stdout.split('\n')) {
+      const row = /^\s*(\d+)\s+(\d+)\s*$/.exec(line);
+      if (row && chromeGroups.has(Number(row[1]))) rss += Number(row[2]);
+    }
+    if (rss > limit * 1024) {
+      console.error(`[kafes] bellek sınırı (${Math.ceil(rss / 1024)} MiB > ${limit} MiB)`);
+      process.exit(1);
+    }
+  });
+}
+
+export async function trackCageBrowser(browser) {
+  const cdp = await browser.newBrowserCDPSession();
+  try {
+    const { processInfo } = await cdp.send('SystemInfo.getProcessInfo');
+    const pid = processInfo.find(info => info.type === 'browser')?.id;
+    if (!Number.isSafeInteger(pid) || pid <= 1 || pid === process.pid || !browser.isConnected()) {
+      throw new Error('[kafes] Chrome süreç grubu belirlenemedi');
+    }
+    registerChromeCleanup();
+    chromeGroups.add(pid);
+    browser.once('disconnected', () => {
+      chromeGroups.delete(pid);
+      killChromeGroup(pid);
+      if (chromeGroups.size === 0) {
+        clearInterval(rssTimer);
+        rssTimer = undefined;
+      }
+      releaseChromeCleanup();
+    });
+    if (!rssTimer) {
+      const limit = positiveNumber('LEMO_KAFES_RSS_MB', 3072, Number.MAX_SAFE_INTEGER / 1024);
+      rssTimer = setInterval(sampleChromeRss, 2000, limit).unref();
+    }
+  } finally {
+    await cdp.detach();
+  }
+}
 
 export function startCage() {
+  registerChromeCleanup();
   if (deadline) return;
   try { os.setPriority(0, 15); }
   catch (error) { console.error(`[kafes] süreç önceliği düşürülemedi (${error.code || error.name})`); }
   const seconds = positiveNumber('LEMO_KAFES_SURE_SN', 900, (2 ** 31 - 1) / 1000);
   deadline = setTimeout(() => {
     console.error(`[kafes] süre aşıldı (${seconds} sn)`);
-    setTimeout(() => process.exit(1), 1000);
-    void Promise.allSettled([...browsers].map(browser => browser.close())).then(() => process.exit(1));
+    process.exit(1);
   }, seconds * 1000).unref();
 }
 
 export function endCage() {
   clearTimeout(deadline);
   deadline = undefined;
+  releaseChromeCleanup();
 }
 
 export function cageLogUrl(url) {
@@ -62,9 +148,88 @@ export function logBlockedLocalResource(message) {
   return true;
 }
 
+// Serialized by Playwright. Keep the setter's stack inspection independent of page globals.
+function protectPage(origin) {
+  const { defineProperty, freeze } = Object;
+  const warn = console.warn.bind(console);
+  const { captureStackTrace } = Error;
+  const split = Function.call.bind(String.prototype.split);
+  const startsWith = Function.call.bind(String.prototype.startsWith);
+  const slice = Function.call.bind(String.prototype.slice);
+  const exec = Function.call.bind(RegExp.prototype.exec);
+  const decode = decodeURIComponent;
+  const frameURL = /^\s*at (?:.* \(|async )?(https?:\/\/\S+):\d+:\d+\)?$/;
+  const pagePrefix = origin + '/';
+
+  // Use V8's native stack formatting and retain every frame, even in deep callbacks.
+  function lock(object, name, value = object[name]) {
+    defineProperty(object, name, { value, writable: false, configurable: false });
+  }
+  lock(Error, 'prepareStackTrace');
+  lock(Error, 'stackTraceLimit', Infinity);
+
+  function fromTrustedPage(setter) {
+    const trace = { __proto__: null };
+    captureStackTrace(trace, setter);
+    let pageFrame = false;
+    const frames = split(trace.stack, '\n');
+    for (let i = 1; i < frames.length; i++) {
+      const match = exec(frameURL, frames[i]);
+      if (!match) continue;
+      if (!startsWith(match[1], pagePrefix)) {
+        if (!pageFrame) return false;
+        continue;
+      }
+      pageFrame = true;
+      const urlPath = split(split(slice(match[1], origin.length), '?')[0], '#')[0];
+      let path;
+      try { path = decode(urlPath); } catch { return false; }
+      if (path === '/@film/src/sahne.js' || path === '/@film/src/kapak.js') return false;
+    }
+    return pageFrame;
+  }
+
+  let ready = false;
+  for (const name of ['TEXTS', 'render', 'DUR', 'READY', 'EV']) {
+    let current;
+    defineProperty(globalThis, name, {
+      configurable: false, enumerable: true,
+      get: () => current,
+      set: function setSlot(value) {
+        if (ready || !fromTrustedPage(setSlot)) {
+          warn(`[kafes] korunan yuva: ${name}`);
+          return;
+        }
+        current = value;
+        if (name === 'READY' && value === true) ready = true;
+      },
+    });
+  }
+
+  for (const name of [
+    'CanvasRenderingContext2D', 'OffscreenCanvasRenderingContext2D', 'HTMLCanvasElement',
+    'OffscreenCanvas', 'Path2D', 'CanvasGradient', 'CanvasPattern', 'ImageData', 'FontFace', 'FontFaceSet', 'Date',
+  ]) {
+    const constructor = globalThis[name];
+    if (!constructor) continue;
+    freeze(constructor.prototype);
+    lock(globalThis, name, freeze(constructor));
+  }
+  if (globalThis.document?.fonts) lock(document, 'fonts', freeze(document.fonts));
+  if (globalThis.requestAnimationFrame) lock(globalThis, 'requestAnimationFrame', freeze(requestAnimationFrame));
+  if (globalThis.performance) {
+    const clock = performance;
+    lock(clock, 'now', freeze(clock.now));
+    lock(globalThis, 'performance', clock);
+  }
+
+  navigator.sendBeacon = () => false;
+  for (const name of ['WebAssembly', 'Worker', 'SharedWorker', 'SharedArrayBuffer']) {
+    defineProperty(globalThis, name, { value: undefined, writable: false, configurable: false });
+  }
+}
+
 export async function cagePage(browser, origin, viewport) {
-  browsers.add(browser);
-  browser.once('disconnected', () => browsers.delete(browser));
   const context = await browser.newContext({ ...viewport, serviceWorkers: 'block', acceptDownloads: false });
   let firstPage;
   context.on('page', page => {
@@ -92,12 +257,7 @@ export async function cagePage(browser, origin, viewport) {
       return ws.close();
     });
   }
-  await context.addInitScript(() => {
-    navigator.sendBeacon = () => false;
-    for (const name of ['WebAssembly', 'Worker', 'SharedWorker', 'SharedArrayBuffer']) {
-      Object.defineProperty(globalThis, name, { value: undefined, writable: false, configurable: false });
-    }
-  });
+  await context.addInitScript(protectPage, origin);
   const page = await context.newPage();
   if (typeof context.routeWebSocket !== 'function') {
     const cdp = await context.newCDPSession(page);

@@ -6,7 +6,7 @@ import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url
 import { serve, pageURL } from './serve.mjs';
 import { createRequire } from 'module';
 import { EXE, ARGS, warnIfSoftwareGL, WATCH_GL_LOST, GL_LOST_HELP, glLost } from './browser.mjs';
-import { KAFES, cageArgs, cagePage, startCage, endCage, cageLogUrl, logBlockedLocalResource } from './kafes.mjs';
+import { KAFES, cageArgs, cagePage, startCage, endCage, trackCageBrowser, cageLogUrl, logBlockedLocalResource } from './kafes.mjs';
 export { GL_LOST_HELP, glLost };
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 let srv = null;
@@ -57,13 +57,30 @@ export async function openDemo(dir, { w = 1920, h = 1080, q = '', warnings = fal
   }
   const viewport = { viewport: { width: w, height: h }, deviceScaleFactor: 1 };
   const origin = `http://127.0.0.1:${port}`;
+  if (caged) {
+    try { await trackCageBrowser(browser); }
+    catch (error) {
+      console.error(`[kafes] Chrome süreç izlemesi başlatılamadı (${error.code || error.name})`);
+      process.exit(1);
+    }
+  }
   const page = await (caged ? cagePage(browser, origin, viewport) : browser.newPage(viewport));
   await page.addInitScript(WATCH_GL_LOST);
   const log = [];   // recent errors, printed together if READY is slow to arrive
   const note = s => { log.push(s); if (log.length > 8) log.shift(); console.error(s); };
   page.on('console', m => {
     const t = m.text();
-    if (caged && logBlockedLocalResource(t)) return;
+    if (caged) {
+      if (m.type() === 'warning' && t.startsWith('[kafes] korunan yuva: ')) {
+        note(t);
+        process.exit(1);
+      }
+      if (logBlockedLocalResource(t)) return;
+      if (m.type() === 'error' && /Content Security Policy/i.test(t)) {
+        note('[kafes] CSP isteği engelledi');
+        return;
+      }
+    }
     if (m.type() === 'error' && /^Failed to load resource/.test(t)) return;   // printed with its URL by the response event below
     if (m.type() === 'error' || (warnings && m.type() === 'warning') || /too many active webgl contexts/i.test(t)) note('[page] ' + t.slice(0, 300));
   });

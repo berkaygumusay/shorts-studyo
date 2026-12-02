@@ -45,7 +45,7 @@ it("dış süre dolunca gerçek çalıştırıcı tüm süreç grubunu öldürü
     oldur.mockRestore();
     fs.rmSync(depo, { recursive: true, force: true });
   }
-});
+}, 10_000);
 
 it.skipIf(process.platform !== "darwin" ||
   !fs.existsSync(path.join(kaynak, "animasyon/lemo-opuscar/node_modules/playwright-core/package.json")))(

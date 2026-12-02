@@ -9,6 +9,12 @@ const T = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charse
   '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.mp4': 'video/mp4', '.txt': 'text/plain; charset=utf-8', '.map': 'application/json' };
 // film projects outside the repo (in skill mode, in the user's own folder) are mounted under /@film/; /core/…, /styles/…, /node_modules/… still come from the repo root
 const MOUNT = '/@film/'; let filmDir = null;
+const CSP = [
+  "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:", "font-src 'self' data:", "connect-src 'self'",
+  "worker-src 'none'", "child-src 'none'", "frame-src 'none'", "object-src 'none'",
+  "base-uri 'none'", "form-action 'none'",
+].join('; ');
 const STYLE_SUGGESTIONS = 'stil/oneriler.json';
 // The episode template loads these alongside its top-level src modules and fonts.
 const FILM_FILES = new Set([
@@ -71,6 +77,7 @@ function previewSuggestions(data) {
 export function serve(root, port = 0, episodeDir, caged = KAFES) {
   return new Promise((res, reject) => {
     const s = http.createServer((q, r) => {
+      if (caged) r.setHeader('Content-Security-Policy', CSP);
       const send = (code, body) => { r.writeHead(code, { 'Content-Type': 'text/plain' }); r.end(body); };
       try {
         if (caged) {
