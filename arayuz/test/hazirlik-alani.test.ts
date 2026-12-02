@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { hazirlikAc, hazirlikKapat, hazirlikKoku, klonla, onKosuUygun } from "../src/hazirlik-alani.js";
+import { hazirlikAc, hazirlikKapat, hazirlikKoku, hazirligiTasi, klonla, onKosuUygun } from "../src/hazirlik-alani.js";
 import { kokleriCoz, type Kokler } from "../src/yollar.js";
 
 const cpHatasi = vi.hoisted(() => ({ acik: false }));
@@ -63,6 +63,22 @@ describe.skipIf(process.platform !== "darwin")("APFS hazırlık alanı", () => {
     cpHatasi.acik = true;
     expect(klonla(k.islenen, hedef)).toBe(false);
     expect(fs.existsSync(hedef)).toBe(false);
+  });
+
+  it("taşıma anında hazırlık başka birimde görünürse iş dizinine dokunmaz", () => {
+    const alan = hazirlikAc(k, "is")!;
+    fs.writeFileSync(path.join(alan.k.isler, "is", "veri"), "taşınacak");
+    const stat = fs.statSync;
+    vi.spyOn(fs, "statSync").mockImplementation((...arg: Parameters<typeof stat>) => {
+      const sonuc = stat(...arg);
+      if (arg[0] === alan.yol && sonuc !== undefined && typeof sonuc.dev === "number") sonuc.dev += 1;
+      return sonuc;
+    });
+    const rename = vi.spyOn(fs, "renameSync");
+    expect(hazirligiTasi(k, "is", alan)).toBe(false);
+    expect(rename).not.toHaveBeenCalled();
+    expect(fs.readdirSync(k.isler)).toEqual(["is"]);
+    expect(fs.readFileSync(path.join(k.isler, "is", "veri"), "utf8")).toBe("ozgun");
   });
 
   it("beş kökü ayırır, yan kökteki değişikliği yakalar ve yalnız klonu siler", () => {

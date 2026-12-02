@@ -11,7 +11,7 @@ import { cekimMuziginiHazirla, cekimleriDogrula, cekimleriKur, ffprobeBoyut, ffp
 import { kancayiAyir, kelimeAzamiOku, metinSorunu, oyunBilgisi, type OyunHam } from "./kanca.js";
 import { gecis, isListele, isOku, isYaz, sifirla, taslakOku as taslakDosyasiOku, taslakYaz } from "./durum.js";
 import { AjanCiktiHatasi, AjanOturumYokHatasi, AjanSinirHatasi, AltyapiHatasi, Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, KapiIhlali, Kilitli, MotorHatasi, Reddedildi } from "./hatalar.js";
-import { hazirlikAc, hazirlikKapat } from "./hazirlik-alani.js";
+import { hazirlikAc, hazirlikKapat, hazirligiTasi, tasimaGunluguYolu, type HazirlikAlani } from "./hazirlik-alani.js";
 import { ajanOlaySuzgeci, okunurYollar } from "./ajan-izinleri.js";
 import { medyaYolu } from "./medya.js";
 import { etkinSfx, sfxKimliginiDogrula, type MarkaDurumu } from "./marka.js";
@@ -69,7 +69,7 @@ function isAdiKur(taban: string, sonek: string): string {
 const AZAMI_NOT = 500;
 const AZAMI_METIN = 3000;
 const KAYNAK_SAKLAMA_GB = 5;
-const ON_KOSU_URETIM_ADIMLARI: ReadonlySet<Adim> = new Set(["seslendir", "sik", "zaman", "muzik", "kur", "kontrol"]);
+const ON_KOSU_URETIM_ADIMLARI: ReadonlySet<Adim> = new Set(["sik", "zaman", "muzik", "kur", "kontrol"]);
 const AZAMI_ANLATIM_SN = 59;
 const OLAY_AZAMI = 200;
 const NEDEN_AZAMI = 300;
@@ -150,6 +150,9 @@ export function isSiliniyor(isler: string, ad: string): boolean {
 /** Koşu türü: hazırlık/üretim durdurulunca `durduruldu`; yan koşular (düzelt/denetle) `bekliyor`a döner. */
 type Tur = "hazirlik" | "yan" | "uretim";
 type Takip = { adim: Adim | null; asama: string; durumKoru?: boolean };
+type KontrolSonucu = { gecti: boolean; rapor: string };
+type OnKosuIlerlemesi = { ilerledi: boolean; kontrol?: KontrolSonucu };
+type OnKosuSonucu = { alan: HazirlikAlani; ilkKayit: IsKaydi; kontrol?: KontrolSonucu };
 
 function iptalHatasi(): Error {
   const e = new Error("iş iptal edildi");
@@ -234,7 +237,7 @@ export class IsAkisi {
   /** `isler/` kökünün gerçek yolu: başlangıçta bir kez çözülür; ajan çalıştıktan sonra yeniden çözülmez. */
   readonly #islerGercek: string;
 
-  constructor(private readonly b: IsAkisiBagimliliklari, private readonly hazirlikKopyasi = false) {
+  constructor(private readonly b: IsAkisiBagimliliklari) {
     this.#islerGercek = gercekYol(b.k.isler);
   }
 
@@ -554,12 +557,12 @@ export class IsAkisi {
   }
 
   durdur(ad: string): IsKaydi & { uyari?: string } {
-    const kayit = this.varOlan(ad, false);
     const { sira } = this.b;
     const etiket = this.etiket(ad);
     const onKosu = sira.onKosuDurumu(etiket);
     if (onKosu === "calisiyor") throw new Cakisma("iş ön koşuda çalışıyor", "calisiyor");
     if (onKosu === "sirada") throw new Cakisma("iş ön koşudan sonra sırada", "sirada");
+    const kayit = this.varOlan(ad, false);
     // Depolanan kayıt döner (tahmin değil): iptalin sonucunu koşunun kendisi yazar.
     if (sira.iptal(etiket)) return structuredClone(this.bellek.get(ad) ?? kayit);
     let iptal = false;
@@ -1308,7 +1311,7 @@ export class IsAkisi {
     if (kayit.asama === "hazirlik") {
       this.kuyrugaAl(ad, "hazirlik", (sinyal, takip) => this.hazirlikKosusu(ad, sinyal, takip));
     } else {
-      this.kuyrugaAl(ad, "uretim", (sinyal, takip) => this.uretimKosusu(ad, sinyal, takip));
+      this.kuyrugaAl(ad, "uretim", (sinyal, takip, tasinanKontrol) => this.uretimKosusu(ad, sinyal, takip, { tasinanKontrol }));
     }
     if (this.b.onKosu !== undefined) this.yazimiSirala(ad);
     return structuredClone(yeni);
@@ -1403,7 +1406,8 @@ export class IsAkisi {
     const taban = `${oyunSlug}-${konuSlug}`;
     for (let n = 1; n < 1000; n++) {
       const ad = isAdiKur(taban, n === 1 ? "" : `-${n}`);
-      if (!this.bellek.has(ad) && !fs.existsSync(isYolu(this.b.k, ad)) && !isSiliniyor(this.b.k.isler, ad)) return ad;
+      if (!this.bellek.has(ad) && !fs.existsSync(isYolu(this.b.k, ad)) && !isSiliniyor(this.b.k.isler, ad) &&
+          !fs.existsSync(tasimaGunluguYolu(this.b.k.isler, ad))) return ad;
     }
     throw new Error("iş adı üretilemedi");
   }
@@ -1472,6 +1476,9 @@ export class IsAkisi {
 
   /** Sıranın içinden: bellek ve disk birlikte. Yazım başarısızsa kayıt bellekte kalır. */
   private yaz(ad: string, kayit: IsKaydi, ilkDisk = false, sureTutarla = true): IsKaydi {
+    if (fs.existsSync(tasimaGunluguYolu(this.b.k.isler, ad)) && !fs.existsSync(isYolu(this.b.k, ad))) {
+      throw new AltyapiHatasi("yarım kalan iş taşıması açılışta kurtarılmalı");
+    }
     // Koşu sürerken açılan kardeş, koşunun await öncesinde okuduğu kayıtta henüz bulunmayabilir.
     const kardes = this.bellek.get(ad)?.kardes;
     if (kayit.kardes === undefined && kardes !== undefined) kayit = { ...kayit, kardes };
@@ -1496,7 +1503,7 @@ export class IsAkisi {
       ileti,
       ...(adim !== undefined ? { adim } : {}),
       ...(sureMs !== undefined && sureMs !== null ? { sure_ms: sureMs } : {}),
-    }, this.hazirlikKopyasi);
+    });
   }
 
   // ---- iç: adım süre kayıtları ----
@@ -1548,12 +1555,14 @@ export class IsAkisi {
    * İşin koşusunu sıraya alır. Dönen söz hiçbir zaman reddedilmez: koşu bitince (ya da hiç çalışmadan
    * düşürülünce) işin son kaydıyla çözülür.
    */
-  private kuyrugaAl(ad: string, tur: Tur, govde: (sinyal: AbortSignal, takip: Takip) => Promise<void>, birak?: () => void, durumKoru = false): Promise<IsKaydi | null> {
+  private kuyrugaAl(ad: string, tur: Tur, govde: (sinyal: AbortSignal, takip: Takip, kontrol?: KontrolSonucu) => Promise<void>, birak?: () => void, durumKoru = false): Promise<IsKaydi | null> {
     const takip: Takip = { adim: null, asama: "başlangıç", durumKoru };
-    let onKosuSonucu: { yol: string; adimlar: Adim[] } | undefined;
+    let onKosuSonucu: OnKosuSonucu | undefined;
+    let tasindi = false;
+    let tasinanKontrol: KontrolSonucu | undefined;
     const hazirligiAt = (): void => {
       if (onKosuSonucu === undefined) return;
-      this.hazirligiAt(ad, onKosuSonucu.yol);
+      this.hazirligiAt(ad, onKosuSonucu.alan.yol);
       onKosuSonucu = undefined;
     };
     const secenek = this.b.onKosu === undefined || tur === "yan" ? undefined : {
@@ -1564,6 +1573,15 @@ export class IsAkisi {
           onKosuSonucu = undefined;
         }
         return "duraklat";
+      },
+      tasima: (): void => {
+        if (onKosuSonucu === undefined) return;
+        const sonuc = onKosuSonucu;
+        // Geri alma da başarısız olursa günlük ve klon açılış kurtarmasına kalır.
+        onKosuSonucu = undefined;
+        tasindi = this.onKosuTasima(ad, sonuc);
+        if (tasindi) tasinanKontrol = sonuc.kontrol;
+        else this.hazirligiAt(ad, sonuc.alan.yol);
       },
     };
     const son = (): IsKaydi | null => {
@@ -1579,8 +1597,8 @@ export class IsAkisi {
           hazirligiAt();
           if (sinyal.aborted) throw iptalHatasi();
           this.kilitDenetle(); // sırada beklerken sunucu kilitlenmiş olabilir
-          this.yaz(ad, this.varOlan(ad));
-          await govde(sinyal, takip);
+          if (!tasindi) this.yaz(ad, this.varOlan(ad));
+          await govde(sinyal, takip, tasinanKontrol);
           if (tur === "uretim" && this.varOlan(ad).asama === "bitti") this.b.isBitti?.();
         } catch (h) {
           this.basarisiz(ad, tur, takip, h);
@@ -1607,7 +1625,29 @@ export class IsAkisi {
     }
   }
 
-  private async onKosuyuYurut(ad: string, tur: "hazirlik" | "uretim", sinyal: AbortSignal): Promise<{ yol: string; adimlar: Adim[] } | undefined> {
+  private onKosuTasima(ad: string, { alan, ilkKayit }: OnKosuSonucu): boolean {
+    if (this.b.butunluk.kilitli) return false;
+    let kayit: IsKaydi;
+    try {
+      const { baslik, kardes, guncelleme, ...icerik } = this.varOlan(ad, false);
+      const { baslik: _baslik, kardes: _kardes, guncelleme: _guncelleme, ...ilkIcerik } = ilkKayit;
+      // Başlık ve kardeş bilgisi taşınan çıktıyı etkilemez. Müzik/stil gibi bir seçim
+      // değiştiyse iş güncel bellek kaydıyla normal yoldan sürer.
+      if (!isDeepStrictEqual(icerik, ilkIcerik)) return false;
+      const kopya = isOku(alan.k, ad);
+      if (kopya === null) return false;
+      kayit = { ...kopya, baslik, ...(kardes === undefined ? {} : { kardes }), guncelleme: this.simdi() };
+      isYaz(alan.k, ad, kayit);
+    } catch {
+      return false;
+    }
+    if (!hazirligiTasi(this.b.k, ad, alan)) return false;
+    this.bellek.set(ad, kayit);
+    this.yazilamayan.delete(ad);
+    return true;
+  }
+
+  private async onKosuyuYurut(ad: string, tur: "hazirlik" | "uretim", sinyal: AbortSignal): Promise<OnKosuSonucu | undefined> {
     const secenek = this.b.onKosu;
     if (secenek === undefined || sinyal.aborted || this.b.butunluk.kilitli) return;
     const kayit = this.varOlan(ad, false);
@@ -1618,11 +1658,11 @@ export class IsAkisi {
 
     const alan = hazirlikAc(this.b.k, ad, secenek.kok);
     if (alan === null) return;
-    const adimlar: Adim[] = [];
+    const ilerleme: OnKosuIlerlemesi = { ilerledi: false };
     const takip: Takip = { adim: null, asama: "ön koşu", durumKoru: false };
     let tamamlandi = false;
     try {
-      const kopya = new IsAkisi({ ...this.b, k: alan.k, motor: secenek.motor(alan.k), onKosu: undefined }, true);
+      const kopya = new IsAkisi({ ...this.b, k: alan.k, motor: secenek.motor(alan.k), onKosu: undefined });
       kopya.yaz(ad, kayit);
       if (tur === "hazirlik") {
         const kuyruk = this.kuyrukDizinleri.get(kayit.oyun.ad) ?? path.join(this.b.k.kuyruk, kayit.aday.includes("--") ? kayit.aday.split("--", 1)[0]! : "");
@@ -1634,20 +1674,20 @@ export class IsAkisi {
           kopya.kartKumesiDenetle(kayit, motorKaydi);
           kopya.yaz(ad, gecis(gecis(kayit, "onay", "suruyor"), "onay", "bitti"));
         }
-        if (await kopya.toplaKos(ad, dizin, sinyal, takip)) adimlar.push("topla");
+        ilerleme.ilerledi = await kopya.toplaKos(ad, dizin, sinyal, takip);
       } else {
-        await kopya.uretimKosusu(ad, sinyal, takip, adimlar);
+        await kopya.uretimKosusu(ad, sinyal, takip, { onKosu: ilerleme });
       }
       tamamlandi = true;
     } finally {
       const temiz = alan.koklerDegismedi();
       if (!temiz) console.warn(`ön koşu yan kökleri değiştirdi; hazırlık atıldı (${ad})`);
-      if (!tamamlandi || !temiz || sinyal.aborted || adimlar.length === 0) {
+      if (!tamamlandi || !temiz || sinyal.aborted || !ilerleme.ilerledi) {
         this.hazirligiAt(ad, alan.yol);
         tamamlandi = false;
       }
     }
-    if (tamamlandi) return { yol: alan.yol, adimlar };
+    if (tamamlandi) return { alan, ilkKayit: kayit, kontrol: ilerleme.kontrol };
   }
 
   /** Disk güncelse ve bu işin bekleyen başka koşusu yoksa bellek kaydı bırakılır. */
@@ -2154,7 +2194,7 @@ export class IsAkisi {
     }, true);
     this.kilitDenetle();
     // Üretim hemen sıraya alınır; günlük yazımı en iyi çabadır (başarısız olursa iş yarım kalmaz).
-    this.kuyrugaAl(ad, "uretim", (s, t) => this.uretimKosusu(ad, s, t));
+    this.kuyrugaAl(ad, "uretim", (s, t, tasinanKontrol) => this.uretimKosusu(ad, s, t, { tasinanKontrol }));
     try {
       this.olay(ad, "durum", "metin onaylandı ve donduruldu; üretim sıraya alındı");
     } catch {
@@ -2585,13 +2625,13 @@ export class IsAkisi {
    * Kontrol komutu: rapor üretmeden çökerse (MotorHatasi) ya da çıkış 0 olduğu halde rapor boşsa render güvenilmez sayılır;
    * `kur` sıfırlanır ki sürdürme yeniden render etsin (kendiliğinden döngü yok: yalnız insan sürdürünce).
    */
-  private async kontrolKos(ad: string, sinyal: AbortSignal): Promise<{ gecti: boolean; rapor: string }> {
+  private async kontrolKos(ad: string, sinyal: AbortSignal): Promise<KontrolSonucu> {
     const sifirlaVeFirlat = (h: unknown): never => {
       // kontrol kaydı açık kalır (tutarlama kapalı): koşu hatası ('basarisiz') onu "hata" olarak, süresiyle kapatır.
       this.yaz(ad, sifirla(this.varOlan(ad), ["kur"]), false, false);
       throw h;
     };
-    let sonuc: { gecti: boolean; rapor: string };
+    let sonuc: KontrolSonucu;
     try {
       sonuc = await this.b.motor.kontrol(ad, sinyal);
     } catch (h) {
@@ -2667,8 +2707,10 @@ export class IsAkisi {
    * Üretim koşusu: ilk bitmeyen adımdan sürer (seslendir ... temizlik). Ücretli `seslendir` bitmişse yeniden
    * çalışmaz. Pakete yalnız kontrolü geçmiş, sunucunun onaylı metinden kurduğu tablo girer.
    */
-  private async uretimKosusu(ad: string, sinyal: AbortSignal, takip: Takip, onKosuAdimlari?: Adim[]): Promise<void> {
+  private async uretimKosusu(ad: string, sinyal: AbortSignal, takip: Takip, secenek: { onKosu?: OnKosuIlerlemesi; tasinanKontrol?: KontrolSonucu } = {}): Promise<void> {
     const { motor, k } = this.b;
+    const { onKosu } = secenek;
+    let { tasinanKontrol } = secenek;
     takip.asama = "üretim";
     this.uretimKapisi(ad, false);
     if (ilkBitmeyen(this.varOlan(ad)) !== "temizlik") this.diskDenetle(); // ücretli seslendirmeden ve renderdan önce: sırada beklerken disk dolmuş olabilir (temizlik atlanır)
@@ -2684,7 +2726,7 @@ export class IsAkisi {
     for (;;) {
       if (sinyal.aborted) throw iptalHatasi();
       const adim = ilkBitmeyen(this.varOlan(ad));
-      if (onKosuAdimlari !== undefined && (adim === null || !ON_KOSU_URETIM_ADIMLARI.has(adim))) return;
+      if (onKosu !== undefined && (adim === null || !ON_KOSU_URETIM_ADIMLARI.has(adim))) return;
       if (adim === null) {
         if (this.varOlan(ad).asama !== "bitti") this.yaz(ad, { ...this.varOlan(ad), asama: "bitti", durum: "bitti", hata: null });
         return;
@@ -2810,17 +2852,22 @@ export class IsAkisi {
           break;
         }
         case "kontrol": {
-          if (onKosuAdimlari !== undefined && this.varOlan(ad).bakis_turu === "geri_aliniyor") return;
-          const onceki = this.adimBasla(ad, adim, takip);
+          if (onKosu !== undefined && this.varOlan(ad).bakis_turu === "geri_aliniyor") return;
+          const aktarilan = tasinanKontrol;
+          tasinanKontrol = undefined;
+          const onceki = aktarilan === undefined ? this.adimBasla(ad, adim, takip) : this.varOlan(ad);
+          takip.adim = adim;
+          takip.asama = adim;
           if (onceki.gecen_surum != null && onceki.bakis_turu === "geri_aliniyor") {
             this.uretimKapisi(ad, false);
             if (!this.gecenSurumuGeriAl(ad, onceki, onceki.gecen_surum)) return;
             break;
           }
           this.uretimKapisi(ad, true);
-          const sonuc = await this.kontrolKos(ad, sinyal);
-          if (onKosuAdimlari !== undefined) {
-            onKosuAdimlari.push(adim);
+          const sonuc = aktarilan ?? await this.kontrolKos(ad, sinyal);
+          if (onKosu !== undefined) {
+            onKosu.kontrol = sonuc;
+            onKosu.ilerledi = true;
             return;
           }
           const kayit = this.varOlan(ad);
@@ -2902,7 +2949,7 @@ export class IsAkisi {
         default:
           throw new Error(`üretimde beklenmeyen adım: ${adim}`);
       }
-      onKosuAdimlari?.push(adim);
+      if (onKosu !== undefined) onKosu.ilerledi = true;
     }
   }
 }

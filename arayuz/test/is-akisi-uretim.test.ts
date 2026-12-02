@@ -6,14 +6,16 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Butunluk } from "../src/butunluk.js";
 import { cekimleriKur, metniDondur } from "../src/dondur.js";
-import { isOku, isYaz, olaylariOku, taslakYaz, yaridaKalanlariIsaretle } from "../src/durum.js";
+import { isOku, isYaz, olayEkle, olaylariOku, taslakYaz, yaridaKalanlariIsaretle } from "../src/durum.js";
 import { Cakisma, KapiIhlali } from "../src/hatalar.js";
 import { AjanCiktiHatasi, AjanGirisHatasi, AjanOturumYokHatasi, AjanSinirHatasi, AltyapiHatasi, DiskDolu, Kilitli } from "../src/hatalar.js";
 import { IsAkisi } from "../src/is-akisi.js";
+import { IsSilme } from "../src/is-silme.js";
 import { Motor, type Calistirici } from "../src/motor.js";
 import { SahteAjan, senaryoyuYukle, type SahteAdim, type Senaryo } from "./yardimci/sahte-ajan.js";
 import { OlayYayini, Rezervasyon, Sira } from "../src/sira.js";
 import { ADIMLAR, type IsKaydi } from "../src/tipler.js";
+import { Todolar } from "../src/todolar.js";
 import type { Kokler } from "../src/yollar.js";
 import { fifoYap, fifoYazicisi, MKFIFO_VAR } from "./yardimci/fifo.js";
 import { sentetikIs } from "./yardimci/sentetik.js";
@@ -281,18 +283,23 @@ afterEach(() => {
 });
 
 describe.skipIf(process.platform !== "darwin")("üretimin ön koşusu", () => {
-  it.each(["metin onaysız", "onaylı metin değişti", "kurgu kapısı", "son bakış kapısı"])("%s: yalnız doğrulanmış motor adımları çalışır", async (kip) => {
+  it.each(["metin onaysız", "onaylı metin değişti", "ücretli ses kapısı", "son bakış kapısı", "asıl kayıt değişti", "taşıma geri alındı"])("%s: yalnız doğrulanmış motor adımları çalışır", async (kip) => {
     const hazirlik = `${k.depo}-hazirlik`;
     sira = new Sira({ onKosuAcik: () => true });
     const { akis, ajan } = kur(undefined, undefined, hazirlik);
     const kayit = kayitHazirla(kip === "metin onaysız" ? { onayli_metin_sha: null } : {});
     if (kip === "onaylı metin değişti") yaz(path.join(is(), "onay", "metin.txt"), "değişti");
-    if (kip === "son bakış kapısı") {
+    const renderHazir = ["son bakış kapısı", "asıl kayıt değişti", "taşıma geri alındı"].includes(kip);
+    if (renderHazir) {
       const sha = cekimleriKur(k, AD, kayit, JSON.parse(TASLAK_KURGU), () => 6, boyutOlcuHook);
       const adimlar = { ...kayit.adimlar, seslendir: "bitti", sik: "bitti", zaman: "bitti", muzik: "bitti", kurgu: "bitti" } as const;
       isYaz(k, AD, { ...kayit, adimlar, cekimler_sha: sha });
     }
     const ozgun = fs.readFileSync(path.join(is(), "is.json"));
+    if (renderHazir) olayEkle(k, AD, { tur: "durum", ileti: "önceki koşu" });
+    let geriAlinanKayit: Buffer | undefined;
+    let geriAlinanRaporVar: boolean | undefined;
+    let ikiRenameArasi: { asilVar: boolean; durdur: unknown; sil: Promise<unknown> } | undefined;
     let devam!: () => void;
     const engel = new Promise<void>((coz) => { devam = coz; });
     const ilk = sira.ekle("is:baska", async () => {
@@ -302,6 +309,13 @@ describe.skipIf(process.platform !== "darwin")("üretimin ön koşusu", () => {
           await engel;
         });
       } finally {
+        if (kip === "asıl kayıt değişti") {
+          const yol = path.join(is(), "is.json");
+          const { mtime, atime } = fs.statSync(yol);
+          // Geçerli JSON, aynı dosya boyutu ve mtime. İçerik özeti değişti.
+          fs.writeFileSync(yol, ozgun.toString().replace("The Ghost Train", "The Ghost Drift"));
+          fs.utimesSync(yol, atime, mtime);
+        }
         await sira.ajanda(false);
       }
     });
@@ -313,25 +327,72 @@ describe.skipIf(process.platform !== "darwin")("üretimin ön koşusu", () => {
         akis.surdur(AD);
         await vi.waitFor(() => expect(sira.onKosuDurumu(`is:${AD}`)).toBe("sirada"));
       }
-      const adimlar = kip === "kurgu kapısı" ? ["seslendir", "sik", "zaman", "muzik-gecici"] : kip === "son bakış kapısı" ? ["kur", "kontrol"] : [];
+      const adimlar = renderHazir ? ["kur", "kontrol"] : [];
       expect(motorKokleri.map(({ komut }) => komut)).toEqual(adimlar);
       expect(motorKokleri.every(({ isler }) => path.relative(hazirlik, isler).endsWith("/isler"))).toBe(true);
       expect(ajan.cagrilar).toHaveLength(0);
       expect(fs.readFileSync(path.join(is(), "is.json"))).toEqual(ozgun);
-      expect(olaylariOku(k, AD)).toEqual([]);
-      if (kip === "son bakış kapısı") {
+      expect(olaylariOku(k, AD).map(({ ileti }) => ileti)).toEqual(renderHazir ? ["önceki koşu"] : []);
+      if (renderHazir) {
         const kopya = { ...k, isler: motorKokleri[0]!.isler };
         expect(isOku(kopya, AD)?.adimlar).toMatchObject({ kur: "bitti", kontrol: "suruyor", paket: "bekliyor" });
         expect(fs.existsSync(path.join(kopya.isler, AD, "KONTROL.md"))).toBe(true);
+      }
+      if (kip === "taşıma geri alındı") {
+        const silme = new IsSilme({
+          k, is: akis, sira, kilitli: () => butunluk.kilitli,
+          todolar: new Todolar(k.isler, sira, () => false),
+          dislama: () => ({ yollar: new Set(), kayit: () => null }),
+        });
+        const rename = fs.renameSync;
+        vi.spyOn(fs, "renameSync").mockImplementation((kaynak, hedef) => {
+          if (String(hedef) === is() && String(kaynak).startsWith(hazirlik)) {
+            let durdur: unknown;
+            try {
+              akis.durdur(AD);
+            } catch (h) {
+              durdur = h;
+            }
+            ikiRenameArasi = { asilVar: fs.existsSync(is()), durdur, sil: silme.isSil(AD, AD).catch((h: unknown) => h) };
+            throw Object.assign(new Error("sahte rename hatası"), { code: "EIO" });
+          }
+          rename(kaynak, hedef);
+          if (String(hedef) === is() && path.basename(String(kaynak)).startsWith(".tasinan-")) {
+            geriAlinanKayit = fs.readFileSync(path.join(is(), "is.json"));
+            geriAlinanRaporVar = fs.existsSync(path.join(is(), "KONTROL.md"));
+          }
+        });
       }
       devam();
       await sira.bosalt();
       expect(butunluk.kilitli).toBe(false);
       if (kip === "onaylı metin değişti") expect(motorKokleri).toEqual([]);
-      if (adimlar.length > 0) {
-        expect(motorKokleri.slice(adimlar.length, adimlar.length * 2)).toEqual(adimlar.map((komut) => ({ komut, isler: k.isler })));
+      if (kip === "ücretli ses kapısı") {
+        expect(sayim("seslendir")).toBe(1);
+        expect(motorKokleri[0]).toEqual({ komut: "seslendir", isler: k.isler });
+      }
+      if (renderHazir) {
+        const kez = kip === "son bakış kapısı" ? 1 : 2;
+        expect(sayim("kur")).toBe(kez);
+        expect(sayim("kontrol")).toBe(kez);
+        if (kip === "taşıma geri alındı") {
+          expect(ikiRenameArasi?.asilVar).toBe(false);
+          expect(ikiRenameArasi?.durdur).toMatchObject({ durum: 409, kod: "sirada" });
+          expect(await ikiRenameArasi?.sil).toMatchObject({ durum: 409, kod: "sirada" });
+          expect(geriAlinanKayit).toEqual(ozgun);
+          expect(geriAlinanRaporVar).toBe(false);
+        }
+        expect(ajan.cagrilar.map(({ asama }) => asama)).toEqual(["kurgu_bak"]);
+        expect(isOku(k, AD)?.adim_sureleri?.filter(({ adim }) => adim === "kur" || adim === "kontrol")).toEqual([
+          expect.objectContaining({ adim: "kur", sonuc: "bitti" }),
+          expect.objectContaining({ adim: "kontrol", sonuc: "bitti" }),
+        ]);
+        const gunluk = olaylariOku(k, AD);
+        expect(gunluk[0]?.ileti).toBe("önceki koşu");
+        expect(gunluk.map(({ sira }) => sira)).toEqual(gunluk.map((_, i) => i + 1));
+        expect(fs.readFileSync(path.join(is(), "KONTROL.md"), "utf8")).toContain("geçti");
+        expect(fs.readdirSync(k.isler).filter((ad) => ad.startsWith(".tasi"))).toEqual([]);
         expect(fs.readdirSync(hazirlik)).toEqual([]);
-        expect(ajan.cagrilar.map(({ asama }) => asama)).toEqual(kip === "kurgu kapısı" ? ["kurgu", "kurgu_bak"] : ["kurgu_bak"]);
       }
     } finally {
       devam();

@@ -208,6 +208,9 @@ export class IsSilme {
   }
 
   isSilmeKaydi(ad: string): IsKaydi {
+    if (this.b.sira.onKosuDurumu(`is:${ad}`) === "sirada") {
+      throw new Cakisma("iş ön koşudan sonra sırada", "sirada");
+    }
     const kayit = this.isKaydi(ad);
     this.kilitDenetle();
     return kayit;

@@ -515,15 +515,21 @@ describe("ornekler/v3 sözleşmesi (örnek anahtar kümesi = gerçek yanıt)", (
     const ajan = new Promise<void>((c) => { ajanBitti = c; });
     const motor = new Promise<void>((c) => { motorBitti = c; });
     const a = sira.ekle("is:ajan", () => ajan);
-    const b = sira.ekle("is:film", async () => {}, { onKosu: async () => {
-      await motor;
-      return "duraklat";
-    } });
+    const durdurVeSil = () => Promise.all([
+      ist("/api/is/film/durdur", { method: "POST" }),
+      ist("/api/is/film/sil", { method: "POST", govde: { onay: "film" } }),
+    ]);
+    let tasimaYanitlari: Promise<Response[]> | undefined;
+    const b = sira.ekle("is:film", async () => {}, {
+      onKosu: async () => {
+        await motor;
+        return "duraklat";
+      },
+      tasima: () => { tasimaYanitlari = durdurVeSil(); },
+    });
     const c = sira.ekle("bakim", async () => {});
-    const durdurVeyaSil = async (kod: string) => {
-      const durdur = await ist("/api/is/film/durdur", { method: "POST" });
-      const sil = await ist("/api/is/film/sil", { method: "POST", govde: { onay: "film" } });
-      for (const r of [durdur, sil]) {
+    const cakismalariDogrula = async (yanitlar: Promise<Response[]>, kod: string) => {
+      for (const r of await yanitlar) {
         expect(r.status).toBe(409);
         expect(await r.json()).toMatchObject({ kod });
       }
@@ -543,19 +549,21 @@ describe("ornekler/v3 sözleşmesi (örnek anahtar kümesi = gerçek yanıt)", (
       const sirala = await ist("/api/kuyruk/sirala", { method: "POST", govde: { etiketler: ["bakim"] } });
       expect(sirala.status).toBe(200);
       expect((await sirala.json()).calisanlar).toHaveLength(2);
-      await durdurVeyaSil("calisiyor");
+      await cakismalariDogrula(durdurVeSil(), "calisiyor");
       motorBitti();
       await sira.ajanda(false);
       expect(await json("/api/kuyruk")).toMatchObject({
         calisanlar: [{ etiket: "is:ajan", sira: 0, serit: "motor" }],
         bekleyenler: [{ etiket: "is:film", sira: 1, serit: null }, { etiket: "bakim", sira: 2, serit: null }],
       });
-      await durdurVeyaSil("sirada");
+      await cakismalariDogrula(durdurVeSil(), "sirada");
     } finally {
       motorBitti();
       ajanBitti();
       await Promise.all([a, b, c]);
     }
+    expect(tasimaYanitlari).toBeDefined();
+    await cakismalariDogrula(tasimaYanitlari!, "sirada");
     expect(fs.existsSync(path.join(k.isler, "film", "is.json"))).toBe(true);
   });
 

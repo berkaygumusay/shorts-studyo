@@ -1,10 +1,31 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { z } from "zod";
+import { AltyapiHatasi } from "./hatalar.js";
+import { duzDosyaSha, jsonOku, jsonYaz } from "./yan-kosu.js";
 import { adGecerli, AZAMI_DISK_GB, diskBosGbOku, gercekYol, icinde, type Kokler } from "./yollar.js";
 
 const YAN_KOKLER = ["kuyruk", "inceleme", "kesif", "islenen"] as const;
+const ALAN_DESENI = /^([a-z0-9][a-z0-9-]{0,63})-\d+-[a-zA-Z0-9]{6}$/u;
+const ESKI_DESENI = /^\.tasinan-([a-z0-9][a-z0-9-]{0,63})-\d+$/u;
+const GUNLUK_DESENI = /^\.tasima-([a-z0-9][a-z0-9-]{0,63})\.json$/u;
+const GECICI_GUNLUK_DESENI = /^\.tasima-([a-z0-9][a-z0-9-]{0,63})\.json\.[a-f0-9-]{36}\.tmp$/u;
+const TasimaGunlugu = z.strictObject({
+  ad: z.string().refine(adGecerli),
+  hazirlik: z.string(),
+  eski: z.string(),
+  zaman: z.number().int().nonnegative(),
+});
+
+export type HazirlikAlani = {
+  yol: string;
+  k: Kokler;
+  koklerDegismedi: () => boolean;
+  kaynakDegismedi: () => boolean;
+};
 
 export function hazirlikKoku(env: Record<string, string | undefined> = process.env): string {
   return path.resolve(env.SHORTS_HAZIRLIK || path.join(os.homedir(), "Library", "Caches", "shorts-studyo", "hazirlik"));
@@ -14,12 +35,18 @@ function apfsMi(yol: string): boolean {
   return process.platform === "darwin" && spawnSync("/bin/df", ["-T", "apfs", yol], { stdio: "ignore" }).status === 0;
 }
 
-function hazirlikDizini(k: Kokler, kok: string): string | null {
+function ayrikHazirlikYolu(k: Kokler, kok: string): string | null {
   const dizin = gercekYol(kok);
   if (Object.values(k).some((yol) => {
     const korunan = gercekYol(yol);
     return icinde(dizin, korunan) || icinde(korunan, dizin);
   })) return null;
+  return dizin;
+}
+
+function hazirlikDizini(k: Kokler, kok: string): string | null {
+  const dizin = ayrikHazirlikYolu(k, kok);
+  if (dizin === null) return null;
   fs.mkdirSync(dizin, { recursive: true, mode: 0o700 });
   const durum = fs.statSync(dizin);
   return durum.isDirectory() && durum.dev === fs.statSync(k.isler).dev && apfsMi(dizin) ? dizin : null;
@@ -44,10 +71,10 @@ function dizinAgaci(yol: string, dev?: number, kok = yol): unknown {
     if (yol === kok || path.isAbsolute(bag) || !icinde(hedef, kok) || !icinde(gercekYol(hedef), gercekYol(kok))) {
       throw new Error("bağ klon dışına çıkıyor");
     }
-    return [durum.size, durum.mtimeMs, bag];
+    return [durum.ino, durum.ctimeMs, bag];
   }
   if (!durum.isDirectory() && !durum.isFile()) throw new Error("klonda özel dosya var");
-  return [durum.size, durum.mtimeMs, durum.isDirectory()
+  return [durum.dev, durum.ino, durum.size, durum.mtimeMs, durum.ctimeMs, durum.mode, durum.isDirectory()
     ? fs.readdirSync(yol).sort().map((ad) => [ad, dizinAgaci(path.join(yol, ad), dev, kok)])
     : null];
 }
@@ -72,7 +99,13 @@ export function klonla(kaynak: string, hedef: string): boolean {
   return false;
 }
 
-export function hazirlikAc(k: Kokler, ad: string, kok = hazirlikKoku()): { yol: string; k: Kokler; koklerDegismedi: () => boolean } | null {
+function isImzasi(yol: string, dev: number): string {
+  const agac = dizinAgaci(yol, dev);
+  const kayitSha = agac === null ? null : duzDosyaSha(path.join(yol, "is.json"));
+  return createHash("sha256").update(JSON.stringify([kayitSha, agac])).digest("hex");
+}
+
+export function hazirlikAc(k: Kokler, ad: string, kok = hazirlikKoku()): HazirlikAlani | null {
   if (process.platform !== "darwin" || !adGecerli(ad)) return null;
   let yol: string | undefined;
   try {
@@ -84,6 +117,8 @@ export function hazirlikAc(k: Kokler, ad: string, kok = hazirlikKoku()): { yol: 
     fs.mkdirSync(klon.isler);
     const is = path.join(k.isler, ad);
     const isKlonu = path.join(klon.isler, ad);
+    const dev = fs.statSync(k.isler).dev;
+    const kaynakImzasi = isImzasi(is, dev);
     if (fs.lstatSync(is, { throwIfNoEntry: false }) === undefined) fs.mkdirSync(isKlonu);
     else if (!klonla(is, isKlonu)) throw new Error("iş klonlanamadı");
     for (const anahtar of YAN_KOKLER) {
@@ -93,13 +128,17 @@ export function hazirlikAc(k: Kokler, ad: string, kok = hazirlikKoku()): { yol: 
     }
     const imza = () => JSON.stringify(YAN_KOKLER.map((anahtar) => dizinAgaci(klon[anahtar])));
     const ozgun = imza();
-    return { yol, k: klon, koklerDegismedi: () => {
-      try {
-        return imza() === ozgun;
-      } catch {
-        return false;
-      }
-    } };
+    return {
+      yol, k: klon,
+      koklerDegismedi: () => {
+        try {
+          return imza() === ozgun;
+        } catch {
+          return false;
+        }
+      },
+      kaynakDegismedi: () => isImzasi(is, dev) === kaynakImzasi,
+    };
   } catch {
     if (yol !== undefined) hazirlikKapat(yol);
     return null;
@@ -108,4 +147,130 @@ export function hazirlikAc(k: Kokler, ad: string, kok = hazirlikKoku()): { yol: 
 
 export function hazirlikKapat(yol: string): void {
   fs.rmSync(yol, { recursive: true, force: true });
+}
+
+export const tasimaGunluguYolu = (isler: string, ad: string): string => path.join(isler, `.tasima-${ad}.json`);
+
+export function hazirligiTasi(k: Kokler, ad: string, alan: HazirlikAlani): boolean {
+  const asil = path.join(k.isler, ad);
+  const hazirlik = path.join(alan.k.isler, ad);
+  const gunluk = tasimaGunluguYolu(k.isler, ad);
+  const zaman = Date.now();
+  const eskiAd = `.tasinan-${ad}-${zaman}`;
+  const eski = path.join(k.isler, eskiAd);
+  let gunlukYazildi = false;
+  let ayrildi = false;
+  try {
+    const dev = fs.statSync(k.isler).dev;
+    const kopya = fs.lstatSync(hazirlik);
+    if (!kopya.isDirectory() || kopya.dev !== dev || fs.statSync(alan.yol).dev !== dev ||
+        gercekYol(hazirlik) !== hazirlik || !alan.kaynakDegismedi() ||
+        fs.lstatSync(gunluk, { throwIfNoEntry: false }) || fs.lstatSync(eski, { throwIfNoEntry: false })) return false;
+    jsonYaz(gunluk, { ad, hazirlik, eski: path.join("isler", eskiAd), zaman });
+    gunlukYazildi = true;
+    if (fs.lstatSync(asil, { throwIfNoEntry: false }) !== undefined) {
+      fs.renameSync(asil, eski);
+      ayrildi = true;
+    }
+    fs.renameSync(hazirlik, asil);
+  } catch {
+    if (ayrildi) {
+      try {
+        fs.renameSync(eski, asil);
+      } catch {
+        throw new AltyapiHatasi(`iş taşıması geri alınamadı (${ad})`);
+      }
+    }
+    if (gunlukYazildi) {
+      try {
+        fs.unlinkSync(gunluk);
+      } catch {
+        // Sonraki açılış dosyayı temizler.
+      }
+    }
+    console.warn(`ön koşu taşınamadı (${ad})`);
+    return false;
+  }
+
+  try {
+    hazirlikKapat(eski);
+    hazirlikKapat(alan.yol);
+    fs.unlinkSync(gunluk);
+  } catch {
+    console.warn(`iş taşındı, taşıma artıkları açılışta temizlenecek (${ad})`);
+  }
+  return true;
+}
+
+function dizinGirdileri(yol: string): string[] {
+  return fs.lstatSync(yol, { throwIfNoEntry: false })?.isDirectory() ? fs.readdirSync(yol) : [];
+}
+
+export function tasimalariToparla(k: Kokler, kok: string, diskBosGb: () => number): void {
+  const isler = gercekYol(k.isler);
+  const hazirlikKoku = ayrikHazirlikYolu(k, kok);
+  const girdiler = dizinGirdileri(isler);
+  const gunlukler = girdiler.filter((ad) => GUNLUK_DESENI.test(ad));
+  const eskiler = girdiler.filter((ad) => ESKI_DESENI.test(ad));
+  const geciciler = girdiler.filter((ad) => GECICI_GUNLUK_DESENI.test(ad));
+  const alanlar = hazirlikKoku === null ? [] : dizinGirdileri(hazirlikKoku).filter((ad) => ALAN_DESENI.test(ad));
+  if (gunlukler.length + eskiler.length + geciciler.length + alanlar.length === 0) return;
+
+  let silinebilir = false;
+  try {
+    silinebilir = diskBosGb() >= AZAMI_DISK_GB;
+  } catch {
+    console.warn("taşıma kurtarmasında boş disk alanı okunamadı");
+  }
+  if (!silinebilir) console.warn(`taşıma artıkları ertelendi: disk boş alanı doğrulanamadı veya ${AZAMI_DISK_GB} GB altında`);
+
+  const korunanAdlar = new Set<string>();
+  for (const girdi of gunlukler) {
+    const ad = GUNLUK_DESENI.exec(girdi)![1]!;
+    const gunluk = path.join(isler, girdi);
+    const asil = path.join(isler, ad);
+    let dogrulandi = false;
+    try {
+      const veri = TasimaGunlugu.parse(jsonOku(gunluk, 16 * 1024));
+      const eskiAd = `.tasinan-${ad}-${veri.zaman}`;
+      const eski = path.join(isler, eskiAd);
+      const alan = path.dirname(path.dirname(veri.hazirlik));
+      if (veri.ad !== ad || veri.eski !== path.join("isler", eskiAd) || path.dirname(alan) !== hazirlikKoku ||
+          ALAN_DESENI.exec(path.basename(alan))?.[1] !== ad || veri.hazirlik !== path.join(alan, "isler", ad) ||
+          gercekYol(veri.hazirlik) !== veri.hazirlik) throw new Error("geçersiz taşıma yolları");
+
+      dogrulandi = true;
+      const mevcut = fs.lstatSync(asil, { throwIfNoEntry: false });
+      const yedek = fs.lstatSync(eski, { throwIfNoEntry: false });
+      const klon = fs.lstatSync(veri.hazirlik, { throwIfNoEntry: false });
+      if ((mevcut && !mevcut.isDirectory()) || (yedek && !yedek.isDirectory()) || (klon && !klon.isDirectory())) {
+        throw new Error("geçersiz iş dizini");
+      }
+      if (mevcut && yedek && klon) throw new Error("iş taşımasının durumu belirsiz");
+      if (!mevcut && yedek) fs.renameSync(eski, asil);
+      if (!silinebilir) continue;
+      hazirlikKapat(eski);
+      hazirlikKapat(alan);
+      fs.unlinkSync(gunluk);
+    } catch {
+      // Bozuk/çözülemeyen kayıtta işin tek kalan kopyası olabilecek artıklara dokunma.
+      if (dogrulandi || !fs.lstatSync(asil, { throwIfNoEntry: false })?.isDirectory()) korunanAdlar.add(ad);
+      console.warn(`iş taşıma günlüğü toparlanamadı (${ad})`);
+    }
+  }
+  if (!silinebilir) return;
+
+  const artiklariSil = (kok: string, adlar: string[], desen: RegExp): void => {
+    for (const girdi of adlar) {
+      if (korunanAdlar.has(desen.exec(girdi)![1]!)) continue;
+      try {
+        hazirlikKapat(path.join(kok, girdi));
+      } catch {
+        console.warn(`taşıma artığı silinemedi (${girdi})`);
+      }
+    }
+  };
+  artiklariSil(isler, eskiler, ESKI_DESENI);
+  artiklariSil(isler, geciciler, GECICI_GUNLUK_DESENI);
+  if (hazirlikKoku !== null) artiklariSil(hazirlikKoku, alanlar, ALAN_DESENI);
 }

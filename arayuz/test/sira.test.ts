@@ -469,6 +469,20 @@ describe("kaydetVeYayinla", () => {
     expect(olaylariOku(k, "is1")).toEqual([o]);
   });
 
+  it("atılan ön koşu gerçek günlüğün veya aynı adlı yeni işin sırasını ilerletmez", () => {
+    const y = new OlayYayini();
+    const alan = { ...k, isler: path.join(k.depo, "hazirlik") };
+    const olay = { tur: "durum", ileti: "adım" } as const;
+    expect(kaydetVeYayinla(k, y, "is1", olay).sira).toBe(1);
+    fs.cpSync(path.join(k.isler, "is1"), path.join(alan.isler, "is1"), { recursive: true });
+    expect(kaydetVeYayinla(alan, y, "is1", olay).sira).toBe(2);
+    expect(kaydetVeYayinla(alan, y, "is1", olay).sira).toBe(3);
+    fs.rmSync(alan.isler, { recursive: true });
+    expect(kaydetVeYayinla(k, y, "is1", olay).sira).toBe(2);
+    fs.rmSync(path.join(k.isler, "is1"), { recursive: true });
+    expect(kaydetVeYayinla(k, y, "is1", olay).sira).toBe(1);
+  });
+
   it("keşfe yazar ve keşif kanalında yayınlar", () => {
     const y = new OlayYayini();
     const gelen: Olay[] = [];

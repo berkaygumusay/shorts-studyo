@@ -599,7 +599,7 @@ async function beklePencere(kosul: () => boolean): Promise<void> {
 }
 
 describe.skipIf(process.platform !== "darwin")("işin ön koşusu", () => {
-  it.each(["temiz", "yan kök değişti", "konu onaysız"])("%s: ajan ve asıl disk beklerken yalnız uygun topla çalışır", async (kip) => {
+  it.each(["temiz", "yan kök değişti", "konu onaysız", "asıl dizin değişti"])("%s: ajan ve asıl disk beklerken yalnız uygun topla çalışır", async (kip) => {
     const hazirlik = path.join(path.dirname(k.isler), "hazirlik");
     if (kip !== "konu onaysız") {
       dogrulamaYaz({ [ADAY]: onayliKayit() });
@@ -627,6 +627,10 @@ describe.skipIf(process.platform !== "darwin")("işin ön koşusu", () => {
           await engel;
         });
       } finally {
+        if (kip === "asıl dizin değişti") {
+          fs.mkdirSync(ac(AD), { recursive: true });
+          fs.writeFileSync(path.join(ac(AD), "elle"), "özgün iş");
+        }
         await sira.ajanda(false);
       }
     });
@@ -639,7 +643,7 @@ describe.skipIf(process.platform !== "darwin")("işin ön koşusu", () => {
       expect(olaylariOku(k, AD)).toEqual([]);
       expect(sayim("onayla")).toBe(0);
       expect(sayim("seslendir")).toBe(0);
-      if (kip === "temiz") {
+      if (kip === "temiz" || kip === "asıl dizin değişti") {
         const kopya = { ...k, isler: kokler[0]! };
         expect(path.relative(hazirlik, kopya.isler)).toMatch(/^[^/]+\/isler$/u);
         expect(isOku(kopya, AD)?.adimlar).toMatchObject({ topla: "bitti", metin: "bekliyor", seslendir: "bekliyor" });
@@ -652,15 +656,25 @@ describe.skipIf(process.platform !== "darwin")("işin ön koşusu", () => {
         expect(uyari).toHaveBeenCalledWith(expect.stringContaining("yan kökleri değiştirdi"));
         expect(fs.existsSync(path.join(k.kuyruk, "degisti"))).toBe(false);
       }
+      if (kip === "temiz") akis.basligiAyarla(AD, "Yeni başlık");
       devam();
       await sira.bosalt();
-      expect(kokler.at(-1)).toBe(k.isler);
-      expect(anaBaslarkenAtildi).toBe(true);
-      expect(sayim("topla")).toBe(kip === "konu onaysız" ? 1 : 2);
+      const tasindi = kip === "temiz";
+      expect(kokler.at(-1) === k.isler).toBe(!tasindi);
+      expect(anaBaslarkenAtildi).toBe(!tasindi);
+      expect(sayim("topla")).toBe(kip === "yan kök değişti" || kip === "asıl dizin değişti" ? 2 : 1);
       expect(sayim("seslendir")).toBe(0);
       expect(ajan.cagrilar.map((cagri) => cagri.asama)).toEqual(["metin"]);
       expect(isOku(k, AD)?.asama).toBe("metin_onayi");
-      expect(new Set(olaylar.map((olay) => olay.sira)).size).toBe(olaylar.length);
+      const gunluk = olaylariOku(k, AD);
+      expect(gunluk.map(({ sira }) => sira)).toEqual(gunluk.map((_, i) => i + 1));
+      if (tasindi) {
+        expect(olaylar).toEqual(gunluk);
+        expect(isOku(k, AD)?.baslik).toBe("Yeni başlık");
+      }
+      if (kip === "asıl dizin değişti") expect(fs.readFileSync(path.join(ac(AD), "elle"), "utf8")).toBe("özgün iş");
+      expect(fs.readdirSync(hazirlik)).toEqual([]);
+      expect(fs.readdirSync(k.isler).filter((ad) => ad.startsWith(".tasi"))).toEqual([]);
       expect(butunluk.kilitli).toBe(false);
     } finally {
       devam();

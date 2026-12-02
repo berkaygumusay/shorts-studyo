@@ -7,6 +7,7 @@ import { uygulamaKur } from "../src/ana.js";
 import type { Ajan } from "../src/ajan.js";
 import { isOku, isYaz } from "../src/durum.js";
 import { ADIMLAR, type IsKaydi } from "../src/tipler.js";
+import { kokleriCoz } from "../src/yollar.js";
 
 const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "src");
 const ENJEKTE: Ajan = { calistir: () => Promise.reject(new Error("bu testte çağrılmaz")) };
@@ -143,6 +144,55 @@ describe("açılışta öksüz seslendir beklemesi", () => {
       expect(fs.existsSync(env.SHORTS_HAZIRLIK)).toBe(false);
     } finally {
       await u.kapat();
+    }
+  });
+});
+
+
+describe("açılışta iş taşımasını kurtarma", () => {
+  it.each(["yarım", "tamam", "ilk rename yapılmadı", "bozuk", "düşük disk"])("%s", async (kip) => {
+    const env = kokKur();
+    const k = kokleriCoz(env);
+    env.SHORTS_HAZIRLIK = path.join(path.dirname(k.isler), "hazirlik");
+    const alan = path.join(env.SHORTS_HAZIRLIK, "film-123-abcdef");
+    const hazirlik = path.join(alan, "isler", "film");
+    const asil = path.join(k.isler, "film");
+    const zaman = 123;
+    const eskiAd = `.tasinan-film-${zaman}`;
+    const eski = path.join(k.isler, eskiAd);
+    const gunluk = path.join(k.isler, ".tasima-film.json");
+    const artikAlan = path.join(env.SHORTS_HAZIRLIK, "diger-456-abcdef");
+    const artikEski = path.join(k.isler, ".tasinan-diger-456");
+    fs.mkdirSync(artikAlan, { recursive: true });
+    fs.mkdirSync(artikEski);
+    fs.mkdirSync(path.join(alan, "kuyruk"), { recursive: true });
+    if (kip !== "tamam") fs.mkdirSync(hazirlik, { recursive: true });
+    if (kip === "tamam" || kip === "ilk rename yapılmadı" || kip === "bozuk") {
+      isYaz(k, "film", { ...calisanIs(), baslik: kip === "tamam" ? "taşınan" : "özgün" });
+    }
+    if (kip !== "ilk rename yapılmadı") {
+      isYaz(k, "yedek", { ...calisanIs(), baslik: "özgün" });
+      fs.renameSync(path.join(k.isler, "yedek"), eski);
+    }
+    fs.writeFileSync(gunluk, kip === "bozuk" ? "{" : JSON.stringify({
+      ad: "film", hazirlik, eski: path.join("isler", eskiAd), zaman,
+    }));
+
+    const uyari = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const u = uygulamaKur({ env, ajan: ENJEKTE, diskBosGb: () => kip === "düşük disk" ? 1.99 : 2 });
+    try {
+      expect(isOku(k, "film")).toMatchObject({
+        baslik: kip === "tamam" ? "taşınan" : "özgün",
+        durum: "yarida",
+      });
+      expect(fs.existsSync(gunluk)).toBe(kip === "bozuk" || kip === "düşük disk");
+      for (const artik of [alan, artikAlan, artikEski]) expect(fs.existsSync(artik)).toBe(kip === "düşük disk");
+      expect(fs.existsSync(eski)).toBe(false);
+      if (kip === "bozuk") expect(uyari).toHaveBeenCalledWith(expect.stringContaining("taşıma günlüğü"));
+      if (kip === "düşük disk") expect(uyari).toHaveBeenCalledWith(expect.stringContaining("2 GB"));
+    } finally {
+      await u.kapat();
+      uyari.mockRestore();
     }
   });
 });

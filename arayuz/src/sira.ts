@@ -5,10 +5,12 @@ import { kesifOlayEkle, olayEkle } from "./durum.js";
 
 export type Serit = "ajan" | "motor";
 type OnKosuGovdesi = (sinyal: AbortSignal) => Promise<"duraklat" | "bitti">;
+type GirisSecenekleri = { onKosu?: OnKosuGovdesi; tasima?: () => void };
 type Giris = {
   etiket: string;
   calistir: (sinyal: AbortSignal) => Promise<unknown>;
   onKosu?: OnKosuGovdesi;
+  tasima?: () => void;
   onKosuYapildi?: true;
   coz: (d: unknown) => void;
   red: (h: unknown) => void;
@@ -20,7 +22,7 @@ type Giris = {
 // (AbortSignal'i izleyen) iş verir. Sinyali izlemeyen iş bitene kadar sırada kalır.
 export class Sira {
   private bekleyen: Giris[] = [];
-  private calisiyor: { etiket: string; denetci: AbortController; ajanda: boolean } | null = null;
+  private calisiyor: { etiket: string; denetci: AbortController; ajanda: boolean; tasiniyor: boolean } | null = null;
   private onKosu: { etiket: string; denetci: AbortController; tamamlandi: Promise<void> } | null = null;
   private bosBekleyenler: Array<() => void> = [];
 
@@ -30,9 +32,9 @@ export class Sira {
    * `is` bir önceden iptal edilmiş sinyal alabilir (sırada beklerken `iptal` edilmiş ya da kapanış başlamış olabilir):
    * önce `sinyal.aborted` denetle.
    */
-  ekle<T>(etiket: string, is: (sinyal: AbortSignal) => Promise<T>, secenekler: { onKosu?: OnKosuGovdesi } = {}): Promise<T> {
+  ekle<T>(etiket: string, is: (sinyal: AbortSignal) => Promise<T>, secenekler: GirisSecenekleri = {}): Promise<T> {
     return new Promise<T>((coz, red) => {
-      this.bekleyen.push({ etiket, calistir: is, onKosu: secenekler.onKosu, coz: coz as (d: unknown) => void, red });
+      this.bekleyen.push({ etiket, calistir: is, ...secenekler, coz: coz as (d: unknown) => void, red });
       this.ilerle();
     });
   }
@@ -64,6 +66,7 @@ export class Sira {
 
   onKosuDurumu(etiket: string): "calisiyor" | "sirada" | null {
     if (this.onKosu?.etiket === etiket) return "calisiyor";
+    if (this.calisiyor?.etiket === etiket && this.calisiyor.tasiniyor) return "sirada";
     return this.bekleyen.some((g) => g.etiket === etiket && g.onKosuYapildi) ? "sirada" : null;
   }
 
@@ -163,10 +166,16 @@ export class Sira {
     const denetci = new AbortController();
     // Giriş çalışmaya adanır (calisan() hemen bildirir, bekleyenler() içermez) ama `is`
     // bir mikro görevde başlar: `ekle` dönmeden `is`'in hiçbir satırı çalışmaz.
-    this.calisiyor = { etiket: giris.etiket, denetci, ajanda: false };
+    const calisan = { etiket: giris.etiket, denetci, ajanda: false, tasiniyor: giris.onKosuYapildi === true && giris.tasima !== undefined };
+    this.calisiyor = calisan;
     queueMicrotask(() => {
       let sonuc: Promise<unknown>;
       try {
+        try {
+          if (calisan.tasiniyor && !denetci.signal.aborted) giris.tasima?.();
+        } finally {
+          calisan.tasiniyor = false;
+        }
         sonuc = Promise.resolve(giris.calistir(denetci.signal));
       } catch (h) {
         sonuc = Promise.reject(h);
@@ -210,15 +219,6 @@ export const isKanali = (ad: string): string => `is:${ad}`;
 export const kesifKanali = (kimlik: string): string => `kesif:${kimlik}`;
 
 export class OlayYayini {
-  private readonly onKosuSiralari = new Map<string, number>();
-
-  isOlayiKaydet(k: Kokler, ad: string, olay: Omit<Olay, "sira" | "zaman">, onKosu: boolean): Olay {
-    const onceki = this.onKosuSiralari.get(ad);
-    const veri = onceki === undefined ? olay : { ...olay, sira: onceki + 1 };
-    const kayitli = olayEkle(k, ad, veri);
-    if (onKosu || onceki !== undefined) this.onKosuSiralari.set(ad, kayitli.sira);
-    return kayitli;
-  }
   private aboneler = new Map<string, Set<(o: Olay) => void>>();
 
   yayinla(kanal: string, olay: Olay): void {
@@ -262,9 +262,9 @@ export function kaydetVeYayinla(
   yayin: OlayYayini,
   ad: string,
   olay: Omit<Olay, "sira" | "zaman">,
-  onKosu = false,
 ): Olay {
-  const kayitli = yayin.isOlayiKaydet(k, ad, olay, onKosu);
+  // Sıra numarası yalnız yazılan günlüğe aittir. Klon taşınırsa günlüğü de taşınır.
+  const kayitli = olayEkle(k, ad, olay);
   yayin.yayinla(isKanali(ad), kayitli);
   return kayitli;
 }

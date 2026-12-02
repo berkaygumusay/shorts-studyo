@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -15,7 +15,7 @@ import { Butunluk, KILIT_ISARETI_ADI, kokKorunanlari, nedenTemizle } from "./but
 import type { BoyutOlcer, SureOlcer } from "./dondur.js";
 import { yaridaKalanlariIsaretle } from "./durum.js";
 import { GercekAjan, artikAjaniTemizle, baslangicOku, komutMotorMu, kayitSil, kayitYaz, oksuzSeslendirBitsin, oksuzSeslendirVarMi } from "./gercek-ajan.js";
-import { hazirlikKoku, onKosuUygun } from "./hazirlik-alani.js";
+import { hazirlikKoku, onKosuUygun, tasimalariToparla } from "./hazirlik-alani.js";
 import { IsAkisi, isKosusuVar } from "./is-akisi.js";
 import { silmeleriToparla } from "./is-silme.js";
 import { Marka } from "./marka.js";
@@ -32,7 +32,7 @@ import { muzikKoku, muzikKokunuHazirla } from "./muzik.js";
 import { kaydetVeYayinla, OlayYayini, Rezervasyon, Sira, YAZ_ONEKI } from "./sira.js";
 import { sunucuyuKur } from "./sunucu.js";
 import { Todolar } from "./todolar.js";
-import { diskBosGbOku, kokleriCoz, motorAraclariniCoz, motorOrtami, motorYolDizinleri, type Kokler } from "./yollar.js";
+import { diskBosGbOku, gercekYol, kokleriCoz, motorAraclariniCoz, motorOrtami, motorYolDizinleri, type Kokler } from "./yollar.js";
 import { isYuklemesi, yuklemeKaydiYolu, yuklemeleriOku, yuklemeTemizligiAcik } from "./yukleme.js";
 
 type Ortam = Record<string, string | undefined>;
@@ -358,8 +358,13 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
     const oksuzBekliyor = o.oksuz !== undefined ? o.oksuz.varMi() : gercekSurec && oksuzSeslendirVarMi(oksuzSecenek);
     if (o.oksuz === undefined && gercekSurec && !oksuzBekliyor) kayitSil(os.homedir(), k.isler, "bekle");
     const diskBosGb = o.diskBosGb ?? (() => diskBosGbOku(k));
-    const hazirlik = hazirlikKoku(env.ARAYUZ_TEST === "1" ? env : {});
+    // Başlangıç temizliği, isler kökünün örnek kilidini paylaşan klonlarla sınırlı.
+    const islerKimligi = createHash("sha256").update(gercekYol(k.isler)).digest("hex").slice(0, 24);
+    const hazirlik = env.ARAYUZ_TEST === "1"
+      ? hazirlikKoku({ SHORTS_HAZIRLIK: env.SHORTS_HAZIRLIK || `${k.isler}-hazirlik` })
+      : path.join(hazirlikKoku({}), islerKimligi);
     const sira = new Sira({ onKosuAcik: () => ayar.uretim.paralel && onKosuUygun(k, diskBosGb, hazirlik) });
+    tasimalariToparla(k, hazirlik, diskBosGb);
     silmeleriToparla(k, new Todolar(k.isler, sira, () => false));
     const ozet = { isler: 0, kesifler: 0, okunamayan: 0 };
     const baslangiciTamamla = (): void => {
@@ -446,11 +451,11 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
         bitti: (pid) => kayitSil(ev, k.isler, "bekle", pid),
       };
     }
-    const motorKur = (kokler: Kokler, onKosu = false): Motor => new Motor(
+    const motorKur = (kokler: Kokler): Motor => new Motor(
       kokler,
       o.calistirici ?? ((komut, arg, s) => gercekCalistirici(komut, arg, { ...s, oncelik: oncelik.oku() })),
       env,
-      motorSatirlari((ad, ileti) => void kaydetVeYayinla(kokler, yayin, ad, { tur: "motor", ileti }, onKosu)),
+      motorSatirlari((ad, ileti) => void kaydetVeYayinla(kokler, yayin, ad, { tur: "motor", ileti })),
       { surecKaydi, bekleKaydi, kilitli: () => butunluk.kilitli },
     );
     const motor = motorKur(k);
@@ -514,7 +519,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       rezervasyon,
       yayin,
       diskBosGb,
-      ...(ayar.uretim.paralel ? { onKosu: { kok: hazirlik, motor: (kokler: Kokler) => motorKur(kokler, true) } } : {}),
+      ...(ayar.uretim.paralel ? { onKosu: { kok: hazirlik, motor: motorKur } } : {}),
       isBitti: yuklenenleriTemizle,
       marka: () => marka.durum(),
       uretimAyari,
