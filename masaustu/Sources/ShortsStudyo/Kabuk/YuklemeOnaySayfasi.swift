@@ -90,7 +90,9 @@ struct YuklemeOnaySayfasi: View {
                 Text(verbatim: "Kanal: \(kanal.etiket)")
             }
             Text("Görünürlük: Gizli")
-            Text(verbatim: "Yükleme ~\(birim) kota birimi (tahmini)")
+            // Değer sunucunun ayarından (ayar.json > youtube.kota); Google varsayılanı, doğrulanmadı.
+            Text(verbatim: "Yükleme ~\(birim) kota birimi (tahmini, doğrulanmadı)")
+                .help(Text(verbatim: "Google'ın yayımladığı varsayılan; gerçek değer Google Cloud Console > Kotalar'da."))
         }
         .font(Tema.Yazi.govde)
         .foregroundStyle(Tema.acik)
