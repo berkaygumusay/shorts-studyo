@@ -15,6 +15,7 @@ import { Butunluk, KILIT_ISARETI_ADI, kokKorunanlari, nedenTemizle } from "./but
 import type { BoyutOlcer, SureOlcer } from "./dondur.js";
 import { yaridaKalanlariIsaretle } from "./durum.js";
 import { GercekAjan, artikAjaniTemizle, baslangicOku, komutMotorMu, kayitSil, kayitYaz, oksuzSeslendirBitsin, oksuzSeslendirVarMi } from "./gercek-ajan.js";
+import { hazirlikKoku, onKosuUygun } from "./hazirlik-alani.js";
 import { IsAkisi, isKosusuVar } from "./is-akisi.js";
 import { silmeleriToparla } from "./is-silme.js";
 import { Marka } from "./marka.js";
@@ -31,7 +32,7 @@ import { muzikKoku, muzikKokunuHazirla } from "./muzik.js";
 import { kaydetVeYayinla, OlayYayini, Rezervasyon, Sira, YAZ_ONEKI } from "./sira.js";
 import { sunucuyuKur } from "./sunucu.js";
 import { Todolar } from "./todolar.js";
-import { kokleriCoz, motorAraclariniCoz, motorOrtami, motorYolDizinleri, type Kokler } from "./yollar.js";
+import { diskBosGbOku, kokleriCoz, motorAraclariniCoz, motorOrtami, motorYolDizinleri, type Kokler } from "./yollar.js";
 import { isYuklemesi, yuklemeKaydiYolu, yuklemeleriOku, yuklemeTemizligiAcik } from "./yukleme.js";
 
 type Ortam = Record<string, string | undefined>;
@@ -159,9 +160,10 @@ const AyarSemasi = z.object({
   ),
   kara_liste: z.record(z.string(), z.array(z.string())),
   ajan: AjanAyariSemasi.optional(),
+  uretim: z.object({ paralel: z.boolean().default(false) }).default({ paralel: false }),
 });
 
-function ayarOku(k: Kokler): KesifAyari & { ajan?: { sinirlar: AjanSinirlari } } {
+function ayarOku(k: Kokler): KesifAyari & { ajan?: { sinirlar: AjanSinirlari }; uretim: { paralel: boolean } } {
   const yol = path.join(k.depo, "ayar.json");
   let ham: unknown;
   try {
@@ -172,21 +174,10 @@ function ayarOku(k: Kokler): KesifAyari & { ajan?: { sinirlar: AjanSinirlari } }
   const s = AyarSemasi.safeParse(ham);
   if (!s.success) {
     if (s.error.issues.some((i) => i.path[0] === "ajan")) throw new Error("ayar.json biçimi geçersiz (ajan)");
+    if (s.error.issues.some((i) => i.path[0] === "uretim")) throw new Error("ayar.json biçimi geçersiz (uretim.paralel)");
     throw new Error("ayar.json biçimi geçersiz (turler/kara_liste)");
   }
   return s.data;
-}
-
-function varsayilanDisk(k: Kokler): () => number {
-  return () => {
-    let s: fs.StatsFs;
-    try {
-      s = fs.statfsSync(k.isler);
-    } catch {
-      s = fs.statfsSync(k.depo);
-    }
-    return (s.bavail * s.bsize) / 1024 ** 3;
-  };
 }
 
 const KILIT_ADI = ".arayuz.kilit";
@@ -366,7 +357,9 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
     const oksuzSecenek = { ev: os.homedir(), isler: k.isler, komutDogru: (komut: string) => komutMotorMu(komut, motorSh) };
     const oksuzBekliyor = o.oksuz !== undefined ? o.oksuz.varMi() : gercekSurec && oksuzSeslendirVarMi(oksuzSecenek);
     if (o.oksuz === undefined && gercekSurec && !oksuzBekliyor) kayitSil(os.homedir(), k.isler, "bekle");
-    const sira = new Sira();
+    const diskBosGb = o.diskBosGb ?? (() => diskBosGbOku(k));
+    const hazirlik = hazirlikKoku(env.ARAYUZ_TEST === "1" ? env : {});
+    const sira = new Sira({ onKosuAcik: () => ayar.uretim.paralel && onKosuUygun(k, diskBosGb, hazirlik) });
     silmeleriToparla(k, new Todolar(k.isler, sira, () => false));
     const ozet = { isler: 0, kesifler: 0, okunamayan: 0 };
     const baslangiciTamamla = (): void => {
@@ -428,7 +421,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
         sinirlar: ayar.ajan.sinirlar,
         modeller,
         kilitle: (n) => butunluk.kilitle(n),
-        korunanKokler: [k.depo, k.isler, k.kuyruk, k.inceleme, k.kesif, k.islenen],
+        korunanKokler: [k.depo, k.isler, k.kuyruk, k.inceleme, k.kesif, k.islenen, ...(ayar.uretim.paralel ? [hazirlik] : [])],
       });
     }
     const yayin = new OlayYayini();
@@ -453,13 +446,14 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
         bitti: (pid) => kayitSil(ev, k.isler, "bekle", pid),
       };
     }
-    const motor = new Motor(
-      k,
+    const motorKur = (kokler: Kokler, onKosu = false): Motor => new Motor(
+      kokler,
       o.calistirici ?? ((komut, arg, s) => gercekCalistirici(komut, arg, { ...s, oncelik: oncelik.oku() })),
       env,
-      motorSatirlari((ad, ileti) => void kaydetVeYayinla(k, yayin, ad, { tur: "motor", ileti })),
+      motorSatirlari((ad, ileti) => void kaydetVeYayinla(kokler, yayin, ad, { tur: "motor", ileti }, onKosu)),
       { surecKaydi, bekleKaydi, kilitli: () => butunluk.kilitli },
     );
+    const motor = motorKur(k);
     const kesif = new KesifAkisi({
       k,
       motor,
@@ -474,7 +468,6 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       kurbanlariIsaretle: (adlar) => is.kurbanlariIsaretle(adlar),
       ...(o.saat !== undefined ? { saat: o.saat } : {}),
     });
-    const diskBosGb = o.diskBosGb ?? varsayilanDisk(k);
     const yuklemeYolu = () => yuklemeKaydiYolu(k, env);
     let kapanis: Promise<void> | null = null;
     let temizlikBekliyor = false;
@@ -521,6 +514,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       rezervasyon,
       yayin,
       diskBosGb,
+      ...(ayar.uretim.paralel ? { onKosu: { kok: hazirlik, motor: (kokler: Kokler) => motorKur(kokler, true) } } : {}),
       isBitti: yuklenenleriTemizle,
       marka: () => marka.durum(),
       uretimAyari,
@@ -555,8 +549,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
         // Önce bekleyen iş koşuları (çalışan bitince sırada yeni iş başlamasın), sonra çalışan. Yazım girdileri
         // (bellekteki kayıtları diske boşaltır) düşürülmez: kabul edilmiş kayıtlar kaybolmasın.
         for (const etiket of new Set(sira.bekleyenler())) if (!etiket.startsWith(YAZ_ONEKI)) sira.iptal(etiket);
-        const calisan = sira.calisan();
-        if (calisan !== null) sira.iptal(calisan);
+        for (const { etiket } of sira.calisanlar()) sira.iptal(etiket);
         let zamanlayici: NodeJS.Timeout | undefined;
         await Promise.race([
           sira.bosalt(),

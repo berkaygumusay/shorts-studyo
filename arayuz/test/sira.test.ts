@@ -356,6 +356,25 @@ describe("Sira ön koşusu", () => {
     }
     expect(adimlar).toEqual(["b ön", "a ana", "b ana"]);
   });
+
+  it("duraklayan ön koşu sıranın başından çıkarılamaz", async () => {
+    const q = new Sira({ onKosuAcik: () => true });
+    const ajan = ertelenmis();
+    const ana = q.ekle("is:a", () => ajan.s);
+    void q.ajanda(true);
+    const ikinci = q.ekle("is:b", async () => {}, { onKosu: async () => "duraklat" });
+    const ucuncu = q.ekle("is:c", async () => {});
+    try {
+      await bekle(0);
+      expect(q.onKosuDurumu("is:b")).toBe("sirada");
+      expect(() => q.sirala(["is:c", "is:b"])).toThrow(expect.objectContaining({ durum: 409, kod: "kuyruk_degisti" }));
+      expect(q.bekleyenler()).toEqual(["is:b", "is:c"]);
+      q.sirala(["is:b", "is:c"]);
+    } finally {
+      ajan.coz();
+      await Promise.all([ana, ikinci, ucuncu]);
+    }
+  });
 });
 
 describe("Rezervasyon", () => {

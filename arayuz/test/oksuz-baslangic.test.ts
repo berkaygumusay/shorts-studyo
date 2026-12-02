@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { uygulamaKur } from "../src/ana.js";
 import type { Ajan } from "../src/ajan.js";
 import { isOku, isYaz } from "../src/durum.js";
@@ -86,5 +86,63 @@ describe("açılışta öksüz seslendir beklemesi", () => {
     const ana = fs.readFileSync(path.join(SRC, "ana.ts"), "utf8");
     expect(ana.slice(ana.indexOf("function main()"))).not.toContain("oksuz");
     expect(ana).not.toMatch(/env\.[A-Z_]*OKSUZ/);
+  });
+
+  it.skipIf(process.platform !== "darwin")("kapanış ön koşuyu da iptal eder; asıl gövdesi başlamaz", async () => {
+    const env = kokKur();
+    env.SHORTS_HAZIRLIK = path.join(path.dirname(env.MOTOR_ISLER!), "hazirlik");
+    const ayarYolu = path.join(env.MOTOR_DEPO!, "ayar.json");
+    fs.writeFileSync(ayarYolu, JSON.stringify({ ...JSON.parse(fs.readFileSync(ayarYolu, "utf8")), uretim: { paralel: true } }));
+    const u = uygulamaKur({ env, ajan: ENJEKTE, diskBosGb: () => 9 });
+    const asil = vi.fn(async () => {});
+    const ajan = u.sira.ekle("is:a", async (sinyal) => {
+      void u.sira.ajanda(true);
+      if (!sinyal.aborted) await new Promise<void>((coz) => sinyal.addEventListener("abort", () => coz(), { once: true }));
+      await u.sira.ajanda(false);
+    });
+    let onSinyal: AbortSignal | undefined;
+    let serbest!: () => void;
+    const motor = new Promise<void>((coz) => { serbest = coz; });
+    const ikinci = u.sira.ekle("is:b", asil, { onKosu: async (sinyal) => {
+      onSinyal = sinyal;
+      sinyal.addEventListener("abort", serbest, { once: true });
+      await motor;
+      return "duraklat";
+    } }).catch((h: unknown) => h);
+    try {
+      await bekle();
+      expect(onSinyal).toBeDefined();
+      const kapandi = u.kapat();
+      expect(onSinyal?.aborted).toBe(true);
+      await kapandi;
+      expect(await ikinci).toMatchObject({ name: "Cakisma" });
+      expect(asil).not.toHaveBeenCalled();
+    } finally {
+      serbest();
+      await u.kapat();
+      await Promise.all([ajan, ikinci]);
+    }
+  });
+
+  it.each([undefined, false])("uretim.paralel %s iken yuva açılmaz", async (paralel) => {
+    const env = kokKur();
+    env.SHORTS_HAZIRLIK = path.join(path.dirname(env.MOTOR_ISLER!), "hazirlik");
+    const ayarYolu = path.join(env.MOTOR_DEPO!, "ayar.json");
+    fs.writeFileSync(ayarYolu, JSON.stringify({ ...JSON.parse(fs.readFileSync(ayarYolu, "utf8")), uretim: paralel === undefined ? undefined : { paralel } }));
+    const u = uygulamaKur({ env, ajan: ENJEKTE, diskBosGb: () => 9 });
+    const onKosu = vi.fn(async () => "duraklat" as const);
+    try {
+      const ajan = u.sira.ekle("is:a", async () => {
+        void u.sira.ajanda(true);
+        await bekle();
+        await u.sira.ajanda(false);
+      });
+      const ikinci = u.sira.ekle("is:b", async () => {}, { onKosu });
+      await Promise.all([ajan, ikinci]);
+      expect(onKosu).not.toHaveBeenCalled();
+      expect(fs.existsSync(env.SHORTS_HAZIRLIK)).toBe(false);
+    } finally {
+      await u.kapat();
+    }
   });
 });

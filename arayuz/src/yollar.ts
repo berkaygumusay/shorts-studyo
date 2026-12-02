@@ -15,6 +15,18 @@ export type Kokler = {
 
 type Ortam = Record<string, string | undefined>;
 
+export const AZAMI_DISK_GB = 2;
+
+export function diskBosGbOku(k: Kokler): number {
+  let durum: fs.StatsFs;
+  try {
+    durum = fs.statfsSync(k.isler);
+  } catch {
+    durum = fs.statfsSync(k.depo);
+  }
+  return (durum.bavail * durum.bsize) / 1024 ** 3;
+}
+
 // Bu dosyanın iki üst dizini: gerçek depo kökü (MOTOR_DEPO'dan bağımsız).
 const GERCEK_DEPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 

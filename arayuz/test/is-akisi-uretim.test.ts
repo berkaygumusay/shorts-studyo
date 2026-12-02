@@ -62,6 +62,7 @@ let raporsuzKontrol: boolean;
 let bekleyenKomut: string | null;
 /** IsAkisi saati (varsayılan sabit); süre testleri ilerleyen saat verir. */
 let saatHook: () => Date;
+let motorKokleri: Array<{ komut: string; isler: string }>;
 
 const sayim = (komut: string): number => argvler.filter((a) => a[0] === komut).length;
 const is = (): string => path.join(k.isler, AD);
@@ -80,6 +81,8 @@ function iptalHatasi(): Error {
 // Motorun altındaki sahte süreç: motorun dosya yan etkilerini taklit eder, argv'yi kaydeder.
 const calistirici: Calistirici = async (_komut, arg, s) => {
   argvler.push(arg);
+  const isler = s.env.MOTOR_ISLER!;
+  motorKokleri.push({ komut: arg[0]!, isler });
   await onceKancasi[arg[0]!]?.(arg);
   if (bekleyenKomut !== null && arg[0] === bekleyenKomut) {
     sesBasladi?.();
@@ -90,7 +93,7 @@ const calistirici: Calistirici = async (_komut, arg, s) => {
     });
   }
   const ad = arg[1]!;
-  const dizin = path.join(k.isler, ad);
+  const dizin = path.join(isler, ad);
   switch (arg[0]) {
     case "seslendir":
       if (sesiBekle) {
@@ -121,12 +124,12 @@ const calistirici: Calistirici = async (_komut, arg, s) => {
         return { kod: 0, out: JSON.stringify({ gelen_dizin: "/gelen", ogeler: [oge], gelen: [] }), err: "" };
       }
       if (arg[1] === "sfx-kopyala") {
-        yaz(path.join(k.isler, arg[2]!, "ses", "sfx", `${arg[3]}.wav`), "wav");
+        yaz(path.join(isler, arg[2]!, "ses", "sfx", `${arg[3]}.wav`), "wav");
         return { kod: 0, out: "", err: "" };
       }
       if (arg[1] !== "sec") throw new Error(`beklenmeyen müzik alt komutu: ${arg[1]}`);
-      yaz(path.join(k.isler, arg[2]!, "ses", "muzik.wav"), "wav");
-      yaz(path.join(k.isler, arg[2]!, "ses", "muzik.json"), JSON.stringify({ gecici: arg[3] === "gecici", kimlik: arg[3] }));
+      yaz(path.join(isler, arg[2]!, "ses", "muzik.wav"), "wav");
+      yaz(path.join(isler, arg[2]!, "ses", "muzik.json"), JSON.stringify({ gecici: arg[3] === "gecici", kimlik: arg[3] }));
       return { kod: 0, out: "", err: "" };
     case "kur":
       yaz(path.join(dizin, "cikti", `${ad}.mp4`), "mp4");
@@ -163,6 +166,7 @@ type Kurulum = { akis: IsAkisi; ajan: SahteAjan };
 function kur(
   senaryo: Senaryo = ILK_SENARYO([kurguAdimi(), kurguAdimi()]),
   marka?: () => import("../src/marka.js").MarkaDurumu,
+  hazirlik?: string,
 ): Kurulum {
   const ajan = new SahteAjan({ kurgu_bak: BAK_TEMIZ, ...senaryo });
   const sarmal = {
@@ -186,6 +190,7 @@ function kur(
     rezervasyon: new Rezervasyon(),
     yayin,
     diskBosGb: () => diskHook(),
+    ...(hazirlik === undefined ? {} : { onKosu: { kok: hazirlik, motor: (kok: Kokler) => new Motor(kok, calistirici, { HOME: "/h" }) } }),
     saat: () => saatHook(),
     kesifOku: () => null,
     sureOlcer: (y) => sureHook(y),
@@ -248,6 +253,7 @@ beforeEach(() => {
   for (const d of [k.kuyruk, k.inceleme, k.kesif, path.join(k.depo, "bin")]) fs.mkdirSync(d, { recursive: true });
   fs.writeFileSync(path.join(k.depo, "bin", "kontrol.py"), "# kontrol\n");
   argvler = [];
+  motorKokleri = [];
   kontrolSonuclari = [];
   onceKancasi = {};
   sesiBekle = false;
@@ -272,6 +278,68 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe.skipIf(process.platform !== "darwin")("üretimin ön koşusu", () => {
+  it.each(["metin onaysız", "onaylı metin değişti", "kurgu kapısı", "son bakış kapısı"])("%s: yalnız doğrulanmış motor adımları çalışır", async (kip) => {
+    const hazirlik = `${k.depo}-hazirlik`;
+    sira = new Sira({ onKosuAcik: () => true });
+    const { akis, ajan } = kur(undefined, undefined, hazirlik);
+    const kayit = kayitHazirla(kip === "metin onaysız" ? { onayli_metin_sha: null } : {});
+    if (kip === "onaylı metin değişti") yaz(path.join(is(), "onay", "metin.txt"), "değişti");
+    if (kip === "son bakış kapısı") {
+      const sha = cekimleriKur(k, AD, kayit, JSON.parse(TASLAK_KURGU), () => 6, boyutOlcuHook);
+      const adimlar = { ...kayit.adimlar, seslendir: "bitti", sik: "bitti", zaman: "bitti", muzik: "bitti", kurgu: "bitti" } as const;
+      isYaz(k, AD, { ...kayit, adimlar, cekimler_sha: sha });
+    }
+    const ozgun = fs.readFileSync(path.join(is(), "is.json"));
+    let devam!: () => void;
+    const engel = new Promise<void>((coz) => { devam = coz; });
+    const ilk = sira.ekle("is:baska", async () => {
+      try {
+        await butunluk.korumali([], async () => {
+          void sira.ajanda(true);
+          await engel;
+        });
+      } finally {
+        await sira.ajanda(false);
+      }
+    });
+    try {
+      if (kip === "metin onaysız") {
+        expect(() => akis.surdur(AD)).toThrow("onaylı metin yok");
+        expect(sira.onKosuDurumu(`is:${AD}`)).toBeNull();
+      } else {
+        akis.surdur(AD);
+        await vi.waitFor(() => expect(sira.onKosuDurumu(`is:${AD}`)).toBe("sirada"));
+      }
+      const adimlar = kip === "kurgu kapısı" ? ["seslendir", "sik", "zaman", "muzik-gecici"] : kip === "son bakış kapısı" ? ["kur", "kontrol"] : [];
+      expect(motorKokleri.map(({ komut }) => komut)).toEqual(adimlar);
+      expect(motorKokleri.every(({ isler }) => path.relative(hazirlik, isler).endsWith("/isler"))).toBe(true);
+      expect(ajan.cagrilar).toHaveLength(0);
+      expect(fs.readFileSync(path.join(is(), "is.json"))).toEqual(ozgun);
+      expect(olaylariOku(k, AD)).toEqual([]);
+      if (kip === "son bakış kapısı") {
+        const kopya = { ...k, isler: motorKokleri[0]!.isler };
+        expect(isOku(kopya, AD)?.adimlar).toMatchObject({ kur: "bitti", kontrol: "suruyor", paket: "bekliyor" });
+        expect(fs.existsSync(path.join(kopya.isler, AD, "KONTROL.md"))).toBe(true);
+      }
+      devam();
+      await sira.bosalt();
+      expect(butunluk.kilitli).toBe(false);
+      if (kip === "onaylı metin değişti") expect(motorKokleri).toEqual([]);
+      if (adimlar.length > 0) {
+        expect(motorKokleri.slice(adimlar.length, adimlar.length * 2)).toEqual(adimlar.map((komut) => ({ komut, isler: k.isler })));
+        expect(fs.readdirSync(hazirlik)).toEqual([]);
+        expect(ajan.cagrilar.map(({ asama }) => asama)).toEqual(kip === "kurgu kapısı" ? ["kurgu", "kurgu_bak"] : ["kurgu_bak"]);
+      }
+    } finally {
+      devam();
+      await Promise.all([ilk, sira.bosalt()]);
+      fs.rmSync(hazirlik, { recursive: true, force: true });
+      fs.rmSync(k.depo, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("üretim: kurgu kalıpları ve kaynak analizi", () => {

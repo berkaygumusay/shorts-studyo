@@ -79,11 +79,13 @@ export class Sira {
       grup.push(g);
       gruplar.set(g.etiket, grup);
     }
-    this.bekleyen = etiketler.map((etiket) => {
+    const sirali = etiketler.map((etiket) => {
       const g = gruplar.get(etiket)?.pop();
       if (g === undefined) throw degisti();
       return g;
     });
+    if (this.bekleyen[0]?.onKosuYapildi && sirali[0] !== this.bekleyen[0]) throw degisti();
+    this.bekleyen = sirali;
     this.ilerle();
   }
 
@@ -116,7 +118,7 @@ export class Sira {
   }
 
   private onKosuyuBaslat(): void {
-    if (this.calisiyor?.ajanda !== true || this.onKosu !== null) return;
+    if (this.calisiyor?.ajanda !== true || this.calisiyor.denetci.signal.aborted || this.onKosu !== null) return;
     const giris = this.bekleyen[0];
     const onKosu = giris?.onKosu;
     if (giris === undefined || onKosu === undefined || giris.onKosuYapildi || !giris.etiket.startsWith("is:")) return;
@@ -208,6 +210,15 @@ export const isKanali = (ad: string): string => `is:${ad}`;
 export const kesifKanali = (kimlik: string): string => `kesif:${kimlik}`;
 
 export class OlayYayini {
+  private readonly onKosuSiralari = new Map<string, number>();
+
+  isOlayiKaydet(k: Kokler, ad: string, olay: Omit<Olay, "sira" | "zaman">, onKosu: boolean): Olay {
+    const onceki = this.onKosuSiralari.get(ad);
+    const veri = onceki === undefined ? olay : { ...olay, sira: onceki + 1 };
+    const kayitli = olayEkle(k, ad, veri);
+    if (onKosu || onceki !== undefined) this.onKosuSiralari.set(ad, kayitli.sira);
+    return kayitli;
+  }
   private aboneler = new Map<string, Set<(o: Olay) => void>>();
 
   yayinla(kanal: string, olay: Olay): void {
@@ -251,8 +262,9 @@ export function kaydetVeYayinla(
   yayin: OlayYayini,
   ad: string,
   olay: Omit<Olay, "sira" | "zaman">,
+  onKosu = false,
 ): Olay {
-  const kayitli = olayEkle(k, ad, olay);
+  const kayitli = yayin.isOlayiKaydet(k, ad, olay, onKosu);
   yayin.yayinla(isKanali(ad), kayitli);
   return kayitli;
 }
