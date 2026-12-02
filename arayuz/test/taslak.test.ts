@@ -375,7 +375,7 @@ describe("taslak önizleme", () => {
   it("taslak önizleme ve aynı konu çoklu üretim yeteneklerini bildirir", async () => {
     const yanit = await istek("/api/yetenekler");
     expect(yanit.status).toBe(200);
-    expect(await yanit.json()).toMatchObject({ ozellikler: expect.arrayContaining(["taslak_onizleme", "ayni_konu_coklu"]) });
+    expect(await yanit.json()).toMatchObject({ ozellikler: expect.arrayContaining(["taslak_onizleme", "ayni_konu_coklu", "uygulamadan_yukle"]) });
   });
 
   it("motorda 10 dakika boşta, 30 dakika mutlak sınır uygular", async () => {

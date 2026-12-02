@@ -33,6 +33,9 @@ import { TodoEkleGirdisi, TodoGuncelleGirdisi, Todolar, todoOnerileri } from "./
 import { API_SURUMU, OZELLIKLER } from "./yetenekler.js";
 import { adGecerli, type Kokler } from "./yollar.js";
 import { isYuklemesi, paketYuklemesi, yuklemeKaydiYolu, yuklemeleriOku } from "./yukleme.js";
+import { KanalKimligi } from "./youtube/api.js";
+import { YoutubeHatasi } from "./youtube/hata.js";
+import { BaglaGirdisi, IstemciGirdisi, KaldirGirdisi, YoutubeYukleme, YukleGirdisi } from "./youtube/yukle.js";
 
 export type KesifArayuzu = Pick<KesifAkisi, "baslat" | "oyunSec" | "turSec" | "oku" | "listele">;
 export type IsArayuzu = Pick<IsAkisi, "konuSec" | "oku" | "taslakOku" | "onayliMetinOku" | "metniDuzelt" | "metniOnayla" | "durdur" | "surdur" | "listele" | "taslakIste" | "taslakDurumu" | "stilAyarla" | "muzikAyarla" | "muzikDegisimDurumu" | "cekimYeniden" | "cekimYenidenDurumu" | "varyantBaslat" | "varyantlarOku" | "varyantMedyaPaketi">
@@ -62,6 +65,7 @@ export type SunucuBagimliliklari = {
   /** Test için: `GET /api/bakim` yürüyüş sınırları (girdi, ms). */
   bakimSiniri?: { azamiGirdi?: number; azamiMs?: number };
   yuklemeYolu?: () => string | null;
+  youtube?: YoutubeYukleme;
 };
 
 const CEREZ_ADI = "arayuz_oturum";
@@ -123,6 +127,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
   const app = new Hono();
   const yuklemeYolu = b.yuklemeYolu ?? (() => yuklemeKaydiYolu(b.k));
   const yuklemeler = () => yuklemeleriOku(yuklemeYolu());
+  const youtube = b.youtube ?? new YoutubeYukleme({ k: b.k, sira: b.sira, yayin: b.yayin, yuklemeYolu, env: process.env });
   const marka = b.marka ?? new Marka({ depo: b.k.depo, isler: b.k.isler, sira: b.sira });
   const oncelik = b.oncelik ?? new Oncelik({ isler: b.k.isler, sira: b.sira });
   const uretimAyari = b.uretimAyari ?? new UretimAyari({ isler: b.k.isler, sira: b.sira });
@@ -397,6 +402,51 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     if (kayit === null) throw new Bulunamadi(`iş bulunamadı: ${isAdi}`);
     if (kayit.asama !== "bitti" || !kayit.paket) throw new Cakisma("iş henüz paketlenmedi", "is_bitmedi");
     return yanit(200, yayinPaketiOku(b.k, isAdi, isPaketiKoku(b.k, kayit.paket)));
+  });
+
+  // ---- Kullanıcının açık onayıyla Gizli YouTube yüklemesi (§4.21) ----
+  app.get("/api/youtube", () => yanit(200, youtube.durum()));
+  app.post("/api/youtube/istemci", async (c) => {
+    const g = await govdeOku(c, IstemciGirdisi);
+    if (g instanceof Response) return g;
+    if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
+    youtube.oauth.istemciYaz(g.istemci_json);
+    return yanit(200, { istemci_var: true });
+  });
+  app.post("/api/youtube/bagla", async (c) => {
+    const g = await govdeOku(c, BaglaGirdisi);
+    if (g instanceof Response) return g;
+    if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
+    return yanit(200, { yetki_url: await youtube.oauth.bagla() });
+  });
+  app.get("/api/youtube/bagla", () => yanit(200, youtube.oauth.durum()));
+  app.post("/api/youtube/kanal/:kanal_kimligi/kaldir", async (c) => {
+    const kimlik = KanalKimligi.safeParse(c.req.param("kanal_kimligi")).data;
+    if (kimlik === undefined) throw new GecersizGirdi("geçersiz YouTube kanal kimliği");
+    const g = await govdeOku(c, KaldirGirdisi);
+    if (g instanceof Response) return g;
+    if (g.onay !== kimlik) throw new GecersizGirdi("onay kanal kimliğiyle eşleşmiyor", "onay_tutmadi");
+    if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
+    await youtube.oauth.kaldir(kimlik);
+    return yanit(200, { kaldirildi: true });
+  });
+  app.post("/api/is/:ad/yukle", async (c) => {
+    const isAdi = c.req.param("ad");
+    if (!adGecerli(isAdi)) throw new GecersizGirdi("geçersiz iş adı");
+    const g = await govdeOku(c, YukleGirdisi);
+    if (g instanceof Response) return g;
+    if (g.onay !== isAdi) throw new GecersizGirdi("onay iş adıyla eşleşmiyor", "onay_tutmadi");
+    if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
+    const kayit = b.is.oku(isAdi, false);
+    if (kayit === null) throw new Bulunamadi("iş bulunamadı");
+    return yanit(202, youtube.baslat(isAdi, kayit, g));
+  });
+  app.get("/api/is/:ad/yukleme", (c) => {
+    const isAdi = c.req.param("ad");
+    if (!adGecerli(isAdi)) throw new GecersizGirdi("geçersiz iş adı");
+    const kayit = b.is.oku(isAdi, false);
+    if (kayit === null) throw new Bulunamadi("iş bulunamadı");
+    return yanit(200, youtube.yuklemeDurumu(isAdi, kayit));
   });
 
   // ---- önceki videolar: uygulamanın üretmediği inceleme paketleri (salt okunur) ----
@@ -899,6 +949,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
   app.notFound(() => yanit(404, { hata: "bulunamadı" }));
 
   app.onError((e) => {
+    if (e instanceof YoutubeHatasi) return yanit(e.durum, { hata: e.message, kod: e.kod });
     const durum = hataKodu(e);
     if (durum !== null) {
       const kod = e instanceof Cakisma || e instanceof GecersizGirdi ? e.kod : undefined;
