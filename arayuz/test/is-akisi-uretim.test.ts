@@ -841,7 +841,7 @@ describe("üretim: ön kapı reddi ayrı bütçe", () => {
 
   it("kardeş örtüşmesini kurgu düzeltmesine iletir ve düzeltilen tabloyu render eder", async () => {
     const ilk = `${AD}-ilk`;
-    const kayit = kayitHazirla({ kardes: { grup: ilk, sira: 2 } });
+    const kayit = kayitHazirla();
     const kaynaklar = fs.readFileSync(path.join(is(), "kaynaklar.json"), "utf8");
     const dizin = path.join(k.isler, ilk);
     yaz(path.join(dizin, "kaynaklar.json"), kaynaklar);
@@ -853,6 +853,7 @@ describe("üretim: ön kapı reddi ayrı bütçe", () => {
     ] };
     const cekimler_sha = cekimleriKur(k, ilk, kayit, tablo, () => 6, boyutOlcuHook);
     isYaz(k, ilk, { ...kayit, kardes: { grup: ilk, sira: 1 }, cekimler_sha });
+    isYaz(k, AD, { ...kayit, kardes: { grup: ilk, sira: 2 } });
     const duzeltme = JSON.parse(TASLAK_KURGU) as typeof tablo;
     for (const cekim of duzeltme.cekimler) cekim.kt += 30;
     const { akis, ajan } = kur({ kurgu: kurguAdimi(), kurgu_duzelt: kurguAdimi(JSON.stringify(duzeltme)) });

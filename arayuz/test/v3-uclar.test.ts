@@ -199,6 +199,8 @@ describe("GET /api/konu/:grup/karsilastir", () => {
     });
     const onayli_metin_sha = metniDondur(k, grup, `${kanca} Follow the tracks.`, []);
     kayitlar[grup] = bitenIs({ kardes: { grup, sira: 1 }, cekimler_sha: tablo(grup, 3), onayli_metin_sha });
+    fs.rmSync(path.join(k.isler, grup, "kaynaklar.json"));
+    dosya(path.join(k.isler, ikinci, "kaynaklar.json"), JSON.stringify({ A: { url: "https://youtu.be/BBBBBBBBBBB" } }));
     isYaz(k, grup, IsKaydiSemasi.parse(kayitlar[grup]));
     dosya(path.join(k.isler, grup, "KONTROL.md"), RAPOR.replace("| İzin durumu (bilgi; düşürmez) | BİLGİ | A: izin | B: yok |", "| Görüntü | HAYIR | Kötü |"));
     kayitlar.ilgisiz = bitenIs({ cekimler_sha: tablo("ilgisiz", 0) });
@@ -213,7 +215,7 @@ describe("GET /api/konu/:grup/karsilastir", () => {
       isler: [
         { ...ilkOrnek, sure: 4, kontrol: { dusen: 1, uyari: 1 }, ozgunluk: olcumler, kaynak_ortusme: 0.25 },
         { ad: ikinci, baslik: "İkinci video", asama: "kurgu", durum: "calisiyor", kanca: null, sure: 4,
-          kontrol: { dusen: 0, uyari: 0 }, ozgunluk: olcumler, kaynak_ortusme: 0.125 },
+          kontrol: { dusen: 0, uyari: 0 }, ozgunluk: olcumler, kaynak_ortusme: 0.25 },
         { ...bekleyenOrnek, ad: ucuncu },
       ],
     });
@@ -221,7 +223,11 @@ describe("GET /api/konu/:grup/karsilastir", () => {
 
     kayitlar[ucuncu]!.cekimler_sha = tablo(ucuncu, 0);
     const g = await json(yol);
-    expect(g.isler.map((i: { kaynak_ortusme: number }) => i.kaynak_ortusme)).toEqual([0.25, 0.125, 0.25]);
+    expect(g.isler.map((i: { kaynak_ortusme: number | null }) => i.kaynak_ortusme)).toEqual([0.25, 0.25, 0.25]);
+
+    tablo(ikinci, 3); // Kayıttaki SHA önceki tabloya ait.
+    const bozuk = await json(yol);
+    expect(bozuk.isler.map((i: { kaynak_ortusme: number | null }) => i.kaynak_ortusme)).toEqual([0.25, null, 0.25]);
   });
 
   it("grup bulunmuyorsa 404 döndürür", async () => {

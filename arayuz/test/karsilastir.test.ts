@@ -15,10 +15,11 @@ it.each([
   ["tam", araliklar(a, [0, 5]), araliklar(a, [0, 5]), 1],
   ["kısmi", araliklar(a, [0, 5]), araliklar(a, [2, 10]), 0.6],
   ["farklı videolar", araliklar(a, [0, 5]), araliklar(b, [0, 5]), 0],
-  ["iki tarafta birleşen aralıklar", araliklar(a, [5, 10], [0, 7]), araliklar(a, [0, 4], [2, 6]), 0.6],
-  ["birden çok video", new Map([...araliklar(a, [0, 5]), ...araliklar(b, [0, 10])]), araliklar(a, [0, 3]), 0.2],
-] as const)("%s aralıkların ortak payı", (_ad, asil, diger, oran) => {
+  ["iki tarafta birleşen aralıklar", araliklar(a, [5, 10], [0, 7]), araliklar(a, [4, 9], [7, 12]), 0.75],
+  ["birden çok video", new Map([...araliklar(a, [0, 5]), ...araliklar(b, [0, 10])]), araliklar(a, [0, 3]), 1],
+] as const)("%s aralıkların iki yöndeki en yüksek ortak payı", (_ad, asil, diger, oran) => {
   expect(ortusme(asil, diger)).toBeCloseTo(oran);
+  expect(ortusme(diger, asil)).toBeCloseTo(oran);
 });
 
 it("harfleri kaynak dosyasından video kimliğine çevirir ve hızı hesaba katar", () => {

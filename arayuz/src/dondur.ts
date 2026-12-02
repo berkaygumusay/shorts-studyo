@@ -869,9 +869,9 @@ function kardesOrtusmesiniDenetle(k: Kokler, ad: string, grup: string, cekimler:
     diger !== ad && guvenliIsDizini(k, diger) !== null ? isOku(k, diger) : null,
   );
   for (const diger of digerleri) {
-    if (diger.kayit.kurcalandi) continue;
-    const aralik = kaynakAraliklari(k, diger.ad, donmusTabloOku(k, diger.ad, diger.kayit));
-    if (aralik === null) continue;
+    const tablo = diger.kayit.kurcalandi ? null : donmusTabloOku(k, diger.ad, diger.kayit);
+    const aralik = kaynakAraliklari(k, diger.ad, tablo);
+    if (aralik === null) throw new Reddedildi(`kardeş ${diger.ad} tablosu okunamadı; örtüşme ölçülemedi`);
     const oran = ortusme(araliklar, aralik);
     if (oran > 0.5) {
       throw new Reddedildi(`kaynak aralığı ${diger.ad} ile %${Math.round(100 * oran)} örtüşüyor (sınır %50): aynı görüntüyü tekrar kullanma, başka kaynak ya da başka anlar seç`);

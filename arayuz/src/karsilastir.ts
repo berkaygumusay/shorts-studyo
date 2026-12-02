@@ -35,6 +35,9 @@ export function kaynakAraliklari(
   if (tablo === null) return null;
   const dizin = tablo?.dizin ?? guvenliIsDizini(k, ad);
   if (dizin === null) return null;
+  if (tablo !== undefined && Object.keys(tablo.kaynaklar).length > 0) {
+    return cekimAraliklari(tablo.cekimler, tablo.kaynaklar);
+  }
   const kaynaklar = isJsonOku(dizin, "kaynaklar.json", CEKIMLER_AZAMI);
   if (tablo !== undefined) return cekimAraliklari(tablo.cekimler, kaynaklar);
   const ham = isJsonOku(dizin, "cekimler.json", CEKIMLER_AZAMI);
@@ -52,7 +55,7 @@ function birlestir(araliklar: readonly Aralik[]): Aralik[] {
 }
 
 /** İlk işin birleştirilmiş kaynak süresinin ikinci işte de kullanılan payı. */
-export function ortusme(a: ReadonlyMap<string, readonly Aralik[]>, b: ReadonlyMap<string, readonly Aralik[]>): number {
+function yonluOrtusme(a: ReadonlyMap<string, readonly Aralik[]>, b: ReadonlyMap<string, readonly Aralik[]>): number {
   let toplam = 0;
   let ortak = 0;
   for (const [kimlik, araliklar] of a) {
@@ -69,6 +72,11 @@ export function ortusme(a: ReadonlyMap<string, readonly Aralik[]>, b: ReadonlyMa
     }
   }
   return toplam > 0 ? Math.min(1, ortak / toplam) : 0;
+}
+
+/** İki işin kaynak aralıklarının iki yöndeki en yüksek ortak payı. */
+export function ortusme(a: ReadonlyMap<string, readonly Aralik[]>, b: ReadonlyMap<string, readonly Aralik[]>): number {
+  return Math.max(yonluOrtusme(a, b), yonluOrtusme(b, a));
 }
 
 export function kardesler(grup: string, adlar: readonly string[], oku: (ad: string) => IsKaydi | null) {
