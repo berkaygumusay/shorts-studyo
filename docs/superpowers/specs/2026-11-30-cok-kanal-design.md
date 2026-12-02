@@ -97,3 +97,8 @@ Shorts Stüdyo tek kanallı (Easter Egg Lab) bir sistemden, birden çok dikey vi
 - Yalnız doğrulanmış bilgi yazılır.
 - Sırlar Anahtar Zinciri'nde tutulur.
 - Testler ağa çıkmaz, ücretli çağrı yapmaz ve pencere açmaz.
+
+## Sıralama değişti (2 Ara, ana oturum kararı)
+- Easter Egg Lab dosyalarının `kanallar/easter-egg-lab/` altına fiziksel taşınması ilk adımda YAPILMAZ. `kanal.json > kesit.kokler` bugünkü kökleri gösterir; taşıma ayrı ve geri alınabilir bir adım olarak listede.
+- Önce Before It Drops akışı; Plak Arkası'nın Stüdyo akışı sonraki adım.
+- "Öner" ve araştırma ajanlarına yalnız okuma web izni (kullanıcı kararı); öteki ajan adımları internetsiz.

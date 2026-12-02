@@ -8,7 +8,8 @@
   "takma_adlar": [
    "Red Dead 2"
   ],
-  "yayinci": "Rockstar Games"
+  "yayinci": "Rockstar Games",
+  "kucuk_resim": null
  },
  "belirsiz": [],
  "turler": [
@@ -59,5 +60,9 @@
  ],
  "oturum": null,
  "hata": null,
+ "kesif_asamasi": null,
+ "tarama_baslangici": "2026-11-25T18:00:04.000Z",
+ "hata_asamasi": null,
+ "kalan_sure_tahmini_ms": null,
  "olusturma": "2026-11-25T18:00:00.000Z"
 }

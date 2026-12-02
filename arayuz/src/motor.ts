@@ -7,6 +7,7 @@ import { GecersizGirdi, Kilitli, MotorHatasi } from "./hatalar.js";
 import { muzikKimligi, muzikKoku, muzikListesiCoz, type MuzikAlGirdisi, type MuzikListesi } from "./muzik.js";
 import type { OncelikKipi } from "./oncelik.js";
 import { DogrulamaKaydiSemasi, type DogrulamaKaydi, type Oyun } from "./tipler.js";
+import { GuncelEtiketler } from "./yayin-verisi.js";
 import { adGecerli, isYolu, motorOrtami, type Kokler } from "./yollar.js";
 
 export type Calistirici = (
@@ -255,7 +256,17 @@ function icinde(yol: string, kok: string): boolean {
 
 type Ortam = Record<string, string | undefined>;
 type SatirGeriCagrisi = (ad: string | null, akis: "out" | "err", metin: string) => void;
-type Secenek = { is?: string; sinyal?: AbortSignal; ekEnv?: Record<string, string>; hazirla?: () => void };
+export type MotorCanliBildirim = { cesit: "ilerleme"; yuzde: number | null } | { cesit: "son_kare" };
+type MotorCanliYayin = (bildirim: MotorCanliBildirim) => void;
+type Secenek = { is?: string; sinyal?: AbortSignal; ekEnv?: Record<string, string>; hazirla?: () => void; canli?: MotorCanliYayin };
+
+function canliSatir(metin: string): MotorCanliBildirim | undefined {
+  if (metin === "SON_KARE") return { cesit: "son_kare" };
+  const eslesme = /^ILERLEME (\d+(?:\.\d+)?)$/u.exec(metin);
+  if (eslesme === null) return;
+  const yuzde = Number(eslesme[1]);
+  if (yuzde <= 100) return { cesit: "ilerleme", yuzde };
+}
 
 export class Motor {
   constructor(
@@ -309,6 +320,15 @@ export class Motor {
         sinyal,
         satir: (akis, metin) => {
           yenile();
+          if (sec.canli !== undefined) {
+            const satirMetni = metin.trim();
+            const bildirim = canliSatir(satirMetni);
+            if (bildirim !== undefined) {
+              sec.canli(bildirim);
+              return; // telemetri motor günlüğüne kopyalanmaz
+            }
+            if (komut === "kontrol" && satirMetni.startsWith("kareler: ")) sec.canli({ cesit: "ilerleme", yuzde: 100 });
+          }
           satir?.(ad, akis, this.maske(metin));
         },
         ...(kayit !== undefined ? {
@@ -338,7 +358,8 @@ export class Motor {
 
   private hata(arg: string[], r: { kod: number; out: string; err: string }): MotorHatasi {
     const kaynak = r.err.trim() !== "" ? r.err : r.out;
-    const satirlar = kaynak.split("\n").filter((x) => x !== "").slice(-20).map((x) => this.maske(x));
+    const canliKomut = arg[0] === "kur" || arg[0] === "kontrol";
+    const satirlar = kaynak.split("\n").filter((x) => x !== "" && (!canliKomut || canliSatir(x.trim()) === undefined)).slice(-20).map((x) => this.maske(x));
     return new MotorHatasi(arg[0] ?? "", r.kod, satirlar);
   }
 
@@ -387,6 +408,16 @@ export class Motor {
     const yol = satirlar.at(-1)?.slice(3).trim();
     if (!yol) throw new MotorHatasi("tara", 0, [], "tarama dosyası yolu çıktıda yok");
     return yol;
+  }
+
+  async guncelEtiketleriTara(sorgu: string, sinyal: AbortSignal) {
+    try {
+      const { out } = await this.basarili(["tara", `--etiketler=${sorgu}`], { sinyal });
+      return GuncelEtiketler.safeParse(JSON.parse(out)).data ?? [];
+    } catch (h) {
+      if (sinyal.aborted || h instanceof Kilitli) throw h;
+      return [];
+    }
   }
 
   async dogrula(oyun: Oyun, taramaYolu: string, ekKaynak: Record<string, string[]>, sinyal?: AbortSignal): Promise<DogrulamaKaydi[]> {
@@ -500,21 +531,26 @@ export class Motor {
     await this.basarili(["ses-yeniden", this.isAdi(is)], { is, sinyal });
   }
 
-  async kur(is: string, sinyal?: AbortSignal): Promise<void> {
-    await this.basarili(["kur", this.isAdi(is)], { is, sinyal });
+  async kur(is: string, sinyal?: AbortSignal, canli?: MotorCanliYayin): Promise<void> {
+    await this.basarili(["kur", this.isAdi(is)], {
+      is, sinyal, canli,
+      // motor.sh "kur" ana tablonun ek argv'sini iletmez. Dizin önizlemeyi kancalardan da ayırır.
+      ekEnv: canli === undefined ? undefined : { MOTOR_KUR_CANLI_DIZIN: path.resolve(isYolu(this.k, is)) },
+    });
   }
 
   async taslak(is: string, sinyal?: AbortSignal): Promise<void> {
     await this.basarili(["taslak", this.isAdi(is)], { is, sinyal });
   }
 
-  async kontrol(is: string, sinyal?: AbortSignal): Promise<{ gecti: boolean; rapor: string }> {
+  async kontrol(is: string, sinyal?: AbortSignal, canli?: MotorCanliYayin): Promise<{ gecti: boolean; rapor: string }> {
     this.isAdi(is);
     const arg = ["kontrol", is];
     const rapor = path.join(isYolu(this.k, is), "KONTROL.md");
     const r = await this.calis(arg, {
       is,
       sinyal,
+      canli,
       hazirla: () => {
         // Eski rapor süreçten önce kenara alınır: sonra KONTROL.md varsa bu çalışmanın raporudur.
         try {

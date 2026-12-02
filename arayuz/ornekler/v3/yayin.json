@@ -19,7 +19,7 @@
   {
    "zaman": 12.6,
    "medya": "/api/is/rdr2-ornek-konu/medya/kapak-2",
-   "netlik": 151.0
+   "netlik": 151
   }
  ],
  "izinler": [
@@ -30,5 +30,31 @@
    "istek_tarihi": null,
    "cevap": null
   }
- ]
+ ],
+ "varyasyonlar": {
+  "basliklar": [
+   "Örnek başlık 1",
+   "Örnek başlık 2",
+   "Örnek başlık 3"
+  ],
+  "aciklamalar": [
+   "Örnek açıklama",
+   "İkinci açıklama seçeneği"
+  ],
+  "hashtag": [
+   {
+    "etiket": "#RDR2",
+    "neden": "Oyunun kısa adı",
+    "kaynak": "konu"
+   }
+  ]
+ },
+ "secim": {
+  "baslik": "Örnek başlık 1",
+  "aciklama": "Örnek açıklama",
+  "hashtag": [
+   "#RDR2"
+  ],
+  "kapak": 1
+ }
 }

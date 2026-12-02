@@ -16,7 +16,7 @@ import { sahteSorgu, type SahteSenaryo } from "./yardimci/sahte-sorgu.js";
 import { kosulBekle } from "./yardimci/bekle.js";
 
 const JETON = "sk-ant-oat-TEST-SIZINTI";
-const ASAMALAR: AjanAsamasi[] = ["tur", "konu", "metin", "metin_duzelt", "metin_denetle", "kurgu", "kurgu_duzelt", "kurgu_bak"];
+const ASAMALAR: AjanAsamasi[] = ["tur", "konu", "metin", "metin_duzelt", "metin_denetle", "kurgu", "kurgu_duzelt", "kurgu_bak", "yayin_oner"];
 const SEMA = z.object({ x: z.string() });
 // macOS /bin/sh yeniden bash'e exec eder; yalnız /bin/sh izinli profilde çalışmaz. /bin/dash kullanılır (Görev 2).
 const KABUK = "/bin/dash";

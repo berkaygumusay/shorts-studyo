@@ -31,6 +31,7 @@ import { cekimYenilemeleriniToparla } from "./cekim-yeniden.js";
 import { muzikKoku, muzikKokunuHazirla } from "./muzik.js";
 import { kaydetVeYayinla, OlayYayini, Rezervasyon, Sira, YAZ_ONEKI } from "./sira.js";
 import { sunucuyuKur } from "./sunucu.js";
+import { OyunSemasi } from "./tipler.js";
 import { Todolar } from "./todolar.js";
 import { diskBosGbOku, gercekYol, kokleriCoz, motorAraclariniCoz, motorOrtami, motorYolDizinleri, type Kokler } from "./yollar.js";
 import { isYuklemesi, yuklemeKaydiYolu, yuklemeleriOku, yuklemeTemizligiAcik } from "./yukleme.js";
@@ -147,6 +148,7 @@ export const AjanAyariSemasi = z.strictObject({
     kurgu: AsamaSiniriSemasi,
     kurgu_duzelt: AsamaSiniriSemasi,
     kurgu_bak: AsamaSiniriSemasi,
+    yayin_oner: AsamaSiniriSemasi.default({ azami_tur: 10, sure_sn: 120, butce_usd: 1 }),
   }),
 });
 
@@ -159,6 +161,7 @@ const AyarSemasi = z.object({
       sorgular: z.array(z.string()).optional(),
       gun: z.number().nullable().optional(),
       uretilebilir: z.boolean(),
+      oyun: OyunSemasi.nullish(),
     }),
   ),
   kara_liste: z.record(z.string(), z.array(z.string())),
@@ -546,6 +549,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       port,
       diskBosGb,
       turler: ayar.turler,
+      oyunResmiOnbellek: env.SHORTS_ONBELLEK,
       butunluk,
       yuklemeYolu,
       youtube,

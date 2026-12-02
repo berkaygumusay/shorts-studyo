@@ -16,22 +16,25 @@ import { Marka, MarkaGirdisi, sfxKimliginiDogrula } from "./marka.js";
 import { isPaketiKoku, medyaYaniti, medyaYolu, paketMedyaYolu, varyantMedyaYolu } from "./medya.js";
 import type { Motor } from "./motor.js";
 import { IsMuzikGirdisi, MuzikAlGirdisi, muzikBilgisiOku, muzikKimligi, muzikMedyaYaniti } from "./muzik.js";
-import { kimlikCoz, paketBul, paketleriListele, paketOku, tamAdVar, uygulamaPaketleri, yayinPaketiOku, type Dislama } from "./paketler.js";
+import { kimlikCoz, paketBul, paketleriListele, paketOku, tamAdVar, uygulamaPaketleri, yayinMetniniGuncelle, yayinMetniniHazirla, yayinPaketiOku, type Dislama } from "./paketler.js";
 import { isKosusuVar, type IsAkisi } from "./is-akisi.js";
 import { IsAdiGirdisi, IsSilme, SilmeGirdisi } from "./is-silme.js";
 import type { KesifAkisi, TurTanimi } from "./kesif-akisi.js";
+import { muzikDegisimPaketYolu } from "./muzik-degisim.js";
 import { Oncelik, OncelikGirdisi } from "./oncelik.js";
 import { UretimAyari, UretimGirdisi } from "./uretim-ayari.js";
 import type { Oturum } from "./oturum.js";
+import { OyunKucukResimleri, type OyunResmiCoz, type OyunResmiGetir } from "./oyun-kucuk-resmi.js";
 import { ozgunlukOlustur } from "./ozgunluk.js";
 import { surelerOlustur } from "./sureler.js";
-import { isKanali, kesifKanali, NUMARASIZ_OLAY, type OlayYayini, type Serit, type Sira } from "./sira.js";
+import { isKanali, kesifKanali, NUMARASIZ_OLAY, YAZ_ONEKI, type OlayYayini, type Serit, type Sira } from "./sira.js";
 import { stiller } from "./stiller.js";
 import { VaryantKimligi, varyantArtiklariniSil, varyantIsAdi } from "./varyantlar.js";
-import { ADIMLAR, SfxSecimSemasi, type IsKaydi, type Olay } from "./tipler.js";
+import { ADIMLAR, SfxSecimSemasi, type IsKaydi, type Kesif, type Olay } from "./tipler.js";
 import { TodoEkleGirdisi, TodoGuncelleGirdisi, Todolar, todoOnerileri } from "./todolar.js";
 import { API_SURUMU, OZELLIKLER } from "./yetenekler.js";
-import { adGecerli, type Kokler } from "./yollar.js";
+import { adGecerli, gercekYol, motorOrtami, type Kokler } from "./yollar.js";
+import { YayinSecimGirdisi, yayinSecimiOku, yayinTaslagiOku, type YayinSecimKaydi } from "./yayin-verisi.js";
 import { isYuklemesi, paketYuklemesi, yuklemeKaydiYolu, yuklemeleriOku } from "./yukleme.js";
 import { KanalKimligi } from "./youtube/api.js";
 import { YoutubeHatasi } from "./youtube/hata.js";
@@ -39,7 +42,7 @@ import { BaglaGirdisi, IstemciGirdisi, KaldirGirdisi, YoutubeYukleme, YukleGirdi
 
 export type KesifArayuzu = Pick<KesifAkisi, "baslat" | "oyunSec" | "turSec" | "oku" | "listele">;
 export type IsArayuzu = Pick<IsAkisi, "konuSec" | "oku" | "taslakOku" | "onayliMetinOku" | "metniDuzelt" | "metniOnayla" | "durdur" | "surdur" | "listele" | "taslakIste" | "taslakDurumu" | "stilAyarla" | "muzikAyarla" | "muzikDegisimDurumu" | "cekimYeniden" | "cekimYenidenDurumu" | "varyantBaslat" | "varyantlarOku" | "varyantMedyaPaketi">
-  & Partial<Pick<IsAkisi, "basligiAyarla" | "unut">>;
+  & Partial<Pick<IsAkisi, "basligiAyarla" | "unut" | "yayinOner">>;
 
 export type SunucuBagimliliklari = {
   k: Kokler;
@@ -56,6 +59,11 @@ export type SunucuBagimliliklari = {
   port: number;
   diskBosGb: () => number;
   turler: Record<string, TurTanimi>;
+  oyunResmiOnbellek?: string;
+  /** Testte HTTPS taşımasının yerini alır. */
+  oyunResmiGetir?: OyunResmiGetir;
+  /** Testte DNS çözümlemesinin yerini alır. */
+  oyunResmiCoz?: OyunResmiCoz;
   /** Yalnız `kilitli` ve `kilitNedeni` okunur (durum uç noktası için). */
   butunluk: Pick<Butunluk, "kilitli" | "kilitNedeni">;
   /** Test için: SSE kalp atışı aralığı (varsayılan 15 000 ms). */
@@ -77,6 +85,7 @@ const SURE_DIGER_IS_AZAMI = 500;
 const TAHMIN_ONBELLEK_MS = 10_000;
 const SHA_DESENI = /^[0-9a-f]{64}$/;
 
+const YayinOnerGirdisi = z.strictObject({});
 const KesifGirdisi = z.strictObject({ oyun_adi: z.string() });
 const OyunGirdisi = z.strictObject({ ad: z.string() });
 const TurGirdisi = z.strictObject({ anahtar: z.string() });
@@ -91,7 +100,7 @@ const BakimTemizleGirdisi = z.strictObject({
   isler: z.array(z.string().refine(adGecerli)).max(200).optional(),
 });
 const KuyrukSiralaGirdisi = z.strictObject({ etiketler: z.array(z.string()) });
-const KuyrukTuru = z.enum(["is", "kesif", "taslak", "muzik", "muzik-degisim", "cekim-yeniden", "varyant"]);
+const KuyrukTuru = z.enum(["is", "kesif", "taslak", "muzik", "muzik-degisim", "cekim-yeniden", "varyant", "yayin_oner"]);
 
 const OturumGirdisi = z.strictObject({ belirtec: z.string() });
 
@@ -132,10 +141,15 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
   const oncelik = b.oncelik ?? new Oncelik({ isler: b.k.isler, sira: b.sira });
   const uretimAyari = b.uretimAyari ?? new UretimAyari({ isler: b.k.isler, sira: b.sira });
   const todolar = new Todolar(b.k.isler, b.sira, () => b.butunluk.kilitli);
+  const oyunResimleri = new OyunKucukResimleri(b.k.depo, motorOrtami(b.k, process.env),
+    b.oyunResmiOnbellek ?? process.env.SHORTS_ONBELLEK, () => b.butunluk.kilitli, b.oyunResmiGetir, b.oyunResmiCoz);
+  const kesifGovdesi = (kayit: Kesif) => ({ ...kayit, oyun: oyunResimleri.oyun(kayit.oyun) });
   const hostlar = new Set([`127.0.0.1:${b.port}`, `localhost:${b.port}`]);
   const kokenler = new Set([`http://127.0.0.1:${b.port}`, `http://localhost:${b.port}`]);
   const azamiAkis = b.azamiAkis ?? AZAMI_AKIS;
   let acikAkis = 0;
+  const bekleyenYayinSecimleri = new Map<string, YayinSecimKaydi>();
+  const siradakiYayinSecimleri = new Set<string>();
 
   // ---- en dış katman: her yanıta güvenlik başlıkları (hata ve akış yanıtları dahil) ----
   app.use("*", async (c, next) => {
@@ -245,7 +259,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     for (const kimlik of b.kesif.listele()) {
       try {
         const x = b.kesif.oku(kimlik);
-        if (x !== null) kesifler.push({ kimlik: x.kimlik, girdi: x.girdi, durum: x.durum, oyun: x.oyun, olusturma: x.olusturma });
+        if (x !== null) kesifler.push({ kimlik: x.kimlik, girdi: x.girdi, durum: x.durum, oyun: oyunResimleri.oyun(x.oyun), olusturma: x.olusturma });
       } catch {
         /* bozuk kayıt listeyi bozmaz */
       }
@@ -274,21 +288,26 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
   app.get("/api/turler", () =>
     yanit(
       200,
-      Object.entries(b.turler).map(([anahtar, t]) => ({ anahtar, ad: t.ad, aciklama: t.aciklama, uretilebilir: t.uretilebilir })),
+      Object.entries(b.turler).map(([anahtar, t]) => ({
+        anahtar, ad: t.ad, aciklama: t.aciklama, uretilebilir: t.uretilebilir,
+        ...(t.oyun ? { oyun: oyunResimleri.oyun(t.oyun) } : {}),
+      })),
     ),
   );
+
+  app.get("/api/oyun/:anahtar/kucuk-resim", (c) => oyunResimleri.yanit(c.req.param("anahtar"), c.req.header("range")));
 
   // ---- keşif ----
   app.post("/api/kesif", async (c) => {
     const g = await govdeOku(c, KesifGirdisi);
     if (g instanceof Response) return g;
-    return yanit(202, b.kesif.baslat(g.oyun_adi));
+    return yanit(202, kesifGovdesi(b.kesif.baslat(g.oyun_adi)));
   });
 
   app.get("/api/kesif/:kimlik", (c) => {
     const x = b.kesif.oku(ad(c, "kimlik", "keşif kimliği"));
     if (x === null) throw new Bulunamadi("keşif bulunamadı");
-    return yanit(200, x);
+    return yanit(200, kesifGovdesi(x));
   });
 
   app.get("/api/kesif/:kimlik/olaylar", (c) => {
@@ -302,14 +321,14 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     const kimlik = ad(c, "kimlik", "keşif kimliği");
     const g = await govdeOku(c, OyunGirdisi);
     if (g instanceof Response) return g;
-    return yanit(200, b.kesif.oyunSec(kimlik, g.ad));
+    return yanit(200, kesifGovdesi(b.kesif.oyunSec(kimlik, g.ad)));
   });
 
   app.post("/api/kesif/:kimlik/tur", async (c) => {
     const kimlik = ad(c, "kimlik", "keşif kimliği");
     const g = await govdeOku(c, TurGirdisi);
     if (g instanceof Response) return g;
-    return yanit(200, b.kesif.turSec(kimlik, g.anahtar));
+    return yanit(200, kesifGovdesi(b.kesif.turSec(kimlik, g.anahtar)));
   });
 
   app.post("/api/kesif/:kimlik/konu", async (c) => {
@@ -340,7 +359,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     }
     return yanit(200, {
       kayit, taslak, ...(taslakOkunamadi ? { taslak_okunamadi: true } : {}), onayli_metin: b.is.onayliMetinOku(isAdi),
-      ...isEkleriOku(b.k, isAdi, kayit),
+      ...isEkleriOku(b.k, isAdi, kayit, bekleyenYayinSecimleri.get(isAdi)),
       ...(kayit.stil === undefined ? {} : { stil: kayit.stil }),
       muzik: muzikBilgisiOku(b.k, isAdi),
       yukleme: isYuklemesi(yuklemeler(), kayit),
@@ -392,16 +411,85 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     const isAdi = ad(c, "ad", "iş adı");
     const kayit = b.is.oku(isAdi);
     if (kayit === null) throw new Bulunamadi(`iş bulunamadı: ${isAdi}`);
-    const { yol, tur } = medyaYolu(b.k, isAdi, kayit, c.req.param("anahtar") ?? "");
-    return medyaYaniti(yol, tur, c.req.header("range"));
+    const anahtar = c.req.param("anahtar") ?? "";
+    const sonKare = anahtar === "son-kare";
+    const kok = sonKare ? b.yayin.onKosuKareKoku(isAdi) ?? b.k : b.k;
+    const { yol, tur } = medyaYolu(kok, isAdi, kayit, anahtar);
+    return medyaYaniti(yol, tur, c.req.header("range"), sonKare);
   });
+
+  function yayinPaketi(ad: string, yazma = false) {
+    const kayit = b.is.oku(ad, false);
+    if (kayit === null) throw new Bulunamadi(`iş bulunamadı: ${ad}`);
+    if (kayit.asama !== "bitti" || !kayit.paket || (yazma && (kayit.durum !== "bitti" || kayit.kurcalandi))) {
+      throw new Cakisma("iş henüz paketlenmedi", "is_bitmedi");
+    }
+    const paket = yazma ? muzikDegisimPaketYolu(b.k, ad, kayit.paket).paket : isPaketiKoku(b.k, kayit.paket);
+    return { paket, kayit };
+  }
+
+  function yayinSeciminiKaydet(ad: string, secim: YayinSecimKaydi): void {
+    if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
+    const dizin = guvenliIsDizini(b.k, ad);
+    if (dizin === null) throw new Bulunamadi(`iş dizini bulunamadı: ${ad}`);
+    if (!fs.lstatSync(dizin, { throwIfNoEntry: false })?.isDirectory() || gercekYol(dizin) !== path.join(gercekYol(b.k.isler), ad)) {
+      throw new Reddedildi("iş dizini reddedildi");
+    }
+    const { paket, kayit } = yayinPaketi(ad, true);
+    yayinMetniniGuncelle(b.k, ad, kayit, paket, secim, true);
+    bekleyenYayinSecimleri.delete(ad);
+  }
 
   app.get("/api/is/:ad/yayin", (c) => {
     const isAdi = ad(c, "ad", "iş adı");
-    const kayit = b.is.oku(isAdi, false);
-    if (kayit === null) throw new Bulunamadi(`iş bulunamadı: ${isAdi}`);
-    if (kayit.asama !== "bitti" || !kayit.paket) throw new Cakisma("iş henüz paketlenmedi", "is_bitmedi");
-    return yanit(200, yayinPaketiOku(b.k, isAdi, isPaketiKoku(b.k, kayit.paket)));
+    return yanit(200, yayinPaketiOku(b.k, isAdi, yayinPaketi(isAdi).paket, bekleyenYayinSecimleri.get(isAdi)));
+  });
+
+  app.post("/api/is/:ad/yayin/oner", async (c) => {
+    const isAdi = ad(c, "ad", "iş adı");
+    const g = await govdeOku(c, YayinOnerGirdisi);
+    if (g instanceof Response) return g;
+    yayinPaketi(isAdi);
+    if (!b.is.yayinOner) throw new Error("yayın önerisi çalıştırılamadı");
+    b.is.yayinOner(isAdi);
+    return yanit(202, { kabul: true });
+  });
+
+  app.post("/api/is/:ad/yayin/secim", async (c) => {
+    const isAdi = ad(c, "ad", "iş adı");
+    const g = await govdeOku(c, YayinSecimGirdisi);
+    if (g instanceof Response) return g;
+    if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
+    const { paket, kayit: isKaydi } = yayinPaketi(isAdi, true);
+    const dizin = guvenliIsDizini(b.k, isAdi);
+    const onceki = bekleyenYayinSecimleri.get(isAdi) ?? yayinSecimiOku(dizin) ?? yayinTaslagiOku(dizin)?.secim;
+    const mevcut = yayinPaketiOku(b.k, isAdi, paket, onceki).secim;
+    const secim = { ...mevcut, ...g };
+    if (secim.baslik.trim() === "") throw new GecersizGirdi("yayın başlığı gerekli");
+    // 1. aday API varsayılanıdır. YouTube kapak işlemi açık bir seçim gerektirir.
+    const kayit: YayinSecimKaydi = g.kapak === undefined &&
+      (onceki === undefined || ("kapak_secildi" in onceki && onceki.kapak_secildi === false))
+      ? { ...secim, kapak_secildi: false } : secim;
+    if (b.sira.calisan() === null) yayinSeciminiKaydet(isAdi, kayit);
+    else {
+      yayinMetniniHazirla(b.k, isAdi, isKaydi, paket, kayit);
+      bekleyenYayinSecimleri.set(isAdi, kayit);
+      if (!siradakiYayinSecimleri.has(isAdi)) {
+        siradakiYayinSecimleri.add(isAdi);
+        void b.sira.ekle(`${YAZ_ONEKI}yayin:${isAdi}`, async () => {
+          try {
+            const guncel = bekleyenYayinSecimleri.get(isAdi);
+            if (guncel !== undefined) yayinSeciminiKaydet(isAdi, guncel);
+          } finally {
+            siradakiYayinSecimleri.delete(isAdi);
+          }
+        }).catch((h: unknown) => {
+          if (h instanceof Bulunamadi) bekleyenYayinSecimleri.delete(isAdi);
+          else console.warn("yayın seçimi diske yazılamadı");
+        });
+      }
+    }
+    return yanit(200, secim);
   });
 
   // ---- Kullanıcının açık onayıyla Gizli YouTube yüklemesi (§4.21) ----
@@ -439,7 +527,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
     const kayit = b.is.oku(isAdi, false);
     if (kayit === null) throw new Bulunamadi("iş bulunamadı");
-    return yanit(202, youtube.baslat(isAdi, kayit, g));
+    return yanit(202, youtube.baslat(isAdi, kayit, g, bekleyenYayinSecimleri.get(isAdi)));
   });
   app.get("/api/is/:ad/yukleme", (c) => {
     const isAdi = c.req.param("ad");
@@ -469,7 +557,13 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
   };
 
   const silme = new IsSilme({
-    k: b.k, is: b.is, sira: b.sira, todolar, kilitli: () => b.butunluk.kilitli,
+    k: b.k, is: {
+      oku: b.is.oku.bind(b.is),
+      unut: b.is.unut === undefined ? undefined : (ad) => {
+        b.is.unut?.(ad);
+        bekleyenYayinSecimleri.delete(ad);
+      },
+    }, sira: b.sira, todolar, kilitli: () => b.butunluk.kilitli,
     dislama: () => dislama(false),
   });
 
@@ -642,7 +736,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
       const [onek, hedef] = etiket.split(":", 2);
       const tur = KuyrukTuru.safeParse(onek).data ?? "diger";
       const ad = tur === "diger" ? null : hedef || null;
-      const isGirisi = tur === "is" || tur === "taslak" || tur === "varyant" || tur === "muzik-degisim" || tur === "cekim-yeniden";
+      const isGirisi = tur === "is" || tur === "taslak" || tur === "varyant" || tur === "muzik-degisim" || tur === "cekim-yeniden" || tur === "yayin_oner";
       const kayit = isGirisi && ad !== null && adGecerli(ad) ? oku(ad) : null;
       let tahmin_ms: number | null = null;
       if (tur === "is" && kayit !== null && ad !== null) {

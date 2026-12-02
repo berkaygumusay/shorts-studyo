@@ -1492,7 +1492,52 @@ def sigterm_ertele():
             onceki(*alinan)
 
 
-def parca_yaz(baglam, parca, threads):
+def son_kare_yaz(yol, kare_oku):
+    """İşçiler aynı JPEG'i en çok iki saniyede bir atomik olarak değiştirir."""
+    aralik_ns = 2 * 10**9
+    try:
+        kilit = os.open(yol.parent, os.O_RDONLY)
+        try:
+            fcntl.flock(kilit, fcntl.LOCK_EX)
+            try:
+                kalan = aralik_ns - (time.time_ns() - yol.lstat().st_mtime_ns)
+                if 0 < kalan <= aralik_ns:
+                    return kalan / 10**9
+            except FileNotFoundError:
+                pass
+            img = kare_oku()
+            if img is not None:
+                boyut = (540, round(img.shape[0] * 540 / img.shape[1]))
+                kucuk = cv2.resize(img, boyut, interpolation=cv2.INTER_AREA)
+                tamam, jpeg = cv2.imencode(".jpg", kucuk)
+                if tamam:
+                    with tempfile.NamedTemporaryFile(dir=yol.parent, prefix=yol.name + ".", suffix=".tmp", delete=False) as akis:
+                        ara = Path(akis.name)
+                        try:
+                            akis.write(jpeg.tobytes())
+                            akis.close()
+                            os.replace(ara, yol)
+                            canli_satir("SON_KARE")
+                        finally:
+                            ara.unlink(missing_ok=True)
+        finally:
+            os.close(kilit)
+    except (OSError, cv2.error):
+        pass  # Önizleme dosyası render çıktısının bir parçası değildir.
+    return 2
+
+
+def onbellek_son_karesi(parca):
+    video = cv2.VideoCapture(str(parca.dosya))
+    try:
+        video.set(cv2.CAP_PROP_POS_FRAMES, parca.son - parca.bas - 1)
+        ok, img = video.read()
+        return img if ok else None
+    finally:
+        video.release()
+
+
+def parca_yaz(baglam, parca, threads, son_kare=None):
     """Sunucu karelerini parçaya göre değil, ortak kare ızgarasına göre oku."""
     baslangic = time.monotonic()
     cekim = baglam.cekimler[parca.indis]
@@ -1515,11 +1560,15 @@ def parca_yaz(baglam, parca, threads):
                 for _ in range(parca.bas):
                     sunucu.okur.kare()
             try:
+                sonraki_kare = 0
                 for kare in range(parca.bas, parca.son):
                     img = baglam.kare_uret(cekim, kare / fps, baglam.ilk_kare)
                     if taslak:
                         img = cv2.resize(img, boyut, interpolation=cv2.INTER_AREA)
                     enc.stdin.write(img.tobytes())
+                    if son_kare is not None and time.monotonic() >= sonraki_kare:
+                        bekle = son_kare_yaz(son_kare, lambda: img)
+                        sonraki_kare = time.monotonic() + bekle
                 enc.stdin.close()
                 boru_kapandi = False
             except BrokenPipeError:
@@ -1585,7 +1634,7 @@ def parca_girdilerini_denetle(baglam, parca, ortak, kimlikler):
         sys.exit(GIRDI_DEGISTI)
 
 
-def isci_parca_yaz(parca, threads):
+def isci_parca_yaz(parca, threads, son_kare=None):
     global _ISCI_CALISIYOR
     _ISCI_CALISIYOR = True
     try:
@@ -1598,7 +1647,7 @@ def isci_parca_yaz(parca, threads):
         if anahtarlar.get(aralik) != parca.dosya.stem:
             sys.exit(GIRDI_DEGISTI)
         parca_girdilerini_denetle(baglam, parca, ortak, kimlikler)
-        return parca_yaz(baglam, parca, threads)
+        return parca_yaz(baglam, parca, threads, son_kare)
     finally:
         _ISCI_CALISIYOR = False
 
@@ -1623,9 +1672,13 @@ def havuzu_kapat(havuz, gorevler, iptal):
 def parcalari_uret(a, baglam, parcalar, isci, threads, ilerleme, ortak, kimlikler):
     eksikler = []
     oku = os.environ.get("MOTOR_KUR_ONBELLEK") != "0"
+    onbellek_kare_yolu = a.son_kare
     for parca in parcalar:
         if oku and parca.dosya.is_file() and video_kare_sayisi(parca.dosya) == parca.son - parca.bas:
             print(f"  çekim {parca.indis + 1}: önbellekten", file=sys.stderr)
+            if onbellek_kare_yolu is not None:
+                son_kare_yaz(onbellek_kare_yolu, lambda: onbellek_son_karesi(parca))
+                onbellek_kare_yolu = None
             ilerleme(parca)
         else:
             eksikler.append(parca)
@@ -1644,7 +1697,7 @@ def parcalari_uret(a, baglam, parcalar, isci, threads, ilerleme, ortak, kimlikle
     if isci == 1:
         for parca in eksikler:
             parca_girdilerini_denetle(baglam, parca, ortak, kimlikler)
-            hazir(parca, parca_yaz(baglam, parca, threads))
+            hazir(parca, parca_yaz(baglam, parca, threads, a.son_kare))
     elif eksikler:
         anahtarlar = {(p.indis, p.bas, p.son): p.dosya.stem for p in eksikler}
         havuz = ProcessPoolExecutor(max_workers=isci, mp_context=multiprocessing.get_context("spawn"),
@@ -1654,7 +1707,7 @@ def parcalari_uret(a, baglam, parcalar, isci, threads, ilerleme, ortak, kimlikle
         try:
             for parca in eksikler:
                 with sigterm_ertele():
-                    gorevler[havuz.submit(isci_parca_yaz, parca, threads)] = parca
+                    gorevler[havuz.submit(isci_parca_yaz, parca, threads, a.son_kare)] = parca
             for gorev in as_completed(gorevler):
                 hazir(gorevler[gorev], gorev.result())
             tamamlandi = True
@@ -1708,6 +1761,27 @@ def onbellek_buda(dizin, parcalar, cekim_sayisi):
             pass
 
 
+CANLI_YAZMA_KILIDI = threading.Lock()
+
+
+def canli_satir(metin):
+    with CANLI_YAZMA_KILIDI:
+        sys.stderr.write(metin + "\n")
+        sys.stderr.flush()
+
+
+def canli_render_araligi(tablo_dizini, ana_dizin):
+    """motor.sh kur: ana tablo, sonra kanca/*/cekimler.json sırasıyla."""
+    kancalar = sorted(p.parent for p in (ana_dizin / "kanca").glob("*/cekimler.json")
+                      if not p.parent.name.startswith(".") and p.is_file())
+    if tablo_dizini == ana_dizin:
+        return (0, 90 if kancalar else 100)
+    if tablo_dizini in kancalar:
+        sira = kancalar.index(tablo_dizini)
+        return 90 + 10 * sira / len(kancalar), 90 + 10 * (sira + 1) / len(kancalar)
+    return None
+
+
 @contextmanager
 def canli_ilerleme(bas):
     durum = SimpleNamespace(tamam=bas, son=None)
@@ -1717,9 +1791,9 @@ def canli_ilerleme(bas):
         while not dur.wait(30):
             son = durum.son
             if son is None:
-                print("  render hazırlanıyor", file=sys.stderr)
+                canli_satir("  render hazırlanıyor")
             else:
-                print(f"  {durum.tamam:5.1f}/{son:.1f} sn", file=sys.stderr)
+                canli_satir(f"  {durum.tamam:5.1f}/{son:.1f} sn")
 
     izleyici = threading.Thread(target=bildir)
     basladi = False
@@ -1757,6 +1831,11 @@ def render(a, baglam, bas, son, araliklar, beklenen, durum):
     dizin = ara / "cekim"
     cikti.parent.mkdir(parents=True, exist_ok=True)
     dizin.mkdir(parents=True, exist_ok=True)
+    if a.son_kare is not None:
+        try:
+            a.son_kare.parent.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            a.son_kare = None
     ara_cikti = yarim_yolu(cikti)
     liste_yolu = dizin / "liste.ffconcat"
     liste = yarim_yolu(liste_yolu)
@@ -1766,8 +1845,16 @@ def render(a, baglam, bas, son, araliklar, beklenen, durum):
     ortak, parcalar, kimlikler = parca_planini_hazirla(baglam, araliklar, dizin)
     wav = ara / f"miks_{bas:g}-{son:g}.wav"
 
+    tamamlanan_kare = 0
+    yuzde_bas, yuzde_son = a.ilerleme_araligi
+
     def ilerleme(parca):
+        nonlocal tamamlanan_kare
         durum.tamam = min(son, durum.tamam + (parca.son - parca.bas) / baglam.fps)
+        if a.ilerleme:
+            tamamlanan_kare += parca.son - parca.bas
+            yuzde = yuzde_bas + (yuzde_son - yuzde_bas) * tamamlanan_kare / beklenen
+            canli_satir(f"ILERLEME {min(99.9, yuzde):.1f}")
 
     try:
         print("ses:", miks(baglam.T, baglam.cekimler, bas, son, wav), file=sys.stderr)
@@ -1779,6 +1866,8 @@ def render(a, baglam, bas, son, araliklar, beklenen, durum):
         for dosya in (liste, ara_cikti, *(parca.yarim for parca in parcalar)):
             dosya.unlink(missing_ok=True)
         sahipsiz_temizle(dizin / "parca.mp4", tumu=True)
+    if a.ilerleme and yuzde_son == 100:
+        canli_satir("ILERLEME 100")
     print(cikti)
 
 
@@ -1835,6 +1924,8 @@ def main():
     ap.add_argument("--crf", type=int, default=17)
     ap.add_argument("--taslak", action="store_true")
     ap.add_argument("--yalniz-ses", action="store_true")
+    ap.add_argument("--son-kare", type=Path, help="render sırasında 540 px JPEG önizleme yolu")
+    ap.add_argument("--ilerleme", action="store_true", help="ILERLEME <yüzde> satırlarını yaz")
     a = ap.parse_args()
     if a.yalniz_ses:
         if a.kare or a.taslak or a.cikti or a.bas != 0 or a.son is not None:
@@ -1850,6 +1941,22 @@ def main():
         render_kaynaklarini_denetle(a, baglam, ())
         png_yaz(baglam)
         return
+
+    tablo_dizini = Path(a.tablo).resolve().parent
+    canli_dizin = os.environ.get("MOTOR_KUR_CANLI_DIZIN")
+    a.ilerleme_araligi = (0, 100)
+    if canli_dizin:
+        ana_dizin = Path(canli_dizin).resolve()
+        if tablo_dizini == ana_dizin:
+            a.ilerleme = True
+            a.son_kare = a.son_kare or Path("ara/cekim/son-kare.jpg")
+        if not a.taslak and not a.cikti and a.bas == 0 and a.son is None:
+            aralik = canli_render_araligi(tablo_dizini, ana_dizin)
+            if aralik is not None:
+                a.ilerleme = True
+                a.ilerleme_araligi = aralik
+    if a.son_kare is not None:
+        a.son_kare = tablo_dizini / a.son_kare
 
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     try:

@@ -174,7 +174,7 @@ describe("metniDondur: dosyalar", () => {
 
 describe("paketiKur: paket.json", () => {
   it("notlu paket: alan sırası şemadandır, baytlar sabit", () => {
-    paketiKur(k, "deneme", { notlar: ["Not 1", "Not | 2"], hashtag: ["#rdr2", "#shorts_2"], sabit_yorum: "Kaynaklar: A ve B.", aciklama: "Satır 1\nSatır 2 ✓", basliklar: ["Bir", "İki", "Üç"] });
+    paketiKur(k, "deneme", { notlar: ["Not 1", "Not | 2"], hashtag: ["#rdr2", "#shorts2"], sabit_yorum: "Kaynaklar: A ve B.", aciklama: "Satır 1\nSatır 2 ✓", basliklar: ["Bir", "İki", "Üç"] });
     const yol = path.join(is, "paket.json");
     expect(fs.readFileSync(yol, "utf8")).toBe(altin("paket-notlu.json"));
     expect(mod(yol)).toBe(0o444);
@@ -319,7 +319,7 @@ describe("üretim koşusu: tam diziler", () => {
         ["kur", AD],
         ["kontrol", AD],
         ["paket", AD],
-      ].map((arg) => ({ ...ortak, arg, env: { ...ortak.env, HOME: "/h" } })),
+      ].map((arg) => ({ ...ortak, arg, env: { ...ortak.env, HOME: "/h", ...(arg[0] === "kur" ? { MOTOR_KUR_CANLI_DIZIN: `isler/${AD}` } : {}) } })),
     );
   });
 
@@ -328,7 +328,7 @@ describe("üretim koşusu: tam diziler", () => {
     // sure_ms: yalnız "bitti" olaylarında; saat enjekte (sabit) olduğundan 0'dır. Başka olayda alan yoktur.
     const dizi = (o: Olay[]) => o.map((x) => [x.tur, x.ileti, x.adim ?? null, x.sure_ms ?? null]);
     expect(dizi(olaylariOku(ur, AD))).toEqual(BEKLENEN_OLAYLAR);
-    expect(dizi(canliOlaylar)).toEqual(BEKLENEN_OLAYLAR);        // yayın ile günlük aynı dizi
+    expect(dizi(canliOlaylar.filter((o) => o.sira > 0))).toEqual(BEKLENEN_OLAYLAR);
     expect(olaylariOku(ur, AD).map((o) => o.sira)).toEqual(BEKLENEN_OLAYLAR.map((_, i) => i + 1));
   });
 

@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { uygulamaKur, type Uygulama } from "../src/ana.js";
+import { olaylariOku } from "../src/durum.js";
 import { SahteAjan, senaryoyuYukle, type SahteAdim } from "./yardimci/sahte-ajan.js";
 import { GERCEK_DEPO, geciciKurulum, karmaCalistirici, kayitliSahteAjan, KAYITLAR, ONAYLI_METIN } from "./yardimci/karma.js";
 import type { SentetikIs } from "./yardimci/sentetik.js";
@@ -191,6 +192,10 @@ describe("uçtan uca", () => {
       // Temizlik ve kayıtlar
       expect(fs.existsSync(path.join(k.isler, ad, "kaynak"))).toBe(true);
       expect(fs.existsSync(path.join(k.isler, ad, "ara", "cekim"))).toBe(true);
+      expect((await c.ist("GET", `/api/is/${ad}/medya/son-kare`)).durum).toBe(200);
+      const olaylar = olaylariOku(k, ad);
+      expect(olaylar.filter((o) => o.ek?.cesit === "ses_zarfi")).toHaveLength(1);
+      expect(olaylar.some((o) => o.ilerleme !== undefined || o.ek?.cesit === "son_kare")).toBe(false);
       const satirlar = fs.readFileSync(k.islenen, "utf8").split("\n").filter((x) => x.trim() !== "");
       expect(satirlar).toHaveLength(1);
       expect(JSON.parse(satirlar[0]!)).toMatchObject({ oyun: "Red Dead Redemption 2", aday, durum: "inceleme" });

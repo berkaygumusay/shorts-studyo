@@ -662,3 +662,68 @@ describe("turSec ve konu aşaması", () => {
     expect(fs.readFileSync(KAYNAK_DOSYASI, "utf8")).not.toContain("onayla");
   });
 });
+
+describe("canlı tarama", () => {
+  it("tarama videolarını ve alt aşama geçişlerini günlüğe sırasıyla yazar", async () => {
+    const baslik = " <em>ham</em> " + "x".repeat(290);
+    motor = new Motor(k, async (komut, arg, s) => {
+      const sonuc = await calistirici(komut, arg, s);
+      if (arg[0] === "tara") {
+        const yol = sonuc.out.trim().split("\n").at(-1)!.slice(3);
+        const [ilk, ikinci] = fs.readFileSync(yol, "utf8").split("\n");
+        const kayit = JSON.parse(ilk!);
+        kayit.videolar[0].baslik = "\u202E" + baslik;
+        kayit.videolar[0].kanal = "K\u0007";
+        kayit.videolar[0].url = "https://example.invalid/yaniltici";
+        fs.writeFileSync(yol, [JSON.stringify(kayit), ikinci, ilk].join("\n") + "\n");
+      }
+      return sonuc;
+    }, { HOME: "/h" });
+    const { akis, kimlik } = await turBekliyor();
+    akis.turSec(kimlik, "gizem");
+    await sira.bosalt();
+    const olaylar = kesifOlaylariOku(k, kimlik);
+    const videolar = olaylar.filter((o) => o.ek?.cesit === "bulunan_video");
+    expect(videolar.map((o) => o.ek)).toEqual([
+      { cesit: "bulunan_video", id: "AAAAAAAAAAA", baslik: baslik.slice(0, 300), kanal: "K",
+        url: "https://www.youtube.com/watch?v=AAAAAAAAAAA", kucuk_resim_url: "https://i.ytimg.com/vi/AAAAAAAAAAA/mqdefault.jpg" },
+      { cesit: "bulunan_video", id: "BBBBBBBBBBB", baslik: "Tarama videosu iki", kanal: "K",
+        url: "https://www.youtube.com/watch?v=BBBBBBBBBBB", kucuk_resim_url: "https://i.ytimg.com/vi/BBBBBBBBBBB/mqdefault.jpg" },
+    ]);
+    expect(olaylar.flatMap((o) => o.ek?.cesit === "kesif_asamasi" ? [o.ek.asama] : [])).toEqual(["tarama", "dogrulama", "siralama"]);
+    expect(videolar.every((o) => o.sira > 0)).toBe(true);
+    expect(kesifOku(k, kimlik)).toMatchObject({
+      kesif_asamasi: null, tarama_baslangici: new Date(simdi).toISOString(), hata_asamasi: null, kalan_sure_tahmini_ms: null,
+    });
+  });
+
+  it("aynı alt aşamanın geçmiş ortancasını döner ve hata aşamasını saklar", async () => {
+    for (const sure of [2000, 8000, 3000]) {
+      motor = new Motor(k, async (komut, arg, s) => {
+        if (arg[0] === "tara") simdi += sure;
+        return calistirici(komut, arg, s);
+      }, { HOME: "/h" });
+      const { akis, kimlik } = await turBekliyor();
+      akis.turSec(kimlik, "gizem");
+      await sira.bosalt();
+    }
+    let tahminler: (number | null | undefined)[] = [];
+    motor = new Motor(k, async (komut, arg, s) => {
+      if (arg[0] === "tara") await taramada();
+      if (arg[0] === "dogrula") return { kod: 2, out: "", err: "doğrulama başarısız" };
+      return calistirici(komut, arg, s);
+    }, { HOME: "/h" });
+    const { akis, kimlik } = await turBekliyor();
+    const taramada = () => {
+      const ilk = akis.oku(kimlik);
+      expect(ilk?.kesif_asamasi).toBe("tarama");
+      tahminler = [ilk?.kalan_sure_tahmini_ms];
+      simdi += 1100;
+      tahminler.push(akis.oku(kimlik)?.kalan_sure_tahmini_ms);
+    };
+    akis.turSec(kimlik, "gizem");
+    await sira.bosalt();
+    expect(tahminler).toEqual([3000, 1900]);
+    expect(kesifOku(k, kimlik)).toMatchObject({ durum: "hata", kesif_asamasi: null, hata_asamasi: "dogrulama", kalan_sure_tahmini_ms: null });
+  });
+});

@@ -36,6 +36,7 @@ describe("ajan izinleri", () => {
     const kurgu = [...metin, j("taslak"), j("zaman", "anlatim.json")];
     expect(okunurYollar("tur", is, { kontrolDahil: true })).toEqual([]);
     expect(okunurYollar("konu", is, { kontrolDahil: false })).toEqual([]);
+    expect(okunurYollar("yayin_oner", is, { kontrolDahil: true })).toEqual([]);
     expect(okunurYollar("metin", null, { kontrolDahil: false })).toEqual([]);
     for (const a of ["metin", "metin_duzelt", "metin_denetle"] as const) expect(okunurYollar(a, is, { kontrolDahil: true })).toEqual(metin);
     expect(okunurYollar("kurgu", is, { kontrolDahil: true })).toEqual(kurgu);
@@ -49,7 +50,7 @@ describe("ajan izinleri", () => {
     const web = ["WebSearch", "WebFetch"];
     expect(ASAMA_ARACLARI).toEqual({
       tur: web, konu: web, metin: [...oku, ...web], metin_duzelt: [...oku, ...web], metin_denetle: [...oku, ...web],
-      kurgu: oku, kurgu_duzelt: oku, kurgu_bak: oku,
+      kurgu: oku, kurgu_duzelt: oku, kurgu_bak: oku, yayin_oner: [],
     });
     expect(TUM_ARACLAR).toContain("Bash");
     for (const l of Object.values(ASAMA_ARACLARI)) for (const y of ["Bash", "Task", "Agent", "NotebookEdit", "Write", "Edit", "MultiEdit"]) expect(l).not.toContain(y);

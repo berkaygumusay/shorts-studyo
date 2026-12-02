@@ -265,6 +265,56 @@ describe("YouTube yerel API", () => {
     expect(dosyaSonu()).toHaveLength(3);
   });
 
+  it("Gizli yükleme bekleyen yayın seçimini kullanır", async () => {
+    const taban = "http://127.0.0.1:12345";
+    Object.assign(env, { GOOGLE_JETON_URL: taban + "/token", YOUTUBE_YUKLEME_URL: taban + "/upload" });
+    baslat();
+    isHazirla();
+    kanaliHazirla();
+    const metadata = vi.fn();
+    vi.stubGlobal("fetch", async (url: URL, g: RequestInit) => {
+      if (url.pathname === "/token") return Response.json({ access_token: ERISIM });
+      if (url.pathname === "/upload/videos") {
+        metadata(JSON.parse(String(g.body)));
+        return new Response(null, { headers: { location: taban + "/session" } });
+      }
+      for await (const _ of g.body as unknown as AsyncIterable<Uint8Array>) { /* video akışını tüket */ }
+      return Response.json({ id: VIDEO });
+    });
+    let coz!: () => void;
+    const engel = new Promise<void>((resolve) => { coz = resolve; });
+    const calisan = u.sira.ekle("is:baska", () => engel);
+    try {
+      const secim = { baslik: "Yeni başlık", aciklama: "Yeni açıklama", hashtag: ["#Yeni"] };
+      expect(await istek("/api/is/ornek/yayin/secim", secim)).toMatchObject({ durum: 200, govde: secim });
+      expect(fs.existsSync(path.join(u.k.isler, "ornek", "yayin-secim.json"))).toBe(false);
+      await yukle();
+      await vi.waitFor(() => expect(metadata).toHaveBeenCalledWith(expect.objectContaining({
+        snippet: expect.objectContaining({ title: secim.baslik, description: secim.aciklama, tags: ["Yeni"] }),
+        status: expect.objectContaining({ privacyStatus: "private" }),
+      })));
+    } finally {
+      coz();
+      await calisan;
+    }
+    await vi.waitFor(async () => expect((await yuklemeDurumu()).govde.durum).toBe("bitti"));
+    expect(gorunen.join("\n")).not.toContain("Seçili kapak uygulanamadı");
+  });
+
+  it("YAYIN.md ve klip künyesi yoksa yüklemeyi başlatmaz", async () => {
+    baslat();
+    isHazirla();
+    kanaliHazirla();
+    fs.unlinkSync(path.join(u.k.inceleme, PAKET, "YAYIN.md"));
+    fs.writeFileSync(path.join(u.k.isler, "ornek", "yayin-secim.json"), JSON.stringify({
+      baslik: "Başlık", aciklama: "Açıklama", hashtag: [], kapak: 1,
+    }));
+    const getir = vi.fn();
+    vi.stubGlobal("fetch", getir);
+    expect(await istek("/api/is/ornek/yukle", { onay: "ornek" })).toMatchObject({ durum: 409, govde: { kod: "kunye_yok" } });
+    expect(getir).not.toHaveBeenCalled();
+  });
+
   it("§4.18 kaydı yazılamazsa yükleme uyarıyla biter ve sunucu yeniden açılınca kopya engellenir", async () => {
     const dizin = path.join(kok, "salt-okunur");
     fs.mkdirSync(dizin, { mode: 0o500 });
