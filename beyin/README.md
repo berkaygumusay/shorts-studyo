@@ -3,7 +3,7 @@
 Bu klasör projenin **tek giriş noktasıdır**. Claude Code, Codex ya da bir insan projeyi ilk kez açtığında önce burayı okur.
 Kod değil, bilgi tutar: ne yapıyoruz, nasıl çalışıyor, nerede kaldık, neden böyle karar verdik.
 
-Son güncelleme: 2026-12-01 (ilk TikTok yayınları ve performans takibi).
+Son güncelleme: 2026-12-02 (ilk YouTube Shorts ve TikTok denetimlerinin kapanışı).
 
 ## Okuma sırası
 
