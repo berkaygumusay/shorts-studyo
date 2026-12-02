@@ -150,43 +150,50 @@ export function logBlockedLocalResource(message) {
 
 // Serialized by Playwright. Keep the setter's stack inspection independent of page globals.
 function protectPage(origin) {
-  const { defineProperty, freeze } = Object;
+  const { defineProperty, freeze, preventExtensions } = Object;
   const warn = console.warn.bind(console);
   const { captureStackTrace } = Error;
-  const split = Function.call.bind(String.prototype.split);
-  const startsWith = Function.call.bind(String.prototype.startsWith);
-  const slice = Function.call.bind(String.prototype.slice);
-  const exec = Function.call.bind(RegExp.prototype.exec);
+  const apply = Reflect.apply;
+  const PageURL = URL;
   const decode = decodeURIComponent;
-  const frameURL = /^\s*at (?:.* \(|async )?(https?:\/\/\S+):\d+:\d+\)?$/;
-  const pagePrefix = origin + '/';
+  let slotTrace;
 
-  // Use V8's native stack formatting and retain every frame, even in deep callbacks.
   function lock(object, name, value = object[name]) {
     defineProperty(object, name, { value, writable: false, configurable: false });
   }
-  lock(Error, 'prepareStackTrace');
+  function trustedFrames(frames) {
+    if (!frames.length) return false;
+    for (let i = 0; i < frames.length; i++) {
+      const frame = frames[i];
+      const file = frame.getFileName();
+      if (frame.isEval() || typeof file !== 'string' || !file) return false;
+      const url = new PageURL(file);
+      if (i === 0 && (url.protocol !== 'http:' || url.origin !== origin)) return false;
+      const path = decode(url.pathname);
+      if (path === '/@film/src/sahne.js' || path === '/@film/src/kapak.js') return false;
+    }
+    return true;
+  }
+
+  lock(Error, 'prepareStackTrace', (error, frames) => {
+    if (error === slotTrace) return trustedFrames(frames);
+    // Ordinary errors retain a readable stack without exposing the CallSite objects.
+    return [Error.prototype.toString.call(error), ...frames.map(frame => `    at ${frame}`)].join('\n');
+  });
+  lock(Error, 'captureStackTrace', captureStackTrace);
   lock(Error, 'stackTraceLimit', Infinity);
 
   function fromTrustedPage(setter) {
     const trace = { __proto__: null };
-    captureStackTrace(trace, setter);
-    let pageFrame = false;
-    const frames = split(trace.stack, '\n');
-    for (let i = 1; i < frames.length; i++) {
-      const match = exec(frameURL, frames[i]);
-      if (!match) continue;
-      if (!startsWith(match[1], pagePrefix)) {
-        if (!pageFrame) return false;
-        continue;
-      }
-      pageFrame = true;
-      const urlPath = split(split(slice(match[1], origin.length), '?')[0], '#')[0];
-      let path;
-      try { path = decode(urlPath); } catch { return false; }
-      if (path === '/@film/src/sahne.js' || path === '/@film/src/kapak.js') return false;
+    slotTrace = trace;
+    try {
+      captureStackTrace(trace, setter);
+      return trace.stack === true;
+    } catch {
+      return false;
+    } finally {
+      slotTrace = undefined;
     }
-    return pageFrame;
   }
 
   let ready = false;
@@ -206,14 +213,28 @@ function protectPage(origin) {
     });
   }
 
-  for (const name of [
-    'CanvasRenderingContext2D', 'OffscreenCanvasRenderingContext2D', 'HTMLCanvasElement',
-    'OffscreenCanvas', 'Path2D', 'CanvasGradient', 'CanvasPattern', 'ImageData', 'FontFace', 'FontFaceSet', 'Date',
-  ]) {
-    const constructor = globalThis[name];
+  for (const constructor of [globalThis.HTMLCanvasElement, globalThis.OffscreenCanvas]) {
     if (!constructor) continue;
-    freeze(constructor.prototype);
-    lock(globalThis, name, freeze(constructor));
+    const prototype = constructor.prototype;
+    const getContext = prototype.getContext;
+    lock(prototype, 'getContext', freeze(function getProtectedContext(...args) {
+      const context = apply(getContext, this, args);
+      preventExtensions(this);
+      if (context !== null) preventExtensions(context);
+      return context;
+    }));
+  }
+  for (const name of [
+    'Object', 'Function', 'Array', 'String', 'Number', 'Boolean', 'Symbol',
+    'Map', 'Set', 'WeakMap', 'WeakSet', 'Promise', 'JSON', 'Math', 'Reflect', 'Proxy',
+    'RegExp', 'Date', 'Error', 'Response', 'Request', 'Headers', 'URL', 'TextEncoder', 'TextDecoder',
+    'CanvasRenderingContext2D', 'OffscreenCanvasRenderingContext2D', 'HTMLCanvasElement',
+    'OffscreenCanvas', 'Path2D', 'CanvasGradient', 'CanvasPattern', 'ImageData', 'FontFace', 'FontFaceSet',
+  ]) {
+    const builtin = globalThis[name];
+    if (!builtin) continue;
+    if (builtin.prototype) freeze(builtin.prototype);
+    lock(globalThis, name, freeze(builtin));
   }
   if (globalThis.document?.fonts) lock(document, 'fonts', freeze(document.fonts));
   if (globalThis.requestAnimationFrame) lock(globalThis, 'requestAnimationFrame', freeze(requestAnimationFrame));

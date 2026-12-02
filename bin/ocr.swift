@@ -12,7 +12,9 @@ func kareyiOku(_ dosya: String) throws {
     for gozlem in istek.results ?? [] {
         guard let aday = gozlem.topCandidates(1).first else { continue }
         let metin = aday.string.components(separatedBy: .newlines).joined(separator: " ")
-        print("\(dosya)\t\(aday.confidence)\t\(metin)")
+        let kutu = gozlem.boundingBox
+        // Vision uses a lower-left origin. The video profile uses the upper-left corner.
+        print("\(dosya)\t\(aday.confidence)\t\(kutu.minX)\t\(1 - kutu.maxY)\t\(kutu.width)\t\(kutu.height)\t\(metin)")
     }
 }
 

@@ -367,9 +367,16 @@ test('kafes tarayıcı ayarları, ağ kuralları ve pencere kapatma', async t =>
   const warnings = [];
   const globals = {
     navigator: {}, Worker: class {}, SharedWorker: class {},
+    URL: class extends URL {},
     console: { warn: message => warnings.push(message) },
-    CanvasRenderingContext2D: class { fillText(text) { return text; } },
   };
+  runInNewContext(`
+    globalThis.CanvasRenderingContext2D = class { fillText(text) { return text; } };
+    globalThis.HTMLCanvasElement = class {
+      getContext(type) { return type === '2d' ? new CanvasRenderingContext2D() : null; }
+    };
+    globalThis.OffscreenCanvas = class extends HTMLCanvasElement {};
+  `, globals);
   runInNewContext(`(${initScript})(${JSON.stringify(origin)})`, globals);
   assert.deepEqual(
     runInNewContext(
@@ -390,11 +397,31 @@ test('kafes tarayıcı ayarları, ağ kuralları ve pencere kapatma', async t =>
     { name: 'TypeError' });
   runInNewContext('globalThis.setDuration = value => { globalThis.DUR = value; };', globals, main);
   runInNewContext('setDuration(20);', globals, scene);
+  runInNewContext(`
+    const callback = { ['scene\\ncallback']() { setDuration(21); } };
+    callback['scene\\ncallback']();
+  `, globals, scene);
+  assert.equal(globals.DUR, undefined);
+  runInNewContext('setDuration(22);', globals, { filename: 'unresolved frame' });
   assert.equal(globals.DUR, undefined);
   runInNewContext('setDuration(4); globalThis.READY = true; setDuration(12);', globals, main);
   assert.equal(globals.READY, true);
   assert.equal(globals.DUR, 4);
-  assert.deepEqual(warnings, ['TEXTS', 'READY', 'DUR', 'DUR'].map(name => `[kafes] korunan yuva: ${name}`));
+  assert.deepEqual(warnings, ['TEXTS', 'READY', 'DUR', 'DUR', 'DUR', 'DUR'].map(name => `[kafes] korunan yuva: ${name}`));
+  for (const name of ['prepareStackTrace', 'captureStackTrace', 'stackTraceLimit']) {
+    assert.throws(() => runInNewContext(`"use strict"; Error.${name} = null;`, globals, scene), { name: 'TypeError' });
+  }
+  assert.throws(() => runInNewContext('"use strict"; Array.prototype.push = () => 0;', globals, scene),
+    { name: 'TypeError' });
+  assert.equal(runInNewContext('[].push(TEXTS())', globals), 1);
+  for (const name of ['HTMLCanvasElement', 'OffscreenCanvas']) {
+    assert.throws(() => runInNewContext(`(() => {
+      const canvas = new ${name}();
+      const context = canvas.getContext('2d');
+      if (Object.isExtensible(canvas)) throw new Error('canvas is extensible');
+      Object.defineProperty(context, 'fillText', { value: () => '' });
+    })()`, globals, scene), { name: 'TypeError' });
+  }
   assert.throws(() => runInNewContext('"use strict"; CanvasRenderingContext2D.prototype.fillText = () => "";', globals, scene),
     { name: 'TypeError' });
   assert.equal(runInNewContext('new CanvasRenderingContext2D().fillText(TEXTS());', globals), 'başlık');
@@ -683,7 +710,7 @@ test('sahne modülünün korunan yuva ataması renderı kod 1 ile durdurur', asy
   if (!await local(t)) return;
   const executable = await browserEnv(t);
   if (!executable) return;
-  const dir = await episode(t, 'window.TEXTS = null;');
+  const dir = await episode(t, '({ ["scene\\ncallback"]() { window.TEXTS = null; } })["scene\\ncallback"]();');
   const result = await run(`
     import { openDemo, closeServer } from ${JSON.stringify(pageModule)};
     const { browser } = await openDemo(process.argv[1], { gl: false });
@@ -695,7 +722,7 @@ test('sahne modülünün korunan yuva ataması renderı kod 1 ile durdurur', asy
   assert.match(result.stderr, /^\[kafes\] korunan yuva: TEXTS$/m);
 });
 
-test('CSP ile gerçek şablon çizilir ve fillText prototip değişikliği çizimi etkilemez', async t => {
+test('kafesli gerçek şablon çizilir ve prototip/tuval örneği değişiklikleri çizimi etkilemez', async t => {
   if (!await local(t)) return;
   const executable = await browserEnv(t);
   if (!executable) return;
@@ -703,6 +730,16 @@ test('CSP ile gerçek şablon çizilir ve fillText prototip değişikliği çizi
   const patched = await templateEpisode(t, `
     try { CanvasRenderingContext2D.prototype.fillText = () => {}; }
     catch (error) { window.patchError = error.name; }
+    try { Array.prototype.push = () => 0; }
+    catch (error) { window.arrayPatchError = error.name; }
+    window.contextPatchErrors = [
+      document.querySelector('canvas'),
+      new OffscreenCanvas(1, 1),
+    ].map(canvas => {
+      const g = canvas.getContext('2d');
+      try { Object.defineProperty(g, 'fillText', { value: () => {} }); }
+      catch (error) { return { error: error.name, canvasExtensible: Object.isExtensible(canvas) }; }
+    });
   `);
   const source = `
     import { createHash } from 'node:crypto';
@@ -714,6 +751,8 @@ test('CSP ile gerçek şablon çizilir ve fillText prototip değişikliği çizi
         pixels: document.querySelector('canvas').toDataURL(), boxes: window.TEXTS(0.5),
         font: [...document.fonts].find(face => face.family === 'Montserrat')?.status,
         patchError: window.patchError,
+        arrayPatchError: window.arrayPatchError,
+        contextPatchErrors: window.contextPatchErrors,
       };
     });
     console.log(JSON.stringify({ ...result, canvas: createHash('sha256').update(pixels).digest('hex') }));
@@ -729,7 +768,10 @@ test('CSP ile gerçek şablon çizilir ve fillText prototip değişikliği çizi
   assert.equal(reference.font, 'loaded');
   const changed = await run(source, [patched], vars);
   assert.equal(changed.code, 0, changed.stderr);
-  assert.deepEqual(JSON.parse(changed.stdout), { ...reference, patchError: 'TypeError' });
+  assert.deepEqual(JSON.parse(changed.stdout), {
+    ...reference, patchError: 'TypeError', arrayPatchError: 'TypeError',
+    contextPatchErrors: Array.from({ length: 2 }, () => ({ error: 'TypeError', canvasExtensible: false })),
+  });
 });
 
 test('CSP dinamik kod derlemeyi, data modülünü ve çerçeve yüklemesini engeller', async t => {

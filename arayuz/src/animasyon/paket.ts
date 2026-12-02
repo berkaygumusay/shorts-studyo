@@ -16,7 +16,7 @@ export const BolumPaketi = z.strictObject({
     instagram: z.literal("publish/instagram.mp4").optional(),
   }),
   kapak: z.literal("publish/cover.jpg"),
-  baslik: z.string().min(1),
+  baslik: z.string().min(1).max(100), // §4.20: YouTube başlığı en çok 100 karakter
   aciklama: z.string(),
   hashtag: z.array(PaketHashtag).max(15),
 });

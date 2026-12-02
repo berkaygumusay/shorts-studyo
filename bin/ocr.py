@@ -35,7 +35,10 @@ def ocr_ikili() -> Path | None:
         return None
 
 
-def kareleri_oku(kareler: list[Path]) -> list[tuple[Path, float, str]] | None:
+Kutu = tuple[float, float, float, float]
+
+
+def kareleri_oku(kareler: list[Path], *, kutulu: bool = False) -> list[tuple[Path, float, str] | tuple[Path, float, str, Kutu]] | None:
     ikili = ocr_ikili()
     if ikili is None:
         return None
@@ -46,11 +49,15 @@ def kareleri_oku(kareler: list[Path]) -> list[tuple[Path, float, str]] | None:
     yollar = set(kareler)
     satirlar = []
     for satir in sonuc.stdout.decode("utf-8").splitlines():
-        dosya, guven, metin = satir.split("\t", 2)
+        dosya, guven, x, y, w, h, metin = satir.split("\t", 6)
         yol, deger = Path(dosya), float(guven)
-        if yol not in yollar or not 0 <= deger <= 1:
+        sol, ust, genislik, yukseklik = kutu = (float(x), float(y), float(w), float(h))
+        if (yol not in yollar or not 0 <= deger <= 1
+                or not (0 < genislik <= 1 and 0 < yukseklik <= 1
+                        and -1e-9 <= sol <= 1 - genislik + 1e-9
+                        and -1e-9 <= ust <= 1 - yukseklik + 1e-9)):
             raise ValueError("geçersiz OCR satırı")
-        satirlar.append((yol, deger, metin))
+        satirlar.append((yol, deger, metin, kutu) if kutulu else (yol, deger, metin))
     return satirlar
 
 

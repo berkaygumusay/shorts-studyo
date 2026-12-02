@@ -2,6 +2,13 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-12-03 — [BID] OCR yayın kapısı ve render kafesi
+
+- `arka/is-sil` çalışma ağacında OCR, onaysız sözcüğü, kendi aralığında okunmayan cümleyi, profilin güvenli alanı dışındaki yazıyı ve eksik program adı veya künyeyi ayrı nedenlerle reddediyor. Stüdyo Türkçe ret iletisini ve kare sayısı ile süreyi bölüm olayına yazıyor.
+- Kafes korunan yuvaları yapısal V8 çağrı noktalarıyla denetliyor. Yerleşik kurucular ve prototipler donduruluyor. Canvas ve OffscreenCanvas örneklerine ve bağlamlarına yeni özellik eklenmesi engelleniyor.
+- 36 odaklı Python testi, 38 animasyon TypeScript testi, tür denetimi ve 21 bayraksız Node testi geçti. Tam TypeScript koşusunda 1.406 test geçti, 8 atlandı. Kalan 18 başarısız test ve loopback hatası temiz `770130a` tabanında da görüldü. Geniş Python koşusundaki 69 başarısız test ve 5 kurulum hatası da aynı testlerde tabanda yeniden görüldü.
+- Kafeste 6 test geçti, 11 gerçek Chromium testi loopback `EPERM` nedeniyle atlandı. Ayrı Chromium başlatma denemesi macOS Mach port izninde durdu. Bayraksız s004 zamanlaması kayıtlı dosyayla aynı üretildi. Tam s004 kontrolü tarayıcı adımında loopback iznine takıldı. Swift derlendi ve deneme videosundan 7 kare çıkarıldı. Vision okuma hatasında OCR kapısı çıkış 2 ile reddetti. Commit oluşturulmadı.
+
 ## 2026-12-03 — [BID] b11c2b bölüm yapımı ve Gizli yükleme
 
 - `arka/is-sil` çalışma ağacına metin ve ücret onayı, Cartesia sesi, ses zamanlaması, lisanslı müzik seçimi, yapım, OCR, karışım ve bölüm paketi eklendi. Geçici yapımın görüntüsü, kapak ve künye dahil OCR'dan geçince platform teslimleri hazırlanıyor.
