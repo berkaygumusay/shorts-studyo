@@ -83,6 +83,7 @@ export class YoutubeYukleme {
 
   yuklemeDurumu(ad: string, kayit: IsKaydi): YuklemeDurumu {
     const durum = this.bellektenOku(ad, kayit);
+    if (durum?.hata?.kod === "kayit_yazilamadi") return { ...durum };
     const yukleme = this.kayitliYukleme(kayit) ?? durum?.yukleme ?? null;
     if (durum !== undefined) return { ...durum, yukleme };
     return { durum: yukleme === null ? "yok" : "bitti", yuzde: yukleme === null ? null : 100, hata: null, yukleme };
@@ -93,7 +94,9 @@ export class YoutubeYukleme {
     if (this.aktif.has(ad)) throw new Cakisma("bu işin YouTube yüklemesi sürüyor", "kullanimda");
     const video = videoBilgisi(this.o.k, ad, kayit);
     const onceki = this.kayitliYukleme(kayit) ?? this.bellektenOku(ad, kayit)?.yukleme ?? null;
-    if (onceki !== null && girdi.yeniden !== true) throw new Cakisma("iş daha önce YouTube'a yüklendi", "zaten_yuklendi");
+    if (girdi.yeniden !== true && (onceki !== null || this.kota.yuklemeVar(video.kimlik, kayit.olusturma))) {
+      throw new Cakisma("iş daha önce YouTube'a yüklendi", "zaten_yuklendi");
+    }
     if (!this.oauth.istemciVar()) throw new YoutubeHatasi("istemci_yok");
     const kanallar = this.oauth.kanallar();
     if (girdi.kanal_kimligi === undefined && kanallar.length > 1) throw new GecersizGirdi("yükleme için bir YouTube kanalı seçin");
@@ -138,13 +141,14 @@ export class YoutubeYukleme {
   ): Promise<void> {
     try {
       const dosya = await fs.promises.open(video.dosya, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
-      let id: string;
+      let yukleme: Yukleme;
+      let yazim: Promise<void> | undefined;
       try {
         const st = await dosya.stat();
         if (!st.isFile() || st.nlink !== 1 || st.size === 0 || st.dev !== video.kimlikBilgisi.dev || st.ino !== video.kimlikBilgisi.ino) {
           throw new YoutubeHatasi("ag_hatasi", "Paket videosu değişti ya da okunamadı.");
         }
-        id = await this.api.videoYukle({
+        const id = await this.api.videoYukle({
           ...video,
           dosya,
           boyut: st.size,
@@ -158,15 +162,27 @@ export class YoutubeYukleme {
           ilerleme: (yuzde) => { durum.durum = "yukleniyor"; durum.yuzde = yuzde; },
           gonderildi: () => { durum.durum = "isleniyor"; durum.yuzde = 100; },
         });
+        yukleme = {
+          video_id: id, url: `https://youtu.be/${id}`, gorunurluk: "gizli",
+          kanal: kanal.etiket, zaman: this.saat().toISOString(),
+        };
+        yazim = this.kota.yuklemeEkle(video.kimlik, id, yukleme.zaman);
       } finally {
         await dosya.close();
       }
-      const yukleme: Yukleme = {
-        video_id: id, url: `https://youtu.be/${id}`, gorunurluk: "gizli",
-        kanal: kanal.etiket, zaman: this.saat().toISOString(),
-      };
+      const { video_id: id } = yukleme;
       durum.yukleme = yukleme;
-      kaydiYaz(kayitYolunuDogrula(this.o.k, yol), video.kimlik, yukleme);
+      // Korunan iş köküne yazım sıraya alındıysa §4.18 kaydından önce boşaltılır.
+      await yazim;
+      try {
+        kaydiYaz(kayitYolunuDogrula(this.o.k, yol), video.kimlik, yukleme);
+      } catch {
+        const ileti = `Video Gizli yüklendi (kimlik ${id}) ama yükleme kaydı yazılamadı`;
+        durum.durum = "bitti";
+        durum.hata = { kod: "kayit_yazilamadi", ileti };
+        this.olay(ad, "durum", ileti);
+        return;
+      }
       if (video.kapak !== null) {
         try {
           const { yol: kapakYolu } = paketMedyaYolu(this.o.k, video.kimlik, ad, `kapak-${video.kapak}`);

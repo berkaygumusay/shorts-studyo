@@ -96,6 +96,14 @@ function isHazirla(ek: Partial<typeof IS> = {}, gecti = true, kapak = false) {
   }
 }
 
+function kanaliHazirla() {
+  const depo = anahtarZinciri(env);
+  depo.yaz("istemci", JSON.stringify({ client_id: KIMLIK, client_secret: SIR, kanallar: [KANAL] }));
+  depo.yaz(`kanal:${KANAL}`, JSON.stringify({
+    kanal_kimligi: KANAL, baslik: "Örnek kanal", etiket: "@ornek_kanal", client_id: KIMLIK, refresh_token: YENILEME,
+  }));
+}
+
 beforeEach(() => {
   kok = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "youtube-b10-")));
   kayitYolu = path.join(kok, "yuklemeler.jsonl");
@@ -202,12 +210,7 @@ describe("YouTube yerel API", () => {
     });
     baslat();
     isHazirla();
-    await istek("/api/youtube/istemci", istemci());
-    const depo = anahtarZinciri(env);
-    depo.yaz("istemci", JSON.stringify({ client_id: KIMLIK, client_secret: SIR, kanallar: [KANAL] }));
-    depo.yaz(`kanal:${KANAL}`, JSON.stringify({
-      kanal_kimligi: KANAL, baslik: "Örnek kanal", etiket: "@ornek_kanal", client_id: KIMLIK, refresh_token: YENILEME,
-    }));
+    kanaliHazirla();
     const dosyaSonu = () => fs.readFileSync(kayitYolu, "utf8").trim().split("\n");
     fs.writeFileSync(kayitYolu, "bozuk satır");
     let jetonIstekleri = 0;
@@ -234,21 +237,88 @@ describe("YouTube yerel API", () => {
       return Response.json({ id: VIDEO });
     });
     vi.stubGlobal("fetch", fetch);
+    let kosuyuBitir!: () => void;
+    const kosu = u.sira.ekle("test-kosu", () => new Promise<void>((coz) => { kosuyuBitir = coz; }));
     try {
       await yukle();
       await vi.waitFor(async () => expect((await yuklemeDurumu()).govde.durum).toBe("isleniyor"));
       expect(await istek("/api/is/ornek/yukle", { onay: "ornek", yeniden: true })).toMatchObject({ durum: 409, govde: { kod: "kullanimda" } });
+      aktarimiBitir();
+      await vi.waitFor(async () => expect((await yuklemeDurumu()).govde).toMatchObject({ durum: "isleniyor", yukleme: { video_id: VIDEO } }));
+      expect(dosyaSonu()).toEqual(["bozuk satır"]);
     } finally {
       aktarimiBitir();
+      kosuyuBitir();
+      await kosu;
     }
     await vi.waitFor(async () => expect((await yuklemeDurumu()).govde.durum).toBe("bitti"));
     expect(jetonIstekleri).toBe(2);
     expect(dosyaSonu()[0]).toBe("bozuk satır");
-    expect(JSON.parse(dosyaSonu()[1]!)).toMatchObject({ paket: PAKET, video_id: VIDEO, gorunurluk: "gizli", kanal: "@ornek_kanal" });
+    const satir = JSON.parse(dosyaSonu()[1]!);
+    expect(satir).toMatchObject({ paket: PAKET, video_id: VIDEO, gorunurluk: "gizli", kanal: "@ornek_kanal" });
+    expect(JSON.parse(fs.readFileSync(path.join(u.k.isler, ".arayuz-youtube.json"), "utf8"))).toEqual({
+      gun: expect.any(String), harcanan: 1600, yuklenenler: { [PAKET]: { video_id: VIDEO, zaman: satir.zaman } },
+    });
     expect(await istek("/api/is/ornek/yukle", { onay: "ornek" })).toMatchObject({ durum: 409, govde: { kod: "zaten_yuklendi" } });
     expect((await istek("/api/is/ornek/yukle", { onay: "ornek", yeniden: true })).durum).toBe(202);
     await vi.waitFor(async () => expect((await yuklemeDurumu()).govde.durum).toBe("bitti"));
     expect(dosyaSonu()).toHaveLength(3);
+  });
+
+  it("§4.18 kaydı yazılamazsa yükleme uyarıyla biter ve sunucu yeniden açılınca kopya engellenir", async () => {
+    const dizin = path.join(kok, "salt-okunur");
+    fs.mkdirSync(dizin, { mode: 0o500 });
+    kayitYolu = path.join(dizin, "yuklemeler.jsonl");
+    Object.assign(env, {
+      MOTOR_YUKLEME_KAYDI: kayitYolu,
+      GOOGLE_JETON_URL: "http://127.0.0.1:12345/token",
+      YOUTUBE_YUKLEME_URL: "http://127.0.0.1:12345/upload",
+    });
+    let saat = new Date("2026-12-02T07:59:59Z");
+    const secenekler = { saat: () => saat };
+    baslat(secenekler);
+    isHazirla();
+    kanaliHazirla();
+
+    const ac = fs.openSync;
+    const acma = process.getuid?.() === 0 ? vi.spyOn(fs, "openSync").mockImplementation((...g) => {
+      if (g[0] === kayitYolu && typeof g[1] === "number" && (g[1] & fs.constants.O_CREAT) !== 0) throw new Error("EACCES");
+      return ac(...g);
+    }) : undefined;
+    const fetch = vi.fn(async (url: URL) => {
+      if (url.pathname === "/token") return Response.json({ access_token: ERISIM });
+      if (url.pathname === "/upload/videos") return new Response(null, { headers: { location: "http://127.0.0.1:12345/session" } });
+      expect(url.pathname).toBe("/session");
+      return Response.json({ id: VIDEO });
+    });
+    vi.stubGlobal("fetch", fetch);
+    const ileti = `Video Gizli yüklendi (kimlik ${VIDEO}) ama yükleme kaydı yazılamadı`;
+    const olaylar: { tur: string; ileti: string }[] = [];
+    const ayril = u.yayin.abone("is:ornek", ({ tur, ileti }) => olaylar.push({ tur, ileti }));
+    try {
+      await yukle();
+      await vi.waitFor(async () => expect((await yuklemeDurumu()).govde).toMatchObject({
+        durum: "bitti", yuzde: 100, hata: { kod: "kayit_yazilamadi", ileti }, yukleme: { video_id: VIDEO },
+      }));
+      expect(olaylar).toContainEqual({ tur: "durum", ileti });
+      expect(fs.existsSync(kayitYolu)).toBe(false);
+
+      await u.kapat();
+      saat = new Date("2026-12-02T08:00:00Z");
+      baslat(secenekler);
+      const sayi = fetch.mock.calls.length;
+      expect(await istek("/api/is/ornek/yukle", { onay: "ornek" })).toMatchObject({ durum: 409, govde: { kod: "zaten_yuklendi" } });
+      expect(fetch).toHaveBeenCalledTimes(sayi);
+    } finally {
+      ayril();
+      acma?.mockRestore();
+      fs.chmodSync(dizin, 0o700);
+    }
+
+    expect((await istek("/api/is/ornek/yukle", { onay: "ornek", yeniden: true })).durum).toBe(202);
+    await vi.waitFor(async () => expect((await yuklemeDurumu()).govde).toMatchObject({ durum: "bitti", hata: null }));
+    expect(fetch.mock.calls.filter(([url]) => url.pathname === "/session")).toHaveLength(2);
+    expect(JSON.parse(fs.readFileSync(kayitYolu, "utf8"))).toMatchObject({ paket: PAKET, video_id: VIDEO });
   });
 
   it("fetch akışı dosyayı aktarır, 308 sorgusuyla doğrulanmış bayttan devam eder", async () => {
