@@ -1,0 +1,12 @@
+{
+ "durum": "bitti",
+ "yuzde": 100,
+ "hata": null,
+ "yukleme": {
+  "video_id": "aBcd-E_1234",
+  "url": "https://www.youtube.com/watch?v=aBcd-E_1234",
+  "gorunurluk": "gizli",
+  "kanal": "@ornek_kanal",
+  "zaman": "2026-12-02T10:00:00Z"
+ }
+}

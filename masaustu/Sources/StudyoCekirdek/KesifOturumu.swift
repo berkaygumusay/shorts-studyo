@@ -390,6 +390,12 @@ public final class IsOturumu {
         MuzikDegisimOturumu(api: api, model: model, ad: ad, yukleyici: yukleyici, degisimOkumasi: muzikDegisimOkumasi())
     }
 
+    public func yuklemeOturumu() -> YuklemeOturumu {
+        YuklemeOturumu(ad: ad, api: api, yetenekVar: { [model] in model.yetenek("uygulamadan_yukle") },
+                       kilitli: { [model] in model.kilitli },
+                       kayit: { [weak yukleyici] in yukleyici?.veri?.yukleme })
+    }
+
     public func bittiB4Kaynaklari() -> (
         model: StudyoModeli,
         kapakAdayiOku: @Sendable (Int) async -> ApiSonuc<Data>,

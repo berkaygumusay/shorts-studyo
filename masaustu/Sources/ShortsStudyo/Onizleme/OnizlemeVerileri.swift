@@ -9,6 +9,10 @@ enum OnizlemeVerileri {
 
     static let bittiBaslangiclari: [String: BittiOnizlemeBaslangici] = [
         "bitti-yayin": .yayin,
+        "bitti-yukle": .yayin,
+        "bitti-yukleniyor": .yayin,
+        "bitti-yuklendi": .yayin,
+        "bitti-yukle-hata": .yayin,
         "bitti-todo": .yayin,
         "bitti-karar": .karar(duzenlenmisBaslik: "What’s That Sound in RDR2? Listen Closely"),
         "bitti-varyant": .varyant(sira: 0),
@@ -18,6 +22,13 @@ enum OnizlemeVerileri {
     ]
     static let bittiYetenekleri: Set<String> = [
         "yayin_paketi", "varyantlar", "muzik_degistir", "cekim_yeniden", "muzik_kitapligi", "cekimler", "kontrol_yapisal",
+    ]
+
+    static let youtubeAyarSenaryolari: Set<String> = ["ayarlar-youtube", "ayarlar-youtube-bos"]
+    static let youtubeDurumlari: [String: YuklemeDurumu] = [
+        "bitti-yukle": .init(durum: "yok"),
+        "bitti-yukleniyor": .init(durum: "yukleniyor", yuzde: 42),
+        "bitti-yukle-hata": .init(durum: "hata", hata: .init(kod: "yetki_gerekli", ileti: "YouTube kanalını yeniden bağlayın."))
     ]
 
     static let ekStiller = [

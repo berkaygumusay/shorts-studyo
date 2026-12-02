@@ -7,6 +7,8 @@ struct YayinKararPaneli: View {
     let yukleme: YuklemeKaydi?
     let kapakAdayiOku: (@Sendable (Int) async -> ApiSonuc<Data>)?
     let kapakSurumu: Int
+    let youtube: BittiB4Oturumlari?
+    let youtubeIsEngeli: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
@@ -26,7 +28,8 @@ struct YayinKararPaneli: View {
             default: EmptyView()
             }
             YayinKararFormu(paket: oturum?.okuma.deger, metinler: metinler,
-                            oturum: oturum, kapakAdayiOku: kapakAdayiOku, kapakSurumu: kapakSurumu)
+                            oturum: oturum, kapakAdayiOku: kapakAdayiOku, kapakSurumu: kapakSurumu,
+                            youtube: youtube, youtubeIsEngeli: youtubeIsEngeli)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -59,6 +62,8 @@ private struct YayinKararFormu: View {
     let oturum: YayinOturumu?
     let kapakAdayiOku: (@Sendable (Int) async -> ApiSonuc<Data>)?
     let kapakSurumu: Int
+    let youtube: BittiB4Oturumlari?
+    let youtubeIsEngeli: String?
 
     @Environment(\.bittiOnizlemeBaslangici) private var onizleme
     @State private var degisiklik = YayinSecimGovdesi()
@@ -115,6 +120,12 @@ private struct YayinKararFormu: View {
             }
             .disabled(oturum?.kaydediyor == true)
             eylemler
+            if let youtube {
+                YayinYoutubeBolumu(model: youtube.model, oturum: youtube.yukleme, youtube: youtube.youtube,
+                                  baslik: paket?.secim?.baslik ?? paket?.basliklar.first ?? metinler.basliklar?.first ?? "Başlık bilinmiyor",
+                                  isEngeli: youtubeIsEngeli ?? youtubeYayinEngeli)
+                    .id("youtube-yukleme")
+            }
         }
         .onChange(of: duzenlenebilir, initial: true) { _, mevcut in
             if mevcut, case .karar(let duzenlenmisBaslik)? = onizleme, degisiklik.baslik == nil {
@@ -129,6 +140,12 @@ private struct YayinKararFormu: View {
         .onChange(of: kapaklar.map { $0.sira }) { _, adaylar in
             if let kapak = degisiklik.kapak, !adaylar.contains(kapak) { degisiklik.kapak = nil }
         }
+    }
+
+    private var youtubeYayinEngeli: String? {
+        if oturum?.kaydediyor == true || aciklamaBilesimi != nil { return "Yayın seçimi düzenleniyor." }
+        if kaydedilecek != .init() { return "Önce yayın seçimini kaydet." }
+        return nil
     }
 
     private var kapakKarti: some View {

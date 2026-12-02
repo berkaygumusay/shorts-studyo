@@ -12,10 +12,10 @@ struct BittiEkraniTestleri {
         return try String(contentsOf: kaynak, encoding: .utf8)
     }
 
-    @Test func sonKararTopluKopyalarVeYuklemeYoluSunmaz() throws {
+    @Test func sonKararTopluKopyalamaVeGizliYuklemeSunar() throws {
         let ekran = try kaynakKodu()
         let kod = try [ekran, kaynakKodu("BittiB4"), kaynakKodu("YayinKararPaneli")].joined(separator: "\n")
-        for yasak in ["YouTube'da yayınla", "/yukle", "Yolu kopyala", "SRT'yi kopyala", #""Kopyala""#] {
+        for yasak in ["/yukle", "Yolu kopyala", "SRT'yi kopyala", #""Kopyala""#] {
             #expect(!kod.localizedCaseInsensitiveContains(yasak), "\(yasak)")
         }
         #expect(kod.components(separatedBy: "BittiKopyalamaDugmesi(").count - 1 == 1)
@@ -25,6 +25,9 @@ struct BittiEkraniTestleri {
         #expect(!ekran.contains("Text(verbatim: o.paket"))
         #expect(ekran.contains("Ayrıntılar"))
         #expect(kod.contains("YouTube'a yüklendi (Gizli)"))
+        let youtube = try kaynakKodu("YayinYoutubeBolumu")
+        #expect(youtube.contains("YouTube'da yayınla (Gizli)"))
+        #expect(youtube.contains("Bağlantıyı kopyala"))
     }
 
     @Test func sonKararKapagiSunucudakiKayitlaKarsilastirir() {
@@ -44,10 +47,10 @@ struct BittiEkraniTestleri {
         }
     }
 
-    @Test func kaynakTaramasiSaltOkunurEkran() throws {
+    @Test func kaynakTaramasiBitmisEkrandaDogrudanYazimYok() throws {
         let kod = try kaynakKodu()
         #expect(!kod.contains("keyboardShortcut"))
-        #expect(!kod.contains("Yükle"))
+        #expect(!kod.contains(".yukle(onay:"))
         #expect(!kod.contains("Paylaş"))
         #expect(!kod.contains("Gönder"))
         #expect(!kod.contains("upload"))

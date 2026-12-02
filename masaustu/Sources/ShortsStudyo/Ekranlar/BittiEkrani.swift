@@ -95,6 +95,8 @@ struct BittiEkrani: View {
             kontrol?.durdur()
             cekimler?.durdur()
             b4?.yayin.durdur()
+            b4?.youtube.durdur()
+            b4?.yukleme.durdur()
             video.kapat()
             o.kapat()
         }
@@ -232,18 +234,39 @@ struct BittiEkrani: View {
         return gorunen.map { (deger: $0, baslik: $0.rawValue) }
     }
 
+    private var youtubeOturumlari: BittiB4Oturumlari? {
+        guard let b4, b4.model.yetenek("uygulamadan_yukle") else { return nil }
+        return b4
+    }
+
+    private var youtubeIsEngeli: String? {
+        guard let kayit = (o as? BittiOturumu)?.kayit, kayit.asama == .bitti, kayit.durum == .bitti else {
+            return "Yalnızca bitmiş işler yüklenebilir."
+        }
+        guard kayit.kurcalandi != true else { return "İşin bütünlüğü doğrulanamadı." }
+        guard o.paketVar else { return "Yüklemek için inceleme paketi gerekli." }
+        guard let rapor = kontrol?.deger, rapor.varMi else { return "Kontrol raporu gerekli." }
+        guard rapor.dusen.isEmpty else { return "İş, kontrolden geçmeli." }
+        return nil
+    }
+
     private var yanPanel: some View {
         ScrollViewReader { vekil in
             KaydirmaAlani {
                 VStack(alignment: .leading, spacing: Tema.Bosluk.l) {
                     todoHatirlatmasi
                     YayinKararPaneli(oturum: yayinOkunabilir ? b4?.yayin : nil, metinler: o.yayinMetinleri,
-                                    yukleme: o.yuklemeKaydi, kapakAdayiOku: b4?.kapakAdayiOku, kapakSurumu: kapakSurumu)
+                                    yukleme: (o as? PaketOturumu)?.youtubeYuklemeVar == true ? o.yuklemeKaydi : nil,
+                                    kapakAdayiOku: b4?.kapakAdayiOku, kapakSurumu: kapakSurumu,
+                                    youtube: youtubeOturumlari, youtubeIsEngeli: youtubeIsEngeli)
                     ayrintilar.id("ayrintilar")
                 }
                 .padding(.horizontal, Tema.Bosluk.xs)
                 .padding(.bottom, Tema.Bosluk.m)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .onChange(of: youtubeOturumlari?.youtube.deger, initial: true) { _, veri in
+                if onizleme != nil, veri != nil { vekil.scrollTo("youtube-yukleme", anchor: .bottom) }
             }
             .onChange(of: muzikPaneliAcik) { _, acik in
                 if acik { vekil.scrollTo("ayrintilar", anchor: .top) }

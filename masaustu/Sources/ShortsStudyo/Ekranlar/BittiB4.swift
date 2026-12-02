@@ -26,6 +26,8 @@ extension EnvironmentValues {
 struct BittiB4Oturumlari {
     let model: StudyoModeli
     let yayin: YayinOturumu
+    let youtube: YetenekliOkuma<YoutubeDurumu>
+    let yukleme: YuklemeOturumu
     let varyant: VaryantOturumu
     let muzik: MuzikDegisimOturumu
     let muzikler: YetenekliOkuma<MuzikKitapligi>
@@ -38,6 +40,8 @@ struct BittiB4Oturumlari {
         let kaynaklar = isOturumu.bittiB4Kaynaklari()
         model = kaynaklar.model
         yayin = isOturumu.yayinOturumu()
+        youtube = kaynaklar.model.youtubeOkuma()
+        yukleme = isOturumu.yuklemeOturumu()
         varyant = isOturumu.varyantOturumu()
         muzik = isOturumu.muzikDegisimOturumu()
         muzikler = kaynaklar.model.muzikOkuma()

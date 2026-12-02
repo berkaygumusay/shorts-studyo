@@ -112,6 +112,13 @@ public protocol StudyoAPI: Sendable {
     func ajanModelleri() async -> ApiSonuc<AjanModelleri>
     /// API v3: çalışan özellikler. Eski sunucuda 404.
     func yetenekler() async -> ApiSonuc<Yetenekler>
+    func youtube() async -> ApiSonuc<YoutubeDurumu>
+    func youtubeIstemciYaz(json: String) async -> ApiSonuc<YoutubeIstemciYaniti>
+    func youtubeBagla() async -> ApiSonuc<YoutubeBaglaYaniti>
+    func youtubeBaglaDurumu() async -> ApiSonuc<YoutubeBaglamaDurumu>
+    func youtubeKanalKaldir(kimlik: String, onay: String) async -> ApiSonuc<YoutubeKaldirmaYaniti>
+    func isYukle(ad: String, onay: String, kanalKimligi: String?, yeniden: Bool?) async -> YuklemeBaslatmaSonucu
+    func isYuklemeDurumu(ad: String) async -> ApiSonuc<YuklemeDurumu>
     func oncelik() async -> ApiSonuc<OncelikDurumu>
     func oncelikAyarla(kip: String) async -> ApiSonuc<OncelikDurumu>
     func uretimAyari() async -> ApiSonuc<UretimAyari>
@@ -162,6 +169,14 @@ public protocol StudyoAPI: Sendable {
 }
 
 public extension StudyoAPI {
+    func youtube() async -> ApiSonuc<YoutubeDurumu> { .hata(durum: 404, ileti: "yok") }
+    func youtubeIstemciYaz(json: String) async -> ApiSonuc<YoutubeIstemciYaniti> { .hata(durum: 404, ileti: "yok") }
+    func youtubeBagla() async -> ApiSonuc<YoutubeBaglaYaniti> { .hata(durum: 404, ileti: "yok") }
+    func youtubeBaglaDurumu() async -> ApiSonuc<YoutubeBaglamaDurumu> { .hata(durum: 404, ileti: "yok") }
+    func youtubeKanalKaldir(kimlik: String, onay: String) async -> ApiSonuc<YoutubeKaldirmaYaniti> { .hata(durum: 404, ileti: "yok") }
+    func isYukle(ad: String, onay: String, kanalKimligi: String?, yeniden: Bool?) async -> YuklemeBaslatmaSonucu { .hata(durum: 404, ileti: "yok", kod: nil) }
+    func isYuklemeDurumu(ad: String) async -> ApiSonuc<YuklemeDurumu> { .hata(durum: 404, ileti: "yok") }
+
     func olayKaynagi(yol: OlayYolu) -> OlayKaynagi? { nil }
     func oyunKucukResmi(yol: String) async -> ApiSonuc<Data> { .hata(durum: 404, ileti: "yok") }
 
@@ -661,7 +676,9 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
               bilesenler.percentEncodedPath == yol,
               yol.split(separator: "/").allSatisfy({ parca in
                   guard let cozulmus = String(parca).removingPercentEncoding else { return false }
-                  return cozulmus != "." && cozulmus != ".."
+                  // Kodlanmış eğik çizgi (%2F, %5C) çözülünce de "." / ".." parçası kalmamalı.
+                  return !cozulmus.split(whereSeparator: { $0 == "/" || $0 == "\\" })
+                      .contains(where: { $0 == "." || $0 == ".." }) && cozulmus != "." && cozulmus != ".."
               })
         else { return .hata(durum: 400, ileti: Self.GECERSIZ_AD) }
         return await medyaOku(adres(yol))
@@ -711,6 +728,62 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
 
     public func ajanModelleri() async -> ApiSonuc<AjanModelleri> { await get(AjanModelleri.self, "/api/ajan/modeller") }
     public func yetenekler() async -> ApiSonuc<Yetenekler> { await get(Yetenekler.self, "/api/yetenekler") }
+    public func youtube() async -> ApiSonuc<YoutubeDurumu> {
+        await get(YoutubeDurumu.self, "/api/youtube")
+    }
+
+    public func youtubeIstemciYaz(json: String) async -> ApiSonuc<YoutubeIstemciYaniti> {
+        struct Govde: Encodable { let istemci_json: String }
+        switch await post(YoutubeIstemciYaniti.self, "/api/youtube/istemci", Govde(istemci_json: json)) {
+        case .tamam(let durum, let yanit): return .tamam(durum: durum, veri: yanit)
+        case .hata(let durum, _):
+            // Bu uçta sunucu/çözümleme iletisi dosya içeriğini yansıtabilir.
+            let ileti = durum == 400 ? "Geçerli bir Google Cloud masaüstü istemci dosyası seç." : "İstemci dosyası kaydedilemedi."
+            return .hata(durum: durum, ileti: ileti)
+        }
+    }
+
+    public func youtubeBagla() async -> ApiSonuc<YoutubeBaglaYaniti> {
+        await post(YoutubeBaglaYaniti.self, "/api/youtube/bagla", Optional<String>.none)
+    }
+
+    public func youtubeBaglaDurumu() async -> ApiSonuc<YoutubeBaglamaDurumu> {
+        await get(YoutubeBaglamaDurumu.self, "/api/youtube/bagla")
+    }
+
+    private static func kanalKimligiGecerli(_ kimlik: String) -> Bool {
+        kimlik.range(of: #"^[A-Za-z0-9_-]{1,64}\z"#, options: .regularExpression) != nil
+    }
+
+    public func youtubeKanalKaldir(kimlik: String, onay: String) async -> ApiSonuc<YoutubeKaldirmaYaniti> {
+        guard Self.kanalKimligiGecerli(kimlik) else { return .hata(durum: 400, ileti: "Geçersiz YouTube kanal kimliği.") }
+        return await post(YoutubeKaldirmaYaniti.self, "/api/youtube/kanal/\(kimlik)/kaldir", SilmeGovdesi(onay: onay))
+    }
+
+    public func isYukle(ad: String, onay: String, kanalKimligi: String?, yeniden: Bool?) async -> YuklemeBaslatmaSonucu {
+        struct Govde: Encodable { let onay: String; let kanal_kimligi: String?; let yeniden: Bool? }
+        guard Self.adGecerli(ad) else { return .hata(durum: 400, ileti: Self.GECERSIZ_AD, kod: nil) }
+        guard kanalKimligi.map(Self.kanalKimligiGecerli) != false else {
+            return .hata(durum: 400, ileti: "Geçersiz YouTube kanal kimliği.", kod: nil)
+        }
+        let govde = Govde(onay: onay, kanal_kimligi: kanalKimligi, yeniden: yeniden)
+        guard let veri = try? StudyoJSON.kodla(govde) else { return .hata(durum: 0, ileti: Self.COZULEMEDI, kod: nil) }
+        guard let ham = await gonder(istek("POST", adres("/api/is/\(ad)/yukle"), govde: veri)) else {
+            return .hata(durum: 0, ileti: Self.ULASILAMIYOR, kod: "ag_hatasi")
+        }
+        if ham.durum == 202 {
+            // 202 işlemin kabul edildiğini bildirir. Durum gövdesi okunamasa da GET ile izlemeye geç.
+            let durum = (try? StudyoJSON.coz(YuklemeDurumu.self, ham.veri)) ?? .init(durum: "sirada")
+            return .tamam(durum: ham.durum, veri: durum)
+        }
+        let kod = try? StudyoJSON.coz(HataKodu.self, ham.veri).kod
+        return .hata(durum: ham.durum, ileti: hataIletisi(ham), kod: kod)
+    }
+
+    public func isYuklemeDurumu(ad: String) async -> ApiSonuc<YuklemeDurumu> {
+        await adli(ad) { await get(YuklemeDurumu.self, "/api/is/\(ad)/yukleme") }
+    }
+
     public func oncelik() async -> ApiSonuc<OncelikDurumu> { await get(OncelikDurumu.self, "/api/oncelik") }
     public func oncelikAyarla(kip: String) async -> ApiSonuc<OncelikDurumu> {
         await post(OncelikDurumu.self, "/api/oncelik", OncelikGovdesi(kip: kip))

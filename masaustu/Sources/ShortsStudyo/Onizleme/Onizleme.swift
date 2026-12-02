@@ -322,6 +322,17 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     }
     func muzikAl(_ g: MuzikAlGovdesi) async -> ApiSonuc<MuzikKitapligi> { .hata(durum: 400, ileti: Self.yok) }
     func muzikSil(kimlik: String) async -> ApiSonuc<MuzikKitapligi> { .hata(durum: 400, ileti: Self.yok) }
+    func youtube() async -> ApiSonuc<YoutubeDurumu> {
+        let sonuc = oku("v3/youtube.json", YoutubeDurumu.self)
+        guard senaryo == "ayarlar-youtube-bos", let dolu = sonuc.veri else { return sonuc }
+        return .tamam(durum: 200, veri: .init(istemciVar: false, kanallar: [], kota: dolu.kota))
+    }
+
+    func isYuklemeDurumu(ad: String) async -> ApiSonuc<YuklemeDurumu> {
+        if senaryo == "bitti-yuklendi" { return oku("v3/yukleme-bitti.json", YuklemeDurumu.self) }
+        return .tamam(durum: 200, veri: OnizlemeVerileri.youtubeDurumlari[senaryo ?? ""] ?? .init(durum: "yok"))
+    }
+
     func yetenekler() async -> ApiSonuc<Yetenekler> {
         if let senaryo, OnizlemeVerileri.oyunResmiSenaryolari[senaryo] != nil {
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: [OYUN_KUCUK_RESMI_YETENEGI]))
@@ -343,6 +354,9 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         case "bitti":
             var ozellikler = uretim.union(kitaplik).union(bitti).union(["sfx_otomatik"])
             if senaryo == "bitti-karar" { ozellikler.insert("yayin_varyasyonlari") }
+            if OnizlemeVerileri.youtubeDurumlari[senaryo ?? ""] != nil || senaryo == "bitti-yuklendi" {
+                ozellikler.insert("uygulamadan_yukle")
+            }
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: ozellikler))
         case "bitti-dar":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: uretim.union(bitti)))
@@ -353,7 +367,8 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         case "galeri", "galeri-hover", "galeri-bos", "galeri-secim", "karsilastir":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: OnizlemeVerileri.kenarYetenekleri.union(["asama_sureleri", "kontrol_yapisal"])))
         case let ad? where Onizleme.ayarlarBaslangiclari[ad] != nil:
-            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: Onizleme.ayarlarYetenekleri))
+            let ek: Set<String> = OnizlemeVerileri.youtubeAyarSenaryolari.contains(ad) ? ["uygulamadan_yukle"] : []
+            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: Onizleme.ayarlarYetenekleri.union(ek)))
         default:
             return .hata(durum: 404, ileti: Self.yok)
         }
@@ -579,12 +594,14 @@ enum Onizleme {
         "ayarlar-ajan": .init(sekme: .ajan),
         "ayarlar-bakim": .init(sekme: .bakim),
         "ayarlar-temizle": .init(sekme: .bakim, bakimSecimi: "kaynaklar"),
+        "ayarlar-youtube": .init(sekme: .youtube),
+        "ayarlar-youtube-bos": .init(sekme: .youtube, youtubeKurulumuAcik: true),
     ]
     static let ayarlarYetenekleri: Set<String> = ["oncelik", "ayni_konu_coklu", "paralel_uretim", "bakim", "bakim_temizle"]
 
     static let ekranlar: [String] = ["kilit", "acilamadi", "uyari", "palet", "yeni-kesif", "yeni-kesif-oyun-resmi", "tur", "konu", "konu-secilemez-acik", "kesif-calisiyor", "kesif-hata",
                             "metin", "metin-muzik-onay", "metin-cakisma", "metin-uyari", "metin-dar", "metin-kanit-bagi", "metin-not",
-                            "uretim", "uretim-hata", "uretim-kontrol-hata", "rapor", "bitti", "bitti-dar", "paket", "paket-eksik", "todo-panel",
+                            "uretim", "uretim-hata", "uretim-kontrol-hata", "rapor", "bitti", "bitti-dar", "bitti-yukle-onay", "paket", "paket-eksik", "todo-panel",
                             "tur-uzun", "konu-cok", "konu-bos", "oyun-secimi", "sirada", "ulasilamiyor", "aciliyor", "konum-uzun", "gorsel-galeri", "bilesenler", "kenar-dip"] +
         ayarlarBaslangiclari.keys.sorted() + OnizlemeVerileri.anaSenaryolari +
         OnizlemeVerileri.galeriSenaryolari + OnizlemeVerileri.kitaplikSenaryolari +
@@ -714,6 +731,18 @@ enum Onizleme {
         let boyut: CGSize
         let govde: AnyView
         switch ad {
+        case "bitti-yukle-onay":
+            guard let youtube = await api.youtube().veri,
+                  let baslik = await api.yayinPaketi(ad: MetinOrnegi.ad).veri?.basliklar.first else {
+                throw Hata(description: "YouTube onay örneği okunamadı.")
+            }
+            let bilgi = YuklemeOnayBilgisi(ad: MetinOrnegi.ad, baslik: baslik, kanallar: youtube.kanallar,
+                                          kotaMaliyeti: youtube.kota.yuklemeMaliyeti, yeniden: false, oncekiURL: nil)
+            boyut = CGSize(width: s.genislik ?? Int(Tema.Boy.silmeKartiEn),
+                           height: s.yukseklik ?? Int(Tema.Boy.ayarlarOnizlemeBoy))
+            govde = AnyView(YuklemeOnaySayfasi(bilgi: bilgi, oturum: nil, yazilan: String(MetinOrnegi.ad.prefix(8))) {}
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Tema.tuval))
         case "todo-panel":
             guard let model = akis.model else { throw Hata(description: "sunucu hazır olmadı: \(akis.asama)") }
             try await bekle("yapılacaklar yeteneği") { model.yetenek("todolar") }
@@ -734,6 +763,7 @@ enum Onizleme {
             try await bekle("ayarlar yetenekleri") { ayarlarYetenekleri.allSatisfy { model.yetenek($0) } }
             let uretim = model.ayarlarB6Oturumu()
             let bakim = model.bakimOturumu()
+            var youtube: YoutubeAyarOturumu?
             let yukseklik: CGFloat
             switch baslangic.sekme {
             case .genel:
@@ -746,10 +776,17 @@ enum Onizleme {
                 bakim.okuma.baslat()
                 try await bekle("bakım özeti") { bakim.okuma.deger != nil }
                 yukseklik = baslangic.bakimSecimi == nil ? Tema.Boy.ayarlarBakimOnizlemeBoy : Tema.Boy.ayarlarTemizleOnizlemeBoy
+            case .youtube:
+                try await bekle("YouTube yeteneği") { model.yetenek("uygulamadan_yukle") }
+                let oturum = model.youtubeAyarOturumu()
+                oturum.baslat()
+                try await bekle("YouTube ayarları") { oturum.okuma.deger != nil }
+                youtube = oturum
+                yukseklik = baslangic.youtubeKurulumuAcik ? Tema.Boy.ayarlarTemizleOnizlemeBoy : Tema.Boy.ayarlarAyrintiliOnizlemeBoy
             }
             boyut = CGSize(width: s.genislik ?? Int(Tema.Boy.ayarlarEn), height: s.yukseklik ?? Int(yukseklik))
             govde = AnyView(AyarlarEkrani(ayarlar: uyg.ayarlar, ajanModelleri: akis.ajanModelleri,
-                                         uretim: uretim, bakim: bakim, onizleme: baslangic))
+                                         uretim: uretim, bakim: bakim, youtube: youtube, onizleme: baslangic))
         case "acilamadi", "aciliyor":
             boyut = CGSize(width: s.genislik ?? 1200, height: s.yukseklik ?? 800)
             govde = AnyView(AnaPencere(uygulama: uyg))
@@ -843,7 +880,8 @@ enum Onizleme {
             case "metin", "metin-muzik-onay": varsayilan = CGSize(width: varsayilanBoyut.width, height: 1280)
             case "bitti-yayin", "bitti-varyant", "bitti-cekim", "bitti-cekim-yeniden":
                 varsayilan = CGSize(width: 1320, height: 1040)
-            case "bitti-karar": varsayilan = CGSize(width: 1320, height: 1120)
+            case "bitti-karar", "bitti-yukle", "bitti-yukleniyor", "bitti-yuklendi", "bitti-yukle-hata":
+                varsayilan = CGSize(width: 1320, height: 1120)
             case "konu-secilemez-acik": varsayilan = CGSize(width: 1440, height: 1000)
             case "ana-uzun", "konum-uzun": varsayilan = CGSize(width: 900, height: 720)
             case "muzik": varsayilan = CGSize(width: varsayilanBoyut.width, height: 1000)

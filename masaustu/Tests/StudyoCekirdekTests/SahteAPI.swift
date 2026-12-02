@@ -124,6 +124,18 @@ final class SahteAPI: StudyoAPI, @unchecked Sendable {
     func konuSec(kimlik: String, aday: String) async -> ApiSonuc<IsKaydi> { await yanitla("konuSec") }
     func kesifIptal(kimlik: String) async -> ApiSonuc<IptalYaniti> { await yanitla("kesifIptal") }
     func isOku(ad: String) async -> ApiSonuc<IsYaniti> { await yanitla("isOku") }
+    func youtube() async -> ApiSonuc<YoutubeDurumu> { await yanitla("youtube") }
+    func youtubeIstemciYaz(json: String) async -> ApiSonuc<YoutubeIstemciYaniti> { await yanitla("youtubeIstemciYaz") }
+    func youtubeBagla() async -> ApiSonuc<YoutubeBaglaYaniti> { await yanitla("youtubeBagla") }
+    func youtubeBaglaDurumu() async -> ApiSonuc<YoutubeBaglamaDurumu> { await yanitla("youtubeBaglaDurumu") }
+    func youtubeKanalKaldir(kimlik: String, onay: String) async -> ApiSonuc<YoutubeKaldirmaYaniti> { await yanitla("youtubeKanalKaldir") }
+    func isYukle(ad: String, onay: String, kanalKimligi: String?, yeniden: Bool?) async -> YuklemeBaslatmaSonucu {
+        switch await yanitla("isYukle", YuklemeDurumu.self) {
+        case .tamam(let durum, let veri): return .tamam(durum: durum, veri: veri)
+        case .hata(let durum, let ileti): return .hata(durum: durum, ileti: ileti, kod: nil)
+        }
+    }
+    func isYuklemeDurumu(ad: String) async -> ApiSonuc<YuklemeDurumu> { await yanitla("isYuklemeDurumu") }
     func isSilmeOnizlemesi(ad: String) async -> ApiSonuc<SilmeOnizlemesi> { await yanitla("isSilmeOnizlemesi") }
     func isSil(ad: String, onay: String) async -> ApiSonuc<SilmeYaniti> { await yanitla("isSil") }
     func isBasligiDegistir(ad: String, baslik: String) async -> ApiSonuc<BaslikYaniti> { await yanitla("isBasligiDegistir") }

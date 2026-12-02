@@ -27,7 +27,7 @@ struct IstemciTestleri {
         let yol = "/api/oyun/A%2FB%20C/kucuk-resim"
         let sonuc = await istemci.oyunKucukResmi(yol: yol)
         #expect(sonuc.veri == baytlar)
-        for gecersiz in ["https://example.invalid/api/oyun/x", "/api/oyun/%GG/kucuk-resim", "/api/oyun/../durum"] {
+        for gecersiz in ["https://example.invalid/api/oyun/x", "/api/oyun/%GG/kucuk-resim", "/api/oyun/../durum", "/api/oyun/x%2F..%2Fy/kucuk-resim", "/api/oyun/x%5C..%5Cy/kucuk-resim"] {
             let reddedilen = await istemci.oyunKucukResmi(yol: gecersiz)
             #expect(reddedilen.veri == nil)
         }

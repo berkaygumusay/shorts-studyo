@@ -60,6 +60,8 @@ public final class StudyoModeli {
     public let paketListesi: PaketListesiModeli
     public internal(set) var silmeOnayi: SilmeOturumu?
     public internal(set) var basligiDuzenlenen: String?
+    public var youtubeAyarlariIstendi = false
+    public internal(set) var youtubeAyarlariSurumu = 0
 
     /// Sunucu bu özelliği bildiriyor mu (`model.yetenek("bakim")`).
     public func yetenek(_ anahtar: String) -> Bool { yetenekler.iceriyor(anahtar) }
@@ -71,6 +73,12 @@ public final class StudyoModeli {
     public func bakimOturumu() -> BakimOturumu { BakimOturumu(api: api, model: self) }
 
     public func ayarlarB6Oturumu() -> AyarlarB6Oturumu { AyarlarB6Oturumu(api: api, model: self) }
+
+    public func youtubeAyarOturumu() -> YoutubeAyarOturumu { YoutubeAyarOturumu(api: api, model: self) }
+
+    public func youtubeOkuma() -> YetenekliOkuma<YoutubeDurumu> {
+        YetenekliOkuma(yetenek: "uygulamadan_yukle", model: self) { [api] in await api.youtube() }
+    }
 
     public func stilOkuma() -> YetenekliOkuma<StilListesi> {
         YetenekliOkuma(yetenek: "stil_hazir", model: self) { [api] in await api.stiller() }

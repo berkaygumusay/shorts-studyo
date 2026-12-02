@@ -188,6 +188,7 @@ public final class PaketOturumu: BittiKaynagi {
         return YayinMetinleri(basliklar: y?.basliklar, aciklama: y?.aciklama, sabitYorum: y?.sabitYorum, ekranYazilari: [], bilinmiyor: y == nil)
     }
 
+    public var youtubeYuklemeVar: Bool { model.yetenek("uygulamadan_yukle") }
     public var yuklemeKaydi: YuklemeKaydi? { model.yetenek("yukleme_kaydi") ? veri?.yukleme : nil }
 
     /// Görsel pakette yoksa nil: yükleyici kurulmaz, istek atılmaz ("görsel bilinmiyor").
