@@ -7,7 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Butunluk } from "../src/butunluk.js";
 import { cekimleriKur, metniDondur, paketiKur } from "../src/dondur.js";
 import { isOku, isYaz, olaylariOku, taslakYaz } from "../src/durum.js";
@@ -17,7 +17,7 @@ import { OlayYayini, Rezervasyon, Sira } from "../src/sira.js";
 import { ADIMLAR, type IsKaydi, type Olay, type Oyun } from "../src/tipler.js";
 import type { Kokler } from "../src/yollar.js";
 import { SahteAjan, senaryoyuYukle, type SahteAdim, type Senaryo } from "./yardimci/sahte-ajan.js";
-import { sentetikIs } from "./yardimci/sentetik.js";
+import { sahteUretimIsi } from "./yardimci/sentetik.js";
 
 const TEST = path.dirname(fileURLToPath(import.meta.url));
 const ALTIN = path.join(TEST, "altin-ciktilar");
@@ -254,14 +254,16 @@ describe("üretim koşusu: tam diziler", () => {
   };
 
   beforeEach(() => {
-    const t = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "altin-uretim-")));
-    ur = sentetikIs(t, AD).koklar;
+    vi.stubEnv("ARAYUZ_TEST", "1");
+    ur = sahteUretimIsi(path.join(tmp, "uretim"), AD).koklar;
     for (const d of [ur.kuyruk, ur.inceleme, ur.kesif, path.join(ur.depo, "bin")]) fs.mkdirSync(d, { recursive: true });
     fs.writeFileSync(path.join(ur.depo, "bin", "kontrol.py"), "# kontrol\n");
     cagrilar = [];
     canliOlaylar = [];
     sira = new Sira();
   });
+
+  afterEach(() => vi.unstubAllEnvs());
 
   async function kos(): Promise<{ son: IsKaydi; ajan: SahteAjan }> {
     const yayin = new OlayYayini();

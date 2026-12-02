@@ -18,7 +18,7 @@ import { ADIMLAR, type AdimSuresi, type IsKaydi } from "../src/tipler.js";
 import { Todolar } from "../src/todolar.js";
 import type { Kokler } from "../src/yollar.js";
 import { fifoYap, fifoYazicisi, MKFIFO_VAR } from "./yardimci/fifo.js";
-import { sentetikIs } from "./yardimci/sentetik.js";
+import { sahteUretimIsi } from "./yardimci/sentetik.js";
 import type { ChildProcess } from "node:child_process";
 
 const KAYITLAR = path.join(path.dirname(fileURLToPath(import.meta.url)), "kayitlar");
@@ -37,6 +37,7 @@ const KURGU_CIKTISI = (KURGU.cikti ?? {}) as Record<string, unknown>;
 const TASLAK_KURGU = JSON.stringify(KURGU_CIKTISI.kurgu, null, 1) + "\n";
 const TASLAK_PAKET = JSON.stringify(KURGU_CIKTISI.paket, null, 1) + "\n";
 
+let tmp: string;
 let k: Kokler;
 let argvler: string[][];
 let kontrolSonuclari: number[];
@@ -249,9 +250,9 @@ const satirlar = (): Record<string, unknown>[] =>
     : [];
 
 beforeEach(() => {
-  const t = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "is-uretim-")));
-  const s = sentetikIs(t, AD);
-  k = s.koklar;
+  vi.stubEnv("ARAYUZ_TEST", "1");
+  tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "is-uretim-")));
+  k = sahteUretimIsi(tmp, AD).koklar;
   for (const d of [k.kuyruk, k.inceleme, k.kesif, path.join(k.depo, "bin")]) fs.mkdirSync(d, { recursive: true });
   fs.writeFileSync(path.join(k.depo, "bin", "kontrol.py"), "# kontrol\n");
   argvler = [];
@@ -280,6 +281,8 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  fs.rmSync(tmp, { recursive: true, force: true });
 });
 
 describe.skipIf(process.platform !== "darwin")("üretimin ön koşusu", () => {
@@ -304,12 +307,15 @@ describe.skipIf(process.platform !== "darwin")("üretimin ön koşusu", () => {
     let geriAlinanKayit: Buffer | undefined;
     let geriAlinanRaporVar: boolean | undefined;
     let ikiRenameArasi: { asilVar: boolean; durdur: unknown; sil: Promise<unknown> } | undefined;
+    let ajanGirdi!: () => void;
+    const ajanBasladi = new Promise<void>((coz) => { ajanGirdi = coz; });
     let devam!: () => void;
     const engel = new Promise<void>((coz) => { devam = coz; });
     const ilk = sira.ekle("is:baska", async () => {
       try {
         await butunluk.korumali([], async () => {
           void sira.ajanda(true);
+          ajanGirdi();
           await engel;
         });
       } finally {
@@ -324,12 +330,17 @@ describe.skipIf(process.platform !== "darwin")("üretimin ön koşusu", () => {
       }
     });
     try {
+      await Promise.race([ajanBasladi, ilk]);
+      expect(sira.calisanlar()).toEqual([{ etiket: "is:baska", serit: "ajan" }]);
       if (kip === "metin onaysız") {
         expect(() => akis.surdur(AD)).toThrow("onaylı metin yok");
         expect(sira.onKosuDurumu(`is:${AD}`)).toBeNull();
       } else {
         akis.surdur(AD);
-        await vi.waitFor(() => expect(sira.onKosuDurumu(`is:${AD}`)).toBe("sirada"));
+        const onKosu = sira.ajanda(false);
+        expect(onKosu).toBeDefined();
+        await onKosu;
+        expect(sira.onKosuDurumu(`is:${AD}`)).toBe("sirada");
       }
       const adimlar = renderHazir ? ["kur", "kontrol"] : [];
       expect(motorKokleri.map(({ komut }) => komut)).toEqual(adimlar);
@@ -412,7 +423,6 @@ describe.skipIf(process.platform !== "darwin")("üretimin ön koşusu", () => {
       devam();
       await Promise.all([ilk, sira.bosalt()]);
       fs.rmSync(hazirlik, { recursive: true, force: true });
-      fs.rmSync(k.depo, { recursive: true, force: true });
     }
   });
 });
@@ -676,7 +686,7 @@ describe("üretim: mutlu yol ve adım sırası", () => {
     const cekimler = Array.from({ length: 60 }, (_, i) => ({
       bas: i * 0.75, son: (i + 1) * 0.75, kaynak: i % 2 === 0 ? "A" : "B", kt: i * 0.75,
     }));
-    cekimleriKur(k, AD, kayit, { ayar: { konu: "GHOST TRAIN" }, cekimler }, () => 45);
+    cekimleriKur(k, AD, kayit, { ayar: { konu: "GHOST TRAIN" }, cekimler }, () => 45, () => ({ w: 1280, h: 720, sure: 6 }));
     const { sfx } = JSON.parse(fs.readFileSync(path.join(is(), "cekimler.json"), "utf8"));
     expect(sfx).toEqual(Array.from({ length: 24 }, (_, i) => ({
       t: 0.75 + i * 1.5, dosya, db: -18, kirp_sure_sn: 0.6, fade_cikis_sn: 0.1,

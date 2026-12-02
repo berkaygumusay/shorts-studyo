@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import type { Ajan } from "../src/ajan.js";
 import { uygulamaKur } from "../src/ana.js";
 import { KILIT_ISARETI_ADI } from "../src/butunluk.js";
@@ -22,7 +22,6 @@ const METIN = "There's a ghost train in RDR2, and it only shows up at night. Nob
 const VIDEOLAR = ["AAAAAAAAAAA", "BBBBBBBBBBB"].map((id) => ({ id, url: `https://www.youtube.com/watch?v=${id}` }));
 const SENARYO = senaryoyuYukle(fileURLToPath(new URL("./kayitlar", import.meta.url)));
 const SES_ADIMLARI = ["sik", "zaman", "muzik-gecici"];
-const PENCERE_BEKLEME = { timeout: 10_000 };
 
 function yaz(yol: string, icerik: string): void {
   fs.mkdirSync(path.dirname(yol), { recursive: true });
@@ -67,12 +66,14 @@ function beklet() {
   return { soz, birak };
 }
 
+const gecit = () => ({ basladi: beklet(), bitir: beklet() });
+
 async function kos(kok: string, paralel: boolean): Promise<string[]> {
   const depo = path.join(kok, "depo");
   const hazirlik = path.join(kok, "hazirlik");
   const cagrilar: { komut: string; ad: string; isler: string }[] = [];
-  let ajanEngeli = beklet();
-  let motorEngeli = beklet();
+  let ajanEngeli = gecit();
+  let motorEngeli = gecit();
   let beklenenKomut = "";
   const sahte = new SahteAjan({
     kurgu: SENARYO.kurgu,
@@ -81,7 +82,10 @@ async function kos(kok: string, paralel: boolean): Promise<string[]> {
   });
   const ajan: Ajan = {
     async calistir(i) {
-      if (i.asama === "kurgu" && path.basename(i.calismaDizini) === A) await ajanEngeli.soz;
+      if (i.asama === "kurgu" && path.basename(i.calismaDizini) === A) {
+        ajanEngeli.basladi.birak();
+        await ajanEngeli.bitir.soz;
+      }
       return sahte.calistir(i);
     },
   };
@@ -95,7 +99,8 @@ async function kos(kok: string, paralel: boolean): Promise<string[]> {
     const isler = env.MOTOR_ISLER!;
     cagrilar.push({ komut, ad, isler });
     if (ad === B && komut === beklenenKomut && isler.startsWith(hazirlik + path.sep)) {
-      await motorEngeli.soz;
+      motorEngeli.basladi.birak();
+      await motorEngeli.bitir.soz;
     }
     const is = path.join(isler, ad);
     switch (komut) {
@@ -143,25 +148,27 @@ async function kos(kok: string, paralel: boolean): Promise<string[]> {
   }
 
   async function pencere(adimlar: string[], dosya: string, aDursun: boolean): Promise<void> {
-    ajanEngeli = beklet();
-    motorEngeli = beklet();
+    ajanEngeli = gecit();
+    motorEngeli = gecit();
     beklenenKomut = adimlar[0]!;
     const oncekiCagriSayisi = komutlar(B).length;
     const oncekiGunluk = olaylariOku(k, B);
     const oncekiKayit = isOku(k, B);
     await istek(`/api/is/${A}/surdur`, {});
-    await vi.waitFor(() => expect(sira.calisanlar()).toEqual([ajanSeridi]), PENCERE_BEKLEME);
+    await Promise.race([ajanEngeli.basladi.soz, sira.bosalt()]);
+    expect(sira.calisanlar()).toEqual([ajanSeridi]);
     await istek(`/api/is/${B}/surdur`, {});
 
     let tasinacakInode: number | undefined;
     if (paralel) {
-      await vi.waitFor(
-        () => expect(komutlar(B).slice(oncekiCagriSayisi).map(({ komut }) => komut)).toEqual([beklenenKomut]),
-        PENCERE_BEKLEME,
-      );
+      await motorEngeli.basladi.soz;
+      expect(komutlar(B).slice(oncekiCagriSayisi).map(({ komut }) => komut)).toEqual([beklenenKomut]);
       expect(await (await istek("/api/durum")).json()).toMatchObject({ sira: { calisanlar: [ajanSeridi, motorSeridi] }, kilitli: false });
-      motorEngeli.birak();
-      await vi.waitFor(() => expect(sira.onKosuDurumu(motorSeridi.etiket)).toBe("sirada"), PENCERE_BEKLEME);
+      const onKosu = sira.ajanda(false);
+      expect(onKosu).toBeDefined();
+      motorEngeli.bitir.birak();
+      await onKosu;
+      expect(sira.onKosuDurumu(motorSeridi.etiket)).toBe("sirada");
       const onCagrilar = komutlar(B).slice(oncekiCagriSayisi);
       expect(onCagrilar.map(({ komut }) => komut)).toEqual(adimlar);
       const klonIsler = onCagrilar[0]!.isler;
@@ -178,7 +185,7 @@ async function kos(kok: string, paralel: boolean): Promise<string[]> {
     }
 
     if (aDursun) await istek(`/api/is/${A}/durdur`, {});
-    ajanEngeli.birak();
+    ajanEngeli.bitir.birak();
     await sira.bosalt();
     expect(butunluk.kilitli).toBe(false);
     expect(isOku(k, A)).toMatchObject({ durum: aDursun ? "durduruldu" : "bitti", kurcalandi: false, hata: null });
@@ -233,13 +240,16 @@ async function kos(kok: string, paralel: boolean): Promise<string[]> {
     expect(fs.existsSync(path.join(k.isler, KILIT_ISARETI_ADI))).toBe(false);
     return cagrilar.map(({ ad, komut }) => `${ad}:${komut}`).sort();
   } finally {
-    ajanEngeli.birak();
-    motorEngeli.birak();
+    ajanEngeli.bitir.birak();
+    motorEngeli.bitir.birak();
     await u.kapat();
   }
 }
 
+afterEach(() => vi.unstubAllEnvs());
+
 it.skipIf(!klonMumkun())("paralel şeritler iki işi kapı ihlali ve yinelenen motor çağrısı olmadan bitirir", { timeout: 60_000 }, async () => {
+  vi.stubEnv("ARAYUZ_TEST", "1");
   const kok = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "paralel-uctan-uca-")));
   try {
     const paralel = await kos(path.join(kok, "paralel"), true);

@@ -34,6 +34,24 @@ function ffmpeg(arg: string[]): void {
 
 /** `hedef` altında 6 sn'lik sentetik bir iş kurar (iki kaynak, anlatım/müzik sesi, kelime zamanı, kaynaklar.json, metin.txt). */
 export function sentetikIs(hedef: string, ad = "deneme", metin = METIN): SentetikIs {
+  return isKur(hedef, ad, metin, ({ kaynakA, kaynakB, ses, muzik }) => {
+    ffmpeg(["-f", "lavfi", "-i", "testsrc=duration=6:size=1280x720:rate=30", "-pix_fmt", "yuv420p", kaynakA]);
+    ffmpeg(["-f", "lavfi", "-i", "testsrc2=duration=6:size=1280x720:rate=30", "-pix_fmt", "yuv420p", kaynakB]);
+    ffmpeg(["-f", "lavfi", "-i", "sine=frequency=220:duration=6", "-ar", "44100", ses]);
+    ffmpeg(["-f", "lavfi", "-i", "sine=frequency=440:duration=6", "-ar", "44100", muzik]);
+  });
+}
+
+export function sahteUretimIsi(hedef: string, ad: string): SentetikIs {
+  return isKur(hedef, ad, METIN, ({ kaynakA, kaynakB, ses, muzik }) => {
+    writeFileSync(kaynakA, "kaynak A");
+    writeFileSync(kaynakB, "kaynak B");
+    writeFileSync(ses, "anlatım");
+    writeFileSync(muzik, "müzik");
+  });
+}
+
+function isKur(hedef: string, ad: string, metin: string, medyayiYaz: (yollar: SentetikIs) => void): SentetikIs {
   const koklar: Kokler = {
     depo: hedef,
     isler: join(hedef, "isler"),
@@ -47,12 +65,10 @@ export function sentetikIs(hedef: string, ad = "deneme", metin = METIN): Senteti
 
   const kaynakA = join(is, "kaynak", "A.mp4");
   const kaynakB = join(is, "kaynak", "B.mp4");
-  ffmpeg(["-f", "lavfi", "-i", "testsrc=duration=6:size=1280x720:rate=30", "-pix_fmt", "yuv420p", kaynakA]);
-  ffmpeg(["-f", "lavfi", "-i", "testsrc2=duration=6:size=1280x720:rate=30", "-pix_fmt", "yuv420p", kaynakB]);
   const ses = join(is, "ses", "anlatim.wav");
   const muzik = join(is, "ses", "muzik.wav");
-  ffmpeg(["-f", "lavfi", "-i", "sine=frequency=220:duration=6", "-ar", "44100", ses]);
-  ffmpeg(["-f", "lavfi", "-i", "sine=frequency=440:duration=6", "-ar", "44100", muzik]);
+  const sonuc = { koklar, ad, is, ses, muzik, kaynakA, kaynakB };
+  medyayiYaz(sonuc);
 
   const words = kelimeZamanlari(metin);
   writeFileSync(join(is, "zaman", "anlatim.json"), JSON.stringify({ words }, null, 1) + "\n");
@@ -71,5 +87,5 @@ export function sentetikIs(hedef: string, ad = "deneme", metin = METIN): Senteti
   writeFileSync(join(is, "kaynaklar.json"), JSON.stringify(kaynaklar, null, 1) + "\n");
   writeFileSync(join(is, "metin.txt"), metin + "\n");
 
-  return { koklar, ad, is, ses, muzik, kaynakA, kaynakB };
+  return sonuc;
 }
