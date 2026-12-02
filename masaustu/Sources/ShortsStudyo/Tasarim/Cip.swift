@@ -5,17 +5,20 @@ struct Cip: View {
     let metin: String
     var secili = false
     var simge: String?
+    var oyunResmi: Image?
     let eylem: () -> Void
 
     var body: some View {
         Button(action: eylem) {
             HStack(spacing: Tema.Bosluk.xs + 2) {
+                if let oyunResmi { OyunCipResmi(resim: oyunResmi) }
                 if let simge { Image(systemName: simge).font(.system(size: 11, weight: .medium)).accessibilityHidden(true) }
                 Text(verbatim: metin).lineLimit(1)
             }
         }
         .buttonStyle(CipStili(secili: secili)).focusEffectDisabled()
         .accessibilityAddTraits(secili ? .isSelected : [])
+        .hareket(Tema.Hareket.kesifGecisi, deger: oyunResmi != nil, azaltincaDurgun: true)
     }
 }
 

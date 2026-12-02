@@ -323,6 +323,9 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     func muzikAl(_ g: MuzikAlGovdesi) async -> ApiSonuc<MuzikKitapligi> { .hata(durum: 400, ileti: Self.yok) }
     func muzikSil(kimlik: String) async -> ApiSonuc<MuzikKitapligi> { .hata(durum: 400, ileti: Self.yok) }
     func yetenekler() async -> ApiSonuc<Yetenekler> {
+        if let senaryo, OnizlemeVerileri.oyunResmiSenaryolari[senaryo] != nil {
+            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: [OYUN_KUCUK_RESMI_YETENEGI]))
+        }
         let kitaplik: Set<String> = ["stil_hazir", "marka_seti", "muzik_kitapligi"]
         let uretim: Set<String> = ["asama_sureleri", "kontrol_yapisal", "cekimler"]
         let planlama: Set<String> = ["todolar", "kuyruk"]
@@ -579,7 +582,7 @@ enum Onizleme {
     ]
     static let ayarlarYetenekleri: Set<String> = ["oncelik", "ayni_konu_coklu", "paralel_uretim", "bakim", "bakim_temizle"]
 
-    static let ekranlar: [String] = ["kilit", "acilamadi", "uyari", "palet", "yeni-kesif", "tur", "konu", "konu-secilemez-acik", "kesif-calisiyor", "kesif-hata",
+    static let ekranlar: [String] = ["kilit", "acilamadi", "uyari", "palet", "yeni-kesif", "yeni-kesif-oyun-resmi", "tur", "konu", "konu-secilemez-acik", "kesif-calisiyor", "kesif-hata",
                             "metin", "metin-muzik-onay", "metin-cakisma", "metin-uyari", "metin-dar", "metin-kanit-bagi", "metin-not",
                             "uretim", "uretim-hata", "uretim-kontrol-hata", "rapor", "bitti", "bitti-dar", "paket", "paket-eksik", "todo-panel",
                             "tur-uzun", "konu-cok", "konu-bos", "oyun-secimi", "sirada", "ulasilamiyor", "aciliyor", "konum-uzun", "gorsel-galeri", "bilesenler", "kenar-dip"] +
@@ -678,6 +681,8 @@ enum Onizleme {
         let bittiBaslangici = OnizlemeVerileri.bittiBaslangiclari[ad]
         let kenarBaslangici = OnizlemeVerileri.KenarBaslangici(rawValue: ad)
         let anaSayfaSenaryosu = OnizlemeVerileri.anaSenaryolari.contains(ad)
+        let oyunResmiSenaryosu = OnizlemeVerileri.oyunResmiSenaryolari[ad] != nil
+        let yeniKesifSenaryosu = ["yeni-kesif", "yeni-kesif-oyun-resmi"].contains(ad)
         let ayarlarBaslangici = ayarlarBaslangiclari[ad]
         let senaryo: String? = ["yeni-kesif": "yeni-kesif", "tur": "tur", "kesif-calisiyor": "calisiyor", "kesif-hata": "hata",
                                 "metin-cakisma": "metin-cakisma", "metin-uyari": "metin-uyari", "metin-dar": "metin-dar",
@@ -687,7 +692,7 @@ enum Onizleme {
                                 "paket": "paket", "paket-eksik": "paket-eksik", "tur-uzun": "tur-uzun", "konu-cok": "konu-cok", "konu-bos": "konu-bos",
                                 "oyun-secimi": "oyun-secimi", "sirada": "sirada", "ulasilamiyor": "ulasilamiyor", "konum-uzun": "ana-uzun", "uyari": "ana", "kenar-dip": "kenar-uzun",
                                 "todo-panel": "todo-panel"][ad]
-            ?? (anaSayfaSenaryosu || galeriSenaryosu || metinKitaplikSenaryosu
+            ?? (anaSayfaSenaryosu || oyunResmiSenaryosu || galeriSenaryosu || metinKitaplikSenaryosu
                 || kitaplikBaslangici != nil || planlamaRotasi != nil || bittiBaslangici != nil || ayarlarBaslangici != nil ? ad : nil)
         let api = OnizlemeAPI(klasor: klasor, kilitli: ad == "kilit", diskGb: ad == "uyari" ? 1.2 : 42.5, senaryo: senaryo)
         let surec = OnizlemeSureci(stderr: ad == "acilamadi" ? [
@@ -777,7 +782,7 @@ enum Onizleme {
             } else if anaSayfaSenaryosu || ad == "uyari" {
                 m.rota = .ana
             } else {
-                m.rota = ad == "yeni-kesif" ? .yeni(oyun: "Red Dead Redemption 2") : .kesif("kesif-20261123-a1")
+                m.rota = yeniKesifSenaryosu ? .yeni(oyun: "Red Dead Redemption 2") : .kesif("kesif-20261123-a1")
             }
             if ad == "ana-yukleniyor" {
                 try await Task.sleep(for: .milliseconds(300))   // yanıt hiç gelmez: iskelet görünür
@@ -786,6 +791,9 @@ enum Onizleme {
             } else {
                 try await bekle("durum") { m.durum != nil }
                 try await bekle("önceki videolar") { m.paketListesi.yuklendi }
+                if oyunResmiSenaryosu {
+                    try await bekle("oyun küçük resmi yeteneği") { m.yetenek(OYUN_KUCUK_RESMI_YETENEGI) }
+                }
                 if OnizlemeVerileri.anaEtkilesimSenaryolari.contains(ad) {
                     let ozellikler = OnizlemeVerileri.kenarYetenekleri.union(["kuyruk"])
                     try await bekle("ana sayfa eylemleri") { ozellikler.allSatisfy { m.yetenek($0) } }

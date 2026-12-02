@@ -71,7 +71,7 @@ struct OyunKahramani: View {
                     Text(verbatim: ornekler.isEmpty ? "Son oyunlar" : "Örneğin").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
                         .padding(.trailing, Tema.Bosluk.xs).frame(height: Tema.Boy.cip)
                     if ornekler.isEmpty {
-                        ForEach(sonOyunlar) { o in cip(kahraman, kisa: o.kisaAd, tam: o.ad) }
+                        ForEach(sonOyunlar) { o in cip(kahraman, kisa: o.kisaAd, tam: o.ad, oyun: o.oyun) }
                     } else {
                         ForEach(ornekler, id: \.self) { cip(kahraman, kisa: $0, tam: $0) }
                     }
@@ -86,11 +86,13 @@ struct OyunKahramani: View {
         .onDisappear { giris.ayrildi() }
     }
 
-    private func cip(_ kahraman: KahramanModeli, kisa: String, tam: String) -> some View {
-        Cip(metin: kisa) { oyunYaz(kahraman, tam) }
-            .disabled(kahraman.kapali)
-            .help(Text(verbatim: "\(tam): alana yaz"))
-            .accessibilityLabel(Text(verbatim: "\(tam), alana yaz"))
+    private func cip(_ kahraman: KahramanModeli, kisa: String, tam: String, oyun: Oyun? = nil) -> some View {
+        OyunKucukResimKaynakli(model: model, oyun: oyun) { resim in
+            Cip(metin: kisa, oyunResmi: resim) { oyunYaz(kahraman, tam) }
+                .disabled(kahraman.kapali)
+                .help(Text(verbatim: "\(tam): alana yaz"))
+                .accessibilityLabel(Text(verbatim: tam))
+        }
     }
 
     private func oyunYaz(_ kahraman: KahramanModeli, _ ad: String) {

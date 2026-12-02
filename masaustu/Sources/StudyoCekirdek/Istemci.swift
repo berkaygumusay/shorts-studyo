@@ -101,6 +101,7 @@ public protocol StudyoAPI: Sendable {
     func durdurSonucu(ad: String) async -> DurdurSonucu
     func surdur(ad: String) async -> ApiSonuc<IsKaydi>
     func medya(ad: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data>
+    func oyunKucukResmi(yol: String) async -> ApiSonuc<Data>
     func kapakAdayi(ad: String, n: Int) async -> ApiSonuc<Data>
     /// Önceki videolar (uygulamanın üretmediği inceleme paketleri).
     func paketler() async -> ApiSonuc<PaketListesi>
@@ -162,6 +163,7 @@ public protocol StudyoAPI: Sendable {
 
 public extension StudyoAPI {
     func olayKaynagi(yol: OlayYolu) -> OlayKaynagi? { nil }
+    func oyunKucukResmi(yol: String) async -> ApiSonuc<Data> { .hata(durum: 404, ileti: "yok") }
 
     func durdurSonucu(ad: String) async -> DurdurSonucu {
         switch await durdur(ad: ad) {
@@ -650,6 +652,19 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
 
     public func medya(ad: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> {
         await adli(ad) { await medyaOku(medyaURL(ad: ad, anahtar: anahtar)) }
+    }
+
+    public func oyunKucukResmi(yol: String) async -> ApiSonuc<Data> {
+        guard yol.hasPrefix(oyunKucukResmiOneki),
+              let url = URL(string: yol, encodingInvalidCharacters: false),
+              let bilesenler = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              bilesenler.percentEncodedPath == yol,
+              yol.split(separator: "/").allSatisfy({ parca in
+                  guard let cozulmus = String(parca).removingPercentEncoding else { return false }
+                  return cozulmus != "." && cozulmus != ".."
+              })
+        else { return .hata(durum: 400, ileti: Self.GECERSIZ_AD) }
+        return await medyaOku(adres(yol))
     }
 
     public func kapakAdayi(ad: String, n: Int) async -> ApiSonuc<Data> {

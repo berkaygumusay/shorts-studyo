@@ -166,6 +166,7 @@ final class SahteAPI: StudyoAPI, @unchecked Sendable {
     func durdur(ad: String) async -> ApiSonuc<IsKaydi> { await yanitla("durdur") }
     func surdur(ad: String) async -> ApiSonuc<IsKaydi> { await yanitla("surdur") }
     func medya(ad: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> { await yanitla("medya") }
+    func oyunKucukResmi(yol: String) async -> ApiSonuc<Data> { await yanitla("oyunKucukResmi") }
     func paketler() async -> ApiSonuc<PaketListesi> { await yanitla("paketler") }
     func paketOku(kimlik: String) async -> ApiSonuc<PaketAyrintisi> { await yanitla("paketOku") }
     func paketMedya(kimlik: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> {

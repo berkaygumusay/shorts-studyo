@@ -114,6 +114,7 @@ public struct KenarKaydi: Equatable, Sendable, Identifiable {
     public var oyunTamAd: String? = nil
     /// Aynı oyunun en yeni bitmiş işinin kanca karesi (varsa); kaydın kendi karesi değil, görsel yer tutucudur.
     public var oyunKaresi: MedyaKaynagi? = nil
+    public var oyun: Oyun? = nil
     public var id: Rota { rota }
 
     /// Satırın tek eylemi gezinmedir: tür bunun dışında bir eylem taşıyamaz.
@@ -245,7 +246,7 @@ public func kenarBolumleri(durum: DurumYaniti?, paketler: [PaketOzeti]) -> Kenar
         }
         ekle(KenarKaydi(rota: .kesif(e.kimlik), ad: e.oyun?.kisaAd ?? e.girdi, durum: yazi, isaret: kesifIsareti(e.durum), kayitIsareti: kesifKayitIsareti(e.durum, bolum: b, sirada: sirada), bolum: b,
                         oyunAdi: e.oyun?.kisaAd, kare: nil, adim: nil, zaman: isoTarih(e.olusturma),
-                        sira: siraNo, oyunTamAd: e.oyun?.ad, oyunKaresi: e.oyun.flatMap { oyunKaresi($0.ad) }), oncelik: oncelik)
+                        sira: siraNo, oyunTamAd: e.oyun?.ad, oyunKaresi: e.oyun.flatMap { oyunKaresi($0.ad) }, oyun: e.oyun), oncelik: oncelik)
     }
     var goruldu = Set<String>()
     for i in durum?.isler ?? [] {
@@ -260,7 +261,7 @@ public func kenarBolumleri(durum: DurumYaniti?, paketler: [PaketOzeti]) -> Kenar
         }
         ekle(KenarKaydi(rota: .isKaydi(i.ad), ad: i.baslik, durum: yazi, isaret: isIsareti(i.durum), kayitIsareti: isKayitIsareti(i.durum, bolum: b, sirada: sirada), bolum: b, oyunAdi: i.oyun.kisaAd,
                         kare: b == .video ? .isKaydi(i.ad) : nil, adim: i.adim, zaman: isoTarih(i.guncelleme),
-                        sira: siraNo, oyunTamAd: i.oyun.ad, oyunKaresi: b == .video ? nil : oyunKaresi(i.oyun.ad)), oncelik: oncelik)
+                        sira: siraNo, oyunTamAd: i.oyun.ad, oyunKaresi: b == .video ? nil : oyunKaresi(i.oyun.ad), oyun: i.oyun), oncelik: oncelik)
     }
     // Önceki videolar: sunucu uygulamanın kendi işlerinin paketlerini bu listeden çıkarır; aynı kimlik yine de tek satır.
     var paketGoruldu = Set<String>()
@@ -293,6 +294,7 @@ public struct SonOyun: Equatable, Sendable, Identifiable {
     /// Aramaya yazılan tam ad.
     public let ad: String
     public let kisaAd: String
+    public var oyun: Oyun? = nil
     public var id: String { ad }
     /// Yeni video ekranına gider; arama alanı bu adla dolu açılır, hiçbir şey başlatılmaz.
     public var rota: Rota { .yeni(oyun: ad) }
@@ -316,7 +318,7 @@ public func sonOyunlar(durum: DurumYaniti?, en: Int = 6) -> [SonOyun] {
     for a in adaylar {
         let ad = a.oyun.ad.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !ad.isEmpty, gorulen.insert(ad.lowercased()).inserted else { continue }
-        cikti.append(SonOyun(ad: ad, kisaAd: a.oyun.kisaAd.isEmpty ? ad : a.oyun.kisaAd))
+        cikti.append(SonOyun(ad: ad, kisaAd: a.oyun.kisaAd.isEmpty ? ad : a.oyun.kisaAd, oyun: a.oyun))
         if cikti.count == en { break }
     }
     return cikti

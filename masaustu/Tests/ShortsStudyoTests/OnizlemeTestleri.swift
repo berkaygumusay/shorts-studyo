@@ -73,6 +73,24 @@ struct OnizlemeTestleri {
         #expect(oyunlar.contains { kare($0.ad) == nil })
     }
 
+    @Test(arguments: ["ana-oyun-resmi", "yeni-kesif-oyun-resmi"])
+    func oyunResmiOnizlemelerindeSentetikResimVeRozetVar(ad: String) throws {
+        #expect(Onizleme.ayristir([ad, "a.png"])?.ad == ad)
+        let durum = OnizlemeVerileri.anaDurum(senaryo: ad)
+        let oyunlar = sonOyunlar(durum: durum)
+        let yollar = oyunlar.map { oyunKucukResimYolu(oyun: $0.oyun, kisaAd: $0.kisaAd, yetenek: true) }
+        #expect(yollar.filter { $0 == nil }.count == 1)
+        let yol = try #require(yollar.compactMap { $0 }.first)
+        #expect(OnizlemeGorselleri.resim(anahtar: "oyun:\(yol)", oran: Tema.Boy.kesifGorselOrani) != nil)
+        let kare = oyunKaresiKaynagi(durum: durum)
+        #expect(zip(oyunlar, yollar).contains { oyun, yol in yol != nil && kare(oyun.ad) == nil })
+        if ad == "ana-oyun-resmi" {
+            let bekleyenler = kenarBolumleri(durum: durum, paketler: []).bekleyen
+            #expect(bekleyenler.contains { $0.oyunKaresi == nil && $0.oyun?.kucukResim != nil })
+            #expect(bekleyenler.contains { $0.oyunKaresi == nil && $0.oyun?.kisaAd == "TotK" && $0.oyun?.kucukResim == nil })
+        }
+    }
+
     @Test func anaSayfaSenaryolariKayitliVeVerisiTutarli() {
         for ad in ["ana", "ana-bos", "ana-yukleniyor", "ana-hata", "ana-uzun", "palet-sonuc", "palet-bos", "kenar-uzun"] {
             #expect(Onizleme.ekranlar.contains(ad), "\(ad)")

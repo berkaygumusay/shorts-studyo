@@ -21,6 +21,23 @@ struct IstemciTestleri {
 
     func metin(_ d: Data) -> String { String(decoding: d, as: UTF8.self) }
 
+    @Test func oyunKucukResmiYerelAdresiVeOturumCereziniKullanir() async throws {
+        let baytlar = Data([0xFF, 0xD8, 0xFF])
+        let istemci = await oturumlu([.yanit(durum: 200, basliklar: ["Content-Type": "image/jpeg"], govde: baytlar)])
+        let yol = "/api/oyun/A%2FB%20C/kucuk-resim"
+        let sonuc = await istemci.oyunKucukResmi(yol: yol)
+        #expect(sonuc.veri == baytlar)
+        for gecersiz in ["https://example.invalid/api/oyun/x", "/api/oyun/%GG/kucuk-resim", "/api/oyun/../durum"] {
+            let reddedilen = await istemci.oyunKucukResmi(yol: gecersiz)
+            #expect(reddedilen.veri == nil)
+        }
+        #expect(istekler.count == 2)
+        let istek = try #require(istekler.last)
+        #expect(istek.metot == "GET")
+        #expect(istek.url.absoluteString == Self.taban.absoluteString + yol)
+        #expect(istek.basliklar["Cookie"] == "arayuz_oturum=\(Self.cerez)")
+    }
+
     @Test func post_basliklari() async throws {
         let i = kur([SahteProtokol.json(202, String(decoding: ornek("is-bitti.json"), as: UTF8.self).replacingOccurrences(of: "\n", with: " ").extractKayit())])
         let s = await i.metinOnayla(ad: "x-1", metin: "m", taslakSha: "s", uyarilariKabul: false)

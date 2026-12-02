@@ -62,19 +62,19 @@ struct SonOyunIzgarasi: View {
                 ForEach(oyunlar) { oyun in
                     Button { sec(oyun.ad) } label: {
                         VStack(alignment: .leading, spacing: 0) {
-                            OyunKaresi(model: model, kaynak: kareKaynagi(oyun.ad), kisaAd: oyun.kisaAd, buyuk: true)
+                            OyunKaresi(model: model, kaynak: kareKaynagi(oyun.ad), oyun: oyun.oyun, kisaAd: oyun.kisaAd, buyuk: true)
                                 .aspectRatio(Tema.Boy.kesifGorselOrani, contentMode: .fit)
+                            // Kartın üstü zaten görsel (kare ya da oyun küçük resmi); etikette ikinci görsel yok.
                             Text(verbatim: oyun.ad)
                                 .font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.parlak)
                                 .lineLimit(1)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.horizontal, Tema.Bosluk.m)
-                                .padding(.vertical, Tema.Bosluk.m)
+                            .padding(Tema.Bosluk.m)
                         }
                     }
                     .gorselKart(yukseltili: true)
                     .help(Text(verbatim: "\(oyun.ad): alana yaz"))
-                    .accessibilityLabel(Text(verbatim: "\(oyun.ad), alana yaz"))
+                    .accessibilityLabel(Text(verbatim: oyun.ad))
                 }
             }
             .focusSection()
@@ -96,7 +96,7 @@ private struct OyunKunyesi: View {
     var body: some View {
         let kaynak = oyunKaresiKaynagi(durum: model.durum)(oyun.ad)
         HStack(spacing: Tema.Bosluk.l) {
-            OyunKaresi(model: model, kaynak: kaynak, kisaAd: oyun.kisaAd.isEmpty ? oyun.ad : oyun.kisaAd, buyuk: true)
+            OyunKaresi(model: model, kaynak: kaynak, oyun: oyun, kisaAd: oyun.kisaAd.isEmpty ? oyun.ad : oyun.kisaAd, buyuk: true)
                 .aspectRatio(Tema.Boy.kesifGorselOrani, contentMode: .fit)
                 .frame(width: Tema.Boy.kesifOyunGorseliEn)
                 .yukseltiKabi(kose: Tema.Kose.kare)

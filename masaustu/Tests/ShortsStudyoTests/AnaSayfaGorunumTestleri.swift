@@ -5,6 +5,21 @@ import StudyoCekirdek
 
 @Suite("Ana sayfa görünüm metinleri")
 struct AnaSayfaGorunumTestleri {
+    @Test func harfRozetininTekGorunumuOyunKaresi() throws {
+        let kaynak = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources")
+        let dosyalar = try #require(FileManager.default.enumerator(at: kaynak, includingPropertiesForKeys: nil))
+        var kullanildigiDosyalar: [String] = []
+        for case let dosya as URL in dosyalar where dosya.pathExtension == "swift" {
+            let kod = try String(contentsOf: dosya, encoding: .utf8)
+            for satir in kod.split(separator: "\n") where satir.contains("kutuYazisi(") && !satir.contains("func kutuYazisi(") {
+                kullanildigiDosyalar.append(dosya.lastPathComponent)
+            }
+        }
+        #expect(kullanildigiDosyalar == ["OyunKaresi.swift"])
+    }
+
     @Test func bas_harfler_ve_kutu_yazisi() {
         #expect(AnaMetin.basHarfler("RDR2") == "RD")
         #expect(AnaMetin.basHarfler("GTA 6") == "G6")

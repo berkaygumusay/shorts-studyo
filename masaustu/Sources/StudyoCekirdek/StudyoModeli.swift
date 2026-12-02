@@ -178,6 +178,7 @@ public final class StudyoModeli {
     }
 
     @ObservationIgnored private let api: StudyoAPI
+    public let oyunKucukResimleri: OyunKucukResmiYukleyici
     @ObservationIgnored private let aralik: Duration
     @ObservationIgnored private let zamanAsimi: Duration
     @ObservationIgnored private let uyu: @Sendable (Duration) async -> Void
@@ -202,6 +203,7 @@ public final class StudyoModeli {
                 uyu: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
                 taslaklar: TaslakDeposu? = nil) {
         self.api = api
+        self.oyunKucukResimleri = OyunKucukResmiYukleyici(api: api)
         self.aralik = aralik
         self.zamanAsimi = zamanAsimi
         self.uyu = uyu

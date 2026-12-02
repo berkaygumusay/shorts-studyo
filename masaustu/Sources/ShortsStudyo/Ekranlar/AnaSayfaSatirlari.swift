@@ -83,46 +83,21 @@ extension EnvironmentValues {
 
 // MARK: Kare
 
-/// Kayıt karesi: aynı oyunun en yeni bitmiş işinin kanca karesi varsa kenardan kenara, %35 karartmalı (üstünde yazı yok); yoksa
-/// tipografik kutu (oyunun kısa adı). Kare yalnız var olan `MedyaKaynagi`; yüklenemez ya da çözülemezse kutuya düşer.
 struct KayitKaresi: View {
     let model: StudyoModeli
     let kayit: KenarKaydi
 
     var body: some View {
-        let ad = kayit.oyunAdi ?? kayit.ad
-        OyunKaresi(model: model, kaynak: kayit.oyunKaresi, kisaAd: ad)
+        OyunKaresi(model: model, kaynak: kayit.oyunKaresi, oyun: kayit.oyun, kisaAd: kayit.oyunAdi ?? kayit.ad)
             .overlay(alignment: .trailing) { Tema.kartCizgi.frame(width: Tema.Boy.inceCizgi) }
     }
 }
 
-/// Oyun görsellerinde ortak kanca karesi ve kısa ad yer tutucusu.
-struct OyunKaresi: View {
-    let model: StudyoModeli
-    let kaynak: MedyaKaynagi?
-    let kisaAd: String
-    var buyuk = false
-
-    var body: some View {
-        KareKaynakli(model: model, kaynak: kaynak) { durum in
-            ZStack {
-                Tema.yuzey3
-                switch durum {
-                case .hazir(let r):
-                    GeometryReader { g in r.resizable().scaledToFill().frame(width: g.size.width, height: g.size.height).clipped() }
-                    Tema.kareKarartma
-                case .yukleniyor where buyuk:
-                    EmptyView()
-                default:
-                    Text(verbatim: AnaMetin.kutuYazisi(kisaAd))
-                        .font(buyuk ? Tema.Yazi.canliAd : Tema.Yazi.kutuAd).foregroundStyle(Tema.acik)
-                        .lineLimit(2).minimumScaleFactor(Tema.Yazi.kareEnKucukOlcek)
-                        .multilineTextAlignment(.center).padding(.horizontal, Tema.Bosluk.kareYatayPay)
-                }
-            }
-        }
-        .clipped()
-        .accessibilityHidden(true)
+private extension KenarKaydi {
+    var erisilebilirAd: String {
+        guard let oyunTamAd, oyunTamAd != ad else { return ad }
+        if case .kesif = rota { return oyunTamAd }
+        return "\(ad), \(oyunTamAd)"
     }
 }
 
@@ -261,7 +236,7 @@ struct BekleyenKarti: View {
         }
         .buttonStyle(AnaKartStili()).focusEffectDisabled()
         .help(Text(verbatim: kayit.ad))
-        .accessibilityLabel(Text(verbatim: [kayit.ad, "senden bekliyor", yas, eylem].compactMap { $0 }.joined(separator: ", ")))
+        .accessibilityLabel(Text(verbatim: [kayit.erisilebilirAd, "senden bekliyor", yas, eylem].compactMap { $0 }.joined(separator: ", ")))
     }
 }
 
@@ -336,7 +311,7 @@ struct CanliKayitSatiri: View {
         .buttonStyle(KartIciStili()).focusEffectDisabled()
         .focused($odak, equals: .satir)
         .help(Text(verbatim: kayit.ad))
-        .accessibilityLabel(Text(verbatim: [kayit.kayitIsareti.erisilebilirlik, kayit.ad, adim, sonra.map { "sonra \($0)" }, sayac].compactMap { $0 }.joined(separator: ", ")))
+        .accessibilityLabel(Text(verbatim: [kayit.kayitIsareti.erisilebilirlik, kayit.erisilebilirAd, adim, sonra.map { "sonra \($0)" }, sayac].compactMap { $0 }.joined(separator: ", ")))
         .accessibilityActions { menuOgeleri() }
     }
 

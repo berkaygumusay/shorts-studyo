@@ -206,7 +206,8 @@ enum OnizlemeVerileri {
     static let kenarYetenekleri: Set<String> = ["is_sil", "is_yeniden_adlandir", "paket_sil"]
     static let anaEtkilesimSenaryolari = ["kabuk", "ana-hover", "ana-oynatma"]
     static let anaKuyrukSenaryolari = ["ana-kuyruk", "ana-kuyruk-surukle"]
-    static let anaSenaryolari = ["ana", "ana-bos", "ana-yukleniyor", "ana-hata", "ana-uzun", "yalniz-bekleyen", "yalniz-suren",
+    static let oyunResmiSenaryolari: [String: String] = ["ana-oyun-resmi": "yalniz-bekleyen", "yeni-kesif-oyun-resmi": "yeni-kesif"]
+    static let anaSenaryolari = ["ana", "ana-bos", "ana-yukleniyor", "ana-hata", "ana-uzun", "ana-oyun-resmi", "yalniz-bekleyen", "yalniz-suren",
                                  "palet-sonuc", "palet-bos", "kenar-uzun"] + anaKuyrukSenaryolari + anaEtkilesimSenaryolari + kenarSenaryolari + kenarGorunumleri.keys.sorted()
     static let galeriSenaryolari = ["galeri", "galeri-hover", "galeri-bos", "galeri-secim", "karsilastir"]
     static let kitaplikSenaryolari = ["stiller", "marka", "muzik", "muzik-bos", "muzik-surukle"]
@@ -278,6 +279,18 @@ enum OnizlemeVerileri {
 
     /// Önizleme senaryosuna göre `/api/durum` gövdesi; senaryonun özel verileri yoksa fikstür dosyası kullanılır.
     static func anaDurum(senaryo: String?) -> DurumYaniti? {
+        if let senaryo, let taban = oyunResmiSenaryolari[senaryo], var durum = anaDurum(senaryo: taban) {
+            let gorselsiz = senaryo == "ana-oyun-resmi" ? "TotK" : "Hades II"
+            func resimli(_ oyun: Oyun) -> Oyun {
+                var oyun = oyun
+                let yol = oyunKucukResimYolu(oyun: nil, kisaAd: "onizleme-\(oyun.kisaAd)", yetenek: true)
+                oyun.kucukResim = oyun.kisaAd == gorselsiz ? nil : yol
+                return oyun
+            }
+            for sira in durum.kesifler.indices { durum.kesifler[sira].oyun = durum.kesifler[sira].oyun.map(resimli) }
+            for sira in durum.isler.indices { durum.isler[sira].oyun = resimli(durum.isler[sira].oyun) }
+            return durum
+        }
         let rdr2 = Self.rdr2, gta = oyun("Grand Theft Auto VI", "GTA 6"), zelda = oyun("The Legend of Zelda: Tears of the Kingdom", "TotK")
         let elden = oyun("Elden Ring", "Elden Ring"), hades = oyun("Hades II", "Hades II")
         switch anaVeriSenaryosu(senaryo) {
