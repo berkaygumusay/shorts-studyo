@@ -172,7 +172,7 @@ struct AnaSayfaEkrani: View {
         return VStack(alignment: .leading, spacing: Tema.Bosluk.s + 2) {
             baslik("Sürüyor", k.count)
             SurenKarti(model: model, kuyruk: kuyruk, canli: canli, ilerleme: canli.flatMap { ilerleme($0) },
-                       sirada: k.filter { $0.id != canli?.id }, git: uygulama.git, adlandir: yenidenAdlandir)
+                       sirada: k.filter { $0.id != canli?.id }, git: uygulama.git, adlandir: uygulama.kenardaBaslikDuzenle)
         }
         .frame(width: genislik, alignment: .topLeading)
     }
@@ -188,7 +188,7 @@ struct AnaSayfaEkrani: View {
                             VideoAfisi(model: model, kayit: kayit, en: d.en,
                                        yukseklik: AnaMetin.afisYuksekligi(en: d.en, govdeYuksekligi: govde),
                                        afisOdagi: $odakliAfis, video: video, oynuyor: oynayan == kayit.rota,
-                                       git: uygulama.git, adlandir: yenidenAdlandir,
+                                       git: uygulama.git, adlandir: uygulama.kenardaBaslikDuzenle,
                                        oynat: { oynat(kayit.rota, kaynak: $0) },
                                        oynatmayiKapat: { if oynayan == kayit.rota { oynatmayiKapat() } })
                                 .id(kayit.rota)
@@ -205,11 +205,6 @@ struct AnaSayfaEkrani: View {
                 }
             }
         }
-    }
-
-    private func yenidenAdlandir(_ ad: String) {
-        if !uygulama.kenarSabit { uygulama.kenarGeciciAc() }
-        model.baslikDuzenlemeyiAc(ad: ad)
     }
 
     private func oynat(_ rota: Rota, kaynak: MedyaKaynagi) {

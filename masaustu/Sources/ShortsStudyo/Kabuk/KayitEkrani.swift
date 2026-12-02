@@ -41,7 +41,7 @@ struct EkranYonlendirici: View {
         case .ana:
             AnaSayfaEkrani(model: model, uygulama: uygulama).id(model.rota)
         case .galeri:
-            GaleriEkrani(model: model, git: git).id(model.rota)
+            GaleriEkrani(model: model, git: git, adlandir: uygulama.kenardaBaslikDuzenle).id(model.rota)
         case .kitaplik:
             KitaplikEkrani(model: model).id(model.rota)
         case .yapilacaklar:

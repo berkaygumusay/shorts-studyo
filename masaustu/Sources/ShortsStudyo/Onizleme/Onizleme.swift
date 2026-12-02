@@ -343,8 +343,8 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: uretim))
         case "ana", "todolar", "kuyruk", "todolar-bos":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: planlama))
-        case "galeri", "galeri-bos", "galeri-secim", "karsilastir":
-            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: ["asama_sureleri", "kontrol_yapisal"]))
+        case "galeri", "galeri-hover", "galeri-bos", "galeri-secim", "karsilastir":
+            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: OnizlemeVerileri.kenarYetenekleri.union(["asama_sureleri", "kontrol_yapisal"])))
         case "ayarlar", "ayarlar-temizle":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: ["bakim", "bakim_temizle"]))
         default:
@@ -823,7 +823,7 @@ enum Onizleme {
         }
         let tam = AnyView(govde.environment(\.kenarMalzemeli, false).environment(\.gorselYukle, false)
             .environment(\.onizlemeGorseli, { OnizlemeGorselleri.resim(anahtar: $0, oran: $1) })
-            .environment(\.zorlaHal, s.hal ?? (ad == "ana-hover" ? .hover : nil))
+            .environment(\.zorlaHal, s.hal ?? (["ana-hover", "galeri-hover"].contains(ad) ? .hover : nil))
             .environment(\.anaOynatmaOnizlemesi, ad == "ana-oynatma")
             .environment(\.onizlemePaletSorgusu, ad == "palet-sonuc" ? "gizem" : (ad == "palet-bos" ? "zzz" : nil))
             .environment(\.galeriOnizlemeBaslangici, OnizlemeVerileri.galeriBaslangici(senaryo: ad))

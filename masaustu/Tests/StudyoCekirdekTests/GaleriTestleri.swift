@@ -3,6 +3,20 @@ import Testing
 @testable import StudyoCekirdek
 
 struct GaleriTestleri {
+    @Test func sutunSayisiOluklariHesaplarVeDordunAltinaInmez() {
+        let ornekler: [(genislik: CGFloat, kart: CGFloat, oluk: CGFloat, beklenen: Int)] = [
+            (0, 168, 16, 4),
+            (600, 168, 16, 4),
+            (903, 168, 16, 4),
+            (904, 168, 16, 5),
+            (1_088, 168, 16, 6),
+            (1_000, 200, 0, 5),
+        ]
+        for ornek in ornekler {
+            #expect(galeriSutunSayisi(genislik: ornek.genislik, enAzKart: ornek.kart, oluk: ornek.oluk) == ornek.beklenen)
+        }
+    }
+
     private func oge(_ rota: Rota, _ baslik: String, oyun: String? = nil, altBilgi: String = "",
                      tarih: Date? = nil, uygulamaninMi: Bool = true) -> GaleriOgesi {
         GaleriOgesi(rota: rota, baslik: baslik, oyun: oyun, altBilgi: altBilgi,

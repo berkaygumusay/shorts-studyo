@@ -219,6 +219,8 @@ enum Tema {
         static let canliKart: CGFloat = 176, canliKare: CGFloat = 99, canliCubuk: CGFloat = 5, canliIcPay: CGFloat = 20, sSatir: CGFloat = 30
         static let afisEnAz: CGFloat = 128, afisEnCok: CGFloat = 200, eylemCagrisi: CGFloat = 30, adimKart: CGFloat = 168
         static let galeriAfisEn: CGFloat = 168, galeriAramaEnCok: CGFloat = 360, galeriOynaticiEnCok: CGFloat = 240
+        static let galeriAramaEnAz: CGFloat = 144, galeriSuzgecEnCok: CGFloat = 112
+        static let galeriHoverOlcegi: CGFloat = 1.02
         static let kenarDisk: CGFloat = 24, simgeSutunu: CGFloat = 16, durumRozeti: CGFloat = 56, durumRozetiKucuk: CGFloat = 36
         static let metinSagSutun: CGFloat = 380, metinUyariListesi: CGFloat = 104
         static let metinDarEsik: CGFloat = 980, metinSagSutunDar: CGFloat = 280
@@ -236,6 +238,7 @@ enum Tema {
     }
     enum Sure {
         static let hover = 0.12, secim = 0.22
+        static let galeriOnizlemeBekleme = 0.4, galeriGirisAraligi = 0.035
         static let kesifGecisi = 0.24, belirsizIlerleme = 1.1, kesifTarama = 2.4
     }
 }

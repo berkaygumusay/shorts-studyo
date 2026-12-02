@@ -14,14 +14,30 @@ final class VideoYoneticisi {
     private(set) var hata: String?
     private(set) var bitti = false
     private(set) var hazir = false
+
+    var sureSaniye: Double? {
+        guard hazir, let sure = oynatici?.currentItem?.duration.seconds, sure.isFinite, sure > 0 else { return nil }
+        return sure
+    }
+
     @ObservationIgnored private var gozlem: NSKeyValueObservation?
     @ObservationIgnored private var bildirim: NSObjectProtocol?
     @ObservationIgnored private var bitisBildirimi: NSObjectProtocol?
 
+    static func sureOku(url: URL, cerez: HTTPCookie?) async -> Double? {
+        let varlik = medyaVarligi(url: url, cerez: cerez)
+        guard let sure = try? await varlik.load(.duration), sure.seconds.isFinite, sure.seconds > 0 else { return nil }
+        return sure.seconds
+    }
+
+    private static func medyaVarligi(url: URL, cerez: HTTPCookie?) -> AVURLAsset {
+        let secenekler: [String: Any]? = cerez.map { [AVURLAssetHTTPCookiesKey: [$0]] }
+        return AVURLAsset(url: url, options: secenekler)
+    }
+
     func ac(url: URL, cerez: HTTPCookie?, sessizDongu: Bool = false) {
         kapat()
-        let secenekler: [String: Any]? = cerez.map { [AVURLAssetHTTPCookiesKey: [$0]] }
-        let item = AVPlayerItem(asset: AVURLAsset(url: url, options: secenekler))
+        let item = AVPlayerItem(asset: Self.medyaVarligi(url: url, cerez: cerez))
         gozlem = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
             let durum = item.status, ileti = item.error?.localizedDescription
             Task { @MainActor in self?.durumDegisti(item, durum, ileti) }

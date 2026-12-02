@@ -459,11 +459,17 @@ struct SiradaSatiri: View {
 // MARK: Son videolar rafı
 
 /// Afiş düğmesi: basılı hâlde kısılır, odakta ayrık halka.
-private struct AfisStili: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Govde(icerik: configuration.label, basili: configuration.isPressed) }
+struct AfisStili: ButtonStyle {
+    var azaltincaDurgun = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        Govde(icerik: configuration.label, basili: configuration.isPressed, azaltincaDurgun: azaltincaDurgun)
+    }
+
     private struct Govde<I: View>: View {
         let icerik: I
         let basili: Bool
+        let azaltincaDurgun: Bool
         @Environment(\.isFocused) private var odakta
         @Environment(\.zorlaHal) private var zorla
         var body: some View {
@@ -471,7 +477,7 @@ private struct AfisStili: ButtonStyle {
             icerik
                 .opacity(h.basili ? 0.72 : 1)
                 .overlay { if h.odak { RoundedRectangle(cornerRadius: Tema.Kose.kare + 4).strokeBorder(Tema.halka, lineWidth: Tema.Boy.halkaKalinlik).padding(-4) } }
-                .hareket(deger: h)
+                .hareket(deger: h, azaltincaDurgun: azaltincaDurgun)
         }
     }
 }
@@ -500,16 +506,9 @@ struct VideoAfisi: View {
         uzerinde || afisOdagi.wrappedValue == kayit.rota || odak != nil || zorla == .hover || zorla == .odak
     }
 
-    private var videoKaynagi: MedyaKaynagi? {
-        // Paket listesine yalnız sunucunun MP4 dosyasını doğruladığı paketler girer.
-        if let kaynak = kayit.kare { return kaynak }
-        if case .isKaydi(let ad) = kayit.rota { return .isKaydi(ad) }
-        return nil
-    }
-
     var body: some View {
         let tarih = kayit.zaman.map { AnaMetin.tarih($0, yilli: !Calendar.current.isDate($0, equalTo: Date(), toGranularity: .year)) } ?? kayit.durum
-        let kaynak = videoKaynagi
+        let kaynak = kayit.videoKaynagi
         gezinme(tarih: tarih, oynatilabilir: kaynak != nil)
             .accessibilityActions {
                 if let kaynak {
@@ -556,14 +555,7 @@ struct VideoAfisi: View {
     private func afisDenetimleri(kaynak: MedyaKaynagi?) -> some View {
         ZStack {
             if oynuyor {
-                Tema.yuzey1.overlay {
-                    if let oynatici = video.oynatici {
-                        OynaticiGorunumu(oynatici: oynatici, denetimler: .none)
-                    }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: Tema.Kose.kare))
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+                AfisIciOynatici(video: video)
             } else if eylemlerGorunur, let kaynak {
                 Button {
                     onizlemeyiOynat(kaynak)
@@ -613,8 +605,43 @@ struct VideoAfisi: View {
         if odak == .durdur { afisOdagi.wrappedValue = kayit.rota }
     }
 
-    @ViewBuilder
     private func menuOgeleri(yalnizEtkin: Bool = false) -> some View {
+        VideoAfisMenuOgeleri(model: model, kayit: kayit, git: git, adlandir: adlandir, yalnizEtkin: yalnizEtkin)
+    }
+}
+
+extension KenarKaydi {
+    var videoKaynagi: MedyaKaynagi? {
+        // Paket listesine yalnız sunucunun MP4 dosyasını doğruladığı paketler girer.
+        if let kare { return kare }
+        if case .isKaydi(let ad) = rota { return .isKaydi(ad) }
+        return nil
+    }
+}
+
+struct AfisIciOynatici: View {
+    let video: VideoYoneticisi
+
+    var body: some View {
+        Tema.yuzey1.overlay {
+            if let oynatici = video.oynatici {
+                OynaticiGorunumu(oynatici: oynatici, denetimler: .none)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: Tema.Kose.kare))
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+struct VideoAfisMenuOgeleri: View {
+    let model: StudyoModeli
+    let kayit: KenarKaydi
+    let git: (Rota) -> Void
+    let adlandir: (String) -> Void
+    var yalnizEtkin = false
+
+    var body: some View {
         Button("Aç") { git(kayit.rota) }
         if let menu = kenarMenusu(kayit: kayit, durum: model.durum, yetenek: model.yetenek) {
             kenarMenuOgeleri(menu, model: model, adlandir: adlandir, yalnizEtkin: yalnizEtkin)
@@ -622,7 +649,7 @@ struct VideoAfisi: View {
     }
 }
 
-private struct AnaEylemMenusu<Ogeler: View>: View {
+struct AnaEylemMenusu<Ogeler: View>: View {
     let ad: String
     @ViewBuilder let ogeler: () -> Ogeler
 
