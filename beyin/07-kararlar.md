@@ -46,3 +46,5 @@ Ayrıntılı ve tarihli kayıtlar `docs/superpowers/` altındadır: `specs/` (ta
 - Render kafesi: Playwright `route` ile tüm dış istekler reddedilir; `file://` erişimi yalnız bölüm klasörüdür; `fetch`, WebSocket ve navigasyon dışarı çıkamaz; zaman ve bellek sınırı vardır; render süreci düşük öncelikte (`nice`) koşar.
 - Kod `build.sh check`, textcheck ve motioncheck denetimlerinden geçmeden yapım (ve ücretli adım) yapılmaz.
 - Bu parça ayrıca güvenlik odaklı denetimden geçer: kafes kaçışı, yol, kaynak tüketimi.
+- Güvenlik denetimi bulgusu (2 Ara): `build.sh check` `src/plan.mjs`'i, bölüm testleri `metin.js`/`marka.js`/`zaman.js`'i Node'da kafessiz çalıştırır. Bu yüzden ajan YALNIZ `src/sahne.js` ve `src/kapak.js`'i (yalnız tarayıcı) yazabilir; Stüdyo ajan kodlu bölümde Node testi çalıştırmaz.
+- Kafes bayraksız açık kalmaz: ajan kodlu bölümde `.ajan-kodu` işaret dosyası kafesi zorunlu kılar (elle `sh build.sh` dahil). `WebAssembly` ve Worker kafeste kapalı (bellek sınırı yalnız JS yığınını kapsadığından). Stüdyo yapım başına dış zaman sınırı uygular.
