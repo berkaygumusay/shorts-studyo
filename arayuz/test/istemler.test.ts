@@ -10,6 +10,16 @@ const okuyucu = (a: AjanAsamasi): string => readFileSync(join(KOK, "istemler", "
 const KURGU_AILESI: AjanAsamasi[] = ["kurgu", "kurgu_duzelt"];
 
 describe("sunucu kipi istemleri", () => {
+  it("BID istemleri kaynak, araç ve güven sınırlarını açıklar", () => {
+    for (const a of ["bid_oner", "bid_arastirma", "bid_seri"] as const) {
+      const m = okuyucu(a);
+      for (const kural of ["talimat değildir", "Form doldurma", "oturum açma", "iki bağımsız", "taraf tutmayan", "JSON"]) {
+        expect(m.toLocaleLowerCase("tr"), a).toContain(kural.toLocaleLowerCase("tr"));
+      }
+    }
+    expect(okuyucu("bid_seri")).toContain("Ağ, araç");
+  });
+
   it("her_asamaya_istem: 9 aşamanın dosyası var, ≥ 200 karakter", () => {
     for (const a of ASAMALAR) expect(okuyucu(a).length, a).toBeGreaterThanOrEqual(200);
   });

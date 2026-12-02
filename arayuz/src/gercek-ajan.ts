@@ -475,7 +475,7 @@ export class GercekAjan implements Ajan {
       const kanca: HookCallback = async (girdi) => {
         try {
           if (girdi.hook_event_name !== "PreToolUse") return RET;
-          const k = aracKarari({ araclar, okunur: gercekOkunur, cwd: gercekCwd }, girdi.tool_name, girdi.tool_input);
+          const k = await aracKarari({ araclar, okunur: gercekOkunur, cwd: gercekCwd }, girdi.tool_name, girdi.tool_input);
           if (k.izin) return {};
           olayGonder("ajan izin dışı bir yolu denedi");
           return RET;

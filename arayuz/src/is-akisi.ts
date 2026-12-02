@@ -292,7 +292,7 @@ export class IsAkisi {
     }
   }
 
-  yayinOner(ad: string): void {
+  yayinOner(ad: string, sabit_hashtag: string[]): void {
     this.kilitDenetle();
     this.yayinIcinBitmisIs(ad);
     const etiket = `yayin_oner:${ad}`;
@@ -314,8 +314,6 @@ export class IsAkisi {
         sabit_yorum: taslak?.sabit_yorum ?? mevcut.sabit_yorum,
         hashtag: secim?.hashtag ?? taslak?.hashtag ?? mevcut.hashtag,
       };
-      const ayar = z.object({ yayin: z.object({ sabit_hashtag: z.array(PaketHashtag) }) });
-      const sabit_hashtag = ayar.safeParse(depoAyariOku(this.b.k.depo)).data?.yayin.sabit_hashtag ?? [];
       try {
         if (metin === null) throw new Reddedildi("onaylı metin bulunamadı");
         const guncel_etiketler = await this.b.motor.guncelEtiketleriTara(`${oyun.kisa_ad} ${baslik}`, sinyal);

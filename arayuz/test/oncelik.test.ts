@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { kesitKanaliYaz } from "./yardimci/kanal.js";
 import { uygulamaKur, type Uygulama } from "../src/ana.js";
 
 const NORMAL = { kip: "normal", aciklama: "Üretim düşük öncelikle çalışır; boştaki bilgisayarda hız değişmez, başka işler önceliklidir." };
@@ -38,6 +39,7 @@ async function durum(beklenen: typeof NORMAL): Promise<void> {
 
 beforeEach(() => {
   kok = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "oncelik-")));
+  kesitKanaliYaz(kok);
   for (const dizin of ["isler", "kuyruk", "inceleme", "kesif", "deneme"]) fs.mkdirSync(path.join(kok, dizin));
   fs.writeFileSync(path.join(kok, "ayar.json"), JSON.stringify({ turler: {}, kara_liste: { spoiler: [], ciplak: [], supheli: [] } }));
   kayit = path.join(kok, "isler", ".arayuz-oncelik.json");

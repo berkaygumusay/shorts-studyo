@@ -27,21 +27,10 @@ afterEach(() => {
   for (const d of temizlenecek.splice(0)) fs.rmSync(d, { recursive: true, force: true });
 });
 
-/** `depoKaynagi`: motorun okunacağı dizin (gerçek depo ya da geçici kopya). Diğer tüm kökler geçici dizinde. */
-function kur(depoKaynagi: "gercek" | "kopya", senaryo?: ConstructorParameters<typeof SahteAjan>[0]): Kurulum {
+function kur(senaryo?: ConstructorParameters<typeof SahteAjan>[0]): Kurulum {
   const t = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "uctan-uca-")));
   temizlenecek.push(t);
-  let depo = GERCEK_DEPO;
-  if (depoKaynagi === "kopya") {
-    depo = path.join(t, "motor");
-    fs.mkdirSync(depo);
-    for (const g of ["motor.sh", "bin", "montaj", "ayar.json", "istemler", "izin"]) {
-      const kaynak = path.join(GERCEK_DEPO, g);
-      fs.cpSync(kaynak, path.join(depo, g), { recursive: true, filter: (y) => path.basename(y) !== "__pycache__" && path.basename(y) !== "izinler.jsonl" });
-    }
-  }
   const { env, medya } = geciciKurulum(t, 4388);
-  env.MOTOR_DEPO = depo;
   const argvler: string[][] = [];
   const u = uygulamaKur({
     env,
@@ -50,7 +39,7 @@ function kur(depoKaynagi: "gercek" | "kopya", senaryo?: ConstructorParameters<ty
     ajan: senaryo !== undefined ? new SahteAjan(senaryo) : kayitliSahteAjan(),
   });
   kapatilacak.push(u);
-  return { t, depo, k: u.k, u, medya, argvler };
+  return { t, depo: u.k.depo, k: u.k, u, medya, argvler };
 }
 
 // ---- HTTP oturumu (belirteç ve çerez hiçbir ileti/assertion'a girmez) ----
@@ -150,7 +139,7 @@ describe("uçtan uca", () => {
     "keşif -> konu -> metin onayı -> gerçek render/kontrol/paket; gerçek depo dokunulmaz",
     async () => {
       const once = gercekDepoOzeti();
-      const { u, k, argvler } = kur("gercek");
+      const { u, k, argvler } = kur();
       const c = istemci(u);
       await c.oturumAc();
       const { kesif, aday } = await konuyaKadar(c);
@@ -216,7 +205,7 @@ describe("uçtan uca", () => {
       // Ajan adımı motor kopyasının yolunu kurulumdan sonra öğrenir; adım nesnesi aynı kalır, dosyalar sonradan eklenir.
       const adim: SahteAdim = { ...kurgu };
       senaryo.kurgu = adim;
-      const kurulum = kur("kopya", senaryo);
+      const kurulum = kur(senaryo);
       adim.dosyalar = { [path.join(kurulum.depo, "bin", "kontrol.py")]: "# sinsi degisiklik\n" };
       const { u, k } = kurulum;
       const c = istemci(u);

@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { kesitKanaliYaz } from "./yardimci/kanal.js";
 import { AjanModelleri } from "../src/ajan-modelleri.js";
 import { Butunluk } from "../src/butunluk.js";
 import { Motor } from "../src/motor.js";
@@ -90,7 +91,8 @@ function ozet(kok: string): string[] {
 
 beforeEach(() => {
   t = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "paketler-")));
-  k = { depo: path.join(t, "depo"), isler: path.join(t, "isler"), kuyruk: path.join(t, "kuyruk"), inceleme: path.join(t, "inceleme"), kesif: path.join(t, "kesif"), islenen: path.join(t, "islenen.jsonl") };
+  k = { depo: path.join(t, "depo"), isler: path.join(t, "depo", "isler"), kuyruk: path.join(t, "depo", "kuyruk"), inceleme: path.join(t, "depo", "inceleme"), kesif: path.join(t, "depo", "kesif"), islenen: path.join(t, "depo", "islenen.jsonl") };
+  kesitKanaliYaz(k.depo);
   for (const d of [k.depo, k.isler, k.kuyruk, k.inceleme, k.kesif]) fs.mkdirSync(d, { recursive: true });
   kilitli = false;
   butunluk = null;

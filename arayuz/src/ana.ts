@@ -5,10 +5,10 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
-import type { Hono } from "hono";
 import { z } from "zod";
 import { ytDlpKaynagi } from "./adaylar.js";
 import type { Ajan, AjanSinirlari } from "./ajan.js";
+import { AnimasyonAkisi } from "./animasyon/akis.js";
 import { AjanModelleri } from "./ajan-modelleri.js";
 import { yuklenmisIsDosyalariniSil } from "./bakim.js";
 import { Butunluk, KILIT_ISARETI_ADI, kokKorunanlari, nedenTemizle } from "./butunluk.js";
@@ -31,6 +31,7 @@ import { cekimYenilemeleriniToparla } from "./cekim-yeniden.js";
 import { muzikKoku, muzikKokunuHazirla } from "./muzik.js";
 import { kaydetVeYayinla, OlayYayini, Rezervasyon, Sira, YAZ_ONEKI } from "./sira.js";
 import { sunucuyuKur } from "./sunucu.js";
+import { kanallariOku } from "./kanallar.js";
 import { OyunSemasi } from "./tipler.js";
 import { Todolar } from "./todolar.js";
 import { diskBosGbOku, gercekYol, kokleriCoz, motorAraclariniCoz, motorOrtami, motorYolDizinleri, type Kokler } from "./yollar.js";
@@ -66,7 +67,7 @@ export type UygulamaOrtami = {
 };
 
 export type Uygulama = {
-  app: Hono;
+  app: ReturnType<typeof sunucuyuKur>;
   oturum: Oturum;
   k: Kokler;
   port: number;
@@ -149,6 +150,9 @@ export const AjanAyariSemasi = z.strictObject({
     kurgu_duzelt: AsamaSiniriSemasi,
     kurgu_bak: AsamaSiniriSemasi,
     yayin_oner: AsamaSiniriSemasi.default({ azami_tur: 10, sure_sn: 120, butce_usd: 1 }),
+    bid_oner: AsamaSiniriSemasi.default({ azami_tur: 20, sure_sn: 180, butce_usd: 2 }),
+    bid_arastirma: AsamaSiniriSemasi.default({ azami_tur: 20, sure_sn: 180, butce_usd: 2 }),
+    bid_seri: AsamaSiniriSemasi.default({ azami_tur: 10, sure_sn: 120, butce_usd: 1 }),
   }),
 });
 
@@ -397,7 +401,8 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       }
     }
     const yolDizinleri = motorYolDizinleri(k, env);
-    const butunluk = new Butunluk(k, { ekKorunanlar: aracYollari, yolDizinleri });
+    const kanallar = kanallariOku(k.depo, env);
+    const butunluk = new Butunluk(k, { ekKorunanlar: aracYollari, yolDizinleri, kanallarKoku: kanallar.kok });
     muzikKokunuHazirla(muzikKoku(k.depo, env), [k.depo, ...kokKorunanlari(k), ...yolDizinleri]);
     if (oksuzBekliyor) {
       // Sıranın ilk işi: bu bitmeden hiçbir iş ya da ajan çalışmaz. Süre (200 sn) dolarsa doğrulamalı öldürme.
@@ -536,6 +541,11 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
     const youtube = new YoutubeYukleme({ k, sira, yayin, yuklemeYolu, env, saat: o.saat, baglamaMs: o.youtubeBaglamaMs });
     const app = sunucuyuKur({
       k,
+      kanallar,
+      animasyon: new AnimasyonAkisi({
+        ajan, butunluk, sira, depo: k.depo, kanallarKoku: kanallar.kok,
+        calistirici, ortam: motorOrtami(k, env),
+      }),
       kesif,
       is,
       sira,

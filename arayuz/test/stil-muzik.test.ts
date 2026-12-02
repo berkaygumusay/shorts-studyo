@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { kesitKanaliYaz } from "./yardimci/kanal.js";
 import { uygulamaKur, type Uygulama } from "../src/ana.js";
 import { isOku, isYaz } from "../src/durum.js";
 import { Motor, type Calistirici } from "../src/motor.js";
@@ -68,6 +69,7 @@ beforeEach(() => {
   kitaplik = path.join(t, "kitaplık");
   fs.mkdirSync(path.join(kitaplik, "parcalar"), { recursive: true });
   fs.copyFileSync(AYAR, path.join(t, "ayar.json"));
+  kesitKanaliYaz(t);
   argvler = [];
   ortamlar = [];
   yanitlar = {};

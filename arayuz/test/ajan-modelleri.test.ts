@@ -29,7 +29,7 @@ describe("AjanModelleri", () => {
     expect(m.acilisUyarisi).toBeNull();
     expect(d.genel).toBe(OPUS);
     expect(Object.values(d.asamalar).every((v) => v === null)).toBe(true);
-    expect(Object.keys(d.asamalar)).toHaveLength(9);
+    expect(Object.keys(d.asamalar)).toHaveLength(12);
     expect(Object.values(d.gecerli).every((v) => v === OPUS)).toBe(true);
     expect(d.asama_adlari.kurgu_bak).toBe("Son bakış");
     expect(d.modeller).toHaveLength(3);

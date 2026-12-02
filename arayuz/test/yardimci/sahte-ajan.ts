@@ -3,6 +3,7 @@ import { existsSync, lstatSync, readFileSync, readlinkSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { z } from "zod";
 import type { Ajan, AjanAsamasi, AjanIstegi, AjanSonucu } from "../../src/ajan.js";
+import { ASAMA_ARACLARI } from "../../src/ajan-izinleri.js";
 import { AjanCiktiHatasi } from "../../src/hatalar.js";
 import { gercekDepoIcinde, gercekYol } from "../../src/yollar.js";
 
@@ -15,7 +16,7 @@ export type SahteAdim = {
 
 export type Senaryo = Partial<Record<AjanAsamasi, SahteAdim | SahteAdim[]>>;
 
-const ASAMALAR: AjanAsamasi[] = ["tur", "konu", "metin", "metin_duzelt", "metin_denetle", "kurgu", "kurgu_duzelt", "kurgu_bak", "yayin_oner"];
+const ASAMALAR = Object.keys(ASAMA_ARACLARI) as AjanAsamasi[];
 
 function iptalHatasi(): Error {
   const h = new Error("istek iptal edildi");

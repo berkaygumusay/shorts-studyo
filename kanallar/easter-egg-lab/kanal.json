@@ -1,0 +1,28 @@
+{
+ "kimlik": "easter-egg-lab",
+ "ad": "Easter Egg Lab",
+ "kullanici_adi": "@easteregg_lab",
+ "platformlar": ["youtube-shorts"],
+ "dil": "en",
+ "diller": ["en"],
+ "uretim_turu": "kesit",
+ "marka": {
+  "logo": "marka/logo/son/easter_egg_lab_logo_800_avatar.png",
+  "renkler": {}
+ },
+ "yayin": {
+  "youtube_kanal_kimligi": null,
+  "sabit_hashtag": [],
+  "kategori": "20",
+  "cocuklara_ozel": false
+ },
+ "kesit": {
+  "kokler": {
+   "isler": "isler",
+   "inceleme": "inceleme",
+   "kuyruk": "kuyruk",
+   "kesif": "kesif",
+   "islenen": "islenen.jsonl"
+  }
+ }
+}

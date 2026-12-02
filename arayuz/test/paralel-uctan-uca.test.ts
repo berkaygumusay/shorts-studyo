@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, it, vi } from "vitest";
+import { kesitKanaliYaz } from "./yardimci/kanal.js";
 import type { Ajan } from "../src/ajan.js";
 import { uygulamaKur } from "../src/ana.js";
 import { KILIT_ISARETI_ADI } from "../src/butunluk.js";
@@ -122,6 +123,7 @@ async function kos(kok: string, paralel: boolean): Promise<string[]> {
   };
 
   yaz(path.join(depo, "ayar.json"), JSON.stringify({ turler: {}, kara_liste: {} }));
+  kesitKanaliYaz(depo);
   const u = uygulamaKur({
     env: { ARAYUZ_TEST: "1", MOTOR_DEPO: depo, SHORTS_HAZIRLIK: hazirlik, MOTOR_MUZIK: path.join(kok, "muzik") },
     ajan, calistirici, diskBosGb: () => 10, sureOlcer: () => 6,

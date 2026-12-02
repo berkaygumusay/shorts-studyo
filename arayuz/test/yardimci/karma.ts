@@ -119,14 +119,21 @@ export function karmaCalistirici(medya: SentetikIs, argvler: string[][]): Calist
   };
 }
 
-/** Geçici kök `t` altında kökleri, sentetik medyayı ve motor ortamını kurar. `MOTOR_DEPO` gerçek depodur (çağıran değiştirebilir). */
+/** Gerçek motor kaynaklarını geçici depoya kopyalar; kanal ve çalışma kökleri bu depo içindedir. */
 export function geciciKurulum(t: string, port: number): { env: Record<string, string>; medya: SentetikIs } {
-  const kokler = { isler: path.join(t, "isler"), kuyruk: path.join(t, "kuyruk"), inceleme: path.join(t, "inceleme"), kesif: path.join(t, "kesif"), islenen: path.join(t, "islenen.jsonl") };
+  const depo = path.join(t, "motor");
+  fs.mkdirSync(depo);
+  for (const g of ["motor.sh", "bin", "montaj", "ayar.json", ".python-version", "istemler", "izin", "kanallar/easter-egg-lab/kanal.json"]) {
+    fs.cpSync(path.join(GERCEK_DEPO, g), path.join(depo, g), {
+      recursive: true, filter: (y) => path.basename(y) !== "__pycache__" && path.basename(y) !== "izinler.jsonl",
+    });
+  }
+  const kokler = { isler: path.join(depo, "isler"), kuyruk: path.join(depo, "kuyruk"), inceleme: path.join(depo, "inceleme"), kesif: path.join(depo, "kesif"), islenen: path.join(depo, "islenen.jsonl") };
   for (const d of [kokler.isler, kokler.kuyruk, kokler.inceleme, kokler.kesif]) fs.mkdirSync(d);
   const medya = sentetikIs(path.join(t, "medya"), "medya", ONAYLI_METIN.metin);
   const env: Record<string, string> = {
     ARAYUZ_TEST: "1",
-    MOTOR_DEPO: GERCEK_DEPO,
+    MOTOR_DEPO: depo,
     MOTOR_ISLER: kokler.isler,
     MOTOR_KUYRUK: kokler.kuyruk,
     MOTOR_INCELEME: kokler.inceleme,

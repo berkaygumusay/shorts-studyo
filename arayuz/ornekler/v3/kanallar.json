@@ -1,0 +1,38 @@
+{
+ "varsayilan": "easter-egg-lab",
+ "kanallar": [
+  {
+   "kimlik": "before-it-drops",
+   "ad": "Before It Drops",
+   "kullanici_adi": null,
+   "platformlar": ["youtube-shorts", "instagram-reels"],
+   "dil": "en",
+   "diller": ["en"],
+   "uretim_turu": "animasyon",
+   "logo": null,
+   "renkler": {"zemin": "#2B0130", "krem": "#FEF6D4", "kivilcim": "#FE5001"}
+  },
+  {
+   "kimlik": "easter-egg-lab",
+   "ad": "Easter Egg Lab",
+   "kullanici_adi": "@easteregg_lab",
+   "platformlar": ["youtube-shorts"],
+   "dil": "en",
+   "diller": ["en"],
+   "uretim_turu": "kesit",
+   "logo": "/api/kanal/easter-egg-lab/logo",
+   "renkler": {}
+  },
+  {
+   "kimlik": "plak-arkasi",
+   "ad": "Plak Arkası",
+   "kullanici_adi": "@plak.arkasi",
+   "platformlar": ["instagram-reels"],
+   "dil": "tr",
+   "diller": ["tr"],
+   "uretim_turu": "animasyon",
+   "logo": null,
+   "renkler": {"etiket": "#c4472f", "yazi": "#f3ead8"}
+  }
+ ]
+}

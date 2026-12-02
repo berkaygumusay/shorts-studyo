@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { kesitKanaliYaz } from "./yardimci/kanal.js";
 import { uygulamaKur } from "../src/ana.js";
 import type { Ajan } from "../src/ajan.js";
 import { isOku, isYaz } from "../src/durum.js";
@@ -16,13 +17,14 @@ afterEach(() => {
   for (const d of temizlik.splice(0)) fs.rmSync(d, { recursive: true, force: true });
 });
 
-function kokKur(): Record<string, string> {
+function kokKur(): Record<string, string> & { SHORTS_HAZIRLIK: string } {
   const t = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "oksuz-")));
   temizlik.push(t);
-  for (const d of ["depo", "isler", "kuyruk", "inceleme", "kesif"]) fs.mkdirSync(path.join(t, d), { recursive: true });
+  for (const d of ["isler", "kuyruk", "inceleme", "kesif"]) fs.mkdirSync(path.join(t, "depo", d), { recursive: true });
+  kesitKanaliYaz(path.join(t, "depo"));
   fs.copyFileSync(path.join(SRC, "..", "..", "ayar.json"), path.join(t, "depo", "ayar.json"));
-  const kok = (a: string): string => path.join(t, a);
-  return { MOTOR_DEPO: kok("depo"), MOTOR_ISLER: kok("isler"), MOTOR_KUYRUK: kok("kuyruk"), MOTOR_INCELEME: kok("inceleme"), MOTOR_KESIF: kok("kesif"), MOTOR_ISLENEN: kok("islenen.jsonl"), HOME: "/h", ARAYUZ_TEST: "1" };
+  const kok = (a: string): string => path.join(t, "depo", a);
+  return { MOTOR_DEPO: path.join(t, "depo"), MOTOR_ISLER: kok("isler"), MOTOR_KUYRUK: kok("kuyruk"), MOTOR_INCELEME: kok("inceleme"), MOTOR_KESIF: kok("kesif"), MOTOR_ISLENEN: kok("islenen.jsonl"), SHORTS_HAZIRLIK: path.join(t, "hazirlik"), HOME: "/h", ARAYUZ_TEST: "1" };
 }
 
 function calisanIs(): IsKaydi {
@@ -91,7 +93,6 @@ describe("açılışta öksüz seslendir beklemesi", () => {
 
   it.skipIf(process.platform !== "darwin")("kapanış ön koşuyu da iptal eder; asıl gövdesi başlamaz", async () => {
     const env = kokKur();
-    env.SHORTS_HAZIRLIK = path.join(path.dirname(env.MOTOR_ISLER!), "hazirlik");
     fs.writeFileSync(path.join(env.MOTOR_ISLER!, ".arayuz-uretim.json"), JSON.stringify({ ayni_konu_en_cok: 1, paralel: true }));
     const u = uygulamaKur({ env, ajan: ENJEKTE, diskBosGb: () => 9 });
     const asil = vi.fn(async () => {});
@@ -126,7 +127,6 @@ describe("açılışta öksüz seslendir beklemesi", () => {
 
   it.each([undefined, false])("uretim.paralel %s iken yuva açılmaz", async (paralel) => {
     const env = kokKur();
-    env.SHORTS_HAZIRLIK = path.join(path.dirname(env.MOTOR_ISLER!), "hazirlik");
     fs.writeFileSync(path.join(env.MOTOR_ISLER!, ".arayuz-uretim.json"), JSON.stringify({ ayni_konu_en_cok: 1, paralel }));
     const u = uygulamaKur({ env, ajan: ENJEKTE, diskBosGb: () => 9 });
     const onKosu = vi.fn(async () => "duraklat" as const);
@@ -151,7 +151,6 @@ describe("açılışta iş taşımasını kurtarma", () => {
   it.each(["yarım", "tamam", "ilk rename yapılmadı", "bozuk", "düşük disk", "hazırlık kökü taşındı", "hazırlık kökü çözülemiyor", "hazırlık yolu geçersiz", "silme günlüğü", "silinmiş dizin", "silinmiş dizin ve düşük disk", "yalnız varyant silinmiş", "önceki silmeden kalan dizin", "taşımayla aynı zamanlı silinmiş dizin"])("%s", async (kip) => {
     const env = kokKur();
     const k = kokleriCoz(env);
-    env.SHORTS_HAZIRLIK = path.join(path.dirname(k.isler), "hazirlik");
     const alan = path.join(env.SHORTS_HAZIRLIK, "film-123-abcdef");
     const hazirlik = path.join(alan, "isler", "film");
     const asil = path.join(k.isler, "film");
@@ -224,7 +223,7 @@ describe("açılışta iş taşımasını kurtarma", () => {
     else fs.mkdirSync(silme);
     fs.writeFileSync(gunluk, JSON.stringify({
       ad: "film", eski: path.join("isler", eskiAd), zaman: 123,
-      hazirlik: path.join(`${k.isler}-hazirlik`, "film-123-abcdef", "isler", "film"),
+      hazirlik: path.join(env.SHORTS_HAZIRLIK, "film-123-abcdef", "isler", "film"),
     }));
 
     const rm = fs.rmSync;

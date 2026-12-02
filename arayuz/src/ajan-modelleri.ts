@@ -25,6 +25,9 @@ export const ASAMA_ADLARI: Record<AjanAsamasi, string> = {
   kurgu: "Kurgu",
   kurgu_duzelt: "Kurgu düzeltme",
   kurgu_bak: "Son bakış",
+  bid_oner: "BID etkinlik önerisi",
+  bid_arastirma: "BID bölüm araştırması",
+  bid_seri: "BID seri planı",
 };
 
 const ASAMALAR = Object.keys(ASAMA_ADLARI) as AjanAsamasi[];

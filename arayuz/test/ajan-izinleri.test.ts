@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AjanAsamasi } from "../src/ajan.js";
 import { ajanOlayIletisi, aracKarari, ASAMA_ARACLARI, okunurYollar, RET_NEDENI, TUM_ARACLAR, webAdresiIzinli, type IzinBaglami } from "../src/ajan-izinleri.js";
 import { ataylaGercekYol } from "../src/kum-havuzu.js";
@@ -51,9 +51,25 @@ describe("ajan izinleri", () => {
     expect(ASAMA_ARACLARI).toEqual({
       tur: web, konu: web, metin: [...oku, ...web], metin_duzelt: [...oku, ...web], metin_denetle: [...oku, ...web],
       kurgu: oku, kurgu_duzelt: oku, kurgu_bak: oku, yayin_oner: [],
+      bid_oner: web, bid_arastirma: web, bid_seri: [],
     });
     expect(TUM_ARACLAR).toContain("Bash");
     for (const l of Object.values(ASAMA_ARACLARI)) for (const y of ["Bash", "Task", "Agent", "NotebookEdit", "Write", "Edit", "MultiEdit"]) expect(l).not.toContain(y);
+  });
+
+  it("BID web izni salt okunur, seri araçsızdır", async () => {
+    const coz = async () => [{ address: "8.8.8.8", family: 4 }];
+    for (const asama of ["bid_oner", "bid_arastirma", "bid_seri"] as const) {
+      const b = baglam(asama);
+      expect(b.okunur).toEqual([]);
+      expect(aracKarari(b, "Read", { file_path: "x.txt" })).toEqual(ret);
+      expect(aracKarari(b, "Write", { file_path: "x.txt" })).toEqual(ret);
+      expect(aracKarari(b, "WebSearch", { query: "x" })).toEqual(asama === "bid_seri" ? ret : izin);
+      expect(await aracKarari(b, "WebFetch", { url: "https://example.com" }, coz)).toEqual(asama === "bid_seri" ? ret : izin);
+      for (const url of ["http://example.com", "https://127.0.0.1", "https://10.0.0.1"]) {
+        expect(await aracKarari(b, "WebFetch", { url }, coz)).toEqual(ret);
+      }
+    }
   });
 
   it("read_izinli_ve_ret", () => {
@@ -156,16 +172,52 @@ describe("ajan izinleri", () => {
     expect(aracKarari(baglam("kurgu"), "Read", { file_path: path.join(ev, "claude", "projects", "x.jsonl") })).toEqual(ret);
   });
 
-  it("web_adresleri", () => {
-    expect(webAdresiIzinli("https://example.com/a")).toBe(true);
+  it("web_adresleri", async () => {
+    const coz = vi.fn(async () => [{ address: "8.8.8.8", family: 4 }, { address: "2606:4700::1111", family: 6 }]);
+    expect(await webAdresiIzinli("https://example.com/a", coz)).toBe(true);
+    expect(coz).toHaveBeenCalledWith("example.com", { all: true });
+    coz.mockClear();
     for (const u of [
       "http://example.com", "https://localhost", "https://127.0.0.1", "https://[::1]/", "https://2130706433/", "https://0x7f000001/",
       "https://foo.local/", "https://a.localhost/", "https://x.internal/", "https://localhost./", "file:///etc/passwd", "bozuk", "https://u:p@example.com/",
-    ]) expect(webAdresiIzinli(u), u).toBe(false);
-    expect(aracKarari(baglam("tur"), "WebFetch", { url: "https://example.com" })).toEqual(izin);
-    expect(aracKarari(baglam("tur"), "WebFetch", { url: "https://127.0.0.1" })).toEqual(ret);
+    ]) expect(await webAdresiIzinli(u, coz), u).toBe(false);
+    expect(await aracKarari(baglam("tur"), "WebFetch", { url: "https://127.0.0.1" }, coz)).toEqual(ret);
     expect(aracKarari(baglam("tur"), "WebSearch", { query: "x" })).toEqual(izin);
-    expect(aracKarari(baglam("kurgu"), "WebFetch", { url: "https://example.com" })).toEqual(ret);
+    expect(await aracKarari(baglam("kurgu"), "WebFetch", { url: "https://example.com" }, coz)).toEqual(ret);
+    expect(coz).not.toHaveBeenCalled();
+    expect(await aracKarari(baglam("tur"), "WebFetch", { url: "https://example.com" }, coz)).toEqual(izin);
+  });
+
+  it.each([
+    ["127.0.0.2", 4], ["10.0.0.1", 4], ["172.31.0.1", 4], ["192.168.0.1", 4], ["169.254.0.1", 4],
+    ["100.64.0.1", 4], ["100.127.255.255", 4], ["224.0.0.1", 4], ["0.0.0.0", 4],
+    ["::1", 6], ["fc00::1", 6], ["fd00::1", 6], ["fe80::1%en0", 6], ["ff02::1", 6], ["::", 6],
+    ["::ffff:8.8.8.8", 6], ["0:0:0:0:0:ffff:808:808", 6],
+  ])("genel DNS yanıtına karışan %s adresini reddeder", async (address, family) => {
+    const coz = async () => [{ address: "8.8.8.8", family: 4 }, { address, family }];
+    for (const [asama, araclar] of Object.entries(ASAMA_ARACLARI)) {
+      if (araclar.includes("WebFetch")) {
+        expect(await aracKarari(baglam(asama as AjanAsamasi), "WebFetch", { url: "https://example.com" }, coz), asama).toEqual(ret);
+      }
+    }
+  });
+
+  it("DNS hatası, boş yanıt ve iki saniyelik zaman aşımında reddeder", async () => {
+    const adres = "https://example.com";
+    expect(await webAdresiIzinli(adres, async () => { throw new Error("ENOTFOUND"); })).toBe(false);
+    expect(await webAdresiIzinli(adres, async () => [])).toBe(false);
+    vi.useFakeTimers();
+    try {
+      const sonuc = webAdresiIzinli(adres, () => new Promise(() => {}));
+      const tamam = vi.fn();
+      void Promise.resolve(sonuc).then(tamam);
+      await vi.advanceTimersByTimeAsync(1999);
+      expect(tamam).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await sonuc).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("bilinmeyen_girdi", () => {

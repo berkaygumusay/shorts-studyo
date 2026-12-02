@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { kesitKanaliYaz } from "./yardimci/kanal.js";
 import { AjanModelleri } from "../src/ajan-modelleri.js";
 import { AjanAyariSemasi, kilitAl, uygulamaKur as uygulamaKurHam, type UygulamaOrtami } from "../src/ana.js";
 import { isOku, isYaz, olayEkle, olaylariOku } from "../src/durum.js";
@@ -130,8 +131,9 @@ async function dahaOku(okuyucu: ReadableStreamDefaultReader<Uint8Array>, adet: n
 
 beforeEach(() => {
   const t = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sunucu-")));
-  k = { depo: path.join(t, "depo"), isler: path.join(t, "isler"), kuyruk: path.join(t, "kuyruk"), inceleme: path.join(t, "inceleme"), kesif: path.join(t, "kesif"), islenen: path.join(t, "islenen.jsonl") };
+  k = { depo: path.join(t, "depo"), isler: path.join(t, "depo", "isler"), kuyruk: path.join(t, "depo", "kuyruk"), inceleme: path.join(t, "depo", "inceleme"), kesif: path.join(t, "depo", "kesif"), islenen: path.join(t, "depo", "islenen.jsonl") };
   for (const d of [k.depo, k.isler, k.kuyruk, k.inceleme, k.kesif]) fs.mkdirSync(d, { recursive: true });
+  kesitKanaliYaz(k.depo);
   yayin = new OlayYayini();
   sira = new Sira();
   modeller = new AjanModelleri({ isler: k.isler, sira });
@@ -240,12 +242,17 @@ it("kilitliyken kayıtlı GET API uçlarının hiçbiri motor başlatmaz", async
     "/api/paket/:kimlik/silme-onizleme": "/api/paket/2026-11-21-bigfoot/silme-onizleme",
     "/api/muzik/:kimlik/medya": "/api/muzik/m-abcdefghij/medya",
     "/api/oyun/:anahtar/kucuk-resim": "/api/oyun/ayar-yok/kucuk-resim",
+    "/api/kanal/:kimlik/logo": "/api/kanal/easter-egg-lab/logo",
+    "/api/bolum/:bolum": "/api/bolum/ornek",
+    "/api/bolum/:bolum/olaylar": "/api/bolum/ornek/olaylar",
   };
   const yollar = app.routes.filter((r) => r.method === "GET" && r.path.startsWith("/api/")).map((r) => r.path);
   expect(yollar.filter((yol) => yol.includes(":")).sort()).toEqual(Object.keys(ornekler).sort());
   expect(yollar).toContain("/api/muzik");
   expect(yollar).toContain("/api/oncelik");
   expect(yollar).toContain("/api/uretim");
+  expect(yollar).toContain("/api/kanallar");
+  expect(yollar).toEqual(expect.arrayContaining(["/api/animasyon/siniflar", "/api/animasyon/oner", "/api/animasyon/seri"]));
   expect(yollar).toEqual(expect.arrayContaining(["/api/youtube", "/api/youtube/bagla"]));
   for (const yol of ["/api/uretim", "/api/is/:ad/yayin/oner", "/api/is/:ad/yayin/secim"]) {
     expect(app.routes.some((r) => r.method === "POST" && r.path === yol)).toBe(true);
@@ -256,7 +263,10 @@ it("kilitliyken kayıtlı GET API uçlarının hiçbiri motor başlatmaz", async
     if (yol.startsWith("/api/muzik")) {
       expect.soft(yanit.status, yol).toBe(423);
       expect.soft(await yanit.json(), yol).toEqual({ hata: KILIT_ILETISI });
-    } else if (yol.startsWith("/api/oyun")) {
+    } else if (yol.startsWith("/api/animasyon/") || yol.startsWith("/api/bolum/")) {
+      expect.soft(yanit.status, yol).toBe(409);
+      expect.soft(await yanit.json(), yol).toMatchObject({ kod: "uretim_turu" });
+    } else if (yol.startsWith("/api/oyun") || yol === "/api/kanal/:kimlik/logo") {
       expect.soft(yanit.status, yol).toBe(404);
     } else {
       expect.soft(yanit.status, yol).toBe(200);
@@ -401,8 +411,7 @@ describe("uç noktalar", () => {
     const r = await ist("/api/yetenekler");
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({ surum: 3, ozellikler: [...OZELLIKLER] });
-    expect(OZELLIKLER).toEqual(expect.arrayContaining(["onceki_videolar", "ajan_modelleri", "yukleme_kaydi"]));
-    expect(OZELLIKLER.at(-1)).toBe("oyun_kucuk_resmi");
+    expect(OZELLIKLER).toEqual(expect.arrayContaining(["onceki_videolar", "ajan_modelleri", "yukleme_kaydi", "oyun_kucuk_resmi", "kanallar"]));
   });
 
   it("OZELLIKLER: anahtar biçimi ve tekrarsızlık", () => {
@@ -1144,20 +1153,22 @@ const uygulamaKur = (o: UygulamaOrtami): ReturnType<typeof uygulamaKurHam> => uy
 describe("uygulamaKur", () => {
   function ortam(t: string): Record<string, string> {
     const kok = (a: string): string => path.join(t, a);
+    const depoYolu = (a: string): string => path.join(kok("depo"), a);
     return {
       ARAYUZ_TEST: "1",
       MOTOR_DEPO: kok("depo"),
-      MOTOR_ISLER: kok("isler"),
-      MOTOR_KUYRUK: kok("kuyruk"),
-      MOTOR_INCELEME: kok("inceleme"),
-      MOTOR_KESIF: kok("kesif"),
-      MOTOR_ISLENEN: kok("islenen.jsonl"),
+      MOTOR_ISLER: depoYolu("isler"),
+      MOTOR_KUYRUK: depoYolu("kuyruk"),
+      MOTOR_INCELEME: depoYolu("inceleme"),
+      MOTOR_KESIF: depoYolu("kesif"),
+      MOTOR_ISLENEN: depoYolu("islenen.jsonl"),
       HOME: "/h",
     };
   }
   function kokKur(): string {
     const t = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "uygulama-")));
-    for (const d of ["depo", "isler", "kuyruk", "inceleme", "kesif"]) fs.mkdirSync(path.join(t, d), { recursive: true });
+    for (const d of ["isler", "kuyruk", "inceleme", "kesif"]) fs.mkdirSync(path.join(t, "depo", d), { recursive: true });
+    kesitKanaliYaz(path.join(t, "depo"));
     fs.writeFileSync(
       path.join(t, "depo", "ayar.json"),
       JSON.stringify({
@@ -1182,7 +1193,10 @@ describe("uygulamaKur", () => {
     const s = AjanAyariSemasi.parse(ham.ajan);
     expect(s.sinirlar.kurgu_bak.sure_sn).toBe(300);
     expect(s.sinirlar.yayin_oner.sure_sn).toBe(120);
-    expect(Object.keys(s.sinirlar)).toHaveLength(9);
+    expect(s.sinirlar).toMatchObject({
+      bid_oner: { sure_sn: 180 }, bid_arastirma: { sure_sn: 180 }, bid_seri: { sure_sn: 120 },
+    });
+    expect(Object.keys(s.sinirlar)).toHaveLength(12);
   });
 
   it("ajan_bolumu_yoksa_enjekte_ajanla_acilir: ajan bölümü silinmişse enjekte (test) ajanıyla açılır", () => {
@@ -1213,7 +1227,7 @@ describe("uygulamaKur", () => {
 
   it("motor satırları yalnız sunucunun kendi motor adımında, iş olayı olarak yazılır (ad'sız komut atılır)", async () => {
     const t = kokKur();
-    fs.mkdirSync(path.join(t, "isler", "x"), { recursive: true });
+    fs.mkdirSync(path.join(t, "depo", "isler", "x"), { recursive: true });
     const calistirici: Calistirici = async (_komut, _arg, s) => {
       s.satir?.("out", "bir");
       s.satir?.("err", "iki");
@@ -1230,7 +1244,7 @@ describe("uygulamaKur", () => {
 
   it("başlangıçta calisiyor iş yarida olur; özet yalnız sayı verir", () => {
     const t = kokKur();
-    const kk = { depo: path.join(t, "depo"), isler: path.join(t, "isler"), kuyruk: path.join(t, "kuyruk"), inceleme: path.join(t, "inceleme"), kesif: path.join(t, "kesif"), islenen: path.join(t, "islenen.jsonl") };
+    const kk = { depo: path.join(t, "depo"), isler: path.join(t, "depo", "isler"), kuyruk: path.join(t, "depo", "kuyruk"), inceleme: path.join(t, "depo", "inceleme"), kesif: path.join(t, "depo", "kesif"), islenen: path.join(t, "depo", "islenen.jsonl") };
     const kayit = { ...isKaydi(), durum: "calisiyor", oyun: OYUN, tur: "gizem", kesif: "k-x", adimlar: { onay: "bitti", topla: "suruyor", metin: "bekliyor", seslendir: "bekliyor", sik: "bekliyor", zaman: "bekliyor", muzik: "bekliyor", kurgu: "bekliyor", kur: "bekliyor", kontrol: "bekliyor", paket: "bekliyor", temizlik: "bekliyor" }, asama: "hazirlik", onayli_metin_sha: null, cekimler_sha: null, metin_uyarilari: [], geri_donus_nedeni: null, kare_uyarilari: [], oturum: null, kontrol_turu: 0, hata: null, olusturma: "2026-01-01T00:00:00.000Z", paket: null } as unknown as IsKaydi;
     isYaz(kk, "yarim", kayit);
     const u = uygulamaKur({ env: ortam(t), diskBosGb: () => 9 });
@@ -1257,7 +1271,7 @@ describe("uygulamaKur", () => {
     } finally {
       if (eski !== undefined) process.env.ARAYUZ_TEST = eski;
     }
-    expect(fs.existsSync(path.join(t, "isler", ".arayuz.kilit"))).toBe(false);
+    expect(fs.existsSync(path.join(t, "depo", "isler", ".arayuz.kilit"))).toBe(false);
   });
 
   it("gercek_ayar_ajansiz_reddedilir (kilit bırakılmaz)", () => {
@@ -1271,7 +1285,7 @@ describe("uygulamaKur", () => {
     } finally {
       if (eski !== undefined) process.env.ARAYUZ_TEST = eski;
     }
-    expect(fs.existsSync(path.join(t, "isler", ".arayuz.kilit"))).toBe(false);
+    expect(fs.existsSync(path.join(t, "depo", "isler", ".arayuz.kilit"))).toBe(false);
   });
 
   it("enjekte_ajanla_modeller_ucu", async () => {
@@ -1287,7 +1301,7 @@ describe("uygulamaKur", () => {
 
   it("ikinci örnek aynı köklerde başlamaz ve hiçbir işin durumunu değiştirmez; ölü pid'li kilit yenilenir", () => {
     const t = kokKur();
-    const kk = { depo: path.join(t, "depo"), isler: path.join(t, "isler"), kuyruk: path.join(t, "kuyruk"), inceleme: path.join(t, "inceleme"), kesif: path.join(t, "kesif"), islenen: path.join(t, "islenen.jsonl") };
+    const kk = { depo: path.join(t, "depo"), isler: path.join(t, "depo", "isler"), kuyruk: path.join(t, "depo", "kuyruk"), inceleme: path.join(t, "depo", "inceleme"), kesif: path.join(t, "depo", "kesif"), islenen: path.join(t, "depo", "islenen.jsonl") };
     const u = uygulamaKur({ env: ortam(t), diskBosGb: () => 9 });
     const calisan = { ...isKaydi(), durum: "calisiyor", oyun: OYUN, adimlar: { onay: "bitti", topla: "suruyor", metin: "bekliyor", seslendir: "bekliyor", sik: "bekliyor", zaman: "bekliyor", muzik: "bekliyor", kurgu: "bekliyor", kur: "bekliyor", kontrol: "bekliyor", paket: "bekliyor", temizlik: "bekliyor" }, asama: "hazirlik", cekimler_sha: null, metin_uyarilari: [], geri_donus_nedeni: null, kare_uyarilari: [], oturum: null, kontrol_turu: 0, hata: null, olusturma: "2026-01-01T00:00:00.000Z", paket: null } as unknown as IsKaydi;
     isYaz(kk, "canli", calisan);
@@ -1305,7 +1319,7 @@ describe("uygulamaKur", () => {
 
   it("tek örnek kilidi: boş/bozuk içerik KORUNUR (silinmez), ölü pid yenilenir, hata kilit yolunu söyler, yarışta tek kazanan", () => {
     const t = kokKur();
-    const kk = { depo: path.join(t, "depo"), isler: path.join(t, "isler"), kuyruk: path.join(t, "kuyruk"), inceleme: path.join(t, "inceleme"), kesif: path.join(t, "kesif"), islenen: path.join(t, "islenen.jsonl") };
+    const kk = { depo: path.join(t, "depo"), isler: path.join(t, "depo", "isler"), kuyruk: path.join(t, "depo", "kuyruk"), inceleme: path.join(t, "depo", "inceleme"), kesif: path.join(t, "depo", "kesif"), islenen: path.join(t, "depo", "islenen.jsonl") };
     const yol = path.join(kk.isler, ".arayuz.kilit");
     for (const icerik of ["", "  \n", "abc", "-5", "12abc"]) {
       fs.writeFileSync(yol, icerik);
@@ -1411,12 +1425,12 @@ describe("uygulamaKur", () => {
     const u = uygulamaKur({ env: ortam(t), diskBosGb: () => 9 });
     u.butunluk.kilitle("ajan bin/kontrol.py'ye dokundu");
     u.birak();
-    const isaret = path.join(t, "isler", ".arayuz.kilitli");
+    const isaret = path.join(t, "depo", "isler", ".arayuz.kilitli");
     expect(JSON.parse(fs.readFileSync(isaret, "utf8"))).toMatchObject({ neden: "ajan bin/kontrol.py'ye dokundu" });
     expect(() => uygulamaKur({ env: ortam(t), diskBosGb: () => 9 })).toThrow(
       `sunucu kilitliydi: ajan bin/kontrol.py'ye dokundu — ${isaret} dosyasını incele, sil, sonra aç`,
     );
-    expect(fs.existsSync(path.join(t, "isler", ".arayuz.kilit"))).toBe(false); // reddeden başlangıç tek örnek kilidini bırakır
+    expect(fs.existsSync(path.join(t, "depo", "isler", ".arayuz.kilit"))).toBe(false); // reddeden başlangıç tek örnek kilidini bırakır
     fs.rmSync(isaret);
     const v = uygulamaKur({ env: ortam(t), diskBosGb: () => 9 });
     v.birak();
@@ -1449,22 +1463,22 @@ describe("uygulamaKur", () => {
     });
     expect(() => process.kill(-pid, 0)).toThrow(/ESRCH/);
     expect(u.sira.calisan()).toBeNull();
-    expect(fs.existsSync(path.join(t, "isler", ".arayuz.kilit"))).toBe(false);
+    expect(fs.existsSync(path.join(t, "depo", "isler", ".arayuz.kilit"))).toBe(false);
     await u.kapat(); // ikinci çağrı zararsız
   }, 20000);
 
   it("kurulum hatasında kilit bırakılır", () => {
     const t = kokKur();
-    fs.rmSync(path.join(t, "kuyruk"), { recursive: true });
+    fs.rmSync(path.join(t, "depo", "kuyruk"), { recursive: true });
     fs.mkdirSync(path.join(t, "hedef"));
-    fs.symlinkSync(path.join(t, "hedef"), path.join(t, "kuyruk")); // Butunluk kurulumu kilitten sonra hata verir
+    fs.symlinkSync(path.join(t, "hedef"), path.join(t, "depo", "kuyruk")); // Butunluk kurulumu kilitten sonra hata verir
     expect(() => uygulamaKur({ env: ortam(t) })).toThrow("sembolik");
-    expect(fs.existsSync(path.join(t, "isler", ".arayuz.kilit"))).toBe(false);
+    expect(fs.existsSync(path.join(t, "depo", "isler", ".arayuz.kilit"))).toBe(false);
   });
 
   it("gerçek akışlarla kimliği doğrulanmış POST /api/kesif -> GET /api/kesif/:kimlik gidiş dönüş", async () => {
     const t = kokKur();
-    const kuyrukDizini = path.join(t, "kuyruk", "rdr2");
+    const kuyrukDizini = path.join(t, "depo", "kuyruk", "rdr2");
     const calistirici = async (_c: string, arg: string[]) => {
       const tamam = (out: string) => ({ kod: 0, out, err: "" });
       if (arg[0] === "kimlik") return tamam(JSON.stringify({ oyun_slug: "rdr2", varsayilan: false, kuyruk_dizini: kuyrukDizini }) + "\n");
@@ -1504,7 +1518,8 @@ describe("ajan modelleri", () => {
     const d = (await r.json()) as { modeller: unknown[]; genel: string; asamalar: Record<string, unknown>; asama_adlari: Record<string, string>; gecerli: Record<string, string> };
     expect(d.genel).toBe(OPUS);
     expect(d.modeller).toHaveLength(3);
-    expect(Object.keys(d.asamalar)).toHaveLength(9);
+    expect(d.asamalar).toMatchObject({ bid_oner: null, bid_arastirma: null, bid_seri: null });
+    expect(Object.keys(d.asamalar)).toHaveLength(12);
     expect(d.asama_adlari.kurgu_bak).toBe("Son bakış");
     expect(d.gecerli.metin).toBe(OPUS);
   });

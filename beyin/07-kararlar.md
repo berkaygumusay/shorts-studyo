@@ -19,6 +19,8 @@ Ayrıntılı ve tarihli kayıtlar `docs/superpowers/` altındadır: `specs/` (ta
 
 ## Teknik
 
+- 2 Ara: Kanala özgü değerler `kanal.json`'da tutulur. `ayar.json` ortak motor ayarını taşır.
+
 - Ajan dosya yazmaz; yapılandırılmış çıktı döner, sunucu yazar. Ajan kum havuzunda (sandbox-exec).
 - Bütünlük kapısı: ajan çalışırken korunan yollarda değişiklik → kalıcı kilit; kilitliyken hiçbir motor süreci başlamaz.
 - Kontrol kuralını erken uygulayan "ön kapılar" ücretli sesten önce; kontrol turu bütçesini yemez.
@@ -35,3 +37,12 @@ Ayrıntılı ve tarihli kayıtlar `docs/superpowers/` altındadır: `specs/` (ta
 - 2 Ara, kullanıcı kararı: YouTube istemci sırrı ve yenileme jetonu şimdilik `/usr/bin/security` ile Anahtar Zinciri'ne yazılır. Değer argv'de değil, stdin'den (`security -i`) verilir.
 - Kabul edilen sınır, "aynı kullanıcı tehdit modeli": kaydın erişim listesinde `security` aracı bulunduğu için aynı macOS kullanıcısıyla çalışan bir süreç sırrı soru penceresi olmadan okuyabilir. Böyle bir süreç zaten sunucunun belleğini ve oturum dosyalarını da okuyabilir; jetonun kapsamı yalnız yükleme ve okuma.
 - Ayrı iş (listede): bütün sırlar yalnız imzalı uygulamanın erişim listesine sahip yerel Keychain kaydında tutulur, sunucu sırra uygulama üzerinden erişir. Kapsam: YouTube sırları, Cartesia anahtarı ve Claude jetonu.
+
+## Animasyon hattında sahne kodu (2 Ara, kullanıcı kararı)
+
+- Bölüm sahnesi (`src/*.js`, canvas `drawScene`) Stüdyo'da `bid_sahne` ajanınca üretilir. Ajanın yazma aracı yoktur; kodu JSON çıktısında METİN olarak döndürür.
+- Sunucu kodu yalnız bölümün `src/` altındaki izinli dosya adlarına yazar: boyut sınırı, yol ve bağ (symlink) denetimi yapılır, korunan bölüm dosyalarına (`onay.json`, `secim.json`, `kanal.json`) yazılmaz.
+- Ajan çıktısında `eval`, `Function`, `import`/dinamik içe aktarma ya da dış URL varsa çıktı reddedilir.
+- Render kafesi: Playwright `route` ile tüm dış istekler reddedilir; `file://` erişimi yalnız bölüm klasörüdür; `fetch`, WebSocket ve navigasyon dışarı çıkamaz; zaman ve bellek sınırı vardır; render süreci düşük öncelikte (`nice`) koşar.
+- Kod `build.sh check`, textcheck ve motioncheck denetimlerinden geçmeden yapım (ve ücretli adım) yapılmaz.
+- Bu parça ayrıca güvenlik odaklı denetimden geçer: kafes kaçışı, yol, kaynak tüketimi.
