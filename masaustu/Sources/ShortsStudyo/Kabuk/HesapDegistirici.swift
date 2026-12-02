@@ -17,11 +17,13 @@ struct HesapDegistirici: View {
                 }
                 Text(verbatim: secili?.ad ?? "Kanal seç").font(Tema.Yazi.ikincilKalin)
                     .lineLimit(1).truncationMode(.tail)
+                Spacer(minLength: Tema.Bosluk.xs)
                 Image(systemName: "chevron.down").font(Tema.Yazi.simge13)
                     .fixedSize().accessibilityHidden(true)
             }
         }
         .dugme(.ikincil, .kucuk, ozelYukseklik: Tema.Boy.kenarDugmesi)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .disabled(!model.kanalHazir)
         .accessibilityLabel(Text(verbatim: "Kanal değiştir"))
         .accessibilityValue(Text(verbatim: secili?.ad ?? "Kanal seç"))

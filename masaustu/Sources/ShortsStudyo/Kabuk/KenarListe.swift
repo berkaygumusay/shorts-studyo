@@ -301,25 +301,30 @@ struct KenarListe: View {
     private var anaSecili: Bool { model.rota == .ana }
     private var yeniSecili: Bool { if case .yeni = model.rota { return true } else { return false } }
 
+    /// Üst satır: trafik ışıkları + sağda yalnız sabitle/gizle düğmesi (kullanıcı kararı b).
     private var sabitlemeDugmesi: some View {
         let sabit = uygulama.kenarSabit
         let etiket = sabit ? "Kenar çubuğunu gizle" : "Kenar çubuğunu sabitle"
-        return HStack(spacing: Tema.Bosluk.xs) {
-            if model.yetenek("kanallar"), let liste = model.kanalListesi, !liste.kanallar.isEmpty {
-                HesapDegistirici(uygulama: uygulama, model: model, liste: liste, secili: model.seciliKanal)
-            }
-            Spacer(minLength: 0)
-            Button { uygulama.kenarSabitliginiDegistir() } label: {
-                Image(systemName: sabit ? "sidebar.left" : "pin").font(Tema.Yazi.simge13)
-            }
-            .dugme(.simge, .kucuk, ozelYukseklik: Tema.Boy.kenarDugmesi)
-            .help(Text(verbatim: "\(etiket) (⌃⌘S)"))
-            .accessibilityLabel(Text(verbatim: etiket))
-            .fixedSize()
+        return Button { uygulama.kenarSabitliginiDegistir() } label: {
+            Image(systemName: sabit ? "sidebar.left" : "pin").font(Tema.Yazi.simge13)
         }
-        .padding(.leading, Tema.Boy.trafikIsigiPayi)
+        .dugme(.simge, .kucuk, ozelYukseklik: Tema.Boy.kenarDugmesi)
+        .help(Text(verbatim: "\(etiket) (⌃⌘S)"))
+        .accessibilityLabel(Text(verbatim: etiket))
+        .fixedSize()
         .padding(.trailing, Tema.Bosluk.s)
+        .frame(maxWidth: .infinity, alignment: .trailing)
         .frame(height: Tema.Boy.trafikPayi)
+    }
+
+    /// Trafik ışıklarının altında, "Ana sayfa"nın üstünde tam genişlik hesap değiştirici satırı.
+    @ViewBuilder private var hesapSatiri: some View {
+        if model.yetenek("kanallar"), let liste = model.kanalListesi, !liste.kanallar.isEmpty {
+            HesapDegistirici(uygulama: uygulama, model: model, liste: liste, secili: model.seciliKanal)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Tema.Bosluk.s)
+                .padding(.bottom, Tema.Bosluk.xs)
+        }
     }
 
     private var acikSayisi: Int? {
@@ -344,6 +349,7 @@ struct KenarListe: View {
         let kuyrukSonu = sirada.ogeler.values.contains(where: { $0.sira != 0 }) ? sirada.kayitlar.last?.rota : nil
         VStack(spacing: 0) {
             sabitlemeDugmesi
+            hesapSatiri
             ScrollViewReader { okuyucu in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) {
