@@ -21,6 +21,7 @@ export const ASAMA_ADLARI: Record<AjanAsamasi, string> = {
   metin: "Metin yazımı",
   metin_duzelt: "Metin düzeltme",
   metin_denetle: "Metin denetimi",
+  yayin_oner: "Yayın önerileri",
   kurgu: "Kurgu",
   kurgu_duzelt: "Kurgu düzeltme",
   kurgu_bak: "Son bakış",

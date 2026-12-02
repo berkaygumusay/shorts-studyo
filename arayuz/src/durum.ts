@@ -296,7 +296,7 @@ export function kesifOku(k: Kokler, kimlik: string, fs: Dosyalar = nodeFs): Kesi
   return semayla(KesifSemasi, ham, yol);
 }
 
-export function kesifYaz(k: Kokler, kimlik: string, kesif: Kesif, fs: Dosyalar = nodeFs): void {
+export function kesifYaz(k: Kokler, kimlik: string, kesif: z.input<typeof KesifSemasi>, fs: Dosyalar = nodeFs): void {
   const yol = kesifYolu(k, kimlik);
   const gecerli = semayla(KesifSemasi, kesif, yol);
   atomikYaz(yol, JSON.stringify(gecerli, null, 1) + "\n", fs);
@@ -349,7 +349,10 @@ export function yaridaKalanlariIsaretle(
     }
     if (kesif === null || (kesif.durum !== "calisiyor" && kesif.durum !== "taraniyor")) continue;
     try {
-      kesifYaz(k, kimlik, { ...kesif, durum: "hata", hata: "yarıda kaldı" }, fs);
+      kesifYaz(k, kimlik, {
+        ...kesif, durum: "hata", hata: "yarıda kaldı", hata_asamasi: kesif.kesif_asamasi,
+        kesif_asamasi: null, kalan_sure_tahmini_ms: null,
+      }, fs);
       kesifler.push(kimlik);
     } catch (e) {
       okunamayan.push({ ad: `kesif-${kimlik}`, neden: `yazılamadı: ${(e as Error).message}` });

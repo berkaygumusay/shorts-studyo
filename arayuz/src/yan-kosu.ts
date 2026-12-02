@@ -73,9 +73,13 @@ export function geriYukle(dizin: string, yedekler: Yedek[]): string[] {
 }
 
 export function jsonYaz(yol: string, veri: unknown): void {
+  metinYaz(yol, JSON.stringify(veri) + "\n");
+}
+
+export function metinYaz(yol: string, metin: string | Buffer): void {
   const gecici = `${yol}.${randomUUID()}.tmp`;
   try {
-    fs.writeFileSync(gecici, JSON.stringify(veri) + "\n", { flag: "wx" });
+    fs.writeFileSync(gecici, metin, { flag: "wx" });
     fs.renameSync(gecici, yol);
   } finally {
     fs.rmSync(gecici, { force: true });

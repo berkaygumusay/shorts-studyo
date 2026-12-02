@@ -59,7 +59,7 @@ Codex denetimleri 1 Aralık 2026 16.02 (İstanbul) referans alınarak birer kez 
 
 Her gönderide Studio’dan kontrol saatini, görünürlük veya inceleme durumunu, görüntüleme, beğeni, yorum, paylaşım, ortalama izlenme süresi, tamamlanma oranı ve varsa gönderiden gelen takipçileri kaydet. İlk kontrol karşılaştırma başlangıcıdır. Sonraki kontrollerde önceki ölçümden farkı ve varsa ses, görünürlük veya dağıtım anomalisini belirt. Studio’nun henüz göstermediği verileri **bilinmiyor** olarak kaydet.
 
-2 Aralık 16.02’deki son denetime YouTube Shorts da eklendi. Üç videoyu aynı raporda değerlendir. YouTube’da aktif izlenme, izlemeye devam, Shorts akışı, arama ve abone kazanımını da kontrol et. Platformların yayın yaşlarını ve farklı metrik tanımlarını karşılaştırmada belirt.
+2 Aralık 16.02’de başlayan [son denetim](gunluk.md#2026-12-02--eel-son-youtube-shorts-ve-tiktok-denetimi) YouTube Shorts’u da kapsadı. YouTube’da aktif izlenme, izlemeye devam, Shorts akışı, arama ve abone kazanımı kaydedildi. Platformların metrik tanımları ve yayın yaşları karşılaştırmada dikkate alındı.
 
 ## Görseller (yayında)
 

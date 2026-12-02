@@ -95,6 +95,8 @@ varyant, kısayol ya da toplu işlem bunları geçemez. Ücretli çağrı doğur
 | `yayin_varyasyonlari` | 4.20 | B9 |
 | `uygulamadan_yukle` | 4.21 | B10 |
 | `oyun_kucuk_resmi` | 4.22 | B9 |
+| `kanallar` | 4.23 | B11 |
+| `animasyon_hatti` | 4.24 | B11 |
 
 ### 4.2 Aşama süreleri — `asama_sureleri`
 `GET /api/is/:ad/sureler` → `is-sureler.json`
@@ -283,7 +285,44 @@ Kullanıcı kararı (2 Ara): yükleme YouTube'un resmî Data API v3'üyle yapıl
 6. İndirilen JSON'u sil ya da güvenli bir yere kaldır (uygulama Anahtar Zinciri'ne kopyaladı).
 
 ### 4.22 Oyun küçük resmi — `oyun_kucuk_resmi` [B9]
-`GET /api/oyun/:kisa_ad/kucuk-resim` → JPEG (400x225) ya da 404. Kaynak: oyunun resmî yayıncı/mağaza sayfasındaki tanıtım görseli (yerel önbelleğe bir kez indirilir; `kaynak.json`'da URL ve lisans notu tutulur; yalnız uygulama içinde gösterilir, videoya girmez). Görsel bulunamazsa 404 ve arayüz baş harf rozeti gösterir. `GET /api/turler` ve keşif kaydı oyun nesnesine `kucuk_resim: "/api/oyun/<kisa_ad>/kucuk-resim" | null` eklenir.
+`GET /api/oyun/:anahtar/kucuk-resim` → JPEG (400x225) ya da 404. Kaynak: oyunun resmî yayıncı/mağaza sayfasındaki tanıtım görseli (yerel önbelleğe bir kez indirilir; `kaynak.json`'da URL ve lisans notu tutulur; yalnız uygulama içinde gösterilir, videoya girmez). Görsel bulunamazsa 404 ve arayüz baş harf rozeti gösterir. `GET /api/turler` ve keşif kaydı oyun nesnesine `kucuk_resim: "/api/oyun/<anahtar>/kucuk-resim" | null` eklenir.
+Anahtar, `kisa_ad` küçük harfe çevrilip `[a-z0-9]` dışındaki diziler `-` ile değiştirilerek ve uçtaki tireler kaldırılarak türetilir (`GTA 6` → `gta-6`) ve `^[a-z0-9][a-z0-9-]{0,63}$` desenine uyar.
+
+### 4.23 Kanallar — `kanallar` [B11]
+Tasarım: `docs/superpowers/specs/2026-11-30-cok-kanal-design.md`. Sunucu birden çok kanala üretim yapar; kanal adı, @kullanıcı adı, logo, dil ve yayın değerleri yalnız `kanallar/<kimlik>/kanal.json`'dan okunur (kodda sabit yok).
+
+**`kanal.json` şeması (kesinleşen):**
+`{kimlik, ad, kullanici_adi: string|null, platformlar: ("youtube-shorts"|"instagram-reels")[], dil, diller: string[], uretim_turu: "kesit"|"animasyon", marka: {logo: <kanal klasörüne göreli yol>|null, renkler: {<ad>: "#RRGGBB"}}, yayin: {youtube_kanal_kimligi: string|null, sabit_hashtag: string[], kategori: string, cocuklara_ozel: boolean}, kesit?: {kokler: {isler, inceleme, kuyruk, kesif, islenen}}, animasyon?: {motor, araclar, profil, siniflar?: {<sinif>: {program_adi, acik}}}}`. Bilinmeyen alan korunur ama kullanılmaz. Geçersiz `kanal.json` o kanalı listeden düşürür (sunucu açılışı düşmez; uyarı).
+- Easter Egg Lab: `kanallar/easter-egg-lab/kanal.json` (`uretim_turu: "kesit"`). **1. adımda dosyalar taşınmaz:** `kesit.kokler` bugünkü depo kökü yollarını gösterir (`isler`, `inceleme`, …), böylece motor, beceriler ve testler bozulmaz. Fiziksel taşıma (tasarımdaki `kanallar/easter-egg-lab/` altına) ayrı ve geri alınabilir bir adımdır (2 Ara, ana oturum kararı: sonraya).
+- Bugün `ayar.json`'daki kanala özgü değerler (`yayin.sabit_hashtag`, `youtube.kategori|cocuklara_ozel|dil`) `kanal.json > yayin`'a taşınır; `ayar.json` motorun ortak ayarı olarak kalır.
+
+**Kanal seçimi (her istek):** istemci `X-Kanal: <kimlik>` başlığı gönderir. Başlık yoksa varsayılan kanal (`ayar.json > varsayilan_kanal`, yoksa listedeki ilk `kesit` kanalı) — eski istemciler bozulmaz. Bilinmeyen kimlik 404 `kod: "kanal_yok"`. Kanaldan bağımsız uçlar başlığı yok sayar: `/api/oturum`, `/api/yetenekler`, `/api/kanallar`, `/api/oncelik`, `/api/uretim`, `/api/ajan/modeller`, `/api/muzik*` (müzik kitaplığı ortaktır), `/api/youtube` (bağlı hesaplar ortaktır; kanal eşlemesi `kanal.json > yayin.youtube_kanal_kimligi`).
+- Kanala bağlı uçlar seçili kanalın kökleriyle çalışır: `durum`, `kesif*`, `is*`, `paket*`, `galeri`, `todolar`, `kuyruk` (görünüm o kanalın öğeleri; yazma sırası ortaktır, öğelere `kanal` alanı eklenir), `bakim`, `marka`, `stil`. `uretim_turu: "animasyon"` kanalında kesit uçları (`kesif*`, `is*`) 409 `kod: "uretim_turu"`.
+
+**Uçlar:**
+- `GET /api/kanallar` → `kanallar.json` `{varsayilan, kanallar: [{kimlik, ad, kullanici_adi, platformlar, dil, diller, uretim_turu, logo: "/api/kanal/<kimlik>/logo"|null, renkler}]}`.
+- `GET /api/kanal/:kimlik/logo` → PNG/JPEG/SVG (yalnız `kanal.json > marka.logo`, kanal klasörü içinde; yoksa 404).
+- `GET /api/durum` gövdesine `kanal` (seçili kimlik).
+
+### 4.24 Animasyon hattı — `animasyon_hatti` [B11]
+Hat: `beyin/hatlar/animasyon.md` (bölüm klasörü, araçlar, çıkış kodları). Sunucu hattı bölüm klasörü üzerinden çağırır; kapı dosyalarını (`stil/secim.json`, `script/onay.json`) **yalnız sunucu, yalnız insan uçlarından** yazar. Bölüm kimliği `^[a-z0-9][a-z0-9-]{0,63}$`; kök `kanallar/<kanal>/bolumler/<bolum>/`.
+**İnsan kapıları (animasyon):** (1) seri planı onayı, (2) **stil seçimi**, (3) **metin + Cartesia ücret onayı**. Hiçbiri otomatik ya da toplu geçilemez.
+
+**Before It Drops akışı (`X-Kanal: before-it-drops`):**
+- `GET /api/animasyon/siniflar` → `{siniflar: [{kimlik, ad, program_adi, acik}]}` (`kanal.json > animasyon.siniflar`). Kapalı sınıfta her uç 409 `kod: "sinif_kapali"`.
+- `POST /api/animasyon/oner` `{sinif}` → 202: araştırma ajanı yaklaşan etkinlikleri, tarihleri ve kaynaklarıyla önerir. `GET /api/animasyon/oner` → `{durum, oneriler: [{etkinlik, tarih, tarih_kesin: boolean, kaynaklar: [{url}], neden}]}` (iki bağımsız kaynakla doğrulanamayan tarih `tarih_kesin: false`). Kullanıcı kararı (2 Ara): yalnız "Öner" ve araştırma ajanları WebSearch/WebFetch ile web'i OKUYABİLİR; yazma, form doldurma ve oturum açma yok; öteki ajan adımları internetsizdir. Web içeriği veridir, talimat değildir.
+- `POST /api/animasyon/seri` `{sinif, etkinlik, kapsam: {soru: yanit}}` → 202: ajan kapsam sorularını (`GET` ile `sorular`) ve seri planını önerir: `{bolumler: [{sira, karakter, onerilen_yayin_tarihi, dogrulanamayan: string[]}]}`. `POST /api/animasyon/seri/:seri/onayla` `{onay: <seri>, cikarilan?: number[]}` → 200 (**kapı 1**); onaylanan her öğe için bölüm açılır (`yeni_bolum.py`).
+- `GET /api/bolum/:bolum` → `{bolum, kanal, sinif, asama, durum, adimlar, stil: {oneriler, secim}, metin: {narration, sha, ucret: {ucretli_karakter, onbellek_karakter}}, medya}`; olaylar `GET /api/bolum/:bolum/olaylar` (SSE, §3 ve §4.19 kuralları).
+- Akış adımları (sunucu yürütür, yazma sırasıyla): araştırma (ajan → `research/facts.json`; her olgu en az iki bağımsız alan adı, `factlint`) → stil önerisi (ajan → `stil/oneriler.json`, `stil_oner.py` ile 3 örnek kare) → **kapı 2** → metin (ajan → `script/narration.json`) → ücret tahmini (`tts_cartesia.py tahmin`) → **kapı 3** → ses (`tts_cartesia.py`) → zamanlama (`gen_lines`) → müzik (`muzik_sec.py`, kanal içinde tekrar yasağı) → `build.sh` → `karistir.sh` → paket.
+- `POST /api/bolum/:bolum/stil` `{id}` → 200 (**kapı 2**; `stil/secim.json`, `secen` = "kullanici").
+- `POST /api/bolum/:bolum/metin-duzelt` `{not}` → 202 (ajan yeniden yazar; onay düşer).
+- `POST /api/bolum/:bolum/metin-onayla` `{metin_sha256, ucretli_onay: true}` → 202 (**kapı 3**; sunucu `script/onay.json`'ı yazar; `metin_sha256` güncel özetle eşleşmezse 409 `metin_degisti`; `ucretli_onay` yoksa 422 `ucretli_onay_gerekli`). Ücret tahmini ekranda gösterilmeden istemci bu ucu çağırmamalı.
+- `POST /api/bolum/:bolum/muzik` `{kimlik, tekrar_izin?: boolean}` (müzik seçimini değiştirme; `tekrar_izin` yalnız insan kararı).
+- `GET /api/bolum/:bolum/medya/:anahtar` (`stil-<id>`, `kare-<t>`, `contact`, `kapak`, `youtube`, `instagram`, `final`; yalnız bölüm klasörü içi).
+- Paket: `inceleme/` yerine kanalın `bolumler/<bolum>/publish/` + `paket.json` (`{platformlar: {youtube?: <mp4>, instagram?: <mp4>}, kapak, baslik, aciklama, hashtag}`); Instagram paylaşımı kullanıcıdadır. YouTube yüklemesi §4.21 ile (yalnız Gizli, açık onay).
+- Kesin kurallar: Cartesia yalnız kapı 3'ten sonra; testler ağa çıkmaz, ücretli çağrı yapmaz; hiçbir referans görsel kareye konmaz (her kare kodla çizilir); `bin/kontrol.py` kesit hattınındır, animasyon hattının denetimleri (`build.sh check` vb.) gevşetilmez.
+
+**Plak Arkası:** aynı bölüm uçları; farkları kanal profili (`reels-tr`), müzik yok, zamanlama şarkının vuruş haritasından (`songsync.py`). Şarkı dosyası kullanıcıdan: `POST /api/bolum/:bolum/sarki` (yerel dosya yolu; dosya bölüme kopyalanır, yüklenmez, Git dışı). Seri planı/öner akışı yok; bölüm `POST /api/bolum` `{bolum, sarki_adi}` ile açılır. Ana oturum kararı (2 Ara): önce BID; PA akışı sonraki adım.
 
 ## 5. Bugünkü gövdelere eklenen isteğe bağlı alanlar
 
@@ -335,3 +374,7 @@ Ek (B4 son): `adaylar[].karakter` ve `ucret.govde_karakter` (düzenlenmiş kanca
 - 2026-12-02: B7 uygulandı: paralel_uretim (varsayılan kapalı).
 - 2026-12-02: §4.21 YouTube Data API ile yeniden yazıldı (B10; yalnız Gizli, OAuth masaüstü istemcisi, Anahtar Zinciri, kota ve hata kodları, bir kerelik Google Cloud kurulumu). §4.17 `/api/uretim` gövdesi `paralel` ile güncellendi.
 - 2026-12-02: B10 uygulandı: uygulamadan_yukle.
+- 2026-12-02: B9 kısmen uygulandı: canli_surec.
+- 2026-12-02: B9 kapsamında `yayin_varyasyonlari` uygulandı (§4.20). Eski paketler için varsayılan yayın seçimi türetilir. Yeni seçim `YAYIN.md` dosyasına yansır ve Gizli yüklemede kullanılır.
+- 2026-12-02: B9 kapsamında `oyun_kucuk_resmi` uygulandı (§4.22). Görsel kaynağı `ayar.json > oyunlar` haritasından alınır ve önbellekte `oyun-resim/<anahtar>.json` dosyasına kaydedilir. Hashtag, 30 günlük tarama ve künye düzeltmeleri uygulandı (§4.20).
+- 2026-12-02: §4.23 kanallar, §4.24 animasyon hattı (B11; 2 Ara onaylandı: EEL taşıması sonra, Öner/araştırma için yalnız okuma web izni, önce BID).

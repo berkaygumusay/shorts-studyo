@@ -1027,7 +1027,7 @@ export function cekimleriDogrula(k: Kokler, is: string, sha: string): void {
 
 const YASAK_YENISATIRSIZ = /(?![\n])[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029]/u;
 
-function metinKontrol(ham: string, ad: string, yenisatir: boolean, zwj = false): void {
+export function metinKontrol(ham: string, ad: string, yenisatir: boolean, zwj = false): void {
   const v = zwj ? ham.replaceAll("\u200D", "") : ham; // ZWJ emoji dizilerinde meşru
   if (v.includes("```")) throw new Reddedildi(`paket ${ad}: üç ters tırnak içeremez`);
   if (yenisatir ? YASAK_YENISATIRSIZ.test(v) : YASAK_KARAKTER.test(v)) {
@@ -1035,11 +1035,13 @@ function metinKontrol(ham: string, ad: string, yenisatir: boolean, zwj = false):
   }
 }
 
+export const PaketHashtag = z.string().regex(/^#[\p{L}\p{N}]{1,39}$/u);
+
 const PaketSemasi = z.object({
   basliklar: z.array(z.string().min(1).max(100)).length(3),
   aciklama: z.string().min(1).max(4000),
   sabit_yorum: z.string().min(1).max(1000),
-  hashtag: z.array(z.string().regex(/^#[\p{L}\p{N}_]{1,50}$/u)).max(15),
+  hashtag: z.array(PaketHashtag).max(15),
   notlar: z.array(z.string().max(300)).max(10).optional(),
 });
 

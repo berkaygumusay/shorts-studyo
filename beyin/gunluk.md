@@ -2,6 +2,25 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-12-02 — [EEL] Son YouTube Shorts ve TikTok denetimi
+
+İstanbul saatiyle TikTok 16.02–16.03, YouTube 16.03–16.13 arasında ölçüldü. Üç gönderi iki platformda da herkese açık. Parantezdeki görüntüleme farkları 2 Aralık sabahı aynı ekrandan alınan ölçüme göre.
+
+| Gönderi | YouTube içerik listesi | YouTube aktif izlenme / ortalama süre / izlemeye devam¹ | TikTok Analytics | TikTok ortalama süre / tamamlanma |
+|---|---:|---:|---:|---:|
+| Vice City Portal | 263 (+3) | 108 / 19 sn / %43,9 | 72 (+2) | 7,63 sn / %7,5 |
+| Saw / Hyde Island | 36 (+6) | 18 / 25 sn / %50,0 | 65 (0) | 6,78 sn / %4,6 |
+| Capri / Pentagram | 671 (+168) | 165 / 24 sn / %25,8 | 113 (+4) | 7,36 sn / %7,6 |
+| Toplam | 970 (+177) | 291 / 22 sn / %31,7 | 250 (+6) | |
+
+¹ YouTube Gelişmiş Mod, 1 Aralık sonuna kadar işlenen veri. Bu tablonun görüntüleme sayıları Portal 265, Saw 36 ve Capri 608. Video bazında beğeni 2, 1 ve 4. Paylaşım 0, 0 ve 1. Üç videoda kazanılan abone 0. Kanalın toplam abonesi 0. Shorts içerik listesinde yorumlar 0.
+
+- YouTube’un hareketli 48 saat kartı 787 görüntüleme gösterdi (sabah 853). Aynı 48 saatlik video trafik kartlarında Portal 15 Shorts akışı / 16 arama / 5 diğer, Saw 19 / 3 / 2, Capri 641 / 71 / 17. Bunlar içerik listesinin toplam sayaçlarından farklı dönemleri ölçüyor.
+- YouTube Studio ilk 24 saat görüntülemeleri Portal 245, Saw 15, Capri 313. TikTok ölçümünde gönderi yaşları Portal yaklaşık 24 saat 51 dakika, Saw ve Capri yaklaşık 24 saat 5 dakika. TikTok’ta tam 24 saatlik ayrı sayaç doğrulanamadı.
+- TikTok beğenileri Portal 4, Saw 1, Capri 3. Yorumlar, paylaşımlar ve yeni takipçiler her gönderide 0. Capri 2 kez kaydedildi. Capri trafiğinin %62,1’i Sizin İçin, %37,9’u arama (sabah %35,4). Diğer iki video eşik altında ve trafik kaynakları bilinmiyor. TikTok içeriği açıldığında Portal 71 gösterdi, Analytics ve son içerik listesi 72’de eşleşti.
+- YouTube içerik listesinde bildirim görünmedi. Saw’ın hak talebi ekranında talep bulunmadı. Portal ve Capri’nin ayrı hak talebi kartları bu oturumda doğrulanamadı. TikTok içerik listesinde inceleme veya ses bildirimi görünmedi. Bu turda ses oynatımı ayrıca sınanmadı.
+- YouTube’da sabahtan beri ek görüntülemelerin 168’i Capri’den geldi. TikTok’ta Capri aramadan da keşfedildi. İki platform için yeni abone ve takipçi dönüşümü sıfır. Sonraki yayınlarda ilk 24 saat ölçümünü yayın saatine göre alıp erişim, aktif izlenme veya tutma, trafik kaynağı ve dönüşümü birlikte izle.
+
 ## 2026-12-02 — [EEL] Son performans denetimine YouTube Shorts eklendi
 - 16.02 İstanbul saati için mevcut tek seferlik Codex denetimi güncellendi. Üç videonun TikTok ve YouTube Studio verileri aynı raporda karşılaştırılacak. 2 Aralık sabah ölçümü karşılaştırma noktası olarak kaydedildi.
 

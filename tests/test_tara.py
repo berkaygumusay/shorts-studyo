@@ -130,3 +130,51 @@ def test_gta_ham_ad_takma_adlara_eklenmez():
     assert oyun.ilk_cumle_gecer(
         "There's a ghost in Grand Theft Auto VI at night.", o)[0] is True  # resmi tam ad kabul: kullanıcı kararı (26 Kas)
     assert oyun.ilk_cumle_gecer("There's a ghost in GTA 6 at night.", o)[0] is True
+
+
+def test_etiketler_son_30_gun_ve_tarihsiz(monkeypatch, capsys):
+    from subprocess import CompletedProcess
+
+    bugun = dt.date.today()
+    tarih = lambda gun: (bugun - dt.timedelta(days=gun)).strftime("%Y%m%d")
+    cikti = "\n".join([
+        f"{tarih(0)}\t#Oyun #Oyun #Konu #Kırmızı_2 #Kırmızı2 #{'a' * 39} #{'b' * 40}",
+        f"{tarih(30)}\t#oyun #Konu",
+        f"{tarih(31)}\t#Eski #Konu",
+        f"{tarih(-1)}\t#Gelecek",
+        "NA\t#Oyun #Tarihsiz",
+    ])
+
+    def sahte(cmd, zaman=180):
+        assert cmd == ["yt-dlp", "ytsearch40:Oyun Konu", "--flat-playlist",
+                       "--extractor-args", "youtube:approximate_date",
+                       "--extractor-args", "youtubetab:approximate_date",
+                       "--print", "%(upload_date)s\t%(title)s"]
+        return CompletedProcess(cmd, 0, cikti, "")
+
+    monkeypatch.setattr(tara, "calis", sahte)
+    monkeypatch.setattr("sys.argv", ["tara.py", "--etiketler", "Oyun Konu"])
+    tara.main()
+    assert json.loads(capsys.readouterr().out) == [
+        {"etiket": "#Oyun", "sayi": 3, "tarih_bilinmiyor": True},
+        {"etiket": "#Konu", "sayi": 2},
+        {"etiket": "#Kırmızı2", "sayi": 1},
+        {"etiket": "#" + "a" * 39, "sayi": 1},
+        {"etiket": "#Tarihsiz", "sayi": 1, "tarih_bilinmiyor": True},
+    ]
+
+
+def test_etiketler_ag_hatasinda_bos(monkeypatch, capsys):
+    from subprocess import CompletedProcess, TimeoutExpired
+
+    monkeypatch.setattr("sys.argv", ["tara.py", "--etiketler", "Oyun"])
+    monkeypatch.setattr(tara, "calis", lambda cmd, **_: CompletedProcess(cmd, 1, "NA\t#Eksik\n", "network error"))
+    tara.main()
+    assert json.loads(capsys.readouterr().out) == []
+
+    def zaman_asimi(cmd, **_):
+        raise TimeoutExpired(cmd, 1)
+
+    monkeypatch.setattr(tara, "calis", zaman_asimi)
+    tara.main()
+    assert json.loads(capsys.readouterr().out) == []

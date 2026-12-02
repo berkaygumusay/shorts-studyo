@@ -463,3 +463,87 @@ def test_yalniz_ses_video_yoksa_tek_satir(is_dizini):
     assert len(sonuc.stderr.splitlines()) == 1
     assert "cikti/x.mp4" in sonuc.stderr
     assert sonuc.stdout == ""
+
+
+def test_canli_bayraklar_son_kare_ve_ilerleme_islenmis_videoyu_degistirmez(is_dizini):
+    from PIL import Image
+
+    jpeg = is_dizini / "ara/cekim/son-kare.jpg"
+    yalın = kur(is_dizini, "--taslak")
+    assert yalın.returncode == 0, yalın.stderr
+    assert "ILERLEME " not in yalın.stderr
+    assert not jpeg.exists()
+    kareler = kare_ozetleri(is_dizini / "cikti/x-taslak.mp4")
+
+    sonuc = kur(is_dizini, "--taslak", "--son-kare", str(jpeg), "--ilerleme", MOTOR_KUR_ONBELLEK="0")
+    assert sonuc.returncode == 0, sonuc.stderr
+    with Image.open(jpeg) as im:
+        assert im.format == "JPEG"
+        assert im.size == (540, 960)
+        im.load()
+    assert list(jpeg.parent.glob("*.jpg*")) == [jpeg]
+    yuzdeler = [float(x) for x in re.findall(r"^ILERLEME ([\d.]+)$", sonuc.stderr, re.M)]
+    assert yuzdeler == sorted(yuzdeler)
+    assert yuzdeler[-1] == 100
+    assert kare_ozetleri(is_dizini / "cikti/x-taslak.mp4") == kareler
+
+    jpeg.unlink()
+    onbellek = kur(is_dizini, "--taslak", MOTOR_KUR_CANLI_DIZIN=str(is_dizini))
+    assert onbellek.returncode == 0, onbellek.stderr
+    assert onbellek.stderr.count("önbellekten") == 4
+    assert "SON_KARE" in onbellek.stderr and "ILERLEME 100" in onbellek.stderr
+    assert jpeg.is_file()
+
+
+def test_son_kare_okura_atomik_degisir_ve_iki_saniye_siniri_var(kur_modul, tmp_path, monkeypatch):
+    import numpy as np
+
+    hedef = tmp_path / "son-kare.jpg"
+    hedef.write_bytes(b"eski")
+    img = np.zeros((32, 18, 3), dtype=np.uint8)
+    degistir = os.replace
+    degisimler = []
+
+    def izle(gecici, kalici):
+        assert kalici == hedef
+        assert hedef.read_bytes() == b"eski"
+        assert gecici.parent == hedef.parent
+        assert gecici.suffix == ".tmp"
+        assert gecici.read_bytes().startswith(b"\xff\xd8")
+        degisimler.append(gecici)
+        degistir(gecici, kalici)
+
+    monkeypatch.setattr(kur_modul.os, "replace", izle)
+    assert 0 < kur_modul.son_kare_yaz(hedef, lambda: img) <= 2
+    assert not degisimler
+    os.utime(hedef, (1, 1))
+    kur_modul.son_kare_yaz(hedef, lambda: img)
+    assert len(degisimler) == 1
+    assert hedef.read_bytes().startswith(b"\xff\xd8")
+    assert list(tmp_path.iterdir()) == [hedef]
+
+
+def test_son_kare_dizini_acilamazsa_render_devam_eder(is_dizini):
+    engel = is_dizini / "engel"
+    engel.write_text("dosya")
+    sonuc = kur(is_dizini, "--taslak", "--son-kare", str(engel / "son-kare.jpg"), "--ilerleme")
+    assert sonuc.returncode == 0, sonuc.stderr
+    assert "ILERLEME 100" in sonuc.stderr
+    assert "SON_KARE" not in sonuc.stderr
+
+
+def test_is_renderi_kanca_tablolari_bitince_100_olur(is_dizini):
+    import shutil
+
+    kanca = is_dizini / "kanca" / "1"
+    shutil.copytree(is_dizini, kanca, ignore=shutil.ignore_patterns("kanca"))
+    ortam = {"MOTOR_KUR_CANLI_DIZIN": str(is_dizini)}
+    ana = kur(is_dizini, **ortam)
+    ek = kur(kanca, **ortam)
+    assert ana.returncode == ek.returncode == 0, (ana.stderr, ek.stderr)
+    ana_yuzdeler = [float(x) for x in re.findall(r"^ILERLEME ([\d.]+)$", ana.stderr, re.M)]
+    ek_yuzdeler = [float(x) for x in re.findall(r"^ILERLEME ([\d.]+)$", ek.stderr, re.M)]
+    assert ana_yuzdeler and max(ana_yuzdeler) == 90
+    assert ek_yuzdeler == sorted(ek_yuzdeler)
+    assert 90 < ek_yuzdeler[0] < 100
+    assert ek_yuzdeler[-1] == 100 and ek_yuzdeler.count(100) == 1

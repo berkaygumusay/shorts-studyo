@@ -154,6 +154,32 @@ export const IsKaydiSemasi = z.object({
 });
 export type IsKaydi = z.infer<typeof IsKaydiSemasi>;
 
+const KisaVideoMetni = z.string().max(300);
+const OlayEkleri = z.discriminatedUnion("cesit", [
+  z.object({
+    cesit: z.literal("bulunan_video"),
+    id: z.string().regex(/^[A-Za-z0-9_-]{11}$/u),
+    baslik: KisaVideoMetni,
+    kanal: KisaVideoMetni,
+    url: KisaVideoMetni,
+    kucuk_resim_url: z.string(),
+  }).refine((v) => v.url === `https://www.youtube.com/watch?v=${v.id}`, { path: ["url"] })
+    .refine((v) => v.kucuk_resim_url === `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`, { path: ["kucuk_resim_url"] }),
+  z.object({ cesit: z.literal("kesif_asamasi"), asama: z.string() }),
+  z.object({ cesit: z.literal("son_kare"), medya_anahtari: z.literal("son-kare"), uretim_zamani: z.iso.datetime({ offset: true }) }),
+  z.object({
+    cesit: z.literal("ses_zarfi"),
+    ornek_araligi_ms: z.number().int().positive(),
+    tepe_degerleri: z.array(z.number().min(0).max(1)).max(600),
+  }),
+]);
+export type BilinenOlayEki = z.infer<typeof OlayEkleri>;
+const BILINEN_EKLER = new Set<string>(OlayEkleri.options.map((s) => s.shape.cesit.value));
+const OlayEkiSemasi = z.union([
+  OlayEkleri,
+  z.looseObject({ cesit: z.string().refine((cesit) => !BILINEN_EKLER.has(cesit)) }),
+]);
+
 export const OlaySemasi = z.object({
   sira: z.number().int(),
   zaman: z.string(),
@@ -162,6 +188,11 @@ export const OlaySemasi = z.object({
   ileti: z.string(),
   /** Adım bitti/hata olaylarında: adımın süresi (ms). */
   sure_ms: z.number().int().min(0).optional(),
+  ilerleme: z.object({
+    yuzde: z.number().min(0).max(100).nullable(),
+    kalan_sure_tahmini_ms: z.number().nonnegative().nullable(),
+  }).optional(),
+  ek: OlayEkiSemasi.optional(),
 });
 export type Olay = z.infer<typeof OlaySemasi>;
 
@@ -191,6 +222,10 @@ export const KesifSemasi = z.object({
   reddedilen: z.array(z.object({ baslik: z.string(), neden: z.string() })),
   oturum: z.string().nullable(),
   hata: z.string().nullable(),
+  kesif_asamasi: z.string().nullable().default(null),
+  tarama_baslangici: z.iso.datetime({ offset: true }).nullable().default(null),
+  hata_asamasi: z.string().nullable().default(null),
+  kalan_sure_tahmini_ms: z.number().nonnegative().nullable().default(null),
   olusturma: z.string(),
 });
 export type Kesif = z.infer<typeof KesifSemasi>;

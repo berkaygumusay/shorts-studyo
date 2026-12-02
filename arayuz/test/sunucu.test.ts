@@ -40,6 +40,10 @@ const kesifKaydi = (kimlik = "k-abcdefghij"): Kesif => ({
   reddedilen: [],
   oturum: null,
   hata: null,
+  kesif_asamasi: null,
+  tarama_baslangici: null,
+  hata_asamasi: null,
+  kalan_sure_tahmini_ms: null,
   olusturma: "2026-01-01T00:00:00.000Z",
 });
 const isKaydi = (aday = "x"): IsKaydi =>
@@ -235,6 +239,7 @@ it("kilitliyken kayıtlı GET API uçlarının hiçbiri motor başlatmaz", async
     "/api/paket/:kimlik/kontrol": "/api/paket/2026-11-21-bigfoot/kontrol",
     "/api/paket/:kimlik/silme-onizleme": "/api/paket/2026-11-21-bigfoot/silme-onizleme",
     "/api/muzik/:kimlik/medya": "/api/muzik/m-abcdefghij/medya",
+    "/api/oyun/:anahtar/kucuk-resim": "/api/oyun/ayar-yok/kucuk-resim",
   };
   const yollar = app.routes.filter((r) => r.method === "GET" && r.path.startsWith("/api/")).map((r) => r.path);
   expect(yollar.filter((yol) => yol.includes(":")).sort()).toEqual(Object.keys(ornekler).sort());
@@ -242,13 +247,17 @@ it("kilitliyken kayıtlı GET API uçlarının hiçbiri motor başlatmaz", async
   expect(yollar).toContain("/api/oncelik");
   expect(yollar).toContain("/api/uretim");
   expect(yollar).toEqual(expect.arrayContaining(["/api/youtube", "/api/youtube/bagla"]));
-  expect(app.routes.some((r) => r.method === "POST" && r.path === "/api/uretim")).toBe(true);
+  for (const yol of ["/api/uretim", "/api/is/:ad/yayin/oner", "/api/is/:ad/yayin/secim"]) {
+    expect(app.routes.some((r) => r.method === "POST" && r.path === yol)).toBe(true);
+  }
 
   for (const yol of yollar) {
     const yanit = await ist(ornekler[yol] ?? yol);
     if (yol.startsWith("/api/muzik")) {
       expect.soft(yanit.status, yol).toBe(423);
       expect.soft(await yanit.json(), yol).toEqual({ hata: KILIT_ILETISI });
+    } else if (yol.startsWith("/api/oyun")) {
+      expect.soft(yanit.status, yol).toBe(404);
     } else {
       expect.soft(yanit.status, yol).toBe(200);
       await yanit.body?.cancel();
@@ -393,7 +402,7 @@ describe("uç noktalar", () => {
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({ surum: 3, ozellikler: [...OZELLIKLER] });
     expect(OZELLIKLER).toEqual(expect.arrayContaining(["onceki_videolar", "ajan_modelleri", "yukleme_kaydi"]));
-    expect(OZELLIKLER.at(-1)).toBe("uygulamadan_yukle");
+    expect(OZELLIKLER.at(-1)).toBe("oyun_kucuk_resmi");
   });
 
   it("OZELLIKLER: anahtar biçimi ve tekrarsızlık", () => {
@@ -572,6 +581,28 @@ describe("canlı olaylar (SSE)", () => {
     expect(canli.map((b) => b.id)).toEqual(["6", "7"]);
     await okuyucu.cancel();
     await vi.waitFor(() => expect(yayin.aboneSayisi(isKanali("iyi"))).toBe(0));
+  });
+
+  it("ilerleme imleci değiştirmez, ses zarfı yeniden bağlanınca okunur", async () => {
+    gunluk(1);
+    const yol = "/api/is/iyi/olaylar";
+    const { okuyucu } = await bloklar(await ist(yol), 1);
+    const ilerleme = { yuzde: 40, kalan_sure_tahmini_ms: 1500 };
+    yayin.canliIsOlayi(k, "iyi", { tur: "motor", adim: "kur", ileti: "ilerleme", ilerleme }, new Date());
+    const ek = { cesit: "ses_zarfi", ornek_araligi_ms: 2, tepe_degerleri: [0, 1] };
+    kaydetVeYayinla(k, yayin, "iyi", { tur: "motor", ileti: "ses zarfı", ek });
+
+    const [canli, kayitli] = await dahaOku(okuyucu, 2);
+    expect(canli).toMatchObject({ event: "olay" });
+    expect(canli?.id).toBeUndefined();
+    expect(JSON.parse(canli!.data!)).toMatchObject({ sira: 0, ilerleme });
+    expect(kayitli?.id).toBe("2");
+    expect(JSON.parse(kayitli!.data!)).toMatchObject({ sira: 2, ek });
+    await okuyucu.cancel();
+
+    const yeniden = await bloklar(await ist(yol, { baslik: { "Last-Event-ID": "1" } }), 1);
+    expect(yeniden.blok).toEqual([kayitli]);
+    await yeniden.okuyucu.cancel();
   });
 
   it("Last-Event-ID başlığı ?sonra'yı yener; ikisi de yoksa baştan", async () => {
@@ -968,6 +999,52 @@ describe("medya", () => {
     }
   });
 
+  it("son kare bitmiş işte de iş dizininden sunulur ve eksikse 404 döner", async () => {
+    const yol = "/api/is/x/medya/son-kare";
+    fs.mkdirSync(path.join(k.isler, "x"), { recursive: true });
+    expect((await ist(yol)).status).toBe(404);
+    yaz(path.join(k.isler, "x", "ara", "cekim", "son-kare.jpg"), KAREIC);
+    const r = await ist(yol);
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toBe("image/jpeg");
+    expect(r.headers.get("cache-control")).toBe("no-store");
+    expect(await baytlar(r)).toEqual(KAREIC);
+  });
+
+  it("ön koşu son karesini asıl iş dizinine taşınana kadar kendi dizininden verir", async () => {
+    const klon = { ...k, isler: path.join(path.dirname(k.isler), "on-kosu", "isler") };
+    yaz(path.join(klon.isler, "x", "ara", "cekim", "son-kare.jpg"), KAREIC);
+    yayin.onKosuKokunuIsaretle(klon);
+    const zaman = new Date();
+    yayin.canliIsOlayi(klon, "x", {
+      tur: "motor", adim: "kur", ileti: "son kare",
+      ek: { cesit: "son_kare", medya_anahtari: "son-kare", uretim_zamani: zaman.toISOString() },
+    }, zaman);
+    const yol = "/api/is/x/medya/son-kare";
+    expect(await baytlar(await ist(yol))).toEqual(KAREIC);
+    yayin.onKosuKaresiniBirak(klon, "x");
+    expect((await ist(yol)).status).toBe(404);
+  });
+
+  it("son kare açılırken atomik değişirse yeni JPEG'i okur", async () => {
+    const kare = path.join(k.isler, "x", "ara", "cekim", "son-kare.jpg");
+    const gecici = kare + ".tmp";
+    yaz(kare, KAREIC);
+    yaz(gecici, KANCAIC);
+    const durum = fs.fstatSync;
+    const izle = vi.spyOn(fs, "fstatSync").mockImplementationOnce((fd) => {
+      fs.renameSync(gecici, kare);
+      return durum(fd);
+    });
+    try {
+      const r = await ist("/api/is/x/medya/son-kare");
+      expect(r.status).toBe(200);
+      expect(await baytlar(r)).toEqual(KANCAIC);
+    } finally {
+      izle.mockRestore();
+    }
+  });
+
   it("serbest_yol_yok", async () => {
     for (const anahtar of ["..%2Fis.json", "KONTROL.md", "video.mp4"]) {
       expect((await ist(`/api/is/x/medya/${anahtar}`)).status, anahtar).toBe(404);
@@ -1104,7 +1181,8 @@ describe("uygulamaKur", () => {
     const ham = JSON.parse(fs.readFileSync(GERCEK_AYAR, "utf8")) as { ajan: unknown };
     const s = AjanAyariSemasi.parse(ham.ajan);
     expect(s.sinirlar.kurgu_bak.sure_sn).toBe(300);
-    expect(Object.keys(s.sinirlar)).toHaveLength(8);
+    expect(s.sinirlar.yayin_oner.sure_sn).toBe(120);
+    expect(Object.keys(s.sinirlar)).toHaveLength(9);
   });
 
   it("ajan_bolumu_yoksa_enjekte_ajanla_acilir: ajan bölümü silinmişse enjekte (test) ajanıyla açılır", () => {
@@ -1426,7 +1504,7 @@ describe("ajan modelleri", () => {
     const d = (await r.json()) as { modeller: unknown[]; genel: string; asamalar: Record<string, unknown>; asama_adlari: Record<string, string>; gecerli: Record<string, string> };
     expect(d.genel).toBe(OPUS);
     expect(d.modeller).toHaveLength(3);
-    expect(Object.keys(d.asamalar)).toHaveLength(8);
+    expect(Object.keys(d.asamalar)).toHaveLength(9);
     expect(d.asama_adlari.kurgu_bak).toBe("Son bakış");
     expect(d.gecerli.metin).toBe(OPUS);
   });

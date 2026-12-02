@@ -500,3 +500,51 @@ describe("kaydetVeYayinla", () => {
     expect(gelen).toEqual([]);
   });
 });
+
+it("canlı pencere kapanınca yalnız en son bekleyen ilerlemeyi yollar", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  try {
+    const k = {} as Kokler;
+    const yayin = new OlayYayini();
+    const yuzdeler: number[] = [];
+    yayin.abone("is:canli", (o) => yuzdeler.push(o.ilerleme!.yuzde!));
+    const ilerle = (yuzde: number) => yayin.canliIsOlayi(k, "canli", {
+      tur: "motor", adim: "kur", ileti: "ilerleme", ilerleme: { yuzde, kalan_sure_tahmini_ms: null },
+    }, new Date());
+    ilerle(20);
+    await vi.advanceTimersByTimeAsync(200);
+    ilerle(50);
+    ilerle(100);
+    await vi.advanceTimersByTimeAsync(799);
+    expect(yuzdeler).toEqual([20]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(yuzdeler).toEqual([20, 100]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(yuzdeler).toEqual([20, 100]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("kontrol başlasa da sıradaki render tamamlanma bildirimi yayımlanır", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  try {
+    const k = {} as Kokler;
+    const yayin = new OlayYayini();
+    const yayimlanan: unknown[] = [];
+    yayin.abone("is:canli", (o) => yayimlanan.push([o.adim, o.ilerleme?.yuzde]));
+    const ilerle = (adim: "kur" | "kontrol", yuzde: number) => yayin.canliIsOlayi(k, "canli", {
+      tur: "motor", adim, ileti: "ilerleme", ilerleme: { yuzde, kalan_sure_tahmini_ms: null },
+    }, new Date());
+    ilerle("kur", 20);
+    ilerle("kur", 100);
+    ilerle("kontrol", 0);
+    ilerle("kontrol", 50);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(yayimlanan).toEqual([["kur", 20], ["kur", 100]]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(yayimlanan).toEqual([["kur", 20], ["kur", 100], ["kontrol", 50]]);
+  } finally {
+    vi.useRealTimers();
+  }
+});

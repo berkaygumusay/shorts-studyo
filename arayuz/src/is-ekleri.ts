@@ -4,6 +4,7 @@ import path from "node:path";
 import { z } from "zod";
 import { duzDosyaOku } from "./duz-dosya.js";
 import type { IsEkleri, IsKaydi, Yayin } from "./tipler.js";
+import { seciliBasliklar, yayinSecimiOku, type YayinSecimi } from "./yayin-verisi.js";
 import { isYolu, type Kokler } from "./yollar.js";
 
 export const EK_AZAMI = 64 * 1024;
@@ -76,20 +77,25 @@ function ekranYazilari(dizin: string, sha: string | null): string[] {
   return liste;
 }
 
-function yayinOku(dizin: string): Yayin | null {
+function yayinOku(dizin: string, bekleyen?: YayinSecimi): Yayin | null {
   const b = duzOku(path.join(dizin, "paket.json"));
   if (b === null) return null;
   try {
     const s = YayinSemasi.safeParse(JSON.parse(b.toString("utf8")));
     if (!s.success) return null;
     const { basliklar, aciklama, sabit_yorum } = s.data;
-    return { basliklar: basliklar.map(kes), aciklama: kes(aciklama), sabit_yorum: kes(sabit_yorum) };
+    const secim = bekleyen ?? yayinSecimiOku(dizin);
+    return {
+      basliklar: (secim ? seciliBasliklar(basliklar, secim.baslik) : basliklar).map(kes),
+      aciklama: kes(secim?.aciklama ?? aciklama),
+      sabit_yorum: kes(sabit_yorum),
+    };
   } catch {
     return null;
   }
 }
 
-export function isEkleriOku(k: Kokler, ad: string, kayit: IsKaydi): IsEkleri {
+export function isEkleriOku(k: Kokler, ad: string, kayit: IsKaydi, bekleyen?: YayinSecimi): IsEkleri {
   try {
     const dizin = isYolu(k, ad);
     let rapor: string | null = null;
@@ -98,7 +104,7 @@ export function isEkleriOku(k: Kokler, ad: string, kayit: IsKaydi): IsEkleri {
       const b = duzOku(path.join(dizin, "KONTROL.md"));
       if (b !== null) rapor = kes(b.toString("utf8"));
     }
-    return { kontrol_raporu: rapor, ekran_yazilari: ekranYazilari(dizin, kayit.cekimler_sha ?? null), yayin: yayinOku(dizin) };
+    return { kontrol_raporu: rapor, ekran_yazilari: ekranYazilari(dizin, kayit.cekimler_sha ?? null), yayin: yayinOku(dizin, bekleyen) };
   } catch {
     return { kontrol_raporu: null, ekran_yazilari: [], yayin: null };
   }

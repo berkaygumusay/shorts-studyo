@@ -5,12 +5,12 @@ import { describe, expect, it } from "vitest";
 import type { AjanAsamasi } from "../src/ajan.js";
 
 const KOK = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const ASAMALAR: AjanAsamasi[] = ["tur", "konu", "metin", "metin_duzelt", "metin_denetle", "kurgu", "kurgu_duzelt", "kurgu_bak"];
+const ASAMALAR: AjanAsamasi[] = ["tur", "konu", "metin", "metin_duzelt", "metin_denetle", "kurgu", "kurgu_duzelt", "kurgu_bak", "yayin_oner"];
 const okuyucu = (a: AjanAsamasi): string => readFileSync(join(KOK, "istemler", "sunucu", `${a}.md`), "utf8");
 const KURGU_AILESI: AjanAsamasi[] = ["kurgu", "kurgu_duzelt"];
 
 describe("sunucu kipi istemleri", () => {
-  it("her_asamaya_istem: 8 aşamanın dosyası var, ≥ 200 karakter", () => {
+  it("her_asamaya_istem: 9 aşamanın dosyası var, ≥ 200 karakter", () => {
     for (const a of ASAMALAR) expect(okuyucu(a).length, a).toBeGreaterThanOrEqual(200);
   });
   it("komut_yok: motor, kabuk, paket yöneticisi ya da betik komutu geçmez", () => {
@@ -43,8 +43,8 @@ describe("sunucu kipi istemleri", () => {
   it("yazma_araci_yok: Write/Edit/MultiEdit adı geçmez", () => {
     for (const a of ASAMALAR) expect(/\b(Write|Edit|MultiEdit)\b/.test(okuyucu(a)), a).toBe(false);
   });
-  it("path_kurali: dosya okuyan 6 istem iş dizininin kendisini yasaklar", () => {
-    for (const a of ASAMALAR.filter((x) => x !== "tur" && x !== "konu")) expect(okuyucu(a), a).toContain("iş dizininin kendisi");
+  it("path_kurali: dosya okuyan istemler iş dizininin kendisini yasaklar", () => {
+    for (const a of ASAMALAR.filter((x) => x !== "tur" && x !== "konu" && x !== "yayin_oner")) expect(okuyucu(a), a).toContain("iş dizininin kendisi");
   });
   it("kanca_kurali: metin istemleri B kalıbını ve ilk cümle kuralını taşır", () => {
     for (const a of ["metin", "metin_duzelt"] as const) {
