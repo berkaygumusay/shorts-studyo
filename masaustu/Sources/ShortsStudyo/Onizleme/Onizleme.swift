@@ -327,7 +327,7 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: planlama.union(OnizlemeVerileri.kenarYetenekleri)))
         }
         switch bittiSenaryosu {
-        case "stiller", "muzik", "muzik-bos":
+        case "stiller", "muzik", "muzik-bos", "muzik-surukle":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: kitaplik))
         case "marka", "metin", "metin-muzik-onay":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: kitaplik.union(["sfx_otomatik"])))
@@ -476,7 +476,7 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     func muzikKitapligi() async -> ApiSonuc<MuzikKitapligi> {
         let sonuc = oku("v3/muzik.json", MuzikKitapligi.self)
         guard case .tamam(let d, var kitaplik) = sonuc else { return sonuc }
-        if senaryo == "muzik-bos" {
+        if senaryo == "muzik-bos" || senaryo == "muzik-surukle" {
             kitaplik.ogeler = []
             kitaplik.gelen = []
             return .tamam(durum: d, veri: kitaplik)

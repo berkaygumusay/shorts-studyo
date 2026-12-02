@@ -165,6 +165,10 @@ enum Tema {
         static let kitaplikStilEn: CGFloat = 220, kitaplikPaletRengi: CGFloat = 14
         static let kitaplikVurguOrnegi: CGFloat = 22, kitaplikNotYuk: CGFloat = 80
         static let kitaplikAltyaziGolgesi: CGFloat = 1
+        static let kitaplikSutunEnAz = 3
+        static let kitaplikKareCozunurlugu: CGFloat = 960, kitaplikKareBulanikligi: CGFloat = 6
+        static let muzikDalgaBoy: CGFloat = 36, muzikDalgaCizgi: CGFloat = 1, muzikDalgaCubukOrani: CGFloat = 0.6
+        static let muzikBirakmaBoy: CGFloat = 280
         static let ayarlarEn: CGFloat = 640, ayarlarPortEn: CGFloat = 120, ayarlarSeciciEn: CGFloat = 220
         static let ayarlarEnAzBoy: CGFloat = 360, ayarlarIdealBoy: CGFloat = 700, ayarlarEnCokBoy: CGFloat = 900
         static let bakimCubuk: CGFloat = 8, bakimCubukAralik: CGFloat = 1, bakimIsaret: CGFloat = 8
@@ -243,6 +247,15 @@ enum Tema {
         static let hover = 0.12, secim = 0.22
         static let galeriOnizlemeBekleme = 0.4, galeriGirisAraligi = 0.035
         static let kesifGecisi = 0.24, belirsizIlerleme = 1.1, kesifTarama = 2.4
+        static let muzikKonumGozlemAraligi = 0.1
+    }
+    enum Oran {
+        static let kitaplikVideoKaresi = 0.35
+        static let kitaplikKareKarartma = 0.45
+        static let kitaplikAltyaziKonumu: CGFloat = 5.0 / 6.0
+        static let muzikBirakmaKarartma = 0.65
+        static let muzikBosAlanYuksekligi: CGFloat = 0.6
+        static let muzikKonumErisilebilirlikAdimi = 0.05
     }
 }
 

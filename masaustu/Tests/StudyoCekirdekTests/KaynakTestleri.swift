@@ -58,6 +58,14 @@ import Testing
         }
     }
 
+    @Test func kitaplikta_rastgele_dalga_uretilmez() throws {
+        let kaynaklar = try Self.dosyalar().filter { $0.ad.contains("Kitaplik") || $0.ad.hasPrefix("Muzik") }
+        #expect(kaynaklar.contains { $0.ad == "MuzikDalgaYukleyici.swift" })
+        for kaynak in kaynaklar {
+            #expect(Self.kod(kaynak.metin).range(of: #"\.\s*random\s*\("#, options: .regularExpression) == nil, "\(kaynak.ad)")
+        }
+    }
+
     @Test func kalici_depo_yalniz_ayar_hattinda() throws {
         let d = try Self.dosyalar()
         for (ad, metin) in d { #expect(Self.depoIhlalleri(ad: ad, metin: metin).isEmpty, "\(ad): \(Self.depoIhlalleri(ad: ad, metin: metin))") }

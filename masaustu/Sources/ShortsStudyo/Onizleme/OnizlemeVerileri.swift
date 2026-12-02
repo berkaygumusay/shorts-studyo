@@ -209,7 +209,7 @@ enum OnizlemeVerileri {
     static let anaSenaryolari = ["ana", "ana-bos", "ana-yukleniyor", "ana-hata", "ana-uzun", "yalniz-bekleyen", "yalniz-suren",
                                  "palet-sonuc", "palet-bos", "kenar-uzun"] + anaKuyrukSenaryolari + anaEtkilesimSenaryolari + kenarSenaryolari + kenarGorunumleri.keys.sorted()
     static let galeriSenaryolari = ["galeri", "galeri-hover", "galeri-bos", "galeri-secim", "karsilastir"]
-    static let kitaplikSenaryolari = ["stiller", "marka", "muzik", "muzik-bos"]
+    static let kitaplikSenaryolari = ["stiller", "marka", "muzik", "muzik-bos", "muzik-surukle"]
     static let metinKitaplikSenaryolari = ["metin", "metin-muzik-onay"]
     static let planlamaRotalari: [String: Rota] = ["todolar": .yapilacaklar, "todolar-bos": .yapilacaklar]
 
@@ -219,13 +219,36 @@ enum OnizlemeVerileri {
 
     static func kitaplikBaslangici(senaryo: String) -> KitaplikOnizlemeBaslangici? {
         switch senaryo {
-        case "stiller": KitaplikOnizlemeBaslangici(sekme: .stiller)
+        case "stiller":
+            KitaplikOnizlemeBaslangici(
+                sekme: .stiller,
+                stilKaresi: OnizlemeGorselleri.resim(anahtar: "kitaplik-stilleri", oran: Tema.Boy.afisOrani)?
+                    .cgImage(forProposedRect: nil, context: nil, hints: nil)
+            )
         case "marka": KitaplikOnizlemeBaslangici(sekme: .marka)
-        case "muzik": KitaplikOnizlemeBaslangici(sekme: .muzik, gelenFormuAc: true)
+        case "muzik":
+            KitaplikOnizlemeBaslangici(sekme: .muzik, gelenFormuAc: true, dalgalar: kitaplikDalgalari,
+                                      calanParca: "m-ornek00001")
         case "muzik-bos": KitaplikOnizlemeBaslangici(sekme: .muzik)
+        case "muzik-surukle": KitaplikOnizlemeBaslangici(sekme: .muzik, birakmaKatmani: true)
         default: nil
         }
     }
+
+    // PNG örnekleri için deterministik tepe değerleri; canlı kitaplık medyadan hesaplar.
+    private static let kitaplikDalgalari: [String: [Float]] = {
+        let kimlikler = ["m-ornek00001", "m-ornek00002", "m-ornek00003"]
+        let kova = 120
+        return Dictionary(uniqueKeysWithValues: kimlikler.enumerated().map { sira, kimlik in
+            let tepeler = (0..<kova).map { adim -> Float in
+                let x = Double(adim) / Double(kova)
+                let girisCikis = sin(.pi * x)
+                let ritim = abs(sin(Double(adim) * (1.17 + 0.14 * Double(sira))))
+                return Float(0.08 + 0.9 * girisCikis * (0.26 + 0.74 * ritim))
+            }
+            return (kimlik, tepeler)
+        })
+    }()
 
     static func galeriBaslangici(senaryo: String) -> GaleriOnizlemeBaslangici? {
         let secilenler: [Rota] = [.isKaydi("is-gta6-ufo"), .isKaydi("is-rdr2-kabin")]
