@@ -3,7 +3,7 @@
 Bu klasör projenin **tek giriş noktasıdır**. Claude Code, Codex ya da bir insan projeyi ilk kez açtığında önce burayı okur.
 Kod değil, bilgi tutar: ne yapıyoruz, nasıl çalışıyor, nerede kaldık, neden böyle karar verdik.
 
-Son güncelleme: 2026-11-27 (Plan 3 bitti, klasör "Easter Egg Lab" oldu).
+Son güncelleme: 2026-12-01 (ilk TikTok yayınları ve performans takibi).
 
 ## Okuma sırası
 
@@ -12,7 +12,7 @@ Son güncelleme: 2026-11-27 (Plan 3 bitti, klasör "Easter Egg Lab" oldu).
 | [01-proje.md](01-proje.md) | Proje nedir, kimin için, hedefler ve kesin kurallar | Her zaman, önce |
 | [02-sistem.md](02-sistem.md) | Mimari, video üretim akışı, komutlar, klasörler | Kod ya da hat üzerinde çalışmadan önce |
 | [03-durum.md](03-durum.md) | Şu an ne çalışıyor, ne denenmedi, açık işler | Her oturum başında |
-| [04-kanal.md](04-kanal.md) | YouTube kanalı: adres, açıklama, görseller | Kanal, yayın, metin işlerinde |
+| [04-kanal.md](04-kanal.md) | YouTube ve TikTok profilleri, yayın akışı ve performans takibi | Kanal, yayın, metin işlerinde |
 | [05-tasarim-dili.md](05-tasarim-dili.md) | Video görünümü, uygulama teması, logo ve kapak | Görsel/arayüz işlerinde |
 | [06-calisma-bicimi.md](06-calisma-bicimi.md) | Kim kod yazar, kim denetler, kullanım sınırları, oturum düzeni | Bir işi başlatmadan önce |
 | [07-kararlar.md](07-kararlar.md) | Önemli kararların özeti ve ayrıntılı belgelere bağlantılar | "Bu neden böyle?" sorusunda |

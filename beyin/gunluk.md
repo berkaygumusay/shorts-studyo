@@ -2,6 +2,86 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-12-01 — [EEL] TikTok 5 saatlik ölçümü
+
+5 saatlik denetim, 21.02–21.04 İstanbul saati. Üç gönderi **Herkes** görünürlüğünde. Yeni açılan içerik listesi ile Analytics sayaçları eşleşti. Parantezdeki farklar 3 saatlik ölçüme göre.
+
+| Gönderi | Görüntüleme | Beğeni | Yorum | Paylaşım | Ortalama izlenme | Tamamlanma | Yeni takipçi |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Vice City Portal | 66 (+10) | 4 | 0 | 0 | 8,07 sn (−0,61) | %8,2 (−0,3 yüzde puan) | 0 |
+| Saw / Hyde Island | 59 (+27) | 0 | 0 | 0 | 6,54 sn (+1,51) | %4,1 (−1,2 yüzde puan) | 0 |
+| Capri / Pentagram | 54 (+22) | 2 | 0 | 0 | 4,79 sn (−1,61) | %4,3 (−3,2 yüzde puan) | 0 |
+
+- Toplam 179 görüntüleme (+59) ve 6 beğeni. Capri’nin kaydedilme sayısı 1’de kaldı. Saw görüntüleme artışında önde, üç videonun da tamamlanma oranı geriledi.
+- Studio’da inceleme uyarısı görünmedi. Chrome, üç Studio önizlemesinde de ses oynatıldığını gösterdi. Saw’ın tutma grafiğinde geçici zaman etiketi hatası, panel yeniden açıldığında kayboldu.
+- Üç video da 100 izlenmenin altında. Trafik kaynağı bilinmiyor ve arama sorguları işleniyor.
+
+## 2026-12-01 — [EEL] TikTok 3 saatlik ölçümü
+
+3 saatlik denetim, 19.02–19.04 İstanbul saati. Üç video **Herkes** görünürlüğünde. Son içerik listesi ve Analytics sayaçları eşleşti. Parantezdeki farklar 1 saatlik ölçüme göre.
+
+| Gönderi | Görüntüleme | Beğeni | Yorum | Paylaşım | Ortalama izlenme | Tamamlanma | Yeni takipçi |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Vice City Portal | 56 (+30) | 4 (+3) | 0 | 0 | 8,68 sn (+0,04) | %8,5 (+1,6 yüzde puan) | 0 |
+| Saw / Hyde Island | 32 (+26) | 0 | 0 | 0 | 5,03 sn (+3,18) | %5,3 (+5,3 yüzde puan) | 0 |
+| Capri / Pentagram | 32 (+25) | 2 (+2) | 0 | 0 | 6,40 sn (−0,64) | %7,5 (+7,5 yüzde puan) | 0 |
+
+- Toplam 120 görüntüleme (+81) ve 6 beğeni (+5). Capri 1 kez kaydedildi.
+- Studio’da ses veya inceleme kısıtlaması görünmedi. Üç video da 100 izlenmenin altında kaldığı için trafik kaynağı bilinmiyor. Arama sorguları işleniyor.
+- Saw en büyük ortalama izlenme artışını gösterdi. En çok çıkış görülen noktalar Portal ve Capri’de 1. saniye, Saw’da 2. saniye olarak kaldı.
+
+## 2026-12-01 — [EEL] TikTok ilk ölçümü
+
+1 saatlik denetim, 17.02–17.04 İstanbul saati. Gönderi listesi üç videoyu **Herkes** olarak gösterdi. İlk karşılaştırma değerleri TikTok Studio analiz ekranından alındı.
+
+| Gönderi | Görüntüleme | Beğeni | Yorum | Paylaşım | Ortalama izlenme | Tamamlanma | Yeni takipçi |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Vice City Portal | 26 | 1 | 0 | 0 | 8,64 sn | %6,9 | 0 |
+| Saw / Hyde Island | 6 | 0 | 0 | 0 | 1,85 sn | %0 | 0 |
+| Capri / Pentagram | 7 | 0 | 0 | 0 | 7,04 sn | %0 | 0 |
+
+- Studio, trafik kaynaklarını gönderi başına 100 izlenmeye ulaşıldığında gösteriyor. Arama sorguları işleniyor. Bu ölçümde dağıtım kaynağı bilinmiyor.
+- Studio’nun tutma kartı Portal ve Capri için 1. saniyeyi, Saw için 2. saniyeyi en çok çıkış görülen nokta olarak işaretledi. Örneklem 39 görüntüleme. Gönderi listesi yeniden açıldığında sayaçları Analytics ile eşleşti. Studio önizlemeleri oynadı.
+
+## 2026-12-01 — [EEL] İlk TikTok gönderileri için performans takibi kuruldu
+- Üç gönderi için beş tek seferlik Codex denetimi etkinleştirildi. İstanbul saatiyle 1 Aralık 17.02, 19.02, 21.02 ve 2 Aralık 04.02, 16.02. İlk ölçüm ve sonraki kontrollerdeki farklar bu sohbette raporlanacak.
+- Gönderi saatleri, müzik künyeleri, doğrulanan Studio web akışı, ölçülecek metrikler ve kanal sahibinin farklı konu tercihi [kanal notuna](04-kanal.md) işlendi. [Güncel durum](03-durum.md#kanal-ve-yayın-durumu) iki platformdaki yayınları ve denetim planını gösteriyor.
+
+## 2026-12-01 — [EEL] Saw ve Capri TikTok’ta yayımlandı
+- [Saw / Hyde Island](https://www.tiktok.com/@easter_egg_lab/video/7714319088876539154) “Hello Zepp + Overture” ile, [Capri / Pentagram](https://www.tiktok.com/@easter_egg_lab/video/7714319172469099784) “Tubular Bells” ile Studio web üzerinden paylaşıldı. İlk kontrolde ikisi de incelemedeydi. İnceleme sonrasında Studio’nun gönderi listesinde iki video da 1 Aralık 15:58 tarihli **Herkes** görünürlüğüyle doğrulandı. Müzik künyeleri video sayfalarında görüldü.
+
+## 2026-12-01 — [EEL] Capri / Pentagram TikTok’a hazırlandı
+- Görüntüsü YouTube sürümüyle eşleşen, yalnız anlatımlı `arsiv/tiktok/capri-pentagram-tiktok-anlatim.mp4` ayrı Studio sekmesine yüklendi. Ses kitaplığından Mike Oldfield’ın “Tubular Bells - Opening Theme / From The Exorcist” kaydı eklendi. Düzenleyici yeniden açılarak −18 dB ayarı doğrulandı.
+- İngilizce açıklama ve `#GTA6 #GTAVI #GTA6Secrets #EasterEgg #HorrorGaming` girildi. Capri ve Saw’ın ayrı paylaşım formları açık bırakıldı. İki video da yayımlanmadı.
+
+## 2026-12-01 — [EEL] Saw / Hyde Island TikTok’a hazırlandı
+- Görüntüsü YouTube sürümüyle eşleşen, yalnız anlatımlı `arsiv/tiktok/saw-hyde-island-tiktok-anlatim.mp4` Studio web’e yüklendi. Ses kitaplığından Charlie Clouser’ın “Hello Zepp + Overture” kaydı eklendi. Düzenleyici yeniden açılarak −18 dB ayarı doğrulandı.
+- İngilizce açıklama ve `#GTA6 #GTAVI #HydeIsland #Saw #GTA6Secrets` girildi. Kullanıcının talimatıyla video yayımlanmadı ve paylaşım formunda bırakıldı.
+
+## 2026-12-01 — [EEL] İlk TikTok videosu yayımlandı
+- [Vice City Portal](https://www.tiktok.com/@easter_egg_lab/video/7714307387745783058) TikTok Studio web üzerinden **Herkes** görünürlüğüyle yayımlandı. İngilizce anlatımlı, fon müziği çıkarılmış kopyaya Studio’nun ses kitaplığından Laura Branigan’ın “Self Control” kaydı −18 dB seviyesinde eklendi. Gönderi listesi görünürlüğü, profil bağlantısı da şarkı adını doğruladı.
+
+## 2026-12-01 — [EEL] TikTok profili hazırlandı
+- Kanal sahibi TikTok’u YouTube’dan sonra, Instagram’ı üçüncü sıraya aldı. [TikTok profili](https://www.tiktok.com/@easter_egg_lab) Easter Egg Lab adı, mevcut marka logosu ve YouTube kullanıcı adını içeren İngilizce bio ile kaydedildi. Değişiklikler profil yenilendikten sonra doğrulandı.
+
+## 2026-12-01 — [EEL] Kanal büyümesi ve sosyal platform araştırması
+- İlk Studio verileri ve platform rehberleri incelendi. Öneri, YouTube’u ana kanal olarak tutup Instagram Reels’i dört haftalık, sınırlı bir yönlendirme deneyi olarak ölçmek. TikTok, platform içi keşif hedefi için ikinci aday. Öneri henüz uygulamaya alınmadı.
+- YouTube’da aktif izlenme, abone kazanımı ve dış trafik; Instagram’da takipçi dışı erişim ve profil bağlantısı tıklamaları ölçülebilir. Karşılaştırmalı çalışmalar farklı hesap örneklemleri ve metrikler kullanıyor. [YouTube Analytics](https://support.google.com/youtube/answer/16766491?hl=en) · [Instagram Insights](https://en-gb.facebook.com/business/learn/lessons/instagram-insights-course) · [Metricool](https://metricool.com/the-state-of-short-form-social-media/) · [Socialinsider](https://www.socialinsider.io/blog/tiktok-vs-reels-vs-shorts/)
+
+## 2026-12-01 — [EEL] İlk üç Short’un yayın ve Analytics kontrolü
+- Studio, üç Short’u 30 Kasım tarihli Herkese Açık yayın olarak gösterdi. Kullanıcı Capri / Pentagram’ı yayımladığını bildirdi. Üçünün Hak talepleri ekranında talep, Shorts listesinde kısıtlama görünmedi.
+- Kanalın son 48 saat kartında 573 görüntüleme ve toplam 0 abone vardı. Yayınlanma tarihinden itibaren Analytics’te Portal 248 görüntüleme / 97 aktif izlenme / %42,4 izlemeye devam, Saw 16 / 8 / %38,1 ve Capri 309 / 46 / %13,1 gösterdi.
+- Tutma eğrisi yalnız Portal’da hazırdı. En keskin düşüş kabaca 6–9. saniyede, kuledeki kol ve düğme adımlarının anlatımı sırasında görüldü. Capri’nin ilk kareleri daha karanlık ve işareti okumak daha zor. Saw’ın düşük akış trafiğinin nedeni bilinmiyor.
+
+## 2026-11-30 akşam — [ortak] Haftalık %98: bütün oturumlar durdu
+- main'de (`cfde841`): H1 YouTube altyazısı, H2 donanım çözücü (yalnız sessiz kipte), aşama 4 kaynak temizliği; §4.16–4.22 sözleşmeleri. GitHub'a son gönderim `7ffd0e3`.
+- Birleştirilmeyi bekleyenler (uygulama açıktı):
+  - `claude/plak-arkasi-tasima` (`b97ffac`): Plak Arkası taşındı, s004 yeni yerden birebir üretildi.
+  - `arayuz-ui-duzeltme` (`755dcf6`): C8–C14 bitti, C15 düzeltildi ve onay bekliyor.
+- Denetim bekleyen: `arka/is-sil` aşama 3 parça 2 (`be520a5`, Opus denetimi yok). Sırada parça 3 (paralel şeritler).
+- Karar: uygulamadan yükleme YouTube Data API ile (§4.21 yeniden yazılacak; kullanıcı Google Cloud kuracak).
+- Devam notları: backend `side-session-notes/…/backend-devam-notu.md`, frontend `~/Developer/eel-ui/.superpowers/codex/devam-notu.md` (sırada D16).
+
 ## 2026-11-30 — [ortak] Haftalık kullanım %95: duruş (main `7ffd0e3`, GitHub'da)
 - main'de: B5 silme/adlandırma + kenar menüsü, K1–K3, `.claude/worktrees` bütünlük dışı, Python 3.12, aşama 2a (veryfast, nice, sessiz kip), Before It Drops 1. aşama (animasyon hattı, marka: logo tur3-I, kapak K3).
 - Bekleyen dallar:

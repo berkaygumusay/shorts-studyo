@@ -1,6 +1,12 @@
 # 03 — Güncel durum
 
-Son güncelleme: **2026-11-27**. `main` = GitHub `berkaygumusay/shorts-studyo` (özel), son büyük birleştirme `6ae3753` (Plan 3).
+Son güncelleme: **2026-12-01**. `main` = GitHub `berkaygumusay/shorts-studyo` (özel). Plan 3 birleştirmesi `6ae3753`.
+
+## Kanal ve yayın durumu
+
+- [Vice City Portal](https://youtube.com/shorts/bVzoNQMsoYc), [Saw / Hyde Island](https://youtube.com/shorts/r4V-ZUpcfKY) ve [Capri / Pentagram](https://youtube.com/shorts/lw1VsgfmHY8) 30 Kasım’dan beri YouTube’da **Herkese Açık**. Üçünün görünürlüğü 1 Aralık’ta Studio’da doğrulandı.
+- Aynı üç video 1 Aralık’ta TikTok’ta **Herkes** görünürlüğüyle yayımlandı. [Kanal notunda](04-kanal.md#tiktok-studio) gönderi bağlantıları, müzikler ve doğrulanan web yayın akışı yer alıyor.
+- TikTok için beş tek seferlik Codex denetimi kuruldu. [5 saatlik ölçümde](gunluk.md#2026-12-01--eel-tiktok-5-saatlik-ölçümü) toplam 179 görüntüleme ve 6 beğeni vardı. [Ölçüm planındaki](04-kanal.md#ilk-tiktok-performans-takibi) sonraki kontrol 2 Aralık 04.02’de (İstanbul).
 
 ## Çalışıyor (testlerle doğrulandı)
 
@@ -27,7 +33,6 @@ Son güncelleme: **2026-11-27**. `main` = GitHub `berkaygumusay/shorts-studyo` (
 
 - Eskiyen kanca varyantını kayıtlı sesle ücretsiz yenileme ucu (`POST /api/is/:ad/varyant/:kimlik/yenile`) — onay bekliyor.
 - `isler/bigfoot` kaynak bağlantıları kırık (eski Desktop yolu); yeniden render gerekmedikçe dokunma (kullanıcı kararı).
-- 30 Kasım’da [Vice City Portal](https://youtube.com/shorts/bVzoNQMsoYc) ve [Saw / Hyde Island](https://youtube.com/shorts/r4V-ZUpcfKY) **Herkese Açık** yayımlandı. Capri / Pentagram Studio’da **Gizli**.
 
 ## Bilinen ortam durumu
 
