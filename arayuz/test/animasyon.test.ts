@@ -244,10 +244,11 @@ async function bolumAc(ek: Senaryo = {}, ses?: string, buildHatalari = 0, yapim?
         break;
       case "ocr_metin_denetle.py": {
         const izinli = JSON.parse(fs.readFileSync(argv[4]!, "utf8"));
-        expect(izinli).toEqual(["The Pilot", "An Original Series"]);
+        expect(izinli).toEqual({ metin: ["The Pilot"], marka: ["BID"] });
         expect(argv[5]).toBe("--kanal");
         expect(JSON.parse(fs.readFileSync(argv[6]!, "utf8"))).toEqual({
           program_adi: "Test", kapanis_kunyesi: "BID", profil: {}, ad: "Before It Drops", kullanici_adi: null,
+          dil: "en", kunye_satirlari: ["An Original Series"],
         });
         expect(path.basename(hedef!)).toBe("final.mp4");
         expect(JSON.parse(fs.readFileSync(id!, "utf8"))).toEqual(YAPIM_ZAMANLARI);
@@ -796,6 +797,8 @@ describe("§4.24 bölüm teslimi", () => {
   });
 
   it.each([
+    [{ tur: "onaysiz", t: 4.5, metin: "First Second", ayrinti: "Farklı cümlelerden birleşik yazı" },
+      "onaysiz", "Farklı cümlelerden birleşik yazı: “First Second” (4,5 sn)"],
     [{ tur: "eksik_cumle", t: 6.3, metin: "What comes next?", ayrinti: "3. cümle ekranda okunmadı" },
       "eksik", "3. cümle ekranda okunmadı: “What comes next?”"],
     [{ tur: "alan_disi", t: 1.1, metin: "The Pilot", ayrinti: "OCR kutusu profilin güvenli alanlarının dışında" },
@@ -813,7 +816,7 @@ describe("§4.24 bölüm teslimi", () => {
     const hata = kayit.olaylar.findLast(({ tur }: { tur: string }) => tur === "hata");
     expect(hata.ileti).toContain(ileti);
     expect(hata.ileti).toContain("11 kare, 2,4 sn");
-    expect(ajan.cagrilar.filter(({ asama }) => asama === "bid_sahne")).toHaveLength(1);
+    expect(ajan.cagrilar.filter(({ asama }) => asama === "bid_sahne")).toHaveLength(tur === "onaysiz" ? 2 : 1);
     expect(fs.existsSync(path.join(ep, "paket.json"))).toBe(false);
   });
 

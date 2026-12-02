@@ -424,6 +424,14 @@ test('kafes tarayıcı ayarları, ağ kuralları ve pencere kapatma', async t =>
   for (const name of ['prepareStackTrace', 'captureStackTrace', 'stackTraceLimit']) {
     assert.throws(() => runInNewContext(`"use strict"; Error.${name} = null;`, globals, scene), { name: 'TypeError' });
   }
+  assert.throws(() => runInNewContext('"use strict"; Error.prototype.then = () => {};', globals, scene),
+    { name: 'TypeError' });
+  assert.equal(runInNewContext('Error.prototype.then === undefined && !Object.isExtensible(Error.prototype)', globals), true);
+  for (const name of ['then', 'toString', 'name', 'message', 'stack']) {
+    const descriptor = runInNewContext(`Object.getOwnPropertyDescriptor(Error.prototype, '${name}')`, globals);
+    assert.equal(descriptor.configurable, false, name);
+    assert.equal(descriptor.writable, name === 'name' || name === 'message', name);
+  }
   assert.throws(() => runInNewContext('"use strict"; Array.prototype.push = () => 0;', globals, scene),
     { name: 'TypeError' });
   assert.equal(runInNewContext('[].push(TEXTS())', globals), 1);
@@ -614,16 +622,22 @@ test('kafes sahneyi çalıştırır, dış HTTP ve WebSocket sunucusuna sıfır 
   assert.ok(!result.stderr.includes(`${outside.origin.replace('http:', 'ws:')}/`));
 });
 
-test('Chromium kafeste harf varyantlarını 404 alır ve Error alt sınıfı çalışır', async t => {
+test('Chromium kafeste harf varyantlarını 404 alır ve Error prototipi korunur', async t => {
   if (!await local(t)) return;
   const executable = await browserEnv(t);
   if (!executable) return;
   const dir = await episode(t, `
-    class E extends Error { constructor() { super(); this.name = "E"; } }
+    class E extends Error { constructor() { super(); this.name = 'E'; this.message = 'test'; } }
+    let thenError;
+    try { Error.prototype.then = () => {}; } catch (error) { thenError = error.name; }
     window.caseVariants = () => Promise.all([
       import('./SAHNE.js').then(() => false, error => error instanceof TypeError),
       fetch('/@film/src/MAIN.js').then(response => response.status),
-      new E().name,
+      String(new E()), thenError, Error.prototype.then === undefined, Object.isExtensible(Error.prototype),
+      ['then', 'toString', 'name', 'message', 'stack'].map(key => {
+        const { configurable, writable } = Object.getOwnPropertyDescriptor(Error.prototype, key);
+        return [configurable, writable];
+      }),
     ]);
   `);
   const result = await run(`
@@ -655,7 +669,8 @@ test('Chromium kafeste harf varyantlarını 404 alır ve Error alt sınıfı ça
   `, [root, dir], { ...executable, LEMO_KAFES: '1' });
   if (chromiumMissing(t, result)) return;
   assert.equal(result.code, 0, result.stderr);
-  assert.deepEqual(JSON.parse(result.stdout.trim()), [404, true, 404, 'E']);
+  assert.deepEqual(JSON.parse(result.stdout.trim()), [404, true, 404, 'E: test', 'TypeError', true, false,
+    [[false, false], [false, false], [false, true], [false, true], [false, false]]]);
 });
 
 test('.ajan-kodu bayrak kapalıyken bölüm dosyalarını ve stil önizlemesini sınırlar', async t => {

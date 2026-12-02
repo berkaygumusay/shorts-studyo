@@ -184,6 +184,11 @@ function protectPage(origin) {
   });
   lock(Error, 'captureStackTrace', captureStackTrace);
   lock(Error, 'stackTraceLimit', Infinity);
+  for (const name of ['then', 'toString', 'stack']) lock(Error.prototype, name);
+  for (const name of ['name', 'message']) {
+    defineProperty(Error.prototype, name, { writable: true, configurable: false });
+  }
+  preventExtensions(Error.prototype);
 
   function fromTrustedPage(setter) {
     const trace = { __proto__: null };

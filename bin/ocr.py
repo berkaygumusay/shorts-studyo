@@ -54,14 +54,14 @@ def kutuyu_kirp(x: str, y: str, w: str, h: str) -> Kutu | None:
     return sol, ust, sag - sol, alt - ust
 
 
-def kareleri_oku(kareler: list[Path], *, kutulu: bool = False) -> list[tuple[Path, float, str] | tuple[Path, float, str, Kutu | None]] | None:
+def kareleri_oku(kareler: list[Path], *, kutulu: bool = False, timeout: float = 120) -> list[tuple[Path, float, str] | tuple[Path, float, str, Kutu | None]] | None:
     ikili = ocr_ikili()
     if ikili is None:
         return None
     if not kareler:
         return []
     sonuc = subprocess.run([str(ikili), *(str(kare) for kare in kareler)],
-                           capture_output=True, check=True, timeout=120)
+                           capture_output=True, check=True, timeout=timeout)
     yollar = set(kareler)
     satirlar = []
     for satir in sonuc.stdout.decode("utf-8").splitlines():

@@ -2,6 +2,38 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-12-03 — [BID/PA] ocr8 gerçek kabul bulgularının normalizasyonu
+
+- `--bolum`, gömülü kanal verisini kanalın marka alanlarıyla birleştiriyor. `BID` logosu kendi bölgesinde birebir ve zaman penceresinden bağımsız eşleşiyor.
+- Türkçe OCR, olumsuzluk işaretini aksanlar kaldırılmadan çıkarıyor. Sözcük başına bir tanımlı OCR glif karışımı kullanılabiliyor. Sayı sözcüklerinde yalnız sınırlı glif tablosu geçerli. Saf rakamların değeri ve olumsuzluk ekleri korunuyor.
+- PA anlatım alanı bölümün `series.json > header.block` verisinden geliyor. Başlık ve başlıkla aynı yazıyı taşıyan tabelanın kısmi görünümü, onaylı ekran metni ve çizimin kamera pencereleriyle sınırlı. Satır uçlarındaki kırpılmalar tam sözcük kapsamasının yerine geçmiyor.
+- PA yayın numarası çizimin kullandığı onaylı künye metninden geliyor. Gerçek kaynaklarda Bohemian Rhapsody 002, Hotel California 001 ve Stairway to Heaven 003. Ayraç okumaları ve sıfır dolgusu normalleşiyor. `PLAE` için K/E varyantı künye baskısının ilk sözcüğüyle sınırlı.
+- Odaklı pytest koşusunda 194 test ve 10 alt test geçti. Geniş koşuda 640 test geçti, 1 atlandı. 69 başarısız test ve 5 kurulum hatasının listesi ocr7 ile aynı. Dört videonun Vision kabulü ana oturumda bekliyor.
+
+## 2026-12-03 — [BID/PA] ocr7 örnekleme ve seri künyesi
+
+- OCR, PA seri künyesinin yerleşimini `series.json` dosyasından okuyor. Burada metni bulunan künye onu kullanıyor. Mevcut bölümlerde numara onaylı `texts.json` başlığından geliyor. Künye ile kapanıştaki plak etiketinde ayrı OCR kutularına düşen bitişik sözcükler birebir eşleşiyor.
+- Bozuk marka okumaları tanımlı marka bölgesi ve animasyon penceresinde, en fazla %40 Levenshtein uzaklığı ve %30 uzunluk farkıyla kabul ediliyor. Sayı içeren bozuk okumalar reddediliyor. `SEQUEL CONFIRMED 2027` senaryosu rozet geçişinde reddedildi.
+- Piksel farkı örneklemesi kaldırıldı. Rastgele başlangıçlı 0,1 saniyelik örnekler, cümle ortaları, video uçları ve kapak seçiliyor. 59 saniyelik sentetik video kapakla 593 kare verdi. 1080 px için süre hedefi 59 saniyelik videoda 120 saniye. Hedef aşılırsa aynı kareler 540 px ile deneniyor. Zaman aşımı video süresinin altı katı ve en az 360 saniye.
+- Kabul betiği tam JSON raporlarını `${TMPDIR}/ocr-kabul/` dizinine yazıyor. Ekranda neden türü ve metne göre en sık 15 bulgu görünüyor.
+- 127 odaklı Python testi geçti. Geniş koşuda 579 geçti ve 1 atlandı. 69 başarısız test ve 5 kurulum hatası ocr6 koşusuyla aynı. Dört gerçek videonun Vision kabulü ve OCR süreleri açık.
+
+## 2026-12-03 — [BID/PA] ocr6 marka verisi ve bölüm kabulü
+
+- `arka/is-sil` çalışma ağacında Stüdyo, OCR için logo yazısını kanal tanımından aktarıyor. Program rozeti ve kapanış künyesi profil bölgeleriyle denetleniyor. Geçişteki bozuk marka okumaları yalnızca ilgili marka bölgesi ve animasyon süresinde kabul ediliyor. Künye kapsaması için normal okuma gerekiyor.
+- Türkçe OCR, NFKC ve Türkçe harf kurallarını uygulayıp olumsuzluk işaretlerini koruyarak birebir karşılaştırıyor. `--bolum` BID ve PA bölüm verisini doğrudan okuyor. PA'da seri künyesi `series.json` yerleşimi ve onaylı ekran yazılarından kuruluyor. PA kapağının metin bölgesi profilinde ayrıca tanımlı.
+- Odaklı koşuda 103 Python ve 74 TypeScript testi ile tür denetimi geçti. Tam TypeScript koşusunda 1.422 test geçti, 8 atlandı. Aynı 18 başarısız test ve loopback `EPERM` hatası ocr5 koşusunda da görüldü.
+- `pytest tests -q` koşusunda 555 test geçti, 1 atlandı, 69 başarısız test ve 5 kurulum hatası çıktı. Bu başarısızlıkların tamamı ocr5 koşusunda da görüldü. Depo kökünden yol belirtmeden çalıştırılan pytest'in ek hataları aynı adlı `tts_cartesia` modüllerinin birlikte yüklenmesi ve test ortamındaki `soundfile` eksikliğiyle ilgiliydi.
+- `tests/kabul_ocr.sh` dört bölümden kapak dahil sırasıyla 421, 1.574, 1.653 ve 1.987 kare hazırladı. Vision dört koşuda da ilk karede `Foundation._GenericObjCError error 0` verdi. Betik çıkış 2 ile tamamlandı. Gerçek video kabulü açık.
+
+## 2026-12-03 — [BID] ocr5 kare denetimi ve Error prototipi
+
+- `arka/is-sil` çalışma ağacında OCR, gerçek kare zamanları üzerinden 0,1 saniye aralıkla ve her koşuda rastgele başlangıçla örnekliyor. 96×160 RGB önizlemede 8×8 bölgelerin ortalama farkı 6'yı aşarsa aradaki kaynak kareleri de okuyor. İlk ve son kare ile kapak denetime giriyor.
+- Karede okuma sırasıyla birleşen anlatım tek bir onaylı ifadenin bitişik parçasıyla eşleşmeli. Tam ve ayrı konumdaki kanal, program ve künye yazıları ayrı değerlendiriliyor. Stüdyo birleşik cümle ve belirsiz yazı retlerini gösteriyor. Türkçe eşleşmede Levenshtein kapalı. Korunan kökler ve `n't` içeren sözcükler birebir eşleşiyor.
+- Kafes `Error.prototype` eklemelerini engelliyor. `then`, `toString` ve `stack` yazılamıyor. Alt sınıflar `name` ve `message` atayabiliyor.
+- Odaklı koşularda 67 Python ve 52 animasyon TypeScript testi geçti. Tür denetimi geçti. Tam TypeScript koşusunda 1.422 geçti, 8 atlandı. Aynı 18 başarısız test ve loopback hatası temiz `20fee04` tabanında görüldü. Geniş Python koşusunda 529 geçti, 1 atlandı. 72 başarısız test ve 5 kurulum hatasının listesi önceki ocr4 koşusuyla aynı.
+- Gerçek Chromium testleri yerel dinleme izni nedeniyle atlandı. Kafesin kalan 6 testi geçti. 59 saniyelik sentetik videoda 981 video karesi ve kapak seçildi. Hazırlık 1080 px'te 10,50, 540 px'te 9,71 saniye sürdü. Vision iki boyutta da ilk karede hata verdi. Tam OCR süresi bilinmiyor. 180 saniyelik zaman aşımından sonra aynı karelerin 540 px ile yeniden denenmesi odaklı testte doğrulandı.
+
 ## 2026-12-03 — [BID/EEL] ocr4 güvence ve ücretli sürdürme
 
 - `arka/is-sil` çalışma ağacında OCR, video boyunca 0,5 saniyelik örnekleri ve kapağı denetliyor. Satırlar izinli ifadelerin bitişik parçalarıyla eşleşiyor. Cümlenin tüm sözcükleri kendi aralığında sırasıyla aranıyor. Düşük güven ve geçersiz kutu satır düzeyinde raporlanıyor. K3 aynı metin kurallarıyla çalışıyor.
