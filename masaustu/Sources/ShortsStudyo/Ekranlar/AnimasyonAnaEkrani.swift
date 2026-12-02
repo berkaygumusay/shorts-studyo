@@ -22,7 +22,7 @@ struct AnimasyonBaslik: View {
     let aciklama: String
     var body: some View {
         VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
-            Text(verbatim: ad).font(.system(size: 34, weight: .semibold)).foregroundStyle(Tema.parlak)
+            Text(verbatim: ad).font(Tema.Yazi.goruntu).foregroundStyle(Tema.parlak)
                 .accessibilityAddTraits(.isHeader)
             Text(verbatim: aciklama).font(Tema.Yazi.govde).foregroundStyle(Tema.ortaGumus)
         }
@@ -99,7 +99,7 @@ struct AnimasyonAnaEkrani: View {
     }
 
     @ViewBuilder private var secim: some View {
-        Text(verbatim: "Sınıflar").font(Tema.baslik).accessibilityAddTraits(.isHeader)
+        SayfaBolumu(metin: "Sınıflar")
         if oturum.siniflar.isEmpty, !oturum.bekliyor {
             if oturum.hata != nil { Button("Sınıfları yeniden oku") { istek = .siniflar }.dugme(.ikincil, .orta) }
             else { BilgiKutusu(metin: "Bu kanalda henüz sınıf yok.") }
@@ -129,7 +129,7 @@ struct AnimasyonAnaEkrani: View {
 
     @ViewBuilder private var oneriler: some View {
         if oturum.onerildi {
-            Text(verbatim: "Etkinlik önerileri").font(Tema.baslik).accessibilityAddTraits(.isHeader)
+            SayfaBolumu(metin: "Etkinlik önerileri")
             if oturum.oneriler.isEmpty { BilgiKutusu(metin: "Bu sınıf için henüz etkinlik önerisi bulunamadı.") }
             ForEach(oturum.oneriler.indices, id: \.self) { sira in
                 let onerilen = oturum.oneriler[sira]
@@ -159,7 +159,7 @@ struct AnimasyonAnaEkrani: View {
 
     @ViewBuilder private var bolumListesi: some View {
         if !bolumler.isEmpty {
-            Text(verbatim: "Bölümler").font(Tema.baslik).accessibilityAddTraits(.isHeader)
+            SayfaBolumu(metin: "Bölümler")
             ForEach(bolumler) { bolum in
                 Button { git(.bolum(bolum.bolum)) } label: {
                     AnimasyonPanel {
@@ -178,7 +178,7 @@ struct AnimasyonAnaEkrani: View {
     @ViewBuilder private func kapsam(_ etkinlik: AnimasyonOnerisi) -> some View {
         Button("Önerilere dön") { oturum.kapsamiKapat() }
             .dugme(.sessiz, .kucuk).disabled(oturum.bekliyor || istek != nil)
-        Text(verbatim: "Kapsam · \(etkinlik.etkinlik)").font(Tema.baslik).accessibilityAddTraits(.isHeader)
+        SayfaBolumu(metin: "Kapsam · \(etkinlik.etkinlik)")
         if let sorular = oturum.sorular {
             AnimasyonPanel {
                 ForEach(sorular, id: \.self) { soru in

@@ -89,7 +89,7 @@ struct AnimasyonBolumEkrani: View {
     private func suAn(_ bolum: AnimasyonBolumu) -> some View {
         AnimasyonPanel {
             HStack {
-                Text(verbatim: "Şu an").font(Tema.baslik).foregroundStyle(Tema.parlak).accessibilityAddTraits(.isHeader)
+                SayfaBolumu(metin: "Şu an")
                 Spacer()
                 if oturum.bagli { Rozet(metin: "Canlı") }
             }
@@ -126,7 +126,7 @@ struct AnimasyonBolumEkrani: View {
 
     private func stiller(_ stiller: [AnimasyonStilOnerisi]) -> some View {
         VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
-            Text(verbatim: "Stil önerileri").font(Tema.baslik).accessibilityAddTraits(.isHeader)
+            SayfaBolumu(metin: "Stil önerileri")
             if stiller.isEmpty { BilgiKutusu(metin: "Stil örnekleri hazırlanıyor.") }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 175, maximum: 250), spacing: Tema.Bosluk.m, alignment: .top)],
                       alignment: .leading, spacing: Tema.Bosluk.m) {
@@ -147,7 +147,7 @@ struct AnimasyonBolumEkrani: View {
 
     private func metin(_ metin: AnimasyonMetni?) -> some View {
         VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
-            Text(verbatim: "Seslendirme metni").font(Tema.baslik).accessibilityAddTraits(.isHeader)
+            SayfaBolumu(metin: "Seslendirme metni")
             AnimasyonPanel {
                 Text(verbatim: metin?.narration ?? "Metin hazırlanıyor.")
                     .font(Tema.Yazi.govde).foregroundStyle(Tema.acik).lineSpacing(5).textSelection(.enabled)
@@ -184,7 +184,7 @@ struct AnimasyonBolumEkrani: View {
 
     private var muzik: some View {
         AnimasyonPanel {
-            Text(verbatim: "Bölüm müziği").font(Tema.baslik)
+            SayfaBolumu(metin: "Bölüm müziği")
             if let hata = oturum.muzikHatasi { HataKutusu(ileti: hata) }
             if !oturum.muzikler.isEmpty {
                 Picker("Parça", selection: $muzikKimligi) {
@@ -222,7 +222,7 @@ struct AnimasyonBolumEkrani: View {
                     }.frame(height: min(240, CGFloat(oturum.olaylar.count) * 33))
                 }
             } label: {
-                Text(verbatim: "Günlük").font(Tema.baslik).foregroundStyle(Tema.parlak).accessibilityAddTraits(.isHeader)
+                SayfaBolumu(metin: "Günlük")
             }
             .hareket(Tema.Hareket.kesifGecisi, deger: gunlukAcik)
         }
@@ -232,7 +232,7 @@ struct AnimasyonBolumEkrani: View {
         let paket = bolum.yayinPaketi
         let anahtarlar = bolum.medya?.anahtarlar ?? []
         return VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
-            Text(verbatim: "Yayın paketi").font(Tema.baslik).accessibilityAddTraits(.isHeader)
+            SayfaBolumu(metin: "Yayın paketi")
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 160, maximum: 205), spacing: Tema.Bosluk.m, alignment: .top)],
                       alignment: .leading, spacing: Tema.Bosluk.m) {
                 if anahtarlar.contains("youtube") || paket?.platformlar?["youtube"] != nil { video("YouTube", anahtar: "youtube") }
