@@ -12,7 +12,8 @@ export function cageArgs(port) {
   return [
     '--disable-background-networking', '--disable-component-update', '--disable-sync', '--disable-extensions',
     '--no-first-run', '--disable-default-apps', '--disable-domain-reliability',
-    `--js-flags=--max-old-space-size=${heap}`,
+    // V8's JIT-less mode also hides WebAssembly when its Wasm interpreter is off (the desktop default).
+    `--js-flags=--max-old-space-size=${heap} --jitless`,
     // The static server rejects proxy requests and CONNECT. This also covers browser
     // traffic that never reaches Playwright routing, such as speculative connections.
     `--proxy-server=http://127.0.0.1:${port}`,
@@ -91,7 +92,12 @@ export async function cagePage(browser, origin, viewport) {
       return ws.close();
     });
   }
-  await context.addInitScript(() => { navigator.sendBeacon = () => false; });
+  await context.addInitScript(() => {
+    navigator.sendBeacon = () => false;
+    for (const name of ['WebAssembly', 'Worker', 'SharedWorker', 'SharedArrayBuffer']) {
+      Object.defineProperty(globalThis, name, { value: undefined, writable: false, configurable: false });
+    }
+  });
   const page = await context.newPage();
   if (typeof context.routeWebSocket !== 'function') {
     const cdp = await context.newCDPSession(page);

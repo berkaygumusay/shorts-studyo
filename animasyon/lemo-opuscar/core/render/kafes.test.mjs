@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { cp, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
+import { runInNewContext } from 'node:vm';
 import { cageArgs, cagePage } from './kafes.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -175,13 +176,55 @@ test('Playwright çağrıları ve istek günlükleri kafes bayrağına göre', a
   assert.match(caged.stderr, /\[page\] 403 http:\/\/127\.0\.0\.1:43210\n/);
   assert.equal(caged.stderr.match(/http:\/\/example\.test:43211/g)?.length, 3);
   assert.doesNotMatch(caged.stderr, /secret=|\/private\/hosts|\/fonts\/private\.woff|file:\/\//);
+  await writeFile(path.join(dir, '.ajan-kodu'), '');
+  for (const vars of [{}, { LEMO_KAFES: '0' }]) {
+    const forced = await run(source, args, vars);
+    assert.equal(forced.code, 0, forced.stderr);
+    assert.equal(forced.stdout, caged.stdout);
+    assert.match(forced.stderr, /^\[kafes\] \.ajan-kodu: kafes zorunlu$/m);
+    assert.doesNotMatch(forced.stderr, /secret=/);
+  }
 });
+
+async function filmFiles(dir) {
+  for (const subdir of ['.git', 'fonts', 'out', 'publish', 'research', 'review']) {
+    await mkdir(path.join(dir, subdir), { recursive: true });
+  }
+  for (const file of [
+    '.ajan-kodu', '.git/config', 'fonts/.private', 'fonts/font.woff2', 'out/x.json',
+    'publish/x.json', 'research/x.json', 'review/x.json', 'script/kanal.json',
+    'script/lines.json', 'script/onay.json', 'stil/secim.json', 'events.json',
+  ]) {
+    await writeFile(path.join(dir, file), '{}');
+  }
+  await symlink(path.join(root, 'core/lib.js'), path.join(dir, 'src/dis-kok.js'));
+  await symlink('../script/onay.json', path.join(dir, 'fonts/onay.json'));
+}
 
 test('kafes sunucusu yalnız izinli tabanlardan gerçek dosya yolları çözer', async t => {
   const dir = await episode(t);
-  await symlink(root, path.join(dir, 'dis-kok'));
+  await filmFiles(dir);
   const cases = {
     '/@film/index.html': 'path',
+    '/@film/src/main.js': 'path',
+    '/@film/src/plan.mjs': 'path',
+    '/@film/fonts/font.woff2': 'path',
+    '/@film/script/lines.json': 'path',
+    '/@film/script/kanal.json': 'path',
+    '/@film/script/narration.json': 'path',
+    '/@film/stil/secim.json': 'path',
+    '/@film/stil/oneriler.json': 'path',
+    '/@film/events.json': 'path',
+    '/@film/src/metin.test.mjs': 404,
+    '/@film/fonts/.private': 404,
+    '/@film/fonts/onay.json': 404,
+    '/@film/script/onay.json': 404,
+    '/@film/research/x.json': 404,
+    '/@film/out/x.json': 404,
+    '/@film/publish/x.json': 404,
+    '/@film/review/x.json': 404,
+    '/@film/.ajan-kodu': 404,
+    '/@film/.git/config': 404,
     '/core/lib.js': 'path',
     '/README.md': 404,
     '/package.json': 404,
@@ -190,7 +233,7 @@ test('kafes sunucusu yalnız izinli tabanlardan gerçek dosya yolları çözer',
     '/@film/../package.json': 403,
     '/%2e%2e/README.md': 403,
     '/@film/%2e%2e%2fpackage.json': 403,
-    '/@film/dis-kok/README.md': 403,
+    '/@film/src/dis-kok.js': 403,
     '/@film/%00': 400,
   };
   const source = `
@@ -221,7 +264,8 @@ test('kafes tarayıcı ayarları, ağ kuralları ve pencere kapatma', async t =>
   assert.equal(args.code, 0, args.stderr);
   for (const flag of [
     '--disable-background-networking', '--disable-component-update', '--disable-sync', '--disable-extensions',
-    '--no-first-run', '--disable-default-apps', '--disable-domain-reliability', '--js-flags=--max-old-space-size=256',
+    '--no-first-run', '--disable-default-apps', '--disable-domain-reliability',
+    '--js-flags=--max-old-space-size=256 --jitless',
   ]) assert.ok(JSON.parse(args.stdout).includes(flag), flag);
 
   const context = new EventEmitter(), page = new EventEmitter(), browser = new EventEmitter();
@@ -229,12 +273,22 @@ test('kafes tarayıcı ayarları, ağ kuralları ve pencere kapatma', async t =>
     assert.deepEqual(options, { ...viewport, serviceWorkers: 'block', acceptDownloads: false });
     return context;
   };
-  context.addInitScript = async () => {};
+  let initScript;
+  context.addInitScript = async script => { initScript = script; };
   context.newPage = async () => { context.emit('page', page); return page; };
   let httpRoute, wsRoute;
   context.route = async (pattern, handler) => { assert.equal(pattern, '**/*'); httpRoute = handler; };
   context.routeWebSocket = async (pattern, handler) => { assert.equal(pattern, '**'); wsRoute = handler; };
   assert.equal(await cagePage(browser, origin, viewport), page);
+  const globals = { navigator: {}, Worker: class {}, SharedWorker: class {} };
+  runInNewContext(`(${initScript})()`, globals);
+  assert.deepEqual(
+    runInNewContext(
+      '[typeof WebAssembly, typeof Worker, typeof SharedWorker, typeof SharedArrayBuffer].join(",")',
+      globals,
+    ),
+    'undefined,undefined,undefined,undefined',
+  );
   for (const [url, decision] of [
     [origin + '/@film/index.html', 'continue'],
     ['data:text/plain,hello', 'continue'],
@@ -279,6 +333,10 @@ test('kafes sahneyi çalıştırır, dış HTTP ve WebSocket sunucusuna sıfır 
   if (!executable) return;
   const dir = await episode(t, `
     const outside = ${JSON.stringify(outside.origin)};
+    const trace = (step, promise) => promise.then(value => {
+      console.error('[test] tamamlandı: ' + step);
+      return value;
+    });
     window.outcomes = (async () => {
       const image = url => new Promise(resolve => {
         const img = new Image();
@@ -286,50 +344,54 @@ test('kafes sahneyi çalıştırır, dış HTTP ve WebSocket sunucusuna sıfır 
         img.onload = () => resolve('loaded');
         img.src = url;
       });
-      const webSocket = new Promise(resolve => {
+      const webSocket = trace('WebSocket', new Promise(resolve => {
         const ws = new WebSocket(outside.replace('http:', 'ws:') + '/socket?secret=socket');
         ws.onclose = () => resolve('closed');
         ws.onopen = () => { ws.close(); resolve('opened'); };
-      });
-      const eventSource = new Promise(resolve => {
+      }));
+      const eventSource = trace('EventSource', new Promise(resolve => {
         const events = new EventSource(outside + '/events');
         events.onerror = () => { events.close(); resolve('error'); };
         events.onopen = () => { events.close(); resolve('opened'); };
-      });
+      }));
       const beacon = navigator.sendBeacon(outside + '/beacon', 'test');
       window.open(outside + '/popup');
       const link = document.createElement('a');
       link.href = outside + '/download'; link.download = 'test.txt';
       link.target = '_blank';
       document.body.append(link); link.click();
-      const fetchResult = fetch(outside + '/fetch?secret=fetch')
-        .then(() => 'loaded', () => 'error');
-      const statuses = await Promise.all([
-        '/@film/../package.json', '/%2e%2e/README.md', '/README.md', '/@film/dis-kok/README.md',
-      ].map(url => fetch(url).then(r => r.status)));
+      const fetchResult = trace('fetch', fetch(outside + '/fetch?secret=fetch')
+        .then(() => 'loaded', () => 'error'));
+      const statuses = await trace('yerel HTTP', Promise.all([
+        '/@film/../package.json', '/%2e%2e/README.md', '/README.md', '/@film/src/dis-kok.js',
+      ].map(url => fetch(url).then(r => r.status))));
       const blob = URL.createObjectURL(new Blob(['blob']));
       return {
         outcomes: await Promise.all([
-          fetchResult, image(outside + '/image'), webSocket, eventSource,
-          image('file:///etc/hosts'), fetch(blob).then(r => r.text()),
-          fetch('data:text/plain,data').then(r => r.text()),
+          fetchResult, trace('dış görsel', image(outside + '/image')), webSocket, eventSource,
+          trace('yerel görsel', image('file:///etc/hosts')), trace('blob', fetch(blob).then(r => r.text())),
+          trace('data', fetch('data:text/plain,data').then(r => r.text())),
         ]),
         beacon, statuses,
       };
     })();
     window.READY = true;
+    console.error('[test] READY');
   `);
-  await symlink(root, path.join(dir, 'dis-kok'));
+  await symlink(path.join(root, 'core/lib.js'), path.join(dir, 'src/dis-kok.js'));
   const result = await run(`
     import { openDemo, closeServer } from ${JSON.stringify(pageModule)};
     const { page, browser } = await openDemo(process.argv[1], { gl: false });
+    console.error('[test] openDemo döndü');
     console.log(JSON.stringify(await page.evaluate(() => window.outcomes)));
     console.log(page.context().pages().length);
+    console.error('[test] sonuçlar alındı');
     await browser.close();
+    console.error('[test] tarayıcı kapandı');
     closeServer();
   `, [dir], { ...executable, LEMO_KAFES: '1' });
   if (chromiumMissing(t, result)) return;
-  assert.equal(result.code, 0, result.stderr);
+  assert.equal(result.code, 0, `Çocuk süreç: kod=${result.code}, sinyal=${result.signal}\n${result.stderr}`);
   const [outcomes, pages] = result.stdout.trim().split('\n');
   assert.deepEqual(JSON.parse(outcomes), {
     outcomes: ['error', 'error', 'closed', 'error', 'error', 'blob', 'data'],
@@ -343,6 +405,67 @@ test('kafes sahneyi çalıştırır, dış HTTP ve WebSocket sunucusuna sıfır 
   assert.ok(!result.stderr.includes(`${outside.origin}/`));
   assert.ok(!result.stderr.includes(`${outside.origin.replace('http:', 'ws:')}/`));
 });
+
+test('.ajan-kodu bayrak kapalıyken bölüm dosyalarını ve stil önizlemesini sınırlar', async t => {
+  if (!await local(t)) return;
+  const executable = await browserEnv(t);
+  if (!executable) return;
+  const dir = await episode(t, `
+    const urls = [
+      '/README.md', 'script/onay.json', 'research/x.json', '.git/config', 'script/lines.json',
+    ];
+    window.outcomes = Promise.all([
+      Promise.all(urls.map(url => fetch(url).then(r => r.status))),
+      fetch('stil/oneriler.json').then(r => r.json()),
+    ]);
+    window.READY = true;
+  `);
+  await filmFiles(dir);
+  await writeFile(path.join(dir, 'stil/oneriler.json'), JSON.stringify({
+    oneriler: [{
+      id: 'deco', ad: 'Art Deco', lemo_stil: 'art-deco', gerekce: 'private note', ornek_kare_t: 0.5,
+      palet: { zemin: '#182338', murekkep: '#f5ecdd', vurgu: '#ffbd59' },
+    }],
+    not: 'private metadata',
+  }));
+  const result = await run(`
+    import { openDemo, closeServer } from ${JSON.stringify(pageModule)};
+    const { browser, page } = await openDemo(process.argv[1], { gl: false });
+    console.log(JSON.stringify(await page.evaluate(() => window.outcomes)));
+    await browser.close();
+    closeServer();
+  `, [dir], { ...executable, LEMO_KAFES: '0' });
+  if (chromiumMissing(t, result)) return;
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stderr, /^\[kafes\] \.ajan-kodu: kafes zorunlu$/m);
+  assert.deepEqual(JSON.parse(result.stdout), [
+    [404, 404, 404, 404, 200],
+    { oneriler: [{ id: 'deco', palet: { zemin: '#182338', murekkep: '#f5ecdd', vurgu: '#ffbd59' } }] },
+  ]);
+});
+
+for (const [api, attempt] of [
+  ['WebAssembly', 'WebAssembly.instantiate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]));'],
+  ['Worker', "new Worker(URL.createObjectURL(new Blob([''], { type: 'text/javascript' })));"],
+]) {
+  test(`kafeste ${api} çağrısı sayfa hatasıyla kod 1 döndürür`, async t => {
+    if (!await local(t)) return;
+    const executable = await browserEnv(t);
+    if (!executable) return;
+    const dir = await episode(t, `${attempt}\nwindow.READY = true;`);
+    const result = await run(`
+      import { openDemo, closeServer } from ${JSON.stringify(pageModule)};
+      const { browser } = await openDemo(process.argv[1], { gl: false });
+      await browser.close();
+      closeServer();
+    `, [dir], { ...executable, LEMO_KAFES: '1' });
+    if (chromiumMissing(t, result)) return;
+    assert.equal(result.code, 1, result.stderr);
+    assert.match(result.stderr, api === 'Worker'
+      ? /\[pageerror\].*Worker.*constructor/i
+      : /\[pageerror\].*(?:instantiate|WebAssembly)/i);
+  });
+}
 
 test('bayraksız Chromium aynı sahneyi ve kütüphane kökünü açar', async t => {
   if (!await local(t)) return;

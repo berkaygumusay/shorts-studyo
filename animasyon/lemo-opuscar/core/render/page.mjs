@@ -14,7 +14,7 @@ export async function server() { if (!srv) srv = await serve(ROOT); return srv; 
 const episodeServers = new Map();
 function cagedServer(dir) {
   const episode = path.resolve(dir);
-  if (!episodeServers.has(episode)) episodeServers.set(episode, serve(ROOT, 0, episode));
+  if (!episodeServers.has(episode)) episodeServers.set(episode, serve(ROOT, 0, episode, true));
   return episodeServers.get(episode);
 }
 // every entry script calls this before creating any output directory
@@ -34,12 +34,15 @@ const FATAL = new Set(['script', 'document']);   // things the page must have; m
 // gl: check for a lost WebGL context before handing the page over (the tools that only read the page, readcheck and events, pass false)
 export async function openDemo(dir, { w = 1920, h = 1080, q = '', warnings = false, gl = true } = {}) {
   requireDemo(dir);
-  if (KAFES) startCage();
-  const { port } = await (KAFES ? cagedServer(dir) : server());
+  const marked = fs.lstatSync(path.join(dir, '.ajan-kodu'), { throwIfNoEntry: false }) !== undefined;
+  if (marked) console.error('[kafes] .ajan-kodu: kafes zorunlu');
+  const caged = KAFES || marked;
+  if (caged) startCage();
+  const { port } = await (caged ? cagedServer(dir) : server());
   let browser;
   try {
-    browser = await chromium.launch(KAFES
-      ? { executablePath: EXE, args: [...ARGS, ...cageArgs(port)], chromiumSandbox: true }
+    browser = await chromium.launch(caged
+      ? { executablePath: EXE, args: [...ARGS.filter(a => !/^--(use-angle=|enable-gpu$|ignore-gpu-blocklist$)/.test(a)), '--disable-gpu', ...cageArgs(port)], chromiumSandbox: true }
       : { executablePath: EXE, args: ARGS });
   }
   catch (e) {   // playwright's own advice (npx playwright install) fetches the browser of another playwright version
@@ -54,13 +57,13 @@ export async function openDemo(dir, { w = 1920, h = 1080, q = '', warnings = fal
   }
   const viewport = { viewport: { width: w, height: h }, deviceScaleFactor: 1 };
   const origin = `http://127.0.0.1:${port}`;
-  const page = await (KAFES ? cagePage(browser, origin, viewport) : browser.newPage(viewport));
+  const page = await (caged ? cagePage(browser, origin, viewport) : browser.newPage(viewport));
   await page.addInitScript(WATCH_GL_LOST);
   const log = [];   // recent errors, printed together if READY is slow to arrive
   const note = s => { log.push(s); if (log.length > 8) log.shift(); console.error(s); };
   page.on('console', m => {
     const t = m.text();
-    if (KAFES && logBlockedLocalResource(t)) return;
+    if (caged && logBlockedLocalResource(t)) return;
     if (m.type() === 'error' && /^Failed to load resource/.test(t)) return;   // printed with its URL by the response event below
     if (m.type() === 'error' || (warnings && m.type() === 'warning') || /too many active webgl contexts/i.test(t)) note('[page] ' + t.slice(0, 300));
   });
@@ -80,7 +83,7 @@ export async function openDemo(dir, { w = 1920, h = 1080, q = '', warnings = fal
       if (warned.has(u)) return;
       warned.add(u);
     }
-    if (KAFES && (url.origin !== origin || status === 403)) {
+    if (caged && (url.origin !== origin || status === 403)) {
       note(`[page] ${status} ${cageLogUrl(url)}`);
       if (fatal) process.exit(1);
       return;
@@ -98,12 +101,12 @@ export async function openDemo(dir, { w = 1920, h = 1080, q = '', warnings = fal
   });
   page.on('requestfailed', r => {
     const error = r.failure()?.errorText, u = r.url();
-    if (KAFES && error === 'net::ERR_BLOCKED_BY_CLIENT') return;   // the cage already logs the blocked request
+    if (caged && error === 'net::ERR_BLOCKED_BY_CLIENT') return;   // the cage already logs the blocked request
     if (/favicon/.test(u) || error === 'net::ERR_ABORTED') return;
-    const url = KAFES ? new URL(u) : null;
+    const url = caged ? new URL(u) : null;
     note(`[page] request failed ${url && url.origin !== origin ? cageLogUrl(url) : u} (${error})`);
   });
-  await page.goto(pageURL(ROOT, port, dir) + (q ? '?' + q : ''));
+  await page.goto(pageURL(ROOT, port, dir, caged) + (q ? '?' + q : ''));
   const hint = setTimeout(() => {
     console.error(`still waiting for window.READY after 20 s. The page has to set window.READY = true once fonts and images are loaded.\n` +
       (log.length ? '  problems seen so far:\n    ' + log.join('\n    ') + '\n' : '  no console errors so far: is the <script> closed, does it reach the line that sets window.READY?\n') +
@@ -123,9 +126,7 @@ export async function openDemo(dir, { w = 1920, h = 1080, q = '', warnings = fal
 }
 export function closeServer() {
   if (srv) srv.server.close();
-  if (KAFES) {
-    endCage();
-    for (const pending of episodeServers.values()) void pending.then(({ server }) => server.close(), () => {});
-    episodeServers.clear();
-  }
+  endCage();
+  for (const pending of episodeServers.values()) void pending.then(({ server }) => server.close(), () => {});
+  episodeServers.clear();
 }
