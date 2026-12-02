@@ -210,6 +210,7 @@ it("kilitliyken kayıtlı GET API uçlarının hiçbiri motor başlatmaz", async
   is.varyantlarOku.mockImplementation(akis.varyantlarOku.bind(akis));
   is.varyantMedyaPaketi.mockImplementation(akis.varyantMedyaPaketi.bind(akis));
 
+  fs.copyFileSync(new URL("../../ayar.json", import.meta.url), path.join(k.depo, "ayar.json"));
   const ornekler: Record<string, string> = {
     "/api/kesif/:kimlik": "/api/kesif/k-abcdefghij",
     "/api/kesif/:kimlik/olaylar": "/api/kesif/k-abcdefghij/olaylar",
@@ -226,6 +227,7 @@ it("kilitliyken kayıtlı GET API uçlarının hiçbiri motor başlatmaz", async
     "/api/konu/:grup/karsilastir": "/api/konu/iyi/karsilastir",
     "/api/is/:ad/taslak": "/api/is/iyi/taslak",
     "/api/is/:ad/yayin": "/api/is/iyi/yayin",
+    "/api/is/:ad/yukleme": "/api/is/iyi/yukleme",
     "/api/is/:ad/olaylar": "/api/is/iyi/olaylar",
     "/api/is/:ad/silme-onizleme": "/api/is/iyi/silme-onizleme",
     "/api/paket/:kimlik": "/api/paket/2026-11-21-bigfoot",
@@ -239,6 +241,7 @@ it("kilitliyken kayıtlı GET API uçlarının hiçbiri motor başlatmaz", async
   expect(yollar).toContain("/api/muzik");
   expect(yollar).toContain("/api/oncelik");
   expect(yollar).toContain("/api/uretim");
+  expect(yollar).toEqual(expect.arrayContaining(["/api/youtube", "/api/youtube/bagla"]));
   expect(app.routes.some((r) => r.method === "POST" && r.path === "/api/uretim")).toBe(true);
 
   for (const yol of yollar) {
@@ -390,7 +393,7 @@ describe("uç noktalar", () => {
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({ surum: 3, ozellikler: [...OZELLIKLER] });
     expect(OZELLIKLER).toEqual(expect.arrayContaining(["onceki_videolar", "ajan_modelleri", "yukleme_kaydi"]));
-    expect(OZELLIKLER.at(-1)).toBe("paralel_uretim");
+    expect(OZELLIKLER.at(-1)).toBe("uygulamadan_yukle");
   });
 
   it("OZELLIKLER: anahtar biçimi ve tekrarsızlık", () => {

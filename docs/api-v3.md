@@ -245,7 +245,7 @@ Kullanıcı kararı (2 Ara): yükleme YouTube'un resmî Data API v3'üyle yapıl
 - Yükleme yalnız kullanıcının açık tıklamasıyla başlar (`onay: <iş adı>`); kuyruk, toplu işlem ya da kısayol bunu başlatamaz.
 - Yalnız bitmiş, kontrolden geçmiş (`dusen: 0`) ve paketli iş yüklenebilir. Video dosyası paketteki teslim videosudur; başlık, açıklama ve etiketler §4.20 `secim`'den alınır.
 - Başarıda §4.18 yükleme kaydı sunucu tarafından yazılır (`gorunurluk: "gizli"`, `kanal`: yüklenen kanalın @etiketi). Aynı iş ikinci kez yüklenmek istenirse 409 `zaten_yuklendi`; kullanıcı yeniden yüklemek isterse `yeniden: true` ile, yine açık onayla.
-- Kimlik bilgisi: OAuth 2.0 "Masaüstü uygulaması" istemcisi; yalnız `https://www.googleapis.com/auth/youtube.upload` kapsamı (ve kanal adını okumak için `youtube.readonly`). İstemci kimliği ve sırrı ile yenileme jetonu macOS Anahtar Zinciri'nde tutulur (hizmet adı `shorts-studyo.youtube`). Depoya, `ayar.json`'a, günlüklere ve yanıtlara hiçbir sır yazılmaz.
+- Kimlik bilgisi: OAuth 2.0 "Masaüstü uygulaması" istemcisi; yalnız `https://www.googleapis.com/auth/youtube.upload` kapsamı (ve kanal adını okumak için `youtube.readonly`). İstemci kimliği ve sırrı ile yenileme jetonu macOS Anahtar Zinciri'nde tutulur (hizmet adı `shorts-studyo.youtube`). Depoya, `ayar.json`'a, günlüklere ve yanıtlara hiçbir sır yazılmaz. Sır değeri `security` aracına argv ile değil stdin'den (`security -i`) verilir. **Kabul edilen sınır (2 Ara, kullanıcı kararı; "aynı kullanıcı tehdit modeli"):** kaydın erişim listesinde `security` aracı bulunduğundan aynı macOS kullanıcısıyla çalışan bir süreç sırrı soru penceresi olmadan okuyabilir. Tam çözüm ayrı iştir: sırlar imzalı uygulamanın erişim listesine sahip yerel Keychain kaydında tutulur (`beyin/07-kararlar.md`).
 - Çok kanal: her bağlı YouTube kanalı için ayrı jeton (Anahtar Zinciri hesap adı = kanal kimliği). Yükleme işin kanalına gider (çok kanal işi §4.23 gelince işin kanalı oradan; o zamana kadar tek bağlı kanal).
 
 **Uçlar**
@@ -268,6 +268,7 @@ Kullanıcı kararı (2 Ara): yükleme YouTube'un resmî Data API v3'üyle yapıl
 - `yukleme_siniri`: `uploadLimitExceeded`; kanalın günlük yükleme sınırı.
 - `youtube_reddetti`: 400 / `invalidTitle` / `invalidDescription` / `invalidTags` (ileti YouTube'un iletisidir).
 - `ag_hatasi`: yeniden denemeler tükendi.
+- `kayit_yazilamadi`: Video Gizli yüklendiğinde §4.18 kaydı yazılamazsa yükleme `bitti` durumunda kalır ve `hata` alanında video kimliğiyle birlikte uyarı döner. Aynı paket `yeniden: true` olmadan tekrar yüklenemez.
 - `zaten_yuklendi`: 409, yalnız `yeniden: true` ile geçilir.
 
 **Doğrulanmamış Google projesi**
@@ -333,3 +334,4 @@ Ek (B4 son): `adaylar[].karakter` ve `ucret.govde_karakter` (düzenlenmiş kanca
 - 2026-11-30: B7 kısmen uygulandı: ayni_konu_coklu.
 - 2026-12-02: B7 uygulandı: paralel_uretim (varsayılan kapalı).
 - 2026-12-02: §4.21 YouTube Data API ile yeniden yazıldı (B10; yalnız Gizli, OAuth masaüstü istemcisi, Anahtar Zinciri, kota ve hata kodları, bir kerelik Google Cloud kurulumu). §4.17 `/api/uretim` gövdesi `paralel` ile güncellendi.
+- 2026-12-02: B10 uygulandı: uygulamadan_yukle.

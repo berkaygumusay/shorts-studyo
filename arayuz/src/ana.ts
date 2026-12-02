@@ -34,6 +34,7 @@ import { sunucuyuKur } from "./sunucu.js";
 import { Todolar } from "./todolar.js";
 import { diskBosGbOku, gercekYol, kokleriCoz, motorAraclariniCoz, motorOrtami, motorYolDizinleri, type Kokler } from "./yollar.js";
 import { isYuklemesi, yuklemeKaydiYolu, yuklemeleriOku, yuklemeTemizligiAcik } from "./yukleme.js";
+import { YoutubeYukleme } from "./youtube/yukle.js";
 
 type Ortam = Record<string, string | undefined>;
 
@@ -55,6 +56,8 @@ export type UygulamaOrtami = {
   /** Test için: kaynak video boyutu ölçer (kanıt kartı denetimi). */
   boyutOlcer?: BoyutOlcer;
   saat?: () => Date;
+  /** Test için: OAuth dönüş dinleyicisinin zaman aşımı. */
+  youtubeBaglamaMs?: number;
   /** Test için: gerçek ajan ön koşul bağımlılıkları (varsayılan: gerçek sistem). */
   onKosul?: OnKosulBagimliliklari;
   /** Test için: açılışta öksüz `seslendir` beklemesi (varsayılan: gerçek süreç kaydı). Ortam değişkeniyle açılamaz; `main()` veremez. */
@@ -527,6 +530,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       ...(o.boyutOlcer !== undefined ? { boyutOlcer: o.boyutOlcer } : {}),
     });
     const oturum = new Oturum(o.rastgele);
+    const youtube = new YoutubeYukleme({ k, sira, yayin, yuklemeYolu, env, saat: o.saat, baglamaMs: o.youtubeBaglamaMs });
     const app = sunucuyuKur({
       k,
       kesif,
@@ -544,6 +548,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       turler: ayar.turler,
       butunluk,
       yuklemeYolu,
+      youtube,
       ...(o.kalpAtisiMs !== undefined ? { kalpAtisiMs: o.kalpAtisiMs } : {}),
     });
     yuklenenleriTemizle();
@@ -555,7 +560,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
         for (const { etiket } of sira.calisanlar()) sira.iptal(etiket);
         let zamanlayici: NodeJS.Timeout | undefined;
         await Promise.race([
-          sira.bosalt(),
+          Promise.all([sira.bosalt(), youtube.kapat()]),
           new Promise<void>((coz) => {
             zamanlayici = setTimeout(coz, KAPANIS_BEKLEME_MS);
           }),

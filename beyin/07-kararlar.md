@@ -29,3 +29,9 @@ Ayrıntılı ve tarihli kayıtlar `docs/superpowers/` altındadır: `specs/` (ta
 ## Kod üretimi
 
 - 22–25 Kas: Sonnet kodlar, Opus denetler. 26 Kas'tan beri: **Codex (gpt-6.2-sol, high, hızlı kip) kodlar**, Opus denetler.
+
+## Sırlar ve tehdit modeli
+
+- 2 Ara, kullanıcı kararı: YouTube istemci sırrı ve yenileme jetonu şimdilik `/usr/bin/security` ile Anahtar Zinciri'ne yazılır. Değer argv'de değil, stdin'den (`security -i`) verilir.
+- Kabul edilen sınır, "aynı kullanıcı tehdit modeli": kaydın erişim listesinde `security` aracı bulunduğu için aynı macOS kullanıcısıyla çalışan bir süreç sırrı soru penceresi olmadan okuyabilir. Böyle bir süreç zaten sunucunun belleğini ve oturum dosyalarını da okuyabilir; jetonun kapsamı yalnız yükleme ve okuma.
+- Ayrı iş (listede): bütün sırlar yalnız imzalı uygulamanın erişim listesine sahip yerel Keychain kaydında tutulur, sunucu sırra uygulama üzerinden erişir. Kapsam: YouTube sırları, Cartesia anahtarı ve Claude jetonu.
