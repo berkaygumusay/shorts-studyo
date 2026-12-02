@@ -100,7 +100,9 @@ private struct KonuKardesSutunu: View {
             alan("Kanca", isOzeti.kanca ?? "ölçülemedi")
                 .textSelection(.enabled)
             alan("Süre", isOzeti.sure.map { "\(sayi($0)) sn" } ?? "ölçülemedi")
-            alan("Kontrol", "\(isOzeti.kontrol.dusen) düşen · \(isOzeti.kontrol.uyari) uyarı")
+            // Sunucu kontrol koşmamış işte de {0, 0} döndürür; yalnız bitmiş işte sayı "temiz" anlamı taşır.
+            alan("Kontrol", isOzeti.asama == .bitti
+                 ? "\(isOzeti.kontrol.dusen) düşen · \(isOzeti.kontrol.uyari) uyarı" : "kontrol henüz koşmadı")
             ozgunluk
             alan("Kaynak örtüşmesi", isOzeti.kaynakOrtusme.map(yuzde) ?? "ölçülemedi")
             Button("Aç") { git(.isKaydi(isOzeti.ad)) }
