@@ -18,7 +18,7 @@ import { bolumKanali, bolumOlaylari, bolumOku, bolumlerKoku, type AnimasyonKanal
 import { bolumMedyaYaniti, bolumMedyalari, duzBolumMedyasi } from "./medya.js";
 import { BolumPaketi, ciktilar, paketOlustur } from "./paket.js";
 import { SahneCiktisi, SahneKoduHatasi, sahneKoduYaz } from "./sahne-kodu.js";
-import { Anlatim, ArastirmaCiktisi, Olgular, SeriKaydi, StilOnerileri, StilSecimi } from "./semalar.js";
+import { Anlatim, ArastirmaCiktisi, Okunus, Olgular, SeriKaydi, StilOnerileri, StilSecimi } from "./semalar.js";
 
 type Bagimliliklar = AracOrtami & {
   ajan: Ajan;
@@ -150,18 +150,22 @@ export class BolumUretimi {
   oku(kanal: AnimasyonKanali, bolum: string) {
     const b = this.baglam(kanal, bolum);
     const kayit = this.kayit(b);
-    const { asama, durum, adimlar } = kayit;
     const oneriler = this.oneriler(b, kayit);
     const secim = this.secim(b, kayit, oneriler);
-    const { narration, sha } = this.metinOku(b, kayit);
+    const { okunusHatasi, ...metin } = this.metinOku(b, kayit);
+    const asama = okunusHatasi ? "metin" : kayit.asama;
+    const durum = okunusHatasi ? "hata" : kayit.durum;
+    const adimlar = okunusHatasi
+      ? kayit.adimlar.map((adim) => adim.asama === "metin" ? { ...adim, durum: "hata" as const } : adim)
+      : kayit.adimlar;
     const tahmin = kayit.tahmin;
-    const ucret = tahmin !== null && tahmin.sha === sha && tahmin.ses === kanal.ses?.cartesia_ses && tahmin.dil === kanal.dil
+    const ucret = tahmin !== null && tahmin.sha === metin.sha && tahmin.ses === kanal.ses?.cartesia_ses && tahmin.dil === kanal.dil
       ? this.ucretYaniti(tahmin) : null;
     return {
       bolum, kanal: kanal.kimlik, sinif: b.kunye.sinif, asama, durum, adimlar,
-      stil: { oneriler, secim }, metin: { narration, sha, ucret },
+      stil: { oneriler, secim }, metin: { ...metin, ucret },
       ocr: kayit.ocr,
-      medya: bolumMedyalari(b.ep, bolum, this.paketOku(b, kayit)),
+      medya: bolumMedyalari(b.ep, bolum, okunusHatasi ? null : this.paketOku(b, kayit)),
     };
   }
 
@@ -595,6 +599,9 @@ export class BolumUretimi {
       bolumJsonYaz(b.ep, ANLATIM, anlatim);
       kayit.metinYazildi = true;
       kayit.tahmin = null;
+      const { sha, okunusHatasi } = this.metinOku(b, kayit);
+      if (okunusHatasi) throw new Error("script/say.json okunamadı veya geçersiz");
+      if (sha === null) throw new Error("script/narration.json okunamadı veya geçersiz");
       this.adimDurumu(kayit, "bitti");
       this.olay(b, kayit, "adim", "metin doğrulandı");
       this.asamaBaslat(b, kayit, "ucret");
@@ -605,8 +612,6 @@ export class BolumUretimi {
         this.olay(b, kayit, "durum", SES_EKSIK);
         return;
       }
-      const { sha } = this.metinOku(b, kayit);
-      if (sha === null) throw new Error("anlatım veya telaffuz dosyası okunamadı");
       const tahmin = await animasyonAraci(this.b, "tts_cartesia.py", ["tahmin", b.ep, "--voice", ses, "--lang", b.kanal.dil], sinyal);
       const cikti = aracCiktisi("tts_cartesia.py", tahmin);
       const eslesen = /^tahmin: (\d+) ücretli karakter \(önbellekte (\d+)\) · Cartesia ≈ 1 kredi\/karakter\s*$/m.exec(cikti);
@@ -701,17 +706,35 @@ export class BolumUretimi {
   }
 
   private metinOku(b: BolumBaglami, kayit: Kayit) {
-    if (!kayit.metinYazildi) return { narration: null, sha: null };
+    const bos = { narration: null, okunus: null, sha: null, sha_girdileri: [], okunusHatasi: false };
+    if (!kayit.metinYazildi) return bos;
     const ham = bolumBaytlari(b.ep, ANLATIM);
-    const say = bolumBaytlari(b.ep, SAY);
-    if (ham === null || (say === null && bolumAltDizini(b.ep, "script") &&
-      fs.lstatSync(path.join(b.ep, SAY), { throwIfNoEntry: false }) !== undefined)) return { narration: null, sha: null };
+    if (ham === null) return bos;
+    let narration: Anlatim;
     try {
-      const narration = Anlatim.parse(JSON.parse(ham.toString("utf8")));
-      const sha = createHash("sha256").update(ham).update("\0").update(say ?? "").digest("hex");
-      return { narration, sha };
+      narration = Anlatim.parse(JSON.parse(ham.toString("utf8")));
     } catch {
-      return { narration: null, sha: null };
+      return bos;
+    }
+
+    const hataliOkunus = { ...bos, narration, okunusHatasi: true };
+    try {
+      const say = bolumBaytlari(b.ep, SAY);
+      if (say === null && (!bolumAltDizini(b.ep, "script") ||
+        fs.lstatSync(path.join(b.ep, SAY), { throwIfNoEntry: false }) !== undefined)) return hataliOkunus;
+
+      let okunus: z.infer<typeof Okunus> | null = null;
+      if (say !== null) {
+        const veri = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(say));
+        okunus = Okunus.parse(veri);
+        // Ayrıştırıcının atladığı bir anahtar (ör. __proto__) özette kalmamalı.
+        if (Object.keys(veri).length !== Object.keys(okunus).length) return hataliOkunus;
+      }
+      const sha = createHash("sha256").update(ham).update("\0").update(say ?? "").digest("hex");
+      const sha_girdileri = say === null ? [ANLATIM] : [ANLATIM, SAY];
+      return { narration, okunus, sha, sha_girdileri, okunusHatasi: false };
+    } catch {
+      return hataliOkunus;
     }
   }
 

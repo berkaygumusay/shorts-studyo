@@ -130,7 +130,19 @@
     }
    ]
   },
-  "sha": "62ded41edeb92bec011843c4f8866323cd06b430768e7bf784325370330e45a8",
+  "okunus": {
+   "hook": "Where'd it all begin?",
+   "origin": {
+    "say": "The character debuts in the pilot.",
+    "speed": 0.95,
+    "emotion": "neutral"
+   }
+  },
+  "sha": "c320ab99d206285453ba949a36ee65e767f996f53156a212202878b74a261c5c",
+  "sha_girdileri": [
+   "script/narration.json",
+   "script/say.json"
+  ],
   "ucret": {
    "ucretli_karakter": 25,
    "onbellek_karakter": 7,

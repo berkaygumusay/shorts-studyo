@@ -38,6 +38,10 @@ const METIN = { baslik: "The Pilot", lines: [
   { id: "origin", text: "The character first appears in the pilot.", say: "The character debuts in the pilot.", facts: ["origin"] },
   { id: "end", text: "What comes next?", facts: [] },
 ] };
+const OKUNUS = {
+  hook: "Where'd it all begin?",
+  origin: { say: "The character debuts in the pilot.", speed: 0.95, emotion: "neutral" },
+};
 const SAHNE = {
   sahne_js: "export const DEFAULT_PALETTE = {};\nexport function drawScene(g, { frame, profile, palette }) {}\n",
   kapak_js: "export function drawCover(g, title, profile) {}\n",
@@ -115,7 +119,7 @@ async function planIste(istekGovdesi = ISTEK): Promise<string> {
 }
 
 type OcrNedeni = { tur: string; t: number | null; metin: string; ayrinti: string };
-type YapimSecenekleri = { muziksiz?: boolean; ttsHatasi?: number; ocr?: 0 | 1 | 2; ocrNedeni?: OcrNedeni; env?: Record<string, string> };
+type YapimSecenekleri = { muziksiz?: boolean; ttsHatasi?: number; ocr?: 0 | 1 | 2; ocrNedeni?: OcrNedeni; env?: Record<string, string>; okunusJson?: string };
 const BASARILI = { kod: 0, out: "", err: "" };
 const YAPIM_ZAMANLARI = { mode: "voice", dur: 10, fade: { t0: 7, t1: 8 },
   lines: METIN.lines.map(({ text }, i) => ({ text, t0: i * 2, t1: i * 2 + 2 })) };
@@ -202,6 +206,7 @@ async function bolumAc(ek: Senaryo = {}, ses?: string, buildHatalari = 0, yapim?
         const sonuc = await arac(komut, argv, secenekler);
         fs.cpSync(path.join(depo, "animasyon/sablon"), ep, { recursive: true });
         fs.writeFileSync(path.join(ep, "script/kanal.json"), JSON.stringify({ program_adi: "Test", kapanis_kunyesi: "BID", profil: {} }));
+        if (yapim?.okunusJson !== undefined) fs.writeFileSync(path.join(ep, "script/say.json"), yapim.okunusJson);
         fs.writeFileSync(path.join(ep, "index.html"), "Bölümün kendi sayfası");
         fs.mkdirSync(path.join(ep, "fonts"), { recursive: true });
         return sonuc;
@@ -462,7 +467,77 @@ describe("§4.24 bölüm üretimi", () => {
     expect(await bolumOku()).toMatchObject({ asama: "metin", durum: "hata", metin: { narration: null } });
   });
 
-  it("düzeltme önce onayı düşürür, SHA telaffuz baytlarını kapsar ve ücret ayardan hesaplanır", async () => {
+  it("bölüm yanıtında okunus ve SHA aynı telaffuz dosyasını izler", async () => {
+    const { ep } = await bolumAc({}, "voice-id");
+    expect((await bolumOku()).metin).toMatchObject({ narration: null, okunus: null, sha: null, sha_girdileri: [] });
+    expect((await stilSec()).status).toBe(200);
+    await u!.sira.bosalt();
+
+    const ham = fs.readFileSync(path.join(ep, "script/narration.json"));
+    const ozet = (say = "") => createHash("sha256").update(Buffer.concat([ham, Buffer.from([0]), Buffer.from(say)])).digest("hex");
+    const yalnizAnlatim = { narration: METIN, okunus: null, sha: ozet(), sha_girdileri: ["script/narration.json"] };
+    expect((await bolumOku()).metin).toMatchObject(yalnizAnlatim);
+
+    const sayYolu = path.join(ep, "script/say.json");
+    const ilkOkunus = { ...OKUNUS, hook: " Where did it all begin? " };
+    const ilkSay = JSON.stringify(ilkOkunus, null, 2) + "\n";
+    fs.writeFileSync(sayYolu, ilkSay);
+    const girdiler = ["script/narration.json", "script/say.json"];
+    const { metin: ilk } = await bolumOku();
+    expect(ilk).toMatchObject({ narration: METIN, okunus: ilkOkunus, sha: ozet(ilkSay), sha_girdileri: girdiler, ucret: null });
+
+    const okunus = { ...OKUNUS, hook: "Where did it start?" };
+    const sonSay = JSON.stringify(okunus);
+    fs.writeFileSync(sayYolu, sonSay);
+    expect((await bolumOku()).metin).toMatchObject({ narration: METIN, okunus, sha: ozet(sonSay), sha_girdileri: girdiler });
+    expect(ozet(sonSay)).not.toBe(ilk.sha);
+    const onay = await istek(`${BOLUM_UCU}/metin-onayla`, { metin_sha256: ilk.sha, ucretli_onay: true });
+    expect(onay.status).toBe(409);
+    expect(await onay.json()).toMatchObject({ kod: "metin_degisti" });
+    fs.rmSync(sayYolu);
+    expect((await bolumOku()).metin).toMatchObject(yalnizAnlatim);
+  });
+
+  it("geçersiz telaffuz ücret tahmininden önce metin adımını düşürür", async () => {
+    await bolumAc({}, "voice-id", 0, { okunusJson: '{"origin":{"speed":"hızlı"}}' });
+    expect((await stilSec()).status).toBe(200);
+    await u!.sira.bosalt();
+    expect(await bolumOku()).toMatchObject({
+      asama: "metin", durum: "hata",
+      adimlar: expect.arrayContaining([{ asama: "metin", durum: "hata" }]),
+      metin: { narration: METIN, okunus: null, sha: null, sha_girdileri: [], ucret: null },
+    });
+    expect(calistir.mock.calls.some(([, [betik]]) => betik?.endsWith("/tts_cartesia.py"))).toBe(false);
+  });
+
+  it.each([
+    ["bozuk JSON", '{"origin":'],
+    ["bozuk UTF-8", Buffer.concat([Buffer.from('{"origin":"'), Buffer.from([0xff]), Buffer.from('"}')])],
+    ["dizi", '["Pilot."]'],
+    ["null", 'null'],
+    ["sayısal telaffuz", '{"origin":42}'],
+    ["bilinmeyen alan", '{"origin":{"voice":"another-voice"}}'],
+    ["geçersiz satır kimliği", '{"__proto__":"Pilot."}'],
+  ])("sonradan gelen geçersiz telaffuzu (%s) onaya kapatır", async (_ad, say) => {
+    const { ep } = await bolumAc({}, "voice-id");
+    expect((await stilSec()).status).toBe(200);
+    await u!.sira.bosalt();
+    fs.writeFileSync(path.join(ep, "script/say.json"), say);
+    expect(await bolumOku()).toMatchObject({
+      asama: "metin", durum: "hata",
+      adimlar: expect.arrayContaining([{ asama: "metin", durum: "hata" }]),
+      metin: { narration: METIN, okunus: null, sha: null, sha_girdileri: [], ucret: null },
+    });
+    const ham = fs.readFileSync(path.join(ep, "script/narration.json"));
+    const sha = createHash("sha256").update(ham).update("\0").update(say).digest("hex");
+    const onay = await istek(`${BOLUM_UCU}/metin-onayla`, { metin_sha256: sha, ucretli_onay: true });
+    expect(onay.status).toBe(409);
+    expect(await onay.json()).toMatchObject({ kod: "metin_degisti" });
+    expect(fs.existsSync(path.join(ep, "script/onay.json"))).toBe(false);
+    expect(ucretliCagrilar()).toHaveLength(0);
+  });
+
+  it("düzeltme önce onayı düşürür ve ücret ayardan hesaplanır", async () => {
     const { ep } = await bolumAc({ bid_metin: [{ cikti: METIN }, { cikti: { ...METIN, baslik: "A new title" } }] }, "voice-id");
     expect((await stilSec()).status).toBe(200);
     await u!.sira.bosalt();
@@ -474,11 +549,6 @@ describe("§4.24 bölüm üretimi", () => {
     expect((await bolumOku()).metin.ucret.tahmini_tutar).toEqual({ deger: 0.05, para_birimi: "USD" });
     const onay = path.join(ep, "script/onay.json");
     fs.writeFileSync(onay, "{}");
-    const say = '{"origin":"Pilot."}\n';
-    fs.writeFileSync(path.join(ep, "script/say.json"), say);
-    const ham = fs.readFileSync(path.join(ep, "script/narration.json"));
-    expect((await bolumOku()).metin.sha).toBe(createHash("sha256").update(ham).update("\0").update(say).digest("hex"));
-    expect((await bolumOku()).metin.ucret).toBeNull();
     expect((await istek(`${BOLUM_UCU}/metin-duzelt`, { not: "" })).status).toBe(400);
     let birak!: () => void;
     const engel = new Promise<void>((coz) => { birak = coz; });
@@ -890,7 +960,7 @@ describe("§4.24 animasyon iskeleti", () => {
   it("v3 envanterindeki beş animasyon örneği gerçek uç yanıtlarıyla eşleşir", async () => {
     const oneri = { etkinlik: ISTEK.etkinlik, tarih: "2027-01-05", tarih_kesin: true,
       kaynaklar: [{ url: "https://example.com/a" }, { url: "https://example.org/b" }], neden: "Takvim duyuruldu" };
-    const { onayla } = await kapidaBekle({}, { bid_oner: { cikti: { oneriler: [oneri] } } });
+    const { onayla } = await kapidaBekle({ okunusJson: JSON.stringify(OKUNUS) + "\n" }, { bid_oner: { cikti: { oneriler: [oneri] } } });
     expect((await istek(`${TABAN}/oner`, FILM)).status).toBe(202);
     await u!.sira.bosalt();
     expect((await onayla()).status).toBe(202);

@@ -85,3 +85,9 @@ export const Anlatim = z.strictObject({
     facts: z.array(SatirKimligi).max(20),
   })).min(1).max(60).refine(benzersiz, "satır kimlikleri benzersiz olmalı"),
 });
+
+const OkunusMetni = z.string().refine((metin) => metin.trim().length > 0);
+export const Okunus = z.record(SatirKimligi, z.union([
+  OkunusMetni,
+  z.strictObject({ say: OkunusMetni.optional(), speed: z.number().optional(), emotion: OkunusMetni.optional() }),
+]));
