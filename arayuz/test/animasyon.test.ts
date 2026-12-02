@@ -1,3 +1,4 @@
+import { promises as dns } from "node:dns";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -27,6 +28,7 @@ let cerez: string;
 let calistir: ReturnType<typeof vi.fn<Calistirici>>;
 
 beforeEach(() => {
+  vi.spyOn(dns, "lookup").mockRejectedValue(new Error("animasyon testlerinde DNS çağrısı yasak"));
   kok = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "bid-")));
   depo = path.join(kok, "depo");
   bolumler = path.join(depo, "kanallar", BID, "bolumler");
@@ -46,9 +48,14 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  await u?.kapat();
-  u = undefined;
-  fs.rmSync(kok, { recursive: true, force: true });
+  try {
+    await u?.kapat();
+    expect(dns.lookup).not.toHaveBeenCalled();
+  } finally {
+    vi.restoreAllMocks();
+    u = undefined;
+    fs.rmSync(kok, { recursive: true, force: true });
+  }
 });
 
 function baslat(senaryo: Senaryo = {}): SahteAjan {
@@ -131,7 +138,30 @@ describe("§4.24 animasyon iskeleti", () => {
     expect((await istek(`${TABAN}/oner`, FILM)).status).toBe(202);
     await u!.sira.bosalt();
     expect(u!.butunluk.kilitli).toBe(true);
-    expect(await (await istek(`${TABAN}/oner`)).json()).toMatchObject({ durum: "hata", oneriler: [] });
+    expect(await (await istek(`${TABAN}/oner`)).json()).toEqual({
+      durum: "hata", oneriler: [], hata: "ajan izinli alanın dışına dokundu",
+    });
+    expect(JSON.parse(fs.readFileSync(path.join(bolumler, ".oner.json"), "utf8"))).toMatchObject({ durum: "calisiyor", oneriler: [] });
+  });
+
+  it("Öner geçersiz kaynak adresinin nedenini yanıtta ve kalıcı kayıtta saklar", async () => {
+    const oneriler = [{
+      etkinlik: "Örnek", tarih: null, tarih_kesin: false, neden: "Tarih duyurulmadı",
+      kaynaklar: [{ url: "http://example.com/a" }],
+    }];
+    baslat({ bid_oner: { cikti: { oneriler } } });
+    expect((await istek(`${TABAN}/oner`, FILM)).status).toBe(202);
+    await u!.sira.bosalt();
+
+    const durum = await (await istek(`${TABAN}/oner`)).json();
+    expect(durum).toEqual({
+      durum: "hata", oneriler: [],
+      hata: expect.stringMatching(/ajan çıktısı geçersiz.*oneriler\.0\.kaynaklar\.0\.url/),
+    });
+
+    await u!.kapat();
+    baslat();
+    expect(await (await istek(`${TABAN}/oner`)).json()).toEqual(durum);
   });
 
   it("kapsam sorularından plana gider, bölüm yalnız eşleşen onayla açılır ve SSE tekrar oynatılır", async () => {
@@ -251,5 +281,48 @@ describe("§4.24 animasyon iskeleti", () => {
     baslat();
     expect((await istek(yol, { onay: seri })).status).toBe(200);
     expect(calistir.mock.calls.map(([, argv]) => argv[2])).toEqual([`${seri}-1-cagla`, `${seri}-2-ornek`, `${seri}-2-ornek`]);
+  });
+
+  it("okunamayan bölümün künyesi düzeldiğinde yalnız aynı seri ve sınıftaki bölümü kayda alır", async () => {
+    const kanalYolu = path.join(bolumler, "..", "kanal.json");
+    const kanal = JSON.parse(fs.readFileSync(kanalYolu, "utf8"));
+    kanal.siniflar.spor.acik = true;
+    fs.writeFileSync(kanalYolu, JSON.stringify(kanal));
+    baslat({ bid_seri: { cikti: PLAN } });
+    const seri = await planIste();
+    const bolum = `${seri}-1-cagla`;
+    const hedef = path.join(bolumler, bolum);
+    const kunyeYolu = path.join(hedef, "bolum.json");
+    const onayYolu = `${TABAN}/seri/${seri}/onayla`;
+    const kunye = { kanal: BID, bolum, sinif: FILM.sinif, olusturuldu: TARIH };
+    const ac = calistir.getMockImplementation()!;
+    calistir.mockImplementationOnce(async (...argumanlar) => {
+      const sonuc = await ac(...argumanlar);
+      fs.writeFileSync(kunyeYolu, "{");
+      return sonuc;
+    });
+    const okunamadi = await istek(onayYolu, { onay: seri });
+    expect(okunamadi.status).toBe(500);
+    expect(await okunamadi.json()).toMatchObject({ hata: expect.stringContaining("geçerli bir bölüm kaydı") });
+
+    for (const fark of [{ bolum: `diger-${bolum}` }, { sinif: "spor" }, { kanal: "diger-kanal" }]) {
+      const baskaKunye = JSON.stringify({ ...kunye, ...fark });
+      fs.writeFileSync(kunyeYolu, baskaKunye);
+      const cakisma = await istek(onayYolu, { onay: seri });
+      expect(cakisma.status).toBe(409);
+      expect(await cakisma.json()).toMatchObject({ hata: `bölüm zaten var: ${bolum}` });
+      expect(fs.readFileSync(kunyeYolu, "utf8")).toBe(baskaKunye);
+      expect(calistir).toHaveBeenCalledTimes(1);
+    }
+
+    const duzelenKunye = JSON.stringify(kunye, null, 2);
+    fs.writeFileSync(kunyeYolu, duzelenKunye);
+    await u!.kapat();
+    baslat();
+    const onay = await istek(onayYolu, { onay: seri });
+    expect(onay.status).toBe(200);
+    expect(await onay.json()).toEqual({ seri, bolumler: [bolum, `${seri}-2-ornek`] });
+    expect(calistir.mock.calls.map(([, argv]) => argv[2])).toEqual([bolum, `${seri}-2-ornek`]);
+    expect(fs.readFileSync(kunyeYolu, "utf8")).toBe(duzelenKunye);
   });
 });

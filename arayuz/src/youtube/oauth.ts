@@ -32,7 +32,7 @@ export class YoutubeOAuth {
   private readonly kaldirilanlar = new Set<string>();
   private readonly omur = new AbortController();
   private baglama: BaglamaDurumu = { durum: "yok", hata: null };
-  private baglamayiBitir?: (hata?: unknown) => void;
+  private baglamayiBitir?: (durum: BaglamaDurumu) => void;
 
   constructor(
     env: NodeJS.ProcessEnv,
@@ -70,15 +70,21 @@ export class YoutubeOAuth {
     return this.baglama;
   }
 
+  baglamayiIptalEt(): void {
+    const durum = { durum: "yok", hata: null } as const;
+    this.baglamayiBitir?.(durum);
+    this.baglama = durum;
+  }
+
   async bagla(): Promise<string> {
     if (this.omur.signal.aborted) throw new YoutubeHatasi("ag_hatasi");
-    if (this.baglama.durum === "bekliyor") throw new Cakisma("YouTube kanal bağlantısı sürüyor", "kullanimda");
+    if (this.baglama.durum === "bekliyor") this.baglamayiIptalEt();
     const istemci = this.istemciGerekli();
     const yetki = this.google.adres("GOOGLE_YETKI_URL");
     this.google.adres("GOOGLE_JETON_URL");
     this.google.adres("YOUTUBE_API_URL");
-    const dogrulayici = randomBytes(32).toString("base64url");
-    const state = randomBytes(32).toString("base64url");
+    let dogrulayici = randomBytes(32).toString("base64url");
+    let state = randomBytes(32).toString("base64url");
     this.google.sirEkle(dogrulayici);
 
     const denetci = new AbortController();
@@ -99,22 +105,28 @@ export class YoutubeOAuth {
     this.baglama = { durum: "bekliyor", hata: null };
     const zamanlayici = setTimeout(() => bitir(new YoutubeHatasi("yetki_gerekli", "YouTube kanal bağlantısı zaman aşımına uğradı.")), this.baglamaMs);
     zamanlayici.unref();
-    const bitir = (hata?: unknown): void => {
+    const kapat = (durum: BaglamaDurumu): void => {
       if (denetci.signal.aborted) return;
       denetci.abort();
       clearTimeout(zamanlayici);
       sunucu.close();
       sunucu.closeAllConnections();
+      this.google.sirSil(dogrulayici);
+      dogrulayici = "";
+      state = "";
+      geriDonus = undefined;
       this.baglamayiBitir = undefined;
-      this.baglama = hata === undefined ? { durum: "bitti", hata: null } : { durum: "hata", hata: youtubeHatasi(hata).govde() };
+      this.baglama = durum;
     };
-    this.baglamayiBitir = bitir;
+    const bitir = (hata?: unknown) => kapat(hata === undefined ? { durum: "bitti", hata: null } : { durum: "hata", hata: youtubeHatasi(hata).govde() });
+    this.baglamayiBitir = kapat;
     try {
       await new Promise<void>((coz, red) => {
         sunucu.on("error", red);
         denetci.signal.addEventListener("abort", () => red(new YoutubeHatasi("ag_hatasi")), { once: true });
         sunucu.listen(0, "127.0.0.1", coz);
       });
+      denetci.signal.throwIfAborted();
       const adres = sunucu.address();
       if (adres === null || typeof adres === "string") throw new YoutubeHatasi("ag_hatasi");
       geriDonus = `http://127.0.0.1:${adres.port}${DONUS_YOLU}`;
@@ -198,7 +210,7 @@ export class YoutubeOAuth {
 
   kapat(): void {
     this.omur.abort();
-    this.baglamayiBitir?.(new YoutubeHatasi("ag_hatasi"));
+    this.baglamayiBitir?.({ durum: "hata", hata: new YoutubeHatasi("ag_hatasi").govde() });
     this.erisim.clear();
   }
 

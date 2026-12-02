@@ -10,7 +10,7 @@ import type { Calistirici } from "../motor.js";
 import type { Sira } from "../sira.js";
 import { adGecerli, gercekYol } from "../yollar.js";
 import { acikSinif, bolumOku, bolumlerKoku, type AnimasyonKanali } from "./bolumler.js";
-import { OnerCiktisi, OnerKaydi, SeriKaydi, SeriPlani, SeriSorulari, type SeriGirdisi } from "./semalar.js";
+import { ONER_HATASI_AZAMI, OnerCiktisi, OnerKaydi, SeriKaydi, SeriPlani, SeriSorulari, type SeriGirdisi } from "./semalar.js";
 
 type Oner = z.infer<typeof OnerKaydi>;
 type Seri = z.infer<typeof SeriKaydi>;
@@ -58,6 +58,12 @@ function yaridaMi(kayit: Oner | Seri | null): boolean {
   return kayit?.durum === "calisiyor" || kayit?.durum === "sirada";
 }
 
+function onerHatasi(kayit: Oner, ileti: string): void {
+  kayit.durum = "hata";
+  kayit.oneriler = [];
+  kayit.hata = ileti.replace(/[\s\p{Cc}\p{Cf}]+/gu, " ").trim().slice(0, ONER_HATASI_AZAMI) || "öneri tamamlanamadı";
+}
+
 // Python bölüm kimliğine tam seri kimliği, sıra ve karakter sığmalı.
 const BOLUM_KIMLIGI_AZAMI = 61;
 const SERI_KIMLIGI_AZAMI = 40;
@@ -80,7 +86,7 @@ export class AnimasyonAkisi {
     const bellek = this.oneriler.get(kanal.kimlik);
     if (bellek !== undefined) return bellek;
     const kayit = OnerKaydi.safeParse(ekJsonOku(path.join(this.kok(kanal), ".oner.json"), 1024 * 1024)).data;
-    if (kayit !== undefined && yaridaMi(kayit)) kayit.durum = "hata";
+    if (kayit !== undefined && yaridaMi(kayit)) onerHatasi(kayit, "öneri yarıda kaldı");
     return kayit ?? null;
   }
 
@@ -88,7 +94,7 @@ export class AnimasyonAkisi {
     const kayit = this.onerKaydi(kanal);
     if (kayit === null) return { durum: "bos", oneriler: [] };
     acikSinif(kanal, kayit.sinif);
-    return { durum: kayit.durum, oneriler: kayit.oneriler };
+    return { durum: kayit.durum, oneriler: kayit.oneriler, hata: kayit.hata };
   }
 
   oner(kanal: AnimasyonKanali, sinifKimligi: string) {
@@ -190,15 +196,27 @@ export class AnimasyonAkisi {
         this.kok(kanal);
         atomikYaz(yol, kayit);
       } catch (hata) {
-        kayit.durum = "hata";
-        if ("oneriler" in kayit) kayit.oneriler = [];
-        else {
-          kayit.sorular = [];
-          kayit.plan = null;
+        if ("oneriler" in kayit) {
+          onerHatasi(kayit, hata instanceof Error ? hata.message : "");
+          if (!this.b.butunluk.kilitli) {
+            try {
+              this.kok(kanal);
+              atomikYaz(yol, kayit);
+            } catch {
+              // Kayıt yazılamadığında neden durum yanıtında kalır.
+            }
+          }
+          return;
         }
+        kayit.durum = "hata";
+        kayit.sorular = [];
+        kayit.plan = null;
         throw hata;
       }
-    }).catch(() => { kayit.durum = "hata"; });
+    }).catch((hata: unknown) => {
+      if ("oneriler" in kayit) onerHatasi(kayit, hata instanceof Error ? hata.message : "");
+      else kayit.durum = "hata";
+    });
   }
 
   private async ajan<T>(asama: "bid_oner" | "bid_seri", girdi: unknown, sema: z.ZodType<T>, sinyal: AbortSignal): Promise<T> {
@@ -233,24 +251,23 @@ export class AnimasyonAkisi {
         if (kayit.bolumler.some(({ sira }) => cikarilan.includes(sira))) throw new Cakisma("açılmış bölüm plandan çıkarılamaz");
         if (kayit.durum === "onaylandi" && secilen.length !== kayit.bolumler.length) throw new Cakisma("seri zaten onaylandı");
         const kalan = secilen.filter(({ sira }) => !kayit.bolumler.some((bolum) => bolum.sira === sira));
-        const acilacak = kalan.map(({ sira, karakter }) => {
+        this.kok(kanal);
+        const hedefler = kalan.map(({ sira, karakter }) => {
           const onek = `${seri}-${sira}-`;
           const karakterSlug = slug(karakter, "karakter").slice(0, BOLUM_KIMLIGI_AZAMI - onek.length).replace(/-+$/, "");
-          return { sira, bolum: onek + karakterSlug };
+          const bolum = onek + karakterSlug;
+          const varOlan = fs.lstatSync(path.join(kok, bolum), { throwIfNoEntry: false }) !== undefined;
+          if (varOlan && !this.bolumEslesiyor(kanal, bolum, kayit.sinif)) throw new Cakisma(`bölüm zaten var: ${bolum}`);
+          return { sira, bolum, varOlan };
         });
-        this.kok(kanal);
-        for (const { bolum } of acilacak) {
-          if (fs.lstatSync(path.join(kok, bolum), { throwIfNoEntry: false }) !== undefined) throw new Cakisma(`bölüm zaten var: ${bolum}`);
-        }
-        for (const hedef of acilacak) {
+        for (const { sira, bolum, varOlan } of hedefler) {
           this.kilitDenetle(sinyal);
-          await this.bolumAc(kanal, hedef.bolum, kayit.sinif, sinyal);
-          try {
-            bolumOku(kanal, this.kok(kanal), hedef.bolum);
-          } catch {
+          if (!varOlan) await this.bolumAc(kanal, bolum, kayit.sinif, sinyal);
+          if (!this.bolumEslesiyor(kanal, bolum, kayit.sinif)) {
+            if (varOlan) throw new Cakisma(`bölüm zaten var: ${bolum}`);
             throw new BolumAcmaHatasi("yeni_bolum.py geçerli bir bölüm kaydı bırakmadı");
           }
-          kayit.bolumler.push(hedef);
+          kayit.bolumler.push({ sira, bolum });
           atomikYaz(seriYolu(kok, seri), kayit);
         }
         kayit.durum = "onaylandi";
@@ -259,6 +276,14 @@ export class AnimasyonAkisi {
       });
     } finally {
       this.islenenOnaylar.delete(anahtar);
+    }
+  }
+
+  private bolumEslesiyor(kanal: AnimasyonKanali, bolum: string, sinif: string): boolean {
+    try {
+      return bolumOku(kanal, this.kok(kanal), bolum).sinif === sinif;
+    } catch {
+      return false;
     }
   }
 

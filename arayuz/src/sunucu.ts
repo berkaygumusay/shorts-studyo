@@ -156,7 +156,8 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono<KanalBaglami> {
     const kokler = kanalKokleri(kanal, gercekDepo);
     return acilisKokleri.every(([ad, yol]) => kokler[ad] === yol);
   });
-  const kesitKanali = desteklenenKesitler.find((kanal) => kanal === varsayilanKanal) ?? desteklenenKesitler[0];
+  const kesitKanali = desteklenenKesitler.find((kanal) => kanal === varsayilanKanal) ?? desteklenenKesitler[0]
+    ?? kanallar.find((kanal) => kanal.uretim_turu === "kesit");
   const yuklemeYolu = b.yuklemeYolu ?? (() => yuklemeKaydiYolu(b.k));
   const yuklemeler = () => yuklemeleriOku(yuklemeYolu());
   const youtube = b.youtube ?? new YoutubeYukleme({ k: b.k, sira: b.sira, yayin: b.yayin, yuklemeYolu, env: process.env });
@@ -614,6 +615,12 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono<KanalBaglami> {
     return yanit(200, { yetki_url: await youtube.oauth.bagla() });
   });
   app.get("/api/youtube/bagla", () => yanit(200, youtube.oauth.durum()));
+  app.post("/api/youtube/bagla/iptal", async (c) => {
+    const g = await govdeOku(c, BaglaGirdisi);
+    if (g instanceof Response) return g;
+    youtube.oauth.baglamayiIptalEt();
+    return yanit(200, { durum: "yok" });
+  });
   app.post("/api/youtube/kanal/:kanal_kimligi/kaldir", async (c) => {
     const kimlik = KanalKimligi.safeParse(c.req.param("kanal_kimligi")).data;
     if (kimlik === undefined) throw new GecersizGirdi("geçersiz YouTube kanal kimliği");

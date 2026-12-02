@@ -109,6 +109,18 @@ describe("§4.23 kanal seçimi", () => {
     }
   });
 
+  it("varsayılan animasyonken tek kesit kanalı MOTOR_ISLER açılış kökünde çalışır", async () => {
+    ayarYaz("before-it-drops");
+    const isler = path.join(kok, "harici-isler");
+    baslat({ MOTOR_ISLER: isler });
+    expect(u?.k.isler).toBe(fs.realpathSync(isler));
+    expect(await (await istek("/api/kanallar")).json()).toMatchObject({ varsayilan: "before-it-drops" });
+    expect((await istek("/api/durum")).status).toBe(409);
+    const durum = await istek("/api/durum", "easter-egg-lab");
+    expect(durum.status).toBe(200);
+    expect(await durum.json()).toMatchObject({ kanal: "easter-egg-lab", isler: [] });
+  });
+
   it("bilinmeyen varsayılan için uyarır ve ilk kesit kanalını seçer", () => {
     const uyari = vi.spyOn(console, "warn").mockImplementation(() => {});
     ayarYaz("yok");

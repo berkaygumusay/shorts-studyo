@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { createServer, Server, type IncomingMessage, type ServerResponse } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -141,6 +141,14 @@ describe("YouTube yerel API", () => {
     u.butunluk.kilitle("test");
     expect((await istek("/api/youtube/bagla", {})).durum).toBe(423);
     expect((await istek("/api/is/ornek/yukle", { onay: "ornek" })).durum).toBe(423);
+    expect((await istek("/api/youtube/bagla")).govde).toEqual({ durum: "yok", hata: null });
+  });
+
+  it("bekleyen bağlama yokken iptal yinelenebilir ve yalnız boş JSON kabul eder", async () => {
+    baslat();
+    const yol = "/api/youtube/bagla/iptal";
+    expect((await istek(yol, { fazladan: true })).durum).toBe(400);
+    for (const _istek of [1, 2]) expect(await istek(yol, {})).toEqual({ durum: 200, govde: { durum: "yok" } });
     expect((await istek("/api/youtube/bagla")).govde).toEqual({ durum: "yok", hata: null });
   });
 
@@ -413,6 +421,70 @@ describe("YouTube yerel API", () => {
     } finally {
       await kaynak.close();
     }
+  });
+});
+
+describe("YouTube bağlama iptali (soketsiz)", () => {
+  let dinleyiciler: { sunucu: Server; kapat: ReturnType<typeof vi.spyOn> }[];
+  let getir: ReturnType<typeof vi.fn>;
+
+  beforeEach(async () => {
+    dinleyiciler = [];
+    vi.spyOn(Server.prototype, "listen").mockImplementation(function (this: Server, ...argumanlar: unknown[]) {
+      vi.spyOn(this, "address").mockReturnValue({ address: "127.0.0.1", family: "IPv4", port: 4321 });
+      dinleyiciler.push({ sunucu: this, kapat: vi.spyOn(this, "close") });
+      queueMicrotask(argumanlar.at(-1) as () => void);
+      return this;
+    });
+    getir = vi.fn().mockRejectedValue(new Error("Google çağrılmamalı"));
+    vi.stubGlobal("fetch", getir);
+    Object.assign(env, {
+      GOOGLE_YETKI_URL: "http://127.0.0.1:4322/authorize", GOOGLE_JETON_URL: "http://127.0.0.1:4322/token",
+      YOUTUBE_API_URL: "http://127.0.0.1:4322/v3",
+    });
+    baslat();
+    expect((await istek("/api/youtube/istemci", istemci())).durum).toBe(200);
+  });
+
+  async function baglamaBaslat() {
+    const yanit = await istek("/api/youtube/bagla", {});
+    expect(yanit.durum).toBe(200);
+    return new URL(yanit.govde.yetki_url).searchParams;
+  }
+
+  function donus(sunucu: Server, yetki: URLSearchParams) {
+    const url = new URL(yetki.get("redirect_uri")!);
+    url.searchParams.set("state", yetki.get("state")!);
+    url.searchParams.set("code", KOD);
+    const writeHead = vi.fn().mockReturnThis();
+    sunucu.emit("request", { method: "GET", url: url.pathname + url.search, headers: { host: url.host } }, { writeHead, end: vi.fn() });
+    return writeHead.mock.calls[0]?.[0];
+  }
+
+  it("iptal dinleyiciyi kapatır ve sırada kalmış eski dönüşü reddeder", async () => {
+    const eski = await baglamaBaslat();
+    expect(await istek("/api/youtube/bagla/iptal", {})).toEqual({ durum: 200, govde: { durum: "yok" } });
+    expect(dinleyiciler[0]!.kapat).toHaveBeenCalled();
+    expect(donus(dinleyiciler[0]!.sunucu, eski)).toBe(404);
+    expect((await istek("/api/youtube/bagla")).govde).toEqual({ durum: "yok", hata: null });
+    expect(getir).not.toHaveBeenCalled();
+  });
+
+  it("ikinci bağla ilkini geçersiz kılar; aynı portta eski state de reddedilir", async () => {
+    const eski = await baglamaBaslat();
+    const yeni = await baglamaBaslat();
+    expect(dinleyiciler[0]!.kapat).toHaveBeenCalled();
+    expect(yeni.get("state")).not.toBe(eski.get("state"));
+    expect(yeni.get("code_challenge")).not.toBe(eski.get("code_challenge"));
+    expect(donus(dinleyiciler[0]!.sunucu, eski)).toBe(404);
+    expect(donus(dinleyiciler[1]!.sunucu, eski)).toBe(400);
+    expect((await istek("/api/youtube/bagla")).govde).toEqual({ durum: "bekliyor", hata: null });
+    expect(getir).not.toHaveBeenCalled();
+    getir.mockResolvedValueOnce(Response.json({ access_token: ERISIM, refresh_token: YENILEME }))
+      .mockResolvedValueOnce(Response.json({ items: [{ id: KANAL, snippet: { title: "Örnek kanal", customUrl: "@ornek_kanal" } }] }));
+    expect(donus(dinleyiciler[1]!.sunucu, yeni)).toBe(200);
+    await vi.waitFor(async () => expect((await istek("/api/youtube/bagla")).govde).toEqual({ durum: "bitti", hata: null }));
+    expect(getir).toHaveBeenCalledTimes(2);
   });
 });
 

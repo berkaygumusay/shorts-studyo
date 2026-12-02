@@ -50,6 +50,10 @@ export class Google {
     for (const deger of degerler) if (deger) this.sirlar.add(deger);
   }
 
+  sirSil(deger: string): void {
+    this.sirlar.delete(deger);
+  }
+
   guvenliMetin(metin: string): string | null {
     return yumusat(metin, this.sirlar);
   }

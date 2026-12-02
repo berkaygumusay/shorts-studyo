@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { webAdresiIzinli } from "../ajan-izinleri.js";
+import { webAdresiAyristir } from "../ajan-izinleri.js";
 import { adGecerli } from "../yollar.js";
 
 const Kimlik = z.string().refine(adGecerli);
@@ -15,7 +15,9 @@ export const SeriGirdisi = z.strictObject({
 });
 export const SeriOnayi = z.strictObject({ onay: Kimlik, cikarilan: z.array(SiraNumarasi).optional() });
 
-const Kaynak = z.strictObject({ url: z.string().max(2048).refine(webAdresiIzinli) });
+const Kaynak = z.strictObject({
+  url: z.string().max(2048).refine((url) => webAdresiAyristir(url) !== null, "kaynak adresi geçerli bir HTTPS adresi olmalı"),
+});
 const Oneri = z.strictObject({
   etkinlik: KisaMetin,
   tarih: Tarih,
@@ -34,9 +36,11 @@ export const SeriPlani = z.strictObject({
   })).min(1).max(40).refine((bolumler) => new Set(bolumler.map(({ sira }) => sira)).size === bolumler.length),
 });
 
+export const ONER_HATASI_AZAMI = 300;
 export const OnerKaydi = OnerCiktisi.extend({
   sinif: Kimlik,
   durum: z.enum(["sirada", "calisiyor", "hazir", "hata"]),
+  hata: z.string().min(1).max(ONER_HATASI_AZAMI).optional(),
 });
 export const SeriKaydi = SeriGirdisi.extend({
   seri: Kimlik,
