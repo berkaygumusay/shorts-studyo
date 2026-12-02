@@ -189,7 +189,8 @@ public final class TodoOturumu {
     public func tasi(_ t: Todo, yukari: Bool) {
         guard model.yetenek("todolar"), !yaziyor, Istemci.todoKimligiGecerli(t.kimlik),
               let liste = okuma.deger else { return }
-        let ogeler = liste.ogeler.filter { !$0.bitti }.sorted { $0.sira < $1.sira }
+        // Ekran videoya göre gruplu: komşu yalnız aynı işe bağlı açık todolardan seçilir.
+        let ogeler = liste.ogeler.filter { !$0.bitti && $0.is == t.is }.sorted { $0.sira < $1.sira }
         guard let i = ogeler.firstIndex(where: { $0.kimlik == t.kimlik }) else { return }
         let hedef = i + (yukari ? -1 : 1)
         guard ogeler.indices.contains(hedef) else { return }

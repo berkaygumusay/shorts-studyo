@@ -228,6 +228,7 @@ struct B4OturumlariTestleri {
 
         var iki = gecersiz
         iki.kimlik = "t-ornek00002"
+        iki.is = bir.is  // gruplu taşıma: komşu aynı işten
         liste.ogeler = [bir, iki]
         oturum.okuma.uygula(liste)
         api.ekle("todoGuncelle", .tamam(durum: 200, veri: liste))
@@ -242,9 +243,9 @@ struct B4OturumlariTestleri {
         let oturum = model.todoOturumu()
         var liste = try StudyoJSON.coz(TodoListesi.self, ornek("v3/todolar.json"))
         let onceki = try #require(liste.ogeler.first)
-        let biten = Todo(kimlik: "t-ornek00002", metin: "Biten", bitti: true, is: nil,
+        let biten = Todo(kimlik: "t-ornek00002", metin: "Biten", bitti: true, is: onceki.is,
                          sira: onceki.sira + 1, olusturma: "", guncelleme: "")
-        let tasinan = Todo(kimlik: "t-ornek00003", metin: "Taşınan", bitti: false, is: nil,
+        let tasinan = Todo(kimlik: "t-ornek00003", metin: "Taşınan", bitti: false, is: onceki.is,
                            sira: onceki.sira + 2, olusturma: "", guncelleme: "")
         liste.ogeler = [onceki, biten, tasinan]
         oturum.okuma.uygula(liste)
@@ -260,6 +261,28 @@ struct B4OturumlariTestleri {
         #expect(await bekle { api.cagri("todoGuncelle") == 1 && !oturum.yaziyor })
         #expect(api.todoGuncellemeleri == [.init(kimlik: tasinan.kimlik, metin: nil, bitti: nil, sira: onceki.sira)])
         #expect(oturum.okuma.deger == liste)
+    }
+
+    @Test func todo_tasima_komsuyu_yalniz_ayni_isten_secer() async throws {
+        let model = try await modelYukle(["todolar"])
+        defer { model.durdur() }
+        let oturum = model.todoOturumu()
+        var liste = try StudyoJSON.coz(TodoListesi.self, ornek("v3/todolar.json"))
+        let a1 = Todo(kimlik: "t-ornek00011", metin: "A1", bitti: false, is: "a", sira: 1, olusturma: "", guncelleme: "")
+        let b1 = Todo(kimlik: "t-ornek00012", metin: "B1", bitti: false, is: "b", sira: 2, olusturma: "", guncelleme: "")
+        let a2 = Todo(kimlik: "t-ornek00013", metin: "A2", bitti: false, is: "a", sira: 3, olusturma: "", guncelleme: "")
+        liste.ogeler = [a1, b1, a2]
+        oturum.okuma.uygula(liste)
+
+        // B grubunun tek öğesi: başka işin komşusuyla yer değiştirmez, istek gitmez.
+        oturum.tasi(b1, yukari: true)
+        oturum.tasi(b1, yukari: false)
+        #expect(api.cagri("todoGuncelle") == 0)
+
+        api.ekle("todoGuncelle", .tamam(durum: 200, veri: liste))
+        oturum.tasi(a2, yukari: true)
+        #expect(await bekle { api.cagri("todoGuncelle") == 1 && !oturum.yaziyor })
+        #expect(api.todoGuncellemeleri == [.init(kimlik: a2.kimlik, metin: nil, bitti: nil, sira: a1.sira)])
     }
 
     private func suruklemeListesi() -> KuyrukDurumu {

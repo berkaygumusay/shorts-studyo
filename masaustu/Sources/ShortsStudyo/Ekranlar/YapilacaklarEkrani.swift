@@ -72,7 +72,6 @@ struct YapilacaklarEkrani: View {
 
     @ViewBuilder private func icerik(_ liste: TodoListesi) -> some View {
         let gruplar = todoGruplari(liste: liste, isler: model.durum?.isler ?? [])
-        let siraliAciklar = liste.ogeler.filter { !$0.bitti }.sorted { $0.sira < $1.sira }
         let tamamlananSayisi = gruplar.reduce(0) { $0 + $1.tamamlananlar.count }
 
         if gruplar.isEmpty {
@@ -85,8 +84,8 @@ struct YapilacaklarEkrani: View {
                     grupBasligi(grup)
                     ForEach(grup.aciklar, id: \.kimlik) { todo in
                         TodoSatiri(todo: todo, oturum: oturum,
-                                   yukariEtkin: todo.kimlik != siraliAciklar.first?.kimlik,
-                                   asagiEtkin: todo.kimlik != siraliAciklar.last?.kimlik)
+                                   yukariEtkin: todo.kimlik != grup.aciklar.first?.kimlik,
+                                   asagiEtkin: todo.kimlik != grup.aciklar.last?.kimlik)
                     }
                     TodoOneriSatirlari(oneriler: grup.oneriler, oturum: oturum)
                 }
