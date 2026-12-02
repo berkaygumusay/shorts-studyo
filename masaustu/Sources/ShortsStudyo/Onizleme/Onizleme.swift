@@ -341,7 +341,7 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: uretim.union(bitti)))
         case "uretim", "uretim-hata", "uretim-kontrol-hata", "rapor", "paket":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: uretim))
-        case "ana", "todolar", "kuyruk", "todolar-bos":
+        case "ana", "ana-kuyruk", "ana-kuyruk-surukle", "todolar", "todolar-bos":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: planlama))
         case "galeri", "galeri-hover", "galeri-bos", "galeri-secim", "karsilastir":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: OnizlemeVerileri.kenarYetenekleri.union(["asama_sureleri", "kontrol_yapisal"])))
@@ -429,6 +429,9 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         return .tamam(durum: d, veri: liste)
     }
     func kuyruk() async -> ApiSonuc<KuyrukDurumu> {
+        if let liste = OnizlemeVerileri.anaKuyrukListesi(senaryo: senaryo) {
+            return .tamam(durum: 200, veri: liste)
+        }
         let sonuc = oku("v3/kuyruk.json", KuyrukDurumu.self)
         guard case .tamam(let d, var liste) = sonuc else { return sonuc }
         liste.bekleyenler.append(contentsOf: OnizlemeVerileri.ekKuyrukOgeleri)
@@ -742,6 +745,9 @@ enum Onizleme {
                     let ozellikler = OnizlemeVerileri.kenarYetenekleri.union(["kuyruk"])
                     try await bekle("ana sayfa eylemleri") { ozellikler.allSatisfy { m.yetenek($0) } }
                 }
+                if OnizlemeVerileri.anaKuyrukSenaryolari.contains(ad) {
+                    try await bekle("kuyruk yeteneği") { m.yetenek("kuyruk") }
+                }
                 if galeriSenaryosu {
                     try await bekle("galeri yetenekleri") { m.yetenek("kontrol_yapisal") && m.yetenek("asama_sureleri") }
                 }
@@ -825,6 +831,7 @@ enum Onizleme {
             .environment(\.onizlemeGorseli, { OnizlemeGorselleri.resim(anahtar: $0, oran: $1) })
             .environment(\.zorlaHal, s.hal ?? (["ana-hover", "galeri-hover"].contains(ad) ? .hover : nil))
             .environment(\.anaOynatmaOnizlemesi, ad == "ana-oynatma")
+            .environment(\.anaKuyrukEklemeHedefi, ad == "ana-kuyruk-surukle" ? OnizlemeVerileri.anaKuyruk.bekleyenler.dropFirst(2).first?.etiket : nil)
             .environment(\.onizlemePaletSorgusu, ad == "palet-sonuc" ? "gizem" : (ad == "palet-bos" ? "zzz" : nil))
             .environment(\.galeriOnizlemeBaslangici, OnizlemeVerileri.galeriBaslangici(senaryo: ad))
             .environment(\.kitaplikOnizlemeBaslangici, kitaplikBaslangici)

@@ -54,7 +54,7 @@ struct KenarBolumTestleri {
             case .paket: #expect(k.bolum == .video)
             case .ana, .yeni, .galeri: Issue.record("kayıt rotası ana/yeni/galeri olamaz")
             case .kitaplik: Issue.record("kayıt rotası kitaplık olamaz")
-            case .yapilacaklar, .kuyruk: Issue.record("kayıt rotası yapılacaklar ya da kuyruk olamaz")
+            case .yapilacaklar: Issue.record("kayıt rotası yapılacaklar olamaz")
             }
         }
     }
@@ -614,6 +614,21 @@ struct AnaSayfaModeliTestleri {
         m.rota = .paket("2026-11-21-bigfoot")
         #expect(m.anaSayfa.ilerleme == nil)                                // ayrılınca gizlenir
         m.durdur()
+    }
+
+    @Test func kenar_gorunurken_ilerleme_baska_ekranda_da_okunur() async {
+        let saat = SahteSaat()
+        let m = StudyoModeli(api: api, aralik: .seconds(3), zamanAsimi: .seconds(10), uyu: saat.uyu)
+        defer { m.durdur() }
+        m.rota = .galeri
+        api.ekle("durum", .tamam(durum: 200, veri: durum()))
+        api.ekle("isOku", yanit([.onay: .bitti]))
+        m.baslat()
+        #expect(await bekle { m.durum != nil })
+        m.kenarIlerlemesiGorunur(true)
+        #expect(await bekle { m.anaSayfa.ilerleme?.ad == "is-a" })
+        m.kenarIlerlemesiGorunur(false)
+        #expect(m.anaSayfa.ilerleme == nil)
     }
 
     @Test func kare_yukleyiciler_sinirli_en_eski_birakilir() async {

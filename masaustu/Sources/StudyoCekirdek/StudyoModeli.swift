@@ -37,13 +37,23 @@ public final class StudyoModeli {
     public private(set) var ulasilamiyor = false
     public private(set) var hata: String?
     public private(set) var turler: [TurBilgisi] = []
-    /// Ana sayfa dışına çıkınca ilerleme okuması durur (imza sıfırlanır); döndüğünde güncel durumla yeniden başlar.
     public var rota: Rota = .ana {
-        didSet { if rota != oldValue { anaSayfa.durumDegisti(rota == .ana ? durum : nil) } }
+        didSet { if rota != oldValue { ilerlemeDurumunuYenile() } }
+    }
+    @ObservationIgnored private var kenarIlerlemesiAcik = false
+
+    public func kenarIlerlemesiGorunur(_ gorunur: Bool) {
+        guard kenarIlerlemesiAcik != gorunur else { return }
+        kenarIlerlemesiAcik = gorunur
+        ilerlemeDurumunuYenile()
+    }
+
+    private func ilerlemeDurumunuYenile() {
+        anaSayfa.durumDegisti(rota == .ana || kenarIlerlemesiAcik ? durum : nil)
     }
     /// API v3 yetenekleri (`/api/yetenekler`). Okunamadı/404 ise boş küme: özellik gizli.
     public private(set) var yetenekler: Yetenekler = .bos
-    /// Ana sayfanın canlı verisi (yalnız çalışan işin ilerlemesi ve görünür kareler).
+    /// Ana sayfa ve kenarın paylaştığı çalışan iş ilerlemesi, ayrıca görünür kareler.
     public let anaSayfa: AnaSayfaModeli
     @ObservationIgnored public let taslaklar: TaslakDeposu
     /// "Önceki videolar" bölümü: yoklamaya katılmaz (sunucu hazır olunca, bir iş bitince ve pencere öne gelince okunur).
@@ -392,7 +402,7 @@ public final class StudyoModeli {
             hata = nil
             turleriOku()
             yetenekleriOku()
-            anaSayfa.durumDegisti(rota == .ana ? v : nil)
+            ilerlemeDurumunuYenile()
         case .yanit(.hata(let d, let ileti)):
             if d == 0 {
                 ulasilamiyor = true

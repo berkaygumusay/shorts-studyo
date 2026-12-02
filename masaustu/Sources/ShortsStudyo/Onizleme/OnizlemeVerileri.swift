@@ -53,6 +53,27 @@ enum OnizlemeVerileri {
                     sira: 2, asama: nil, tahminMs: nil),
     ]
 
+    private static let anaKuyrukTemel = KuyrukDurumu(
+        calisan: KuyrukOgesi(etiket: "is:is-rdr2-gizem", tur: "is", ad: "is-rdr2-gizem", baslik: "RDR2 gizemi",
+                             sira: 0, asama: "uretim", tahminMs: nil),
+        bekleyenler: ekKuyrukOgeleri)
+
+    static let anaKuyruk = KuyrukDurumu(calisan: anaKuyrukTemel.calisan, bekleyenler: anaKuyrukTemel.bekleyenler + [
+        KuyrukOgesi(etiket: "varyant:is-gta6-ufo:v-2", tur: "varyant", ad: "v-2", baslik: "GTA 6 UFO varyantı",
+                    sira: 3, asama: nil, tahminMs: 120_000),
+        KuyrukOgesi(etiket: "bakim:temizle", tur: "bakim", ad: nil, baslik: "Geçici dosyalar",
+                    sira: 4, asama: nil, tahminMs: nil),
+        KuyrukOgesi(etiket: "muzik:parca", tur: "muzik", ad: nil, baslik: "Ambiyans parçası",
+                    sira: 5, asama: nil, tahminMs: 14_000),
+        KuyrukOgesi(etiket: "taslak:is-rdr2-kanit", tur: "taslak", ad: "is-rdr2-kanit", baslik: "RDR2 ayak izi",
+                    sira: 6, asama: nil, tahminMs: nil),
+    ])
+
+    static func anaKuyrukListesi(senaryo: String?) -> KuyrukDurumu? {
+        if let senaryo, anaKuyrukSenaryolari.contains(senaryo) { return anaKuyruk }
+        return anaVeriSenaryosu(senaryo) == "ana" ? anaKuyrukTemel : nil
+    }
+
     static let ekVaryant = Varyant(kimlik: "v-2", kanca: "There's a strange sound in Red Dead Redemption 2.",
                                    durum: "eski", sureSn: nil, kontrol: nil, hata: nil, medya: nil, olusturma: olusturma)
 
@@ -172,12 +193,13 @@ enum OnizlemeVerileri {
     static let kenarGorunumleri: [String: KenarGorunumu] = ["kenar-gizli": .gizli, "kenar-ustte": .ustte]
     static let kenarYetenekleri: Set<String> = ["is_sil", "is_yeniden_adlandir", "paket_sil"]
     static let anaEtkilesimSenaryolari = ["kabuk", "ana-hover", "ana-oynatma"]
+    static let anaKuyrukSenaryolari = ["ana-kuyruk", "ana-kuyruk-surukle"]
     static let anaSenaryolari = ["ana", "ana-bos", "ana-yukleniyor", "ana-hata", "ana-uzun", "yalniz-bekleyen", "yalniz-suren",
-                                 "palet-sonuc", "palet-bos", "kenar-uzun"] + anaEtkilesimSenaryolari + kenarSenaryolari + kenarGorunumleri.keys.sorted()
+                                 "palet-sonuc", "palet-bos", "kenar-uzun"] + anaKuyrukSenaryolari + anaEtkilesimSenaryolari + kenarSenaryolari + kenarGorunumleri.keys.sorted()
     static let galeriSenaryolari = ["galeri", "galeri-hover", "galeri-bos", "galeri-secim", "karsilastir"]
     static let kitaplikSenaryolari = ["stiller", "marka", "muzik", "muzik-bos"]
     static let metinKitaplikSenaryolari = ["metin", "metin-muzik-onay"]
-    static let planlamaRotalari: [String: Rota] = ["todolar": .yapilacaklar, "kuyruk": .kuyruk, "todolar-bos": .yapilacaklar]
+    static let planlamaRotalari: [String: Rota] = ["todolar": .yapilacaklar, "todolar-bos": .yapilacaklar]
 
     static func isKitaplikOnizlemeMuzigi(senaryo: String) -> String? {
         senaryo == "metin-muzik-onay" ? "m-ornek00001" : nil
@@ -232,7 +254,8 @@ enum OnizlemeVerileri {
                            kesifOzeti("kesif-d4", .turBekliyor, elden, "2026-11-22T11:00:00.000Z")],
                 isler: [kesifOyunKaresi, isOzeti("is-gta6-ufo", "GTA 6 UFO", gta, .bitti, .bitti, "2026-11-24T18:00:00.000Z")],
                 sira: Sira(calisan: nil, bekleyenler: []), diskBosGb: 42.5, kilitli: false)
-        case "ana", "palet-sonuc", "palet-bos", "galeri", "galeri-secim", "karsilastir":
+        case "ana", "ana-kuyruk", "ana-kuyruk-surukle", "palet-sonuc", "palet-bos", "galeri", "galeri-secim", "karsilastir":
+            let kuyruk = anaKuyrukListesi(senaryo: senaryo) ?? anaKuyrukTemel
             return DurumYaniti(
                 kesifler: [kesifOzeti("kesif-a1", .konuBekliyor, rdr2, "2026-11-25T09:00:00.000Z"),
                            kesifOzeti("kesif-b2", .turBekliyor, gta, "2026-11-25T08:00:00.000Z"),
@@ -246,7 +269,7 @@ enum OnizlemeVerileri {
                         isOzeti("is-ufo-2", "GTA 6 UFO görüntüsü", gta, .bitti, .bitti, "2026-11-23T15:00:00.000Z"),
                         isOzeti("is-rdr2-kanit", "RDR2 ayak izi", rdr2, .hata, .uretim, "2026-11-23T10:10:00.000Z", adim: .kontrol),
                         isOzeti("is-elden-golge", "Elden Ring gölge", elden, .durduruldu, .uretim, "2026-11-22T12:00:00.000Z", kesif: "kesif-d4")],
-                sira: Sira(calisan: "is:is-rdr2-gizem", bekleyenler: ["is:is-gta6-yeni", "kesif:kesif-c3"]),
+                sira: Sira(calisan: kuyruk.calisan?.etiket, bekleyenler: kuyruk.bekleyenler.map(\.etiket)),
                 diskBosGb: 42.5, kilitli: false)
         case "yalniz-bekleyen":
             return DurumYaniti(
@@ -254,7 +277,7 @@ enum OnizlemeVerileri {
                            kesifOzeti("kesif-b2", .turBekliyor, gta, "2026-11-25T08:00:00.000Z")],
                 isler: [isOzeti("is-zelda-kule", "Zelda kule gizemi", zelda, .bekliyor, .metinOnayi, "2026-11-24T07:00:00.000Z")],
                 sira: Sira(calisan: nil, bekleyenler: []), diskBosGb: 42.5, kilitli: false)
-        case "todolar", "todolar-bos", "kuyruk":
+        case "todolar", "todolar-bos":
             return DurumYaniti(
                 kesifler: [kesifOzeti("kesif-c3", .taraniyor, hades, olusturma)],
                 isler: [isOzeti("rdr2-ornek-konu", "Örnek konu", rdr2, .calisiyor, .uretim, olusturma),
@@ -306,7 +329,7 @@ enum OnizlemeVerileri {
     /// Önizleme senaryosuna göre önceki videolar; nil ise fikstür (`paketler.json`).
     static func anaPaketler(senaryo: String?) -> PaketListesi? {
         switch anaVeriSenaryosu(senaryo) {
-        case "ana", "palet-sonuc", "palet-bos", "galeri", "galeri-secim", "karsilastir":
+        case "ana", "ana-kuyruk", "ana-kuyruk-surukle", "palet-sonuc", "palet-bos", "galeri", "galeri-secim", "karsilastir":
             // Kare anahtarı = paket kimliği; kimlikler sentetik karelerde farklı sahnelere düşecek biçimde seçildi.
             return PaketListesi(paketler: [PaketOzeti(kimlik: "2026-11-21-bigfoot", ad: "bigfoot", tarih: "2026-11-21"),
                                            PaketOzeti(kimlik: "2026-11-20-yeti", ad: "yeti", tarih: "2026-11-20"),

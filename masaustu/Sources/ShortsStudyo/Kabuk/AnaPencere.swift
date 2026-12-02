@@ -63,6 +63,9 @@ private struct KabukIcerigi: View {
                 rapor: rapor, silme: silme, kilitli: kilitli
             )
         }
+        .onChange(of: gorunum != .gizli, initial: true) { _, gorunur in
+            model.kenarIlerlemesiGorunur(gorunur)
+        }
         .onChange(of: gorunum) { (_: KenarGorunumu, yeni: KenarGorunumu) in
             if yeni != .ustte {
                 kenarKapatma?.cancel()
@@ -74,6 +77,7 @@ private struct KabukIcerigi: View {
             else if onceki { odakSifirla(in: kapsam) }
         }
         .onDisappear {
+            model.kenarIlerlemesiGorunur(false)
             kenarKapatma?.cancel()
             uygulama.kenarGeciciKapat()
         }

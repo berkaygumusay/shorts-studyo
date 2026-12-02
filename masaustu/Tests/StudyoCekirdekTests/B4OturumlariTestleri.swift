@@ -22,13 +22,13 @@ struct B4OturumlariTestleri {
     let api = SahteAPI()
     let saat = SahteSaat()
 
-    private func modelYukle(_ ozellikler: Set<String>) async throws -> StudyoModeli {
+    private func modelYukle(_ ozellikler: Set<String>, kilitli: Bool = false) async throws -> StudyoModeli {
         let model = StudyoModeli(api: api, uyu: saat.uyu)
         let yetenekler = Yetenekler(surum: 3, ozellikler: ozellikler)
         api.ekle("yetenekler", .tamam(durum: 200, veri: yetenekler))
-        api.ekle("durum", .tamam(durum: 200, veri: durumYaniti()))
+        api.ekle("durum", .tamam(durum: 200, veri: durumYaniti(kilitli: kilitli)))
         model.baslat()
-        let yuklendi = await bekle { model.yetenekler == yetenekler }
+        let yuklendi = await bekle { model.yetenekler == yetenekler && model.durum != nil }
         if !yuklendi { model.durdur() }
         try #require(yuklendi)
         return model
@@ -260,6 +260,83 @@ struct B4OturumlariTestleri {
         #expect(await bekle { api.cagri("todoGuncelle") == 1 && !oturum.yaziyor })
         #expect(api.todoGuncellemeleri == [.init(kimlik: tasinan.kimlik, metin: nil, bitti: nil, sira: onceki.sira)])
         #expect(oturum.okuma.deger == liste)
+    }
+
+    private func suruklemeListesi() -> KuyrukDurumu {
+        KuyrukDurumu(calisan: nil, bekleyenler: [
+            KuyrukOgesi(etiket: "is:a", tur: "is", ad: "a", baslik: nil, sira: 1, asama: nil, tahminMs: nil),
+            KuyrukOgesi(etiket: "bakim:b", tur: "bakim", ad: nil, baslik: nil, sira: 0, asama: nil, tahminMs: nil),
+            KuyrukOgesi(etiket: "kesif:c", tur: "kesif", ad: "c", baslik: nil, sira: 2, asama: nil, tahminMs: nil),
+        ])
+    }
+
+    @Test func surukleme_tam_kumeyi_gonderir_yaniti_bekler_ve_durumu_yeniler() async throws {
+        let model = try await modelYukle(["kuyruk"])
+        defer { model.durdur() }
+        let oturum = model.kuyrukOturumu()
+        let onceki = suruklemeListesi()
+        oturum.okuma.uygula(onceki)
+        var yanit = onceki
+        yanit.bekleyenler = [onceki.bekleyenler[1], onceki.bekleyenler[2], onceki.bekleyenler[0]]
+        yanit.bekleyenler[1].sira = 1
+        yanit.bekleyenler[2].sira = 2
+        let kapi = Kapi()
+        defer { kapi.ac() }
+        api.ekle("kuyrukSirala", .tamam(durum: 200, veri: yanit), kapi: kapi)
+        api.ekle("kuyruk", .tamam(durum: 200, veri: yanit))
+        api.ekle("durum", .tamam(durum: 200, veri: durumYaniti(bekleyenler: ["bakim:b", "kesif:c", "is:a"])))
+
+        oturum.surukle(tasinan: "is:a", hedef: "kesif:c", sonrasina: true)
+        try #require(await bekle { api.cagri("kuyrukSirala") == 1 })
+        #expect(oturum.okuma.deger == onceki)
+        #expect(oturum.siralama.bekliyor)
+        oturum.surukle(tasinan: "kesif:c", hedef: "is:a", sonrasina: false)
+        await yarat()
+        #expect(api.kuyrukSiralamalari == [["bakim:b", "kesif:c", "is:a"]])
+
+        kapi.ac()
+        #expect(await bekle { oturum.okuma.deger == yanit && api.cagri("kuyruk") == 1 && api.cagri("durum") == 2 })
+        #expect(!oturum.siralama.bekliyor)
+    }
+
+    @Test func surukleme_kilitliyken_istek_atmaz() async throws {
+        let model = try await modelYukle(["kuyruk"], kilitli: true)
+        defer { model.durdur() }
+        let oturum = model.kuyrukOturumu()
+        oturum.okuma.uygula(suruklemeListesi())
+
+        oturum.surukle(tasinan: "kesif:c", hedef: "is:a", sonrasina: false)
+        await yarat()
+        #expect(api.kuyrukSiralamalari.isEmpty)
+    }
+
+    @Test func surukleme_okunmamis_listeden_veya_calisan_ogeden_istek_atmaz() async throws {
+        let model = try await modelYukle(["kuyruk"])
+        defer { model.durdur() }
+        let oturum = model.kuyrukOturumu()
+        oturum.surukle(tasinan: "kesif:c", hedef: "is:a", sonrasina: false)
+        oturum.okuma.uygula(suruklemeListesi())
+
+        oturum.surukle(tasinan: "bakim:b", hedef: "kesif:c", sonrasina: true)
+        oturum.surukle(tasinan: "kesif:c", hedef: "bakim:b", sonrasina: false)
+        await yarat()
+        #expect(api.kuyrukSiralamalari.isEmpty)
+    }
+
+    @Test func surukleme_409_sonrasi_yeniden_okunur() async throws {
+        let model = try await modelYukle(["kuyruk"])
+        defer { model.durdur() }
+        let oturum = model.kuyrukOturumu()
+        let onceki = suruklemeListesi()
+        oturum.okuma.uygula(onceki)
+        let yeni = KuyrukDurumu(calisan: onceki.bekleyenler[1], bekleyenler: [onceki.bekleyenler[2]])
+        api.ekle("kuyrukSirala", ApiSonuc<KuyrukDurumu>.hata(durum: 409, ileti: "kuyruk_degisti"))
+        api.ekle("kuyruk", .tamam(durum: 200, veri: yeni))
+
+        oturum.surukle(tasinan: "kesif:c", hedef: "is:a", sonrasina: false)
+        #expect(await bekle { oturum.okuma.deger == yeni })
+        #expect(oturum.hata == "Kuyruk bu arada değişti; yeniden okundu")
+        #expect(api.cagri("kuyrukSirala") == 1 && api.cagri("kuyruk") == 1)
     }
 
     @Test func kuyruk_409_sonrasi_yeniden_okunur() async throws {

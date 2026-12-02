@@ -402,6 +402,12 @@ public final class AnaSayfaModeli {
 
     deinit { gorev?.cancel() }
 
+    /// Okunmuş ilerleme yalnız ait olduğu kayıt için gösterilir.
+    public func ilerleme(kayit: KenarKaydi) -> IsIlerlemesi? {
+        guard case .isKaydi(let ad) = kayit.rota, let ilerleme, ilerleme.ad == ad else { return nil }
+        return ilerleme
+    }
+
     /// İlerleme okumasını gerektiren işin adı ve imzası: yalnız `is:` önekli çalışan iş ve durumda satırı olan.
     static func calisanIs(_ d: DurumYaniti?) -> (ad: String, imza: String)? {
         guard let d, let c = d.sira.calisan, let ad = siraIsAdi(c), let i = d.isler.first(where: { $0.ad == ad }) else { return nil }

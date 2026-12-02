@@ -10,6 +10,14 @@ extension EnvironmentValues {
     }
 }
 
+private struct AnaKuyrukEklemeAnahtari: EnvironmentKey { static let defaultValue: String? = nil }
+extension EnvironmentValues {
+    var anaKuyrukEklemeHedefi: String? {
+        get { self[AnaKuyrukEklemeAnahtari.self] }
+        set { self[AnaKuyrukEklemeAnahtari.self] = newValue }
+    }
+}
+
 /// Ana sayfa. Kahraman `switch` dışındadır: yükleniyor, dolu ve boş
 /// hâller arasında kimliği, yazılan metni, odağı ve isteği korunur. İçerik `anaSayfa(durum:paketler:)` saf türetiminden gelir.
 /// Düzen 12 sütunlu ızgara (oluk 16); içerik genişliği tam dolar.
@@ -19,6 +27,7 @@ struct AnaSayfaEkrani: View {
     @Environment(\.sayfaPayi) private var pay
     @Environment(\.accessibilityReduceMotion) private var azalt
     @Environment(\.anaOynatmaOnizlemesi) private var oynatmaOnizlemesi
+    @Environment(\.anaKuyrukEklemeHedefi) private var onizlemeEklemeHedefi
     @FocusState private var odakliAfis: Rota?
     @State private var oynayan: Rota?
     @State private var video = VideoYoneticisi()
@@ -36,8 +45,11 @@ struct AnaSayfaEkrani: View {
 
     var body: some View {
         let paketler = model.paketListesi
-        let durum = anaSayfaDurumu(durum: model.durum, ulasilamiyor: model.ulasilamiyor, hata: model.hata,
-                                   paketlerYuklendi: paketler.yuklendi, paketler: paketler.paketler)
+        let temelDurum = anaSayfaDurumu(durum: model.durum, ulasilamiyor: model.ulasilamiyor, hata: model.hata,
+                                       paketlerYuklendi: paketler.yuklendi, paketler: paketler.paketler)
+        let kayitlar = kenarBolumleri(durum: model.durum, paketler: paketler.paketler).tumu
+        let suren = AnaKuyrukIcerigi(kayitlar: kayitlar, liste: kuyruk.okuma.deger, yetenekVar: model.yetenek("kuyruk"))
+        let durum: AnaSayfaDurumu = model.durum != nil && suren.gorunur ? .dolu : temelDurum
         let sayfa: AnaSayfa? = durum == .dolu ? anaSayfa(durum: model.durum, paketler: paketler.paketler) : nil
         GeometryReader { g in
             let en = max(0, g.size.width - 2 * pay)
@@ -55,7 +67,7 @@ struct AnaSayfaEkrani: View {
                     case .bos:
                         AnaSayfaAdimlari(genislik: kahramanEn).padding(.top, Tema.Bosluk.xxl + Tema.Bosluk.s)
                     case .dolu:
-                        if let s = sayfa { icerik(s, en: en, govde: g.size.height).padding(.top, Tema.Boy.bolumAra) }
+                        if let s = sayfa { icerik(s, suren: suren, en: en, govde: g.size.height).padding(.top, Tema.Boy.bolumAra) }
                     }
                 }
                 .padding(.horizontal, pay)
@@ -73,7 +85,7 @@ struct AnaSayfaEkrani: View {
             kuyruk.okuma.durdur()
         }
         .onChange(of: model.yetenek("kuyruk")) { kuyruk.okuma.baslat() }
-        .onChange(of: model.durum?.sira) { kuyruk.okuma.yenile() }
+        .onChange(of: model.durum) { kuyruk.okuma.yenile() }
         .onChange(of: kuyruk.hata) { onceki, hata in
             if let hata {
                 uygulama.eylemHatasi = hata
@@ -121,19 +133,19 @@ struct AnaSayfaEkrani: View {
     // MARK: Dolu içerik
 
     @ViewBuilder
-    private func icerik(_ s: AnaSayfa, en: CGFloat, govde: CGFloat) -> some View {
+    private func icerik(_ s: AnaSayfa, suren: AnaKuyrukIcerigi, en: CGFloat, govde: CGFloat) -> some View {
         let bekleyen = Array(s.bekleyenler.prefix(Self.bekleyenEnCok))
-        let iki = en >= Tema.Boy.anaIkiSutun && !bekleyen.isEmpty && !s.surenler.isEmpty
+        let iki = en >= Tema.Boy.anaIkiSutun && !bekleyen.isEmpty && suren.gorunur
         VStack(alignment: .leading, spacing: Tema.Boy.bolumAra) {
             if iki {
                 // bekleyen:canlı = 7:5 sütun
                 HStack(alignment: .top, spacing: oluk) {
                     bekleyenBolumu(bekleyen, toplam: s.bekleyenler.count, genislik: AnaMetin.izgaraGenisligi(7, toplam: en, oluk: oluk))
-                    surenBolumu(s.surenler, genislik: AnaMetin.izgaraGenisligi(5, toplam: en, oluk: oluk))
+                    surenBolumu(suren, genislik: AnaMetin.izgaraGenisligi(5, toplam: en, oluk: oluk))
                 }
             } else {
                 if !bekleyen.isEmpty { bekleyenBolumu(bekleyen, toplam: s.bekleyenler.count, genislik: en) }
-                if !s.surenler.isEmpty { surenBolumu(s.surenler, genislik: en) }
+                if suren.gorunur { surenBolumu(suren, genislik: en) }
             }
             if !s.sonVideolar.isEmpty { videoRafi(s.sonVideolar, toplam: s.sonVideoToplam, en: en, govde: govde) }
         }
@@ -167,12 +179,11 @@ struct AnaSayfaEkrani: View {
         .frame(width: genislik, alignment: .topLeading)
     }
 
-    private func surenBolumu(_ k: [KenarKaydi], genislik: CGFloat) -> some View {
-        let canli = k.first { $0.kayitIsareti == .suruyor }
-        return VStack(alignment: .leading, spacing: Tema.Bosluk.s + 2) {
-            baslik("Sürüyor", k.count)
-            SurenKarti(model: model, kuyruk: kuyruk, canli: canli, ilerleme: canli.flatMap { ilerleme($0) },
-                       sirada: k.filter { $0.id != canli?.id }, git: uygulama.git, adlandir: uygulama.kenardaBaslikDuzenle)
+    private func surenBolumu(_ icerik: AnaKuyrukIcerigi, genislik: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: Tema.Bosluk.s + 2) {
+            baslik("Sürüyor", icerik.adet)
+            SurenKarti(model: model, kuyruk: kuyruk, icerik: icerik, git: uygulama.git,
+                       adlandir: uygulama.kenardaBaslikDuzenle, onizlemeEklemeHedefi: onizlemeEklemeHedefi)
         }
         .frame(width: genislik, alignment: .topLeading)
     }
@@ -219,12 +230,6 @@ struct AnaSayfaEkrani: View {
     private func oynatmayiKapat() {
         video.kapat()
         oynayan = nil
-    }
-
-    /// Yalnız çalışan işin okunmuş ilerlemesi; başka satırda ya da okuma yokken nil (uydurulmaz).
-    private func ilerleme(_ k: KenarKaydi) -> IsIlerlemesi? {
-        guard case .isKaydi(let ad) = k.rota, let i = model.anaSayfa.ilerleme, i.ad == ad else { return nil }
-        return i
     }
 }
 

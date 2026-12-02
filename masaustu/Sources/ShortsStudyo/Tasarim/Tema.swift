@@ -217,6 +217,7 @@ enum Tema {
         static let kanitNokta: CGFloat = 6, kanitNoktaAralik: CGFloat = 3
         static let kareEtiketYatayPay: CGFloat = 6, kareEtiketDikeyPay: CGFloat = 2
         static let canliKart: CGFloat = 176, canliKare: CGFloat = 99, canliCubuk: CGFloat = 5, canliIcPay: CGFloat = 20, sSatir: CGFloat = 30
+        static let kuyrukCizgi: CGFloat = 2, kuyrukTutamak: CGFloat = 24, kuyrukSiraEn: CGFloat = 20
         static let afisEnAz: CGFloat = 128, afisEnCok: CGFloat = 200, eylemCagrisi: CGFloat = 30, adimKart: CGFloat = 168
         static let galeriAfisEn: CGFloat = 168, galeriAramaEnCok: CGFloat = 360, galeriOynaticiEnCok: CGFloat = 240
         static let galeriAramaEnAz: CGFloat = 144, galeriSuzgecEnCok: CGFloat = 112

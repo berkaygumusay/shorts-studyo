@@ -265,10 +265,11 @@ public struct KuyrukOgesi: Codable, Equatable, Sendable {
     public var sira: Int
     public var asama: String?
     public var tahminMs: Int?
+    public var serit: String?
 
-    enum CodingKeys: String, CodingKey { case etiket, tur, ad, baslik, sira, asama, tahminMs = "tahmin_ms" }
+    enum CodingKeys: String, CodingKey { case etiket, tur, ad, baslik, sira, asama, serit, tahminMs = "tahmin_ms" }
 
-    public init(etiket: String, tur: String, ad: String?, baslik: String?, sira: Int, asama: String?, tahminMs: Int?) {
+    public init(etiket: String, tur: String, ad: String?, baslik: String?, sira: Int, asama: String?, tahminMs: Int?, serit: String? = nil) {
         self.etiket = etiket
         self.tur = tur
         self.ad = ad
@@ -276,6 +277,7 @@ public struct KuyrukOgesi: Codable, Equatable, Sendable {
         self.sira = sira
         self.asama = asama
         self.tahminMs = tahminMs
+        self.serit = serit
     }
 }
 

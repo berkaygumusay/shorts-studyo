@@ -64,6 +64,9 @@ final class SahteAPI: StudyoAPI, @unchecked Sendable {
     private var _todoEklemeleri: [TodoEkleme] = []
     private var _todoGuncellemeleri: [TodoGuncelleme] = []
 
+    private var _kuyrukSiralamalari: [[String]] = []
+    var kuyrukSiralamalari: [[String]] { kilit.withLock { _kuyrukSiralamalari } }
+
     struct TodoEkleme: Equatable { var metin: String; var isAdi: String? }
     struct TodoGuncelleme: Equatable { var kimlik: String; var metin: String?; var bitti: Bool?; var sira: Int? }
     var todoEklemeleri: [TodoEkleme] { kilit.withLock { _todoEklemeleri } }
@@ -146,7 +149,10 @@ final class SahteAPI: StudyoAPI, @unchecked Sendable {
         return await yanitla("todoGuncelle")
     }
     func todoSil(kimlik: String) async -> ApiSonuc<TodoListesi> { await yanitla("todoSil") }
-    func kuyrukSirala(etiketler: [String]) async -> ApiSonuc<KuyrukDurumu> { await yanitla("kuyrukSirala") }
+    func kuyrukSirala(etiketler: [String]) async -> ApiSonuc<KuyrukDurumu> {
+        kilit.withLock { _kuyrukSiralamalari.append(etiketler) }
+        return await yanitla("kuyrukSirala")
+    }
     func varyantUret(ad: String, kanca: String) async -> ApiSonuc<VaryantListesi> { await yanitla("varyantUret") }
     func cekimYeniden(ad: String, sira: Int, not: String) async -> ApiSonuc<IsKaydi> { await yanitla("cekimYeniden") }
     func metinDuzelt(ad: String, not: String) async -> ApiSonuc<IsKaydi> {

@@ -265,44 +265,9 @@ struct BekleyenKarti: View {
     }
 }
 
-/// Sürüyor: üstte canlı iş, ardından kuyruktaki kayıtlar.
-struct SurenKarti: View {
+struct CanliKayitSatiri: View {
     let model: StudyoModeli
-    let kuyruk: KuyrukOturumu
-    let canli: KenarKaydi?
-    let ilerleme: IsIlerlemesi?
-    let sirada: [KenarKaydi]
-    let git: (Rota) -> Void
-    let adlandir: (String) -> Void
-
-    var body: some View {
-        VStack(spacing: 0) {
-            if let canli { satir(canli, canli: true) }
-            ForEach(Array(sirada.prefix(3).enumerated()), id: \.element.id) { i, kayit in
-                if i > 0 || canli != nil { Tema.kartCizgi.frame(height: Tema.Boy.anaAyirac) }
-                satir(kayit, canli: false)
-            }
-            if sirada.count > 3 {
-                Text(verbatim: "\(sirada.count - 3) kayıt daha sırada.").font(Tema.Yazi.kucuk).foregroundStyle(Tema.ortaGumus)
-                    .padding(.horizontal, Tema.Bosluk.l).padding(.bottom, Tema.Bosluk.s)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .yukseltiKabi()
-    }
-
-    private func satir(_ kayit: KenarKaydi, canli: Bool) -> some View {
-        SiradaSatiri(model: model, kuyruk: kuyruk, kayit: kayit, canli: canli,
-                     ilerleme: canli ? ilerleme : nil, git: git, adlandir: adlandir)
-    }
-}
-
-/// Canlı işte ve sıradaki kayıtlarda ortak gezinme ve menü.
-struct SiradaSatiri: View {
-    let model: StudyoModeli
-    let kuyruk: KuyrukOturumu
     let kayit: KenarKaydi
-    let canli: Bool
     let ilerleme: IsIlerlemesi?
     let git: (Rota) -> Void
     let adlandir: (String) -> Void
@@ -319,51 +284,17 @@ struct SiradaSatiri: View {
     }
 
     var body: some View {
-        Group {
-            if canli {
-                canliSatir
-                    .overlay(alignment: .topTrailing) {
-                        eylemler
-                            .fixedSize()
-                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { eylemGenisligi = $0 }
-                            .padding(.trailing, Tema.Boy.canliIcPay)
-                            .padding(.top, Tema.Boy.canliIcPay)
-                    }
-            } else {
-                HStack(spacing: 0) {
-                    kuyrukSatiri
-                    eylemler
-                        .padding(.leading, Tema.Bosluk.xs)
-                        .padding(.trailing, Tema.Bosluk.l)
-                        .frame(width: eylemlerGorunur ? nil : 0)
-                }
+        canliSatir
+            .overlay(alignment: .topTrailing) {
+                eylemler
+                    .fixedSize()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { eylemGenisligi = $0 }
+                    .padding(.trailing, Tema.Boy.canliIcPay)
+                    .padding(.top, Tema.Boy.canliIcPay)
             }
-        }
-        .contentShape(Rectangle())
-        .onHover { uzerinde = $0 }
-        .contextMenu { menuOgeleri() }
-    }
-
-    private var kuyrukSatiri: some View {
-        let durum = kayit.kayitIsareti == .sirada ? AnaMetin.sirada(kayit) : AnaMetin.surenAdi(kayit, ilerleme: nil)
-        return Button { git(kayit.rota) } label: {
-            HStack(spacing: Tema.Bosluk.m) {
-                KayitIsaretiGorunumu(isaret: kayit.kayitIsareti)
-                Text(verbatim: kayit.ad).font(Tema.Yazi.ikincil).foregroundStyle(Tema.acik).lineLimit(1).truncationMode(.tail)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if !eylemlerGorunur {
-                    Text(verbatim: durum).font(Tema.Yazi.kucuk).foregroundStyle(Tema.ortaGumus).lineLimit(1).fixedSize()
-                }
-            }
-            .padding(.leading, Tema.Bosluk.l)
-            .padding(.trailing, eylemlerGorunur ? Tema.Bosluk.s : Tema.Bosluk.l)
-            .frame(height: Tema.Boy.sSatir)
-        }
-        .buttonStyle(KartIciStili()).focusEffectDisabled()
-        .focused($odak, equals: .satir)
-        .help(Text(verbatim: kayit.ad))
-        .accessibilityLabel(Text(verbatim: "\(kayit.kayitIsareti.erisilebilirlik), \(kayit.ad), \(durum)"))
-        .accessibilityActions { menuOgeleri(yalnizEtkin: true) }
+            .contentShape(Rectangle())
+            .onHover { uzerinde = $0 }
+            .contextMenu { menuOgeleri() }
     }
 
     private var canliSatir: some View {
@@ -406,7 +337,7 @@ struct SiradaSatiri: View {
         .focused($odak, equals: .satir)
         .help(Text(verbatim: kayit.ad))
         .accessibilityLabel(Text(verbatim: [kayit.kayitIsareti.erisilebilirlik, kayit.ad, adim, sonra.map { "sonra \($0)" }, sayac].compactMap { $0 }.joined(separator: ", ")))
-        .accessibilityActions { menuOgeleri(yalnizEtkin: true) }
+        .accessibilityActions { menuOgeleri() }
     }
 
     private var eylemler: some View {
@@ -429,29 +360,12 @@ struct SiradaSatiri: View {
     }
 
     @ViewBuilder
-    private func menuOgeleri(yalnizEtkin: Bool = false) -> some View {
+    private func menuOgeleri() -> some View {
         devamDugmesi
-        if let etiket = kuyrukEtiketi, let liste = kuyruk.okuma.deger,
-           liste.bekleyenler.contains(where: { $0.etiket == etiket }) {
-            let etkin = !kuyruk.siralama.bekliyor && liste.bekleyenler.first?.etiket != etiket
-            if !yalnizEtkin || etkin {
-                Button("Sıranın başına al") { kuyruk.basaAl(etiket: etiket) }
-                    .disabled(!etkin)
-            }
-        }
         if !model.kilitli, case .isKaydi(let ad) = kayit.rota,
            kenarMenusu(kayit: kayit, durum: model.durum, yetenek: model.yetenek)?.yenidenAdlandir
                 ?? model.yetenek("is_yeniden_adlandir") {
             yenidenAdlandirDugmesi(ad, adlandir: adlandir)
-        }
-    }
-
-    private var kuyrukEtiketi: String? {
-        guard kayit.kayitIsareti == .sirada, model.yetenek("kuyruk"), !model.kilitli else { return nil }
-        return switch kayit.rota {
-        case .isKaydi(let ad): "is:\(ad)"
-        case .kesif(let kimlik): "kesif:\(kimlik)"
-        default: nil
         }
     }
 }
