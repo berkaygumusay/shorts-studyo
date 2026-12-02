@@ -55,6 +55,22 @@ struct IstemciTestleri {
         #expect(istek.metot == "GET" && istek.url.path == "/api/is/x-1/kanit" && istek.govde.isEmpty)
     }
 
+    @Test func yayinYazmalariSozlesmedekiYolVeGovdeyiKullanir() async throws {
+        let istemci = kur([
+            SahteProtokol.json(200, "{\"baslik\":\"Yeni\",\"aciklama\":\"Açıklama\",\"hashtag\":[\"#RDR2\"],\"kapak\":2}", basliklar: [:]),
+            .yanit(durum: 202, basliklar: [:], govde: Data())
+        ])
+        let secim = await istemci.yayinSecim(ad: "x-1", govde: .init(baslik: "Yeni", hashtag: ["#RDR2"], kapak: 2))
+        let oneri = await istemci.yayinOner(ad: "x-1")
+        #expect(secim.veri?.baslik == "Yeni" && secim.veri?.kapak == 2)
+        guard case .tamam(202, _) = oneri else { Issue.record("202 bekleniyordu"); return }
+        try #require(istekler.count == 2)
+        #expect(istekler.map(\.metot) == ["POST", "POST"])
+        #expect(istekler.map { $0.url.path } == ["/api/is/x-1/yayin/secim", "/api/is/x-1/yayin/oner"])
+        #expect(metin(istekler[0].govde) == "{\"baslik\":\"Yeni\",\"hashtag\":[\"#RDR2\"],\"kapak\":2}")
+        #expect(metin(istekler[1].govde) == "{}")
+    }
+
     @Test func get_istegi_basliksiz_govdesiz() async throws {
         let i = kur([SahteProtokol.json(200, String(decoding: ornek("turler.json"), as: UTF8.self))])
         let s = await i.turler()

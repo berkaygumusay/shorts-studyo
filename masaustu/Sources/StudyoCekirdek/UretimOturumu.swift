@@ -297,15 +297,15 @@ public final class UretimOturumu {
         if yeniKesifGorunur {
             return HataOnerisi(aciklama: "Yeni video ile farklı bir konu seçebilirsin.", eylemler: [.yeniKesif])
         }
-        let adim = hataAdimi
-        let oneri = hataOnerisi(adim: adim, durum: kayit.durum, hataIletisi: kayit.hata?.ileti, kontrol: hataKontrolRaporu)
+        let oneri = hataOnerisi(adim: hataAdimi, durum: kayit.durum, hataIletisi: kayit.hata?.ileti, kontrol: hataKontrolRaporu)
+        let kontrolDusmus = oneri.eylemler.contains(.kontrolRaporu)
         var aciklama = oneri.aciklama
         var eylemler = oneri.eylemler
         // Seslendirme tamamlanmadan mevcut Sürdür düğmesi önerinin dışında kalır.
         if !surdurGorunur || (kayit.asama == .uretim && kayit.adimlar[.seslendir] != .bitti) {
             eylemler.removeAll { $0 == .surdur }
-            if adim != .kontrol { aciklama = "Günlükte hatanın ayrıntılarını inceleyebilirsin." }
-        } else if adim != .kontrol && kayit.asama == .metinOnayi {
+            if !kontrolDusmus { aciklama = "Günlükte hatanın ayrıntılarını inceleyebilirsin." }
+        } else if !kontrolDusmus && kayit.asama == .metinOnayi {
             aciklama = "Günlüğe bak. Sürdür, metin onayı ekranına döner."
         }
         if serit?.rapor == true && !eylemler.contains(.kontrolRaporu) { eylemler.append(.kontrolRaporu) }
@@ -470,6 +470,7 @@ public protocol BittiKaynagi: AnyObject {
     var paketVar: Bool { get }
     var eylemSonucu: EylemSonucu? { get }
     var yayinMetinleri: YayinMetinleri { get }
+    var yuklemeKaydi: YuklemeKaydi? { get }
     /// Son bakışın emin olmadığı kareler (satır satır; paket yine çıkmıştır). Önceki video paketinde kayıt yok: boş.
     var kareUyarilari: [String] { get }
     var kancaGorseli: MedyaYukleyici? { get }
@@ -552,6 +553,8 @@ public final class BittiOturumu: BittiKaynagi {
         return YayinMetinleri(basliklar: y?.basliklar, aciklama: y?.aciklama, sabitYorum: y?.sabitYorum,
                               ekranYazilari: yazilar, bilinmiyor: y == nil && yazilar.isEmpty)
     }
+
+    public var yuklemeKaydi: YuklemeKaydi? { model.yetenek("yukleme_kaydi") ? veri?.yukleme : nil }
 
     /// `zaman` 0 ise (örn. "son bakış: …") yalnız neden; aksi halde `d:ss · neden`. Boş neden "bilinmiyor".
     public var kareUyarilari: [String] { (kayit?.kareUyarilari ?? []).map(Self.kareUyariSatiri) }

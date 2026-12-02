@@ -128,6 +128,8 @@ public protocol StudyoAPI: Sendable {
     func kontrolRaporu(kaynak: MedyaKaynagi) async -> ApiSonuc<KontrolRaporuV3>
     func cekimler(ad: String) async -> ApiSonuc<CekimListesi>
     func yayinPaketi(ad: String) async -> ApiSonuc<YayinPaketi>
+    func yayinSecim(ad: String, govde: YayinSecimGovdesi) async -> ApiSonuc<YayinSecimi>
+    func yayinOner(ad: String) async -> ApiSonuc<Bos>
     func kanitDefteri(ad: String) async -> ApiSonuc<KanitDefteri>
     func muzikDegisimi(ad: String) async -> ApiSonuc<DegisimDurumu>
     func cekimYenidenDurumu(ad: String) async -> ApiSonuc<DegisimDurumu>
@@ -175,6 +177,8 @@ public extension StudyoAPI {
     func kontrolRaporu(kaynak: MedyaKaynagi) async -> ApiSonuc<KontrolRaporuV3> { .hata(durum: 404, ileti: "yok") }
     func cekimler(ad: String) async -> ApiSonuc<CekimListesi> { .hata(durum: 404, ileti: "yok") }
     func yayinPaketi(ad: String) async -> ApiSonuc<YayinPaketi> { .hata(durum: 404, ileti: "yok") }
+    func yayinSecim(ad: String, govde: YayinSecimGovdesi) async -> ApiSonuc<YayinSecimi> { .hata(durum: 404, ileti: "yok") }
+    func yayinOner(ad: String) async -> ApiSonuc<Bos> { .hata(durum: 404, ileti: "yok") }
     func kanitDefteri(ad: String) async -> ApiSonuc<KanitDefteri> { .hata(durum: 404, ileti: "yok") }
     func muzikDegisimi(ad: String) async -> ApiSonuc<DegisimDurumu> { .hata(durum: 404, ileti: "yok") }
     func cekimYenidenDurumu(ad: String) async -> ApiSonuc<DegisimDurumu> { .hata(durum: 404, ileti: "yok") }
@@ -755,6 +759,21 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
 
     public func yayinPaketi(ad: String) async -> ApiSonuc<YayinPaketi> {
         await adli(ad) { await get(YayinPaketi.self, "/api/is/\(ad)/yayin") }
+    }
+
+    public func yayinSecim(ad: String, govde: YayinSecimGovdesi) async -> ApiSonuc<YayinSecimi> {
+        await adli(ad) { await post(YayinSecimi.self, "/api/is/\(ad)/yayin/secim", govde) }
+    }
+
+    public func yayinOner(ad: String) async -> ApiSonuc<Bos> {
+        await adli(ad) {
+            let yol = adres("/api/is/\(ad)/yayin/oner")
+            switch await ham(istek("POST", yol, govde: Data("{}".utf8))) {
+            case .tamam(202, _): return .tamam(durum: 202, veri: Bos())
+            case .tamam(let durum, _): return .hata(durum: durum, ileti: Self.COZULEMEDI)
+            case .hata(let durum, let ileti): return .hata(durum: durum, ileti: ileti)
+            }
+        }
     }
 
     public func kanitDefteri(ad: String) async -> ApiSonuc<KanitDefteri> {

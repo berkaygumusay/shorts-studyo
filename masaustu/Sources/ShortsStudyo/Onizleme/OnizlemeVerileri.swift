@@ -9,6 +9,7 @@ enum OnizlemeVerileri {
 
     static let bittiBaslangiclari: [String: BittiOnizlemeBaslangici] = [
         "bitti-yayin": .yayin,
+        "bitti-karar": .karar(duzenlenmisBaslik: "What’s That Sound in RDR2? Listen Closely"),
         "bitti-varyant": .varyant(sira: 0),
         "bitti-muzik": .muzik(kimlik: "m-ornek00003"),
         "bitti-cekim": .cekim(sira: 0),

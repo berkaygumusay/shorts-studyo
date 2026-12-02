@@ -79,10 +79,12 @@ public struct YayinPaketi: Codable, Equatable, Sendable {
     public var altyaziSrt: String?
     public var kapakAdaylari: [KapakAdayi]
     public var izinler: [KanalIzni]
+    public var varyasyonlar: YayinVaryasyonlari?
+    public var secim: YayinSecimi?
 
     enum CodingKeys: String, CodingKey {
         case basliklar, aciklama, sabitYorum = "sabit_yorum", hashtag, altyaziSrt = "altyazi_srt"
-        case kapakAdaylari = "kapak_adaylari", izinler
+        case kapakAdaylari = "kapak_adaylari", izinler, varyasyonlar, secim
     }
 
     public init(from decoder: Decoder) throws {
@@ -94,6 +96,72 @@ public struct YayinPaketi: Codable, Equatable, Sendable {
         altyaziSrt = try? kutu.decode(String.self, forKey: .altyaziSrt)
         kapakAdaylari = kutu.b4Dizisi(KapakAdayi.self, forKey: .kapakAdaylari)
         izinler = kutu.b4Dizisi(KanalIzni.self, forKey: .izinler)
+        varyasyonlar = try? kutu.decode(YayinVaryasyonlari.self, forKey: .varyasyonlar)
+        secim = try? kutu.decode(YayinSecimi.self, forKey: .secim)
+    }
+}
+
+public struct YayinVaryasyonlari: Codable, Equatable, Sendable {
+    public var basliklar: [String]
+    public var aciklamalar: [String]
+    public var hashtag: [HashtagOnerisi]
+}
+
+public struct HashtagOnerisi: Codable, Equatable, Sendable {
+    public enum Kaynak: String, Codable, Equatable, Sendable { case konu, guncel }
+
+    public var etiket: String
+    public var neden: String
+    public var kaynak: Kaynak
+}
+
+public struct YayinSecimi: Codable, Equatable, Sendable {
+    public var baslik: String
+    public var aciklama: String
+    public var hashtag: [String]
+    public var kapak: Int
+}
+
+public struct YayinSecimGovdesi: Encodable, Equatable, Sendable {
+    public var baslik: String?
+    public var aciklama: String?
+    public var hashtag: [String]?
+    public var kapak: Int?
+
+    public init(baslik: String? = nil, aciklama: String? = nil, hashtag: [String]? = nil, kapak: Int? = nil) {
+        self.baslik = baslik
+        self.aciklama = aciklama
+        self.hashtag = hashtag
+        self.kapak = kapak
+    }
+
+    public func degisenAlanlar(onceki: Self) -> Self {
+        .init(baslik: baslik == onceki.baslik ? nil : baslik,
+              aciklama: aciklama == onceki.aciklama ? nil : aciklama,
+              hashtag: hashtag == onceki.hashtag ? nil : hashtag,
+              kapak: kapak == onceki.kapak ? nil : kapak)
+    }
+}
+
+public func yayinSecimHatasi(_ govde: YayinSecimGovdesi) -> String? {
+    if let baslik = govde.baslik, baslik.utf16.count > 100 { return "Başlık en çok 100 karakter olabilir." }
+    if let aciklama = govde.aciklama, aciklama.utf16.count > 5000 { return "Açıklama en çok 5000 karakter olabilir." }
+    if let hashtag = govde.hashtag {
+        if hashtag.count > 15 { return "En çok 15 hashtag seçilebilir." }
+        if !hashtag.allSatisfy(yayinHashtagiGecerli) {
+            return "Hashtag # ile başlamalı, yalnız harf ve rakam içermeli ve en çok 40 karakter olmalı."
+        }
+    }
+    return nil
+}
+
+private func yayinHashtagiGecerli(_ etiket: String) -> Bool {
+    guard etiket.first == "#", (2...40).contains(etiket.count) else { return false }
+    return etiket.dropFirst().unicodeScalars.allSatisfy {
+        switch $0.properties.generalCategory {
+        case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter, .decimalNumber: true
+        default: false
+        }
     }
 }
 
@@ -101,6 +169,13 @@ public struct KapakAdayi: Codable, Equatable, Sendable {
     public var zaman: Double?
     public var medya: String?
     public var netlik: Double?
+
+    /// Sunucu eksik adayları atlayabildiğinden paket numarası dizi konumundan ayrı tutulur.
+    public var sira: Int? {
+        guard let parca = medya?.split(separator: "/").last, parca.hasPrefix("kapak-"),
+              let sira = Int(parca.dropFirst("kapak-".count)), (1...6).contains(sira) else { return nil }
+        return sira
+    }
 
     public init(zaman: Double?, medya: String?, netlik: Double?) {
         self.zaman = zaman

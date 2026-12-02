@@ -4,11 +4,26 @@ import Testing
 
 @MainActor
 struct BittiEkraniTestleri {
-    private func kaynakKodu() throws -> String {
+    private func kaynakKodu(_ dosya: String = "BittiEkrani") throws -> String {
         let kaynak = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/ShortsStudyo/Ekranlar/BittiEkrani.swift")
+            .appendingPathComponent("Sources/ShortsStudyo/Ekranlar/\(dosya).swift")
         return try String(contentsOf: kaynak, encoding: .utf8)
+    }
+
+    @Test func sonKararTopluKopyalarVeYuklemeYoluSunmaz() throws {
+        let ekran = try kaynakKodu()
+        let kod = try [ekran, kaynakKodu("BittiB4"), kaynakKodu("YayinKararPaneli")].joined(separator: "\n")
+        for yasak in ["YouTube'da yayınla", "/yukle", "Yolu kopyala", "SRT'yi kopyala", #""Kopyala""#] {
+            #expect(!kod.localizedCaseInsensitiveContains(yasak), "\(yasak)")
+        }
+        #expect(kod.components(separatedBy: "BittiKopyalamaDugmesi(").count - 1 == 1)
+        #expect(kod.contains("Hepsini kopyala"))
+        #expect(ekran.contains("Finder'da göster"))
+        #expect(!ekran.contains("Paket yolu bilinmiyor"))
+        #expect(!ekran.contains("Text(verbatim: o.paket"))
+        #expect(ekran.contains("Ayrıntılar"))
+        #expect(kod.contains("YouTube'a yüklendi (Gizli)"))
     }
 
     @Test func kaynakTaramasiSaltOkunurEkran() throws {

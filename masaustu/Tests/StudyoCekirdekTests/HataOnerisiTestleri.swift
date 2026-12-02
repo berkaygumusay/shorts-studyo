@@ -29,8 +29,8 @@ struct HataOnerisiTestleri {
             (.kontrol, .hata, rapor, kontrol, [.kontrolRaporu, .surdur])
         case "kontrol-ozet":
             (.kontrol, .hata, ozet, kontrol, [.kontrolRaporu, .surdur])
-        case "kontrol-uyari": (.kontrol, .hata, uyari, kontrol, [.surdur, .gunlugeBak])
-        case "kontrol-raporsuz": (.kontrol, .hata, nil, kontrol, [.surdur, .gunlugeBak])
+        case "kontrol-uyari": (.kontrol, .hata, uyari, genel, [.surdur, .gunlugeBak])
+        case "kontrol-raporsuz": (.kontrol, .hata, nil, genel, [.surdur, .gunlugeBak])
         case "render": (.kur, .hata, rapor, kurgu, [.surdur, .gunlugeBak])
         case "kurgu": (.kurgu, .hata, nil, kurgu, [.surdur, .gunlugeBak])
         case "diger": (.paket, .hata, rapor, genel, [.surdur, .gunlugeBak])

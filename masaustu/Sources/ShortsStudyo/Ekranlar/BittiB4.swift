@@ -5,6 +5,7 @@ import StudyoCekirdek
 
 enum BittiOnizlemeBaslangici: Sendable {
     case yayin
+    case karar(duzenlenmisBaslik: String)
     case varyant(sira: Int)
     case muzik(kimlik: String)
     case cekim(sira: Int)
@@ -24,7 +25,7 @@ extension EnvironmentValues {
 @MainActor
 struct BittiB4Oturumlari {
     let model: StudyoModeli
-    let yayin: YetenekliOkuma<YayinPaketi>
+    let yayin: YayinOturumu
     let varyant: VaryantOturumu
     let muzik: MuzikDegisimOturumu
     let muzikler: YetenekliOkuma<MuzikKitapligi>
@@ -36,7 +37,7 @@ struct BittiB4Oturumlari {
     init(isOturumu: IsOturumu) {
         let kaynaklar = isOturumu.bittiB4Kaynaklari()
         model = kaynaklar.model
-        yayin = isOturumu.yayinOkuma()
+        yayin = isOturumu.yayinOturumu()
         varyant = isOturumu.varyantOturumu()
         muzik = isOturumu.muzikDegisimOturumu()
         muzikler = kaynaklar.model.muzikOkuma()
@@ -110,76 +111,64 @@ struct B4DurdurmaNotu: View {
     }
 }
 
-struct YayinPaketiIcerigi: View {
-    let okuma: YetenekliOkuma<YayinPaketi>
+struct YayinPaketiAyrintilari: View {
+    let veri: YayinPaketi?
+    let metinler: YayinMetinleri
     let paket: String?
-    let isAdi: String
-    let kapakAdayiOku: @Sendable (Int) async -> ApiSonuc<Data>
+    let isAdi: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            switch okuma.durum {
-            case .gizli: BilgiKutusu(metin: "Yayın paketi bulunamadı.")
-            case .yukleniyor: YukleniyorDurumu()
-            case .hata(let hata): HataKutusu(ileti: hata)
-            case .hazir(let veri): yayinKartlari(veri)
-            }
-        }
-        .onAppear { okuma.yenile() }
-        .onDisappear { okuma.durdur() }
-    }
-
-    @ViewBuilder private func yayinKartlari(_ veri: YayinPaketi) -> some View {
-        VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
-            YayinBasliklari(basliklar: veri.basliklar)
-            B4Karti {
-                yayinSatiri("Açıklama", veri.aciklama)
-                yayinSatiri("Sabit yorum", veri.sabitYorum)
-                yayinSatiri("Hashtag'ler", veri.hashtag.isEmpty ? nil : veri.hashtag.joined(separator: " "))
-            }
-            YayinKapaklari(adaylar: veri.kapakAdaylari, dizin: dizin, oku: kapakAdayiOku)
-            B4Karti {
-                KenarBasligi(metin: "Altyazı (SRT)")
-                if let srt = veri.altyaziSrt {
-                    Text(verbatim: srt.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
-                        .prefix(6).joined(separator: "\n"))
-                        .font(Tema.gunlukKucuk).foregroundStyle(Tema.acik).textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                    AkisDuzeni(aralik: Tema.Bosluk.s) {
-                        BittiKopyalamaDugmesi(metin: srt, baslik: "SRT'yi kopyala", tur: .ikincil)
-                        if let dosya = srtDosyasi {
-                            B4FinderDugmesi(dosya: dosya, tur: .sessiz)
+        let yorum = veri?.sabitYorum ?? metinler.sabitYorum
+        if veri != nil || yorum?.isEmpty == false || !metinler.ekranYazilari.isEmpty {
+            DisclosureGroup("Paket bilgileri") {
+                VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
+                    if let yorum, !yorum.isEmpty {
+                        B4Karti {
+                            KenarBasligi(metin: "Sabit yorum")
+                            paketMetni(yorum)
                         }
                     }
-                } else {
-                    B4Notu(metin: "Bu videoda altyazı yok")
+                    if !metinler.ekranYazilari.isEmpty {
+                        B4Karti {
+                            KenarBasligi(metin: "Ekran yazıları")
+                            ForEach(metinler.ekranYazilari.indices, id: \.self) { i in
+                                paketMetni(metinler.ekranYazilari[i])
+                            }
+                        }
+                    }
+                    if let veri {
+                        B4Karti {
+                            KenarBasligi(metin: "Altyazı (SRT)")
+                            if let srt = veri.altyaziSrt {
+                                paketMetni(srt.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+                                    .prefix(6).joined(separator: "\n"))
+                                if let dosya = srtDosyasi { B4FinderDugmesi(dosya: dosya, tur: .sessiz) }
+                            } else {
+                                B4Notu(metin: "Bu videoda altyazı yok")
+                            }
+                        }
+                        B4Karti {
+                            KenarBasligi(metin: "Kaynak izinleri")
+                            if veri.izinler.isEmpty { B4Notu(metin: "Kaynak izinleri bilinmiyor") }
+                            ForEach(veri.izinler.indices, id: \.self) { i in
+                                KanalIzinSatiri(izin: veri.izinler[i])
+                            }
+                        }
+                    }
                 }
-            }
-            B4Karti {
-                KenarBasligi(metin: "Kaynak izinleri")
-                if veri.izinler.isEmpty { B4Notu(metin: "Kaynak izinleri bilinmiyor") }
-                ForEach(veri.izinler.indices, id: \.self) { i in
-                    KanalIzinSatiri(izin: veri.izinler[i])
-                }
+                .padding(.top, Tema.Bosluk.s)
             }
         }
     }
 
-    private func yayinSatiri(_ baslik: String, _ metin: String?) -> some View {
-        VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
-            KenarBasligi(metin: baslik)
-            if let metin, !metin.isEmpty {
-                YayinSatiri(metin: metin)
-            } else {
-                B4Notu(metin: "bilinmiyor")
-            }
-        }
+    private func paketMetni(_ metin: String) -> some View {
+        Text(verbatim: metin).font(Tema.Yazi.ikincil).foregroundStyle(Tema.acik)
+            .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
     }
-
-    private var dizin: URL? { paket.map { URL(fileURLWithPath: $0, isDirectory: true) } }
 
     private var srtDosyasi: URL? {
-        guard let dizin else { return nil }
+        guard let paket, let isAdi else { return nil }
+        let dizin = URL(fileURLWithPath: paket, isDirectory: true)
         let beklenen = dizin.appendingPathComponent(isAdi).appendingPathExtension("srt")
         if b4DosyaVar(beklenen) { return beklenen }
         let dosyalar = try? FileManager.default.contentsOfDirectory(at: dizin, includingPropertiesForKeys: nil)
@@ -188,41 +177,9 @@ struct YayinPaketiIcerigi: View {
     }
 }
 
-private struct YayinBasliklari: View {
-    let basliklar: [String]
-    @State private var secim = 0
-
-    var body: some View {
-        let secili = basliklar.indices.contains(secim) ? secim : 0
-        B4Karti {
-            KenarBasligi(metin: "Başlık seçenekleri")
-            if basliklar.isEmpty { B4Notu(metin: "Başlık bilinmiyor") }
-            ForEach(basliklar.indices, id: \.self) { i in
-                HStack(alignment: .firstTextBaseline, spacing: Tema.Bosluk.s) {
-                    Button { secim = i } label: {
-                        HStack(alignment: .firstTextBaseline, spacing: Tema.Bosluk.s) {
-                            Image(systemName: i == secili ? "largecircle.fill.circle" : "circle")
-                                .accessibilityHidden(true)
-                            Text(verbatim: basliklar[i]).fixedSize(horizontal: false, vertical: true)
-                        }
-                        .font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .buttonStyle(KartDugmeStili(secili: i == secili)).focusEffectDisabled()
-                    .accessibilityAddTraits(i == secili ? .isSelected : [])
-                    if i == secili {
-                        BittiKopyalamaDugmesi(metin: basliklar[i])
-                    }
-                }
-            }
-        }
-        .onChange(of: basliklar) { _, _ in if !basliklar.indices.contains(secim) { secim = 0 } }
-    }
-}
-
 struct BittiKopyalamaDugmesi: View {
     let metin: String
-    var baslik = "Kopyala"
+    let baslik: String
     var tur: DugmeStili.Aile = .sessiz
     @State private var kopyalamaAni: UUID?
 
@@ -249,63 +206,7 @@ struct BittiKopyalamaDugmesi: View {
     }
 }
 
-private struct YayinKapaklari: View {
-    let adaylar: [KapakAdayi]
-    let dizin: URL?
-    let oku: @Sendable (Int) async -> ApiSonuc<Data>
-    @State private var secim: Int?
-
-    var body: some View {
-        B4Karti {
-            KenarBasligi(metin: "Kapak adayları")
-            if adaylar.isEmpty {
-                B4Notu(metin: "Kapak adayı yok")
-            } else {
-                ScrollView(.horizontal) {
-                    HStack(alignment: .top, spacing: Tema.Bosluk.s) {
-                        let sirali = adaylar.indices.prefix(6).sorted {
-                            let sol = adaylar[$0].netlik ?? -.infinity
-                            let sag = adaylar[$1].netlik ?? -.infinity
-                            return sol == sag ? $0 < $1 : sol > sag
-                        }
-                        ForEach(sirali, id: \.self) { i in
-                            kapak(adaylar[i], n: i + 1)
-                        }
-                    }
-                    .padding(Tema.Bosluk.xs)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                if let secim, adaylar.indices.contains(secim - 1), let dizin {
-                    let dosya = dizin.appendingPathComponent("kapak", isDirectory: true)
-                        .appendingPathComponent("kapak-\(secim).jpg")
-                    if b4DosyaVar(dosya) { B4FinderDugmesi(dosya: dosya, tur: .ikincil) }
-                }
-            }
-        }
-    }
-
-    private func kapak(_ aday: KapakAdayi, n: Int) -> some View {
-        let secili = secim == n
-        let cerceve = RoundedRectangle(cornerRadius: Tema.Kose.kontrol)
-        let netlik = aday.netlik.flatMap { Int(exactly: $0.rounded(.towardZero)) }
-        return Button { secim = n } label: {
-            VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
-                KapakYukleyici(n: n, oku: oku)
-                    .clipShape(cerceve)
-                    .overlay {
-                        cerceve.strokeBorder(secili ? Tema.acik : Tema.cizgi,
-                                             lineWidth: secili ? Tema.Boy.studyoKapakSecimCizgisi : Tema.Boy.studyoCizgi)
-                    }
-                B4Notu(metin: aday.zaman.map { "\(cekimSuresi($0)) sn" } ?? "Zaman bilinmiyor")
-                B4Notu(metin: netlik.map { "netlik \($0)" } ?? "Netlik bilinmiyor")
-            }
-        }
-        .buttonStyle(KartDugmeStili(secili: secili)).focusEffectDisabled()
-        .accessibilityAddTraits(secili ? .isSelected : [])
-    }
-}
-
-private struct KapakYukleyici: View {
+struct KapakYukleyici: View {
     let n: Int
     let oku: @Sendable (Int) async -> ApiSonuc<Data>
     @Environment(\.gorselYukle) private var agaCik
@@ -836,7 +737,7 @@ private struct B4DegisimSeridi: View {
     }
 }
 
-private struct B4Karti<Icerik: View>: View {
+struct B4Karti<Icerik: View>: View {
     @ViewBuilder let icerik: Icerik
 
     var body: some View {
@@ -847,7 +748,7 @@ private struct B4Karti<Icerik: View>: View {
     }
 }
 
-private struct B4Notu: View {
+struct B4Notu: View {
     let metin: String
 
     var body: some View {

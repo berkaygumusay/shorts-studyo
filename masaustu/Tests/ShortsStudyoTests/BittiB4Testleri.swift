@@ -28,7 +28,7 @@ struct BittiB4Testleri {
     @Test func siradakiKosularYalnizIptalEtDugmesindenIptalEdilir() throws {
         let kod = try kaynakKodu()
         let baslangic = try #require(kod.range(of: "struct B4DurdurmaNotu: View"))
-        let bitis = try #require(kod.range(of: "\nstruct YayinPaketiIcerigi: View"))
+        let bitis = try #require(kod.range(of: "\nstruct YayinPaketiAyrintilari: View"))
         let bolum = String(kod[baslangic.lowerBound..<bitis.lowerBound])
         try onayDugmesiniDogrula(bolum, istek: "oturum.durdur()", dugme: "İptal et")
 

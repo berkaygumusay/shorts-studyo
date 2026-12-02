@@ -130,6 +130,8 @@ final class SahteAPI: StudyoAPI, @unchecked Sendable {
     func kontrolRaporu(kaynak: MedyaKaynagi) async -> ApiSonuc<KontrolRaporuV3> { await yanitla("kontrolRaporu") }
     func cekimler(ad: String) async -> ApiSonuc<CekimListesi> { await yanitla("cekimler") }
     func yayinPaketi(ad: String) async -> ApiSonuc<YayinPaketi> { await yanitla("yayinPaketi") }
+    func yayinSecim(ad: String, govde: YayinSecimGovdesi) async -> ApiSonuc<YayinSecimi> { await yanitla("yayinSecim") }
+    func yayinOner(ad: String) async -> ApiSonuc<Bos> { await yanitla("yayinOner") }
     func muzikDegisimi(ad: String) async -> ApiSonuc<DegisimDurumu> { await yanitla("muzikDegisimi") }
     func cekimYenidenDurumu(ad: String) async -> ApiSonuc<DegisimDurumu> { await yanitla("cekimYenidenDurumu") }
     func todolar() async -> ApiSonuc<TodoListesi> { await yanitla("todolar") }

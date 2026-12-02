@@ -334,7 +334,9 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         case "metin-kanit-bagi":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: ["kanit_defteri"]))
         case "bitti":
-            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: uretim.union(kitaplik).union(bitti).union(["sfx_otomatik"])))
+            var ozellikler = uretim.union(kitaplik).union(bitti).union(["sfx_otomatik"])
+            if senaryo == "bitti-karar" { ozellikler.insert("yayin_varyasyonlari") }
+            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: ozellikler))
         case "bitti-dar":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: uretim.union(bitti)))
         case "uretim", "uretim-hata", "uretim-kontrol-hata", "rapor", "paket":
@@ -381,6 +383,10 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         let sonuc = oku("v3/yayin.json", YayinPaketi.self)
         guard case .tamam(let d, var paket) = sonuc else { return sonuc }
         paket.kapakAdaylari.append(contentsOf: OnizlemeVerileri.ekKapakAdaylari)
+        if senaryo != "bitti-karar" {
+            paket.varyasyonlar = nil
+            paket.secim = nil
+        }
         return .tamam(durum: d, veri: paket)
     }
 
@@ -744,6 +750,7 @@ enum Onizleme {
                 if bittiBaslangici != nil {
                     try await bekle("bitmiş video yetenekleri") {
                         OnizlemeVerileri.bittiYetenekleri.allSatisfy { m.yetenek($0) }
+                            && (ad != "bitti-karar" || m.yetenek("yayin_varyasyonlari"))
                     }
                 }
                 if m.durum?.sira.calisan != nil, anaSayfaSenaryosu || ad == "uyari" {
@@ -762,6 +769,7 @@ enum Onizleme {
             case "metin-dar", "bitti-dar": varsayilan = CGSize(width: 900, height: 600)
             case "metin", "metin-muzik-onay": varsayilan = CGSize(width: varsayilanBoyut.width, height: 1280)
             case "bitti-yayin", "bitti-varyant": varsayilan = CGSize(width: 1320, height: 1040)
+            case "bitti-karar": varsayilan = CGSize(width: 1320, height: 1120)
             case "konu-secilemez-acik": varsayilan = CGSize(width: 1440, height: 1000)
             case "ana-uzun", "konum-uzun": varsayilan = CGSize(width: 900, height: 720)
             case "muzik": varsayilan = CGSize(width: varsayilanBoyut.width, height: 1000)

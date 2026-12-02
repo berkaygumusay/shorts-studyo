@@ -15,13 +15,13 @@ public func hataOnerisi(adim: Adim?, durum: IsDurumu, hataIletisi _: String?, ko
             eylemler: [.surdur]
         )
     }
+    let dusenVar = kontrol.map { rapor in
+        rapor.varMi && (!rapor.dusen.isEmpty || rapor.maddeler.contains { $0.tur == .hayir })
+    } ?? false
     switch adim {
-    case .kontrol:
-        let dusenVar = kontrol.map { rapor in
-            rapor.varMi && (!rapor.dusen.isEmpty || rapor.maddeler.contains { $0.tur == .hayir })
-        } ?? false
+    case .kontrol where dusenVar:
         return HataOnerisi(aciklama: "Kontrol bazı maddelerde geçmedi.",
-                           eylemler: dusenVar ? [.kontrolRaporu, .surdur] : [.surdur, .gunlugeBak])
+                           eylemler: [.kontrolRaporu, .surdur])
     case .kurgu, .kur:
         return HataOnerisi(aciklama: "Sürdür aynı adımdan yeniden dener.",
                            eylemler: [.surdur, .gunlugeBak])

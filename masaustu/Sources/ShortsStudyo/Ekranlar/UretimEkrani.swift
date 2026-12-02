@@ -270,6 +270,7 @@ struct UretimEkrani: View {
     private var videoGosterilir: Bool { taslakKaynagi != nil && video.hazir && video.hata == nil }
 
     private func hataSahnesi(kayit: IsKaydi, gunlugeGit: @escaping () -> Void) -> some View {
+        let hataDurumu = kayit.durum == .hata
         let baslik = o.hataAdimi.map { "\(adimAdi($0)) adımında durdu" } ?? "Üretim durdu"
         let ileti = kayit.hata?.ileti ?? o.serit?.metin ?? "Sunucu hata iletisi paylaşmadı."
         let oneri = o.hataIcinOneri
@@ -281,9 +282,9 @@ struct UretimEkrani: View {
             VStack(alignment: .leading, spacing: Tema.Bosluk.l) {
                 VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
                     HStack(spacing: Tema.Bosluk.s) {
-                        Image(systemName: "exclamationmark.circle.fill")
+                        Image(systemName: hataDurumu ? "exclamationmark.circle.fill" : "info.circle")
                             .font(Tema.Yazi.durumSimgesi)
-                            .foregroundStyle(Tema.hata)
+                            .foregroundStyle(hataDurumu ? Tema.hata : Tema.ortaGumus)
                             .accessibilityHidden(true)
                         Text(verbatim: baslik)
                             .font(Tema.Yazi.baslik1).foregroundStyle(Tema.parlak)
@@ -294,7 +295,7 @@ struct UretimEkrani: View {
                         }
                     }
                     Text(verbatim: ileti)
-                        .font(Tema.Yazi.canliAdim).foregroundStyle(Tema.hataMetin)
+                        .font(Tema.Yazi.canliAdim).foregroundStyle(hataDurumu ? Tema.hataMetin : Tema.acik)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                 }

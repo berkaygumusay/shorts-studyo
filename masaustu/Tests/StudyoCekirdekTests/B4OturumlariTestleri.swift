@@ -45,6 +45,85 @@ struct B4OturumlariTestleri {
         return oturum
     }
 
+    @Test func yayinKaydiIkiTiktaBirIstekAtarVePaketiYeniler() async throws {
+        let model = try await modelYukle(["yayin_paketi", "yayin_varyasyonlari"])
+        defer { model.durdur() }
+        let isOturumu = try await isYukle(model)
+        defer { isOturumu.durdur() }
+        let oturum = isOturumu.yayinOturumu()
+        defer { oturum.durdur() }
+        let paket = try StudyoJSON.coz(YayinPaketi.self, ornek("v3/yayin.json"))
+        oturum.okuma.uygula(paket)
+        var secim = try #require(paket.secim)
+        secim.baslik = "Yeni başlık"
+        var yenilenen = paket
+        yenilenen.secim = secim
+        yenilenen.aciklama = "Yenilenen paket"
+        let kapi = Kapi()
+        defer { kapi.ac() }
+        api.ekle("yayinSecim", .tamam(durum: 200, veri: secim), kapi: kapi)
+        api.ekle("yayinPaketi", .tamam(durum: 200, veri: yenilenen))
+
+        oturum.kaydet(.init(baslik: String(repeating: "x", count: 101)))
+        #expect(oturum.hata != nil)
+        #expect(api.cagri("yayinSecim") == 0)
+        oturum.kaydet(.init(kapak: 6))
+        #expect(oturum.hata == "Seçilen kapak artık pakette yok.")
+        #expect(api.cagri("yayinSecim") == 0)
+
+        oturum.kaydet(.init(baslik: secim.baslik))
+        try #require(await bekle { api.cagri("yayinSecim") == 1 })
+        oturum.kaydet(.init(baslik: secim.baslik))
+        oturum.oner()
+        #expect(oturum.kaydediyor)
+        kapi.ac()
+        #expect(await bekle { oturum.okuma.deger == yenilenen })
+        #expect(api.cagri("yayinSecim") == 1 && api.cagri("yayinOner") == 0 && api.cagri("yayinPaketi") == 1)
+        #expect(!oturum.kaydediyor && oturum.hata == nil)
+        oturum.kaydet(.init(baslik: secim.baslik))
+        await yarat()
+        #expect(api.cagri("yayinSecim") == 1)
+    }
+
+    @Test func yayinOnerisi202denSonraGuncelVaryasyonlariOkur() async throws {
+        let model = try await modelYukle(["yayin_paketi", "yayin_varyasyonlari"])
+        defer { model.durdur() }
+        let isOturumu = try await isYukle(model)
+        defer { isOturumu.durdur() }
+        let oturum = isOturumu.yayinOturumu(uyu: { _ in })
+        defer { oturum.durdur() }
+        let paket = try StudyoJSON.coz(YayinPaketi.self, ornek("v3/yayin.json"))
+        oturum.okuma.uygula(paket)
+        var yenilenen = paket
+        yenilenen.varyasyonlar?.basliklar[0] = "Yeni öneri"
+        let kapi = Kapi()
+        defer { kapi.ac() }
+        api.ekle("yayinOner", .tamam(durum: 202, veri: Bos()))
+        api.ekle("yayinPaketi", .tamam(durum: 200, veri: paket))
+        api.ekle("yayinPaketi", .tamam(durum: 200, veri: yenilenen), kapi: kapi)
+
+        oturum.oner()
+        try #require(await bekle { api.cagri("yayinPaketi") == 2 })
+        oturum.oner()
+        #expect(oturum.oneriyor)
+        kapi.ac()
+        #expect(await bekle { oturum.okuma.deger == yenilenen && !oturum.oneriyor })
+        #expect(api.cagri("yayinOner") == 1 && api.cagri("yayinPaketi") == 2)
+    }
+
+    @Test func yayinYetenegiYoksaYazmaIstegiAtmaz() async throws {
+        let model = try await modelYukle(["yayin_paketi"])
+        defer { model.durdur() }
+        let isOturumu = try await isYukle(model)
+        defer { isOturumu.durdur() }
+        let oturum = isOturumu.yayinOturumu()
+        oturum.okuma.uygula(try StudyoJSON.coz(YayinPaketi.self, ornek("v3/yayin.json")))
+        oturum.kaydet(.init(baslik: "Yeni"))
+        oturum.oner()
+        await yarat()
+        #expect(api.cagri("yayinSecim") == 0 && api.cagri("yayinOner") == 0)
+    }
+
     @Test func bakim_temizleme_iki_tikta_bir_istek_ve_kilit_iletisi() async throws {
         let model = try await modelYukle(["bakim", "bakim_temizle"])
         defer { model.durdur() }
