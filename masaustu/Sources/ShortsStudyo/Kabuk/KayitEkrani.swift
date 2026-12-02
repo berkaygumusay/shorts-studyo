@@ -52,6 +52,8 @@ struct EkranYonlendirici: View {
         } else if model.animasyonAkisi, let kanal = model.seciliKanal {
             AnimasyonAnaEkrani(kanalAdi: kanal.ad, oturum: model.animasyonAnaOturumu(), git: uygulama.git,
                                bolumler: model.animasyonBolumleri)
+                // Animasyon kanalından ötekine geçişte oturum yeniden kurulsun (eski kanal neslinde kalmasın).
+                .id(model.kanalNesli)
         } else if model.kanalHazir, let kanal = model.seciliKanal {
             AnimasyonAnaYerTutucu(kanal: kanal, hatVar: false)
         } else if !model.kanalHazir {
