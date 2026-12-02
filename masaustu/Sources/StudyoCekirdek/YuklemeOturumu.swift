@@ -96,8 +96,12 @@ public final class YuklemeOturumu {
         }
     }
 
+    @ObservationIgnored private var ardisikHata = 0
+    static let enCokArdisikHata = 20
+
     private func yoklamayaBasla() {
         guard acik, yetenekVar() else { return }
+        ardisikHata = 0
         yoklama = Task { [weak self, api, ad, uyu] in
             while !Task.isCancelled {
                 guard self?.yetenekVar() == true else { return }
@@ -114,10 +118,13 @@ public final class YuklemeOturumu {
         case .tamam(_, let guncel):
             durum = guncel
             okumaHatasi = nil
+            ardisikHata = 0
             return guncel.suruyor
-        case .hata(_, let ileti):
+        case .hata(let http, let ileti):
             okumaHatasi = ileti
-            return durum?.suruyor == true
+            // Yalnız ağ hatasında (0) ve en çok 20 ardışık denemede sürer; 4xx/5xx yoklamayı durdurur.
+            ardisikHata = http == 0 ? ardisikHata + 1 : Self.enCokArdisikHata
+            return http == 0 && ardisikHata < Self.enCokArdisikHata && durum?.suruyor == true
         }
     }
 }

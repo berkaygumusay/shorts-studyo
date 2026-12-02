@@ -138,6 +138,20 @@ struct YuklemeOturumuTestleri {
         #expect(test.istekler.map(\.metot) == ["GET", "POST"])
     }
 
+    @Test func sunucuHatasindaYoklamaDurur() async throws {
+        let o = oturum()
+        defer { o.durdur() }
+        api.ekle("isYuklemeDurumu", .tamam(durum: 200, veri: durum("isleniyor")))
+        api.ekle("isYuklemeDurumu", ApiSonuc<YuklemeDurumu>.hata(durum: 404, ileti: "iş bulunamadı"))
+        o.baslat()
+        try #require(await bekle { saat.bekleyen(aralik) == 1 })
+        saat.birak(aralik)
+        try #require(await bekle { api.cagri("isYuklemeDurumu") == 2 && o.okumaHatasi != nil })
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(saat.bekleyen(aralik) == 0)
+        #expect(api.cagri("isYuklemeDurumu") == 2)
+    }
+
     @Test func sayfaKapanincaYoklamaDurur() async throws {
         let o = oturum()
         defer { o.durdur() }
