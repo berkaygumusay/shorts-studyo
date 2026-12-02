@@ -43,7 +43,7 @@ struct AnimasyonSeriOnaySayfasi: View {
     @Bindable var oturum: SeriOturumu
 
     var body: some View {
-        let cikarilan = oturum.plan?.bolumler?.filter { oturum.cikarilan.contains($0.sira) } ?? []
+        let cikarilan = oturum.plan?.plan?.bolumler.filter { oturum.cikarilan.contains($0.sira) } ?? []
         AnimasyonOnaySayfasi(baslik: "Seri planını onayla", birincil: "Planı onayla", etkin: oturum.imzaGecerli,
                              bekliyor: oturum.bekliyor, hata: oturum.hata, kapat: oturum.onayiKapat,
                              onayla: { Task { await oturum.seriOnayiniGonder() } }) {

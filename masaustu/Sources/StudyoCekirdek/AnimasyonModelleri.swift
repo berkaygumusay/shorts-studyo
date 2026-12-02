@@ -3,7 +3,7 @@ import Foundation
 public struct AnimasyonSinifi: Codable, Equatable, Sendable, Identifiable {
     public let kimlik: String
     public let ad: String
-    public let programAdi: String?
+    public let programAdi: String
     public let acik: Bool
     public var id: String { kimlik }
     enum CodingKeys: String, CodingKey { case kimlik, ad, programAdi = "program_adi", acik }
@@ -17,7 +17,7 @@ public struct AnimasyonOnerisi: Codable, Equatable, Sendable {
     public struct Kaynak: Codable, Equatable, Sendable {
         public let url: String
         public var alanAdi: String? {
-            guard let adres = URLComponents(string: url), let sema = adres.scheme?.lowercased(), ["https", "http"].contains(sema),
+            guard let adres = URLComponents(string: url), adres.scheme?.lowercased() == "https",
                   adres.user == nil, adres.password == nil, let host = adres.host, !host.isEmpty else { return nil }
             return host.lowercased()
         }
@@ -37,6 +37,7 @@ public struct AnimasyonOnerisi: Codable, Equatable, Sendable {
 public struct AnimasyonOnerileri: Codable, Equatable, Sendable {
     public let durum: String
     public let oneriler: [AnimasyonOnerisi]
+    public let hata: String?
 }
 
 public struct AnimasyonPlanOgesi: Codable, Equatable, Sendable, Identifiable {
@@ -48,22 +49,38 @@ public struct AnimasyonPlanOgesi: Codable, Equatable, Sendable, Identifiable {
     enum CodingKeys: String, CodingKey { case sira, karakter, onerilenYayinTarihi = "onerilen_yayin_tarihi", dogrulanamayan }
 }
 
-public struct AnimasyonSerisi: Equatable, Sendable {
+public struct AnimasyonSeriBaslangici: Decodable, Equatable, Sendable {
     public let seri: String
-    public let durum: String?
-    public let etkinlik: String?
-    public let sorular: [String]?
-    public let bolumler: [AnimasyonPlanOgesi]?
+}
 
-    public init(seri: String, durum: String? = nil, etkinlik: String? = nil, sorular: [String]? = nil, bolumler: [AnimasyonPlanOgesi]? = nil) {
-        self.seri = seri; self.durum = durum; self.etkinlik = etkinlik; self.sorular = sorular; self.bolumler = bolumler
-    }
+public struct AnimasyonSeriPlani: Decodable, Equatable, Sendable {
+    public let bolumler: [AnimasyonPlanOgesi]
+}
+
+public struct AnimasyonSerisi: Decodable, Equatable, Sendable {
+    public let seri: String?
+    public let durum: String
+    public let sorular: [String]
+    public let plan: AnimasyonSeriPlani?
+}
+
+public struct AnimasyonSeriOnayi: Decodable, Equatable, Sendable {
+    public let seri: String
+    public let bolumler: [String]
+}
+
+public struct AnimasyonBolumListesi: Decodable, Sendable {
+    public let bolumler: [AnimasyonBolumOzeti]
 }
 
 public struct AnimasyonBolumOzeti: Codable, Equatable, Sendable, Identifiable {
     public let bolum: String
+    public let seri: String
+    public let sinif: String
     public let karakter: String
     public let asama: String
+    public let durum: String
+    public let guncelleme: String
     public var id: String { bolum }
 }
 
@@ -91,7 +108,22 @@ public struct AnimasyonStili: Decodable, Equatable, Sendable {
 public struct AnimasyonUcreti: Decodable, Equatable, Sendable {
     public let ucretliKarakter: Int
     public let onbellekKarakter: Int
-    enum CodingKeys: String, CodingKey { case ucretliKarakter = "ucretli_karakter", onbellekKarakter = "onbellek_karakter" }
+    public let tahminiTutar: Tutar?
+    enum CodingKeys: String, CodingKey {
+        case ucretliKarakter = "ucretli_karakter", onbellekKarakter = "onbellek_karakter", tahminiTutar = "tahmini_tutar"
+    }
+
+    public struct Tutar: Decodable, Equatable, Sendable {
+        public let deger: Double
+        public let paraBirimi: String
+        enum CodingKeys: String, CodingKey { case deger, paraBirimi = "para_birimi" }
+    }
+
+    public var tahminiTutarMetni: String? {
+        guard let tahminiTutar else { return nil }
+        let bicim = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...2)).locale(Locale(identifier: "tr_TR"))
+        return "Tahmini tutar: ~\(tahminiTutar.deger.formatted(bicim)) \(tahminiTutar.paraBirimi) (kendi girdiğin birim fiyattan; doğrulanmadı)"
+    }
 
     public var metin: String {
         let bicim: IntegerFormatStyle<Int> = .number.locale(Locale(identifier: "tr_TR"))
@@ -162,7 +194,25 @@ public struct AnimasyonBolumu: Decodable, Equatable, Sendable {
     public let sinif: String
     public let asama: String
     public let durum: String
-    public let adimlar: [String: String]?
+    private let adimlarVerisi: Adimlar?
+    public var adimlar: [String: String]? { adimlarVerisi?.durumlar }
+
+    private enum CodingKeys: String, CodingKey {
+        case bolum, kanal, sinif, asama, durum, adimlarVerisi = "adimlar", stil, metin, medya, paket, karakter
+    }
+
+    private struct Adimlar: Decodable, Equatable, Sendable {
+        let durumlar: [String: String]
+
+        init(from decoder: Decoder) throws {
+            // Mevcut bölüm iskeleti boş bir dizi döndürür.
+            if let liste = try? decoder.unkeyedContainer(), liste.isAtEnd {
+                durumlar = [:]
+            } else {
+                durumlar = try decoder.singleValueContainer().decode([String: String].self)
+            }
+        }
+    }
     public let stil: AnimasyonStili?
     public let metin: AnimasyonMetni?
     public let medya: AnimasyonMedyasi?

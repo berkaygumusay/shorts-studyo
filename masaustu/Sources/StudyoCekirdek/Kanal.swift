@@ -1,10 +1,10 @@
 import Foundation
 
 public struct KanalListesi: Decodable, Equatable, Sendable {
-    public let varsayilan: String
+    public let varsayilan: String?
     public let kanallar: [Kanal]
 
-    public init(varsayilan: String, kanallar: [Kanal]) {
+    public init(varsayilan: String?, kanallar: [Kanal]) {
         self.varsayilan = varsayilan
         self.kanallar = kanallar
     }

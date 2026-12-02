@@ -50,7 +50,8 @@ struct EkranYonlendirici: View {
         if model.kesitAkisi {
             AnaSayfaEkrani(model: model, uygulama: uygulama).id(model.rota)
         } else if model.animasyonAkisi, let kanal = model.seciliKanal {
-            AnimasyonAnaEkrani(kanalAdi: kanal.ad, oturum: model.animasyonAnaOturumu(), git: uygulama.git)
+            AnimasyonAnaEkrani(kanalAdi: kanal.ad, oturum: model.animasyonAnaOturumu(), git: uygulama.git,
+                               bolumler: model.animasyonBolumleri)
         } else if model.kanalHazir, let kanal = model.seciliKanal {
             AnimasyonAnaYerTutucu(kanal: kanal, hatVar: false)
         } else if !model.kanalHazir {

@@ -14,6 +14,7 @@ final class UygulamaModeli {
         set { ayarlar.kenarSabit = newValue }
     }
     var kenarGecici = false
+    var kanalMenusuAcik = false
     @ObservationIgnored var kapanis = KapanisDurumu()
     /// Paletten "Finder'da göster" başarısızsa görünür ileti (pencerede HataKutusu); kapatılana ya da bir sonraki başarıya dek durur.
     var eylemHatasi: String?
@@ -47,14 +48,17 @@ final class UygulamaModeli {
 
     func kenarSabitliginiDegistir() {
         kenarSabit.toggle()
-        if kenarSabit { kenarGeciciKapat() }
+        kenarGeciciKapat()
     }
 
     func kenarGeciciAc() {
         if !kenarSabit { kenarGecici = true }
     }
 
-    func kenarGeciciKapat() { kenarGecici = false }
+    func kenarGeciciKapat() {
+        kenarGecici = false
+        kanalMenusuAcik = false
+    }
 
     func kenardaBaslikDuzenle(_ ad: String) {
         kenarGeciciAc()

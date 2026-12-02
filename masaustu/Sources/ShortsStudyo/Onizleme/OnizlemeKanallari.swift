@@ -3,7 +3,11 @@ import CoreGraphics
 import StudyoCekirdek
 
 enum OnizlemeKanallari {
-    static let sahneler = ["ana-kanallar", "ana-animasyon"]
+    static let kenarGorunumleri: [String: KenarGorunumu] = [
+        "ana-kanallar": .sutun, "ana-animasyon": .sutun, "kenar-kanal-sabit": .sutun,
+        "kenar-kanal-gizli": .gizli, "kenar-kanal-ustte": .ustte, "kenar-kanal-menu": .sutun,
+    ]
+    static let sahneler = kenarGorunumleri.keys.sorted()
     static let kesit = "ornek-a"
     static let animasyon = "ornek-b"
     static let liste = KanalListesi(varsayilan: kesit, kanallar: [

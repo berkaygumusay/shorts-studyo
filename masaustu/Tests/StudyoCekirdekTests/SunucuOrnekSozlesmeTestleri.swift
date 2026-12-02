@@ -28,7 +28,7 @@ struct SunucuOrnekSozlesmeTestleri {
 
     @Test func asama5VeYoutubeAlanlariKaybolmaz() throws {
         let yetenekler = try coz(Yetenekler.self, "yetenekler.json")
-        for anahtar in ["uygulamadan_yukle", "canli_surec", "yayin_varyasyonlari", "oyun_kucuk_resmi", "paralel_uretim", "ayni_konu_coklu", "oncelik"] {
+        for anahtar in ["uygulamadan_yukle", "canli_surec", "yayin_varyasyonlari", "oyun_kucuk_resmi", "paralel_uretim", "ayni_konu_coklu", "oncelik", "kanallar"] {
             #expect(yetenekler.ozellikler.contains(anahtar), "\(anahtar)")
         }
 
@@ -57,5 +57,14 @@ struct SunucuOrnekSozlesmeTestleri {
         #expect(uretim.paralel != nil)
 
         _ = try coz(OncelikDurumu.self, "oncelik.json")
+    }
+
+    @Test func kanallarOrnegiCozulur() throws {
+        let liste = try coz(KanalListesi.self, "kanallar.json")
+        #expect(!liste.kanallar.isEmpty)
+        for kanal in liste.kanallar {
+            #expect(!kanal.kimlik.isEmpty && !kanal.ad.isEmpty)
+            if let logo = kanal.logo { #expect(logo.hasPrefix("/api/kanal/")) }
+        }
     }
 }

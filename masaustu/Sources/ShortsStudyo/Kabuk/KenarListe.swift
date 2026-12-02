@@ -304,14 +304,21 @@ struct KenarListe: View {
     private var sabitlemeDugmesi: some View {
         let sabit = uygulama.kenarSabit
         let etiket = sabit ? "Kenar çubuğunu gizle" : "Kenar çubuğunu sabitle"
-        return Button { uygulama.kenarSabitliginiDegistir() } label: {
-            Image(systemName: sabit ? "sidebar.left" : "pin").font(Tema.Yazi.simge13)
+        return HStack(spacing: Tema.Bosluk.xs) {
+            if model.yetenek("kanallar"), let liste = model.kanalListesi, !liste.kanallar.isEmpty {
+                HesapDegistirici(uygulama: uygulama, model: model, liste: liste, secili: model.seciliKanal)
+            }
+            Spacer(minLength: 0)
+            Button { uygulama.kenarSabitliginiDegistir() } label: {
+                Image(systemName: sabit ? "sidebar.left" : "pin").font(Tema.Yazi.simge13)
+            }
+            .dugme(.simge, .kucuk, ozelYukseklik: Tema.Boy.kenarDugmesi)
+            .help(Text(verbatim: "\(etiket) (⌃⌘S)"))
+            .accessibilityLabel(Text(verbatim: etiket))
+            .fixedSize()
         }
-        .dugme(.simge, .kucuk, ozelYukseklik: Tema.Boy.kenarDugmesi)
-        .help(Text(verbatim: "\(etiket) (⌃⌘S)"))
-        .accessibilityLabel(Text(verbatim: etiket))
+        .padding(.leading, Tema.Boy.trafikIsigiPayi)
         .padding(.trailing, Tema.Bosluk.s)
-        .frame(maxWidth: .infinity, alignment: .trailing)
         .frame(height: Tema.Boy.trafikPayi)
     }
 

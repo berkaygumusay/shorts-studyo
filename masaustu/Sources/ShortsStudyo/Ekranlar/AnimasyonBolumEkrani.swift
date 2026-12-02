@@ -252,7 +252,12 @@ struct AnimasyonBolumEkrani: View {
             Button("Finder'da göster") { finderdaGoster(bolum) }.dugme(.ikincil, .orta).disabled(depo == nil && !onizleme)
             if let finderHatasi { HataKutusu(ileti: finderHatasi) }
             BilgiKutusu(metin: "Instagram paylaşımını sen yaparsın.")
-            BilgiKutusu(metin: "YouTube'a Gizli yükleme: yakında")
+            let youtubeVar = anahtarlar.contains("youtube") || paket?.platformlar?["youtube"] != nil
+            if let model, model.yetenek("uygulamadan_yukle"), youtubeVar {
+                AnimasyonYoutubeBolumu(model: model, kimlik: bolum.bolum, baslik: paket?.baslik ?? bolum.karakter ?? bolum.bolum)
+            } else {
+                BilgiKutusu(metin: "YouTube'a Gizli yükleme: yakında")
+            }
         }
     }
 
@@ -295,11 +300,42 @@ struct AnimasyonBolumEkrani: View {
     }
 }
 
+private struct AnimasyonYoutubeBolumu: View {
+    let model: StudyoModeli
+    let baslik: String
+    @State private var oturum: YuklemeOturumu
+    @State private var youtube: YetenekliOkuma<YoutubeDurumu>
+
+    init(model: StudyoModeli, kimlik: String, baslik: String) {
+        self.model = model
+        self.baslik = baslik
+        _oturum = State(initialValue: model.bolumYuklemeOturumu(kimlik))
+        _youtube = State(initialValue: model.youtubeOkuma())
+    }
+
+    var body: some View {
+        Group {
+            if oturum.okumaBasarili {
+                YayinYoutubeBolumu(model: model, oturum: oturum, youtube: youtube, baslik: baslik,
+                                  isEngeli: nil, kardesGrubu: nil, oturumuYonet: false)
+            } else {
+                BilgiKutusu(metin: "YouTube'a Gizli yükleme: yakında")
+            }
+        }
+        .onAppear { oturum.baslat() }
+        .onDisappear { oturum.durdur() }
+    }
+}
+
 struct AnimasyonUcretKutusu: View {
     let ucret: AnimasyonUcreti?
     var body: some View {
         if let ucret, ucret.ucretliKarakter >= 0, ucret.onbellekKarakter >= 0 {
-            BilgiKutusu(metin: ucret.metin)
+            if let tutar = ucret.tahminiTutarMetni {
+                BilgiKutusu(metin: "\(ucret.metin)\n\(tutar)")
+            } else {
+                BilgiKutusu(metin: ucret.metin)
+            }
         } else { BilgiKutusu(metin: "Ücret tahmini hazırlanıyor") }
     }
 }

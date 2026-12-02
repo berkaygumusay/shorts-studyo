@@ -3,6 +3,16 @@ import Testing
 @testable import StudyoCekirdek
 
 struct KardesVideoTestleri {
+    @Test func karsilastirmaKontrolNullCozulur() throws {
+        var govde = try #require(try JSONSerialization.jsonObject(with: ornek("v3/konu-karsilastir.json")) as? [String: Any])
+        var isler = try #require(govde["isler"] as? [[String: Any]])
+        try #require(!isler.isEmpty)
+        isler[0]["kontrol"] = NSNull()
+        govde["isler"] = isler
+        let yanit = try StudyoJSON.coz(KarsilastirmaYaniti.self, JSONSerialization.data(withJSONObject: govde))
+        #expect(yanit.isler.first?.kontrol == nil)
+    }
+
     @Test func ek_video_kosullari() {
         let satirlar: [(Int?, Int, Bool, Bool, Bool, String?)] = [
             (3, 2, false, false, false, nil),

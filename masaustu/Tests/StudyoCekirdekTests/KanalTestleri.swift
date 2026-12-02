@@ -45,6 +45,11 @@ struct KanalTestleri {
         #expect(ikinci.logo == "/api/kanal/ornek-b/logo")
     }
 
+    @Test func varsayilanKanalNullCozulur() throws {
+        let liste = try StudyoJSON.coz(KanalListesi.self, Data(#"{"varsayilan":null,"kanallar":[]}"#.utf8))
+        #expect(liste.varsayilan == nil)
+    }
+
     @Test func durumKanaliEskiGovdedeEksikOlabilir() throws {
         let eski = ornek("durum.json")
         #expect(try StudyoJSON.coz(DurumYaniti.self, eski).kanal == nil)
@@ -204,6 +209,23 @@ struct KanalSecimiTestleri {
         #expect(ayarlar.seciliKanal == "ornek-b")
         #expect(await bekle { m.durum?.kanal == "ornek-b" && api.cagri("paketler") >= 2 })
         #expect(api.cagri("yetenekler") == 1)
+    }
+
+    @Test func animasyonYetenekAnahtariOlmadanAkisAcilmazVeIstekGitmez() async throws {
+        let (i, anahtar) = istemci(yetenekVar: true, ek: [
+            "/api/kanallar": [SahteProtokol.json(200, KanalTestleri.katalog.replacingOccurrences(of: "yeni-tur", with: "animasyon"))],
+            "/api/animasyon/siniflar": [SahteProtokol.json(200, #"{"siniflar":[]}"#)],
+        ])
+        let ayarlar = AyarlarModeli(ortam: [:])
+        ayarlar.seciliKanal = "ornek-b"
+        let m = StudyoModeli(api: i, uyu: saat.uyu, ayarlar: ayarlar)
+        m.baslat()
+        defer { m.durdur() }
+        try #require(await bekle { m.animasyonKanali })
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(!m.animasyonAkisi)
+        let animasyonIstekleri = SahteProtokol.istekler(anahtar).filter { $0.url.path.hasPrefix("/api/animasyon") || $0.url.path.hasPrefix("/api/bolum") }
+        #expect(animasyonIstekleri.isEmpty)
     }
 
     @Test func kanalYokSonrasiListeYenidenOkunurVeVarsayilanaDonulur() async throws {

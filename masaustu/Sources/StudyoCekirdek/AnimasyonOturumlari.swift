@@ -23,14 +23,18 @@ public final class AnimasyonAnaOturumu {
     public private(set) var etkinlik: AnimasyonOnerisi?
     public private(set) var sorular: [String]?
     public var kapsam: [String: String] = [:]
+    private var kapsamSerisi: String?
     public private(set) var plan: AnimasyonSerisi?
     public private(set) var hata: String?
     public private(set) var bekliyor = false
     public private(set) var onerildi = false
     public var kilitli: Bool { kilit() }
     public var kapsamHazir: Bool {
-        guard let sorular else { return false }
-        return etkinlik != nil && sorular.allSatisfy { !(kapsam[$0] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        guard let sorular, !sorular.isEmpty, kapsamSerisi != nil, etkinlik != nil else { return false }
+        return sorular.allSatisfy {
+            let yanit = (kapsam[$0] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return (1...2000).contains(yanit.utf16.count)
+        }
     }
 
     @ObservationIgnored private let baglanti: AnimasyonKanalBaglantisi
@@ -62,7 +66,7 @@ public final class AnimasyonAnaOturumu {
 
     public func kapsamiKapat() {
         guard !bekliyor else { return }
-        etkinlik = nil; sorular = nil; kapsam = [:]; plan = nil; hata = nil
+        etkinlik = nil; sorular = nil; kapsam = [:]; kapsamSerisi = nil; plan = nil; hata = nil
     }
 
     public func oner() async {
@@ -74,24 +78,28 @@ public final class AnimasyonAnaOturumu {
         guard etkin(), !Task.isCancelled else { return }
         if let mesaj = baslangic.hataIletisi { hata = mesaj; return }
         let sonuc = await yokla(oku: { [baglanti] in await baglanti.iste { await $0.animasyonOnerileri() } }) { yanit in
-            ["bitti", "hazir", "hata", "iptal"].contains(yanit.durum)
+            ["hazir", "hata"].contains(yanit.durum)
         }
         guard etkin(), !Task.isCancelled, let sonuc else { return }
         if let veri = sonuc.veri {
-            if ["hata", "iptal"].contains(veri.durum) { hata = "Öneri araştırması tamamlanamadı." }
+            if veri.durum == "hata" { hata = veri.hata ?? "Öneri araştırması tamamlanamadı." }
             else { oneriler = veri.oneriler; onerildi = true }
         } else { hata = sonuc.hataIletisi }
     }
 
     public func kapsamiBaslat(_ secim: AnimasyonOnerisi) async {
         guard etkin(), !kilitli, !bekliyor, oneriler.contains(secim) else { return }
-        etkinlik = secim; sorular = nil; kapsam = [:]; plan = nil
+        etkinlik = secim; sorular = nil; kapsam = [:]; kapsamSerisi = nil; plan = nil
         await seriBaslat(yanitlar: [:], soruBekleniyor: true)
     }
 
     public func planiOlustur() async {
-        guard kapsamHazir else { return }
-        await seriBaslat(yanitlar: kapsam, soruBekleniyor: false)
+        guard kapsamHazir, let sorular else { return }
+        var yanitlar: [String: String] = [:]
+        for soru in sorular {
+            yanitlar[soru] = kapsam[soru]?.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        await seriBaslat(yanitlar: yanitlar, soruBekleniyor: false)
     }
 
     private func seriBaslat(yanitlar: [String: String], soruBekleniyor: Bool) async {
@@ -101,21 +109,34 @@ public final class AnimasyonAnaOturumu {
         let baslangic = await baglanti.iste { await $0.animasyonSeriBaslat(sinif: sinif.kimlik, etkinlik: etkinlik.etkinlik, kapsam: yanitlar) }
         guard etkin(), !Task.isCancelled else { return }
         guard let seri = baslangic.veri else { hata = baslangic.hataIletisi; return }
-        let hazir: (AnimasyonSerisi) -> Bool = {
-            $0.bolumler?.isEmpty == false || (soruBekleniyor && $0.sorular != nil) || $0.durum == "hata" || $0.durum == "iptal"
+        if !soruBekleniyor, seri.seri != kapsamSerisi {
+            kapsamiYenidenIste()
+            return
         }
-        let sonuc: ApiSonuc<AnimasyonSerisi>?
-        if hazir(seri) { sonuc = baslangic } else {
-            sonuc = await yokla(oku: { [baglanti] in await baglanti.iste { await $0.animasyonSeriOku(seri: seri.seri) } }, hazir: hazir)
+        let sonuc = await yokla(oku: { [baglanti] in await baglanti.iste { await $0.animasyonSeriOku() } }) { yanit in
+            yanit.seri != seri.seri || ["soru_bekliyor", "hazir", "hata", "onaylandi"].contains(yanit.durum)
         }
         guard etkin(), !Task.isCancelled, let sonuc else { return }
         guard let veri = sonuc.veri else { hata = sonuc.hataIletisi; return }
-        if veri.durum == "hata" || veri.durum == "iptal" { hata = "Seri planı hazırlanamadı." }
-        else if let bolumler = veri.bolumler, !bolumler.isEmpty { plan = veri }
-        else if soruBekleniyor, let sorular = veri.sorular {
+        guard veri.seri == seri.seri else { kapsamiYenidenIste(); return }
+        switch veri.durum {
+        case "hata":
+            hata = "Seri planı hazırlanamadı."
+        case "soru_bekliyor" where soruBekleniyor && !veri.sorular.isEmpty:
             var benzersiz: Set<String> = []
-            self.sorular = sorular.filter { !$0.isEmpty && benzersiz.insert($0).inserted }
-        } else { hata = "Seri planında bölüm yok." }
+            sorular = veri.sorular.filter { benzersiz.insert($0).inserted }
+            kapsamSerisi = seri.seri
+        case "hazir", "onaylandi":
+            if veri.plan?.bolumler.isEmpty == false { plan = veri }
+            else { hata = "Seri planında bölüm yok." }
+        default:
+            hata = "Seri beklenen aşamada değil."
+        }
+    }
+
+    private func kapsamiYenidenIste() {
+        sorular = nil; kapsam = [:]; kapsamSerisi = nil
+        hata = "Etkin seri değişti. Kapsam sorularını yeniden iste."
     }
 
     private func yokla<Veri: Sendable>(oku: @escaping @Sendable () async -> ApiSonuc<Veri>,
@@ -153,10 +174,10 @@ public final class SeriOturumu {
     public private(set) var bekliyor = false
     public var kilitli: Bool { kilit() }
     public var secilebilir: Bool {
-        guard let plan, let bolumler = plan.bolumler, !bolumler.isEmpty else { return false }
-        return etkin() && !kilitli && !bekliyor && !onaylandi && !["hata", "iptal", "onaylandi"].contains(plan.durum ?? "")
+        guard let plan, plan.durum == "hazir", plan.plan?.bolumler.isEmpty == false else { return false }
+        return etkin() && !kilitli && !bekliyor && !onaylandi
     }
-    public var onaylanabilir: Bool { secilebilir && (plan?.bolumler?.contains { !cikarilan.contains($0.sira) } == true) }
+    public var onaylanabilir: Bool { secilebilir && (plan?.plan?.bolumler.contains { !cikarilan.contains($0.sira) } == true) }
     public var imzaGecerli: Bool { onayAcik && onaylanabilir && seriOnayiTutar(yazilan: yazilan, seri: kimlik) }
 
     @ObservationIgnored private let baglanti: AnimasyonKanalBaglantisi
@@ -170,17 +191,21 @@ public final class SeriOturumu {
     }
 
     public func baslat() async {
-        guard etkin(), !bekliyor else { return }
+        guard etkin(), !bekliyor, Istemci.adGecerli(kimlik) else { return }
         bekliyor = true; hata = nil
         defer { bekliyor = false }
-        let sonuc = await baglanti.iste { [kimlik] in await $0.animasyonSeriOku(seri: kimlik) }
+        let sonuc = await baglanti.iste { await $0.animasyonSeriOku() }
         guard etkin(), !Task.isCancelled else { return }
-        plan = sonuc.veri; hata = sonuc.hataIletisi
+        plan = nil; hata = sonuc.hataIletisi
+        if let veri = sonuc.veri {
+            if veri.seri == kimlik { plan = veri }
+            else { hata = "Kanalın etkin serisi değişti." }
+        }
         cikarilan = []; yazilan = ""; onayAcik = false
     }
 
     public func cikar(_ sira: Int, secim: Bool) {
-        guard !onayAcik, secilebilir, plan?.bolumler?.contains(where: { $0.sira == sira }) == true else { return }
+        guard !onayAcik, secilebilir, plan?.plan?.bolumler.contains(where: { $0.sira == sira }) == true else { return }
         if secim { cikarilan.insert(sira) } else { cikarilan.remove(sira) }
     }
 
@@ -201,8 +226,8 @@ public final class SeriOturumu {
         let onay = yazilan, cikarilan = self.cikarilan.sorted()
         let sonuc = await baglanti.iste { [kimlik] in await $0.animasyonSeriOnayla(seri: kimlik, onay: onay, cikarilan: cikarilan) }
         guard etkin() else { return }
-        if sonuc.veri != nil { onaylandi = true; onayAcik = false; yazilan = ""; yenile() }
-        else { hata = sonuc.hataIletisi }
+        if sonuc.veri?.seri == kimlik { onaylandi = true; onayAcik = false; yazilan = ""; yenile() }
+        else { hata = sonuc.hataIletisi ?? "Seri kimliği eşleşmiyor." }
     }
 }
 

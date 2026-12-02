@@ -24,7 +24,7 @@ struct AnimasyonOnizlemesi: View {
     }
 }
 
-private struct AnimasyonOnizlemeAPI: AnimasyonAPI {
+struct AnimasyonOnizlemeAPI: AnimasyonAPI {
     let sahne: String
     init(sahne: String) { self.sahne = sahne }
 
@@ -34,7 +34,7 @@ private struct AnimasyonOnizlemeAPI: AnimasyonAPI {
     }
 
     static let oneriler = coz(AnimasyonOnerileri.self, """
-        {"durum":"bitti","oneriler":[
+        {"durum":"hazir","oneriler":[
           {"etkinlik":"Örnek etkinlik","tarih":"2027-02-10","tarih_kesin":true,
            "kaynaklar":[{"url":"https://etkinlik.example/takvim"},{"url":"https://haber.example/duyuru"}],
            "neden":"Açıklanan program, beş bölümlük bir karakter dizisine alan açıyor."},
@@ -51,21 +51,33 @@ private struct AnimasyonOnizlemeAPI: AnimasyonAPI {
         """)
     }
 
-    func animasyonOner(sinif: String) async -> ApiSonuc<Bos> { .tamam(durum: 202, veri: Bos()) }
+    func animasyonOner(sinif: String) async -> ApiSonuc<AnimasyonOnerileri> { Self.oneriler }
     func animasyonOnerileri() async -> ApiSonuc<AnimasyonOnerileri> { Self.oneriler }
 
-    func animasyonSeriBaslat(sinif: String, etkinlik: String, kapsam: [String: String]) async -> ApiSonuc<AnimasyonSerisi> {
-        .tamam(durum: 202, veri: AnimasyonSerisi(seri: "ornek-seri", etkinlik: etkinlik,
-                                                  sorular: ["Hangi karakterlere odaklanalım?", "Seri kaç bölüm olsun?", "Kapsam dışında ne kalsın?"]))
+    func animasyonSeriBaslat(sinif: String, etkinlik: String, kapsam: [String: String]) async -> ApiSonuc<AnimasyonSeriBaslangici> {
+        Self.coz(AnimasyonSeriBaslangici.self, #"{"seri":"ornek-seri"}"#)
     }
 
-    func animasyonSeriOku(seri: String) async -> ApiSonuc<AnimasyonSerisi> {
+    func animasyonSeriOku() async -> ApiSonuc<AnimasyonSerisi> {
+        if sahne == "anim-kapsam" {
+            return Self.coz(AnimasyonSerisi.self, """
+            {"seri":"ornek-seri","durum":"soru_bekliyor","sorular":["Hangi karakterlere odaklanalım?","Seri kaç bölüm olsun?"],"plan":null}
+            """)
+        }
         let satirlar = (1...5).map { sira in
             let uyari = sira == 3 ? #"["Karakterin etkinliğe katılımı"]"# : "[]"
             return #"{"sira":\#(sira),"karakter":"Karakter \#(sira)","onerilen_yayin_tarihi":"2027-02-0\#(sira)","dogrulanamayan":\#(uyari)}"#
         }.joined(separator: ",")
-        guard let plan = Self.coz([AnimasyonPlanOgesi].self, "[\(satirlar)]").veri else { return .hata(durum: 0, ileti: "Örnek plan okunamadı.") }
-        return .tamam(durum: 200, veri: AnimasyonSerisi(seri: seri, etkinlik: "Örnek etkinlik", bolumler: plan))
+        return Self.coz(AnimasyonSerisi.self, """
+        {"seri":"ornek-seri","durum":"hazir","sorular":[],"plan":{"bolumler":[\(satirlar)]}}
+        """)
+    }
+
+    func animasyonBolumleri() async -> ApiSonuc<AnimasyonBolumListesi> {
+        Self.coz(AnimasyonBolumListesi.self, """
+        {"bolumler":[{"bolum":"ornek-bolum","seri":"ornek-seri","sinif":"ornek","karakter":"Karakter 1",
+                      "asama":"metin_onayi","durum":"bekliyor","guncelleme":"2026-12-02T10:00:00Z"}]}
+        """)
     }
 
     func animasyonBolumOku(bolum: String) async -> ApiSonuc<AnimasyonBolumu> {
@@ -93,7 +105,7 @@ private struct AnimasyonOnizlemeAPI: AnimasyonAPI {
             """
         default:
             asama = "metin_onayi"; durum = "bekliyor"
-            let ucret = sahne == "anim-metin-ucretsiz" ? "null" : #"{"ucretli_karakter":1240,"onbellek_karakter":300}"#
+            let ucret = sahne == "anim-metin-ucretsiz" ? "null" : #"{"ucretli_karakter":1240,"onbellek_karakter":300,"tahmini_tutar":{"deger":1.24,"para_birimi":"USD"}}"#
             icerik = """
             "adimlar":{"arastirma":"bitti","stil":"bitti","metin":"bitti"},
             "metin":{"narration":"Karakter 1'in hikâyesi, bütün planların bir gecede değiştiği bir kararla başlar.\\n\\nÖnce küçük görünen bu karar, onu dizinin en önemli çatışmasının ortasına yerleştirir. Örnek etkinlik yaklaştıkça bu ilk adımın neden önemli olduğunu hatırlamak iyi bir başlangıç.",

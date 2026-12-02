@@ -12,10 +12,14 @@
 - **Dikkat:** sunucu bir ajan çalıştırırken depoyu Xcode'da ya da Swift dizinleyen bir düzenleyicide açma; `masaustu/.build` oluşabilir ve sunucunun bütünlük kapısı kalıcı kilit koyar.
 - **Eşzamanlılık:** `paketle.sh` çıktı dizininde `.paketle.kilit` alır; derleme sırasında eski uygulama korunur, kurulum düşerse geri konur.
 
-## Animasyon arayüzü (§4.24, taslak)
+## Kanallar ve animasyon arayüzü (§4.21, §4.23, §4.24)
 
-`animasyon_hatti` yeteneği ve `animasyon` üretim türü birlikte varsa yeni arayüz açılır. Aksi hâlde animasyon kanalı önceki yer tutucuyu kullanır. `--onizleme` ile ağsız sahneler: `anim-ana`, `anim-kapsam`, `anim-seri`, `anim-seri-onay`, `anim-stil`, `anim-metin`, `anim-metin-ucretsiz`, `anim-paket`.
+Hesap değiştirici kenar çubuğunun ilk satırındadır. Sabit kenar ve geçici katman aynı satırı kullanır. ⌃⌘1–9 uygulama menüsünden kanal seçer. Ağsız önizlemeler `ana-kanallar`, `ana-animasyon`, `kenar-kanal-sabit`, `kenar-kanal-gizli`, `kenar-kanal-ustte`, `kenar-kanal-menu` ve `kanal-menu`.
 
-- Seri okuması ve kapsam sorularının tel biçimi `Istemci.animasyonSeriIstegi` içinde izole. Taslak, POST'un `seri` kimliğini vermesini, ardından `GET /api/animasyon/seri/:seri` yanıtında `sorular: [String]` veya `bolumler` bulunmasını bekler. İlk POST boş `kapsam`, ikinci POST soru–yanıt sözlüğü gönderir.
-- Bölüm listesi için ayrı uç yok. Yalnız `/api/durum` içindeki isteğe bağlı `bolumler: [{bolum, karakter, asama}]` kenara yansır. `adimlar` taslakta adım–durum sözlüğü; paket metaverisi `paket` veya `medya.paket` içinden okunur. Tel biçimleri ilk sunucu entegrasyonunda doğrulanmalı.
-- Bölüm yükleme ucu ve dil alanı tanımlanmadığı için yükleme/dil seçimi yok. Instagram paylaşımı uygulama dışında kalır.
+- Animasyon kanallarında ekranı açmak için `animasyon_hatti` bildirimi veya sınıf listesinin başarıyla okunması yeterlidir. Seri durumu `GET /api/animasyon/seri` ile okunur. İlk POST boş kapsam, ikinci POST soru metinlerini anahtar olarak kullanan yanıt sözlüğü gönderir. Seri kanalın dilini kullanır.
+- Bölümler `GET /api/bolumler` üzerinden kenar ve ana sayfada görünür. 404 bölüm listesini gizler. Bölüm iskeletindeki boş `adimlar` dizisi boş adım listesi olarak gösterilir.
+- Ücret kutusu karakter sayılarını ve sunucu tahmini tutar döndürdüğünde tutarı gösterir. Metin onayı için ücretli karakter tahmini gerekir.
+- Biten YouTube tesliminde yükleme durumu başarıyla okunursa ortak Gizli yükleme onayı açılabilir. Uç hazır olana kadar paket “YouTube'a Gizli yükleme: yakında” notunu gösterir.
+- YouTube ayarlarında **Vazgeç**, yerel yoklamayı durdurur ve sunucuda bekleyen bağlamayı iptal eder. Eski sunucunun 404 yanıtı sessizce karşılanır.
+
+`--onizleme` ile animasyon sahneleri `anim-ana`, `anim-kapsam`, `anim-seri`, `anim-seri-onay`, `anim-stil`, `anim-metin`, `anim-metin-ucretsiz` ve `anim-paket`.

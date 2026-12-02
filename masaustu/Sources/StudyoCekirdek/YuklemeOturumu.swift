@@ -6,25 +6,41 @@ public final class YuklemeOturumu {
     public private(set) var durum: YuklemeDurumu?
     public private(set) var gonderiyor = false
     public private(set) var okumaHatasi: String?
+    public private(set) var okumaBasarili = false
     private var acik = false
     private var zatenYuklendi = false
 
-    @ObservationIgnored private let api: StudyoAPI
+    @ObservationIgnored private let oku: @Sendable () async -> ApiSonuc<YuklemeDurumu>
+    @ObservationIgnored private let gonder: @Sendable (String, String, Bool?) async -> YuklemeBaslatmaSonucu
+    @ObservationIgnored private let eksikUcuGizle: Bool
     @ObservationIgnored private let yetenekVar: @MainActor () -> Bool
     @ObservationIgnored private let kilitli: @MainActor () -> Bool
     @ObservationIgnored private let kayit: @MainActor () -> YuklemeKaydi?
     @ObservationIgnored private let uyu: @Sendable (Duration) async -> Void
     @ObservationIgnored nonisolated(unsafe) private var yoklama: Task<Void, Never>?
 
-    init(ad: String, api: StudyoAPI, yetenekVar: @escaping @MainActor () -> Bool,
-         kilitli: @escaping @MainActor () -> Bool, kayit: @escaping @MainActor () -> YuklemeKaydi? = { nil },
-         uyu: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
+    convenience init(ad: String, api: StudyoAPI, yetenekVar: @escaping @MainActor () -> Bool,
+                     kilitli: @escaping @MainActor () -> Bool, kayit: @escaping @MainActor () -> YuklemeKaydi? = { nil },
+                     uyu: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
+        self.init(ad: ad, yetenekVar: yetenekVar, kilitli: kilitli, kayit: kayit, uyu: uyu,
+                  oku: { await api.isYuklemeDurumu(ad: ad) },
+                  gonder: { await api.isYukle(ad: ad, onay: $0, kanalKimligi: $1, yeniden: $2) })
+    }
+
+    init(ad: String, yetenekVar: @escaping @MainActor () -> Bool, kilitli: @escaping @MainActor () -> Bool,
+         kayit: @escaping @MainActor () -> YuklemeKaydi? = { nil },
+         uyu: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
+         eksikUcuGizle: Bool = false,
+         oku: @escaping @Sendable () async -> ApiSonuc<YuklemeDurumu>,
+         gonder: @escaping @Sendable (String, String, Bool?) async -> YuklemeBaslatmaSonucu) {
         self.ad = ad
-        self.api = api
         self.yetenekVar = yetenekVar
         self.kilitli = kilitli
         self.kayit = kayit
         self.uyu = uyu
+        self.eksikUcuGizle = eksikUcuGizle
+        self.oku = oku
+        self.gonder = gonder
     }
 
     deinit { yoklama?.cancel() }
@@ -34,7 +50,7 @@ public final class YuklemeOturumu {
 
     public var engel: String? {
         if kilitli() { return "Sunucu kilitli." }
-        guard acik, yetenekVar() else { return "YouTube yükleme kullanılamıyor." }
+        guard acik, yetenekVar(), !eksikUcuGizle || okumaBasarili else { return "YouTube yükleme kullanılamıyor." }
         if gonderiyor || durum?.suruyor == true { return "YouTube yüklemesi sürüyor." }
         switch durum?.durum {
         case "yok", "bitti", "hata": return nil
@@ -53,6 +69,7 @@ public final class YuklemeOturumu {
         acik = false
         yoklama?.cancel()
         yoklama = nil
+        if eksikUcuGizle { okumaBasarili = false }
     }
 
     public func yenile() {
@@ -78,7 +95,7 @@ public final class YuklemeOturumu {
         yoklama = nil
         okumaHatasi = nil
         Task {
-            let sonuc = await api.isYukle(ad: ad, onay: onay, kanalKimligi: kanalKimligi, yeniden: yeniden ? true : nil)
+            let sonuc = await gonder(onay, kanalKimligi, yeniden ? true : nil)
             gonderiyor = false
             switch sonuc {
             case .tamam(_, let yanit):
@@ -102,10 +119,10 @@ public final class YuklemeOturumu {
     private func yoklamayaBasla() {
         guard acik, yetenekVar() else { return }
         ardisikHata = 0
-        yoklama = Task { [weak self, api, ad, uyu] in
+        yoklama = Task { [weak self, oku, uyu] in
             while !Task.isCancelled {
                 guard self?.yetenekVar() == true else { return }
-                let sonuc = await api.isYuklemeDurumu(ad: ad)
+                let sonuc = await oku()
                 guard !Task.isCancelled, self?.yetenekVar() == true,
                       self?.durumuUygula(sonuc) == true else { return }
                 await uyu(.milliseconds(1500))
@@ -116,10 +133,16 @@ public final class YuklemeOturumu {
     private func durumuUygula(_ sonuc: ApiSonuc<YuklemeDurumu>) -> Bool {
         switch sonuc {
         case .tamam(_, let guncel):
+            okumaBasarili = true
             durum = guncel
             okumaHatasi = nil
             ardisikHata = 0
             return guncel.suruyor
+        case .hata(404, _) where eksikUcuGizle:
+            durum = nil
+            okumaBasarili = false
+            okumaHatasi = nil
+            return false
         case .hata(let http, let ileti):
             okumaHatasi = ileti
             // Yalnız ağ hatasında (0) ve en çok 20 ardışık denemede sürer; 4xx/5xx yoklamayı durdurur.

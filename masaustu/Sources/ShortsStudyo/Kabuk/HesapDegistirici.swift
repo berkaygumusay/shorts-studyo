@@ -7,27 +7,28 @@ struct HesapDegistirici: View {
     let model: StudyoModeli
     let liste: KanalListesi
     let secili: Kanal?
-    @State private var menuAcik = false
 
     var body: some View {
-        Button { menuAcik.toggle() } label: {
-            HStack(spacing: Tema.Bosluk.s) {
+        @Bindable var uygulama = uygulama
+        Button { uygulama.kanalMenusuAcik.toggle() } label: {
+            HStack(spacing: Tema.Bosluk.xs) {
                 if let secili {
-                    KanalLogosu(kanal: secili, secili: true, boyut: Tema.Boy.kanalLogo, model: model)
+                    KanalLogosu(kanal: secili, secili: true, boyut: Tema.Boy.kenarKanalLogo, model: model)
                 }
-                Text(verbatim: secili?.ad ?? "Kanal seç").font(Tema.Yazi.ikincilKalin).lineLimit(1)
-                Image(systemName: "chevron.down").font(Tema.Yazi.simge13).accessibilityHidden(true)
+                Text(verbatim: secili?.ad ?? "Kanal seç").font(Tema.Yazi.ikincilKalin)
+                    .lineLimit(1).truncationMode(.tail)
+                Image(systemName: "chevron.down").font(Tema.Yazi.simge13)
+                    .fixedSize().accessibilityHidden(true)
             }
-            .frame(maxWidth: Tema.Boy.kanalDugmeEn, alignment: .leading)
         }
-        .dugme(.ikincil, .orta)
+        .dugme(.ikincil, .kucuk, ozelYukseklik: Tema.Boy.kenarDugmesi)
         .disabled(!model.kanalHazir)
         .accessibilityLabel(Text(verbatim: "Kanal değiştir"))
         .accessibilityValue(Text(verbatim: secili?.ad ?? "Kanal seç"))
         .help(Text(verbatim: secili?.ad ?? "Kanal seç"))
-        .popover(isPresented: $menuAcik, arrowEdge: .bottom) {
+        .popover(isPresented: $uygulama.kanalMenusuAcik, arrowEdge: .bottom) {
             KanalMenusu(kanallar: liste.kanallar, secili: secili?.kimlik, model: model) { kimlik in
-                menuAcik = false
+                uygulama.kanalMenusuAcik = false
                 uygulama.kanalSec(kimlik)
             }
         }

@@ -137,11 +137,11 @@ public struct KapanisDurumu: Equatable, Sendable {
 
 public let SERIT_ADIMLARI = ["Oyun", "Tür", "Konu", "Metin", "Üretim", "Video"]
 
-public func konumBasligi(rota: Rota, durum: DurumYaniti?) -> String {
+public func konumBasligi(rota: Rota, durum: DurumYaniti?, animasyonBolumleri: [AnimasyonBolumOzeti] = []) -> String {
     switch rota {
     case .ana: return "Ana sayfa"
     case .seri: return "Seri planı"
-    case .bolum(let kimlik): return durum?.bolumler?.first { $0.bolum == kimlik }?.karakter ?? kimlik
+    case .bolum(let kimlik): return animasyonBolumleri.first { $0.bolum == kimlik }?.karakter ?? kimlik
     case .galeri: return "Galeri"
     case .karsilastir: return "Kardeş videolar"
     case .kitaplik: return "Kitaplık"

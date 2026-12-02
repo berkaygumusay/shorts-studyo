@@ -135,6 +135,14 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         return .tamam(durum: 200, veri: OnizlemeKanallari.liste)
     }
 
+    func animasyonSiniflari() async -> ApiSonuc<AnimasyonSiniflari> {
+        await AnimasyonOnizlemeAPI(sahne: "anim-ana").animasyonSiniflari()
+    }
+
+    func animasyonBolumleri() async -> ApiSonuc<AnimasyonBolumListesi> {
+        await AnimasyonOnizlemeAPI(sahne: "anim-ana").animasyonBolumleri()
+    }
+
     func durum() async -> ApiSonuc<DurumYaniti> {
         if kesildi.deger { return .hata(durum: 0, ileti: "sunucuya ulaşılamıyor") }
         if senaryo == "ana-yukleniyor" { return await asilKal() }
@@ -142,10 +150,7 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         if OnizlemeKanallari.sahneler.contains(senaryo ?? "") {
             let secim = seciliKanal ?? OnizlemeKanallari.kesit
             if secim == OnizlemeKanallari.animasyon {
-                return .tamam(durum: 200, veri: DurumYaniti(
-                    kesifler: [], isler: [], sira: Sira(calisan: nil, bekleyenler: []),
-                    diskBosGb: diskGb, kilitli: false, kanal: secim
-                ))
+                return .hata(durum: 409, ileti: "Bu uç kesit kanalı gerektirir.")
             }
             if var d = OnizlemeVerileri.anaDurum(senaryo: "ana") {
                 d.kanal = secim
@@ -562,7 +567,7 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         if seciliKanal == OnizlemeKanallari.animasyon {
             return .tamam(durum: 200, veri: KuyrukDurumu(calisan: nil, bekleyenler: []))
         }
-        let kuyrukSenaryosu = senaryo == "ana-kanallar" ? "ana" : senaryo
+        let kuyrukSenaryosu = OnizlemeKanallari.sahneler.contains(senaryo ?? "") ? "ana" : senaryo
         if let liste = OnizlemeVerileri.anaKuyrukListesi(senaryo: kuyrukSenaryosu) {
             return .tamam(durum: 200, veri: liste)
         }
@@ -899,7 +904,7 @@ enum Onizleme {
                                surecUret: { _ in surec }, istemciUret: { _ in api },
                                modelUret: { StudyoModeli(api: $0, taslaklar: $1, ayarlar: ayarlar) })
         let uyg = UygulamaModeli(acilis: akis, ayarlar: ayarlar)
-        if let kenar = OnizlemeVerileri.kenarGorunumleri[ad] {
+        if let kenar = OnizlemeKanallari.kenarGorunumleri[ad] ?? OnizlemeVerileri.kenarGorunumleri[ad] {
             uyg.kenarSabit = kenar == .sutun
             uyg.kenarGecici = kenar == .ustte
         }
@@ -1013,10 +1018,14 @@ enum Onizleme {
             } else {
                 if kanalSenaryosu {
                     let beklenen = ad == "ana-animasyon" ? OnizlemeKanallari.animasyon : OnizlemeKanallari.kesit
-                    try await bekle("seçili kanal") { m.seciliKanal?.kimlik == beklenen && m.durum?.kanal == beklenen }
+                    try await bekle("seçili kanal") { m.seciliKanal?.kimlik == beklenen }
                 }
-                try await bekle("durum") { m.durum != nil }
-                try await bekle("önceki videolar") { m.paketListesi.yuklendi }
+                if ad == "ana-animasyon" {
+                    try await bekle("bölümler") { m.animasyonAkisi && !m.animasyonBolumleri.isEmpty }
+                } else {
+                    try await bekle("durum") { m.durum != nil }
+                    try await bekle("önceki videolar") { m.paketListesi.yuklendi }
+                }
                 if oyunResmiSenaryosu {
                     try await bekle("oyun küçük resmi yeteneği") { m.yetenek(OYUN_KUCUK_RESMI_YETENEGI) }
                 }
@@ -1117,7 +1126,18 @@ enum Onizleme {
         case "metin-muzik-onay": .muzik
         default: nil
         }
-        let tam = AnyView(govde.environment(\.kenarMalzemeli, false).environment(\.gorselYukle, false)
+        let tam = AnyView(govde.overlay(alignment: .topLeading) {
+            // Ekran dışı kareye, ayrı popover penceresi yerine gerçek menünün içeriğini çiz.
+            if ad == "kenar-kanal-menu", let liste = akis.model?.kanalListesi {
+                KanalMenusu(kanallar: liste.kanallar, secili: akis.model?.seciliKanal?.kimlik) { _ in }
+                    .clipShape(RoundedRectangle(cornerRadius: Tema.Kose.kart))
+                    .overlay { RoundedRectangle(cornerRadius: Tema.Kose.kart).strokeBorder(Tema.cizgiBelirgin) }
+                    .shadow(color: Tema.golge, radius: 12, y: 4)
+                    .padding(.leading, Tema.Boy.trafikIsigiPayi)
+                    .padding(.top, Tema.Boy.trafikPayi)
+            }
+        }
+            .environment(\.kenarMalzemeli, false).environment(\.gorselYukle, false)
             .environment(\.onizlemeGorseli, { anahtar, oran in
                 if anahtar.hasPrefix("kanal:") { return OnizlemeKanallari.logo(anahtar) }
                 if ad == "konu-karsilastir", anahtar == OnizlemeVerileri.ikinciKardes { return nil }

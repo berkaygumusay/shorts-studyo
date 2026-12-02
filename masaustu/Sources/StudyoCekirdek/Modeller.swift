@@ -413,15 +413,12 @@ public struct DurumYaniti: Codable, Equatable, Sendable {
     public var kilitli: Bool
     public var kilitNedeni: String?
     public var kanal: String?
-    public var bolumler: [AnimasyonBolumOzeti]?
-    public init(kesifler: [KesifOzeti], isler: [IsOzeti], sira: Sira, diskBosGb: Double, kilitli: Bool, kilitNedeni: String? = nil, kanal: String? = nil,
-                bolumler: [AnimasyonBolumOzeti]? = nil) {
+    public init(kesifler: [KesifOzeti], isler: [IsOzeti], sira: Sira, diskBosGb: Double, kilitli: Bool, kilitNedeni: String? = nil, kanal: String? = nil) {
         self.kesifler = kesifler; self.isler = isler; self.sira = sira; self.diskBosGb = diskBosGb
         self.kilitli = kilitli; self.kilitNedeni = kilitNedeni; self.kanal = kanal
-        self.bolumler = bolumler
     }
     enum CodingKeys: String, CodingKey {
-        case kesifler, isler, sira, diskBosGb = "disk_bos_gb", kilitli, kilitNedeni = "kilit_nedeni", kanal, bolumler
+        case kesifler, isler, sira, diskBosGb = "disk_bos_gb", kilitli, kilitNedeni = "kilit_nedeni", kanal
     }
 }
 

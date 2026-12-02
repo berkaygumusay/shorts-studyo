@@ -41,6 +41,7 @@ private struct KabukIcerigi: View {
     let model: StudyoModeli
     @Namespace private var kapsam
     @State private var kenarKapatma: Task<Void, Never>?
+    @State private var kenarinIcinde = false
     @State private var todoOturumu: TodoOturumu
     @Environment(\.resetFocus) private var odakSifirla
 
@@ -78,8 +79,10 @@ private struct KabukIcerigi: View {
             if yeni != .ustte {
                 kenarKapatma?.cancel()
                 kenarKapatma = nil
+                kenarinIcinde = false
             }
         }
+        .onChange(of: uygulama.kanalMenusuAcik) { kenarHover(kenarinIcinde) }
         .onChange(of: kabukEngelli, initial: true) { (onceki: Bool, engelli: Bool) in
             if engelli { uygulama.kenarGeciciKapat() }
             else if onceki { odakSifirla(in: kapsam) }
@@ -98,10 +101,11 @@ private struct KabukIcerigi: View {
     private func kenarHover(_ icinde: Bool) {
         kenarKapatma?.cancel()
         kenarKapatma = nil
-        guard !icinde, uygulama.kenarGecici else { return }
+        kenarinIcinde = icinde
+        guard !icinde, uygulama.kenarGecici, !uygulama.kanalMenusuAcik else { return }
         kenarKapatma = Task<Void, Never> { @MainActor [uygulama] in
             try? await Task.sleep(for: .milliseconds(300))
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, !uygulama.kanalMenusuAcik else { return }
             uygulama.kenarGeciciKapat()
         }
     }
@@ -122,7 +126,8 @@ private struct KabukDuzeni: View {
 
     var body: some View {
         let animasyon: Animation? = hareketiAzalt ? nil : Tema.Hareket.yay
-        let cikisEylemi: (() -> Void)? = gorunum == .ustte ? { uygulama.kenarGeciciKapat() } : nil
+        let cikisEylemi: (() -> Void)? = gorunum == .ustte && !uygulama.kanalMenusuAcik
+            ? { uygulama.kenarGeciciKapat() } : nil
         HStack(spacing: 0) {
             if gorunum == .sutun {
                 kenarSutunu

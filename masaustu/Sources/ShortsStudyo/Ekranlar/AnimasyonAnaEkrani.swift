@@ -45,6 +45,7 @@ struct AnimasyonPanel<Icerik: View>: View {
 
 struct AnimasyonAnaEkrani: View {
     let kanalAdi: String
+    let bolumler: [AnimasyonBolumOzeti]
     let git: (Rota) -> Void
     @State private var oturum: AnimasyonAnaOturumu
     @State private var istek: Islem?
@@ -54,8 +55,9 @@ struct AnimasyonAnaEkrani: View {
     private enum Islem: Equatable { case siniflar, oner, kapsam(AnimasyonOnerisi), plan }
 
     init(kanalAdi: String, oturum: AnimasyonAnaOturumu, git: @escaping (Rota) -> Void, onizlemedeOneriler: Bool = false,
-         onizlemeKapsami: AnimasyonOnerisi? = nil) {
+         onizlemeKapsami: AnimasyonOnerisi? = nil, bolumler: [AnimasyonBolumOzeti] = []) {
         self.kanalAdi = kanalAdi; self.git = git; self.onizlemeKapsami = onizlemeKapsami
+        self.bolumler = bolumler
         self.onizlemedeOneriler = onizlemedeOneriler
         _oturum = State(initialValue: oturum)
     }
@@ -66,6 +68,7 @@ struct AnimasyonAnaEkrani: View {
             if let hata = oturum.hata { HataKutusu(ileti: hata) }
             if let etkinlik = oturum.etkinlik { kapsam(etkinlik) }
             else { secim; oneriler }
+            bolumListesi
             if oturum.bekliyor {
                 IlerlemeCizgisi(deger: nil, etiket: "Veri hazırlanıyor")
                 if istek != nil {
@@ -91,7 +94,7 @@ struct AnimasyonAnaEkrani: View {
             }
             guard !Task.isCancelled else { return }
             self.istek = nil
-            if let plan = oturum.plan { git(.seri(plan.seri)) }
+            if let seri = oturum.plan?.seri { git(.seri(seri)) }
         }
     }
 
@@ -111,9 +114,7 @@ struct AnimasyonAnaEkrani: View {
                             if !sinif.acik { Rozet(metin: "Yakında") }
                             else if oturum.sinif == sinif { Rozet(metin: "Seçili", tur: .parlak) }
                         }
-                        if let program = sinif.programAdi {
-                            Text(verbatim: program).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
-                        }
+                        Text(verbatim: sinif.programAdi).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
                     }
                 }
                 .buttonStyle(.plain)
@@ -156,13 +157,30 @@ struct AnimasyonAnaEkrani: View {
         }
     }
 
+    @ViewBuilder private var bolumListesi: some View {
+        if !bolumler.isEmpty {
+            Text(verbatim: "Bölümler").font(Tema.baslik).accessibilityAddTraits(.isHeader)
+            ForEach(bolumler) { bolum in
+                Button { git(.bolum(bolum.bolum)) } label: {
+                    AnimasyonPanel {
+                        HStack {
+                            Text(verbatim: bolum.karakter).font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.parlak)
+                            Spacer(minLength: Tema.Bosluk.s)
+                            Rozet(metin: AnimasyonAsamasi(sunucu: bolum.asama)?.ad ?? "Bilinmiyor")
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
     @ViewBuilder private func kapsam(_ etkinlik: AnimasyonOnerisi) -> some View {
         Button("Önerilere dön") { oturum.kapsamiKapat() }
             .dugme(.sessiz, .kucuk).disabled(oturum.bekliyor || istek != nil)
         Text(verbatim: "Kapsam · \(etkinlik.etkinlik)").font(Tema.baslik).accessibilityAddTraits(.isHeader)
         if let sorular = oturum.sorular {
             AnimasyonPanel {
-                if sorular.isEmpty { Text(verbatim: "Bu etkinlik için ek kapsam sorusu yok.") }
                 ForEach(sorular, id: \.self) { soru in
                     let yanit = Binding(get: { oturum.kapsam[soru] ?? "" }, set: { oturum.kapsam[soru] = $0 })
                     Text(verbatim: soru).font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.acik)
@@ -195,9 +213,9 @@ struct AnimasyonSeriEkrani: View {
         ZStack {
             AnimasyonSayfa {
                 Button("Ana sayfaya dön", action: kapat).dugme(.sessiz, .kucuk)
-                AnimasyonBaslik(ad: "Seri planı", aciklama: oturum.plan?.etkinlik ?? oturum.kimlik)
+                AnimasyonBaslik(ad: "Seri planı", aciklama: oturum.kimlik)
                 if let hata = oturum.hata { HataKutusu(ileti: hata) }
-                if let bolumler = oturum.plan?.bolumler, !bolumler.isEmpty {
+                if let bolumler = oturum.plan?.plan?.bolumler, !bolumler.isEmpty {
                     ForEach(bolumler) { satir($0) }
                     if oturum.onaylandi || oturum.plan?.durum == "onaylandi" {
                         BilgiKutusu(metin: "Plan onaylandı. Bölümler hazır olduklarında kenar listesinde görünür.")
