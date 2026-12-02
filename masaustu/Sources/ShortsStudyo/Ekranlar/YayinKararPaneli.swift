@@ -97,7 +97,7 @@ private struct YayinKararFormu: View {
     private var kapak: Int? { degisiklik.kapak ?? ilkDegerler.kapak }
 
     private var kaydedilecek: YayinSecimGovdesi {
-        degisiklik.degisenAlanlar(onceki: ilkDegerler)
+        yayinKarariDegisiklikleri(degisiklik, ilkDegerler: ilkDegerler, kayitliKapak: secim?.kapak)
     }
 
     private var kopyalanacak: String {
@@ -187,7 +187,10 @@ private struct YayinKararFormu: View {
                 }
             }
             if duzenlenebilir {
-                TextField("Seçili başlık", text: Binding(get: { baslik ?? "" }, set: { degisiklik.baslik = $0 }))
+                TextField("Seçili başlık", text: Binding(get: { baslik ?? "" }, set: {
+                    baslikOnerisi = nil
+                    degisiklik.baslik = $0
+                }))
                     .textFieldStyle(.roundedBorder)
                     .font(Tema.Yazi.govde)
                     .accessibilityLabel(Text(verbatim: "Seçili başlık"))
@@ -213,7 +216,10 @@ private struct YayinKararFormu: View {
             }
             if duzenlenebilir {
                 DuzMetinAlani(metin: aciklama ?? "", saltOkunur: oturum?.kaydediyor == true,
-                              yaz: { degisiklik.aciklama = $0 }, etiket: "Seçili açıklama",
+                              yaz: {
+                                  aciklamaOnerisi = nil
+                                  degisiklik.aciklama = $0
+                              }, etiket: "Seçili açıklama",
                               modelMetni: { aciklama ?? "" }, bilesim: aciklamaBilesimiDegisti)
                     .frame(height: 82)
                     .background(Tema.yuzey2, in: RoundedRectangle(cornerRadius: Tema.Kose.kontrol))
@@ -331,4 +337,11 @@ private struct YayinKararFormu: View {
         degisiklik.hashtag = etiketler
         yeniEtiket = ""
     }
+}
+
+func yayinKarariDegisiklikleri(_ degisiklik: YayinSecimGovdesi, ilkDegerler: YayinSecimGovdesi,
+                              kayitliKapak: Int?) -> YayinSecimGovdesi {
+    var onceki = ilkDegerler
+    onceki.kapak = kayitliKapak
+    return degisiklik.degisenAlanlar(onceki: onceki)
 }

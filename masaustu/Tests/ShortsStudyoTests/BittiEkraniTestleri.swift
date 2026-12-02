@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import StudyoCekirdek
 @testable import ShortsStudyo
 
 @MainActor
@@ -24,6 +25,23 @@ struct BittiEkraniTestleri {
         #expect(!ekran.contains("Text(verbatim: o.paket"))
         #expect(ekran.contains("Ayrıntılar"))
         #expect(kod.contains("YouTube'a yüklendi (Gizli)"))
+    }
+
+    @Test func sonKararKapagiSunucudakiKayitlaKarsilastirir() {
+        let durumlar: [(kayitli: Int?, adaylar: [Int], secilen: Int?, beklenen: Int?)] = [
+            (5, [1, 2, 3], 1, 1),
+            (2, [1, 2, 3], 2, nil),
+            (2, [1, 2, 3], 1, 1),
+            (nil, [1, 2, 3], 1, 1),
+            (5, [1, 2, 3], nil, nil),
+        ]
+        for durum in durumlar {
+            let ilkKapak = durum.adaylar.first { $0 == durum.kayitli } ?? durum.adaylar.first
+            let ilkDegerler = YayinSecimGovdesi(kapak: ilkKapak)
+            let degisen = yayinKarariDegisiklikleri(.init(kapak: durum.secilen),
+                                                    ilkDegerler: ilkDegerler, kayitliKapak: durum.kayitli)
+            #expect(degisen.kapak == durum.beklenen)
+        }
     }
 
     @Test func kaynakTaramasiSaltOkunurEkran() throws {
