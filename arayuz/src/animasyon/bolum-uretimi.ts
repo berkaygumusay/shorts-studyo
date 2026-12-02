@@ -205,6 +205,8 @@ export class BolumUretimi {
     const kayit = this.kayit(b);
     if (this.calisanlar.has(b.anahtar) || this.secimler.has(b.anahtar)) throw new Cakisma("bölüm işleniyor");
     if (this.secim(b, kayit, this.oneriler(b, kayit)) === null) throw new Cakisma("önce stil seçilmeli");
+    if (!bolumAltDizini(b.ep, "script")) throw new Error("metin onayı geçersiz kılınamadı");
+    fs.rmSync(path.join(b.ep, ONAY), { force: true });
     this.metinSirala(b, kayit, not);
     return { kabul: true };
   }
@@ -213,11 +215,7 @@ export class BolumUretimi {
     this.sirala(b, kayit, "metin", async (sinyal) => {
       const secim = this.secim(b, kayit, this.oneriler(b, kayit));
       if (secim === null) throw new Cakisma("önce stil seçilmeli");
-      if (not !== undefined) {
-        if (!bolumAltDizini(b.ep, "script")) throw new Reddedildi("bölüm dosya yolu reddedildi");
-        fs.rmSync(path.join(b.ep, ONAY), { force: true });
-        this.olay(b, kayit, "durum", "metin onayı geçersiz");
-      }
+      if (not !== undefined) this.olay(b, kayit, "durum", "metin onayı geçersiz");
       const facts = Olgular.parse(bolumJsonOku(b.ep, OLGULAR)).filter(olguDogrulandi);
       const anlatim = await this.ajan(b, kayit, "bid_metin", {
         dil: b.kanal.dil, facts, secim, kanal: this.kanalOzeti(b),
@@ -391,6 +389,10 @@ export class BolumUretimi {
           kayit.stilId = null;
           kayit.metinYazildi = false;
           kayit.tahmin = null;
+          if (kayit.asama === "metin" || kayit.asama === "ucret") {
+            kayit.asama = "stil";
+            kayit.durum = "bekliyor";
+          }
         }
         const ileti = hata instanceof Error ? hata.message.replace(/\s+/g, " ").slice(0, 500) : "bölüm adımı tamamlanamadı";
         this.olay(b, kayit, "hata", ileti);

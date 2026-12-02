@@ -422,6 +422,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
     const rezervasyon = new Rezervasyon();
     const modeller = new AjanModelleri({ isler: k.isler, sira });
     const oncelik = new Oncelik({ isler: k.isler, sira });
+    const oncelikliCalistirici: Calistirici = (komut, arg, s) => calistirici(komut, arg, { ...s, oncelik: oncelik.oku() });
     const marka = new Marka({ depo: k.depo, isler: k.isler, sira });
     let ajan: Ajan;
     if (o.ajan !== undefined) ajan = o.ajan;
@@ -464,7 +465,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
     }
     const motorKur = (kokler: Kokler): Motor => new Motor(
       kokler,
-      o.calistirici ?? ((komut, arg, s) => gercekCalistirici(komut, arg, { ...s, oncelik: oncelik.oku() })),
+      o.calistirici ?? oncelikliCalistirici,
       env,
       motorSatirlari((ad, ileti) => void kaydetVeYayinla(kokler, yayin, ad, { tur: "motor", ileti })),
       { surecKaydi, bekleKaydi, kilitli: () => butunluk.kilitli },
@@ -546,7 +547,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       kanallar,
       animasyon: new AnimasyonAkisi({
         ajan, butunluk, sira, yayin, depo: k.depo, kanallarKoku: kanallar.kok,
-        calistirici, ortam: motorOrtami(k, env),
+        calistirici: oncelikliCalistirici, ortam: motorOrtami(k, env),
       }),
       kesif,
       is,

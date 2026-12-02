@@ -164,6 +164,16 @@ const bolumOku = async () => (await istek(BOLUM_UCU)).json();
 const stilSec = () => istek(`${BOLUM_UCU}/stil`, { id: "ink" });
 
 describe("§4.24 bölüm üretimi", () => {
+  it("animasyon araçlarına çağrı anındaki motor önceliğini iletir", async () => {
+    await bolumAc();
+    const aracOnceligi = (ad: string) => calistir.mock.calls.find(([, [betik]]) => betik?.endsWith(`/${ad}`))?.[2].oncelik;
+    expect(aracOnceligi("stil_oner.py")).toBe("normal");
+    expect((await istek("/api/oncelik", { kip: "sessiz" })).status).toBe(200);
+    expect((await stilSec()).status).toBe(200);
+    await u!.sira.bosalt();
+    expect(aracOnceligi("stil_sec.py")).toBe("sessiz");
+  });
+
   it("bölümleri kanala göre ve en yeni önce listeler", async () => {
     const { seri } = await bolumAc();
     const eski = path.join(bolumler, "eski");
@@ -267,13 +277,65 @@ describe("§4.24 bölüm üretimi", () => {
     expect((await bolumOku()).metin.sha).toBe(createHash("sha256").update(ham).update("\0").update(say).digest("hex"));
     expect((await bolumOku()).metin.ucret).toBeNull();
     expect((await istek(`${BOLUM_UCU}/metin-duzelt`, { not: "" })).status).toBe(400);
-    expect((await istek(`${BOLUM_UCU}/metin-duzelt`, { not: "Başlığı düzelt" })).status).toBe(202);
+    let birak!: () => void;
+    const engel = new Promise<void>((coz) => { birak = coz; });
+    const bekleyen = u!.sira.ekle("test:bekle", () => engel);
+    try {
+      expect((await istek(`${BOLUM_UCU}/metin-duzelt`, { not: "Başlığı düzelt" })).status).toBe(202);
+      expect((await bolumOku()).durum).toBe("sirada");
+      expect(fs.existsSync(onay)).toBe(false);
+    } finally {
+      birak();
+      await bekleyen;
+    }
     await u!.sira.bosalt();
-    expect(fs.existsSync(onay)).toBe(false);
     expect((await bolumOku()).metin.narration.baslik).toBe("A new title");
     await u!.kapat();
     baslat();
     expect((await bolumOku()).metin.narration.baslik).toBe("A new title");
+  });
+
+  it("onay silinemediğinde 500 döner ve düzeltmeyi sıraya almaz", async () => {
+    const { ajan, ep } = await bolumAc({}, "voice-id");
+    expect((await stilSec()).status).toBe(200);
+    await u!.sira.bosalt();
+    fs.mkdirSync(path.join(ep, "script/onay.json"));
+    const ekle = vi.spyOn(u!.sira, "ekle");
+    expect((await istek(`${BOLUM_UCU}/metin-duzelt`, { not: "Düzelt" })).status).toBe(500);
+    expect(ekle).not.toHaveBeenCalled();
+    expect(ajan.cagrilar.filter(({ asama }) => asama === "bid_metin")).toHaveLength(1);
+    expect(await bolumOku()).toMatchObject({ asama: "ucret", durum: "hazir" });
+  });
+
+  it("metin kapısı ihlalinden sonra stil yeniden seçilir ve ücret tahmini alınır", async () => {
+    await bolumAc({ bid_metin: [
+      { cikti: METIN, dosyalar: { [`kanallar/${BID}/bolumler/${BOLUM}/stil/secim.json`]: "{}" } },
+      { cikti: METIN },
+    ] }, "voice-id");
+    expect((await stilSec()).status).toBe(200);
+    await u!.sira.bosalt();
+    expect(await bolumOku()).toMatchObject({
+      asama: "stil", durum: "bekliyor", stil: { oneriler: STIL.oneriler, secim: null },
+      adimlar: expect.arrayContaining([{ asama: "metin", durum: "hata" }]),
+      metin: { narration: null, sha: null, ucret: null },
+    });
+    const r = await istek(`${BOLUM_UCU}/olaylar`);
+    const okuyucu = r.body!.getReader();
+    let olaylar = "";
+    try {
+      for (let i = 0; i < 18 && !olaylar.includes("ajan izinli alanın dışına dokundu"); i++) {
+        olaylar += new TextDecoder().decode((await okuyucu.read()).value);
+      }
+      expect(olaylar).toMatch(/"tur":"hata","ileti":"ajan izinli alanın dışına dokundu"/);
+    } finally {
+      await okuyucu.cancel();
+    }
+    expect((await istek(`${BOLUM_UCU}/stil`, { id: "paper" })).status).toBe(200);
+    await u!.sira.bosalt();
+    expect(await bolumOku()).toMatchObject({
+      asama: "ucret", durum: "hazir", stil: { secim: { id: "paper" } },
+      metin: { narration: METIN, ucret: { ucretli_karakter: 25 } },
+    });
   });
 
   it("ajan bölüm dosyasına yazarsa sonucu yayınlamaz", async () => {
