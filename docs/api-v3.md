@@ -335,3 +335,4 @@ Ek (B4 son): `adaylar[].karakter` ve `ucret.govde_karakter` (düzenlenmiş kanca
 - 2026-12-02: B7 uygulandı: paralel_uretim (varsayılan kapalı).
 - 2026-12-02: §4.21 YouTube Data API ile yeniden yazıldı (B10; yalnız Gizli, OAuth masaüstü istemcisi, Anahtar Zinciri, kota ve hata kodları, bir kerelik Google Cloud kurulumu). §4.17 `/api/uretim` gövdesi `paralel` ile güncellendi.
 - 2026-12-02: B10 uygulandı: uygulamadan_yukle.
+- 2026-12-02: B9 kısmen uygulandı: canli_surec.

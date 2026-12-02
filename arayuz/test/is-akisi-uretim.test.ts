@@ -14,7 +14,7 @@ import { IsSilme } from "../src/is-silme.js";
 import { Motor, type Calistirici } from "../src/motor.js";
 import { SahteAjan, senaryoyuYukle, type SahteAdim, type Senaryo } from "./yardimci/sahte-ajan.js";
 import { OlayYayini, Rezervasyon, Sira } from "../src/sira.js";
-import { ADIMLAR, type AdimSuresi, type IsKaydi } from "../src/tipler.js";
+import { ADIMLAR, type AdimSuresi, type IsKaydi, type Olay } from "../src/tipler.js";
 import { Todolar } from "../src/todolar.js";
 import type { Kokler } from "../src/yollar.js";
 import { fifoYap, fifoYazicisi, MKFIFO_VAR } from "./yardimci/fifo.js";
@@ -41,7 +41,7 @@ let tmp: string;
 let k: Kokler;
 let argvler: string[][];
 let kontrolSonuclari: number[];
-let onceKancasi: Record<string, (arg: string[]) => void | Promise<void>>;
+let onceKancasi: Record<string, (arg: string[], s: Parameters<Calistirici>[2]) => void | Promise<void>>;
 let sesiBekle: boolean;
 let sira: Sira;
 let yayin: OlayYayini;
@@ -65,11 +65,12 @@ let raporsuzKontrol: boolean;
 let bekleyenKomut: string | null;
 /** IsAkisi saati (varsayılan sabit); süre testleri ilerleyen saat verir. */
 let saatHook: () => Date;
+let anlatimWav: Buffer | string;
 let motorKokleri: Array<{ komut: string; isler: string }>;
 
 const sayim = (komut: string): number => argvler.filter((a) => a[0] === komut).length;
 const is = (): string => path.join(k.isler, AD);
-const yaz = (yol: string, icerik: string): void => {
+const yaz = (yol: string, icerik: string | Buffer): void => {
   fs.mkdirSync(path.dirname(yol), { recursive: true });
   fs.rmSync(yol, { force: true });
   fs.writeFileSync(yol, icerik);
@@ -86,7 +87,7 @@ const calistirici: Calistirici = async (_komut, arg, s) => {
   argvler.push(arg);
   const isler = s.env.MOTOR_ISLER!;
   motorKokleri.push({ komut: arg[0]!, isler });
-  await onceKancasi[arg[0]!]?.(arg);
+  await onceKancasi[arg[0]!]?.(arg, s);
   if (bekleyenKomut !== null && arg[0] === bekleyenKomut) {
     sesBasladi?.();
     await new Promise<void>((_coz, red) => {
@@ -111,7 +112,7 @@ const calistirici: Calistirici = async (_komut, arg, s) => {
       yaz(path.join(dizin, "ses", "anlatim", "ham.json"), "{}");
       return { kod: 0, out: "", err: "" };
     case "sik":
-      yaz(path.join(dizin, "ses", "anlatim.wav"), "wav");
+      yaz(path.join(dizin, "ses", "anlatim.wav"), anlatimWav);
       return { kod: 0, out: "", err: "" };
     case "zaman":
       yaz(path.join(dizin, "zaman", "anlatim.json"), "{}");
@@ -273,8 +274,9 @@ beforeEach(() => {
   kontrolRaporlari = [];
   raporsuzKontrol = false;
   bekleyenKomut = null;
+  anlatimWav = "wav";
   sira = new Sira();
-  yayin = new OlayYayini();
+  yayin = new OlayYayini(() => saatHook().getTime());
   butunluk = new Butunluk(k);
   motor = new Motor(k, calistirici, { HOME: "/h" });
 });
@@ -2507,3 +2509,117 @@ describe("üretim: hata ve iptal olayları adım ve süre taşır", () => {
   });
 });
 
+
+
+describe("canlı üretim verisi", () => {
+  it("sessiz kontrol sürerken önceki ölçümden ilerleme tahmini verir", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      let ms = Date.parse("2026-12-02T12:00:00.000Z");
+      saatHook = () => new Date(ms);
+      kayitHazirla({ adim_sureleri: [{
+        adim: "kontrol", baslangic: "2026-12-01T12:00:00.000Z", bitis: "2026-12-01T12:00:04.000Z",
+        sure_ms: 4000, sonuc: "bitti",
+      }] });
+      let kontroluBitir!: () => void;
+      const basladi = new Promise<void>((coz) => {
+        onceKancasi.kontrol = () => new Promise<void>((bitir) => {
+          kontroluBitir = bitir;
+          coz();
+        });
+      });
+      const olaylar: Olay[] = [];
+      yayin.abone("is:" + AD, (o) => olaylar.push(o));
+      const { akis } = kur();
+      const kosu = kos(akis);
+      await basladi;
+      ms += 1000;
+      await vi.advanceTimersByTimeAsync(1000);
+      kontroluBitir();
+      await kosu;
+      expect(olaylar.flatMap((o) => o.ilerleme ? [o.ilerleme] : [])).toEqual([
+        { yuzde: 0, kalan_sure_tahmini_ms: null },
+        { yuzde: 25, kalan_sure_tahmini_ms: 3000 },
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("render ve kontrol ilerlemesini iş başına saniyede bir numarasız yayınlar", async () => {
+    let ms = Date.parse("2026-12-02T12:00:00.000Z");
+    saatHook = () => new Date(ms);
+    const motorGunlugu = (ad: string | null, _akis: string, ileti: string): void => {
+      if (ad !== null) olayEkle(k, ad, { tur: "motor", ileti });
+    };
+    motor = new Motor(k, calistirici, { HOME: "/h" }, motorGunlugu);
+    onceKancasi.kur = (_arg, { satir }) => {
+      ms += 1000;
+      satir?.("err", "ILERLEME 20");
+      ms += 100;
+      satir?.("err", "ILERLEME 25");
+      ms += 900;
+      const kare = path.join(is(), "ara/cekim/son-kare.jpg");
+      yaz(kare, "jpeg");
+      fs.utimesSync(kare, new Date(ms), new Date(ms));
+      satir?.("err", "ILERLEME 50");
+      satir?.("err", "SON_KARE");
+    };
+    onceKancasi.kontrol = (_arg, { satir }) => {
+      satir?.("out", "ILERLEME 5");
+      ms += 1000;
+      satir?.("out", "ILERLEME 60");
+      ms += 1000;
+      satir?.("out", "kareler: kontrol/kareler.jpg");
+    };
+    const olaylar: Olay[] = [];
+    yayin.abone("is:" + AD, (o) => olaylar.push(o));
+    kayitHazirla();
+    const { akis } = kur();
+    expect((await kos(akis)).durum).toBe("bitti");
+    const canli = olaylar.filter((o) => o.ilerleme !== undefined || o.ek?.cesit === "son_kare");
+    expect(canli.map(({ sira, adim, ilerleme, ek }) => ({ sira, adim, ilerleme, ek }))).toEqual([
+      { sira: 0, adim: "kur", ilerleme: { yuzde: 20, kalan_sure_tahmini_ms: 4000 }, ek: undefined },
+      { sira: 0, adim: "kur", ilerleme: { yuzde: 50, kalan_sure_tahmini_ms: 2000 },
+        ek: { cesit: "son_kare", medya_anahtari: "son-kare", uretim_zamani: "2026-12-02T12:00:02.000Z" } },
+      { sira: 0, adim: "kontrol", ilerleme: { yuzde: 60, kalan_sure_tahmini_ms: 667 }, ek: undefined },
+      { sira: 0, adim: "kontrol", ilerleme: { yuzde: 100, kalan_sure_tahmini_ms: 0 }, ek: undefined },
+    ]);
+    expect(fs.readFileSync(path.join(is(), "olaylar.jsonl"), "utf8")).not.toMatch(/ILERLEME|SON_KARE|"ilerleme"|"son_kare"/u);
+  });
+
+  it("WAV hazır olduğunda 600 adet normalleştirilmiş tepeyi bir kez günlüğe yazar", async () => {
+    // 1199 ms, 24 bit mono WAVE_FORMAT_EXTENSIBLE. Tek baytlık JUNK parçası dolgulu.
+    const kareler = 1199;
+    const wav = Buffer.alloc(78 + kareler * 3 + 1);
+    wav.write("RIFF");
+    wav.writeUInt32LE(wav.length - 8, 4);
+    wav.write("WAVEfmt ", 8);
+    wav.writeUInt32LE(40, 16);
+    wav.writeUInt16LE(0xfffe, 20);
+    wav.writeUInt16LE(1, 22);
+    wav.writeUInt32LE(1000, 24);
+    wav.writeUInt32LE(3000, 28);
+    wav.writeUInt16LE(3, 32);
+    wav.writeUInt16LE(24, 34);
+    wav.writeUInt16LE(22, 36);
+    wav.writeUInt16LE(24, 38);
+    Buffer.from("0100000000001000800000aa00389b71", "hex").copy(wav, 44);
+    wav.write("JUNK", 60);
+    wav.writeUInt32LE(1, 64);
+    wav.write("data", 70);
+    wav.writeUInt32LE(kareler * 3, 74);
+    wav.writeIntLE(-4194304, 81, 3);
+    wav.writeIntLE(-8388608, 84, 3);
+    anlatimWav = wav;
+
+    kayitHazirla();
+    kontrolSonuclari = [1, 0];
+    const { akis } = kur();
+    expect((await kos(akis)).durum).toBe("bitti");
+    const zarflar = olaylariOku(k, AD).filter((o) => o.ek?.cesit === "ses_zarfi");
+    expect(zarflar).toHaveLength(1);
+    expect(zarflar[0]!.sira).toBeGreaterThan(0);
+    expect(zarflar[0]!.ek).toEqual({ cesit: "ses_zarfi", ornek_araligi_ms: 2, tepe_degerleri: [0.5, 1, ...Array(598).fill(0)] });
+  });
+});

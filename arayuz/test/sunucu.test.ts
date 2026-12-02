@@ -40,6 +40,10 @@ const kesifKaydi = (kimlik = "k-abcdefghij"): Kesif => ({
   reddedilen: [],
   oturum: null,
   hata: null,
+  kesif_asamasi: null,
+  tarama_baslangici: null,
+  hata_asamasi: null,
+  kalan_sure_tahmini_ms: null,
   olusturma: "2026-01-01T00:00:00.000Z",
 });
 const isKaydi = (aday = "x"): IsKaydi =>
@@ -393,7 +397,7 @@ describe("uç noktalar", () => {
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({ surum: 3, ozellikler: [...OZELLIKLER] });
     expect(OZELLIKLER).toEqual(expect.arrayContaining(["onceki_videolar", "ajan_modelleri", "yukleme_kaydi"]));
-    expect(OZELLIKLER.at(-1)).toBe("uygulamadan_yukle");
+    expect(OZELLIKLER.at(-1)).toBe("canli_surec");
   });
 
   it("OZELLIKLER: anahtar biçimi ve tekrarsızlık", () => {
@@ -572,6 +576,28 @@ describe("canlı olaylar (SSE)", () => {
     expect(canli.map((b) => b.id)).toEqual(["6", "7"]);
     await okuyucu.cancel();
     await vi.waitFor(() => expect(yayin.aboneSayisi(isKanali("iyi"))).toBe(0));
+  });
+
+  it("ilerleme imleci değiştirmez, ses zarfı yeniden bağlanınca okunur", async () => {
+    gunluk(1);
+    const yol = "/api/is/iyi/olaylar";
+    const { okuyucu } = await bloklar(await ist(yol), 1);
+    const ilerleme = { yuzde: 40, kalan_sure_tahmini_ms: 1500 };
+    yayin.canliIsOlayi(k, "iyi", { tur: "motor", adim: "kur", ileti: "ilerleme", ilerleme }, new Date());
+    const ek = { cesit: "ses_zarfi", ornek_araligi_ms: 2, tepe_degerleri: [0, 1] };
+    kaydetVeYayinla(k, yayin, "iyi", { tur: "motor", ileti: "ses zarfı", ek });
+
+    const [canli, kayitli] = await dahaOku(okuyucu, 2);
+    expect(canli).toMatchObject({ event: "olay" });
+    expect(canli?.id).toBeUndefined();
+    expect(JSON.parse(canli!.data!)).toMatchObject({ sira: 0, ilerleme });
+    expect(kayitli?.id).toBe("2");
+    expect(JSON.parse(kayitli!.data!)).toMatchObject({ sira: 2, ek });
+    await okuyucu.cancel();
+
+    const yeniden = await bloklar(await ist(yol, { baslik: { "Last-Event-ID": "1" } }), 1);
+    expect(yeniden.blok).toEqual([kayitli]);
+    await yeniden.okuyucu.cancel();
   });
 
   it("Last-Event-ID başlığı ?sonra'yı yener; ikisi de yoksa baştan", async () => {
@@ -965,6 +991,52 @@ describe("medya", () => {
       expect(r.status, anahtar).toBe(200);
       expect(r.headers.get("content-type")).toBe(tur);
       expect((await baytlar(r)).equals(ic), anahtar).toBe(true);
+    }
+  });
+
+  it("son kare bitmiş işte de iş dizininden sunulur ve eksikse 404 döner", async () => {
+    const yol = "/api/is/x/medya/son-kare";
+    fs.mkdirSync(path.join(k.isler, "x"), { recursive: true });
+    expect((await ist(yol)).status).toBe(404);
+    yaz(path.join(k.isler, "x", "ara", "cekim", "son-kare.jpg"), KAREIC);
+    const r = await ist(yol);
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toBe("image/jpeg");
+    expect(r.headers.get("cache-control")).toBe("no-store");
+    expect(await baytlar(r)).toEqual(KAREIC);
+  });
+
+  it("ön koşu son karesini asıl iş dizinine taşınana kadar kendi dizininden verir", async () => {
+    const klon = { ...k, isler: path.join(path.dirname(k.isler), "on-kosu", "isler") };
+    yaz(path.join(klon.isler, "x", "ara", "cekim", "son-kare.jpg"), KAREIC);
+    yayin.onKosuKokunuIsaretle(klon);
+    const zaman = new Date();
+    yayin.canliIsOlayi(klon, "x", {
+      tur: "motor", adim: "kur", ileti: "son kare",
+      ek: { cesit: "son_kare", medya_anahtari: "son-kare", uretim_zamani: zaman.toISOString() },
+    }, zaman);
+    const yol = "/api/is/x/medya/son-kare";
+    expect(await baytlar(await ist(yol))).toEqual(KAREIC);
+    yayin.onKosuKaresiniBirak(klon, "x");
+    expect((await ist(yol)).status).toBe(404);
+  });
+
+  it("son kare açılırken atomik değişirse yeni JPEG'i okur", async () => {
+    const kare = path.join(k.isler, "x", "ara", "cekim", "son-kare.jpg");
+    const gecici = kare + ".tmp";
+    yaz(kare, KAREIC);
+    yaz(gecici, KANCAIC);
+    const durum = fs.fstatSync;
+    const izle = vi.spyOn(fs, "fstatSync").mockImplementationOnce((fd) => {
+      fs.renameSync(gecici, kare);
+      return durum(fd);
+    });
+    try {
+      const r = await ist("/api/is/x/medya/son-kare");
+      expect(r.status).toBe(200);
+      expect(await baytlar(r)).toEqual(KANCAIC);
+    } finally {
+      izle.mockRestore();
     }
   });
 

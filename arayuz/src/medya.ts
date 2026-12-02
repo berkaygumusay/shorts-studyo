@@ -7,7 +7,8 @@ import type { IsKaydi } from "./tipler.js";
 import { gercekYol as gercekYolHam, icinde, isYolu, type Kokler } from "./yollar.js";
 
 type KapakAnahtari = "kapak" | `kapak-${1 | 2 | 3 | 4 | 5 | 6}`;
-export type MedyaAnahtari = "video" | "paylas" | "kareler" | "kanca" | "taslak" | KapakAnahtari;
+export type MedyaAnahtari = "video" | "paylas" | "kareler" | "kanca" | "taslak" | "son-kare" | KapakAnahtari;
+export const SON_KARE_ALT_YOL = path.join("ara", "cekim", "son-kare.jpg");
 
 export function varyantMedyaYolu(k: Kokler, paket: string, kimlik: string) {
   if (!/^v-[1-3]$/.test(kimlik)) throw new Bulunamadi("medya bulunamadı");
@@ -80,11 +81,13 @@ export function medyaYolu(k: Kokler, ad: string, kayit: IsKaydi, anahtar: string
   const paketli = kapakMi(anahtar)
     ? kayit.asama === "bitti" && Boolean(kayit.paket)
     : kayit.durum === "bitti" && kayit.paket !== null;
-  const e = anahtarEsle(anahtar, ad, paketli, true);
+  const e = anahtar === "son-kare"
+    ? { altYol: SON_KARE_ALT_YOL, tur: "image/jpeg" as const }
+    : anahtarEsle(anahtar, ad, paketli, true);
 
   let kok: string;
   let kokGercek: string;
-  if (paketli && anahtar !== "taslak") {
+  if (paketli && anahtar !== "taslak" && anahtar !== "son-kare") {
     kok = path.resolve(kayit.paket as string);
     kokGercek = isPaketiKoku(k, kok);
   } else {
@@ -130,24 +133,32 @@ function aralikCoz(range: string, boyut: number): Aralik {
   return { bas, son: b === "" ? boyut - 1 : Math.min(Number(b), boyut - 1) };
 }
 
-export function medyaYaniti(yol: string, tur: string, range: string | undefined): Response {
-  let fd: number;
-  try {
-    fd = fs.openSync(yol, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") throw new Bulunamadi("medya bulunamadı");
-    throw new Reddedildi(REDDEDILDI);
-  }
-  let boyut: number;
-  try {
-    const st = fs.fstatSync(fd);
-    if (!st.isFile() || st.nlink !== 1) throw new Reddedildi(REDDEDILDI);
-    boyut = st.size;
-  } catch (e) {
+function medyaAc(yol: string, sonKare: boolean): { fd: number; boyut: number } {
+  for (let deneme = 0; ; deneme++) {
+    let fd: number;
+    try {
+      fd = fs.openSync(yol, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") throw new Bulunamadi("medya bulunamadı");
+      throw new Reddedildi(REDDEDILDI);
+    }
+    try {
+      const st = fs.fstatSync(fd);
+      if (st.isFile() && st.nlink === 1) return { fd, boyut: st.size };
+      // JPEG open ile fstat arasında atomik değiştiyse yeni inode'u bir kez aç.
+      if (!sonKare || deneme !== 0 || !st.isFile() || st.nlink !== 0) throw new Reddedildi(REDDEDILDI);
+    } catch (e) {
+      fs.closeSync(fd);
+      throw e;
+    }
     fs.closeSync(fd);
-    throw e;
   }
+}
+
+export function medyaYaniti(yol: string, tur: string, range: string | undefined, sonKare = false): Response {
+  const { fd, boyut } = medyaAc(yol, sonKare);
   const baslik: Record<string, string> = { "Content-Type": tur, "Accept-Ranges": "bytes" };
+  if (sonKare) baslik["Cache-Control"] = "no-store";
   const a = range === undefined ? "gecersiz" : aralikCoz(range, boyut);
   if (a === "karsilanamaz") {
     fs.closeSync(fd);

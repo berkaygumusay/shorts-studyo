@@ -1,8 +1,16 @@
 {
- "sira": 7,
- "zaman": "2026-11-25T18:00:00.000Z",
- "tur": "adim",
+ "sira": 0,
+ "zaman": "2026-11-25T18:00:08.000Z",
+ "tur": "motor",
  "adim": "kur",
- "ileti": "kur bitti",
- "sure_ms": 31600
+ "ileti": "son render karesi",
+ "ilerleme": {
+  "yuzde": 40,
+  "kalan_sure_tahmini_ms": 9000
+ },
+ "ek": {
+  "cesit": "son_kare",
+  "medya_anahtari": "son-kare",
+  "uretim_zamani": "2026-11-25T18:00:07.950Z"
+ }
 }

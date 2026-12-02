@@ -223,6 +223,10 @@ export const NUMARASIZ_OLAY = 0;
 export class OlayYayini {
   private aboneler = new Map<string, Set<(o: Olay) => void>>();
   private onKosuKokleri = new WeakSet<Kokler>();
+  private canliZamanlar = new Map<string, number>();
+  private onKosuKareKokleri = new Map<string, Kokler>();
+
+  constructor(private readonly canliSaat: () => number = () => performance.now()) {}
 
   onKosuKokunuIsaretle(k: Kokler): void {
     this.onKosuKokleri.add(k);
@@ -230,6 +234,26 @@ export class OlayYayini {
 
   isOlayiYayinla(k: Kokler, ad: string, olay: Olay): void {
     this.yayinla(isKanali(ad), this.onKosuKokleri.has(k) ? { ...olay, sira: NUMARASIZ_OLAY } : olay);
+  }
+
+  canliIsOlayi(k: Kokler, ad: string, olay: Omit<Olay, "sira" | "zaman">, zaman: Date): boolean {
+    const ms = this.canliSaat();
+    for (const [eski, son] of this.canliZamanlar) {
+      if (ms - son >= 1000) this.canliZamanlar.delete(eski);
+    }
+    if (this.canliZamanlar.has(ad)) return false;
+    this.canliZamanlar.set(ad, ms);
+    if (olay.ek?.cesit === "son_kare" && this.onKosuKokleri.has(k)) this.onKosuKareKokleri.set(ad, k);
+    this.yayinla(isKanali(ad), { ...olay, sira: NUMARASIZ_OLAY, zaman: zaman.toISOString() });
+    return true;
+  }
+
+  onKosuKareKoku(ad: string): Kokler | undefined {
+    return this.onKosuKareKokleri.get(ad);
+  }
+
+  onKosuKaresiniBirak(k: Kokler, ad: string): void {
+    if (this.onKosuKareKokleri.get(ad) === k) this.onKosuKareKokleri.delete(ad);
   }
 
   yayinla(kanal: string, olay: Olay): void {
@@ -284,8 +308,9 @@ export function kesifKaydetVeYayinla(
   yayin: OlayYayini,
   kimlik: string,
   olay: Omit<Olay, "sira" | "zaman">,
+  saat?: () => Date,
 ): Olay {
-  const kayitli = kesifOlayEkle(k, kimlik, olay);
+  const kayitli = kesifOlayEkle(k, kimlik, olay, saat);
   yayin.yayinla(kesifKanali(kimlik), kayitli);
   return kayitli;
 }

@@ -83,6 +83,10 @@ function kesif(d: Partial<Kesif> = {}): Kesif {
     reddedilen: [],
     oturum: null,
     hata: null,
+    kesif_asamasi: null,
+    tarama_baslangici: null,
+    hata_asamasi: null,
+    kalan_sure_tahmini_ms: null,
     olusturma: "2026-01-01T00:00:00.000Z",
     ...d,
   };

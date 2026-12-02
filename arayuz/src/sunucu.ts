@@ -392,8 +392,11 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     const isAdi = ad(c, "ad", "iş adı");
     const kayit = b.is.oku(isAdi);
     if (kayit === null) throw new Bulunamadi(`iş bulunamadı: ${isAdi}`);
-    const { yol, tur } = medyaYolu(b.k, isAdi, kayit, c.req.param("anahtar") ?? "");
-    return medyaYaniti(yol, tur, c.req.header("range"));
+    const anahtar = c.req.param("anahtar") ?? "";
+    const sonKare = anahtar === "son-kare";
+    const kok = sonKare ? b.yayin.onKosuKareKoku(isAdi) ?? b.k : b.k;
+    const { yol, tur } = medyaYolu(kok, isAdi, kayit, anahtar);
+    return medyaYaniti(yol, tur, c.req.header("range"), sonKare);
   });
 
   app.get("/api/is/:ad/yayin", (c) => {

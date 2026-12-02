@@ -6,13 +6,13 @@ import type { Ajan } from "./ajan.js";
 import { ajanOlaySuzgeci } from "./ajan-izinleri.js";
 import { adaylariKur, kartlariKur, type VideoKaynagi } from "./adaylar.js";
 import { KILIT_ILETISI, type Butunluk, type Izin } from "./butunluk.js";
-import { isOku, isYaz, kesifListele, kesifOku, kesifYaz } from "./durum.js";
+import { isOku, isYaz, kesifListele, kesifOku, kesifOlaylariOku, kesifYaz } from "./durum.js";
 import { AjanOturumYokHatasi, Bulunamadi, Cakisma, GecersizGirdi, KapiIhlali, Kilitli, Reddedildi } from "./hatalar.js";
 import { ihlaliSinifla, kurbanKaydi } from "./ihlal.js";
 import type { Motor } from "./motor.js";
 import { KonuCiktisiSemasi, TurCiktisiSemasi } from "./semalar.js";
 import { kesifKaydetVeYayinla, type OlayYayini, type Rezervasyon, type Sira } from "./sira.js";
-import { OyunSemasi, TaramaSatiriSemasi, type Kesif, type Olay, type Oyun, type TaramaSatiri, type Video } from "./tipler.js";
+import { OyunSemasi, TaramaSatiriSemasi, type BilinenOlayEki, type Kesif, type Olay, type Oyun, type TaramaSatiri, type Video } from "./tipler.js";
 import { adGecerli, gercekYol, type Kokler } from "./yollar.js";
 
 export type TurTanimi = {
@@ -56,6 +56,7 @@ const KONTROL_KARAKTERI = /[\u0000-\u001f\u007f]/u;
 const YASAKLI_KARAKTER = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
 const DINLENME_DURUMLARI: ReadonlySet<Kesif["durum"]> = new Set(["oyun_bekliyor", "tur_bekliyor", "konu_bekliyor", "hata"]);
 const BASE36 = "0123456789abcdefghijklmnopqrstuvwxyz";
+const KONU_BEKLENIYOR = "konu seçimi bekleniyor";
 
 function varsayilanKimlik(): string {
   let s = "k-";
@@ -72,6 +73,11 @@ function iptalHatasi(): Error {
 function kisalt(m: string): string {
   const tek = m.replace(/\s+/gu, " ").trim();
   return tek.length > OLAY_AZAMI ? tek.slice(0, OLAY_AZAMI) + "…" : tek;
+}
+
+function videoMetni(metin: string): string {
+  if (metin.length <= 300) return metin;
+  return metin.slice(0, 300).replace(/[\uD800-\uDBFF]$/u, "");
 }
 
 function zamanDamgasi(d: Date): string {
@@ -105,6 +111,7 @@ export class KesifAkisi {
   private readonly yazilmamis = new Set<string>();
   /** Sırada bekleyen ya da çalışan iş sayısı (keşif başına). */
   private readonly kuyrukta = new Map<string, number>();
+  private readonly asamaBaslangiclari = new Map<string, number>();
 
   /** `isler/` kökünün gerçek yolu: başlangıçta bir kez çözülür; ajan çalıştıktan sonra yeniden çözülmez. */
   readonly #islerGercek: string;
@@ -117,7 +124,12 @@ export class KesifAkisi {
   oku(kimlik: string): Kesif | null {
     if (!adGecerli(kimlik)) throw new GecersizGirdi(`geçersiz keşif kimliği: ${kimlik}`);
     this.bosta();
-    return this.kopya(this.al(kimlik));
+    const kayit = this.kopya(this.al(kimlik));
+    const baslangic = this.asamaBaslangiclari.get(kimlik);
+    if (kayit?.kalan_sure_tahmini_ms != null && baslangic !== undefined) {
+      kayit.kalan_sure_tahmini_ms = Math.max(0, kayit.kalan_sure_tahmini_ms - Math.max(0, this.simdi().getTime() - baslangic));
+    }
+    return kayit;
   }
 
   /** Bilinen tüm keşif kimlikleri: diskteki ve henüz yazılmamış bellektekiler (sıralı, tekrarsız). */
@@ -132,6 +144,10 @@ export class KesifAkisi {
 
   private kopya(kayit: Kesif | null): Kesif | null {
     return kayit === null ? null : structuredClone(kayit);
+  }
+
+  private simdi(): Date {
+    return this.b.saat?.() ?? new Date();
   }
 
   baslat(girdi: string): Kesif {
@@ -158,7 +174,11 @@ export class KesifAkisi {
       reddedilen: [],
       oturum: null,
       hata: null,
-      olusturma: (this.b.saat ?? (() => new Date()))().toISOString(),
+      kesif_asamasi: null,
+      tarama_baslangici: null,
+      hata_asamasi: null,
+      kalan_sure_tahmini_ms: null,
+      olusturma: this.simdi().toISOString(),
     };
     this.girisYaz(kayit);
     this.kuyrugaAl(kimlik, (sinyal, takip) => this.turAsamasi(kimlik, ad, sinyal, takip));
@@ -256,8 +276,52 @@ export class KesifAkisi {
     if (DINLENME_DURUMLARI.has(kayit.durum)) this.bellek.delete(kimlik);
   }
 
-  private olay(kimlik: string, tur: Olay["tur"], ileti: string): void {
-    kesifKaydetVeYayinla(this.b.k, this.b.yayin, kimlik, { tur, ileti });
+  private olay(kimlik: string, tur: Olay["tur"], ileti: string, ek?: BilinenOlayEki, zaman = this.simdi()): void {
+    kesifKaydetVeYayinla(this.b.k, this.b.yayin, kimlik, { tur, ileti, ...(ek !== undefined ? { ek } : {}) }, () => zaman);
+  }
+
+  private asamaTahminleri(kimlik: string): Map<string, number> {
+    const sureler = new Map<string, number[]>();
+    for (const eski of kesifListele(this.b.k)) {
+      if (eski === kimlik) continue;
+      try {
+        let onceki: { asama: string; zaman: number } | undefined;
+        for (const olay of kesifOlaylariOku(this.b.k, eski)) {
+          const asama = olay.ek?.cesit === "kesif_asamasi" && typeof olay.ek.asama === "string" ? olay.ek.asama : null;
+          const bitis = olay.tur === "durum" && olay.ileti === KONU_BEKLENIYOR;
+          if (asama === null && !bitis) continue;
+          const zaman = Date.parse(olay.zaman);
+          if (!Number.isFinite(zaman)) continue;
+          if (onceki && zaman >= onceki.zaman) {
+            const olcumler = sureler.get(onceki.asama) ?? [];
+            olcumler.push(zaman - onceki.zaman);
+            sureler.set(onceki.asama, olcumler);
+          }
+          onceki = asama === null ? undefined : { asama, zaman };
+        }
+      } catch {
+        // Okunamayan eski keşifler süre tahminine katılmaz.
+      }
+    }
+    return new Map([...sureler].map(([asama, sureler]) => {
+      sureler.sort((a, b) => a - b);
+      const sol = sureler[Math.floor((sureler.length - 1) / 2)]!;
+      const sag = sureler[Math.floor(sureler.length / 2)]!;
+      return [asama, Math.round((sol + sag) / 2)];
+    }));
+  }
+
+  private asamaDegistir(kimlik: string, asama: "tarama" | "dogrulama" | "siralama", tahminler: ReadonlyMap<string, number>, tur: Olay["tur"], ileti: string): void {
+    const kayit = this.varOlan(kimlik);
+    const zaman = this.simdi();
+    this.asamaBaslangiclari.set(kimlik, zaman.getTime());
+    this.yaz({
+      ...kayit,
+      kesif_asamasi: asama,
+      tarama_baslangici: asama === "tarama" ? zaman.toISOString() : kayit.tarama_baslangici,
+      kalan_sure_tahmini_ms: tahminler.get(asama) ?? null,
+    });
+    this.olay(kimlik, tur, ileti, { cesit: "kesif_asamasi", asama }, zaman);
   }
 
   private olayDosyasi(kimlik: string): Izin {
@@ -285,6 +349,7 @@ export class KesifAkisi {
         } catch (h) {
           this.basarisiz(kimlik, takip.asama, h);
         } finally {
+          this.asamaBaslangiclari.delete(kimlik);
           birak?.();
           dus();
           this.temizle(kimlik); // yazılamayan kayıt bellekte kalır
@@ -331,7 +396,10 @@ export class KesifAkisi {
     }
     try {
       const kayit = this.al(kimlik);
-      if (kayit !== null) this.yaz({ ...kayit, durum: "hata", hata: ileti });
+      if (kayit !== null) this.yaz({
+        ...kayit, durum: "hata", hata: ileti, hata_asamasi: kayit.kesif_asamasi,
+        kesif_asamasi: null, kalan_sure_tahmini_ms: null,
+      });
     } catch {
       /* yazılamayan kayıt "yazılmamış" olarak bellekte kalır (yaz bunu önceden işaretler) */
     }
@@ -435,7 +503,8 @@ export class KesifAkisi {
     const { motor } = this.b;
 
     takip.asama = "tarama";
-    this.olay(kimlik, "motor", "YouTube taraması başlıyor");
+    const tahminler = this.asamaTahminleri(kimlik);
+    this.asamaDegistir(kimlik, "tarama", tahminler, "motor", "YouTube taraması başlıyor");
     const { kuyruk_dizini: kuyrukDizini } = await motor.kimlik(oyun.ad);
     const taramaYolu = await motor.tara(oyun, anahtar, sinyal);
     kontrol();
@@ -458,9 +527,21 @@ export class KesifAkisi {
       }
     }
     this.olay(kimlik, "motor", `YouTube taraması bitti: ${tarama.length} satır` + (atlanan > 0 ? `, ${atlanan} geçersiz satır atlandı` : ""));
+    const taramaVideolari: Record<string, Video> = Object.create(null);
+    for (const { videolar } of tarama) {
+      for (const v of videolar) {
+        if (!Object.hasOwn(taramaVideolari, v.id) && /^[A-Za-z0-9_-]{11}$/u.test(v.id)) {
+          this.olay(kimlik, "motor", "tarama videosu bulundu", {
+            cesit: "bulunan_video", id: v.id, baslik: videoMetni(v.baslik), kanal: videoMetni(v.kanal),
+            url: videoMetni(v.url), kucuk_resim_url: `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`,
+          });
+        }
+        taramaVideolari[v.id] = v;
+      }
+    }
 
     takip.asama = "ajan (konu)";
-    this.olay(kimlik, "ajan", "konu bulma için ajan başlıyor");
+    this.asamaDegistir(kimlik, "dogrulama", tahminler, "ajan", "konu bulma için ajan başlıyor");
     const oturum = this.varOlan(kimlik).oturum;
     const { cikti, oturum: yeniOturum } = await this.ajanCalistir(
       kimlik,
@@ -476,8 +557,6 @@ export class KesifAkisi {
 
     takip.asama = "video sorgusu";
     this.olay(kimlik, "motor", "önerilen videolar sorgulanıyor");
-    const taramaVideolari: Record<string, Video> = {};
-    for (const s of tarama) for (const v of s.videolar) taramaVideolari[v.id] = v;
     const mevcut = this.mevcutDogrulama(kuyrukDizini);
     const sonuc = await adaylariKur({
       oyun,
@@ -500,17 +579,25 @@ export class KesifAkisi {
     );
     kontrol();
 
-    let kartlar: ReturnType<typeof kartlariKur> = [];
+    let dogrulama: Awaited<ReturnType<Motor["dogrula"]>> = [];
     if (sonuc.satirlar.length > 0) {
       takip.asama = "doğrulama";
       this.olay(kimlik, "motor", "adaylar doğrulanıyor");
       const dosya = this.taramaDosyasiYaz(kuyrukDizini, sonuc.satirlar);
-      const dogrulama = await motor.dogrula(oyun, dosya, sonuc.ekKaynak, sinyal);
-      kartlar = kartlariKur(sonuc.satirlar, dogrulama, cikti, sonuc.kimlikler);
+      dogrulama = await motor.dogrula(oyun, dosya, sonuc.ekKaynak, sinyal);
+    }
+    kontrol();
+    takip.asama = "sıralama";
+    this.asamaDegistir(kimlik, "siralama", tahminler, "motor", "konular sıralanıyor");
+    const kartlar = kartlariKur(sonuc.satirlar, dogrulama, cikti, sonuc.kimlikler);
+    if (sonuc.satirlar.length > 0) {
       this.olay(kimlik, "motor", `doğrulama bitti: ${kartlar.filter((c) => c.tiklanabilir).length}/${kartlar.length} konu seçilebilir`);
     }
-    this.yaz({ ...this.varOlan(kimlik), durum: "konu_bekliyor", konular: kartlar, reddedilen: sonuc.reddedilen, hata: null });
-    this.olay(kimlik, "durum", "konu seçimi bekleniyor");
+    this.yaz({
+      ...this.varOlan(kimlik), durum: "konu_bekliyor", konular: kartlar, reddedilen: sonuc.reddedilen, hata: null,
+      kesif_asamasi: null, kalan_sure_tahmini_ms: null,
+    });
+    this.olay(kimlik, "durum", KONU_BEKLENIYOR);
   }
 
   private mevcutDogrulama(kuyrukDizini: string): Record<string, { durum: string }> {
