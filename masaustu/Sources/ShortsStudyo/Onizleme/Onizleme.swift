@@ -760,7 +760,7 @@ enum Onizleme {
                             "metin", "metin-muzik-onay", "metin-cakisma", "metin-uyari", "metin-dar", "metin-kanit-bagi", "metin-not",
                             "uretim", "uretim-canli", "uretim-hata", "uretim-kontrol-hata", "rapor", "bitti", "bitti-dar", "bitti-yukle-onay", "ek-video-onay", "konu-karsilastir", "paket", "paket-eksik", "todo-panel",
                             "tur-uzun", "konu-cok", "konu-bos", "oyun-secimi", "sirada", "ulasilamiyor", "aciliyor", "konum-uzun", "gorsel-galeri", "bilesenler", "kenar-dip"] +
-        ["kanal-menu"] + OnizlemeKanallari.sahneler + ayarlarBaslangiclari.keys.sorted() + OnizlemeVerileri.anaSenaryolari +
+        ["kanal-menu"] + OnizlemeKanallari.sahneler + AnimasyonOnizlemesi.sahneler + ayarlarBaslangiclari.keys.sorted() + OnizlemeVerileri.anaSenaryolari +
         OnizlemeVerileri.galeriSenaryolari + OnizlemeVerileri.kitaplikSenaryolari +
         OnizlemeVerileri.planlamaRotalari.keys.sorted() + OnizlemeVerileri.bittiBaslangiclari.keys.sorted()
 
@@ -838,6 +838,11 @@ enum Onizleme {
     @MainActor
     static func uret(_ s: Secenekler) async throws {
         let ad = s.ad, cikti = s.cikti
+        if AnimasyonOnizlemesi.sahneler.contains(ad) {
+            let ekran = AnimasyonOnizlemesi(ad: ad).environment(\.gorselYukle, false).environment(\.zorlaHal, s.hal)
+            try await yaz(AnyView(ekran), boyut: CGSize(width: s.genislik ?? 1120, height: s.yukseklik ?? (ad == "anim-paket" ? 1080 : 860)), cikti: cikti)
+            return
+        }
         if ad == "gorsel-galeri" {
             try await yaz(AnyView(GorselGalerisi()), boyut: CGSize(width: s.genislik ?? 1500, height: s.yukseklik ?? 1000), cikti: cikti)
             return

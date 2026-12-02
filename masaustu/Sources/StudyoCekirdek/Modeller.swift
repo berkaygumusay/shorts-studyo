@@ -413,12 +413,15 @@ public struct DurumYaniti: Codable, Equatable, Sendable {
     public var kilitli: Bool
     public var kilitNedeni: String?
     public var kanal: String?
-    public init(kesifler: [KesifOzeti], isler: [IsOzeti], sira: Sira, diskBosGb: Double, kilitli: Bool, kilitNedeni: String? = nil, kanal: String? = nil) {
+    public var bolumler: [AnimasyonBolumOzeti]?
+    public init(kesifler: [KesifOzeti], isler: [IsOzeti], sira: Sira, diskBosGb: Double, kilitli: Bool, kilitNedeni: String? = nil, kanal: String? = nil,
+                bolumler: [AnimasyonBolumOzeti]? = nil) {
         self.kesifler = kesifler; self.isler = isler; self.sira = sira; self.diskBosGb = diskBosGb
         self.kilitli = kilitli; self.kilitNedeni = kilitNedeni; self.kanal = kanal
+        self.bolumler = bolumler
     }
     enum CodingKeys: String, CodingKey {
-        case kesifler, isler, sira, diskBosGb = "disk_bos_gb", kilitli, kilitNedeni = "kilit_nedeni", kanal
+        case kesifler, isler, sira, diskBosGb = "disk_bos_gb", kilitli, kilitNedeni = "kilit_nedeni", kanal, bolumler
     }
 }
 
@@ -427,6 +430,7 @@ public enum OlayTuru: String, Codable, Equatable, Sendable {
 }
 
 public struct Olay: Codable, Equatable, Sendable {
+    static let animasyonAkisi = CodingUserInfoKey(rawValue: "animasyonAkisi")!
     public var sira: Int
     public var zaman: String
     public var tur: OlayTuru
@@ -449,7 +453,11 @@ public struct Olay: Codable, Equatable, Sendable {
         sira = try alanlar.decode(Int.self, forKey: .sira)
         zaman = try alanlar.decode(String.self, forKey: .zaman)
         tur = try alanlar.decode(OlayTuru.self, forKey: .tur)
-        adim = try alanlar.decodeIfPresent(Adim.self, forKey: .adim)
+        if decoder.userInfo[Self.animasyonAkisi] as? Bool == true {
+            adim = try? alanlar.decode(Adim.self, forKey: .adim)
+        } else {
+            adim = try alanlar.decodeIfPresent(Adim.self, forKey: .adim)
+        }
         ileti = try alanlar.decode(String.self, forKey: .ileti)
         sureMs = try alanlar.decodeIfPresent(Int.self, forKey: .sureMs)
         ilerleme = try? alanlar.decode(OlayIlerlemesi.self, forKey: .ilerleme)

@@ -127,6 +127,7 @@ public struct URLOlayKaynagi: OlayKaynagi {
     }
 
     public func ac(sonra: Int) async throws -> AsyncThrowingStream<[UInt8], Error> {
+        if case .bolum(let kimlik) = yol, !Istemci.adGecerli(kimlik) { throw URLError(.badURL) }
         let istek = istemci.olayIstegi(yol: yol, sonra: sonra)
         guard istemci.secimNesli == kanalNesli else { throw CancellationError() }
         let oturum = istemci.olayOturumuYap()
@@ -196,6 +197,7 @@ public final class OlayAkisi {
     static let enUzunBekleme = 30
 
     @ObservationIgnored private let kaynak: OlayKaynagi
+    @ObservationIgnored private let olayCozucu: (Data) throws -> Olay
     @ObservationIgnored private let gecmis: OlayGecmisi
     @ObservationIgnored private let uyu: @Sendable (Duration) async -> Void
     @ObservationIgnored nonisolated(unsafe) private var gorev: Task<Void, Never>?
@@ -210,10 +212,12 @@ public final class OlayAkisi {
     }
 
     init(kaynak: OlayKaynagi, gecmis: OlayGecmisi,
-         uyu: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
+         uyu: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
+         olayCozucu: @escaping (Data) throws -> Olay = { try StudyoJSON.coz(Olay.self, $0) }) {
         self.kaynak = kaynak
         self.gecmis = gecmis
         self.uyu = uyu
+        self.olayCozucu = olayCozucu
     }
 
     deinit { gorev?.cancel(); canliGorevi?.cancel() }
@@ -290,7 +294,7 @@ public final class OlayAkisi {
         for s in parca {
             // Geri çağrı akışı durdurabilir. O ana dek kabul edilenler bu parçanın güncellemesine girer.
             guard gecerli(benim) else { break }
-            guard s.olay == "olay", let olay = try? StudyoJSON.coz(Olay.self, Data(s.veri.utf8)) else { continue }
+            guard s.olay == "olay", let olay = try? olayCozucu(Data(s.veri.utf8)) else { continue }
             if olay.sira == 0 && s.id == nil {
                 bekleyenCanli.uygula(olay, alindi: alindi)
                 continue

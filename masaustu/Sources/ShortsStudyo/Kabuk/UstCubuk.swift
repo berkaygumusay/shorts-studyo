@@ -134,8 +134,11 @@ struct UstCubuk: View {
 func konumParcalari(rota: Rota, durum: DurumYaniti?, bolumler: KenarBolumleri) -> (ad: String, durum: String?) {
     switch rota {
     case .galeri: return (konumBasligi(rota: rota, durum: durum), nil) // f3b: GaleriEkrani
-    case .ana, .karsilastir, .kitaplik, .yapilacaklar, .yeni:
+    case .ana, .karsilastir, .kitaplik, .yapilacaklar, .yeni, .seri:
         return (konumBasligi(rota: rota, durum: durum), nil)
+    case .bolum(let kimlik):
+        let asama = durum?.bolumler?.first { $0.bolum == kimlik }?.asama
+        return (konumBasligi(rota: rota, durum: durum), asama.map { AnimasyonAsamasi(sunucu: $0)?.ad ?? "Bilinmiyor" })
     case .kesif, .isKaydi, .paket:
         if let k = bolumler.tumu.first(where: { $0.rota == rota }) { return (k.ad, k.durum) }
         return (konumBasligi(rota: rota, durum: durum), nil)

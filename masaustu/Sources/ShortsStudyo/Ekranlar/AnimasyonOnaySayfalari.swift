@@ -1,0 +1,112 @@
+import SwiftUI
+import StudyoCekirdek
+
+private struct AnimasyonOnaySayfasi<Icerik: View>: View {
+    let baslik: String
+    let birincil: String
+    let etkin: Bool
+    let bekliyor: Bool
+    let hata: String?
+    let kapat: () -> Void
+    let onayla: () -> Void
+    @ViewBuilder let icerik: Icerik
+    @FocusState private var vazgecOdakta: Bool
+
+    var body: some View {
+        ZStack {
+            Tema.modalPerde.ignoresSafeArea().accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Tema.Bosluk.l) {
+                Text(verbatim: baslik).font(Tema.Yazi.baslik1).foregroundStyle(Tema.parlak).accessibilityAddTraits(.isHeader)
+                icerik
+                if let hata { HataKutusu(ileti: hata) }
+                HStack(spacing: Tema.Bosluk.s) {
+                    Spacer(minLength: 0)
+                    Button("Vazgeç", action: kapat).dugme(.ikincil, .orta).focused($vazgecOdakta).disabled(bekliyor)
+                    Button(action: onayla) { Text(verbatim: birincil) }
+                        .dugme(.birincil, .orta).onKeyPress(.return) { .handled }.disabled(!etkin)
+                }
+                if bekliyor { IlerlemeCizgisi(deger: nil, etiket: "Onay gönderiliyor") }
+            }
+            .padding(Tema.Bosluk.xl)
+            .frame(maxWidth: Tema.Boy.silmeKartiEn)
+            .yukseltiKabi()
+            .padding(Tema.Bosluk.xl)
+            .accessibilityElement(children: .contain)
+            .accessibilityAddTraits(.isModal)
+        }
+        .onAppear { vazgecOdakta = true }
+        .onExitCommand(perform: bekliyor ? nil : kapat)
+    }
+}
+
+struct AnimasyonSeriOnaySayfasi: View {
+    @Bindable var oturum: SeriOturumu
+
+    var body: some View {
+        let cikarilan = oturum.plan?.bolumler?.filter { oturum.cikarilan.contains($0.sira) } ?? []
+        AnimasyonOnaySayfasi(baslik: "Seri planını onayla", birincil: "Planı onayla", etkin: oturum.imzaGecerli,
+                             bekliyor: oturum.bekliyor, hata: oturum.hata, kapat: oturum.onayiKapat,
+                             onayla: { Task { await oturum.seriOnayiniGonder() } }) {
+            BilgiKutusu(metin: "Onaylanan her öğe için bir bölüm açılır.")
+            Text(verbatim: cikarilan.isEmpty ? "Çıkarılan bölüm yok" : "Çıkarılan bölümler")
+                .font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.acik)
+            if !cikarilan.isEmpty {
+                KaydirmaAlani {
+                    VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+                        ForEach(cikarilan) { oge in
+                            Text(verbatim: "\(oge.sira). \(oge.karakter)").foregroundStyle(Tema.ortaGumus)
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(height: min(100, CGFloat(cikarilan.count) * 24))
+            }
+            Text(verbatim: "Onaylamak için seri kimliğini aynen yaz:").foregroundStyle(Tema.ortaGumus)
+            Text(verbatim: oturum.kimlik).font(Tema.gunlukKucuk).textSelection(.enabled)
+            TextField("", text: $oturum.yazilan).alan(yerTutucu: "Seri kimliği", bos: oturum.yazilan.isEmpty)
+                .autocorrectionDisabled().accessibilityLabel(Text(verbatim: "Seri kimliği"))
+                .disabled(oturum.bekliyor || oturum.kilitli)
+        }
+    }
+}
+
+struct AnimasyonStilOnaySayfasi: View {
+    let oturum: BolumOturumu
+    let stil: AnimasyonStilOnerisi
+
+    var body: some View {
+        AnimasyonOnaySayfasi(baslik: "Stil seçimini onayla", birincil: "Stili onayla", etkin: oturum.stilSecilebilir,
+                             bekliyor: oturum.bekliyor, hata: oturum.hata, kapat: oturum.onaylariKapat,
+                             onayla: { Task { await oturum.stilOnayiniGonder() } }) {
+            Text(verbatim: stil.ad).font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.parlak)
+            BilgiKutusu(metin: "Seçim kalıcı; metin bu stille yazılır.")
+        }
+    }
+}
+
+struct AnimasyonMetinOnaySayfasi: View {
+    let oturum: BolumOturumu
+    let metin: AnimasyonMetni
+
+    var body: some View {
+        AnimasyonOnaySayfasi(baslik: "Metin ve ücret onayı", birincil: "Onayla ve seslendir", etkin: oturum.metinSecilebilir && metin.ucret != nil,
+                             bekliyor: oturum.bekliyor, hata: oturum.hata, kapat: oturum.onaylariKapat,
+                             onayla: { Task { await oturum.metinOnayiniGonder() } }) {
+            AnimasyonUcretKutusu(ucret: metin.ucret)
+            BilgiKutusu(metin: "Bu onay ücretli seslendirmeyi başlatır.")
+        }
+    }
+}
+
+struct AnimasyonMuzikOnaySayfasi: View {
+    let oturum: BolumOturumu
+    let kimlik: String
+
+    var body: some View {
+        AnimasyonOnaySayfasi(baslik: "Müzik tekrarına izin ver", birincil: "Tekrara izin ver ve seç", etkin: oturum.muzikSecilebilir,
+                             bekliyor: oturum.bekliyor, hata: oturum.hata, kapat: oturum.onaylariKapat,
+                             onayla: { Task { await oturum.muzikTekrarOnayiniGonder() } }) {
+            Text(verbatim: oturum.muzikler.first { $0.kimlik == kimlik }?.ad ?? kimlik).font(Tema.Yazi.govdeKalin)
+            BilgiKutusu(metin: "Bu seçim, bu parçanın kanalda yeniden kullanılmasına açıkça izin verir.")
+        }
+    }
+}

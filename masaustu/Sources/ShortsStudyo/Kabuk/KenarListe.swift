@@ -324,6 +324,9 @@ struct KenarListe: View {
         if anaSecili { return .ana }
         if yeniSecili { return .yeni }
         if model.rota == .yapilacaklar { return model.yetenek("todolar") ? .sayfa(.yapilacaklar) : nil }
+        if case .bolum(let kimlik) = model.rota, model.animasyonBolumleri.contains(where: { $0.bolum == kimlik }) {
+            return .sayfa(model.rota)
+        }
         guard let kayit = bolumler.tumu.first(where: { $0.rota == model.rota }) else { return nil }
         return .kayit(KenarListeOgesi.kayit(kayit).id)
     }
@@ -347,10 +350,10 @@ struct KenarListe: View {
                             GezinmeSatiri(simge: "square.grid.2x2", ad: "Galeri", kisayol: "", secili: model.rota == .galeri, alan: oynatma) { gezin(.galeri) }
                                 .accessibilityHint(Text(verbatim: ""))
                         }
-                        if model.yetenek("muzik_kitapligi") || (model.kesitAkisi && (model.yetenek("stil_hazir") || model.yetenek("marka_seti"))) {
+                        if !model.animasyonKanali && (model.yetenek("muzik_kitapligi") || (model.kesitAkisi && (model.yetenek("stil_hazir") || model.yetenek("marka_seti")))) {
                             GezinmeSatiri(simge: "books.vertical", ad: "Kitaplık", kisayol: "", secili: model.rota == .kitaplik, alan: oynatma) { gezin(.kitaplik) }
                         }
-                        if model.kanalHazir && model.yetenek("todolar") {
+                        if !model.animasyonKanali && model.kanalHazir && model.yetenek("todolar") {
                             GezinmeSatiri(simge: "checklist", ad: "Yapılacaklar", kisayol: "", secili: model.rota == .yapilacaklar,
                                           alan: oynatma, sayac: acikSayisi, sayacAciklamasi: "açık") { gezin(.yapilacaklar) }
                                 .id(KenarKimligi.sayfa(.yapilacaklar))
@@ -359,7 +362,13 @@ struct KenarListe: View {
                             Text(verbatim: "Başlamak için Yeni video").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
                                 .padding(.horizontal, Tema.Bosluk.s).padding(.top, Tema.Bosluk.l)
                         }
-                        ForEach(listeOgeleri(suren: sirada.kayitlar)) { oge in
+                        if !model.animasyonBolumleri.isEmpty {
+                            KenarBasligi(metin: "Bölümler").padding(.top, Tema.Bosluk.m)
+                            ForEach(model.animasyonBolumleri) { bolum in
+                                animasyonSatiri(bolum)
+                            }
+                        }
+                        ForEach(model.animasyonKanali ? [] : listeOgeleri(suren: sirada.kayitlar)) { oge in
                             switch oge {
                             case .baslik(let b, let adet):
                                 bolum(b.baslik, adet: adet)
@@ -405,6 +414,23 @@ struct KenarListe: View {
                 uygulama.eylemHatasi = nil
             }
         }
+    }
+
+    private func animasyonSatiri(_ bolum: AnimasyonBolumOzeti) -> some View {
+        let rota = Rota.bolum(bolum.bolum)
+        return Button { gezin(rota) } label: {
+            HStack(spacing: Tema.Bosluk.s) {
+                SimgeSutunu { Image(systemName: "film").foregroundStyle(Tema.ortaGumus).accessibilityHidden(true) }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: bolum.karakter).font(Tema.Yazi.ikincil).foregroundStyle(Tema.acik).lineLimit(1)
+                    Text(verbatim: AnimasyonAsamasi(sunucu: bolum.asama)?.ad ?? "Bilinmiyor")
+                        .font(Tema.Yazi.kucuk).foregroundStyle(Tema.ortaGumus).lineLimit(1)
+                }
+            }
+            .padding(.vertical, Tema.Bosluk.xs)
+        }
+        .buttonStyle(KenarSatirStili(secili: model.rota == rota, alan: oynatma))
+        .id(KenarKimligi.sayfa(rota))
     }
 
     private func listeOgeleri(suren: [KenarKaydi]) -> [KenarListeOgesi] {

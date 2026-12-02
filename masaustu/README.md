@@ -11,3 +11,11 @@
 - **Açıkken:** uygulama zaten çalışıyorsa `open` onu yalnız öne getirir; yeni ortam değişkenleri ya da yeni derleme etkili olmaz. Önce uygulamayı kapat (⌘Q), sonra `./motor.sh masaustu`.
 - **Dikkat:** sunucu bir ajan çalıştırırken depoyu Xcode'da ya da Swift dizinleyen bir düzenleyicide açma; `masaustu/.build` oluşabilir ve sunucunun bütünlük kapısı kalıcı kilit koyar.
 - **Eşzamanlılık:** `paketle.sh` çıktı dizininde `.paketle.kilit` alır; derleme sırasında eski uygulama korunur, kurulum düşerse geri konur.
+
+## Animasyon arayüzü (§4.24, taslak)
+
+`animasyon_hatti` yeteneği ve `animasyon` üretim türü birlikte varsa yeni arayüz açılır. Aksi hâlde animasyon kanalı önceki yer tutucuyu kullanır. `--onizleme` ile ağsız sahneler: `anim-ana`, `anim-kapsam`, `anim-seri`, `anim-seri-onay`, `anim-stil`, `anim-metin`, `anim-metin-ucretsiz`, `anim-paket`.
+
+- Seri okuması ve kapsam sorularının tel biçimi `Istemci.animasyonSeriIstegi` içinde izole. Taslak, POST'un `seri` kimliğini vermesini, ardından `GET /api/animasyon/seri/:seri` yanıtında `sorular: [String]` veya `bolumler` bulunmasını bekler. İlk POST boş `kapsam`, ikinci POST soru–yanıt sözlüğü gönderir.
+- Bölüm listesi için ayrı uç yok. Yalnız `/api/durum` içindeki isteğe bağlı `bolumler: [{bolum, karakter, asama}]` kenara yansır. `adimlar` taslakta adım–durum sözlüğü; paket metaverisi `paket` veya `medya.paket` içinden okunur. Tel biçimleri ilk sunucu entegrasyonunda doğrulanmalı.
+- Bölüm yükleme ucu ve dil alanı tanımlanmadığı için yükleme/dil seçimi yok. Instagram paylaşımı uygulama dışında kalır.

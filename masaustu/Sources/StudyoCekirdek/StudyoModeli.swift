@@ -60,12 +60,20 @@ public final class StudyoModeli {
     private var kanalYenidenOkunuyor = false
     public var kanalHazir: Bool { !yetenek("kanallar") || (kanalListesi != nil && !kanalYenidenOkunuyor) }
     public var kesitAkisi: Bool { !yetenek("kanallar") || (kanalHazir && seciliKanal?.uretimTuru == "kesit") }
+    public var animasyonKanali: Bool { kanalHazir && seciliKanal?.uretimTuru == "animasyon" }
+    public var animasyonAkisi: Bool { animasyonKanali && yetenek("animasyon_hatti") }
+    public var animasyonBolumleri: [AnimasyonBolumOzeti] {
+        guard animasyonAkisi else { return [] }
+        var gorulen: Set<String> = []
+        return durum?.bolumler?.filter { Istemci.adGecerli($0.bolum) && gorulen.insert($0.bolum).inserted } ?? []
+    }
 
     public func rotaKullanilabilir(_ rota: Rota) -> Bool {
         switch rota {
         case .ana, .kitaplik: return true
         case .yapilacaklar: return kanalHazir
         case .galeri, .karsilastir, .yeni, .kesif, .isKaydi, .paket: return kesitAkisi
+        case .seri(let kimlik), .bolum(let kimlik): return animasyonAkisi && Istemci.adGecerli(kimlik)
         }
     }
 
@@ -321,6 +329,24 @@ public final class StudyoModeli {
     public func turAdi(_ anahtar: String) -> String { turler.first { $0.anahtar == anahtar }?.ad ?? anahtar }
 
     // MARK: Seçili kayıt nesneleri (görünüm sahiplenir; kayıt değişince bırakılır, yükleyici ve akış iptal edilir)
+
+    private func animasyonOturumuEtkin() -> () -> Bool {
+        let nesil = kanalNesli
+        return { [weak self] in self?.kanalNesli == nesil && self?.animasyonAkisi == true }
+    }
+
+    public func animasyonAnaOturumu() -> AnimasyonAnaOturumu {
+        AnimasyonAnaOturumu(api: api, etkin: animasyonOturumuEtkin(), kilit: { [weak self] in self?.kilitli ?? true })
+    }
+
+    public func seriOturumu(_ kimlik: String) -> SeriOturumu {
+        SeriOturumu(api: api, kimlik: kimlik, etkin: animasyonOturumuEtkin(), kilit: { [weak self] in self?.kilitli ?? true },
+                     yenile: { [weak self] in self?.yenile() })
+    }
+
+    public func bolumOturumu(_ kimlik: String) -> BolumOturumu {
+        BolumOturumu(api: api, kimlik: kimlik, kanal: seciliKanal?.kimlik, etkin: animasyonOturumuEtkin(), kilit: { [weak self] in self?.kilitli ?? true })
+    }
 
     public func kesifBaslatici(ekran: BaslaticiEkrani = .yeni) -> KesifBaslatici { KesifBaslatici(api: api, model: self, ekran: ekran) }
 
