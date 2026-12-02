@@ -96,7 +96,8 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     private var senaryoDurumu: KesifDurumu {
         switch senaryo {
         case "tur": return .turBekliyor
-        case "calisiyor": return .taraniyor
+        case "calisiyor", "kesif-canli": return .taraniyor
+        case "kesif-canli-hata": return .hata
         case "hata": return kesifHataKilidi.withLock { kesifHatali ? .hata : .taraniyor }
         case "tur-uzun": return .turBekliyor
         case "sirada": return .taraniyor
@@ -157,7 +158,7 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         d.isler.append(IsOzeti(ad: "is-rdr2-kanit", aday: "aday-3", baslik: "RDR2 ayak izi", tur: "gizem", oyun: rdr2, kesif: "kesif-20261123-a1",
                                asama: .uretim, durum: .hata, guncelleme: "2026-11-23T10:10:00.000Z"))
         switch senaryo {
-        case "tur", "calisiyor", "hata", "sirada": d.isler.append(OnizlemeVerileri.kesifOyunKaresi)
+        case "tur", "calisiyor", "hata", "sirada", "kesif-canli", "kesif-canli-hata": d.isler.append(OnizlemeVerileri.kesifOyunKaresi)
         default: break
         }
         if !d.kesifler.isEmpty { d.kesifler[0].durum = senaryoDurumu }
@@ -178,7 +179,7 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         case "konu-cok": return .tamam(durum: 200, veri: OnizlemeVerileri.konuCok())
         case "konu-bos": return .tamam(durum: 200, veri: OnizlemeVerileri.konuBos())
         case "oyun-secimi": return .tamam(durum: 200, veri: OnizlemeVerileri.oyunSecimi())
-        case "tur", "calisiyor", "hata", "sirada":
+        case "tur", "calisiyor", "hata", "sirada", "kesif-canli", "kesif-canli-hata":
             guard case .tamam(let d, var k) = oku("kesif-tur-bekliyor.json", Kesif.self) else { return oku("kesif-tur-bekliyor.json", Kesif.self) }
             k.turler.insert(KesifTuru(anahtar: "easter-egg", ad: "Easter egg", aciklama: "Gizli göndermeler ve saklı ayrıntılar", kilitli: false), at: 0)
             k.turler.append(KesifTuru(anahtar: "hata", ad: "Hata / glitch", aciklama: "Oyunun garip davrandığı anlar", kilitli: true))
@@ -187,6 +188,16 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
                 k.durum = senaryoDurumu
                 k.olusturma = kesifOlusturma
                 if k.durum == .hata { k.hata = "Tarama aşaması başarısız: tarama dosyası okunamadı." }
+                if senaryo == "kesif-canli" {
+                    k.kesifAsamasi = "tarama"
+                    k.taramaBaslangici = kesifOlusturma
+                    k.kalanSureTahminiMs = 120_000
+                } else if senaryo == "kesif-canli-hata" {
+                    k.kesifAsamasi = "dogrulama"
+                    k.taramaBaslangici = kesifOlusturma
+                    k.hataAsamasi = "dogrulama"
+                    k.hata = "Doğrulama yarıda kaldı: kaynak yanıt vermedi."
+                }
             }
             return .tamam(durum: d, veri: k)
         default:
@@ -222,6 +233,7 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
                 y.kontrolRaporu = rapor.veri.map(UretimOrnegi.raporMetni)
             }
             return .tamam(durum: d, veri: y)
+        case "uretim-canli": return oku("is-uretim.json", IsYaniti.self)
         case "uretim":
             let sonuc = oku("is-uretim.json", IsYaniti.self)
             guard case .tamam(let durum, var yanit) = sonuc else { return sonuc }
@@ -278,6 +290,17 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     func metinOnayla(ad: String, metin: String, taslakSha: String, uyarilariKabul: Bool) async -> ApiSonuc<IsKaydi> { .hata(durum: 400, ileti: Self.yok) }
     func durdur(ad: String) async -> ApiSonuc<IsKaydi> { .hata(durum: 400, ileti: Self.yok) }
     func surdur(ad: String) async -> ApiSonuc<IsKaydi> { .hata(durum: 400, ileti: Self.yok) }
+    @MainActor
+    func isMedyasi(ad: String, anahtar: String) async -> ApiSonuc<Data> {
+        guard senaryo == "uretim-canli", ad == MetinOrnegi.ad, anahtar == "son-kare",
+              let resim = OnizlemeGorselleri.resim(anahtar: "canli-kare", oran: Tema.Boy.afisOrani),
+              let tiff = resim.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff),
+              let jpeg = bitmap.representation(using: .jpeg, properties: [:]) else {
+            return .hata(durum: 404, ileti: Self.yok)
+        }
+        return .tamam(durum: 200, veri: jpeg)
+    }
+
     func medya(ad: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> { .hata(durum: 404, ileti: Self.yok) }
     func paketler() async -> ApiSonuc<PaketListesi> {
         if senaryo == "ana-yukleniyor" { return await asilKal() }
@@ -360,6 +383,10 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: ozellikler))
         case "bitti-dar":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: uretim.union(bitti)))
+        case "kesif-canli", "kesif-canli-hata":
+            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: ["canli_surec"]))
+        case "uretim-canli":
+            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: uretim.union(["canli_surec"])))
         case "uretim", "uretim-hata", "uretim-kontrol-hata", "rapor", "paket":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: uretim))
         case "ana", "ana-kuyruk", "ana-kuyruk-surukle", "todolar", "todolar-bos", "todo-panel":
@@ -513,6 +540,11 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     func olayKaynagi(yol: OlayYolu) -> OlayKaynagi? {
         switch (senaryo, yol) {
         case ("calisiyor", .kesif): return OnizlemeOlayKaynagi()
+        case ("kesif-canli", .kesif):
+            return OnizlemeOlayKaynagi(canli: CanliSurecOrnegi.kesif(zaman: Date.now.ISO8601Format()))
+        case ("uretim-canli", .isKaydi):
+            let zaman = uretimOnizlemeBaslangici.ISO8601Format()
+            return OnizlemeOlayKaynagi(ilet: ["Render başladı"], canli: CanliSurecOrnegi.uretim(zaman: zaman))
         case ("uretim", .isKaydi): return OnizlemeOlayKaynagi(ilet: UretimOrnegi.olaylar)
         case ("uretim-hata", .isKaydi): return OnizlemeOlayKaynagi(ilet: UretimOrnegi.renderHataOlaylari)
         case ("uretim-kontrol-hata", .isKaydi), ("rapor", .isKaydi):
@@ -564,11 +596,48 @@ private enum UretimOrnegi {
     }
 }
 
+private enum CanliSurecOrnegi {
+    static func kesif(zaman: String) -> [Olay] {
+        let kartlar = [
+            ("Donmuş gölün altındaki iz", "Frontier Archive"),
+            ("Lake Isabella'daki kulübe", "The Wild West Files"),
+            ("Gece duyulan garip ses", "RDR2 Field Notes"),
+            ("Dağ geçidinde gizli işaretler", "Campfire Stories"),
+            ("Karlı patikadaki ayak izleri", "Outlaw Atlas"),
+            ("Kuzeyde unutulmuş bir kamp", "Westward"),
+        ]
+        return kartlar.enumerated().map { sira, kart in
+            let id = "kaynak0000\(sira)"
+            let video = BulunanVideo(id: id, baslik: kart.0, kanal: kart.1,
+                                     url: "https://www.youtube.com/watch?v=\(id)",
+                                     kucukResimUrl: "https://i.ytimg.com/vi/\(id)/mqdefault.jpg")
+            return Olay(sira: 0, zaman: zaman, tur: .motor, ileti: "Tarama videosu bulundu", ek: .bulunanVideo(video))
+        }
+    }
+
+    static func uretim(zaman: String) -> [Olay] {
+        let tepeler = (0..<120).map { sira -> Float in
+            let x = Double(sira)
+            let vurgu = abs(sin(x * 0.19))
+            let ayrinti = 0.38 + 0.62 * abs(sin(x * 1.73))
+            return Float(0.06 + 0.9 * vurgu * ayrinti)
+        }
+        return [
+            Olay(sira: 0, zaman: zaman, tur: .motor, adim: .seslendir, ileti: "Anlatım ses zarfı",
+                 ek: .sesZarfi(aralikMs: 320, tepeler: tepeler)),
+            Olay(sira: 0, zaman: zaman, tur: .motor, adim: .kur, ileti: "Son render karesi",
+                 ilerleme: OlayIlerlemesi(yuzde: 40, kalanSureTahminiMs: 40_000),
+                 ek: .sonKare(anahtar: "son-kare", zaman: zaman)),
+        ]
+    }
+}
+
 /// Taranırken akan olaylar (yalnız önizleme): bir kez akar, sonra biter.
 private struct OnizlemeOlayKaynagi: OlayKaynagi {
     var ilet = Self.tarama
     var tur = "motor"
     var adim: String?
+    var canli: [Olay] = []
     static let tarama = [
         "Tür önerisi için ajan başladı",
         "Tür önerisi hazır",
@@ -581,6 +650,13 @@ private struct OnizlemeOlayKaynagi: OlayKaynagi {
                 let a = adim.map { #","adim":"\#($0)""# } ?? ""
                 let json = #"{"sira":\#(i + 1),"zaman":"2026-11-23T10:00:0\#(i).000Z","tur":"\#(tur)"\#(a),"ileti":"\#(m)"}"#
                 k.yield(Array("id: \(i + 1)\nevent: olay\ndata: \(json)\n\n".utf8))
+            }
+            if sonra == 0, !canli.isEmpty {
+                let olaylar = canli.compactMap { olay -> String? in
+                    guard let veri = try? JSONEncoder().encode(olay) else { return nil }
+                    return "event: olay\ndata: \(String(decoding: veri, as: UTF8.self))\n\n"
+                }
+                k.yield(Array(olaylar.joined().utf8))
             }
             k.finish()
         }
@@ -599,9 +675,9 @@ enum Onizleme {
     ]
     static let ayarlarYetenekleri: Set<String> = ["oncelik", "ayni_konu_coklu", "paralel_uretim", "bakim", "bakim_temizle"]
 
-    static let ekranlar: [String] = ["kilit", "acilamadi", "uyari", "palet", "yeni-kesif", "yeni-kesif-oyun-resmi", "tur", "konu", "konu-secilemez-acik", "kesif-calisiyor", "kesif-hata",
+    static let ekranlar: [String] = ["kilit", "acilamadi", "uyari", "palet", "yeni-kesif", "yeni-kesif-oyun-resmi", "tur", "konu", "konu-secilemez-acik", "kesif-calisiyor", "kesif-hata", "kesif-canli", "kesif-canli-hata",
                             "metin", "metin-muzik-onay", "metin-cakisma", "metin-uyari", "metin-dar", "metin-kanit-bagi", "metin-not",
-                            "uretim", "uretim-hata", "uretim-kontrol-hata", "rapor", "bitti", "bitti-dar", "bitti-yukle-onay", "paket", "paket-eksik", "todo-panel",
+                            "uretim", "uretim-canli", "uretim-hata", "uretim-kontrol-hata", "rapor", "bitti", "bitti-dar", "bitti-yukle-onay", "paket", "paket-eksik", "todo-panel",
                             "tur-uzun", "konu-cok", "konu-bos", "oyun-secimi", "sirada", "ulasilamiyor", "aciliyor", "konum-uzun", "gorsel-galeri", "bilesenler", "kenar-dip"] +
         ayarlarBaslangiclari.keys.sorted() + OnizlemeVerileri.anaSenaryolari +
         OnizlemeVerileri.galeriSenaryolari + OnizlemeVerileri.kitaplikSenaryolari +
@@ -702,9 +778,10 @@ enum Onizleme {
         let yeniKesifSenaryosu = ["yeni-kesif", "yeni-kesif-oyun-resmi"].contains(ad)
         let ayarlarBaslangici = ayarlarBaslangiclari[ad]
         let senaryo: String? = ["yeni-kesif": "yeni-kesif", "tur": "tur", "kesif-calisiyor": "calisiyor", "kesif-hata": "hata",
+                                "kesif-canli": "kesif-canli", "kesif-canli-hata": "kesif-canli-hata",
                                 "metin-cakisma": "metin-cakisma", "metin-uyari": "metin-uyari", "metin-dar": "metin-dar",
                                 "metin-kanit-bagi": "metin-kanit-bagi", "metin-not": "metin-not",
-                                "uretim": "uretim", "uretim-hata": "uretim-hata", "uretim-kontrol-hata": "uretim-kontrol-hata",
+                                "uretim": "uretim", "uretim-canli": "uretim-canli", "uretim-hata": "uretim-hata", "uretim-kontrol-hata": "uretim-kontrol-hata",
                                 "rapor": "rapor", "bitti": "bitti", "bitti-dar": "bitti-dar",
                                 "paket": "paket", "paket-eksik": "paket-eksik", "tur-uzun": "tur-uzun", "konu-cok": "konu-cok", "konu-bos": "konu-bos",
                                 "oyun-secimi": "oyun-secimi", "sirada": "sirada", "ulasilamiyor": "ulasilamiyor", "konum-uzun": "ana-uzun", "uyari": "ana", "kenar-dip": "kenar-uzun",
@@ -802,7 +879,7 @@ enum Onizleme {
                 } else if ad == "metin-not" {
                     m.taslaklar.notYaz(MetinOrnegi.ad, "İlk cümleyi kısalt; gece yarısı bilgisini çıkar.")
                 }
-            } else if bittiBaslangici != nil || ["uretim", "uretim-hata", "uretim-kontrol-hata", "rapor", "bitti", "bitti-dar"].contains(ad) {
+            } else if bittiBaslangici != nil || ["uretim", "uretim-canli", "uretim-hata", "uretim-kontrol-hata", "rapor", "bitti", "bitti-dar"].contains(ad) {
                 m.rota = .isKaydi(MetinOrnegi.ad)
             } else if ad.hasPrefix("paket") {
                 m.rota = .paket("2026-11-21-bigfoot")
@@ -840,6 +917,9 @@ enum Onizleme {
                 }
                 if galeriSenaryosu {
                     try await bekle("galeri yetenekleri") { m.yetenek("kontrol_yapisal") && m.yetenek("asama_sureleri") }
+                }
+                if ["kesif-canli", "kesif-canli-hata", "uretim-canli"].contains(ad) {
+                    try await bekle("canlı süreç yeteneği") { m.yetenek("canli_surec") }
                 }
                 if ad == "uretim-kontrol-hata" {
                     try await bekle("kontrol raporu yeteneği") { m.yetenek("kontrol_yapisal") }

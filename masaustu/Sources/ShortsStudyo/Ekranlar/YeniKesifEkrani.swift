@@ -271,6 +271,7 @@ struct KesifSurecEkrani: View {
 
     private func taramaDurumu(baslik: String, sirada: Bool) -> some View {
         let olaylar = oturum.olaylar
+        let canli = oturum.canliSurecVar && kesif.durum == .taraniyor && !sirada
         let etkin = kesifAsamasi(durum: kesif.durum, olaylar: olaylar)
         return VStack(alignment: .leading, spacing: Tema.Bosluk.xl) {
             HStack(alignment: .top, spacing: Tema.Bosluk.l) {
@@ -287,21 +288,25 @@ struct KesifSurecEkrani: View {
                     .dugme(.sessiz, .kucuk)
                     .disabled(oturum.yenidenKapali)
             }
-            KesifAsamaCizgisi(etkin: etkin, hata: false)
+            if !canli { KesifAsamaCizgisi(etkin: etkin, hata: false) }
             VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
                 HStack(spacing: Tema.Bosluk.l) {
-                    let metin = sirada ? "Sırada" : (olaylar.last?.ileti ?? baslik)
+                    let metin = sirada ? "Sırada" : (canli ? baslik : (olaylar.last?.ileti ?? baslik))
                     Text(verbatim: metin)
                         .font(Tema.Yazi.baslik2).foregroundStyle(Tema.parlak)
                         .id(metin)
                         .transition(.opacity)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .hareket(Tema.Hareket.kesifGecisi, deger: metin, azaltincaDurgun: true)
-                    if let baslangic = isoTarih(kesif.olusturma) {
+                    if canli {
+                        if let tahmin = oturum.kalanSureTahmini {
+                            CanliKalanSureYazisi(tahmin: tahmin, onEk: "Kalan ")
+                        }
+                    } else if let baslangic = isoTarih(kesif.olusturma) {
                         KesifGecenSure(baslangic: baslangic)
                     }
                     if !sirada {
-                        IlerlemeCizgisi(deger: nil, etiket: "Araştırma sürüyor", yavas: true)
+                        IlerlemeCizgisi(deger: canli ? oturum.yuzde.map { $0 / 100 } : nil, etiket: "Araştırma sürüyor", yavas: true)
                             .frame(width: Tema.Boy.kesifTaramaCizgisiEn)
                     }
                 }
@@ -310,6 +315,9 @@ struct KesifSurecEkrani: View {
                 if sirada {
                     Text(verbatim: "Süren üretim bitince tarama kendiliğinden başlar.")
                         .font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+                } else if canli {
+                    KesifCanliAsamaSeridi(asama: oturum.asama, hata: oturum.hataAsamasi)
+                    bulunanVideolar(oturum.bulunanVideolar)
                 } else if olaylar.count > 1 {
                     VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
                         ForEach(olaylar.dropLast().suffix(3).reversed(), id: \.sira) { olay in
@@ -336,13 +344,17 @@ struct KesifSurecEkrani: View {
             if let oyun = kesif.oyun { OyunKunyesi(model: model, oyun: oyun) }
 
             if hata != nil {
-                KesifAsamaCizgisi(etkin: hataAsamasi, hata: true)
+                if oturum.canliSurecVar {
+                    KesifCanliAsamaSeridi(asama: oturum.asama, hata: oturum.hataAsamasi)
+                } else {
+                    KesifAsamaCizgisi(etkin: hataAsamasi, hata: true)
+                }
             }
 
             Text(verbatim: hata == nil ? "Tarama iptal edildi" : "Tarama tamamlanamadı")
                 .font(Tema.Yazi.baslik2).foregroundStyle(Tema.parlak)
                 .accessibilityAddTraits(.isHeader)
-            if hata != nil && hataAsamasi == nil {
+            if hata != nil && (oturum.canliSurecVar ? oturum.hataAsamasi == nil : hataAsamasi == nil) {
                 Text(verbatim: "Hata aşaması bilinmiyor")
                     .font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
             }
@@ -361,6 +373,36 @@ struct KesifSurecEkrani: View {
     }
 
     @ViewBuilder
+    private func bulunanVideolar(_ videolar: [BulunanVideo]) -> some View {
+        if videolar.isEmpty {
+            Text(verbatim: "Videolar aranıyor…")
+                .font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+                .lineLimit(1)
+        } else {
+            let sutunlar = Array(repeating: GridItem(.flexible(), spacing: Tema.Boy.oluk, alignment: .top),
+                                 count: Tema.Boy.kesifCanliVideoSutunlari)
+            LazyVGrid(columns: sutunlar, alignment: .leading, spacing: Tema.Bosluk.m) {
+                ForEach(videolar) { video in
+                    let kare = video.kucukResimURL.map { KonuKaresi(id: video.id, url: $0) }
+                    VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+                        KonuKaresiGorunumu(kare: kare, etiket: video.baslik).accessibilityHidden(true)
+                        Text(verbatim: video.baslik)
+                            .font(Tema.Yazi.ikincilKalin).foregroundStyle(Tema.parlak)
+                            .lineLimit(1)
+                        Text(verbatim: video.kanal)
+                            .font(Tema.Yazi.ikincil).foregroundStyle(Tema.solukGumus)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+                    .transition(.opacity)
+                }
+            }
+            .hareket(Tema.Hareket.kesifGecisi, deger: videolar.map(\.id), azaltincaDurgun: true)
+        }
+    }
+
+    @ViewBuilder
     private func gunluk(_ olaylar: [Olay]) -> some View {
         if !olaylar.isEmpty {
             DisclosureGroup {
@@ -370,6 +412,32 @@ struct KesifSurecEkrani: View {
             }
             .disclosureGroupStyle(TemaAcilirStili())
         }
+    }
+}
+
+private struct KesifCanliAsamaSeridi: View {
+    let asama: String?
+    let hata: String?
+
+    private static let adimlar = [
+        (anahtar: "tarama", ad: "Tarama", simge: "safari"),
+        (anahtar: "dogrulama", ad: "Doğrulama", simge: "checkmark.shield"),
+        (anahtar: "siralama", ad: "Sıralama", simge: "list.number"),
+    ]
+
+    var body: some View {
+        let konum = Self.adimlar.firstIndex { $0.anahtar == (hata ?? asama) }
+        let asamalar = Self.adimlar.enumerated().map { sira, adim in
+            let durum: AsamaSeridi.Durum
+            if let konum {
+                if sira == konum { durum = hata == nil ? .etkin : .hata }
+                else { durum = sira < konum ? .tamam : .bekliyor }
+            } else {
+                durum = .bilinmiyor
+            }
+            return AsamaSeridi.Asama(ad: adim.ad, simge: adim.simge, durum: durum)
+        }
+        AsamaSeridi(asamalar: asamalar, etiket: "Tarama alt aşamaları", adlarBelirgin: true)
     }
 }
 

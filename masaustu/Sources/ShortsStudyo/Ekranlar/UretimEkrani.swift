@@ -73,6 +73,10 @@ struct UretimEkrani: View {
                 video.kapat()
             }
         }
+        .onChange(of: o.sonKare, initial: true) { _, kare in
+            if let kare { o.sonKareYukleyici.yukle(kare) }
+            else { o.sonKareYukleyici.durdur() }
+        }
         .onChange(of: kareAnahtari, initial: true) { _, anahtar in
             kare = nil
             kontrolKareleri.durdur()
@@ -155,7 +159,7 @@ struct UretimEkrani: View {
                     VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
                         if let kayit {
                             baslik {
-                                if kayit.durum == .calisiyor, !adimlar.contains(where: { $0.isaret == .hata }) {
+                                if !o.canliSurecVar, kayit.durum == .calisiyor, !adimlar.contains(where: { $0.isaret == .hata }) {
                                     let kalan = adimlar.filter { $0.durum != .bitti }.map(\.adim)
                                     kalanSureSatiri(durum: kayit.durum, adimlar: kalan, tahminler: tahminler,
                                                      etkin: etkin, baslangic: baslangic)
@@ -385,14 +389,15 @@ struct UretimEkrani: View {
                 etkinAdimKarti(kayit: kayit, etkin: etkin, baslangic: baslangic)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .yukseltiKabi()
-                if videoGosterilir || (kareAnahtari != nil && kare != nil) {
+                if canliKareKimligi != nil || videoGosterilir || (kareAnahtari != nil && kare != nil) {
                     let oran = Tema.Boy.afisOrani
-                    let en = min(alan.size.width * 0.36, alan.size.height * oran)
-                    onizleme
+                    let en = min(alan.size.width * Tema.Boy.uretimOnizlemePayi, alan.size.height * oran)
+                    ZStack { onizleme }
+                        .hareket(Tema.Hareket.kesifGecisi, deger: canliKareKimligi, azaltincaDurgun: true)
                         .frame(width: en, height: en / oran)
                         .clipped()
                         .overlay(alignment: .topLeading) {
-                            Rozet(metin: videoGosterilir ? "Taslak video" : kareEtiketi)
+                            Rozet(metin: onizlemeEtiketi)
                                 .padding(Tema.Bosluk.s)
                                 .accessibilityHidden(true)
                         }
@@ -402,8 +407,22 @@ struct UretimEkrani: View {
         }
     }
 
+    private var canliKareKimligi: SonKare? { o.sonKare == nil ? nil : o.sonKareYukleyici.gosterilen }
+    private var onizlemeEtiketi: String {
+        if canliKareKimligi != nil { return "Son kare" }
+        return videoGosterilir ? "Taslak video" : kareEtiketi
+    }
+
     @ViewBuilder private var onizleme: some View {
-        if videoGosterilir {
+        if let kimlik = canliKareKimligi, let canliKare = o.sonKareYukleyici.gorsel {
+            Image(canliKare, scale: 1, label: Text(verbatim: "Son render karesi"))
+                .resizable()
+                .scaledToFit()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Tema.kenar)
+                .id(kimlik)
+                .transition(.opacity)
+        } else if videoGosterilir {
             OynaticiGorunumu(oynatici: video.oynatici, denetimler: .none)
                 .accessibilityLabel(Text(verbatim: "Sessiz taslak önizleme"))
         } else if let kare {
@@ -445,7 +464,25 @@ struct UretimEkrani: View {
                         .hareket(Tema.Hareket.kesifGecisi, deger: ileti, azaltincaDurgun: true)
                 }
                 if kayit.durum == .calisiyor {
-                    IlerlemeCizgisi(deger: nil, etiket: "Üretim sürüyor", kalin: Tema.Boy.canliCubuk, yavas: true)
+                    let yuzde = o.canliYuzde
+                    HStack(spacing: Tema.Bosluk.m) {
+                        IlerlemeCizgisi(deger: yuzde.map { $0 / 100 }, etiket: "Üretim sürüyor", kalin: Tema.Boy.canliCubuk, yavas: true)
+                        if let yuzde {
+                            Text(verbatim: (yuzde / 100).formatted(.percent.precision(.fractionLength(0))))
+                                .font(Tema.Yazi.ikincilKalin.monospacedDigit()).foregroundStyle(Tema.acik)
+                                .fixedSize()
+                                .accessibilityHidden(true)
+                        }
+                        if let tahmin = o.canliKalanSure {
+                            CanliKalanSureYazisi(tahmin: tahmin, sonEk: " kaldı")
+                        }
+                    }
+                }
+                if let tepeler = o.sesZarfi {
+                    HStack(spacing: Tema.Bosluk.m) {
+                        Text(verbatim: "Seslendirme").font(Tema.Yazi.ikincilKalin).foregroundStyle(Tema.acik)
+                        MuzikDalgaGorunumu(tepeler: tepeler, ilerleme: 0, sar: nil, yukseklik: Tema.Boy.canliSesZarfiBoy)
+                    }
                 }
                 VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
                     ForEach(olaylar.suffix(3).reversed(), id: \.sira) { olay in

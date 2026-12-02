@@ -124,15 +124,24 @@ public struct Kesif: Codable, Equatable, Sendable {
     public var oturum: String?
     public var hata: String?
     public var olusturma: String
+    public var kesifAsamasi: String?
+    public var taramaBaslangici: String?
+    public var hataAsamasi: String?
+    public var kalanSureTahminiMs: Double?
     public init(kimlik: String, girdi: String, durum: KesifDurumu, oyun: Oyun? = nil, belirsiz: [Belirsiz] = [], turler: [KesifTuru] = [],
                 secilenTur: String? = nil, konular: [Konu] = [], reddedilen: [Reddedilen] = [], oturum: String? = nil,
-                hata: String? = nil, olusturma: String) {
+                hata: String? = nil, olusturma: String, kesifAsamasi: String? = nil, taramaBaslangici: String? = nil,
+                hataAsamasi: String? = nil, kalanSureTahminiMs: Double? = nil) {
         self.kimlik = kimlik; self.girdi = girdi; self.durum = durum; self.oyun = oyun; self.belirsiz = belirsiz; self.turler = turler
         self.secilenTur = secilenTur; self.konular = konular; self.reddedilen = reddedilen; self.oturum = oturum
         self.hata = hata; self.olusturma = olusturma
+        self.kesifAsamasi = kesifAsamasi; self.taramaBaslangici = taramaBaslangici
+        self.hataAsamasi = hataAsamasi; self.kalanSureTahminiMs = kalanSureTahminiMs
     }
     enum CodingKeys: String, CodingKey {
         case kimlik, girdi, durum, oyun, belirsiz, turler, secilenTur = "secilen_tur", konular, reddedilen, oturum, hata, olusturma
+        case kesifAsamasi = "kesif_asamasi", taramaBaslangici = "tarama_baslangici", hataAsamasi = "hata_asamasi"
+        case kalanSureTahminiMs = "kalan_sure_tahmini_ms"
     }
 }
 
@@ -395,12 +404,28 @@ public struct Olay: Codable, Equatable, Sendable {
     public var adim: Adim?
     public var ileti: String
     public var sureMs: Int?
-    public init(sira: Int, zaman: String, tur: OlayTuru, adim: Adim? = nil, ileti: String, sureMs: Int? = nil) {
+    public var ilerleme: OlayIlerlemesi?
+    public var ek: OlayEki?
+
+    public init(sira: Int, zaman: String, tur: OlayTuru, adim: Adim? = nil, ileti: String, sureMs: Int? = nil,
+                ilerleme: OlayIlerlemesi? = nil, ek: OlayEki? = nil) {
         self.sira = sira; self.zaman = zaman; self.tur = tur; self.adim = adim; self.ileti = ileti
-        self.sureMs = sureMs
+        self.sureMs = sureMs; self.ilerleme = ilerleme; self.ek = ek
     }
 
-    enum CodingKeys: String, CodingKey { case sira, zaman, tur, adim, ileti, sureMs = "sure_ms" }
+    enum CodingKeys: String, CodingKey { case sira, zaman, tur, adim, ileti, sureMs = "sure_ms", ilerleme, ek }
+
+    public init(from decoder: Decoder) throws {
+        let alanlar = try decoder.container(keyedBy: CodingKeys.self)
+        sira = try alanlar.decode(Int.self, forKey: .sira)
+        zaman = try alanlar.decode(String.self, forKey: .zaman)
+        tur = try alanlar.decode(OlayTuru.self, forKey: .tur)
+        adim = try alanlar.decodeIfPresent(Adim.self, forKey: .adim)
+        ileti = try alanlar.decode(String.self, forKey: .ileti)
+        sureMs = try alanlar.decodeIfPresent(Int.self, forKey: .sureMs)
+        ilerleme = try? alanlar.decode(OlayIlerlemesi.self, forKey: .ilerleme)
+        ek = try? alanlar.decode(OlayEki.self, forKey: .ek)
+    }
 }
 
 public struct TurBilgisi: Codable, Equatable, Sendable {

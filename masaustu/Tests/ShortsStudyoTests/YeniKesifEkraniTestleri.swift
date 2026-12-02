@@ -10,6 +10,16 @@ struct YeniKesifEkraniTestleri {
         #expect(turSimgesi("zzz") == "square.grid.2x2")
     }
 
+    @Test func canliKaynaklarDisBaglantiAcmaz() throws {
+        let ekranlar = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/ShortsStudyo/Ekranlar")
+        for dosya in ["YeniKesifEkrani.swift", "UretimEkrani.swift"] {
+            let kod = try String(contentsOf: ekranlar.appendingPathComponent(dosya), encoding: .utf8)
+            for yasak in ["NSWorkspace", "openURL", "Link("] { #expect(!kod.contains(yasak)) }
+        }
+    }
+
     @Test func kaynakTaramasiKapiKurallari() throws {
         let kaynak = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

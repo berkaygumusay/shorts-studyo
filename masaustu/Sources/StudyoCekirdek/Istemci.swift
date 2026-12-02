@@ -100,6 +100,7 @@ public protocol StudyoAPI: Sendable {
     func durdur(ad: String) async -> ApiSonuc<IsKaydi>
     func durdurSonucu(ad: String) async -> DurdurSonucu
     func surdur(ad: String) async -> ApiSonuc<IsKaydi>
+    func isMedyasi(ad: String, anahtar: String) async -> ApiSonuc<Data>
     func medya(ad: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data>
     func oyunKucukResmi(yol: String) async -> ApiSonuc<Data>
     func kapakAdayi(ad: String, n: Int) async -> ApiSonuc<Data>
@@ -178,6 +179,7 @@ public extension StudyoAPI {
     func isYuklemeDurumu(ad: String) async -> ApiSonuc<YuklemeDurumu> { .hata(durum: 404, ileti: "yok") }
 
     func olayKaynagi(yol: OlayYolu) -> OlayKaynagi? { nil }
+    func isMedyasi(ad: String, anahtar: String) async -> ApiSonuc<Data> { .hata(durum: 404, ileti: "yok") }
     func oyunKucukResmi(yol: String) async -> ApiSonuc<Data> { .hata(durum: 404, ileti: "yok") }
 
     func durdurSonucu(ad: String) async -> DurdurSonucu {
@@ -663,6 +665,11 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
         } catch {
             return .hata(durum: 0, ileti: Self.ULASILAMIYOR)
         }
+    }
+
+    public func isMedyasi(ad: String, anahtar: String) async -> ApiSonuc<Data> {
+        guard medyaAnahtariGecerli(anahtar) else { return .hata(durum: 400, ileti: Self.GECERSIZ_AD) }
+        return await adli(ad) { await medyaOku(adres("/api/is/\(Self.yolParcasi(ad))/medya/\(anahtar)")) }
     }
 
     public func medya(ad: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> {

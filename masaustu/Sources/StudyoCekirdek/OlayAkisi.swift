@@ -167,12 +167,14 @@ public struct URLOlayKaynagi: OlayKaynagi {
 @MainActor @Observable
 final class OlayGecmisi {
     fileprivate var olaylar: [Olay] = []
+    @ObservationIgnored fileprivate var sesZarfi: [Float]?
 }
 
 @MainActor @Observable
 public final class OlayAkisi {
     public var olaylar: [Olay] { gecmis.olaylar }
     public private(set) var bagli = false
+    private(set) var canli = CanliSurec()
     public var yeniOlay: ((Olay) -> Void)?
 
     static let enCok = 500
@@ -183,6 +185,9 @@ public final class OlayAkisi {
     @ObservationIgnored private let uyu: @Sendable (Duration) async -> Void
     @ObservationIgnored nonisolated(unsafe) private var gorev: Task<Void, Never>?
     @ObservationIgnored private var nesil = 0
+    @ObservationIgnored private var bekleyenCanli = CanliSurec()
+    @ObservationIgnored private var sonCanliYayini: ContinuousClock.Instant?
+    @ObservationIgnored nonisolated(unsafe) private var canliGorevi: Task<Void, Never>?
     private var sonSira: Int { olaylar.last?.sira ?? 0 }
 
     public convenience init(kaynak: OlayKaynagi, uyu: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
@@ -196,10 +201,16 @@ public final class OlayAkisi {
         self.uyu = uyu
     }
 
-    deinit { gorev?.cancel() }
+    deinit { gorev?.cancel(); canliGorevi?.cancel() }
 
     public func baslat() {
         guard gorev == nil else { return }
+        // Sunucu ses zarfını numaralı yayımladıysa bu iş yeniden açıldığında imleç onu atlar.
+        // Bu durumda yalnız mevcut bellek içi iş günlüğündeki zarfı geri al.
+        if let sesZarfi = gecmis.sesZarfi {
+            bekleyenCanli = CanliSurec(sesZarfi: sesZarfi)
+            canliyiYayinla()
+        }
         nesil += 1
         let benim = nesil
         let kaynak = self.kaynak, uyu = self.uyu
@@ -213,6 +224,11 @@ public final class OlayAkisi {
         gorev?.cancel()
         gorev = nil
         bagli = false
+        canliGorevi?.cancel()
+        canliGorevi = nil
+        sonCanliYayini = nil
+        bekleyenCanli = CanliSurec()
+        if canli != bekleyenCanli { canli = bekleyenCanli }
     }
 
     private func gecerli(_ n: Int) -> Bool { n == nesil && !Task.isCancelled }
@@ -255,17 +271,43 @@ public final class OlayAkisi {
     private func isle(_ parca: [SSEOlayi], nesil benim: Int) {
         var son = sonSira
         var yeni: [Olay] = []
+        let alindi = Date.now
         for s in parca {
             // Geri çağrı akışı durdurabilir. O ana dek kabul edilenler bu parçanın güncellemesine girer.
             guard gecerli(benim) else { break }
-            guard s.olay == "olay",
-                  let olay = try? StudyoJSON.coz(Olay.self, Data(s.veri.utf8)),
-                  olay.sira > son else { continue }
+            guard s.olay == "olay", let olay = try? StudyoJSON.coz(Olay.self, Data(s.veri.utf8)) else { continue }
+            if olay.sira == 0 && s.id == nil {
+                bekleyenCanli.uygula(olay, alindi: alindi)
+                continue
+            }
+            guard olay.sira > son else { continue }
             son = olay.sira
             yeni.append(olay)
+            if case .sesZarfi(_, let tepeler)? = olay.ek { gecmis.sesZarfi = tepeler }
+            bekleyenCanli.uygula(olay, alindi: alindi)
             yeniOlay?(olay)
         }
-        guard !yeni.isEmpty else { return }
-        gecmis.olaylar = Array((gecmis.olaylar + yeni).suffix(Self.enCok))
+        if !yeni.isEmpty { gecmis.olaylar = Array((gecmis.olaylar + yeni).suffix(Self.enCok)) }
+        if gecerli(benim) { canliyiYayinla() }
+    }
+
+    /// Bir saniyelik pencereye gelen veriyi birleştirir. Video listesi tüm ekleri alır,
+    /// kare ve ilerleme görünümü pencere başına en son durumu görür.
+    private func canliyiYayinla() {
+        guard canliGorevi == nil, bekleyenCanli != canli else { return }
+        let simdi = ContinuousClock().now
+        let kalan = sonCanliYayini.map { Duration.seconds(1) - (simdi - $0) } ?? .zero
+        if kalan > .zero {
+            let benim = nesil
+            canliGorevi = Task { [weak self] in
+                try? await Task.sleep(for: kalan)
+                guard let self, self.gecerli(benim) else { return }
+                self.canliGorevi = nil
+                self.canliyiYayinla()
+            }
+            return
+        }
+        sonCanliYayini = simdi
+        canli = bekleyenCanli
     }
 }

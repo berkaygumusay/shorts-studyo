@@ -21,6 +21,11 @@ struct OnizlemeTestleri {
         #expect(Onizleme.ayristir(a) == nil)
     }
 
+    @Test(arguments: ["kesif-canli", "kesif-canli-hata", "uretim-canli"])
+    func canliSurecOnizlemeleriKayitli(ad: String) {
+        #expect(Onizleme.ekranlar.contains(ad))
+    }
+
     @Test func yeniSenaryolarKayitli() {
         for ad in ["tur-uzun", "konu-cok", "konu-bos", "oyun-secimi", "sirada", "ulasilamiyor", "kenar-gizli", "kenar-ustte"] {
             #expect(Onizleme.ekranlar.contains(ad))

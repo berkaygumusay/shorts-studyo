@@ -172,6 +172,32 @@ public final class KesifOturumu {
     public var veri: Kesif? { yukleyici.veri }
     public var olaylar: [Olay] { yukleyici.olaylar }
 
+    public var canliSurecVar: Bool { model.yetenek("canli_surec") }
+
+    public var asama: String? {
+        guard canliSurecVar else { return nil }
+        let kayitAsamasi = veri?.kesifAsamasi
+        guard let olayAsamasi = yukleyici.canli.asama else { return kayitAsamasi }
+        if let tarama = veri?.taramaBaslangici.flatMap(isoTarih), olayAsamasi.zaman < tarama { return kayitAsamasi }
+        if kayitAsamasi == nil || yukleyici.kayitOkumaBaslangici.map({ olayAsamasi.zaman >= $0 }) == true {
+            return olayAsamasi.ad
+        }
+        return kayitAsamasi
+    }
+
+    public var hataAsamasi: String? { canliSurecVar ? veri?.hataAsamasi : nil }
+    public var bulunanVideolar: [BulunanVideo] { canliSurecVar ? yukleyici.canli.bulunanVideolar : [] }
+    public var yuzde: Double? { canliSurecVar ? yukleyici.canli.ilerleme?.deger.yuzde : nil }
+
+    public var kalanSureTahmini: CanliSureTahmini? {
+        guard canliSurecVar else { return nil }
+        if let olay = yukleyici.canli.ilerleme?.kalanSure { return olay }
+        guard let alindi = yukleyici.kayitAlindi else { return nil }
+        return CanliSureTahmini(ms: veri?.kalanSureTahminiMs, alindi: alindi)
+    }
+
+    public func kalanSure(simdi: Date = .now) -> TimeInterval? { kalanSureTahmini?.kalan(simdi: simdi) }
+
     public func baslat() {
         aktif = true
         let rota = Rota.kesif(kimlik)

@@ -21,6 +21,30 @@ struct IstemciTestleri {
 
     func metin(_ d: Data) -> String { String(decoding: d, as: UTF8.self) }
 
+    @Test func dinamikMedyaAnahtariGecerliMi() {
+        let tablo: [(String, Bool)] = [
+            ("son-kare", true), ("0", true), (String(repeating: "a", count: 40), true),
+            ("Son-kare", false), ("..", false), ("a/b", false), ("a%2Fb", false), ("", false),
+            (String(repeating: "a", count: 41), false), ("son-kare\n", false),
+        ]
+        for (anahtar, beklenen) in tablo {
+            #expect(medyaAnahtariGecerli(anahtar) == beklenen, "\(anahtar.debugDescription)")
+        }
+    }
+
+    @Test func dinamikIsMedyasiYoluVeCerezi() async throws {
+        let baytlar = Data([0xFF, 0xD8, 0xFF])
+        let istemci = await oturumlu([.yanit(durum: 200, basliklar: ["Content-Type": "image/jpeg"], govde: baytlar)])
+        #expect(await istemci.isMedyasi(ad: "is-1", anahtar: "son-kare").veri == baytlar)
+        #expect(await istemci.isMedyasi(ad: "is-1", anahtar: "a%2Fb").veri == nil)
+        #expect(await istemci.isMedyasi(ad: "../is-1", anahtar: "son-kare").veri == nil)
+        #expect(istekler.count == 2)
+        let istek = try #require(istekler.last)
+        #expect(istek.metot == "GET")
+        #expect(istek.url.absoluteString == Self.taban.absoluteString + "/api/is/is-1/medya/son-kare")
+        #expect(istek.basliklar["Cookie"] == "arayuz_oturum=\(Self.cerez)")
+    }
+
     @Test func oyunKucukResmiYerelAdresiVeOturumCereziniKullanir() async throws {
         let baytlar = Data([0xFF, 0xD8, 0xFF])
         let istemci = await oturumlu([.yanit(durum: 200, basliklar: ["Content-Type": "image/jpeg"], govde: baytlar)])
