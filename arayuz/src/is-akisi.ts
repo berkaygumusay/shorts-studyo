@@ -9,7 +9,7 @@ import { CEKIM_YENIDEN_DOSYASI, CekimYenilemesi, cekimYenidenBekliyor, cekimYeni
 import { CEKIMLER_AZAMI, cekimlerOku, donmusTabloOku, guvenliIsDizini, kaynakAnaliziOkuyucu, tabloKaynaklariVar, videoKimligi } from "./cekimler-oku.js";
 import { cekimMuziginiHazirla, cekimleriDogrula, cekimleriKur, ffprobeBoyut, ffprobeSure, metniDondur, onayliMetniDogrula, paketiKur, sfxDosyasi, type BoyutOlcer, type KapiUyarisi, type SureOlcer } from "./dondur.js";
 import { kancayiAyir, kelimeAzamiOku, metinSorunu, oyunBilgisi, type OyunHam } from "./kanca.js";
-import { gecis, isListele, isOku, isYaz, sifirla, taslakOku as taslakDosyasiOku, taslakYaz } from "./durum.js";
+import { gecis, isListele, isOku, isSiliniyor, isYaz, sifirla, taslakOku as taslakDosyasiOku, taslakYaz } from "./durum.js";
 import { AjanCiktiHatasi, AjanOturumYokHatasi, AjanSinirHatasi, AltyapiHatasi, Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, KapiIhlali, Kilitli, MotorHatasi, Reddedildi } from "./hatalar.js";
 import { hazirlikAc, hazirlikKapat, hazirligiTasi, tasimaGunluguYolu, type HazirlikAlani } from "./hazirlik-alani.js";
 import { ajanOlaySuzgeci, okunurYollar } from "./ajan-izinleri.js";
@@ -141,11 +141,7 @@ export function isKosusuVar(sira: Pick<Sira, "calisanlar" | "bekleyenler">, ad: 
   });
 }
 
-export const isSilmeGunluguYolu = (isler: string, ad: string): string => path.join(isler, `.silme-${ad}.json`);
-
-export function isSiliniyor(isler: string, ad: string): boolean {
-  return fs.lstatSync(isSilmeGunluguYolu(isler, ad), { throwIfNoEntry: false }) !== undefined;
-}
+export { isSiliniyor, isSilmeGunluguYolu } from "./durum.js";
 
 /** Koşu türü: hazırlık/üretim durdurulunca `durduruldu`; yan koşular (düzelt/denetle) `bekliyor`a döner. */
 type Tur = "hazirlik" | "yan" | "uretim";
@@ -1519,10 +1515,11 @@ export class IsAkisi {
   private sureKapat(kayit: IsKaydi, secilen: (a: Adim) => boolean, sonuc: string): { kayit: IsKaydi; sureMs: number | null } {
     const liste = kayit.adim_sureleri;
     if (liste === undefined || !liste.some((e) => e.sonuc === "suruyor" && secilen(e.adim))) return { kayit, sureMs: null };
-    const bitis = this.simdi();
+    const simdi = this.simdi();
     let sureMs: number | null = null;
     const yeni = liste.map((e) => {
       if (e.sonuc !== "suruyor" || !secilen(e.adim)) return e;
+      const bitis = e.bitis ?? simdi;
       const fark = Date.parse(bitis) - Date.parse(e.baslangic);
       sureMs = Number.isFinite(fark) ? Math.max(0, Math.round(fark)) : null;
       return { ...e, bitis, sure_ms: sureMs, sonuc };
@@ -1641,10 +1638,11 @@ export class IsAkisi {
     } catch {
       return false;
     }
-    if (!hazirligiTasi(this.b.k, ad, alan)) return false;
-    this.bellek.set(ad, kayit);
-    this.yazilamayan.delete(ad);
-    return true;
+    return hazirligiTasi(this.b.k, ad, alan, (olaylar) => {
+      this.bellek.set(ad, kayit);
+      this.yazilamayan.delete(ad);
+      for (const olay of olaylar) this.b.yayin.isOlayiYayinla(this.b.k, ad, olay);
+    });
   }
 
   private async onKosuyuYurut(ad: string, tur: "hazirlik" | "uretim", sinyal: AbortSignal): Promise<OnKosuSonucu | undefined> {
@@ -1662,6 +1660,7 @@ export class IsAkisi {
     const takip: Takip = { adim: null, asama: "ön koşu", durumKoru: false };
     let tamamlandi = false;
     try {
+      this.b.yayin.onKosuKokunuIsaretle(alan.k);
       const kopya = new IsAkisi({ ...this.b, k: alan.k, motor: secenek.motor(alan.k), onKosu: undefined });
       kopya.yaz(ad, kayit);
       if (tur === "hazirlik") {
@@ -2866,6 +2865,8 @@ export class IsAkisi {
           this.uretimKapisi(ad, true);
           const sonuc = aktarilan ?? await this.kontrolKos(ad, sinyal);
           if (onKosu !== undefined) {
+            // Motor süresi burada sabitlenir; adımın sonucu asıl koşuda belirlenir.
+            this.yaz(ad, this.sureKapat(this.varOlan(ad), (a) => a === adim, "suruyor").kayit);
             onKosu.kontrol = sonuc;
             onKosu.ilerledi = true;
             return;

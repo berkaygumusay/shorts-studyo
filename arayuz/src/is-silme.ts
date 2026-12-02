@@ -4,8 +4,10 @@ import path from "node:path";
 import { z } from "zod";
 import { KILIT_ILETISI } from "./butunluk.js";
 import { duzDosyaOku } from "./duz-dosya.js";
+import { isSiliniyor, isSilmeGunluguYolu, silinenIsAdi, SILINEN_ONEKI } from "./durum.js";
 import { AltyapiHatasi, Bulunamadi, Cakisma, GecersizGirdi, Kilitli } from "./hatalar.js";
-import { isKosusuVar, isSilmeGunluguYolu, type IsAkisi } from "./is-akisi.js";
+import { tasimaGunluguYolu, tasimaYedegiKaldiMi } from "./hazirlik-alani.js";
+import { isKosusuVar, type IsAkisi } from "./is-akisi.js";
 import { kimlikCoz, paketBul, paketSilmeGunluguYolu, uygulamaninPaketiMi, type Dislama } from "./paketler.js";
 import type { Sira } from "./sira.js";
 import type { Todolar } from "./todolar.js";
@@ -14,7 +16,6 @@ import { VaryantKimligi, varyantIsAdi } from "./varyantlar.js";
 import { adGecerli, gercekYol, icinde, type Kokler } from "./yollar.js";
 
 const YOUTUBE_UYARISI = "YouTube'a yüklenmiş videolar silinmez; yalnız bu bilgisayardaki kopyalar silinir";
-const SILINEN_ONEKI = ".silinen-";
 const GunlukAlanlari = {
   hedefler: z.array(z.string()),
   zaman: z.union([z.iso.datetime({ offset: true }), z.number().int().nonnegative(), z.string().regex(/^\d+$/)]),
@@ -211,6 +212,10 @@ export class IsSilme {
     if (this.b.sira.onKosuDurumu(`is:${ad}`) === "sirada") {
       throw new Cakisma("iş ön koşudan sonra sırada", "sirada");
     }
+    if (fs.lstatSync(tasimaGunluguYolu(this.b.k.isler, ad), { throwIfNoEntry: false }) !== undefined) {
+      throw new Cakisma("iş taşıması toparlanmayı bekliyor", "sirada");
+    }
+    if (isSiliniyor(this.b.k.isler, ad)) throw new Bulunamadi(`iş bulunamadı: ${ad}`);
     const kayit = this.isKaydi(ad);
     this.kilitDenetle();
     return kayit;
@@ -324,6 +329,8 @@ export function silmeleriToparla(k: Kokler, todolar: Pick<Todolar, "isinTodolari
         const gunluk = onek === ".silme-" ? IsGunlugu.parse(ham) : PaketGunlugu.parse(ham);
         const kimlik = "ad" in gunluk ? gunluk.ad : gunluk.kimlik;
         if (ad !== `${onek}${kimlik}.json`) throw new AltyapiHatasi("silme günlüğü adı geçersiz");
+        // Taşıma yedeği duruyorsa silinmiş işi sonraki açılışın geri getirmemesi için kanıtı koru.
+        if ("ad" in gunluk && tasimaYedegiKaldiMi(isler, gunluk.ad)) continue;
         for (const hedef of gunlukHedefleri(gunluk, isler, inceleme)) {
           let artik: string | null;
           try {
@@ -347,6 +354,8 @@ export function silmeleriToparla(k: Kokler, todolar: Pick<Todolar, "isinTodolari
       if (!ad.startsWith(SILINEN_ONEKI)) continue;
       const yol = path.join(kok, ad);
       try {
+        const is = kok === isler ? silinenIsAdi(ad) : undefined;
+        if (is !== undefined && tasimaYedegiKaldiMi(isler, is)) continue;
         if (guvenliDizin({ kok, yol }, fs.lstatSync(yol, { throwIfNoEntry: false }))) {
           fs.rmSync(yol, { recursive: true, force: true });
         }

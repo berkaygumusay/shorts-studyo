@@ -14,7 +14,7 @@ import { IsSilme } from "../src/is-silme.js";
 import { Motor, type Calistirici } from "../src/motor.js";
 import { SahteAjan, senaryoyuYukle, type SahteAdim, type Senaryo } from "./yardimci/sahte-ajan.js";
 import { OlayYayini, Rezervasyon, Sira } from "../src/sira.js";
-import { ADIMLAR, type IsKaydi } from "../src/tipler.js";
+import { ADIMLAR, type AdimSuresi, type IsKaydi } from "../src/tipler.js";
 import { Todolar } from "../src/todolar.js";
 import type { Kokler } from "../src/yollar.js";
 import { fifoYap, fifoYazicisi, MKFIFO_VAR } from "./yardimci/fifo.js";
@@ -297,6 +297,10 @@ describe.skipIf(process.platform !== "darwin")("üretimin ön koşusu", () => {
     }
     const ozgun = fs.readFileSync(path.join(is(), "is.json"));
     if (renderHazir) olayEkle(k, AD, { tur: "durum", ileti: "önceki koşu" });
+    let zaman = Date.UTC(2026, 11, 2);
+    saatHook = () => new Date(zaman);
+    const kontrolSuresi = 125;
+    onceKancasi.kontrol = () => { zaman += kontrolSuresi; };
     let geriAlinanKayit: Buffer | undefined;
     let geriAlinanRaporVar: boolean | undefined;
     let ikiRenameArasi: { asilVar: boolean; durdur: unknown; sil: Promise<unknown> } | undefined;
@@ -333,10 +337,12 @@ describe.skipIf(process.platform !== "darwin")("üretimin ön koşusu", () => {
       expect(ajan.cagrilar).toHaveLength(0);
       expect(fs.readFileSync(path.join(is(), "is.json"))).toEqual(ozgun);
       expect(olaylariOku(k, AD).map(({ ileti }) => ileti)).toEqual(renderHazir ? ["önceki koşu"] : []);
+      let onKosuKontrolu: AdimSuresi | undefined;
       if (renderHazir) {
         const kopya = { ...k, isler: motorKokleri[0]!.isler };
         expect(isOku(kopya, AD)?.adimlar).toMatchObject({ kur: "bitti", kontrol: "suruyor", paket: "bekliyor" });
         expect(fs.existsSync(path.join(kopya.isler, AD, "KONTROL.md"))).toBe(true);
+        onKosuKontrolu = isOku(kopya, AD)?.adim_sureleri?.find(({ adim }) => adim === "kontrol");
       }
       if (kip === "taşıma geri alındı") {
         const silme = new IsSilme({
@@ -363,6 +369,7 @@ describe.skipIf(process.platform !== "darwin")("üretimin ön koşusu", () => {
           }
         });
       }
+      zaman += 60_000;
       devam();
       await sira.bosalt();
       expect(butunluk.kilitli).toBe(false);
@@ -385,10 +392,17 @@ describe.skipIf(process.platform !== "darwin")("üretimin ön koşusu", () => {
         expect(ajan.cagrilar.map(({ asama }) => asama)).toEqual(["kurgu_bak"]);
         expect(isOku(k, AD)?.adim_sureleri?.filter(({ adim }) => adim === "kur" || adim === "kontrol")).toEqual([
           expect.objectContaining({ adim: "kur", sonuc: "bitti" }),
-          expect.objectContaining({ adim: "kontrol", sonuc: "bitti" }),
+          expect.objectContaining({ adim: "kontrol", sonuc: "bitti", sure_ms: kontrolSuresi }),
         ]);
+        if (kip === "son bakış kapısı") {
+          expect(onKosuKontrolu).toMatchObject({ sure_ms: kontrolSuresi });
+          expect(isOku(k, AD)?.adim_sureleri?.find(({ adim }) => adim === "kontrol")).toMatchObject({
+            baslangic: onKosuKontrolu!.baslangic, bitis: onKosuKontrolu!.bitis,
+          });
+        }
         const gunluk = olaylariOku(k, AD);
         expect(gunluk[0]?.ileti).toBe("önceki koşu");
+        expect(gunluk.filter(({ ileti }) => ileti === "önceki koşu")).toHaveLength(1);
         expect(gunluk.map(({ sira }) => sira)).toEqual(gunluk.map((_, i) => i + 1));
         expect(fs.readFileSync(path.join(is(), "KONTROL.md"), "utf8")).toContain("geçti");
         expect(fs.readdirSync(k.isler).filter((ad) => ad.startsWith(".tasi"))).toEqual([]);

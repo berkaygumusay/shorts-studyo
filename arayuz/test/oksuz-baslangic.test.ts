@@ -150,7 +150,7 @@ describe("açılışta öksüz seslendir beklemesi", () => {
 
 
 describe("açılışta iş taşımasını kurtarma", () => {
-  it.each(["yarım", "tamam", "ilk rename yapılmadı", "bozuk", "düşük disk"])("%s", async (kip) => {
+  it.each(["yarım", "tamam", "ilk rename yapılmadı", "bozuk", "düşük disk", "hazırlık kökü taşındı", "hazırlık kökü çözülemiyor", "hazırlık yolu geçersiz", "silme günlüğü", "silinmiş dizin", "silinmiş dizin ve düşük disk", "yalnız varyant silinmiş"])("%s", async (kip) => {
     const env = kokKur();
     const k = kokleriCoz(env);
     env.SHORTS_HAZIRLIK = path.join(path.dirname(k.isler), "hazirlik");
@@ -175,23 +175,74 @@ describe("açılışta iş taşımasını kurtarma", () => {
       fs.renameSync(path.join(k.isler, "yedek"), eski);
     }
     fs.writeFileSync(gunluk, kip === "bozuk" ? "{" : JSON.stringify({
-      ad: "film", hazirlik, eski: path.join("isler", eskiAd), zaman,
+      ad: "film", hazirlik: kip === "hazırlık yolu geçersiz" ? null : hazirlik, eski: path.join("isler", eskiAd), zaman,
     }));
 
+    const silinmis = ["silme günlüğü", "silinmiş dizin", "silinmiş dizin ve düşük disk"].includes(kip);
+    const dusukDisk = ["düşük disk", "silinmiş dizin ve düşük disk"].includes(kip);
+    const asilKok = env.SHORTS_HAZIRLIK;
+    if (kip.startsWith("hazırlık kökü")) {
+      env.SHORTS_HAZIRLIK = `${asilKok}-yeni`;
+      if (kip === "hazırlık kökü çözülemiyor") fs.symlinkSync(env.SHORTS_HAZIRLIK, env.SHORTS_HAZIRLIK);
+    }
+    if (kip === "silme günlüğü") {
+      fs.writeFileSync(path.join(k.isler, ".silme-film.json"), JSON.stringify({ ad: "film", hedefler: [], zaman }));
+    }
+    if (["silinmiş dizin", "silinmiş dizin ve düşük disk", "yalnız varyant silinmiş"].includes(kip)) {
+      const silinen = kip === "yalnız varyant silinmiş" ? "film-v-1" : "film";
+      fs.mkdirSync(path.join(k.isler, `.silinen-${silinen}-2026-12-02T01:23:00.000Z`));
+    }
+
     const uyari = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const u = uygulamaKur({ env, ajan: ENJEKTE, diskBosGb: () => kip === "düşük disk" ? 1.99 : 2 });
+    const u = uygulamaKur({ env, ajan: ENJEKTE, diskBosGb: () => dusukDisk ? 1.99 : 2 });
     try {
-      expect(isOku(k, "film")).toMatchObject({
-        baslik: kip === "tamam" ? "taşınan" : "özgün",
-        durum: "yarida",
-      });
-      expect(fs.existsSync(gunluk)).toBe(kip === "bozuk" || kip === "düşük disk");
-      for (const artik of [alan, artikAlan, artikEski]) expect(fs.existsSync(artik)).toBe(kip === "düşük disk");
+      if (silinmis) expect(fs.existsSync(asil)).toBe(false);
+      else expect(isOku(k, "film")).toMatchObject({ baslik: kip === "tamam" ? "taşınan" : "özgün", durum: "yarida" });
+      expect(fs.existsSync(gunluk)).toBe(kip === "bozuk" || dusukDisk);
+      expect(fs.existsSync(alan)).toBe(dusukDisk || env.SHORTS_HAZIRLIK !== asilKok || kip === "hazırlık yolu geçersiz");
+      expect(fs.existsSync(artikAlan)).toBe(dusukDisk || env.SHORTS_HAZIRLIK !== asilKok);
+      expect(fs.existsSync(artikEski)).toBe(dusukDisk);
       expect(fs.existsSync(eski)).toBe(false);
       if (kip === "bozuk") expect(uyari).toHaveBeenCalledWith(expect.stringContaining("taşıma günlüğü"));
-      if (kip === "düşük disk") expect(uyari).toHaveBeenCalledWith(expect.stringContaining("2 GB"));
+      if (dusukDisk) expect(uyari).toHaveBeenCalledWith(expect.stringContaining("2 GB"));
     } finally {
       await u.kapat();
+      uyari.mockRestore();
+    }
+  });
+
+  it.each(["günlük", "dizin"])("eski kopya silinemezse sonraki açılış için silme kanıtı kalır (%s)", async (kip) => {
+    const env = kokKur();
+    const k = kokleriCoz(env);
+    const eskiAd = ".tasinan-film-123";
+    const eski = path.join(k.isler, eskiAd);
+    const asil = path.join(k.isler, "film");
+    const silme = path.join(k.isler, kip === "günlük" ? ".silme-film.json" : ".silinen-film-123");
+    const gunluk = path.join(k.isler, ".tasima-film.json");
+    fs.mkdirSync(eski);
+    if (kip === "günlük") fs.writeFileSync(silme, JSON.stringify({ ad: "film", hedefler: [], zaman: 123 }));
+    else fs.mkdirSync(silme);
+    fs.writeFileSync(gunluk, JSON.stringify({
+      ad: "film", eski: path.join("isler", eskiAd), zaman: 123,
+      hazirlik: path.join(`${k.isler}-hazirlik`, "film-123-abcdef", "isler", "film"),
+    }));
+
+    const rm = fs.rmSync;
+    const engel = vi.spyOn(fs, "rmSync").mockImplementation((hedef, secenek) => {
+      if (hedef === eski) throw new Error("sahte silme hatası");
+      rm(hedef, secenek);
+    });
+    const uyari = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const ac = () => uygulamaKur({ env, ajan: ENJEKTE, diskBosGb: () => 2 });
+    try {
+      await ac().kapat();
+      expect(fs.existsSync(asil)).toBe(false);
+      for (const yol of [eski, silme, gunluk]) expect(fs.existsSync(yol)).toBe(true);
+      engel.mockRestore();
+      await ac().kapat();
+      for (const yol of [asil, eski, silme, gunluk]) expect(fs.existsSync(yol)).toBe(false);
+    } finally {
+      engel.mockRestore();
       uyari.mockRestore();
     }
   });

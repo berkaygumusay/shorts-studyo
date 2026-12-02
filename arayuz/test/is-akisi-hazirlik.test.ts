@@ -647,7 +647,7 @@ describe.skipIf(process.platform !== "darwin")("işin ön koşusu", () => {
         const kopya = { ...k, isler: kokler[0]! };
         expect(path.relative(hazirlik, kopya.isler)).toMatch(/^[^/]+\/isler$/u);
         expect(isOku(kopya, AD)?.adimlar).toMatchObject({ topla: "bitti", metin: "bekliyor", seslendir: "bekliyor" });
-        expect(olaylariOku(kopya, AD)).toEqual(olaylar);
+        expect(olaylariOku(kopya, AD).map((olay) => ({ ...olay, sira: 0 }))).toEqual(olaylar);
         expect(olaylar).toEqual(expect.arrayContaining([expect.objectContaining({ adim: "topla", ileti: "topla bitti" })]));
       } else {
         expect(fs.readdirSync(hazirlik)).toEqual([]);
@@ -669,7 +669,7 @@ describe.skipIf(process.platform !== "darwin")("işin ön koşusu", () => {
       const gunluk = olaylariOku(k, AD);
       expect(gunluk.map(({ sira }) => sira)).toEqual(gunluk.map((_, i) => i + 1));
       if (tasindi) {
-        expect(olaylar).toEqual(gunluk);
+        expect(olaylar.filter(({ sira }) => sira > 0)).toEqual(gunluk);
         expect(isOku(k, AD)?.baslik).toBe("Yeni başlık");
       }
       if (kip === "asıl dizin değişti") expect(fs.readFileSync(path.join(ac(AD), "elle"), "utf8")).toBe("özgün iş");

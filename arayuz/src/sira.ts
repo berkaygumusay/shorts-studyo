@@ -217,9 +217,20 @@ export const YAZ_ONEKI = "yaz:";
 
 export const isKanali = (ad: string): string => `is:${ad}`;
 export const kesifKanali = (kimlik: string): string => `kesif:${kimlik}`;
+// İş günlüğü 1'den başlar. JSON'dan imleç okuyan istemciler de bu değeri ilerleme saymaz.
+export const NUMARASIZ_OLAY = 0;
 
 export class OlayYayini {
   private aboneler = new Map<string, Set<(o: Olay) => void>>();
+  private onKosuKokleri = new WeakSet<Kokler>();
+
+  onKosuKokunuIsaretle(k: Kokler): void {
+    this.onKosuKokleri.add(k);
+  }
+
+  isOlayiYayinla(k: Kokler, ad: string, olay: Olay): void {
+    this.yayinla(isKanali(ad), this.onKosuKokleri.has(k) ? { ...olay, sira: NUMARASIZ_OLAY } : olay);
+  }
 
   yayinla(kanal: string, olay: Olay): void {
     const kume = this.aboneler.get(kanal);
@@ -263,9 +274,8 @@ export function kaydetVeYayinla(
   ad: string,
   olay: Omit<Olay, "sira" | "zaman">,
 ): Olay {
-  // Sıra numarası yalnız yazılan günlüğe aittir. Klon taşınırsa günlüğü de taşınır.
   const kayitli = olayEkle(k, ad, olay);
-  yayin.yayinla(isKanali(ad), kayitli);
+  yayin.isOlayiYayinla(k, ad, kayitli);
   return kayitli;
 }
 

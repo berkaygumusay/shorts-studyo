@@ -130,11 +130,24 @@ export function isListele(k: Kokler, fs: Dosyalar = nodeFs): string[] {
   return adlariListele(k.isler, fs, (g) => (fs.existsSync(path.join(k.isler, g, "is.json")) ? g : null));
 }
 
+export const isSilmeGunluguYolu = (isler: string, ad: string): string => path.join(isler, `.silme-${ad}.json`);
+export const SILINEN_ONEKI = ".silinen-";
+const SILINEN_IS_DESENI = /^\.silinen-([a-z0-9][a-z0-9-]{0,63})-(?:\d+|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}))$/u;
+
+export function isSiliniyor(isler: string, ad: string): boolean {
+  return nodeFs.lstatSync(isSilmeGunluguYolu(isler, ad), { throwIfNoEntry: false }) !== undefined;
+}
+
+export function silinenIsAdi(girdi: string): string | undefined {
+  return SILINEN_IS_DESENI.exec(girdi)?.[1];
+}
+
 // ---- olay günlüğü ----
 
-function gunlukSatirlari(yol: string, fs: Dosyalar): { olaylar: Olay[]; sonaNewlineVar: boolean } {
-  if (!fs.existsSync(yol)) return { olaylar: [], sonaNewlineVar: true };
-  const metin = fs.readFileSync(yol, "utf8");
+export const isOlayGunluguYolu = (k: Kokler, ad: string): string => path.join(isYolu(k, ad), "olaylar.jsonl");
+
+function gunlukSatirlari(yol: string, fs: Dosyalar): { metin: string; olaylar: Olay[]; sonaNewlineVar: boolean } {
+  const metin = fs.existsSync(yol) ? fs.readFileSync(yol, "utf8") : "";
   const olaylar: Olay[] = [];
   for (const satir of metin.split("\n")) {
     if (satir.trim() === "") continue;
@@ -145,7 +158,7 @@ function gunlukSatirlari(yol: string, fs: Dosyalar): { olaylar: Olay[]; sonaNewl
       /* yarım (çökme sırasında kesilmiş) satır: atla */
     }
   }
-  return { olaylar, sonaNewlineVar: metin === "" || metin.endsWith("\n") };
+  return { metin, olaylar, sonaNewlineVar: metin === "" || metin.endsWith("\n") };
 }
 
 type SiraKaydi = { sira: number; boyut: number; ino: number; sonaNewline: boolean };
@@ -201,11 +214,24 @@ export function olayEkle(
   saat: Saat = simdi,
   fs: Dosyalar = nodeFs,
 ): Olay {
-  return olayEkleYol(path.join(isYolu(k, ad), "olaylar.jsonl"), olay, saat, fs);
+  return olayEkleYol(isOlayGunluguYolu(k, ad), olay, saat, fs);
 }
 
 export function olaylariOku(k: Kokler, ad: string, sonra = 0, fs: Dosyalar = nodeFs): Olay[] {
-  return gunlukSatirlari(path.join(isYolu(k, ad), "olaylar.jsonl"), fs).olaylar.filter((o) => o.sira > sonra);
+  return gunlukSatirlari(isOlayGunluguYolu(k, ad), fs).olaylar.filter((o) => o.sira > sonra);
+}
+
+/** Birleşik günlüğü taşıma için klonda hazırlar. Asıl günlük yalnız dizin taşınırsa değişir. */
+export function hazirlikOlaylariniBirlestir(k: Kokler, klon: Kokler, ad: string): Olay[] {
+  const asil = gunlukSatirlari(isOlayGunluguYolu(k, ad), nodeFs);
+  const hedef = isOlayGunluguYolu(klon, ad);
+  let son = asil.olaylar.reduce((en, olay) => Math.max(en, olay.sira), 0);
+  const eklenenler = olaylariOku(klon, ad).map((olay) => ({ ...olay, sira: ++son }));
+  if (asil.metin !== "" || eklenenler.length > 0) {
+    const ek = eklenenler.map((olay) => JSON.stringify(olay) + "\n").join("");
+    atomikYaz(hedef, asil.metin + (ek !== "" && !asil.sonaNewlineVar ? "\n" : "") + ek, nodeFs);
+  }
+  return eklenenler;
 }
 
 // Keşif günlüğü: `kimlik` çıplak keşif kimliğidir; günlük yolu kesif/<kimlik>.olaylar.jsonl.

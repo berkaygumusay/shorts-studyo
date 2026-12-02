@@ -255,6 +255,18 @@ it("bekleyen iş başka bir iş çalışsa bile sirada kodunu verir", async () =
   });
 });
 
+it.each([[false, false], [true, false], [false, true]])("ertelenmiş taşıma günlüğü silmeyi engeller (iş dizini: %s, silme günlüğü: %s)", async (mevcut, silmeGunlugu) => {
+  if (mevcut) isKur();
+  const gunluk = path.join(u.k.isler, `.tasima-${AD}.json`);
+  yaz(gunluk, JSON.stringify({ ad: AD, hazirlik: path.join(kok, "hazirlik"), eski: `isler/.tasinan-${AD}-123`, zaman: 123 }));
+  if (silmeGunlugu) yaz(gunlukYolu(), JSON.stringify({ ad: AD, hedefler: [], zaman: 123 }));
+
+  await hata(await sil(), 409, "sirada");
+  expect(fs.existsSync(gunluk)).toBe(true);
+  expect(fs.existsSync(isYolu())).toBe(mevcut);
+  expect(fs.existsSync(gunlukYolu())).toBe(silmeGunlugu);
+});
+
 it("başka bir koşu sürerken silme beklemeden sira_mesgul verir", async () => {
   isKur();
   await sirayiTut("is:baska", async () => {
