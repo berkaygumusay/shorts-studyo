@@ -1400,7 +1400,7 @@ describe("yazım sırası ve ertelenmiş yazımlar (inceleme 1)", () => {
     await onayla(akis, METIN.metin, false, taslakSha(akis));
     await sira.bosalt();
     kaydiDegistir(AD, (o) => ({ ...o, durum: "hata", hata: { adim: null, ileti: "x" } }));
-    akis.surdur(AD);
+    akis.surdur(AD, { ucretli_onay: true, metin_sha256: isOku(k, AD)!.onayli_metin_sha! });
     await sira.bosalt();
     expect(uretimCagrilari).toEqual([AD, AD]);
   });
@@ -1553,7 +1553,7 @@ describe("üretim onaylı metni yeniden doğrular (inceleme 2)", () => {
     fs.rmSync(path.join(ac(AD), "metin.txt"), { force: true });
     fs.writeFileSync(path.join(ac(AD), "metin.txt"), "sonradan değiştirildi\n");
     fs.rmSync(path.join(ac(AD), "onay", "metin.txt"));
-    akis.surdur(AD);
+    akis.surdur(AD, { ucretli_onay: true, metin_sha256: isOku(k, AD)!.onayli_metin_sha! });
     await sira.bosalt();
     expect(isOku(k, AD)).toMatchObject({ durum: "hata", kurcalandi: true });
     expect(isOku(k, AD)?.hata?.ileti).toContain("kapı ihlali");

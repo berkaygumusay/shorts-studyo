@@ -254,6 +254,8 @@ test('kafes her HTTP yanıtına CSP ekler ve bayraksız başlıkları korur', as
   await serve(root, 0, template, true);
   for (const [url, status, host] of [
     ['/@film/index.html', 200], ['/@film/src/main.js', 200], ['/@film/missing', 404],
+    ['/@film/src/SAHNE.js', 404], ['/@film/src/MAIN.js', 404], ['/@film/src/%6dain.js', 200],
+    ['/core/Lib.js', 404],
     ['/%00', 400], ['/@film/index.html', 403, 'example.test'],
   ]) {
     const response = await request(url, host);
@@ -283,6 +285,7 @@ async function filmFiles(dir) {
   }
   await symlink(path.join(root, 'core/lib.js'), path.join(dir, 'src/dis-kok.js'));
   await symlink('../script/onay.json', path.join(dir, 'fonts/onay.json'));
+  await symlink('sahne.js', path.join(dir, 'src/takma-ad.js'));
 }
 
 test('kafes sunucusu yalnız izinli tabanlardan gerçek dosya yolları çözer', async t => {
@@ -300,6 +303,8 @@ test('kafes sunucusu yalnız izinli tabanlardan gerçek dosya yolları çözer',
     '/@film/stil/oneriler.json': 'path',
     '/@film/events.json': 'path',
     '/@film/src/metin.test.mjs': 404,
+    '/@film/src/takma-ad.js': 404,
+    '/@film/fonts/Font.woff2': 404,
     '/@film/fonts/.private': 404,
     '/@film/fonts/onay.json': 404,
     '/@film/script/onay.json': 404,
@@ -404,10 +409,18 @@ test('kafes tarayıcı ayarları, ağ kuralları ve pencere kapatma', async t =>
   assert.equal(globals.DUR, undefined);
   runInNewContext('setDuration(22);', globals, { filename: 'unresolved frame' });
   assert.equal(globals.DUR, undefined);
+  for (const filename of ['/@film/src/SAHNE.js', '/@film/src/alt%2f..%2fKAPAK.js?test=1']) {
+    runInNewContext('setDuration(23);', globals, { filename: origin + filename });
+    assert.equal(globals.DUR, undefined);
+  }
+  assert.equal(runInNewContext(
+    'class E extends Error { constructor() { super(); this.name = "E"; } }; new E().name',
+    globals, scene,
+  ), 'E');
   runInNewContext('setDuration(4); globalThis.READY = true; setDuration(12);', globals, main);
   assert.equal(globals.READY, true);
   assert.equal(globals.DUR, 4);
-  assert.deepEqual(warnings, ['TEXTS', 'READY', 'DUR', 'DUR', 'DUR', 'DUR'].map(name => `[kafes] korunan yuva: ${name}`));
+  assert.deepEqual(warnings, ['TEXTS', 'READY', 'DUR', 'DUR', 'DUR', 'DUR', 'DUR', 'DUR'].map(name => `[kafes] korunan yuva: ${name}`));
   for (const name of ['prepareStackTrace', 'captureStackTrace', 'stackTraceLimit']) {
     assert.throws(() => runInNewContext(`"use strict"; Error.${name} = null;`, globals, scene), { name: 'TypeError' });
   }
@@ -599,6 +612,50 @@ test('kafes sahneyi çalıştırır, dış HTTP ve WebSocket sunucusuna sıfır 
   assert.doesNotMatch(result.stderr, /secret=(?:fetch|socket)|\/etc\/hosts/);
   assert.ok(!result.stderr.includes(`${outside.origin}/`));
   assert.ok(!result.stderr.includes(`${outside.origin.replace('http:', 'ws:')}/`));
+});
+
+test('Chromium kafeste harf varyantlarını 404 alır ve Error alt sınıfı çalışır', async t => {
+  if (!await local(t)) return;
+  const executable = await browserEnv(t);
+  if (!executable) return;
+  const dir = await episode(t, `
+    class E extends Error { constructor() { super(); this.name = "E"; } }
+    window.caseVariants = () => Promise.all([
+      import('./SAHNE.js').then(() => false, error => error instanceof TypeError),
+      fetch('/@film/src/MAIN.js').then(response => response.status),
+      new E().name,
+    ]);
+  `);
+  const result = await run(`
+    import { chromium } from 'playwright-core';
+    import { EXE } from ${JSON.stringify(new URL('./browser.mjs', import.meta.url).href)};
+    import { serve } from ${JSON.stringify(serveModule)};
+    import { cageArgs, cagePage } from ${JSON.stringify(cageModule)};
+    const [root, dir] = process.argv.slice(1);
+    const { server, port } = await serve(root, 0, dir, true);
+    const origin = 'http://127.0.0.1:' + port;
+    let browser;
+    try {
+      browser = await chromium.launch({
+        executablePath: EXE, args: ['--disable-gpu', ...cageArgs(port)], chromiumSandbox: true,
+      });
+      const page = await cagePage(browser, origin, { viewport: { width: 320, height: 480 } });
+      await page.goto(origin + '/@film/index.html');
+      await page.waitForFunction(() => window.READY === true);
+      const [scene, outcomes] = await Promise.all([
+        page.waitForResponse(response => new URL(response.url()).pathname === '/@film/src/SAHNE.js'),
+        page.evaluate(() => window.caseVariants()),
+      ]);
+      console.log(JSON.stringify([scene.status(), ...outcomes]));
+    } finally {
+      await browser?.close();
+      server.closeAllConnections();
+      server.close();
+    }
+  `, [root, dir], { ...executable, LEMO_KAFES: '1' });
+  if (chromiumMissing(t, result)) return;
+  assert.equal(result.code, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout.trim()), [404, true, 404, 'E']);
 });
 
 test('.ajan-kodu bayrak kapalıyken bölüm dosyalarını ve stil önizlemesini sınırlar', async t => {

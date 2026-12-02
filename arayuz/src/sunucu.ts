@@ -99,6 +99,7 @@ const TurGirdisi = z.strictObject({ anahtar: z.string() });
 const KonuGirdisi = z.strictObject({ aday: z.string(), ek: z.boolean().optional() });
 const ModelGirdisi = z.strictObject({ genel: z.string().optional(), asamalar: z.record(z.string(), z.string().nullable()).optional() });
 const VaryantGirdisi = z.strictObject({ kanca: z.unknown().optional(), ucretli_onay: z.unknown().optional() });
+const SurdurGirdisi = z.strictObject({ ucretli_onay: z.boolean().optional(), metin_sha256: z.string().optional() });
 const DuzeltGirdisi = z.strictObject({ not: z.string() });
 const OnayGirdisi = z.strictObject({ metin: z.string(), uyarilari_kabul: z.boolean().optional(), taslak_sha: z.string().regex(SHA_DESENI) });
 const IsStilGirdisi = z.strictObject({ stil: z.string().nullable(), sfx: SfxSecimSemasi.optional() });
@@ -245,8 +246,9 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono<KanalBaglami> {
     await next();
   });
 
-  async function govdeOku<T>(c: Context, sema: z.ZodType<T>): Promise<T | Response> {
-    if (!/^application\/json\s*(;|$)/i.test(c.req.header("content-type") ?? "")) throw new GecersizGirdi("içerik türü application/json olmalı");
+  async function govdeOku<T>(c: Context, sema: z.ZodType<T>, bosOlabilir = false): Promise<T | Response> {
+    const jsonTuru = /^application\/json\s*(;|$)/i.test(c.req.header("content-type") ?? "");
+    if (!bosOlabilir && !jsonTuru) throw new GecersizGirdi("içerik türü application/json olmalı");
     const bildirilen = c.req.header("content-length");
     if (bildirilen !== undefined && Number(bildirilen) > AZAMI_GOVDE) return yanit(413, { hata: "istek gövdesi çok büyük" });
     const okuyucu = c.req.raw.body?.getReader();
@@ -264,11 +266,14 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono<KanalBaglami> {
         parcalar.push(value);
       }
     }
-    let ham: unknown;
-    try {
-      ham = JSON.parse(Buffer.concat(parcalar).toString("utf8"));
-    } catch {
-      throw new GecersizGirdi("istek gövdesi geçerli JSON değil");
+    let ham: unknown = {};
+    if (!bosOlabilir || toplam !== 0) {
+      if (!jsonTuru) throw new GecersizGirdi("içerik türü application/json olmalı");
+      try {
+        ham = JSON.parse(Buffer.concat(parcalar).toString("utf8"));
+      } catch {
+        throw new GecersizGirdi("istek gövdesi geçerli JSON değil");
+      }
     }
     const s = sema.safeParse(ham);
     if (!s.success) {
@@ -366,9 +371,12 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono<KanalBaglami> {
     if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
     return yanit(202, animasyonAkisi().bolum.metinOnayla(animasyonKanali(c), bolum, g.metin_sha256, g.ucretli_onay));
   });
-  app.post("/api/bolum/:bolum/surdur", (c) => {
+  app.post("/api/bolum/:bolum/surdur", async (c) => {
+    const bolum = ad(c, "bolum", "bölüm kimliği");
+    const g = await govdeOku(c, SurdurGirdisi, true);
+    if (g instanceof Response) return g;
     if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
-    return yanit(200, animasyonAkisi().bolum.surdur(animasyonKanali(c), ad(c, "bolum", "bölüm kimliği")));
+    return yanit(200, animasyonAkisi().bolum.surdur(animasyonKanali(c), bolum, g.ucretli_onay, g.metin_sha256));
   });
   app.post("/api/bolum/:bolum/muzik", async (c) => {
     const bolum = ad(c, "bolum", "bölüm kimliği");
@@ -1106,7 +1114,11 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono<KanalBaglami> {
   });
 
   app.post("/api/is/:ad/durdur", (c) => yanit(200, b.is.durdur(ad(c, "ad", "iş adı"))));
-  app.post("/api/is/:ad/surdur", (c) => yanit(200, b.is.surdur(ad(c, "ad", "iş adı"))));
+  app.post("/api/is/:ad/surdur", async (c) => {
+    const isAdi = ad(c, "ad", "iş adı");
+    const g = await govdeOku(c, SurdurGirdisi, true);
+    return g instanceof Response ? g : yanit(200, b.is.surdur(isAdi, g));
+  });
 
   app.get("/api/yetenekler", () => yanit(200, { surum: API_SURUMU, ozellikler: [...OZELLIKLER] }));
 

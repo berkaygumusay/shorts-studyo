@@ -2,6 +2,15 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-12-03 — [BID/EEL] ocr4 güvence ve ücretli sürdürme
+
+- `arka/is-sil` çalışma ağacında OCR, video boyunca 0,5 saniyelik örnekleri ve kapağı denetliyor. Satırlar izinli ifadelerin bitişik parçalarıyla eşleşiyor. Cümlenin tüm sözcükleri kendi aralığında sırasıyla aranıyor. Düşük güven ve geçersiz kutu satır düzeyinde raporlanıyor. K3 aynı metin kurallarıyla çalışıyor.
+- Kafes her yol bileşenini dizindeki yazımıyla karşılaştırıyor. Sahne ve kapak modüllerinin harf varyantlarını ajan çağrı noktası sayıyor. `Error` alt sınıfları kendi adını atayabiliyor ve yığın izleme özellikleri kilitli.
+- BID ve EEL'de bitmemiş seslendirmeyi sürdürmek açık Cartesia onayı ve güncel metin özeti istiyor. BID'in ilk onay dosyası sürdürmede korunuyor. EEL masaüstü Sürdür eyleminde ücret onayını kullanıcıdan alıyor. Varyantın mevcut ücret kapısı var. Müzik, tek çekim ve başlangıçta öksüz süreci bekleme yolları yeni Cartesia çağrısı oluşturmuyor.
+- Odaklı 97 Python ve 393 TypeScript testi ile tür denetimi geçti. Tam Python koşusunda 514 test geçti, 1 atlandı. 72 başarısız test ve 5 kurulum hatası temiz `afeff86` tabanında da görüldü. Tam TypeScript koşusunda 1.412 test geçti, 8 atlandı. Kalan 18 başarısız test ve loopback hatası tabanda da görüldü.
+- Tam Swift koşusunda 934 testten biri örnekteki `isler[1].kontrol: null` değerini çözerken başarısız oldu. Örnek ve çözücü tabanla aynı. Sürdür onayı ve istemci gövdesi testleri geçti.
+- Kafes koşusunda 6 test geçti, 12 gerçek Chromium testi loopback `EPERM` nedeniyle atlandı. 8 saniyelik sentetik videoda kapak dahil 17 kare için Vision hatasına kadar 0,937 saniye ölçüldü. Taban sürüm 9 karede 0,605 saniye sürdü. İki koşu da çıkış 2 ile reddetti. Commit oluşturulmadı.
+
 ## 2026-12-03 — [BID] OCR yayın kapısı ve render kafesi
 
 - `arka/is-sil` çalışma ağacında OCR, onaysız sözcüğü, kendi aralığında okunmayan cümleyi, profilin güvenli alanı dışındaki yazıyı ve eksik program adı veya künyeyi ayrı nedenlerle reddediyor. Stüdyo Türkçe ret iletisini ve kare sayısı ile süreyi bölüm olayına yazıyor.

@@ -404,7 +404,15 @@ describe("istek doğrulama", () => {
     expect((await ist("/api/is/iyi/durdur", { method: "POST" })).status).toBe(200);
     expect((await ist("/api/is/iyi/surdur", { method: "POST" })).status).toBe(200);
     expect(is.durdur).toHaveBeenCalledWith("iyi");
-    expect(is.surdur).toHaveBeenCalledWith("iyi");
+    expect(is.surdur).toHaveBeenCalledWith("iyi", {});
+  });
+
+  it("surdur ücret onayını ve özeti iletir, fazladan alanı reddeder", async () => {
+    const onay = { ucretli_onay: true, metin_sha256: SHA };
+    expect((await post("/api/is/iyi/surdur", onay)).status).toBe(200);
+    expect(is.surdur).toHaveBeenCalledWith("iyi", onay);
+    expect((await post("/api/is/iyi/surdur", { ...onay, baska: true })).status).toBe(400);
+    expect(is.surdur).toHaveBeenCalledTimes(1);
   });
 });
 

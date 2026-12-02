@@ -153,6 +153,7 @@ function protectPage(origin) {
   const { defineProperty, freeze, preventExtensions } = Object;
   const warn = console.warn.bind(console);
   const { captureStackTrace } = Error;
+  const errorToString = Error.prototype.toString;
   const apply = Reflect.apply;
   const PageURL = URL;
   const decode = decodeURIComponent;
@@ -169,7 +170,8 @@ function protectPage(origin) {
       if (frame.isEval() || typeof file !== 'string' || !file) return false;
       const url = new PageURL(file);
       if (i === 0 && (url.protocol !== 'http:' || url.origin !== origin)) return false;
-      const path = decode(url.pathname);
+      if (url.origin !== origin) continue;
+      const path = new PageURL(url.origin + decode(url.pathname)).pathname.toLowerCase();
       if (path === '/@film/src/sahne.js' || path === '/@film/src/kapak.js') return false;
     }
     return true;
@@ -178,7 +180,7 @@ function protectPage(origin) {
   lock(Error, 'prepareStackTrace', (error, frames) => {
     if (error === slotTrace) return trustedFrames(frames);
     // Ordinary errors retain a readable stack without exposing the CallSite objects.
-    return [Error.prototype.toString.call(error), ...frames.map(frame => `    at ${frame}`)].join('\n');
+    return [apply(errorToString, error, []), ...frames.map(frame => `    at ${frame}`)].join('\n');
   });
   lock(Error, 'captureStackTrace', captureStackTrace);
   lock(Error, 'stackTraceLimit', Infinity);
@@ -233,7 +235,7 @@ function protectPage(origin) {
   ]) {
     const builtin = globalThis[name];
     if (!builtin) continue;
-    if (builtin.prototype) freeze(builtin.prototype);
+    if (name !== 'Error' && builtin.prototype) freeze(builtin.prototype);
     lock(globalThis, name, freeze(builtin));
   }
   if (globalThis.document?.fonts) lock(document, 'fonts', freeze(document.fonts));

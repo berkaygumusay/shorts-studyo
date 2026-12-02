@@ -16,8 +16,9 @@ import unicodedata
 from ocr import kareleri_oku
 
 
+ASGARI_GUVEN = 0.3
 GUVEN_ESIGI = 0.5
-KARISIMLAR = str.maketrans("0158l", "oisbi")
+KARISIMLAR = str.maketrans("01", "ol")
 
 
 def ham_sozcukler(metin):
@@ -29,38 +30,58 @@ def katla(sozcuk):
     return "".join(harf for harf in harfler if harf.isalnum())
 
 
-def karisimlari_duzelt(sozcuk):
-    return sozcuk.translate(KARISIMLAR).replace("rn", "m")
-
-
 def sozcukler(metin):
     return tuple(katla(sozcuk) for sozcuk in ham_sozcukler(metin))
 
 
+BIREBIR_SOZCUKLER = frozenset(sozcukler(
+    "not no never none nothing nobody without million billion thousand hundred first last "
+    "değil yok hiç asla milyon milyar bin yüz ilk son"
+))
+
+
 @lru_cache(maxsize=4096)
-def sozcuk_eslesir(a, b):
-    a_duz, b_duz = karisimlari_duzelt(a), karisimlari_duzelt(b)
-    if a_duz == b_duz:
+def sozcuk_eslesir(beklenen, okunan):
+    if beklenen == okunan:
         return True
-    if max(len(a), len(b)) < 5 or abs(len(a_duz) - len(b_duz)) > 1:
+    if beklenen in BIREBIR_SOZCUKLER or okunan in BIREBIR_SOZCUKLER:
         return False
-    if len(a_duz) == len(b_duz):
-        return sum(x != y for x, y in zip(a_duz, b_duz)) == 1
-    kisa, uzun = sorted((a_duz, b_duz), key=len)
+    if not (beklenen.isalpha() and okunan.isalpha()):
+        # Saf rakamlar değişmeden kalır. Harf içeren kodlara yalnız 0/O ve 1/l uygulanır.
+        return (any(harf.isalpha() for harf in beklenen) and any(harf.isalpha() for harf in okunan)
+                and beklenen.translate(KARISIMLAR) == okunan.translate(KARISIMLAR))
+    if min(len(beklenen), len(okunan)) < 6 or abs(len(beklenen) - len(okunan)) > 1:
+        return False
+    if len(beklenen) == len(okunan):
+        return sum(x != y for x, y in zip(beklenen, okunan)) == 1
+    kisa, uzun = sorted((beklenen, okunan), key=len)
     ilk_fark = next((i for i, (x, y) in enumerate(zip(kisa, uzun)) if x != y), len(kisa))
     return kisa[ilk_fark:] == uzun[ilk_fark + 1:]
 
 
-def satir_eslesir(beklenen, okunan):
-    # Aynı karede, okuma sırasındaki en uzun ortak token dizisi. Her token bir kez sayılır.
-    onceki = [0] * (len(beklenen) + 1)
-    for token in okunan:
-        simdiki = [0]
-        for i, sozcuk in enumerate(beklenen):
-            simdiki.append(onceki[i] + 1 if sozcuk_eslesir(sozcuk, token)
-                           else max(onceki[i + 1], simdiki[-1]))
-        onceki = simdiki
-    return 5 * onceki[-1] >= 4 * len(beklenen)
+def hizalanan_sozcukler(beklenen, okunan):
+    adet = 0
+    for asil, token in zip(beklenen, okunan):
+        if not sozcuk_eslesir(asil, token):
+            break
+        adet += 1
+    return adet
+
+
+def satir_izinli_mi(okunan, ifadeler):
+    return any(hizalanan_sozcukler(ifade[i:], okunan) == len(okunan)
+               for ifade in ifadeler for i in range(len(ifade) - len(okunan) + 1))
+
+
+def cumle_okundu_mu(beklenen, kare_metinleri):
+    # Her kare aynı hizalamadan devam eder. Kareler arasında altyazı parçaları değişebilir.
+    siradaki = 0
+    for okunan in kare_metinleri:
+        kalan = beklenen[siradaki:]
+        siradaki += max((hizalanan_sozcukler(kalan, okunan[i:]) for i in range(len(okunan))), default=0)
+        if siradaki == len(beklenen):
+            return True
+    return False
 
 
 def sayi(deger):
@@ -69,27 +90,46 @@ def sayi(deger):
     return deger
 
 
-def iki_kare(video, bas, son):
-    return [(video, bas + (son - bas) * oran) for oran in (0.35, 0.65)]
+def video_suresi(video):
+    sonuc = subprocess.run(
+        ["ffprobe", "-v", "error", "-protocol_whitelist", "file", "-select_streams", "v:0",
+         "-show_entries", "stream=duration", "-of", "csv=p=0", str(video)],
+        capture_output=True, check=True, timeout=30,
+    )
+    sure = sayi(float(sonuc.stdout))
+    if sure <= 0:
+        raise ValueError("video süresi geçersiz")
+    return sure
 
 
-def ornekler(video, zamanlama):
+def ornekler(zamanlama, video_sure):
     sure = sayi(zamanlama["dur"])
     satirlar = zamanlama["lines"]
     if not isinstance(satirlar, list) or not 1 <= len(satirlar) <= 60:
         raise ValueError("anlatım satırları geçersiz")
     solma, kapanis = (sayi(zamanlama["fade"][alan]) for alan in ("t0", "t1"))
-    if not 0 < solma < kapanis < sure:
+    if not 0 < solma < kapanis < min(sure, video_sure):
         raise ValueError("künye kare zamanı geçersiz")
+    zamanlar = [i / 2 for i in range(math.ceil(video_sure * 2))]
+
+    def aralik(bas, son):
+        kareler = [t for t in zamanlar if bas <= t < son]
+        # Bir cümle 0,5 saniyeden kısa olabilir ve örnekleme ızgarasına denk gelmeyebilir.
+        if not kareler:
+            kareler.append(bas + (son - bas) / 2)
+        return kareler
+
     cumle_kareleri = []
     onceki_son = 0
     for satir in satirlar:
         bas, son = sayi(satir["t0"]), sayi(satir["t1"])
         if not onceki_son <= bas < son <= solma or not sozcukler(satir["text"]):
             raise ValueError("anlatım satırı veya kare zamanı geçersiz")
-        cumle_kareleri.append(iki_kare(video, bas, son))
+        cumle_kareleri.append(aralik(bas, son))
         onceki_son = son
-    return cumle_kareleri, iki_kare(video, 0, satirlar[0]["t1"]), iki_kare(video, kapanis, sure)
+    acilis = aralik(0, satirlar[0]["t1"])
+    kapanis = aralik(kapanis, video_sure)
+    return sorted(set(zamanlar + acilis + kapanis).union(*cumle_kareleri)), cumle_kareleri, acilis, kapanis
 
 
 def guvenli_alanlar(profil):
@@ -128,35 +168,38 @@ def kare_cikar(kaynak, zaman, hedef):
 
 
 def denetle(okunan, zamanlar, izinli, alanlar, beklenenler, logo, kapanis):
-    izinli_sozcukler = {token for metin in izinli for token in sozcukler(metin)}
-    tam_izinli = {karisimlari_duzelt(sozcuk) for sozcuk in izinli_sozcukler}
+    ifadeler = tuple(filter(None, map(sozcukler, izinli)))
     nedenler = []
     satirlar = defaultdict(list)
     for kare, guven, metin, kutu in okunan:
-        if guven < GUVEN_ESIGI:
+        if guven < ASGARI_GUVEN:
             continue
         t = zamanlar[kare]
-        satirlar[kare].append((kutu, metin))
-        onaysiz = {}
-        if not (logo and kare in kapanis and sozcuk_eslesir(katla(metin.strip()), logo)):
-            for ham in ham_sozcukler(metin):
-                token = katla(ham)
-                duz = karisimlari_duzelt(token)
-                if duz not in tam_izinli and not any(sozcuk_eslesir(token, soz) for soz in izinli_sozcukler):
-                    onaysiz.setdefault(duz, ham)
-        if onaysiz:
-            nedenler.append({"tur": "onaysiz", "t": t, "metin": metin,
-                             "ayrinti": "İzinli olmayan sözcük: " + ", ".join(onaysiz.values())})
-        if not alanda_mi(kutu, alanlar):
-            nedenler.append({"tur": "alan_disi", "t": t, "metin": metin,
-                             "ayrinti": "OCR kutusu profilin güvenli alanlarının dışında"})
+        tokenler = sozcukler(metin)
+        if tokenler and not (logo and kare in kapanis and tokenler == (logo,)):
+            if not satir_izinli_mi(tokenler, ifadeler):
+                ayrinti = "Belirsiz yazı" if guven < GUVEN_ESIGI else "Onaysız yazı"
+                nedenler.append({"tur": "onaysiz", "t": t, "metin": metin, "ayrinti": ayrinti})
+        if kutu is None or not alanda_mi(kutu, alanlar):
+            ayrinti = ("OCR kutusu geçersiz" if kutu is None
+                       else "OCR kutusu profilin güvenli alanlarının dışında")
+            nedenler.append({"tur": "alan_disi", "t": t, "metin": metin, "ayrinti": ayrinti})
+        if kutu is not None:
+            satirlar[kare].append((kutu, tokenler))
 
     kare_metinleri = {
-        kare: sozcukler(" ".join(metin for _, metin in sorted(satirlar[kare], key=lambda satir: (satir[0][1], satir[0][0]))))
+        kare: tuple(token for _, satir in sorted(satirlar[kare], key=lambda satir: (satir[0][1], satir[0][0]))
+                    for token in satir)
         for kare in zamanlar
     }
     for tur, kareler, secenekler, ayrinti in beklenenler:
-        if not any(satir_eslesir(sozcukler(metin), kare_metinleri[kare]) for kare in kareler for metin in secenekler):
+        metinler = [kare_metinleri[kare] for kare in kareler]
+        if tur == "eksik_cumle":
+            okundu = cumle_okundu_mu(sozcukler(secenekler[0]), metinler)
+        else:
+            ifadeler = [sozcukler(metin) for metin in secenekler]
+            okundu = any(satir_izinli_mi(ifade, metinler) for ifade in ifadeler)
+        if not okundu:
             nedenler.append({"tur": tur, "t": zamanlar[kareler[0]], "metin": secenekler[0], "ayrinti": ayrinti})
     return nedenler
 
@@ -190,6 +233,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     baslama = perf_counter()
     zamanlar, nedenler = {}, []
+    dusuk_guven_sayisi = 0
     kod = 2
     try:
         zamanlama = json.loads(args.lines.read_text(encoding="utf-8"))
@@ -198,35 +242,40 @@ def main(argv=None):
         alanlar = guvenli_alanlar(kanal["profil"])
         program, kunye, logo = kanal_metinleri(kanal)
         video = args.video.resolve()
-        cumleler, acilis, kapanis = ornekler(video, zamanlama)
+        ornek_zamanlari, cumleler, acilis, kapanis = ornekler(zamanlama, video_suresi(video))
         izinli += [program, *kunye, *(satir["text"] for satir in zamanlama["lines"])]
         kapak = video.with_name("cover.jpg")
+        if not kapak.is_file():
+            raise ValueError("kapak bulunamadı")
         with TemporaryDirectory(prefix="bolum-ocr-") as gecici:
-            def cikar(ornekler):
-                kareler = []
-                for kaynak, zaman in ornekler:
-                    kare = Path(gecici) / f"{len(zamanlar)}.jpg"
-                    kare_cikar(kaynak, zaman, kare)
-                    zamanlar[kare] = zaman
-                    kareler.append(kare)
-                return kareler
+            video_kareleri = {}
+            for zaman in ornek_zamanlari:
+                kare = Path(gecici) / f"{len(zamanlar)}.jpg"
+                kare_cikar(video, zaman, kare)
+                zamanlar[kare] = zaman
+                video_kareleri[zaman] = kare
+            kare = Path(gecici) / "kapak.jpg"
+            kare_cikar(kapak, 0, kare)
+            zamanlar[kare] = 0
 
-            beklenenler = [("eksik_cumle", cikar(ornek), [satir["text"]], f"{i}. cümle ekranda okunmadı")
+            def kareler(aralik):
+                return [video_kareleri[t] for t in aralik]
+
+            beklenenler = [("eksik_cumle", kareler(ornek), [satir["text"]], f"{i}. cümle ekranda okunmadı")
                            for i, (ornek, satir) in enumerate(zip(cumleler, zamanlama["lines"]), start=1)]
-            beklenenler.append(("kunye_yok", cikar(acilis), [program], "Açılışta program adı okunmadı"))
-            kapanis_kareleri = cikar(kapanis)
+            beklenenler.append(("kunye_yok", kareler(acilis), [program], "Açılışta program adı okunmadı"))
+            kapanis_kareleri = kareler(kapanis)
             beklenenler.append(("kunye_yok", kapanis_kareleri, kunye, "Kapanışta kanal künyesi okunmadı"))
-            if kapak.is_file():
-                cikar([(kapak, 0)])
             okunan = kareleri_oku(list(zamanlar), kutulu=True)
             if okunan is None:
                 raise ValueError("Vision çalıştırıcısı bulunamadı")
+            dusuk_guven_sayisi = sum(guven < ASGARI_GUVEN for _, guven, _, _ in okunan)
             nedenler = denetle(okunan, zamanlar, izinli, alanlar, beklenenler, logo, kapanis_kareleri)
             kod = int(bool(nedenler))
     except (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError, OverflowError) as hata:
         print(f"OCR yapılamadı: {hata}", file=sys.stderr)
     print(json.dumps({"gecti": kod == 0, "nedenler": nedenler, "kare_sayisi": len(zamanlar),
-                      "sure_sn": round(perf_counter() - baslama, 3)}, ensure_ascii=False))
+                      "dusuk_guven_sayisi": dusuk_guven_sayisi, "sure_sn": round(perf_counter() - baslama, 3)}, ensure_ascii=False))
     return kod
 
 

@@ -51,13 +51,18 @@ function resolveCagedRequest(root, url, episodeDir) {
   const relative = url.slice(prefix.length);
   if (prefix === MOUNT && !filmPathAllowed(relative)) return { status: 404 };
   try {
-    const base = prefix === MOUNT ? fs.realpathSync(episodeDir) : path.join(fs.realpathSync(root), 'core');
-    const file = fs.realpathSync(path.join(base, relative));
-    if (file !== base && !file.startsWith(base + path.sep)) return { status: 403 };
+    const base = fs.realpathSync(prefix === MOUNT ? episodeDir : root);
+    const mountRoot = prefix === MOUNT ? base : path.join(base, 'core');
+    let requested = base;
+    for (const part of (prefix === MOUNT ? relative : `core/${relative}`).split('/')) {
+      if (!part || !fs.readdirSync(requested).includes(part)) return { status: 404 };
+      requested = path.join(requested, part);
+    }
+    const file = fs.realpathSync(requested);
+    if (!file.startsWith(mountRoot + path.sep)) return { status: 403 };
+    if (file !== requested) return { status: 404 };
     if (prefix === MOUNT) {
-      const realRelative = path.relative(base, file);
-      if (!filmPathAllowed(realRelative)) return { status: 404 };
-      if (relative === STYLE_SUGGESTIONS || realRelative === STYLE_SUGGESTIONS) {
+      if (relative === STYLE_SUGGESTIONS) {
         return { path: file, styleSuggestions: true };
       }
     }

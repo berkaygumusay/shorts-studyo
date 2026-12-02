@@ -276,12 +276,16 @@ export class BolumUretimi {
     return { kabul: true };
   }
 
-  surdur(kanal: AnimasyonKanali, bolum: string) {
+  surdur(kanal: AnimasyonKanali, bolum: string, ucretliOnay?: boolean, metinSha?: string) {
     const b = this.baglam(kanal, bolum);
     this.bosBolum(b);
     const kayit = this.kayit(b);
     if (kayit.durum !== "hata") throw new Cakisma("sürdürülebilir bölüm adımı yok", "on_kosul");
-    this.onayliMetin(b, kayit);
+    const { tahmin } = this.onayliMetin(b, kayit);
+    if (!this.adimGecti(kayit, "ses")) {
+      if (ucretliOnay !== true || !metinSha) throw new Reddedildi("Cartesia ücreti için açık onay gerekli", "ucretli_onay_gerekli");
+      if (metinSha !== tahmin.sha) throw new Cakisma("onaylı metin değişti", "metin_degisti");
+    }
     this.yapimSirala(b, kayit);
     return { kabul: true };
   }
@@ -881,8 +885,8 @@ function ocrBulgusu({ tur, t, metin, ayrinti }: z.infer<typeof OcrNedeni>): OcrB
   const alinti = `“${metin.replace(/[\s\p{Cc}\p{Cf}]+/gu, " ").trim().slice(0, 240)}”`;
   const zaman = t === null ? "" : ` (${OcrSaniye.format(t)} sn)`;
   const iletiler = {
-    onaysiz: `Onaysız yazı: ${alinti}${zaman}`,
-    alan_disi: `Güvenli alan dışında yazı: ${alinti}${zaman}`,
+    onaysiz: `${ayrinti === "Belirsiz yazı" ? ayrinti : "Onaysız yazı"}: ${alinti}${zaman}`,
+    alan_disi: `${ayrinti === "OCR kutusu geçersiz" ? ayrinti : "Güvenli alan dışında yazı"}: ${alinti}${zaman}`,
     eksik_cumle: `${ayrinti}: ${alinti}`,
     kunye_yok: `${ayrinti}: ${alinti}`,
   };

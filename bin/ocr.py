@@ -36,9 +36,25 @@ def ocr_ikili() -> Path | None:
 
 
 Kutu = tuple[float, float, float, float]
+KUTU_TOLERANSI = 0.02
 
 
-def kareleri_oku(kareler: list[Path], *, kutulu: bool = False) -> list[tuple[Path, float, str] | tuple[Path, float, str, Kutu]] | None:
+def kutuyu_kirp(x: str, y: str, w: str, h: str) -> Kutu | None:
+    try:
+        sol, ust, genislik, yukseklik = map(float, (x, y, w, h))
+    except ValueError:
+        return None
+    sag, alt = sol + genislik, ust + yukseklik
+    if not (-KUTU_TOLERANSI <= sol < sag <= 1 + KUTU_TOLERANSI
+            and -KUTU_TOLERANSI <= ust < alt <= 1 + KUTU_TOLERANSI):
+        return None
+    sol, ust, sag, alt = max(0, sol), max(0, ust), min(1, sag), min(1, alt)
+    if not (sol < sag and ust < alt):
+        return None
+    return sol, ust, sag - sol, alt - ust
+
+
+def kareleri_oku(kareler: list[Path], *, kutulu: bool = False) -> list[tuple[Path, float, str] | tuple[Path, float, str, Kutu | None]] | None:
     ikili = ocr_ikili()
     if ikili is None:
         return None
@@ -51,13 +67,9 @@ def kareleri_oku(kareler: list[Path], *, kutulu: bool = False) -> list[tuple[Pat
     for satir in sonuc.stdout.decode("utf-8").splitlines():
         dosya, guven, x, y, w, h, metin = satir.split("\t", 6)
         yol, deger = Path(dosya), float(guven)
-        sol, ust, genislik, yukseklik = kutu = (float(x), float(y), float(w), float(h))
-        if (yol not in yollar or not 0 <= deger <= 1
-                or not (0 < genislik <= 1 and 0 < yukseklik <= 1
-                        and -1e-9 <= sol <= 1 - genislik + 1e-9
-                        and -1e-9 <= ust <= 1 - yukseklik + 1e-9)):
+        if yol not in yollar or not 0 <= deger <= 1:
             raise ValueError("geçersiz OCR satırı")
-        satirlar.append((yol, deger, metin, kutu) if kutulu else (yol, deger, metin))
+        satirlar.append((yol, deger, metin, kutuyu_kirp(x, y, w, h)) if kutulu else (yol, deger, metin))
     return satirlar
 
 

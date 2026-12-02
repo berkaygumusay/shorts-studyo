@@ -103,7 +103,7 @@ function istek(yol: string, govde?: object, kanal = BID, baslik?: HeadersInit): 
   headers.set("X-Kanal", kanal);
   headers.set("X-Arayuz", "1");
   headers.set("Content-Type", "application/json");
-  return Promise.resolve(u!.app.request(yol, { headers, method: govde === undefined ? "GET" : "POST", body: JSON.stringify(govde) }));
+  return Promise.resolve(u!.app.request(yol, { headers, method: govde === undefined && !yol.endsWith("/surdur") ? "GET" : "POST", body: JSON.stringify(govde) }));
 }
 
 async function planIste(istekGovdesi = ISTEK): Promise<string> {
@@ -630,16 +630,31 @@ describe("§4.24 bölüm teslimi", () => {
     expect((await onayla()).status).toBe(202);
     const onayYolu = path.join(ep, "script/onay.json");
     const onceki = fs.statSync(onayYolu);
+    const onayIcerigi = fs.readFileSync(onayYolu);
     await u!.sira.bosalt();
     expect(await bolumOku()).toMatchObject({ asama: "ses", durum: "hata" });
     expect(ucretliCagrilar()).toHaveLength(1);
     expect((await onayla()).status).toBe(409);
     expect(ucretliCagrilar()).toHaveLength(1);
-    expect((await istek(`${BOLUM_UCU}/surdur`, {})).status).toBe(200);
+    calistir.mockClear();
+    for (const g of [undefined, {}, { ucretli_onay: true }, { ucretli_onay: false }]) {
+      const yanit = await istek(`${BOLUM_UCU}/surdur`, g);
+      expect(yanit.status).toBe(422);
+      expect(await yanit.json()).toMatchObject({ kod: "ucretli_onay_gerekli" });
+    }
+    expect((await istek(`${BOLUM_UCU}/surdur`, { baska: true })).status).toBe(400);
+    const eski = await istek(`${BOLUM_UCU}/surdur`, { ucretli_onay: true, metin_sha256: "0".repeat(64) });
+    expect(eski.status).toBe(409);
+    expect(await eski.json()).toMatchObject({ kod: "metin_degisti" });
+    expect(ucretliCagrilar()).toHaveLength(0);
+    const onay = { ucretli_onay: true, metin_sha256: (await bolumOku()).metin.sha };
+    expect((await istek(`${BOLUM_UCU}/surdur`, onay)).status).toBe(200);
     await u!.sira.bosalt();
-    expect(ucretliCagrilar()).toHaveLength(2);
+    expect(ucretliCagrilar()).toHaveLength(1);
     expect(await bolumOku()).toMatchObject({ asama: "paket", durum: "bitti" });
+    expect(fs.statSync(onayYolu).mtimeMs).toBe(onceki.mtimeMs);
     expect(fs.statSync(onayYolu).ino).toBe(onceki.ino);
+    expect(fs.readFileSync(onayYolu)).toEqual(onayIcerigi);
   });
 
   it("tekrar iznini yalnız müzik ucundan alır ve bitmiş bölümü yeniden karıştırır", async () => {
@@ -699,7 +714,7 @@ describe("§4.24 bölüm teslimi", () => {
     expect(sahneCagrilari()).toHaveLength(ocr === 1 ? 2 : 1);
     if (ocr === 1) {
       expect(sahneCagrilari().at(-1)?.girdi).toMatchObject({ son_red: "Onaysız yazı: “REKLAM” (12,4 sn)" });
-      expect((await istek(`${BOLUM_UCU}/surdur`, {})).status).toBe(200);
+      expect((await istek(`${BOLUM_UCU}/surdur`)).status).toBe(200);
       await u!.sira.bosalt();
       expect(sahneCagrilari()).toHaveLength(2);
       expect(ucretliCagrilar()).toHaveLength(1);
@@ -730,6 +745,16 @@ describe("§4.24 bölüm teslimi", () => {
     expect(hata.ileti).toContain("11 kare, 2,4 sn");
     expect(ajan.cagrilar.filter(({ asama }) => asama === "bid_sahne")).toHaveLength(1);
     expect(fs.existsSync(path.join(ep, "paket.json"))).toBe(false);
+  });
+
+  it("düşük güvenli onaysız satırın belirsiz olduğunu bölüm durumunda gösterir", async () => {
+    const ocrNedeni = { tur: "onaysiz", t: 4.5, metin: "REKLAM", ayrinti: "Belirsiz yazı" };
+    const { onayla } = await kapidaBekle({ ocr: 1, ocrNedeni });
+    expect((await onayla()).status).toBe(202);
+    await u!.sira.bosalt();
+    expect(await bolumOku()).toMatchObject({ asama: "ocr", durum: "hata", ocr: {
+      durum: "ret", bulgular: [{ t: 4.5, metin: "REKLAM", tur: "onaysiz", ileti: "Belirsiz yazı: “REKLAM” (4,5 sn)" }],
+    } });
   });
 
   it("Sürdür ile başlayan yapım önceki OCR reddini yeni sonuçla değiştirir", async () => {
