@@ -32,8 +32,8 @@ let kilitli: boolean;
 let app: ReturnType<typeof sunucuyuKur>;
 let sira: Sira;
 
-function kur(ek: { bakimSiniri?: { azamiGirdi?: number; azamiMs?: number } } = {}): void {
-  sira = new Sira();
+function kur(ek: { bakimSiniri?: { azamiGirdi?: number; azamiMs?: number } } = {}, kuyruk = new Sira()): void {
+  sira = kuyruk;
   const degerler = [TOKEN, CEREZ];
   const oturum = new Oturum(() => degerler.shift() ?? "d4".repeat(32));
   oturum.degistir(TOKEN);
@@ -49,6 +49,7 @@ function kur(ek: { bakimSiniri?: { azamiGirdi?: number; azamiMs?: number } } = {
     listele: () => Object.keys(kayitlar),
     oku: (ad: string) => (ad in kayitlar ? (kayitlar[ad] as unknown as IsKaydi) : null),
     taslakOku: () => ornek("is").taslak,
+    durdur: akis.durdur.bind(akis),
     onayliMetinOku: akis.onayliMetinOku.bind(akis),
     cekimYenidenDurumu: akis.cekimYenidenDurumu.bind(akis),
     varyantlarOku: akis.varyantlarOku.bind(akis),
@@ -72,10 +73,14 @@ function kur(ek: { bakimSiniri?: { azamiGirdi?: number; azamiMs?: number } } = {
   });
 }
 
-function ist(yol: string, s: { cerez?: string | null; method?: string } = {}): Promise<Response> {
+function ist(yol: string, s: { cerez?: string | null; method?: string; govde?: unknown } = {}): Promise<Response> {
   const baslik: Record<string, string> = { Host: `127.0.0.1:${PORT}` };
   if (s.cerez !== null) baslik.Cookie = `arayuz_oturum=${s.cerez ?? CEREZ}`;
-  return Promise.resolve(app.request(`http://127.0.0.1:${PORT}${yol}`, { method: s.method ?? "GET", headers: baslik }));
+  if (s.method === "POST") baslik["X-Arayuz"] = "1";
+  if (s.govde !== undefined) baslik["Content-Type"] = "application/json";
+  return Promise.resolve(app.request(`http://127.0.0.1:${PORT}${yol}`, {
+    method: s.method ?? "GET", headers: baslik, body: JSON.stringify(s.govde),
+  }));
 }
 const json = async (yol: string): Promise<any> => (await ist(yol)).json();
 
@@ -162,7 +167,7 @@ describe("yetenekler", () => {
   });
   it("uygulanan v3 anahtarları bildirilir", async () => {
     const g = await json("/api/yetenekler");
-    expect(g.ozellikler).toEqual(expect.arrayContaining(["asama_sureleri", "kontrol_yapisal", "cekimler", "bakim", "yukleme_kaydi", "ayni_konu_coklu"]));
+    expect(g.ozellikler).toEqual(expect.arrayContaining(["asama_sureleri", "kontrol_yapisal", "cekimler", "bakim", "yukleme_kaydi", "ayni_konu_coklu", "paralel_uretim", "uygulamadan_yukle"]));
     expect(g.ozellikler).toEqual([...OZELLIKLER]);
   });
 });
@@ -500,6 +505,68 @@ function fark(ornekDeger: unknown, gercek: unknown, yol = "$"): string[] {
 }
 
 describe("ornekler/v3 sözleşmesi (örnek anahtar kümesi = gerçek yanıt)", () => {
+  it("durum ve kuyruk iki şeridi gösterir, silme ve durdurma ön koşunun durumunu bildirir", async () => {
+    kur({}, new Sira({ onKosuAcik: () => true }));
+    const kayit = IsKaydiSemasi.parse(ornek("is").kayit);
+    kayitlar.film = kayit;
+    isYaz(k, "film", kayit);
+    let ajanBitti!: () => void;
+    let motorBitti!: () => void;
+    const ajan = new Promise<void>((c) => { ajanBitti = c; });
+    const motor = new Promise<void>((c) => { motorBitti = c; });
+    const a = sira.ekle("is:ajan", () => ajan);
+    const durdurVeSil = () => Promise.all([
+      ist("/api/is/film/durdur", { method: "POST" }),
+      ist("/api/is/film/sil", { method: "POST", govde: { onay: "film" } }),
+    ]);
+    let tasimaYanitlari: Promise<Response[]> | undefined;
+    const b = sira.ekle("is:film", async () => {}, {
+      onKosu: async () => {
+        await motor;
+        return "duraklat";
+      },
+      tasima: () => { tasimaYanitlari = durdurVeSil(); },
+    });
+    const c = sira.ekle("bakim", async () => {});
+    const cakismalariDogrula = async (yanitlar: Promise<Response[]>, kod: string) => {
+      for (const r of await yanitlar) {
+        expect(r.status).toBe(409);
+        expect(await r.json()).toMatchObject({ kod });
+      }
+    };
+    try {
+      void sira.ajanda(true);
+      expect((await json("/api/durum")).sira).toEqual({
+        calisan: "is:ajan",
+        calisanlar: [{ etiket: "is:ajan", serit: "ajan" }, { etiket: "is:film", serit: "motor" }],
+        bekleyenler: ["bakim"],
+      });
+      expect(await json("/api/kuyruk")).toMatchObject({
+        calisan: { etiket: "is:ajan", sira: 0, serit: "ajan" },
+        calisanlar: [{ etiket: "is:ajan", sira: 0, serit: "ajan" }, { etiket: "is:film", sira: 0, serit: "motor" }],
+        bekleyenler: [{ etiket: "bakim", sira: 1, serit: null }],
+      });
+      const sirala = await ist("/api/kuyruk/sirala", { method: "POST", govde: { etiketler: ["bakim"] } });
+      expect(sirala.status).toBe(200);
+      expect((await sirala.json()).calisanlar).toHaveLength(2);
+      await cakismalariDogrula(durdurVeSil(), "calisiyor");
+      motorBitti();
+      await sira.ajanda(false);
+      expect(await json("/api/kuyruk")).toMatchObject({
+        calisanlar: [{ etiket: "is:ajan", sira: 0, serit: "motor" }],
+        bekleyenler: [{ etiket: "is:film", sira: 1, serit: null }, { etiket: "bakim", sira: 2, serit: null }],
+      });
+      await cakismalariDogrula(durdurVeSil(), "sirada");
+    } finally {
+      motorBitti();
+      ajanBitti();
+      await Promise.all([a, b, c]);
+    }
+    expect(tasimaYanitlari).toBeDefined();
+    await cakismalariDogrula(tasimaYanitlari!, "sirada");
+    expect(fs.existsSync(path.join(k.isler, "film", "is.json"))).toBe(true);
+  });
+
   it.each(["muzik-degisim", "cekim-yeniden"])("%s yalnız o işin bitmiş varyantlarını sayar", async (uc) => {
     const kayit = IsKaydiSemasi.parse(ornek("is").kayit);
     isYaz(k, "varyantli", kayit);

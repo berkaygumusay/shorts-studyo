@@ -255,6 +255,18 @@ it("bekleyen iş başka bir iş çalışsa bile sirada kodunu verir", async () =
   });
 });
 
+it.each([[false, false], [true, false], [false, true]])("ertelenmiş taşıma günlüğü silmeyi engeller (iş dizini: %s, silme günlüğü: %s)", async (mevcut, silmeGunlugu) => {
+  if (mevcut) isKur();
+  const gunluk = path.join(u.k.isler, `.tasima-${AD}.json`);
+  yaz(gunluk, JSON.stringify({ ad: AD, hazirlik: path.join(kok, "hazirlik"), eski: `isler/.tasinan-${AD}-123`, zaman: 123 }));
+  if (silmeGunlugu) yaz(gunlukYolu(), JSON.stringify({ ad: AD, hedefler: [], zaman: 123 }));
+
+  await hata(await sil(), 409, "sirada");
+  expect(fs.existsSync(gunluk)).toBe(true);
+  expect(fs.existsSync(isYolu())).toBe(mevcut);
+  expect(fs.existsSync(gunlukYolu())).toBe(silmeGunlugu);
+});
+
 it("başka bir koşu sürerken silme beklemeden sira_mesgul verir", async () => {
   isKur();
   await sirayiTut("is:baska", async () => {
@@ -365,7 +377,7 @@ it("işe bağlı paket her iki silme ucunda is_paketi kodunu verir", async () =>
 
 it("yetenekler son eklenen anahtarları sırayla bildirir", async () => {
   const r = await iste("/api/yetenekler");
-  expect((await r.json()).ozellikler.slice(-6)).toEqual(["is_sil", "is_yeniden_adlandir", "paket_sil", "oncelik", "yukleme_kaydi", "ayni_konu_coklu"]);
+  expect((await r.json()).ozellikler.slice(-8)).toEqual(["is_sil", "is_yeniden_adlandir", "paket_sil", "oncelik", "yukleme_kaydi", "ayni_konu_coklu", "paralel_uretim", "uygulamadan_yukle"]);
 });
 
 it("is.json'u olan <ad>-v-N gerçek iştir ve silinmez; işten önceki tarihli aynı adlı paket silinmez", async () => {

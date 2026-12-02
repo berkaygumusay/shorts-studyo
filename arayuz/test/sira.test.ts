@@ -225,6 +225,158 @@ describe("Sira", () => {
   });
 });
 
+describe("Sira ön koşusu", () => {
+  it.each(["duraklat", "bitti"] as const)("ajan varken yalnız ilk işi ön koşar, %s dönüşünde asıl sırayı korur", async (sonuc) => {
+    const q = new Sira({ onKosuAcik: () => true });
+    const ajan = ertelenmis();
+    const motor = ertelenmis();
+    const adimlar: string[] = [];
+    const a = q.ekle("is:a", () => ajan.s);
+    const b = q.ekle("is:b", async () => { adimlar.push("b ana"); }, { onKosu: async () => {
+      adimlar.push("b ön");
+      await motor.s;
+      return sonuc;
+    } });
+    const c = q.ekle("is:c", async () => { adimlar.push("c ana"); }, { onKosu: async () => {
+      adimlar.push("c ön");
+      return "bitti";
+    } });
+    try {
+      await bekle(0);
+      expect(adimlar).toEqual([]);
+      expect(q.calisanlar()).toEqual([{ etiket: "is:a", serit: "motor" }]);
+      void q.ajanda(true);
+      await bekle(0);
+      expect(adimlar).toEqual(["b ön"]);
+      expect(q.calisan()).toBe("is:a");
+      expect(q.calisanlar()).toEqual([{ etiket: "is:a", serit: "ajan" }, { etiket: "is:b", serit: "motor" }]);
+      expect(q.bekleyenler()).toEqual(["is:c"]);
+      motor.coz();
+      await bekle(0);
+      expect(q.bekleyenler()).toEqual(["is:b", "is:c"]);
+      expect(q.calisanlar()).toEqual([{ etiket: "is:a", serit: "ajan" }]);
+      expect(adimlar).toEqual(["b ön"]);
+    } finally {
+      motor.coz();
+      await q.ajanda(false);
+      ajan.coz();
+      await Promise.all([a, b, c]);
+    }
+    expect(adimlar).toEqual(["b ön", "b ana", "c ana"]);
+    expect(q.calisanlar()).toEqual([]);
+  });
+
+  it.each(["bakim", "yaz:b", "is:hazir-degil"])("başta uygun olmayan %s varsa onu geçen ön koşu başlatmaz", async (etiket) => {
+    const q = new Sira({ onKosuAcik: () => true });
+    const ajan = ertelenmis();
+    const onKosu = vi.fn(async () => "bitti" as const);
+    const a = q.ekle("is:a", () => ajan.s);
+    void q.ajanda(true);
+    const b = q.ekle(etiket, async () => {}, etiket.startsWith("is:") ? undefined : { onKosu });
+    const c = q.ekle("is:c", async () => {}, { onKosu });
+    ajan.coz();
+    await Promise.all([a, b, c]);
+    expect(onKosu).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, () => false])("ön koşu kapalıyken ajan adımı sırayı açmaz (%s)", async (onKosuAcik) => {
+    const q = onKosuAcik === undefined ? new Sira() : new Sira({ onKosuAcik });
+    const ajan = ertelenmis();
+    const onKosu = vi.fn(async () => "bitti" as const);
+    const a = q.ekle("is:a", () => ajan.s);
+    const b = q.ekle("is:b", async () => "ana", { onKosu });
+    try {
+      void q.ajanda(true);
+      await bekle(0);
+      expect(q.calisanlar()).toEqual([{ etiket: "is:a", serit: "ajan" }]);
+      expect(q.bekleyenler()).toEqual(["is:b"]);
+    } finally {
+      ajan.coz();
+      await a;
+      await expect(b).resolves.toBe("ana");
+    }
+    expect(onKosu).not.toHaveBeenCalled();
+  });
+
+  it("iptal ön koşunun sinyalini keser ve asıl gövdeyi düşürür", async () => {
+    const q = new Sira({ onKosuAcik: () => true });
+    const ajan = ertelenmis();
+    const motor = ertelenmis();
+    const ana = vi.fn(async () => {});
+    let sinyal: AbortSignal | undefined;
+    const a = q.ekle("is:a", () => ajan.s);
+    void q.ajanda(true);
+    const b = q.ekle("is:b", ana, { onKosu: async (s) => {
+      sinyal = s;
+      if (s.aborted) motor.coz();
+      else s.addEventListener("abort", motor.coz, { once: true });
+      await motor.s;
+      return "duraklat";
+    } }).catch((h: unknown) => h);
+    try {
+      await bekle(0);
+      expect(q.iptal("is:b", true)).toBe(false);
+      expect(q.iptal("is:b")).toBe(true);
+      expect(sinyal?.aborted).toBe(true);
+      expect(await b).toBeInstanceOf(Cakisma);
+      expect(q.bekleyenler()).toEqual([]);
+    } finally {
+      motor.coz();
+      ajan.coz();
+      await Promise.all([a, b]);
+    }
+    expect(ana).not.toHaveBeenCalled();
+  });
+
+  it("ajan çıkışını ön koşu bitene dek bekletir", async () => {
+    const q = new Sira({ onKosuAcik: () => true });
+    const ajan = ertelenmis();
+    const motor = ertelenmis();
+    const adimlar: string[] = [];
+    const a = q.ekle("is:a", async () => {
+      void q.ajanda(true);
+      await ajan.s;
+      await q.ajanda(false);
+      adimlar.push("a ana");
+    });
+    const b = q.ekle("is:b", async () => { adimlar.push("b ana"); }, { onKosu: async () => {
+      await motor.s;
+      adimlar.push("b ön");
+      return "duraklat";
+    } });
+    try {
+      await bekle(0);
+      ajan.coz();
+      await bekle(0);
+      expect(adimlar).toEqual([]);
+    } finally {
+      ajan.coz();
+      motor.coz();
+      await Promise.all([a, b]);
+    }
+    expect(adimlar).toEqual(["b ön", "a ana", "b ana"]);
+  });
+
+  it("duraklayan ön koşu sıranın başından çıkarılamaz", async () => {
+    const q = new Sira({ onKosuAcik: () => true });
+    const ajan = ertelenmis();
+    const ana = q.ekle("is:a", () => ajan.s);
+    void q.ajanda(true);
+    const ikinci = q.ekle("is:b", async () => {}, { onKosu: async () => "duraklat" });
+    const ucuncu = q.ekle("is:c", async () => {});
+    try {
+      await bekle(0);
+      expect(q.onKosuDurumu("is:b")).toBe("sirada");
+      expect(() => q.sirala(["is:c", "is:b"])).toThrow(expect.objectContaining({ durum: 409, kod: "kuyruk_degisti" }));
+      expect(q.bekleyenler()).toEqual(["is:b", "is:c"]);
+      q.sirala(["is:b", "is:c"]);
+    } finally {
+      ajan.coz();
+      await Promise.all([ana, ikinci, ucuncu]);
+    }
+  });
+});
+
 describe("Rezervasyon", () => {
   it("iki eşzamanlı işleyici: ilk satırdaki al ile yalnız biri ilerler", async () => {
     const r = new Rezervasyon();
@@ -315,6 +467,20 @@ describe("kaydetVeYayinla", () => {
     expect(o.sira).toBe(1);
     expect(gelen).toEqual([o]);
     expect(olaylariOku(k, "is1")).toEqual([o]);
+  });
+
+  it("atılan ön koşu gerçek günlüğün veya aynı adlı yeni işin sırasını ilerletmez", () => {
+    const y = new OlayYayini();
+    const alan = { ...k, isler: path.join(k.depo, "hazirlik") };
+    const olay = { tur: "durum", ileti: "adım" } as const;
+    expect(kaydetVeYayinla(k, y, "is1", olay).sira).toBe(1);
+    fs.cpSync(path.join(k.isler, "is1"), path.join(alan.isler, "is1"), { recursive: true });
+    expect(kaydetVeYayinla(alan, y, "is1", olay).sira).toBe(2);
+    expect(kaydetVeYayinla(alan, y, "is1", olay).sira).toBe(3);
+    fs.rmSync(alan.isler, { recursive: true });
+    expect(kaydetVeYayinla(k, y, "is1", olay).sira).toBe(2);
+    fs.rmSync(path.join(k.isler, "is1"), { recursive: true });
+    expect(kaydetVeYayinla(k, y, "is1", olay).sira).toBe(1);
   });
 
   it("keşfe yazar ve keşif kanalında yayınlar", () => {

@@ -257,15 +257,16 @@ describe("kuyruk", () => {
     const kosular = etiketler.map((etiket) => sira.ekle(etiket, async () => undefined));
     try {
       const ilk = await json("/api/kuyruk");
-      expect(ilk.calisan).toEqual({ etiket: "is:film", tur: "is", ad: "film", baslik: ORNEK_KAYIT.baslik, sira: 0, asama: "uretim", tahmin_ms: 25 });
+      expect(ilk.calisan).toEqual({ etiket: "is:film", tur: "is", ad: "film", baslik: ORNEK_KAYIT.baslik, sira: 0, serit: "motor", asama: "uretim", tahmin_ms: 25 });
+      expect(ilk.calisanlar).toEqual([ilk.calisan]);
       expect(ilk.bekleyenler).toEqual([
-        { etiket: etiketler[0], tur: "kesif", ad: "k-1", baslik: null, sira: 1, asama: null, tahmin_ms: null },
-        { etiket: etiketler[1], tur: "taslak", ad: "film", baslik: ORNEK_KAYIT.baslik, sira: 2, asama: null, tahmin_ms: null },
-        { etiket: etiketler[2], tur: "muzik", ad: "al", baslik: null, sira: 3, asama: null, tahmin_ms: null },
-        { etiket: etiketler[3], tur: "varyant", ad: "film", baslik: ORNEK_KAYIT.baslik, sira: 4, asama: null, tahmin_ms: null },
-        { etiket: etiketler[4], tur: "diger", ad: null, baslik: null, sira: 5, asama: null, tahmin_ms: null },
-        { etiket: etiketler[5], tur: "muzik-degisim", ad: "film", baslik: ORNEK_KAYIT.baslik, sira: 6, asama: null, tahmin_ms: null },
-        { etiket: etiketler[6], tur: "cekim-yeniden", ad: "film", baslik: ORNEK_KAYIT.baslik, sira: 7, asama: null, tahmin_ms: null },
+        { etiket: etiketler[0], tur: "kesif", ad: "k-1", baslik: null, sira: 1, serit: null, asama: null, tahmin_ms: null },
+        { etiket: etiketler[1], tur: "taslak", ad: "film", baslik: ORNEK_KAYIT.baslik, sira: 2, serit: null, asama: null, tahmin_ms: null },
+        { etiket: etiketler[2], tur: "muzik", ad: "al", baslik: null, sira: 3, serit: null, asama: null, tahmin_ms: null },
+        { etiket: etiketler[3], tur: "varyant", ad: "film", baslik: ORNEK_KAYIT.baslik, sira: 4, serit: null, asama: null, tahmin_ms: null },
+        { etiket: etiketler[4], tur: "diger", ad: null, baslik: null, sira: 5, serit: null, asama: null, tahmin_ms: null },
+        { etiket: etiketler[5], tur: "muzik-degisim", ad: "film", baslik: ORNEK_KAYIT.baslik, sira: 6, serit: null, asama: null, tahmin_ms: null },
+        { etiket: etiketler[6], tur: "cekim-yeniden", ad: "film", baslik: ORNEK_KAYIT.baslik, sira: 7, serit: null, asama: null, tahmin_ms: null },
       ]);
       for (const liste of [etiketler.slice(1), [...etiketler, "is:film"], [etiketler[1], ...etiketler.slice(1)]]) {
         const r = await istek("/api/kuyruk/sirala", { etiketler: liste });

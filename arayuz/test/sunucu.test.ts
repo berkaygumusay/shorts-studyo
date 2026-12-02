@@ -8,12 +8,13 @@ import { AjanModelleri } from "../src/ajan-modelleri.js";
 import { AjanAyariSemasi, kilitAl, uygulamaKur as uygulamaKurHam, type UygulamaOrtami } from "../src/ana.js";
 import { isOku, isYaz, olayEkle, olaylariOku } from "../src/durum.js";
 import { Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, Kilitli, MotorHatasi, Reddedildi } from "../src/hatalar.js";
+import { hazirligiTasi } from "../src/hazirlik-alani.js";
 import { IsAkisi } from "../src/is-akisi.js";
 import { gercekCalistirici, Motor, type Calistirici } from "../src/motor.js";
 import { Oturum } from "../src/oturum.js";
 import { API_SURUMU, OZELLIKLER } from "../src/yetenekler.js";
 import { Butunluk, KILIT_ILETISI } from "../src/butunluk.js";
-import { OlayYayini, Rezervasyon, Sira, isKanali, kesifKanali } from "../src/sira.js";
+import { OlayYayini, Rezervasyon, Sira, isKanali, kaydetVeYayinla, kesifKanali } from "../src/sira.js";
 import { kayitliSahteAjan } from "./yardimci/karma.js";
 import { dosyaIcerigiBekle, kosulBekle } from "./yardimci/bekle.js";
 import { sunucuyuKur, type IsArayuzu, type KesifArayuzu } from "../src/sunucu.js";
@@ -209,6 +210,7 @@ it("kilitliyken kayıtlı GET API uçlarının hiçbiri motor başlatmaz", async
   is.varyantlarOku.mockImplementation(akis.varyantlarOku.bind(akis));
   is.varyantMedyaPaketi.mockImplementation(akis.varyantMedyaPaketi.bind(akis));
 
+  fs.copyFileSync(new URL("../../ayar.json", import.meta.url), path.join(k.depo, "ayar.json"));
   const ornekler: Record<string, string> = {
     "/api/kesif/:kimlik": "/api/kesif/k-abcdefghij",
     "/api/kesif/:kimlik/olaylar": "/api/kesif/k-abcdefghij/olaylar",
@@ -225,6 +227,7 @@ it("kilitliyken kayıtlı GET API uçlarının hiçbiri motor başlatmaz", async
     "/api/konu/:grup/karsilastir": "/api/konu/iyi/karsilastir",
     "/api/is/:ad/taslak": "/api/is/iyi/taslak",
     "/api/is/:ad/yayin": "/api/is/iyi/yayin",
+    "/api/is/:ad/yukleme": "/api/is/iyi/yukleme",
     "/api/is/:ad/olaylar": "/api/is/iyi/olaylar",
     "/api/is/:ad/silme-onizleme": "/api/is/iyi/silme-onizleme",
     "/api/paket/:kimlik": "/api/paket/2026-11-21-bigfoot",
@@ -238,6 +241,7 @@ it("kilitliyken kayıtlı GET API uçlarının hiçbiri motor başlatmaz", async
   expect(yollar).toContain("/api/muzik");
   expect(yollar).toContain("/api/oncelik");
   expect(yollar).toContain("/api/uretim");
+  expect(yollar).toEqual(expect.arrayContaining(["/api/youtube", "/api/youtube/bagla"]));
   expect(app.routes.some((r) => r.method === "POST" && r.path === "/api/uretim")).toBe(true);
 
   for (const yol of yollar) {
@@ -389,7 +393,7 @@ describe("uç noktalar", () => {
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({ surum: 3, ozellikler: [...OZELLIKLER] });
     expect(OZELLIKLER).toEqual(expect.arrayContaining(["onceki_videolar", "ajan_modelleri", "yukleme_kaydi"]));
-    expect(OZELLIKLER.at(-1)).toBe("ayni_konu_coklu");
+    expect(OZELLIKLER.at(-1)).toBe("uygulamadan_yukle");
   });
 
   it("OZELLIKLER: anahtar biçimi ve tekrarsızlık", () => {
@@ -579,6 +583,43 @@ describe("canlı olaylar (SSE)", () => {
     expect((await ist("/api/is/iyi/olaylar?sonra=-1")).status).toBe(400);
     expect((await ist("/api/is/iyi/olaylar?sonra=abc")).status).toBe(400);
     expect((await ist("/api/is/iyi/olaylar", { baslik: { "Last-Event-ID": "x" } })).status).toBe(400);
+  });
+
+  it.each([false, true])("ön koşu canlı imleci ilerletmez (taşınır: %s)", async (tasinsin) => {
+    sunucu({ kalpAtisiMs: 10 });
+    gunluk(2);
+    const yol = "/api/is/iyi/olaylar";
+    const { blok, okuyucu } = await bloklar(await ist(yol + "?sonra=1"), 1);
+    const alan = fs.mkdtempSync(path.join(path.dirname(k.isler), "hazirlik-"));
+    const klon = { ...k, isler: path.join(alan, "isler") };
+    // Üretim kodunda motor ve adım yazıcısı aynı hazırlık köklerini kullanır.
+    yayin.onKosuKokunuIsaretle(klon);
+    for (const ileti of ["ön koşu 1", "ön koşu 2"]) kaydetVeYayinla(klon, yayin, "iyi", { tur: "motor", ileti });
+    const gecici = await dahaOku(okuyucu, 2, (b) => b.event === "olay");
+    expect(gecici.map(({ id, data }) => [id, JSON.parse(data!).sira, JSON.parse(data!).ileti])).toEqual([
+      [undefined, 0, "ön koşu 1"], [undefined, 0, "ön koşu 2"],
+    ]);
+    expect(olaylariOku(k, "iyi").map(({ sira }) => sira)).toEqual([1, 2]);
+
+    if (tasinsin) {
+      // Ön koşu canlı yayınlandıktan sonra gerçek günlüğe yeni bir olay eklenebilir.
+      kaydetVeYayinla(k, yayin, "iyi", { tur: "durum", ileti: "ara olay" });
+      const tasindi = hazirligiTasi(k, "iyi", { yol: alan, k: klon, koklerDegismedi: () => true, kaynakDegismedi: () => true }, (olaylar) => {
+        for (const olay of olaylar) yayin.isOlayiYayinla(k, "iyi", olay);
+      });
+      expect(tasindi).toBe(true);
+    } else {
+      fs.rmSync(alan, { recursive: true });
+    }
+    kaydetVeYayinla(k, yayin, "iyi", { tur: "durum", ileti: "gerçek koşu" });
+
+    const beklenen = tasinsin ? ["3", "4", "5", "6"] : ["3"];
+    const canli = await dahaOku(okuyucu, beklenen.length, (b) => b.event === "olay");
+    const yeniden = await bloklar(await ist(yol + `?sonra=${blok[0]!.id}`), beklenen.length, (b) => b.event === "olay");
+    expect(canli.map(({ id }) => id)).toEqual(beklenen);
+    expect(yeniden.blok).toEqual(canli);
+    expect(canli.map(({ data }) => JSON.parse(data!).ileti)).toEqual(tasinsin
+      ? ["ara olay", "ön koşu 1", "ön koşu 2", "gerçek koşu"] : ["gerçek koşu"]);
   });
 
   it("keşif olayları kendi kanalında", async () => {

@@ -2,6 +2,36 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-12-02 — [EEL] Son performans denetimine YouTube Shorts eklendi
+- 16.02 İstanbul saati için mevcut tek seferlik Codex denetimi güncellendi. Üç videonun TikTok ve YouTube Studio verileri aynı raporda karşılaştırılacak. 2 Aralık sabah ölçümü karşılaştırma noktası olarak kaydedildi.
+
+## 2026-12-02 — [EEL] YouTube Shorts ve TikTok karşılaştırması
+
+YouTube Studio yaklaşık 09.00, TikTok Studio 08.52–08.54 İstanbul saati. YouTube sayıları Shorts içerik listesinden, TikTok sayıları gece denetiminin Analytics ekranından. YouTube yayınları 30 Kasım, TikTok yayınları 1 Aralık tarihli.
+
+| Gönderi | YouTube görüntüleme | TikTok görüntüleme | YouTube izlemeye devam (1 Aralık) | TikTok ortalama / tamamlanma (2 Aralık) |
+|---|---:|---:|---:|---:|
+| Vice City Portal | 260 | 70 | %42,4 | 7,76 sn / %7,6 |
+| Saw / Hyde Island | 30 | 65 | %38,1 | 6,78 sn / %4,6 |
+| Capri / Pentagram | 503 | 109 | %13,1 | 7,45 sn / %7,1 |
+
+- YouTube içerik listesi toplam 793 görüntüleme, kanalın gerçek zamanlı 48 saat kartı gözlem anında 853 gösterdi. Video analizlerinde Portal toplamı 264, Capri toplamı 558 idi. Liste ve Analytics sayaçları ayrı kaydedildi. YouTube’da üç gönderi herkese açık, bildirim sütunları boş, yorumlar ve kanalın toplam abone sayısı 0. Portal’ın Hak talepleri sayfasında talep görünmedi.
+- YouTube video analizlerinin son 48 saat trafik kartında Capri 478 Shorts akışı ve 67 arama görüntülemesi, Portal 107 Shorts akışı ve 41 arama görüntülemesi gösterdi. TikTok’ta Capri 109 görüntülemenin ardından trafik dökümünü açtı. Paylar %64,6 Sizin İçin ve %35,4 arama. Saw’ın güncel ayrıntılı YouTube trafik kartı bu oturumda doğrulanamadı. YouTube izlemeye devam oranları son doğrulanmış 1 Aralık ölçümünden alındı.
+- Capri iki platformda erişim lideri. Portal’ın önceki YouTube ölçümündeki izlemeye devam oranı en yüksek. TikTok’ta Saw’ın görüntülemesi YouTube listesindekini geçti. Bu üç gönderi, yayın yaşları ve metrik tanımları farklı olduğu için eşit süreli platform karşılaştırması sunmuyor. Gelecek karşılaştırmalarda iki platformda da yayından itibaren ilk 24 saat ölçülebilir.
+
+## 2026-12-02 — [EEL] TikTok gece ölçümü
+
+12 saatlik denetim 04.02 için planlandı. Studio verileri 08.52–08.54 İstanbul saati arasında okundu. 04.02 anındaki değerler bilinmiyor. Üç gönderi **Herkes** görünürlüğünde. İçerik listesi ve Analytics sayaçları eşleşti. Parantezdeki farklar 5 saatlik ölçüme göre.
+
+| Gönderi | Görüntüleme | Beğeni | Yorum | Paylaşım | Ortalama izlenme | Tamamlanma | Yeni takipçi |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Vice City Portal | 70 (+4) | 4 | 0 | 0 | 7,76 sn (−0,31) | %7,6 (−0,6 yüzde puan) | 0 |
+| Saw / Hyde Island | 65 (+6) | 1 (+1) | 0 | 0 | 6,78 sn (+0,24) | %4,6 (+0,5 yüzde puan) | 0 |
+| Capri / Pentagram | 109 (+55) | 3 (+1) | 0 | 0 | 7,45 sn (+2,66) | %7,1 (+2,8 yüzde puan) | 0 |
+
+- Toplam 244 görüntüleme (+65) ve 8 beğeni (+2). Capri 2 kez kaydedildi (+1). Capri izlenmelerinin %64,6’sı Sizin İçin akışından, %35,4’ü aramadan geldi. Arama sorguları işleniyor. Diğer iki gönderinin trafik kaynakları bilinmiyor.
+- Gönderi listesinde görünürlük ya da inceleme uyarısı görülmedi. Bu ölçümde ses oynatımı ayrıca sınanmadı. Son denetim 16.02’de (İstanbul).
+
 ## 2026-12-01 — [EEL] TikTok 5 saatlik ölçümü
 
 5 saatlik denetim, 21.02–21.04 İstanbul saati. Üç gönderi **Herkes** görünürlüğünde. Yeni açılan içerik listesi ile Analytics sayaçları eşleşti. Parantezdeki farklar 3 saatlik ölçüme göre.
