@@ -2,6 +2,12 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-12-02 — [BID] b11bd2 Öner kaynak doğrulaması
+
+- `arka/is-sil` çalışma ağacında Öner şeması, kaynak adreslerini eşzamanlı ve DNS çağrısı olmadan doğruluyor. WebFetch, DNS denetimini araç izninde yapıyor.
+- Öner başarısız olunca kısa neden durum yanıtında gösteriliyor ve yazma mümkünse `.oner.json` dosyasına kaydediliyor. Geçersiz kaynak, yeniden başlatma ve bütünlük kilidi animasyon testlerinde denetlendi.
+- Odaklı 45 test ve tür denetimi geçti. Tam TypeScript koşusunda 1.337 test geçti, 7 test atlandı. Kalan 18 başarısız test ve 1 loopback `EPERM` hatası düzeltme öncesinde de görüldü. Commit oluşturulmadı.
+
 ## 2026-12-02 — [EEL] Son YouTube Shorts ve TikTok denetimi
 
 İstanbul saatiyle TikTok 16.02–16.03, YouTube 16.03–16.13 arasında ölçüldü. Üç gönderi iki platformda da herkese açık. Parantezdeki görüntüleme farkları 2 Aralık sabahı aynı ekrandan alınan ölçüme göre.

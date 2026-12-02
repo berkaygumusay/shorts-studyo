@@ -28,6 +28,8 @@ export const ASAMA_ADLARI: Record<AjanAsamasi, string> = {
   bid_oner: "BID etkinlik önerisi",
   bid_arastirma: "BID bölüm araştırması",
   bid_seri: "BID seri planı",
+  bid_stil: "BID stil önerileri",
+  bid_metin: "BID bölüm metni",
 };
 
 const ASAMALAR = Object.keys(ASAMA_ADLARI) as AjanAsamasi[];

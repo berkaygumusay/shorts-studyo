@@ -508,7 +508,7 @@ describe("GET /api/konu/:grup/karsilastir", () => {
       isler: [
         { ...ilkOrnek, sure: 4, kontrol: { dusen: 1, uyari: 1 }, ozgunluk: olcumler, kaynak_ortusme: 0.25 },
         { ad: ikinci, baslik: "İkinci video", asama: "kurgu", durum: "calisiyor", kanca: null, sure: 4,
-          kontrol: { dusen: 0, uyari: 0 }, ozgunluk: olcumler, kaynak_ortusme: 0.25 },
+          kontrol: null, ozgunluk: olcumler, kaynak_ortusme: 0.25 },
         { ...bekleyenOrnek, ad: ucuncu },
       ],
     });

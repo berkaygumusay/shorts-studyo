@@ -41,6 +41,7 @@ export function bolumlerKoku(kanallarKoku: string, kanal: AnimasyonKanali): stri
 const BolumKunye = z.object({
   bolum: z.string(), kanal: z.string(), sinif: z.string(),
   olusturuldu: z.iso.datetime({ offset: true }),
+  seri: z.string().optional(), karakter: z.string().optional(),
 });
 
 export function bolumOku(kanal: AnimasyonKanali, kok: string, bolum: string) {

@@ -153,6 +153,8 @@ export const AjanAyariSemasi = z.strictObject({
     bid_oner: AsamaSiniriSemasi.default({ azami_tur: 20, sure_sn: 180, butce_usd: 2 }),
     bid_arastirma: AsamaSiniriSemasi.default({ azami_tur: 20, sure_sn: 180, butce_usd: 2 }),
     bid_seri: AsamaSiniriSemasi.default({ azami_tur: 10, sure_sn: 120, butce_usd: 1 }),
+    bid_stil: AsamaSiniriSemasi.default({ azami_tur: 10, sure_sn: 120, butce_usd: 1 }),
+    bid_metin: AsamaSiniriSemasi.default({ azami_tur: 10, sure_sn: 120, butce_usd: 1 }),
   }),
 });
 
@@ -420,6 +422,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
     const rezervasyon = new Rezervasyon();
     const modeller = new AjanModelleri({ isler: k.isler, sira });
     const oncelik = new Oncelik({ isler: k.isler, sira });
+    const oncelikliCalistirici: Calistirici = (komut, arg, s) => calistirici(komut, arg, { ...s, oncelik: oncelik.oku() });
     const marka = new Marka({ depo: k.depo, isler: k.isler, sira });
     let ajan: Ajan;
     if (o.ajan !== undefined) ajan = o.ajan;
@@ -462,7 +465,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
     }
     const motorKur = (kokler: Kokler): Motor => new Motor(
       kokler,
-      o.calistirici ?? ((komut, arg, s) => gercekCalistirici(komut, arg, { ...s, oncelik: oncelik.oku() })),
+      o.calistirici ?? oncelikliCalistirici,
       env,
       motorSatirlari((ad, ileti) => void kaydetVeYayinla(kokler, yayin, ad, { tur: "motor", ileti })),
       { surecKaydi, bekleKaydi, kilitli: () => butunluk.kilitli },
@@ -543,8 +546,8 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       k,
       kanallar,
       animasyon: new AnimasyonAkisi({
-        ajan, butunluk, sira, depo: k.depo, kanallarKoku: kanallar.kok,
-        calistirici, ortam: motorOrtami(k, env),
+        ajan, butunluk, sira, yayin, depo: k.depo, kanallarKoku: kanallar.kok,
+        calistirici: oncelikliCalistirici, ortam: motorOrtami(k, env),
       }),
       kesif,
       is,

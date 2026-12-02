@@ -19,7 +19,7 @@
    "durum": "bekliyor",
    "kanca": null,
    "sure": null,
-   "kontrol": { "dusen": 0, "uyari": 0 },
+   "kontrol": null,
    "ozgunluk": [],
    "kaynak_ortusme": null
   }

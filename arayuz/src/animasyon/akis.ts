@@ -6,10 +6,11 @@ import type { Ajan } from "../ajan.js";
 import { KILIT_ILETISI, type Butunluk } from "../butunluk.js";
 import { Bulunamadi, Cakisma, GecersizGirdi, Kilitli } from "../hatalar.js";
 import { ekJsonOku } from "../is-ekleri.js";
-import type { Calistirici } from "../motor.js";
-import type { Sira } from "../sira.js";
+import type { OlayYayini, Sira } from "../sira.js";
 import { adGecerli, gercekYol } from "../yollar.js";
 import { acikSinif, bolumOku, bolumlerKoku, type AnimasyonKanali } from "./bolumler.js";
+import { animasyonAraci, type AracOrtami } from "./araclar.js";
+import { BolumUretimi } from "./bolum-uretimi.js";
 import { ONER_HATASI_AZAMI, OnerCiktisi, OnerKaydi, SeriKaydi, SeriPlani, SeriSorulari, type SeriGirdisi } from "./semalar.js";
 
 type Oner = z.infer<typeof OnerKaydi>;
@@ -22,14 +23,12 @@ export class BolumAcmaHatasi extends Error {
   }
 }
 
-type Bagimliliklar = {
+type Bagimliliklar = AracOrtami & {
   ajan: Ajan;
   butunluk: Pick<Butunluk, "korumali" | "kilitli">;
   sira: Sira;
-  depo: string;
+  yayin: OlayYayini;
   kanallarKoku: string;
-  calistirici: Calistirici;
-  ortam: Record<string, string>;
 };
 
 function atomikYaz(yol: string, kayit: Oner | Seri): void {
@@ -75,8 +74,11 @@ export class AnimasyonAkisi {
   private readonly oneriler = new Map<string, Oner>();
   private readonly seriler = new Map<string, Seri>();
   private readonly islenenOnaylar = new Set<string>();
+  readonly bolum: BolumUretimi;
 
-  constructor(private readonly b: Bagimliliklar) {}
+  constructor(private readonly b: Bagimliliklar) {
+    this.bolum = new BolumUretimi(b);
+  }
 
   private kok(kanal: AnimasyonKanali): string {
     return bolumlerKoku(this.b.kanallarKoku, kanal);
@@ -272,6 +274,10 @@ export class AnimasyonAkisi {
         }
         kayit.durum = "onaylandi";
         atomikYaz(seriYolu(kok, seri), kayit);
+        for (const { sira, karakter } of secilen) {
+          const bolum = kayit.bolumler.find((oge) => oge.sira === sira)?.bolum;
+          if (bolum !== undefined) this.bolum.baslat(kanal, bolum, { seri, karakter, etkinlik: kayit.etkinlik, kapsam: kayit.kapsam });
+        }
         return { seri, bolumler: kayit.bolumler.map(({ bolum }) => bolum) };
       });
     } finally {
@@ -291,21 +297,11 @@ export class AnimasyonAkisi {
     if (this.b.kanallarKoku !== path.join(gercekYol(this.b.depo), "kanallar")) {
       throw new BolumAcmaHatasi("yeni_bolum.py depo içindeki kanallar dizinini gerektirir");
     }
-    const python = "animasyon/lemo-opuscar/.venv/bin/python";
-    const komut = path.join(this.b.depo, python);
-    try {
-      fs.accessSync(komut, fs.constants.X_OK);
-      if (!fs.statSync(komut).isFile()) throw new Error("python dosyası yok");
-    } catch {
-      throw new BolumAcmaHatasi(`animasyon Python çalıştırıcısı bulunamadı veya çalıştırılamıyor: ${python}`);
-    }
     let kod: number;
     try {
-      ({ kod } = await this.b.calistirici(komut, [
-        path.join(this.b.depo, "animasyon/araclar/yeni_bolum.py"), kanal.kimlik, bolum, "--sinif", sinif,
-      ], { cwd: this.b.depo, env: this.b.ortam, sinyal }));
-    } catch {
-      throw new BolumAcmaHatasi("yeni_bolum.py çalıştırılamadı");
+      ({ kod } = await animasyonAraci(this.b, "yeni_bolum.py", [kanal.kimlik, bolum, "--sinif", sinif], sinyal));
+    } catch (hata) {
+      throw new BolumAcmaHatasi(hata instanceof Error ? hata.message : "yeni_bolum.py çalıştırılamadı");
     }
     if (kod === 1) throw new Cakisma(`yeni_bolum.py çıkış ${kod}: bölüm zaten var, sınıf kapalı veya bölüm verisi geçersiz`);
     if (kod === 2) throw new BolumAcmaHatasi(`yeni_bolum.py çıkış ${kod}: kullanım, kanal tanımı veya bağımlılık hatası`);
