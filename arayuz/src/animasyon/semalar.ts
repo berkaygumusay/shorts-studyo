@@ -50,3 +50,36 @@ export const SeriKaydi = SeriGirdisi.extend({
   bolumler: z.array(z.strictObject({ sira: SiraNumarasi, bolum: Kimlik })),
   baslatildi_ms: z.number(),
 });
+
+const SatirKimligi = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/);
+const StilKimligi = z.string().regex(/^[a-z0-9][a-z0-9-]{1,29}$/).refine((id) => id !== "karsilastirma");
+const LemoStili = z.string().regex(/^[a-z0-9_-]+$/).max(64);
+const Renk = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+const Palet = z.strictObject({ zemin: Renk, murekkep: Renk, vurgu: Renk });
+const StilOnerisi = z.strictObject({
+  id: StilKimligi, ad: KisaMetin, lemo_stil: LemoStili, gerekce: z.string().trim().min(1).max(1000),
+  palet: Palet, ornek_kare_t: z.number().nonnegative(),
+});
+const benzersiz = (kayitlar: { id: string }[]) => new Set(kayitlar.map(({ id }) => id)).size === kayitlar.length;
+
+export const Olgular = z.array(z.strictObject({
+  id: SatirKimligi, claim: z.string().trim().min(1).max(2000), sources: z.array(Kaynak).max(12),
+  number: z.union([z.number(), KisaMetin]).optional(), note: z.string().trim().max(2000).optional(),
+  status: z.enum(["unknown", "verified"]).optional(),
+})).max(80).refine(benzersiz, "olgu kimlikleri benzersiz olmalı");
+export const ArastirmaCiktisi = z.strictObject({ facts: Olgular });
+export const StilOnerileri = z.strictObject({
+  oneriler: z.array(StilOnerisi).length(3).refine(benzersiz, "stil kimlikleri benzersiz olmalı"),
+});
+export const StilSecimi = StilOnerisi.pick({ id: true, ad: true, lemo_stil: true, palet: true }).extend({
+  secen: z.literal("kullanici"), tarih: z.iso.datetime({ offset: true }),
+});
+export const StilGirdisi = z.strictObject({ id: StilKimligi });
+export const MetinDuzeltmeGirdisi = z.strictObject({ not: z.string().max(500).trim().min(1) });
+export const Anlatim = z.strictObject({
+  baslik: KisaMetin,
+  lines: z.array(z.strictObject({
+    id: SatirKimligi, text: z.string().trim().min(1).max(2000), say: z.string().trim().min(1).max(2000).optional(),
+    facts: z.array(SatirKimligi).max(20),
+  })).min(1).max(60).refine(benzersiz, "satır kimlikleri benzersiz olmalı"),
+});

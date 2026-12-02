@@ -13,6 +13,7 @@ const TemelKanal = z.looseObject({
   kimlik: KanalKimligi, ad: Dolu, kullanici_adi: Dolu.nullable(),
   platformlar: z.array(z.enum(["youtube-shorts", "instagram-reels"])),
   dil: Dolu, diller: z.array(Dolu),
+  ses: z.looseObject({ cartesia_ses: z.string().trim().nullish() }).optional(),
   marka: z.looseObject({ logo: z.string().nullable(), renkler: z.record(z.string(), z.string().regex(/^#[\da-f]{6}$/i)) }),
   yayin: z.looseObject({
     youtube_kanal_kimligi: YoutubeKanalKimligi.nullable(),

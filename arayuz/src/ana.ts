@@ -153,6 +153,8 @@ export const AjanAyariSemasi = z.strictObject({
     bid_oner: AsamaSiniriSemasi.default({ azami_tur: 20, sure_sn: 180, butce_usd: 2 }),
     bid_arastirma: AsamaSiniriSemasi.default({ azami_tur: 20, sure_sn: 180, butce_usd: 2 }),
     bid_seri: AsamaSiniriSemasi.default({ azami_tur: 10, sure_sn: 120, butce_usd: 1 }),
+    bid_stil: AsamaSiniriSemasi.default({ azami_tur: 10, sure_sn: 120, butce_usd: 1 }),
+    bid_metin: AsamaSiniriSemasi.default({ azami_tur: 10, sure_sn: 120, butce_usd: 1 }),
   }),
 });
 
@@ -543,7 +545,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       k,
       kanallar,
       animasyon: new AnimasyonAkisi({
-        ajan, butunluk, sira, depo: k.depo, kanallarKoku: kanallar.kok,
+        ajan, butunluk, sira, yayin, depo: k.depo, kanallarKoku: kanallar.kok,
         calistirici, ortam: motorOrtami(k, env),
       }),
       kesif,

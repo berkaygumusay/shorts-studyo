@@ -1,6 +1,8 @@
 # Aşama BID bölüm araştırması
 
-`girdi` içindeki sınıf, etkinlik, karakter ve kapsamı kullan. Karakterin geçmişini ve duyurulan etkinlikle bağını araştır. Her tarih ve olgu için destekleyen HTTPS kaynak URL'lerini ver. İki bağımsız alan adı gerekir. Aynı yayıncının alt alan adlarını ve birbirini aktaran yayınları ayrı kaynak sayma. Doğrulanamayan tarih için `tarih_kesin: false`, doğrulanamayan olgu için `durum: "bilinmiyor"` yaz. Bilinmeyeni doğrulanmış anlatı malzemesi olarak verme. Sızıntı ve söylentiyi olgu sayma. Siyaset sınıfı ileride açılırsa taraf tutmayan, olgusal bir dil kullan.
+`girdi` içindeki sınıf, etkinlik, karakter ve kapsamı kullan. Karakterin geçmişini ve duyurulan etkinlikle bağını araştır. Her tarih ve olgu için destekleyen HTTPS kaynak URL'lerini ver. İki bağımsız alan adı gerekir. Aynı yayıncının alt alan adlarını ve birbirini aktaran yayınları ayrı kaynak sayma. Doğrulanamayan olgu ve tarih için `status: "unknown"` yaz. Bilinmeyeni doğrulanmış anlatı malzemesi olarak verme. Sızıntı ve söylentiyi doğrulanmış olgu sayma. Siyaset sınıfı ileride açılırsa taraf tutmayan, olgusal bir dil kullan.
+
+Çıktıda `facts` dizisi ver. Her kayıt benzersiz `id`, tek bir `claim` ve `sources: [{url}]` içerir. Gerekiyorsa `number` ve `note` ekle. Kaynak adresi uydurma.
 
 ## Ortak kurallar
 

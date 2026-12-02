@@ -245,6 +245,7 @@ it("kilitliyken kayıtlı GET API uçlarının hiçbiri motor başlatmaz", async
     "/api/kanal/:kimlik/logo": "/api/kanal/easter-egg-lab/logo",
     "/api/bolum/:bolum": "/api/bolum/ornek",
     "/api/bolum/:bolum/olaylar": "/api/bolum/ornek/olaylar",
+    "/api/bolum/:bolum/medya/:anahtar": "/api/bolum/ornek/medya/contact",
   };
   const yollar = app.routes.filter((r) => r.method === "GET" && r.path.startsWith("/api/")).map((r) => r.path);
   expect(yollar.filter((yol) => yol.includes(":")).sort()).toEqual(Object.keys(ornekler).sort());
@@ -252,6 +253,7 @@ it("kilitliyken kayıtlı GET API uçlarının hiçbiri motor başlatmaz", async
   expect(yollar).toContain("/api/oncelik");
   expect(yollar).toContain("/api/uretim");
   expect(yollar).toContain("/api/kanallar");
+  expect(yollar).toContain("/api/bolumler");
   expect(yollar).toEqual(expect.arrayContaining(["/api/animasyon/siniflar", "/api/animasyon/oner", "/api/animasyon/seri"]));
   expect(yollar).toEqual(expect.arrayContaining(["/api/youtube", "/api/youtube/bagla"]));
   for (const yol of ["/api/uretim", "/api/is/:ad/yayin/oner", "/api/is/:ad/yayin/secim"]) {
@@ -263,7 +265,7 @@ it("kilitliyken kayıtlı GET API uçlarının hiçbiri motor başlatmaz", async
     if (yol.startsWith("/api/muzik")) {
       expect.soft(yanit.status, yol).toBe(423);
       expect.soft(await yanit.json(), yol).toEqual({ hata: KILIT_ILETISI });
-    } else if (yol.startsWith("/api/animasyon/") || yol.startsWith("/api/bolum/")) {
+    } else if (yol.startsWith("/api/animasyon/") || yol.startsWith("/api/bolum/") || yol === "/api/bolumler") {
       expect.soft(yanit.status, yol).toBe(409);
       expect.soft(await yanit.json(), yol).toMatchObject({ kod: "uretim_turu" });
     } else if (yol.startsWith("/api/oyun") || yol === "/api/kanal/:kimlik/logo") {
@@ -1195,8 +1197,9 @@ describe("uygulamaKur", () => {
     expect(s.sinirlar.yayin_oner.sure_sn).toBe(120);
     expect(s.sinirlar).toMatchObject({
       bid_oner: { sure_sn: 180 }, bid_arastirma: { sure_sn: 180 }, bid_seri: { sure_sn: 120 },
+      bid_stil: { sure_sn: 120 }, bid_metin: { sure_sn: 120 },
     });
-    expect(Object.keys(s.sinirlar)).toHaveLength(12);
+    expect(Object.keys(s.sinirlar)).toHaveLength(14);
   });
 
   it("ajan_bolumu_yoksa_enjekte_ajanla_acilir: ajan bölümü silinmişse enjekte (test) ajanıyla açılır", () => {
@@ -1518,8 +1521,8 @@ describe("ajan modelleri", () => {
     const d = (await r.json()) as { modeller: unknown[]; genel: string; asamalar: Record<string, unknown>; asama_adlari: Record<string, string>; gecerli: Record<string, string> };
     expect(d.genel).toBe(OPUS);
     expect(d.modeller).toHaveLength(3);
-    expect(d.asamalar).toMatchObject({ bid_oner: null, bid_arastirma: null, bid_seri: null });
-    expect(Object.keys(d.asamalar)).toHaveLength(12);
+    expect(d.asamalar).toMatchObject({ bid_oner: null, bid_arastirma: null, bid_seri: null, bid_stil: null, bid_metin: null });
+    expect(Object.keys(d.asamalar)).toHaveLength(14);
     expect(d.asama_adlari.kurgu_bak).toBe("Son bakış");
     expect(d.gecerli.metin).toBe(OPUS);
   });

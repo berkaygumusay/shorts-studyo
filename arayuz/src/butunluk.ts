@@ -447,14 +447,19 @@ export class Butunluk {
     this.#kilitle(neden);
   }
 
-  async korumali<T>(izinli: Izin[], is: () => Promise<T>): Promise<T> {
+  async korumali<T>(izinli: Izin[], is: () => Promise<T>, ekKorunanlar: string[] = []): Promise<T> {
     if (this.#kilitli) throw new Kilitli(KILIT_ILETISI);
     if (this.#calisiyor) throw new Error("bütünlük denetimi iç içe çağrıldı");
     this.#calisiyor = true;
     try {
       // İzinli yollar ajan çalışmadan önce sabitlenir.
       const izinKoklari = cozIzinler(izinli);
-      const once = this.anlikGoruntuAl();
+      const goruntu = () => {
+        const sonuc = this.anlikGoruntuAl();
+        for (const [yol, imza] of yollariTara(ekKorunanlar, fs.readFileSync, this.#worktrees)) sonuc.set(yol, imza);
+        return sonuc;
+      };
+      const once = goruntu();
       let deger!: T;
       let hata: unknown;
       let basarisiz = false;
@@ -466,7 +471,7 @@ export class Butunluk {
       }
       let sonuc: Sonuc;
       try {
-        sonuc = karsilastirCozulmus(once, this.anlikGoruntuAl(), izinKoklari);
+        sonuc = karsilastirCozulmus(once, goruntu(), izinKoklari);
       } catch (e) {
         this.#kilitle("bütünlük denetimi tamamlanamadı"); // doğrulanamayan bütünlük bozuk sayılır
         throw new Error(`bütünlük denetimi tamamlanamadı: ${(e as Error).message}`, { cause: e });
