@@ -45,7 +45,7 @@ struct UretimEkraniTestleri {
 
     @Test func hataEylemleriMevcutOturumCagrilariylaSinirli() throws {
         let kod = try uretimKaynagi()
-        for yasak in ["URLSession", "URLRequest", "Istemci", "api.", "/api/", "POST", "ucretli", "ücretli",
+        for yasak in ["URLSession", "URLRequest", "Istemci", "api.", "/api/", "POST",
                       "metinOnayla", "konuSec", "cekimYeniden", "confirmationDialog(", ".alert(", ".sheet("] {
             #expect(!kod.contains(yasak), "\(yasak)")
         }
@@ -56,7 +56,29 @@ struct UretimEkraniTestleri {
         let cagrilar = desen.matches(in: hataKodu, range: NSRange(hataKodu.startIndex..<hataKodu.endIndex, in: hataKodu)).compactMap {
             Range($0.range(at: 1), in: hataKodu).map { String(hataKodu[$0]) }
         }
-        #expect(Set(cagrilar) == ["surdur", "raporuAc", "yeniKesif"])
+        #expect(Set(cagrilar) == ["raporuAc", "yeniKesif"])
+        #expect(hataKodu.contains("o.surdurEtkin, surdurTiklandi"))
         #expect(hataKodu.contains(".birincil"))
+    }
+
+    @Test func ucretli_surdur_cagrisi_yalniz_onay_sayfasinin_birincil_eyleminde() throws {
+        let kod = try uretimKaynagi()
+        let dugme = try #require(kod.range(of: #"birincil: "Onayla ve sürdür""#))
+        let eylem = try #require(kod.range(of: "onayla: { o.surdur(metinSha: onay.metinSha) }"))
+        let sayfa = try #require(kod.range(of: "AnimasyonOnaySayfasi("))
+        #expect(sayfa.lowerBound < dugme.lowerBound && dugme.lowerBound < eylem.lowerBound)
+
+        let kaynaklar = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/ShortsStudyo")
+        let dosyalar = try #require(FileManager.default.enumerator(at: kaynaklar, includingPropertiesForKeys: nil))
+        let desen = try NSRegularExpression(pattern: #"\.surdur\s*\(\s*metinSha\s*:"#)
+        var cagrilar: [String] = []
+        for case let yol as URL in dosyalar where yol.pathExtension == "swift" {
+            let kaynak = try String(contentsOf: yol, encoding: .utf8)
+            let sayi = desen.numberOfMatches(in: kaynak, range: NSRange(kaynak.startIndex..<kaynak.endIndex, in: kaynak))
+            cagrilar.append(contentsOf: Array(repeating: yol.lastPathComponent, count: sayi))
+        }
+        #expect(cagrilar == ["UretimEkrani.swift"])
     }
 }

@@ -75,7 +75,7 @@ struct OnizlemeTestleri {
         }
     }
 
-    @Test(arguments: ["uretim-hata", "uretim-kontrol-hata", "rapor"])
+    @Test(arguments: ["uretim-hata", "uretim-kontrol-hata", "uretim-surdur-ucretli", "rapor"])
     func uretimHataOnizlemeleriKayitli(ad: String) {
         #expect(Onizleme.ekranlar.contains(ad))
         #expect(Onizleme.ayristir([ad, "a.png"])?.ad == ad)

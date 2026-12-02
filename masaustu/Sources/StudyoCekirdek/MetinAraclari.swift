@@ -31,6 +31,16 @@ public func jsKirp(_ metin: String) -> String {
     return String(u[bas..<son])
 }
 
+/// Dondurma satır sonlarını eşitler ve JS boşluklarını kırpar. Motor, Cartesia'ya göndermeden önce Python `strip()` uygular.
+public func seslendirmeKarakterSayisi(_ metin: String?) -> Int? {
+    guard let metin else { return nil }
+    let donmus = jsKirp(metin.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n"))
+    let karakterler = donmus.unicodeScalars
+    let dolu: (Unicode.Scalar) -> Bool = { !$0.properties.isWhitespace && !(0x1C...0x1F).contains($0.value) }
+    guard let bas = karakterler.firstIndex(where: dolu), let son = karakterler.lastIndex(where: dolu) else { return nil }
+    return karakterler[bas...son].count
+}
+
 /// Metnin ilk cümlesi (işaret dahil; baştaki boşluk atılır). Cümle sonu yoksa tüm metin.
 public func ilkCumle(_ metin: String) -> String {
     let m = String(metin.unicodeScalars[basBosluguSonu(metin)...])

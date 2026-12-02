@@ -171,6 +171,12 @@ public struct IlerlemeSatiri: Equatable, Sendable {
     public var oran: Double
 }
 
+public struct UcretliSurdurOnayi: Equatable, Sendable {
+    fileprivate let kayit: IsKaydi
+    public let metinSha: String
+    public let karakterSayisi: Int?
+}
+
 @MainActor @Observable
 public final class UretimOturumu {
     public let ad: String
@@ -181,6 +187,8 @@ public final class UretimOturumu {
     public let sonKareYukleyici: SonKareYukleyici
     public let rapor: RaporOturumu
     public private(set) var bilgi: String?
+    private var acilanSurdurOnayi: UcretliSurdurOnayi?
+    private var surdurOnayiIcinEnAzOkuma = 0
 
     @ObservationIgnored private let api: StudyoAPI
     @ObservationIgnored private let model: StudyoModeli   // güçlü: başarı kapanışları oturum bırakılsa da `yenile()`'yi kaybetmesin
@@ -203,11 +211,18 @@ public final class UretimOturumu {
             self?.yukleyici.yenile()
         }
         durdurIstegi.hataTepkisi = yenile
-        surdurIstegi.hataTepkisi = yenile
+        surdurIstegi.hataTepkisi = { [weak self] durum in
+            if durum == 409, let self {
+                self.surdurOnayiniKapat()
+                self.surdurOnayiIcinEnAzOkuma = self.yukleyici.okumaSayisi + 1
+            }
+            yenile(durum)
+        }
     }
 
     /// Yükleyicinin en son yanıtının anahtarını iki kapıya bildirir (görünüm her yeni yanıtta ve bağlanırken çağırır).
     public func yanitUygula() {
+        if acilanSurdurOnayi != nil, surdurOnayi == nil { surdurOnayiniKapat() }
         guard let k = yukleyici.veri?.kayit else { return }
         durdurmaSirasiDegisti()
         surdurIstegi.anahtarDegisti(uretimIstekAnahtari(ad: ad, kayit: k))
@@ -215,8 +230,9 @@ public final class UretimOturumu {
         if rapor.acik && !raporDugmesiGorunur { rapor.kapat() }
     }
 
-    /// Ekran bırakılırken rapor ve bekleyen kontrol okuması kapatılır.
+    /// Ekran bırakılırken açık sayfalar ve bekleyen kontrol okuması kapatılır.
     public func kapat() {
+        surdurOnayiniKapat()
         sonKareYukleyici.durdur()
         hataKontrolOkumasi?.durdur()
         hataKontrolOkumasi = nil
@@ -358,7 +374,20 @@ public final class UretimOturumu {
     public var durdurGorunur: Bool { kayit.map(durdurulabilir) == true || !bekleyenYanKosular.isEmpty }
     public var durdurEtkin: Bool { durdurGorunur && !kapali }
     public var surdurGorunur: Bool { serit?.eylem == .surdur }
-    public var surdurEtkin: Bool { surdurGorunur && !kapali }
+    public var surdurEtkin: Bool { surdurGorunur && !kapali && !(surdurOnayiIcinKayitEski && yukleyici.okuyor) }
+    private var surdurOnaySha: String? {
+        guard let kayit, kayit.asama == .uretim, kayit.adimlar[.seslendir] != .bitti,
+              let sha = kayit.onayliMetinSha, !sha.isEmpty else { return nil }
+        return sha
+    }
+    public var surdurUcretliMi: Bool { surdurOnaySha != nil }
+    private var surdurOnayiIcinKayitEski: Bool { surdurUcretliMi && yukleyici.okumaSayisi < surdurOnayiIcinEnAzOkuma }
+    public var surdurOnayi: UcretliSurdurOnayi? {
+        guard let onay = acilanSurdurOnayi, onay.kayit == kayit,
+              onay.karakterSayisi == seslendirmeKarakterSayisi(veri?.onayliMetin) else { return nil }
+        return onay
+    }
+    public var surdurOnayiEtkin: Bool { surdurEtkin && surdurOnayi?.karakterSayisi != nil }
     public var yeniKesifGorunur: Bool { serit?.eylem == .yeniKesif }
     public var yeniKesifEtkin: Bool { yeniKesifGorunur && !kilitli }
     public var raporDugmesiGorunur: Bool { serit?.rapor == true || hataKontrolRaporu != nil }
@@ -386,8 +415,23 @@ public final class UretimOturumu {
     }
 
     public func surdur() {
-        guard surdurEtkin else { return }
+        guard surdurEtkin, !surdurUcretliMi else { return }
         gonder(surdurIstegi, diger: durdurIstegi, { api, ad in await api.surdur(ad: ad) })
+    }
+
+    public func surdurOnayiniAc() {
+        guard surdurEtkin, surdurOnayi == nil, let kayit, let sha = surdurOnaySha else { return }
+        // Çakışmadan sonraki okuma başarısızsa yeni onay yerine okumayı yeniden dene.
+        if surdurOnayiIcinKayitEski { yukleyici.yenile(); return }
+        acilanSurdurOnayi = UcretliSurdurOnayi(kayit: kayit, metinSha: sha, karakterSayisi: seslendirmeKarakterSayisi(veri?.onayliMetin))
+    }
+
+    public func surdurOnayiniKapat() { acilanSurdurOnayi = nil }
+
+    public func surdur(metinSha: String) {
+        guard surdurOnayiEtkin, surdurOnayi?.metinSha == metinSha, surdurOnaySha == metinSha else { return }
+        surdurOnayiniKapat()
+        gonder(surdurIstegi, diger: durdurIstegi, { api, ad in await api.surdur(ad: ad, metinSha: metinSha) })
     }
 
     private func gonder<T: Sendable>(_ kapi: TekIstek, diger: TekIstek,

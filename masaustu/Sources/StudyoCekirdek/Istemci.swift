@@ -126,6 +126,7 @@ public protocol StudyoAPI: AnimasyonAPI {
     func durdur(ad: String) async -> ApiSonuc<IsKaydi>
     func durdurSonucu(ad: String) async -> DurdurSonucu
     func surdur(ad: String) async -> ApiSonuc<IsKaydi>
+    func surdur(ad: String, metinSha: String) async -> ApiSonuc<IsKaydi>
     func isMedyasi(ad: String, anahtar: String) async -> ApiSonuc<Data>
     func medya(ad: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data>
     func oyunKucukResmi(yol: String) async -> ApiSonuc<Data>
@@ -218,6 +219,10 @@ public extension StudyoAPI {
         case .tamam(let durum, let kayit): return .tamam(durum: durum, kayit: kayit, uyari: nil)
         case .hata(let durum, let ileti): return .hata(durum: durum, ileti: ileti)
         }
+    }
+
+    func surdur(ad: String, metinSha: String) async -> ApiSonuc<IsKaydi> {
+        .hata(durum: 422, ileti: "Ücretli seslendirme onayı sunulamıyor")
     }
 
     func isSilmeOnizlemesi(ad: String) async -> ApiSonuc<SilmeOnizlemesi> { .hata(durum: 404, ileti: "yok") }
@@ -742,7 +747,20 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
         return .tamam(durum: yanit.durum, kayit: kayit, uyari: uyari)
     }
     public func surdur(ad: String) async -> ApiSonuc<IsKaydi> {
-        await adli(ad) { await post(IsKaydi.self, "/api/is/\(ad)/surdur", Optional<Bos2>.none) }
+        await adli(ad) {
+            // Boş bayt dizisi istek kurucusunun varsayılan `{}` gövdesini eklemesini önler.
+            await coz(IsKaydi.self, istek("POST", adres("/api/is/\(ad)/surdur"), govde: Data()))
+        }
+    }
+
+    public func surdur(ad: String, metinSha: String) async -> ApiSonuc<IsKaydi> {
+        struct Govde: Encodable {
+            let metin_sha256: String
+            let ucretli_onay = true
+        }
+        return await adli(ad) {
+            await post(IsKaydi.self, "/api/is/\(ad)/surdur", Govde(metin_sha256: metinSha))
+        }
     }
 
     public static let MEDYA_COK_BUYUK = "medya çok büyük"
