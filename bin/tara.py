@@ -23,6 +23,7 @@ import json
 import re
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 import oyun as oyunmod
@@ -125,8 +126,46 @@ def islenenler(oyun=None):
     return ids, konular
 
 
+def etiketleri_tara(sorgu, bugun):
+    """Her video başlığı bir etikete en çok bir oy verir."""
+    try:
+        sonuc = calis(["yt-dlp", f"ytsearch40:{sorgu}", "--flat-playlist", "--print",
+                       "%(upload_date)s\t%(title)s"], zaman=45)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    if sonuc.returncode:
+        return []
+
+    sayac = Counter()
+    yazimlar = {}
+    tarihsiz = set()
+    for satir in sonuc.stdout.splitlines():
+        tarih, ayirac, baslik = satir.partition("\t")
+        if not ayirac:
+            continue
+        try:
+            gun = gun_farki(tarih.strip(), bugun) if re.fullmatch(r"[0-9]{8}", tarih.strip()) else None
+        except ValueError:
+            gun = None
+        if gun is not None and not 0 <= gun <= 30:
+            continue
+        gorulen = set()
+        for etiket in re.findall(r"(?<!\w)#\w{1,50}(?!\w)", baslik):
+            anahtar = etiket.casefold()
+            if anahtar in gorulen:
+                continue
+            gorulen.add(anahtar)
+            yazimlar.setdefault(anahtar, etiket)
+            sayac[anahtar] += 1
+            if gun is None:
+                tarihsiz.add(anahtar)
+    return [{"etiket": yazimlar[e], "sayi": n, **({"tarih_bilinmiyor": True} if e in tarihsiz else {})}
+            for e, n in sayac.most_common(20)]
+
+
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--etiketler", metavar="SORGU")
     ap.add_argument("--n", type=int, default=8)
     ap.add_argument("--gun", type=int, default=None)
     ap.add_argument("--oyun")
@@ -137,6 +176,9 @@ def main():
     ap.add_argument("--detay", type=int, default=60)
     ap.add_argument("--azami-sure", type=int, default=900)
     a = ap.parse_args()
+    if a.etiketler is not None:
+        print(json.dumps(etiketleri_tara(a.etiketler, dt.date.today()), ensure_ascii=False))
+        return
     ayar = json.loads((MOTOR / "ayar.json").read_text())
     oyun = oyunmod.oyun_bilgisi({"oyun": {"ad": a.oyun, "kisa_ad": a.kisa_ad, "takma_adlar": a.takma,
                                           "yayinci": a.yayinci}} if a.oyun else {})

@@ -1,6 +1,6 @@
 import type { z } from "zod";
 
-export type AjanAsamasi = "tur" | "konu" | "metin" | "metin_duzelt" | "metin_denetle" | "kurgu" | "kurgu_duzelt" | "kurgu_bak";
+export type AjanAsamasi = "tur" | "konu" | "metin" | "metin_duzelt" | "metin_denetle" | "kurgu" | "kurgu_duzelt" | "kurgu_bak" | "yayin_oner";
 
 export type AsamaSiniri = { azami_tur: number; sure_sn: number; butce_usd: number };
 export type AjanSinirlari = Record<AjanAsamasi, AsamaSiniri>;

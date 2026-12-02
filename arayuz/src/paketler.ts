@@ -1,10 +1,13 @@
 // Uygulamanın üretmediği `inceleme/<tarih>-<ad>/` paketlerinin SALT OKUNUR görünümü (komut satırıyla üretilmiş videolar).
-// Hiçbir yol dosya yazmaz, oluşturmaz, taşımaz; paket içeriği güvenilmez ajan çıktısıdır.
+// Paket içeriği güvenilmez ajan çıktısıdır. Yalnız açık yayın seçimi YAYIN.md dosyasına yazılır.
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { CEKIMLER_AZAMI, guvenliIsDizini } from "./cekimler-oku.js";
 import { duzOku, duzOkuSinirli, ekJsonOku, EK_AZAMI, kes } from "./is-ekleri.js";
+import { Reddedildi } from "./hatalar.js";
+import { jsonYaz, metinYaz } from "./yan-kosu.js";
+import { seciliBasliklar, YAYIN_SECIM_DOSYASI, yayinSecimiOku, yayinTaslagiOku, yayinVaryasyonlariOku, type YayinSecimi, type YayinSecimKaydi } from "./yayin-verisi.js";
 import { paketMedyaYolu } from "./medya.js";
 import type { PaketAyrintisi, PaketOzeti, Yayin } from "./tipler.js";
 import { gercekYol, type Kokler } from "./yollar.js";
@@ -174,23 +177,35 @@ const NOTLAR = "## Notlar";
  * (varsayılan metin uydurulmaz). Sonuç güvenilmez ajan metnidir: yorumlanmaz, yalnız 64 KB'ye kesilir.
  */
 export function yayinAyristir(metin: string): Yayin | null {
+  return yayinBelgesi(metin)?.yayin ?? null;
+}
+
+function yayinBelgesi(metin: string) {
   const satirlar = metin.split(/\r?\n/);
   const bolumler = new Map<string, string[]>();
   let simdiki: string[] | null = null;
-  const sira: { baslik: string; bilinen: boolean }[] = []; // `## ` başlıkları, görüldükleri sırayla
-  for (const s of satirlar) {
-    if (s.startsWith("## ")) {
+  const sira: { baslik: string; bilinen: boolean; konum: number }[] = [];
+  let citIcinde = false;
+  let citAcildi = false;
+  for (const [konum, s] of satirlar.entries()) {
+    if (s.startsWith("## ") && !citIcinde) {
       const baslik = s.trimEnd();
+      citAcildi = baslik !== ACIKLAMA && baslik !== YORUM;
       if (baslik === BASLIKLAR || baslik === ACIKLAMA || baslik === YORUM) {
         if (bolumler.has(baslik)) return null; // yinelenen bölüm belirsizdir
         simdiki = [];
         bolumler.set(baslik, simdiki);
-        sira.push({ baslik, bilinen: true });
+        sira.push({ baslik, bilinen: true, konum });
       } else {
         simdiki = null;
-        sira.push({ baslik, bilinen: false });
+        sira.push({ baslik, bilinen: false, konum });
       }
       continue;
+    }
+    if (citIcinde && s === "```") citIcinde = false;
+    else if (!citAcildi && /^```[^`]*$/.test(s)) {
+      citAcildi = true;
+      citIcinde = true;
     }
     simdiki?.push(s);
   }
@@ -221,7 +236,11 @@ export function yayinAyristir(metin: string): Yayin | null {
   const aciklama = citliBlok(ac);
   const sabitYorum = citliBlok(yr);
   if (aciklama === null || sabitYorum === null) return null;
-  return { basliklar: basliklar.map(kes), aciklama: kes(aciklama), sabit_yorum: kes(sabitYorum) };
+  return {
+    yayin: { basliklar: basliklar.map(kes), aciklama: kes(aciklama), sabit_yorum: kes(sabitYorum) },
+    satirlar,
+    sira,
+  };
 }
 
 /** İlk çit satırı ile son çit satırı arası; çit çifti yoksa null. Çitten önce/sonra yalnız boş satır olabilir. */
@@ -244,7 +263,6 @@ const KaynakSozlugu = z.record(z.string(), z.unknown());
 const TabloKaynaklari = z.object({ kaynaklar: KaynakSozlugu });
 const PaketBilgisi = z.object({ kaynaklar: z.array(z.unknown()).optional(), muzik_gecici: z.boolean().optional() });
 const IzinKaydi = z.object({ url: z.string().min(1), istek_tarihi: z.string().nullish(), cevap: z.string().nullish() });
-const Hashtagler = z.object({ hashtag: z.array(z.string()) });
 const KapakListesi = z.object({ adaylar: z.array(z.unknown()).max(6) });
 const KapakAdayi = z.object({ sira: z.number().int().min(1).max(6), zaman: z.number().nonnegative(), netlik: z.number().nonnegative() });
 
@@ -307,11 +325,26 @@ function kapakAdaylariOku(paket: string, ad: string) {
   return [...adaylar.entries()].sort(([a], [b]) => a - b).map(([, aday]) => aday);
 }
 
-export function yayinPaketiOku(k: Kokler, ad: string, paket: string) {
+export function yayinPaketiOku(k: Kokler, ad: string, paket: string, bekleyen?: YayinSecimi) {
   const dizin = guvenliIsDizini(k, ad);
   const yayin = duzOkuSinirli(path.join(paket, "YAYIN.md"), YAYIN_AZAMI);
   const metin = yayin === null ? null : yayinAyristir(yayin.toString("utf8"));
-  const hashtag = dizin === null ? [] : Hashtagler.safeParse(ekJsonOku(path.join(dizin, "paket.json"))).data?.hashtag ?? [];
+  const taslak = yayinTaslagiOku(dizin);
+  const tabanBasliklar = taslak?.basliklar?.length === 3 ? taslak.basliklar : metin?.basliklar ?? [];
+  const tabanAciklama = taslak?.aciklama ?? metin?.aciklama ?? "";
+  const tabanHashtag = taslak?.hashtag ?? [];
+  const secili = bekleyen ?? yayinSecimiOku(dizin) ?? taslak?.secim;
+  const secim = {
+    baslik: secili?.baslik ?? tabanBasliklar[0] ?? "",
+    aciklama: secili?.aciklama ?? tabanAciklama,
+    hashtag: secili?.hashtag ?? tabanHashtag,
+    kapak: secili?.kapak ?? 1,
+  };
+  const varyasyonlar = yayinVaryasyonlariOku(dizin) ?? {
+    basliklar: tabanBasliklar,
+    aciklamalar: [tabanAciklama],
+    hashtag: tabanHashtag.map((etiket) => ({ etiket, neden: "", kaynak: "konu" as const })),
+  };
   const altyazi = duzOkuSinirli(path.join(paket, `${ad}.srt`), 256 * 1024);
   const kayitlar = izinKayitlariOku(k);
   const izinler = isKaynaklari(dizin, paketBilgisiOku(paket)?.kaynaklar).map((kaynak) => {
@@ -324,10 +357,65 @@ export function yayinPaketiOku(k: Kokler, ad: string, paket: string) {
     return { ...kaynak, durum, istek_tarihi: kayit?.istek_tarihi ?? null, cevap };
   });
   return {
-    ...(metin ?? { basliklar: [], aciklama: "", sabit_yorum: "" }),
-    hashtag,
+    basliklar: secili ? seciliBasliklar(tabanBasliklar, secili.baslik) : metin?.basliklar ?? tabanBasliklar,
+    aciklama: secili ? seciliAciklama(metin?.aciklama ?? "", secili) : metin?.aciklama ?? tabanAciklama,
+    sabit_yorum: metin?.sabit_yorum ?? taslak?.sabit_yorum ?? "",
+    hashtag: secim.hashtag,
+    varyasyonlar,
+    secim,
     altyazi_srt: altyazi?.toString("utf8") ?? null,
     kapak_adaylari: kapakAdaylariOku(paket, ad),
     izinler,
   };
+}
+
+// Paketleyicinin ürettiği künye ve yayıncı bilgisini açıklama gövdesi değişse de koru.
+export function seciliAciklama(eski: string, secim: YayinSecimi, etiketleriEkle = true): string {
+  const kunye = /(?:^|\n\n)(Clips:\n(?:- [^\n]*\n)*\nNot affiliated with [^\n]+ Gameplay clips belong to their creators and are used in short excerpts with credit\.)(?=\n|$)/u.exec(eski)?.[1];
+  const govde = secim.aciklama;
+  if (!kunye && !etiketleriEkle) return govde;
+  return [
+    govde,
+    ...(kunye && !govde.includes(kunye) ? [kunye] : []),
+    ...(etiketleriEkle ? [secim.hashtag.join(" ")] : []),
+  ].filter((s) => s !== "").join("\n\n");
+}
+
+function yayinMetniniHazirla(paket: string, dizin: string, secim: YayinSecimi) {
+  const yol = path.join(paket, "YAYIN.md");
+  const eski = duzOkuSinirli(yol, YAYIN_AZAMI);
+  const taslak = yayinTaslagiOku(dizin);
+  let belge = eski === null ? null : yayinBelgesi(eski.toString("utf8"));
+  if (eski === null && fs.lstatSync(yol, { throwIfNoEntry: false }) === undefined && taslak?.basliklar?.length === 3 && taslak.sabit_yorum) {
+    const basliklar = taslak.basliklar.map((b, i) => `${i + 1}. ${b}`);
+    belge = yayinBelgesi([
+      "# YAYIN", "", BASLIKLAR, "", ...basliklar, "", ACIKLAMA, "", "```", taslak.aciklama ?? "", "```", "",
+      YORUM, "", "```", taslak.sabit_yorum, "```", "",
+    ].join("\n"));
+  }
+  if (belge === null) throw new Reddedildi("YAYIN.md okunamadı");
+
+  const { yayin, satirlar, sira } = belge;
+  const basliklar = seciliBasliklar(taslak?.basliklar?.length === 3 ? taslak.basliklar : yayin.basliklar, secim.baslik);
+  const aciklama = seciliAciklama(yayin.aciklama, secim);
+  for (let i = sira.length - 1; i >= 0; i--) {
+    const { baslik, konum } = sira[i]!;
+    const icerik = baslik === BASLIKLAR ? basliklar.map((b, j) => `${j + 1}. ${b}`) :
+      baslik === ACIKLAMA ? ["```", aciklama, "```"] : null;
+    if (icerik !== null) satirlar.splice(konum + 1, (sira[i + 1]?.konum ?? belge.satirlar.length) - konum - 1, "", ...icerik, "");
+  }
+  return { yol, eski, yeni: satirlar.join("\n") };
+}
+
+export function yayinMetniniGuncelle(paket: string, dizin: string, secim: YayinSecimKaydi, secimiKaydet = false): void {
+  const { yol, eski, yeni } = yayinMetniniHazirla(paket, dizin, secim);
+  metinYaz(yol, yeni);
+  if (!secimiKaydet) return;
+  try {
+    jsonYaz(path.join(dizin, YAYIN_SECIM_DOSYASI), secim);
+  } catch (h) {
+    if (eski === null) fs.rmSync(yol, { force: true });
+    else metinYaz(yol, eski);
+    throw h;
+  }
 }

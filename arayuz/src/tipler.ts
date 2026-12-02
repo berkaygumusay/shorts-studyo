@@ -163,7 +163,8 @@ const OlayEkleri = z.discriminatedUnion("cesit", [
     kanal: KisaVideoMetni,
     url: KisaVideoMetni,
     kucuk_resim_url: z.string(),
-  }).refine((v) => v.kucuk_resim_url === `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`, { path: ["kucuk_resim_url"] }),
+  }).refine((v) => v.url === `https://www.youtube.com/watch?v=${v.id}`, { path: ["url"] })
+    .refine((v) => v.kucuk_resim_url === `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`, { path: ["kucuk_resim_url"] }),
   z.object({ cesit: z.literal("kesif_asamasi"), asama: z.string() }),
   z.object({ cesit: z.literal("son_kare"), medya_anahtari: z.literal("son-kare"), uretim_zamani: z.iso.datetime({ offset: true }) }),
   z.object({

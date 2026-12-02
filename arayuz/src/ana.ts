@@ -147,6 +147,7 @@ export const AjanAyariSemasi = z.strictObject({
     kurgu: AsamaSiniriSemasi,
     kurgu_duzelt: AsamaSiniriSemasi,
     kurgu_bak: AsamaSiniriSemasi,
+    yayin_oner: AsamaSiniriSemasi.default({ azami_tur: 10, sure_sn: 120, butce_usd: 1 }),
   }),
 });
 

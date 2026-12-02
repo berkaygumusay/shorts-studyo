@@ -152,6 +152,7 @@
   }
  },
  "yayin": {
+  "sabit_hashtag": [],
   "otomatik_yukleme": false,
   "not": "Yükleme yalnız kullanıcı onayıyla, elle."
  },

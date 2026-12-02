@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AjanModelleri } from "../src/ajan-modelleri.js";
-import type { Butunluk } from "../src/butunluk.js";
+import { Butunluk } from "../src/butunluk.js";
 import { metniDondur } from "../src/dondur.js";
 import { isYaz } from "../src/durum.js";
 import { IsAkisi } from "../src/is-akisi.js";
@@ -15,6 +15,7 @@ import { Oturum } from "../src/oturum.js";
 import { OlayYayini, Rezervasyon, Sira } from "../src/sira.js";
 import { sunucuyuKur, type IsArayuzu, type KesifArayuzu } from "../src/sunucu.js";
 import { IsKaydiSemasi, KesifSemasi, type IsKaydi } from "../src/tipler.js";
+import { SahteAjan } from "./yardimci/sahte-ajan.js";
 import { OZELLIKLER } from "../src/yetenekler.js";
 import type { Kokler } from "../src/yollar.js";
 
@@ -32,24 +33,31 @@ let kilitli: boolean;
 let app: ReturnType<typeof sunucuyuKur>;
 let sira: Sira;
 
-function kur(ek: { bakimSiniri?: { azamiGirdi?: number; azamiMs?: number } } = {}, kuyruk = new Sira()): void {
+function kur(
+  ek: { bakimSiniri?: { azamiGirdi?: number; azamiMs?: number } } = {},
+  kuyruk = new Sira(),
+  yayinTest?: { ajan: SahteAjan; tara: ReturnType<typeof vi.fn<(arg: string[]) => string>> },
+): void {
   sira = kuyruk;
   const degerler = [TOKEN, CEREZ];
   const oturum = new Oturum(() => degerler.shift() ?? "d4".repeat(32));
   oturum.degistir(TOKEN);
-  const motor = new Motor(k, async () => ({ kod: 0, err: "", out: JSON.stringify({
-    ...ornek("muzik"), ogeler: ornek("muzik").ogeler.map((oge: object) => ({ ...oge, tur: "muzik" })),
-  }) }), {});
+  const motor = new Motor(k, async (_komut, arg) => ({
+    kod: 0, err: "", out: yayinTest?.tara(arg) ?? JSON.stringify({
+      ...ornek("muzik"), ogeler: ornek("muzik").ogeler.map((oge: object) => ({ ...oge, tur: "muzik" })),
+    }),
+  }), {});
   const butunluk = { get kilitli() { return kilitli; }, get kilitNedeni() { return null; } };
   const yayin = new OlayYayini();
-  const akis = new IsAkisi({ k, motor, sira, yayin, butunluk: butunluk as Butunluk,
-    rezervasyon: new Rezervasyon(), ajan: { calistir: async () => { throw new Error("salt okunur test"); } },
+  const akis = new IsAkisi({ k, motor, sira, yayin, butunluk: yayinTest ? new Butunluk(k) : butunluk as Butunluk,
+    rezervasyon: new Rezervasyon(), ajan: yayinTest?.ajan ?? { calistir: async () => { throw new Error("salt okunur test"); } },
     diskBosGb: () => 12.5, kesifOku: () => null });
   const is = {
     listele: () => Object.keys(kayitlar),
     oku: (ad: string) => (ad in kayitlar ? (kayitlar[ad] as unknown as IsKaydi) : null),
     taslakOku: () => ornek("is").taslak,
     durdur: akis.durdur.bind(akis),
+    yayinOner: (ad: string) => akis.yayinOner(ad),
     onayliMetinOku: akis.onayliMetinOku.bind(akis),
     cekimYenidenDurumu: akis.cekimYenidenDurumu.bind(akis),
     varyantlarOku: akis.varyantlarOku.bind(akis),
@@ -167,7 +175,7 @@ describe("yetenekler", () => {
   });
   it("uygulanan v3 anahtarları bildirilir", async () => {
     const g = await json("/api/yetenekler");
-    expect(g.ozellikler).toEqual(expect.arrayContaining(["asama_sureleri", "kontrol_yapisal", "cekimler", "bakim", "yukleme_kaydi", "ayni_konu_coklu", "paralel_uretim", "uygulamadan_yukle", "canli_surec"]));
+    expect(g.ozellikler).toEqual(expect.arrayContaining(["asama_sureleri", "kontrol_yapisal", "cekimler", "bakim", "yukleme_kaydi", "ayni_konu_coklu", "paralel_uretim", "uygulamadan_yukle", "canli_surec", "yayin_varyasyonlari"]));
     expect(g.ozellikler).toEqual([...OZELLIKLER]);
   });
 });
@@ -606,6 +614,68 @@ describe("ornekler/v3 sözleşmesi (örnek anahtar kümesi = gerçek yanıt)", (
       coz();
       await calisan;
     }
+  });
+
+  it("yayın ajanını sırada çalıştırır ve yalnız taramada bulunanları güncel sayar", async () => {
+    const ad = "rdr2-ornek-konu";
+    const dizin = path.join(k.isler, ad);
+    const paket = path.join(k.inceleme, "2026-11-27-" + ad);
+    const onayli = "Look inside RDR2. Follow the tracks.";
+    const kayit = IsKaydiSemasi.parse(bitenIs({ paket }));
+    const onayli_metin_sha = metniDondur(k, ad, onayli, []);
+    isYaz(k, ad, { ...kayit, onayli_metin_sha });
+    kayitlar[ad] = kayit;
+    const mevcut = { basliklar: ["RDR2 A", "RDR2 B", "RDR2 C"], aciklama: "Eski", sabit_yorum: "Yorum", hashtag: ["#Oyun"] };
+    dosya(path.join(dizin, "paket.json"), JSON.stringify(mevcut));
+    dosya(path.join(paket, "YAYIN.md"), "");
+    dosya(path.join(k.depo, "ayar.json"), JSON.stringify({ yayin: { sabit_hashtag: ["#Kanal1"] } }));
+    const gecerli = {
+      basliklar: ["RDR2 Tracks", "RDR2 Trail", "RDR2 Clue"],
+      aciklamalar: ["Follow the tracks.", "Look at the trail."],
+      hashtag: [{ etiket: "#Gercek", kaynak: "guncel", neden: "Tarama" }, { etiket: "#Konu", kaynak: "guncel", neden: "Uydurma tarama" }],
+    };
+    const ajan = new SahteAjan({ yayin_oner: [
+      { cikti: gecerli },
+      { cikti: { ...gecerli, aciklamalar: ["Tek açıklama"] } },
+      { cikti: { ...gecerli, basliklar: ["Oyun yok", "RDR2 Trail", "RDR2 Clue"] } },
+    ] });
+    const tara = vi.fn(() => JSON.stringify([{ etiket: "#Gercek", sayi: 2, tarih_bilinmiyor: true }]));
+    kur({}, new Sira(), { ajan, tara });
+    const sonuc = path.join(dizin, "yayin-varyasyonlari.json");
+    const beklenen = { ...gecerli, hashtag: [gecerli.hashtag[0]] };
+    let coz!: () => void;
+    const blok = new Promise<void>((c) => { coz = c; });
+    const calisan = sira.ekle("is:baska", () => blok);
+    const oner = () => ist(`/api/is/${ad}/yayin/oner`, { method: "POST", govde: {} });
+    try {
+      expect((await oner()).status).toBe(202);
+      expect(sira.bekleyenler()).toEqual([`yayin_oner:${ad}`]);
+      expect((await json("/api/kuyruk")).bekleyenler).toEqual(expect.arrayContaining([
+        expect.objectContaining({ etiket: `yayin_oner:${ad}`, tur: "yayin_oner", ad }),
+      ]));
+      expect(ajan.cagrilar).toHaveLength(0);
+    } finally {
+      coz();
+      await calisan;
+      await sira.bosalt();
+    }
+    expect(tara.mock.calls).toEqual([[["tara", `--etiketler=${kayit.oyun.kisa_ad} ${kayit.baslik}`]]]);
+    expect(ajan.cagrilar[0]).toMatchObject({
+      asama: "yayin_oner", oturum: null,
+      girdi: {
+        oyun: kayit.oyun, tur: kayit.tur, baslik: kayit.baslik, metin: onayli.trim() + "\n",
+        mevcut_paket: mevcut, guncel_etiketler: [{ etiket: "#Gercek", sayi: 2, tarih_bilinmiyor: true }],
+        sabit_hashtag: ["#Kanal1"],
+      },
+    });
+    expect(JSON.parse(fs.readFileSync(sonuc, "utf8"))).toEqual(beklenen);
+    expect((await json(`/api/is/${ad}/yayin`)).varyasyonlar).toEqual(beklenen);
+    for (const _ of [0, 1]) {
+      expect((await oner()).status).toBe(202);
+      await sira.bosalt();
+      expect(JSON.parse(fs.readFileSync(sonuc, "utf8"))).toEqual(beklenen);
+    }
+    expect(ajan.cagrilar).toHaveLength(3);
   });
 
   async function kosu(): Promise<Record<string, [unknown, unknown]>> {

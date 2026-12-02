@@ -53,7 +53,8 @@ const AZAMI_GIRDI = 80;
 const AZAMI_SURE = 900;
 const OLAY_AZAMI = 200;
 const KONTROL_KARAKTERI = /[\u0000-\u001f\u007f]/u;
-const YASAKLI_KARAKTER = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
+const YASAKLI_KARAKTER = /[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029]/u;
+const VIDEO_METNI_YASAKLARI = new RegExp(YASAKLI_KARAKTER.source, "gu");
 const DINLENME_DURUMLARI: ReadonlySet<Kesif["durum"]> = new Set(["oyun_bekliyor", "tur_bekliyor", "konu_bekliyor", "hata"]);
 const BASE36 = "0123456789abcdefghijklmnopqrstuvwxyz";
 const KONU_BEKLENIYOR = "konu seçimi bekleniyor";
@@ -76,6 +77,7 @@ function kisalt(m: string): string {
 }
 
 function videoMetni(metin: string): string {
+  metin = metin.replace(VIDEO_METNI_YASAKLARI, "");
   if (metin.length <= 300) return metin;
   return metin.slice(0, 300).replace(/[\uD800-\uDBFF]$/u, "");
 }
@@ -533,7 +535,7 @@ export class KesifAkisi {
         if (!Object.hasOwn(taramaVideolari, v.id) && /^[A-Za-z0-9_-]{11}$/u.test(v.id)) {
           this.olay(kimlik, "motor", "tarama videosu bulundu", {
             cesit: "bulunan_video", id: v.id, baslik: videoMetni(v.baslik), kanal: videoMetni(v.kanal),
-            url: videoMetni(v.url), kucuk_resim_url: `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`,
+            url: `https://www.youtube.com/watch?v=${v.id}`, kucuk_resim_url: `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`,
           });
         }
         taramaVideolari[v.id] = v;

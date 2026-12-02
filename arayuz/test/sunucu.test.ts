@@ -246,7 +246,9 @@ it("kilitliyken kayıtlı GET API uçlarının hiçbiri motor başlatmaz", async
   expect(yollar).toContain("/api/oncelik");
   expect(yollar).toContain("/api/uretim");
   expect(yollar).toEqual(expect.arrayContaining(["/api/youtube", "/api/youtube/bagla"]));
-  expect(app.routes.some((r) => r.method === "POST" && r.path === "/api/uretim")).toBe(true);
+  for (const yol of ["/api/uretim", "/api/is/:ad/yayin/oner", "/api/is/:ad/yayin/secim"]) {
+    expect(app.routes.some((r) => r.method === "POST" && r.path === yol)).toBe(true);
+  }
 
   for (const yol of yollar) {
     const yanit = await ist(ornekler[yol] ?? yol);
@@ -397,7 +399,7 @@ describe("uç noktalar", () => {
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({ surum: 3, ozellikler: [...OZELLIKLER] });
     expect(OZELLIKLER).toEqual(expect.arrayContaining(["onceki_videolar", "ajan_modelleri", "yukleme_kaydi"]));
-    expect(OZELLIKLER.at(-1)).toBe("canli_surec");
+    expect(OZELLIKLER.at(-1)).toBe("yayin_varyasyonlari");
   });
 
   it("OZELLIKLER: anahtar biçimi ve tekrarsızlık", () => {
@@ -1176,7 +1178,8 @@ describe("uygulamaKur", () => {
     const ham = JSON.parse(fs.readFileSync(GERCEK_AYAR, "utf8")) as { ajan: unknown };
     const s = AjanAyariSemasi.parse(ham.ajan);
     expect(s.sinirlar.kurgu_bak.sure_sn).toBe(300);
-    expect(Object.keys(s.sinirlar)).toHaveLength(8);
+    expect(s.sinirlar.yayin_oner.sure_sn).toBe(120);
+    expect(Object.keys(s.sinirlar)).toHaveLength(9);
   });
 
   it("ajan_bolumu_yoksa_enjekte_ajanla_acilir: ajan bölümü silinmişse enjekte (test) ajanıyla açılır", () => {
@@ -1498,7 +1501,7 @@ describe("ajan modelleri", () => {
     const d = (await r.json()) as { modeller: unknown[]; genel: string; asamalar: Record<string, unknown>; asama_adlari: Record<string, string>; gecerli: Record<string, string> };
     expect(d.genel).toBe(OPUS);
     expect(d.modeller).toHaveLength(3);
-    expect(Object.keys(d.asamalar)).toHaveLength(8);
+    expect(Object.keys(d.asamalar)).toHaveLength(9);
     expect(d.asama_adlari.kurgu_bak).toBe("Son bakış");
     expect(d.gecerli.metin).toBe(OPUS);
   });

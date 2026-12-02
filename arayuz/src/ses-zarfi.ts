@@ -1,3 +1,4 @@
+import { setImmediate } from "node:timers/promises";
 import type { BilinenOlayEki } from "./tipler.js";
 
 type SesZarfi = Extract<BilinenOlayEki, { cesit: "ses_zarfi" }>;
@@ -5,13 +6,15 @@ const TEPE_AZAMI = 600;
 const PCM_ALT_TURU = "0100000000001000800000aa00389b71";
 
 /** WAVE PCM, ffmpeg'in 24 bit WAVE_FORMAT_EXTENSIBLE çıktısı dahil. */
-export function sesZarfi(wav: Buffer): SesZarfi | null {
+export async function sesZarfi(wav: Buffer): Promise<SesZarfi | null> {
   if (wav.length < 12 || wav.toString("ascii", 0, 4) !== "RIFF" || wav.toString("ascii", 8, 12) !== "WAVE") return null;
   const riffSonu = wav.readUInt32LE(4) + 8;
   if (riffSonu > wav.length) return null;
   let bicim: Buffer | undefined;
   let ses: Buffer | undefined;
+  let parca = 0;
   for (let bas = 12; bas + 8 <= riffSonu;) {
+    if (++parca % 4096 === 0) await setImmediate();
     const ad = wav.toString("ascii", bas, bas + 4);
     const boyut = wav.readUInt32LE(bas + 4);
     const son = bas + 8 + boyut;
@@ -38,7 +41,12 @@ export function sesZarfi(wav: Buffer): SesZarfi | null {
   const aralikPaydasi = aralikMs * hiz;
   const tepe: number[] = Array(Math.ceil(kareler * 1000 / aralikPaydasi)).fill(0);
   const olcek = 2 ** (bit - 1);
+  let sonrakiDurak = 64 * 1024;
   for (let kare = 0; kare < kareler; kare++) {
+    if (kare * kareBoyutu >= sonrakiDurak) {
+      await setImmediate();
+      sonrakiDurak = kare * kareBoyutu + 64 * 1024;
+    }
     const indis = Math.floor(kare * 1000 / aralikPaydasi);
     let enYuksek = tepe[indis]!;
     for (let baytKonumu = kare * kareBoyutu, son = baytKonumu + kareBoyutu; baytKonumu < son; baytKonumu += bayt) {

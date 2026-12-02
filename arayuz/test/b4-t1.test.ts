@@ -88,6 +88,9 @@ describe("yayın paketi", () => {
       expect(await r.json()).toMatchObject({ kod: "is_bitmedi" });
     }
     expect((await istek("/api/is/yok/yayin")).status).toBe(404);
+    const oneri = await istek("/api/is/suruyor/yayin/oner", {});
+    expect(oneri.status).toBe(409);
+    expect(await oneri.json()).toMatchObject({ kod: "is_bitmedi" });
   });
 
   it("paketin metnini, işin hashtaglerini ve en güncel izin durumlarını döndürür", async () => {
@@ -107,12 +110,58 @@ describe("yayın paketi", () => {
     expect(await json("/api/is/hazir/yayin")).toEqual({
       basliklar: ["Bir", "İki", "Üç"], aciklama: "Paket açıklaması", sabit_yorum: "Yorum", hashtag: ["#RDR2"], altyazi_srt: alt,
       kapak_adaylari: [{ zaman: 2, medya: "/api/is/hazir/medya/kapak-1", netlik: 183.2 }],
+      varyasyonlar: { basliklar: ["Bir", "İki", "Üç"], aciklamalar: ["Paket açıklaması"], hashtag: [{ etiket: "#RDR2", neden: "", kaynak: "konu" }] },
+      secim: { baslik: "Bir", aciklama: "Paket açıklaması", hashtag: ["#RDR2"], kapak: 1 },
       izinler: kaynaklar.map((x, i) => ({ ...x, durum: ["istenmedi", "istendi", "izin", "ret", "izin", "ret", "ret"][i], istek_tarihi: i ? TARIH : null, cevap: cevaplar[i - 1] ?? null })),
     });
     yaz(path.join(p, "hazir.srt"), "X".repeat(256 * 1024));
     expect((await json("/api/is/hazir/yayin")).altyazi_srt).toHaveLength(256 * 1024);
     fs.appendFileSync(path.join(p, "hazir.srt"), "X");
     expect((await json("/api/is/hazir/yayin")).altyazi_srt).toBeNull();
+  });
+
+  it("seçimi bellekte birleştirir, sonra YAYIN.md ve iş seçimini günceller", async () => {
+    const p = bitmis("hazir");
+    const dizin = path.join(k.isler, "hazir");
+    const yayinMd = path.join(p, "YAYIN.md");
+    yaz(yayinMd, [
+      "# YAYIN", "", "## Başlık önerileri", "", "1. Bir", "2. İki", "3. Üç", "",
+      "## Açıklama taslağı", "", "```", "Paket açıklaması", "", "Clips:",
+      "- A: https://example.invalid/a", "", "Not affiliated with Yayıncı. Gameplay clips belong to their creators and are used in short excerpts with credit.",
+      "", "#Eski", "```", "", "## Sabit yorum önerisi", "", "```", "Yorum", "```", "", "## Notlar", "", "- Not", "",
+    ].join("\n"));
+    yaz(path.join(dizin, "paket.json"), JSON.stringify({ basliklar: ["Bir", "İki", "Üç"], aciklama: "Asıl açıklama", sabit_yorum: "Yorum", hashtag: ["#Eski"] }));
+    const sec = "/api/is/hazir/yayin/secim";
+    for (const hatali of [
+      { baslik: "x".repeat(101) }, { baslik: "baş\nlık" }, { aciklama: "x".repeat(5001) }, { aciklama: "```" },
+      { hashtag: ["#Alt_Çizgi"] }, { hashtag: ["#" + "x".repeat(40)] },
+      { hashtag: Array(16).fill("#a") }, { kapak: 0 }, { kapak: 7 }, { kapak: 1.5 },
+    ]) expect((await istek(sec, hatali)).status).toBe(400);
+    const blok = ertelenmis();
+    const kosu = sira.ekle("is:bir-baska-is", () => blok.soz);
+    try {
+      expect(await json(sec, { baslik: "İki", kapak: 2 })).toMatchObject({ baslik: "İki", aciklama: "Asıl açıklama", kapak: 2 });
+      expect(await json(sec, { aciklama: "Yeni\n## Ayrıntı", hashtag: ["#Türkçe42"] })).toEqual({
+        baslik: "İki", aciklama: "Yeni\n## Ayrıntı", hashtag: ["#Türkçe42"], kapak: 2,
+      });
+      expect((await json("/api/is/hazir/yayin")).secim).toMatchObject({ baslik: "İki", kapak: 2, hashtag: ["#Türkçe42"] });
+      expect(fs.existsSync(path.join(dizin, "yayin-secim.json"))).toBe(false);
+      expect(fs.readFileSync(yayinMd, "utf8")).toContain("1. Bir");
+    } finally {
+      blok.coz();
+      await kosu;
+      await sira.bosalt();
+    }
+    expect(JSON.parse(fs.readFileSync(path.join(dizin, "yayin-secim.json"), "utf8"))).toMatchObject({ kapak: 2 });
+    const yayin = await json("/api/is/hazir/yayin");
+    expect(yayin.basliklar).toEqual(["İki", "Bir", "Üç"]);
+    expect(yayin.varyasyonlar.basliklar).toEqual(["Bir", "İki", "Üç"]);
+    expect(yayin.varyasyonlar.aciklamalar).toEqual(["Asıl açıklama"]);
+    expect(yayin.aciklama).toContain("Yeni\n## Ayrıntı\n\nClips:");
+    expect(yayin.aciklama).toContain("#Türkçe42");
+    expect(yayin.aciklama).not.toContain("#Eski");
+    expect(yayin.sabit_yorum).toBe("Yorum");
+    expect(fs.readFileSync(yayinMd, "utf8")).toContain("## Notlar\n\n- Not");
   });
 
   it("işte ve arşivde JPEG sunar, dosya ve ara dizin bağlarını reddeder", async () => {

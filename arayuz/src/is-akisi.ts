@@ -7,8 +7,8 @@ import { type Ajan, type AjanAsamasi } from "./ajan.js";
 import { KILIT_ILETISI, type Butunluk, type Izin } from "./butunluk.js";
 import { CEKIM_YENIDEN_DOSYASI, CekimYenilemesi, cekimYenidenBekliyor, cekimYenidenSonucuYaz } from "./cekim-yeniden.js";
 import { CEKIMLER_AZAMI, cekimlerOku, donmusTabloOku, guvenliIsDizini, kaynakAnaliziOkuyucu, tabloKaynaklariVar, videoKimligi } from "./cekimler-oku.js";
-import { cekimMuziginiHazirla, cekimleriDogrula, cekimleriKur, ffprobeBoyut, ffprobeSure, metniDondur, onayliMetniDogrula, paketiKur, sfxDosyasi, type BoyutOlcer, type KapiUyarisi, type SureOlcer } from "./dondur.js";
-import { kancayiAyir, kelimeAzamiOku, metinSorunu, oyunBilgisi, type OyunHam } from "./kanca.js";
+import { cekimMuziginiHazirla, cekimleriDogrula, cekimleriKur, ffprobeBoyut, ffprobeSure, metinKontrol, metniDondur, onayliMetniDogrula, PaketHashtag, paketiKur, sfxDosyasi, type BoyutOlcer, type KapiUyarisi, type SureOlcer } from "./dondur.js";
+import { adDeseni, kancayiAyir, kelimeAzamiOku, metinSorunu, oyunBilgisi, type OyunHam } from "./kanca.js";
 import { gecis, isListele, isOku, isSiliniyor, isYaz, olayEkle, sifirla, taslakOku as taslakDosyasiOku, taslakYaz } from "./durum.js";
 import { AjanCiktiHatasi, AjanOturumYokHatasi, AjanSinirHatasi, AltyapiHatasi, Bulunamadi, Cakisma, DiskDolu, GecersizGirdi, KapiIhlali, Kilitli, MotorHatasi, Reddedildi } from "./hatalar.js";
 import { hazirlikAc, hazirlikKapat, hazirligiTasi, tasimaGunluguYolu, type HazirlikAlani } from "./hazirlik-alani.js";
@@ -31,6 +31,8 @@ import { duzDosyayiKopyala, jsonOku, jsonYaz, paketiDegistir, yanKosuDizininiDen
 import { CekimYenidenSonuc, VARYANT_AD_SONEKI, VARYANT_DOSYASI, VaryantKimligi, varyantArtiklariniSil, varyantDosyasiniOku, varyantIsAdi, varyantMetni, varyantlariEskit, type CekimYenidenDurumu, type VaryantKaydi } from "./varyantlar.js";
 import { anlatimZamanlariniDogrula, zamanAlanlariniEsle, zamanDizisiniEsle, zamanEsle } from "./varyant-zaman.js";
 import type { UretimAyari } from "./uretim-ayari.js";
+import { yayinPaketiOku, yayinMetniniGuncelle } from "./paketler.js";
+import { YAYIN_VARYASYON_DOSYASI, YayinVaryasyonlari, yayinSecimiOku, yayinTaslagiOku } from "./yayin-verisi.js";
 import { adGecerli, AZAMI_DISK_GB, gercekYol, icinde, isYolu, type Kokler } from "./yollar.js";
 
 export type IsAkisiBagimliliklari = {
@@ -288,6 +290,70 @@ export class IsAkisi {
     } catch {
       return null;
     }
+  }
+
+  yayinOner(ad: string): void {
+    this.kilitDenetle();
+    this.yayinIcinBitmisIs(ad);
+    const etiket = `yayin_oner:${ad}`;
+    if (isKosusuVar(this.b.sira, ad)) throw new Cakisma("işte çalışan ya da sırada bekleyen koşu var", "kullanimda");
+
+    void this.b.sira.ekle(etiket, async (sinyal) => {
+      this.kilitDenetle();
+      sinyal.throwIfAborted();
+      const { kayit, paket } = this.yayinIcinBitmisIs(ad);
+      const dizin = this.taslakIsDizini(ad);
+      const metin = this.onayliMetinOku(ad, false);
+      const { oyun, tur, baslik } = kayit;
+      const mevcut = yayinPaketiOku(this.b.k, ad, paket);
+      const taslak = yayinTaslagiOku(dizin);
+      const secim = yayinSecimiOku(dizin) ?? taslak?.secim;
+      const mevcut_paket = {
+        basliklar: secim ? mevcut.basliklar : taslak?.basliklar ?? mevcut.basliklar,
+        aciklama: secim?.aciklama ?? taslak?.aciklama ?? mevcut.aciklama,
+        sabit_yorum: taslak?.sabit_yorum ?? mevcut.sabit_yorum,
+        hashtag: secim?.hashtag ?? taslak?.hashtag ?? mevcut.hashtag,
+      };
+      const ayar = z.object({ yayin: z.object({ sabit_hashtag: z.array(PaketHashtag) }) });
+      const sabit_hashtag = ayar.safeParse(depoAyariOku(this.b.k.depo)).data?.yayin.sabit_hashtag ?? [];
+      try {
+        if (metin === null) throw new Reddedildi("onaylı metin bulunamadı");
+        const guncel_etiketler = await this.b.motor.guncelEtiketleriTara(`${oyun.kisa_ad} ${baslik}`, sinyal);
+        const { cikti } = await this.ajanCalistir(ad, "yayin_oner", {
+          oyun, tur, baslik, metin, mevcut_paket, guncel_etiketler, sabit_hashtag,
+        }, YayinVaryasyonlari, null, sinyal);
+        sinyal.throwIfAborted();
+        this.kilitDenetle();
+        const oyunAdi = adDeseni(oyun);
+        for (const baslik of cikti.basliklar) {
+          metinKontrol(baslik, "baslik", false, true);
+          if (!oyunAdi.test(baslik)) throw new Reddedildi("yayın önerisinin başlığında oyun adı yok");
+        }
+        for (const aciklama of cikti.aciklamalar) metinKontrol(aciklama, "aciklama", true, true);
+        for (const { neden } of cikti.hashtag) metinKontrol(neden, "hashtag nedeni", false, true);
+        const taranan = new Set(guncel_etiketler.map(({ etiket }) => etiket.toLowerCase()));
+        const hashtag = cikti.hashtag.filter((h) => h.kaynak === "konu" || taranan.has(h.etiket.toLowerCase()));
+        jsonYaz(path.join(dizin, YAYIN_VARYASYON_DOSYASI), { ...cikti, hashtag });
+        this.olay(ad, "durum", "yayın önerileri hazır");
+      } catch (h) {
+        if (h instanceof KapiIhlali) {
+          const sinif = ihlaliSinifla({ islerGercek: this.#islerGercek, isler: this.b.k.isler, ad, ihlal: h });
+          if (sinif.disarida) this.b.butunluk.kilitle(`ajan başka işin ya da kök kayıtların dosyalarına dokundu (${ad})`);
+          this.kurbanlariIsaretle(sinif.kurbanlar, ad);
+          this.yaz(ad, { ...kayit, kurcalandi: true }, false, false);
+        }
+        if (!sinyal.aborted) this.olay(ad, "hata", "yayın önerileri oluşturulamadı");
+      }
+    }).catch(() => undefined);
+  }
+
+  private yayinIcinBitmisIs(ad: string) {
+    const kayit = this.varOlan(ad, false);
+    if (kayit.asama !== "bitti" || kayit.durum !== "bitti" || !kayit.paket) {
+      throw new Cakisma("iş henüz paketlenmedi", "is_bitmedi");
+    }
+    this.kurcalandiDenetle(kayit);
+    return { kayit, paket: muzikDegisimPaketYolu(this.b.k, ad, kayit.paket).paket };
   }
 
   taslakIste(ad: string): IsKaydi {
@@ -565,7 +631,7 @@ export class IsAkisi {
     // Depolanan kayıt döner (tahmin değil): iptalin sonucunu koşunun kendisi yazar.
     if (sira.iptal(etiket)) return structuredClone(this.bellek.get(ad) ?? kayit);
     let iptal = false;
-    for (const tur of ["taslak", "muzik-degisim", "cekim-yeniden"]) {
+    for (const tur of ["taslak", "muzik-degisim", "cekim-yeniden", "yayin_oner"]) {
       if (sira.iptal(`${tur}:${ad}`)) iptal = true;
     }
     const varyantOneki = `varyant:${ad}:`;
@@ -769,6 +835,9 @@ export class IsAkisi {
       const yeniPaket = await motor.paket(ad, sinyal, kosu.paketAra, tarih);
       sinyal.throwIfAborted();
       this.muzikDegisimKapisi(ad, guncel);
+      const dizin = this.taslakIsDizini(ad);
+      const yayinSecimi = yayinSecimiOku(dizin);
+      if (yayinSecimi) yayinMetniniGuncelle(yeniPaket, dizin, yayinSecimi);
       kosu.asamayiYaz("paket_hazir", yeniPaket);
       paketiDegistir(paket, kosu.paketAra, yeniPaket, ad, () => {
         this.yaz(ad, { ...guncel, paket, muzik_secim: secim }, true, false);
@@ -945,6 +1014,8 @@ export class IsAkisi {
       const yeniPaket = await motor.paket(ad, sinyal, islem.paketAra, tablo.tarih);
       sinyal.throwIfAborted();
       this.bitmisIsKapisi(ad, guncel);
+      const yayinSecimi = yayinSecimiOku(dizin);
+      if (yayinSecimi) yayinMetniniGuncelle(yeniPaket, dizin, yayinSecimi);
       const degisti = cekimler_sha !== tablo.sha;
       paketiDegistir(tablo.paket, islem.paketAra, yeniPaket, ad, () => {
         this.yaz(ad, { ...guncel, paket: tablo.paket }, true, false);
@@ -1540,13 +1611,13 @@ export class IsAkisi {
     };
   }
 
-  private anlatimZarfiniKaydet(ad: string, onKosu: boolean): void {
+  private async anlatimZarfiniKaydet(ad: string, onKosu: boolean): Promise<void> {
     const yol = path.join(isYolu(this.b.k, ad), "ses", "anlatim.wav");
     try {
       if (gercekYol(path.dirname(yol)) !== path.join(this.#islerGercek, ad, "ses")) return;
       const wav = duzDosyaOku(yol, undefined, 32 * 1024 * 1024);
       if (wav.tur !== "dosya" || wav.kesik) return;
-      const zarf = sesZarfi(wav.bytes);
+      const zarf = await sesZarfi(wav.bytes);
       if (zarf === null) return;
       const olay = { tur: "motor", adim: "sik", ileti: "anlatım ses zarfı", ek: zarf } as const;
       // Ön koşunun geçici numarası istemciye verilmez. Aktarımda asıl günlük numarasıyla yayınlanır.
@@ -2851,7 +2922,7 @@ export class IsAkisi {
           if (adim === "sik") await motor.sik(ad, sinyal);
           else await motor.zaman(ad, sinyal);
           if (adim === "sik") {
-            this.anlatimZarfiniKaydet(ad, onKosu !== undefined);
+            await this.anlatimZarfiniKaydet(ad, onKosu !== undefined);
             // Anlatım 59 sn'yi aşıyorsa kurguya (ajan + render) geçmeden metne dönülür. Ham süre, adım bitmeden ÖNCE
             // ölçülür ve yuvarlanmadan karşılaştırılır (59,04 sn 59,0'a yuvarlanıp geçmesin; ölçüm ile bitiş arasında çökme aralığı kalmasın).
             if (this.anlatimAsildi(ad)) return;

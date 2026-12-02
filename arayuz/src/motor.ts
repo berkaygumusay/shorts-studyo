@@ -7,6 +7,7 @@ import { GecersizGirdi, Kilitli, MotorHatasi } from "./hatalar.js";
 import { muzikKimligi, muzikKoku, muzikListesiCoz, type MuzikAlGirdisi, type MuzikListesi } from "./muzik.js";
 import type { OncelikKipi } from "./oncelik.js";
 import { DogrulamaKaydiSemasi, type DogrulamaKaydi, type Oyun } from "./tipler.js";
+import { GuncelEtiketler } from "./yayin-verisi.js";
 import { adGecerli, isYolu, motorOrtami, type Kokler } from "./yollar.js";
 
 export type Calistirici = (
@@ -407,6 +408,16 @@ export class Motor {
     const yol = satirlar.at(-1)?.slice(3).trim();
     if (!yol) throw new MotorHatasi("tara", 0, [], "tarama dosyası yolu çıktıda yok");
     return yol;
+  }
+
+  async guncelEtiketleriTara(sorgu: string, sinyal: AbortSignal) {
+    try {
+      const { out } = await this.basarili(["tara", `--etiketler=${sorgu}`], { sinyal });
+      return GuncelEtiketler.safeParse(JSON.parse(out)).data ?? [];
+    } catch (h) {
+      if (sinyal.aborted || h instanceof Kilitli) throw h;
+      return [];
+    }
   }
 
   async dogrula(oyun: Oyun, taramaYolu: string, ekKaynak: Record<string, string[]>, sinyal?: AbortSignal): Promise<DogrulamaKaydi[]> {

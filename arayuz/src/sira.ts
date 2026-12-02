@@ -220,10 +220,18 @@ export const kesifKanali = (kimlik: string): string => `kesif:${kimlik}`;
 // İş günlüğü 1'den başlar. JSON'dan imleç okuyan istemciler de bu değeri ilerleme saymaz.
 export const NUMARASIZ_OLAY = 0;
 
+type CanliBildirim = { k: Kokler; olay: Olay };
+type CanliPencere = {
+  bitis: number;
+  zamanlayici: NodeJS.Timeout;
+  bekleyen?: CanliBildirim;
+  renderSonu?: CanliBildirim;
+};
+
 export class OlayYayini {
   private aboneler = new Map<string, Set<(o: Olay) => void>>();
   private onKosuKokleri = new WeakSet<Kokler>();
-  private canliZamanlar = new Map<string, number>();
+  private canliPencereler = new Map<string, CanliPencere>();
   private onKosuKareKokleri = new Map<string, Kokler>();
 
   constructor(private readonly canliSaat: () => number = () => performance.now()) {}
@@ -238,14 +246,43 @@ export class OlayYayini {
 
   canliIsOlayi(k: Kokler, ad: string, olay: Omit<Olay, "sira" | "zaman">, zaman: Date): boolean {
     const ms = this.canliSaat();
-    for (const [eski, son] of this.canliZamanlar) {
-      if (ms - son >= 1000) this.canliZamanlar.delete(eski);
+    const bildirim = { k, olay: { ...olay, sira: NUMARASIZ_OLAY, zaman: zaman.toISOString() } };
+    const pencere = this.canliPencereler.get(ad);
+    if (pencere !== undefined) {
+      if (ms < pencere.bitis) {
+        // Kontrol hemen başlayabilir. İlk kontrol bildirimi render'ın son yüzde 100'ünü ezmesin.
+        if (olay.adim === "kur" && olay.ilerleme?.yuzde === 100) {
+          pencere.renderSonu = bildirim;
+          pencere.bekleyen = undefined;
+        } else {
+          pencere.bekleyen = bildirim;
+        }
+        return false;
+      }
+      clearTimeout(pencere.zamanlayici);
+      if (pencere.renderSonu !== undefined) {
+        this.canliYayinla(ad, pencere.renderSonu, ms, bildirim);
+        return false;
+      }
     }
-    if (this.canliZamanlar.has(ad)) return false;
-    this.canliZamanlar.set(ad, ms);
-    if (olay.ek?.cesit === "son_kare" && this.onKosuKokleri.has(k)) this.onKosuKareKokleri.set(ad, k);
-    this.yayinla(isKanali(ad), { ...olay, sira: NUMARASIZ_OLAY, zaman: zaman.toISOString() });
+    this.canliYayinla(ad, bildirim, ms);
     return true;
+  }
+
+  private canliYayinla(ad: string, { k, olay }: CanliBildirim, ms: number, bekleyen?: CanliBildirim): void {
+    const zamanlayici = setTimeout(() => {
+      const pencere = this.canliPencereler.get(ad);
+      this.canliPencereler.delete(ad);
+      if (pencere?.renderSonu !== undefined) {
+        this.canliYayinla(ad, pencere.renderSonu, this.canliSaat(), pencere.bekleyen);
+      } else if (pencere?.bekleyen !== undefined) {
+        this.canliYayinla(ad, pencere.bekleyen, this.canliSaat());
+      }
+    }, 1000);
+    zamanlayici.unref();
+    this.canliPencereler.set(ad, { bitis: ms + 1000, zamanlayici, bekleyen });
+    if (olay.ek?.cesit === "son_kare" && this.onKosuKokleri.has(k)) this.onKosuKareKokleri.set(ad, k);
+    this.yayinla(isKanali(ad), olay);
   }
 
   onKosuKareKoku(ad: string): Kokler | undefined {
@@ -254,6 +291,10 @@ export class OlayYayini {
 
   onKosuKaresiniBirak(k: Kokler, ad: string): void {
     if (this.onKosuKareKokleri.get(ad) === k) this.onKosuKareKokleri.delete(ad);
+    const pencere = this.canliPencereler.get(ad);
+    for (const bildirim of [pencere?.bekleyen, pencere?.renderSonu]) {
+      if (bildirim?.k === k && bildirim.olay.ek?.cesit === "son_kare") delete bildirim.olay.ek;
+    }
   }
 
   yayinla(kanal: string, olay: Olay): void {

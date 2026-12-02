@@ -672,7 +672,9 @@ describe("canlı tarama", () => {
         const yol = sonuc.out.trim().split("\n").at(-1)!.slice(3);
         const [ilk, ikinci] = fs.readFileSync(yol, "utf8").split("\n");
         const kayit = JSON.parse(ilk!);
-        kayit.videolar[0].baslik = baslik;
+        kayit.videolar[0].baslik = "\u202E" + baslik;
+        kayit.videolar[0].kanal = "K\u0007";
+        kayit.videolar[0].url = "https://example.invalid/yaniltici";
         fs.writeFileSync(yol, [JSON.stringify(kayit), ikinci, ilk].join("\n") + "\n");
       }
       return sonuc;

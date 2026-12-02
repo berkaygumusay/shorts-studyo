@@ -521,3 +521,29 @@ def test_son_kare_okura_atomik_degisir_ve_iki_saniye_siniri_var(kur_modul, tmp_p
     assert len(degisimler) == 1
     assert hedef.read_bytes().startswith(b"\xff\xd8")
     assert list(tmp_path.iterdir()) == [hedef]
+
+
+def test_son_kare_dizini_acilamazsa_render_devam_eder(is_dizini):
+    engel = is_dizini / "engel"
+    engel.write_text("dosya")
+    sonuc = kur(is_dizini, "--taslak", "--son-kare", str(engel / "son-kare.jpg"), "--ilerleme")
+    assert sonuc.returncode == 0, sonuc.stderr
+    assert "ILERLEME 100" in sonuc.stderr
+    assert "SON_KARE" not in sonuc.stderr
+
+
+def test_is_renderi_kanca_tablolari_bitince_100_olur(is_dizini):
+    import shutil
+
+    kanca = is_dizini / "kanca" / "1"
+    shutil.copytree(is_dizini, kanca, ignore=shutil.ignore_patterns("kanca"))
+    ortam = {"MOTOR_KUR_CANLI_DIZIN": str(is_dizini)}
+    ana = kur(is_dizini, **ortam)
+    ek = kur(kanca, **ortam)
+    assert ana.returncode == ek.returncode == 0, (ana.stderr, ek.stderr)
+    ana_yuzdeler = [float(x) for x in re.findall(r"^ILERLEME ([\d.]+)$", ana.stderr, re.M)]
+    ek_yuzdeler = [float(x) for x in re.findall(r"^ILERLEME ([\d.]+)$", ek.stderr, re.M)]
+    assert ana_yuzdeler and max(ana_yuzdeler) == 90
+    assert ek_yuzdeler == sorted(ek_yuzdeler)
+    assert 90 < ek_yuzdeler[0] < 100
+    assert ek_yuzdeler[-1] == 100 and ek_yuzdeler.count(100) == 1

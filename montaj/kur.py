@@ -1517,7 +1517,7 @@ def son_kare_yaz(yol, kare_oku):
                             akis.write(jpeg.tobytes())
                             akis.close()
                             os.replace(ara, yol)
-                            print("SON_KARE", file=sys.stderr, flush=True)
+                            canli_satir("SON_KARE")
                         finally:
                             ara.unlink(missing_ok=True)
         finally:
@@ -1761,6 +1761,27 @@ def onbellek_buda(dizin, parcalar, cekim_sayisi):
             pass
 
 
+CANLI_YAZMA_KILIDI = threading.Lock()
+
+
+def canli_satir(metin):
+    with CANLI_YAZMA_KILIDI:
+        sys.stderr.write(metin + "\n")
+        sys.stderr.flush()
+
+
+def canli_render_araligi(tablo_dizini, ana_dizin):
+    """motor.sh kur: ana tablo, sonra kanca/*/cekimler.json sırasıyla."""
+    kancalar = sorted(p.parent for p in (ana_dizin / "kanca").glob("*/cekimler.json")
+                      if not p.parent.name.startswith(".") and p.is_file())
+    if tablo_dizini == ana_dizin:
+        return (0, 90 if kancalar else 100)
+    if tablo_dizini in kancalar:
+        sira = kancalar.index(tablo_dizini)
+        return 90 + 10 * sira / len(kancalar), 90 + 10 * (sira + 1) / len(kancalar)
+    return None
+
+
 @contextmanager
 def canli_ilerleme(bas):
     durum = SimpleNamespace(tamam=bas, son=None)
@@ -1770,9 +1791,9 @@ def canli_ilerleme(bas):
         while not dur.wait(30):
             son = durum.son
             if son is None:
-                print("  render hazırlanıyor", file=sys.stderr)
+                canli_satir("  render hazırlanıyor")
             else:
-                print(f"  {durum.tamam:5.1f}/{son:.1f} sn", file=sys.stderr)
+                canli_satir(f"  {durum.tamam:5.1f}/{son:.1f} sn")
 
     izleyici = threading.Thread(target=bildir)
     basladi = False
@@ -1811,7 +1832,10 @@ def render(a, baglam, bas, son, araliklar, beklenen, durum):
     cikti.parent.mkdir(parents=True, exist_ok=True)
     dizin.mkdir(parents=True, exist_ok=True)
     if a.son_kare is not None:
-        a.son_kare.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            a.son_kare.parent.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            a.son_kare = None
     ara_cikti = yarim_yolu(cikti)
     liste_yolu = dizin / "liste.ffconcat"
     liste = yarim_yolu(liste_yolu)
@@ -1822,13 +1846,15 @@ def render(a, baglam, bas, son, araliklar, beklenen, durum):
     wav = ara / f"miks_{bas:g}-{son:g}.wav"
 
     tamamlanan_kare = 0
+    yuzde_bas, yuzde_son = a.ilerleme_araligi
 
     def ilerleme(parca):
         nonlocal tamamlanan_kare
         durum.tamam = min(son, durum.tamam + (parca.son - parca.bas) / baglam.fps)
         if a.ilerleme:
             tamamlanan_kare += parca.son - parca.bas
-            print(f"ILERLEME {min(99, tamamlanan_kare * 100 / beklenen):.1f}", file=sys.stderr, flush=True)
+            yuzde = yuzde_bas + (yuzde_son - yuzde_bas) * tamamlanan_kare / beklenen
+            canli_satir(f"ILERLEME {min(99.9, yuzde):.1f}")
 
     try:
         print("ses:", miks(baglam.T, baglam.cekimler, bas, son, wav), file=sys.stderr)
@@ -1836,12 +1862,12 @@ def render(a, baglam, bas, son, araliklar, beklenen, durum):
         birlestir(parcalar, baglam.fps, beklenen, wav, liste, ara_cikti)
         onbellek_buda(dizin, parcalar, len(baglam.cekimler))
         os.replace(ara_cikti, cikti)
-        if a.ilerleme:
-            print("ILERLEME 100", file=sys.stderr, flush=True)
     finally:
         for dosya in (liste, ara_cikti, *(parca.yarim for parca in parcalar)):
             dosya.unlink(missing_ok=True)
         sahipsiz_temizle(dizin / "parca.mp4", tumu=True)
+    if a.ilerleme and yuzde_son == 100:
+        canli_satir("ILERLEME 100")
     print(cikti)
 
 
@@ -1918,9 +1944,17 @@ def main():
 
     tablo_dizini = Path(a.tablo).resolve().parent
     canli_dizin = os.environ.get("MOTOR_KUR_CANLI_DIZIN")
-    if canli_dizin and Path(canli_dizin).resolve() == tablo_dizini:
-        a.ilerleme = True
-        a.son_kare = a.son_kare or Path("ara/cekim/son-kare.jpg")
+    a.ilerleme_araligi = (0, 100)
+    if canli_dizin:
+        ana_dizin = Path(canli_dizin).resolve()
+        if tablo_dizini == ana_dizin:
+            a.ilerleme = True
+            a.son_kare = a.son_kare or Path("ara/cekim/son-kare.jpg")
+        if not a.taslak and not a.cikti and a.bas == 0 and a.son is None:
+            aralik = canli_render_araligi(tablo_dizini, ana_dizin)
+            if aralik is not None:
+                a.ilerleme = True
+                a.ilerleme_araligi = aralik
     if a.son_kare is not None:
         a.son_kare = tablo_dizini / a.son_kare
 
