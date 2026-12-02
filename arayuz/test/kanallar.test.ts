@@ -40,7 +40,7 @@ function istek(yol: string, kanal?: string, govde?: object): Promise<Response> {
 }
 
 beforeEach(() => {
-  kok = fs.mkdtempSync(path.join(os.tmpdir(), "kanallar-"));
+  kok = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "kanallar-")));
   depo = path.join(kok, "depo");
   kanallar = path.join(kok, "kanal-tanimlari");
   fs.mkdirSync(depo);
@@ -86,12 +86,59 @@ describe("§4.23 kanal seçimi", () => {
     const bozuk = path.join(kanallar, "bozuk");
     fs.mkdirSync(bozuk);
     fs.writeFileSync(path.join(bozuk, "kanal.json"), "{");
+    const logo = path.join(depo, LOGO);
+    fs.mkdirSync(path.dirname(logo), { recursive: true });
+    fs.copyFileSync(path.join(DEPO, LOGO), logo);
     baslat();
     const r = await istek("/api/kanallar", "../yok");
     expect(r.status).toBe(200);
     const ornek = JSON.parse(fs.readFileSync(new URL("../ornekler/v3/kanallar.json", import.meta.url), "utf8"));
     expect(await r.json()).toEqual(ornek);
     expect(uyari).toHaveBeenCalledWith(expect.stringContaining("bozuk"));
+  });
+
+  it("varsayılan kesit kanalı MOTOR_ISLER ile verilen açılış kökünde çalışır", async () => {
+    ayarYaz("easter-egg-lab");
+    const isler = path.join(kok, "harici-isler");
+    baslat({ MOTOR_ISLER: isler });
+    expect(u?.k.isler).toBe(fs.realpathSync(isler));
+    for (const kanal of [undefined, "easter-egg-lab"]) {
+      const r = await istek("/api/durum", kanal);
+      expect(r.status).toBe(200);
+      expect(await r.json()).toMatchObject({ kanal: "easter-egg-lab", isler: [] });
+    }
+  });
+
+  it("bilinmeyen varsayılan için uyarır ve ilk kesit kanalını seçer", () => {
+    const uyari = vi.spyOn(console, "warn").mockImplementation(() => {});
+    ayarYaz("yok");
+    const bulunan = kanallariOku(depo, { MOTOR_KANALLAR: kanallar, ARAYUZ_TEST: "1" });
+    expect(bulunan.varsayilanKanal?.kimlik).toBe("easter-egg-lab");
+    expect(uyari).toHaveBeenCalledWith(expect.stringContaining("varsayılan"));
+  });
+
+  it("tam şemada geçersiz logo ve hashtag öğelerini uyarıyla atar", async () => {
+    const uyari = vi.spyOn(console, "warn").mockImplementation(() => {});
+    kanalYaz(kanallar, KESIT.kimlik, { ...KESIT, marka: { logo: "logo.webp", renkler: {} },
+      yayin: { ...KESIT.yayin, sabit_hashtag: ["#Örnek1", "eksik", "#alt_cizgi", "#" + "a".repeat(40)] } });
+    const bulunan = kanallariOku(depo, { MOTOR_KANALLAR: kanallar, ARAYUZ_TEST: "1" });
+    expect(bulunan.varsayilanKanal).toMatchObject({ marka: { logo: null }, yayin: { sabit_hashtag: ["#Örnek1"] } });
+    expect(uyari).toHaveBeenCalledWith(expect.stringContaining("logo"));
+    expect(uyari).toHaveBeenCalledWith(expect.stringContaining("hashtag"));
+  });
+
+  it.each(["tanim", "dizin"])("bütünlük kapısı kanal envanterini korur (%s)", async (degisiklik) => {
+    baslat();
+    const bolumler = path.join(kanallar, "before-it-drops", "bolumler");
+    fs.mkdirSync(bolumler);
+    await expect(u!.butunluk.korumali([], async () => {
+      fs.writeFileSync(path.join(bolumler, ".oner.json"), "{}");
+    })).resolves.toBeUndefined();
+    await expect(u!.butunluk.korumali([], async () => {
+      if (degisiklik === "tanim") fs.appendFileSync(path.join(kanallar, "plak-arkasi", "kanal.json"), "\n");
+      else fs.mkdirSync(path.join(kanallar, "yeni-kanal"));
+    })).rejects.toMatchObject({ depoDuzeyi: true });
+    expect(u!.butunluk.kilitli).toBe(true);
   });
 
   it("başlık yokken varsayılanı, geçersiz veya bilinmeyen başlıkta kanal_yok döndürür", async () => {
@@ -179,6 +226,11 @@ describe("kanal logosu", () => {
     kanalYaz(kanallar, "before-it-drops", { ...tanim, marka: { logo: "logo.svg" } });
     fs.writeFileSync(path.join(bid, "logo.svg"), "<svg/>");
     baslat();
+    const envanter = await (await istek("/api/kanallar")).json();
+    expect(envanter.kanallar).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kimlik: "easter-egg-lab", logo: "/api/kanal/easter-egg-lab/logo" }),
+      expect.objectContaining({ kimlik: "plak-arkasi", logo: null }),
+    ]));
     const r = await istek("/api/kanal/easter-egg-lab/logo", "bilinmeyen");
     expect(r.status).toBe(200);
     expect(r.headers.get("Content-Type")).toBe("image/png");
@@ -199,6 +251,8 @@ describe("kanal logosu", () => {
     fs.linkSync(path.join(kanallar, "depo.png"), path.join(bid, "sert-bag.jpg"));
     baslat();
     expect((await istek("/api/kanal/before-it-drops/logo")).status).toBe(404);
+    const envanter = await (await istek("/api/kanallar")).json();
+    expect(envanter.kanallar).toContainEqual(expect.objectContaining({ kimlik: "before-it-drops", logo: null }));
     expect((await istek("/api/kanal/..%2Fbefore-it-drops/logo")).status).toBe(404);
   });
 });

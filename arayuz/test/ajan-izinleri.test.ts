@@ -51,9 +51,24 @@ describe("ajan izinleri", () => {
     expect(ASAMA_ARACLARI).toEqual({
       tur: web, konu: web, metin: [...oku, ...web], metin_duzelt: [...oku, ...web], metin_denetle: [...oku, ...web],
       kurgu: oku, kurgu_duzelt: oku, kurgu_bak: oku, yayin_oner: [],
+      bid_oner: web, bid_arastirma: web, bid_seri: [],
     });
     expect(TUM_ARACLAR).toContain("Bash");
     for (const l of Object.values(ASAMA_ARACLARI)) for (const y of ["Bash", "Task", "Agent", "NotebookEdit", "Write", "Edit", "MultiEdit"]) expect(l).not.toContain(y);
+  });
+
+  it("BID web izni salt okunur, seri araçsızdır", () => {
+    for (const asama of ["bid_oner", "bid_arastirma", "bid_seri"] as const) {
+      const b = baglam(asama);
+      expect(b.okunur).toEqual([]);
+      expect(aracKarari(b, "Read", { file_path: "x.txt" })).toEqual(ret);
+      expect(aracKarari(b, "Write", { file_path: "x.txt" })).toEqual(ret);
+      expect(aracKarari(b, "WebSearch", { query: "x" })).toEqual(asama === "bid_seri" ? ret : izin);
+      expect(aracKarari(b, "WebFetch", { url: "https://example.com" })).toEqual(asama === "bid_seri" ? ret : izin);
+      for (const url of ["http://example.com", "https://127.0.0.1", "https://10.0.0.1"]) {
+        expect(aracKarari(b, "WebFetch", { url })).toEqual(ret);
+      }
+    }
   });
 
   it("read_izinli_ve_ret", () => {

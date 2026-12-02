@@ -58,7 +58,6 @@ const DEPO_GORELI = [
   "masaustu",
   "motor.sh",
   "ayar.json",
-  "kanallar/easter-egg-lab/kanal.json",
   "AGENTS.md",
   "CLAUDE.md",
   "install.sh",
@@ -82,9 +81,17 @@ const depoListesiWorktrees = new WeakMap<string[], string>();
 
 /** Motorun kendisi: ajan buralara dokunamaz; dokunursa sunucu kilitlenir. Olmayan yol atlanır. */
 export function depoKorunanlari(k: Kokler): string[] {
-  const yollar = depoAdaylari(k).filter((p) => fs.existsSync(p));
+  const yollar = [...depoAdaylari(k), ...kanalTanimYollari(path.join(gercekYol(k.depo), "kanallar"))]
+    .filter((p) => fs.existsSync(p));
   depoListesiWorktrees.set(yollar, claudeWorktrees(k.depo));
   return yollar;
+}
+
+// Yalnız tanım dosyaları izlenir. Boş bir kanal dizininde sonradan beliren tanım da yakalanır.
+function kanalTanimYollari(kok: string): string[] {
+  if (!fs.lstatSync(kok, { throwIfNoEntry: false })?.isDirectory()) return [];
+  return fs.readdirSync(kok, { withFileTypes: true }).filter((girdi) => girdi.isDirectory())
+    .map(({ name }) => path.join(kok, name, "kanal.json"));
 }
 
 /** Kök düzeyi: kuyruk, inceleme, keşif, işlenenler ve tüm işler. */
@@ -291,6 +298,7 @@ export function nedenTemizle(n: string): string {
 }
 
 export type ButunlukSecenekleri = {
+  kanallarKoku?: string;
   /**
    * Motorun çalıştırdığı araçların (bash, python3, uv, ffmpeg, ...) mutlak yolları: düz dosya olarak korunur
    * (stat imzası + ≤ 20 MB ise sha256). Değişimi depo düzeyi ihlaldir ve kilitler. Sembolik bağ ise bağın kendisi
@@ -315,6 +323,7 @@ export class Butunluk {
 
   readonly #ekDosyalar: string[];
   readonly #dizinListeleri: string[];
+  readonly #kanalDosyalari: string[];
   /** Depo kökünün gerçek yolu: kökün KENDİSİ (girdi adları) ve doğrudan altındaki dosyalar korunur. */
   readonly #depoGercek: string;
   readonly #worktrees: string;
@@ -363,8 +372,10 @@ export class Butunluk {
     this.#ekDosyalar = (secenek.ekKorunanlar ?? []).filter(kapsananSecenek).map(koklu).filter((y) => !worktreesYoluMu(y, this.#worktrees));
     // PATH dizininin gerçek yolu (son bileşen bağ olabilir; `koklu` son bileşeni izlemez).
     const yolDizinleri = (secenek.yolDizinleri ?? []).filter(kapsananSecenek).map(gercekYol).filter((y) => !worktreesYoluMu(y, this.#worktrees));
-    this.#dizinListeleri = [...yolDizinleri, this.#depoGercek];
-    this.#kilitYollari = new Set([...this.#ekDosyalar, ...this.#dizinListeleri]);
+    const kanallarKoku = koklu(secenek.kanallarKoku ?? path.join(k.depo, "kanallar"));
+    this.#kanalDosyalari = kanalTanimYollari(kanallarKoku);
+    this.#dizinListeleri = [...yolDizinleri, this.#depoGercek, kanallarKoku];
+    this.#kilitYollari = new Set([...this.#ekDosyalar, ...this.#kanalDosyalari, ...this.#dizinListeleri]);
     this.#kokYollari = new Set(kokKorunanlari(k).map(koklu));
   }
 
@@ -372,6 +383,13 @@ export class Butunluk {
   anlikGoruntuAl(): Goruntu {
     const dosyaOku: Okuyucu = (p) => fs.readFileSync(p);
     const g = yollariTara([...this.#yollar, ...this.#ekDosyalar], dosyaOku, this.#worktrees);
+    for (const yol of this.#kanalDosyalari) {
+      // Üst dizinlerden biri bağa dönüşürse hedefe bakmadan ihlal kaydet.
+      const imza = gercekYol(path.dirname(yol)) === path.dirname(yol)
+        ? imzala(yol, dosyaOku, false)
+        : { tur: "o" as const, imza: "bağlı kanal dizini", nlink: 1 };
+      if (imza !== null) g.set(yol, imza);
+    }
     ustDosyalariEkle(g, this.#depoGercek, dosyaOku);
     for (const d of this.#dizinListeleri) dizinListesiEkle(g, d, d === this.#depoGercek ? KOK_LISTESI_ATLANAN : ATLANAN, this.#worktrees);
     return g;

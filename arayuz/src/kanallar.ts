@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
+import { PaketHashtag } from "./dondur.js";
 import { ekJsonOku } from "./is-ekleri.js";
 import { adGecerli, gercekYol, goreliYolGecerli, icinde, type Kokler } from "./yollar.js";
 import { KanalKimligi as YoutubeKanalKimligi } from "./youtube/api.js";
@@ -12,10 +13,10 @@ const TemelKanal = z.looseObject({
   kimlik: KanalKimligi, ad: Dolu, kullanici_adi: Dolu.nullable(),
   platformlar: z.array(z.enum(["youtube-shorts", "instagram-reels"])),
   dil: Dolu, diller: z.array(Dolu),
-  marka: z.looseObject({ logo: Dolu.nullable(), renkler: z.record(z.string(), z.string().regex(/^#[\da-f]{6}$/i)) }),
+  marka: z.looseObject({ logo: z.string().nullable(), renkler: z.record(z.string(), z.string().regex(/^#[\da-f]{6}$/i)) }),
   yayin: z.looseObject({
     youtube_kanal_kimligi: YoutubeKanalKimligi.nullable(),
-    sabit_hashtag: z.array(z.string()), kategori: z.string(), cocuklara_ozel: z.boolean(),
+    sabit_hashtag: z.array(z.unknown()), kategori: z.string(), cocuklara_ozel: z.boolean(),
   }),
   kesit: z.looseObject({ kokler: KesitKokleri }).optional(),
   animasyon: z.looseObject({
@@ -27,7 +28,7 @@ const KanalSemasi = z.discriminatedUnion("uretim_turu", [
   TemelKanal.extend({ uretim_turu: z.literal("kesit"), kesit: TemelKanal.shape.kesit.unwrap() }),
   TemelKanal.extend({ uretim_turu: z.literal("animasyon"), animasyon: TemelKanal.shape.animasyon.unwrap() }),
 ]);
-export type Kanal = z.infer<typeof KanalSemasi>;
+export type Kanal = z.infer<typeof KanalSemasi> & { yayin: { sabit_hashtag: string[] } };
 export type KesitKanali = Extract<Kanal, { uretim_turu: "kesit" }>;
 type Ortam = Record<string, string | undefined>;
 export type KanalEnvanteri = { kok: string; kanallar: Kanal[]; varsayilanKanal: Kanal | null };
@@ -38,7 +39,7 @@ const Taslak = z.looseObject({
   marka: z.looseObject({ logo: z.string().nullable().optional() }).optional(),
   yayin: z.looseObject({}).optional(),
 });
-const Ayar = z.object({ varsayilan_kanal: KanalKimligi });
+const Ayar = z.object({ varsayilan_kanal: z.unknown().optional() });
 
 function semayaEsle(ham: unknown): unknown {
   const taslak = Taslak.safeParse(ham).data;
@@ -49,7 +50,7 @@ function semayaEsle(ham: unknown): unknown {
     ...taslak,
     kullanici_adi: taslak.kullanici_adi === "bilinmiyor" ? null : taslak.kullanici_adi,
     marka: {
-      ...marka, logo: logo && /\.(?:png|jpe?g|svg)$/i.test(logo) ? logo : null,
+      ...marka, logo: logo ?? null,
       renkler: marka?.renkler ?? taslak.marka_paleti ?? taslak.marka_renkleri ?? {},
     },
     yayin: { youtube_kanal_kimligi: null, sabit_hashtag: [], kategori: "", cocuklara_ozel: false, ...yayin },
@@ -57,7 +58,7 @@ function semayaEsle(ham: unknown): unknown {
   };
 }
 
-export function kanalKokleri(kanal: KesitKanali, depo: string): Kokler {
+export function kanalKokleri(kanal: Pick<KesitKanali, "kesit">, depo: string): Kokler {
   const kok = gercekYol(depo);
   const coz = (goreli: string): string => {
     if (!goreliYolGecerli(goreli)) throw new Error("geçersiz kesit kökü");
@@ -96,14 +97,25 @@ export function kanallariOku(depo: string, env: Ortam = process.env): KanalEnvan
       const kanal = KanalSemasi.parse(semayaEsle(ekJsonOku(dosya)));
       if (kanal.kimlik !== dizin.name) throw new Error("kanal kimliği dizin adıyla eşleşmiyor");
       if (kanal.uretim_turu === "kesit") kanalKokleri(kanal, depo);
-      kanallar.push(kanal);
+      if (kanal.marka.logo !== null && !/^\.(?:png|jpe?g|svg)$/i.test(path.extname(kanal.marka.logo))) {
+        console.warn(`geçersiz kanal logosu atlandı: ${dizin.name}`);
+        kanal.marka.logo = null;
+      }
+      const sabit_hashtag = kanal.yayin.sabit_hashtag.filter((etiket): etiket is string => PaketHashtag.safeParse(etiket).success);
+      if (sabit_hashtag.length !== kanal.yayin.sabit_hashtag.length) console.warn(`geçersiz kanal hashtag öğesi atlandı: ${dizin.name}`);
+      if (sabit_hashtag.length > 15) {
+        console.warn(`kanal hashtag listesi 15 öğeyle sınırlandı: ${dizin.name}`);
+        sabit_hashtag.length = 15;
+      }
+      kanallar.push({ ...kanal, yayin: { ...kanal.yayin, sabit_hashtag } });
     } catch {
       console.warn(`geçersiz kanal tanımı atlandı: ${dizin.name}`);
     }
   }
   const ayar = Ayar.safeParse(ekJsonOku(path.join(depo, "ayar.json"), 1024 * 1024)).data;
-  const varsayilanKanal = kanallar.find((k) => k.kimlik === ayar?.varsayilan_kanal) ??
-    kanallar.find((k) => k.uretim_turu === "kesit") ?? null;
+  const ayarliKanal = kanallar.find((k) => k.kimlik === ayar?.varsayilan_kanal);
+  if (ayar?.varsayilan_kanal !== undefined && ayarliKanal === undefined) console.warn("varsayılan kanal bulunamadı; ilk kesit kanalı kullanılacak");
+  const varsayilanKanal = ayarliKanal ?? kanallar.find((k) => k.uretim_turu === "kesit") ?? null;
   return { kok, kanallar, varsayilanKanal };
 }
 

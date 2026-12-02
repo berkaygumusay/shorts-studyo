@@ -2,6 +2,12 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-12-02 — [ortak] B11b animasyon iskeleti, parça 1
+
+- `arka/is-sil` çalışma ağacında §4.24'ün BID sınıf listesi, etkinlik önerisi, seri kapsam soruları ve planı, insan onayıyla bölüm açma, bölüm kaydı ve SSE uçları eklendi. Araştırma aşaması tanımı ve istemi hazır. Araştırma akışı ile `animasyon_hatti` yeteneği parça 2 kapsamındadır.
+- Varsayılan kesit kanalı sunucunun açılış köklerini kullanır. Bütünlük kapısı kanal tanımlarını ve kanal dizini girdilerini izler. Kanal envanteri sunulabilen logoları listeler ve kanal hashtag'leri §4.20 biçimine göre süzülür.
+- Tür denetimi ve 244 odaklı test geçti. Geçici depo kopyasında gerçek bölüm betiği oluşturma ve hata kodlarıyla doğrulandı. Tam TypeScript koşusunda 1.313 test geçti. Değişiklik öncesiyle aynı 18 test sandbox veya gerçek montaj ortamında başarısız oldu, 7 test atlandı.
+
 ## 2026-12-02 — [ortak] B11a kanal seçimi
 
 - `arka/is-sil` çalışma ağacında §4.23 uygulandı. EEL kendi kanal tanımını ve mevcut profil logosunu kullanıyor. BID ve PA taslak tanımları okunurken ortak şemaya eşleniyor.

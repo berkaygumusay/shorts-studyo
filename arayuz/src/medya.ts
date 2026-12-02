@@ -179,17 +179,28 @@ const LOGO_TURLERI = new Map([
   [".png", "image/png"], [".jpg", "image/jpeg"], [".jpeg", "image/jpeg"], [".svg", "image/svg+xml"],
 ]);
 
-export function kanalLogoYaniti(kok: string, logo: string | null, range: string | undefined): Response {
-  const bulunamadi = () => new Bulunamadi("kanal logosu bulunamadı");
-  if (logo === null || !goreliYolGecerli(logo)) throw bulunamadi();
+export function kanalLogoDosyasi(kok: string, logo: string | null): { yol: string; tur: string } | null {
+  if (logo === null || !goreliYolGecerli(logo)) return null;
   const tur = LOGO_TURLERI.get(path.extname(logo).toLowerCase());
-  if (tur === undefined) throw bulunamadi();
+  if (tur === undefined) return null;
   const yol = path.join(kok, logo);
   try {
-    const gercek = fs.realpathSync.native(yol);
-    if (!icinde(gercek, kok) || gercek !== yol) throw bulunamadi();
-    return medyaYaniti(yol, tur, range);
+    if (!icinde(yol, kok) || fs.realpathSync.native(yol) !== yol) return null;
+    const st = fs.lstatSync(yol);
+    return st.isFile() && st.nlink === 1 ? { yol, tur } : null;
   } catch {
-    throw bulunamadi();
+    return null;
   }
+}
+
+export function kanalLogoYaniti(kok: string, logo: string | null, range: string | undefined): Response {
+  const dosya = kanalLogoDosyasi(kok, logo);
+  if (dosya !== null) {
+    try {
+      return medyaYaniti(dosya.yol, dosya.tur, range);
+    } catch {
+      // Dosya denetimden sonra kaybolmuş veya değişmiş olabilir.
+    }
+  }
+  throw new Bulunamadi("kanal logosu bulunamadı");
 }

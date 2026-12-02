@@ -18,6 +18,9 @@ export const ASAMA_ARACLARI: Record<AjanAsamasi, readonly string[]> = {
   kurgu_duzelt: [...OKUMA],
   kurgu_bak: [...OKUMA],
   yayin_oner: [],
+  bid_oner: [...WEB],
+  bid_arastirma: [...WEB],
+  bid_seri: [],
 };
 
 /** `disallowedTools` = bunlardan aşamanınkiler dışı. */
@@ -28,7 +31,7 @@ export const TUM_ARACLAR: readonly string[] = [
 
 /** Aşamanın okuyabileceği mutlak yollar; iş dizininin kendisi hiçbir zaman kök değildir. */
 export function okunurYollar(asama: AjanAsamasi, isDizini: string | null, o: { kontrolDahil: boolean }): string[] {
-  if (isDizini === null || asama === "tur" || asama === "konu" || asama === "yayin_oner") return [];
+  if (isDizini === null || !ASAMA_ARACLARI[asama].includes("Read")) return [];
   const j = (...p: string[]): string => join(isDizini, ...p);
   const metin = [j("is.json"), j("kaynaklar.json"), j("dokum"), j("kare")];
   switch (asama) {
