@@ -1,0 +1,7 @@
+{
+ "istemci_var": true,
+ "kanallar": [
+  { "kanal_kimligi": "UC0000000000000000000000", "baslik": "Örnek kanal", "etiket": "@ornek_kanal" }
+ ],
+ "kota": { "gunluk": 10000, "yukleme_maliyeti": 1600, "bugun_harcanan_tahmini": 0 }
+}
