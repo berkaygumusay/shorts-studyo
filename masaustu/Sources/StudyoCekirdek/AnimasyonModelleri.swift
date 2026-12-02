@@ -175,12 +175,58 @@ public struct AnimasyonMetni: Decodable, Equatable, Sendable {
         public var ekranMetni: String { lines.map(\.text).joined(separator: "\n\n") }
     }
 
+    /// `script/say.json` satırı: düz okunuş metni ya da `{say?, speed?, emotion?}`.
+    public struct Okunus: Decodable, Equatable, Sendable {
+        public let say: String?
+        public let speed: Double?
+        public let emotion: String?
+
+        public init(say: String?, speed: Double? = nil, emotion: String? = nil) {
+            self.say = say; self.speed = speed; self.emotion = emotion
+        }
+
+        enum CodingKeys: String, CodingKey { case say, speed, emotion }
+
+        public init(from decoder: Decoder) throws {
+            if let metin = try? decoder.singleValueContainer().decode(String.self) {
+                self.init(say: metin)
+                return
+            }
+            let k = try decoder.container(keyedBy: CodingKeys.self)
+            self.init(say: try? k.decodeIfPresent(String.self, forKey: .say),
+                      speed: try? k.decodeIfPresent(Double.self, forKey: .speed),
+                      emotion: try? k.decodeIfPresent(String.self, forKey: .emotion))
+        }
+    }
+
     public let narration: Anlatim?
+    /// Ayrıştırılmış `script/say.json` (yoksa nil). Sha'ya girer; onay sayfası bunu da gösterir.
+    public let okunus: [String: Okunus]?
     public let sha: String?
+    /// Sha'ya giren dosyalar (sırayla).
+    public let shaGirdileri: [String]
     public let ucret: AnimasyonUcreti?
 
+    enum CodingKeys: String, CodingKey { case narration, okunus, sha, shaGirdileri = "sha_girdileri", ucret }
+
+    public init(narration: Anlatim?, okunus: [String: Okunus]? = nil, sha: String?, shaGirdileri: [String] = [], ucret: AnimasyonUcreti?) {
+        self.narration = narration; self.okunus = okunus; self.sha = sha; self.shaGirdileri = shaGirdileri; self.ucret = ucret
+    }
+
+    public init(from decoder: Decoder) throws {
+        let k = try decoder.container(keyedBy: CodingKeys.self)
+        narration = try k.decodeIfPresent(Anlatim.self, forKey: .narration)
+        okunus = try? k.decodeIfPresent([String: Okunus].self, forKey: .okunus)
+        sha = try k.decodeIfPresent(String.self, forKey: .sha)
+        shaGirdileri = (try? k.decodeIfPresent([String].self, forKey: .shaGirdileri)) ?? []
+        ucret = try k.decodeIfPresent(AnimasyonUcreti.self, forKey: .ucret)
+    }
+
+    /// Sha'ya okunuş dosyası giriyorsa okunuş da yanıtta olmalı ("gördüğünü onayla").
+    public var okunusTam: Bool { !shaGirdileri.contains("script/say.json") || okunus != nil }
+
     var guncelUcretVar: Bool {
-        guard let sha, animasyonShaGecerli(sha), let narration,
+        guard let sha, animasyonShaGecerli(sha), let narration, okunusTam,
               !narration.ekranMetni.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               let ucret, ucret.ucretliKarakter >= 0, ucret.onbellekKarakter >= 0 else { return false }
         return true

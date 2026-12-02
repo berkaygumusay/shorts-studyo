@@ -106,6 +106,7 @@ struct AnimasyonMetinOnaySayfasi: View {
         AnimasyonOnaySayfasi(baslik: "Metin ve ücret onayı", birincil: "Onayla ve seslendir", etkin: oturum.metinSecilebilir && metin.ucret != nil,
                              bekliyor: oturum.bekliyor, hata: oturum.hata, kapat: oturum.onaylariKapat,
                              onayla: { Task { await oturum.metinOnayiniGonder() } }) {
+            AnimasyonOnaylananMetin(metin: metin)
             AnimasyonUcretKutusu(ucret: metin.ucret)
             BilgiKutusu(metin: "Bu onay ücretli seslendirmeyi başlatır.")
         }
@@ -135,17 +136,57 @@ struct AnimasyonSesTekrarOnaySayfasi: View {
                              etkin: oturum.sesTekrarOnaylanabilir,
                              bekliyor: oturum.bekliyor, hata: oturum.hata, kapat: oturum.onaylariKapat,
                              onayla: { Task { await oturum.sesTekrarOnayiniGonder() } }) {
-            if let anlatim = tekrar.narration {
-                Text(verbatim: "Kayıtlı anlatım").font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.acik)
-                KaydirmaAlani {
-                    Text(verbatim: anlatim.lines.map { $0.say ?? $0.text }.joined(separator: "\n\n"))
-                        .font(Tema.Yazi.govde).foregroundStyle(Tema.acik).textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .frame(height: 120)
-            }
+            AnimasyonOnaylananMetin(metin: tekrar)
             AnimasyonUcretKutusu(ucret: tekrar.ucret)
             BilgiKutusu(metin: "Yeniden deneme ücretli seslendirmeyi tekrar başlatabilir.")
         }
+    }
+}
+
+/// Onaylanan metnin tamamı: sha'ya giren her satır (ekran metni + varsa okunuşu, hız ve duygu). "Gördüğünü onayla."
+struct AnimasyonOnaylananMetin: View {
+    let metin: AnimasyonMetni
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+            Text(verbatim: "Onaylanan metin").font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.acik)
+            KaydirmaAlani {
+                VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
+                    if let anlatim = metin.narration {
+                        ForEach(anlatim.lines, id: \.id) { satir in
+                            VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+                                Text(verbatim: satir.text).font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
+                                if let okunus = metin.okunus?[satir.id] { okunusSatiri(okunus) }
+                                else if let say = satir.say, say != satir.text { okunusSatiri(.init(say: say)) }
+                            }
+                        }
+                    }
+                    let fazla = (metin.okunus ?? [:]).keys.filter { k in !(metin.narration?.lines.contains { $0.id == k } ?? false) }.sorted()
+                    ForEach(fazla, id: \.self) { k in
+                        if let okunus = metin.okunus?[k] {
+                            VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+                                Text(verbatim: k).font(Tema.Yazi.kucuk).foregroundStyle(Tema.ortaGumus)
+                                okunusSatiri(okunus)
+                            }
+                        }
+                    }
+                }
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(height: Tema.Boy.onayMetinYuksekligi)
+            if !metin.okunusTam {
+                HataKutusu(ileti: "Okunuş dosyası okunamadı; metin onaylanamaz.")
+            }
+        }
+    }
+
+    private func okunusSatiri(_ okunus: AnimasyonMetni.Okunus) -> some View {
+        let ekler = [okunus.speed.map { "hız \($0.formatted(.number.precision(.fractionLength(0...2)).locale(Locale(identifier: "tr_TR"))))" },
+                     okunus.emotion.map { "duygu: \($0)" }].compactMap { $0 }
+        let metin = [okunus.say.map { "Okunuş: \($0)" }, ekler.isEmpty ? nil : ekler.joined(separator: " · ")]
+            .compactMap { $0 }.joined(separator: " — ")
+        return Text(verbatim: metin).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }

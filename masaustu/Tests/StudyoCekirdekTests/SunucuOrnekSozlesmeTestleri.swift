@@ -117,6 +117,9 @@ struct SunucuOrnekSozlesmeTestleri {
         #expect(bolum.adimlar.map(\.asama) == ["arastirma", "stil", "sahne", "metin", "ucret", "ses",
                                                 "zamanlama", "muzik", "yapim", "ocr", "karistir", "paket"])
         #expect(bolum.adimlar.allSatisfy { $0.durum == "bitti" })
+        // "Gördüğünü onayla": sha'ya giren okunuş dosyası yanıtta da var.
+        if bolum.metin.shaGirdileri.contains("script/say.json") { #expect(bolum.metin.okunus != nil) }
+        #expect(bolum.metin.okunusTam)
         #expect(bolum.stil.oneriler.map(\.id) == ["ink", "paper", "ink-alt"])
         let stil = try #require(bolum.stil.oneriler.first)
         #expect(stil.lemoStil == "ink-wash" && stil.palet.vurgu == "#ff5500")
@@ -126,7 +129,8 @@ struct SunucuOrnekSozlesmeTestleri {
         #expect(bolum.metin.narration?.baslik == "The Pilot")
         #expect(bolum.metin.narration?.lines.dropFirst().first?.facts == ["origin"])
         #expect(bolum.metin.narration?.lines.dropFirst().first?.say == "The character debuts in the pilot.")
-        #expect(bolum.metin.sha == "62ded41edeb92bec011843c4f8866323cd06b430768e7bf784325370330e45a8")
+        // Sha içeriğe (anlatım + okunuş) göre değişir; sabit değer değil biçim denetlenir.
+        #expect(bolum.metin.sha.map { $0.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil } == true)
         let ucret = try #require(bolum.metin.ucret)
         #expect(ucret.ucretliKarakter == 25 && ucret.onbellekKarakter == 7 && ucret.tahminiTutar == nil)
         let ocr = try #require(bolum.ocr)

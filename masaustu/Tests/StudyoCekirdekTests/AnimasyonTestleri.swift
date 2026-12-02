@@ -514,3 +514,31 @@ struct AnimasyonTestleri {
         #expect(postlar.last.map { test.metin($0.govde) } == #"{"etkinlik":"Örnek","kapsam":{"Hangi karakter?":"Karakter 1"},"sinif":"ornek"}"#)
     }
 }
+
+struct AnimasyonOkunusTestleri {
+    private func metin(_ ek: String) throws -> AnimasyonMetni {
+        let sha = String(repeating: "a", count: 64)
+        let json = #"{"narration":{"baslik":"B","lines":[{"id":"hook","text":"Ekran","say":null,"facts":[]}]},"sha":"\#(sha)","ucret":{"ucretli_karakter":10,"onbellek_karakter":0,"tahmini_tutar":null}\#(ek)}"#
+        return try StudyoJSON.coz(AnimasyonMetni.self, Data(json.utf8))
+    }
+
+    @Test func okunusDuzMetinVeNesneCozulur() throws {
+        let m = try metin(#","okunus":{"hook":"Okunuş","origin":{"say":"Söyleyiş","speed":0.95,"emotion":"neutral"}},"sha_girdileri":["script/narration.json","script/say.json"]"#)
+        #expect(m.okunus?["hook"] == .init(say: "Okunuş"))
+        #expect(m.okunus?["origin"] == .init(say: "Söyleyiş", speed: 0.95, emotion: "neutral"))
+        #expect(m.shaGirdileri.count == 2)
+        #expect(m.okunusTam)
+        #expect(m.guncelUcretVar)
+    }
+
+    @Test func okunusShaGirdisiyseAmaYoksaOnayKapali() throws {
+        let m = try metin(#","okunus":null,"sha_girdileri":["script/narration.json","script/say.json"]"#)
+        #expect(!m.okunusTam)
+        #expect(!m.guncelUcretVar)
+    }
+
+    @Test func okunusAlanlariYoksaEskiDavranis() throws {
+        let m = try metin("")
+        #expect(m.okunus == nil && m.shaGirdileri.isEmpty && m.okunusTam && m.guncelUcretVar)
+    }
+}
