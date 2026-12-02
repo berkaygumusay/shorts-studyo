@@ -49,3 +49,8 @@ Durum: öneri, ana oturumun onayını bekliyor. Kod yok.
 2. Hazırlık alanı: klon, `MOTOR_ISLER` yönlendirme, bellek tutma, duraklama noktası.
 3. Taşıma penceresi, günlük, açılış kurtarma.
 4. Uçtan uca test (iki sahte iş: A ajandayken B'nin topla + render'ı ilerler; kapı ihlali yok).
+
+## Onay ekleri (ana oturum, 2 Ara)
+1. Hazırlık alanı ile `isler/` aynı birimde değilse (ör. `isler` dış diskte): ön koşu kapalıdır. Kopyalayıp silme yoluna düşülmez. Birim denetimi `stat().dev` ile yapılır ve sınanır.
+2. Açılışta hazırlık kurtarması bugünkü boş yer eşiğine uyar (`disk < 2 GB` → kurtarma yapılmaz; kopya silinir, `isler/<B>` olduğu gibi kalır).
+3. Taşıma penceresi süren ya da bekleyen işte "Durdur" ve silme, `sirada` mantığıyla aynı yanıtı verir (409 `sirada`). Pencere bitince serbest kalır.
