@@ -11,10 +11,13 @@ export type AracOrtami = {
   depo: string;
   calistirici: Calistirici;
   ortam: Record<string, string>;
+  cartesiaAnahtari?: string;
+  ocrOnbellek?: string;
+  ucretliAracTestteKapali?: boolean;
 };
 
 const PYTHON = "animasyon/lemo-opuscar/.venv/bin/python";
-type Betik = "yeni_bolum.py" | "factlint.py" | "stil_oner.py" | "stil_sec.py" | "tts_cartesia.py" | "karistir.sh";
+type Betik = "yeni_bolum.py" | "factlint.py" | "stil_oner.py" | "stil_sec.py" | "tts_cartesia.py" | "karistir.sh" | "muzik_sec.py" | "ocr_metin_denetle.py";
 const Saniye = z.number().min(0.001).max((2 ** 31 - 1) / 1000);
 const AracAyari = z.object({ animasyon: z.object({
   kafes_sure_sn: Saniye.catch(900),
@@ -24,7 +27,7 @@ const AracAyari = z.object({ animasyon: z.object({
 export class AnimasyonAracHatasi extends Error {}
 
 export async function animasyonAraci(b: AracOrtami, betik: Betik, argv: string[], sinyal: AbortSignal) {
-  const dosya = path.join(b.depo, "animasyon/araclar", betik);
+  const dosya = path.join(b.depo, betik === "ocr_metin_denetle.py" ? "bin" : "animasyon/araclar", betik);
   if (betik === "karistir.sh") return kafesliArac(b, "/bin/sh", [dosya, ...argv], b.depo, sinyal);
   const komut = path.join(b.depo, PYTHON);
   try {
@@ -33,7 +36,11 @@ export async function animasyonAraci(b: AracOrtami, betik: Betik, argv: string[]
   } catch {
     throw new AnimasyonAracHatasi(`animasyon Python çalıştırıcısı bulunamadı veya çalıştırılamıyor: ${PYTHON}`);
   }
-  return kafesliArac(b, komut, [dosya, ...argv], b.depo, sinyal);
+  const ucretli = betik === "tts_cartesia.py" && argv[0] !== "tahmin";
+  if (ucretli && b.ucretliAracTestteKapali) throw new AnimasyonAracHatasi("test kipinde gerçek Cartesia kapalı");
+  const ekOrtam: Record<string, string> | undefined = ucretli && b.cartesiaAnahtari ? { CARTESIA_API_KEY: b.cartesiaAnahtari }
+    : betik === "ocr_metin_denetle.py" && b.ocrOnbellek ? { SHORTS_ONBELLEK: b.ocrOnbellek } : undefined;
+  return kafesliArac({ ...b, ortam: { ...b.ortam, ...ekOrtam } }, komut, [dosya, ...argv], b.depo, sinyal);
 }
 
 type BuildArgumanlari = [] | ["check" | "cover" | "proxy" | "stil" | "temizle"] | ["kare", string, ...string[]];
@@ -51,7 +58,7 @@ async function kafesliArac(b: AracOrtami, komut: string, argv: string[], cwd: st
   const betik = path.basename(argv[0]!);
   try {
     const sonuc = await b.calistirici(komut, argv, {
-      cwd, env: { ...b.ortam, PYTHONDONTWRITEBYTECODE: "1", LEMO_KAFES: "1", LEMO_KAFES_SURE_SN: String(ayar?.kafes_sure_sn ?? 900) },
+      cwd, env: { ...b.ortam, DENEME: "0", PYTHONDONTWRITEBYTECODE: "1", LEMO_KAFES: "1", LEMO_KAFES_SURE_SN: String(ayar?.kafes_sure_sn ?? 900) },
       sinyal: birlesik, iptaldeGrubuKapat: true,
     });
     birlesik.throwIfAborted();
@@ -63,7 +70,7 @@ async function kafesliArac(b: AracOrtami, komut: string, argv: string[], cwd: st
   }
 }
 
-export function aracCiktisi(betik: Betik | "build.sh check" | "build.sh kare", sonuc: Awaited<ReturnType<Calistirici>>): string {
+export function aracCiktisi(betik: Betik | "build.sh" | "build.sh check" | "build.sh kare" | "build.sh proxy", sonuc: Awaited<ReturnType<Calistirici>>): string {
   if (sonuc.kod === 0) return sonuc.out;
   const neden = [sonuc.err, sonuc.out].join(" ").replace(/[\s\p{Cc}\p{Cf}]+/gu, " ").trim().slice(0, 300);
   throw new AnimasyonAracHatasi(`${betik} çıkış ${sonuc.kod}${neden ? `: ${neden}` : ""}`);
@@ -115,8 +122,8 @@ export function bolumJsonYaz(ep: string, alt: string, veri: unknown): void {
   bolumDosyasiYaz(ep, alt, JSON.stringify(veri) + "\n");
 }
 
-export async function geciciBolum<T>(is: (dizin: string) => Promise<T>): Promise<T> {
-  const dizin = fs.mkdtempSync(path.join(os.tmpdir(), "bid-bolum-"));
+export async function geciciBolum<T>(is: (dizin: string) => Promise<T>, ust = os.tmpdir()): Promise<T> {
+  const dizin = fs.mkdtempSync(path.join(ust, ".bid-bolum-"));
   try {
     return await is(dizin);
   } finally {
@@ -125,12 +132,18 @@ export async function geciciBolum<T>(is: (dizin: string) => Promise<T>): Promise
 }
 
 /** build.sh dört üst dizinden araç köküne ulaşır. textcheck.mjs giriş dosyasını kendi gerçek yoluyla karşılaştırır. */
-export function geciciOnizlemeBolumu<T>(depo: string, is: (dizin: string) => Promise<T>): Promise<T> {
+export function geciciOnizlemeBolumu<T>(depo: string, is: (dizin: string) => Promise<T>, yapimOut?: string): Promise<T> {
   return geciciBolum(async (kok) => {
     const gercekKok = fs.realpathSync(kok);
     const ep = path.join(gercekKok, "kanallar", "onizleme", "bolumler", "onizleme");
     fs.mkdirSync(ep, { recursive: true });
-    for (const betik of ["factlint.py", "izgaracheck.py", "ortak.py", "stil_oner.py", "stil_sec.py", "textcheck.mjs"]) {
+    const betikler = ["factlint.py", "izgaracheck.py", "ortak.py", "motioncheck.py", "stil_oner.py", "stil_sec.py", "textcheck.mjs"];
+    if (yapimOut !== undefined) {
+      betikler.push("teslimcheck.py");
+      // Tam yapım bütün kapılarını çalıştırır. Stüdyo gerçek karışımı OCR sonrasına bırakır.
+      bolumDosyasiYaz(gercekKok, "animasyon/araclar/karistir.sh", "#!/bin/sh\nexit 0\n");
+    }
+    for (const betik of betikler) {
       const alt = `animasyon/araclar/${betik}`;
       const baytlar = bolumBaytlari(depo, alt);
       if (baytlar === null) throw new AnimasyonAracHatasi(`önizleme aracı okunamadı: ${betik}`);
@@ -139,5 +152,5 @@ export function geciciOnizlemeBolumu<T>(depo: string, is: (dizin: string) => Pro
     fs.cpSync(path.join(depo, "animasyon/profiller"), path.join(gercekKok, "animasyon/profiller"), { recursive: true });
     fs.symlinkSync(path.join(depo, "animasyon/lemo-opuscar"), path.join(gercekKok, "animasyon/lemo-opuscar"));
     return is(ep);
-  });
+  }, yapimOut);
 }

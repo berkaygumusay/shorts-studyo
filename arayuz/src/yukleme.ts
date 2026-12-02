@@ -7,7 +7,7 @@ import type { Kokler } from "./yollar.js";
 
 const AZAMI_BAYT = 5 * 1024 * 1024;
 const YuklemeSemasi = z.object({
-  paket: z.string().regex(/^\d{4}-\d{2}-\d{2}-[a-z0-9][a-z0-9-]{0,63}$/),
+  paket: z.string().regex(/^(?:\d{4}-\d{2}-\d{2}-[a-z0-9][a-z0-9-]{0,63}|bolum:[a-z0-9][a-z0-9-]{0,63}:[a-z0-9][a-z0-9-]{0,63})$/),
   video_id: z.string().regex(/^[A-Za-z0-9_-]{11}$/),
   url: z.string(),
   gorunurluk: z.literal("gizli"),
@@ -88,6 +88,10 @@ export function paketYuklemesi(kayitlar: ReadonlyMap<string, Yukleme>, paket: st
 
 export function isYuklemesi(kayitlar: ReadonlyMap<string, Yukleme>, is: Pick<IsKaydi, "paket" | "olusturma"> | null): Yukleme | null {
   if (is === null) return null;
-  const yukleme = paketYuklemesi(kayitlar, is.paket);
-  return yukleme !== null && Date.parse(yukleme.zaman) >= Date.parse(is.olusturma) ? yukleme : null;
+  return hedefYuklemesi(kayitlar, is.paket ? path.basename(is.paket) : null, is.olusturma);
+}
+
+export function hedefYuklemesi(kayitlar: ReadonlyMap<string, Yukleme>, paket: string | null, olusturma: string): Yukleme | null {
+  const yukleme = paket === null ? undefined : kayitlar.get(paket);
+  return yukleme !== undefined && Date.parse(yukleme.zaman) >= Date.parse(olusturma) ? yukleme : null;
 }

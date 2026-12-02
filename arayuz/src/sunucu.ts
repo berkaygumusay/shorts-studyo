@@ -11,9 +11,8 @@ import { isEkleriOku } from "./is-ekleri.js";
 import { bos as bosKontrol, kontrolDosyasiOku, type KontrolYaniti } from "./kontrol-raporu.js";
 import { BolumAcmaHatasi, type AnimasyonAkisi } from "./animasyon/akis.js";
 import { AnimasyonAracHatasi } from "./animasyon/araclar.js";
-import { bolumKanali, bolumOku, bolumlerKoku, siniflar } from "./animasyon/bolumler.js";
-import { bolumMedyaYaniti } from "./animasyon/medya.js";
-import { MetinDuzeltmeGirdisi, OnerGirdisi, SeriGirdisi, SeriOnayi, StilGirdisi } from "./animasyon/semalar.js";
+import { bolumKanali, siniflar } from "./animasyon/bolumler.js";
+import { MetinDuzeltmeGirdisi, MetinOnayGirdisi, MuzikGirdisi, OnerGirdisi, SeriGirdisi, SeriOnayi, StilGirdisi } from "./animasyon/semalar.js";
 import type { AjanModelleri } from "./ajan-modelleri.js";
 import { kanalKokleri, kanalLogoKoku, kanallariOku, type Kanal, type KanalEnvanteri } from "./kanallar.js";
 import { kancayiAyir } from "./kanca.js";
@@ -360,13 +359,37 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono<KanalBaglami> {
     if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
     return yanit(202, animasyonAkisi().bolum.metinDuzelt(animasyonKanali(c), bolum, g.not));
   });
-  app.get("/api/bolum/:bolum/medya/:anahtar", (c) => {
-    const kanal = animasyonKanali(c);
+  app.post("/api/bolum/:bolum/metin-onayla", async (c) => {
     const bolum = ad(c, "bolum", "bölüm kimliği");
-    const kok = bolumlerKoku(kanallarKoku, kanal);
-    bolumOku(kanal, kok, bolum);
-    return bolumMedyaYaniti(path.join(kok, bolum), c.req.param("anahtar"), c.req.header("range"));
+    const g = await govdeOku(c, MetinOnayGirdisi);
+    if (g instanceof Response) return g;
+    if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
+    return yanit(202, animasyonAkisi().bolum.metinOnayla(animasyonKanali(c), bolum, g.metin_sha256, g.ucretli_onay));
   });
+  app.post("/api/bolum/:bolum/surdur", (c) => {
+    if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
+    return yanit(200, animasyonAkisi().bolum.surdur(animasyonKanali(c), ad(c, "bolum", "bölüm kimliği")));
+  });
+  app.post("/api/bolum/:bolum/muzik", async (c) => {
+    const bolum = ad(c, "bolum", "bölüm kimliği");
+    const g = await govdeOku(c, MuzikGirdisi);
+    if (g instanceof Response) return g;
+    if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
+    return yanit(200, await animasyonAkisi().bolum.muzikDegistir(animasyonKanali(c), bolum, g.kimlik, g.tekrar_izin === true));
+  });
+  app.get("/api/bolum/:bolum/medya/:anahtar", (c) =>
+    animasyonAkisi().bolum.medya(animasyonKanali(c), ad(c, "bolum", "bölüm kimliği"), c.req.param("anahtar"), c.req.header("range")));
+  app.post("/api/bolum/:bolum/yukle", async (c) => {
+    const bolum = ad(c, "bolum", "bölüm kimliği");
+    const g = await govdeOku(c, YukleGirdisi);
+    if (g instanceof Response) return g;
+    if (g.onay !== bolum) throw new GecersizGirdi("onay bölüm kimliğiyle eşleşmiyor", "onay_tutmadi");
+    if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
+    const kanal = animasyonKanali(c);
+    return yanit(202, youtube.bolumBaslat(animasyonAkisi().bolum.yuklemeHedefi(kanal, bolum), g, kanal));
+  });
+  app.get("/api/bolum/:bolum/yukleme", (c) =>
+    yanit(200, youtube.bolumDurumu(animasyonAkisi().bolum.yuklemeHedefi(animasyonKanali(c), ad(c, "bolum", "bölüm kimliği")))));
   app.get("/api/bolum/:bolum/olaylar", (c) => {
     const kanal = animasyonKanali(c);
     const bolum = ad(c, "bolum", "bölüm kimliği");
@@ -1192,7 +1215,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono<KanalBaglami> {
     if (e instanceof YoutubeHatasi) return yanit(e.durum, { hata: e.message, kod: e.kod });
     const durum = hataKodu(e);
     if (durum !== null) {
-      const kod = e instanceof Cakisma || e instanceof GecersizGirdi ? e.kod : undefined;
+      const kod = e instanceof Cakisma || e instanceof GecersizGirdi || e instanceof Reddedildi ? e.kod : undefined;
       return yanit(durum, { hata: e.message, ...(kod !== undefined ? { kod } : {}) });
     }
     // Yalnız hata türü yazılır: iletide yol/sır olabilir, URL'de belirteç olabilir.

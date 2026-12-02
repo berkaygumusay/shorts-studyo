@@ -244,6 +244,7 @@ it("kilitliyken kayıtlı GET API uçlarının hiçbiri motor başlatmaz", async
     "/api/oyun/:anahtar/kucuk-resim": "/api/oyun/ayar-yok/kucuk-resim",
     "/api/kanal/:kimlik/logo": "/api/kanal/easter-egg-lab/logo",
     "/api/bolum/:bolum": "/api/bolum/ornek",
+    "/api/bolum/:bolum/yukleme": "/api/bolum/ornek/yukleme",
     "/api/bolum/:bolum/olaylar": "/api/bolum/ornek/olaylar",
     "/api/bolum/:bolum/medya/:anahtar": "/api/bolum/ornek/medya/contact",
   };
@@ -256,7 +257,8 @@ it("kilitliyken kayıtlı GET API uçlarının hiçbiri motor başlatmaz", async
   expect(yollar).toContain("/api/bolumler");
   expect(yollar).toEqual(expect.arrayContaining(["/api/animasyon/siniflar", "/api/animasyon/oner", "/api/animasyon/seri"]));
   expect(yollar).toEqual(expect.arrayContaining(["/api/youtube", "/api/youtube/bagla"]));
-  for (const yol of ["/api/uretim", "/api/is/:ad/yayin/oner", "/api/is/:ad/yayin/secim"]) {
+  for (const yol of ["/api/uretim", "/api/is/:ad/yayin/oner", "/api/is/:ad/yayin/secim",
+    "/api/bolum/:bolum/metin-onayla", "/api/bolum/:bolum/muzik", "/api/bolum/:bolum/surdur", "/api/bolum/:bolum/yukle"]) {
     expect(app.routes.some((r) => r.method === "POST" && r.path === yol)).toBe(true);
   }
 

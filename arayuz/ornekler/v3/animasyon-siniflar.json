@@ -1,0 +1,40 @@
+{
+ "siniflar": [
+  {
+   "kimlik": "film-dizi",
+   "ad": "Film ve Dizi",
+   "program_adi": "Before the Premiere",
+   "acik": true
+  },
+  {
+   "kimlik": "spor",
+   "ad": "Spor",
+   "program_adi": "Before Kickoff",
+   "acik": false
+  },
+  {
+   "kimlik": "oyun",
+   "ad": "Oyun",
+   "program_adi": "Before Launch",
+   "acik": false
+  },
+  {
+   "kimlik": "muzik-konser",
+   "ad": "Müzik ve Konser",
+   "program_adi": "Before Showtime",
+   "acik": false
+  },
+  {
+   "kimlik": "siyaset",
+   "ad": "Siyaset",
+   "program_adi": "Before the Vote",
+   "acik": false
+  },
+  {
+   "kimlik": "teknoloji",
+   "ad": "Teknoloji",
+   "program_adi": "Before the Keynote",
+   "acik": false
+  }
+ ]
+}

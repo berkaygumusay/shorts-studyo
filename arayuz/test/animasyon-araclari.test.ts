@@ -28,7 +28,7 @@ it("kabuk araçlarına kafes ayarlarını geçirir ve gelen ortamda kafesi zorun
   }
 });
 
-it("dış süre dolunca gerçek çalıştırıcı tüm süreç grubunu öldürür", async () => {
+it("tam yapımın dış süresi dolunca gerçek çalıştırıcı tüm süreç grubunu öldürür", async () => {
   const depo = fs.mkdtempSync(path.join(os.tmpdir(), "bid-sure-"));
   const oldur = vi.spyOn(process, "kill");
   try {
@@ -37,7 +37,7 @@ it("dış süre dolunca gerçek çalıştırıcı tüm süreç grubunu öldürü
     let pid: number | undefined;
     const calistirici: Calistirici = (komut, argv, s) =>
       gercekCalistirici(komut, argv, { ...s, basladi: (baslayan) => { pid = baslayan; } });
-    await expect(bolumBuild({ depo, calistirici, ortam: {} }, depo, ["check"], sinyal())).rejects.toThrow(/zaman aşımı/);
+    await expect(bolumBuild({ depo, calistirici, ortam: {} }, depo, [], sinyal())).rejects.toThrow(/zaman aşımı/);
     expect(pid).toBeGreaterThan(0);
     expect(oldur).toHaveBeenCalledWith(-pid!, "SIGTERM");
     expect(oldur).toHaveBeenCalledWith(-pid!, "SIGKILL");

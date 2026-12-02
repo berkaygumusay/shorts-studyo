@@ -2,6 +2,12 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-12-03 — [BID] b11c2b bölüm yapımı ve Gizli yükleme
+
+- `arka/is-sil` çalışma ağacına metin ve ücret onayı, Cartesia sesi, ses zamanlaması, lisanslı müzik seçimi, yapım, OCR, karışım ve bölüm paketi eklendi. Geçici yapımın görüntüsü, kapak ve künye dahil OCR'dan geçince platform teslimleri hazırlanıyor.
+- Açık bölüm onayıyla çalışan Gizli yükleme, iş yüklemesiyle aynı YouTube çekirdeğini kullanıyor. Bölüm kaydı `bolum:<kanal>:<bolum>` anahtarıyla tutuluyor. `animasyon_hatti` duyurusu ve beş v3 yanıt örneği eklendi.
+- Tür denetimi ve 20 OCR testi geçti. Tam TypeScript koşusu 1.402 geçti, 8 atlandı, 19 başarısız ve 1 loopback `EPERM` hatasıyla çıktı. Temiz `5540815` tabanında aynı 18 test ve loopback hatası görüldü. Süreç iptali zaman aşımı da tabanda tek başına yeniden üretildi. Cartesia ve Google sahte çalıştırıcılarla sınandı. Commit oluşturulmadı.
+
 ## 2026-12-03 — [BID] b11c2a sahne kodu ve kafesli araçlar
 
 - `arka/is-sil` çalışma ağacında araçsız `bid_sahne`, stil seçimi sonrası sahne ve kapak kodu üretiyor. Sunucu iki dosyayı doğruluyor ve kalıcı `.ajan-kodu` işaretini önce yazarak atomik olarak yerlerine taşıyor.

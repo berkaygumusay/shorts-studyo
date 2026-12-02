@@ -6,6 +6,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { uygulamaKur, type Uygulama } from "../src/ana.js";
 import type { Calistirici } from "../src/motor.js";
+import { anahtarZinciri } from "../src/youtube/anahtar-zinciri.js";
+import { yuklemeleriOku } from "../src/yukleme.js";
 import { kesitKanaliYaz } from "./yardimci/kanal.js";
 import { SahteAjan, type Senaryo } from "./yardimci/sahte-ajan.js";
 
@@ -20,6 +22,8 @@ const PLAN = { bolumler: [
 const SORULAR = { sorular: ["Hangi evren?"] };
 const TARIH = "2026-12-02T00:00:00.000Z";
 const BOLUM = "ornek-promiyer-1-cagla";
+const YOUTUBE_KANAL = "UC1234567890123456789012";
+const VIDEO_ID = "VIDEOabc123";
 const BOLUM_UCU = `/api/bolum/${BOLUM}`;
 const OLGULAR = { facts: [
   { id: "origin", claim: "The character first appears in the pilot.", sources: [{ url: "https://example.com/a" }, { url: "https://example.org/b" }] },
@@ -46,6 +50,7 @@ let bolumler: string;
 let python: string;
 let u: Uygulama | undefined;
 let cerez: string;
+let uygulamaEnv: Record<string, string>;
 let calistir: ReturnType<typeof vi.fn<Calistirici>>;
 
 beforeEach(() => {
@@ -74,15 +79,17 @@ afterEach(async () => {
     expect(dns.lookup).not.toHaveBeenCalled();
   } finally {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     u = undefined;
     fs.rmSync(kok, { recursive: true, force: true });
   }
 });
 
-function baslat(senaryo: Senaryo = {}): SahteAjan {
+function baslat(senaryo: Senaryo = {}, env: Record<string, string> = {}): SahteAjan {
   const ajan = new SahteAjan(senaryo);
+  uygulamaEnv = { MOTOR_DEPO: depo, ARAYUZ_TEST: "1", MOTOR_MUZIK: path.join(kok, "muzik"), ANAHTAR_ZINCIRI: "bellek", ...env };
   u = uygulamaKur({
-    env: { MOTOR_DEPO: depo, ARAYUZ_TEST: "1", MOTOR_MUZIK: path.join(kok, "muzik"), ANAHTAR_ZINCIRI: "bellek" },
+    env: uygulamaEnv,
     ajan, calistirici: calistir, kalpAtisiMs: 5,
   });
   cerez = u.oturum.degistir(u.oturum.tekKullanimlik)!;
@@ -107,19 +114,42 @@ async function planIste(istekGovdesi = ISTEK): Promise<string> {
   return seri;
 }
 
-async function bolumAc(ek: Senaryo = {}, ses?: string, buildHatalari = 0) {
+type YapimSecenekleri = { muziksiz?: boolean; ttsHatasi?: number; ocr?: 0 | 1 | 2; env?: Record<string, string> };
+const BASARILI = { kod: 0, out: "", err: "" };
+const YAPIM_ZAMANLARI = { mode: "voice", dur: 10, fade: { t0: 7, t1: 8 },
+  lines: METIN.lines.map(({ text }, i) => ({ text, t0: i * 2, t1: i * 2 + 2 })) };
+
+async function bolumAc(ek: Senaryo = {}, ses?: string, buildHatalari = 0, yapim?: YapimSecenekleri) {
   const ep = path.join(bolumler, BOLUM);
   const kanalYolu = path.join(bolumler, "..", "kanal.json");
   if (ses !== undefined) {
     const kanal = JSON.parse(fs.readFileSync(kanalYolu, "utf8"));
     kanal.ses.cartesia_ses = ses;
+    if (yapim) {
+      kanal.yayin.kategori = "24";
+      kanal.yayin.sabit_hashtag = ["#BeforeItDrops"];
+      kanal.yayin.youtube_kanal_kimligi = YOUTUBE_KANAL;
+      kanal.kunye_satirlari = ["An Original Series"];
+    }
     fs.writeFileSync(kanalYolu, JSON.stringify(kanal));
+  }
+  if (yapim) {
+    const ayarYolu = path.join(depo, "ayar.json");
+    const ayar = JSON.parse(fs.readFileSync(ayarYolu, "utf8"));
+    ayar.youtube = { kota: { gunluk: 10000, yukleme_maliyeti: 1600 } };
+    fs.writeFileSync(ayarYolu, JSON.stringify(ayar));
   }
   const lemo = path.join(depo, "animasyon/lemo-opuscar");
   fs.mkdirSync(path.join(lemo, "styles/ink-wash"), { recursive: true });
   fs.writeFileSync(path.join(lemo, "styles/ink-wash/STYLE.md"), "Fırça kılavuzu");
   for (const alt of ["sablon", "araclar", "profiller"]) {
     fs.cpSync(new URL(`../../animasyon/${alt}`, import.meta.url), path.join(depo, "animasyon", alt), { recursive: true });
+  }
+  if (yapim?.muziksiz) {
+    const profilYolu = path.join(depo, "animasyon/profiller/shorts-reels.json");
+    const profil = JSON.parse(fs.readFileSync(profilYolu, "utf8"));
+    profil.ciktilar = [{ ad: "instagram", muzik: false }];
+    fs.writeFileSync(profilYolu, JSON.stringify(profil));
   }
   fs.mkdirSync(path.join(depo, "montaj/font"), { recursive: true });
   for (const font of ["Montserrat.ttf", "Montserrat-OFL.txt"]) fs.writeFileSync(path.join(depo, "montaj/font", font), font);
@@ -133,6 +163,22 @@ async function bolumAc(ek: Senaryo = {}, ses?: string, buildHatalari = 0) {
       expect(fs.existsSync(path.join(ep, ".ajan-kodu"))).toBe(true);
       expect(fs.existsSync(path.join(onizleme, ".ajan-kodu"))).toBe(true);
       expect(fs.readFileSync(path.join(onizleme, "src/sahne.js"), "utf8")).toBe(fs.readFileSync(path.join(ep, "src/sahne.js"), "utf8"));
+      if (yapim && (onizleme === ep || hedef === undefined)) {
+        const onay = path.join(onizleme, "script/onay.json");
+        expect(JSON.parse(fs.readFileSync(onay, "utf8"))).toMatchObject({ onaylayan: "kullanici" });
+        fs.writeFileSync(path.join(onizleme, "script/lines.json"), JSON.stringify(YAPIM_ZAMANLARI));
+        if (hedef === undefined) {
+          expect(onizleme).not.toBe(ep);
+          expect(secenekler.env?.DENEME).toBe("0");
+          expect(fs.lstatSync(onay).isSymbolicLink()).toBe(true);
+          fs.mkdirSync(path.join(onizleme, "publish"));
+          fs.mkdirSync(path.join(onizleme, "review"));
+          fs.writeFileSync(path.join(onizleme, "publish/final.mp4"), "sessiz");
+          fs.writeFileSync(path.join(onizleme, "publish/cover.jpg"), "kapak");
+          fs.writeFileSync(path.join(onizleme, "review/contact.jpg"), "contact");
+        }
+        return BASARILI;
+      }
       if (hedef === "check" && buildHatalari > 0) {
         buildHatalari--;
         return { kod: 1, out: "", err: "textcheck: sahne denetim hatası" };
@@ -144,6 +190,11 @@ async function bolumAc(ek: Senaryo = {}, ses?: string, buildHatalari = 0) {
       }
       return { kod: 0, out: "", err: "" };
     }
+    if (betik?.endsWith("/karistir.sh")) {
+      expect(komut).toBe("/bin/sh");
+      for (const ad of yapim?.muziksiz ? ["instagram"] : ["youtube", "instagram"]) fs.writeFileSync(path.join(hedef!, "publish", ad + ".mp4"), ad);
+      return BASARILI;
+    }
     expect(komut).toBe(python);
     switch (path.basename(betik!)) {
       case "yeni_bolum.py": {
@@ -151,6 +202,7 @@ async function bolumAc(ek: Senaryo = {}, ses?: string, buildHatalari = 0) {
         fs.cpSync(path.join(depo, "animasyon/sablon"), ep, { recursive: true });
         fs.writeFileSync(path.join(ep, "script/kanal.json"), JSON.stringify({ program_adi: "Test", kapanis_kunyesi: "BID", profil: {} }));
         fs.writeFileSync(path.join(ep, "index.html"), "Bölümün kendi sayfası");
+        fs.mkdirSync(path.join(ep, "fonts"), { recursive: true });
         return sonuc;
       }
       case "factlint.py":
@@ -171,7 +223,40 @@ async function bolumAc(ek: Senaryo = {}, ses?: string, buildHatalari = 0) {
         fs.writeFileSync(path.join(hedef!, "stil/secim.json"), JSON.stringify({ id, ad, lemo_stil, palet, secen: "kullanici", tarih: TARIH }));
         break;
       }
+      case "muzik_sec.py":
+        if (hedef === "liste") {
+          return { ...BASARILI, out: [
+            "used  Reprise — Artist  [50 sn]  CC0  | bölümler: before-it-drops/baska",
+            "short  Short — Artist  [10 sn]  CC0  | bölümler: yok",
+            "unlicensed  No — Artist  [50 sn]    | bölümler: yok",
+            "fresh  Fresh — Artist  [50 sn]  CC0  | bölümler: baska-kanal/ornek",
+            "next  Next — Artist  [50 sn]  CC0  | bölümler: yok",
+          ].join("\n") };
+        }
+        if (id === "used" && !argv.includes("--tekrar-izin")) return { kod: 1, out: "", err: "tekrar yok" };
+        fs.writeFileSync(path.join(hedef!, "audio/music.json"), JSON.stringify({ kimlik: id, tekrar_izin: argv.includes("--tekrar-izin") }));
+        break;
+      case "ocr_metin_denetle.py": {
+        const izinli = JSON.parse(fs.readFileSync(argv[4]!, "utf8"));
+        expect(izinli).toEqual(["The Pilot", "Before It Drops", "Before the Premiere", "Before It Drops", "An Original Series"]);
+        expect(path.basename(hedef!)).toBe("final.mp4");
+        expect(JSON.parse(fs.readFileSync(id!, "utf8"))).toEqual(YAPIM_ZAMANLARI);
+        expect(fs.existsSync(path.join(ep, "paket.json"))).toBe(false);
+        const kod = yapim?.ocr ?? 0;
+        return { kod, out: kod === 1 ? JSON.stringify({ onaysiz: [{ t: 3, metin: "REKLAM" }] }) : "", err: "" };
+      }
       case "tts_cartesia.py":
+        if (hedef === ep && yapim) {
+          expect(argv).toEqual([betik, ep, "--voice", ses, "--lang", "en"]);
+          const onay = JSON.parse(fs.readFileSync(path.join(ep, "script/onay.json"), "utf8"));
+          expect(onay).toEqual({ metin_sha256: (await bolumOku()).metin.sha, onaylayan: "kullanici", tarih: expect.any(String) });
+          if (yapim.ttsHatasi) {
+            yapim.ttsHatasi--;
+            return { kod: 1, out: "", err: "sahte sentez hatası" };
+          }
+          fs.mkdirSync(path.join(ep, "audio/voice"), { recursive: true });
+          return BASARILI;
+        }
         expect(argv).toEqual([betik, "tahmin", ep, "--voice", ses, "--lang", "en"]);
         return { kod: 0, out: "tahmin: 25 ücretli karakter (önbellekte 7) · Cartesia ≈ 1 kredi/karakter\n", err: "" };
       default:
@@ -180,7 +265,7 @@ async function bolumAc(ek: Senaryo = {}, ses?: string, buildHatalari = 0) {
     return { kod: 0, out: "", err: "" };
   });
   const ajan = baslat({ bid_seri: { cikti: PLAN }, bid_arastirma: { cikti: OLGULAR }, bid_stil: { cikti: STIL },
-    bid_sahne: { cikti: SAHNE }, bid_metin: { cikti: METIN }, ...ek });
+    bid_sahne: { cikti: SAHNE }, bid_metin: { cikti: METIN }, ...ek }, yapim?.env);
   const seri = await planIste();
   expect((await istek(`${TABAN}/seri/${seri}/onayla`, { onay: seri, cikarilan: [2] })).status).toBe(200);
   await u!.sira.bosalt();
@@ -191,6 +276,26 @@ const bolumOku = async () => (await istek(BOLUM_UCU)).json();
 const stilSec = () => istek(`${BOLUM_UCU}/stil`, { id: "ink" });
 
 describe("§4.24 bölüm üretimi", () => {
+  it("kapı 3 ücret onayı, güncel özet ve sahne denetimini zorunlu kılar", async () => {
+    const { ep } = await bolumAc({}, "voice-id");
+    const yol = `${BOLUM_UCU}/metin-onayla`;
+    const onay = path.join(ep, "script/onay.json");
+    const sha = "a".repeat(64);
+    const hata = async (girdi: object, status: number, kod: string) => {
+      const yanit = await istek(yol, girdi);
+      expect(yanit.status).toBe(status);
+      expect(await yanit.json()).toMatchObject({ kod });
+    };
+    await hata({ metin_sha256: sha }, 422, "ucretli_onay_gerekli");
+    await hata({ metin_sha256: sha, ucretli_onay: true }, 409, "on_kosul");
+    expect((await stilSec()).status).toBe(200);
+    await u!.sira.bosalt();
+    await hata({ metin_sha256: sha, ucretli_onay: true }, 409, "metin_degisti");
+    expect(fs.existsSync(onay)).toBe(false);
+    expect(calistir.mock.calls.filter(([, [betik, kip]]) => betik?.endsWith("tts_cartesia.py") && kip !== "tahmin")).toHaveLength(0);
+    expect((await istek(`${BOLUM_UCU}/surdur`, {})).status).toBe(409);
+  });
+
   it("animasyon araçlarına çağrı anındaki motor önceliğini iletir", async () => {
     await bolumAc();
     const aracOnceligi = (ad: string) => calistir.mock.calls.find(([, [betik]]) => betik?.endsWith(`/${ad}`))?.[2].oncelik;
@@ -243,7 +348,7 @@ describe("§4.24 bölüm üretimi", () => {
     ]);
     const komutlar = calistir.mock.calls.map(([, args]) => args);
     expect(komutlar.filter(([betik]) => betik?.endsWith("/build.sh")).map((args) => args.slice(1))).toEqual([
-      ["check"], ["kare", "1", "5", "10"],
+      ["check"], ["kare", "1", "5", "10"], ["proxy"],
     ]);
     expect(komutlar.flat().some((arg) => arg === "--test" || arg.endsWith(".test.mjs"))).toBe(false);
     expect(await bolumOku()).toMatchObject({
@@ -440,6 +545,211 @@ describe("§4.24 bölüm üretimi", () => {
   });
 });
 
+async function kapidaBekle(secenek: YapimSecenekleri = {}, senaryo: Senaryo = {}) {
+  const baglam = await bolumAc(senaryo, "voice-id", 0, secenek);
+  expect((await stilSec()).status).toBe(200);
+  await u!.sira.bosalt();
+  const { metin } = await bolumOku();
+  expect(metin.ucret).toMatchObject({ ucretli_karakter: 25 });
+  return { ...baglam, onayla: () => istek(`${BOLUM_UCU}/metin-onayla`, { metin_sha256: metin.sha, ucretli_onay: true }) };
+}
+
+const ucretliCagrilar = () => calistir.mock.calls.filter(([, [betik, kip]]) =>
+  betik?.endsWith("/tts_cartesia.py") && kip !== "tahmin");
+
+describe("§4.24 bölüm teslimi", () => {
+  it("ses, zamanlama, müzik, tam build, OCR, karışım ve paketi sırayla çalıştırır", async () => {
+    const { ep, onayla } = await kapidaBekle();
+    const onayYolu = path.join(ep, "script/onay.json");
+    expect(fs.existsSync(onayYolu)).toBe(false);
+    const ilkCagri = calistir.mock.calls.length;
+    expect((await onayla()).status).toBe(202);
+    const onay = fs.readFileSync(onayYolu, "utf8");
+    await u!.sira.bosalt();
+    expect(calistir.mock.calls.slice(ilkCagri).map(([, [betik]]) => path.basename(betik!))).toEqual([
+      "tts_cartesia.py", "build.sh", "muzik_sec.py", "muzik_sec.py", "build.sh", "ocr_metin_denetle.py", "karistir.sh",
+    ]);
+    expect(calistir.mock.calls.filter(([, [betik]]) => betik?.endsWith("/muzik_sec.py")).map(([, argv]) => argv.slice(1))).toEqual([
+      ["liste"], [ep, "fresh"],
+    ]);
+    expect(calistir.mock.calls.every(([, argv, secenek]) => !argv.includes("--test") && secenek.env?.LEMO_KAFES === "1")).toBe(true);
+    expect(fs.readFileSync(onayYolu, "utf8")).toBe(onay);
+    const paket = JSON.parse(fs.readFileSync(path.join(ep, "paket.json"), "utf8"));
+    expect(paket).toEqual({
+      platformlar: { youtube: "publish/youtube.mp4", instagram: "publish/instagram.mp4" }, kapak: "publish/cover.jpg",
+      baslik: "The Pilot", aciklama: expect.stringContaining("https://example.org/b"), hashtag: ["#BeforeItDrops", "#Çağla"],
+    });
+    expect(paket.aciklama).not.toContain("news.example.com");
+    expect(await bolumOku()).toMatchObject({
+      asama: "paket", durum: "bitti",
+      medya: Object.fromEntries(["youtube", "instagram", "kapak", "final", "contact"].map((anahtar) => [anahtar, `${BOLUM_UCU}/medya/${anahtar}`])),
+    });
+    expect((await istek(`${BOLUM_UCU}/medya/../paket.json`)).status).toBe(404);
+    const video = await istek(`${BOLUM_UCU}/medya/youtube`, undefined, BID, { Range: "bytes=0-2" });
+    expect(video.status).toBe(206);
+    expect(await video.text()).toBe("you");
+    fs.rmSync(path.join(ep, "publish/instagram.mp4"));
+    fs.linkSync(path.join(ep, "publish/youtube.mp4"), path.join(ep, "publish/instagram.mp4"));
+    expect((await istek(`${BOLUM_UCU}/medya/instagram`)).status).toBe(422);
+    fs.rmSync(path.join(ep, "publish/instagram.mp4"));
+    fs.renameSync(path.join(ep, "publish"), path.join(ep, "tasinan"));
+    fs.symlinkSync(path.join(ep, "tasinan"), path.join(ep, "publish"));
+    expect((await istek(`${BOLUM_UCU}/medya/youtube`)).status).toBe(422);
+  });
+
+  it("müziksiz profil kitaplığı çağırmaz ve yalnız profil teslimini sunar", async () => {
+    const { ep, onayla } = await kapidaBekle({ muziksiz: true });
+    expect((await onayla()).status).toBe(202);
+    await u!.sira.bosalt();
+    expect(calistir.mock.calls.some(([, [betik]]) => betik?.endsWith("/muzik_sec.py"))).toBe(false);
+    expect(JSON.parse(fs.readFileSync(path.join(ep, "paket.json"), "utf8")).platformlar).toEqual({
+      instagram: "publish/instagram.mp4",
+    });
+    expect((await istek(`${BOLUM_UCU}/medya/youtube`)).status).toBe(404);
+    expect((await istek(`${BOLUM_UCU}/yukle`, { onay: BOLUM })).status).toBe(409);
+  });
+
+  it("denetimden sonra sahne kodu değişirse ücretli aracı başlatmaz", async () => {
+    const { ep, onayla } = await kapidaBekle();
+    fs.appendFileSync(path.join(ep, "src/sahne.js"), "\n// düzenleme");
+    const yanit = await onayla();
+    expect(yanit.status).toBe(409);
+    expect(await yanit.json()).toMatchObject({ kod: "on_kosul" });
+    expect(fs.existsSync(path.join(ep, "script/onay.json"))).toBe(false);
+    expect(ucretliCagrilar()).toHaveLength(0);
+  });
+
+  it("TTS hatasını ancak kullanıcı sürdürünce yeniden dener", async () => {
+    const { ep, onayla } = await kapidaBekle({ ttsHatasi: 1 });
+    expect((await onayla()).status).toBe(202);
+    const onayYolu = path.join(ep, "script/onay.json");
+    const onceki = fs.statSync(onayYolu);
+    await u!.sira.bosalt();
+    expect(await bolumOku()).toMatchObject({ asama: "ses", durum: "hata" });
+    expect(ucretliCagrilar()).toHaveLength(1);
+    expect((await onayla()).status).toBe(409);
+    expect(ucretliCagrilar()).toHaveLength(1);
+    expect((await istek(`${BOLUM_UCU}/surdur`, {})).status).toBe(200);
+    await u!.sira.bosalt();
+    expect(ucretliCagrilar()).toHaveLength(2);
+    expect(await bolumOku()).toMatchObject({ asama: "paket", durum: "bitti" });
+    expect(fs.statSync(onayYolu).ino).toBe(onceki.ino);
+  });
+
+  it("tekrar iznini yalnız müzik ucundan alır ve bitmiş bölümü yeniden karıştırır", async () => {
+    const { ep, onayla } = await kapidaBekle();
+    expect((await onayla()).status).toBe(202);
+    await u!.sira.bosalt();
+    const onceki = calistir.mock.calls.length;
+    expect((await istek(`${BOLUM_UCU}/muzik`, { kimlik: "used" })).status).toBe(409);
+    const arac = calistir.getMockImplementation()!;
+    let karisiyor!: () => void;
+    let bitir!: () => void;
+    const basladi = new Promise<void>((coz) => { karisiyor = coz; });
+    const bekle = new Promise<void>((coz) => { bitir = coz; });
+    calistir.mockImplementation(async (...args) => {
+      if (args[1][0]?.endsWith("/karistir.sh")) {
+        karisiyor();
+        await bekle;
+      }
+      return arac(...args);
+    });
+    const degisim = istek(`${BOLUM_UCU}/muzik`, { kimlik: "used", tekrar_izin: true });
+    try {
+      await Promise.race([basladi, degisim]);
+      expect(await bolumOku()).toMatchObject({ asama: "karistir", durum: "calisiyor" });
+    } finally {
+      bitir();
+    }
+    expect((await degisim).status).toBe(200);
+    expect(calistir.mock.calls.slice(onceki).map(([, argv]) => [path.basename(argv[0]!), ...argv.slice(1)])).toEqual([
+      ["muzik_sec.py", ep, "used"], ["muzik_sec.py", ep, "used", "--tekrar-izin"], ["karistir.sh", ep],
+    ]);
+    expect(await bolumOku()).toMatchObject({ asama: "paket", durum: "bitti" });
+  });
+
+  it.each([1, 2] as const)("OCR çıkış %i reddinde karışımı ve paketi durdurur", async (ocr) => {
+    const { ajan, ep, onayla } = await kapidaBekle({ ocr });
+    expect((await onayla()).status).toBe(202);
+    await u!.sira.bosalt();
+    expect(await bolumOku()).toMatchObject({ asama: "ocr", durum: "hata" });
+    const kayit = JSON.parse(fs.readFileSync(path.join(ep, ".arayuz-uretim.json"), "utf8"));
+    expect(kayit.olaylar.findLast(({ tur }: { tur: string }) => tur === "hata")).toMatchObject({
+      ileti: expect.stringContaining(ocr === 1 ? "REKLAM" : "OCR yapılamadı"),
+    });
+    expect(fs.existsSync(path.join(ep, "paket.json"))).toBe(false);
+    expect(fs.existsSync(path.join(ep, "publish/final.mp4"))).toBe(false);
+    expect((await istek(`${BOLUM_UCU}/medya/final`)).status).toBe(404);
+    expect((await istek(`${BOLUM_UCU}/yukle`, { onay: BOLUM })).status).toBe(409);
+    expect(calistir.mock.calls.some(([, [betik]]) => betik?.endsWith("/karistir.sh"))).toBe(false);
+    const sahneCagrilari = () => ajan.cagrilar.filter(({ asama }) => asama === "bid_sahne");
+    expect(sahneCagrilari()).toHaveLength(ocr === 1 ? 2 : 1);
+    if (ocr === 1) {
+      expect(sahneCagrilari().at(-1)?.girdi).toMatchObject({ son_red: "3 sn: REKLAM" });
+      expect((await istek(`${BOLUM_UCU}/surdur`, {})).status).toBe(200);
+      await u!.sira.bosalt();
+      expect(sahneCagrilari()).toHaveLength(2);
+      expect(ucretliCagrilar()).toHaveLength(1);
+    }
+  });
+
+  it("yalnız kullanıcının onayıyla bölüm teslimini Gizli yükler ve bölüm anahtarını kaydeder", async () => {
+    const kayitYolu = path.join(kok, "yuklemeler.jsonl");
+    const env = {
+      ANAHTAR_ZINCIRI: "bellek", MOTOR_YUKLEME_KAYDI: kayitYolu,
+      GOOGLE_JETON_URL: "http://127.0.0.1:12345/token", YOUTUBE_YUKLEME_URL: "http://127.0.0.1:12345/upload",
+    };
+    const { ep, onayla } = await kapidaBekle({ env });
+    const anahtarlar = anahtarZinciri(uygulamaEnv);
+    anahtarlar.yaz("istemci", JSON.stringify({ client_id: "sahte-istemci", client_secret: "sahte-sir", kanallar: [YOUTUBE_KANAL] }));
+    anahtarlar.yaz(`kanal:${YOUTUBE_KANAL}`, JSON.stringify({
+      kanal_kimligi: YOUTUBE_KANAL, baslik: "Test Kanalı", etiket: "@test_kanali", client_id: "sahte-istemci", refresh_token: "sahte-jeton",
+    }));
+    const sahteGoogle = vi.fn(async (url: URL, istek: RequestInit) => {
+      if (url.pathname === "/token") return Response.json({ access_token: "sahte-erisim" });
+      if (url.pathname === "/upload/videos") {
+        expect(JSON.parse(String(istek.body))).toMatchObject({
+          status: { privacyStatus: "private", selfDeclaredMadeForKids: false, embeddable: true },
+          snippet: { title: "The Pilot", description: expect.stringContaining("https://example.org/b"),
+            tags: ["BeforeItDrops", "Çağla"], categoryId: "24", defaultLanguage: "en", defaultAudioLanguage: "en" },
+        });
+        return new Response(null, { headers: { location: "http://127.0.0.1:12345/session" } });
+      }
+      expect(url.pathname).toBe("/session");
+      const parcalar: Uint8Array[] = [];
+      for await (const parca of istek.body as unknown as AsyncIterable<Uint8Array>) parcalar.push(parca);
+      expect(Buffer.concat(parcalar).toString()).toBe("youtube");
+      return Response.json({ id: VIDEO_ID });
+    });
+    vi.stubGlobal("fetch", sahteGoogle);
+    const yukle = (govde: object) => istek(`${BOLUM_UCU}/yukle`, govde);
+    const durum = async () => (await istek(`${BOLUM_UCU}/yukleme`)).json();
+    expect(await durum()).toMatchObject({ durum: "yok" });
+    expect((await yukle({ onay: "baska" })).status).toBe(400);
+    expect((await yukle({ onay: BOLUM })).status).toBe(409);
+    expect((await onayla()).status).toBe(202);
+    await u!.sira.bosalt();
+    expect(sahteGoogle).not.toHaveBeenCalled();
+    expect((await yukle({ onay: BOLUM, privacyStatus: "public" })).status).toBe(400);
+    expect((await yukle({ onay: BOLUM, kanal_kimligi: "UC0000000000000000000000" })).status).toBe(400);
+    const video = path.join(ep, "publish/youtube.mp4");
+    fs.renameSync(video, video + ".sakla");
+    fs.symlinkSync("instagram.mp4", video);
+    expect((await yukle({ onay: BOLUM })).status).toBe(409);
+    fs.renameSync(video + ".sakla", video);
+    expect((await yukle({ onay: BOLUM })).status).toBe(202);
+    const beklenen = { video_id: VIDEO_ID, url: `https://youtu.be/${VIDEO_ID}`, kanal: "@test_kanali", gorunurluk: "gizli", zaman: expect.any(String) };
+    await vi.waitFor(async () => expect(await durum()).toEqual({ durum: "bitti", yuzde: 100, hata: null, yukleme: beklenen }));
+    expect(yuklemeleriOku(kayitYolu).get(`bolum:${BID}:${BOLUM}`)).toEqual(beklenen);
+    expect(await (await yukle({ onay: BOLUM })).json()).toMatchObject({ kod: "zaten_yuklendi" });
+    expect((await yukle({ onay: BOLUM, yeniden: true })).status).toBe(202);
+    await vi.waitFor(async () => expect(await durum()).toMatchObject({ durum: "bitti" }));
+    await u!.kapat();
+    baslat({}, env);
+    expect(await durum()).toMatchObject({ durum: "bitti", yukleme: beklenen });
+  });
+});
+
 describe("§4.24 animasyon iskeleti", () => {
   it("sınıfları listeler ve kesit kanalında animasyon uçlarını reddeder", async () => {
     baslat();
@@ -452,7 +762,31 @@ describe("§4.24 animasyon iskeleti", () => {
       expect(yanit.status).toBe(409);
       expect(await yanit.json()).toMatchObject({ kod: "uretim_turu" });
     }
-    expect((await (await istek("/api/yetenekler")).json()).ozellikler).not.toContain("animasyon_hatti");
+    expect((await (await istek("/api/yetenekler")).json()).ozellikler).toContain("animasyon_hatti");
+  });
+
+  it("v3 envanterindeki beş animasyon örneği gerçek uç yanıtlarıyla eşleşir", async () => {
+    const oneri = { etkinlik: ISTEK.etkinlik, tarih: "2027-01-05", tarih_kesin: true,
+      kaynaklar: [{ url: "https://example.com/a" }, { url: "https://example.org/b" }], neden: "Takvim duyuruldu" };
+    const { onayla } = await kapidaBekle({}, { bid_oner: { cikti: { oneriler: [oneri] } } });
+    expect((await istek(`${TABAN}/oner`, FILM)).status).toBe(202);
+    await u!.sira.bosalt();
+    expect((await onayla()).status).toBe(202);
+    await u!.sira.bosalt();
+    for (const [ad, yol] of Object.entries({
+      "animasyon-siniflar": `${TABAN}/siniflar`, "animasyon-oner": `${TABAN}/oner`,
+      "animasyon-seri": `${TABAN}/seri`, bolumler: "/api/bolumler", bolum: BOLUM_UCU,
+    })) {
+      const yanit = await istek(yol);
+      expect(yanit.status).toBe(200);
+      const govde = await yanit.json();
+      for (const bolum of ad === "bolumler" ? govde.bolumler : []) {
+        expect(bolum.guncelleme).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+        bolum.guncelleme = TARIH;
+      }
+      const ornek = JSON.parse(fs.readFileSync(new URL(`../ornekler/v3/${ad}.json`, import.meta.url), "utf8"));
+      expect(govde).toEqual(ornek);
+    }
   });
 
   it("Öner ortak sırada çalışır, öneriyi bölümler altında saklar ve zayıf tarihi kesin saymaz", async () => {

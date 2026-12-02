@@ -1,0 +1,23 @@
+{
+ "seri": "ornek-promiyer",
+ "durum": "onaylandi",
+ "sorular": [],
+ "plan": {
+  "bolumler": [
+   {
+    "sira": 1,
+    "karakter": "Çağla",
+    "onerilen_yayin_tarihi": "2027-01-02",
+    "dogrulanamayan": []
+   },
+   {
+    "sira": 2,
+    "karakter": "Örnek",
+    "onerilen_yayin_tarihi": null,
+    "dogrulanamayan": [
+     "Yayın tarihi"
+    ]
+   }
+  ]
+ }
+}

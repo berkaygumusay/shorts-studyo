@@ -548,7 +548,11 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       kanallar,
       animasyon: new AnimasyonAkisi({
         ajan, butunluk, sira, yayin, depo: k.depo, kanallarKoku: kanallar.kok,
-        calistirici: oncelikliCalistirici, ortam: motorOrtami(k, env),
+        calistirici: oncelikliCalistirici,
+        ortam: { ...motorOrtami(k, env), MOTOR_MUZIK: muzikKoku(k.depo, env) },
+        cartesiaAnahtari: env.CARTESIA_API_KEY,
+        ocrOnbellek: env.SHORTS_ONBELLEK,
+        ucretliAracTestteKapali: (env.ARAYUZ_TEST === "1" || process.env.ARAYUZ_TEST === "1") && o.calistirici === undefined,
       }),
       kesif,
       is,
