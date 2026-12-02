@@ -13,14 +13,21 @@ export const GuncelEtiketler = z.array(z.object({
   tarih_bilinmiyor: z.literal(true).optional(),
 })).max(20);
 
+const HashtagOnerisi = z.strictObject({
+  etiket: PaketHashtag,
+  neden: z.string().max(200),
+  kaynak: z.enum(["konu", "guncel"]),
+});
+
 export const YayinVaryasyonlari = z.strictObject({
   basliklar: z.array(z.string().min(1).max(100)).min(3).max(5),
   aciklamalar: z.array(z.string().min(1).max(5000)).min(2).max(3),
-  hashtag: z.array(z.strictObject({
-    etiket: PaketHashtag,
-    neden: z.string().max(200),
-    kaynak: z.enum(["konu", "guncel"]),
-  })).max(15),
+  hashtag: z.array(HashtagOnerisi).max(15),
+});
+
+// Ajanın tek bir geçersiz etiketi diğer yayın önerilerini düşürmez.
+export const YayinAjanCiktisi = YayinVaryasyonlari.extend({
+  hashtag: z.array(HashtagOnerisi.extend({ etiket: z.string() })).max(15),
 });
 
 function yayinMetni(alan: string, azami: number, yenisatir: boolean) {
@@ -38,14 +45,17 @@ function yayinMetni(alan: string, azami: number, yenisatir: boolean) {
 export const YayinSecimGirdisi = z.strictObject({
   baslik: yayinMetni("baslik", 100, false),
   aciklama: yayinMetni("aciklama", 5000, true),
-  hashtag: z.array(z.string().regex(/^#[\p{L}\p{N}]{1,39}$/u)).max(15),
+  hashtag: z.array(PaketHashtag).max(15),
   kapak: z.number().int().min(1).max(6),
 }).partial();
+
+export const KayitliHashtagler = z.array(z.unknown()).transform((etiketler) =>
+  etiketler.filter((etiket): etiket is string => PaketHashtag.safeParse(etiket).success).slice(0, 15));
 
 const KayitliSecim = z.object({
   baslik: z.string(),
   aciklama: z.string(),
-  hashtag: z.array(PaketHashtag).max(15),
+  hashtag: KayitliHashtagler,
   kapak: z.number().int().min(1).max(6),
 });
 
@@ -55,7 +65,7 @@ const PaketMetni = z.object({
   basliklar: z.array(z.string()).optional(),
   aciklama: z.string().optional(),
   sabit_yorum: z.string().optional(),
-  hashtag: z.array(PaketHashtag).max(15).optional(),
+  hashtag: KayitliHashtagler.optional().catch(undefined),
   secim: KayitliSecim.optional().catch(undefined),
 });
 
@@ -80,8 +90,10 @@ export function yayinSecimiOku(dizin: string | null): YayinSecimKaydi | undefine
   return YayinSecimKaydi.safeParse(yayinJsonOku(dizin, YAYIN_SECIM_DOSYASI)).data;
 }
 
-export function yayinVaryasyonlariOku(dizin: string | null) {
-  return YayinVaryasyonlari.safeParse(yayinJsonOku(dizin, YAYIN_VARYASYON_DOSYASI)).data;
+export function yayinVaryasyonlariOku(dizin: string | null): YayinVaryasyonlari | undefined {
+  const kayit = YayinAjanCiktisi.safeParse(yayinJsonOku(dizin, YAYIN_VARYASYON_DOSYASI)).data;
+  if (kayit === undefined) return undefined;
+  return { ...kayit, hashtag: kayit.hashtag.filter(({ etiket }) => PaketHashtag.safeParse(etiket).success) };
 }
 
 export function seciliBasliklar(basliklar: string[], baslik: string): string[] {

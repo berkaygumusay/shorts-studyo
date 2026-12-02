@@ -174,7 +174,7 @@ describe("metniDondur: dosyalar", () => {
 
 describe("paketiKur: paket.json", () => {
   it("notlu paket: alan sırası şemadandır, baytlar sabit", () => {
-    paketiKur(k, "deneme", { notlar: ["Not 1", "Not | 2"], hashtag: ["#rdr2", "#shorts_2"], sabit_yorum: "Kaynaklar: A ve B.", aciklama: "Satır 1\nSatır 2 ✓", basliklar: ["Bir", "İki", "Üç"] });
+    paketiKur(k, "deneme", { notlar: ["Not 1", "Not | 2"], hashtag: ["#rdr2", "#shorts2"], sabit_yorum: "Kaynaklar: A ve B.", aciklama: "Satır 1\nSatır 2 ✓", basliklar: ["Bir", "İki", "Üç"] });
     const yol = path.join(is, "paket.json");
     expect(fs.readFileSync(yol, "utf8")).toBe(altin("paket-notlu.json"));
     expect(mod(yol)).toBe(0o444);

@@ -1035,7 +1035,7 @@ export function metinKontrol(ham: string, ad: string, yenisatir: boolean, zwj = 
   }
 }
 
-export const PaketHashtag = z.string().regex(/^#[\p{L}\p{N}_]{1,50}$/u);
+export const PaketHashtag = z.string().regex(/^#[\p{L}\p{N}]{1,39}$/u);
 
 const PaketSemasi = z.object({
   basliklar: z.array(z.string().min(1).max(100)).length(3),

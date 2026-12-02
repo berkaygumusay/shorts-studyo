@@ -138,7 +138,7 @@ def test_etiketler_son_30_gun_ve_tarihsiz(monkeypatch, capsys):
     bugun = dt.date.today()
     tarih = lambda gun: (bugun - dt.timedelta(days=gun)).strftime("%Y%m%d")
     cikti = "\n".join([
-        f"{tarih(0)}\t#Oyun #Oyun #Konu #Kırmızı_2",
+        f"{tarih(0)}\t#Oyun #Oyun #Konu #Kırmızı_2 #Kırmızı2 #{'a' * 39} #{'b' * 40}",
         f"{tarih(30)}\t#oyun #Konu",
         f"{tarih(31)}\t#Eski #Konu",
         f"{tarih(-1)}\t#Gelecek",
@@ -146,7 +146,10 @@ def test_etiketler_son_30_gun_ve_tarihsiz(monkeypatch, capsys):
     ])
 
     def sahte(cmd, zaman=180):
-        assert cmd == ["yt-dlp", "ytsearch40:Oyun Konu", "--flat-playlist", "--print", "%(upload_date)s\t%(title)s"]
+        assert cmd == ["yt-dlp", "ytsearch40:Oyun Konu", "--flat-playlist",
+                       "--extractor-args", "youtube:approximate_date",
+                       "--extractor-args", "youtubetab:approximate_date",
+                       "--print", "%(upload_date)s\t%(title)s"]
         return CompletedProcess(cmd, 0, cikti, "")
 
     monkeypatch.setattr(tara, "calis", sahte)
@@ -155,7 +158,8 @@ def test_etiketler_son_30_gun_ve_tarihsiz(monkeypatch, capsys):
     assert json.loads(capsys.readouterr().out) == [
         {"etiket": "#Oyun", "sayi": 3, "tarih_bilinmiyor": True},
         {"etiket": "#Konu", "sayi": 2},
-        {"etiket": "#Kırmızı_2", "sayi": 1},
+        {"etiket": "#Kırmızı2", "sayi": 1},
+        {"etiket": "#" + "a" * 39, "sayi": 1},
         {"etiket": "#Tarihsiz", "sayi": 1, "tarih_bilinmiyor": True},
     ]
 

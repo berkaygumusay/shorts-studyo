@@ -11,7 +11,8 @@ import { kimlikCoz, seciliAciklama, yayinPaketiOku } from "../paketler.js";
 import { isKanali, NUMARASIZ_OLAY, type OlayYayini, type Sira } from "../sira.js";
 import type { IsKaydi } from "../tipler.js";
 import { gercekYol, icinde, type Kokler } from "../yollar.js";
-import { yayinSecimiOku, type YayinSecimKaydi } from "../yayin-verisi.js";
+import { yayinKunyesiOlustur } from "../yayin-kunye.js";
+import { KayitliHashtagler, yayinSecimiOku, type YayinSecimKaydi } from "../yayin-verisi.js";
 import { isYuklemesi, yuklemeleriOku, type Yukleme } from "../yukleme.js";
 import { Google, KanalKimligi, YoutubeApi, type YoutubeKanal } from "./api.js";
 import { YoutubeHatasi, youtubeHatasi, type YoutubeHataGovdesi } from "./hata.js";
@@ -32,7 +33,7 @@ const YoutubeAyari = z.object({
 const Secim = z.object({
   baslik: z.string().min(1).max(100),
   aciklama: z.string().max(5000),
-  hashtag: z.array(z.string().regex(/^#[\p{L}\p{N}]{1,39}$/u)).max(15),
+  hashtag: KayitliHashtagler,
   kapak: z.number().int().min(1).max(6).nullish(),
 });
 const PaketSecimi = z.object({ secim: Secim });
@@ -238,11 +239,16 @@ function videoBilgisi(k: Kokler, ad: string, kayit: IsKaydi, bekleyenSecim?: Yay
     return { baslik: paketYayini.basliklar[0], aciklama: paketYayini.aciklama, hashtag: paketYayini.hashtag, kapak: null };
   })();
   if (!yayin.baslik?.trim()) throw new YoutubeHatasi("youtube_reddetti", "Paketin yayın başlığı bulunamadı.");
+  let aciklama = yayin.aciklama;
+  if (!fs.lstatSync(path.join(paket, "YAYIN.md"), { throwIfNoEntry: false })) {
+    aciklama = seciliAciklama(yayinKunyesiOlustur(k, ad, kayit).klipKunyesi, yayin, false);
+  } else if (yeniSecim !== undefined) {
+    aciklama = seciliAciklama(yayinPaketiOku(k, ad, paket).aciklama, yeniSecim, false);
+  }
   return {
     kimlik, dosya, kimlikBilgisi: { dev: st.dev, ino: st.ino },
     baslik: yayin.baslik,
-    aciklama: yeniSecim === undefined ? yayin.aciklama :
-      seciliAciklama(yayinPaketiOku(k, ad, paket).aciklama, yeniSecim, false),
+    aciklama,
     etiketler: yayin.hashtag.map((e) => e.replace(/^#/, "")),
     kapak: yeniSecim?.kapak_secildi === false ? null : yayin.kapak ?? null,
   };

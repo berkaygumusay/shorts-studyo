@@ -5,11 +5,12 @@ import path from "node:path";
 import { z } from "zod";
 import { CEKIMLER_AZAMI, guvenliIsDizini } from "./cekimler-oku.js";
 import { duzOku, duzOkuSinirli, ekJsonOku, EK_AZAMI, kes } from "./is-ekleri.js";
-import { Reddedildi } from "./hatalar.js";
+import { Bulunamadi, Reddedildi } from "./hatalar.js";
 import { jsonYaz, metinYaz } from "./yan-kosu.js";
-import { seciliBasliklar, YAYIN_SECIM_DOSYASI, yayinSecimiOku, yayinTaslagiOku, yayinVaryasyonlariOku, type YayinSecimi, type YayinSecimKaydi } from "./yayin-verisi.js";
+import { KayitliHashtagler, seciliBasliklar, YAYIN_SECIM_DOSYASI, yayinSecimiOku, yayinTaslagiOku, yayinVaryasyonlariOku, type YayinSecimi, type YayinSecimKaydi } from "./yayin-verisi.js";
 import { paketMedyaYolu } from "./medya.js";
-import type { PaketAyrintisi, PaketOzeti, Yayin } from "./tipler.js";
+import type { IsKaydi, PaketAyrintisi, PaketOzeti, Yayin } from "./tipler.js";
+import { yayinKunyesiOlustur } from "./yayin-kunye.js";
 import { gercekYol, type Kokler } from "./yollar.js";
 
 export const PAKET_AZAMI = 200;
@@ -331,8 +332,9 @@ export function yayinPaketiOku(k: Kokler, ad: string, paket: string, bekleyen?: 
   const metin = yayin === null ? null : yayinAyristir(yayin.toString("utf8"));
   const taslak = yayinTaslagiOku(dizin);
   const tabanBasliklar = taslak?.basliklar?.length === 3 ? taslak.basliklar : metin?.basliklar ?? [];
-  const tabanAciklama = taslak?.aciklama ?? metin?.aciklama ?? "";
-  const tabanHashtag = taslak?.hashtag ?? [];
+  const eskiAciklama = paketAciklamasiniAyir(metin?.aciklama ?? "");
+  const tabanAciklama = taslak?.aciklama ?? eskiAciklama.govde;
+  const tabanHashtag = taslak?.hashtag ?? eskiAciklama.hashtag;
   const secili = bekleyen ?? yayinSecimiOku(dizin) ?? taslak?.secim;
   const secim = {
     baslik: secili?.baslik ?? tabanBasliklar[0] ?? "",
@@ -369,9 +371,20 @@ export function yayinPaketiOku(k: Kokler, ad: string, paket: string, bekleyen?: 
   };
 }
 
+const KLIP_KUNYESI = /(?:^|\n\n)(Clips:\n(?:- [^\n]*\n)*\nNot affiliated with [^\n]+ Gameplay clips belong to their creators and are used in short excerpts with credit\.)(?=\n|$)/u;
+
+function paketAciklamasiniAyir(metin: string): { govde: string; hashtag: string[] } {
+  const kunye = KLIP_KUNYESI.exec(metin);
+  if (kunye === null) return { govde: metin, hashtag: [] };
+  const son = metin.slice(kunye.index + kunye[0].length).trim();
+  const etiketler = son ? son.split(/\s+/u) : [];
+  if (!etiketler.every((etiket) => etiket.startsWith("#"))) return { govde: metin, hashtag: [] };
+  return { govde: metin.slice(0, kunye.index), hashtag: KayitliHashtagler.parse(etiketler) };
+}
+
 // Paketleyicinin ürettiği künye ve yayıncı bilgisini açıklama gövdesi değişse de koru.
-export function seciliAciklama(eski: string, secim: YayinSecimi, etiketleriEkle = true): string {
-  const kunye = /(?:^|\n\n)(Clips:\n(?:- [^\n]*\n)*\nNot affiliated with [^\n]+ Gameplay clips belong to their creators and are used in short excerpts with credit\.)(?=\n|$)/u.exec(eski)?.[1];
+export function seciliAciklama(eski: string, secim: Pick<YayinSecimi, "aciklama" | "hashtag">, etiketleriEkle = true): string {
+  const kunye = KLIP_KUNYESI.exec(eski)?.[1];
   const govde = secim.aciklama;
   if (!kunye && !etiketleriEkle) return govde;
   return [
@@ -381,17 +394,22 @@ export function seciliAciklama(eski: string, secim: YayinSecimi, etiketleriEkle 
   ].filter((s) => s !== "").join("\n\n");
 }
 
-function yayinMetniniHazirla(paket: string, dizin: string, secim: YayinSecimi) {
+export function yayinMetniniHazirla(k: Kokler, ad: string, kayit: IsKaydi, paket: string, secim: YayinSecimi) {
+  const dizin = guvenliIsDizini(k, ad);
+  if (dizin === null) throw new Bulunamadi(`iş dizini bulunamadı: ${ad}`);
   const yol = path.join(paket, "YAYIN.md");
   const eski = duzOkuSinirli(yol, YAYIN_AZAMI);
   const taslak = yayinTaslagiOku(dizin);
   let belge = eski === null ? null : yayinBelgesi(eski.toString("utf8"));
-  if (eski === null && fs.lstatSync(yol, { throwIfNoEntry: false }) === undefined && taslak?.basliklar?.length === 3 && taslak.sabit_yorum) {
-    const basliklar = taslak.basliklar.map((b, i) => `${i + 1}. ${b}`);
-    belge = yayinBelgesi([
-      "# YAYIN", "", BASLIKLAR, "", ...basliklar, "", ACIKLAMA, "", "```", taslak.aciklama ?? "", "```", "",
-      YORUM, "", "```", taslak.sabit_yorum, "```", "",
-    ].join("\n"));
+  if (eski === null && fs.lstatSync(yol, { throwIfNoEntry: false }) === undefined) {
+    const { klipKunyesi, sesKunyesi } = yayinKunyesiOlustur(k, ad, kayit);
+    if (taslak?.basliklar?.length === 3 && taslak.sabit_yorum) {
+      const basliklar = taslak.basliklar.map((b, i) => `${i + 1}. ${b}`);
+      belge = yayinBelgesi([
+        `# YAYIN — ${ad} (YÜKLENMEDİ; kullanıcı onayı bekler)`, "", ...sesKunyesi, "", BASLIKLAR, "", ...basliklar, "",
+        ACIKLAMA, "", "```", klipKunyesi, "```", "", YORUM, "", "```", taslak.sabit_yorum, "```", "",
+      ].join("\n"));
+    }
   }
   if (belge === null) throw new Reddedildi("YAYIN.md okunamadı");
 
@@ -404,11 +422,11 @@ function yayinMetniniHazirla(paket: string, dizin: string, secim: YayinSecimi) {
       baslik === ACIKLAMA ? ["```", aciklama, "```"] : null;
     if (icerik !== null) satirlar.splice(konum + 1, (sira[i + 1]?.konum ?? belge.satirlar.length) - konum - 1, "", ...icerik, "");
   }
-  return { yol, eski, yeni: satirlar.join("\n") };
+  return { yol, dizin, eski, yeni: satirlar.join("\n") };
 }
 
-export function yayinMetniniGuncelle(paket: string, dizin: string, secim: YayinSecimKaydi, secimiKaydet = false): void {
-  const { yol, eski, yeni } = yayinMetniniHazirla(paket, dizin, secim);
+export function yayinMetniniGuncelle(k: Kokler, ad: string, kayit: IsKaydi, paket: string, secim: YayinSecimKaydi, secimiKaydet = false): void {
+  const { yol, dizin, eski, yeni } = yayinMetniniHazirla(k, ad, kayit, paket, secim);
   metinYaz(yol, yeni);
   if (!secimiKaydet) return;
   try {

@@ -129,8 +129,11 @@ def islenenler(oyun=None):
 def etiketleri_tara(sorgu, bugun):
     """Her video başlığı bir etikete en çok bir oy verir."""
     try:
-        sonuc = calis(["yt-dlp", f"ytsearch40:{sorgu}", "--flat-playlist", "--print",
-                       "%(upload_date)s\t%(title)s"], zaman=45)
+        # Düz arama kartlarının göreli tarihini YoutubeTabIE yaklaşık upload_date'e çevirir.
+        sonuc = calis(["yt-dlp", f"ytsearch40:{sorgu}", "--flat-playlist",
+                       "--extractor-args", "youtube:approximate_date",
+                       "--extractor-args", "youtubetab:approximate_date",
+                       "--print", "%(upload_date)s\t%(title)s"], zaman=45)
     except (OSError, subprocess.TimeoutExpired):
         return []
     if sonuc.returncode:
@@ -150,7 +153,9 @@ def etiketleri_tara(sorgu, bugun):
         if gun is not None and not 0 <= gun <= 30:
             continue
         gorulen = set()
-        for etiket in re.findall(r"(?<!\w)#\w{1,50}(?!\w)", baslik):
+        for etiket in re.findall(r"(?<!\w)#\w{1,39}(?!\w)", baslik):
+            if not etiket[1:].isalnum():
+                continue
             anahtar = etiket.casefold()
             if anahtar in gorulen:
                 continue

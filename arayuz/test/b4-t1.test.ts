@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -130,7 +131,7 @@ describe("yayın paketi", () => {
       "- A: https://example.invalid/a", "", "Not affiliated with Yayıncı. Gameplay clips belong to their creators and are used in short excerpts with credit.",
       "", "#Eski", "```", "", "## Sabit yorum önerisi", "", "```", "Yorum", "```", "", "## Notlar", "", "- Not", "",
     ].join("\n"));
-    yaz(path.join(dizin, "paket.json"), JSON.stringify({ basliklar: ["Bir", "İki", "Üç"], aciklama: "Asıl açıklama", sabit_yorum: "Yorum", hashtag: ["#Eski"] }));
+    yaz(path.join(dizin, "paket.json"), JSON.stringify({ basliklar: ["Bir", "İki", "Üç"], aciklama: "Asıl açıklama", sabit_yorum: "Yorum", hashtag: ["#Eski", "#GTA_6", "#" + "x".repeat(40)] }));
     const sec = "/api/is/hazir/yayin/secim";
     for (const hatali of [
       { baslik: "x".repeat(101) }, { baslik: "baş\nlık" }, { aciklama: "x".repeat(5001) }, { aciklama: "```" },
@@ -140,7 +141,7 @@ describe("yayın paketi", () => {
     const blok = ertelenmis();
     const kosu = sira.ekle("is:bir-baska-is", () => blok.soz);
     try {
-      expect(await json(sec, { baslik: "İki", kapak: 2 })).toMatchObject({ baslik: "İki", aciklama: "Asıl açıklama", kapak: 2 });
+      expect(await json(sec, { baslik: "İki", kapak: 2 })).toMatchObject({ baslik: "İki", aciklama: "Asıl açıklama", kapak: 2, hashtag: ["#Eski"] });
       expect(await json(sec, { aciklama: "Yeni\n## Ayrıntı", hashtag: ["#Türkçe42"] })).toEqual({
         baslik: "İki", aciklama: "Yeni\n## Ayrıntı", hashtag: ["#Türkçe42"], kapak: 2,
       });
@@ -162,6 +163,88 @@ describe("yayın paketi", () => {
     expect(yayin.aciklama).not.toContain("#Eski");
     expect(yayin.sabit_yorum).toBe("Yorum");
     expect(fs.readFileSync(yayinMd, "utf8")).toContain("## Notlar\n\n- Not");
+  });
+
+  it("paket.json olmayan eski pakette YAYIN.md sonundaki geçerli etiketleri korur", async () => {
+    const paket = bitmis("hazir");
+    fs.mkdirSync(path.join(k.isler, "hazir"));
+    const md = path.join(paket, "YAYIN.md");
+    yaz(md, ["## Başlık önerileri", "", "1. Bir", "2. İki", "3. Üç", "",
+      "## Açıklama taslağı", "", "```", "Açıklama", "", "Clips:", "- Kanal (@kanal): https://example.invalid/a", "",
+      "Not affiliated with Yayıncı. Gameplay clips belong to their creators and are used in short excerpts with credit.",
+      "", "#Kalsın #GTA_6", "```", "", "## Sabit yorum önerisi", "", "```", "Yorum", "```", ""].join("\n"));
+    const secim = await json("/api/is/hazir/yayin/secim", { baslik: "İki" });
+    expect(secim).toMatchObject({ aciklama: "Açıklama", hashtag: ["#Kalsın"] });
+    const metin = fs.readFileSync(md, "utf8");
+    expect(metin).toContain("\n\n#Kalsın\n");
+    expect(metin).not.toContain("#GTA_6");
+  });
+
+  it("eksik YAYIN.md'yi motor biçiminde klip, yayıncı ve ses künyeleriyle kurar", async () => {
+    const muzik = "m-abcdefghij", sfx = "m-klmnopqrst";
+    const tablo = JSON.stringify({ kaynaklar: {}, cekimler: [], sfx: [{ dosya: `ses/sfx/${sfx}.wav` }, { dosya: `ses/sfx/${sfx}.wav` }] });
+    const paket = bitmis("hazir", { muzik_secim: { kimlik: muzik }, sfx_secim: { kimlik: sfx },
+      cekimler_sha: createHash("sha256").update(tablo).digest("hex") });
+    const dizin = path.join(k.isler, "hazir");
+    yaz(path.join(dizin, "paket.json"), JSON.stringify({ basliklar: ["Bir", "İki", "Üç"], aciklama: "Açıklama", sabit_yorum: "Yorum", hashtag: ["#Oyun"] }));
+    yaz(path.join(dizin, "kaynaklar.json"), JSON.stringify({
+      A: { kanal: "Birinci", etiket: "@birinci", url: "https://example.invalid/a" },
+      B: { kanal: "İkinci", etiket: "@ikinci", url: "https://example.invalid/b" },
+    }));
+    const lisans = { tur: "CC BY", kaynak: "https://example.invalid/lisans" };
+    yaz(path.join(dizin, "ses", "muzik.wav"), "ses");
+    yaz(path.join(dizin, "ses", "muzik.json"), JSON.stringify({ kimlik: muzik, ad: "Parça", sanatci: "Ada", lisans,
+      gecici: false, boyut: 3, sha256: createHash("sha256").update("ses").digest("hex") }));
+    yaz(path.join(dizin, "ses", "sfx", `${sfx}.wav`), "ses");
+    yaz(path.join(dizin, "ses", "sfx", `${sfx}.json`), JSON.stringify({ kimlik: sfx, ad: "Efekt", sanatci: "Ece", lisans }));
+    yaz(path.join(dizin, "cekimler.json"), tablo);
+
+    await json("/api/is/hazir/yayin/secim", { aciklama: "Yeni açıklama" });
+    const md = fs.readFileSync(path.join(paket, "YAYIN.md"), "utf8");
+    expect(md).toContain("- **Müzik:** Parça — Ada (lisans: CC BY, kaynak: https://example.invalid/lisans)");
+    expect(md.match(/^- \*\*SFX:\*\* Efekt — Ece \(lisans: CC BY, kaynak: https:\/\/example\.invalid\/lisans\)$/gm)).toHaveLength(1);
+    const kunye = ["Yeni açıklama", "", "Clips:", "- Birinci (@birinci): https://example.invalid/a", "- İkinci (@ikinci): https://example.invalid/b", "",
+      `Not affiliated with ${ORNEK_KAYIT.oyun.yayinci}. Gameplay clips belong to their creators and are used in short excerpts with credit.`].join("\n");
+    expect(md).toContain(kunye + "\n\n#Oyun\n");
+    expect((await json("/api/is/hazir/yayin")).aciklama).toContain(kunye);
+  });
+
+  it.each([false, true])("künye kurulamadığında seçim 409 döner (sıra dolu: %s)", async (mesgul) => {
+    const paket = bitmis("hazir");
+    const dizin = path.join(k.isler, "hazir");
+    yaz(path.join(dizin, "paket.json"), JSON.stringify({ basliklar: ["Bir", "İki", "Üç"], aciklama: "Açıklama", sabit_yorum: "Yorum" }));
+    const blok = ertelenmis();
+    const kosu = mesgul ? sira.ekle("is:baska", () => blok.soz) : undefined;
+    try {
+      const r = await istek("/api/is/hazir/yayin/secim", { baslik: "İki" });
+      expect(r.status).toBe(409);
+      expect(await r.json()).toMatchObject({ kod: "kunye_yok" });
+      expect(fs.existsSync(path.join(paket, "YAYIN.md"))).toBe(false);
+      expect(fs.existsSync(path.join(dizin, "yayin-secim.json"))).toBe(false);
+    } finally {
+      blok.coz();
+      await kosu;
+      await sira.bosalt();
+    }
+  });
+
+  it("kurcalanmış bitmiş işte yayın seçimini reddeder", async () => {
+    const paket = bitmis("hazir", { kurcalandi: true });
+    yaz(path.join(k.isler, "hazir", "paket.json"), JSON.stringify({ basliklar: ["Bir", "İki", "Üç"], sabit_yorum: "Yorum" }));
+    const r = await istek("/api/is/hazir/yayin/secim", { baslik: "İki" });
+    expect(r.status).toBe(409);
+    expect(fs.existsSync(path.join(paket, "YAYIN.md"))).toBe(false);
+  });
+
+  it("işin doğrulanabilir çekim tablosu yoksa olası varsayılan SFX künyesini atlamaz", async () => {
+    const paket = bitmis("hazir");
+    const dizin = path.join(k.isler, "hazir");
+    yaz(path.join(dizin, "paket.json"), JSON.stringify({ basliklar: ["Bir", "İki", "Üç"], sabit_yorum: "Yorum" }));
+    yaz(path.join(dizin, "kaynaklar.json"), JSON.stringify({ A: { kanal: "Kanal", etiket: "@kanal", url: "https://example.invalid/a" } }));
+    const r = await istek("/api/is/hazir/yayin/secim", { baslik: "İki" });
+    expect(r.status).toBe(409);
+    expect(await r.json()).toMatchObject({ kod: "kunye_yok" });
+    expect(fs.existsSync(path.join(paket, "YAYIN.md"))).toBe(false);
   });
 
   it("işte ve arşivde JPEG sunar, dosya ve ara dizin bağlarını reddeder", async () => {

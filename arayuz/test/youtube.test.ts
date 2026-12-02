@@ -301,6 +301,20 @@ describe("YouTube yerel API", () => {
     expect(gorunen.join("\n")).not.toContain("Seçili kapak uygulanamadı");
   });
 
+  it("YAYIN.md ve klip künyesi yoksa yüklemeyi başlatmaz", async () => {
+    baslat();
+    isHazirla();
+    kanaliHazirla();
+    fs.unlinkSync(path.join(u.k.inceleme, PAKET, "YAYIN.md"));
+    fs.writeFileSync(path.join(u.k.isler, "ornek", "yayin-secim.json"), JSON.stringify({
+      baslik: "Başlık", aciklama: "Açıklama", hashtag: [], kapak: 1,
+    }));
+    const getir = vi.fn();
+    vi.stubGlobal("fetch", getir);
+    expect(await istek("/api/is/ornek/yukle", { onay: "ornek" })).toMatchObject({ durum: 409, govde: { kod: "kunye_yok" } });
+    expect(getir).not.toHaveBeenCalled();
+  });
+
   it("§4.18 kaydı yazılamazsa yükleme uyarıyla biter ve sunucu yeniden açılınca kopya engellenir", async () => {
     const dizin = path.join(kok, "salt-okunur");
     fs.mkdirSync(dizin, { mode: 0o500 });

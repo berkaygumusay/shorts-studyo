@@ -32,7 +32,7 @@ import { CekimYenidenSonuc, VARYANT_AD_SONEKI, VARYANT_DOSYASI, VaryantKimligi, 
 import { anlatimZamanlariniDogrula, zamanAlanlariniEsle, zamanDizisiniEsle, zamanEsle } from "./varyant-zaman.js";
 import type { UretimAyari } from "./uretim-ayari.js";
 import { yayinPaketiOku, yayinMetniniGuncelle } from "./paketler.js";
-import { YAYIN_VARYASYON_DOSYASI, YayinVaryasyonlari, yayinSecimiOku, yayinTaslagiOku } from "./yayin-verisi.js";
+import { YAYIN_VARYASYON_DOSYASI, YayinAjanCiktisi, yayinSecimiOku, yayinTaslagiOku } from "./yayin-verisi.js";
 import { adGecerli, AZAMI_DISK_GB, gercekYol, icinde, isYolu, type Kokler } from "./yollar.js";
 
 export type IsAkisiBagimliliklari = {
@@ -321,7 +321,7 @@ export class IsAkisi {
         const guncel_etiketler = await this.b.motor.guncelEtiketleriTara(`${oyun.kisa_ad} ${baslik}`, sinyal);
         const { cikti } = await this.ajanCalistir(ad, "yayin_oner", {
           oyun, tur, baslik, metin, mevcut_paket, guncel_etiketler, sabit_hashtag,
-        }, YayinVaryasyonlari, null, sinyal);
+        }, YayinAjanCiktisi, null, sinyal);
         sinyal.throwIfAborted();
         this.kilitDenetle();
         const oyunAdi = adDeseni(oyun);
@@ -330,9 +330,10 @@ export class IsAkisi {
           if (!oyunAdi.test(baslik)) throw new Reddedildi("yayın önerisinin başlığında oyun adı yok");
         }
         for (const aciklama of cikti.aciklamalar) metinKontrol(aciklama, "aciklama", true, true);
-        for (const { neden } of cikti.hashtag) metinKontrol(neden, "hashtag nedeni", false, true);
         const taranan = new Set(guncel_etiketler.map(({ etiket }) => etiket.toLowerCase()));
-        const hashtag = cikti.hashtag.filter((h) => h.kaynak === "konu" || taranan.has(h.etiket.toLowerCase()));
+        const hashtag = cikti.hashtag.filter((h) => PaketHashtag.safeParse(h.etiket).success &&
+          (h.kaynak === "konu" || taranan.has(h.etiket.toLowerCase())));
+        for (const { neden } of hashtag) metinKontrol(neden, "hashtag nedeni", false, true);
         jsonYaz(path.join(dizin, YAYIN_VARYASYON_DOSYASI), { ...cikti, hashtag });
         this.olay(ad, "durum", "yayın önerileri hazır");
       } catch (h) {
@@ -349,10 +350,9 @@ export class IsAkisi {
 
   private yayinIcinBitmisIs(ad: string) {
     const kayit = this.varOlan(ad, false);
-    if (kayit.asama !== "bitti" || kayit.durum !== "bitti" || !kayit.paket) {
+    if (kayit.asama !== "bitti" || kayit.durum !== "bitti" || kayit.kurcalandi || !kayit.paket) {
       throw new Cakisma("iş henüz paketlenmedi", "is_bitmedi");
     }
-    this.kurcalandiDenetle(kayit);
     return { kayit, paket: muzikDegisimPaketYolu(this.b.k, ad, kayit.paket).paket };
   }
 
@@ -837,7 +837,7 @@ export class IsAkisi {
       this.muzikDegisimKapisi(ad, guncel);
       const dizin = this.taslakIsDizini(ad);
       const yayinSecimi = yayinSecimiOku(dizin);
-      if (yayinSecimi) yayinMetniniGuncelle(yeniPaket, dizin, yayinSecimi);
+      if (yayinSecimi) yayinMetniniGuncelle(k, ad, { ...guncel, muzik_secim: secim }, yeniPaket, yayinSecimi);
       kosu.asamayiYaz("paket_hazir", yeniPaket);
       paketiDegistir(paket, kosu.paketAra, yeniPaket, ad, () => {
         this.yaz(ad, { ...guncel, paket, muzik_secim: secim }, true, false);
@@ -1015,7 +1015,7 @@ export class IsAkisi {
       sinyal.throwIfAborted();
       this.bitmisIsKapisi(ad, guncel);
       const yayinSecimi = yayinSecimiOku(dizin);
-      if (yayinSecimi) yayinMetniniGuncelle(yeniPaket, dizin, yayinSecimi);
+      if (yayinSecimi) yayinMetniniGuncelle(k, ad, guncel, yeniPaket, yayinSecimi);
       const degisti = cekimler_sha !== tablo.sha;
       paketiDegistir(tablo.paket, islem.paketAra, yeniPaket, ad, () => {
         this.yaz(ad, { ...guncel, paket: tablo.paket }, true, false);

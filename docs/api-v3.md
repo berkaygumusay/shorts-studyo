@@ -283,7 +283,8 @@ Kullanıcı kararı (2 Ara): yükleme YouTube'un resmî Data API v3'üyle yapıl
 6. İndirilen JSON'u sil ya da güvenli bir yere kaldır (uygulama Anahtar Zinciri'ne kopyaladı).
 
 ### 4.22 Oyun küçük resmi — `oyun_kucuk_resmi` [B9]
-`GET /api/oyun/:kisa_ad/kucuk-resim` → JPEG (400x225) ya da 404. Kaynak: oyunun resmî yayıncı/mağaza sayfasındaki tanıtım görseli (yerel önbelleğe bir kez indirilir; `kaynak.json`'da URL ve lisans notu tutulur; yalnız uygulama içinde gösterilir, videoya girmez). Görsel bulunamazsa 404 ve arayüz baş harf rozeti gösterir. `GET /api/turler` ve keşif kaydı oyun nesnesine `kucuk_resim: "/api/oyun/<kisa_ad>/kucuk-resim" | null` eklenir.
+`GET /api/oyun/:anahtar/kucuk-resim` → JPEG (400x225) ya da 404. Kaynak: oyunun resmî yayıncı/mağaza sayfasındaki tanıtım görseli (yerel önbelleğe bir kez indirilir; `kaynak.json`'da URL ve lisans notu tutulur; yalnız uygulama içinde gösterilir, videoya girmez). Görsel bulunamazsa 404 ve arayüz baş harf rozeti gösterir. `GET /api/turler` ve keşif kaydı oyun nesnesine `kucuk_resim: "/api/oyun/<anahtar>/kucuk-resim" | null` eklenir.
+Anahtar, `kisa_ad` küçük harfe çevrilip `[a-z0-9]` dışındaki diziler `-` ile değiştirilerek ve uçtaki tireler kaldırılarak türetilir (`GTA 6` → `gta-6`) ve `^[a-z0-9][a-z0-9-]{0,63}$` desenine uyar.
 
 ## 5. Bugünkü gövdelere eklenen isteğe bağlı alanlar
 
@@ -337,3 +338,4 @@ Ek (B4 son): `adaylar[].karakter` ve `ucret.govde_karakter` (düzenlenmiş kanca
 - 2026-12-02: B10 uygulandı: uygulamadan_yukle.
 - 2026-12-02: B9 kısmen uygulandı: canli_surec.
 - 2026-12-02: B9 kapsamında `yayin_varyasyonlari` uygulandı (§4.20). Eski paketler için varsayılan yayın seçimi türetilir. Yeni seçim `YAYIN.md` dosyasına yansır ve Gizli yüklemede kullanılır.
+- 2026-12-02: B9 kapsamında `oyun_kucuk_resmi` uygulandı (§4.22). Görsel kaynağı `ayar.json > oyunlar` haritasından alınır ve önbellekte `oyun-resim/<anahtar>.json` dosyasına kaydedilir. Hashtag, 30 günlük tarama ve künye düzeltmeleri uygulandı (§4.20).

@@ -3,6 +3,13 @@
   "anahtar": "easter-egg",
   "ad": "Easter egg",
   "aciklama": "Gizli göndermeler",
-  "uretilebilir": true
+  "uretilebilir": true,
+  "oyun": {
+   "ad": "Red Dead Redemption 2",
+   "kisa_ad": "RDR2",
+   "takma_adlar": ["Red Dead 2"],
+   "yayinci": "Rockstar Games",
+   "kucuk_resim": "/api/oyun/rdr2/kucuk-resim"
+  }
  }
 ]

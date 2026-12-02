@@ -1,4 +1,5 @@
 {
+ "oyunlar": {},
  "yukleme": {
   "_aciklama": "Studio'da doğrulanan Gizli yüklemelerin kaydı. Kaydı olan bitmiş işlerin kaynakları ve render ara dosyaları sıra boşken temizlenir.",
   "kayit": "~/Library/Application Support/shorts-studyo/yuklemeler.jsonl",

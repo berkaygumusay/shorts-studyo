@@ -21,6 +21,7 @@ export type TurTanimi = {
   sorgular?: string[];
   gun?: number | null;
   uretilebilir: boolean;
+  oyun?: Oyun | null;
 };
 
 export type KesifAyari = {

@@ -10,7 +10,7 @@ Onaylı anlatımdan, videonun dilinde yayın başlığı, açıklama ve hashtag 
 
 - `basliklar`: 3–5 farklı başlık, her biri tek satır ve en çok 100 karakter. Her başlıkta oyunun adı veya verilen kısa adı geçsin. Merak uyandır ama tıklama tuzağı, abartı veya yanıltıcı iddia kullanma.
 - `aciklamalar`: 2–3 farklı açıklama, her biri en çok 5000 karakter. Yalnız onaylı metindeki doğrulanmış bilgileri yaz. Bilinmeyen ayrıntıyı kesinleştirme. Açıklama gövdesine ayrı hashtag listesi ekleme.
-- `hashtag`: En çok 15 adet `{etiket, neden, kaynak}`. Bir etiket `#` ile başlar ve ardından 1–50 harf, rakam veya alt çizgi gelir. `neden` en çok 200 karakterdir. Önce uygun `sabit_hashtag` değerlerini ve konuyla ilgili etiketleri kullan. Bunların kaynağı `konu`. `guncel` yalnız `guncel_etiketler` içinde bulunan ve konuya uyan etiketler içindir. Gerekçede taramayı ve sayımı belirt. Liste boşsa yalnız `konu` kullan.
+- `hashtag`: En çok 15 adet `{etiket, neden, kaynak}`. Bir etiket `#` ile başlar ve ardından 1–39 harf veya rakam gelir. `neden` en çok 200 karakterdir. Önce uygun `sabit_hashtag` değerlerini ve konuyla ilgili etiketleri kullan. Bunların kaynağı `konu`. `guncel` yalnız `guncel_etiketler` içinde bulunan ve konuya uyan etiketler içindir. Gerekçede taramayı ve sayımı belirt. Liste boşsa yalnız `konu` kullan.
 
 Başlıkta ve gerekçede satır sonu kullanma. Açıklamada normal satır sonu serbesttir. Üç ters tırnak, görünmez biçim veya kontrol karakterleri kullanma.
 

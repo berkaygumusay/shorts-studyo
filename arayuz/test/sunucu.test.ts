@@ -239,6 +239,7 @@ it("kilitliyken kayıtlı GET API uçlarının hiçbiri motor başlatmaz", async
     "/api/paket/:kimlik/kontrol": "/api/paket/2026-11-21-bigfoot/kontrol",
     "/api/paket/:kimlik/silme-onizleme": "/api/paket/2026-11-21-bigfoot/silme-onizleme",
     "/api/muzik/:kimlik/medya": "/api/muzik/m-abcdefghij/medya",
+    "/api/oyun/:anahtar/kucuk-resim": "/api/oyun/ayar-yok/kucuk-resim",
   };
   const yollar = app.routes.filter((r) => r.method === "GET" && r.path.startsWith("/api/")).map((r) => r.path);
   expect(yollar.filter((yol) => yol.includes(":")).sort()).toEqual(Object.keys(ornekler).sort());
@@ -255,6 +256,8 @@ it("kilitliyken kayıtlı GET API uçlarının hiçbiri motor başlatmaz", async
     if (yol.startsWith("/api/muzik")) {
       expect.soft(yanit.status, yol).toBe(423);
       expect.soft(await yanit.json(), yol).toEqual({ hata: KILIT_ILETISI });
+    } else if (yol.startsWith("/api/oyun")) {
+      expect.soft(yanit.status, yol).toBe(404);
     } else {
       expect.soft(yanit.status, yol).toBe(200);
       await yanit.body?.cancel();
@@ -399,7 +402,7 @@ describe("uç noktalar", () => {
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({ surum: 3, ozellikler: [...OZELLIKLER] });
     expect(OZELLIKLER).toEqual(expect.arrayContaining(["onceki_videolar", "ajan_modelleri", "yukleme_kaydi"]));
-    expect(OZELLIKLER.at(-1)).toBe("yayin_varyasyonlari");
+    expect(OZELLIKLER.at(-1)).toBe("oyun_kucuk_resmi");
   });
 
   it("OZELLIKLER: anahtar biçimi ve tekrarsızlık", () => {
