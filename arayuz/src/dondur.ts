@@ -6,10 +6,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { bantSorunu, BANT_VARSAYILAN, TUVAL_GENISLIGI, type BantStili } from "./bant.js";
-import { analizUyarilari, CEKIMLER_AZAMI, guvenliIsDizini, kaynakAnaliziOkuyucu, type AnalizOkuyucu } from "./cekimler-oku.js";
+import { analizUyarilari, CEKIMLER_AZAMI, donmusTabloOku, guvenliIsDizini, kaynakAnaliziOkuyucu, type AnalizOkuyucu } from "./cekimler-oku.js";
 import { duzDosyaOku } from "./duz-dosya.js";
+import { isListele, isOku } from "./durum.js";
 import { oyunBilgisi } from "./kanca.js";
 import { AltyapiHatasi, KapiIhlali, Reddedildi, type Ihlal } from "./hatalar.js";
+import { cekimAraliklari, kardesler, kaynakAraliklari, ortusme } from "./karsilastir.js";
 import { etkinSfx, type MarkaDurumu } from "./marka.js";
 import type { MetinCiktisi } from "./semalar.js";
 import { MuzikDuzeySemasi, SFX_KIMLIK_DESENI, type IsKaydi, type MuzikDuzeyi } from "./tipler.js";
@@ -860,6 +862,23 @@ export function sfxDosyasi(k: Kokler, is: string, kimlik: string): string | null
   return bilgi?.isFile() && bilgi.nlink === 1 ? dosya : null;
 }
 
+function kardesOrtusmesiniDenetle(k: Kokler, ad: string, grup: string, cekimler: unknown, kaynaklar: unknown): void {
+  const araliklar = cekimAraliklari(cekimler, kaynaklar);
+  if (araliklar === null) return;
+  const digerleri = kardesler(grup, isListele(k), (diger) =>
+    diger !== ad && guvenliIsDizini(k, diger) !== null ? isOku(k, diger) : null,
+  );
+  for (const diger of digerleri) {
+    const tablo = diger.kayit.kurcalandi ? null : donmusTabloOku(k, diger.ad, diger.kayit);
+    const aralik = kaynakAraliklari(k, diger.ad, tablo);
+    if (aralik === null) throw new Reddedildi(`kardeş ${diger.ad} tablosu okunamadı; örtüşme ölçülemedi`);
+    const oran = ortusme(araliklar, aralik);
+    if (oran > 0.5) {
+      throw new Reddedildi(`kaynak aralığı ${diger.ad} ile %${Math.round(100 * oran)} örtüşüyor (sınır %50): aynı görüntüyü tekrar kullanma, başka kaynak ya da başka anlar seç`);
+    }
+  }
+}
+
 export function cekimleriKur(
   k: Kokler,
   is: string,
@@ -938,12 +957,15 @@ export function cekimleriKur(
   const mz = muzikUyarisi(dizin, sure, sonlu(muzik.ofset) ? muzik.ofset : 0, sureOlc);
   if (mz !== null) uyarilar.push({ zaman: 0, neden: mz });
   if (sorunlar.length > 0) throw new Reddedildi(sorunlar.join(" | "));
+  const cikti = `cikti/${is}.mp4`;
+  const ayniCikti = donmus?.ayar.cikti === cikti;
+  if (kayit.kardes && (!donmus || ayniCikti)) {
+    kardesOrtusmesiniDenetle(k, is, kayit.kardes.grup, cekimler, kaynaklar);
+  }
   for (const u of uyarilar) uyari?.(u); // yalnız kabul edilen taslağın uyarıları
   const stil = kayit.stil ?? secenek?.marka?.stil;
   const vurgu = secenek?.marka?.vurgu?.slice(1).match(/../g)?.map((c) => Number.parseInt(c, 16));
-  const cikti = `cikti/${is}.mp4`;
   // Tek çekim yenilenirken SHA denetimli ayar bütünüyle aynı kalmalı; varyant ayrı bir çıktıdır.
-  const ayniCikti = donmus?.ayar.cikti === cikti;
   const donmusAltyazi = donmus?.ayar.altyazi;
   const altyazi = ayniCikti ? donmusAltyazi : {
     ...(duzObje(donmusAltyazi) ? donmusAltyazi : {}),

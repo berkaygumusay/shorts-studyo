@@ -17,7 +17,8 @@ import {
   type BoyutOlcer,
 } from "../src/dondur.js";
 import { AltyapiHatasi, KapiIhlali, Reddedildi } from "../src/hatalar.js";
-import type { IsKaydi, Oyun } from "../src/tipler.js";
+import { IsKaydiSemasi, type IsKaydi, type Oyun } from "../src/tipler.js";
+import { isYaz } from "../src/durum.js";
 import { sentetikIs, type SentetikIs } from "./yardimci/sentetik.js";
 
 const DEPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -159,6 +160,64 @@ describe("oyunBirlestirKurallari", () => {
 });
 
 describe("cekimleriKur", () => {
+  it.each([
+    { senaryo: "%60 örtüşme", son: 2.5, oran: 60 },
+    { senaryo: "tam %50 örtüşme", son: 1.5 },
+    { senaryo: "%40 örtüşme", son: 0.5 },
+    { senaryo: "başka grup", son: 2.5, ayniGrup: false },
+    { senaryo: "kısa kardeşin tamamı", son: 0, oran: 100 },
+    { senaryo: "canlı eşleme silinmiş", son: 2.5, canli: "silindi", oran: 60 },
+    { senaryo: "canlı eşleme değişmiş", son: 2.5, canli: "değişti", oran: 60 },
+    { senaryo: "dondurulmuş eşleme boş, canlı eşleme sağlam", son: 2.5, bosEsleme: true, oran: 60 },
+    { senaryo: "tablonun SHA'sı uyuşmuyor", son: 2.5, bozuk: true },
+    { senaryo: "kardeş kaydı kurcalanmış", son: 2.5, kurcalandi: true },
+  ])("kardeş ön kapısı: $senaryo", ({ son, oran, ayniGrup = true, canli, bosEsleme, bozuk, kurcalandi }) => {
+    const kaynaklar = {
+      A: { dosya: "kaynak/A.mp4", etiket: "@a", url: "https://www.youtube.com/watch?v=AAAAAAAAAAA" },
+      B: { dosya: "kaynak/B.mp4", etiket: "@b", url: "https://www.youtube.com/watch?v=BBBBBBBBBBB" },
+    };
+    const cekimler = [
+      { bas: 0, son: 2.5, kaynak: "A", kt: 0 },
+      { bas: 2.5, son: 5, kaynak: "B", kt: 0 },
+      { bas: 5, son: 7.5, kaynak: "A", kt: 10 },
+      { bas: 7.5, son: 10, kaynak: "B", kt: 10 },
+    ];
+    const kardesCekimleri = son === 0 ? cekimler.slice(0, 1) : [
+      cekimler[0],
+      { bas: 2.5, son: 3.5, kaynak: "A", kt: 10 },
+      { bas: 3.5, son: 3.5 + son, kaynak: "B", kt: 0 },
+      { bas: 3.5 + son, son: 10, kaynak: "A", kt: 30 },
+    ];
+    const tablo = JSON.stringify({ kaynaklar: bosEsleme ? {} : kaynaklar, cekimler: kardesCekimleri });
+    const ilk = join(s.koklar.isler, "ilk");
+    mkdirSync(ilk);
+    writeFileSync(join(ilk, "cekimler.json"), bozuk ? tablo + "\n" : tablo);
+    if (canli !== "silindi") {
+      const canliKaynaklar = canli === "değişti" ? {
+        A: { ...kaynaklar.A, url: "https://youtu.be/CCCCCCCCCCC" },
+        B: { ...kaynaklar.B, url: "https://youtu.be/DDDDDDDDDDD" },
+      } : kaynaklar;
+      writeFileSync(join(ilk, "kaynaklar.json"), JSON.stringify(canliKaynaklar));
+    }
+    const ornek = IsKaydiSemasi.parse(JSON.parse(readFileSync(new URL("../ornekler/v3/is.json", import.meta.url), "utf8")).kayit);
+    isYaz(s.koklar, "ilk", { ...ornek, kardes: { grup: "ilk", sira: 1 }, cekimler_sha: sha(tablo), kurcalandi });
+    writeFileSync(join(s.is, "kaynaklar.json"), JSON.stringify(kaynaklar));
+
+    const dondur = () => cekimleriKur(s.koklar, s.ad, {
+      ...ornek, kardes: { grup: ayniGrup ? "ilk" : "baska", sira: 2 },
+    }, { ayar: { konu: "GHOST TRAIN" }, cekimler }, sabitSure(10), () => ({ w: 1920, h: 1080, sure: 60 }));
+    const tabloYolu = join(s.is, "cekimler.json");
+    if (bozuk || kurcalandi) {
+      expect(dondur).toThrow(new Reddedildi("kardeş ilk tablosu okunamadı; örtüşme ölçülemedi"));
+      expect(existsSync(tabloYolu)).toBe(false);
+    } else if (oran !== undefined) {
+      expect(dondur).toThrow(new Reddedildi(`kaynak aralığı ilk ile %${oran} örtüşüyor (sınır %50): aynı görüntüyü tekrar kullanma, başka kaynak ya da başka anlar seç`));
+      expect(existsSync(tabloYolu)).toBe(false);
+    } else {
+      expect(dondur()).toBe(sha(readFileSync(tabloYolu)));
+    }
+  });
+
   it("taslaktaki izinli alanları alır, sunucu alanlarını yazar", () => {
     const { h, cikti } = kur();
     expect(h).toBe(sha(readFileSync(join(s.is, "cekimler.json"))));

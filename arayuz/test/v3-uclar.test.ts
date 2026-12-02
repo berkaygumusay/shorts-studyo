@@ -49,7 +49,7 @@ function kur(ek: { bakimSiniri?: { azamiGirdi?: number; azamiMs?: number } } = {
     listele: () => Object.keys(kayitlar),
     oku: (ad: string) => (ad in kayitlar ? (kayitlar[ad] as unknown as IsKaydi) : null),
     taslakOku: () => ornek("is").taslak,
-    onayliMetinOku: () => ornek("is").onayli_metin,
+    onayliMetinOku: akis.onayliMetinOku.bind(akis),
     cekimYenidenDurumu: akis.cekimYenidenDurumu.bind(akis),
     varyantlarOku: akis.varyantlarOku.bind(akis),
     muzikDegisimDurumu: akis.muzikDegisimDurumu.bind(akis),
@@ -160,10 +160,79 @@ describe("yetenekler", () => {
     expect(g.ozellikler).toEqual(expect.arrayContaining(["cekim_onerileri", "ozgunluk"]));
     expect(g).toEqual(ornek("yetenekler"));
   });
-  it("dört yeni anahtar bildirilir", async () => {
+  it("uygulanan v3 anahtarları bildirilir", async () => {
     const g = await json("/api/yetenekler");
-    expect(g.ozellikler).toEqual(expect.arrayContaining(["asama_sureleri", "kontrol_yapisal", "cekimler", "bakim", "yukleme_kaydi"]));
+    expect(g.ozellikler).toEqual(expect.arrayContaining(["asama_sureleri", "kontrol_yapisal", "cekimler", "bakim", "yukleme_kaydi", "ayni_konu_coklu"]));
     expect(g.ozellikler).toEqual([...OZELLIKLER]);
+  });
+});
+
+describe("GET /api/konu/:grup/karsilastir", () => {
+  it("üç kardeşi sıra numarasıyla döndürür ve metin onayındaki kardeşin eksik ölçümlerini boş bırakır", async () => {
+    const grup = "rdr2-ornek-konu";
+    const ikinci = "a-ikinci";
+    const ucuncu = "b-ucuncu";
+    const yol = `/api/konu/${grup}/karsilastir`;
+    const [ilkOrnek, bekleyenOrnek] = ornek("karsilastir").isler;
+    const kanca = ilkOrnek.kanca as string;
+    const kaynaklar = { A: { url: "https://www.youtube.com/watch?v=AAAAAAAAAAA" } };
+    const olcumler = [
+      { ad: "cekim_sayisi", deger: 1, birim: "adet" },
+      { ad: "ortalama_cekim_sn", deger: 4, birim: "sn" },
+      { ad: "cekim_sure_ss", deger: 0, birim: "sn" },
+      { ad: "katmanli_pay", deger: 0, birim: "oran" },
+      { ad: "kart_sayisi", deger: 0, birim: "adet" },
+      { ad: "stil_hazir", deger: "klasik", birim: "kimlik" },
+      { ad: "muzik", deger: "gecici", birim: "kimlik" },
+    ];
+    function tablo(ad: string, kt: number, hiz = 1): string {
+      const metin = JSON.stringify({ ayar: { sure: 4 }, kaynaklar, cekimler: [{ bas: 0, son: 4, kaynak: "A", kt, hiz }] });
+      dosya(path.join(k.isler, ad, "cekimler.json"), metin);
+      dosya(path.join(k.isler, ad, "kaynaklar.json"), JSON.stringify(kaynaklar));
+      return sha(metin);
+    }
+    kayitlar[ucuncu] = bitenIs({ ...bekleyenOrnek, kardes: { grup, sira: 3 }, onayli_metin_sha: null, cekimler_sha: null });
+    dosya(path.join(k.isler, ucuncu, "taslak", "metin.json"), JSON.stringify({ metin: "Unapproved hook." }));
+    kayitlar[ikinci] = bitenIs({
+      kardes: { grup, sira: 2 }, baslik: "İkinci video", asama: "kurgu", durum: "calisiyor",
+      cekimler_sha: tablo(ikinci, 6, 2), onayli_metin_sha: null,
+    });
+    const onayli_metin_sha = metniDondur(k, grup, `${kanca} Follow the tracks.`, []);
+    kayitlar[grup] = bitenIs({ kardes: { grup, sira: 1 }, cekimler_sha: tablo(grup, 3), onayli_metin_sha });
+    fs.rmSync(path.join(k.isler, grup, "kaynaklar.json"));
+    dosya(path.join(k.isler, ikinci, "kaynaklar.json"), JSON.stringify({ A: { url: "https://youtu.be/BBBBBBBBBBB" } }));
+    isYaz(k, grup, IsKaydiSemasi.parse(kayitlar[grup]));
+    dosya(path.join(k.isler, grup, "KONTROL.md"), RAPOR.replace("| İzin durumu (bilgi; düşürmez) | BİLGİ | A: izin | B: yok |", "| Görüntü | HAYIR | Kötü |"));
+    kayitlar.ilgisiz = bitenIs({ cekimler_sha: tablo("ilgisiz", 0) });
+
+    const once = ozet(t);
+    expect((await ist(yol, { cerez: null })).status).toBe(403);
+    kilitli = true;
+    const yanit = await ist(yol);
+    expect(yanit.status).toBe(200);
+    expect(await yanit.json()).toEqual({
+      grup,
+      isler: [
+        { ...ilkOrnek, sure: 4, kontrol: { dusen: 1, uyari: 1 }, ozgunluk: olcumler, kaynak_ortusme: 0.25 },
+        { ad: ikinci, baslik: "İkinci video", asama: "kurgu", durum: "calisiyor", kanca: null, sure: 4,
+          kontrol: { dusen: 0, uyari: 0 }, ozgunluk: olcumler, kaynak_ortusme: 0.25 },
+        { ...bekleyenOrnek, ad: ucuncu },
+      ],
+    });
+    expect(ozet(t)).toEqual(once);
+
+    kayitlar[ucuncu]!.cekimler_sha = tablo(ucuncu, 0);
+    const g = await json(yol);
+    expect(g.isler.map((i: { kaynak_ortusme: number | null }) => i.kaynak_ortusme)).toEqual([0.25, 0.25, 0.25]);
+
+    tablo(ikinci, 3); // Kayıttaki SHA önceki tabloya ait.
+    const bozuk = await json(yol);
+    expect(bozuk.isler.map((i: { kaynak_ortusme: number | null }) => i.kaynak_ortusme)).toEqual([0.25, null, 0.25]);
+  });
+
+  it("grup bulunmuyorsa 404 döndürür", async () => {
+    kayitlar.yok = bitenIs();
+    expect((await ist("/api/konu/yok/karsilastir")).status).toBe(404);
   });
 });
 
@@ -516,6 +585,7 @@ describe("ornekler/v3 sözleşmesi (örnek anahtar kümesi = gerçek yanıt)", (
       yetenekler: [ornek("yetenekler"), await json("/api/yetenekler")],
       "ajan-modeller": [ornek("ajan-modeller"), await json("/api/ajan/modeller")],
       oncelik: [ornek("oncelik"), await json("/api/oncelik")],
+      uretim: [ornek("uretim"), await json("/api/uretim")],
       "is-sureler": [ornek("is-sureler"), await json(`/api/is/${isAdi}/sureler`)],
       kontrol: [ornek("kontrol"), await json(`/api/is/${isAdi}/kontrol`)],
       cekimler: [ornek("cekimler"), await json(`/api/is/${isAdi}/cekimler`)],

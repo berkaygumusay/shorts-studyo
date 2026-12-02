@@ -22,6 +22,7 @@ import { KesifAkisi, type KesifAyari } from "./kesif-akisi.js";
 import { SANDBOX_EXEC } from "./kum-havuzu.js";
 import { gercekCalistirici, Motor, MOTOR_ONCELIK_ARACLARI, type Calistirici, type SurecKaydi } from "./motor.js";
 import { Oncelik } from "./oncelik.js";
+import { UretimAyari } from "./uretim-ayari.js";
 import { Oturum } from "./oturum.js";
 import { motorSatirlari } from "./motor-gunlugu.js";
 import { muzikDegisimleriniToparla } from "./muzik-degisim.js";
@@ -411,6 +412,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
     const rezervasyon = new Rezervasyon();
     const modeller = new AjanModelleri({ isler: k.isler, sira });
     const oncelik = new Oncelik({ isler: k.isler, sira });
+    const uretimAyari = new UretimAyari({ isler: k.isler, sira });
     const marka = new Marka({ depo: k.depo, isler: k.isler, sira });
     let ajan: Ajan;
     if (o.ajan !== undefined) ajan = o.ajan;
@@ -521,6 +523,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       diskBosGb,
       isBitti: yuklenenleriTemizle,
       marka: () => marka.durum(),
+      uretimAyari,
       kesifOku: (kimlik) => kesif.oku(kimlik),
       ...(o.saat !== undefined ? { saat: o.saat } : {}),
       ...(o.sureOlcer !== undefined ? { sureOlcer: o.sureOlcer } : {}),
@@ -534,6 +537,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       sira,
       modeller,
       oncelik,
+      uretimAyari,
       marka,
       motor,
       yayin,

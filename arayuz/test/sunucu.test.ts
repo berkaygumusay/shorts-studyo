@@ -192,7 +192,7 @@ it("kilitliyken kayıtlı GET API uçlarının hiçbiri motor başlatmaz", async
   fs.writeFileSync(path.join(paket, "bigfoot.mp4"), "paket");
   fs.writeFileSync(path.join(cikti, "iyi-taslak.mp4"), "taslak");
   fs.writeFileSync(path.join(isPaketi, "kancalar", "v-1.mp4"), "varyant");
-  is.oku.mockImplementation((ad: string) => ad === "iyi" ? { ...isKaydi(), asama: "bitti", durum: "bitti", paket: isPaketi } : null);
+  is.oku.mockImplementation((ad: string) => ad === "iyi" ? { ...isKaydi(), asama: "bitti", durum: "bitti", paket: isPaketi, kardes: { grup: "iyi", sira: 1 as const } } : null);
 
   const ornekKayit = JSON.parse(fs.readFileSync(new URL("../ornekler/v3/is.json", import.meta.url), "utf8")).kayit;
   isYaz(k, "iyi", { ...ornekKayit, paket: isPaketi, cekimler_sha: null, onayli_metin_sha: null });
@@ -222,6 +222,7 @@ it("kilitliyken kayıtlı GET API uçlarının hiçbiri motor başlatmaz", async
     "/api/is/:ad/kontrol": "/api/is/iyi/kontrol",
     "/api/is/:ad/cekimler": "/api/is/iyi/cekimler",
     "/api/is/:ad/ozgunluk": "/api/is/iyi/ozgunluk",
+    "/api/konu/:grup/karsilastir": "/api/konu/iyi/karsilastir",
     "/api/is/:ad/taslak": "/api/is/iyi/taslak",
     "/api/is/:ad/yayin": "/api/is/iyi/yayin",
     "/api/is/:ad/olaylar": "/api/is/iyi/olaylar",
@@ -236,6 +237,8 @@ it("kilitliyken kayıtlı GET API uçlarının hiçbiri motor başlatmaz", async
   expect(yollar.filter((yol) => yol.includes(":")).sort()).toEqual(Object.keys(ornekler).sort());
   expect(yollar).toContain("/api/muzik");
   expect(yollar).toContain("/api/oncelik");
+  expect(yollar).toContain("/api/uretim");
+  expect(app.routes.some((r) => r.method === "POST" && r.path === "/api/uretim")).toBe(true);
 
   for (const yol of yollar) {
     const yanit = await ist(ornekler[yol] ?? yol);
@@ -386,6 +389,7 @@ describe("uç noktalar", () => {
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({ surum: 3, ozellikler: [...OZELLIKLER] });
     expect(OZELLIKLER).toEqual(expect.arrayContaining(["onceki_videolar", "ajan_modelleri", "yukleme_kaydi"]));
+    expect(OZELLIKLER.at(-1)).toBe("ayni_konu_coklu");
   });
 
   it("OZELLIKLER: anahtar biçimi ve tekrarsızlık", () => {
