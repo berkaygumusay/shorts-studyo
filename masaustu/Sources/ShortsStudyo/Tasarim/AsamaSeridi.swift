@@ -32,10 +32,31 @@ struct AsamaSeridi: View {
     let etiket: String
     var aralik = Tema.Bosluk.m
     var adlarBelirgin = false
+    var secili: Int? = nil
+    var sec: ((Int) -> Void)? = nil
 
     var body: some View {
         HStack(alignment: .top, spacing: aralik) {
-            ForEach(asamalar.indices, id: \.self) { sira in isaret(asamalar[sira]).id(sira) }
+            ForEach(asamalar.indices, id: \.self) { sira in
+                if let sec {
+                    Button { sec(sira) } label: {
+                        isaret(asamalar[sira])
+                            .contentShape(Rectangle())
+                            .background {
+                                if secili == sira {
+                                    RoundedRectangle(cornerRadius: Tema.Kose.kontrol)
+                                        .strokeBorder(Tema.cizgiEylem)
+                                        .padding(-Tema.Bosluk.xs)
+                                }
+                            }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(secili == sira ? .isSelected : [])
+                    .id(sira)
+                } else {
+                    isaret(asamalar[sira]).id(sira)
+                }
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: etiket))

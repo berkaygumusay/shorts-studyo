@@ -1,7 +1,7 @@
 import SwiftUI
 import StudyoCekirdek
 
-private struct AnimasyonOnaySayfasi<Icerik: View>: View {
+struct AnimasyonOnaySayfasi<Icerik: View>: View {
     let baslik: String
     let birincil: String
     let etkin: Bool
@@ -9,14 +9,29 @@ private struct AnimasyonOnaySayfasi<Icerik: View>: View {
     let hata: String?
     let kapat: () -> Void
     let onayla: () -> Void
-    @ViewBuilder let icerik: Icerik
+    let baslikYazisi: Font
+    let icerik: Icerik
     @FocusState private var vazgecOdakta: Bool
+
+    init(baslik: String, birincil: String, etkin: Bool, bekliyor: Bool, hata: String?,
+         kapat: @escaping () -> Void, onayla: @escaping () -> Void, baslikYazisi: Font = Tema.Yazi.baslik1,
+         @ViewBuilder icerik: () -> Icerik) {
+        self.baslik = baslik
+        self.birincil = birincil
+        self.etkin = etkin
+        self.bekliyor = bekliyor
+        self.hata = hata
+        self.kapat = kapat
+        self.onayla = onayla
+        self.baslikYazisi = baslikYazisi
+        self.icerik = icerik()
+    }
 
     var body: some View {
         ZStack {
             Tema.modalPerde.ignoresSafeArea().accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Tema.Bosluk.l) {
-                Text(verbatim: baslik).font(Tema.Yazi.baslik1).foregroundStyle(Tema.parlak).accessibilityAddTraits(.isHeader)
+                Text(verbatim: baslik).font(baslikYazisi).foregroundStyle(Tema.parlak).accessibilityAddTraits(.isHeader)
                 icerik
                 if let hata { HataKutusu(ileti: hata) }
                 HStack(spacing: Tema.Bosluk.s) {

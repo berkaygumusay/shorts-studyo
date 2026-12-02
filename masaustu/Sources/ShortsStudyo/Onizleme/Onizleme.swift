@@ -785,7 +785,8 @@ enum Onizleme {
                             "tur-uzun", "konu-cok", "konu-bos", "oyun-secimi", "sirada", "ulasilamiyor", "aciliyor", "konum-uzun", "gorsel-galeri", "bilesenler", "kenar-dip"] +
         ["kanal-menu"] + OnizlemeKanallari.sahneler + AnimasyonOnizlemesi.sahneler + ayarlarBaslangiclari.keys.sorted() + OnizlemeVerileri.anaSenaryolari +
         OnizlemeVerileri.galeriSenaryolari + OnizlemeVerileri.kitaplikSenaryolari +
-        OnizlemeVerileri.planlamaRotalari.keys.sorted() + OnizlemeVerileri.bittiBaslangiclari.keys.sorted()
+        OnizlemeVerileri.planlamaRotalari.keys.sorted() + OnizlemeVerileri.bittiBaslangiclari.keys.sorted() +
+        PAOnizlemesi.Sahne.allCases.map(\.rawValue)
 
     static let varsayilanBoyut = CGSize(width: 1200, height: 800)
 
@@ -861,6 +862,11 @@ enum Onizleme {
     @MainActor
     static func uret(_ s: Secenekler) async throws {
         let ad = s.ad, cikti = s.cikti
+        if let sahne = PAOnizlemesi.Sahne(rawValue: ad) {
+            let ekran = PAOnizlemesi(sahne: sahne).environment(\.zorlaHal, s.hal)
+            try await yaz(AnyView(ekran), boyut: CGSize(width: s.genislik ?? 1120, height: s.yukseklik ?? sahne.yukseklik), cikti: cikti)
+            return
+        }
         if AnimasyonOnizlemesi.sahneler.contains(ad) {
             let model = ad == "anim-yukle" ? StudyoModeli(api: OnizlemeAPI(klasor: try fikstur(), senaryo: ad)) : nil
             defer { model?.durdur() }

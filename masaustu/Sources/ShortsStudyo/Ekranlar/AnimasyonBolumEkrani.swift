@@ -39,7 +39,9 @@ struct AnimasyonBolumEkrani: View {
                     serit(bolum)
                     suAn(bolum)
                     if let uyari = bolum.ocrUyarisi {
-                        ocrUyarisi(uyari, bulgular: bolum.ocrBulgulari(olaylar: oturum.olaylar))
+                        AnimasyonOCRPaneli(uyari: uyari, bulgular: bolum.ocrBulgulari(olaylar: oturum.olaylar).map {
+                            .init(saniye: $0.t, ileti: $0.ileti, metin: $0.metin)
+                        })
                     }
                     bolumIcerigi(bolum)
                     surdurme
@@ -184,24 +186,6 @@ struct AnimasyonBolumEkrani: View {
         }
     }
 
-    private func ocrUyarisi(_ uyari: String, bulgular: [AnimasyonOCRBulgusu]) -> some View {
-        AnimasyonPanel {
-            SayfaBolumu(metin: "OCR denetimi")
-            HataKutusu(ileti: uyari)
-            ForEach(bulgular.indices, id: \.self) { sira in
-                let bulgu = bulgular[sira]
-                let zaman = bulgu.t.map { "\($0.formatted(.number.precision(.fractionLength(0...3)))) sn · " } ?? ""
-                VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
-                    Text(verbatim: zaman + bulgu.ileti).font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
-                    if !bulgu.metin.isEmpty {
-                        Text(verbatim: bulgu.metin).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
-                    }
-                }
-                .textSelection(.enabled)
-            }
-        }
-    }
-
     @ViewBuilder private var surdurme: some View {
         if oturum.sesTekrarOnayiAcilabilir {
             Button("Ücretli seslendirmeyi yeniden dene…", action: oturum.sesTekrarOnayiniAc).dugme(.ikincil, .orta)
@@ -217,12 +201,10 @@ struct AnimasyonBolumEkrani: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 175, maximum: 250), spacing: Tema.Bosluk.m, alignment: .top)],
                       alignment: .leading, spacing: Tema.Bosluk.m) {
                 ForEach(stiller) { stil in
-                    AnimasyonPanel {
+                    AnimasyonStilKarti(ad: stil.ad, gerekce: stil.gerekce,
+                                      secilebilir: oturum.stilSecilebilir && bolumMedyaAnahtariGecerli("stil-\(stil.id)"),
+                                      sec: { oturum.stilOnayiniAc(stil) }) {
                         AnimasyonMedyaGorseli(oturum: oturum, anahtar: "stil-\(stil.id)", onizleme: onizleme)
-                        Text(verbatim: stil.ad).font(Tema.Yazi.baslik2).foregroundStyle(Tema.parlak)
-                        Text(verbatim: stil.gerekce).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
-                        Button("Bu stili seç") { oturum.stilOnayiniAc(stil) }.dugme(.ikincil, .orta)
-                            .disabled(!oturum.stilSecilebilir || !bolumMedyaAnahtariGecerli("stil-\(stil.id)"))
                     }
                 }
             }
@@ -331,16 +313,15 @@ struct AnimasyonBolumEkrani: View {
                 if bolum.medyaVar("youtube") { video("YouTube", anahtar: "youtube") }
                 if bolum.medyaVar("instagram") { video("Instagram", anahtar: "instagram") }
                 if bolum.medyaVar("kapak") {
-                    AnimasyonPanel {
-                        Text(verbatim: "Kapak").font(Tema.Yazi.govdeKalin)
+                    AnimasyonPaketMedyaKarti(ad: "Kapak") {
                         AnimasyonMedyaGorseli(oturum: oturum, anahtar: "kapak", onizleme: onizleme)
                     }
                 }
             }
             if let paket {
-                kopyalanabilir("Başlık", paket.baslik)
-                kopyalanabilir("Açıklama", paket.aciklama)
-                kopyalanabilir("Hashtag", paket.hashtag.joined(separator: " "))
+                AnimasyonPaketMetni(ad: "Başlık", metin: paket.baslik, kopyalanabilir: !onizleme)
+                AnimasyonPaketMetni(ad: "Açıklama", metin: paket.aciklama, kopyalanabilir: !onizleme)
+                AnimasyonPaketMetni(ad: "Hashtag", metin: paket.hashtag.joined(separator: " "), kopyalanabilir: !onizleme)
             } else {
                 BilgiKutusu(metin: "Paket metaverisi okunamadı.")
             }
@@ -354,27 +335,10 @@ struct AnimasyonBolumEkrani: View {
     }
 
     private func video(_ ad: String, anahtar: String) -> some View {
-        AnimasyonPanel {
-            Text(verbatim: ad).font(Tema.Yazi.govdeKalin)
+        AnimasyonPaketMedyaKarti(ad: ad) {
             if onizleme { AnimasyonMedyaGorseli(oturum: oturum, anahtar: anahtar, onizleme: true) }
             else if gorselYukle, let url = oturum.videoURL(anahtar), let okuyucu = model?.kanalMedyaOkuyucu() {
                 AnimasyonPaketVideosu(url: url, okuyucu: okuyucu)
-            }
-        }
-    }
-
-    private func kopyalanabilir(_ ad: String, _ metin: String) -> some View {
-        AnimasyonPanel {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
-                    Text(verbatim: ad).font(Tema.Yazi.govdeKalin)
-                    Text(verbatim: metin).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus).textSelection(.enabled)
-                }
-                Spacer(minLength: Tema.Bosluk.s)
-                Button("Kopyala") {
-                    let pano = NSPasteboard.general
-                    pano.clearContents(); pano.setString(metin, forType: .string)
-                }.dugme(.ikincil, .kucuk).disabled(onizleme).accessibilityLabel(Text(verbatim: "\(ad) kopyala"))
             }
         }
     }
@@ -418,17 +382,128 @@ private struct AnimasyonYoutubeBolumu: View {
     }
 }
 
-struct AnimasyonUcretKutusu: View {
-    let ucret: AnimasyonUcreti?
+struct AnimasyonOCRPaneli: View {
+    struct Bulgu {
+        let saniye: Double?
+        let ileti: String
+        let metin: String
+    }
+
+    let uyari: String?
+    let bulgular: [Bulgu]
+    var saniyeMetni: (Double) -> String = { "\($0.formatted(.number.precision(.fractionLength(0...3)))) sn" }
+
     var body: some View {
+        AnimasyonPanel {
+            SayfaBolumu(metin: "OCR denetimi")
+            if let uyari { HataKutusu(ileti: uyari) }
+            else if bulgular.isEmpty { Rozet(metin: "Geçti", simge: "checkmark") }
+            ForEach(bulgular.indices, id: \.self) { sira in
+                let bulgu = bulgular[sira]
+                let zaman = bulgu.saniye.map { saniyeMetni($0) + " · " } ?? ""
+                VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+                    Text(verbatim: zaman + bulgu.ileti).font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
+                    if !bulgu.metin.isEmpty {
+                        Text(verbatim: bulgu.metin).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+                    }
+                }
+                .textSelection(.enabled)
+            }
+        }
+    }
+}
+
+struct AnimasyonStilKarti<Gorsel: View>: View {
+    let ad: String
+    let gerekce: String
+    var palet: [String] = []
+    let secilebilir: Bool
+    let sec: () -> Void
+    @ViewBuilder let gorsel: Gorsel
+
+    var body: some View {
+        AnimasyonPanel {
+            gorsel
+            Text(verbatim: ad).font(Tema.Yazi.baslik2).foregroundStyle(Tema.parlak)
+            if !palet.isEmpty {
+                HStack(spacing: Tema.Bosluk.xs) {
+                    ForEach(palet.indices, id: \.self) { sira in
+                        Circle().fill(Tema.hexRenk(palet[sira]) ?? Tema.yuzey3)
+                            .overlay { Circle().strokeBorder(Tema.ortaGumus, lineWidth: Tema.Boy.inceCizgi) }
+                            .frame(width: Tema.Boy.kitaplikPaletRengi, height: Tema.Boy.kitaplikPaletRengi)
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: "Palet"))
+                .accessibilityValue(Text(verbatim: palet.joined(separator: ", ")))
+            }
+            Text(verbatim: gerekce).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+            Button(action: sec) { Text(verbatim: "Bu stili seç") }.dugme(.ikincil, .orta).disabled(!secilebilir)
+        }
+    }
+}
+
+struct AnimasyonPaketMedyaKarti<Icerik: View>: View {
+    let ad: String
+    @ViewBuilder let icerik: Icerik
+
+    var body: some View {
+        AnimasyonPanel {
+            Text(verbatim: ad).font(Tema.Yazi.govdeKalin)
+            icerik
+        }
+    }
+}
+
+struct AnimasyonPaketMetni: View {
+    let ad: String
+    let metin: String
+    let kopyalanabilir: Bool
+
+    var body: some View {
+        AnimasyonPanel {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+                    Text(verbatim: ad).font(Tema.Yazi.govdeKalin)
+                    Text(verbatim: metin).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus).textSelection(.enabled)
+                }
+                Spacer(minLength: Tema.Bosluk.s)
+                Button {
+                    let pano = NSPasteboard.general
+                    pano.clearContents()
+                    pano.setString(metin, forType: .string)
+                } label: {
+                    Text(verbatim: "Kopyala")
+                }
+                .dugme(.ikincil, .kucuk).disabled(!kopyalanabilir)
+                .accessibilityLabel(Text(verbatim: "\(ad) kopyala"))
+            }
+        }
+    }
+}
+
+struct AnimasyonUcretKutusu: View {
+    private let metin: String
+
+    init(ucret: AnimasyonUcreti?) {
         if let ucret, ucret.ucretliKarakter >= 0, ucret.onbellekKarakter >= 0 {
             if let tutar = ucret.tahminiTutarMetni {
-                BilgiKutusu(metin: "\(ucret.metin)\n\(tutar)")
+                metin = "\(ucret.metin)\n\(tutar)"
             } else {
-                BilgiKutusu(metin: ucret.metin)
+                metin = ucret.metin
             }
-        } else { BilgiKutusu(metin: "Ücret tahmini hazırlanıyor") }
+        } else {
+            metin = "Ücret tahmini hazırlanıyor"
+        }
     }
+
+    init(karakterSayisi: Int, tahminiTutarMetni: String?) {
+        let bicim: IntegerFormatStyle<Int> = .number.locale(Locale(identifier: "tr_TR"))
+        let karakter = "Cartesia: \(karakterSayisi.formatted(bicim)) ücretli karakter"
+        metin = tahminiTutarMetni.map { karakter + "\n" + $0 } ?? karakter
+    }
+
+    var body: some View { BilgiKutusu(metin: metin) }
 }
 
 private struct AnimasyonMedyaGorseli: View {
