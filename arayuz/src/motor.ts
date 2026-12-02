@@ -18,6 +18,8 @@ export type Calistirici = (
     env: Record<string, string>;
     oncelik?: OncelikKipi;
     sinyal?: AbortSignal;
+    /** İptalde lider erken çıksa bile aynı grupta kalan süreçleri öldür. */
+    iptaldeGrubuKapat?: boolean;
     satir?: (akis: "out" | "err", metin: string) => void;
     /** Süreç başlar başlamaz (pid = süreç grubu): çökme sonrası sahipsiz grubun bulunması için kayıt tutulur. */
     basladi?: (pid: number) => void;
@@ -92,7 +94,7 @@ function iptalHatasi(): Error {
 }
 
 // Süreç grubunu öldürür: önce SIGTERM, 2 sn sonra hâlâ yaşıyorsa SIGKILL.
-function grubuOldur(pid: number): NodeJS.Timeout | undefined {
+function grubuOldur(pid: number, zorla = false): NodeJS.Timeout | undefined {
   const gonder = (sinyal: NodeJS.Signals): boolean => {
     try {
       process.kill(-pid, sinyal);
@@ -101,6 +103,10 @@ function grubuOldur(pid: number): NodeJS.Timeout | undefined {
       return false; // grup artık yok
     }
   };
+  if (zorla) {
+    gonder("SIGKILL");
+    return undefined;
+  }
   if (!gonder("SIGTERM")) return undefined;
   return setTimeout(() => {
     gonder("SIGKILL");
@@ -194,6 +200,7 @@ export const gercekCalistirici: Calistirici = (komut, arg, s) =>
       kapanisiBekle();
     };
     s.sinyal?.addEventListener("abort", iptal, { once: true });
+    if (s.sinyal?.aborted) iptal();
 
     cocuk.stdout.setEncoding("utf8");
     cocuk.stderr.setEncoding("utf8");
@@ -218,6 +225,9 @@ export const gercekCalistirici: Calistirici = (komut, arg, s) =>
     });
     cocuk.on("close", (kod, sinyal) => {
       s.sinyal?.removeEventListener("abort", iptal);
+      if (s.iptaldeGrubuKapat && oldurmeZamanlayicisi !== undefined && cocuk.pid !== undefined) {
+        grubuOldur(cocuk.pid, true);
+      }
       clearTimeout(oldurmeZamanlayicisi);
       clearTimeout(kapanisZamanlayicisi);
       if (bitti) return;

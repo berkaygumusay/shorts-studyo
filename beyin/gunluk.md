@@ -2,6 +2,12 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-12-03 — [BID] b11c2a sahne kodu ve kafesli araçlar
+
+- `arka/is-sil` çalışma ağacında araçsız `bid_sahne`, stil seçimi sonrası sahne ve kapak kodu üretiyor. Sunucu iki dosyayı doğruluyor ve kalıcı `.ajan-kodu` işaretini önce yazarak atomik olarak yerlerine taşıyor.
+- Kafesli `build.sh check` ve `kare 1 5 10` geçici bir bölümde aynı sahne koduyla çalışıyor. Kareler bölüm medyasına aktarılıyor ve akış metne geçiyor. Kod reddi veya denetim hatası bir düzeltme turu açıyor.
+- Tür denetimi geçti. Odaklı koşuda 271 test geçti, 2 test atlandı. Tam TypeScript koşusunda 1.392 test geçti ve 8 test atlandı. Kalan 18 başarısız test ve bir loopback hatası `7115df7` tabanında da görüldü. Gerçek kafes denemesi Chromium öncesinde `127.0.0.1` dinleme izninde durdu. Commit oluşturulmadı.
+
 ## 2026-12-02 — [BID] Render kafesi denetim düzeltmeleri
 
 - `arka/is-sil` çalışma ağacında `.ajan-kodu` bölüm için kafesi zorunlu kılıyor. Kafesli Chromium V8’i `--jitless` ile başlatıyor ve sayfa betiklerinden önce WebAssembly, Worker, SharedWorker ve SharedArrayBuffer erişimini kapatıyor.

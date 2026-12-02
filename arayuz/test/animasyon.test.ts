@@ -34,6 +34,11 @@ const METIN = { baslik: "The Pilot", lines: [
   { id: "origin", text: "The character first appears in the pilot.", say: "The character debuts in the pilot.", facts: ["origin"] },
   { id: "end", text: "What comes next?", facts: [] },
 ] };
+const SAHNE = {
+  sahne_js: "export const DEFAULT_PALETTE = {};\nexport function drawScene(g, { frame, profile, palette }) {}\n",
+  kapak_js: "export function drawCover(g, title, profile) {}\n",
+  notlar: [],
+};
 
 let kok: string;
 let depo: string;
@@ -102,7 +107,7 @@ async function planIste(istekGovdesi = ISTEK): Promise<string> {
   return seri;
 }
 
-async function bolumAc(ek: Senaryo = {}, ses?: string) {
+async function bolumAc(ek: Senaryo = {}, ses?: string, buildHatalari = 0) {
   const ep = path.join(bolumler, BOLUM);
   const kanalYolu = path.join(bolumler, "..", "kanal.json");
   if (ses !== undefined) {
@@ -112,17 +117,38 @@ async function bolumAc(ek: Senaryo = {}, ses?: string) {
   }
   const lemo = path.join(depo, "animasyon/lemo-opuscar");
   fs.mkdirSync(path.join(lemo, "styles/ink-wash"), { recursive: true });
-  fs.cpSync(new URL("../../animasyon/sablon", import.meta.url), path.join(depo, "animasyon/sablon"), { recursive: true });
+  fs.writeFileSync(path.join(lemo, "styles/ink-wash/STYLE.md"), "Fırça kılavuzu");
+  for (const alt of ["sablon", "araclar", "profiller"]) {
+    fs.cpSync(new URL(`../../animasyon/${alt}`, import.meta.url), path.join(depo, "animasyon", alt), { recursive: true });
+  }
   fs.mkdirSync(path.join(depo, "montaj/font"), { recursive: true });
   for (const font of ["Montserrat.ttf", "Montserrat-OFL.txt"]) fs.writeFileSync(path.join(depo, "montaj/font", font), font);
   const arac = calistir.getMockImplementation()!;
   calistir.mockImplementation(async (komut, argv, secenekler) => {
     const [betik, hedef, id] = argv;
+    expect(secenekler.env).toMatchObject({ LEMO_KAFES: "1", LEMO_KAFES_SURE_SN: "900" });
+    if (path.basename(betik!) === "build.sh") {
+      expect(komut).toBe("/bin/sh");
+      const onizleme = path.dirname(betik!);
+      expect(fs.existsSync(path.join(ep, ".ajan-kodu"))).toBe(true);
+      expect(fs.existsSync(path.join(onizleme, ".ajan-kodu"))).toBe(true);
+      expect(fs.readFileSync(path.join(onizleme, "src/sahne.js"), "utf8")).toBe(fs.readFileSync(path.join(ep, "src/sahne.js"), "utf8"));
+      if (hedef === "check" && buildHatalari > 0) {
+        buildHatalari--;
+        return { kod: 1, out: "", err: "textcheck: sahne denetim hatası" };
+      }
+      if (hedef === "kare") {
+        expect(argv.slice(2)).toEqual(["1", "5", "10"]);
+        fs.mkdirSync(path.join(onizleme, "review/kare"), { recursive: true });
+        for (const t of argv.slice(2)) fs.writeFileSync(path.join(onizleme, "review/kare", `t_${t}.jpg`), "kare");
+      }
+      return { kod: 0, out: "", err: "" };
+    }
     expect(komut).toBe(python);
     switch (path.basename(betik!)) {
       case "yeni_bolum.py": {
         const sonuc = await arac(komut, argv, secenekler);
-        fs.mkdirSync(path.join(ep, "script"));
+        fs.cpSync(path.join(depo, "animasyon/sablon"), ep, { recursive: true });
         fs.writeFileSync(path.join(ep, "script/kanal.json"), JSON.stringify({ program_adi: "Test", kapanis_kunyesi: "BID", profil: {} }));
         fs.writeFileSync(path.join(ep, "index.html"), "Bölümün kendi sayfası");
         return sonuc;
@@ -153,7 +179,8 @@ async function bolumAc(ek: Senaryo = {}, ses?: string) {
     }
     return { kod: 0, out: "", err: "" };
   });
-  const ajan = baslat({ bid_seri: { cikti: PLAN }, bid_arastirma: { cikti: OLGULAR }, bid_stil: { cikti: STIL }, bid_metin: { cikti: METIN }, ...ek });
+  const ajan = baslat({ bid_seri: { cikti: PLAN }, bid_arastirma: { cikti: OLGULAR }, bid_stil: { cikti: STIL },
+    bid_sahne: { cikti: SAHNE }, bid_metin: { cikti: METIN }, ...ek });
   const seri = await planIste();
   expect((await istek(`${TABAN}/seri/${seri}/onayla`, { onay: seri, cikarilan: [2] })).status).toBe(200);
   await u!.sira.bosalt();
@@ -190,6 +217,7 @@ describe("§4.24 bölüm üretimi", () => {
 
   it("zayıf olguyu unknown yazar ve metni yalnız stil ucundan sonra başlatır", async () => {
     const { ajan, ep } = await bolumAc();
+    const ajaniCalistir = vi.spyOn(ajan, "calistir");
     const facts = JSON.parse(fs.readFileSync(path.join(ep, "research/facts.json"), "utf8"));
     expect(facts).toEqual([OLGULAR.facts[0], { ...OLGULAR.facts[1], status: "unknown" }]);
     expect(ajan.cagrilar.map(({ asama }) => asama)).toEqual(["bid_seri", "bid_arastirma", "bid_stil"]);
@@ -202,7 +230,22 @@ describe("§4.24 bölüm üretimi", () => {
     expect((await istek(`${BOLUM_UCU}/metin-duzelt`, { not: "Kapıyı geçme" })).status).toBe(409);
     expect((await stilSec()).status).toBe(200);
     await u!.sira.bosalt();
-    expect(ajan.cagrilar.map(({ asama }) => asama)).toEqual(["bid_seri", "bid_arastirma", "bid_stil", "bid_metin"]);
+    expect(ajan.cagrilar.map(({ asama }) => asama)).toEqual(["bid_seri", "bid_arastirma", "bid_stil", "bid_sahne", "bid_metin"]);
+    expect(ajan.cagrilar.find(({ asama }) => asama === "bid_sahne")).toMatchObject({
+      girdi: { stil_kilavuzu: { "STYLE.md": "Fırça kılavuzu" }, dosyalar: {
+        "src/main.js": expect.any(String), "script/narration.json": expect.any(String),
+      } },
+    });
+    expect(ajaniCalistir.mock.calls.find(([istek]) => istek.asama === "bid_sahne")?.[0].okunur).toEqual([
+      ...["research/facts.json", "stil/secim.json", "stil/oneriler.json", "script/narration.json", "script/kanal.json",
+        "src/sahne.js", "src/kapak.js", "src/main.js"].map((alt) => path.join(ep, alt)),
+      path.join(depo, "animasyon/lemo-opuscar/styles/ink-wash"),
+    ]);
+    const komutlar = calistir.mock.calls.map(([, args]) => args);
+    expect(komutlar.filter(([betik]) => betik?.endsWith("/build.sh")).map((args) => args.slice(1))).toEqual([
+      ["check"], ["kare", "1", "5", "10"],
+    ]);
+    expect(komutlar.flat().some((arg) => arg === "--test" || arg.endsWith(".test.mjs"))).toBe(false);
     expect(await bolumOku()).toMatchObject({
       stil: { oneriler: STIL.oneriler, secim: { id: "ink", secen: "kullanici" } },
       metin: { narration: METIN, sha: expect.stringMatching(/^[a-f0-9]{64}$/), ucret: null },
@@ -210,13 +253,62 @@ describe("§4.24 bölüm üretimi", () => {
     });
     expect(calistir.mock.calls.some(([, [betik]]) => betik?.endsWith("/tts_cartesia.py"))).toBe(false);
     expect(await (await istek(`${BOLUM_UCU}/medya/stil-ink`)).text()).toBe("jpeg");
+    expect((await bolumOku()).medya).toMatchObject(Object.fromEntries([1, 5, 10].map((t) => [`kare-${t}`, `${BOLUM_UCU}/medya/kare-${t}`])));
+    expect(await (await istek(`${BOLUM_UCU}/medya/kare-5`)).text()).toBe("kare");
     for (const anahtar of ["stil-..%2F..%2Findex", "kare-..%2Fstil%2Fink", "final"]) {
       expect((await istek(`${BOLUM_UCU}/medya/${anahtar}`)).status).toBe(404);
     }
     fs.symlinkSync(path.join(ep, "index.html"), path.join(ep, "review/contact.jpg"));
     expect((await istek(`${BOLUM_UCU}/medya/contact`)).status).toBe(422);
+    fs.rmSync(path.join(ep, "review/kare"), { recursive: true });
     fs.symlinkSync(path.join(ep, "review/stil"), path.join(ep, "review/kare"));
     expect((await istek(`${BOLUM_UCU}/medya/kare-2`)).status).toBe(422);
+  });
+
+  it("geçersiz kodu yazmadan son_red ile bir kez düzeltir", async () => {
+    const { ajan, ep } = await bolumAc({ bid_sahne: [
+      { cikti: { ...SAHNE, sahne_js: SAHNE.sahne_js + "// fetch(" } }, { cikti: SAHNE },
+    ] });
+    fs.unlinkSync(path.join(ep, "script/narration.json"));
+    expect((await stilSec()).status).toBe(200);
+    await u!.sira.bosalt();
+    const sahne = ajan.cagrilar.filter(({ asama }) => asama === "bid_sahne");
+    expect(sahne).toHaveLength(2);
+    expect(sahne[0]!.girdi).toMatchObject({ dosyalar: expect.not.objectContaining({ "script/narration.json": expect.anything() }) });
+    expect(sahne[1]!.girdi).toMatchObject({ son_red: expect.stringContaining("fetch(") });
+    expect(await bolumOku()).toMatchObject({ adimlar: expect.arrayContaining([{ asama: "sahne", durum: "bitti" }]) });
+  });
+
+  it("ikinci kod reddinde işaret, kod, yapım ve metin adımlarına geçmez", async () => {
+    const { ajan, ep } = await bolumAc({ bid_sahne: { cikti: { ...SAHNE, kapak_js: "/* eval */" } } });
+    const sahne = fs.readFileSync(path.join(ep, "src/sahne.js"), "utf8");
+    expect((await stilSec()).status).toBe(200);
+    await u!.sira.bosalt();
+    expect(ajan.cagrilar.map(({ asama }) => asama).slice(-2)).toEqual(["bid_sahne", "bid_sahne"]);
+    expect(fs.existsSync(path.join(ep, ".ajan-kodu"))).toBe(false);
+    expect(fs.readFileSync(path.join(ep, "src/sahne.js"), "utf8")).toBe(sahne);
+    expect(calistir.mock.calls.some(([, [betik]]) => betik?.endsWith("/build.sh"))).toBe(false);
+    expect(await bolumOku()).toMatchObject({ asama: "sahne", durum: "hata", metin: { narration: null, ucret: null } });
+  });
+
+  it.each([1, 2])("başarısız build check sayısı %i ise en çok bir düzeltme ister", async (hataSayisi) => {
+    const { ajan, ep } = await bolumAc({}, "voice-id", hataSayisi);
+    expect((await stilSec()).status).toBe(200);
+    await u!.sira.bosalt();
+    const sahne = ajan.cagrilar.filter(({ asama }) => asama === "bid_sahne");
+    expect(sahne).toHaveLength(2);
+    expect(sahne[1]!.girdi).toMatchObject({ son_red: expect.stringContaining("textcheck: sahne denetim hatası") });
+    expect(fs.existsSync(path.join(ep, ".ajan-kodu"))).toBe(true);
+    const [, , sonBuild] = calistir.mock.calls.filter(([, [betik]]) => betik?.endsWith("/build.sh"));
+    if (hataSayisi === 1) {
+      expect(sonBuild?.[1].slice(1)).toEqual(["kare", "1", "5", "10"]);
+      expect(await bolumOku()).toMatchObject({ durum: "hazir" });
+    } else {
+      expect(sonBuild).toBeUndefined();
+      expect(ajan.cagrilar.some(({ asama }) => asama === "bid_metin")).toBe(false);
+      expect((await istek(`${BOLUM_UCU}/metin-duzelt`, { not: "Kapıyı geçme" })).status).toBe(409);
+      expect(await bolumOku()).toMatchObject({ asama: "sahne", durum: "hata", metin: { sha: null, ucret: null } });
+    }
   });
 
   it("araştırma factlint ihlalini durum ve SSE olayında gösterir", async () => {

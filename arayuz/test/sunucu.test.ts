@@ -1197,9 +1197,9 @@ describe("uygulamaKur", () => {
     expect(s.sinirlar.yayin_oner.sure_sn).toBe(120);
     expect(s.sinirlar).toMatchObject({
       bid_oner: { sure_sn: 180 }, bid_arastirma: { sure_sn: 180 }, bid_seri: { sure_sn: 120 },
-      bid_stil: { sure_sn: 120 }, bid_metin: { sure_sn: 120 },
+      bid_stil: { sure_sn: 120 }, bid_sahne: { sure_sn: 180 }, bid_metin: { sure_sn: 120 },
     });
-    expect(Object.keys(s.sinirlar)).toHaveLength(14);
+    expect(Object.keys(s.sinirlar)).toHaveLength(15);
   });
 
   it("ajan_bolumu_yoksa_enjekte_ajanla_acilir: ajan bölümü silinmişse enjekte (test) ajanıyla açılır", () => {
@@ -1521,8 +1521,8 @@ describe("ajan modelleri", () => {
     const d = (await r.json()) as { modeller: unknown[]; genel: string; asamalar: Record<string, unknown>; asama_adlari: Record<string, string>; gecerli: Record<string, string> };
     expect(d.genel).toBe(OPUS);
     expect(d.modeller).toHaveLength(3);
-    expect(d.asamalar).toMatchObject({ bid_oner: null, bid_arastirma: null, bid_seri: null, bid_stil: null, bid_metin: null });
-    expect(Object.keys(d.asamalar)).toHaveLength(14);
+    expect(d.asamalar).toMatchObject({ bid_oner: null, bid_arastirma: null, bid_seri: null, bid_stil: null, bid_sahne: null, bid_metin: null });
+    expect(Object.keys(d.asamalar)).toHaveLength(15);
     expect(d.asama_adlari.kurgu_bak).toBe("Son bakış");
     expect(d.gecerli.metin).toBe(OPUS);
   });

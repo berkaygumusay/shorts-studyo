@@ -29,6 +29,7 @@ export const ASAMA_ADLARI: Record<AjanAsamasi, string> = {
   bid_arastirma: "BID bölüm araştırması",
   bid_seri: "BID seri planı",
   bid_stil: "BID stil önerileri",
+  bid_sahne: "BID sahne kodu",
   bid_metin: "BID bölüm metni",
 };
 

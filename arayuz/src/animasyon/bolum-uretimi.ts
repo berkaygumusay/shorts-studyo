@@ -6,16 +6,17 @@ import { z } from "zod";
 import type { Ajan } from "../ajan.js";
 import { ajanOlaySuzgeci, okunurYollar } from "../ajan-izinleri.js";
 import { KILIT_ILETISI, type Butunluk } from "../butunluk.js";
-import { Bulunamadi, Cakisma, GecersizGirdi, KapiIhlali, Kilitli, Reddedildi } from "../hatalar.js";
+import { AjanCiktiHatasi, Bulunamadi, Cakisma, GecersizGirdi, KapiIhlali, Kilitli, Reddedildi } from "../hatalar.js";
 import { NUMARASIZ_OLAY, type OlayYayini, type Sira } from "../sira.js";
 import { OlaySemasi, type Olay } from "../tipler.js";
 import { adGecerli, gercekYol } from "../yollar.js";
 import {
-  animasyonAraci, aracCiktisi, bolumAltDizini, bolumBaytlari, bolumDosyasiYaz, bolumJsonOku, bolumJsonYaz,
-  geciciBolum, type AracOrtami,
+  animasyonAraci, aracCiktisi, bolumAltDizini, bolumBaytlari, bolumBuild, bolumDosyasiYaz, bolumJsonOku, bolumJsonYaz,
+  geciciBolum, geciciOnizlemeBolumu, type AracOrtami,
 } from "./araclar.js";
 import { bolumKanali, bolumOlaylari, bolumOku, bolumlerKoku, type AnimasyonKanali } from "./bolumler.js";
 import { bolumMedyalari } from "./medya.js";
+import { SahneCiktisi, SahneKoduHatasi, sahneKoduYaz } from "./sahne-kodu.js";
 import { Anlatim, ArastirmaCiktisi, Olgular, SeriKaydi, StilOnerileri, StilSecimi } from "./semalar.js";
 
 type Bagimliliklar = AracOrtami & {
@@ -25,11 +26,11 @@ type Bagimliliklar = AracOrtami & {
   yayin: Pick<OlayYayini, "yayinla">;
   kanallarKoku: string;
 };
-type UretimAjani = "bid_arastirma" | "bid_stil" | "bid_metin";
+type UretimAjani = "bid_arastirma" | "bid_stil" | "bid_sahne" | "bid_metin";
 type Anlatim = z.infer<typeof Anlatim>;
 type Olgular = z.infer<typeof Olgular>;
 type StilOnerileri = z.infer<typeof StilOnerileri>;
-const Asama = z.enum(["arastirma", "stil", "metin", "ucret"]);
+const Asama = z.enum(["arastirma", "stil", "sahne", "metin", "ucret"]);
 type Asama = z.infer<typeof Asama>;
 const Ucret = z.object({ ucretli_karakter: z.int().nonnegative(), onbellek_karakter: z.int().nonnegative() });
 type Ucret = z.infer<typeof Ucret>;
@@ -38,6 +39,7 @@ const Kayit = z.object({
   durum: z.string(),
   guncelleme: z.iso.datetime(),
   adimlar: z.array(z.object({ asama: Asama, durum: z.enum(["calisiyor", "bitti", "hata"]) })),
+  karakter: z.string().optional(),
   stilId: z.string().nullable(),
   metinYazildi: z.boolean(),
   tahmin: Ucret.extend({ sha: z.string(), ses: z.string(), dil: z.string() }).nullable(),
@@ -54,6 +56,7 @@ const KANAL = "script/kanal.json";
 const ANLATIM = "script/narration.json";
 const SAY = "script/say.json";
 const ONAY = "script/onay.json";
+const KARE_ZAMANLARI = ["1", "5", "10"] as const;
 const SES_EKSIK = "Cartesia ses kimliği kanal tanımında yok";
 
 export class BolumUretimi {
@@ -140,6 +143,7 @@ export class BolumUretimi {
     const b = this.baglam(kanal, bolum);
     const kayit = this.kayit(b);
     if (this.calisanlar.has(b.anahtar) || kayit.adimlar.length !== 0 || kayit.durum !== "bekliyor") return;
+    kayit.karakter = koken.karakter;
     this.sirala(b, kayit, "arastirma", async (sinyal) => {
       const sinif = kanal.animasyon.siniflar?.[b.kunye.sinif];
       const arastirma = await this.ajan(b, kayit, "bid_arastirma", {
@@ -192,7 +196,7 @@ export class BolumUretimi {
         const secim = this.secim(b, kayit, oneriler);
         if (secim === null) throw new Error("stil_sec.py geçerli bir stil seçimi bırakmadı");
         this.olay(b, kayit, "kapi", "stil seçildi");
-        this.metinSirala(b, kayit);
+        this.metinSirala(b, kayit, undefined, true);
         return { secim };
       });
     } finally {
@@ -205,16 +209,24 @@ export class BolumUretimi {
     const kayit = this.kayit(b);
     if (this.calisanlar.has(b.anahtar) || this.secimler.has(b.anahtar)) throw new Cakisma("bölüm işleniyor");
     if (this.secim(b, kayit, this.oneriler(b, kayit)) === null) throw new Cakisma("önce stil seçilmeli");
+    if (kayit.asama === "sahne") throw new Cakisma("sahne kodu denetimden geçmedi");
     if (!bolumAltDizini(b.ep, "script")) throw new Error("metin onayı geçersiz kılınamadı");
     fs.rmSync(path.join(b.ep, ONAY), { force: true });
     this.metinSirala(b, kayit, not);
     return { kabul: true };
   }
 
-  private metinSirala(b: BolumBaglami, kayit: Kayit, not?: string): void {
-    this.sirala(b, kayit, "metin", async (sinyal) => {
+  private metinSirala(b: BolumBaglami, kayit: Kayit, not?: string, sahneyiYenile = false): void {
+    const sahneGerekli = sahneyiYenile || !kayit.adimlar.some(({ asama, durum }) => asama === "sahne" && durum === "bitti");
+    this.sirala(b, kayit, sahneGerekli ? "sahne" : "metin", async (sinyal) => {
       const secim = this.secim(b, kayit, this.oneriler(b, kayit));
       if (secim === null) throw new Cakisma("önce stil seçilmeli");
+      if (sahneGerekli) {
+        await this.sahne(b, kayit, secim.lemo_stil, sinyal);
+        this.adimDurumu(kayit, "bitti");
+        this.olay(b, kayit, "adim", "sahne denetlendi ve önizleme kareleri hazır");
+        this.asamaBaslat(b, kayit, "metin");
+      }
       if (not !== undefined) this.olay(b, kayit, "durum", "metin onayı geçersiz");
       const facts = Olgular.parse(bolumJsonOku(b.ep, OLGULAR)).filter(olguDogrulandi);
       const anlatim = await this.ajan(b, kayit, "bid_metin", {
@@ -256,6 +268,75 @@ export class BolumUretimi {
       this.adimDurumu(kayit, "bitti");
       kayit.durum = "hazir";
       this.olay(b, kayit, "durum", "ücret tahmini hazır");
+    });
+  }
+
+  private async sahne(b: BolumBaglami, kayit: Kayit, stil: string, sinyal: AbortSignal): Promise<void> {
+    if (!this.lemoStilleri().includes(stil)) throw new Reddedildi("seçili lemo stil dizini bulunamadı");
+    const stilDizini = path.join(this.b.depo, "animasyon/lemo-opuscar/styles", stil);
+    const stilKilavuzu = { "STYLE.md": this.ajanDosyasi(stilDizini, "STYLE.md") };
+    const anlatimVar = fs.lstatSync(path.join(b.ep, ANLATIM), { throwIfNoEntry: false }) !== undefined;
+    const okunur = okunurYollar("bid_sahne", b.ep, { kontrolDahil: false, sahne: { stilDizini, anlatimVar } });
+    const karakter = kayit.karakter ?? b.kunye.karakter ?? this.listele(b.kanal).find(({ bolum }) => bolum === b.kunye.bolum)?.karakter;
+    let sonRed: string | undefined;
+    for (let tur = 1; tur <= 2; tur++) {
+      const dosyalar = Object.fromEntries(okunur.filter((yol) => yol !== stilDizini).map((yol) => {
+        const alt = path.relative(b.ep, yol);
+        return [alt, this.ajanDosyasi(b.ep, alt)];
+      }));
+      try {
+        const cikti = await this.ajan(b, kayit, "bid_sahne", {
+          karakter, dil: b.kanal.dil, dosyalar, stil_kilavuzu: stilKilavuzu,
+          ...(sonRed === undefined ? {} : { son_red: sonRed }),
+        }, SahneCiktisi, sinyal, okunur, [stilDizini]);
+        this.baglam(b.kanal, b.kunye.bolum);
+        sahneKoduYaz(b.ep, cikti);
+        await this.sahneOnizle(b, cikti, sinyal);
+        return;
+      } catch (hata) {
+        this.kilitDenetle(sinyal);
+        if (tur === 2 || !(hata instanceof SahneKoduHatasi || hata instanceof AjanCiktiHatasi || hata instanceof z.ZodError)) throw hata;
+        sonRed = hata.message.replace(/\s+/gu, " ").slice(0, 500);
+        this.adimDurumu(kayit, "hata");
+        this.olay(b, kayit, "hata", sonRed);
+        this.asamaBaslat(b, kayit, "sahne");
+      }
+    }
+  }
+
+  private ajanDosyasi(kok: string, alt: string): string {
+    const baytlar = bolumBaytlari(kok, alt);
+    if (baytlar === null) throw new Reddedildi(`ajan girdi dosyası okunamadı: ${alt}`);
+    return baytlar.toString("utf8");
+  }
+
+  private async sahneOnizle(b: BolumBaglami, cikti: z.infer<typeof SahneCiktisi>, sinyal: AbortSignal): Promise<void> {
+    await geciciOnizlemeBolumu(this.b.depo, async (ep) => {
+      // Şablon anlatımı kaynak iddiası taşımayan bir önizlemedir. Gerçek olgular ve
+      // metin kendi factlint adımlarında denetlenir. Bölümün onayı ve sesi kopyalanmaz.
+      this.sablonKopyala(ep);
+      bolumJsonYaz(ep, "bolum.json", { profil: b.kanal.animasyon.profil });
+      bolumDosyasiYaz(ep, KANAL, this.ajanDosyasi(b.ep, KANAL));
+      bolumDosyasiYaz(ep, SECIM, this.ajanDosyasi(b.ep, SECIM));
+      sahneKoduYaz(ep, cikti);
+      const kontrol = await bolumBuild(this.b, ep, ["check"], sinyal);
+      try {
+        aracCiktisi("build.sh check", kontrol);
+      } catch (hata) {
+        if (hata instanceof Error) throw new SahneKoduHatasi(hata.message, { cause: hata });
+        throw hata;
+      }
+      this.kilitDenetle(sinyal);
+      aracCiktisi("build.sh kare", await bolumBuild(this.b, ep, ["kare", ...KARE_ZAMANLARI], sinyal));
+      this.kilitDenetle(sinyal);
+      const kareler = KARE_ZAMANLARI.map((t) => {
+        const alt = `review/kare/t_${t}.jpg`;
+        const kare = bolumBaytlari(ep, alt, 8 * 1024 * 1024);
+        if (!kare?.length) throw new Error(`build.sh örnek kare bırakmadı: ${t}`);
+        return { alt, kare };
+      });
+      this.baglam(b.kanal, b.kunye.bolum);
+      for (const { alt, kare } of kareler) bolumDosyasiYaz(b.ep, alt, kare);
     });
   }
 
@@ -312,18 +393,7 @@ export class BolumUretimi {
 
   private async stilOnizle(b: BolumBaglami, oneriler: StilOnerileri, sinyal: AbortSignal): Promise<void> {
     await geciciBolum(async (ep) => {
-      // The renderer loads executable JS from its input. Only the repository template supplies it.
-      fs.cpSync(path.join(this.b.depo, "animasyon/sablon"), ep, {
-        recursive: true, filter: (yol) => {
-          const st = fs.lstatSync(yol);
-          return st.isDirectory() || (st.isFile() && st.nlink === 1);
-        },
-      });
-      for (const font of ["Montserrat.ttf", "Montserrat-OFL.txt"]) {
-        const baytlar = bolumBaytlari(this.b.depo, `montaj/font/${font}`);
-        if (baytlar === null) throw new Error(`şablon fontu okunamadı: ${font}`);
-        bolumDosyasiYaz(ep, `fonts/${font}`, baytlar);
-      }
+      this.sablonKopyala(ep);
       bolumJsonYaz(ep, "bolum.json", { profil: b.kanal.animasyon.profil });
       bolumJsonYaz(ep, KANAL, this.kanalOzeti(b));
       bolumJsonYaz(ep, ONERILER, oneriler);
@@ -338,6 +408,21 @@ export class BolumUretimi {
       for (const { alt, kare } of kareler) bolumDosyasiYaz(b.ep, alt, kare);
       bolumJsonYaz(b.ep, ONERILER, oneriler);
     });
+  }
+
+  private sablonKopyala(ep: string): void {
+    // Araçların Node'da yüklediği dosyalar yalnız depo şablonundan gelir.
+    fs.cpSync(path.join(this.b.depo, "animasyon/sablon"), ep, {
+      recursive: true, filter: (yol) => {
+        const st = fs.lstatSync(yol);
+        return st.isDirectory() || (st.isFile() && st.nlink === 1);
+      },
+    });
+    for (const font of ["Montserrat.ttf", "Montserrat-OFL.txt"]) {
+      const baytlar = bolumBaytlari(this.b.depo, `montaj/font/${font}`);
+      if (baytlar === null) throw new Error(`şablon fontu okunamadı: ${font}`);
+      bolumDosyasiYaz(ep, `fonts/${font}`, baytlar);
+    }
   }
 
   private async factlint(facts: Olgular, anlatim: Anlatim | null, sinyal: AbortSignal): Promise<void> {
@@ -356,9 +441,10 @@ export class BolumUretimi {
 
   private async ajan<T>(
     b: BolumBaglami, kayit: Kayit, asama: UretimAjani, girdi: unknown, sema: z.ZodType<T>, sinyal: AbortSignal,
+    okunur = okunurYollar(asama, b.ep, { kontrolDahil: false }), ekKorunan: string[] = [],
   ): Promise<T> {
-    const okunur = okunurYollar(asama, b.ep, { kontrolDahil: false });
     for (const yol of okunur) {
+      if (ekKorunan.includes(yol)) continue;
       if (bolumBaytlari(b.ep, path.relative(b.ep, yol)) === null) throw new Reddedildi("ajan girdi dosyası okunamadı");
     }
     const olay = ajanOlaySuzgeci(() => new Date(), (ileti) => {
@@ -366,7 +452,7 @@ export class BolumUretimi {
     });
     const { cikti } = await this.b.butunluk.korumali([], () => this.b.ajan.calistir({
       asama, girdi, sema, calismaDizini: this.b.depo, okunur, oturum: null, sinyal, olay,
-    }), [b.ep, path.join(this.b.depo, "animasyon/sablon")]);
+    }), [b.ep, path.join(this.b.depo, "animasyon/sablon"), ...ekKorunan]);
     this.kilitDenetle(sinyal);
     return sema.parse(cikti);
   }
@@ -389,7 +475,7 @@ export class BolumUretimi {
           kayit.stilId = null;
           kayit.metinYazildi = false;
           kayit.tahmin = null;
-          if (kayit.asama === "metin" || kayit.asama === "ucret") {
+          if (kayit.asama === "sahne" || kayit.asama === "metin" || kayit.asama === "ucret") {
             kayit.asama = "stil";
             kayit.durum = "bekliyor";
           }
