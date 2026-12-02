@@ -14,19 +14,39 @@ enum OkumaSonucu<T: Sendable>: Sendable {
     case iptal
 }
 
-/// `oku` ile `zamanAsimi` süren `uyu` yarışır; kaybeden iptal edilir. `oku` iptale uymalıdır (`Istemci` uyar; URLSession
-/// görevi iptalde döner): uymayan bir API zaman aşımından sonra da grubu (ve `sirada` bayrağını) tutar. `Istemci` iptali `ULASILAMIYOR` diye bildirdiği için
-/// görev iptal edilmişse hangi çocuk kazanmış olursa olsun sonuç `.iptal` sayılır.
+/// `oku` ile `zamanAsimi` süren `uyu` yarışır; zaman aşımında okuma iptal edilir. `oku` iptale uymalıdır (`Istemci` uyar; URLSession
+/// görevi iptalde döner): uymayan bir API zaman aşımından sonra da çağıranı (ve `sirada` bayrağını) tutar. `Istemci` iptali `ULASILAMIYOR`
+/// diye bildirdiği için görev iptal edilmişse sonuç `.iptal` sayılır.
+///
+/// Görev grubu (`withTaskGroup`) BİLEREK kullanılmaz: Swift 6.2.1'de görev grubunun zaman aşımı çocuğu iptal edilirken görev ayırıcısı
+/// bozulup "freed pointer was not the last allocation" / SIGBUS ile çöküyordu (yığın: `Task.sleep` → `swift_task_addCancellationHandler`
+/// → `StackAllocator::alloc`, çocuk `zamanAsimliOku` kapanışı). Çöküş 591b756'da gerçek `Task.sleep` ile yeniden üretildi; bu biçimle 5/5 temiz.
+/// Okuma yapılandırılmamış bir görevde (görev yerellerini devralır), bekçi ayrı bir görevde koşar; ikisi de her çıkışta iptal edilir.
 func zamanAsimliOku<T: Sendable>(zamanAsimi: Duration, uyu: @escaping @Sendable (Duration) async -> Void,
                                  _ oku: @escaping @Sendable () async -> ApiSonuc<T>) async -> OkumaSonucu<T> {
-    let s = await withTaskGroup(of: OkumaSonucu<T>.self) { g in
-        g.addTask { .yanit(await oku()) }
-        g.addTask { await uyu(zamanAsimi); return .zamanAsimi }
-        let ilk = await g.next() ?? .iptal
-        g.cancelAll()
-        return ilk
+    let zamanAsti = ZamanAsimiBayragi()
+    let okuma = Task { await oku() }
+    let bekci = Task {
+        await uyu(zamanAsimi)
+        guard !Task.isCancelled else { return }
+        zamanAsti.ayarla()
+        okuma.cancel()
     }
-    return Task.isCancelled ? .iptal : s
+    let sonuc = await withTaskCancellationHandler { await okuma.value } onCancel: {
+        okuma.cancel()
+        bekci.cancel()
+    }
+    bekci.cancel()
+    if Task.isCancelled { return .iptal }
+    return zamanAsti.deger ? .zamanAsimi : .yanit(sonuc)
+}
+
+/// Bekçinin zaman aşımını okumanın dönüşünden önce işaretlemesi için kilitli bayrak.
+final class ZamanAsimiBayragi: @unchecked Sendable {
+    private let kilit = NSLock()
+    private var ayarli = false
+    var deger: Bool { kilit.lock(); defer { kilit.unlock() }; return ayarli }
+    func ayarla() { kilit.lock(); ayarli = true; kilit.unlock() }
 }
 
 /// `/api/durum` yoklaması (React `useDurum`): aynı anda tek istek, 10 sn zaman aşımı, elle yenileme sürerken gelirse
