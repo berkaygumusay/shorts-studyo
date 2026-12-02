@@ -532,6 +532,52 @@ struct IstemciTestleri {
         #expect(istekler.map { metin($0.govde) } == ["", #"{"kip":"sessiz"}"#, "", #"{"ayni_konu_en_cok":3}"#])
     }
 
+    @Test func paralel_ayari_yalniz_kendi_alanini_yazar() async {
+        let api: any StudyoAPI = kur([
+            SahteProtokol.json(200, #"{"ayni_konu_en_cok":2}"#),
+            SahteProtokol.json(200, #"{"ayni_konu_en_cok":2,"paralel":true}"#),
+            SahteProtokol.json(200, #"{"ayni_konu_en_cok":2,"paralel":false}"#),
+        ])
+        let eski = await api.uretimAyari()
+        let acik = await api.uretimAyarla(paralel: true)
+        let kapali = await api.uretimAyarla(paralel: false)
+        #expect(eski.veri?.paralel == nil)
+        #expect(acik.veri == UretimAyari(ayniKonuEnCok: 2, paralel: true))
+        #expect(kapali.veri?.paralel == false)
+        #expect(istekler.map { metin($0.govde) } == ["", #"{"paralel":true}"#, #"{"paralel":false}"#])
+        #expect(istekler.map { $0.url.path } == Array(repeating: "/api/uretim", count: 3))
+    }
+
+    @Test func ek_konu_istegi_ve_sinir_hatasi() async {
+        let api: any StudyoAPI = kur([
+            SahteProtokol.json(409, #"{"kod":"sinir","hata":"bu konudan en çok 2 video açılabilir"}"#),
+        ])
+        let ek = await api.kesifKonuSec(kimlik: "k-1", aday: "aday-1", ek: true)
+        _ = await api.kesifKonuSec(kimlik: "k-1", aday: "aday-1", ek: false)
+        _ = await api.kesifKonuSec(kimlik: "k-1", aday: "aday-1")
+        #expect(ek.hataIletisi == "Bu konudan en çok 2 video açılabilir")
+        #expect(istekler.allSatisfy { $0.metot == "POST" && $0.url.path == "/api/kesif/k-1/konu" })
+        #expect(istekler.map { metin($0.govde) } == [
+            #"{"aday":"aday-1","ek":true}"#, #"{"aday":"aday-1"}"#, #"{"aday":"aday-1"}"#,
+        ])
+    }
+
+    @Test func konu_karsilastirma_yolu_ve_acik_olcum_kumesi() async throws {
+        let api: any StudyoAPI = kur([SahteProtokol.json(200, #"""
+        {"grup":"x-1","isler":[{"ad":"x-1","baslik":"Konu","asama":"metin_onayi","durum":"bekliyor",
+        "sure":null,"kanca":null,"kontrol":{"dusen":0,"uyari":0},"kaynak_ortusme":null,
+        "ozgunluk":[{"ad":"yeni_olcum","deger":0.5,"birim":"oran"},{"ad":"muzik","deger":"parca-1","birim":"kimlik"}]}]}
+        """#)])
+        let sonuc = await api.konuKarsilastir(grup: "x-1")
+        let oge = try #require(sonuc.veri?.isler.first)
+        #expect(oge.kaynakOrtusme == nil)
+        #expect(oge.ozgunluk.first?.ad == "yeni_olcum")
+        #expect(oge.ozgunluk.map(\.deger) == [.sayi(0.5), .metin("parca-1")])
+        _ = await api.konuKarsilastir(grup: "x-1/../?a#b")
+        #expect(istekler.map { $0.url.path } == ["/api/konu/x-1/karsilastir"])
+        #expect(istekler.first?.metot == "GET")
+    }
+
     @Test func oncelik_bilinmeyen_kipi_cozer() async {
         let api = kur([SahteProtokol.json(200, #"{"kip":"yeni-kip","aciklama":"Sunucunun açıklaması."}"#)])
         let sonuc = await api.oncelik()

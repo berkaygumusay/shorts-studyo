@@ -152,13 +152,12 @@ private struct AyarlarGenelSayfasi: View {
                 AyarlarKarti(baslik: "Üretim") {
                     if oturum.oncelikVar { oncelikSatiri(oturum) }
                     if oturum.uretimVar { uretimSatiri(oturum) }
-                    if oturum.paralelUretimVar {
-                        bilgi("Paralel üretim açık: aynı anda bir ajan ve bir motor adımı çalışır.")
-                            .padding(.leading, Tema.Boy.ayarlarEtiketEn + Tema.Bosluk.m)
+                    if oturum.paralelUretimVar { paralelUretimSatiri(oturum) }
+                    if (oturum.uretimVar || oturum.paralelUretimVar),
+                       let hata = kayitHatasi(oturum.uretimKaydi, kilitli: oturum.kilitli) {
+                        UyariSatiri(metin: hata)
                     }
-                    if oturum.kilitli, oturum.oncelikVar || oturum.uretimVar {
-                        UyariSatiri(metin: "Sunucu kilitli.")
-                    }
+                    if oturum.kilitli { UyariSatiri(metin: "Sunucu kilitli.") }
                 }
             }
             gelismis
@@ -217,14 +216,32 @@ private struct AyarlarGenelSayfasi: View {
                     } else {
                         bilgi("bilinmiyor")
                     }
-                    if let hata = kayitHatasi(oturum.uretimKaydi, kilitli: oturum.kilitli) {
-                        UyariSatiri(metin: hata)
-                    }
                 case .yukleniyor: bilgi("Yükleniyor…")
                 case .hata(let hata): okumaHatasi(hata) { oturum.uretim.yenile() }
                 case .gizli: okumaHatasi("Aynı konudan video ayarı okunamadı.") { oturum.uretim.yenile() }
                 }
                 bilgi("Aynı konudan farklı açılarla birden çok video; yalnız birini yükle.")
+            }
+        }
+    }
+
+    private func paralelUretimSatiri(_ oturum: AyarlarB6Oturumu) -> some View {
+        AyarlarSatiri(etiket: "Paralel üretim") {
+            VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+                Toggle("Paralel üretim", isOn: Binding(
+                    get: { oturum.uretim.deger?.paralel ?? false },
+                    set: { oturum.uretimAyarla(paralel: $0) }))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .disabled(oturum.kilitli || oturum.bekliyor || oturum.uretim.deger?.paralel == nil)
+                switch oturum.uretim.durum {
+                case .yukleniyor: bilgi("Yükleniyor…")
+                case .hata(let hata): okumaHatasi(hata) { oturum.uretim.yenile() }
+                case .gizli: okumaHatasi("Paralel üretim ayarı okunamadı.") { oturum.uretim.yenile() }
+                case .hazir(let ayar):
+                    if ayar.paralel == nil { bilgi("bilinmiyor") }
+                }
+                bilgi("Bir video ajanı beklerken öteki videonun indirmesi ya da render'ı ilerler; konu ve metin onayları aynen sürer.")
             }
         }
     }
@@ -549,6 +566,7 @@ struct AyarlarSahnesi: View {
         let model: ObjectIdentifier
         let oncelikVar: Bool
         let uretimVar: Bool
+        let paralelVar: Bool
     }
 
     var body: some View {
@@ -561,7 +579,7 @@ struct AyarlarSahnesi: View {
         }
         let uretimKimligi = model.map {
             UretimOkumaKimligi(model: ObjectIdentifier($0), oncelikVar: $0.yetenek("oncelik"),
-                              uretimVar: $0.yetenek("ayni_konu_coklu"))
+                              uretimVar: $0.yetenek("ayni_konu_coklu"), paralelVar: $0.yetenek("paralel_uretim"))
         }
         AyarlarEkrani(ayarlar: uygulama.ayarlar, ajanModelleri: uygulama.acilis.ajanModelleri,
                       uretim: uretim?.model == uretimKimligi?.model ? uretim?.oturum : nil,

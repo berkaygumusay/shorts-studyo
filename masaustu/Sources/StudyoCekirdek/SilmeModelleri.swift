@@ -167,7 +167,7 @@ public func kenarMenusu(kayit: KenarKaydi, durum: DurumYaniti?, yetenek: (String
 }
 
 func isSilmeUygunlugu(ad: String, durum: DurumYaniti?) -> SilmeUygunlugu {
-    if durum?.sira.calisan.flatMap(siraEtiketiIsAdi) == ad { return .calisiyor }
+    if durum?.sira.calisanEtiketleri.contains(where: { siraEtiketiIsAdi($0) == ad }) == true { return .calisiyor }
     if durum?.sira.bekleyenler.contains(where: { siraEtiketiIsAdi($0) == ad }) == true { return .sirada }
     switch durum?.isler.first(where: { $0.ad == ad })?.durum {
     case .calisiyor: return .calisiyor

@@ -20,7 +20,7 @@ private final class EkranAPI: StudyoAPI, @unchecked Sendable {
     func kesifOku(kimlik: String) async -> ApiSonuc<Kesif> { .hata(durum: 400, ileti: Self.yok) }
     func oyunSec(kimlik: String, ad: String) async -> ApiSonuc<Kesif> { .hata(durum: 400, ileti: Self.yok) }
     func turSec(kimlik: String, anahtar: String) async -> ApiSonuc<Kesif> { .hata(durum: 400, ileti: Self.yok) }
-    func konuSec(kimlik: String, aday: String) async -> ApiSonuc<IsKaydi> { .hata(durum: 400, ileti: Self.yok) }
+    func kesifKonuSec(kimlik: String, aday: String, ek: Bool?) async -> ApiSonuc<IsKaydi> { .hata(durum: 400, ileti: Self.yok) }
     func kesifIptal(kimlik: String) async -> ApiSonuc<IptalYaniti> { .hata(durum: 400, ileti: Self.yok) }
     func isOku(ad: String) async -> ApiSonuc<IsYaniti> {
         kilit.withLock {
@@ -44,7 +44,7 @@ private final class EkranAPI: StudyoAPI, @unchecked Sendable {
     func oncelik() async -> ApiSonuc<OncelikDurumu> { .hata(durum: 404, ileti: Self.yok) }
     func oncelikAyarla(kip: String) async -> ApiSonuc<OncelikDurumu> { .hata(durum: 404, ileti: Self.yok) }
     func uretimAyari() async -> ApiSonuc<UretimAyari> { .hata(durum: 404, ileti: Self.yok) }
-    func uretimAyarla(ayniKonuEnCok: Int) async -> ApiSonuc<UretimAyari> { .hata(durum: 404, ileti: Self.yok) }
+    func uretimAyarla(_ degisiklik: UretimAyariDegisikligi) async -> ApiSonuc<UretimAyari> { .hata(durum: 404, ileti: Self.yok) }
     func ajanModelleriKaydet(genel: String?, asamalar: [String: String?]?) async -> ApiSonuc<AjanModelleri> { .hata(durum: 400, ileti: Self.yok) }
     func olayIstegi(yol: OlayYolu, sonra: Int) -> URLRequest { URLRequest(url: URL(string: "http://127.0.0.1:1/")!) }
     func medyaURL(ad: String, anahtar: MedyaAnahtari) -> URL { URL(string: "http://127.0.0.1:1/")! }

@@ -14,15 +14,17 @@ struct YuklemeOnayBilgisi: Identifiable {
 struct YuklemeOnaySayfasi: View {
     let bilgi: YuklemeOnayBilgisi
     let oturum: YuklemeOturumu?
+    @Binding private var yuklenenKardes: String?
     let kapat: () -> Void
     @State private var yazilan: String
     @State private var kanalKimligi: String
     @State private var ikinciKopya = false
     @FocusState private var vazgecOdakta: Bool
 
-    init(bilgi: YuklemeOnayBilgisi, oturum: YuklemeOturumu?, yazilan: String = "", kapat: @escaping () -> Void) {
+    init(bilgi: YuklemeOnayBilgisi, oturum: YuklemeOturumu?, yuklenenKardes: Binding<String?> = .constant(nil), yazilan: String = "", kapat: @escaping () -> Void) {
         self.bilgi = bilgi
         self.oturum = oturum
+        _yuklenenKardes = yuklenenKardes
         self.kapat = kapat
         _yazilan = State(initialValue: yazilan)
         _kanalKimligi = State(initialValue: bilgi.kanallar.first?.kanalKimligi ?? "")
@@ -42,6 +44,9 @@ struct YuklemeOnaySayfasi: View {
                 .foregroundStyle(Tema.parlak)
                 .accessibilityAddTraits(.isHeader)
             ozet
+            if let ad = yuklenenKardes {
+                BilgiKutusu(metin: "Bu konudan \(ad) zaten yüklendi; ikincisini yüklemek tekrarlı içerik sayılabilir.")
+            }
             if bilgi.yeniden {
                 let onceki = bilgi.oncekiURL ?? "bağlantı bilinmiyor"
                 BilgiKutusu(metin: "Bu video zaten yüklendi (\(onceki)). Yeniden yükleme ayrı bir Gizli video oluşturur. Tekrarlı içerik riski vardır.")

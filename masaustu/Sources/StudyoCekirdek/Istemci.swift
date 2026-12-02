@@ -89,7 +89,8 @@ public protocol StudyoAPI: Sendable {
     func kesifOku(kimlik: String) async -> ApiSonuc<Kesif>
     func oyunSec(kimlik: String, ad: String) async -> ApiSonuc<Kesif>
     func turSec(kimlik: String, anahtar: String) async -> ApiSonuc<Kesif>
-    func konuSec(kimlik: String, aday: String) async -> ApiSonuc<IsKaydi>
+    func kesifKonuSec(kimlik: String, aday: String, ek: Bool?) async -> ApiSonuc<IsKaydi>
+    func konuKarsilastir(grup: String) async -> ApiSonuc<KarsilastirmaYaniti>
     func kesifIptal(kimlik: String) async -> ApiSonuc<IptalYaniti>
     func isOku(ad: String) async -> ApiSonuc<IsYaniti>
     func isSilmeOnizlemesi(ad: String) async -> ApiSonuc<SilmeOnizlemesi>
@@ -123,7 +124,7 @@ public protocol StudyoAPI: Sendable {
     func oncelik() async -> ApiSonuc<OncelikDurumu>
     func oncelikAyarla(kip: String) async -> ApiSonuc<OncelikDurumu>
     func uretimAyari() async -> ApiSonuc<UretimAyari>
-    func uretimAyarla(ayniKonuEnCok: Int) async -> ApiSonuc<UretimAyari>
+    func uretimAyarla(_ degisiklik: UretimAyariDegisikligi) async -> ApiSonuc<UretimAyari>
     func bakim() async -> ApiSonuc<BakimOzeti>
     func bakimTemizle(anahtarlar: [String], isler: [String]?) async -> ApiSonuc<BakimTemizlemeYaniti>
     func stiller() async -> ApiSonuc<StilListesi>
@@ -219,7 +220,17 @@ public extension StudyoAPI {
     func oncelik() async -> ApiSonuc<OncelikDurumu> { .hata(durum: 404, ileti: "yok") }
     func oncelikAyarla(kip: String) async -> ApiSonuc<OncelikDurumu> { .hata(durum: 404, ileti: "yok") }
     func uretimAyari() async -> ApiSonuc<UretimAyari> { .hata(durum: 404, ileti: "yok") }
-    func uretimAyarla(ayniKonuEnCok: Int) async -> ApiSonuc<UretimAyari> { .hata(durum: 404, ileti: "yok") }
+    func uretimAyarla(_ degisiklik: UretimAyariDegisikligi) async -> ApiSonuc<UretimAyari> { .hata(durum: 404, ileti: "yok") }
+    func uretimAyarla(ayniKonuEnCok: Int) async -> ApiSonuc<UretimAyari> { await uretimAyarla(.ayniKonuEnCok(ayniKonuEnCok)) }
+    func uretimAyarla(paralel: Bool) async -> ApiSonuc<UretimAyari> { await uretimAyarla(.paralel(paralel)) }
+
+    func konuSec(kimlik: String, aday: String) async -> ApiSonuc<IsKaydi> {
+        await kesifKonuSec(kimlik: kimlik, aday: aday)
+    }
+    func kesifKonuSec(kimlik: String, aday: String) async -> ApiSonuc<IsKaydi> {
+        await kesifKonuSec(kimlik: kimlik, aday: aday, ek: nil)
+    }
+    func konuKarsilastir(grup: String) async -> ApiSonuc<KarsilastirmaYaniti> { .hata(durum: 404, ileti: "yok") }
     func bakim() async -> ApiSonuc<BakimOzeti> { .hata(durum: 404, ileti: "yok") }
     func bakimTemizle(anahtarlar: [String], isler: [String]?) async -> ApiSonuc<BakimTemizlemeYaniti> {
         .hata(durum: 404, ileti: "yok")
@@ -441,6 +452,10 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
         }
         if let g = try? StudyoJSON.coz(HataGovdesi.self, h.veri), !g.hata.isEmpty {
             if h.durum == 403, g.hata == "oturum gerekli" { return Self.OTURUM_YOK }
+            if h.durum == 409, let yol = h.yanit.url?.path, yol.hasPrefix("/api/kesif/"), yol.hasSuffix("/konu"),
+               (try? StudyoJSON.coz(HataKodu.self, h.veri).kod) == "sinir" {
+                return g.hata.prefix(1).uppercased() + String(g.hata.dropFirst())
+            }
             return g.hata
         }
         return "sunucu hatası (\(h.durum))"
@@ -486,7 +501,7 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
     private struct OyunAdiGovdesi: Encodable { var oyunAdi: String; enum CodingKeys: String, CodingKey { case oyunAdi = "oyun_adi" } }
     private struct AdGovdesi: Encodable { var ad: String }
     private struct AnahtarGovdesi: Encodable { var anahtar: String }
-    private struct AdayGovdesi: Encodable { var aday: String }
+    private struct AdayGovdesi: Encodable { var aday: String; var ek: Bool? }
     private struct NotGovdesi: Encodable { var not: String }
     private struct TodoEkleGovdesi: Encodable {
         var metin: String
@@ -567,8 +582,13 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
     public func turSec(kimlik: String, anahtar: String) async -> ApiSonuc<Kesif> {
         await adli(kimlik) { await post(Kesif.self, "/api/kesif/\(kimlik)/tur", AnahtarGovdesi(anahtar: anahtar)) }
     }
-    public func konuSec(kimlik: String, aday: String) async -> ApiSonuc<IsKaydi> {
-        await adli(kimlik) { await post(IsKaydi.self, "/api/kesif/\(kimlik)/konu", AdayGovdesi(aday: aday)) }
+    public func kesifKonuSec(kimlik: String, aday: String, ek: Bool?) async -> ApiSonuc<IsKaydi> {
+        await adli(kimlik) {
+            await post(IsKaydi.self, "/api/kesif/\(kimlik)/konu", AdayGovdesi(aday: aday, ek: ek == true ? true : nil))
+        }
+    }
+    public func konuKarsilastir(grup: String) async -> ApiSonuc<KarsilastirmaYaniti> {
+        await adli(grup) { await get(KarsilastirmaYaniti.self, "/api/konu/\(grup)/karsilastir") }
     }
     public func kesifIptal(kimlik: String) async -> ApiSonuc<IptalYaniti> {
         await adli(kimlik) { await post(IptalYaniti.self, "/api/kesif/\(kimlik)/iptal", Optional<Bos2>.none) }
@@ -796,8 +816,8 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
         await post(OncelikDurumu.self, "/api/oncelik", OncelikGovdesi(kip: kip))
     }
     public func uretimAyari() async -> ApiSonuc<UretimAyari> { await get(UretimAyari.self, "/api/uretim") }
-    public func uretimAyarla(ayniKonuEnCok: Int) async -> ApiSonuc<UretimAyari> {
-        await post(UretimAyari.self, "/api/uretim", UretimAyari(ayniKonuEnCok: ayniKonuEnCok))
+    public func uretimAyarla(_ degisiklik: UretimAyariDegisikligi) async -> ApiSonuc<UretimAyari> {
+        await post(UretimAyari.self, "/api/uretim", degisiklik)
     }
     public func bakim() async -> ApiSonuc<BakimOzeti> { await get(BakimOzeti.self, "/api/bakim") }
 

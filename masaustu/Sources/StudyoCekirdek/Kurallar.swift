@@ -9,6 +9,7 @@ public enum Rota: Hashable, Sendable {
     case ana
     /// Bitmiş videoların ızgarası; yalnız gezinme ve oynatma, kapı yok.
     case galeri
+    case karsilastir(String)
     case kitaplik
     case yapilacaklar
     case yeni(oyun: String?)
@@ -18,12 +19,13 @@ public enum Rota: Hashable, Sendable {
     case paket(String)
 }
 
-public enum EkranAdi: Equatable, Sendable { case ana, galeri, kitaplik, yapilacaklar, yeni, kesif, konu, metin, uretim, bitti, paket }
+public enum EkranAdi: Equatable, Sendable { case ana, galeri, karsilastir, kitaplik, yapilacaklar, yeni, kesif, konu, metin, uretim, bitti, paket }
 
 public func ekranSec(rota: Rota, kesif: Kesif?, is yanit: IsYaniti?) -> EkranAdi {
     switch rota {
     case .ana: return .ana
     case .galeri: return .galeri
+    case .karsilastir: return .karsilastir
     case .kitaplik: return .kitaplik
     case .yapilacaklar: return .yapilacaklar
     case .yeni: return .yeni
@@ -40,7 +42,7 @@ public func ekranSec(rota: Rota, kesif: Kesif?, is yanit: IsYaniti?) -> EkranAdi
 /// Adım şeridi ana sayfada, galeride, kitaplıkta ve önceki video ekranında gösterilmez.
 public func adimSeridiGorunur(rota: Rota) -> Bool {
     switch rota {
-    case .ana, .galeri, .kitaplik, .yapilacaklar, .paket: return false
+    case .ana, .galeri, .karsilastir, .kitaplik, .yapilacaklar, .paket: return false
     case .yeni, .kesif, .isKaydi: return true
     }
 }
@@ -48,7 +50,7 @@ public func adimSeridiGorunur(rota: Rota) -> Bool {
 /// 0 Oyun · 1 Tür · 2 Konu · 3 Metin · 4 Üretim · 5 Video.
 public func adimSeridiKonumu(rota: Rota, kesif: Kesif?, is yanit: IsYaniti?) -> Int {
     switch rota {
-    case .ana, .galeri, .kitaplik, .yapilacaklar, .yeni: return 0
+    case .ana, .galeri, .karsilastir, .kitaplik, .yapilacaklar, .yeni: return 0
     case .paket: return 5
     case .kesif:
         guard let k = kesif else { return 0 }
@@ -216,7 +218,7 @@ public func isAdiBul(durum: DurumYaniti, kesif: String, aday: String) -> String?
 /// Çalışan iş ya da `yaz:` dışı bekleyen varsa çıkışta sorulur; durum hiç okunmadıysa sorulmaz.
 public func cikisOnayiGerekli(_ durum: DurumYaniti?) -> Bool {
     guard let s = durum?.sira else { return false }
-    return s.calisan != nil || s.bekleyenler.contains { !$0.hasPrefix("yaz:") }
+    return !s.calisanEtiketleri.isEmpty || s.bekleyenler.contains { !$0.hasPrefix("yaz:") }
 }
 
 public enum PaletEylemi: Hashable, Sendable {

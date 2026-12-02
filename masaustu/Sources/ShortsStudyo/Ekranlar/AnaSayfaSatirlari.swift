@@ -84,12 +84,30 @@ extension EnvironmentValues {
 // MARK: Kare
 
 struct KayitKaresi: View {
-    let model: StudyoModeli
-    let kayit: KenarKaydi
+    private enum Kaynak { case oyun(KenarKaydi), video(MedyaKaynagi) }
+    private let model: StudyoModeli
+    private let kaynak: Kaynak
+
+    init(model: StudyoModeli, kayit: KenarKaydi) {
+        self.model = model
+        kaynak = .oyun(kayit)
+    }
+
+    init(model: StudyoModeli, video: MedyaKaynagi) {
+        self.model = model
+        kaynak = .video(video)
+    }
 
     var body: some View {
-        OyunKaresi(model: model, kaynak: kayit.oyunKaresi, oyun: kayit.oyun, kisaAd: kayit.oyunAdi ?? kayit.ad)
-            .overlay(alignment: .trailing) { Tema.kartCizgi.frame(width: Tema.Boy.inceCizgi) }
+        switch kaynak {
+        case .oyun(let kayit):
+            OyunKaresi(model: model, kaynak: kayit.oyunKaresi, oyun: kayit.oyun, kisaAd: kayit.oyunAdi ?? kayit.ad)
+                .overlay(alignment: .trailing) { Tema.kartCizgi.frame(width: Tema.Boy.inceCizgi) }
+        case .video(let video):
+            KareKaynakli(model: model, kaynak: video) { durum in
+                KareGorsel(oran: .yatay, durum: durum)
+            }
+        }
     }
 }
 
@@ -246,6 +264,7 @@ struct CanliKayitSatiri: View {
     let ilerleme: IsIlerlemesi?
     let git: (Rota) -> Void
     let adlandir: (String) -> Void
+    var serit: String? = nil
 
     @Environment(\.zorlaHal) private var zorla
     @State private var uzerinde = false
@@ -295,9 +314,14 @@ struct CanliKayitSatiri: View {
                     }
                     Spacer(minLength: Tema.Bosluk.s)
                     VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
-                        if let sayac {
-                            Text(verbatim: sayac).font(Tema.Yazi.canliSayac).foregroundStyle(Tema.ortaGumus).lineLimit(1)
-                                .frame(maxWidth: .infinity, alignment: .trailing)
+                        if sayac != nil || serit != nil {
+                            HStack(spacing: Tema.Bosluk.s) {
+                                Spacer(minLength: 0)
+                                if let sayac {
+                                    Text(verbatim: sayac).font(Tema.Yazi.canliSayac).foregroundStyle(Tema.acik).lineLimit(1)
+                                }
+                                if let serit { Rozet(metin: kuyrukSeritAdi(serit)) }
+                            }
                         }
                         IlerlemeCizgisi(deger: ilerleme?.oran, etiket: "İlerleme", kalin: Tema.Boy.canliCubuk)
                     }
@@ -311,7 +335,7 @@ struct CanliKayitSatiri: View {
         .buttonStyle(KartIciStili()).focusEffectDisabled()
         .focused($odak, equals: .satir)
         .help(Text(verbatim: kayit.ad))
-        .accessibilityLabel(Text(verbatim: [kayit.kayitIsareti.erisilebilirlik, kayit.erisilebilirAd, adim, sonra.map { "sonra \($0)" }, sayac].compactMap { $0 }.joined(separator: ", ")))
+        .accessibilityLabel(Text(verbatim: [kayit.kayitIsareti.erisilebilirlik, kayit.erisilebilirAd, adim, sonra.map { "sonra \($0)" }, sayac, serit.map(kuyrukSeritAdi)].compactMap { $0 }.joined(separator: ", ")))
         .accessibilityActions { menuOgeleri() }
     }
 

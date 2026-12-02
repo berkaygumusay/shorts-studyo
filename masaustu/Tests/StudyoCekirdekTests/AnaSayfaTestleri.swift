@@ -53,6 +53,7 @@ struct KenarBolumTestleri {
             case .isKaydi(let ad): let i = isler.first { $0.ad == ad }!; #expect(k.bolum == isBolumu(durum: i.durum, asama: i.asama))
             case .paket: #expect(k.bolum == .video)
             case .ana, .yeni, .galeri: Issue.record("kayıt rotası ana/yeni/galeri olamaz")
+            case .karsilastir: Issue.record("kayıt rotası karşılaştırma olamaz")
             case .kitaplik: Issue.record("kayıt rotası kitaplık olamaz")
             case .yapilacaklar: Issue.record("kayıt rotası yapılacaklar olamaz")
             }
@@ -493,6 +494,29 @@ struct AnaSayfaModeliTestleri {
         #expect(m.ilerleme?.ad == "is-a" && m.ilerleme?.sira == 4 && m.ilerleme?.toplam == 12 && m.ilerleme?.adim == .seslendir)
         #expect(m.ilerleme?.yazi == "adım 4 / 12 · Seslendirme")
         m.durdur()
+    }
+
+    @Test func paralel_isler_kendi_ilerlemesini_gosterir() async throws {
+        api.ekle("isOku", yanit([.onay: .bitti]))
+        api.ekle("isOku", yanit([.onay: .bitti, .topla: .bitti]))
+        let m = AnaSayfaModeli(api: api)
+        defer { m.durdur() }
+        var durum = durum()
+        durum.isler.append(isOzetiOrnegi(ad: "is-b", durum: .calisiyor))
+        durum.sira.calisanlar = [.init(etiket: "is:is-a", serit: "ajan")]
+        m.baslat()
+        m.durumDegisti(durum)
+        try #require(await bekle { m.ilerleme?.sira == 2 })
+        durum.sira.calisanlar?.append(.init(etiket: "is:is-b", serit: "motor"))
+        let kayitlar = kenarBolumleri(durum: durum, paketler: []).suren
+        let a = try #require(kayitlar.first { $0.rota == .isKaydi("is-a") })
+        let b = try #require(kayitlar.first { $0.rota == .isKaydi("is-b") })
+        m.durumDegisti(durum)
+        #expect(await bekle { m.ilerleme(kayit: a)?.sira == 2 && m.ilerleme(kayit: b)?.sira == 3 })
+        durum.sira.calisanlar?.removeLast()
+        m.durumDegisti(durum)
+        #expect(m.ilerleme(kayit: a)?.sira == 2)
+        #expect(m.ilerleme(kayit: b) == nil)
     }
 
     @Test func imza_degismeden_yeniden_okunmaz_degisince_okunur() async {

@@ -255,7 +255,7 @@ public final class KuyrukOturumu {
 
     public func tasi(etiket: String, yukari: Bool) {
         guard siralamaYapilabilir, let liste = okuma.deger else { return }
-        let etiketler = liste.bekleyenler.filter { $0.sira != 0 }.map(\.etiket)
+        let etiketler = liste.siralamaEtiketleri
         guard let i = etiketler.firstIndex(of: etiket) else { return }
         let hedef = i + (yukari ? -1 : 1)
         guard etiketler.indices.contains(hedef) else { return }
@@ -263,9 +263,8 @@ public final class KuyrukOturumu {
     }
 
     public func basaAl(etiket: String) {
-        guard siralamaYapilabilir, let liste = okuma.deger,
-              liste.bekleyenler.contains(where: { $0.etiket == etiket && $0.sira != 0 }) else { return }
-        let etiketler = liste.bekleyenler.map(\.etiket)
+        guard siralamaYapilabilir, let liste = okuma.deger else { return }
+        let etiketler = liste.siralamaEtiketleri
         guard let yeni = basaAlinmisSira(etiketler, etiket: etiket), yeni != etiketler else { return }
         sirayiGonder(yeni, durumuYenile: true)
     }
@@ -273,10 +272,8 @@ public final class KuyrukOturumu {
     @discardableResult
     public func surukle(tasinan: String, hedef: String, sonrasina: Bool) -> Bool {
         guard siralamaYapilabilir, let liste = okuma.deger else { return false }
-        let siralanabilir = liste.bekleyenler.filter { $0.sira != 0 }.map(\.etiket)
-        guard siralanabilir.contains(tasinan), siralanabilir.contains(hedef),
-              let yeni = suruklenmisSira(liste.bekleyenler.map(\.etiket), tasinan: tasinan, hedef: hedef, sonrasina: sonrasina)
-        else { return false }
+        guard let yeni = suruklenmisSira(liste.siralamaEtiketleri, tasinan: tasinan,
+                                       hedef: hedef, sonrasina: sonrasina) else { return false }
         sirayiGonder(yeni, durumuYenile: true)
         return true
     }

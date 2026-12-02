@@ -141,6 +141,7 @@ public func konumBasligi(rota: Rota, durum: DurumYaniti?) -> String {
     switch rota {
     case .ana: return "Ana sayfa"
     case .galeri: return "Galeri"
+    case .karsilastir: return "Kardeş videolar"
     case .kitaplik: return "Kitaplık"
     case .yapilacaklar: return "Yapılacaklar"
     case .yeni: return "Yeni video"
@@ -157,7 +158,7 @@ public func konumBasligi(rota: Rota, durum: DurumYaniti?) -> String {
 /// Şerit konumu yalnız durum özetlerinden; bağlı oturum varsa `StudyoModeli.seritKonumu` onun `adimSeridiKonumu`'nu kullanır, bu yalnız yedektir.
 public func seritKonumuOzetten(rota: Rota, durum: DurumYaniti?) -> Int {
     switch rota {
-    case .ana, .galeri, .kitaplik, .yapilacaklar, .yeni: return 0
+    case .ana, .galeri, .karsilastir, .kitaplik, .yapilacaklar, .yeni: return 0
     case .kesif(let k):
         switch durum?.kesifler.first(where: { $0.kimlik == k })?.durum {
         case .turBekliyor?, .taraniyor?: return 1

@@ -7,9 +7,17 @@ struct YayinYoutubeBolumu: View {
     let youtube: YetenekliOkuma<YoutubeDurumu>
     let baslik: String
     let isEngeli: String?
+    let kardesGrubu: String?
 
     @Environment(\.openSettings) private var ayarlariAc
     @State private var onay: YuklemeOnayBilgisi?
+    @State private var yuklenenKardes: String?
+
+    private struct KardesOkumaKimligi: Equatable {
+        let grup: String?
+        let imza: [String]
+        let onay: UUID?
+    }
 
     private var engel: String? { isEngeli ?? oturum.engel }
 
@@ -54,8 +62,14 @@ struct YayinYoutubeBolumu: View {
             oturum.durdur()
             onay = nil
         }
+        .task(id: KardesOkumaKimligi(grup: kardesGrubu, imza: kardesGrubu.map { model.konuDurumImzasi(grup: $0) } ?? [],
+                                    onay: onay?.id)) {
+            guard let kardesGrubu, model.yetenek("ayni_konu_coklu") else { yuklenenKardes = nil; return }
+            let ad = await model.yuklenenKardesAdi(grup: kardesGrubu, haric: oturum.ad)
+            if !Task.isCancelled { yuklenenKardes = ad }
+        }
         .sheet(item: $onay) { bilgi in
-            YuklemeOnaySayfasi(bilgi: bilgi, oturum: oturum) { onay = nil }
+            YuklemeOnaySayfasi(bilgi: bilgi, oturum: oturum, yuklenenKardes: $yuklenenKardes) { onay = nil }
         }
     }
 

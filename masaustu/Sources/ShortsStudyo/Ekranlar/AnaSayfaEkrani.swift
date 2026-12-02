@@ -48,7 +48,9 @@ struct AnaSayfaEkrani: View {
         let temelDurum = anaSayfaDurumu(durum: model.durum, ulasilamiyor: model.ulasilamiyor, hata: model.hata,
                                        paketlerYuklendi: paketler.yuklendi, paketler: paketler.paketler)
         let kayitlar = kenarBolumleri(durum: model.durum, paketler: paketler.paketler).tumu
-        let suren = AnaKuyrukIcerigi(kayitlar: kayitlar, liste: kuyruk.okuma.deger, yetenekVar: model.yetenek("kuyruk"))
+        let suren = AnaKuyrukIcerigi(kayitlar: kayitlar, liste: kuyruk.okuma.deger,
+                                     yetenekVar: model.yetenek("kuyruk"), sira: model.durum?.sira,
+                                     paralelVar: model.yetenek("paralel_uretim"))
         let durum: AnaSayfaDurumu = model.durum != nil && suren.gorunur ? .dolu : temelDurum
         let sayfa: AnaSayfa? = durum == .dolu ? anaSayfa(durum: model.durum, paketler: paketler.paketler) : nil
         GeometryReader { g in

@@ -19,7 +19,9 @@ public final class AyarlarB6Oturumu {
         self.api = api
         self.model = model
         oncelik = YetenekliOkuma(yetenek: "oncelik", model: model) { await api.oncelik() }
-        uretim = YetenekliOkuma(yetenek: "ayni_konu_coklu", model: model) { await api.uretimAyari() }
+        uretim = YetenekliOkuma(yetenekVar: { model.yetenek("ayni_konu_coklu") || model.yetenek("paralel_uretim") }) {
+            await api.uretimAyari()
+        }
     }
 
     public func baslat() {
@@ -47,9 +49,20 @@ public final class AyarlarB6Oturumu {
         guard uretimVar, !kilitli, !bekliyor,
               let mevcut = uretim.deger, mevcut.ayniKonuEnCok != ayniKonuEnCok,
               (1...3).contains(ayniKonuEnCok) else { return }
-        uretimKaydi.gonder({ [api] in await api.uretimAyarla(ayniKonuEnCok: ayniKonuEnCok) }) { [weak self] veri in
+        uretimDegistir(.ayniKonuEnCok(ayniKonuEnCok))
+    }
+
+    public func uretimAyarla(paralel: Bool) {
+        guard paralelUretimVar, !kilitli, !bekliyor,
+              let mevcut = uretim.deger?.paralel, mevcut != paralel else { return }
+        uretimDegistir(.paralel(paralel))
+    }
+
+    private func uretimDegistir(_ degisiklik: UretimAyariDegisikligi) {
+        uretimKaydi.gonder({ [api] in await api.uretimAyarla(degisiklik) }) { [weak self] veri in
             guard let self else { return }
             uretim.uygula(veri)
+            model.uretimAyariSurumu += 1
             kayitBitti(uretimKaydi)
         }
     }

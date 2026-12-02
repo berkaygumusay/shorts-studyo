@@ -62,6 +62,7 @@ public final class StudyoModeli {
     public internal(set) var basligiDuzenlenen: String?
     public var youtubeAyarlariIstendi = false
     public internal(set) var youtubeAyarlariSurumu = 0
+    public internal(set) var uretimAyariSurumu = 0
 
     /// Sunucu bu özelliği bildiriyor mu (`model.yetenek("bakim")`).
     public func yetenek(_ anahtar: String) -> Bool { yetenekler.iceriyor(anahtar) }
@@ -73,6 +74,48 @@ public final class StudyoModeli {
     public func bakimOturumu() -> BakimOturumu { BakimOturumu(api: api, model: self) }
 
     public func ayarlarB6Oturumu() -> AyarlarB6Oturumu { AyarlarB6Oturumu(api: api, model: self) }
+
+    public func kardesUretimAyari() -> YetenekliOkuma<UretimAyari> {
+        YetenekliOkuma(yetenek: "ayni_konu_coklu", model: self) { [api] in await api.uretimAyari() }
+    }
+
+    public func konuKarsilastirmaOkumasi(grup: String) -> YetenekliOkuma<KarsilastirmaYaniti> {
+        YetenekliOkuma(yetenek: "ayni_konu_coklu", model: self) { [api] in await api.konuKarsilastir(grup: grup) }
+    }
+
+    public func kardesIsOzetleri(grup: String) -> [IsOzeti] {
+        durum?.isler.filter { $0.kardes?.grup == grup } ?? []
+    }
+
+    /// Durum özeti grup bilgisini taşımadığında aday, karşılaştırmayı yeniden okuma sinyali verir.
+    public func konuDurumImzasi(grup: String, aday: String? = nil) -> [String] {
+        let isler = durum?.isler ?? []
+        let aday = aday ?? isler.first(where: { $0.ad == grup || $0.kardes?.grup == grup })?.aday
+        return isler.filter { $0.kardes?.grup == grup || $0.ad == grup || $0.aday == aday }
+            .map { "\($0.ad)|\($0.guncelleme)|\($0.asama.rawValue)|\($0.durum.rawValue)|\($0.yukleme?.zaman ?? "")" }
+            .sorted()
+    }
+
+    public func kardesYuklemeKaydi(ad: String) async -> YuklemeKaydi? {
+        guard yetenek("ayni_konu_coklu") else { return nil }
+        return await api.isOku(ad: ad).veri?.yukleme
+    }
+
+    public func yuklenenKardesAdi(grup: String, haric: String) async -> String? {
+        guard yetenek("ayni_konu_coklu") else { return nil }
+        if let yuklenen = kardesIsOzetleri(grup: grup).first(where: { $0.ad != haric && $0.yukleme != nil }) {
+            return yuklenen.ad
+        }
+        let karsilastirma = await api.konuKarsilastir(grup: grup)
+        for isOzeti in karsilastirma.veri?.isler ?? [] where isOzeti.ad != haric {
+            guard !Task.isCancelled else { return nil }
+            if isOzeti.yukleme != nil || durum?.isler.contains(where: { $0.ad == isOzeti.ad && $0.yukleme != nil }) == true {
+                return isOzeti.ad
+            }
+            if await kardesYuklemeKaydi(ad: isOzeti.ad) != nil { return isOzeti.ad }
+        }
+        return nil
+    }
 
     public func youtubeAyarOturumu() -> YoutubeAyarOturumu { YoutubeAyarOturumu(api: api, model: self) }
 

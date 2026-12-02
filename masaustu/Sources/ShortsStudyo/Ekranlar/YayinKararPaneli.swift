@@ -9,6 +9,7 @@ struct YayinKararPaneli: View {
     let kapakSurumu: Int
     let youtube: BittiB4Oturumlari?
     let youtubeIsEngeli: String?
+    let kardesGrubu: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
@@ -29,7 +30,7 @@ struct YayinKararPaneli: View {
             }
             YayinKararFormu(paket: oturum?.okuma.deger, metinler: metinler,
                             oturum: oturum, kapakAdayiOku: kapakAdayiOku, kapakSurumu: kapakSurumu,
-                            youtube: youtube, youtubeIsEngeli: youtubeIsEngeli)
+                            youtube: youtube, youtubeIsEngeli: youtubeIsEngeli, kardesGrubu: kardesGrubu)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -64,6 +65,7 @@ private struct YayinKararFormu: View {
     let kapakSurumu: Int
     let youtube: BittiB4Oturumlari?
     let youtubeIsEngeli: String?
+    let kardesGrubu: String?
 
     @Environment(\.bittiOnizlemeBaslangici) private var onizleme
     @State private var degisiklik = YayinSecimGovdesi()
@@ -123,7 +125,7 @@ private struct YayinKararFormu: View {
             if let youtube {
                 YayinYoutubeBolumu(model: youtube.model, oturum: youtube.yukleme, youtube: youtube.youtube,
                                   baslik: paket?.secim?.baslik ?? paket?.basliklar.first ?? metinler.basliklar?.first ?? "Başlık bilinmiyor",
-                                  isEngeli: youtubeIsEngeli ?? youtubeYayinEngeli)
+                                  isEngeli: youtubeIsEngeli ?? youtubeYayinEngeli, kardesGrubu: kardesGrubu)
                     .id("youtube-yukleme")
             }
         }

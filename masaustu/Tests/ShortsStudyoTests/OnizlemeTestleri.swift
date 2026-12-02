@@ -51,6 +51,12 @@ struct OnizlemeTestleri {
         #expect(ayarlar.bakimSecimi == (ad == "ayarlar-temizle" ? "kaynaklar" : nil))
     }
 
+    @Test(arguments: ["ana-paralel", "bitti-kardes", "ek-video-onay", "konu-karsilastir"])
+    func paralel_ve_kardes_video_onizlemeleri_kayitli(ad: String) {
+        #expect(Onizleme.ekranlar.contains(ad))
+        #expect(Onizleme.ayristir([ad, "a.png"])?.ad == ad)
+    }
+
     @Test func cekimOnizlemeleriIkinciCekimdeBaslar() {
         for ad in ["bitti-cekim", "bitti-cekim-yeniden"] {
             #expect(Onizleme.ayristir([ad, "a.png"])?.ad == ad)

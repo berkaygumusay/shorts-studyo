@@ -28,7 +28,7 @@ private struct KuyrukBirakma: ViewModifier {
     @State private var hedefte = false
 
     func body(content: Content) -> some View {
-        let etkin = kuyruk.siralamaYapilabilir && (oge?.sira ?? 0) != 0
+        let etkin = kuyruk.siralamaYapilabilir && (oge?.siralanabilir == true)
         Group {
             if etkin, let oge {
                 content.contentShape(Rectangle())
@@ -63,7 +63,7 @@ struct KuyrukSonBirakmaAlani: View {
     let satirYuksekligi: CGFloat
 
     var body: some View {
-        if let son = kuyruk.okuma.deger?.bekleyenler.last(where: { $0.sira != 0 }) {
+        if let son = kuyruk.okuma.deger?.bekleyenler.last(where: \.siralanabilir) {
             Color.clear.frame(height: satirYuksekligi / 2)
                 .kuyrukBirakma(kuyruk, oge: son, sonrasina: true)
                 .accessibilityHidden(true)
@@ -73,8 +73,8 @@ struct KuyrukSonBirakmaAlani: View {
 
 @MainActor @ViewBuilder
 func kuyrukSiralamaEylemleri(_ kuyruk: KuyrukOturumu, oge: KuyrukOgesi?, yalnizEtkin: Bool = false) -> some View {
-    if let oge, oge.sira != 0, let liste = kuyruk.okuma.deger {
-        let etiketler = liste.bekleyenler.filter { $0.sira != 0 }.map(\.etiket)
+    if let oge, oge.siralanabilir, let liste = kuyruk.okuma.deger {
+        let etiketler = liste.siralamaEtiketleri
         if let sira = etiketler.firstIndex(of: oge.etiket) {
             let yukari = kuyruk.siralamaYapilabilir && sira > etiketler.startIndex
             let asagi = kuyruk.siralamaYapilabilir && sira + 1 < etiketler.endIndex

@@ -258,7 +258,8 @@ struct BittiEkrani: View {
                     YayinKararPaneli(oturum: yayinOkunabilir ? b4?.yayin : nil, metinler: o.yayinMetinleri,
                                     yukleme: (o as? PaketOturumu)?.youtubeYuklemeVar == true ? o.yuklemeKaydi : nil,
                                     kapakAdayiOku: b4?.kapakAdayiOku, kapakSurumu: kapakSurumu,
-                                    youtube: youtubeOturumlari, youtubeIsEngeli: youtubeIsEngeli)
+                                    youtube: youtubeOturumlari, youtubeIsEngeli: youtubeIsEngeli,
+                                    kardesGrubu: (o as? BittiOturumu)?.kayit?.kardes?.grup)
                     ayrintilar.id("ayrintilar")
                 }
                 .padding(.horizontal, Tema.Bosluk.xs)

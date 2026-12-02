@@ -101,7 +101,7 @@ private struct KayitSatiri: View {
     private enum Odak: Hashable { case satir, eylemler }
 
     private var etkilesimVar: Bool { uzerinde || odak != nil || zorla == .hover || zorla == .odak }
-    private var siralanabilir: Bool { (kuyrukOgesi?.sira ?? 0) != 0 }
+    private var siralanabilir: Bool { kuyrukOgesi?.siralanabilir == true }
     private var menuVar: Bool { menu != nil || siralanabilir }
     private var menuGorunur: Bool { menuVar && etkilesimVar }
     private var tutamakEtkin: Bool { siralanabilir && kuyruk.siralamaYapilabilir }

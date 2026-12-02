@@ -286,11 +286,15 @@ struct B4OturumlariTestleri {
     }
 
     private func suruklemeListesi() -> KuyrukDurumu {
-        KuyrukDurumu(calisan: nil, bekleyenler: [
+        let ajan = KuyrukOgesi(etiket: "kesif:d", tur: "kesif", ad: "d", baslik: nil,
+                               sira: 0, asama: nil, tahminMs: nil, serit: "ajan")
+        let motor = KuyrukOgesi(etiket: "bakim:b", tur: "bakim", ad: nil, baslik: nil,
+                                sira: 0, asama: nil, tahminMs: nil, serit: "motor")
+        return KuyrukDurumu(calisan: ajan, bekleyenler: [
             KuyrukOgesi(etiket: "is:a", tur: "is", ad: "a", baslik: nil, sira: 1, asama: nil, tahminMs: nil),
-            KuyrukOgesi(etiket: "bakim:b", tur: "bakim", ad: nil, baslik: nil, sira: 0, asama: nil, tahminMs: nil),
             KuyrukOgesi(etiket: "kesif:c", tur: "kesif", ad: "c", baslik: nil, sira: 2, asama: nil, tahminMs: nil),
-        ])
+            KuyrukOgesi(etiket: "yaz:ayar", tur: "diger", ad: nil, baslik: nil, sira: 3, asama: nil, tahminMs: nil),
+        ], calisanlar: [ajan, motor])
     }
 
     @Test func surukleme_tam_kumeyi_gonderir_yaniti_bekler_ve_durumu_yeniler() async throws {
@@ -300,14 +304,13 @@ struct B4OturumlariTestleri {
         let onceki = suruklemeListesi()
         oturum.okuma.uygula(onceki)
         var yanit = onceki
-        yanit.bekleyenler = [onceki.bekleyenler[1], onceki.bekleyenler[2], onceki.bekleyenler[0]]
-        yanit.bekleyenler[1].sira = 1
-        yanit.bekleyenler[2].sira = 2
+        yanit.bekleyenler = [onceki.bekleyenler[1], onceki.bekleyenler[0], onceki.bekleyenler[2]]
+        for i in yanit.bekleyenler.indices { yanit.bekleyenler[i].sira = i + 1 }
         let kapi = Kapi()
         defer { kapi.ac() }
         api.ekle("kuyrukSirala", .tamam(durum: 200, veri: yanit), kapi: kapi)
         api.ekle("kuyruk", .tamam(durum: 200, veri: yanit))
-        api.ekle("durum", .tamam(durum: 200, veri: durumYaniti(bekleyenler: ["bakim:b", "kesif:c", "is:a"])))
+        api.ekle("durum", .tamam(durum: 200, veri: durumYaniti(bekleyenler: ["kesif:c", "is:a", "yaz:ayar"])))
 
         oturum.surukle(tasinan: "is:a", hedef: "kesif:c", sonrasina: true)
         try #require(await bekle { api.cagri("kuyrukSirala") == 1 })
@@ -315,7 +318,7 @@ struct B4OturumlariTestleri {
         #expect(oturum.siralama.bekliyor)
         oturum.surukle(tasinan: "kesif:c", hedef: "is:a", sonrasina: false)
         await yarat()
-        #expect(api.kuyrukSiralamalari == [["bakim:b", "kesif:c", "is:a"]])
+        #expect(api.kuyrukSiralamalari == [["kesif:c", "is:a", "yaz:ayar"]])
 
         kapi.ac()
         #expect(await bekle { oturum.okuma.deger == yanit && api.cagri("kuyruk") == 1 && api.cagri("durum") == 2 })
@@ -340,8 +343,10 @@ struct B4OturumlariTestleri {
         oturum.surukle(tasinan: "kesif:c", hedef: "is:a", sonrasina: false)
         oturum.okuma.uygula(suruklemeListesi())
 
-        oturum.surukle(tasinan: "bakim:b", hedef: "kesif:c", sonrasina: true)
-        oturum.surukle(tasinan: "kesif:c", hedef: "bakim:b", sonrasina: false)
+        for calisan in ["bakim:b", "kesif:d"] {
+            #expect(!oturum.surukle(tasinan: calisan, hedef: "kesif:c", sonrasina: true))
+            #expect(!oturum.surukle(tasinan: "kesif:c", hedef: calisan, sonrasina: false))
+        }
         await yarat()
         #expect(api.kuyrukSiralamalari.isEmpty)
     }
@@ -352,7 +357,11 @@ struct B4OturumlariTestleri {
         let oturum = model.kuyrukOturumu()
         let onceki = suruklemeListesi()
         oturum.okuma.uygula(onceki)
-        let yeni = KuyrukDurumu(calisan: onceki.bekleyenler[1], bekleyenler: [onceki.bekleyenler[2]])
+        var calisan = onceki.bekleyenler[1]
+        calisan.sira = 0
+        var bekleyen = onceki.bekleyenler[2]
+        bekleyen.sira = 1
+        let yeni = KuyrukDurumu(calisan: calisan, bekleyenler: [bekleyen])
         api.ekle("kuyrukSirala", ApiSonuc<KuyrukDurumu>.hata(durum: 409, ileti: "kuyruk_degisti"))
         api.ekle("kuyruk", .tamam(durum: 200, veri: yeni))
 
