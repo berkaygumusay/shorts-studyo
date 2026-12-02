@@ -229,6 +229,8 @@ enum Tema {
         static let sureOlcerIsaretEn: CGFloat = 2, sureOlcerIsaretBoy: CGFloat = 12
         static let notAlani: CGFloat = 56, notYerTutucuYatayPay: CGFloat = 13
         static let onayKutusu: CGFloat = 18, metinUyarisininIsareti: CGFloat = 12
+        static let todoOnayKutusu: CGFloat = 26, todoKapak: CGFloat = 36, todoBagEnCok: CGFloat = 180
+        static let todoPanelEn: CGFloat = 360, todoPanelBoy: CGFloat = 360
         // Bitmiş video stüdyosu
         static let oynaticiEnCok: CGFloat = 620, studyoOynaticiSutunEnAz: CGFloat = 180
         static let studyoPanelEnAz: CGFloat = 320

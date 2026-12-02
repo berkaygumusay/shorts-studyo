@@ -9,6 +9,7 @@ enum OnizlemeVerileri {
 
     static let bittiBaslangiclari: [String: BittiOnizlemeBaslangici] = [
         "bitti-yayin": .yayin,
+        "bitti-todo": .yayin,
         "bitti-karar": .karar(duzenlenmisBaslik: "What’s That Sound in RDR2? Listen Closely"),
         "bitti-varyant": .varyant(sira: 0),
         "bitti-muzik": .muzik(kimlik: "m-ornek00003"),
@@ -45,6 +46,17 @@ enum OnizlemeVerileri {
     static let ekTodoOnerileri = [
         TodoOnerisi(tur: "kontrol_uyari", metin: "Kontrol raporundaki uyarıyı incele", is: "rdr2-ornek-konu"),
     ]
+
+    static let ikinciVideoTodosu = Todo(kimlik: "t-ornek00004", metin: "Helikopter klibinin kaynak kredisini yaz",
+                                       bitti: false, is: "is-gta6-yeni", sira: 3, olusturma: olusturma, guncelleme: olusturma)
+
+    static func bitmisVideoTodolari(liste: TodoListesi, ad: String) -> TodoListesi {
+        var yeniListe = liste
+        yeniListe.ogeler = [Todo(kimlik: "t-ornek00005", metin: "Kapak karesini seç", bitti: false, is: ad,
+                                 sira: 0, olusturma: olusturma, guncelleme: olusturma)]
+        yeniListe.oneriler = [TodoOnerisi(tur: "kontrol_uyari", metin: "Kontrol raporundaki uyarıyı incele", is: ad)]
+        return yeniListe
+    }
 
     static let ekKuyrukOgeleri = [
         KuyrukOgesi(etiket: "is:is-gta6-yeni", tur: "is", ad: "is-gta6-yeni", baslik: "GTA 6 helikopter",
@@ -280,9 +292,9 @@ enum OnizlemeVerileri {
         case "todolar", "todolar-bos":
             return DurumYaniti(
                 kesifler: [kesifOzeti("kesif-c3", .taraniyor, hades, olusturma)],
-                isler: [isOzeti("rdr2-ornek-konu", "Örnek konu", rdr2, .calisiyor, .uretim, olusturma),
+                isler: [isOzeti("rdr2-ornek-konu", "RDR2 gece yarısı gizemi", rdr2, .bitti, .bitti, "2026-11-25T18:00:00.000Z"),
                         isOzeti("is-gta6-yeni", "GTA 6 helikopter", gta, .sirada, .uretim, olusturma)],
-                sira: Sira(calisan: "is:rdr2-ornek-konu", bekleyenler: ekKuyrukOgeleri.map(\.etiket)),
+                sira: Sira(calisan: nil, bekleyenler: ekKuyrukOgeleri.map(\.etiket)),
                 diskBosGb: 42.5, kilitli: false)
         case "yalniz-suren":
             return DurumYaniti(

@@ -285,16 +285,16 @@ struct KenarListe: View {
     let model: StudyoModeli
     /// Bir kez hesaplanıp kenar ve üst çubuk arasında paylaşılır.
     let bolumler: KenarBolumleri
+    let todolar: YetenekliOkuma<TodoListesi>
     @Namespace private var oynatma
     @State private var kaydirma = KenarKaydirma()
-    @State private var todolar: YetenekliOkuma<TodoListesi>
     @State private var kuyruk: KuyrukOturumu
 
-    init(uygulama: UygulamaModeli, model: StudyoModeli, bolumler: KenarBolumleri) {
+    init(uygulama: UygulamaModeli, model: StudyoModeli, bolumler: KenarBolumleri, todolar: YetenekliOkuma<TodoListesi>) {
         self.uygulama = uygulama
         self.model = model
         self.bolumler = bolumler
-        _todolar = State(initialValue: model.todoOkuma())
+        self.todolar = todolar
         _kuyruk = State(initialValue: model.kuyrukOturumu())
     }
 
@@ -392,17 +392,10 @@ struct KenarListe: View {
             }
             KenarAlti(uygulama: uygulama, model: model, alan: oynatma)
         }
-        .onAppear {
-            todolar.baslat()
-            kuyruk.okuma.baslat()
-        }
+        .onAppear { kuyruk.okuma.baslat() }
         .onDisappear { kuyruk.okuma.durdur() }
-        .onChange(of: model.yetenek("todolar")) { todolar.baslat() }
         .onChange(of: model.yetenek("kuyruk")) { kuyruk.okuma.baslat() }
-        .onChange(of: model.durum) {
-            todolar.yenile()
-            kuyruk.okuma.yenile()
-        }
+        .onChange(of: model.durum) { kuyruk.okuma.yenile() }
         .onChange(of: kuyruk.hata) { onceki, hata in
             if let hata {
                 uygulama.eylemHatasi = hata

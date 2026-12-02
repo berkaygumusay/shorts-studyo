@@ -37,9 +37,13 @@ struct BittiEkrani: View {
     @State private var guvenliAlan = false
     @State private var kapakSurumu = 0
     @State private var secim: BittiSekmesi = .kontrol
+    private let todoOturumu: TodoOturumu?
+    private let todolariGoster: () -> Void
 
-    init(isOturumu: IsOturumu) {
+    init(isOturumu: IsOturumu, todoOturumu: TodoOturumu?, todolariGoster: @escaping () -> Void) {
         self.isOturumu = isOturumu
+        self.todoOturumu = todoOturumu
+        self.todolariGoster = todolariGoster
         gorselAnahtari = isOturumu.ad
         _o = State(initialValue: isOturumu.bittiOturumu(eylemler: .sistem))
         _kontrol = State(initialValue: isOturumu.kontrolOkuma())
@@ -49,6 +53,8 @@ struct BittiEkrani: View {
 
     init(paketOturumu: PaketOturumu) {
         isOturumu = nil
+        todoOturumu = nil
+        todolariGoster = {}
         gorselAnahtari = paketOturumu.kimlik
         _o = State(initialValue: paketOturumu)
         _kontrol = State(initialValue: paketOturumu.kontrolOkuma())
@@ -230,6 +236,7 @@ struct BittiEkrani: View {
         ScrollViewReader { vekil in
             KaydirmaAlani {
                 VStack(alignment: .leading, spacing: Tema.Bosluk.l) {
+                    todoHatirlatmasi
                     YayinKararPaneli(oturum: yayinOkunabilir ? b4?.yayin : nil, metinler: o.yayinMetinleri,
                                     yukleme: o.yuklemeKaydi, kapakAdayiOku: b4?.kapakAdayiOku, kapakSurumu: kapakSurumu)
                     ayrintilar.id("ayrintilar")
@@ -250,6 +257,25 @@ struct BittiEkrani: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    @ViewBuilder private var todoHatirlatmasi: some View {
+        if let ad = isOturumu?.ad, let liste = todoOturumu?.okuma.deger {
+            let grup = videoTodoGrubu(liste: liste, is: ad)
+            if let ilkMetin = grup.ilkAcikMetin {
+                HStack(spacing: Tema.Bosluk.s) {
+                    Label("\(grup.acikSayisi) yapılacak açık", systemImage: "checklist")
+                        .font(Tema.Yazi.ikincilKalin).foregroundStyle(Tema.parlak)
+                        .monospacedDigit().fixedSize()
+                    Text(verbatim: ilkMetin).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+                        .lineLimit(1).help(Text(verbatim: ilkMetin))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button("Göster", action: todolariGoster).dugme(.ikincil, .kucuk).fixedSize()
+                }
+                .padding(Tema.Bosluk.s)
+                .yukseltiKabi()
+            }
+        }
     }
 
     private var ayrintilar: some View {

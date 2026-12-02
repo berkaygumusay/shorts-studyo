@@ -341,7 +341,7 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: uretim.union(bitti)))
         case "uretim", "uretim-hata", "uretim-kontrol-hata", "rapor", "paket":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: uretim))
-        case "ana", "ana-kuyruk", "ana-kuyruk-surukle", "todolar", "todolar-bos":
+        case "ana", "ana-kuyruk", "ana-kuyruk-surukle", "todolar", "todolar-bos", "todo-panel":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: planlama))
         case "galeri", "galeri-hover", "galeri-bos", "galeri-secim", "karsilastir":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: OnizlemeVerileri.kenarYetenekleri.union(["asama_sureleri", "kontrol_yapisal"])))
@@ -419,12 +419,16 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     func todolar() async -> ApiSonuc<TodoListesi> {
         let sonuc = oku("v3/todolar.json", TodoListesi.self)
         guard case .tamam(let d, var liste) = sonuc else { return sonuc }
-        if senaryo == "todolar-bos" {
+        switch senaryo {
+        case "todolar-bos":
             liste.ogeler = []
             liste.oneriler = []
-        } else {
+        case "bitti-todo", "todo-panel":
+            liste = OnizlemeVerileri.bitmisVideoTodolari(liste: liste, ad: MetinOrnegi.ad)
+        default:
             liste.ogeler.append(contentsOf: OnizlemeVerileri.ekTodolar)
             liste.oneriler.append(contentsOf: OnizlemeVerileri.ekTodoOnerileri)
+            if senaryo == "todolar" { liste.ogeler.append(OnizlemeVerileri.ikinciVideoTodosu) }
         }
         return .tamam(durum: d, veri: liste)
     }
@@ -564,7 +568,7 @@ private struct OnizlemeOlayKaynagi: OlayKaynagi {
 enum Onizleme {
     static let ekranlar: [String] = ["kilit", "acilamadi", "ayarlar", "ayarlar-temizle", "uyari", "palet", "yeni-kesif", "tur", "konu", "konu-secilemez-acik", "kesif-calisiyor", "kesif-hata",
                             "metin", "metin-muzik-onay", "metin-cakisma", "metin-uyari", "metin-dar", "metin-kanit-bagi", "metin-not",
-                            "uretim", "uretim-hata", "uretim-kontrol-hata", "rapor", "bitti", "bitti-dar", "paket", "paket-eksik",
+                            "uretim", "uretim-hata", "uretim-kontrol-hata", "rapor", "bitti", "bitti-dar", "paket", "paket-eksik", "todo-panel",
                             "tur-uzun", "konu-cok", "konu-bos", "oyun-secimi", "sirada", "ulasilamiyor", "aciliyor", "konum-uzun", "gorsel-galeri", "bilesenler", "kenar-dip"] +
         OnizlemeVerileri.anaSenaryolari + OnizlemeVerileri.galeriSenaryolari + OnizlemeVerileri.kitaplikSenaryolari +
         OnizlemeVerileri.planlamaRotalari.keys.sorted() + OnizlemeVerileri.bittiBaslangiclari.keys.sorted()
@@ -667,7 +671,7 @@ enum Onizleme {
                                 "rapor": "rapor", "bitti": "bitti", "bitti-dar": "bitti-dar",
                                 "paket": "paket", "paket-eksik": "paket-eksik", "tur-uzun": "tur-uzun", "konu-cok": "konu-cok", "konu-bos": "konu-bos",
                                 "oyun-secimi": "oyun-secimi", "sirada": "sirada", "ulasilamiyor": "ulasilamiyor", "konum-uzun": "ana-uzun", "uyari": "ana", "kenar-dip": "kenar-uzun",
-                                "ayarlar": "ayarlar", "ayarlar-temizle": "ayarlar-temizle"][ad]
+                                "ayarlar": "ayarlar", "ayarlar-temizle": "ayarlar-temizle", "todo-panel": "todo-panel"][ad]
             ?? (anaSayfaSenaryosu || galeriSenaryosu || metinKitaplikSenaryosu
                 || kitaplikBaslangici != nil || planlamaRotasi != nil || bittiBaslangici != nil ? ad : nil)
         let api = OnizlemeAPI(klasor: klasor, kilitli: ad == "kilit", diskGb: ad == "uyari" ? 1.2 : 42.5, senaryo: senaryo)
@@ -690,6 +694,18 @@ enum Onizleme {
         let boyut: CGSize
         let govde: AnyView
         switch ad {
+        case "todo-panel":
+            guard let model = akis.model else { throw Hata(description: "sunucu hazır olmadı: \(akis.asama)") }
+            try await bekle("yapılacaklar yeteneği") { model.yetenek("todolar") }
+            let oturum = model.todoOturumu()
+            oturum.okuma.baslat()
+            try await bekle("videonun yapılacakları") { oturum.okuma.deger != nil }
+            boyut = CGSize(width: s.genislik ?? Int(Tema.Boy.todoPanelEn + Tema.Bosluk.xl * 2),
+                           height: s.yukseklik ?? Int(Tema.Boy.todoPanelBoy))
+            govde = AnyView(VideoTodoPaneli(ad: MetinOrnegi.ad, oturum: oturum, tumunuAc: {})
+                .clipShape(RoundedRectangle(cornerRadius: Tema.Kose.kontrol))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Tema.tuval))
         case "ayarlar", "ayarlar-temizle":
             guard let model = akis.model else { throw Hata(description: "sunucu hazır olmadı: \(akis.asama)") }
             await akis.ajanModelleri?.yukle()
@@ -786,6 +802,7 @@ enum Onizleme {
             let varsayilan: CGSize
             switch ad {
             case "metin-dar", "bitti-dar": varsayilan = CGSize(width: 900, height: 600)
+            case "todolar", "bitti-todo": varsayilan = CGSize(width: 1200, height: 960)
             case "metin", "metin-muzik-onay": varsayilan = CGSize(width: varsayilanBoyut.width, height: 1280)
             case "bitti-yayin", "bitti-varyant", "bitti-cekim", "bitti-cekim-yeniden":
                 varsayilan = CGSize(width: 1320, height: 1040)

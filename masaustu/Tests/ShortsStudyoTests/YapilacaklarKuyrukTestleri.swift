@@ -31,6 +31,21 @@ struct YapilacaklarKuyrukTestleri {
         #expect(!kuyruk.contains(".dugme(.birincil"))
     }
 
+    @Test func videoDugmesiYetenekliIsRotasindaVeSilmeSatirOnayinda() throws {
+        let cubuk = try kaynak("ShortsStudyo/Kabuk/UstCubuk.swift")
+        let ekran = try kaynak("ShortsStudyo/Ekranlar/YapilacaklarEkrani.swift")
+        let panel = try kaynak("ShortsStudyo/Ekranlar/VideoTodoPaneli.swift")
+        #expect(cubuk.range(of: #"if model\.yetenek\("todolar"\), case \.isKaydi\(let ad\) = model\.rota \{\s*videoTodoDugmesi\(ad\)"#,
+                            options: .regularExpression) != nil)
+        #expect(cubuk.contains(".popover("))
+        #expect(panel.contains("TodoSatiri("))
+        #expect(ekran.contains("if kip == .silme { silmeOnayi }"))
+        #expect(ekran.components(separatedBy: "oturum.sil(").count == 2)
+        #expect(!panel.contains("oturum.sil("))
+        #expect(ekran.range(of: #"private var silmeOnayi:[\s\S]+?Button\("Sil"\) \{\s*oturum\.sil\(todo\)"#,
+                            options: .regularExpression) != nil)
+    }
+
     @Test func kuyrugun_ayri_ekrani_ve_rotasi_yok() throws {
         let dosyalar = try #require(FileManager.default.enumerator(at: kaynaklar, includingPropertiesForKeys: nil))
         for case let dosya as URL in dosyalar where dosya.pathExtension == "swift" {
@@ -72,7 +87,7 @@ struct YapilacaklarKuyrukTestleri {
     }
 
     @Test func onizlemelerKayitli() {
-        for ad in ["todolar", "todolar-bos", "ana", "ana-kuyruk", "ana-kuyruk-surukle"] {
+        for ad in ["todolar", "todolar-bos", "todo-panel", "bitti-todo", "ana", "ana-kuyruk", "ana-kuyruk-surukle"] {
             #expect(Onizleme.ekranlar.contains(ad), "\(ad)")
         }
         #expect(!Onizleme.ekranlar.contains("kuyruk"))
