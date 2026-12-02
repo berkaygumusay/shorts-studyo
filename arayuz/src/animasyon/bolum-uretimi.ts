@@ -36,10 +36,19 @@ const Asama = z.enum(["arastirma", "stil", "sahne", "metin", "ucret", ...YAPIM_A
 const Zamanlama = z.object({ dur: z.number().positive(), mode: z.literal("voice") });
 const OcrNedeni = z.object({
   tur: z.enum(["onaysiz", "eksik_cumle", "alan_disi", "kunye_yok"]),
-  t: z.number().nonnegative(), metin: z.string().min(1), ayrinti: z.string().min(1),
+  t: z.number().nonnegative().nullable(), metin: z.string().min(1), ayrinti: z.string().min(1),
 });
 const OcrRaporu = z.object({
   gecti: z.boolean(), nedenler: z.array(OcrNedeni), kare_sayisi: z.int().nonnegative(), sure_sn: z.number().nonnegative(),
+});
+const OCR_TURLERI = { onaysiz: "onaysiz", eksik_cumle: "eksik", alan_disi: "guvenli_alan", kunye_yok: "kunye" } as const;
+const OcrBulgusu = OcrNedeni.pick({ t: true, metin: true }).extend({
+  tur: z.enum(OCR_TURLERI), ileti: z.string().min(1),
+});
+type OcrBulgusu = z.infer<typeof OcrBulgusu>;
+const OcrKaydi = z.object({
+  durum: z.enum(["yok", "gecti", "ret", "yapilamadi"]), zaman: z.iso.datetime().nullable(),
+  kare_sayisi: z.int().nonnegative(), bulgular: z.array(OcrBulgusu),
 });
 const OcrSaniye = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 2 });
 const SahneIsareti = z.object({ sha256: z.object({ "sahne.js": z.string(), "kapak.js": z.string() }) });
@@ -58,6 +67,7 @@ const Kayit = z.object({
   tahmin: Ucret.extend({ sha: z.string(), ses: z.string(), dil: z.string() }).nullable(),
   onaySha: z.string().optional(),
   sahneSha: z.string().optional(),
+  ocr: OcrKaydi.nullable().default(null),
   ocrDuzeltildi: z.boolean().optional(),
   muzikSecildi: z.boolean().optional(),
   olaylar: z.array(OlaySemasi),
@@ -103,7 +113,7 @@ export class BolumUretimi {
     }
     return {
       asama: "arastirma", durum: "bekliyor", guncelleme: new Date(kunye.olusturuldu).toISOString(),
-      adimlar: [], stilId: null, metinYazildi: false, tahmin: null, olaylar: bolumOlaylari(kunye, 0),
+      adimlar: [], stilId: null, metinYazildi: false, tahmin: null, ocr: null, olaylar: bolumOlaylari(kunye, 0),
     };
   }
 
@@ -150,6 +160,7 @@ export class BolumUretimi {
     return {
       bolum, kanal: kanal.kimlik, sinif: b.kunye.sinif, asama, durum, adimlar,
       stil: { oneriler, secim }, metin: { narration, sha, ucret },
+      ocr: kayit.ocr,
       medya: bolumMedyalari(b.ep, bolum, this.paketOku(b, kayit)),
     };
   }
@@ -214,6 +225,7 @@ export class BolumUretimi {
         kayit.stilId = id;
         const secim = this.secim(b, kayit, oneriler);
         if (secim === null) throw new Error("stil_sec.py geçerli bir stil seçimi bırakmadı");
+        kayit.ocr = null;
         this.olay(b, kayit, "kapi", "stil seçildi");
         this.metinSirala(b, kayit, undefined, true);
         return { secim };
@@ -232,6 +244,10 @@ export class BolumUretimi {
     if (!bolumAltDizini(b.ep, "script")) throw new Error("metin onayı geçersiz kılınamadı");
     fs.rmSync(path.join(b.ep, ONAY), { force: true });
     delete kayit.onaySha;
+    if (kayit.ocr !== null) {
+      kayit.ocr = null;
+      this.kaydiYaz(b, kayit);
+    }
     this.metinSirala(b, kayit, not);
     return { kabul: true };
   }
@@ -404,6 +420,7 @@ export class BolumUretimi {
         kayit.muzikSecildi = true;
       }
       this.adimTamamla(b, kayit, sinyal, "müzik adımı tamamlandı");
+      kayit.ocr = { durum: "yok", zaman: null, kare_sayisi: 0, bulgular: [] };
       this.asamaBaslat(b, kayit, "yapim");
       try {
         await this.yap(b, kayit, teslimler, sinyal);
@@ -464,7 +481,7 @@ export class BolumUretimi {
       aracCiktisi("build.sh", await bolumBuild(this.b, ep, [], sinyal));
       this.adimTamamla(b, kayit, sinyal, "görüntü yapımı tamamlandı");
       this.asamaBaslat(b, kayit, "ocr");
-      const maliyet = await this.ocr(b, ep, narration, sinyal);
+      const maliyet = await this.ocr(b, kayit, ep, narration, sinyal);
       this.adimTamamla(b, kayit, sinyal, `ekran metni doğrulandı (${maliyet})`);
       this.asamaBaslat(b, kayit, "karistir");
       await this.karistir(ep, sinyal);
@@ -484,10 +501,12 @@ export class BolumUretimi {
     }, path.join(b.ep, "out"));
   }
 
-  private async ocr(b: BolumBaglami, ep: string, anlatim: Anlatim, sinyal: AbortSignal) {
+  private async ocr(b: BolumBaglami, kayit: Kayit, ep: string, anlatim: Anlatim, sinyal: AbortSignal) {
     const kanal = b.kanal;
     const izinli = "ocr-izinli.json";
     const kanalGirdisi = "ocr-kanal.json";
+    const zaman = new Date().toISOString();
+    let kare_sayisi = 0;
     let maliyet: string | undefined;
     try {
       for (const alt of [KANAL, ZAMANLAMA]) {
@@ -504,15 +523,22 @@ export class BolumUretimi {
       const sonuc = await animasyonAraci(this.b, "ocr_metin_denetle.py",
         [yol, path.join(ep, ZAMANLAMA), "--izinli", path.join(ep, izinli), "--kanal", path.join(ep, kanalGirdisi)], sinyal);
       const rapor = OcrRaporu.parse(JSON.parse(sonuc.out));
-      maliyet = `${rapor.kare_sayisi} kare, ${OcrSaniye.format(rapor.sure_sn)} sn`;
-      if (sonuc.kod === 0 && rapor.gecti && rapor.nedenler.length === 0 && rapor.kare_sayisi > 0) return maliyet;
+      kare_sayisi = rapor.kare_sayisi;
+      maliyet = `${kare_sayisi} kare, ${OcrSaniye.format(rapor.sure_sn)} sn`;
+      if (sonuc.kod === 0 && rapor.gecti && rapor.nedenler.length === 0 && kare_sayisi > 0) {
+        kayit.ocr = { durum: "gecti", zaman, kare_sayisi, bulgular: [] };
+        return maliyet;
+      }
       if (sonuc.kod === 1 && !rapor.gecti && rapor.nedenler.length > 0) {
-        throw new EkranMetniReddi(rapor.nedenler, maliyet);
+        const bulgular = rapor.nedenler.map(ocrBulgusu);
+        kayit.ocr = { durum: "ret", zaman, kare_sayisi, bulgular };
+        throw new EkranMetniReddi(bulgular, maliyet);
       }
       aracCiktisi("ocr_metin_denetle.py", sonuc);
       throw new Error("OCR raporu ve çıkış kodu denetimden geçmedi");
     } catch (hata) {
       if (hata instanceof EkranMetniReddi) throw hata;
+      kayit.ocr = { durum: "yapilamadi", zaman, kare_sayisi, bulgular: [] };
       throw new Error(maliyet ? `OCR yapılamadı (${maliyet})` : "OCR yapılamadı", { cause: hata });
     }
   }
@@ -837,32 +863,41 @@ export class BolumUretimi {
     else kayit.adimlar.push({ asama: kayit.asama, durum });
   }
 
+  private kaydiYaz(b: BolumBaglami, kayit: Kayit): void {
+    if (!this.b.butunluk.kilitli && this.baglam(b.kanal, b.kunye.bolum).ep === b.ep) bolumJsonYaz(b.ep, KAYIT, kayit);
+  }
+
   private olay(b: BolumBaglami, kayit: Kayit, tur: Olay["tur"], ileti: string): void {
     const zaman = new Date().toISOString();
     const olay: Olay = { sira: (kayit.olaylar.at(-1)?.sira ?? 0) + 1, zaman, tur, ileti };
     kayit.guncelleme = zaman;
     kayit.olaylar = [...kayit.olaylar.slice(-199), olay];
-    if (!this.b.butunluk.kilitli && this.baglam(b.kanal, b.kunye.bolum).ep === b.ep) bolumJsonYaz(b.ep, KAYIT, kayit);
+    this.kaydiYaz(b, kayit);
     this.b.yayin.yayinla(b.anahtar, olay);
   }
+}
+
+function ocrBulgusu({ tur, t, metin, ayrinti }: z.infer<typeof OcrNedeni>): OcrBulgusu {
+  const alinti = `“${metin.replace(/[\s\p{Cc}\p{Cf}]+/gu, " ").trim().slice(0, 240)}”`;
+  const zaman = t === null ? "" : ` (${OcrSaniye.format(t)} sn)`;
+  const iletiler = {
+    onaysiz: `Onaysız yazı: ${alinti}${zaman}`,
+    alan_disi: `Güvenli alan dışında yazı: ${alinti}${zaman}`,
+    eksik_cumle: `${ayrinti}: ${alinti}`,
+    kunye_yok: `${ayrinti}: ${alinti}`,
+  };
+  return { tur: OCR_TURLERI[tur], t, metin, ileti: iletiler[tur] };
 }
 
 class EkranMetniReddi extends Error {
   readonly onaysiz: boolean;
   readonly metinler: string;
 
-  constructor(nedenler: z.infer<typeof OcrNedeni>[], maliyet: string) {
-    const iletiler = nedenler.map(({ tur, t, metin, ayrinti }) => {
-      const alinti = `“${metin.replace(/[\s\p{Cc}\p{Cf}]+/gu, " ").trim().slice(0, 240)}”`;
-      const zaman = `(${OcrSaniye.format(t)} sn)`;
-      if (tur === "onaysiz") return `Onaysız yazı: ${alinti} ${zaman}`;
-      if (tur === "alan_disi") return `Güvenli alan dışında yazı: ${alinti} ${zaman}`;
-      return `${ayrinti}: ${alinti}`;
-    });
-    const metinler = [...new Set(iletiler)].join("\n").slice(0, 2000);
+  constructor(bulgular: OcrBulgusu[], maliyet: string) {
+    const metinler = [...new Set(bulgular.map(({ ileti }) => ileti))].join("\n").slice(0, 2000);
     super(`${metinler}\nOCR: ${maliyet}`);
     this.metinler = metinler;
-    this.onaysiz = nedenler.some(({ tur }) => tur === "onaysiz");
+    this.onaysiz = bulgular.some(({ tur }) => tur === "onaysiz");
   }
 }
 

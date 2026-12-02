@@ -137,6 +137,12 @@
    "tahmini_tutar": null
   }
  },
+ "ocr": {
+  "durum": "gecti",
+  "zaman": "2026-12-02T00:00:00.000Z",
+  "kare_sayisi": 11,
+  "bulgular": []
+ },
  "medya": {
   "stil-ink-alt": "/api/bolum/ornek-promiyer-1-cagla/medya/stil-ink-alt",
   "stil-ink": "/api/bolum/ornek-promiyer-1-cagla/medya/stil-ink",

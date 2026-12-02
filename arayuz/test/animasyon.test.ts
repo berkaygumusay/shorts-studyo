@@ -114,7 +114,7 @@ async function planIste(istekGovdesi = ISTEK): Promise<string> {
   return seri;
 }
 
-type OcrNedeni = { tur: string; t: number; metin: string; ayrinti: string };
+type OcrNedeni = { tur: string; t: number | null; metin: string; ayrinti: string };
 type YapimSecenekleri = { muziksiz?: boolean; ttsHatasi?: number; ocr?: 0 | 1 | 2; ocrNedeni?: OcrNedeni; env?: Record<string, string> };
 const BASARILI = { kod: 0, out: "", err: "" };
 const YAPIM_ZAMANLARI = { mode: "voice", dur: 10, fade: { t0: 7, t1: 8 },
@@ -678,8 +678,15 @@ describe("§4.24 bölüm teslimi", () => {
     const { ajan, ep, onayla } = await kapidaBekle({ ocr });
     expect((await onayla()).status).toBe(202);
     await u!.sira.bosalt();
-    expect(await bolumOku()).toMatchObject({ asama: "ocr", durum: "hata" });
-    const kayit = JSON.parse(fs.readFileSync(path.join(ep, ".arayuz-uretim.json"), "utf8"));
+    const kayitYolu = path.join(ep, ".arayuz-uretim.json");
+    const govde = await bolumOku();
+    const kayit = JSON.parse(fs.readFileSync(kayitYolu, "utf8"));
+    expect(govde).toMatchObject({ asama: "ocr", durum: "hata" });
+    expect(govde.ocr).toEqual({
+      durum: ocr === 1 ? "ret" : "yapilamadi", zaman: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/), kare_sayisi: 11,
+      bulgular: ocr === 1 ? [{ t: 12.4, metin: "REKLAM", tur: "onaysiz", ileti: "Onaysız yazı: “REKLAM” (12,4 sn)" }] : [],
+    });
+    expect(kayit.ocr).toEqual(govde.ocr);
     expect(kayit.olaylar.findLast(({ tur }: { tur: string }) => tur === "hata")).toMatchObject({
       ileti: expect.stringContaining(ocr === 1 ? "Onaysız yazı: “REKLAM” (12,4 sn)" : "OCR yapılamadı"),
     });
@@ -697,26 +704,90 @@ describe("§4.24 bölüm teslimi", () => {
       expect(sahneCagrilari()).toHaveLength(2);
       expect(ucretliCagrilar()).toHaveLength(1);
     }
+    const sonuc = (await bolumOku()).ocr;
+    await u!.kapat();
+    baslat();
+    expect((await bolumOku()).ocr).toEqual(sonuc);
   });
 
   it.each([
     [{ tur: "eksik_cumle", t: 6.3, metin: "What comes next?", ayrinti: "3. cümle ekranda okunmadı" },
-      "3. cümle ekranda okunmadı: “What comes next?”"],
+      "eksik", "3. cümle ekranda okunmadı: “What comes next?”"],
     [{ tur: "alan_disi", t: 1.1, metin: "The Pilot", ayrinti: "OCR kutusu profilin güvenli alanlarının dışında" },
-      "Güvenli alan dışında yazı: “The Pilot” (1,1 sn)"],
-    [{ tur: "kunye_yok", t: 8.7, metin: "BID", ayrinti: "Kapanışta kanal künyesi okunmadı" },
-      "Kapanışta kanal künyesi okunmadı: “BID”"],
-  ] as const)("OCR reddini bölüm durumunda okunur gösterir ($tur)", async (ocrNedeni, ileti) => {
+      "guvenli_alan", "Güvenli alan dışında yazı: “The Pilot” (1,1 sn)"],
+    [{ tur: "kunye_yok", t: null, metin: "BID", ayrinti: "Kapanışta kanal künyesi okunmadı" },
+      "kunye", "Kapanışta kanal künyesi okunmadı: “BID”"],
+  ] as const)("OCR reddini bölüm durumunda okunur gösterir (%j)", async (ocrNedeni, tur, ileti) => {
     const { ajan, ep, onayla } = await kapidaBekle({ ocr: 1, ocrNedeni });
     expect((await onayla()).status).toBe(202);
     await u!.sira.bosalt();
-    expect(await bolumOku()).toMatchObject({ asama: "ocr", durum: "hata" });
+    expect(await bolumOku()).toMatchObject({ asama: "ocr", durum: "hata", ocr: {
+      durum: "ret", bulgular: [{ t: ocrNedeni.t, metin: ocrNedeni.metin, tur, ileti }],
+    } });
     const kayit = JSON.parse(fs.readFileSync(path.join(ep, ".arayuz-uretim.json"), "utf8"));
     const hata = kayit.olaylar.findLast(({ tur }: { tur: string }) => tur === "hata");
     expect(hata.ileti).toContain(ileti);
     expect(hata.ileti).toContain("11 kare, 2,4 sn");
     expect(ajan.cagrilar.filter(({ asama }) => asama === "bid_sahne")).toHaveLength(1);
     expect(fs.existsSync(path.join(ep, "paket.json"))).toBe(false);
+  });
+
+  it("Sürdür ile başlayan yapım önceki OCR reddini yeni sonuçla değiştirir", async () => {
+    const secenekler: YapimSecenekleri = { ocr: 1 };
+    const { onayla } = await kapidaBekle(secenekler);
+    expect((await bolumOku()).ocr).toBeNull();
+    expect((await onayla()).status).toBe(202);
+    await u!.sira.bosalt();
+    expect((await bolumOku()).ocr.durum).toBe("ret");
+
+    secenekler.ocr = 0;
+    const arac = calistir.getMockImplementation()!;
+    calistir.mockImplementation(async (...args) => {
+      if (args[1][0]?.endsWith("/ocr_metin_denetle.py")) {
+        expect((await bolumOku()).ocr).toEqual({ durum: "yok", zaman: null, kare_sayisi: 0, bulgular: [] });
+      }
+      return arac(...args);
+    });
+    expect((await istek(`${BOLUM_UCU}/surdur`, {})).status).toBe(200);
+    await u!.sira.bosalt();
+    expect(await bolumOku()).toMatchObject({ durum: "bitti", ocr: { durum: "gecti", kare_sayisi: 11, bulgular: [] } });
+  });
+
+  it("metin düzeltmesi sırada beklerken dahi OCR sonucunu diskten temizler", async () => {
+    const { ep, onayla } = await kapidaBekle({ ocr: 2 }, { bid_metin: [{ cikti: METIN }, { cikti: METIN }] });
+    expect((await onayla()).status).toBe(202);
+    await u!.sira.bosalt();
+    expect((await bolumOku()).ocr.durum).toBe("yapilamadi");
+
+    let bitir!: () => void;
+    void u!.sira.ekle("test:beklet", () => new Promise<void>((coz) => { bitir = coz; }));
+    try {
+      expect((await istek(`${BOLUM_UCU}/metin-duzelt`, { not: "Metni düzelt" })).status).toBe(202);
+      expect(await bolumOku()).toMatchObject({ durum: "sirada", ocr: null });
+      expect(JSON.parse(fs.readFileSync(path.join(ep, ".arayuz-uretim.json"), "utf8")).ocr).toBeNull();
+    } finally {
+      bitir();
+    }
+    await u!.sira.bosalt();
+    await u!.kapat();
+    baslat();
+    expect((await bolumOku()).ocr).toBeNull();
+  });
+
+  it("eski bölüm kaydını okur ve stil seçiminde önceki OCR sonucunu temizler", async () => {
+    const { ep } = await bolumAc();
+    const kayitYolu = path.join(ep, ".arayuz-uretim.json");
+    const { ocr: _ocr, ...eskiKayit } = JSON.parse(fs.readFileSync(kayitYolu, "utf8"));
+    fs.writeFileSync(kayitYolu, JSON.stringify(eskiKayit));
+    expect(await bolumOku()).toMatchObject({ asama: "stil", durum: "bekliyor", ocr: null });
+
+    const onceki = { durum: "gecti", zaman: TARIH, kare_sayisi: 11, bulgular: [] };
+    fs.writeFileSync(kayitYolu, JSON.stringify({ ...eskiKayit, ocr: onceki }));
+    expect((await bolumOku()).ocr).toEqual(onceki);
+    expect((await stilSec()).status).toBe(200);
+    await u!.sira.bosalt();
+    expect((await bolumOku()).ocr).toBeNull();
+    expect(JSON.parse(fs.readFileSync(kayitYolu, "utf8")).ocr).toBeNull();
   });
 
   it("yalnız kullanıcının onayıyla bölüm teslimini Gizli yükler ve bölüm anahtarını kaydeder", async () => {
@@ -809,6 +880,10 @@ describe("§4.24 animasyon iskeleti", () => {
       for (const bolum of ad === "bolumler" ? govde.bolumler : []) {
         expect(bolum.guncelleme).toMatch(/^\d{4}-\d{2}-\d{2}T/);
         bolum.guncelleme = TARIH;
+      }
+      if (ad === "bolum") {
+        expect(govde.ocr?.zaman).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+        govde.ocr.zaman = TARIH;
       }
       const ornek = JSON.parse(fs.readFileSync(new URL(`../ornekler/v3/${ad}.json`, import.meta.url), "utf8"));
       expect(govde).toEqual(ornek);
