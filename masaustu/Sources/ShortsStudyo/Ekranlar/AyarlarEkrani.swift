@@ -3,13 +3,14 @@ import AppKit
 import StudyoCekirdek
 
 enum AyarlarSekmesi: CaseIterable, Hashable, Sendable {
-    case genel, ajan, bakim
+    case genel, ajan, bakim, youtube
 
     var baslik: String {
         switch self {
         case .genel: return "Genel"
         case .ajan: return "Ajan"
         case .bakim: return "Bakım"
+        case .youtube: return "YouTube"
         }
     }
 
@@ -18,6 +19,7 @@ enum AyarlarSekmesi: CaseIterable, Hashable, Sendable {
         case .genel: return "gearshape"
         case .ajan: return "sparkles"
         case .bakim: return "externaldrive"
+        case .youtube: return "play.rectangle"
         }
     }
 }
@@ -26,6 +28,7 @@ struct AyarlarOnizlemeBaslangici: Sendable {
     let sekme: AyarlarSekmesi
     var gelismisAcik = false
     var bakimSecimi: String?
+    var youtubeKurulumuAcik = false
 }
 
 struct AyarlarEkrani: View {
@@ -33,6 +36,8 @@ struct AyarlarEkrani: View {
     let ajanModelleri: AjanModelleriModeli?
     let uretim: AyarlarB6Oturumu?
     let bakim: BakimOturumu?
+    var youtube: YoutubeAyarOturumu? = nil
+    var youtubeIstegi: Binding<Bool> = .constant(false)
     var onizleme: AyarlarOnizlemeBaslangici? = nil
     @State private var secim: AyarlarSekmesi = .genel
 
@@ -47,6 +52,7 @@ struct AyarlarEkrani: View {
             case .genel: return true
             case .ajan: return gorunenAjan != nil
             case .bakim: return bakim != nil
+            case .youtube: return youtube != nil
             }
         }
     }
@@ -60,6 +66,7 @@ struct AyarlarEkrani: View {
                     case .genel: genel
                     case .ajan: if let ajan = gorunenAjan { ajanSayfasi(ajan) }
                     case .bakim: if let bakim { bakimSayfasi(bakim) }
+                    case .youtube: if let youtube { youtubeSayfasi(youtube) }
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -77,6 +84,20 @@ struct AyarlarEkrani: View {
                         bakimSayfasi(bakim)
                             .tabItem { Label("Bakım", systemImage: "externaldrive") }
                             .tag(AyarlarSekmesi.bakim)
+                    }
+                    if let youtube {
+                        Group {
+                            if secim == .youtube { youtubeSayfasi(youtube) }
+                            else { Color.clear }
+                        }
+                        .tabItem { Label("YouTube", systemImage: "play.rectangle") }
+                        .tag(AyarlarSekmesi.youtube)
+                    }
+                }
+                .onChange(of: youtubeIstegi.wrappedValue && youtube != nil, initial: true) { _, istendi in
+                    if istendi {
+                        secim = .youtube
+                        youtubeIstegi.wrappedValue = false
                     }
                 }
                 .onChange(of: sekmeler) { _, yeni in
@@ -100,6 +121,11 @@ struct AyarlarEkrani: View {
         AjanModelleriBolumu(model: model)
             .padding(Tema.Bosluk.xl)
             .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func youtubeSayfasi(_ oturum: YoutubeAyarOturumu) -> some View {
+        YoutubeAyarSayfasi(oturum: oturum, kurulumAcik: onizleme?.youtubeKurulumuAcik ?? false)
+            .id(ObjectIdentifier(oturum))
     }
 
     private func bakimSayfasi(_ oturum: BakimOturumu) -> some View {
@@ -126,13 +152,12 @@ private struct AyarlarGenelSayfasi: View {
                 AyarlarKarti(baslik: "Üretim") {
                     if oturum.oncelikVar { oncelikSatiri(oturum) }
                     if oturum.uretimVar { uretimSatiri(oturum) }
-                    if oturum.paralelUretimVar {
-                        bilgi("Paralel üretim açık: aynı anda bir ajan ve bir motor adımı çalışır.")
-                            .padding(.leading, Tema.Boy.ayarlarEtiketEn + Tema.Bosluk.m)
+                    if oturum.paralelUretimVar { paralelUretimSatiri(oturum) }
+                    if (oturum.uretimVar || oturum.paralelUretimVar),
+                       let hata = kayitHatasi(oturum.uretimKaydi, kilitli: oturum.kilitli) {
+                        UyariSatiri(metin: hata)
                     }
-                    if oturum.kilitli, oturum.oncelikVar || oturum.uretimVar {
-                        UyariSatiri(metin: "Sunucu kilitli.")
-                    }
+                    if oturum.kilitli { UyariSatiri(metin: "Sunucu kilitli.") }
                 }
             }
             gelismis
@@ -191,14 +216,32 @@ private struct AyarlarGenelSayfasi: View {
                     } else {
                         bilgi("bilinmiyor")
                     }
-                    if let hata = kayitHatasi(oturum.uretimKaydi, kilitli: oturum.kilitli) {
-                        UyariSatiri(metin: hata)
-                    }
                 case .yukleniyor: bilgi("Yükleniyor…")
                 case .hata(let hata): okumaHatasi(hata) { oturum.uretim.yenile() }
                 case .gizli: okumaHatasi("Aynı konudan video ayarı okunamadı.") { oturum.uretim.yenile() }
                 }
                 bilgi("Aynı konudan farklı açılarla birden çok video; yalnız birini yükle.")
+            }
+        }
+    }
+
+    private func paralelUretimSatiri(_ oturum: AyarlarB6Oturumu) -> some View {
+        AyarlarSatiri(etiket: "Paralel üretim") {
+            VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+                Toggle("Paralel üretim", isOn: Binding(
+                    get: { oturum.uretim.deger?.paralel ?? false },
+                    set: { oturum.uretimAyarla(paralel: $0) }))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .disabled(oturum.kilitli || oturum.bekliyor || oturum.uretim.deger?.paralel == nil)
+                switch oturum.uretim.durum {
+                case .yukleniyor: bilgi("Yükleniyor…")
+                case .hata(let hata): okumaHatasi(hata) { oturum.uretim.yenile() }
+                case .gizli: okumaHatasi("Paralel üretim ayarı okunamadı.") { oturum.uretim.yenile() }
+                case .hazir(let ayar):
+                    if ayar.paralel == nil { bilgi("bilinmiyor") }
+                }
+                bilgi("Bir video ajanı beklerken öteki videonun indirmesi ya da render'ı ilerler; konu ve metin onayları aynen sürer.")
             }
         }
     }
@@ -512,6 +555,7 @@ struct AyarlarSahnesi: View {
     let uygulama: UygulamaModeli
     @State private var bakim: (kimlik: BakimOkumaKimligi, oturum: BakimOturumu)?
     @State private var uretim: (model: ObjectIdentifier, oturum: AyarlarB6Oturumu)?
+    @State private var youtube: (model: ObjectIdentifier, oturum: YoutubeAyarOturumu)?
 
     private struct BakimOkumaKimligi: Equatable {
         let model: ObjectIdentifier
@@ -522,20 +566,26 @@ struct AyarlarSahnesi: View {
         let model: ObjectIdentifier
         let oncelikVar: Bool
         let uretimVar: Bool
+        let paralelVar: Bool
     }
 
     var body: some View {
         let model = uygulama.acilis.model
+        let youtubeKimligi = model.flatMap { $0.yetenek("uygulamadan_yukle") ? ObjectIdentifier($0) : nil }
+        let youtubeIstegi = Binding(get: { model?.youtubeAyarlariIstendi == true },
+                                    set: { model?.youtubeAyarlariIstendi = $0 })
         let bakimKimligi = model.map {
             BakimOkumaKimligi(model: ObjectIdentifier($0), yetenekli: $0.yetenek("bakim"))
         }
         let uretimKimligi = model.map {
             UretimOkumaKimligi(model: ObjectIdentifier($0), oncelikVar: $0.yetenek("oncelik"),
-                              uretimVar: $0.yetenek("ayni_konu_coklu"))
+                              uretimVar: $0.yetenek("ayni_konu_coklu"), paralelVar: $0.yetenek("paralel_uretim"))
         }
         AyarlarEkrani(ayarlar: uygulama.ayarlar, ajanModelleri: uygulama.acilis.ajanModelleri,
                       uretim: uretim?.model == uretimKimligi?.model ? uretim?.oturum : nil,
-                      bakim: bakim?.kimlik == bakimKimligi ? bakim?.oturum : nil)
+                      bakim: bakim?.kimlik == bakimKimligi ? bakim?.oturum : nil,
+                      youtube: youtube?.model == youtubeKimligi ? youtube?.oturum : nil,
+                      youtubeIstegi: youtubeIstegi)
             .task(id: uygulama.acilis.ajanModelleri.map { ObjectIdentifier($0) }) {
                 await uygulama.acilis.ajanModelleri?.yukle()
             }
@@ -549,6 +599,14 @@ struct AyarlarSahnesi: View {
                     bakim = (bakimKimligi, oturum)
                 }
             }
+            .task(id: youtubeKimligi) {
+                guard !Task.isCancelled else { return }
+                youtube?.oturum.durdur()
+                youtube = nil
+                if let model, let youtubeKimligi {
+                    youtube = (youtubeKimligi, model.youtubeAyarOturumu())
+                }
+            }
             .task(id: uretimKimligi) {
                 guard !Task.isCancelled else { return }
                 if uretim?.model != uretimKimligi?.model {
@@ -560,6 +618,7 @@ struct AyarlarSahnesi: View {
             .onDisappear {
                 uretim?.oturum.durdur()
                 bakim?.oturum.durdur()
+                youtube?.oturum.durdur()
             }
     }
 }

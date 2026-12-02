@@ -9,6 +9,11 @@ enum OnizlemeVerileri {
 
     static let bittiBaslangiclari: [String: BittiOnizlemeBaslangici] = [
         "bitti-yayin": .yayin,
+        "bitti-kardes": .yayin,
+        "bitti-yukle": .yayin,
+        "bitti-yukleniyor": .yayin,
+        "bitti-yuklendi": .yayin,
+        "bitti-yukle-hata": .yayin,
         "bitti-todo": .yayin,
         "bitti-karar": .karar(duzenlenmisBaslik: "What’s That Sound in RDR2? Listen Closely"),
         "bitti-varyant": .varyant(sira: 0),
@@ -18,6 +23,18 @@ enum OnizlemeVerileri {
     ]
     static let bittiYetenekleri: Set<String> = [
         "yayin_paketi", "varyantlar", "muzik_degistir", "cekim_yeniden", "muzik_kitapligi", "cekimler", "kontrol_yapisal",
+    ]
+
+    static let kardesGrubu = "is-rdr2-gizem"
+    static let ikinciKardes = "is-rdr2-gizem-2"
+    static let paralelMotorIsi = "is-zelda-fener"
+    static let kardesSenaryolari: Set<String> = ["bitti-kardes", "konu-karsilastir"]
+
+    static let youtubeAyarSenaryolari: Set<String> = ["ayarlar-youtube", "ayarlar-youtube-bos"]
+    static let youtubeDurumlari: [String: YuklemeDurumu] = [
+        "bitti-yukle": .init(durum: "yok"),
+        "bitti-yukleniyor": .init(durum: "yukleniyor", yuzde: 42),
+        "bitti-yukle-hata": .init(durum: "hata", hata: .init(kod: "yetki_gerekli", ileti: "YouTube kanalını yeniden bağlayın."))
     ]
 
     static let ekStiller = [
@@ -81,7 +98,16 @@ enum OnizlemeVerileri {
                     sira: 6, asama: nil, tahminMs: nil),
     ])
 
+    static let paralelKuyruk: KuyrukDurumu = {
+        let ajan = KuyrukOgesi(etiket: "is:is-rdr2-gizem", tur: "is", ad: "is-rdr2-gizem",
+                               baslik: "RDR2 gizemi", sira: 0, asama: "uretim", tahminMs: nil, serit: "ajan")
+        let motor = KuyrukOgesi(etiket: "is:\(paralelMotorIsi)", tur: "is", ad: paralelMotorIsi,
+                                 baslik: "Zelda fener gizemi", sira: 0, asama: "uretim", tahminMs: nil, serit: "motor")
+        return KuyrukDurumu(calisan: ajan, bekleyenler: ekKuyrukOgeleri, calisanlar: [ajan, motor])
+    }()
+
     static func anaKuyrukListesi(senaryo: String?) -> KuyrukDurumu? {
+        if senaryo == "ana-paralel" { return paralelKuyruk }
         if let senaryo, anaKuyrukSenaryolari.contains(senaryo) { return anaKuyruk }
         return anaVeriSenaryosu(senaryo) == "ana" ? anaKuyrukTemel : nil
     }
@@ -205,7 +231,7 @@ enum OnizlemeVerileri {
     static let kenarGorunumleri: [String: KenarGorunumu] = ["kenar-gizli": .gizli, "kenar-ustte": .ustte]
     static let kenarYetenekleri: Set<String> = ["is_sil", "is_yeniden_adlandir", "paket_sil"]
     static let anaEtkilesimSenaryolari = ["kabuk", "ana-hover", "ana-oynatma"]
-    static let anaKuyrukSenaryolari = ["ana-kuyruk", "ana-kuyruk-surukle"]
+    static let anaKuyrukSenaryolari = ["ana-kuyruk", "ana-kuyruk-surukle", "ana-paralel"]
     static let oyunResmiSenaryolari: [String: String] = ["ana-oyun-resmi": "yalniz-bekleyen", "yeni-kesif-oyun-resmi": "yeni-kesif"]
     static let anaSenaryolari = ["ana", "ana-bos", "ana-yukleniyor", "ana-hata", "ana-uzun", "ana-oyun-resmi", "yalniz-bekleyen", "yalniz-suren",
                                  "palet-sonuc", "palet-bos", "kenar-uzun"] + anaKuyrukSenaryolari + anaEtkilesimSenaryolari + kenarSenaryolari + kenarGorunumleri.keys.sorted()
@@ -294,6 +320,23 @@ enum OnizlemeVerileri {
         let rdr2 = Self.rdr2, gta = oyun("Grand Theft Auto VI", "GTA 6"), zelda = oyun("The Legend of Zelda: Tears of the Kingdom", "TotK")
         let elden = oyun("Elden Ring", "Elden Ring"), hades = oyun("Hades II", "Hades II")
         switch anaVeriSenaryosu(senaryo) {
+        case "ana-paralel":
+            guard var d = anaDurum(senaryo: "ana") else { return nil }
+            d.isler.append(isOzeti(paralelMotorIsi, "Zelda fener gizemi", zelda, .calisiyor, .uretim,
+                                   "2026-11-25T10:25:00.000Z", adim: .kur))
+            if let i = d.isler.firstIndex(where: { $0.ad == kardesGrubu }) { d.isler[i].adim = .kurgu }
+            d.sira = Sira(calisan: paralelKuyruk.calisan?.etiket, bekleyenler: paralelKuyruk.siralamaEtiketleri,
+                          calisanlar: paralelKuyruk.etkinCalisanlar.compactMap { oge in
+                oge.serit.map { SiraCalisani(etiket: oge.etiket, serit: $0) }
+            })
+            return d
+        case "bitti-kardes", "konu-karsilastir":
+            var ilk = isOzeti(kardesGrubu, "RDR2 kabin sesi", rdr2, .bitti, .bitti, olusturma, kesif: kimlik)
+            var ikinci = isOzeti(ikinciKardes, "RDR2 kabinindeki işaretler", rdr2, .bekliyor, .metinOnayi, olusturma, kesif: kimlik)
+            ilk.kardes = .init(grup: kardesGrubu, sira: 1)
+            ikinci.kardes = .init(grup: kardesGrubu, sira: 2)
+            return DurumYaniti(kesifler: [], isler: [ilk, ikinci], sira: Sira(calisan: nil, bekleyenler: []),
+                               diskBosGb: 42.5, kilitli: false)
         case "yeni-kesif":
             return DurumYaniti(
                 kesifler: [kesifOzeti("kesif-a1", .konuBekliyor, rdr2, "2026-11-25T09:00:00.000Z"),

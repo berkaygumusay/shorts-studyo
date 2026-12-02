@@ -115,10 +115,11 @@ struct MuzikParcaSatiri: View {
     }
 }
 
-private struct MuzikDalgaGorunumu: View {
+struct MuzikDalgaGorunumu: View {
     let tepeler: [Float]
     let ilerleme: Double
     let sar: ((Double) -> Void)?
+    var yukseklik = Tema.Boy.muzikDalgaBoy
 
     var body: some View {
         GeometryReader { geometri in
@@ -147,7 +148,7 @@ private struct MuzikDalgaGorunumu: View {
                 if en > 0 { sar?(Double(konum.x / en)) }
             }
         }
-        .frame(height: Tema.Boy.muzikDalgaBoy)
+        .frame(height: yukseklik)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Çalma konumu"))
         .accessibilityValue(Text(ilerleme, format: .percent.precision(.fractionLength(0))))

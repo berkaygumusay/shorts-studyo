@@ -13,6 +13,10 @@ public final class KayitYukleyici<T: Decodable & Sendable> {
     /// Bir okuma sürüyor (ilk yükleme hatasından sonra "Yeniden oku" ilerleme gösterebilsin).
     public private(set) var okuyor = false
     public var olaylar: [Olay] { akis?.olaylar ?? [] }
+    var canli: CanliSurec { akis?.canli ?? CanliSurec() }
+    /// Kabul edilen kaydın okuma aralığı; kayıt canlı olayla karşılaştırılırken başlangıç kullanılır.
+    private(set) var kayitOkumaBaslangici: Date?
+    private(set) var kayitAlindi: Date?
 
     @ObservationIgnored private let oku: @Sendable () async -> ApiSonuc<T>
     @ObservationIgnored private let enAz: Duration
@@ -42,7 +46,16 @@ public final class KayitYukleyici<T: Decodable & Sendable> {
         self.uyu = uyu
         self.simdi = simdi
         self.akis = akis
-        akis?.yeniOlay = { [weak self] _ in self?.tetik() }
+        akis?.yeniOlay = { [weak self] olay in
+            // Bu motor ekleri, numaralı yayımlansalar da kayıt değişikliği değildir.
+            if olay.tur == .motor {
+                switch olay.ek {
+                case .bulunanVideo, .sesZarfi, .sonKare: return
+                default: break
+                }
+            }
+            self?.tetik()
+        }
     }
 
     deinit {
@@ -114,18 +127,21 @@ public final class KayitYukleyici<T: Decodable & Sendable> {
         sonOkuma = simdi()
         okuyor = true
         let kutu = Zayif(self), oku = self.oku
+        let baslangic = Date.now
         okumalar[no] = Task {
             let s = await oku()
-            kutu.nesne?.bitti(s, no)
+            kutu.nesne?.bitti(s, no, baslangic: baslangic)
         }
     }
 
-    private func bitti(_ s: ApiSonuc<T>, _ no: Int) {
+    private func bitti(_ s: ApiSonuc<T>, _ no: Int, baslangic: Date) {
         okumalar[no] = nil
         okuyor = !okumalar.isEmpty
         guard no == sayac, basladi else { return }
         switch s {
         case .tamam(_, let v):
+            kayitOkumaBaslangici = baslangic
+            kayitAlindi = .now
             veri = v
             hata = nil
             okumaSayisi += 1

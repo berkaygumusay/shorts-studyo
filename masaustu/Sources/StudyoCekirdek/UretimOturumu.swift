@@ -178,6 +178,7 @@ public final class UretimOturumu {
     /// Durdur ve sürdür ayrı kapılardır; biri beklerken öteki de kapalıdır (`kapali`).
     public let durdurIstegi = TekIstek()
     public let surdurIstegi = TekIstek()
+    public let sonKareYukleyici: SonKareYukleyici
     public let rapor: RaporOturumu
     public private(set) var bilgi: String?
 
@@ -191,6 +192,7 @@ public final class UretimOturumu {
         self.api = api
         self.model = model
         self.yukleyici = yukleyici
+        self.sonKareYukleyici = SonKareYukleyici(api: api, ad: ad)
         self.rapor = rapor
         // Bağlanırken mevcut yanıtın anahtarı bildirilir (kapılar açık başlar); yanıt henüz yoksa ilk yanıt bildirir.
         yanitUygula()
@@ -215,6 +217,7 @@ public final class UretimOturumu {
 
     /// Ekran bırakılırken rapor ve bekleyen kontrol okuması kapatılır.
     public func kapat() {
+        sonKareYukleyici.durdur()
         hataKontrolOkumasi?.durdur()
         hataKontrolOkumasi = nil
         okunanHataKaydi = nil
@@ -233,6 +236,28 @@ public final class UretimOturumu {
     public var durumEtiketi: String? {
         guard let k = kayit, k.durum != .calisiyor else { return nil }
         return isEtiketi(durum: k.durum, asama: k.asama)
+    }
+
+    public var canliSurecVar: Bool { model.yetenek("canli_surec") }
+
+    private var canliIlerleme: CanliSurec.Ilerleme? {
+        guard canliSurecVar, let kayit, kayit.durum == .calisiyor, let veri = yukleyici.canli.ilerleme,
+              veri.adim.map({ kayit.adimlar[$0] == .suruyor }) ?? true else { return nil }
+        return veri
+    }
+
+    public var canliYuzde: Double? { canliIlerleme?.deger.yuzde }
+    public var canliKalanSure: CanliSureTahmini? { canliIlerleme?.kalanSure }
+
+    public var sonKare: SonKare? {
+        guard canliSurecVar, !kilitli, kayit?.durum == .calisiyor, !hataGorunur else { return nil }
+        return yukleyici.canli.sonKare
+    }
+
+    public var sesZarfi: [Float]? {
+        guard canliSurecVar, kayit?.adimlar[.seslendir] == .bitti,
+              let tepeler = yukleyici.canli.sesZarfi, !tepeler.isEmpty else { return nil }
+        return tepeler
     }
 
     public var ilerleme: IlerlemeSatiri? {

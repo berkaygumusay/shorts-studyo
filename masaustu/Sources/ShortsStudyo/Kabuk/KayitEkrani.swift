@@ -45,6 +45,10 @@ struct EkranYonlendirici: View {
             AnaSayfaEkrani(model: model, uygulama: uygulama).id(model.rota)
         case .galeri:
             GaleriEkrani(model: model, git: git, adlandir: uygulama.kenardaBaslikDuzenle).id(model.rota)
+        case .karsilastir(let grup):
+            if model.yetenek("ayni_konu_coklu") {
+                KonuKarsilastirmaEkrani(model: model, grup: grup, git: git).id(model.rota)
+            }
         case .kitaplik:
             KitaplikEkrani(model: model).id(model.rota)
         case .yapilacaklar:
@@ -54,7 +58,7 @@ struct EkranYonlendirici: View {
         case .kesif(let kimlik):
             KesifSahnesi(model: model, kimlik: kimlik).id(model.rota)
         case .isKaydi(let ad):
-            IsSahnesi(model: model, ad: ad, todoOturumu: model.yetenek("todolar") ? todoOturumu : nil,
+            IsSahnesi(model: model, ad: ad, git: git, todoOturumu: model.yetenek("todolar") ? todoOturumu : nil,
                       todolariGoster: todolariGoster).id(model.rota)
         case .paket(let kimlik):
             PaketSahnesi(model: model, kimlik: kimlik).id(model.rota)
@@ -119,11 +123,15 @@ private struct KesifSahnesi: View {
 private struct IsSahnesi: View {
     @Environment(\.sayfaPayi) private var sayfaPayi
     @State private var oturum: IsOturumu
+    let model: StudyoModeli
+    let git: (Rota) -> Void
     let todoOturumu: TodoOturumu?
     let todolariGoster: () -> Void
 
-    init(model: StudyoModeli, ad: String, todoOturumu: TodoOturumu?, todolariGoster: @escaping () -> Void) {
+    init(model: StudyoModeli, ad: String, git: @escaping (Rota) -> Void, todoOturumu: TodoOturumu?, todolariGoster: @escaping () -> Void) {
         _oturum = State(initialValue: model.isOturumu(ad))
+        self.model = model
+        self.git = git
         self.todoOturumu = todoOturumu
         self.todolariGoster = todolariGoster
     }
@@ -141,6 +149,10 @@ private struct IsSahnesi: View {
                 }
                 .padding(.horizontal, sayfaPayi)
             }
+            if model.yetenek("ayni_konu_coklu"), let kayit = oturum.veri?.kayit {
+                IsKardesEylemleri(model: model, oturum: oturum, kayit: kayit, git: git)
+                    .padding(.horizontal, sayfaPayi)
+            }
             switch ekran {
             case .metin:
                 MetinOnayiEkrani(isOturumu: oturum)
@@ -149,7 +161,7 @@ private struct IsSahnesi: View {
             case .uretim:
                 UretimEkrani(isOturumu: oturum)
             case .galeri: Color.clear // f3b: GaleriEkrani
-            case .ana, .kitaplik, .yapilacaklar, .yeni, .kesif, .konu, .paket:
+            case .ana, .karsilastir, .kitaplik, .yapilacaklar, .yeni, .kesif, .konu, .paket:
                 EmptyView()   // iş rotasında ekranSec bunları döndürmez
             }
         }

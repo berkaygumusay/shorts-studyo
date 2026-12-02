@@ -124,15 +124,24 @@ public struct Kesif: Codable, Equatable, Sendable {
     public var oturum: String?
     public var hata: String?
     public var olusturma: String
+    public var kesifAsamasi: String?
+    public var taramaBaslangici: String?
+    public var hataAsamasi: String?
+    public var kalanSureTahminiMs: Double?
     public init(kimlik: String, girdi: String, durum: KesifDurumu, oyun: Oyun? = nil, belirsiz: [Belirsiz] = [], turler: [KesifTuru] = [],
                 secilenTur: String? = nil, konular: [Konu] = [], reddedilen: [Reddedilen] = [], oturum: String? = nil,
-                hata: String? = nil, olusturma: String) {
+                hata: String? = nil, olusturma: String, kesifAsamasi: String? = nil, taramaBaslangici: String? = nil,
+                hataAsamasi: String? = nil, kalanSureTahminiMs: Double? = nil) {
         self.kimlik = kimlik; self.girdi = girdi; self.durum = durum; self.oyun = oyun; self.belirsiz = belirsiz; self.turler = turler
         self.secilenTur = secilenTur; self.konular = konular; self.reddedilen = reddedilen; self.oturum = oturum
         self.hata = hata; self.olusturma = olusturma
+        self.kesifAsamasi = kesifAsamasi; self.taramaBaslangici = taramaBaslangici
+        self.hataAsamasi = hataAsamasi; self.kalanSureTahminiMs = kalanSureTahminiMs
     }
     enum CodingKeys: String, CodingKey {
         case kimlik, girdi, durum, oyun, belirsiz, turler, secilenTur = "secilen_tur", konular, reddedilen, oturum, hata, olusturma
+        case kesifAsamasi = "kesif_asamasi", taramaBaslangici = "tarama_baslangici", hataAsamasi = "hata_asamasi"
+        case kalanSureTahminiMs = "kalan_sure_tahmini_ms"
     }
 }
 
@@ -177,6 +186,8 @@ public struct IsHatasi: Codable, Equatable, Sendable {
 }
 
 public struct IsKaydi: Codable, Equatable, Sendable {
+    public var ad: String?
+    public var kardes: KardesIs?
     public var aday: String
     public var oyun: Oyun
     public var tur: String
@@ -206,7 +217,8 @@ public struct IsKaydi: Codable, Equatable, Sendable {
                 metinUyarilari: [MetinUyarisi] = [], geriDonusNedeni: String? = nil, kareUyarilari: [KareUyarisi] = [],
                 oturum: String? = nil, kontrolTuru: Int = 0, tukendi: Bool? = nil, sonRed: String? = nil, hata: IsHatasi? = nil,
                 olusturma: String, guncelleme: String, paket: String? = nil, kurcalandi: Bool? = nil,
-                sfxSecim: IsSfxSecimi? = nil) {
+                sfxSecim: IsSfxSecimi? = nil, ad: String? = nil, kardes: KardesIs? = nil) {
+        self.ad = ad; self.kardes = kardes
         self.aday = aday; self.oyun = oyun; self.tur = tur; self.baslik = baslik; self.kartVideolari = kartVideolari
         self.kesif = kesif; self.asama = asama; self.durum = durum; self.adimlar = adimlar; self.onayliMetinSha = onayliMetinSha
         self.cekimlerSha = cekimlerSha; self.metinUyarilari = metinUyarilari; self.geriDonusNedeni = geriDonusNedeni
@@ -216,7 +228,7 @@ public struct IsKaydi: Codable, Equatable, Sendable {
         self.sfxSecim = sfxSecim
     }
     enum CodingKeys: String, CodingKey {
-        case aday, oyun, tur, baslik, kartVideolari = "kart_videolari", kesif, asama, durum, adimlar
+        case ad, kardes, aday, oyun, tur, baslik, kartVideolari = "kart_videolari", kesif, asama, durum, adimlar
         case onayliMetinSha = "onayli_metin_sha", cekimlerSha = "cekimler_sha", metinUyarilari = "metin_uyarilari"
         case geriDonusNedeni = "geri_donus_nedeni", kareUyarilari = "kare_uyarilari", oturum, kontrolTuru = "kontrol_turu"
         case tukendi, sonRed = "son_red", hata, olusturma, guncelleme, paket, kurcalandi, sfxSecim = "sfx_secim"
@@ -339,12 +351,15 @@ public struct IsOzeti: Codable, Equatable, Sendable {
     public var adim: Adim?
     /// API v3 (isteğe bağlı): iş paketlendi mi. Eksik ya da `null` `nil`.
     public var paketli: Bool?
+    public var kardes: KardesIs?
+    public var yukleme: YuklemeKaydi?
     public init(ad: String, aday: String, baslik: String, tur: String, oyun: Oyun, kesif: String, asama: Asama, durum: IsDurumu, guncelleme: String,
-                adim: Adim? = nil, paketli: Bool? = nil) {
+                adim: Adim? = nil, paketli: Bool? = nil, kardes: KardesIs? = nil, yukleme: YuklemeKaydi? = nil) {
+        self.kardes = kardes; self.yukleme = yukleme
         self.ad = ad; self.aday = aday; self.baslik = baslik; self.tur = tur; self.oyun = oyun; self.kesif = kesif
         self.asama = asama; self.durum = durum; self.guncelleme = guncelleme; self.adim = adim; self.paketli = paketli
     }
-    enum CodingKeys: String, CodingKey { case ad, aday, baslik, tur, oyun, kesif, asama, durum, guncelleme, adim, paketli }
+    enum CodingKeys: String, CodingKey { case ad, aday, baslik, tur, oyun, kesif, asama, durum, guncelleme, adim, paketli, kardes, yukleme }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         ad = try c.decode(String.self, forKey: .ad)
@@ -358,14 +373,36 @@ public struct IsOzeti: Codable, Equatable, Sendable {
         guncelleme = try c.decode(String.self, forKey: .guncelleme)
         // Hoşgörülü: yanlış türde ya da bilinmeyen değer tüm `/api/durum` okumasını düşürmez.
         adim = ((try? c.decodeIfPresent(String.self, forKey: .adim)) ?? nil).flatMap { Adim(rawValue: $0) }
-        paketli = (try? c.decodeIfPresent(Bool.self, forKey: .paketli)) ?? nil
+        paketli = try? c.decodeIfPresent(Bool.self, forKey: .paketli)
+        kardes = try? c.decodeIfPresent(KardesIs.self, forKey: .kardes)
+        yukleme = try? c.decodeIfPresent(YuklemeKaydi.self, forKey: .yukleme)
     }
 }
 
 public struct Sira: Codable, Equatable, Sendable {
     public var calisan: String?
     public var bekleyenler: [String]
-    public init(calisan: String?, bekleyenler: [String]) { self.calisan = calisan; self.bekleyenler = bekleyenler }
+    public var calisanlar: [SiraCalisani]?
+
+    public init(calisan: String?, bekleyenler: [String], calisanlar: [SiraCalisani]? = nil) {
+        self.calisan = calisan
+        self.bekleyenler = bekleyenler
+        self.calisanlar = calisanlar
+    }
+
+    public var calisanEtiketleri: [String] {
+        calisanlar?.map(\.etiket) ?? calisan.map { [$0] } ?? []
+    }
+}
+
+public struct SiraCalisani: Codable, Equatable, Sendable {
+    public let etiket: String
+    public let serit: String
+
+    public init(etiket: String, serit: String) {
+        self.etiket = etiket
+        self.serit = serit
+    }
 }
 
 public struct DurumYaniti: Codable, Equatable, Sendable {
@@ -395,12 +432,28 @@ public struct Olay: Codable, Equatable, Sendable {
     public var adim: Adim?
     public var ileti: String
     public var sureMs: Int?
-    public init(sira: Int, zaman: String, tur: OlayTuru, adim: Adim? = nil, ileti: String, sureMs: Int? = nil) {
+    public var ilerleme: OlayIlerlemesi?
+    public var ek: OlayEki?
+
+    public init(sira: Int, zaman: String, tur: OlayTuru, adim: Adim? = nil, ileti: String, sureMs: Int? = nil,
+                ilerleme: OlayIlerlemesi? = nil, ek: OlayEki? = nil) {
         self.sira = sira; self.zaman = zaman; self.tur = tur; self.adim = adim; self.ileti = ileti
-        self.sureMs = sureMs
+        self.sureMs = sureMs; self.ilerleme = ilerleme; self.ek = ek
     }
 
-    enum CodingKeys: String, CodingKey { case sira, zaman, tur, adim, ileti, sureMs = "sure_ms" }
+    enum CodingKeys: String, CodingKey { case sira, zaman, tur, adim, ileti, sureMs = "sure_ms", ilerleme, ek }
+
+    public init(from decoder: Decoder) throws {
+        let alanlar = try decoder.container(keyedBy: CodingKeys.self)
+        sira = try alanlar.decode(Int.self, forKey: .sira)
+        zaman = try alanlar.decode(String.self, forKey: .zaman)
+        tur = try alanlar.decode(OlayTuru.self, forKey: .tur)
+        adim = try alanlar.decodeIfPresent(Adim.self, forKey: .adim)
+        ileti = try alanlar.decode(String.self, forKey: .ileti)
+        sureMs = try alanlar.decodeIfPresent(Int.self, forKey: .sureMs)
+        ilerleme = try? alanlar.decode(OlayIlerlemesi.self, forKey: .ilerleme)
+        ek = try? alanlar.decode(OlayEki.self, forKey: .ek)
+    }
 }
 
 public struct TurBilgisi: Codable, Equatable, Sendable {

@@ -1,0 +1,30 @@
+{
+  "grup": "is-rdr2-gizem",
+  "isler": [
+    {
+      "ad": "is-rdr2-gizem",
+      "baslik": "RDR2 kabin sesi",
+      "asama": "bitti",
+      "durum": "bitti",
+      "kanca": "In Red Dead Redemption 2, you can hear the cabin above Lake Isabella before you see it. The moment you cross the threshold, the sound cuts out.",
+      "sure": 41.2,
+      "kontrol": { "dusen": 0, "uyari": 1 },
+      "ozgunluk": [
+        { "ad": "analiz_katmani", "deger": 0.62, "birim": "oran" },
+        { "ad": "cekim_sayisi", "deger": 14, "birim": "adet" }
+      ],
+      "kaynak_ortusme": 0.18
+    },
+    {
+      "ad": "is-rdr2-gizem-2",
+      "baslik": "RDR2 kabinindeki işaretler",
+      "asama": "metin_onayi",
+      "durum": "bekliyor",
+      "kanca": null,
+      "sure": null,
+      "kontrol": { "dusen": 0, "uyari": 0 },
+      "ozgunluk": [],
+      "kaynak_ortusme": null
+    }
+  ]
+}

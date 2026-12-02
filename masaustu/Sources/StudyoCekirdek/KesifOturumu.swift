@@ -172,6 +172,32 @@ public final class KesifOturumu {
     public var veri: Kesif? { yukleyici.veri }
     public var olaylar: [Olay] { yukleyici.olaylar }
 
+    public var canliSurecVar: Bool { model.yetenek("canli_surec") }
+
+    public var asama: String? {
+        guard canliSurecVar else { return nil }
+        let kayitAsamasi = veri?.kesifAsamasi
+        guard let olayAsamasi = yukleyici.canli.asama else { return kayitAsamasi }
+        if let tarama = veri?.taramaBaslangici.flatMap(isoTarih), olayAsamasi.zaman < tarama { return kayitAsamasi }
+        if kayitAsamasi == nil || yukleyici.kayitOkumaBaslangici.map({ olayAsamasi.zaman >= $0 }) == true {
+            return olayAsamasi.ad
+        }
+        return kayitAsamasi
+    }
+
+    public var hataAsamasi: String? { canliSurecVar ? veri?.hataAsamasi : nil }
+    public var bulunanVideolar: [BulunanVideo] { canliSurecVar ? yukleyici.canli.bulunanVideolar : [] }
+    public var yuzde: Double? { canliSurecVar ? yukleyici.canli.ilerleme?.deger.yuzde : nil }
+
+    public var kalanSureTahmini: CanliSureTahmini? {
+        guard canliSurecVar else { return nil }
+        if let olay = yukleyici.canli.ilerleme?.kalanSure { return olay }
+        guard let alindi = yukleyici.kayitAlindi else { return nil }
+        return CanliSureTahmini(ms: veri?.kalanSureTahminiMs, alindi: alindi)
+    }
+
+    public func kalanSure(simdi: Date = .now) -> TimeInterval? { kalanSureTahmini?.kalan(simdi: simdi) }
+
     public func baslat() {
         aktif = true
         let rota = Rota.kesif(kimlik)
@@ -314,12 +340,41 @@ public final class IsOturumu {
         YetenekliOkuma(yetenek: "asama_sureleri", model: model) { [api, ad] in await api.isSureleri(ad: ad) }
     }
 
+    public func ekVideoAc(ek: Bool, bilinenAdlar: Set<String>) async -> ApiSonuc<EkVideoYaniti> {
+        guard ek, model.yetenek("ayni_konu_coklu"), let kayit = veri?.kayit else {
+            return .hata(durum: 400, ileti: "Konu kaydı okunamadı")
+        }
+        guard !model.kilitli else { return .hata(durum: 423, ileti: "Sunucu kilitli") }
+        let oncekiAdlar = bilinenAdlar.union(model.durum?.isler.map(\.ad) ?? []).union([ad])
+        switch await api.kesifKonuSec(kimlik: kayit.kesif, aday: kayit.aday, ek: ek) {
+        case .hata(let durum, let ileti):
+            return .hata(durum: durum, ileti: ileti)
+        case .tamam(let durum, let yeni):
+            defer { model.yenile() }
+            if let ad = yeni.ad, !ad.isEmpty {
+                return .tamam(durum: durum, veri: EkVideoYaniti(ad: ad))
+            }
+
+            // Şu anki sunucu 202'de kayıt döndürür, adı durum özetinde görünür.
+            let yeniDurum = await api.durum()
+            let grup = yeni.kardes?.grup ?? kayit.kardes?.grup ?? ad
+            let siralar = yeni.kardes.map { [$0.sira] } ?? [2, 3]
+            let beklenenAdlar = Set(siralar.map { ekVideoAdi(grup: grup, sira: $0) })
+            let adaylar = yeniDurum.veri?.isler.filter {
+                $0.kesif == kayit.kesif && $0.aday == kayit.aday
+                    && beklenenAdlar.contains($0.ad) && !oncekiAdlar.contains($0.ad)
+            } ?? []
+            let ad = adaylar.count == 1 ? adaylar.first?.ad : nil
+            return .tamam(durum: durum, veri: EkVideoYaniti(ad: ad))
+        }
+    }
+
     public var asamaSureleriVar: Bool { model.yetenek("asama_sureleri") }
     public var taslakOnizlemeVar: Bool { model.yetenek("taslak_onizleme") }
     public var taslakKuyrukta: Bool {
         let etiket = "taslak:\(ad)"
         let sira = model.durum?.sira
-        return sira?.calisan == etiket || sira?.bekleyenler.contains(etiket) == true
+        return sira?.calisanEtiketleri.contains(etiket) == true || sira?.bekleyenler.contains(etiket) == true
     }
 
     public func taslakOnizlemeOkuma() -> YetenekliOkuma<TaslakOnizlemeDurumu> {
@@ -388,6 +443,12 @@ public final class IsOturumu {
 
     public func muzikDegisimOturumu() -> MuzikDegisimOturumu {
         MuzikDegisimOturumu(api: api, model: model, ad: ad, yukleyici: yukleyici, degisimOkumasi: muzikDegisimOkumasi())
+    }
+
+    public func yuklemeOturumu() -> YuklemeOturumu {
+        YuklemeOturumu(ad: ad, api: api, yetenekVar: { [model] in model.yetenek("uygulamadan_yukle") },
+                       kilitli: { [model] in model.kilitli },
+                       kayit: { [weak yukleyici] in yukleyici?.veri?.yukleme })
     }
 
     public func bittiB4Kaynaklari() -> (

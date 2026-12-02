@@ -74,6 +74,10 @@ public func kanitMetni(_ k: KonuKaniti) -> String {
 public struct KonuKaresi: Equatable, Sendable, Identifiable {
     public var id: String
     public var url: URL
+
+    public init(id: String, url: URL) {
+        self.id = id; self.url = url
+    }
 }
 
 public func konuKareleri(_ k: Konu, enCok: Int = 3) -> [KonuKaresi] {

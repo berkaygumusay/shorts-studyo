@@ -219,7 +219,7 @@ public func kenarBolumleri(durum: DurumYaniti?, paketler: [PaketOzeti]) -> Kenar
     // Sıra: yazma kayıtları (`yaz:`) listeye girmez; iş/keşif sırası 1'den sayılır.
     let sirali = (durum?.sira.bekleyenler ?? []).filter { !$0.hasPrefix("yaz:") }
     func sirasi(_ anahtar: String) -> Int? { sirali.firstIndex(of: anahtar).map { $0 + 1 } }
-    let calisan = durum?.sira.calisan
+    let calisanlar = durum?.sira.calisanEtiketleri ?? []
 
     var suren: [(k: KenarKaydi, oncelik: Int)] = []
     func ekle(_ k: KenarKaydi, oncelik: Int = Int.max) {
@@ -241,7 +241,7 @@ public func kenarBolumleri(durum: DurumYaniti?, paketler: [PaketOzeti]) -> Kenar
         var yazi = b == .gecmis ? KESIF_GECMIS_ETIKETI : kesifEtiketi(e.durum)
         var oncelik = Int.max, sirada = false, siraNo: Int?
         if b == .suren {
-            if calisan == anahtar { oncelik = 0 }
+            if let n = calisanlar.firstIndex(of: anahtar) { oncelik = n - calisanlar.count }
             else if let n = sirasi(anahtar) { oncelik = n; sirada = true; siraNo = n; yazi = siraYazisi(n) }
         }
         ekle(KenarKaydi(rota: .kesif(e.kimlik), ad: e.oyun?.kisaAd ?? e.girdi, durum: yazi, isaret: kesifIsareti(e.durum), kayitIsareti: kesifKayitIsareti(e.durum, bolum: b, sirada: sirada), bolum: b,
@@ -256,7 +256,7 @@ public func kenarBolumleri(durum: DurumYaniti?, paketler: [PaketOzeti]) -> Kenar
         var yazi = isEtiketi(durum: i.durum, asama: i.asama)
         var oncelik = Int.max, sirada = false, siraNo: Int?
         if b == .suren {
-            if calisan == anahtar { oncelik = 0 }
+            if let n = calisanlar.firstIndex(of: anahtar) { oncelik = n - calisanlar.count }
             else if let n = sirasi(anahtar) { oncelik = n; sirada = true; siraNo = n; yazi = siraYazisi(n) }
         }
         ekle(KenarKaydi(rota: .isKaydi(i.ad), ad: i.baslik, durum: yazi, isaret: isIsareti(i.durum), kayitIsareti: isKayitIsareti(i.durum, bolum: b, sirada: sirada), bolum: b, oyunAdi: i.oyun.kisaAd,
@@ -379,19 +379,21 @@ public struct IsIlerlemesi: Equatable, Sendable {
     }
 }
 
-/// Ana sayfanın tek canlı verisi: YALNIZ çalışan işin ilerlemesi (`isOku`), ve görünür kareler. Durum imzası değişince yeniden okunur;
-/// geç yanıt eskiyi ezmez, iptal güvenlidir; okuma hatası ilerlemeyi gizler (uydurulmaz).
+/// İlerleme her çalışan iş için kendi durum imzasıyla okunur. Görünür kareler ayrıca yüklenir.
 @MainActor @Observable
 public final class AnaSayfaModeli {
-    public private(set) var ilerleme: IsIlerlemesi?
+    public var ilerleme: IsIlerlemesi? { ilkCalisanIs.flatMap { ilerlemeler[$0] } }
+    private var ilkCalisanIs: String?
+    private var ilerlemeler: [String: IsIlerlemesi] = [:]
     /// Bellekte tutulan en çok kare yükleyici (görünürden çıkan en eski bırakılır).
     public let kareSiniri: Int
 
     @ObservationIgnored private let api: any StudyoAPI
-    @ObservationIgnored private var imza: String?
+    @ObservationIgnored private var imzalar: [String: String] = [:]
+    @ObservationIgnored private var nesiller: [String: Int] = [:]
     @ObservationIgnored private var sayac = 0
     @ObservationIgnored private var etkin = false
-    @ObservationIgnored nonisolated(unsafe) private var gorev: Task<Void, Never>?
+    @ObservationIgnored nonisolated(unsafe) private var gorevler: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var kareler: [MedyaKaynagi: MedyaYukleyici] = [:]
     @ObservationIgnored private var kareSirasi: [MedyaKaynagi] = []
     /// Aynı kareyi isteyen görünüm sayısı: yükleme yalnız sayı sıfırlanınca durur (biri kaybolunca öbürleri yüklemeye devam eder).
@@ -402,58 +404,75 @@ public final class AnaSayfaModeli {
         self.kareSiniri = kareSiniri
     }
 
-    deinit { gorev?.cancel() }
+    deinit { for gorev in gorevler.values { gorev.cancel() } }
 
-    /// Okunmuş ilerleme yalnız ait olduğu kayıt için gösterilir.
     public func ilerleme(kayit: KenarKaydi) -> IsIlerlemesi? {
-        guard case .isKaydi(let ad) = kayit.rota, let ilerleme, ilerleme.ad == ad else { return nil }
-        return ilerleme
-    }
-
-    /// İlerleme okumasını gerektiren işin adı ve imzası: yalnız `is:` önekli çalışan iş ve durumda satırı olan.
-    static func calisanIs(_ d: DurumYaniti?) -> (ad: String, imza: String)? {
-        guard let d, let c = d.sira.calisan, let ad = siraIsAdi(c), let i = d.isler.first(where: { $0.ad == ad }) else { return nil }
-        return (ad, [ad, i.guncelleme, i.durum.rawValue, i.asama.rawValue, i.adim?.rawValue ?? ""].joined(separator: "|"))
+        guard case .isKaydi(let ad) = kayit.rota else { return nil }
+        return ilerlemeler[ad]
     }
 
     public func baslat() { etkin = true }
 
     public func durdur() {
         etkin = false
-        sayac += 1
-        gorev?.cancel(); gorev = nil
-        imza = nil
-        ilerleme = nil
+        for gorev in gorevler.values { gorev.cancel() }
+        gorevler.removeAll()
+        imzalar.removeAll()
+        nesiller.removeAll()
+        ilerlemeler.removeAll()
+        ilkCalisanIs = nil
         for k in kareler.values { k.durdur() }
         kareler = [:]; kareSirasi = []; kareIstekleri = [:]
     }
 
-    /// Her yeni durumda çağrılır: imza değişmediyse hiçbir şey yapmaz.
+    /// Her yeni durumda çağrılır; yalnız imzası değişen iş yeniden okunur.
     public func durumDegisti(_ d: DurumYaniti?) {
         guard etkin else { return }
-        guard let c = Self.calisanIs(d) else {
-            if imza != nil || ilerleme != nil || gorev != nil { sayac += 1; gorev?.cancel(); gorev = nil; imza = nil; ilerleme = nil }
-            return
+        let isler = Dictionary((d?.isler ?? []).map { ($0.ad, $0) }, uniquingKeysWith: { ilk, _ in ilk })
+        let calisanlar = (d?.sira.calisanEtiketleri ?? []).compactMap(siraIsAdi).compactMap { isler[$0] }
+        ilkCalisanIs = calisanlar.first?.ad
+        let adlar = Set(calisanlar.map(\.ad))
+        for ad in Set(imzalar.keys).union(ilerlemeler.keys).subtracting(adlar) {
+            gorevler.removeValue(forKey: ad)?.cancel()
+            imzalar.removeValue(forKey: ad)
+            nesiller.removeValue(forKey: ad)
+            ilerlemeler.removeValue(forKey: ad)
         }
-        guard c.imza != imza else { return }
-        imza = c.imza
-        gorev?.cancel()
-        sayac += 1
-        let no = sayac, api = self.api, ad = c.ad, kutu = Zayif(self)
-        gorev = Task {
-            let s = await api.isOku(ad: ad)
-            kutu.nesne?.okumaBitti(s, no, ad)
+
+        for isOzeti in calisanlar {
+            let ad = isOzeti.ad
+            let imza = [isOzeti.guncelleme, isOzeti.durum.rawValue, isOzeti.asama.rawValue,
+                        isOzeti.adim?.rawValue ?? ""].joined(separator: "|")
+            guard imzalar[ad] != imza else { continue }
+            imzalar[ad] = imza
+            gorevler[ad]?.cancel()
+            sayac += 1
+            let no = sayac, api = self.api, kutu = Zayif(self)
+            nesiller[ad] = no
+            gorevler[ad] = Task {
+                let sonuc = await api.isOku(ad: ad)
+                kutu.nesne?.okumaBitti(sonuc, no, ad)
+            }
         }
     }
 
-    private func okumaBitti(_ s: ApiSonuc<IsYaniti>, _ no: Int, _ ad: String) {
-        guard no == sayac, etkin, !Task.isCancelled else { return }
-        gorev = nil
-        guard case .tamam(_, let y) = s else { ilerleme = nil; imza = nil; return }   // hata: sonraki durumda yeniden denenir
-        guard y.kayit.durum == .calisiyor || y.kayit.durum == .sirada else { ilerleme = nil; return }
-        let u = uretimIlerlemesi(y.kayit)
-        let gorunen = gorunenAdimlar(y.kayit)
-        ilerleme = IsIlerlemesi(ad: ad, adim: u.adim, sira: u.sira, toplam: u.toplam, oran: u.oran, sonraki: u.sira < gorunen.count ? gorunen[u.sira] : nil)
+    private func okumaBitti(_ sonuc: ApiSonuc<IsYaniti>, _ no: Int, _ ad: String) {
+        guard nesiller[ad] == no, etkin, !Task.isCancelled else { return }
+        gorevler.removeValue(forKey: ad)
+        nesiller.removeValue(forKey: ad)
+        guard let yanit = sonuc.veri else {
+            ilerlemeler.removeValue(forKey: ad)
+            imzalar.removeValue(forKey: ad)
+            return
+        }
+        guard yanit.kayit.durum == .calisiyor || yanit.kayit.durum == .sirada else {
+            ilerlemeler.removeValue(forKey: ad)
+            return
+        }
+        let u = uretimIlerlemesi(yanit.kayit)
+        let gorunen = gorunenAdimlar(yanit.kayit)
+        ilerlemeler[ad] = IsIlerlemesi(ad: ad, adim: u.adim, sira: u.sira, toplam: u.toplam, oran: u.oran,
+                                      sonraki: u.sira < gorunen.count ? gorunen[u.sira] : nil)
     }
 
     /// Kare görünür olunca: yükleyiciyi verir ve yüklemeyi başlatır. Sınır aşılırsa en eski kare bırakılır (iptal edilir).

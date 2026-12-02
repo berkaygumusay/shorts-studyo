@@ -21,13 +21,37 @@ struct IstemciTestleri {
 
     func metin(_ d: Data) -> String { String(decoding: d, as: UTF8.self) }
 
+    @Test func dinamikMedyaAnahtariGecerliMi() {
+        let tablo: [(String, Bool)] = [
+            ("son-kare", true), ("0", true), (String(repeating: "a", count: 40), true),
+            ("Son-kare", false), ("..", false), ("a/b", false), ("a%2Fb", false), ("", false),
+            (String(repeating: "a", count: 41), false), ("son-kare\n", false),
+        ]
+        for (anahtar, beklenen) in tablo {
+            #expect(medyaAnahtariGecerli(anahtar) == beklenen, "\(anahtar.debugDescription)")
+        }
+    }
+
+    @Test func dinamikIsMedyasiYoluVeCerezi() async throws {
+        let baytlar = Data([0xFF, 0xD8, 0xFF])
+        let istemci = await oturumlu([.yanit(durum: 200, basliklar: ["Content-Type": "image/jpeg"], govde: baytlar)])
+        #expect(await istemci.isMedyasi(ad: "is-1", anahtar: "son-kare").veri == baytlar)
+        #expect(await istemci.isMedyasi(ad: "is-1", anahtar: "a%2Fb").veri == nil)
+        #expect(await istemci.isMedyasi(ad: "../is-1", anahtar: "son-kare").veri == nil)
+        #expect(istekler.count == 2)
+        let istek = try #require(istekler.last)
+        #expect(istek.metot == "GET")
+        #expect(istek.url.absoluteString == Self.taban.absoluteString + "/api/is/is-1/medya/son-kare")
+        #expect(istek.basliklar["Cookie"] == "arayuz_oturum=\(Self.cerez)")
+    }
+
     @Test func oyunKucukResmiYerelAdresiVeOturumCereziniKullanir() async throws {
         let baytlar = Data([0xFF, 0xD8, 0xFF])
         let istemci = await oturumlu([.yanit(durum: 200, basliklar: ["Content-Type": "image/jpeg"], govde: baytlar)])
         let yol = "/api/oyun/A%2FB%20C/kucuk-resim"
         let sonuc = await istemci.oyunKucukResmi(yol: yol)
         #expect(sonuc.veri == baytlar)
-        for gecersiz in ["https://example.invalid/api/oyun/x", "/api/oyun/%GG/kucuk-resim", "/api/oyun/../durum"] {
+        for gecersiz in ["https://example.invalid/api/oyun/x", "/api/oyun/%GG/kucuk-resim", "/api/oyun/../durum", "/api/oyun/x%2F..%2Fy/kucuk-resim", "/api/oyun/x%5C..%5Cy/kucuk-resim"] {
             let reddedilen = await istemci.oyunKucukResmi(yol: gecersiz)
             #expect(reddedilen.veri == nil)
         }
@@ -506,6 +530,52 @@ struct IstemciTestleri {
         #expect(istekler.map(\.metot) == ["GET", "POST", "GET", "POST"])
         #expect(istekler.map { $0.url.path } == ["/api/oncelik", "/api/oncelik", "/api/uretim", "/api/uretim"])
         #expect(istekler.map { metin($0.govde) } == ["", #"{"kip":"sessiz"}"#, "", #"{"ayni_konu_en_cok":3}"#])
+    }
+
+    @Test func paralel_ayari_yalniz_kendi_alanini_yazar() async {
+        let api: any StudyoAPI = kur([
+            SahteProtokol.json(200, #"{"ayni_konu_en_cok":2}"#),
+            SahteProtokol.json(200, #"{"ayni_konu_en_cok":2,"paralel":true}"#),
+            SahteProtokol.json(200, #"{"ayni_konu_en_cok":2,"paralel":false}"#),
+        ])
+        let eski = await api.uretimAyari()
+        let acik = await api.uretimAyarla(paralel: true)
+        let kapali = await api.uretimAyarla(paralel: false)
+        #expect(eski.veri?.paralel == nil)
+        #expect(acik.veri == UretimAyari(ayniKonuEnCok: 2, paralel: true))
+        #expect(kapali.veri?.paralel == false)
+        #expect(istekler.map { metin($0.govde) } == ["", #"{"paralel":true}"#, #"{"paralel":false}"#])
+        #expect(istekler.map { $0.url.path } == Array(repeating: "/api/uretim", count: 3))
+    }
+
+    @Test func ek_konu_istegi_ve_sinir_hatasi() async {
+        let api: any StudyoAPI = kur([
+            SahteProtokol.json(409, #"{"kod":"sinir","hata":"bu konudan en çok 2 video açılabilir"}"#),
+        ])
+        let ek = await api.kesifKonuSec(kimlik: "k-1", aday: "aday-1", ek: true)
+        _ = await api.kesifKonuSec(kimlik: "k-1", aday: "aday-1", ek: false)
+        _ = await api.kesifKonuSec(kimlik: "k-1", aday: "aday-1")
+        #expect(ek.hataIletisi == "Bu konudan en çok 2 video açılabilir")
+        #expect(istekler.allSatisfy { $0.metot == "POST" && $0.url.path == "/api/kesif/k-1/konu" })
+        #expect(istekler.map { metin($0.govde) } == [
+            #"{"aday":"aday-1","ek":true}"#, #"{"aday":"aday-1"}"#, #"{"aday":"aday-1"}"#,
+        ])
+    }
+
+    @Test func konu_karsilastirma_yolu_ve_acik_olcum_kumesi() async throws {
+        let api: any StudyoAPI = kur([SahteProtokol.json(200, #"""
+        {"grup":"x-1","isler":[{"ad":"x-1","baslik":"Konu","asama":"metin_onayi","durum":"bekliyor",
+        "sure":null,"kanca":null,"kontrol":{"dusen":0,"uyari":0},"kaynak_ortusme":null,
+        "ozgunluk":[{"ad":"yeni_olcum","deger":0.5,"birim":"oran"},{"ad":"muzik","deger":"parca-1","birim":"kimlik"}]}]}
+        """#)])
+        let sonuc = await api.konuKarsilastir(grup: "x-1")
+        let oge = try #require(sonuc.veri?.isler.first)
+        #expect(oge.kaynakOrtusme == nil)
+        #expect(oge.ozgunluk.first?.ad == "yeni_olcum")
+        #expect(oge.ozgunluk.map(\.deger) == [.sayi(0.5), .metin("parca-1")])
+        _ = await api.konuKarsilastir(grup: "x-1/../?a#b")
+        #expect(istekler.map { $0.url.path } == ["/api/konu/x-1/karsilastir"])
+        #expect(istekler.first?.metot == "GET")
     }
 
     @Test func oncelik_bilinmeyen_kipi_cozer() async {

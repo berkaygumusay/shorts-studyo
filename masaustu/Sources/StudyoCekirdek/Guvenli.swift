@@ -14,6 +14,11 @@ public func kucukResim(_ id: String) -> URL? {
     return URL(string: "https://i.ytimg.com/vi/\(id)/mqdefault.jpg")
 }
 
+/// Dinamik iş medyası anahtarı tek bir ASCII yol parçasıdır.
+public func medyaAnahtariGecerli(_ anahtar: String) -> Bool {
+    anahtar.range(of: #"^[a-z0-9][a-z0-9-]{0,39}\z"#, options: .regularExpression) != nil
+}
+
 /// Videoların `sure` toplamı `d:ss`; hiçbirinde süre yoksa "süre bilinmiyor".
 public func toplamSure(_ videolar: [Video]) -> String {
     let sureler = videolar.compactMap(\.sure).filter { $0.isFinite && $0 >= 0 }

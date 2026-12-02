@@ -108,3 +108,20 @@ struct GecenSureYazisi: View {
         }
     }
 }
+
+struct CanliKalanSureYazisi: View {
+    let tahmin: CanliSureTahmini
+    var onEk = ""
+    var sonEk = ""
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { zaman in
+            let saniye = tahmin.kalan(simdi: zaman.date).rounded(.up)
+            let miktar = saniye < 60 ? saniye : (saniye / 60).rounded()
+            let birim = saniye < 60 ? "sn" : "dk"
+            Text(verbatim: "\(onEk)~\(miktar.formatted(.number.precision(.fractionLength(0)))) \(birim)\(sonEk)")
+                .font(Tema.Yazi.ikincil.monospacedDigit()).foregroundStyle(Tema.ortaGumus)
+                .fixedSize()
+        }
+    }
+}

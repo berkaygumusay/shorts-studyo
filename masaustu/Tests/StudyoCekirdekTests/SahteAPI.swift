@@ -121,9 +121,22 @@ final class SahteAPI: StudyoAPI, @unchecked Sendable {
     func kesifOku(kimlik: String) async -> ApiSonuc<Kesif> { await yanitla("kesifOku") }
     func oyunSec(kimlik: String, ad: String) async -> ApiSonuc<Kesif> { await yanitla("oyunSec") }
     func turSec(kimlik: String, anahtar: String) async -> ApiSonuc<Kesif> { await yanitla("turSec") }
-    func konuSec(kimlik: String, aday: String) async -> ApiSonuc<IsKaydi> { await yanitla("konuSec") }
+    func kesifKonuSec(kimlik: String, aday: String, ek: Bool?) async -> ApiSonuc<IsKaydi> { await yanitla("konuSec") }
+    func konuKarsilastir(grup: String) async -> ApiSonuc<KarsilastirmaYaniti> { await yanitla("konuKarsilastir") }
     func kesifIptal(kimlik: String) async -> ApiSonuc<IptalYaniti> { await yanitla("kesifIptal") }
     func isOku(ad: String) async -> ApiSonuc<IsYaniti> { await yanitla("isOku") }
+    func youtube() async -> ApiSonuc<YoutubeDurumu> { await yanitla("youtube") }
+    func youtubeIstemciYaz(json: String) async -> ApiSonuc<YoutubeIstemciYaniti> { await yanitla("youtubeIstemciYaz") }
+    func youtubeBagla() async -> ApiSonuc<YoutubeBaglaYaniti> { await yanitla("youtubeBagla") }
+    func youtubeBaglaDurumu() async -> ApiSonuc<YoutubeBaglamaDurumu> { await yanitla("youtubeBaglaDurumu") }
+    func youtubeKanalKaldir(kimlik: String, onay: String) async -> ApiSonuc<YoutubeKaldirmaYaniti> { await yanitla("youtubeKanalKaldir") }
+    func isYukle(ad: String, onay: String, kanalKimligi: String?, yeniden: Bool?) async -> YuklemeBaslatmaSonucu {
+        switch await yanitla("isYukle", YuklemeDurumu.self) {
+        case .tamam(let durum, let veri): return .tamam(durum: durum, veri: veri)
+        case .hata(let durum, let ileti): return .hata(durum: durum, ileti: ileti, kod: nil)
+        }
+    }
+    func isYuklemeDurumu(ad: String) async -> ApiSonuc<YuklemeDurumu> { await yanitla("isYuklemeDurumu") }
     func isSilmeOnizlemesi(ad: String) async -> ApiSonuc<SilmeOnizlemesi> { await yanitla("isSilmeOnizlemesi") }
     func isSil(ad: String, onay: String) async -> ApiSonuc<SilmeYaniti> { await yanitla("isSil") }
     func isBasligiDegistir(ad: String, baslik: String) async -> ApiSonuc<BaslikYaniti> { await yanitla("isBasligiDegistir") }
@@ -165,6 +178,7 @@ final class SahteAPI: StudyoAPI, @unchecked Sendable {
     }
     func durdur(ad: String) async -> ApiSonuc<IsKaydi> { await yanitla("durdur") }
     func surdur(ad: String) async -> ApiSonuc<IsKaydi> { await yanitla("surdur") }
+    func isMedyasi(ad: String, anahtar: String) async -> ApiSonuc<Data> { await yanitla("isMedyasi") }
     func medya(ad: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> { await yanitla("medya") }
     func oyunKucukResmi(yol: String) async -> ApiSonuc<Data> { await yanitla("oyunKucukResmi") }
     func paketler() async -> ApiSonuc<PaketListesi> { await yanitla("paketler") }
@@ -178,7 +192,7 @@ final class SahteAPI: StudyoAPI, @unchecked Sendable {
     func oncelik() async -> ApiSonuc<OncelikDurumu> { await yanitla("oncelik") }
     func oncelikAyarla(kip: String) async -> ApiSonuc<OncelikDurumu> { await yanitla("oncelikAyarla") }
     func uretimAyari() async -> ApiSonuc<UretimAyari> { await yanitla("uretimAyari") }
-    func uretimAyarla(ayniKonuEnCok: Int) async -> ApiSonuc<UretimAyari> { await yanitla("uretimAyarla") }
+    func uretimAyarla(_ degisiklik: UretimAyariDegisikligi) async -> ApiSonuc<UretimAyari> { await yanitla("uretimAyarla") }
     func bakim() async -> ApiSonuc<BakimOzeti> { await yanitla("bakim") }
     func bakimTemizle(anahtarlar: [String], isler: [String]?) async -> ApiSonuc<BakimTemizlemeYaniti> {
         await yanitla("bakimTemizle")

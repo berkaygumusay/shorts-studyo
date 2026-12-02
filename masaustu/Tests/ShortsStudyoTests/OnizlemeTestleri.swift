@@ -21,6 +21,11 @@ struct OnizlemeTestleri {
         #expect(Onizleme.ayristir(a) == nil)
     }
 
+    @Test(arguments: ["kesif-canli", "kesif-canli-hata", "uretim-canli"])
+    func canliSurecOnizlemeleriKayitli(ad: String) {
+        #expect(Onizleme.ekranlar.contains(ad))
+    }
+
     @Test func yeniSenaryolarKayitli() {
         for ad in ["tur-uzun", "konu-cok", "konu-bos", "oyun-secimi", "sirada", "ulasilamiyor", "kenar-gizli", "kenar-ustte"] {
             #expect(Onizleme.ekranlar.contains(ad))
@@ -44,6 +49,12 @@ struct OnizlemeTestleri {
         #expect(ayarlar.sekme == sekme)
         #expect(ayarlar.gelismisAcik == (ad == "ayarlar-gelismis"))
         #expect(ayarlar.bakimSecimi == (ad == "ayarlar-temizle" ? "kaynaklar" : nil))
+    }
+
+    @Test(arguments: ["ana-paralel", "bitti-kardes", "ek-video-onay", "konu-karsilastir"])
+    func paralel_ve_kardes_video_onizlemeleri_kayitli(ad: String) {
+        #expect(Onizleme.ekranlar.contains(ad))
+        #expect(Onizleme.ayristir([ad, "a.png"])?.ad == ad)
     }
 
     @Test func cekimOnizlemeleriIkinciCekimdeBaslar() {

@@ -41,6 +41,29 @@ struct AyarlarB6OturumuTestleri {
         #expect(api.cagri("uretimAyari") == 0)
     }
 
+    @Test func yalniz_paralel_yetenegi_de_ayari_okur_ve_hata_sunucu_degerini_korur() async throws {
+        let model = try await modelYukle(["paralel_uretim"])
+        defer { model.durdur() }
+        let oturum = model.ayarlarB6Oturumu()
+        let ayar = UretimAyari(ayniKonuEnCok: 2, paralel: false)
+        api.ekle("uretimAyari", .tamam(durum: 200, veri: ayar))
+        oturum.baslat()
+        try #require(await bekle { oturum.uretim.deger == ayar })
+        #expect(!oturum.uretimVar && oturum.paralelUretimVar)
+
+        let kapi = Kapi()
+        defer { kapi.ac() }
+        api.ekle("uretimAyarla", ApiSonuc<UretimAyari>.hata(durum: 423, ileti: "Sunucu kilitli."), kapi: kapi)
+        oturum.uretimAyarla(paralel: true)
+        oturum.uretimAyarla(paralel: true)
+        try #require(await bekle { api.cagri("uretimAyarla") == 1 })
+        #expect(oturum.bekliyor && oturum.uretim.deger == ayar)
+        kapi.ac()
+        try #require(await bekle { oturum.uretimKaydi.hataDurumu == 423 })
+        #expect(!oturum.bekliyor && oturum.uretim.deger == ayar)
+        #expect(api.cagri("uretimAyarla") == 1)
+    }
+
     @Test func yetenekler_yokken_okuma_ve_yazma_baslamaz() async throws {
         let model = try await modelYukle([])
         defer { model.durdur() }

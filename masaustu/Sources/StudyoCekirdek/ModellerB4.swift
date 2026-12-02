@@ -242,17 +242,25 @@ public struct TodoOnerisi: Codable, Equatable, Sendable {
 public struct KuyrukDurumu: Codable, Equatable, Sendable {
     public var calisan: KuyrukOgesi?
     public var bekleyenler: [KuyrukOgesi]
+    public var calisanlar: [KuyrukOgesi]?
 
-    enum CodingKeys: String, CodingKey { case calisan, bekleyenler }
+    enum CodingKeys: String, CodingKey { case calisan, bekleyenler, calisanlar }
 
-    public init(calisan: KuyrukOgesi?, bekleyenler: [KuyrukOgesi]) {
+    public init(calisan: KuyrukOgesi?, bekleyenler: [KuyrukOgesi], calisanlar: [KuyrukOgesi]? = nil) {
         self.calisan = calisan
         self.bekleyenler = bekleyenler
+        self.calisanlar = calisanlar
     }
+
+    public var etkinCalisanlar: [KuyrukOgesi] { calisanlar ?? calisan.map { [$0] } ?? [] }
+
+    /// Sunucu bekleyen etiketlerin tamamını, tekrarlarıyla birlikte doğrular.
+    public var siralamaEtiketleri: [String] { bekleyenler.filter(\.siralanabilir).map(\.etiket) }
 
     public init(from decoder: Decoder) throws {
         let kutu = try decoder.container(keyedBy: CodingKeys.self)
         calisan = try? kutu.decode(KuyrukOgesi.self, forKey: .calisan)
+        calisanlar = try? kutu.decodeIfPresent([KuyrukOgesi].self, forKey: .calisanlar)
         bekleyenler = kutu.b4Dizisi(KuyrukOgesi.self, forKey: .bekleyenler)
     }
 }
@@ -266,6 +274,7 @@ public struct KuyrukOgesi: Codable, Equatable, Sendable {
     public var asama: String?
     public var tahminMs: Int?
     public var serit: String?
+    public var siralanabilir: Bool { sira != 0 }
 
     enum CodingKeys: String, CodingKey { case etiket, tur, ad, baslik, sira, asama, serit, tahminMs = "tahmin_ms" }
 

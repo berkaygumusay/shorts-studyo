@@ -21,9 +21,29 @@ public struct OncelikDurumu: Codable, Equatable, Sendable {
 public struct UretimAyari: Codable, Equatable, Sendable {
     public let ayniKonuEnCok: Int
 
-    public init(ayniKonuEnCok: Int) { self.ayniKonuEnCok = ayniKonuEnCok }
+    public let paralel: Bool?
 
-    enum CodingKeys: String, CodingKey { case ayniKonuEnCok = "ayni_konu_en_cok" }
+    public init(ayniKonuEnCok: Int, paralel: Bool? = nil) {
+        self.ayniKonuEnCok = ayniKonuEnCok
+        self.paralel = paralel
+    }
+
+    enum CodingKeys: String, CodingKey { case ayniKonuEnCok = "ayni_konu_en_cok", paralel }
+}
+
+public enum UretimAyariDegisikligi: Encodable, Sendable {
+    case ayniKonuEnCok(Int)
+    case paralel(Bool)
+
+    private enum CodingKeys: String, CodingKey { case ayniKonuEnCok = "ayni_konu_en_cok", paralel }
+
+    public func encode(to encoder: Encoder) throws {
+        var kutu = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case .ayniKonuEnCok(let sinir): try kutu.encode(sinir, forKey: .ayniKonuEnCok)
+        case .paralel(let acik): try kutu.encode(acik, forKey: .paralel)
+        }
+    }
 }
 
 public struct BakimOzeti: Codable, Equatable, Sendable {

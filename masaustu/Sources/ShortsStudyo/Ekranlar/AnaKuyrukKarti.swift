@@ -2,7 +2,7 @@ import SwiftUI
 import StudyoCekirdek
 
 struct AnaKuyrukSatiri: Identifiable {
-    enum Kimlik: Hashable { case etiket(String), kayit(Rota) }
+    enum Kimlik: Hashable { case etiket(String, Int), kayit(Rota) }
 
     let id: Kimlik
     let sira: Int
@@ -16,37 +16,45 @@ struct AnaKuyrukSatiri: Identifiable {
 }
 
 struct AnaKuyrukIcerigi {
-    let canliKayit: KenarKaydi?
-    let canliOge: KuyrukOgesi?
+    let canlilar: [AnaKuyrukSatiri]
     let satirlar: [AnaKuyrukSatiri]
     let adet: Int
 
-    init(kayitlar: [KenarKaydi], liste: KuyrukDurumu?, yetenekVar: Bool) {
+    var canliKayit: KenarKaydi? { canlilar.first?.kayit }
+    var canliOge: KuyrukOgesi? { canlilar.first?.oge }
+    var gorunur: Bool { !canlilar.isEmpty || !satirlar.isEmpty }
+
+    init(kayitlar: [KenarKaydi], liste: KuyrukDurumu?, yetenekVar: Bool, sira: Sira? = nil, paralelVar: Bool = false) {
         let liste = yetenekVar ? liste : nil
         let sirada = kayitlar.filter { $0.kayitIsareti == .sirada }
         let rotayaGore = Dictionary(kayitlar.map { ($0.rota, $0) }, uniquingKeysWith: { ilk, _ in ilk })
-        if let liste {
-            canliOge = liste.calisan
-            canliKayit = liste.calisan.flatMap(kuyrukRotasi).flatMap { rotayaGore[$0] }
+        let ogeler = paralelVar
+            ? (liste?.calisanlar ?? sira?.calisanlar?.map(kuyrukCalisani) ?? liste?.etkinCalisanlar)
+            : liste.map { $0.calisan.map { [$0] } ?? [] }
+        if let ogeler {
+            canlilar = ogeler.enumerated().map { i, gelen in
+                var oge = gelen
+                if !paralelVar { oge.serit = nil }
+                return AnaKuyrukSatiri(id: .etiket(oge.etiket, i), sira: 0,
+                               kayit: kuyrukRotasi(oge).flatMap { rotayaGore[$0] }, oge: oge)
+            }
         } else {
-            canliOge = nil
-            canliKayit = kayitlar.first { $0.kayitIsareti == .suruyor }
+            canlilar = kayitlar.first { $0.kayitIsareti == .suruyor }.map {
+                [AnaKuyrukSatiri(id: .kayit($0.rota), sira: 0, kayit: $0, oge: nil)]
+            } ?? []
         }
 
-        let bekleyenler = liste?.bekleyenler ?? []
-        let rotalar = Set(bekleyenler.compactMap(kuyrukRotasi))
-        let canliRota = canliKayit?.rota
-        let yedekler = sirada.filter { !rotalar.contains($0.rota) && $0.rota != canliRota }
+        let bekleyenler = liste?.bekleyenler.filter(\.siralanabilir) ?? []
+        let rotalar = Set(bekleyenler.compactMap(kuyrukRotasi) + canlilar.compactMap(\.rota))
+        let yedekler = sirada.filter { !rotalar.contains($0.rota) }
         satirlar = bekleyenler.enumerated().map { sira, oge in
             let kayit = kuyrukRotasi(oge).flatMap { rotayaGore[$0] }
-            return AnaKuyrukSatiri(id: .etiket(oge.etiket), sira: sira + 1, kayit: kayit, oge: oge)
+            return AnaKuyrukSatiri(id: .etiket(oge.etiket, sira), sira: sira + 1, kayit: kayit, oge: oge)
         } + yedekler.enumerated().map { sira, kayit in
             AnaKuyrukSatiri(id: .kayit(kayit.rota), sira: bekleyenler.count + sira + 1, kayit: kayit, oge: nil)
         }
-        adet = (liste?.bekleyenler.count ?? yedekler.count) + (canliKayit != nil || canliOge != nil ? 1 : 0)
+        adet = (liste != nil ? bekleyenler.count : yedekler.count) + canlilar.count
     }
-
-    var gorunur: Bool { canliKayit != nil || canliOge != nil || !satirlar.isEmpty }
 }
 
 struct SurenKarti: View {
@@ -63,14 +71,20 @@ struct SurenKarti: View {
     var body: some View {
         let satirlar = icerik.satirlar.prefix(tumu ? icerik.satirlar.count : Self.ilkSatirSayisi)
         VStack(spacing: 0) {
-            if let kayit = icerik.canliKayit {
-                CanliKayitSatiri(model: model, kayit: kayit, ilerleme: model.anaSayfa.ilerleme(kayit: kayit),
-                                 git: git, adlandir: adlandir)
-            } else if let oge = icerik.canliOge {
-                kompaktCanli(oge)
+            if let ilk = icerik.canlilar.first {
+                if let kayit = ilk.kayit {
+                    CanliKayitSatiri(model: model, kayit: kayit, ilerleme: model.anaSayfa.ilerleme(kayit: kayit),
+                                     git: git, adlandir: adlandir, serit: ilk.oge?.serit)
+                } else {
+                    kompaktCanli(ilk, buyuk: true)
+                }
+                ForEach(icerik.canlilar.dropFirst()) { satir in
+                    Tema.kartCizgi.frame(height: Tema.Boy.anaAyirac)
+                    kompaktCanli(satir)
+                }
             }
             ForEach(satirlar) { satir in
-                if satir.sira > 1 || icerik.canliKayit != nil || icerik.canliOge != nil {
+                if satir.sira > 1 || !icerik.canlilar.isEmpty {
                     Tema.kartCizgi.frame(height: Tema.Boy.anaAyirac)
                 }
                 SiradaSatiri(model: model, kuyruk: kuyruk, satir: satir, git: git, adlandir: adlandir)
@@ -93,16 +107,35 @@ struct SurenKarti: View {
         .hareket(Tema.Hareket.kesifGecisi, deger: tumu, azaltincaDurgun: true)
     }
 
-    private func kompaktCanli(_ oge: KuyrukOgesi) -> some View {
-        VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+    private func kompaktCanli(_ satir: AnaKuyrukSatiri, buyuk: Bool = false) -> some View {
+        let ilerleme = satir.kayit.flatMap { model.anaSayfa.ilerleme(kayit: $0) }
+        return VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
             HStack(spacing: Tema.Bosluk.s) {
-                if oge.tur != "is" { Rozet(metin: kuyrukTurAdi(oge.tur)) }
-                Text(verbatim: oge.baslik ?? oge.ad ?? oge.etiket)
-                    .font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.parlak).lineLimit(1)
+                KayitIsaretiGorunumu(isaret: .suruyor)
+                if let rota = satir.rota {
+                    Button { git(rota) } label: { canliAd(satir, buyuk: buyuk) }
+                        .buttonStyle(KartIciStili())
+                } else {
+                    canliAd(satir, buyuk: buyuk)
+                }
+                Spacer(minLength: Tema.Bosluk.s)
+                if let serit = satir.oge?.serit { Rozet(metin: kuyrukSeritAdi(serit)) }
             }
-            IlerlemeCizgisi(deger: nil, etiket: "İlerleme", kalin: Tema.Boy.kuyrukCizgi, yavas: true)
+            if let ilerleme {
+                Text(verbatim: ilerleme.yazi).font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
+            }
+            IlerlemeCizgisi(deger: ilerleme?.oran, etiket: "İlerleme", kalin: Tema.Boy.kuyrukCizgi, yavas: true)
         }
         .padding(Tema.Bosluk.l)
+        .frame(minHeight: buyuk ? Tema.Boy.canliKart : nil)
+    }
+
+    private func canliAd(_ satir: AnaKuyrukSatiri, buyuk: Bool) -> some View {
+        Text(verbatim: satir.ad)
+            .font(buyuk ? Tema.Yazi.canliAd : Tema.Yazi.govdeKalin)
+            .foregroundStyle(Tema.parlak)
+            .lineLimit(1)
+            .help(Text(verbatim: satir.ad))
     }
 }
 
@@ -120,7 +153,7 @@ private struct SiradaSatiri: View {
     private enum Odak: Hashable { case satir, ac, menu }
 
     private var eylemlerGorunur: Bool { uzerinde || odak != nil || zorla == .hover || zorla == .odak }
-    private var siralanabilir: Bool { (satir.oge?.sira ?? 0) != 0 }
+    private var siralanabilir: Bool { satir.oge?.siralanabilir == true }
     private var acBasligi: String { satir.kayit?.bolum == .suren ? "Devam ettir" : "Aç" }
     private var tahmin: String? { satir.oge?.tahminMs.map { "≈ \(sureBicimi(ms: $0))" } }
 

@@ -86,6 +86,15 @@ struct YapilacaklarKuyrukTestleri {
         #expect(yedek.adet == 3)
     }
 
+    @Test func paralel_ana_kuyrukta_iki_canli_satir_ve_yalniz_bekleyen_tutamagi() throws {
+        let durum = try #require(OnizlemeVerileri.anaDurum(senaryo: "ana-paralel"))
+        let icerik = AnaKuyrukIcerigi(kayitlar: kenarBolumleri(durum: durum, paketler: []).tumu,
+                                     liste: OnizlemeVerileri.paralelKuyruk, yetenekVar: true, sira: durum.sira, paralelVar: true)
+        #expect(icerik.canlilar.map { $0.oge?.serit } == ["ajan", "motor"])
+        #expect(icerik.canlilar.allSatisfy { $0.oge?.siralanabilir == false })
+        #expect(icerik.satirlar.allSatisfy { $0.oge?.siralanabilir == true })
+    }
+
     @Test func onizlemelerKayitli() {
         for ad in ["todolar", "todolar-bos", "todo-panel", "bitti-todo", "ana", "ana-kuyruk", "ana-kuyruk-surukle"] {
             #expect(Onizleme.ekranlar.contains(ad), "\(ad)")
