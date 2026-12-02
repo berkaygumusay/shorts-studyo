@@ -131,9 +131,9 @@ export type MuzikDegisimDurumu = Omit<z.infer<typeof MuzikDegisimSonuc>, "durum"
 };
 
 /** İşe ait üretim ve yan koşular aynı dosyaları kullanır. */
-export function isKosusuVar(sira: Pick<Sira, "calisan" | "bekleyenler">, ad: string, haricEtiket?: string): boolean {
-  return [sira.calisan(), ...sira.bekleyenler()].some((etiket) => {
-    if (etiket === null || etiket === haricEtiket || etiket.startsWith(YAZ_ONEKI)) return false;
+export function isKosusuVar(sira: Pick<Sira, "calisanlar" | "bekleyenler">, ad: string, haricEtiket?: string): boolean {
+  return [...sira.calisanlar().map(({ etiket }) => etiket), ...sira.bekleyenler()].some((etiket) => {
+    if (etiket === haricEtiket || etiket.startsWith(YAZ_ONEKI)) return false;
     const [tur, is] = etiket.split(":");
     return is === ad && tur !== "kesif" && tur !== "muzik";
   });
@@ -553,8 +553,12 @@ export class IsAkisi {
   durdur(ad: string): IsKaydi & { uyari?: string } {
     const kayit = this.varOlan(ad, false);
     const { sira } = this.b;
+    const etiket = this.etiket(ad);
+    const onKosu = sira.onKosuDurumu(etiket);
+    if (onKosu === "calisiyor") throw new Cakisma("iş ön koşuda çalışıyor", "calisiyor");
+    if (onKosu === "sirada") throw new Cakisma("iş ön koşudan sonra sırada", "sirada");
     // Depolanan kayıt döner (tahmin değil): iptalin sonucunu koşunun kendisi yazar.
-    if (sira.iptal(`is:${ad}`)) return structuredClone(this.bellek.get(ad) ?? kayit);
+    if (sira.iptal(etiket)) return structuredClone(this.bellek.get(ad) ?? kayit);
     let iptal = false;
     for (const tur of ["taslak", "muzik-degisim", "cekim-yeniden"]) {
       if (sira.iptal(`${tur}:${ad}`)) iptal = true;
@@ -1332,7 +1336,9 @@ export class IsAkisi {
 
   /** Bu işin sırada bekleyen ya da çalışan koşusu yok. */
   private durmusMu(ad: string): boolean {
-    return this.b.sira.calisan() !== this.etiket(ad) && !this.b.sira.bekleyenler().includes(this.etiket(ad)) &&
+    const { sira } = this.b;
+    const etiket = this.etiket(ad);
+    return !sira.calisanlar().some((g) => g.etiket === etiket) && !sira.bekleyenler().includes(etiket) &&
       !isSiliniyor(this.b.k.isler, ad);
   }
 
@@ -1738,23 +1744,30 @@ export class IsAkisi {
     }
   }
 
-  private ajanKos<T>(ad: string, asama: AjanAsamasi, girdi: unknown, sema: z.ZodType<T>, oturum: string | null, sinyal: AbortSignal, kontrolDahil = false) {
+  private async ajanKos<T>(ad: string, asama: AjanAsamasi, girdi: unknown, sema: z.ZodType<T>, oturum: string | null, sinyal: AbortSignal, kontrolDahil = false) {
     const dizin = isYolu(this.b.k, ad);
     const izinli: Izin[] = [{ dosya: path.join(dizin, "olaylar.jsonl") }];
     // Ajanın olay metni (gerçek ajanda model çıktısı) hiçbir yere yazılmaz; yalnız sabit bir canlılık satırı.
     const suzgec = ajanOlaySuzgeci(this.b.saat ?? (() => new Date()), (m) => this.olay(ad, "ajan", m));
-    return this.b.butunluk.korumali(izinli, () =>
-      this.b.ajan.calistir({
-        asama,
-        girdi,
-        sema,
-        calismaDizini: dizin,
-        okunur: okunurYollar(asama, dizin, { kontrolDahil }),
-        oturum,
-        sinyal,
-        olay: suzgec,
-      }),
-    );
+    const { sira } = this.b;
+    try {
+      sira.ajanda(true);
+      return await this.b.butunluk.korumali(izinli, () =>
+        this.b.ajan.calistir({
+          asama,
+          girdi,
+          sema,
+          calismaDizini: dizin,
+          okunur: okunurYollar(asama, dizin, { kontrolDahil }),
+          oturum,
+          sinyal,
+          olay: suzgec,
+        }),
+      );
+    } finally {
+      const onKosu = sira.ajanda(false);
+      if (onKosu !== undefined) await onKosu;
+    }
   }
 
   /**

@@ -215,16 +215,16 @@ export class IsSilme {
 
   private sirayiDenetle(ad: string, haricEtiket?: string): void {
     const { sira } = this.b;
-    if (isKosusuVar({ calisan: () => sira.calisan(), bekleyenler: () => [] }, ad, haricEtiket)) {
+    if (isKosusuVar({ calisanlar: () => sira.calisanlar(), bekleyenler: () => [] }, ad, haricEtiket)) {
       throw new Cakisma("iş çalışıyor; önce durdurun", "calisiyor");
     }
-    if (isKosusuVar({ calisan: () => null, bekleyenler: () => sira.bekleyenler() }, ad)) {
+    if (isKosusuVar({ calisanlar: () => [], bekleyenler: () => sira.bekleyenler() }, ad)) {
       throw new Cakisma("iş sırada; önce sıradan çıkarın", "sirada");
     }
   }
 
   private siraBosMu(): void {
-    if (this.b.sira.calisan() !== null) throw new Cakisma("başka bir iş sürüyor; bitince yeniden deneyin", "sira_mesgul");
+    if (this.b.sira.calisanlar().length > 0) throw new Cakisma("başka bir iş sürüyor; bitince yeniden deneyin", "sira_mesgul");
   }
 
   async isOnizle(ad: string) {

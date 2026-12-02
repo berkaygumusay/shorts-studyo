@@ -563,10 +563,12 @@ describe("hazırlık koşusu", () => {
     await akis.konuSec(KESIF, ADAY);
     await beklePencere(() => akis.oku(AD)?.adimlar.metin === "suruyor");
     await new Promise((r) => setTimeout(r, 20));
+    expect(sira.calisanlar()).toEqual([{ etiket: `is:${AD}`, serit: "ajan" }]);
     const donen = akis.durdur(AD);
     expect(donen.durum).toBe(akis.oku(AD)?.durum); // depolanan kayıt, tahmin değil
     await sira.bosalt();
     const kayit = isOku(k, AD)!;
+    expect(sira.calisanlar()).toEqual([]);
     expect(kayit.durum).toBe("durduruldu");
     expect(kayit.adimlar).toMatchObject({ onay: "bitti", topla: "bitti", metin: "bekliyor" });
     expect(butunluk.kilitli).toBe(false);

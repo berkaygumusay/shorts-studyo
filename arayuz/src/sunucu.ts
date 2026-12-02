@@ -25,7 +25,7 @@ import { UretimAyari, UretimGirdisi } from "./uretim-ayari.js";
 import type { Oturum } from "./oturum.js";
 import { ozgunlukOlustur } from "./ozgunluk.js";
 import { surelerOlustur } from "./sureler.js";
-import { isKanali, kesifKanali, type OlayYayini, type Sira } from "./sira.js";
+import { isKanali, kesifKanali, type OlayYayini, type Serit, type Sira } from "./sira.js";
 import { stiller } from "./stiller.js";
 import { VaryantKimligi, varyantArtiklariniSil, varyantIsAdi } from "./varyantlar.js";
 import { ADIMLAR, SfxSecimSemasi, type IsKaydi, type Olay } from "./tipler.js";
@@ -261,7 +261,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     return yanit(200, {
       kesifler,
       isler,
-      sira: { calisan: b.sira.calisan(), bekleyenler: b.sira.bekleyenler() },
+      sira: { calisan: b.sira.calisan(), calisanlar: b.sira.calisanlar(), bekleyenler: b.sira.bekleyenler() },
       disk_bos_gb: b.diskBosGb(),
       kilitli: b.butunluk.kilitli,
       kilit_nedeni: b.butunluk.kilitNedeni,
@@ -590,7 +590,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
       }
       return kayitlar.get(isAdi) ?? null;
     };
-    const satir = (etiket: string, sira: number) => {
+    const satir = (etiket: string, sira: number, serit: Serit | null) => {
       const [onek, hedef] = etiket.split(":", 2);
       const tur = KuyrukTuru.safeParse(onek).data ?? "diger";
       const ad = tur === "diger" ? null : hedef || null;
@@ -602,12 +602,13 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
         const tahmin = isSureleri(ad, kayit).tahmin.filter(({ adim }) => kalan.has(adim));
         if (tahmin.length > 0) tahmin_ms = tahmin.reduce((toplam, adim) => toplam + adim.ortanca_ms, 0);
       }
-      return { etiket, tur, ad, baslik: kayit?.baslik ?? null, sira, asama: tur === "is" ? kayit?.asama ?? null : null, tahmin_ms };
+      return { etiket, tur, ad, baslik: kayit?.baslik ?? null, sira, serit, asama: tur === "is" ? kayit?.asama ?? null : null, tahmin_ms };
     };
-    const calisan = b.sira.calisan();
+    const calisanlar = b.sira.calisanlar().map(({ etiket, serit }) => satir(etiket, 0, serit));
     return yanit(200, {
-      calisan: calisan === null ? null : satir(calisan, 0),
-      bekleyenler: b.sira.bekleyenler().map((etiket, i) => satir(etiket, i + 1)),
+      calisan: b.sira.calisan() === null ? null : calisanlar[0] ?? null,
+      calisanlar,
+      bekleyenler: b.sira.bekleyenler().map((etiket, i) => satir(etiket, i + 1, null)),
     });
   };
   app.get("/api/kuyruk", kuyrukYaniti);
