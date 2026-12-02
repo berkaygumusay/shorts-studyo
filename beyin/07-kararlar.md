@@ -48,3 +48,10 @@ Ayrıntılı ve tarihli kayıtlar `docs/superpowers/` altındadır: `specs/` (ta
 - Bu parça ayrıca güvenlik odaklı denetimden geçer: kafes kaçışı, yol, kaynak tüketimi.
 - Güvenlik denetimi bulgusu (2 Ara): `build.sh check` `src/plan.mjs`'i, bölüm testleri `metin.js`/`marka.js`/`zaman.js`'i Node'da kafessiz çalıştırır. Bu yüzden ajan YALNIZ `src/sahne.js` ve `src/kapak.js`'i (yalnız tarayıcı) yazabilir; Stüdyo ajan kodlu bölümde Node testi çalıştırmaz.
 - Kafes bayraksız açık kalmaz: ajan kodlu bölümde `.ajan-kodu` işaret dosyası kafesi zorunlu kılar (elle `sh build.sh` dahil). `WebAssembly` ve Worker kafeste kapalı (bellek sınırı yalnız JS yığınını kapsadığından). Stüdyo yapım başına dış zaman sınırı uygular.
+- 3 Ara, ana oturum kararı: sayfa içi denetimler (korunan yuvalar, dondurma, textcheck'in `window.TEXTS`'e güvenmesi) GÜVENCE DEĞİLDİR; aynı sayfadaki güvenilmeyen kod onları atlatabilir (yeniden denetim bulguları). ASIL GÜVENCE sayfadan bağımsız OCR denetimidir. Yapımdan sonra render karelerinden okunan metin onaylı metinle karşılaştırılır:
+  - onaysız yazı → ret;
+  - bir cümle kendi aralığında yoksa → ret;
+  - güvenli alan dışında yazı → ret;
+  - kanal künyesi (`kanal.json`'dan) yoksa → ret.
+  Eşleşme normalize edilir (büyük/küçük harf, noktalama, 0/O ve 1/l karışımı, bulanık sınır). Ret nedeni kullanıcı ekranında okunur yazılır.
+- Ayrı iş (BID alanı, listede): tam izolasyon. SES `lockdown` + Compartment ile ajan sahne kodu window'suz ayrı bir bölmede çalışır; şablon `main.js` değişikliği gerektirir.
