@@ -156,8 +156,12 @@ struct AnimasyonOnaylananMetin: View {
                         ForEach(anlatim.lines, id: \.id) { satir in
                             VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
                                 Text(verbatim: satir.text).font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
-                                if let okunus = metin.okunus?[satir.id] { okunusSatiri(okunus) }
-                                else if let say = satir.say, say != satir.text { okunusSatiri(.init(say: say)) }
+                                // Seslendirme aracıyla aynı seçim: say.json `say` > anlatım `say` > ekran metni.
+                                let ek = metin.okunus?[satir.id]
+                                let soylenen = metin.soylenenMetin(satir)
+                                if soylenen != satir.text || ek?.speed != nil || ek?.emotion != nil {
+                                    okunusSatiri(.init(say: soylenen != satir.text ? soylenen : nil, speed: ek?.speed, emotion: ek?.emotion))
+                                }
                             }
                         }
                     }

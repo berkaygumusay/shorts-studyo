@@ -222,6 +222,9 @@ public struct AnimasyonMetni: Decodable, Equatable, Sendable {
         ucret = try k.decodeIfPresent(AnimasyonUcreti.self, forKey: .ucret)
     }
 
+    /// Cartesia'nın okuyacağı metin: seslendirme aracıyla aynı öncelik (`tts_cartesia.py`: say.json `say` > anlatım `say` > `text`).
+    public func soylenenMetin(_ satir: Anlatim.Satir) -> String { okunus?[satir.id]?.say ?? satir.say ?? satir.text }
+
     /// Sha'ya okunuş dosyası giriyorsa okunuş da yanıtta olmalı ("gördüğünü onayla").
     public var okunusTam: Bool { !shaGirdileri.contains("script/say.json") || okunus != nil }
 

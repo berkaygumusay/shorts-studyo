@@ -542,3 +542,15 @@ struct AnimasyonOkunusTestleri {
         #expect(m.okunus == nil && m.shaGirdileri.isEmpty && m.okunusTam && m.guncelUcretVar)
     }
 }
+
+struct AnimasyonSoylenenMetinTestleri {
+    @Test func seslendirmeAraciylaAyniOncelik() throws {
+        let sha = String(repeating: "a", count: 64)
+        let json = #"{"narration":{"baslik":"B","lines":[{"id":"a","text":"Ekran A","say":"Anlatım A","facts":[]},{"id":"b","text":"Ekran B","say":"Anlatım B","facts":[]},{"id":"c","text":"Ekran C","say":null,"facts":[]}]},"okunus":{"a":"Okunuş A","b":{"speed":0.9}},"sha":"\#(sha)","sha_girdileri":["script/narration.json","script/say.json"],"ucret":null}"#
+        let m = try StudyoJSON.coz(AnimasyonMetni.self, Data(json.utf8))
+        let satirlar = try #require(m.narration?.lines)
+        #expect(m.soylenenMetin(satirlar[0]) == "Okunuş A")      // say.json say önce
+        #expect(m.soylenenMetin(satirlar[1]) == "Anlatım B")     // yalnız hız varsa anlatımın say'i (gizlenmemeli)
+        #expect(m.soylenenMetin(satirlar[2]) == "Ekran C")
+    }
+}

@@ -125,6 +125,15 @@ struct UretimEkrani: View {
         AnimasyonOnaySayfasi(baslik: "Ücretli seslendirmeyle sürdür", birincil: "Onayla ve sürdür",
                              etkin: o.surdurOnayiEtkin, bekliyor: false, hata: nil, kapat: o.surdurOnayiniKapat,
                              onayla: { o.surdur(metinSha: onay.metinSha) }) {
+            // Gördüğünü onayla: seslendirilecek onaylı metnin tamamı.
+            if let metin = onay.metin, !metin.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text(verbatim: "Seslendirilecek onaylı metin").font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.acik)
+                KaydirmaAlani {
+                    Text(verbatim: metin).font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
+                        .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(height: Tema.Boy.onayMetinYuksekligi)
+            }
             if let karakter = onay.karakterSayisi {
                 AnimasyonUcretKutusu(karakterSayisi: karakter, tahminiTutarMetni: nil)
             } else {

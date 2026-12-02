@@ -175,6 +175,8 @@ public struct UcretliSurdurOnayi: Equatable, Sendable {
     fileprivate let kayit: IsKaydi
     public let metinSha: String
     public let karakterSayisi: Int?
+    /// Sayfa açılırken onaylı metin (sha'nın içeriği): "gördüğünü onayla" için sayfada gösterilir.
+    public let metin: String?
 }
 
 @MainActor @Observable
@@ -423,7 +425,8 @@ public final class UretimOturumu {
         guard surdurEtkin, surdurOnayi == nil, let kayit, let sha = surdurOnaySha else { return }
         // Çakışmadan sonraki okuma başarısızsa yeni onay yerine okumayı yeniden dene.
         if surdurOnayiIcinKayitEski { yukleyici.yenile(); return }
-        acilanSurdurOnayi = UcretliSurdurOnayi(kayit: kayit, metinSha: sha, karakterSayisi: seslendirmeKarakterSayisi(veri?.onayliMetin))
+        acilanSurdurOnayi = UcretliSurdurOnayi(kayit: kayit, metinSha: sha, karakterSayisi: seslendirmeKarakterSayisi(veri?.onayliMetin),
+                                               metin: veri?.onayliMetin)
     }
 
     public func surdurOnayiniKapat() { acilanSurdurOnayi = nil }
