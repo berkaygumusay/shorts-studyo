@@ -121,8 +121,14 @@ struct PABolumEkrani: View {
             PAMetinBolumuGorunumu(bolumler: bolum.metin)
             SayfaBolumu(metin: "Cartesia ücreti")
             ucretKutusu
+            // Okuma kuralı gevşetilmez (kılavuz §4): sığmayan ya da 16 kelimeyi aşan cümle varken onay yok.
+            let metinUygun = bolum.metin.allSatisfy { $0.ekranlar.allSatisfy { $0.cumleler.allSatisfy(\.onaylanabilir) } }
+            if !metinUygun {
+                BilgiKutusu(metin: "Okuma bütçesine sığmayan ya da 16 kelimeyi aşan cümle var; düzeltilmeden onaylanamaz.")
+            }
             Button { onay = .metin } label: { Text(verbatim: "Metni ve ücretli seslendirmeyi onayla") }
-                .dugme(.birincil, .orta).disabled(bolum.ucret == nil || ![.metin, .ucret].contains(ilerleme))
+                .dugme(.birincil, .orta)
+                .disabled(bolum.ucret == nil || !metinUygun || ![.metin, .ucret].contains(ilerleme))
         }
     }
 
