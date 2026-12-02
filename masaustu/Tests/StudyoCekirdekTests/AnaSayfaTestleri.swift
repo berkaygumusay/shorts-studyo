@@ -240,6 +240,20 @@ struct AnaSayfaTuretimTestleri {
         #expect(anaSayfaDurumu(durum: dolu, ulasilamiyor: true, hata: nil, paketlerYuklendi: true, paketler: []) == .dolu)
     }
 
+    @Test func yalniz_tamamlanmayanlar_ve_gecmis_kesifler_ana_sayfayi_doldurmaz() {
+        let hataliIs = isOzetiOrnegi(ad: "is-hata", kesif: "k1", durum: .hata)
+        let yalnizHata = durumOrnegi(isler: [hataliIs])
+        #expect(anaSayfaDurumu(durum: yalnizHata, ulasilamiyor: false, hata: nil, paketlerYuklendi: true, paketler: []) == .bos)
+
+        let kesif = KesifOzeti(kimlik: "k1", girdi: "x", durum: .konuBekliyor, oyun: ornekOyun, olusturma: "2026-11-23T10:00:00.000Z")
+        let gecmisle = durumOrnegi(kesifler: [kesif], isler: [hataliIs])
+        #expect(anaSayfaDurumu(durum: gecmisle, ulasilamiyor: false, hata: nil, paketlerYuklendi: true, paketler: []) == .bos)
+
+        let video = isOzetiOrnegi(ad: "is-video", durum: .bitti, asama: .bitti)
+        let videoyla = durumOrnegi(kesifler: [kesif], isler: [hataliIs, video])
+        #expect(anaSayfaDurumu(durum: videoyla, ulasilamiyor: false, hata: nil, paketlerYuklendi: true, paketler: []) == .dolu)
+    }
+
     @Test func rotaAna_ekran_serit_baslik() {
         #expect(ekranSec(rota: .ana, kesif: nil, is: nil) == .ana)
         #expect(!adimSeridiGorunur(rota: .ana))

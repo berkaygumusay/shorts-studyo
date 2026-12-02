@@ -42,34 +42,28 @@ struct KonuKarti: View {
         let metin = konuKartMetni(konu)
         let kanit = konuKaniti(konu)
         let kanitYazisi = kanitMetni(kanit)
+        let secilebilir = konuGruplari([konu]).secilemez.isEmpty
 
         Button(action: sec) {
             VStack(alignment: .leading, spacing: 0) {
-                gorselBolgesi(metin)
+                gorselBolgesi(metin, secilebilir: secilebilir)
 
                 VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
                     Text(verbatim: konu.baslik)
-                        .font(Tema.Yazi.baslik2).foregroundStyle(Tema.parlak)
-                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        .font(Tema.Yazi.baslik2)
+                        .foregroundStyle(secilebilir ? Tema.parlak : Tema.ortaGumus)
+                        .lineLimit(1)
                     Text(verbatim: konu.aciklama)
-                        .font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
-                        .lineLimit(3)
+                        .font(Tema.Yazi.ikincil).foregroundStyle(secilebilir ? Tema.ortaGumus : Tema.solukGumus)
+                        .lineLimit(2)
 
-                    HStack(spacing: Tema.Bosluk.s) {
-                        KanitNoktalari(kanal: kanit.kanal)
-                        Text(verbatim: kanitYazisi)
-                            .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
-                    }
+                    KanitNoktalari(kanal: kanit.kanal)
+                        .help(Text(verbatim: kanitYazisi))
 
-                    if metin.neden != nil || metin.surprizbozan {
-                        AkisDuzeni(aralik: Tema.Bosluk.xs + 2) {
-                            if let neden = metin.neden {
-                                Rozet(metin: "Seçilemez: \(neden)", tur: .bilinmiyor, simge: "lock")
-                            }
-                            if metin.surprizbozan {
-                                Rozet(metin: "Sürprizbozan", tur: .notr, simge: "eye.slash")
-                            }
-                        }
+                    if let neden = metin.neden {
+                        Rozet(metin: neden, tur: .bilinmiyor, simge: "lock")
+                    } else if metin.surprizbozan {
+                        Rozet(metin: "Sürprizbozan", tur: .notr, simge: "eye.slash")
                     }
                 }
                 .padding(Tema.Bosluk.l)
@@ -82,14 +76,21 @@ struct KonuKarti: View {
         .accessibilityAddTraits(secili ? .isSelected : [])
     }
 
-    private func gorselBolgesi(_ metin: KonuKartMetni) -> some View {
+    private func gorselBolgesi(_ metin: KonuKartMetni, secilebilir: Bool) -> some View {
         let kareler = konuKareleri(konu)
-        let opaklik = konu.tiklanabilir ? 1.0 : 0.4
+        let griTon = secilebilir ? 0.0 : 1.0
 
         return ZStack(alignment: .topLeading) {
             KonuKaresiGorunumu(kare: kareler.first, etiket: konu.baslik, kose: 0)
                 .frame(maxWidth: .infinity)
-                .opacity(opaklik)
+                .grayscale(griTon)
+                .overlay {
+                    if !secilebilir {
+                        Rectangle().fill(Tema.secilemezPerde)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
 
             if konu.onerilen {
                 Rozet(metin: "Önerilen", tur: .parlak)
@@ -114,9 +115,16 @@ struct KonuKarti: View {
                     ForEach(kareler.dropFirst()) { kare in
                         KonuKaresiGorunumu(kare: kare, etiket: konu.baslik, kose: kose)
                             .frame(width: Tema.Boy.konuKucukKareEn, height: Tema.Boy.konuKucukKareBoy)
-                            .opacity(opaklik)
                             .overlay {
                                 RoundedRectangle(cornerRadius: kose).strokeBorder(Tema.cizgiBelirgin, lineWidth: 1)
+                            }
+                            .grayscale(griTon)
+                            .overlay {
+                                if !secilebilir {
+                                    Rectangle().fill(Tema.secilemezPerde)
+                                        .allowsHitTesting(false)
+                                        .accessibilityHidden(true)
+                                }
                             }
                     }
                 }
@@ -142,10 +150,6 @@ private struct KanitNoktalari: View {
             ForEach(0..<3) { nokta in
                 Circle().fill(nokta < kanal ? Tema.parlak : Tema.cizgiBelirgin)
                     .frame(width: Tema.Boy.kanitNokta, height: Tema.Boy.kanitNokta)
-            }
-            if kanal > 3 {
-                Text(verbatim: "+\(kanal - 3)")
-                    .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
             }
         }
         .accessibilityHidden(true)

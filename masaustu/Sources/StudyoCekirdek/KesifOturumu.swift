@@ -314,6 +314,25 @@ public final class IsOturumu {
         YetenekliOkuma(yetenek: "asama_sureleri", model: model) { [api, ad] in await api.isSureleri(ad: ad) }
     }
 
+    public var asamaSureleriVar: Bool { model.yetenek("asama_sureleri") }
+    public var taslakOnizlemeVar: Bool { model.yetenek("taslak_onizleme") }
+    public var taslakKuyrukta: Bool {
+        let etiket = "taslak:\(ad)"
+        let sira = model.durum?.sira
+        return sira?.calisan == etiket || sira?.bekleyenler.contains(etiket) == true
+    }
+
+    public func taslakOnizlemeOkuma() -> YetenekliOkuma<TaslakOnizlemeDurumu> {
+        YetenekliOkuma(yetenek: "taslak_onizleme", model: model) { [api, ad] in await api.taslakOnizlemeDurumu(ad: ad) }
+    }
+
+    public func taslakVideoURL() -> URL? { api.taslakVideoURL(ad: ad) }
+    public func medyaCerezi() -> HTTPCookie? { api.medyaCerezi() }
+
+    public func gorselOkuma(_ anahtar: MedyaAnahtari) -> MedyaYukleyici {
+        MedyaYukleyici(api: api, ad: ad, anahtar: anahtar)
+    }
+
     public func kontrolOkuma() -> YetenekliOkuma<KontrolRaporuV3> {
         YetenekliOkuma(yetenek: "kontrol_yapisal", model: model) { [api, ad] in await api.kontrolRaporu(kaynak: .isKaydi(ad)) }
     }
@@ -324,6 +343,13 @@ public final class IsOturumu {
 
     public func yayinOkuma() -> YetenekliOkuma<YayinPaketi> {
         YetenekliOkuma(yetenek: "yayin_paketi", model: model) { [api, ad] in await api.yayinPaketi(ad: ad) }
+    }
+
+    public var kanitDefteriVar: Bool { model.yetenek("kanit_defteri") }
+
+    public func kanitDefteriOku() async -> KanitDefteri? {
+        guard kanitDefteriVar else { return nil }
+        return await api.kanitDefteri(ad: ad).veri
     }
 
     public func muzikDegisimOkuma() -> YetenekliOkuma<DegisimDurumu> {

@@ -362,9 +362,13 @@ public struct Olay: Codable, Equatable, Sendable {
     public var tur: OlayTuru
     public var adim: Adim?
     public var ileti: String
-    public init(sira: Int, zaman: String, tur: OlayTuru, adim: Adim? = nil, ileti: String) {
+    public var sureMs: Int?
+    public init(sira: Int, zaman: String, tur: OlayTuru, adim: Adim? = nil, ileti: String, sureMs: Int? = nil) {
         self.sira = sira; self.zaman = zaman; self.tur = tur; self.adim = adim; self.ileti = ileti
+        self.sureMs = sureMs
     }
+
+    enum CodingKeys: String, CodingKey { case sira, zaman, tur, adim, ileti, sureMs = "sure_ms" }
 }
 
 public struct TurBilgisi: Codable, Equatable, Sendable {

@@ -32,6 +32,64 @@ struct UretimOturumuTestleri {
 
     // MARK: ilerleme ve adımlar
 
+    @Test(arguments: ["tam", "eksik", "etkin-eksik", "asildi", "sirada", "bos"])
+    func kalan_sure_tahmini(senaryo: String) {
+        let render = AdimTahmini(adim: "kur", ortancaMs: 30_000, ornek: 3)
+        let kontrol = AdimTahmini(adim: "kontrol", ortancaMs: 12_000, ornek: 2)
+        let kalan: [Adim] = senaryo == "bos" ? [] : [.kur, .kontrol]
+        let etkin: Adim? = senaryo == "sirada" || senaryo == "bos" ? nil : .kur
+        let gecen: TimeInterval = senaryo == "asildi" ? 40 : 5
+        let satir: (tahmin: [AdimTahmini], beklenen: TimeInterval?) = switch senaryo {
+        case "tam": ([render, kontrol], 37)
+        case "eksik": ([render], nil)
+        case "etkin-eksik": ([kontrol], nil)
+        case "asildi": ([render, kontrol], 12)
+        case "sirada": ([render, kontrol], 42)
+        default: ([], 0)
+        }
+        #expect(kalanSureTahmini(adimlar: kalan, tahmin: satir.tahmin, etkinAdim: etkin, gecen: gecen) == satir.beklenen)
+    }
+
+    private struct KalanSureOrnegi: Sendable {
+        var durum: IsDurumu = .calisiyor
+        var adimlar: [Adim] = [.kur, .kontrol]
+        var tahmin: [AdimTahmini] = [AdimTahmini(adim: "kur", ortancaMs: 30_000, ornek: 3),
+                                     AdimTahmini(adim: "kontrol", ortancaMs: 12_000, ornek: 2)]
+        var etkinAdim: Adim? = .kur
+        var gecen: TimeInterval? = 5
+        let beklenen: String?
+    }
+
+    @Test(arguments: [
+        KalanSureOrnegi(beklenen: "~1 dk kaldı (tahmini)"),
+        KalanSureOrnegi(gecen: 30, beklenen: "~1 dk kaldı (tahmini)"),
+        KalanSureOrnegi(gecen: 31, beklenen: "az kaldı (tahmini)"),
+        KalanSureOrnegi(adimlar: [.kur], gecen: 30, beklenen: "az kaldı (tahmini)"),
+        KalanSureOrnegi(adimlar: [.kur], tahmin: [AdimTahmini(adim: "kur", ortancaMs: 0, ornek: 1)],
+                        etkinAdim: nil, gecen: nil, beklenen: "az kaldı (tahmini)"),
+        KalanSureOrnegi(durum: .sirada, etkinAdim: nil, gecen: nil, beklenen: nil),
+        KalanSureOrnegi(durum: .hata, beklenen: nil),
+        KalanSureOrnegi(gecen: nil, beklenen: nil),
+        KalanSureOrnegi(adimlar: [], beklenen: nil),
+        KalanSureOrnegi(tahmin: [], beklenen: nil),
+    ])
+    private func kalan_sure_yazisi(_ ornek: KalanSureOrnegi) {
+        #expect(kalanSureYazisi(durum: ornek.durum, adimlar: ornek.adimlar, tahmin: ornek.tahmin,
+                                etkinAdim: ornek.etkinAdim, gecen: ornek.gecen) == ornek.beklenen)
+    }
+
+    @Test func yeniden_baslayan_adimin_suresi_eski_denemenin_suresi_degildir() throws {
+        let ilk = "2026-11-25T18:00:00.000Z", bitis = "2026-11-25T18:00:30.000Z"
+        let yeni = "2026-11-25T18:01:00.000Z"
+        let eski = AdimSuresi(adim: "kur", deneme: 1, baslangic: ilk, bitis: bitis, sureMs: 30_000, sonuc: "bitti")
+        let yeniBaslangic = Olay(sira: 2, zaman: yeni, tur: .adim, adim: .kur, ileti: "kur başlıyor")
+        let json = #"{"sira":3,"zaman":"2026-11-25T18:01:34.000Z","tur":"adim","adim":"kur","ileti":"kur bitti","sure_ms":34000}"#
+        let yeniBitis = try StudyoJSON.coz(Olay.self, Data(json.utf8))
+        #expect(uretimAdimiBaslangici(.kur, sureler: [eski], olaylar: [yeniBaslangic]) == isoTarih(yeni))
+        #expect(bitenUretimAdimiSuresi(.kur, sureler: [eski], olaylar: [yeniBaslangic]) == nil)
+        #expect(bitenUretimAdimiSuresi(.kur, sureler: [eski], olaylar: [yeniBaslangic, yeniBitis]) == 34_000)
+    }
+
     @Test func ilerleme_adimlar_ve_hata_iletisi() async {
         let m = await modelKur()
         var k = isOrnegi(adimlar: adimlarOrnegi(.bekliyor, [.onay: .bitti, .topla: .bitti, .metin: .bitti, .seslendir: .bitti, .sik: .bitti, .zaman: .bitti, .muzik: .bitti, .kurgu: .bitti, .kur: .suruyor]))
@@ -265,6 +323,40 @@ struct UretimOturumuTestleri {
     }
 
     // MARK: rapor
+
+    @Test(arguments: [true, false])
+    func yapisal_kontrol_raporu_yalniz_yetenekli_hata_kaydinda_okunur(yetenekVar: Bool) async {
+        let ozellikler: Set<String> = yetenekVar ? ["kontrol_yapisal"] : []
+        api.ekle("yetenekler", .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: ozellikler)))
+        let m = await modelKur(durum: durumOrnegi())
+        if yetenekVar { #expect(await bekle { m.yetenek("kontrol_yapisal") }) }
+        var k = isOrnegi(asama: .uretim, durum: .hata, adimlar: adimlarOrnegi(.bitti, [.kontrol: .hata]))
+        k.hata = IsHatasi(adim: .kontrol, ileti: "kontrol hatası")
+        let (io, o) = await kur(m, k)
+        let rapor = KontrolRaporuV3(varMi: true, video: nil, gecti: false, maddeler: [
+            KontrolMaddesi(madde: "Biçim", sonuc: "HAYIR", ayrinti: "720x1280")
+        ], liste: [], dusen: ["Biçim"], uyari: [])
+        api.ekle("kontrolRaporu", .tamam(durum: 200, veri: rapor))
+        #expect(!o.raporDugmesiGorunur)
+        o.hataKontrolunuGuncelle()
+        if yetenekVar { #expect(await bekle { o.hataKontrolRaporu == rapor }) }
+        o.raporuAc()
+        #expect(o.rapor.acik == yetenekVar)
+        #expect(api.cagri("kontrolRaporu") == (yetenekVar ? 1 : 0))
+
+        k.durum = .calisiyor
+        k.hata = nil
+        k.adimlar[.kontrol] = .suruyor
+        api.ekle("isOku", .tamam(durum: 200, veri: IsYaniti(kayit: k)))
+        io.yukleyici.yenile()
+        #expect(await bekle { o.kayit?.durum == .calisiyor })
+        o.yanitUygula()
+        o.hataKontrolunuGuncelle()
+        #expect(o.hataKontrolRaporu == nil && !o.rapor.acik)
+        #expect(api.cagri("kontrolRaporu") == (yetenekVar ? 1 : 0))
+        io.durdur()
+        m.durdur()
+    }
 
     @Test func gec_gelen_durum_acik_raporu_kapatir() async {
         let m = await modelKur()

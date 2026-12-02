@@ -43,6 +43,12 @@ struct ShortsStudyoUygulamasi: App {
                 YeniKesifKomutu(uygulama: uygulama)
                 PaletKomutu(uygulama: uygulama)
             }
+            CommandGroup(replacing: .sidebar) {
+                Button { uygulama.kenarSabitliginiDegistir() } label: {
+                    Text(verbatim: "Kenar çubuğunu sabitle / gizle")
+                }
+                .keyboardShortcut("s", modifiers: [.command, .control])
+            }
         }
 
         Settings {

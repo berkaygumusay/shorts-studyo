@@ -1,20 +1,38 @@
 import SwiftUI
+import AVKit
 import StudyoCekirdek
 
-/// Ana sayfa. Üst çubuk konumu "Ana sayfa" der; sayfada ayrı başlık yok, kahraman sorusu başlıktır. Yalnız gezinir: kartlar ve afişler
-/// `git(rota)` çağırır, hiçbir kapıyı geçmez; tek başlatma kahramandaki arama içindir. Kahraman `switch` dışındadır: yükleniyor, dolu ve boş
+private struct AnaOynatmaOnizlemeAnahtari: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    var anaOynatmaOnizlemesi: Bool {
+        get { self[AnaOynatmaOnizlemeAnahtari.self] }
+        set { self[AnaOynatmaOnizlemeAnahtari.self] = newValue }
+    }
+}
+
+/// Ana sayfa. Kahraman `switch` dışındadır: yükleniyor, dolu ve boş
 /// hâller arasında kimliği, yazılan metni, odağı ve isteği korunur. İçerik `anaSayfa(durum:paketler:)` saf türetiminden gelir.
 /// Düzen 12 sütunlu ızgara (oluk 16); içerik genişliği tam dolar.
 struct AnaSayfaEkrani: View {
     let model: StudyoModeli
-    let git: (Rota) -> Void
+    let uygulama: UygulamaModeli
     @Environment(\.sayfaPayi) private var pay
     @Environment(\.accessibilityReduceMotion) private var azalt
+    @Environment(\.anaOynatmaOnizlemesi) private var oynatmaOnizlemesi
     @FocusState private var odakliAfis: Rota?
+    @State private var oynayan: Rota?
+    @State private var video = VideoYoneticisi()
+    @State private var kuyruk: KuyrukOturumu
 
     private static let bekleyenEnCok = 4
     private static let ornekler = ["GTA 6", "Red Dead Redemption 2", "Zelda", "Elden Ring"]
     private var oluk: CGFloat { Tema.Boy.oluk }
+
+    init(model: StudyoModeli, uygulama: UygulamaModeli) {
+        self.model = model
+        self.uygulama = uygulama
+        _kuyruk = State(initialValue: model.kuyrukOturumu())
+    }
 
     var body: some View {
         let paketler = model.paketListesi
@@ -46,6 +64,38 @@ struct AnaSayfaEkrani: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear {
+            kuyruk.okuma.baslat()
+            if oynatmaOnizlemesi { oynayan = sayfa?.sonVideolar.first?.rota }
+        }
+        .onDisappear {
+            oynatmayiKapat()
+            kuyruk.okuma.durdur()
+        }
+        .onChange(of: model.yetenek("kuyruk")) { kuyruk.okuma.baslat() }
+        .onChange(of: model.durum?.sira) { kuyruk.okuma.yenile() }
+        .onChange(of: kuyruk.hata) { onceki, hata in
+            if let hata {
+                uygulama.eylemHatasi = hata
+            } else if uygulama.eylemHatasi == onceki {
+                uygulama.eylemHatasi = nil
+            }
+        }
+        .onChange(of: model.kilitli) { _, kilitli in
+            if kilitli { oynatmayiKapat() }
+        }
+        .onChange(of: model.silmeOnayi != nil) { _, acik in
+            if acik { oynatmayiKapat() }
+        }
+        .onChange(of: video.bitti) { _, bitti in
+            if bitti { oynatmayiKapat() }
+        }
+        .onChange(of: video.hata) { _, hata in
+            if let hata {
+                uygulama.eylemHatasi = hata
+                oynatmayiKapat()
+            }
+        }
     }
 
     /// Boş hâlde kahraman dikeyde üst üçte birde; dolu hâlde 20 pt.
@@ -86,7 +136,6 @@ struct AnaSayfaEkrani: View {
                 if !s.surenler.isEmpty { surenBolumu(s.surenler, genislik: en) }
             }
             if !s.sonVideolar.isEmpty { videoRafi(s.sonVideolar, toplam: s.sonVideoToplam, en: en, govde: govde) }
-            if !s.tamamlanmayanlar.isEmpty { tamamlanmayanBolumu(s.tamamlanmayanlar, genislik: en) }
         }
     }
 
@@ -110,7 +159,7 @@ struct AnaSayfaEkrani: View {
     private func bekleyenBolumu(_ k: [KenarKaydi], toplam: Int, genislik: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: Tema.Bosluk.s + 2) {
             baslik("Senden bekleyen", toplam)
-            kartlar(k, genislik: genislik) { BekleyenKarti(model: model, kayit: $0, yukseklik: $1, git: git) }
+            kartlar(k, genislik: genislik) { BekleyenKarti(model: model, kayit: $0, yukseklik: $1, git: uygulama.git) }
             if toplam > k.count {
                 Text(verbatim: "\(toplam - k.count) kayıt daha kenar listesinde.").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
             }
@@ -122,15 +171,8 @@ struct AnaSayfaEkrani: View {
         let canli = k.first { $0.kayitIsareti == .suruyor }
         return VStack(alignment: .leading, spacing: Tema.Bosluk.s + 2) {
             baslik("Sürüyor", k.count)
-            SurenKarti(model: model, canli: canli, ilerleme: canli.flatMap { ilerleme($0) }, sirada: k.filter { $0.id != canli?.id }, git: git)
-        }
-        .frame(width: genislik, alignment: .topLeading)
-    }
-
-    private func tamamlanmayanBolumu(_ k: [KenarKaydi], genislik: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: Tema.Bosluk.s + 2) {
-            baslik("Tamamlanmayan", k.count)
-            kartlar(k, genislik: genislik) { TamamlanmayanKarti(model: model, kayit: $0, yukseklik: $1, git: git) }
+            SurenKarti(model: model, kuyruk: kuyruk, canli: canli, ilerleme: canli.flatMap { ilerleme($0) },
+                       sirada: k.filter { $0.id != canli?.id }, git: uygulama.git, adlandir: yenidenAdlandir)
         }
         .frame(width: genislik, alignment: .topLeading)
     }
@@ -143,9 +185,13 @@ struct AnaSayfaEkrani: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: oluk) {
                         ForEach(v) { kayit in
-                            VideoAfisi(model: model, kayit: kayit, en: d.en, yukseklik: AnaMetin.afisYuksekligi(en: d.en, govdeYuksekligi: govde), git: git)
+                            VideoAfisi(model: model, kayit: kayit, en: d.en,
+                                       yukseklik: AnaMetin.afisYuksekligi(en: d.en, govdeYuksekligi: govde),
+                                       afisOdagi: $odakliAfis, video: video, oynuyor: oynayan == kayit.rota,
+                                       git: uygulama.git, adlandir: yenidenAdlandir,
+                                       oynat: { oynat(kayit.rota, kaynak: $0) },
+                                       oynatmayiKapat: { if oynayan == kayit.rota { oynatmayiKapat() } })
                                 .id(kayit.rota)
-                                .focused($odakliAfis, equals: kayit.rota)
                         }
                     }
                     .padding(Tema.Bosluk.xs)
@@ -159,6 +205,25 @@ struct AnaSayfaEkrani: View {
                 }
             }
         }
+    }
+
+    private func yenidenAdlandir(_ ad: String) {
+        if !uygulama.kenarSabit { uygulama.kenarGeciciAc() }
+        model.baslikDuzenlemeyiAc(ad: ad)
+    }
+
+    private func oynat(_ rota: Rota, kaynak: MedyaKaynagi) {
+        guard !model.kilitli else { return }
+        oynayan = rota
+        if !oynatmaOnizlemesi {
+            video.ac(url: model.videoURL(kaynak), cerez: model.medyaCerezi())
+            video.oynatici?.play()
+        }
+    }
+
+    private func oynatmayiKapat() {
+        video.kapat()
+        oynayan = nil
     }
 
     /// Yalnız çalışan işin okunmuş ilerlemesi; başka satırda ya da okuma yokken nil (uydurulmaz).

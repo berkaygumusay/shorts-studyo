@@ -90,22 +90,38 @@ struct KayitKaresi: View {
     let kayit: KenarKaydi
 
     var body: some View {
-        let ad = AnaMetin.kutuYazisi(kayit.oyunAdi ?? kayit.ad)
-        KareKaynakli(model: model, kaynak: kayit.oyunKaresi) { durum in
+        let ad = kayit.oyunAdi ?? kayit.ad
+        OyunKaresi(model: model, kaynak: kayit.oyunKaresi, kisaAd: ad)
+            .overlay(alignment: .trailing) { Tema.kartCizgi.frame(width: Tema.Boy.inceCizgi) }
+    }
+}
+
+/// Oyun görsellerinde ortak kanca karesi ve kısa ad yer tutucusu.
+struct OyunKaresi: View {
+    let model: StudyoModeli
+    let kaynak: MedyaKaynagi?
+    let kisaAd: String
+    var buyuk = false
+
+    var body: some View {
+        KareKaynakli(model: model, kaynak: kaynak) { durum in
             ZStack {
                 Tema.yuzey3
-                if case .hazir(let r) = durum {
+                switch durum {
+                case .hazir(let r):
                     GeometryReader { g in r.resizable().scaledToFill().frame(width: g.size.width, height: g.size.height).clipped() }
                     Tema.kareKarartma
-                }
-                if case .hazir = durum {} else {   // görsel varken yazı yok; yalnız görsel yokken tipografik kutu
-                    Text(verbatim: ad).font(Tema.Yazi.kutuAd).foregroundStyle(Tema.acik)
-                        .lineLimit(2).minimumScaleFactor(0.6).multilineTextAlignment(.center).padding(.horizontal, Tema.Bosluk.xs + 2)
+                case .yukleniyor where buyuk:
+                    EmptyView()
+                default:
+                    Text(verbatim: AnaMetin.kutuYazisi(kisaAd))
+                        .font(buyuk ? Tema.Yazi.canliAd : Tema.Yazi.kutuAd).foregroundStyle(Tema.acik)
+                        .lineLimit(2).minimumScaleFactor(Tema.Yazi.kareEnKucukOlcek)
+                        .multilineTextAlignment(.center).padding(.horizontal, Tema.Bosluk.kareYatayPay)
                 }
             }
         }
         .clipped()
-        .overlay(alignment: .trailing) { Tema.kartCizgi.frame(width: 1) }
         .accessibilityHidden(true)
     }
 }
@@ -249,22 +265,22 @@ struct BekleyenKarti: View {
     }
 }
 
-/// Sürüyor: tek yükseltili kart. Üstte çalışan iş (176 pt: kare, ad, adım adı, sayaç, 5 pt çizgi), 1 pt ayraçtan sonra sıradakiler.
-/// Çalışan yoksa yalnız sıradakiler. Keşifte ya da okunmamış ilerlemede çizgi belirsizdir; süre yazılmaz (başlangıç bilgisi yok).
+/// Sürüyor: üstte canlı iş, ardından kuyruktaki kayıtlar.
 struct SurenKarti: View {
     let model: StudyoModeli
+    let kuyruk: KuyrukOturumu
     let canli: KenarKaydi?
     let ilerleme: IsIlerlemesi?
     let sirada: [KenarKaydi]
     let git: (Rota) -> Void
+    let adlandir: (String) -> Void
 
     var body: some View {
         VStack(spacing: 0) {
-            if let c = canli { ust(c) }
-            if canli != nil && !sirada.isEmpty { Tema.kartCizgi.frame(height: 1) }
-            ForEach(Array(sirada.prefix(3).enumerated()), id: \.element.id) { i, k in
-                if i > 0 { Tema.kartCizgi.frame(height: 1) }
-                SiradaSatiri(kayit: k, git: git)
+            if let canli { satir(canli, canli: true) }
+            ForEach(Array(sirada.prefix(3).enumerated()), id: \.element.id) { i, kayit in
+                if i > 0 || canli != nil { Tema.kartCizgi.frame(height: Tema.Boy.anaAyirac) }
+                satir(kayit, canli: false)
             }
             if sirada.count > 3 {
                 Text(verbatim: "\(sirada.count - 3) kayıt daha sırada.").font(Tema.Yazi.kucuk).foregroundStyle(Tema.ortaGumus)
@@ -275,31 +291,103 @@ struct SurenKarti: View {
         .yukseltiKabi()
     }
 
-    private func adimAdiGorunumu(_ c: KenarKaydi, _ ad: String) -> some View {
-        HStack(spacing: Tema.Bosluk.s) {
-            KayitIsaretiGorunumu(isaret: c.kayitIsareti)
-            Text(verbatim: ad).font(Tema.Yazi.canliAdim).foregroundStyle(Tema.acik).lineLimit(1)
-        }
+    private func satir(_ kayit: KenarKaydi, canli: Bool) -> some View {
+        SiradaSatiri(model: model, kuyruk: kuyruk, kayit: kayit, canli: canli,
+                     ilerleme: canli ? ilerleme : nil, git: git, adlandir: adlandir)
+    }
+}
+
+/// Canlı işte ve sıradaki kayıtlarda ortak gezinme ve menü.
+struct SiradaSatiri: View {
+    let model: StudyoModeli
+    let kuyruk: KuyrukOturumu
+    let kayit: KenarKaydi
+    let canli: Bool
+    let ilerleme: IsIlerlemesi?
+    let git: (Rota) -> Void
+    let adlandir: (String) -> Void
+
+    @Environment(\.zorlaHal) private var zorla
+    @State private var uzerinde = false
+    @State private var eylemGenisligi: CGFloat = 0
+    @FocusState private var odak: Odak?
+
+    private enum Odak: Hashable { case satir, devam, menu }
+
+    private var eylemlerGorunur: Bool {
+        uzerinde || odak != nil || zorla == .hover || zorla == .odak
     }
 
-    private func ust(_ c: KenarKaydi) -> some View {
-        let ad = AnaMetin.surenAdi(c, ilerleme: ilerleme)
+    var body: some View {
+        Group {
+            if canli {
+                canliSatir
+                    .overlay(alignment: .topTrailing) {
+                        eylemler
+                            .fixedSize()
+                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { eylemGenisligi = $0 }
+                            .padding(.trailing, Tema.Boy.canliIcPay)
+                            .padding(.top, Tema.Boy.canliIcPay)
+                    }
+            } else {
+                HStack(spacing: 0) {
+                    kuyrukSatiri
+                    eylemler
+                        .padding(.leading, Tema.Bosluk.xs)
+                        .padding(.trailing, Tema.Bosluk.l)
+                        .frame(width: eylemlerGorunur ? nil : 0)
+                }
+            }
+        }
+        .contentShape(Rectangle())
+        .onHover { uzerinde = $0 }
+        .contextMenu { menuOgeleri() }
+    }
+
+    private var kuyrukSatiri: some View {
+        let durum = kayit.kayitIsareti == .sirada ? AnaMetin.sirada(kayit) : AnaMetin.surenAdi(kayit, ilerleme: nil)
+        return Button { git(kayit.rota) } label: {
+            HStack(spacing: Tema.Bosluk.m) {
+                KayitIsaretiGorunumu(isaret: kayit.kayitIsareti)
+                Text(verbatim: kayit.ad).font(Tema.Yazi.ikincil).foregroundStyle(Tema.acik).lineLimit(1).truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if !eylemlerGorunur {
+                    Text(verbatim: durum).font(Tema.Yazi.kucuk).foregroundStyle(Tema.ortaGumus).lineLimit(1).fixedSize()
+                }
+            }
+            .padding(.leading, Tema.Bosluk.l)
+            .padding(.trailing, eylemlerGorunur ? Tema.Bosluk.s : Tema.Bosluk.l)
+            .frame(height: Tema.Boy.sSatir)
+        }
+        .buttonStyle(KartIciStili()).focusEffectDisabled()
+        .focused($odak, equals: .satir)
+        .help(Text(verbatim: kayit.ad))
+        .accessibilityLabel(Text(verbatim: "\(kayit.kayitIsareti.erisilebilirlik), \(kayit.ad), \(durum)"))
+        .accessibilityActions { menuOgeleri(yalnizEtkin: true) }
+    }
+
+    private var canliSatir: some View {
+        let adim = AnaMetin.surenAdi(kayit, ilerleme: ilerleme)
         let sayac = ilerleme.map { "adım \($0.sira) / \($0.toplam)" }
         let sonra = ilerleme?.sonraki.map { adimAdi($0) }
-        return Button { git(c.rota) } label: {
+        return Button { git(kayit.rota) } label: {
             HStack(spacing: 0) {
-                KayitKaresi(model: model, kayit: c).frame(width: Tema.Boy.canliKare)
+                KayitKaresi(model: model, kayit: kayit).frame(width: Tema.Boy.canliKare)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(verbatim: c.ad).font(Tema.Yazi.canliAd).foregroundStyle(Tema.parlak).lineLimit(2).truncationMode(.tail)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text(verbatim: kayit.ad).font(Tema.Yazi.canliAd).foregroundStyle(Tema.parlak).lineLimit(2).truncationMode(.tail)
+                        .frame(minHeight: eylemlerGorunur ? Tema.Boy.dugmeKucuk : nil, alignment: .topLeading)
+                        .padding(.trailing, eylemlerGorunur ? eylemGenisligi + Tema.Bosluk.s : 0)
                     Spacer(minLength: Tema.Bosluk.s)
-                    // Adım adı (ve veri varsa "sonra: …") ad ile alt grup arasında dikey ortalı.
                     VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
-                        adimAdiGorunumu(c, ad)
-                        if let sonra { Text(verbatim: "sonra: \(sonra)").font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus).lineLimit(1) }
+                        HStack(spacing: Tema.Bosluk.s) {
+                            KayitIsaretiGorunumu(isaret: kayit.kayitIsareti)
+                            Text(verbatim: adim).font(Tema.Yazi.canliAdim).foregroundStyle(Tema.acik).lineLimit(1)
+                        }
+                        if let sonra {
+                            Text(verbatim: "sonra: \(sonra)").font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus).lineLimit(1)
+                        }
                     }
                     Spacer(minLength: Tema.Bosluk.s)
-                    // Sayaç ve çizgi altta.
                     VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
                         if let sayac {
                             Text(verbatim: sayac).font(Tema.Yazi.canliSayac).foregroundStyle(Tema.ortaGumus).lineLimit(1)
@@ -307,69 +395,64 @@ struct SurenKarti: View {
                         }
                         IlerlemeCizgisi(deger: ilerleme?.oran, etiket: "İlerleme", kalin: Tema.Boy.canliCubuk)
                     }
+                    .layoutPriority(1)
                 }
-                .padding(Tema.Bosluk.xl - 4)
+                .padding(Tema.Boy.canliIcPay)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
             .frame(height: Tema.Boy.canliKart)
         }
         .buttonStyle(KartIciStili()).focusEffectDisabled()
-        .help(Text(verbatim: c.ad))
-        .accessibilityLabel(Text(verbatim: [c.kayitIsareti.erisilebilirlik, c.ad, ad, sonra.map { "sonra \($0)" }, sayac].compactMap { $0 }.joined(separator: ", ")))
-    }
-}
-
-/// Sıradakiler: kartın içinde kompakt tek satır.
-struct SiradaSatiri: View {
-    let kayit: KenarKaydi
-    let git: (Rota) -> Void
-
-    var body: some View {
-        let durum = kayit.kayitIsareti == .sirada ? AnaMetin.sirada(kayit) : AnaMetin.surenAdi(kayit, ilerleme: nil)
-        Button { git(kayit.rota) } label: {
-            HStack(spacing: Tema.Bosluk.m) {
-                KayitIsaretiGorunumu(isaret: kayit.kayitIsareti)
-                Text(verbatim: kayit.ad).font(Tema.Yazi.ikincil).foregroundStyle(Tema.acik).lineLimit(1).truncationMode(.tail).layoutPriority(1)
-                Spacer(minLength: Tema.Bosluk.m)
-                Text(verbatim: durum).font(Tema.Yazi.kucuk).foregroundStyle(Tema.ortaGumus).lineLimit(1).fixedSize()
-            }
-            .padding(.horizontal, Tema.Bosluk.l).frame(height: Tema.Boy.sSatir)
-            .frame(maxWidth: .infinity)
-        }
-        .buttonStyle(KartIciStili()).focusEffectDisabled()
+        .focused($odak, equals: .satir)
         .help(Text(verbatim: kayit.ad))
-        .accessibilityLabel(Text(verbatim: "\(kayit.kayitIsareti.erisilebilirlik), \(kayit.ad), \(durum)"))
+        .accessibilityLabel(Text(verbatim: [kayit.kayitIsareti.erisilebilirlik, kayit.ad, adim, sonra.map { "sonra \($0)" }, sayac].compactMap { $0 }.joined(separator: ", ")))
+        .accessibilityActions { menuOgeleri(yalnizEtkin: true) }
     }
-}
 
-/// Tamamlanmayan: kart; hata kırmızı işaretli (kırmızı yalnız hata).
-struct TamamlanmayanKarti: View {
-    let model: StudyoModeli
-    let kayit: KenarKaydi
-    var yukseklik = Tema.Boy.anaKart
-    let git: (Rota) -> Void
-
-    var body: some View {
-        let durum = AnaMetin.tamamlanmayan(kayit), yas = AnaMetin.yas(kayit.zaman)
-        Button { git(kayit.rota) } label: {
-            HStack(spacing: 0) {
-                KayitKaresi(model: model, kayit: kayit).frame(width: Tema.Boy.anaKutu)
-                VStack(alignment: .leading, spacing: Tema.Bosluk.s - 2) {
-                    Text(verbatim: kayit.ad).font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.parlak).lineLimit(2).truncationMode(.tail)
-                    HStack(spacing: Tema.Bosluk.s - 2) {
-                        KayitIsaretiGorunumu(isaret: kayit.kayitIsareti)
-                        Text(verbatim: durum).font(Tema.Yazi.ikincil).foregroundStyle(kayit.kayitIsareti == .hata ? Tema.hataMetin : Tema.ortaGumus).lineLimit(1)
-                        if let yas { Text(verbatim: yas).font(Tema.Yazi.kucuk).foregroundStyle(Tema.ortaGumus).lineLimit(1) }
-                    }
-                }
-                .padding(.horizontal, Tema.Bosluk.m)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .frame(height: yukseklik)
+    private var eylemler: some View {
+        HStack(spacing: Tema.Bosluk.xs) {
+            devamDugmesi
+                .dugme(.ikincil, .kucuk)
+                .fixedSize()
+                .focused($odak, equals: .devam)
+            AnaEylemMenusu(ad: kayit.ad) { menuOgeleri() }
+                .focused($odak, equals: .menu)
         }
-        .buttonStyle(AnaKartStili()).focusEffectDisabled()
-        .help(Text(verbatim: kayit.ad))
-        .accessibilityLabel(Text(verbatim: [kayit.kayitIsareti.erisilebilirlik, kayit.ad, durum, yas].compactMap { $0 }.joined(separator: ", ")))
+        .opacity(eylemlerGorunur ? 1 : 0)
+        .allowsHitTesting(eylemlerGorunur)
+        .disabled(!eylemlerGorunur)
+        .accessibilityHidden(!eylemlerGorunur)
+    }
+
+    private var devamDugmesi: some View {
+        Button("Devam ettir") { git(kayit.rota) }
+    }
+
+    @ViewBuilder
+    private func menuOgeleri(yalnizEtkin: Bool = false) -> some View {
+        devamDugmesi
+        if let etiket = kuyrukEtiketi, let liste = kuyruk.okuma.deger,
+           liste.bekleyenler.contains(where: { $0.etiket == etiket }) {
+            let etkin = !kuyruk.siralama.bekliyor && liste.bekleyenler.first?.etiket != etiket
+            if !yalnizEtkin || etkin {
+                Button("Sıranın başına al") { kuyruk.basaAl(etiket: etiket) }
+                    .disabled(!etkin)
+            }
+        }
+        if !model.kilitli, case .isKaydi(let ad) = kayit.rota,
+           kenarMenusu(kayit: kayit, durum: model.durum, yetenek: model.yetenek)?.yenidenAdlandir
+                ?? model.yetenek("is_yeniden_adlandir") {
+            yenidenAdlandirDugmesi(ad, adlandir: adlandir)
+        }
+    }
+
+    private var kuyrukEtiketi: String? {
+        guard kayit.kayitIsareti == .sirada, model.yetenek("kuyruk"), !model.kilitli else { return nil }
+        return switch kayit.rota {
+        case .isKaydi(let ad): "is:\(ad)"
+        case .kesif(let kimlik): "kesif:\(kimlik)"
+        default: nil
+        }
     }
 }
 
@@ -393,32 +476,67 @@ private struct AfisStili: ButtonStyle {
     }
 }
 
-/// 9:16 afiş; üstüne gelince oynat simgesi, altında ad (2 satıra dek) ve tarih. Tıklayınca videoya gider (oynatmaz, hiçbir şey başlatmaz).
+/// Afiş gezinme düğmesinin üzerinde bağımsız oynatma ve menü denetimleri.
 struct VideoAfisi: View {
     let model: StudyoModeli
     let kayit: KenarKaydi
     let en: CGFloat
-    /// Afiş yüksekliği (kısa ekranda 9:16'dan hafif kırpılır).
     let yukseklik: CGFloat
+    let afisOdagi: FocusState<Rota?>.Binding
+    let video: VideoYoneticisi
+    let oynuyor: Bool
     let git: (Rota) -> Void
-    @State private var uzerinde = false
+    let adlandir: (String) -> Void
+    let oynat: (MedyaKaynagi) -> Void
+    let oynatmayiKapat: () -> Void
+
     @Environment(\.zorlaHal) private var zorla
+    @State private var uzerinde = false
+    @FocusState private var odak: Odak?
+
+    private enum Odak: Hashable { case oynat, durdur, menu }
+
+    private var eylemlerGorunur: Bool {
+        uzerinde || afisOdagi.wrappedValue == kayit.rota || odak != nil || zorla == .hover || zorla == .odak
+    }
+
+    private var videoKaynagi: MedyaKaynagi? {
+        // Paket listesine yalnız sunucunun MP4 dosyasını doğruladığı paketler girer.
+        if let kaynak = kayit.kare { return kaynak }
+        if case .isKaydi(let ad) = kayit.rota { return .isKaydi(ad) }
+        return nil
+    }
 
     var body: some View {
-        let hover = uzerinde || zorla == .hover
         let tarih = kayit.zaman.map { AnaMetin.tarih($0, yilli: !Calendar.current.isDate($0, equalTo: Date(), toGranularity: .year)) } ?? kayit.durum
+        let kaynak = videoKaynagi
+        gezinme(tarih: tarih, oynatilabilir: kaynak != nil)
+            .accessibilityActions {
+                if let kaynak {
+                    if oynuyor {
+                        Button("Durdur", action: onizlemeyiDurdur)
+                    } else {
+                        Button("Küçük kutuda oynat") { onizlemeyiOynat(kaynak) }
+                    }
+                }
+                menuOgeleri(yalnizEtkin: true)
+            }
+            .overlay(alignment: .top) { afisDenetimleri(kaynak: kaynak) }
+            .onHover { uzerinde = $0 }
+            .onDisappear(perform: oynatmayiKapat)
+            .hareket(deger: eylemlerGorunur)
+            .contextMenu { menuOgeleri() }
+    }
+
+    private func gezinme(tarih: String, oynatilabilir: Bool) -> some View {
         Button { git(kayit.rota) } label: {
             VStack(alignment: .leading, spacing: Tema.Bosluk.s - 2) {
                 AnaKare(model: model, kaynak: kayit.kare, etiket: kayit.ad, oran: en / yukseklik)
+                    .frame(width: en, height: yukseklik)
                     .overlay {
-                        ZStack {
-                            Tema.playheadPay.opacity(hover ? 0.7 : 0)
-                            Image(systemName: "play.fill").font(Tema.Yazi.oynat).foregroundStyle(Tema.siyahMetin)
-                                .frame(width: Tema.Boy.oynatDaire, height: Tema.Boy.oynatDaire).background(Tema.parlak, in: Circle())
-                                .opacity(hover ? 1 : 0).scaleEffect(hover ? 1 : 0.9)
+                        if oynatilabilir && eylemlerGorunur && !oynuyor {
+                            Tema.playheadPay.clipShape(RoundedRectangle(cornerRadius: Tema.Kose.kare))
                         }
-                        .clipShape(RoundedRectangle(cornerRadius: Tema.Kose.kare))
-                        .allowsHitTesting(false)
                     }
                 VStack(alignment: .leading, spacing: 0) {
                     Text(verbatim: kayit.ad).font(Tema.Yazi.ikincilKalin).foregroundStyle(Tema.parlak).lineLimit(2).truncationMode(.tail)
@@ -430,10 +548,108 @@ struct VideoAfisi: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(AfisStili()).focusEffectDisabled()
-        .onHover { uzerinde = $0 }
-        .hareket(deger: hover)
+        .focused(afisOdagi, equals: kayit.rota)
         .help(Text(verbatim: kayit.ad))
         .accessibilityLabel(Text(verbatim: "\(kayit.ad), \(tarih), videoyu aç"))
+    }
+
+    private func afisDenetimleri(kaynak: MedyaKaynagi?) -> some View {
+        ZStack {
+            if oynuyor {
+                Tema.yuzey1.overlay {
+                    if let oynatici = video.oynatici {
+                        OynaticiGorunumu(oynatici: oynatici, denetimler: .none)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: Tema.Kose.kare))
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            } else if eylemlerGorunur, let kaynak {
+                Button {
+                    onizlemeyiOynat(kaynak)
+                } label: {
+                    Image(systemName: "play.fill").font(Tema.Yazi.oynat).foregroundStyle(Tema.siyahMetin)
+                        .frame(width: Tema.Boy.oynatDaire, height: Tema.Boy.oynatDaire)
+                        .background(Tema.parlak, in: Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .focused($odak, equals: .oynat)
+                .accessibilityLabel(Text(verbatim: "Küçük kutuda oynat"))
+                .help(Text(verbatim: "Küçük kutuda oynat"))
+            }
+        }
+        .frame(width: en, height: yukseklik)
+        .overlay(alignment: .topLeading) {
+            if oynuyor {
+                Button(action: onizlemeyiDurdur) {
+                    AnaDenetimSimgesi(sistemAdi: "stop.fill")
+                }
+                .buttonStyle(.plain)
+                .focused($odak, equals: .durdur)
+                .accessibilityLabel(Text(verbatim: "Oynatmayı durdur"))
+                .help(Text(verbatim: "Oynatmayı durdur"))
+                .padding(Tema.Bosluk.s)
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            AnaEylemMenusu(ad: kayit.ad) { menuOgeleri() }
+                .focused($odak, equals: .menu)
+                .opacity(eylemlerGorunur ? 1 : 0)
+                .allowsHitTesting(eylemlerGorunur)
+                .disabled(!eylemlerGorunur)
+                .accessibilityHidden(!eylemlerGorunur)
+                .padding(Tema.Bosluk.s)
+        }
+    }
+
+    private func onizlemeyiOynat(_ kaynak: MedyaKaynagi) {
+        oynat(kaynak)
+        if odak == .oynat { odak = .durdur }
+    }
+
+    private func onizlemeyiDurdur() {
+        oynatmayiKapat()
+        if odak == .durdur { afisOdagi.wrappedValue = kayit.rota }
+    }
+
+    @ViewBuilder
+    private func menuOgeleri(yalnizEtkin: Bool = false) -> some View {
+        Button("Aç") { git(kayit.rota) }
+        if let menu = kenarMenusu(kayit: kayit, durum: model.durum, yetenek: model.yetenek) {
+            kenarMenuOgeleri(menu, model: model, adlandir: adlandir, yalnizEtkin: yalnizEtkin)
+        }
+    }
+}
+
+private struct AnaEylemMenusu<Ogeler: View>: View {
+    let ad: String
+    @ViewBuilder let ogeler: () -> Ogeler
+
+    var body: some View {
+        let etiket = "\(ad) için eylemler"
+        Menu {
+            ogeler()
+        } label: {
+            AnaDenetimSimgesi(sistemAdi: "ellipsis")
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .frame(width: Tema.Boy.anaDenetim, height: Tema.Boy.anaDenetim)
+        .accessibilityLabel(Text(verbatim: etiket))
+        .help(Text(verbatim: etiket))
+    }
+}
+
+private struct AnaDenetimSimgesi: View {
+    let sistemAdi: String
+
+    var body: some View {
+        Image(systemName: sistemAdi).font(Tema.Yazi.simge13).foregroundStyle(Tema.parlak)
+            .frame(width: Tema.Boy.anaDenetim, height: Tema.Boy.anaDenetim)
+            .background(Tema.anaDenetimZemini, in: Circle())
+            .contentShape(Circle())
     }
 }
 

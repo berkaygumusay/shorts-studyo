@@ -69,30 +69,41 @@ struct KartDugmeStili: ButtonStyle {
 
 /// "Reddedilen (N)" gibi açılır bölüm: sistem oku yerine tema renginde ▸/▾.
 struct TemaAcilirStili: DisclosureGroupStyle {
+    var odaklanabilir: Bool? = nil
+
     func makeBody(configuration: Configuration) -> some View {
-        Govde(configuration: configuration)
+        Govde(configuration: configuration, odaklanabilir: odaklanabilir)
     }
 
     private struct Govde: View {
         let configuration: DisclosureGroupStyleConfiguration
+        let odaklanabilir: Bool?
         @Environment(\.accessibilityReduceMotion) private var azalt
 
         var body: some View {
             VStack(alignment: .leading, spacing: 8) {
-                Button {
-                    withAnimation(azalt ? nil : .easeOut(duration: 0.12)) { configuration.isExpanded.toggle() }
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: configuration.isExpanded ? "chevron.down" : "chevron.right").font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(Tema.ikincil).frame(width: 10).accessibilityHidden(true)
-                        configuration.label.font(.system(size: 12, weight: .medium)).foregroundStyle(Tema.orta)
-                        Spacer(minLength: 0)
-                    }
+                if let odaklanabilir {
+                    dugme.focusable(odaklanabilir)
+                } else {
+                    dugme
                 }
-                .buttonStyle(KartDugmeStili()).focusEffectDisabled()
-                .accessibilityValue(Text(verbatim: configuration.isExpanded ? "açık" : "kapalı"))
                 if configuration.isExpanded { configuration.content }
             }
+        }
+
+        private var dugme: some View {
+            Button {
+                withAnimation(azalt ? nil : Tema.Hareket.hover) { configuration.isExpanded.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: configuration.isExpanded ? "chevron.down" : "chevron.right").font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(Tema.ikincil).frame(width: 10).accessibilityHidden(true)
+                    configuration.label.font(.system(size: 12, weight: .medium)).foregroundStyle(Tema.orta)
+                    Spacer(minLength: 0)
+                }
+            }
+            .buttonStyle(KartDugmeStili()).focusEffectDisabled()
+            .accessibilityValue(Text(verbatim: configuration.isExpanded ? "açık" : "kapalı"))
         }
     }
 }

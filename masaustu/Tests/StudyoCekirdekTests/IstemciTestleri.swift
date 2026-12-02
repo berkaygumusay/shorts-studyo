@@ -47,6 +47,14 @@ struct IstemciTestleri {
         #expect(r.basliklar["Content-Type"] == "application/json")
     }
 
+    @Test func kanit_defteri_salt_okuma_ucu() async throws {
+        let istemci = kur([SahteProtokol.json(200, #"{"iddialar":[],"cumleler":["İlk."]}"#)])
+        let sonuc = await istemci.kanitDefteri(ad: "x-1")
+        #expect(sonuc.veri?.cumleler == ["İlk."])
+        let istek = try #require(istekler.first)
+        #expect(istek.metot == "GET" && istek.url.path == "/api/is/x-1/kanit" && istek.govde.isEmpty)
+    }
+
     @Test func get_istegi_basliksiz_govdesiz() async throws {
         let i = kur([SahteProtokol.json(200, String(decoding: ornek("turler.json"), as: UTF8.self))])
         let s = await i.turler()
@@ -165,6 +173,17 @@ struct IstemciTestleri {
         _ = await i.isOku(ad: "0-a")
         _ = await i.isOku(ad: String(repeating: "a", count: 64))
         #expect(istekler.count == 3)
+    }
+
+    @Test func uretim_taslagi_salt_okunur() async throws {
+        let istemci = kur([SahteProtokol.json(200, #"{"durum":"hazir","uretim":"2026-11-25T18:00:00Z","cekimler_sha":"abc"}"#)])
+        let sonuc = await istemci.taslakOnizlemeDurumu(ad: "x-1")
+        #expect(sonuc.veri?.durum == "hazir" && sonuc.veri?.cekimlerSha == "abc")
+        let istek = try #require(istekler.first)
+        #expect(istek.metot == "GET" && istek.url.path == "/api/is/x-1/taslak" && istek.govde.isEmpty)
+        #expect(istemci.taslakVideoURL(ad: "x-1")?.path == "/api/is/x-1/medya/taslak")
+        _ = await istemci.taslakOnizlemeDurumu(ad: "../x")
+        #expect(istekler.count == 1)
     }
 
     @Test func v3_okuma_uclari() async {

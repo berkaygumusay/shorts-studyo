@@ -24,6 +24,7 @@ enum Tema {
     /// Kart içi eylem çağrısı çerçevesi.
     static let cizgiEylem = Color.white.opacity(0.24)
     static let kareKarartma = Color.black.opacity(0.35)
+    static let secilemezPerde = Color.black.opacity(0.55)
     static let kareEtiketZemin = Color.black.opacity(0.65)
     static let guvenliAlanZemin = Color.black.opacity(0.45)
     static let cizgiBelirgin = Color.white.opacity(0.16)
@@ -35,6 +36,9 @@ enum Tema {
     static let kartHover = Color.white.opacity(0.06)
     /// Yüzen panel satırı hover tonu: panel yüzeyinden hafif açık, seçili satırdan (yüzey3) koyu.
     static let satirHover = Color.white.opacity(0.035)
+    static let filigran = Color.white
+    static let filigranOpaklik: Double = 0.06
+    static let gumusParlama = Color.white.opacity(0.16)
 
     // MARK: Gümüş (soluk siyahta ≥ 4,5:1)
     static let parlak = Color(hex: 0xF5F5F6)
@@ -55,6 +59,7 @@ enum Tema {
     static let hataCerceve = Color(hex: 0xE5484D).opacity(0.35)
 
     static let playheadPay = Color.black.opacity(0.55)
+    static let anaDenetimZemini = yuzey1.opacity(0.85)
     static let halka = Color(hex: 0xF5F5F6)
     static let halkaSoluk = Color.white.opacity(0.16)
     static let golge = Color(hex: 0x000000)
@@ -87,6 +92,8 @@ enum Tema {
     static let metinNS = NSColor(srgbRed: 0xD6 / 255, green: 0xD6 / 255, blue: 0xD9 / 255, alpha: 1)
     static let imlecNS = NSColor(srgbRed: 0xF5 / 255, green: 0xF5 / 255, blue: 0xF6 / 255, alpha: 1)
     static let secimNS = NSColor(srgbRed: 0xA3 / 255, green: 0xA3 / 255, blue: 0xA8 / 255, alpha: 0.35)
+    static let vurguZemin = secimNS.withAlphaComponent(0.20)
+    static let bilinmiyorVurguZemin = secimNS.withAlphaComponent(0.11)
     static var notYazisiNS: NSFont { .systemFont(ofSize: 13) }
     static var belgeNS: NSFont {
         let taban = NSFont.systemFont(ofSize: 15)
@@ -118,6 +125,7 @@ enum Tema {
         static let ikincil = Font.system(size: 13)
         static let ikincilKalin = Font.system(size: 13, weight: .semibold)
         static let kucuk = Font.system(size: 12)
+        static let ayarSayi = Font.system(size: 17, weight: .semibold).monospacedDigit()
         static let paletSimge = Font.system(size: 17, weight: .medium)
         static let boslukSimgesi = Font.system(size: 24, weight: .thin)
         static let durumSimgesi = Font.system(size: 20, weight: .medium)
@@ -128,6 +136,9 @@ enum Tema {
         static let paletArama = Font.system(size: 17)
         static let kucukKalin = Font.system(size: 12, weight: .medium)
         static let onayIsareti = Font.system(size: 10, weight: .bold)
+        static let turSimgesi = Font.system(size: 40, weight: .light)
+        static let turFiligrani = Font.system(size: 124, weight: .ultraLight)
+        static let kareEnKucukOlcek: CGFloat = 0.6
     }
     static let baslik = Yazi.baslik2
     static let govde = Yazi.ikincil
@@ -143,6 +154,7 @@ enum Tema {
     // MARK: Boşluk, köşe, boy
     enum Bosluk {
         static let xs: CGFloat = 4, s: CGFloat = 8, m: CGFloat = 12, l: CGFloat = 16, xl: CGFloat = 24, xxl: CGFloat = 32
+        static let kareYatayPay: CGFloat = 6
     }
     enum Kose {
         static let kontrol: CGFloat = 8, kart: CGFloat = 12, kahraman: CGFloat = 16, kare: CGFloat = 8, tus: CGFloat = 5
@@ -163,6 +175,7 @@ enum Tema {
         static let ilerlemeCubuk: CGFloat = 3, ilerlemePlayheadYuk: CGFloat = 11, ilerlemeAralik: CGFloat = 2
         static let kareSimge: CGFloat = 20, bosSimge: CGFloat = 28, bosMetinEn: CGFloat = 360, tusEn: CGFloat = 20
         static let halkaKalinlik: CGFloat = 2, halkaAralik: CGFloat = 2
+        static let inceCizgi: CGFloat = 1
         static let playheadKalinlik: CGFloat = 2
         static let kartPlayhead: CGFloat = 3, kartSeciliCerceve: CGFloat = 1.5
         /// Seçili görsel kartta içerik soldan: playhead (5 pt pay dahil 10 pt) + 8 pt.
@@ -171,6 +184,7 @@ enum Tema {
         static let kenarPayi: CGFloat = 32, darKenarPayi: CGFloat = 24
         // Kabuk: kenar listesi, üst çubuk, adım şeridi, palet
         static let kenarGenislik: CGFloat = 232, trafikPayi: CGFloat = 44
+        static let trafikIsigiPayi: CGFloat = 78, kenarDugmesi: CGFloat = 24, kenarAlgilama: CGFloat = 6
         static let kenarSatir: CGFloat = 32, kenarSatirIki: CGFloat = 40
         static let kenarMenu: CGFloat = 20, kenarBaslikAlani: CGFloat = 24
         static let silmeKartiEn: CGFloat = 560, silmeListeYuk: CGFloat = 240, silmeOgeSatiri: CGFloat = 24
@@ -184,28 +198,33 @@ enum Tema {
         static let alanCerceve: CGFloat = 1, alanCerceveOdak: CGFloat = 1.5, alanHalka: CGFloat = 3
         static let isaretNokta: CGFloat = 6, isaretHalka: CGFloat = 8, isaretCizgi: CGFloat = 2, isaretHalkaCizgi: CGFloat = 1.5
         // Ana sayfa: 12 sütunlu ızgara (oluk 16), kart 84, kare kutusu 72, canlı kart 176
-        static let oynatDaire: CGFloat = 44
+        static let oynatDaire: CGFloat = 44, anaDenetim: CGFloat = 24, anaAyirac: CGFloat = 1
         static let afisOrani: CGFloat = 9.0 / 16.0, afisKirpma: CGFloat = 1.45, afisYukOrani: CGFloat = 0.25
         static let iskeletBaslik: CGFloat = 14, iskeletKucuk: CGFloat = 90, iskeletOrta: CGFloat = 120, iskeletBuyuk: CGFloat = 150
         static let kahramanIzgaraEsigi: CGFloat = 900
         static let oluk: CGFloat = 16, kahramanEnCok: CGFloat = 760, kahramanUstPay: CGFloat = 20, bolumAra: CGFloat = 24
         static let anaKart: CGFloat = 84, anaSatirKart: CGFloat = 72, anaKutu: CGFloat = 72, anaKartEnAz: CGFloat = 240, anaIkiSutun: CGFloat = 700
-        static let turKart: CGFloat = 132
+        static let turKart: CGFloat = 180
+        static let kesifAramaEn: CGFloat = 720, sonOyunKartEnAz: CGFloat = 168
+        static let kesifGorselOrani: CGFloat = 16.0 / 9.0, kesifOyunGorseliEn: CGFloat = 144
+        static let kesifOyunSatiri: CGFloat = 64, kesifAsamaIsareti: CGFloat = 36
+        static let kesifTaramaCizgisiEn: CGFloat = 112, kesifParlama: CGFloat = 12
+        static let olayGunluguBoy: CGFloat = 118, olayGunluguSatirAra: CGFloat = 2
+        static let olayGunluguSimge: CGFloat = 10, olayGunluguSimgeAra: CGFloat = 6, olayGunluguYanPay: CGFloat = 10
         static let konuPanelEsigi: CGFloat = 940
         static let konuPanel: CGFloat = 360, konuKartEnAz: CGFloat = 280, konuAyrintiDar: CGFloat = 320
         static let konuKucukKareEn: CGFloat = 48, konuKucukKareBoy: CGFloat = 27
         static let kanitNokta: CGFloat = 6, kanitNoktaAralik: CGFloat = 3
         static let kareEtiketYatayPay: CGFloat = 6, kareEtiketDikeyPay: CGFloat = 2
-        static let canliKart: CGFloat = 176, canliKare: CGFloat = 99, canliCubuk: CGFloat = 5, sSatir: CGFloat = 30
+        static let canliKart: CGFloat = 176, canliKare: CGFloat = 99, canliCubuk: CGFloat = 5, canliIcPay: CGFloat = 20, sSatir: CGFloat = 30
         static let afisEnAz: CGFloat = 128, afisEnCok: CGFloat = 200, eylemCagrisi: CGFloat = 30, adimKart: CGFloat = 168
         static let galeriAfisEn: CGFloat = 168, galeriAramaEnCok: CGFloat = 360, galeriOynaticiEnCok: CGFloat = 240
         static let kenarDisk: CGFloat = 24, simgeSutunu: CGFloat = 16, durumRozeti: CGFloat = 56, durumRozetiKucuk: CGFloat = 36
-        static let metinSagSutun: CGFloat = 340, metinEditor: CGFloat = 300, metinOnaySutun: CGFloat = 420
+        static let metinSagSutun: CGFloat = 380, metinUyariListesi: CGFloat = 104
         static let metinDarEsik: CGFloat = 980, metinSagSutunDar: CGFloat = 280
         static let sureOlcerEn: CGFloat = 180, sureOlcerBant: CGFloat = 4
         static let sureOlcerIsaretEn: CGFloat = 2, sureOlcerIsaretBoy: CGFloat = 12
         static let notAlani: CGFloat = 56, notYerTutucuYatayPay: CGFloat = 13
-        static let notAlaniEnAz: CGFloat = 300
         static let onayKutusu: CGFloat = 18, metinUyarisininIsareti: CGFloat = 12
         // Bitmiş video stüdyosu
         static let oynaticiEnCok: CGFloat = 620, studyoOynaticiSutunEnAz: CGFloat = 180
@@ -217,6 +236,7 @@ enum Tema {
     }
     enum Sure {
         static let hover = 0.12, secim = 0.22
+        static let kesifGecisi = 0.24, belirsizIlerleme = 1.1, kesifTarama = 2.4
     }
 }
 

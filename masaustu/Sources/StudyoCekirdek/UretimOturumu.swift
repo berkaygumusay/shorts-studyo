@@ -183,6 +183,8 @@ public final class UretimOturumu {
 
     @ObservationIgnored private let api: StudyoAPI
     @ObservationIgnored private let model: StudyoModeli   // güçlü: başarı kapanışları oturum bırakılsa da `yenile()`'yi kaybetmesin
+    private var okunanHataKaydi: IsKaydi?
+    private var hataKontrolOkumasi: YetenekliOkuma<KontrolRaporuV3>?
 
     init(ad: String, api: StudyoAPI, model: StudyoModeli, yukleyici: KayitYukleyici<IsYaniti>, rapor: RaporOturumu) {
         self.ad = ad
@@ -207,12 +209,17 @@ public final class UretimOturumu {
         guard let k = yukleyici.veri?.kayit else { return }
         durdurmaSirasiDegisti()
         surdurIstegi.anahtarDegisti(uretimIstekAnahtari(ad: ad, kayit: k))
-        // Şerit artık raporu sunmuyorsa (iş ilerledi, durum değişti) açık rapor da kapanır; geç gelen durum bile açık bırakmaz.
-        if rapor.acik && serit?.rapor != true { rapor.kapat() }
+        // İş ilerlediyse açık rapor da kapanır.
+        if rapor.acik && !raporDugmesiGorunur { rapor.kapat() }
     }
 
-    /// Ekran bırakılırken: açık görsel yüklemesi iptal edilir.
-    public func kapat() { rapor.kapat() }
+    /// Ekran bırakılırken rapor ve bekleyen kontrol okuması kapatılır.
+    public func kapat() {
+        hataKontrolOkumasi?.durdur()
+        hataKontrolOkumasi = nil
+        okunanHataKaydi = nil
+        rapor.kapat()
+    }
 
     // MARK: Veri
 
@@ -253,6 +260,58 @@ public final class UretimOturumu {
 
     public var gunluk: [Olay] { yukleyici.olaylar }
 
+    // MARK: Hata görünümü
+
+    public var hataGorunur: Bool { kayit?.durum == .hata || kayit?.durum == .goruntuYetersiz }
+
+    public var hataAdimi: Adim? {
+        guard let kayit else { return nil }
+        return kayit.hata?.adim ?? ADIM_SIRASI.first { kayit.adimlar[$0] == .hata }
+    }
+
+    public var hataKontrolKaydi: IsKaydi? {
+        guard hataGorunur, !kilitli, model.yetenek("kontrol_yapisal"),
+              let kayit, kayit.kurcalandi != true,
+              kayit.adimlar[.kontrol] == .hata || kayit.adimlar[.kontrol] == .bitti else { return nil }
+        return kayit
+    }
+
+    public var hataKontrolRaporu: KontrolRaporuV3? {
+        guard let kayit = hataKontrolKaydi, kayit == okunanHataKaydi,
+              let rapor = hataKontrolOkumasi?.deger, rapor.varMi else { return nil }
+        return rapor
+    }
+
+    public func hataKontrolunuGuncelle() {
+        let guncel = hataKontrolKaydi
+        guard guncel != okunanHataKaydi else { return }
+        hataKontrolOkumasi?.durdur()
+        okunanHataKaydi = guncel
+        hataKontrolOkumasi = guncel.map { _ in model.kontrolOkuma(.isKaydi(ad)) }
+        hataKontrolOkumasi?.baslat()
+        if rapor.acik && !raporDugmesiGorunur { rapor.kapat() }
+    }
+
+    public var hataIcinOneri: HataOnerisi? {
+        guard hataGorunur, let kayit else { return nil }
+        if yeniKesifGorunur {
+            return HataOnerisi(aciklama: "Yeni video ile farklı bir konu seçebilirsin.", eylemler: [.yeniKesif])
+        }
+        let adim = hataAdimi
+        let oneri = hataOnerisi(adim: adim, durum: kayit.durum, hataIletisi: kayit.hata?.ileti, kontrol: hataKontrolRaporu)
+        var aciklama = oneri.aciklama
+        var eylemler = oneri.eylemler
+        // Seslendirme tamamlanmadan mevcut Sürdür düğmesi önerinin dışında kalır.
+        if !surdurGorunur || (kayit.asama == .uretim && kayit.adimlar[.seslendir] != .bitti) {
+            eylemler.removeAll { $0 == .surdur }
+            if adim != .kontrol { aciklama = "Günlükte hatanın ayrıntılarını inceleyebilirsin." }
+        } else if adim != .kontrol && kayit.asama == .metinOnayi {
+            aciklama = "Günlüğe bak. Sürdür, metin onayı ekranına döner."
+        }
+        if serit?.rapor == true && !eylemler.contains(.kontrolRaporu) { eylemler.append(.kontrolRaporu) }
+        return HataOnerisi(aciklama: aciklama, eylemler: eylemler)
+    }
+
     // MARK: Kapı etkinliği
 
     public var serit: Serit? { kayit.flatMap(uretimSeridi) }
@@ -277,7 +336,7 @@ public final class UretimOturumu {
     public var surdurEtkin: Bool { surdurGorunur && !kapali }
     public var yeniKesifGorunur: Bool { serit?.eylem == .yeniKesif }
     public var yeniKesifEtkin: Bool { yeniKesifGorunur && !kilitli }
-    public var raporDugmesiGorunur: Bool { serit?.rapor == true }
+    public var raporDugmesiGorunur: Bool { serit?.rapor == true || hataKontrolRaporu != nil }
     /// Görünür hata: iki kapıdan EN YENİSİ (eski bir hata yenisini ya da başarıyı gizlemez/geri getirmez).
     public var hata: String? {
         let adaylar: [(no: Int, ileti: String?)] = [(durdurIstegi.hataNo, durdurIstegi.hata), (surdurIstegi.hataNo, surdurIstegi.hata)]

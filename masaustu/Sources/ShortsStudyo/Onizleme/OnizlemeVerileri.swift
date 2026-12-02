@@ -167,9 +167,11 @@ enum OnizlemeVerileri {
         case silKismi = "sil-kismi"
     }
     static let kenarSenaryolari = KenarBaslangici.allCases.map(\.rawValue)
+    static let kenarGorunumleri: [String: KenarGorunumu] = ["kenar-gizli": .gizli, "kenar-ustte": .ustte]
     static let kenarYetenekleri: Set<String> = ["is_sil", "is_yeniden_adlandir", "paket_sil"]
+    static let anaEtkilesimSenaryolari = ["kabuk", "ana-hover", "ana-oynatma"]
     static let anaSenaryolari = ["ana", "ana-bos", "ana-yukleniyor", "ana-hata", "ana-uzun", "yalniz-bekleyen", "yalniz-suren",
-                                 "palet-sonuc", "palet-bos", "kenar-uzun"] + kenarSenaryolari
+                                 "palet-sonuc", "palet-bos", "kenar-uzun"] + anaEtkilesimSenaryolari + kenarSenaryolari + kenarGorunumleri.keys.sorted()
     static let galeriSenaryolari = ["galeri", "galeri-bos", "galeri-secim", "karsilastir"]
     static let kitaplikSenaryolari = ["stiller", "marka", "muzik", "muzik-bos"]
     static let metinKitaplikSenaryolari = ["metin", "metin-muzik-onay"]
@@ -213,11 +215,21 @@ enum OnizlemeVerileri {
                 guncelleme: zaman, adim: adim, paketli: durum == .bitti ? true : nil)
     }
 
-    /// Önizleme senaryosuna göre `/api/durum` gövdesi; ana sayfa ailesinde değilse nil (fikstür dosyası kullanılır).
+    static let kesifOyunKaresi = isOzeti("is-rdr2-kabin", "RDR2 kabin sesi", rdr2, .bitti, .bitti, "2026-11-24T09:00:00.000Z")
+
+    /// Önizleme senaryosuna göre `/api/durum` gövdesi; senaryonun özel verileri yoksa fikstür dosyası kullanılır.
     static func anaDurum(senaryo: String?) -> DurumYaniti? {
         let rdr2 = Self.rdr2, gta = oyun("Grand Theft Auto VI", "GTA 6"), zelda = oyun("The Legend of Zelda: Tears of the Kingdom", "TotK")
         let elden = oyun("Elden Ring", "Elden Ring"), hades = oyun("Hades II", "Hades II")
         switch anaVeriSenaryosu(senaryo) {
+        case "yeni-kesif":
+            return DurumYaniti(
+                kesifler: [kesifOzeti("kesif-a1", .konuBekliyor, rdr2, "2026-11-25T09:00:00.000Z"),
+                           kesifOzeti("kesif-b2", .turBekliyor, gta, "2026-11-25T08:00:00.000Z"),
+                           kesifOzeti("kesif-c3", .turBekliyor, hades, "2026-11-24T09:30:00.000Z"),
+                           kesifOzeti("kesif-d4", .turBekliyor, elden, "2026-11-22T11:00:00.000Z")],
+                isler: [kesifOyunKaresi, isOzeti("is-gta6-ufo", "GTA 6 UFO", gta, .bitti, .bitti, "2026-11-24T18:00:00.000Z")],
+                sira: Sira(calisan: nil, bekleyenler: []), diskBosGb: 42.5, kilitli: false)
         case "ana", "palet-sonuc", "palet-bos", "galeri", "galeri-secim", "karsilastir":
             return DurumYaniti(
                 kesifler: [kesifOzeti("kesif-a1", .konuBekliyor, rdr2, "2026-11-25T09:00:00.000Z"),
@@ -228,7 +240,7 @@ enum OnizlemeVerileri {
                         isOzeti("is-gta6-yeni", "GTA 6 helikopter", gta, .sirada, .uretim, "2026-11-25T10:00:00.000Z"),
                         isOzeti("is-zelda-kule", "Zelda kule gizemi", zelda, .bekliyor, .metinOnayi, "2026-11-25T07:00:00.000Z"),
                         isOzeti("is-gta6-ufo", "GTA 6 UFO", gta, .bitti, .bitti, "2026-11-24T18:00:00.000Z"),
-                        isOzeti("is-rdr2-kabin", "RDR2 kabin sesi", rdr2, .bitti, .bitti, "2026-11-24T09:00:00.000Z"),
+                        kesifOyunKaresi,
                         isOzeti("is-ufo-2", "GTA 6 UFO görüntüsü", gta, .bitti, .bitti, "2026-11-23T15:00:00.000Z"),
                         isOzeti("is-rdr2-kanit", "RDR2 ayak izi", rdr2, .hata, .uretim, "2026-11-23T10:10:00.000Z", adim: .kontrol),
                         isOzeti("is-elden-golge", "Elden Ring gölge", elden, .durduruldu, .uretim, "2026-11-22T12:00:00.000Z", kesif: "kesif-d4")],
@@ -316,6 +328,10 @@ enum OnizlemeVerileri {
     }
 
     private static func anaVeriSenaryosu(_ senaryo: String?) -> String? {
-        kenarSenaryolari.contains(senaryo ?? "") ? "ana" : senaryo
+        guard let senaryo else { return nil }
+        if anaEtkilesimSenaryolari.contains(senaryo) || kenarSenaryolari.contains(senaryo) || kenarGorunumleri[senaryo] != nil {
+            return "ana"
+        }
+        return senaryo
     }
 }

@@ -97,6 +97,15 @@ public final class TodoOturumu {
     }
 }
 
+/// Etiket varsa başa taşır ve diğer etiketleri kendi sıralarında bırakır.
+public func basaAlinmisSira(_ etiketler: [String], etiket: String) -> [String]? {
+    guard let konum = etiketler.firstIndex(of: etiket) else { return nil }
+    var sira = etiketler
+    let hedef = sira.remove(at: konum)
+    sira.insert(hedef, at: 0)
+    return sira
+}
+
 @MainActor @Observable
 public final class KuyrukOturumu {
     public let okuma: YetenekliOkuma<KuyrukDurumu>
@@ -125,10 +134,26 @@ public final class KuyrukOturumu {
         let hedef = i + (yukari ? -1 : 1)
         guard etiketler.indices.contains(hedef) else { return }
         etiketler.swapAt(i, hedef)
+        sirayiGonder(etiketler)
+    }
+
+    public func basaAl(etiket: String) {
+        guard model.yetenek("kuyruk"), !model.kilitli, !siralama.bekliyor, let liste = okuma.deger else { return }
+        let etiketler = liste.bekleyenler.map(\.etiket)
+        guard let yeni = basaAlinmisSira(etiketler, etiket: etiket), yeni != etiketler else { return }
+        sirayiGonder(yeni, durumuYenile: true)
+    }
+
+    private func sirayiGonder(_ etiketler: [String], durumuYenile: Bool = false) {
         let api = self.api
-        siralama.gonder({ await api.kuyrukSirala(etiketler: etiketler) }) { [weak self] liste in
+        siralama.gonder({ await api.kuyrukSirala(etiketler: etiketler) }) { [weak self, weak model = model] liste in
             self?.okuma.uygula(liste)
             self?.siralama.anahtarDegisti(UUID().uuidString)
+            if durumuYenile {
+                // Uygula, istek sırasında başlayan okumayı iptal eder. O sırada başka kayıtlar kuyruğa girmiş olabilir.
+                self?.okuma.yenile()
+                model?.yenile()
+            }
         }
     }
 }

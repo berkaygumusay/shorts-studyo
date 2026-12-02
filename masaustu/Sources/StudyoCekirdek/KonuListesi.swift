@@ -88,10 +88,18 @@ public func konuKareleri(_ k: Konu, enCok: Int = 3) -> [KonuKaresi] {
     return kareler
 }
 
-public func konuSayilari(_ konular: [Konu]) -> String {
-    let secilebilir = konular.filter { $0.tiklanabilir }.count
-    if secilebilir == 0 { return "\(konular.count) konu, hiçbiri seçilemez" }
-    return "\(konular.count) konu, \(secilebilir) seçilebilir"
+/// İki grup da sunucudan gelen sırayı korur.
+public func konuGruplari(_ konular: [Konu]) -> (secilebilir: [Konu], secilemez: [Konu]) {
+    var secilebilir: [Konu] = []
+    var secilemez: [Konu] = []
+    for konu in konular {
+        if konu.tiklanabilir {
+            secilebilir.append(konu)
+        } else {
+            secilemez.append(konu)
+        }
+    }
+    return (secilebilir, secilemez)
 }
 
 /// Kullanıcı devam edeceği konunun ayrıntısını (kaynaklarını) görmeden devam edemez.

@@ -1,0 +1,21 @@
+{
+  "iddialar": [
+    { "iddia": "The cabin sits above Lake Isabella, past the frozen pass", "durum": "kanit", "kaynak": "abcdefghijk", "zaman": 12.5, "url": null, "cumleler": [1] },
+    { "iddia": "A low humming is heard near the cabin and stops when you enter", "durum": "kanit", "kaynak": "abcdefghijk", "zaman": 47, "url": null, "cumleler": [2, 3] },
+    { "iddia": "The floor carries the same symbol as the Annesburg mine", "durum": "kanit", "kaynak": "lmnopqrstuv", "zaman": 183.4, "url": null, "cumleler": [4] },
+    { "iddia": "A hidden audio file matches the humming", "durum": "kanit", "kaynak": "lmnopqrstuv", "zaman": 305, "url": null, "cumleler": [5] },
+    { "iddia": "It only happens at exactly midnight", "durum": "bilinmiyor", "kaynak": null, "zaman": null, "url": null, "cumleler": [2] },
+    { "iddia": "Rockstar has never explained the file", "durum": "bilinmiyor", "kaynak": null, "zaman": null, "url": null, "cumleler": [6] }
+  ],
+  "cumleler": [
+    "There is a spot in Red Dead Redemption 2 that almost nobody ever finds.",
+    "High above Lake Isabella, past the frozen pass, a lone cabin sits with its door half open.",
+    "Players who wait there at exactly midnight hear a low humming that is not part of the soundtrack.",
+    "The sound grows louder the closer you walk, and it stops completely when you step inside.",
+    "The floorboards are scratched with the same symbol seen near the Annesburg mine.",
+    "Dataminers found a hidden audio file that matches the humming, but the game never plays it on its own.",
+    "Nobody at Rockstar has explained why it exists.",
+    "So is it a leftover from a cut mission, or something the developers wanted us to hunt for?",
+    "Watch the full clip and judge for yourself."
+  ]
+}

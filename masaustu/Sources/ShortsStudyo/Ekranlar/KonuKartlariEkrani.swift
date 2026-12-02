@@ -6,8 +6,9 @@ struct KonuKartlariEkrani: View {
     let kesif: Kesif
 
     @Environment(\.sayfaPayi) private var sayfaPayi
-    @State private var suzgec: KonuSuzgeci = .hepsi
+    @Environment(\.onizlemeSecilemezKonularAcik) private var onizlemeSecilemezKonularAcik
     @State private var siralama: KonuSiralamasi = .onerilen
+    @State private var secilemezAcik: Bool?
     @State private var incelenen: String?
     @State private var ayrintiAcik = false
 
@@ -58,43 +59,37 @@ struct KonuKartlariEkrani: View {
     }
 
     private var konuListesiAlani: some View {
-        let liste = konuListesi(kesif.konular, suzgec: suzgec, siralama: siralama)
+        let gruplar = konuGruplari(kesif.konular)
+        let secilebilir = konuListesi(gruplar.secilebilir, suzgec: .hepsi, siralama: siralama)
 
         return KaydirmaAlani {
             VStack(alignment: .leading, spacing: Tema.Bosluk.l) {
                 ustBolum
-                if !tiklanabilirKonuVar(kesif) {
-                    BilgiKutusu(metin: "İki kaynaklı konu bulunamadı.")
-                    Button { oturum.yeniKesif(ayniOyunla: true) } label: {
-                        Text(verbatim: "Aynı oyunla yeni video")
+
+                VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+                    HStack(spacing: Tema.Bosluk.m) {
+                        SayfaBolumu(metin: "Seçilebilir (\(secilebilir.count))")
+                        Spacer()
+                        siralamaMenusu
                     }
-                    .dugme(.ikincil, .orta)
+                    if secilebilir.isEmpty {
+                        HStack(spacing: Tema.Bosluk.m) {
+                            Text(verbatim: "Seçilebilir konu yok")
+                                .font(Tema.Yazi.govde).foregroundStyle(Tema.ortaGumus)
+                                .lineLimit(1)
+                            Spacer()
+                            Button { oturum.yeniKesif(ayniOyunla: true) } label: {
+                                Text(verbatim: "Aynı oyunla yeni video")
+                            }
+                            .dugme(.ikincil, .orta)
+                        }
+                    } else {
+                        konuIzgarasi(secilebilir)
+                    }
                 }
 
-                if !liste.isEmpty {
-                    LazyVGrid(
-                        columns: [GridItem(.adaptive(minimum: Tema.Boy.konuKartEnAz), spacing: Tema.Boy.oluk, alignment: .top)],
-                        alignment: .leading,
-                        spacing: Tema.Boy.oluk
-                    ) {
-                        ForEach(liste, id: \.aday) { k in
-                            KonuKarti(
-                                konu: k,
-                                secili: oturum.seciliKonu == k.aday,
-                                incelenen: incelenen == k.aday
-                            ) {
-                                incelenen = k.aday
-                                oturum.konuIsaretle(k)
-                            }
-                        }
-                    }
-                    .focusSection()
-                } else if !kesif.konular.isEmpty {
-                    BosDurum(
-                        simge: "line.3.horizontal.decrease.circle",
-                        baslik: "Seçilebilir konu yok",
-                        aciklama: "Bütün konuları görmek için Hepsi'ni seç."
-                    )
+                if !gruplar.secilemez.isEmpty {
+                    secilemezBolumu(gruplar.secilemez, baslangictaAcik: secilebilir.isEmpty || onizlemeSecilemezKonularAcik)
                 }
 
                 if !kesif.reddedilen.isEmpty { reddedilen }
@@ -106,30 +101,47 @@ struct KonuKartlariEkrani: View {
     }
 
     private var ustBolum: some View {
-        VStack(alignment: .leading, spacing: Tema.Bosluk.l) {
-            VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
-                Text(verbatim: "Bir konu seç")
-                    .font(Tema.Yazi.baslik1).foregroundStyle(Tema.parlak)
-                    .accessibilityAddTraits(.isHeader)
-                HStack(alignment: .firstTextBaseline, spacing: Tema.Bosluk.m) {
-                    Text(verbatim: oyunVeTur)
-                        .font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
-                    Spacer()
-                    Text(verbatim: konuSayilari(kesif.konular))
-                        .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
+        VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+            Text(verbatim: "Bir konu seç")
+                .font(Tema.Yazi.baslik1).foregroundStyle(Tema.parlak)
+                .accessibilityAddTraits(.isHeader)
+            Text(verbatim: oyunVeTur)
+                .font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+                .lineLimit(1)
+        }
+    }
+
+    private func konuIzgarasi(_ konular: [Konu]) -> some View {
+        LazyVGrid(
+            columns: [GridItem(.adaptive(minimum: Tema.Boy.konuKartEnAz), spacing: Tema.Boy.oluk, alignment: .top)],
+            alignment: .leading,
+            spacing: Tema.Boy.oluk
+        ) {
+            ForEach(konular, id: \.aday) { k in
+                KonuKarti(
+                    konu: k,
+                    secili: oturum.seciliKonu == k.aday,
+                    incelenen: incelenen == k.aday
+                ) {
+                    incelenen = k.aday
+                    oturum.konuIsaretle(k)
                 }
             }
-
-            HStack {
-                Segment(
-                    secenekler: KonuSuzgeci.allCases.map { (deger: $0, baslik: $0.baslik) },
-                    secim: $suzgec,
-                    etiket: "Konu süzgeci"
-                )
-                Spacer()
-                siralamaMenusu
-            }
         }
+        .focusSection()
+    }
+
+    private func secilemezBolumu(_ konular: [Konu], baslangictaAcik: Bool) -> some View {
+        let acik = Binding<Bool>(
+            get: { secilemezAcik ?? baslangictaAcik },
+            set: { secilemezAcik = $0 }
+        )
+        return DisclosureGroup(isExpanded: acik) {
+            konuIzgarasi(konular)
+        } label: {
+            Text(verbatim: "Seçilemez konular (\(konular.count))")
+        }
+        .disclosureGroupStyle(TemaAcilirStili())
     }
 
     private var oyunVeTur: String {
@@ -217,6 +229,7 @@ struct KonuKartlariEkrani: View {
             devamEtkin: oturum.devamEtkin,
             ayrintiGorunur: ayrintiGorunur
         ))
+        .focusable(false)
     }
 }
 
@@ -337,9 +350,9 @@ private struct KonuAyrintisi<Devam: View>: View {
     private var devamBolgesi: some View {
         VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
             KonuHatalari(oturum: oturum)
-            Text(verbatim: "Devam edince kaynak videolar indirilir ve anlatım metni yazılır. Üretim, metni onaylamadan başlamaz.")
+            Text(verbatim: "Kaynaklar indirilir; üretim metin onayından sonra başlar.")
                 .font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
-                .fixedSize(horizontal: false, vertical: true)
+                .lineLimit(1)
             devamDugmesi
         }
         .padding(Tema.Bosluk.l)

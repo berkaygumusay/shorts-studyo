@@ -35,47 +35,147 @@ struct AnaPencere: View {
     }
 }
 
+@MainActor
 private struct KabukIcerigi: View {
     let uygulama: UygulamaModeli
     let model: StudyoModeli
     @Namespace private var kapsam
+    @State private var kenarKapatma: Task<Void, Never>?
     @Environment(\.resetFocus) private var odakSifirla
 
     var body: some View {
         let kilitli = uygulama.kilitli
         let paletAcik = uygulama.paletGorunur
         let bolumler = kenarBolumleri(durum: model.durum, paketler: model.paketListesi.paketler)   // bir kez; kenar ve üst çubuk paylaşır
-        let rapor = kilitli ? nil : model.seciliRapor.flatMap { $0.acik ? $0 : nil }
+        let rapor: RaporOturumu? = kilitli ? nil : model.seciliRapor.flatMap { (oturum: RaporOturumu) -> RaporOturumu? in
+            oturum.acik ? oturum : nil
+        }
         let silme = kilitli ? nil : model.silmeOnayi
-        let silmeAcik = silme != nil
-        let kabukEngelli = kilitli || paletAcik || rapor != nil || silmeAcik
+        let kabukEngelli = kilitli || paletAcik || rapor != nil || silme != nil
+        let gorunum = kenarGorunumu(sabit: uygulama.kenarSabit, gecici: uygulama.kenarGecici && !kabukEngelli)
         ZStack {
-            // Sabit genişlikli kenar + içerik. (`NavigationSplitView`'in AppKit kenar malzemesi ekran dışı çizimde
-            // yakalanmıyor ve rengi `Tema`'dan gelmiyor; bu yüzden düz bir HStack.)
-            HStack(spacing: 0) {
-                KenarListe(uygulama: uygulama, model: model, bolumler: bolumler)
-                    .frame(width: Tema.Boy.kenarGenislik)
-                    .background { KenarArkaplani() }
-                Rectangle().fill(Tema.cizgi).frame(width: 1)
-                Detay(uygulama: uygulama, model: model, bolumler: bolumler)
+            KabukDuzeni(
+                uygulama: uygulama, model: model, bolumler: bolumler, gorunum: gorunum,
+                engelli: kabukEngelli, kapsam: kapsam, kenarHover: kenarHover
+            )
+            ModalKatmanlar(
+                uygulama: uygulama, model: model, paletAcik: paletAcik && !kilitli,
+                rapor: rapor, silme: silme, kilitli: kilitli
+            )
+        }
+        .onChange(of: gorunum) { (_: KenarGorunumu, yeni: KenarGorunumu) in
+            if yeni != .ustte {
+                kenarKapatma?.cancel()
+                kenarKapatma = nil
             }
-            .focusScope(kapsam)
-            .ignoresSafeArea()
-            .disabled(kabukEngelli)
-            .allowsHitTesting(!kabukEngelli)
-            .accessibilityHidden(kabukEngelli)
+        }
+        .onChange(of: kabukEngelli, initial: true) { (onceki: Bool, engelli: Bool) in
+            if engelli { uygulama.kenarGeciciKapat() }
+            else if onceki { odakSifirla(in: kapsam) }
+        }
+        .onDisappear {
+            kenarKapatma?.cancel()
+            uygulama.kenarGeciciKapat()
+        }
+    }
 
-            if paletAcik && !kilitli {
-                KomutPaleti(uygulama: uygulama, model: model)
-                    .disabled(silmeAcik)
-                    .allowsHitTesting(!silmeAcik)
-                    .accessibilityHidden(silmeAcik)
+    private func kenarHover(_ icinde: Bool) {
+        kenarKapatma?.cancel()
+        kenarKapatma = nil
+        guard !icinde, uygulama.kenarGecici else { return }
+        kenarKapatma = Task<Void, Never> { @MainActor [uygulama] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            uygulama.kenarGeciciKapat()
+        }
+    }
+}
+
+@MainActor
+private struct KabukDuzeni: View {
+    let uygulama: UygulamaModeli
+    let model: StudyoModeli
+    let bolumler: KenarBolumleri
+    let gorunum: KenarGorunumu
+    let engelli: Bool
+    let kapsam: Namespace.ID
+    let kenarHover: @MainActor (Bool) -> Void
+    @Environment(\.accessibilityReduceMotion) private var hareketiAzalt
+
+    var body: some View {
+        let animasyon: Animation? = hareketiAzalt ? nil : Tema.Hareket.yay
+        let cikisEylemi: (() -> Void)? = gorunum == .ustte ? { uygulama.kenarGeciciKapat() } : nil
+        HStack(spacing: 0) {
+            if gorunum == .sutun {
+                kenarSutunu
             }
-            if let r = rapor {
-                KontrolRaporu(rapor: r) { r.kapat() }
-                    .disabled(silmeAcik)
-                    .allowsHitTesting(!silmeAcik)
-                    .accessibilityHidden(silmeAcik)
+            Detay(uygulama: uygulama, model: model, bolumler: bolumler, kenarGorunumu: gorunum)
+        }
+        .overlay(alignment: .leading) { kenarKaplamasi }
+        .animation(animasyon, value: gorunum)
+        .onExitCommand(perform: cikisEylemi)
+        .focusScope(kapsam)
+        .ignoresSafeArea()
+        .disabled(engelli)
+        .allowsHitTesting(!engelli)
+        .accessibilityHidden(engelli)
+    }
+
+    @ViewBuilder private var kenarSutunu: some View {
+        KenarListe(uygulama: uygulama, model: model, bolumler: bolumler)
+            .frame(width: Tema.Boy.kenarGenislik)
+            .background { KenarArkaplani() }
+        Rectangle().fill(Tema.cizgi).frame(width: 1)
+    }
+
+    @ViewBuilder private var kenarKaplamasi: some View {
+        if gorunum == .ustte {
+            kenarUstKatmani
+        } else if gorunum == .gizli && !engelli {
+            kenarAlgiSeridi
+        }
+    }
+
+    @ViewBuilder private var kenarUstKatmani: some View {
+        KenarListe(uygulama: uygulama, model: model, bolumler: bolumler)
+            .frame(width: Tema.Boy.kenarGenislik)
+            .frame(maxHeight: .infinity)
+            .background(Tema.yuzey1)
+            .overlay(alignment: .trailing) { Rectangle().fill(Tema.cizgi).frame(width: 1) }
+            .shadow(color: Tema.golge.opacity(0.4), radius: 24, x: 8)
+            .onHover { (icinde: Bool) in kenarHover(icinde) }
+            .transition(MoveTransition(edge: .leading))
+    }
+
+    @ViewBuilder private var kenarAlgiSeridi: some View {
+        Color.clear
+            .frame(width: Tema.Boy.kenarAlgilama)
+            .contentShape(Rectangle())
+            .accessibilityHidden(true)
+            .onHover { (icinde: Bool) in
+                if icinde { uygulama.kenarGeciciAc() }
+            }
+    }
+}
+
+@MainActor
+private struct ModalKatmanlar: View {
+    let uygulama: UygulamaModeli
+    let model: StudyoModeli
+    let paletAcik: Bool
+    let rapor: RaporOturumu?
+    let silme: SilmeOturumu?
+    let kilitli: Bool
+
+    private var silmeAcik: Bool { silme != nil }
+
+    var body: some View {
+        Group {
+            if paletAcik {
+                paletKatmani
+            }
+            if let rapor {
+                raporKatmani(rapor)
             }
             if let silme {
                 SilmeOnaySayfasi(oturum: silme, kapat: model.silmeyiKapat)
@@ -84,9 +184,20 @@ private struct KabukIcerigi: View {
                 KilitPerdesi(neden: model.durum?.kilitNedeni)
             }
         }
-        .onChange(of: kabukEngelli) { _, engelli in
-            if !engelli { odakSifirla(in: kapsam) }
-        }
+    }
+
+    @ViewBuilder private var paletKatmani: some View {
+        KomutPaleti(uygulama: uygulama, model: model)
+            .disabled(silmeAcik)
+            .allowsHitTesting(!silmeAcik)
+            .accessibilityHidden(silmeAcik)
+    }
+
+    private func raporKatmani(_ rapor: RaporOturumu) -> some View {
+        KontrolRaporu(rapor: rapor) { rapor.kapat() }
+            .disabled(silmeAcik)
+            .allowsHitTesting(!silmeAcik)
+            .accessibilityHidden(silmeAcik)
     }
 }
 
@@ -94,6 +205,7 @@ private struct Detay: View {
     let uygulama: UygulamaModeli
     let model: StudyoModeli
     let bolumler: KenarBolumleri
+    let kenarGorunumu: KenarGorunumu
 
     var body: some View {
         GeometryReader { g in
@@ -104,7 +216,7 @@ private struct Detay: View {
 
     private func icerik(pay sayfaPayiAyar: CGFloat) -> some View {
         VStack(spacing: 0) {
-            UstCubuk(uygulama: uygulama, model: model, bolumler: bolumler)
+            UstCubuk(uygulama: uygulama, model: model, bolumler: bolumler, kenarGorunumu: kenarGorunumu)
             if model.seritGorunur { AdimSeridi(konum: model.seritKonumu, tamam: seritTamam(rota: model.rota, durum: model.durum)) }
             let u = kabukUyarilari(durum: model.durum, ulasilamiyor: model.ulasilamiyor, hata: model.hata)
             // Ana sayfada disk ve ulaşılamıyor nedeni kahramanın altında bir kez yazılır; kabuk satırı yinelenmez (sunucu hatası görünür kalır).
@@ -118,7 +230,7 @@ private struct Detay: View {
                 }
                 .padding(.horizontal, sayfaPayiAyar).padding(.top, Tema.Bosluk.m).padding(.bottom, Tema.Bosluk.s)
             }
-            EkranYonlendirici(model: model) { uygulama.git($0) }
+            EkranYonlendirici(model: model, uygulama: uygulama)
         }
         .background(Tema.zemin)
         // Eylem hatası yalnız gösterildiği ekrana aittir: gezinme ya da model değişimi (sunucu yeniden denemesi) onu siler.

@@ -10,7 +10,7 @@ struct AjanModelleriBolumu: View {
         case .gizli:
             EmptyView()
         case .yukleniyor:
-            bolum { Text(verbatim: "Yükleniyor…").font(Tema.Yazi.govde).foregroundStyle(Tema.acik) }
+            bolum { Text(verbatim: "Yükleniyor…").font(Tema.Yazi.ikincil).foregroundStyle(Tema.acik) }
         case .hata(let ileti):
             bolum { UyariSatiri(metin: ileti) }
         case .hazir(let a):
@@ -47,9 +47,12 @@ struct AjanModelleriBolumu: View {
 
     private func satir<C: View>(_ ad: String, @ViewBuilder _ secici: () -> C) -> some View {
         HStack {
-            Text(verbatim: ad).font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
+            Text(verbatim: ad).font(Tema.Yazi.ikincil).foregroundStyle(Tema.acik)
             Spacer(minLength: Tema.Bosluk.m)
-            secici().frame(width: Tema.Boy.ayarlarSeciciEn, alignment: .trailing)
+            secici()
+                .font(Tema.Yazi.ikincil)
+                .controlSize(.regular)
+                .frame(width: Tema.Boy.ayarlarSeciciEn, alignment: .trailing)
         }
     }
 }

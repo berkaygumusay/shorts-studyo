@@ -151,7 +151,7 @@ private enum Bicimleyiciler {
 }
 
 /// Sunucu zaman damgası (ISO 8601, kesirli saniye olsun olmasın); çözülemezse nil.
-func isoTarih(_ iso: String) -> Date? {
+public func isoTarih(_ iso: String) -> Date? {
     Bicimleyiciler.ms.date(from: iso) ?? Bicimleyiciler.tam.date(from: iso)
 }
 

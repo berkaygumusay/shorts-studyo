@@ -36,6 +36,41 @@ public enum DurdurSonucu: Equatable, Sendable {
     case hata(durum: Int, ileti: String)
 }
 
+public struct KanitDefteri: Decodable, Equatable, Sendable {
+    public let iddialar: [KanitIddiasi]
+    public let cumleler: [String]
+
+    enum CodingKeys: String, CodingKey { case iddialar, cumleler }
+
+    public init(from decoder: Decoder) throws {
+        let kutu = try decoder.container(keyedBy: CodingKeys.self)
+        iddialar = kutu.b4Dizisi(KanitIddiasi.self, forKey: .iddialar)
+        let cumleler = (try? kutu.decode([B4DiziOgesi<String>].self, forKey: .cumleler)) ?? []
+        self.cumleler = cumleler.map { $0.deger ?? "" }
+    }
+}
+
+public struct KanitIddiasi: Decodable, Equatable, Sendable {
+    public let iddia: String
+    public let durum: IddiaDurumu
+    public let kaynak: String?
+    public let zaman: Double?
+    public let url: String?
+    public let cumleler: [Int]
+
+    enum CodingKeys: String, CodingKey { case iddia, durum, kaynak, zaman, url, cumleler }
+
+    public init(from decoder: Decoder) throws {
+        let kutu = try decoder.container(keyedBy: CodingKeys.self)
+        iddia = try kutu.decode(String.self, forKey: .iddia)
+        durum = (try? kutu.decode(IddiaDurumu.self, forKey: .durum)) ?? .bilinmiyor
+        kaynak = try? kutu.decode(String.self, forKey: .kaynak)
+        zaman = try? kutu.decode(Double.self, forKey: .zaman)
+        url = try? kutu.decode(String.self, forKey: .url)
+        cumleler = kutu.b4Dizisi(Int.self, forKey: .cumleler)
+    }
+}
+
 public struct YayinPaketi: Codable, Equatable, Sendable {
     public var basliklar: [String]
     public var aciklama: String?

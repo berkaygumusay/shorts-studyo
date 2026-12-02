@@ -2,8 +2,10 @@ import SwiftUI
 
 /// İmza öğe: 2 pt parlak gümüş dikey çizgi (playhead).
 struct OynatmaCizgisi: View {
+    var kalinlik = Tema.Boy.playheadKalinlik
+
     var body: some View {
-        Capsule().fill(Tema.parlak).frame(width: Tema.Boy.playheadKalinlik).accessibilityHidden(true)
+        Capsule().fill(Tema.parlak).frame(width: kalinlik).accessibilityHidden(true)
     }
 }
 

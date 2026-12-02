@@ -3,7 +3,7 @@ import AppKit
 import StudyoCekirdek
 
 // `ShortsStudyo --onizleme <ad> <png>`: bir ekranı fikstürle ekran dışı pencerede çizip PNG'ye yazar.
-// Gerçek sunucu, `Istemci` ya da `UserDefaults.standard` yoktur; fikstür `<depo>/masaustu/Ornekler`'den okunur.
+// Sahte sunucu ve istemciyle çalışır, ayarlar bellekte kalır. Fikstür `<depo>/masaustu/Ornekler`'den okunur.
 
 /// Önizleme sahte süreci: hemen `.hazir` (ya da verilen çıktıyla `.cikti`) olayı verir.
 private final class OnizlemeSureci: SunucuSureciArayuzu, @unchecked Sendable {
@@ -69,7 +69,7 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     let klasor: URL
     let kilitli: Bool
     let diskGb: Double
-    /// Keşif ekranı senaryosu: nil/"konu" (konu_bekliyor), "tur", "calisiyor" (taraniyor + olaylar), "hata".
+    /// Keşif ekranı senaryosu: "tur", "calisiyor" (taraniyor + olaylar), "hata" (taraniyor → hata).
     let senaryo: String?
     private var bittiSenaryosu: String? {
         OnizlemeVerileri.bittiBaslangiclari[senaryo ?? ""] == nil ? senaryo : "bitti"
@@ -77,6 +77,12 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     private var kenarSenaryosu: Bool { OnizlemeVerileri.kenarSenaryolari.contains(senaryo ?? "") }
     private let silmeKilidi = NSLock()
     private var silinenIs: String?
+    private let kesifHataKilidi = NSLock()
+    private var kesifHatali = false
+    private let kesifOlusturma = Date.now.addingTimeInterval(-72).ISO8601Format()
+    private let uretimOnizlemeBaslangici = Date.now
+
+    func kesifHatasiniGoster() { kesifHataKilidi.withLock { kesifHatali = true } }
     /// "ulasilamiyor": ilk durum okuması geçer, sonrakiler sunucuya ulaşılamıyormuş gibi döner.
     private let kesildi = KesildiBayragi()
 
@@ -91,7 +97,7 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         switch senaryo {
         case "tur": return .turBekliyor
         case "calisiyor": return .taraniyor
-        case "hata": return .hata
+        case "hata": return kesifHataKilidi.withLock { kesifHatali ? .hata : .taraniyor }
         case "tur-uzun": return .turBekliyor
         case "sirada": return .taraniyor
         case "oyun-secimi": return .oyunBekliyor
@@ -142,7 +148,7 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
                 d.isler[0].asama = .bitti
                 d.isler[0].durum = .bitti
                 d.sira = Sira(calisan: nil, bekleyenler: [])
-            case "uretim-hata", "rapor":
+            case "uretim-hata", "uretim-kontrol-hata", "rapor":
                 d.isler[0].durum = .hata
                 d.sira = Sira(calisan: nil, bekleyenler: [])
             default: break
@@ -150,6 +156,10 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         }
         d.isler.append(IsOzeti(ad: "is-rdr2-kanit", aday: "aday-3", baslik: "RDR2 ayak izi", tur: "gizem", oyun: rdr2, kesif: "kesif-20261123-a1",
                                asama: .uretim, durum: .hata, guncelleme: "2026-11-23T10:10:00.000Z"))
+        switch senaryo {
+        case "tur", "calisiyor", "hata", "sirada": d.isler.append(OnizlemeVerileri.kesifOyunKaresi)
+        default: break
+        }
         if !d.kesifler.isEmpty { d.kesifler[0].durum = senaryoDurumu }
         if senaryo == "oyun-secimi", !d.kesifler.isEmpty { d.kesifler[0].oyun = nil; d.kesifler[0].girdi = "gta" }
         if senaryo == "tur-uzun", !d.kesifler.isEmpty { d.kesifler[0].oyun = OnizlemeVerileri.turUzun().oyun; d.kesifler[0].girdi = "zelda totk" }
@@ -175,7 +185,8 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
             if senaryo != "tur" {
                 k.secilenTur = "gizem"
                 k.durum = senaryoDurumu
-                if senaryo == "hata" { k.hata = "Ajan 120 sn içinde yanıt vermedi; keşif yarıda kaldı" }
+                k.olusturma = kesifOlusturma
+                if k.durum == .hata { k.hata = "Tarama aşaması başarısız: tarama dosyası okunamadı." }
             }
             return .tamam(durum: d, veri: k)
         default:
@@ -195,17 +206,28 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
             y.muzik = IsMuzigi(kimlik: "m-ornek00001", ad: "Örnek parça", gecici: false)
             return .tamam(durum: d, veri: y)
         case "bitti-dar": return oku("is-bitti.json", IsYaniti.self)
-        case "uretim-hata", "rapor":
+        case "uretim-hata", "uretim-kontrol-hata", "rapor":
             guard case .tamam(let d, var y) = oku("is-uretim.json", IsYaniti.self) else { return oku("is-uretim.json", IsYaniti.self) }
             y.kayit.durum = .hata
-            y.kayit.adimlar[.kur] = .bitti
-            y.kayit.adimlar[.kontrol] = .hata
-            y.kayit.tukendi = true
-            y.kayit.kontrolTuru = 3
-            y.kayit.hata = IsHatasi(adim: .kontrol, ileti: "kontrol 3 turda geçmedi: ses seviyesi ve kare netliği")
-            y.kontrolRaporu = UretimOrnegi.rapor
+            if senaryo == "uretim-hata" {
+                y.kayit.adimlar[.kur] = .hata
+                y.kayit.hata = IsHatasi(adim: .kur, ileti: UretimOrnegi.renderHatasi)
+            } else {
+                y.kayit.adimlar[.kur] = .bitti
+                y.kayit.adimlar[.kontrol] = .hata
+                y.kayit.tukendi = true
+                y.kayit.kontrolTuru = 3
+                y.kayit.hata = IsHatasi(adim: .kontrol, ileti: "kontrol geçmedi (3 tur)")
+                let rapor = await kontrolRaporu(kaynak: .isKaydi(ad))
+                y.kontrolRaporu = rapor.veri.map(UretimOrnegi.raporMetni)
+            }
             return .tamam(durum: d, veri: y)
-        case "uretim": return oku("is-uretim.json", IsYaniti.self)
+        case "uretim":
+            let sonuc = oku("is-uretim.json", IsYaniti.self)
+            guard case .tamam(let durum, var yanit) = sonuc else { return sonuc }
+            yanit.kayit.adimlar[.kur] = .bitti
+            yanit.kayit.adimlar[.kontrol] = .suruyor
+            return .tamam(durum: durum, veri: yanit)
         default: break
         }
         guard let s = senaryo, s.hasPrefix("metin") else { return oku("is-uretim.json", IsYaniti.self) }
@@ -301,7 +323,7 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         let uretim: Set<String> = ["asama_sureleri", "kontrol_yapisal", "cekimler"]
         let planlama: Set<String> = ["todolar", "kuyruk"]
         let bitti = planlama.union(["yayin_paketi", "varyantlar", "cekim_yeniden", "muzik_degistir"])
-        if kenarSenaryosu {
+        if kenarSenaryosu || OnizlemeVerileri.anaEtkilesimSenaryolari.contains(senaryo ?? "") {
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: planlama.union(OnizlemeVerileri.kenarYetenekleri)))
         }
         switch bittiSenaryosu {
@@ -309,11 +331,13 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: kitaplik))
         case "marka", "metin", "metin-muzik-onay":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: kitaplik.union(["sfx_otomatik"])))
+        case "metin-kanit-bagi":
+            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: ["kanit_defteri"]))
         case "bitti":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: uretim.union(kitaplik).union(bitti).union(["sfx_otomatik"])))
         case "bitti-dar":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: uretim.union(bitti)))
-        case "uretim", "uretim-hata", "rapor", "paket":
+        case "uretim", "uretim-hata", "uretim-kontrol-hata", "rapor", "paket":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: uretim))
         case "ana", "todolar", "kuyruk", "todolar-bos":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: planlama))
@@ -325,10 +349,27 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
             return .hata(durum: 404, ileti: Self.yok)
         }
     }
-    func isSureleri(ad: String) async -> ApiSonuc<AsamaSureleri> { oku("v3/is-sureler.json", AsamaSureleri.self) }
+    func isSureleri(ad: String) async -> ApiSonuc<AsamaSureleri> {
+        let sonuc = oku("v3/is-sureler.json", AsamaSureleri.self)
+        guard senaryo == "uretim", case .tamam(let durum, var sureler) = sonuc,
+              let suren = sureler.adimlar.last(where: { $0.sonuc == "suruyor" }),
+              let baslangic = isoTarih(suren.baslangic) else { return sonuc }
+        let fark = uretimOnizlemeBaslangici.timeIntervalSince(baslangic)
+        sureler.adimlar = sureler.adimlar.map { kayit in
+            var yeni = kayit
+            if let zaman = isoTarih(kayit.baslangic) { yeni.baslangic = zaman.addingTimeInterval(fark).ISO8601Format() }
+            if let bitis = kayit.bitis, let zaman = isoTarih(bitis) { yeni.bitis = zaman.addingTimeInterval(fark).ISO8601Format() }
+            return yeni
+        }
+        return .tamam(durum: durum, veri: sureler)
+    }
     func kontrolRaporu(kaynak: MedyaKaynagi) async -> ApiSonuc<KontrolRaporuV3> {
         if senaryo == "karsilastir", case .paket = kaynak { return .hata(durum: 404, ileti: Self.yok) }
-        return oku("v3/kontrol.json", KontrolRaporuV3.self)
+        let sonuc = oku("v3/kontrol.json", KontrolRaporuV3.self)
+        if senaryo == "uretim-kontrol-hata" || senaryo == "rapor", case .tamam(let durum, let rapor) = sonuc {
+            return .tamam(durum: durum, veri: UretimOrnegi.kontrolHatasi(rapor))
+        }
+        return sonuc
     }
     func cekimler(ad: String) async -> ApiSonuc<CekimListesi> {
         let sonuc = oku("v3/cekimler.json", CekimListesi.self)
@@ -341,6 +382,11 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         guard case .tamam(let d, var paket) = sonuc else { return sonuc }
         paket.kapakAdaylari.append(contentsOf: OnizlemeVerileri.ekKapakAdaylari)
         return .tamam(durum: d, veri: paket)
+    }
+
+    func kanitDefteri(ad: String) async -> ApiSonuc<KanitDefteri> {
+        guard senaryo == "metin-kanit-bagi", ad == MetinOrnegi.ad else { return .hata(durum: 404, ileti: Self.yok) }
+        return oku("v3/kanit.json", KanitDefteri.self)
     }
     func muzikDegisimi(ad: String) async -> ApiSonuc<DegisimDurumu> {
         if senaryo == "bitti-muzik" {
@@ -418,35 +464,56 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     func medyaCerezi() -> HTTPCookie? { nil }
     func olayKaynagi(yol: OlayYolu) -> OlayKaynagi? {
         switch (senaryo, yol) {
-        case ("calisiyor", _): return OnizlemeOlayKaynagi()
-        case ("uretim", .isKaydi): return OnizlemeOlayKaynagi(ilet: UretimOrnegi.olaylar, tur: "adim", adim: "kur")
-        case ("uretim-hata", .isKaydi), ("rapor", .isKaydi): return OnizlemeOlayKaynagi(ilet: UretimOrnegi.hataOlaylari, tur: "motor")
+        case ("calisiyor", .kesif): return OnizlemeOlayKaynagi()
+        case ("uretim", .isKaydi): return OnizlemeOlayKaynagi(ilet: UretimOrnegi.olaylar)
+        case ("uretim-hata", .isKaydi): return OnizlemeOlayKaynagi(ilet: UretimOrnegi.renderHataOlaylari)
+        case ("uretim-kontrol-hata", .isKaydi), ("rapor", .isKaydi):
+            return OnizlemeOlayKaynagi(ilet: UretimOrnegi.kontrolHataOlaylari)
         default: return nil
         }
     }
 }
 
-/// Üretim önizlemesi: motor günlüğü satırları ve kontrol raporu (uzun, çok satırlı).
+/// Üretim önizlemesinin motor günlüğü ve yapılandırılmış örnekten türetilen hata raporu.
 private enum UretimOrnegi {
     static let olaylar = [
         "sahne 4/7 · panel katmanı",
         "sahne 5/7 · sayaç",
         "ses karıştırılıyor −14 LUFS",
+        "Kontrol başladı",
     ]
-    static let hataOlaylari = [
-        "kontrol turu 3 başladı",
-        "ses seviyesi −9.4 LUFS: hedefin dışında",
-        "kare netliği: 2 kare bulanık",
+    static let renderHatasi = "ffmpeg renderı tamamlayamadı.\nÇıkış dosyası yazılırken G/Ç hatası oluştu."
+    static let renderHataOlaylari = [
+        "Render başladı",
+        "sahne 5/7 · sayaç",
+        "ffmpeg: çıkış dosyası yazılırken G/Ç hatası oluştu",
     ]
-    static let rapor = """
-    Kontrol turu 3 / 3
-    ✓ süre: 38.2 sn (hedef 30–45 sn)
-    ✓ çözünürlük: 1080×1920
-    ✕ ses seviyesi: −9.4 LUFS (hedef −14 ± 1)
-    ✕ kare netliği: 2 kare bulanık (3.5 sn, 12.1 sn)
-    ✓ altyazı sığması: tüm satırlar güvenli alanda
-    ✓ sessizlik: en uzun boşluk 0.4 sn
-    """
+    static let kontrolHataOlaylari = [
+        "Kontrol turu 3 başladı",
+        "Biçim: 720x1280 30/1",
+        "Görüntüde donma: 12.1 sn",
+        "Kontrol geçmedi (3 tur)",
+    ]
+
+    static func kontrolHatasi(_ ornek: KontrolRaporuV3) -> KontrolRaporuV3 {
+        var rapor = ornek
+        rapor.gecti = false
+        if let bicim = rapor.maddeler.firstIndex(where: { $0.madde == "Biçim 1080x1920 30 fps" }) {
+            rapor.maddeler[bicim].sonuc = "HAYIR"
+            rapor.maddeler[bicim].ayrinti = "720x1280 30/1, 47.00 sn, 41.6 MB"
+        }
+        rapor.maddeler.insert(KontrolMaddesi(madde: "Görüntü donması yok (0,6 sn; analiz kartları hariç)",
+                                            sonuc: "HAYIR", ayrinti: "donma: [12.1]"), at: min(1, rapor.maddeler.count))
+        rapor.dusen = rapor.maddeler.filter { $0.tur == .hayir }.map(\.madde)
+        return rapor
+    }
+
+    static func raporMetni(_ rapor: KontrolRaporuV3) -> String {
+        var bolumler = ["Kontrol turu 3 / 3"]
+        bolumler += rapor.maddeler.map { "\($0.sonuc) · \($0.madde)\n\($0.ayrinti)" }
+        bolumler += rapor.liste.map { "\($0.soru)\n\($0.cevap)" }
+        return bolumler.joined(separator: "\n\n")
+    }
 }
 
 /// Taranırken akan olaylar (yalnız önizleme): bir kez akar, sonra biter.
@@ -455,11 +522,10 @@ private struct OnizlemeOlayKaynagi: OlayKaynagi {
     var tur = "motor"
     var adim: String?
     static let tarama = [
-        "Oyun doğrulandı: Red Dead Redemption 2",
-        "Kaynaklar taranıyor: video aramaları",
-        "18 aday video bulundu",
-        "Başlıklar ve kanallar eleniyor",
-        "Gizem konuları kümeleniyor",
+        "Tür önerisi için ajan başladı",
+        "Tür önerisi hazır",
+        "Tür seçimi bekleniyor",
+        "YouTube kaynakları taranıyor",
     ]
     func ac(sonra: Int) async throws -> AsyncThrowingStream<[UInt8], Error> {
         AsyncThrowingStream { k in
@@ -474,8 +540,9 @@ private struct OnizlemeOlayKaynagi: OlayKaynagi {
 }
 
 enum Onizleme {
-    static let ekranlar: [String] = ["kabuk", "kilit", "acilamadi", "ayarlar", "ayarlar-temizle", "uyari", "palet", "yeni-kesif", "tur", "konu", "kesif-calisiyor", "kesif-hata",
-                            "metin", "metin-muzik-onay", "metin-cakisma", "metin-uyari", "metin-dar", "uretim", "uretim-hata", "rapor", "bitti", "bitti-dar", "paket", "paket-eksik",
+    static let ekranlar: [String] = ["kilit", "acilamadi", "ayarlar", "ayarlar-temizle", "uyari", "palet", "yeni-kesif", "tur", "konu", "konu-secilemez-acik", "kesif-calisiyor", "kesif-hata",
+                            "metin", "metin-muzik-onay", "metin-cakisma", "metin-uyari", "metin-dar", "metin-kanit-bagi", "metin-not",
+                            "uretim", "uretim-hata", "uretim-kontrol-hata", "rapor", "bitti", "bitti-dar", "paket", "paket-eksik",
                             "tur-uzun", "konu-cok", "konu-bos", "oyun-secimi", "sirada", "ulasilamiyor", "aciliyor", "konum-uzun", "gorsel-galeri", "bilesenler", "kenar-dip"] +
         OnizlemeVerileri.anaSenaryolari + OnizlemeVerileri.galeriSenaryolari + OnizlemeVerileri.kitaplikSenaryolari +
         OnizlemeVerileri.planlamaRotalari.keys.sorted() + OnizlemeVerileri.bittiBaslangiclari.keys.sorted()
@@ -571,9 +638,11 @@ enum Onizleme {
         let bittiBaslangici = OnizlemeVerileri.bittiBaslangiclari[ad]
         let kenarBaslangici = OnizlemeVerileri.KenarBaslangici(rawValue: ad)
         let anaSayfaSenaryosu = OnizlemeVerileri.anaSenaryolari.contains(ad)
-        let senaryo: String? = ["tur": "tur", "kesif-calisiyor": "calisiyor", "kesif-hata": "hata",
+        let senaryo: String? = ["yeni-kesif": "yeni-kesif", "tur": "tur", "kesif-calisiyor": "calisiyor", "kesif-hata": "hata",
                                 "metin-cakisma": "metin-cakisma", "metin-uyari": "metin-uyari", "metin-dar": "metin-dar",
-                                "uretim": "uretim", "uretim-hata": "uretim-hata", "rapor": "rapor", "bitti": "bitti", "bitti-dar": "bitti-dar",
+                                "metin-kanit-bagi": "metin-kanit-bagi", "metin-not": "metin-not",
+                                "uretim": "uretim", "uretim-hata": "uretim-hata", "uretim-kontrol-hata": "uretim-kontrol-hata",
+                                "rapor": "rapor", "bitti": "bitti", "bitti-dar": "bitti-dar",
                                 "paket": "paket", "paket-eksik": "paket-eksik", "tur-uzun": "tur-uzun", "konu-cok": "konu-cok", "konu-bos": "konu-bos",
                                 "oyun-secimi": "oyun-secimi", "sirada": "sirada", "ulasilamiyor": "ulasilamiyor", "konum-uzun": "ana-uzun", "uyari": "ana", "kenar-dip": "kenar-uzun",
                                 "ayarlar": "ayarlar", "ayarlar-temizle": "ayarlar-temizle"][ad]
@@ -586,14 +655,14 @@ enum Onizleme {
             "    at Server.setupListenHandle [as _listen2] (node:net:1908:16)",
             "arayuz: 4317 portu kullanımda",
         ] : nil)
-        // Ayar önizlemesi `UserDefaults.standard`'a yazmaz: geçici bir alan.
-        let alan = "studyo.onizleme.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: alan)!
-        defer { defaults.removePersistentDomain(forName: alan) }
         let ortam = ["ayarlar", "ayarlar-temizle"].contains(ad) ? ["ARAYUZ_PORT": "4317"] : [:]
         let akis = AcilisAkisi(depo: klasor.deletingLastPathComponent().deletingLastPathComponent(), ortam: [:], ayarlar: StudyoAyarlari(),
                                surecUret: { _ in surec }, istemciUret: { _ in api })
-        let uyg = UygulamaModeli(acilis: akis, ayarlar: AyarlarModeli(ortam: ortam, defaults: defaults))
+        let uyg = UygulamaModeli(acilis: akis, ayarlar: AyarlarModeli(ortam: ortam))
+        if let kenar = OnizlemeVerileri.kenarGorunumleri[ad] {
+            uyg.kenarSabit = kenar == .sutun
+            uyg.kenarGecici = kenar == .ustte
+        }
         if ad != "aciliyor" { await akis.baslat() }   // açılıyor: sunucu hiç hazır olmaz, ilk aşamada kalır
 
         let boyut: CGSize
@@ -621,8 +690,10 @@ enum Onizleme {
                     m.taslaklar.yaz(MetinOrnegi.ad, sha: MetinOrnegi.sha, metin: MetinOrnegi.metin, gonderilen: .some(MetinOrnegi.metin))
                 } else if ad == "metin-cakisma" {
                     m.taslaklar.yaz(MetinOrnegi.ad, sha: MetinOrnegi.sha, metin: MetinOrnegi.duzenlenmis, gonderilen: .some(nil))
+                } else if ad == "metin-not" {
+                    m.taslaklar.notYaz(MetinOrnegi.ad, "İlk cümleyi kısalt; gece yarısı bilgisini çıkar.")
                 }
-            } else if bittiBaslangici != nil || ["uretim", "uretim-hata", "rapor", "bitti", "bitti-dar"].contains(ad) {
+            } else if bittiBaslangici != nil || ["uretim", "uretim-hata", "uretim-kontrol-hata", "rapor", "bitti", "bitti-dar"].contains(ad) {
                 m.rota = .isKaydi(MetinOrnegi.ad)
             } else if ad.hasPrefix("paket") {
                 m.rota = .paket("2026-11-21-bigfoot")
@@ -648,14 +719,24 @@ enum Onizleme {
             } else {
                 try await bekle("durum") { m.durum != nil }
                 try await bekle("önceki videolar") { m.paketListesi.yuklendi }
+                if OnizlemeVerileri.anaEtkilesimSenaryolari.contains(ad) {
+                    let ozellikler = OnizlemeVerileri.kenarYetenekleri.union(["kuyruk"])
+                    try await bekle("ana sayfa eylemleri") { ozellikler.allSatisfy { m.yetenek($0) } }
+                }
                 if galeriSenaryosu {
                     try await bekle("galeri yetenekleri") { m.yetenek("kontrol_yapisal") && m.yetenek("asama_sureleri") }
+                }
+                if ad == "uretim-kontrol-hata" {
+                    try await bekle("kontrol raporu yeteneği") { m.yetenek("kontrol_yapisal") }
                 }
                 if let kitaplikBaslangici {
                     try await bekle("kitaplık yetenekleri") { m.yetenek(kitaplikBaslangici.sekme.yetenek) }
                 }
                 if metinKitaplikSenaryosu {
                     try await bekle("iş kitaplığı yetenekleri") { m.yetenek("stil_hazir") && m.yetenek("muzik_kitapligi") }
+                }
+                if ad == "metin-kanit-bagi" {
+                    try await bekle("kanıt defteri yeteneği") { m.yetenek("kanit_defteri") }
                 }
                 if planlamaRotasi != nil {
                     try await bekle("planlama yetenekleri") { m.yetenek("todolar") && m.yetenek("kuyruk") }
@@ -681,6 +762,7 @@ enum Onizleme {
             case "metin-dar", "bitti-dar": varsayilan = CGSize(width: 900, height: 600)
             case "metin", "metin-muzik-onay": varsayilan = CGSize(width: varsayilanBoyut.width, height: 1280)
             case "bitti-yayin", "bitti-varyant": varsayilan = CGSize(width: 1320, height: 1040)
+            case "konu-secilemez-acik": varsayilan = CGSize(width: 1440, height: 1000)
             case "ana-uzun", "konum-uzun": varsayilan = CGSize(width: 900, height: 720)
             case "muzik": varsayilan = CGSize(width: varsayilanBoyut.width, height: 1000)
             default: varsayilan = varsayilanBoyut
@@ -693,8 +775,16 @@ enum Onizleme {
         let kanca: (@MainActor (KesifOturumu) -> Void)? = {
             switch ad {
             case "tur": return { o in if let t = o.veri?.turler.first(where: { !$0.kilitli }) { o.turIsaretle(t.anahtar) } }
-            case "konu", "konu-cok": return { o in if let k = o.veri?.konular.first(where: \.tiklanabilir) { o.konuIsaretle(k) } }
+            case "konu", "konu-secilemez-acik", "konu-cok":
+                return { o in if let k = o.veri?.konular.first(where: \.tiklanabilir) { o.konuIsaretle(k) } }
             case "tur-uzun": return { o in if let t = o.veri?.turler.first(where: { !$0.kilitli }) { o.turIsaretle(t.anahtar) } }
+            case "kesif-hata":
+                return { o in
+                    guard o.veri?.durum == .taraniyor else { return }
+                    api.kesifHatasiniGoster()
+                    o.yukleyici.yenile()
+                    akis.model?.yenile()
+                }
             default: return nil
             }
         }()
@@ -703,14 +793,24 @@ enum Onizleme {
             guard ad == "rapor" else { return nil }
             return { (o: UretimOturumu) in o.rapor.ac() }
         }()
+        let metinBaslangici: MetinBaslangici? = switch ad {
+        case "metin-kanit-bagi": .kanitBagi
+        case "metin-not": .not
+        case "metin-muzik-onay": .muzik
+        default: nil
+        }
         let tam = AnyView(govde.environment(\.kenarMalzemeli, false).environment(\.gorselYukle, false)
-            .environment(\.onizlemeGorseli, { OnizlemeGorselleri.resim(anahtar: $0, oran: $1) }).environment(\.zorlaHal, s.hal)
+            .environment(\.onizlemeGorseli, { OnizlemeGorselleri.resim(anahtar: $0, oran: $1) })
+            .environment(\.zorlaHal, s.hal ?? (ad == "ana-hover" ? .hover : nil))
+            .environment(\.anaOynatmaOnizlemesi, ad == "ana-oynatma")
             .environment(\.onizlemePaletSorgusu, ad == "palet-sonuc" ? "gizem" : (ad == "palet-bos" ? "zzz" : nil))
             .environment(\.galeriOnizlemeBaslangici, OnizlemeVerileri.galeriBaslangici(senaryo: ad))
             .environment(\.kitaplikOnizlemeBaslangici, kitaplikBaslangici)
             .environment(\.isKitaplikOnizlemeModeli, akis.model)
             .environment(\.isKitaplikOnizlemeMuzigi, OnizlemeVerileri.isKitaplikOnizlemeMuzigi(senaryo: ad))
+            .environment(\.metinBaslangici, metinBaslangici)
             .environment(\.bittiOnizlemeBaslangici, bittiBaslangici)
+            .environment(\.onizlemeSecilemezKonularAcik, ad == "konu-secilemez-acik")
             .environment(\.kaynaklarAcik, ad == "konu").environment(\.kesifKancasi, kanca).environment(\.uretimKancasi, uretimKancasi))
         try await yaz(tam, boyut: boyut, cikti: cikti)
         await akis.kapat()

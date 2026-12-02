@@ -63,10 +63,40 @@ struct KonuListesiTestleri {
         #expect(konuKareleri(k, enCok: 0).isEmpty)
     }
 
-    @Test func konu_sayilari() {
-        let konular = (1...7).map { konu("\($0)", tiklanabilir: $0 <= 4) }
-        #expect(konuSayilari(konular) == "7 konu, 4 seçilebilir")
-        #expect(konuSayilari(Array(konular.suffix(2))) == "2 konu, hiçbiri seçilemez")
+    @Test(arguments: [
+        ([true, false, true, false], ["1", "3"], ["2", "4"]),
+        ([true, true], ["1", "2"], []),
+        ([false, false], [], ["1", "2"]),
+        ([], [], []),
+    ])
+    func konu_gruplari_sunucu_sirasini_korur(
+        secilebilirlik: [Bool], beklenenSecilebilir: [String], beklenenSecilemez: [String]
+    ) {
+        let konular = secilebilirlik.enumerated().map { sira, tiklanabilir in
+            konu("\(sira + 1)", tiklanabilir: tiklanabilir)
+        }
+        let gruplar = konuGruplari(konular)
+        #expect(gruplar.secilebilir.map(\.aday) == beklenenSecilebilir)
+        #expect(gruplar.secilemez.map(\.aday) == beklenenSecilemez)
+    }
+
+    @Test(arguments: [
+        (KonuSiralamasi.onerilen, ["a", "b", "c"]),
+        (.kaynak, ["b", "c", "a"]),
+        (.sure, ["c", "a", "b"]),
+    ])
+    func siralama_yalniz_secilebilir_gruba_uygulanir(siralama: KonuSiralamasi, beklenen: [String]) {
+        let konular = [
+            konu("a", videolar: [video(20)], videoKaynak: 2),
+            konu("x", videolar: [video(1)], videoKaynak: 1, tiklanabilir: false),
+            konu("b", videolar: [video(10)], videoKaynak: 4),
+            konu("y", videolar: [video(60)], videoKaynak: 3, tiklanabilir: false),
+            konu("c", videolar: [video(30)], videoKaynak: 3),
+        ]
+        let gruplar = konuGruplari(konular)
+        let secilebilir = konuListesi(gruplar.secilebilir, suzgec: .hepsi, siralama: siralama)
+        #expect(secilebilir.map(\.aday) == beklenen)
+        #expect(gruplar.secilemez.map(\.aday) == ["x", "y"])
     }
 
     @Test func devam_dugmesi_yalniz_incelenen_secili_ise() {
