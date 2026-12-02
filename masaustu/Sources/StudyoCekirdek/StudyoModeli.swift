@@ -49,13 +49,53 @@ public final class StudyoModeli {
     }
 
     private func ilerlemeDurumunuYenile() {
-        anaSayfa.durumDegisti(rota == .ana || kenarIlerlemesiAcik ? durum : nil)
+        anaSayfa.durumDegisti(kesitAkisi && (rota == .ana || kenarIlerlemesiAcik) ? durum : nil)
     }
     /// API v3 yetenekleri (`/api/yetenekler`). Okunamadı/404 ise boş küme: özellik gizli.
     public private(set) var yetenekler: Yetenekler = .bos
+    public private(set) var kanalListesi: KanalListesi?
+    public private(set) var seciliKanal: Kanal?
+    public private(set) var kanalNesli = 0
+    public private(set) var kanalIletisi: String?
+    private var kanalYenidenOkunuyor = false
+    public var kanalHazir: Bool { !yetenek("kanallar") || (kanalListesi != nil && !kanalYenidenOkunuyor) }
+    public var kesitAkisi: Bool { !yetenek("kanallar") || (kanalHazir && seciliKanal?.uretimTuru == "kesit") }
+    public var animasyonKanali: Bool { kanalHazir && seciliKanal?.uretimTuru == "animasyon" }
+    private var animasyonUcuVar: Bool?
+    // Yalnız yetenekle (sunucu uçları sunsa da `animasyon_hatti` bildirilmeden akış açılmaz).
+    public var animasyonAkisi: Bool { animasyonKanali && yetenek("animasyon_hatti") }
+    public private(set) var animasyonBolumleri: [AnimasyonBolumOzeti] = []
+
+    public func rotaKullanilabilir(_ rota: Rota) -> Bool {
+        switch rota {
+        case .ana, .kitaplik: return true
+        case .yapilacaklar: return kanalHazir
+        case .galeri, .karsilastir, .yeni, .kesif, .isKaydi, .paket: return kesitAkisi
+        case .seri(let kimlik), .bolum(let kimlik): return animasyonAkisi && Istemci.adGecerli(kimlik)
+        }
+    }
+
+    public func kanalSec(_ kimlik: String) {
+        guard yetenek("kanallar"), kanalHazir, !kilitli,
+              kimlik != seciliKanal?.kimlik,
+              let kanal = kanalListesi?.kanallar.first(where: { $0.kimlik == kimlik }) else { return }
+        kanalIletisi = nil
+        kanaliUygula(kanal)
+    }
+
+    public func kanalIletisiniKapat(_ ileti: String) {
+        if kanalIletisi == ileti { kanalIletisi = nil }
+    }
+
+    public func kanalLogosu(yol: String) async -> Data? {
+        guard yetenek("kanallar") else { return nil }
+        return await api.kanalLogosu(yol: yol).veri
+    }
+
     /// Ana sayfa ve kenarın paylaştığı çalışan iş ilerlemesi, ayrıca görünür kareler.
     public let anaSayfa: AnaSayfaModeli
-    @ObservationIgnored public let taslaklar: TaslakDeposu
+    @ObservationIgnored private let taslakDeposu: TaslakDeposu
+    public var taslaklar: TaslakDeposu { taslakDeposu.kanalDeposu(seciliKanal?.kimlik) }
     /// "Önceki videolar" bölümü: yoklamaya katılmaz (sunucu hazır olunca, bir iş bitince ve pencere öne gelince okunur).
     public let paketListesi: PaketListesiModeli
     public internal(set) var silmeOnayi: SilmeOturumu?
@@ -68,7 +108,7 @@ public final class StudyoModeli {
     public func yetenek(_ anahtar: String) -> Bool { yetenekler.iceriyor(anahtar) }
 
     public func bakimOkuma() -> YetenekliOkuma<BakimOzeti> {
-        YetenekliOkuma(yetenek: "bakim", model: self) { [api] in await api.bakim() }
+        YetenekliOkuma(yetenekVar: { self.kanalHazir && self.yetenek("bakim") }) { [api] in await api.bakim() }
     }
 
     public func bakimOturumu() -> BakimOturumu { BakimOturumu(api: api, model: self) }
@@ -136,11 +176,11 @@ public final class StudyoModeli {
     }
 
     public func todoOkuma() -> YetenekliOkuma<TodoListesi> {
-        YetenekliOkuma(yetenek: "todolar", model: self) { [api] in await api.todolar() }
+        YetenekliOkuma(yetenekVar: { self.kanalHazir && !self.animasyonKanali && self.yetenek("todolar") }) { [api] in await api.todolar() }
     }
 
     public func kuyrukOkuma() -> YetenekliOkuma<KuyrukDurumu> {
-        YetenekliOkuma(yetenek: "kuyruk", model: self) { [api] in await api.kuyruk() }
+        YetenekliOkuma(yetenekVar: { self.kanalHazir && self.yetenek("kuyruk") }) { [api] in await api.kuyruk() }
     }
 
     func varyantOkuma(ad: String) -> YetenekliOkuma<VaryantListesi> {
@@ -164,6 +204,11 @@ public final class StudyoModeli {
 
     public func muzikMedyaURL(_ kimlik: String) -> URL { api.muzikMedyaURL(kimlik: kimlik) }
 
+    public func kanalMedyaOkuyucu() -> KanalMedyaOkuyucu? {
+        guard yetenek("kanallar"), kanalHazir else { return nil }
+        return (api as? Istemci)?.kanalMedyaOkuyucu()
+    }
+
     public func medyaCerezi() -> HTTPCookie? { api.medyaCerezi() }
 
     public func kontrolOkuma(_ k: MedyaKaynagi) -> YetenekliOkuma<KontrolRaporuV3> {
@@ -174,9 +219,12 @@ public final class StudyoModeli {
         YetenekliOkuma(yetenek: "asama_sureleri", model: self) { [api] in await api.isSureleri(ad: isAdi) }
     }
 
-    public var kilitli: Bool { durum?.kilitli == true }
-    public var diskAz: Bool { durum.map { $0.diskBosGb < DISK_ESIGI_GB } ?? false }
-    public var cikisSorulmali: Bool { cikisOnayiGerekli(durum) }
+    private var kanalGecisDurumu: DurumYaniti?
+    private var guvenlikDurumu: DurumYaniti? { durum ?? kanalGecisDurumu }
+    public var kilitli: Bool { guvenlikDurumu?.kilitli == true }
+    public var kilitNedeni: String? { guvenlikDurumu?.kilitNedeni }
+    public var diskAz: Bool { guvenlikDurumu.map { $0.diskBosGb < DISK_ESIGI_GB } ?? false }
+    public var cikisSorulmali: Bool { cikisOnayiGerekli(guvenlikDurumu) }
 
     /// Bağlı (görünür) oturumun şerit konumu kaynağı; oturum `baslat`/`durdur` ile bağlar/bırakır. Gözlemlenir: bağlanınca şerit yenilenir.
     private var seritKaynagi: (rota: Rota, konum: @MainActor () -> Int?)?
@@ -229,7 +277,8 @@ public final class StudyoModeli {
     }
 
     @ObservationIgnored private let api: StudyoAPI
-    public let oyunKucukResimleri: OyunKucukResmiYukleyici
+    @ObservationIgnored private let ayarlar: AyarlarModeli?
+    public private(set) var oyunKucukResimleri: OyunKucukResmiYukleyici
     @ObservationIgnored private let aralik: Duration
     @ObservationIgnored private let zamanAsimi: Duration
     @ObservationIgnored private let uyu: @Sendable (Duration) async -> Void
@@ -245,6 +294,7 @@ public final class StudyoModeli {
     /// Kalıcı hatada artan aralık: ardışık hata sayısı ve atlanacak durum okuması (3, 6, 12, 24, 30 sn sınırı).
     @ObservationIgnored private var yetenekHatalari = 0
     @ObservationIgnored private var yetenekAtla = 0
+    @ObservationIgnored nonisolated(unsafe) private var kanalGorevi: Task<Void, Never>?
     @ObservationIgnored nonisolated(unsafe) private var yetenekGorevi: Task<Void, Never>?
     @ObservationIgnored nonisolated(unsafe) private var dongu: Task<Void, Never>?
     @ObservationIgnored nonisolated(unsafe) private var okuma: Task<Void, Never>?
@@ -252,15 +302,18 @@ public final class StudyoModeli {
 
     public init(api: StudyoAPI, aralik: Duration = .seconds(3), zamanAsimi: Duration = .seconds(10),
                 uyu: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
-                taslaklar: TaslakDeposu? = nil) {
+                taslaklar: TaslakDeposu? = nil, ayarlar: AyarlarModeli? = nil) {
         self.api = api
+        self.ayarlar = ayarlar
         self.oyunKucukResimleri = OyunKucukResmiYukleyici(api: api)
         self.aralik = aralik
         self.zamanAsimi = zamanAsimi
         self.uyu = uyu
-        self.taslaklar = taslaklar ?? TaslakDeposu()
+        self.taslakDeposu = taslaklar ?? TaslakDeposu()
         self.paketListesi = PaketListesiModeli(api: api)
         self.anaSayfa = AnaSayfaModeli(api: api)
+        api.seciliKanal = nil
+        (api as? Istemci)?.kanalHataAlicisiniAyarla { [weak self] hata in self?.kanalIstegiHatasi(hata) }
     }
 
     deinit {
@@ -268,11 +321,44 @@ public final class StudyoModeli {
         okuma?.cancel()
         turGorevi?.cancel()
         yetenekGorevi?.cancel()
+        kanalGorevi?.cancel()
     }
 
     public func turAdi(_ anahtar: String) -> String { turler.first { $0.anahtar == anahtar }?.ad ?? anahtar }
 
     // MARK: Seçili kayıt nesneleri (görünüm sahiplenir; kayıt değişince bırakılır, yükleyici ve akış iptal edilir)
+
+    private func animasyonOturumuEtkin() -> () -> Bool {
+        let nesil = kanalNesli
+        return { [weak self] in self?.kanalNesli == nesil && self?.animasyonAkisi == true }
+    }
+
+    public func animasyonAnaOturumu() -> AnimasyonAnaOturumu {
+        AnimasyonAnaOturumu(api: api, etkin: animasyonOturumuEtkin(), kilit: { [weak self] in self?.kilitli ?? true })
+    }
+
+    public func seriOturumu(_ kimlik: String) -> SeriOturumu {
+        SeriOturumu(api: api, kimlik: kimlik, etkin: animasyonOturumuEtkin(), kilit: { [weak self] in self?.kilitli ?? true },
+                     yenile: { [weak self] in self?.yenile() })
+    }
+
+    public func bolumOturumu(_ kimlik: String) -> BolumOturumu {
+        BolumOturumu(api: api, kimlik: kimlik, kanal: seciliKanal?.kimlik, etkin: animasyonOturumuEtkin(), kilit: { [weak self] in self?.kilitli ?? true })
+    }
+
+    public func bolumYuklemeOturumu(_ kimlik: String) -> YuklemeOturumu {
+        let baglanti = AnimasyonKanalBaglantisi(api)
+        let etkin = animasyonOturumuEtkin()
+        return YuklemeOturumu(ad: kimlik, yetenekVar: { [weak self] in etkin() && self?.yetenek("uygulamadan_yukle") == true },
+                             kilitli: { [weak self] in self?.kilitli ?? true }, eksikUcuGizle: true,
+                             oku: {
+                                 await baglanti.iste { await $0.bolumYuklemeDurumu(bolum: kimlik) }
+                             }, gonder: { onay, kanalKimligi, yeniden in
+                                 await baglanti.iste {
+                                     await $0.bolumYukle(bolum: kimlik, onay: onay, kanalKimligi: kanalKimligi, yeniden: yeniden)
+                                 }
+                             })
+    }
 
     public func kesifBaslatici(ekran: BaslaticiEkrani = .yeni) -> KesifBaslatici { KesifBaslatici(api: api, model: self, ekran: ekran) }
 
@@ -364,8 +450,10 @@ public final class StudyoModeli {
         let benim = nesil
         yetenekHatalari = 0
         yetenekAtla = 0
-        paketListesi.baslat()   // sunucu hazır: ilk okuma (yoklamanın parçası değil)
-        anaSayfa.baslat()
+        if kanalHazir && !animasyonKanali {
+            paketListesi.baslat()   // sunucu hazır: ilk okuma (yoklamanın parçası değil)
+            anaSayfa.baslat()
+        }
         let kutu = Zayif(self), uyu = self.uyu, aralik = self.aralik
         dongu = Task { await Self.dongu(kutu: kutu, uyu: uyu, aralik: aralik, benim: benim) }
     }
@@ -377,6 +465,7 @@ public final class StudyoModeli {
         okuma?.cancel(); okuma = nil
         turGorevi?.cancel(); turGorevi = nil
         yetenekGorevi?.cancel(); yetenekGorevi = nil
+        kanalGorevi?.cancel(); kanalGorevi = nil
         yetenekHatalari = 0
         yetenekAtla = 0
         paketListesi.durdur()
@@ -391,10 +480,11 @@ public final class StudyoModeli {
         tetikle(elle: true)
     }
 
-    /// Pencere öne gelince: önceki videolar listesi yeniden okunur (durum yoklamasına dokunmaz; durmuşken etkisiz).
+    /// Pencere öne gelince, seçili kanalın video veya bölüm listesi yeniden okunur.
     public func pencereOneGeldi() {
-        guard dongu != nil else { return }
-        paketListesi.yenile()
+        guard dongu != nil, kanalHazir else { return }
+        if animasyonKanali { yenile() }
+        else { paketListesi.yenile() }
     }
 
     // Güçlü referans yalnız eşzamanlı `tikla` içinde tutulur; uykunun (await) üstünden taşınmaz.
@@ -412,21 +502,79 @@ public final class StudyoModeli {
     var okumaSurerken: Bool { sirada }
 
     private func tetikle(elle: Bool) {
+        guard kanalHazir else { kanallariOku(); return }
         if sirada {
             if elle { tekrar = true }
             return
         }
         sirada = true
         let benim = nesil
-        let kutu = Zayif(self), api = self.api, uyu = self.uyu, sure = zamanAsimi
+        let kutu = Zayif(self), api = self.api, uyu = self.uyu, sure = zamanAsimi, kanal = kanalNesli
+        if animasyonKanali {
+            let baglanti = AnimasyonKanalBaglantisi(api)
+            // Yetenek yoksa yoklama yok (yer tutucu ana sayfa kalır).
+            if !animasyonAkisi { sirada = false; return }
+            okuma = Task {
+                let s = await zamanAsimliOku(zamanAsimi: sure, uyu: uyu) {
+                    await baglanti.iste { await $0.animasyonBolumleri() }
+                }
+                kutu.nesne?.bolumOkumasiBitti(s, benim, kanal: kanal)
+            }
+            return
+        }
+        if yetenek("kanallar"), seciliKanal == nil {
+            sirada = false
+            return
+        }
         okuma = Task {
             let s = await zamanAsimliOku(zamanAsimi: sure, uyu: uyu) { await api.durum() }
-            kutu.nesne?.okumaBitti(s, benim)
+            kutu.nesne?.okumaBitti(s, benim, kanal: kanal)
         }
     }
 
-    private func okumaBitti(_ s: OkumaSonucu<DurumYaniti>, _ benim: Int) {
-        guard benim == nesil else { return }
+    private func animasyonUcuOkundu(_ s: OkumaSonucu<AnimasyonSiniflari>, _ benim: Int, kanal: Int) {
+        guard benim == nesil, kanal == kanalNesli else { return }
+        sirada = false
+        okuma = nil
+        switch s {
+        case .yanit(.tamam(_, _)): animasyonUcuVar = true; ulasilamiyor = false
+        case .yanit(.hata(404, _)): animasyonUcuVar = false; ulasilamiyor = false
+        case .zamanAsimi, .yanit(.hata(0, _)): ulasilamiyor = true
+        default: break
+        }
+        let elle = tekrar
+        tekrar = false
+        if animasyonAkisi || elle { tetikle(elle: elle) }
+    }
+
+    private func bolumOkumasiBitti(_ s: OkumaSonucu<AnimasyonBolumListesi>, _ benim: Int, kanal: Int) {
+        guard benim == nesil, kanal == kanalNesli else { return }
+        sirada = false
+        okuma = nil
+        switch s {
+        case .yanit(.tamam(_, let liste)):
+            var gorulen: Set<String> = []
+            animasyonBolumleri = liste.bolumler.filter { Istemci.adGecerli($0.bolum) && gorulen.insert($0.bolum).inserted }
+            ulasilamiyor = false
+            hata = nil
+        case .zamanAsimi, .yanit(.hata(0, _)):
+            ulasilamiyor = true
+            hata = nil
+        case .yanit(.hata(_, let ileti)):
+            ulasilamiyor = false
+            hata = ileti
+        case .iptal:
+            tekrar = false
+            return
+        }
+        if tekrar {
+            tekrar = false
+            tetikle(elle: false)
+        }
+    }
+
+    private func okumaBitti(_ s: OkumaSonucu<DurumYaniti>, _ benim: Int, kanal: Int) {
+        guard benim == nesil, kanal == kanalNesli else { return }
         sirada = false
         okuma = nil
         // Yazmadan önce başlayan okuma, yerelde uygulanan silmeyi veya başlığı geri almasın.
@@ -447,6 +595,7 @@ public final class StudyoModeli {
             // Bir iş `bitti`'ye geçtiyse paketi artık o işindir: önceki videolar listesi bir kez yeniden okunur.
             if let onceki = durum, yeniBitenIsVar(onceki: onceki, yeni: v) { paketListesi.yenile() }
             durum = v
+            kanalGecisDurumu = nil
             if v.kilitli {
                 silmeyiKapat()
                 baslikDuzenlemeyiKapat()
@@ -455,10 +604,12 @@ public final class StudyoModeli {
             }
             ulasilamiyor = false
             hata = nil
-            turleriOku()
+            if kesitAkisi { turleriOku() }
             yetenekleriOku()
             ilerlemeDurumunuYenile()
         case .yanit(.hata(let d, let ileti)):
+            // Başlık gönderilmeden önce sunucunun varsayılanı animasyon ya da boş olabilir.
+            if d == 404 || d == 409 { yetenekleriOku() }
             if d == 0 {
                 ulasilamiyor = true
                 hata = nil
@@ -507,12 +658,108 @@ public final class StudyoModeli {
         guard benim == nesil else { return }
         yetenekGorevi = nil
         switch s {
-        case .tamam(_, let v): yetenekler = v; yeteneklerOkundu = true
+        case .tamam(_, let v):
+            yetenekler = v
+            yeteneklerOkundu = true
+            if yetenek("kanallar") {
+                kanalGorunumunuSifirla()
+                kanallariOku()
+            }
         case .hata(404, _): yetenekler = .bos; yeteneklerOkundu = true
         case .hata:
             yetenekHatalari = min(yetenekHatalari + 1, 64)
             yetenekAtla = Self.yetenekAtlama(hata: yetenekHatalari)
         }
+    }
+
+    private func kanallariOku() {
+        guard yetenek("kanallar"), kanalGorevi == nil else { return }
+        let benim = nesil
+        let kutu = Zayif(self), api = self.api
+        kanalGorevi = Task {
+            let sonuc = await api.kanallar()
+            kutu.nesne?.kanallarBitti(sonuc, benim)
+        }
+    }
+
+    private func kanallarBitti(_ sonuc: ApiSonuc<KanalListesi>, _ benim: Int) {
+        guard benim == nesil else { return }
+        kanalGorevi = nil
+        guard let gelen = sonuc.veri else {
+            kanalIletisi = "Kanallar okunamadı."
+            return
+        }
+        let liste = KanalListesi(varsayilan: gelen.varsayilan, kanallar: gelen.kanallar.filter { Istemci.adGecerli($0.kimlik) })
+        let tercih = kanalYenidenOkunuyor ? nil : ayarlar?.seciliKanal
+        let kanal = liste.kanallar.first { $0.kimlik == tercih }
+            ?? liste.kanallar.first { $0.kimlik == liste.varsayilan }
+        kanalIletisi = kanalYenidenOkunuyor ? "Kanal yok. Varsayılana dönüldü." : nil
+        if kanal == nil {
+            kanalIletisi = "Kullanılabilir varsayılan kanal bulunamadı."
+        }
+        kanalListesi = liste
+        kanalYenidenOkunuyor = false
+        kanaliUygula(kanal)
+    }
+
+    func kanalIstegiHatasi(_ hata: KanalIstegiHatasi) {
+        guard yetenek("kanallar"), dongu != nil, !kanalYenidenOkunuyor else { return }
+        switch hata {
+        case .kanalYok:
+            kanalYenidenOkunuyor = true
+            (api as? Istemci)?.kanalNesliniYenile()
+            kanalIletisi = "Kanal bulunamadı. Kanallar yeniden okunuyor…"
+            kanalGorunumunuSifirla()
+            kanallariOku()
+        case .uretimTuru:
+            if rota != .ana { kanalOturumlariniKapat() }
+            kanalIletisi = "Bu işlem bu kanal türünde kullanılamıyor."
+        }
+    }
+
+    private func kanaliUygula(_ kanal: Kanal?) {
+        api.seciliKanal = kanal?.kimlik
+        seciliKanal = kanal
+        if let kanal { ayarlar?.seciliKanal = kanal.kimlik }
+        kanalGorunumunuSifirla()
+        if kanal != nil && !animasyonKanali {
+            anaSayfa.baslat()
+            paketListesi.baslat()
+        }
+        yenile()
+    }
+
+    private func kanalOturumlariniKapat() {
+        silmeyiKapat()
+        baslikDuzenlemeyiKapat()
+        seciliRapor?.kapat()
+        seritKaynagi = nil
+        paketKaynagi = nil
+        paketDizinKaynagi = nil
+        raporKaynagi = nil
+        rota = .ana
+    }
+
+    private func kanalGorunumunuSifirla() {
+        kanalNesli += 1
+        okuma?.cancel(); okuma = nil
+        turGorevi?.cancel(); turGorevi = nil
+        sirada = false
+        tekrar = false
+        durumOkumasiEski = false
+        turlerOkundu = false
+        turler = []
+        animasyonBolumleri = []
+        animasyonUcuVar = nil
+        if let durum { kanalGecisDurumu = durum }
+        durum = nil
+        hata = nil
+        anaSayfa.durdur()
+        paketListesi.kanalDegisti()
+        oyunKucukResimleri = OyunKucukResmiYukleyici(api: api)
+        isOlayGecmisleri.removeAll()
+        isOlayGecmisiSirasi.removeAll()
+        kanalOturumlariniKapat()
     }
 
     private func turlerBitti(_ s: ApiSonuc<[TurBilgisi]>, _ benim: Int) {

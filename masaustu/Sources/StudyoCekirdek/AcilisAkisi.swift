@@ -42,6 +42,7 @@ public final class AcilisAkisi {
     public var cikisSorulmali: Bool { asama == .hazir && (model?.cikisSorulmali ?? false) }
 
     @ObservationIgnored private let depo: URL?
+    public var depoDizini: URL? { depo }
     @ObservationIgnored private let ortam: [String: String]
     @ObservationIgnored private let ayarlar: StudyoAyarlari
     @ObservationIgnored private let ev: String

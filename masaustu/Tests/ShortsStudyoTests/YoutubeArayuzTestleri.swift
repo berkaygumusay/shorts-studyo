@@ -27,6 +27,17 @@ struct YoutubeArayuzTestleri {
         #expect(bitti.contains("yetenek(\"uygulamadan_yukle\")"))
     }
 
+    @Test func vazgecSunucuIptaliniBaslatir() throws {
+        let kaynak = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources")
+        let sayfa = try String(contentsOf: kaynak.appendingPathComponent("ShortsStudyo/Ekranlar/YoutubeAyarSayfasi.swift"), encoding: .utf8)
+        let oturum = try String(contentsOf: kaynak.appendingPathComponent("StudyoCekirdek/YoutubeAyarOturumu.swift"), encoding: .utf8)
+        #expect(sayfa.contains(#"Button("Vazgeç") { oturum.vazgec() }"#))
+        let vazgec = try #require(oturum.components(separatedBy: "public func vazgec()").last?.components(separatedBy: "private func yoklamayiDurdur").first)
+        #expect(vazgec.contains("api.youtubeBaglaIptal()"))
+    }
+
     @Test(arguments: ["ayarlar-youtube", "ayarlar-youtube-bos", "bitti-yukle", "bitti-yukle-onay",
                       "bitti-yukleniyor", "bitti-yuklendi", "bitti-yukle-hata"])
     func youtubeSenaryolariKayitli(ad: String) {

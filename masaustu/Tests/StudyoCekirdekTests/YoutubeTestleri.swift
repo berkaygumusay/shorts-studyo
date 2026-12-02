@@ -36,6 +36,45 @@ extension IstemciTestleri {
         ])
     }
 
+    @Test func youtubeBaglamaIptaliBosNesneGonderir() async {
+        let i = kur([SahteProtokol.json(200, #"{"durum":"yok"}"#)])
+        i.seciliKanal = "ornek-a"
+        #expect(await i.youtubeBaglaIptal().veri?.durum == "yok")
+        #expect(istekler.first?.metot == "POST")
+        #expect(istekler.first?.url.path == "/api/youtube/bagla/iptal")
+        #expect(istekler.first?.basliklar["X-Kanal"] == nil)
+        #expect(istekler.first.map { metin($0.govde) } == "{}")
+    }
+
+    @MainActor
+    @Test(arguments: [200, 404])
+    func ayarlardaVazgecYoklamayiDurdururVeSunucuyaGider(http: Int) async throws {
+        let i = kur([
+            SahteProtokol.json(200, String(decoding: ornek("v3/youtube.json"), as: UTF8.self)),
+            SahteProtokol.json(200, #"{"yetki_url":"https://accounts.google.com/o/oauth2/v2/auth"}"#),
+            SahteProtokol.json(http, http == 200 ? #"{"durum":"yok"}"# : "{}")
+        ])
+        let sahte = SahteAPI()
+        sahte.ekle("durum", .tamam(durum: 200, veri: durumYaniti()))
+        sahte.ekle("yetenekler", .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: ["uygulamadan_yukle"])))
+        let saat = SahteSaat()
+        let model = StudyoModeli(api: sahte, uyu: saat.uyu)
+        model.baslat()
+        defer { model.durdur() }
+        try #require(await bekle { model.yetenek("uygulamadan_yukle") })
+        let oturum = YoutubeAyarOturumu(api: i, model: model)
+        oturum.baslat()
+        defer { oturum.durdur() }
+        try #require(await bekle { oturum.yazabilir })
+        oturum.bagla(adresiAc: { _ in true })
+        try #require(await bekle { oturum.izinBekleniyor })
+        oturum.vazgec()
+        #expect(!oturum.izinBekleniyor)
+        try #require(await bekle { !oturum.gonderiyor })
+        #expect(istekler.map { $0.url.path } == ["/api/youtube", "/api/youtube/bagla", "/api/youtube/bagla/iptal"])
+        #expect(oturum.hata == nil)
+    }
+
     @Test func youtubeYollariGuvenilmeyenBilesenleriReddeder() async {
         let i = kur([])
         for parca in ["../bagla", "a/b", "a%2Fb", "a?b", "a#b", " a", "a\n"] {

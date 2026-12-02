@@ -196,6 +196,9 @@ enum Tema {
         static let kenarMenu: CGFloat = 20, kenarBaslikAlani: CGFloat = 24
         static let silmeKartiEn: CGFloat = 560, silmeListeYuk: CGFloat = 240, silmeOgeSatiri: CGFloat = 24
         static let ustCubuk: CGFloat = 52, komutCubugu: CGFloat = 260
+        static let kenarKanalLogo: CGFloat = 16, kanalMenuLogo: CGFloat = 36
+        static let kanalMenuEn: CGFloat = 460, kanalMenuSatir: CGFloat = 64, kanalMenuBoy: CGFloat = 384
+        static let kanalIletiEn: CGFloat = 245
         static let adimIz: CGFloat = 1, adimBitenIz: CGFloat = 2, adimTik: CGFloat = 6, adimPlayhead: CGFloat = 16
         static let paletEn: CGFloat = 640, paletArama: CGFloat = 52, paletSatir: CGFloat = 40, paletBaslik: CGFloat = 34
         static let paletEnCokListe: CGFloat = 380, paletIpucu: CGFloat = 36, paletUstPay: CGFloat = 72, paletBosYuk: CGFloat = 140, paletKesikSatir: CGFloat = 20, acilisIz: CGFloat = 120, paletSolma: CGFloat = 16

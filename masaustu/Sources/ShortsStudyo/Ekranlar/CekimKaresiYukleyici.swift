@@ -1,6 +1,7 @@
 @preconcurrency import AVFoundation
 import Foundation
 import Observation
+import StudyoCekirdek
 
 /// Bir video için kareleri sıraya alır. Her üreteç yalnız bir çekimden sorumludur.
 @MainActor @Observable
@@ -35,10 +36,12 @@ final class CekimKaresiYukleyici {
     }()
 
     /// Stil kartlarının paylaştığı tek kare. Görünümün görevi iptal edilince üreteç de durur.
-    static func videoKaresi(_ istek: VideoIstegi, oran: Double, cerez: HTTPCookie?) async -> CGImage? {
-        let anahtar = "video|\(istek.url.absoluteString)|\(istek.guncelleme)|\(oran)" as NSString
+    static func videoKaresi(_ istek: VideoIstegi, oran: Double, cerez: HTTPCookie?, okuyucu: KanalMedyaOkuyucu? = nil) async -> CGImage? {
+        let anahtar = "\(okuyucu?.kimlik ?? "")|video|\(istek.url.absoluteString)|\(istek.guncelleme)|\(oran)" as NSString
         if let kare = onbellek.object(forKey: anahtar) { return kare }
-        let varlik = videoVarligi(url: istek.url, cerez: cerez)
+        let video = VideoVarligi(url: istek.url, cerez: cerez, okuyucu: okuyucu)
+        defer { withExtendedLifetime(video) {} }
+        let varlik = video.varlik
         let uretici = kareUreticisi(varlik, enCokBoyut: Tema.Boy.kitaplikKareCozunurlugu)
         let sonuc: CGImage? = await withTaskCancellationHandler {
             guard !Task.isCancelled, let sure = try? await varlik.load(.duration),
@@ -56,19 +59,21 @@ final class CekimKaresiYukleyici {
 
     private(set) var kareler: [Int: CGImage] = [:]
     @ObservationIgnored private var istek: Istek?
-    @ObservationIgnored private var varlik: AVURLAsset?
+    @ObservationIgnored private var varlik: VideoVarligi?
+    @ObservationIgnored private var kanalKimligi = ""
     @ObservationIgnored private var bekleyen: ArraySlice<Zaman> = []
     @ObservationIgnored private var calisanlar: [UUID: AVAssetImageGenerator] = [:]
     @ObservationIgnored private var nesil = 0
 
-    func yukle(_ yeni: Istek?, cerez: HTTPCookie?) {
+    func yukle(_ yeni: Istek?, cerez: HTTPCookie?, okuyucu: KanalMedyaOkuyucu? = nil) {
         durdur()
         guard let yeni, !yeni.zamanlar.isEmpty else { return }
         istek = yeni
-        varlik = Self.videoVarligi(url: yeni.videoURL, cerez: cerez)
+        kanalKimligi = okuyucu?.kimlik ?? ""
+        varlik = VideoVarligi(url: yeni.videoURL, cerez: cerez, okuyucu: okuyucu)
         var eksikler: [Zaman] = []
         for zaman in yeni.zamanlar {
-            if let kare = Self.onbellek.object(forKey: yeni.anahtar(zaman) as NSString) {
+            if let kare = Self.onbellek.object(forKey: "\(kanalKimligi)|\(yeni.anahtar(zaman))" as NSString) {
                 kareler[zaman.sira] = kare
             } else {
                 eksikler.append(zaman)
@@ -94,10 +99,10 @@ final class CekimKaresiYukleyici {
         while calisanlar.count < Self.enCokEszamanli, let zaman = bekleyen.popFirst() {
             let kod = CMTime(seconds: zaman.saniye, preferredTimescale: 600)
             guard kod.isNumeric else { continue }
-            let uretici = Self.kareUreticisi(varlik, enCokBoyut: 320)
+            let uretici = Self.kareUreticisi(varlik.varlik, enCokBoyut: 320)
 
             let kimlik = UUID()
-            let anahtar = istek.anahtar(zaman)
+            let anahtar = "\(kanalKimligi)|\(istek.anahtar(zaman))"
             calisanlar[kimlik] = uretici
             uretici.generateCGImagesAsynchronously(forTimes: [NSValue(time: kod)]) { @Sendable [weak self] _, kare, _, sonuc, _ in
                 let gorsel = sonuc == .succeeded ? kare : nil
@@ -112,11 +117,6 @@ final class CekimKaresiYukleyici {
                 }
             }
         }
-    }
-
-    private static func videoVarligi(url: URL, cerez: HTTPCookie?) -> AVURLAsset {
-        let secenekler: [String: Any]? = cerez.map { [AVURLAssetHTTPCookiesKey: [$0]] }
-        return AVURLAsset(url: url, options: secenekler)
     }
 
     private static func kareUreticisi(_ varlik: AVURLAsset, enCokBoyut: CGFloat) -> AVAssetImageGenerator {

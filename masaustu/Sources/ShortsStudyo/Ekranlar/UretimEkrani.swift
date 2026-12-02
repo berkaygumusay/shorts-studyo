@@ -4,6 +4,7 @@ import SwiftUI
 import StudyoCekirdek
 
 struct UretimEkrani: View {
+    @Environment(\.kanalMedyaOkuyucu) private var kanalMedyaOkuyucu
     private let isOturumu: IsOturumu
     @State private var o: UretimOturumu
     @State private var sureler: YetenekliOkuma<AsamaSureleri>
@@ -68,7 +69,7 @@ struct UretimEkrani: View {
         .onChange(of: o.hataGorunur) { _, _ in hataGunluguAcik = false }
         .onChange(of: taslakKaynagi, initial: true) { _, kaynak in
             if kaynak != nil, let url = isOturumu.taslakVideoURL() {
-                video.ac(url: url, cerez: isOturumu.medyaCerezi(), sessizDongu: true)
+                video.ac(url: url, cerez: isOturumu.medyaCerezi(), okuyucu: kanalMedyaOkuyucu, sessizDongu: true)
             } else {
                 video.kapat()
             }

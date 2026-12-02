@@ -118,17 +118,33 @@ public struct URLOlayKaynagi: OlayKaynagi {
     let istemci: Istemci
     let yol: OlayYolu
 
-    public init(istemci: Istemci, yol: OlayYolu) { self.istemci = istemci; self.yol = yol }
+    private let kanalNesli: Int
+
+    public init(istemci: Istemci, yol: OlayYolu) {
+        self.istemci = istemci
+        self.yol = yol
+        self.kanalNesli = istemci.secimNesli
+    }
 
     public func ac(sonra: Int) async throws -> AsyncThrowingStream<[UInt8], Error> {
+        if case .bolum(let kimlik) = yol, !Istemci.adGecerli(kimlik) { throw URLError(.badURL) }
         let istek = istemci.olayIstegi(yol: yol, sonra: sonra)
+        guard istemci.secimNesli == kanalNesli else { throw CancellationError() }
         let oturum = istemci.olayOturumuYap()
         let baytlar: URLSession.AsyncBytes
         do {
             let (b, y) = try await oturum.bytes(for: istek)
-            guard let h = y as? HTTPURLResponse, h.statusCode == 200 else {
-                oturum.invalidateAndCancel()
-                throw OlayAkisiHatasi(durum: (y as? HTTPURLResponse)?.statusCode ?? 0)
+            let durum = (y as? HTTPURLResponse)?.statusCode ?? 0
+            guard durum == 200 else {
+                if istek.value(forHTTPHeaderField: "X-Kanal") != nil, durum == 404 || durum == 409 {
+                    var veri = Data()
+                    for try await bayt in b {
+                        veri.append(bayt)
+                        if veri.count >= 64 * 1024 { break }
+                    }
+                    await istemci.kanalHatasiniBildir(durum: durum, veri: veri, istek: istek, nesil: kanalNesli)
+                }
+                throw OlayAkisiHatasi(durum: durum)
             }
             baytlar = b
         } catch {
@@ -181,6 +197,7 @@ public final class OlayAkisi {
     static let enUzunBekleme = 30
 
     @ObservationIgnored private let kaynak: OlayKaynagi
+    @ObservationIgnored private let olayCozucu: (Data) throws -> Olay
     @ObservationIgnored private let gecmis: OlayGecmisi
     @ObservationIgnored private let uyu: @Sendable (Duration) async -> Void
     @ObservationIgnored nonisolated(unsafe) private var gorev: Task<Void, Never>?
@@ -195,10 +212,12 @@ public final class OlayAkisi {
     }
 
     init(kaynak: OlayKaynagi, gecmis: OlayGecmisi,
-         uyu: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
+         uyu: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
+         olayCozucu: @escaping (Data) throws -> Olay = { try StudyoJSON.coz(Olay.self, $0) }) {
         self.kaynak = kaynak
         self.gecmis = gecmis
         self.uyu = uyu
+        self.olayCozucu = olayCozucu
     }
 
     deinit { gorev?.cancel(); canliGorevi?.cancel() }
@@ -275,7 +294,7 @@ public final class OlayAkisi {
         for s in parca {
             // Geri çağrı akışı durdurabilir. O ana dek kabul edilenler bu parçanın güncellemesine girer.
             guard gecerli(benim) else { break }
-            guard s.olay == "olay", let olay = try? StudyoJSON.coz(Olay.self, Data(s.veri.utf8)) else { continue }
+            guard s.olay == "olay", let olay = try? olayCozucu(Data(s.veri.utf8)) else { continue }
             if olay.sira == 0 && s.id == nil {
                 bekleyenCanli.uygula(olay, alindi: alindi)
                 continue

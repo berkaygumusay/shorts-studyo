@@ -50,7 +50,7 @@ public final class SilmeOturumu {
 
     public func sil() {
         guard silinebilir else { return }
-        let api = self.api, hedef = self.hedef, onay = onayMetni
+        let api = self.api, hedef = self.hedef, onay = onayMetni, kanal = model?.kanalNesli
         silme.gonder({ [weak self, weak model = self.model] () async -> ApiSonuc<SilmeYaniti> in
             let sonuc: ApiSonuc<SilmeYaniti>
             switch hedef {
@@ -60,7 +60,7 @@ public final class SilmeOturumu {
             switch sonuc {
             case .hata(let durum, let ileti) where durum == 500 || durum == 404:
                 self?.kismiSilindi = true
-                model?.silindi(hedef)
+                if model?.kanalNesli == kanal { model?.silindi(hedef) }
                 let hata = durum == 500
                     ? "Silmenin bir kısmı yapılamadı: \(ileti). Kalanları Finder'da denetle."
                     : "Bu kayıt artık yok."
@@ -71,7 +71,7 @@ public final class SilmeOturumu {
                 return sonuc
             }
         }) { [weak self, weak model = self.model] (_: SilmeYaniti) in
-            guard let model else { return }
+            guard let model, model.kanalNesli == kanal else { return }
             model.silindi(hedef)
             if let self, model.silmeOnayi === self { model.silmeyiKapat() }
         }
@@ -105,10 +105,11 @@ public final class BaslikOturumu {
             return
         }
 
-        let api = self.api, isAdi = self.ad
+        let api = self.api, isAdi = self.ad, kanal = model.kanalNesli
         kayit.gonder({ () async -> ApiSonuc<BaslikYaniti> in
             await api.isBasligiDegistir(ad: isAdi, baslik: kirpilmis)
         }) { [weak model, weak self] (yanit: BaslikYaniti) in
+            guard model?.kanalNesli == kanal else { return }
             model?.basligiGuncellendi(ad: isAdi, baslik: yanit.baslik)
             if model?.basligiDuzenlenen == isAdi { model?.baslikDuzenlemeyiKapat() }
             self?.kayit.anahtarDegisti(UUID().uuidString)

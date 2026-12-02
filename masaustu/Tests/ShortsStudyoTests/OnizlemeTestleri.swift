@@ -5,6 +5,12 @@ import StudyoCekirdek
 
 @Suite("Önizleme düzeneği")
 struct OnizlemeTestleri {
+    @Test(arguments: ["ana-kanallar", "kanal-menu", "ana-animasyon", "kenar-kanal-sabit",
+                      "kenar-kanal-gizli", "kenar-kanal-ustte", "kenar-kanal-menu"])
+    func kanalOnizlemeleriKomutSatirindanSecilebilir(ad: String) {
+        #expect(Onizleme.ayristir([ad, "/tmp/ornek.png"])?.ad == ad)
+    }
+
     @Test func argumanlarAyristirilir() {
         #expect(Onizleme.ayristir(["konu", "/tmp/a.png"]) == Onizleme.Secenekler(ad: "konu", cikti: "/tmp/a.png"))
         let s = Onizleme.ayristir(["konu-cok", "a.png", "--genislik", "1000", "--yukseklik", "700", "--hal", "odak"])

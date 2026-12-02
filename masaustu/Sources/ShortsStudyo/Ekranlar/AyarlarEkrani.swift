@@ -560,6 +560,7 @@ struct AyarlarSahnesi: View {
     private struct BakimOkumaKimligi: Equatable {
         let model: ObjectIdentifier
         let yetenekli: Bool
+        let kanalNesli: Int
     }
 
     private struct UretimOkumaKimligi: Equatable {
@@ -575,7 +576,7 @@ struct AyarlarSahnesi: View {
         let youtubeIstegi = Binding(get: { model?.youtubeAyarlariIstendi == true },
                                     set: { model?.youtubeAyarlariIstendi = $0 })
         let bakimKimligi = model.map {
-            BakimOkumaKimligi(model: ObjectIdentifier($0), yetenekli: $0.yetenek("bakim"))
+            BakimOkumaKimligi(model: ObjectIdentifier($0), yetenekli: $0.kanalHazir && $0.yetenek("bakim"), kanalNesli: $0.kanalNesli)
         }
         let uretimKimligi = model.map {
             UretimOkumaKimligi(model: ObjectIdentifier($0), oncelikVar: $0.yetenek("oncelik"),

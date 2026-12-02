@@ -120,7 +120,7 @@ public final class KesifBaslatici {
     public func ayrildi() { aktif = false }
 
     public func araEtkin(_ metin: String) -> Bool {
-        StudyoCekirdek.araEtkin(metin: metin, diskAz: model.diskAz, kilitli: model.kilitli, bekliyor: istek.bekliyor)
+        model.kesitAkisi && StudyoCekirdek.araEtkin(metin: metin, diskAz: model.diskAz, kilitli: model.kilitli, bekliyor: istek.bekliyor)
     }
 
     /// Return da "Ara" da buraya gelir; kapı kapalıysa hiçbir şey olmaz.
@@ -130,7 +130,9 @@ public final class KesifBaslatici {
         let api = self.api
         let model = self.model   // güçlü: oturum bırakılsa da kenar listesi yenilensin
         let ekran = self.ekran
+        let kanalNesli = model.kanalNesli
         istek.gonder({ await api.kesifBaslat(oyunAdi: ad) }) { [weak self] k in
+            guard model.kanalNesli == kanalNesli else { return }
             model.yenile()
             guard self?.aktif == true else { return }
             switch (ekran, model.rota) {
@@ -284,15 +286,18 @@ public final class KesifOturumu {
     public func devamEt() {
         guard devamEtkin, let aday = seciliKonu else { return }
         kayip = nil
-        let api = self.api, k = kimlik, model = self.model, bu = nesil
+        let api = self.api, k = kimlik, model = self.model, bu = nesil, kanalNesli = model.kanalNesli
         konuIstegi.gonder({ await api.konuSec(kimlik: k, aday: aday) }) { [weak self] kayit in
             // Oturum bırakılmış olsa da kenar listesi yenilenir; rota yalnız hâlâ aynı görünüm ömründeyse değişir.
+            guard model.kanalNesli == kanalNesli else { return }
             model.yenile()
             guard let self else { return }
             self.yukleyici.yenile()
             let aday = kayit.aday
             Task { [weak self] in
+                guard model.kanalNesli == kanalNesli else { return }
                 let s = await api.durum()
+                guard model.kanalNesli == kanalNesli else { return }
                 self?.isBulundu(s, aday: aday, nesil: bu)
             }
         }

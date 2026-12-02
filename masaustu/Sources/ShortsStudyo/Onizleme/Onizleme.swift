@@ -123,10 +123,41 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         return .hata(durum: 0, ileti: "sunucuya ulaşılamıyor")
     }
 
+    private let kanalKilidi = NSLock()
+    private var kayitliKanal: String?
+    var seciliKanal: String? {
+        get { kanalKilidi.withLock { kayitliKanal } }
+        set { kanalKilidi.withLock { kayitliKanal = newValue } }
+    }
+
+    func kanallar() async -> ApiSonuc<KanalListesi> {
+        guard OnizlemeKanallari.sahneler.contains(senaryo ?? "") else { return .hata(durum: 404, ileti: Self.yok) }
+        return .tamam(durum: 200, veri: OnizlemeKanallari.liste)
+    }
+
+    func animasyonSiniflari() async -> ApiSonuc<AnimasyonSiniflari> {
+        await AnimasyonOnizlemeAPI(sahne: "anim-ana").animasyonSiniflari()
+    }
+
+    func animasyonBolumleri() async -> ApiSonuc<AnimasyonBolumListesi> {
+        await AnimasyonOnizlemeAPI(sahne: "anim-ana").animasyonBolumleri()
+    }
+
     func durum() async -> ApiSonuc<DurumYaniti> {
         if kesildi.deger { return .hata(durum: 0, ileti: "sunucuya ulaşılamıyor") }
         if senaryo == "ana-yukleniyor" { return await asilKal() }
         if senaryo == "ana-hata" { return .hata(durum: 500, ileti: "sunucu hatası (500)") }
+        if OnizlemeKanallari.sahneler.contains(senaryo ?? "") {
+            let secim = seciliKanal ?? OnizlemeKanallari.kesit
+            if secim == OnizlemeKanallari.animasyon {
+                return .hata(durum: 409, ileti: "Bu uç kesit kanalı gerektirir.")
+            }
+            if var d = OnizlemeVerileri.anaDurum(senaryo: "ana") {
+                d.kanal = secim
+                d.diskBosGb = diskGb
+                return .tamam(durum: 200, veri: d)
+            }
+        }
         if var d = OnizlemeVerileri.anaDurum(senaryo: senaryo) {
             d.diskBosGb = diskGb
             if let ad = silmeKilidi.withLock({ silinenIs }) { d.isler.removeAll { $0.ad == ad } }
@@ -332,6 +363,9 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
 
     func medya(ad: String, anahtar: MedyaAnahtari) async -> ApiSonuc<Data> { .hata(durum: 404, ileti: Self.yok) }
     func paketler() async -> ApiSonuc<PaketListesi> {
+        if seciliKanal == OnizlemeKanallari.animasyon {
+            return .tamam(durum: 200, veri: PaketListesi(paketler: []))
+        }
         if senaryo == "ana-yukleniyor" { return await asilKal() }
         if senaryo == "ana-hata" { return .hata(durum: 500, ileti: "sunucu hatası (500)") }
         if let l = OnizlemeVerileri.anaPaketler(senaryo: senaryo) { return .tamam(durum: 200, veri: l) }
@@ -395,6 +429,11 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     }
 
     func yetenekler() async -> ApiSonuc<Yetenekler> {
+        if OnizlemeKanallari.sahneler.contains(senaryo ?? "") {
+            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: [
+                "kanallar", "todolar", "kuyruk", "stil_hazir", "marka_seti", "muzik_kitapligi",
+            ]))
+        }
         if let senaryo, OnizlemeVerileri.oyunResmiSenaryolari[senaryo] != nil {
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: [OYUN_KUCUK_RESMI_YETENEGI]))
         }
@@ -511,7 +550,7 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     func todolar() async -> ApiSonuc<TodoListesi> {
         let sonuc = oku("v3/todolar.json", TodoListesi.self)
         guard case .tamam(let d, var liste) = sonuc else { return sonuc }
-        switch senaryo {
+        switch seciliKanal == OnizlemeKanallari.animasyon ? "todolar-bos" : senaryo {
         case "todolar-bos":
             liste.ogeler = []
             liste.oneriler = []
@@ -525,7 +564,11 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         return .tamam(durum: d, veri: liste)
     }
     func kuyruk() async -> ApiSonuc<KuyrukDurumu> {
-        if let liste = OnizlemeVerileri.anaKuyrukListesi(senaryo: senaryo) {
+        if seciliKanal == OnizlemeKanallari.animasyon {
+            return .tamam(durum: 200, veri: KuyrukDurumu(calisan: nil, bekleyenler: []))
+        }
+        let kuyrukSenaryosu = OnizlemeKanallari.sahneler.contains(senaryo ?? "") ? "ana" : senaryo
+        if let liste = OnizlemeVerileri.anaKuyrukListesi(senaryo: kuyrukSenaryosu) {
             return .tamam(durum: 200, veri: liste)
         }
         let sonuc = oku("v3/kuyruk.json", KuyrukDurumu.self)
@@ -722,7 +765,7 @@ enum Onizleme {
                             "metin", "metin-muzik-onay", "metin-cakisma", "metin-uyari", "metin-dar", "metin-kanit-bagi", "metin-not",
                             "uretim", "uretim-canli", "uretim-hata", "uretim-kontrol-hata", "rapor", "bitti", "bitti-dar", "bitti-yukle-onay", "ek-video-onay", "konu-karsilastir", "paket", "paket-eksik", "todo-panel",
                             "tur-uzun", "konu-cok", "konu-bos", "oyun-secimi", "sirada", "ulasilamiyor", "aciliyor", "konum-uzun", "gorsel-galeri", "bilesenler", "kenar-dip"] +
-        ayarlarBaslangiclari.keys.sorted() + OnizlemeVerileri.anaSenaryolari +
+        ["kanal-menu"] + OnizlemeKanallari.sahneler + AnimasyonOnizlemesi.sahneler + ayarlarBaslangiclari.keys.sorted() + OnizlemeVerileri.anaSenaryolari +
         OnizlemeVerileri.galeriSenaryolari + OnizlemeVerileri.kitaplikSenaryolari +
         OnizlemeVerileri.planlamaRotalari.keys.sorted() + OnizlemeVerileri.bittiBaslangiclari.keys.sorted()
 
@@ -800,6 +843,11 @@ enum Onizleme {
     @MainActor
     static func uret(_ s: Secenekler) async throws {
         let ad = s.ad, cikti = s.cikti
+        if AnimasyonOnizlemesi.sahneler.contains(ad) {
+            let ekran = AnimasyonOnizlemesi(ad: ad).environment(\.gorselYukle, false).environment(\.zorlaHal, s.hal)
+            try await yaz(AnyView(ekran), boyut: CGSize(width: s.genislik ?? 1120, height: s.yukseklik ?? (ad == "anim-paket" ? 1080 : 860)), cikti: cikti)
+            return
+        }
         if ad == "gorsel-galeri" {
             try await yaz(AnyView(GorselGalerisi()), boyut: CGSize(width: s.genislik ?? 1500, height: s.yukseklik ?? 1000), cikti: cikti)
             return
@@ -809,6 +857,16 @@ enum Onizleme {
             try await yaz(tam, boyut: CGSize(width: s.genislik ?? 1280, height: s.yukseklik ?? 1800), cikti: cikti)
             return
         }
+        if ad == "kanal-menu" {
+            let menu = KanalMenusu(kanallar: OnizlemeKanallari.liste.kanallar, secili: OnizlemeKanallari.kesit) { _ in }
+                .environment(\.onizlemeGorseli, { anahtar, _ in OnizlemeKanallari.logo(anahtar) })
+                .clipShape(RoundedRectangle(cornerRadius: Tema.Kose.kart))
+                .overlay { RoundedRectangle(cornerRadius: Tema.Kose.kart).strokeBorder(Tema.cizgiBelirgin) }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Tema.tuval)
+            try await yaz(AnyView(menu), boyut: CGSize(width: s.genislik ?? 520, height: s.yukseklik ?? 220), cikti: cikti)
+            return
+        }
         let klasor = try fikstur()
         let galeriSenaryosu = OnizlemeVerileri.galeriSenaryolari.contains(ad)
         let metinKitaplikSenaryosu = OnizlemeVerileri.metinKitaplikSenaryolari.contains(ad)
@@ -816,7 +874,8 @@ enum Onizleme {
         let planlamaRotasi = OnizlemeVerileri.planlamaRotalari[ad]
         let bittiBaslangici = OnizlemeVerileri.bittiBaslangiclari[ad]
         let kenarBaslangici = OnizlemeVerileri.KenarBaslangici(rawValue: ad)
-        let anaSayfaSenaryosu = OnizlemeVerileri.anaSenaryolari.contains(ad)
+        let kanalSenaryosu = OnizlemeKanallari.sahneler.contains(ad)
+        let anaSayfaSenaryosu = kanalSenaryosu || OnizlemeVerileri.anaSenaryolari.contains(ad)
         let oyunResmiSenaryosu = OnizlemeVerileri.oyunResmiSenaryolari[ad] != nil
         let yeniKesifSenaryosu = ["yeni-kesif", "yeni-kesif-oyun-resmi"].contains(ad)
         let ayarlarBaslangici = ayarlarBaslangiclari[ad]
@@ -839,10 +898,13 @@ enum Onizleme {
             "arayuz: 4317 portu kullanımda",
         ] : nil)
         let ortam = ayarlarBaslangici?.gelismisAcik == true ? ["ARAYUZ_PORT": "4317"] : [:]
+        let ayarlar = AyarlarModeli(ortam: ortam)
+        if ad == "ana-animasyon" { ayarlar.seciliKanal = OnizlemeKanallari.animasyon }
         let akis = AcilisAkisi(depo: klasor.deletingLastPathComponent().deletingLastPathComponent(), ortam: [:], ayarlar: StudyoAyarlari(),
-                               surecUret: { _ in surec }, istemciUret: { _ in api })
-        let uyg = UygulamaModeli(acilis: akis, ayarlar: AyarlarModeli(ortam: ortam))
-        if let kenar = OnizlemeVerileri.kenarGorunumleri[ad] {
+                               surecUret: { _ in surec }, istemciUret: { _ in api },
+                               modelUret: { StudyoModeli(api: $0, taslaklar: $1, ayarlar: ayarlar) })
+        let uyg = UygulamaModeli(acilis: akis, ayarlar: ayarlar)
+        if let kenar = OnizlemeKanallari.kenarGorunumleri[ad] ?? OnizlemeVerileri.kenarGorunumleri[ad] {
             uyg.kenarSabit = kenar == .sutun
             uyg.kenarGecici = kenar == .ustte
         }
@@ -954,8 +1016,16 @@ enum Onizleme {
             } else if ad == "ana-hata" {
                 try await bekle("hata") { m.hata != nil }
             } else {
-                try await bekle("durum") { m.durum != nil }
-                try await bekle("önceki videolar") { m.paketListesi.yuklendi }
+                if kanalSenaryosu {
+                    let beklenen = ad == "ana-animasyon" ? OnizlemeKanallari.animasyon : OnizlemeKanallari.kesit
+                    try await bekle("seçili kanal") { m.seciliKanal?.kimlik == beklenen }
+                }
+                if ad == "ana-animasyon" {
+                    try await bekle("bölümler") { m.animasyonAkisi && !m.animasyonBolumleri.isEmpty }
+                } else {
+                    try await bekle("durum") { m.durum != nil }
+                    try await bekle("önceki videolar") { m.paketListesi.yuklendi }
+                }
                 if oyunResmiSenaryosu {
                     try await bekle("oyun küçük resmi yeteneği") { m.yetenek(OYUN_KUCUK_RESMI_YETENEGI) }
                 }
@@ -1056,8 +1126,20 @@ enum Onizleme {
         case "metin-muzik-onay": .muzik
         default: nil
         }
-        let tam = AnyView(govde.environment(\.kenarMalzemeli, false).environment(\.gorselYukle, false)
+        let tam = AnyView(govde.overlay(alignment: .topLeading) {
+            // Ekran dışı kareye, ayrı popover penceresi yerine gerçek menünün içeriğini çiz.
+            if ad == "kenar-kanal-menu", let liste = akis.model?.kanalListesi {
+                KanalMenusu(kanallar: liste.kanallar, secili: akis.model?.seciliKanal?.kimlik) { _ in }
+                    .clipShape(RoundedRectangle(cornerRadius: Tema.Kose.kart))
+                    .overlay { RoundedRectangle(cornerRadius: Tema.Kose.kart).strokeBorder(Tema.cizgiBelirgin) }
+                    .shadow(color: Tema.golge, radius: 12, y: 4)
+                    .padding(.leading, Tema.Boy.trafikIsigiPayi)
+                    .padding(.top, Tema.Boy.trafikPayi)
+            }
+        }
+            .environment(\.kenarMalzemeli, false).environment(\.gorselYukle, false)
             .environment(\.onizlemeGorseli, { anahtar, oran in
+                if anahtar.hasPrefix("kanal:") { return OnizlemeKanallari.logo(anahtar) }
                 if ad == "konu-karsilastir", anahtar == OnizlemeVerileri.ikinciKardes { return nil }
                 return OnizlemeGorselleri.resim(anahtar: anahtar, oran: oran)
             })

@@ -19,6 +19,7 @@ extension EnvironmentValues {
 }
 
 struct GaleriEkrani: View {
+    @Environment(\.kanalMedyaOkuyucu) private var kanalMedyaOkuyucu
     let model: StudyoModeli
     let git: (Rota) -> Void
     let adlandir: (String) -> Void
@@ -114,7 +115,7 @@ struct GaleriEkrani: View {
             guard let istek = afisIstegi, let kaynak = kayitlar[istek.rota]?.videoKaynagi else { return }
             try? await Task.sleep(for: .seconds(Tema.Sure.galeriOnizlemeBekleme))
             guard !Task.isCancelled, afisIstegi == istek, onizlemeEtkin else { return }
-            video.ac(url: model.videoURL(kaynak), cerez: model.medyaCerezi(), sessizDongu: true)
+            video.ac(url: model.videoURL(kaynak), cerez: model.medyaCerezi(), okuyucu: kanalMedyaOkuyucu, sessizDongu: true)
             oynayan = istek.rota
         }
         .onDisappear(perform: onizlemeyiKapat)
@@ -357,6 +358,7 @@ private extension GaleriOgesi {
 }
 
 private struct GaleriAfisi: View {
+    @Environment(\.kanalMedyaOkuyucu) private var kanalMedyaOkuyucu
     let model: StudyoModeli
     let oge: GaleriOgesi
     let kayit: KenarKaydi
@@ -443,7 +445,7 @@ private struct GaleriAfisi: View {
             guard azalt, ayrintilarOkunabilir, okunanSure == nil, let kaynak = kayit.videoKaynagi else { return }
             try? await Task.sleep(for: .seconds(Tema.Sure.galeriOnizlemeBekleme))
             guard !Task.isCancelled, !model.kilitli else { return }
-            let sure = await VideoYoneticisi.sureOku(url: model.videoURL(kaynak), cerez: model.medyaCerezi())
+            let sure = await VideoYoneticisi.sureOku(url: model.videoURL(kaynak), cerez: model.medyaCerezi(), okuyucu: kanalMedyaOkuyucu)
             if !Task.isCancelled { okunanSure = sure }
         }
         .onChange(of: kontrolOkunabilir, initial: true) { _, oku in
@@ -577,6 +579,7 @@ private struct KarsilastirmaGorunumu: View {
 }
 
 private struct KarsilastirmaSutunu: View {
+    @Environment(\.kanalMedyaOkuyucu) private var kanalMedyaOkuyucu
     let model: StudyoModeli
     let oge: GaleriOgesi
     let git: (Rota) -> Void
@@ -638,7 +641,7 @@ private struct KarsilastirmaSutunu: View {
 
     private func oynaticiyiAyarla() {
         if agaCik, !model.kilitli, let kaynak {
-            video.ac(url: model.videoURL(kaynak), cerez: model.medyaCerezi())
+            video.ac(url: model.videoURL(kaynak), cerez: model.medyaCerezi(), okuyucu: kanalMedyaOkuyucu)
         } else {
             video.kapat()
         }

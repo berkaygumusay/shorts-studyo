@@ -35,7 +35,7 @@ struct YapilacaklarKuyrukTestleri {
         let cubuk = try kaynak("ShortsStudyo/Kabuk/UstCubuk.swift")
         let ekran = try kaynak("ShortsStudyo/Ekranlar/YapilacaklarEkrani.swift")
         let panel = try kaynak("ShortsStudyo/Ekranlar/VideoTodoPaneli.swift")
-        #expect(cubuk.range(of: #"if model\.yetenek\("todolar"\), case \.isKaydi\(let ad\) = model\.rota \{\s*videoTodoDugmesi\(ad\)"#,
+        #expect(cubuk.range(of: #"if (model\.kesitAkisi, )?model\.yetenek\("todolar"\), case \.isKaydi\(let ad\) = model\.rota \{\s*videoTodoDugmesi\(ad\)"#,
                             options: .regularExpression) != nil)
         #expect(cubuk.contains(".popover("))
         #expect(panel.contains("TodoSatiri("))

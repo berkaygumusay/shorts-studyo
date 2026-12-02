@@ -100,7 +100,11 @@ private struct KonuKardesSutunu: View {
             alan("Kanca", isOzeti.kanca ?? "ölçülemedi")
                 .textSelection(.enabled)
             alan("Süre", isOzeti.sure.map { "\(sayi($0)) sn" } ?? "ölçülemedi")
-            alan("Kontrol", "\(isOzeti.kontrol.dusen) düşen · \(isOzeti.kontrol.uyari) uyarı")
+            if isOzeti.asama == .bitti, let kontrol = isOzeti.kontrol {
+                alan("Kontrol", "\(kontrol.dusen) düşen · \(kontrol.uyari) uyarı")
+            } else {
+                alan("Kontrol", "kontrol henüz koşmadı")
+            }
             ozgunluk
             alan("Kaynak örtüşmesi", isOzeti.kaynakOrtusme.map(yuzde) ?? "ölçülemedi")
             Button("Aç") { git(.isKaydi(isOzeti.ad)) }

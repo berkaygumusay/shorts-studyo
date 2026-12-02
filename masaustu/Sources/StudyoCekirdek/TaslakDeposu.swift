@@ -13,11 +13,20 @@ public final class TaslakDeposu {
         public init(sha: String, metin: String, gonderilen: String?) { self.sha = sha; self.metin = metin; self.gonderilen = gonderilen }
     }
 
+    private var kanalDepolari: [String: TaslakDeposu] = [:]
     private var girisler: [String: Giris] = [:]
     /// Gönderilmemiş düzeltme notu (kayıt adına göre): sunucu yeniden denemesinde yeni oturum aynı notu bulur.
     private var notlar: [String: String] = [:]
 
     public init() {}
+
+    func kanalDeposu(_ kimlik: String?) -> TaslakDeposu {
+        guard let kimlik else { return self }
+        if let depo = kanalDepolari[kimlik] { return depo }
+        let depo = TaslakDeposu()
+        kanalDepolari[kimlik] = depo
+        return depo
+    }
 
     public func al(_ ad: String) -> Giris? { girisler[ad] }
 

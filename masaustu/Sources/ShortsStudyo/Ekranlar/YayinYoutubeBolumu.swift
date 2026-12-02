@@ -8,6 +8,7 @@ struct YayinYoutubeBolumu: View {
     let baslik: String
     let isEngeli: String?
     let kardesGrubu: String?
+    var oturumuYonet = true
 
     @Environment(\.openSettings) private var ayarlariAc
     @State private var onay: YuklemeOnayBilgisi?
@@ -50,7 +51,7 @@ struct YayinYoutubeBolumu: View {
         .hareket(deger: oturum.durum?.durum)
         .onAppear {
             youtube.baslat(oncekiVeriyiKoru: false)
-            oturum.baslat()
+            if oturumuYonet { oturum.baslat() }
         }
         .onChange(of: model.youtubeAyarlariSurumu) {
             onay = nil
@@ -59,7 +60,7 @@ struct YayinYoutubeBolumu: View {
         }
         .onDisappear {
             youtube.durdur()
-            oturum.durdur()
+            if oturumuYonet { oturum.durdur() }
             onay = nil
         }
         .task(id: KardesOkumaKimligi(grup: kardesGrubu, imza: kardesGrubu.map { model.konuDurumImzasi(grup: $0) } ?? [],

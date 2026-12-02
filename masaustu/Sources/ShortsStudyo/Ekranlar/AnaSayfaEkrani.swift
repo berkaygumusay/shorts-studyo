@@ -22,6 +22,7 @@ extension EnvironmentValues {
 /// hâller arasında kimliği, yazılan metni, odağı ve isteği korunur. İçerik `anaSayfa(durum:paketler:)` saf türetiminden gelir.
 /// Düzen 12 sütunlu ızgara (oluk 16); içerik genişliği tam dolar.
 struct AnaSayfaEkrani: View {
+    @Environment(\.kanalMedyaOkuyucu) private var kanalMedyaOkuyucu
     let model: StudyoModeli
     let uygulama: UygulamaModeli
     @Environment(\.sayfaPayi) private var pay
@@ -224,7 +225,7 @@ struct AnaSayfaEkrani: View {
         guard !model.kilitli else { return }
         oynayan = rota
         if !oynatmaOnizlemesi {
-            video.ac(url: model.videoURL(kaynak), cerez: model.medyaCerezi())
+            video.ac(url: model.videoURL(kaynak), cerez: model.medyaCerezi(), okuyucu: kanalMedyaOkuyucu)
             video.oynatici?.play()
         }
     }

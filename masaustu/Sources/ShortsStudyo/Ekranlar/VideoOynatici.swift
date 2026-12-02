@@ -24,20 +24,20 @@ final class VideoYoneticisi {
     @ObservationIgnored private var bildirim: NSObjectProtocol?
     @ObservationIgnored private var bitisBildirimi: NSObjectProtocol?
 
-    static func sureOku(url: URL, cerez: HTTPCookie?) async -> Double? {
-        let varlik = medyaVarligi(url: url, cerez: cerez)
-        guard let sure = try? await varlik.load(.duration), sure.seconds.isFinite, sure.seconds > 0 else { return nil }
+    @ObservationIgnored private var videoVarligi: VideoVarligi?
+
+    static func sureOku(url: URL, cerez: HTTPCookie?, okuyucu: KanalMedyaOkuyucu? = nil) async -> Double? {
+        let video = VideoVarligi(url: url, cerez: cerez, okuyucu: okuyucu)
+        defer { withExtendedLifetime(video) {} }
+        guard let sure = try? await video.varlik.load(.duration), sure.seconds.isFinite, sure.seconds > 0 else { return nil }
         return sure.seconds
     }
 
-    private static func medyaVarligi(url: URL, cerez: HTTPCookie?) -> AVURLAsset {
-        let secenekler: [String: Any]? = cerez.map { [AVURLAssetHTTPCookiesKey: [$0]] }
-        return AVURLAsset(url: url, options: secenekler)
-    }
-
-    func ac(url: URL, cerez: HTTPCookie?, sessizDongu: Bool = false) {
+    func ac(url: URL, cerez: HTTPCookie?, okuyucu: KanalMedyaOkuyucu? = nil, sessizDongu: Bool = false) {
         kapat()
-        let item = AVPlayerItem(asset: Self.medyaVarligi(url: url, cerez: cerez))
+        let video = VideoVarligi(url: url, cerez: cerez, okuyucu: okuyucu)
+        videoVarligi = video
+        let item = AVPlayerItem(asset: video.varlik)
         gozlem = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
             let durum = item.status, ileti = item.error?.localizedDescription
             Task { @MainActor in self?.durumDegisti(item, durum, ileti) }
@@ -96,6 +96,7 @@ final class VideoYoneticisi {
         oynatici?.pause()
         oynatici?.replaceCurrentItem(with: nil)
         oynatici = nil
+        videoVarligi = nil
         hata = nil
         bitti = false
         hazir = false

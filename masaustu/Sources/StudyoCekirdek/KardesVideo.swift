@@ -22,7 +22,7 @@ public struct KarsilastirmaIsi: Decodable, Equatable, Sendable, Identifiable {
     public let durum: IsDurumu
     public let kanca: String?
     public let sure: Double?
-    public let kontrol: KarsilastirmaKontrolu
+    public let kontrol: KarsilastirmaKontrolu?
     public let ozgunluk: [KarsilastirmaOlcumu]
     public let kaynakOrtusme: Double?
     public let yukleme: YuklemeKaydi?

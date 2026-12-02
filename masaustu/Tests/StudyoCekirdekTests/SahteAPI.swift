@@ -188,6 +188,7 @@ final class SahteAPI: StudyoAPI, @unchecked Sendable {
         return await yanitla("paketMedya")
     }
     func ajanModelleri() async -> ApiSonuc<AjanModelleri> { await yanitla("ajanModelleri") }
+    func kanallar() async -> ApiSonuc<KanalListesi> { await yanitla("kanallar") }
     func yetenekler() async -> ApiSonuc<Yetenekler> { await yanitla("yetenekler") }
     func oncelik() async -> ApiSonuc<OncelikDurumu> { await yanitla("oncelik") }
     func oncelikAyarla(kip: String) async -> ApiSonuc<OncelikDurumu> { await yanitla("oncelikAyarla") }

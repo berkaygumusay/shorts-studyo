@@ -39,10 +39,41 @@ struct EkranYonlendirici: View {
     let todolariGoster: () -> Void
 
     var body: some View {
+        if model.rotaKullanilabilir(model.rota) {
+            ekran
+        } else {
+            anaSayfa
+        }
+    }
+
+    @ViewBuilder private var anaSayfa: some View {
+        if model.kesitAkisi {
+            AnaSayfaEkrani(model: model, uygulama: uygulama).id(model.rota)
+        } else if model.animasyonAkisi, let kanal = model.seciliKanal {
+            AnimasyonAnaEkrani(kanalAdi: kanal.ad, oturum: model.animasyonAnaOturumu(), git: uygulama.git,
+                               bolumler: model.animasyonBolumleri)
+                // Animasyon kanalından ötekine geçişte oturum yeniden kurulsun (eski kanal neslinde kalmasın).
+                .id(model.kanalNesli)
+        } else if model.kanalHazir, let kanal = model.seciliKanal {
+            AnimasyonAnaYerTutucu(kanal: kanal, hatVar: false)
+        } else if !model.kanalHazir {
+            IlerlemeCizgisi(deger: nil).frame(width: Tema.Boy.acilisIz)
+                .accessibilityLabel(Text(verbatim: "Kanallar okunuyor"))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            Color.clear
+        }
+    }
+
+    @ViewBuilder private var ekran: some View {
         let git = uygulama.git
         switch model.rota {
         case .ana:
-            AnaSayfaEkrani(model: model, uygulama: uygulama).id(model.rota)
+            anaSayfa
+        case .seri(let kimlik):
+            AnimasyonSeriEkrani(oturum: model.seriOturumu(kimlik), kapat: { git(.ana) }).id(model.rota)
+        case .bolum(let kimlik):
+            AnimasyonBolumEkrani(oturum: model.bolumOturumu(kimlik), model: model, depo: uygulama.acilis.depoDizini).id(model.rota)
         case .galeri:
             GaleriEkrani(model: model, git: git, adlandir: uygulama.kenardaBaslikDuzenle).id(model.rota)
         case .karsilastir(let grup):
@@ -161,7 +192,7 @@ private struct IsSahnesi: View {
             case .uretim:
                 UretimEkrani(isOturumu: oturum)
             case .galeri: Color.clear // f3b: GaleriEkrani
-            case .ana, .karsilastir, .kitaplik, .yapilacaklar, .yeni, .kesif, .konu, .paket:
+            case .ana, .karsilastir, .kitaplik, .yapilacaklar, .yeni, .kesif, .konu, .paket, .seri, .bolum:
                 EmptyView()   // iş rotasında ekranSec bunları döndürmez
             }
         }

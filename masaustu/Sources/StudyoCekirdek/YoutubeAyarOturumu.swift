@@ -38,13 +38,25 @@ public final class YoutubeAyarOturumu {
     public func durdur() {
         acik = false
         nesil += 1
-        vazgec()
+        yoklamayiDurdur()
         okuma.durdur()
         baglamaHatasi = nil
         yazma.hatayiTemizle()
     }
 
     public func vazgec() {
+        guard acik, izinBekleniyor else { return }
+        yoklamayiDurdur()
+        baglamaHatasi = nil
+        yazma.gonder({ [api] () async -> ApiSonuc<Bos> in
+            switch await api.youtubeBaglaIptal() {
+            case .tamam(_, _), .hata(404, _): return .tamam(durum: 200, veri: Bos())
+            case .hata(let http, let ileti): return .hata(durum: http, ileti: ileti)
+            }
+        }, basari: { [weak self] _ in self?.yazimBitti(yenile: false) })
+    }
+
+    private func yoklamayiDurdur() {
         yoklama?.cancel()
         yoklama = nil
         zamanAsimi?.cancel()
@@ -111,7 +123,7 @@ public final class YoutubeAyarOturumu {
             try? await Task.sleep(for: .seconds(300))
             guard !Task.isCancelled else { return }
             self?.baglamaHatasi = "Kanal bağlantısı zaman aşımına uğradı."
-            self?.vazgec()
+            self?.yoklamayiDurdur()
         }
         yoklama = Task { [weak self, api] in
             while !Task.isCancelled {
@@ -136,7 +148,7 @@ public final class YoutubeAyarOturumu {
         case .hata(0, _): return true
         case .hata(_, let ileti): baglamaHatasi = ileti
         }
-        vazgec()
+        yoklamayiDurdur()
         return false
     }
 

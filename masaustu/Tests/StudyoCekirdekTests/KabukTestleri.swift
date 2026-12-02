@@ -183,6 +183,19 @@ struct KabukTestleri {
         }
     }
 
+    @Test func seciliKanalPortVeKenarAyarininYanindaSaklanir() {
+        geciciAlan { d in
+            StudyoAyarlari(port: 5000, kenarSabit: false).yaz(d)
+            let a = AyarlarModeli(ortam: [:], defaults: d)
+            a.seciliKanal = "ornek-b"
+            let yeniden = AyarlarModeli(ortam: [:], defaults: d)
+            #expect(yeniden.seciliKanal == "ornek-b")
+            #expect(yeniden.port == "5000" && !yeniden.kenarSabit)
+            yeniden.kenarSabit = true
+            #expect(StudyoAyarlari.oku(d).seciliKanal == "ornek-b")
+        }
+    }
+
     @Test func ayarlar_varsayilan_ve_kalicilik() {
         geciciAlan { d in
             let a = AyarlarModeli(ortam: [:], defaults: d)

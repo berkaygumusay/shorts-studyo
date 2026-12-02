@@ -43,7 +43,7 @@ struct UstCubuk: View {
     @Environment(\.sayfaPayi) private var sayfaPayi
 
     var body: some View {
-        let konum = konumParcalari(rota: model.rota, durum: model.durum, bolumler: bolumler)
+        let konum = konumParcalari(rota: model.rota, durum: model.durum, bolumler: bolumler, animasyonBolumleri: model.animasyonBolumleri)
         HStack(spacing: Tema.Bosluk.l) {
             if kenarGorunumu == .gizli {
                 Button { uygulama.kenarGeciciAc() } label: {
@@ -66,7 +66,16 @@ struct UstCubuk: View {
             .accessibilityLabel(Text(verbatim: [konum.ad, konum.durum].compactMap { $0 }.joined(separator: ", ")))
             .accessibilityAddTraits(.isHeader)
 
-            if model.yetenek("todolar"), case .isKaydi(let ad) = model.rota {
+            if let ileti = model.kanalIletisi {
+                Text(verbatim: ileti).font(Tema.Yazi.ikincil).foregroundStyle(Tema.acik)
+                    .lineLimit(1).frame(maxWidth: Tema.Boy.kanalIletiEn, alignment: .trailing)
+                    .help(Text(verbatim: ileti))
+                    .task(id: ileti) {
+                        try? await Task.sleep(for: Tema.Hareket.kanalIletiSuresi)
+                        if !Task.isCancelled { model.kanalIletisiniKapat(ileti) }
+                    }
+            }
+            if model.kesitAkisi, model.yetenek("todolar"), case .isKaydi(let ad) = model.rota {
                 videoTodoDugmesi(ad).id(ad)
             }
             Button { uygulama.paletDegistir() } label: {
@@ -119,11 +128,16 @@ struct UstCubuk: View {
 }
 
 /// Konum: kayıtta (keşif, iş, önceki video) kenar satırıyla aynı ad ve durum; ana sayfa ve yeni videoda tek yazı.
-func konumParcalari(rota: Rota, durum: DurumYaniti?, bolumler: KenarBolumleri) -> (ad: String, durum: String?) {
+func konumParcalari(rota: Rota, durum: DurumYaniti?, bolumler: KenarBolumleri,
+                    animasyonBolumleri: [AnimasyonBolumOzeti] = []) -> (ad: String, durum: String?) {
     switch rota {
     case .galeri: return (konumBasligi(rota: rota, durum: durum), nil) // f3b: GaleriEkrani
-    case .ana, .karsilastir, .kitaplik, .yapilacaklar, .yeni:
+    case .ana, .karsilastir, .kitaplik, .yapilacaklar, .yeni, .seri:
         return (konumBasligi(rota: rota, durum: durum), nil)
+    case .bolum(let kimlik):
+        let bolum = animasyonBolumleri.first { $0.bolum == kimlik }
+        let ad = konumBasligi(rota: rota, durum: durum, animasyonBolumleri: animasyonBolumleri)
+        return (ad, bolum.map { AnimasyonAsamasi(sunucu: $0.asama)?.ad ?? "Bilinmiyor" })
     case .kesif, .isKaydi, .paket:
         if let k = bolumler.tumu.first(where: { $0.rota == rota }) { return (k.ad, k.durum) }
         return (konumBasligi(rota: rota, durum: durum), nil)

@@ -56,6 +56,7 @@ struct KenarBolumTestleri {
             case .karsilastir: Issue.record("kayıt rotası karşılaştırma olamaz")
             case .kitaplik: Issue.record("kayıt rotası kitaplık olamaz")
             case .yapilacaklar: Issue.record("kayıt rotası yapılacaklar olamaz")
+            case .seri, .bolum: Issue.record("kesit kaydı animasyon rotasında olamaz")
             }
         }
     }

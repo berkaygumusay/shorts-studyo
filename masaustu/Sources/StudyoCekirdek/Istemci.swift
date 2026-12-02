@@ -79,10 +79,34 @@ public struct MuzikAlGovdesi: Encodable, Sendable {
     }
 }
 
-public enum OlayYolu: Equatable, Sendable { case kesif(String), isKaydi(String) }
+public enum OlayYolu: Equatable, Sendable { case kesif(String), isKaydi(String), bolum(String) }
 
-public protocol StudyoAPI: Sendable {
+public protocol AnimasyonAPI: Sendable {
+    func animasyonSiniflari() async -> ApiSonuc<AnimasyonSiniflari>
+    func animasyonOner(sinif: String) async -> ApiSonuc<AnimasyonOnerileri>
+    func animasyonOnerileri() async -> ApiSonuc<AnimasyonOnerileri>
+    func animasyonSeriBaslat(sinif: String, etkinlik: String, kapsam: [String: String]) async -> ApiSonuc<AnimasyonSeriBaslangici>
+    func animasyonSeriOku() async -> ApiSonuc<AnimasyonSerisi>
+    func animasyonSeriOnayla(seri: String, onay: String, cikarilan: [Int]) async -> ApiSonuc<AnimasyonSeriOnayi>
+    func animasyonBolumleri() async -> ApiSonuc<AnimasyonBolumListesi>
+    func bolumYuklemeDurumu(bolum: String) async -> ApiSonuc<YuklemeDurumu>
+    func bolumYukle(bolum: String, onay: String, kanalKimligi: String?, yeniden: Bool?) async -> YuklemeBaslatmaSonucu
+    func animasyonBolumOku(bolum: String) async -> ApiSonuc<AnimasyonBolumu>
+    func animasyonStilSec(bolum: String, id: String) async -> ApiSonuc<Bos>
+    func animasyonMetinDuzelt(bolum: String, not: String) async -> ApiSonuc<Bos>
+    func animasyonMetinOnayla(bolum: String, sha: String) async -> AnimasyonMetinOnaySonucu
+    func animasyonMuzikSec(bolum: String, kimlik: String, tekrarIzin: Bool?) async -> ApiSonuc<Bos>
+    func animasyonMedya(bolum: String, anahtar: String) async -> ApiSonuc<Data>
+    func animasyonMedyaURL(bolum: String, anahtar: String) -> URL?
+    func muzikKitapligi() async -> ApiSonuc<MuzikKitapligi>
+    func olayKaynagi(yol: OlayYolu) -> OlayKaynagi?
+}
+
+public protocol StudyoAPI: AnimasyonAPI {
     func oturumAc(belirtec: String) async -> ApiSonuc<Bos>
+    var seciliKanal: String? { get nonmutating set }
+    func kanallar() async -> ApiSonuc<KanalListesi>
+    func kanalLogosu(yol: String) async -> ApiSonuc<Data>
     func durum() async -> ApiSonuc<DurumYaniti>
     func turler() async -> ApiSonuc<[TurBilgisi]>
     func kesifBaslat(oyunAdi: String) async -> ApiSonuc<Kesif>
@@ -118,6 +142,7 @@ public protocol StudyoAPI: Sendable {
     func youtubeIstemciYaz(json: String) async -> ApiSonuc<YoutubeIstemciYaniti>
     func youtubeBagla() async -> ApiSonuc<YoutubeBaglaYaniti>
     func youtubeBaglaDurumu() async -> ApiSonuc<YoutubeBaglamaDurumu>
+    func youtubeBaglaIptal() async -> ApiSonuc<YoutubeBaglamaDurumu>
     func youtubeKanalKaldir(kimlik: String, onay: String) async -> ApiSonuc<YoutubeKaldirmaYaniti>
     func isYukle(ad: String, onay: String, kanalKimligi: String?, yeniden: Bool?) async -> YuklemeBaslatmaSonucu
     func isYuklemeDurumu(ad: String) async -> ApiSonuc<YuklemeDurumu>
@@ -129,7 +154,6 @@ public protocol StudyoAPI: Sendable {
     func bakimTemizle(anahtarlar: [String], isler: [String]?) async -> ApiSonuc<BakimTemizlemeYaniti>
     func stiller() async -> ApiSonuc<StilListesi>
     func marka() async -> ApiSonuc<MarkaSeti>
-    func muzikKitapligi() async -> ApiSonuc<MuzikKitapligi>
     func markaKaydet(_ g: MarkaGovdesi) async -> ApiSonuc<MarkaSeti>
     func isStiliSec(ad: String, stil: String?) async -> ApiSonuc<IsKaydi>
     func isStiliSec(ad: String, stil: String) async -> ApiSonuc<IsKaydi>
@@ -166,20 +190,25 @@ public protocol StudyoAPI: Sendable {
     func kapakURL(ad: String) -> URL
     func kapakAdayiURL(ad: String, n: Int) -> URL
     func medyaCerezi() -> HTTPCookie?
-    /// Seçili kaydın SSE kaynağı; kaynağı olmayan uygulamalar (önizleme, testler) nil verir ve akış açılmaz.
-    func olayKaynagi(yol: OlayYolu) -> OlayKaynagi?
 }
 
 public extension StudyoAPI {
+    var seciliKanal: String? {
+        get { nil }
+        nonmutating set {}
+    }
+    func kanallar() async -> ApiSonuc<KanalListesi> { .hata(durum: 404, ileti: "yok") }
+    func kanalLogosu(yol: String) async -> ApiSonuc<Data> { .hata(durum: 404, ileti: "yok") }
+
     func youtube() async -> ApiSonuc<YoutubeDurumu> { .hata(durum: 404, ileti: "yok") }
     func youtubeIstemciYaz(json: String) async -> ApiSonuc<YoutubeIstemciYaniti> { .hata(durum: 404, ileti: "yok") }
     func youtubeBagla() async -> ApiSonuc<YoutubeBaglaYaniti> { .hata(durum: 404, ileti: "yok") }
     func youtubeBaglaDurumu() async -> ApiSonuc<YoutubeBaglamaDurumu> { .hata(durum: 404, ileti: "yok") }
+    func youtubeBaglaIptal() async -> ApiSonuc<YoutubeBaglamaDurumu> { .hata(durum: 404, ileti: "yok") }
     func youtubeKanalKaldir(kimlik: String, onay: String) async -> ApiSonuc<YoutubeKaldirmaYaniti> { .hata(durum: 404, ileti: "yok") }
     func isYukle(ad: String, onay: String, kanalKimligi: String?, yeniden: Bool?) async -> YuklemeBaslatmaSonucu { .hata(durum: 404, ileti: "yok", kod: nil) }
     func isYuklemeDurumu(ad: String) async -> ApiSonuc<YuklemeDurumu> { .hata(durum: 404, ileti: "yok") }
 
-    func olayKaynagi(yol: OlayYolu) -> OlayKaynagi? { nil }
     func isMedyasi(ad: String, anahtar: String) async -> ApiSonuc<Data> { .hata(durum: 404, ileti: "yok") }
     func oyunKucukResmi(yol: String) async -> ApiSonuc<Data> { .hata(durum: 404, ileti: "yok") }
 
@@ -237,7 +266,6 @@ public extension StudyoAPI {
     }
     func stiller() async -> ApiSonuc<StilListesi> { .hata(durum: 404, ileti: "yok") }
     func marka() async -> ApiSonuc<MarkaSeti> { .hata(durum: 404, ileti: "yok") }
-    func muzikKitapligi() async -> ApiSonuc<MuzikKitapligi> { .hata(durum: 404, ileti: "yok") }
     func markaKaydet(_ g: MarkaGovdesi) async -> ApiSonuc<MarkaSeti> { .hata(durum: 404, ileti: "yok") }
     func isStiliSec(ad: String, stil: String?) async -> ApiSonuc<IsKaydi> {
         guard let stil else { return .hata(durum: 404, ileti: "yok") }
@@ -311,6 +339,47 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
     private let guvenli: URLSessionConfiguration
     private let kilit = NSLock()
     private var cerez: String?
+
+    private var kanal: String?
+    private var kanalNesli = 0
+    private var kanalHataAlicisi: (@MainActor @Sendable (KanalIstegiHatasi) -> Void)?
+
+    public var seciliKanal: String? {
+        get { kilit.withLock { kanal } }
+        set {
+            let yeni = newValue.flatMap { Self.adGecerli($0) ? $0 : nil }
+            kilit.withLock {
+                guard kanal != yeni else { return }
+                kanal = yeni
+                kanalNesli += 1
+            }
+        }
+    }
+
+    var secimNesli: Int { kilit.withLock { kanalNesli } }
+
+    func kanalNesliniYenile() {
+        kilit.withLock { kanalNesli += 1 }
+    }
+
+    func kanalHataAlicisiniAyarla(_ alici: @escaping @MainActor @Sendable (KanalIstegiHatasi) -> Void) {
+        kilit.withLock { kanalHataAlicisi = alici }
+    }
+
+    @MainActor
+    func kanalHatasiniBildir(durum: Int, veri: Data, istek: URLRequest, nesil: Int) {
+        guard istek.value(forHTTPHeaderField: "X-Kanal") != nil, !Task.isCancelled,
+              durum == 404 || durum == 409 else { return }
+        let kod = try? StudyoJSON.coz(HataKodu.self, veri).kod
+        let hata: KanalIstegiHatasi
+        switch (durum, kod) {
+        case (404, "kanal_yok"): hata = .kanalYok
+        case (409, "uretim_turu"): hata = .uretimTuru
+        default: return
+        }
+        let alici = kilit.withLock { kanalNesli == nesil ? kanalHataAlicisi : nil }
+        alici?(hata)
+    }
 
     /// Görsel için bayt üst sınırı (testte küçültülebilir).
     let medyaSiniri: Int
@@ -395,7 +464,7 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
     }
 
     /// Sunucudaki desen: `^[a-z0-9][a-z0-9-]{0,63}$` (yalnız ASCII).
-    private static func adGecerli(_ ad: String) -> Bool {
+    static func adGecerli(_ ad: String) -> Bool {
         let b = Array(ad.utf8)
         guard (1...64).contains(b.count) else { return false }
         func harf(_ c: UInt8) -> Bool { (97...122).contains(c) || (48...57).contains(c) }
@@ -409,9 +478,17 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
         return b.url ?? taban
     }
 
-    private func istek(_ metot: String, _ url: URL, govde: Data? = nil, sure: TimeInterval = Istemci.istekSuresi, cerezle: Bool = true) -> URLRequest {
+    private struct HazirIstek {
+        var istek: URLRequest
+        let kanalNesli: Int?
+    }
+
+    private func istek(_ metot: String, _ url: URL, govde: Data? = nil, sure: TimeInterval = Istemci.istekSuresi, cerezle: Bool = true) -> HazirIstek {
         var r = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: sure)
         r.httpMethod = metot
+        let bagimsiz = kanaldanBagimsizMi(yol: url.path)
+        let secim = kilit.withLock { bagimsiz ? nil : kanal.map { (kimlik: $0, nesil: kanalNesli) } }
+        if let secim { r.setValue(secim.kimlik, forHTTPHeaderField: "X-Kanal") }
         r.httpShouldHandleCookies = false
         if metot == "POST" {
             r.setValue("1", forHTTPHeaderField: "X-Arayuz")
@@ -419,7 +496,7 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
             r.httpBody = govde ?? Data("{}".utf8)
         }
         if cerezle, let d = cerezDegeri { r.setValue("\(Self.cerezAdi)=\(d)", forHTTPHeaderField: "Cookie") }
-        return r
+        return HazirIstek(istek: r, kanalNesli: bagimsiz ? nil : (AnimasyonKanalBaglantisi.kanalNesli ?? secim?.nesil))
     }
 
     // MARK: - Aktarım
@@ -435,10 +512,17 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
         (409, "is_paketi", "Bu video uygulamadaki bir işe ait; işi Videolar listesinden sil."),
     ]
 
-    private func gonder(_ r: URLRequest) async -> Ham? {
+    private func gonder(_ r: HazirIstek) async -> Ham? {
+        if let nesil = r.kanalNesli, nesil != secimNesli { return nil }
         do {
-            let (veri, y) = try await oturum.data(for: r)
+            let (veri, y) = try await oturum.data(for: r.istek)
             guard let h = y as? HTTPURLResponse else { return nil }
+            if let nesil = r.kanalNesli {
+                guard nesil == secimNesli else { return nil }
+                if h.statusCode == 404 || h.statusCode == 409 {
+                    await kanalHatasiniBildir(durum: h.statusCode, veri: veri, istek: r.istek, nesil: nesil)
+                }
+            }
             return Ham(durum: h.statusCode, yanit: h, veri: veri)
         } catch {
             return nil
@@ -461,7 +545,7 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
         return "sunucu hatası (\(h.durum))"
     }
 
-    private func ham(_ r: URLRequest, cakismalar: [CakismaIletisi] = []) async -> ApiSonuc<Ham> {
+    private func ham(_ r: HazirIstek, cakismalar: [CakismaIletisi] = []) async -> ApiSonuc<Ham> {
         guard let h = await gonder(r) else { return .hata(durum: 0, ileti: Self.ULASILAMIYOR) }
         guard (200..<300).contains(h.durum) else {
             return .hata(durum: h.durum, ileti: hataIletisi(h, cakismalar: cakismalar))
@@ -469,7 +553,7 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
         return .tamam(durum: h.durum, veri: h)
     }
 
-    private func coz<T: Decodable & Sendable>(_ tur: T.Type, _ r: URLRequest, cakismalar: [CakismaIletisi] = []) async -> ApiSonuc<T> {
+    private func coz<T: Decodable & Sendable>(_ tur: T.Type, _ r: HazirIstek, cakismalar: [CakismaIletisi] = []) async -> ApiSonuc<T> {
         switch await ham(r, cakismalar: cakismalar) {
         case .hata(let d, let m): return .hata(durum: d, ileti: m)
         case .tamam(let d, let h):
@@ -666,8 +750,10 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
     /// reddedilir ve gövde okunmadan bırakılır (ağda zaten gönderilmiş baytlar olabilir); bilinmiyorsa okunan bayt sınırı aşınca akış kesilir.
     /// Hata yanıtlarının gövdesi küçük bir üst sınırla okunur (sunucunun `hata` iletisi için). Yönlendirme izlenmez (oturum delegesi).
     private func medyaOku(_ url: URL) async -> ApiSonuc<Data> {
+        let r = istek("GET", url)
+        if let nesil = r.kanalNesli, nesil != secimNesli { return .hata(durum: 0, ileti: Self.ULASILAMIYOR) }
         do {
-            let (akis, y) = try await oturum.bytes(for: istek("GET", url))
+            let (akis, y) = try await oturum.bytes(for: r.istek)
             guard let h = y as? HTTPURLResponse else { return .hata(durum: 0, ileti: Self.ULASILAMIYOR) }
             let tamam = (200..<300).contains(h.statusCode)
             let sinir = tamam ? medyaSiniri : 64 * 1024
@@ -680,11 +766,62 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
                     break
                 }
             }
-            if !tamam { return .hata(durum: h.statusCode, ileti: hataIletisi(Ham(durum: h.statusCode, yanit: h, veri: veri))) }
+            if let nesil = r.kanalNesli {
+                guard nesil == secimNesli else { throw CancellationError() }
+                if h.statusCode == 404 || h.statusCode == 409 {
+                    await kanalHatasiniBildir(durum: h.statusCode, veri: veri, istek: r.istek, nesil: nesil)
+                }
+            }
+            if !tamam {
+                return .hata(durum: h.statusCode, ileti: hataIletisi(Ham(durum: h.statusCode, yanit: h, veri: veri)))
+            }
             return .tamam(durum: h.statusCode, veri: veri)
         } catch {
             return .hata(durum: 0, ileti: Self.ULASILAMIYOR)
         }
+    }
+
+    func kanalMedyaOkuyucu() -> KanalMedyaOkuyucu? {
+        kilit.withLock { kanal.map { KanalMedyaOkuyucu(istemci: self, nesil: kanalNesli, kimlik: $0) } }
+    }
+
+    func medyaParcasi(url: URL, kanal: KanalMedyaOkuyucu, baslangic: Int64, son: Int64) async throws -> KanalMedyaOkuyucu.Parca {
+        try Task.checkCancellation()
+        guard kanal.nesil == secimNesli else { throw CancellationError() }
+        guard let bilesenler = URLComponents(url: url, resolvingAgainstBaseURL: false), bilesenler.query == nil,
+              url == adres(bilesenler.percentEncodedPath), !kanaldanBagimsizMi(yol: url.path),
+              baslangic >= 0, son >= baslangic, son - baslangic < 1024 * 1024
+        else { throw URLError(.badURL) }
+        let hazir = istek("GET", url)
+        guard hazir.kanalNesli == kanal.nesil, kanal.nesil == secimNesli else { throw CancellationError() }
+        var r = hazir.istek
+        r.setValue("bytes=\(baslangic)-\(son)", forHTTPHeaderField: "Range")
+        let (akis, yanit) = try await oturum.bytes(for: r)
+        guard let h = yanit as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        if h.statusCode == 404 || h.statusCode == 409 {
+            var veri = Data()
+            for try await bayt in akis {
+                veri.append(bayt)
+                if veri.count >= 64 * 1024 { break }
+            }
+            await kanalHatasiniBildir(durum: h.statusCode, veri: veri, istek: r, nesil: kanal.nesil)
+        }
+        guard h.statusCode == 206, let aralik = h.value(forHTTPHeaderField: "Content-Range"),
+              aralik.hasPrefix("bytes "), let mimeTuru = h.mimeType else { throw URLError(.badServerResponse) }
+        let p = aralik.dropFirst("bytes ".count).split(omittingEmptySubsequences: false, whereSeparator: { $0 == "-" || $0 == "/" })
+        guard p.count == 3, Int64(p[0]) == baslangic, let bitis = Int64(p[1]), let uzunluk = Int64(p[2]), uzunluk > 0,
+              bitis >= baslangic, bitis == min(son, uzunluk - 1) else { throw URLError(.badServerResponse) }
+        let gereken = Int(bitis - baslangic + 1)
+        var veri = Data()
+        veri.reserveCapacity(gereken)
+        for try await bayt in akis {
+            guard veri.count < gereken else { throw URLError(.badServerResponse) }
+            veri.append(bayt)
+        }
+        try Task.checkCancellation()
+        guard kanal.nesil == secimNesli else { throw CancellationError() }
+        guard veri.count == gereken else { throw URLError(.badServerResponse) }
+        return .init(veri: veri, uzunluk: uzunluk, mimeTuru: mimeTuru)
     }
 
     public func isMedyasi(ad: String, anahtar: String) async -> ApiSonuc<Data> {
@@ -697,18 +834,31 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
     }
 
     public func oyunKucukResmi(yol: String) async -> ApiSonuc<Data> {
-        guard yol.hasPrefix(oyunKucukResmiOneki),
-              let url = URL(string: yol, encodingInvalidCharacters: false),
-              let bilesenler = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              bilesenler.percentEncodedPath == yol,
-              yol.split(separator: "/").allSatisfy({ parca in
-                  guard let cozulmus = String(parca).removingPercentEncoding else { return false }
-                  // Kodlanmış eğik çizgi (%2F, %5C) çözülünce de "." / ".." parçası kalmamalı.
-                  return !cozulmus.split(whereSeparator: { $0 == "/" || $0 == "\\" })
-                      .contains(where: { $0 == "." || $0 == ".." }) && cozulmus != "." && cozulmus != ".."
-              })
+        guard Self.yerelMedyaYoluGecerli(yol, onek: oyunKucukResmiOneki) else {
+            return .hata(durum: 400, ileti: Self.GECERSIZ_AD)
+        }
+        return await medyaOku(adres(yol))
+    }
+
+    public func kanalLogosu(yol: String) async -> ApiSonuc<Data> {
+        guard Self.yerelMedyaYoluGecerli(yol, onek: "/api/kanal/"),
+              let cozulmus = yol.removingPercentEncoding,
+              !cozulmus.contains(".."), !cozulmus.contains("?"), !cozulmus.contains("#")
         else { return .hata(durum: 400, ileti: Self.GECERSIZ_AD) }
         return await medyaOku(adres(yol))
+    }
+
+    private static func yerelMedyaYoluGecerli(_ yol: String, onek: String) -> Bool {
+        guard yol.hasPrefix(onek),
+              let url = URL(string: yol, encodingInvalidCharacters: false),
+              let bilesenler = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              bilesenler.percentEncodedPath == yol else { return false }
+        return yol.split(separator: "/").allSatisfy { parca in
+            guard let cozulmus = String(parca).removingPercentEncoding else { return false }
+            // Kodlanmış eğik çizgiden sonra da "." ve ".." parçalarını reddet.
+            return cozulmus != "." && cozulmus != ".." && !cozulmus.split(whereSeparator: { $0 == "/" || $0 == "\\" })
+                .contains(where: { $0 == "." || $0 == ".." })
+        }
     }
 
     public func kapakAdayi(ad: String, n: Int) async -> ApiSonuc<Data> {
@@ -754,6 +904,7 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
     }
 
     public func ajanModelleri() async -> ApiSonuc<AjanModelleri> { await get(AjanModelleri.self, "/api/ajan/modeller") }
+    public func kanallar() async -> ApiSonuc<KanalListesi> { await get(KanalListesi.self, "/api/kanallar") }
     public func yetenekler() async -> ApiSonuc<Yetenekler> { await get(Yetenekler.self, "/api/yetenekler") }
     public func youtube() async -> ApiSonuc<YoutubeDurumu> {
         await get(YoutubeDurumu.self, "/api/youtube")
@@ -778,6 +929,10 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
         await get(YoutubeBaglamaDurumu.self, "/api/youtube/bagla")
     }
 
+    public func youtubeBaglaIptal() async -> ApiSonuc<YoutubeBaglamaDurumu> {
+        await post(YoutubeBaglamaDurumu.self, "/api/youtube/bagla/iptal", Bos2())
+    }
+
     private static func kanalKimligiGecerli(_ kimlik: String) -> Bool {
         kimlik.range(of: #"^[A-Za-z0-9_-]{1,64}\z"#, options: .regularExpression) != nil
     }
@@ -788,6 +943,14 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
     }
 
     public func isYukle(ad: String, onay: String, kanalKimligi: String?, yeniden: Bool?) async -> YuklemeBaslatmaSonucu {
+        await youtubeYukle(kok: "/api/is", ad: ad, onay: onay, kanalKimligi: kanalKimligi, yeniden: yeniden)
+    }
+
+    public func bolumYukle(bolum: String, onay: String, kanalKimligi: String?, yeniden: Bool?) async -> YuklemeBaslatmaSonucu {
+        await youtubeYukle(kok: "/api/bolum", ad: bolum, onay: onay, kanalKimligi: kanalKimligi, yeniden: yeniden)
+    }
+
+    private func youtubeYukle(kok: String, ad: String, onay: String, kanalKimligi: String?, yeniden: Bool?) async -> YuklemeBaslatmaSonucu {
         struct Govde: Encodable { let onay: String; let kanal_kimligi: String?; let yeniden: Bool? }
         guard Self.adGecerli(ad) else { return .hata(durum: 400, ileti: Self.GECERSIZ_AD, kod: nil) }
         guard kanalKimligi.map(Self.kanalKimligiGecerli) != false else {
@@ -795,7 +958,7 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
         }
         let govde = Govde(onay: onay, kanal_kimligi: kanalKimligi, yeniden: yeniden)
         guard let veri = try? StudyoJSON.kodla(govde) else { return .hata(durum: 0, ileti: Self.COZULEMEDI, kod: nil) }
-        guard let ham = await gonder(istek("POST", adres("/api/is/\(ad)/yukle"), govde: veri)) else {
+        guard let ham = await gonder(istek("POST", adres("\(kok)/\(ad)/yukle"), govde: veri)) else {
             return .hata(durum: 0, ileti: Self.ULASILAMIYOR, kod: "ag_hatasi")
         }
         if ham.durum == 202 {
@@ -809,6 +972,10 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
 
     public func isYuklemeDurumu(ad: String) async -> ApiSonuc<YuklemeDurumu> {
         await adli(ad) { await get(YuklemeDurumu.self, "/api/is/\(ad)/yukleme") }
+    }
+
+    public func bolumYuklemeDurumu(bolum: String) async -> ApiSonuc<YuklemeDurumu> {
+        await adli(bolum) { await get(YuklemeDurumu.self, "/api/bolum/\(bolum)/yukleme") }
     }
 
     public func oncelik() async -> ApiSonuc<OncelikDurumu> { await get(OncelikDurumu.self, "/api/oncelik") }
@@ -983,13 +1150,17 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
         switch yol {
         case .kesif(let k): p = "/api/kesif/\(Self.yolParcasi(k))/olaylar"
         case .isKaydi(let a): p = "/api/is/\(Self.yolParcasi(a))/olaylar"
+        case .bolum(let kimlik): p = "/api/bolum/\(Self.yolParcasi(kimlik))/olaylar"
         }
-        var r = istek("GET", adres(p, sorgu: "sonra=\(sonra)"), sure: Self.olaySuresi)
+        var r = istek("GET", adres(p, sorgu: "sonra=\(sonra)"), sure: Self.olaySuresi).istek
         r.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         return r
     }
 
-    public func olayKaynagi(yol: OlayYolu) -> OlayKaynagi? { URLOlayKaynagi(istemci: self, yol: yol) }
+    public func olayKaynagi(yol: OlayYolu) -> OlayKaynagi? {
+        if case .bolum(let kimlik) = yol, !Self.adGecerli(kimlik) { return nil }
+        return URLOlayKaynagi(istemci: self, yol: yol)
+    }
 
     public func medyaURL(ad: String, anahtar: MedyaAnahtari) -> URL {
         adres("/api/is/\(Self.yolParcasi(ad))/medya/\(anahtar.rawValue)")
@@ -1020,3 +1191,139 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
 
 /// Gövdesiz POST için tür yer tutucusu (`{}` gönderilir).
 private struct Bos2: Encodable {}
+
+public extension AnimasyonAPI {
+    private func animasyonYok<T: Sendable>() -> ApiSonuc<T> { .hata(durum: 404, ileti: "Animasyon verisi yok.") }
+    func animasyonSiniflari() async -> ApiSonuc<AnimasyonSiniflari> { animasyonYok() }
+    func animasyonOner(sinif: String) async -> ApiSonuc<AnimasyonOnerileri> { animasyonYok() }
+    func animasyonOnerileri() async -> ApiSonuc<AnimasyonOnerileri> { animasyonYok() }
+    func animasyonSeriBaslat(sinif: String, etkinlik: String, kapsam: [String: String]) async -> ApiSonuc<AnimasyonSeriBaslangici> { animasyonYok() }
+    func animasyonSeriOku() async -> ApiSonuc<AnimasyonSerisi> { animasyonYok() }
+    func animasyonSeriOnayla(seri: String, onay: String, cikarilan: [Int]) async -> ApiSonuc<AnimasyonSeriOnayi> { animasyonYok() }
+    func animasyonBolumleri() async -> ApiSonuc<AnimasyonBolumListesi> { animasyonYok() }
+    func bolumYuklemeDurumu(bolum: String) async -> ApiSonuc<YuklemeDurumu> { animasyonYok() }
+    func bolumYukle(bolum: String, onay: String, kanalKimligi: String?, yeniden: Bool?) async -> YuklemeBaslatmaSonucu {
+        .hata(durum: 404, ileti: "Bölüm yükleme ucu yok.", kod: nil)
+    }
+    func animasyonBolumOku(bolum: String) async -> ApiSonuc<AnimasyonBolumu> { animasyonYok() }
+    func animasyonStilSec(bolum: String, id: String) async -> ApiSonuc<Bos> { animasyonYok() }
+    func animasyonMetinDuzelt(bolum: String, not: String) async -> ApiSonuc<Bos> { animasyonYok() }
+    func animasyonMetinOnayla(bolum: String, sha: String) async -> AnimasyonMetinOnaySonucu { .sonuc(animasyonYok()) }
+    func animasyonMuzikSec(bolum: String, kimlik: String, tekrarIzin: Bool?) async -> ApiSonuc<Bos> { animasyonYok() }
+    func animasyonMedya(bolum: String, anahtar: String) async -> ApiSonuc<Data> { animasyonYok() }
+    func animasyonMedyaURL(bolum: String, anahtar: String) -> URL? { nil }
+    func muzikKitapligi() async -> ApiSonuc<MuzikKitapligi> { animasyonYok() }
+    func olayKaynagi(yol: OlayYolu) -> OlayKaynagi? { nil }
+}
+
+public extension Istemci {
+    private static var animasyonHatalari: [CakismaIletisi] {
+        [(409, "sinif_kapali", "Bu sınıf henüz açılmadı."),
+         (422, "ucretli_onay_gerekli", "Sunucu ücretli seslendirme için açık onay istiyor. Ücret tahminini yeniden kontrol et.")]
+    }
+
+    func animasyonSiniflari() async -> ApiSonuc<AnimasyonSiniflari> {
+        await get(AnimasyonSiniflari.self, "/api/animasyon/siniflar", cakismalar: Self.animasyonHatalari)
+    }
+
+    func animasyonOner(sinif: String) async -> ApiSonuc<AnimasyonOnerileri> {
+        await adli(sinif) {
+            await post(AnimasyonOnerileri.self, "/api/animasyon/oner", ["sinif": sinif], cakismalar: Self.animasyonHatalari)
+        }
+    }
+
+    func animasyonOnerileri() async -> ApiSonuc<AnimasyonOnerileri> {
+        await get(AnimasyonOnerileri.self, "/api/animasyon/oner", cakismalar: Self.animasyonHatalari)
+    }
+
+    private struct SeriGovdesi: Encodable { let sinif: String; let etkinlik: String; let kapsam: [String: String] }
+
+    func animasyonSeriBaslat(sinif: String, etkinlik: String, kapsam: [String: String]) async -> ApiSonuc<AnimasyonSeriBaslangici> {
+        await adli(sinif) {
+            let govde = SeriGovdesi(sinif: sinif, etkinlik: etkinlik, kapsam: kapsam)
+            let sonuc = await post(AnimasyonSeriBaslangici.self, "/api/animasyon/seri", govde, cakismalar: Self.animasyonHatalari)
+            if case .tamam(let durum, let veri) = sonuc, !Self.adGecerli(veri.seri) {
+                return .hata(durum: durum, ileti: "Seri kimliği okunamadı.")
+            }
+            return sonuc
+        }
+    }
+
+    func animasyonSeriOku() async -> ApiSonuc<AnimasyonSerisi> {
+        await get(AnimasyonSerisi.self, "/api/animasyon/seri", cakismalar: Self.animasyonHatalari)
+    }
+
+    func animasyonBolumleri() async -> ApiSonuc<AnimasyonBolumListesi> {
+        let sonuc = await get(AnimasyonBolumListesi.self, "/api/bolumler", cakismalar: Self.animasyonHatalari)
+        if case .hata(404, _) = sonuc { return .tamam(durum: 404, veri: .init(bolumler: [])) }
+        return sonuc
+    }
+
+    private struct SeriOnayGovdesi: Encodable { let onay: String; let cikarilan: [Int]? }
+
+    func animasyonSeriOnayla(seri: String, onay: String, cikarilan: [Int]) async -> ApiSonuc<AnimasyonSeriOnayi> {
+        guard seriOnayiTutar(yazilan: onay, seri: seri) else { return .hata(durum: 400, ileti: "Seri kimliği eşleşmiyor.") }
+        return await adli(seri) {
+            let govde = SeriOnayGovdesi(onay: onay, cikarilan: cikarilan.isEmpty ? nil : cikarilan)
+            return await post(AnimasyonSeriOnayi.self, "/api/animasyon/seri/\(seri)/onayla", govde, cakismalar: Self.animasyonHatalari)
+        }
+    }
+
+    func animasyonBolumOku(bolum: String) async -> ApiSonuc<AnimasyonBolumu> {
+        await adli(bolum) { await get(AnimasyonBolumu.self, "/api/bolum/\(bolum)", cakismalar: Self.animasyonHatalari) }
+    }
+
+    func animasyonStilSec(bolum: String, id: String) async -> ApiSonuc<Bos> {
+        await adli(bolum) { await adli(id) { await animasyonYaz("/api/bolum/\(bolum)/stil", ["id": id]) } }
+    }
+
+    func animasyonMetinDuzelt(bolum: String, not: String) async -> ApiSonuc<Bos> {
+        await adli(bolum) { await animasyonYaz("/api/bolum/\(bolum)/metin-duzelt", ["not": not]) }
+    }
+
+    private struct MetinUcretOnayGovdesi: Encodable {
+        let metinSha: String
+        let ucretliOnay = true
+        enum CodingKeys: String, CodingKey { case metinSha = "metin_sha256", ucretliOnay = "ucretli_onay" }
+    }
+
+    func animasyonMetinOnayla(bolum: String, sha: String) async -> AnimasyonMetinOnaySonucu {
+        guard Self.adGecerli(bolum), animasyonShaGecerli(sha) else { return .sonuc(.hata(durum: 400, ileti: Self.GECERSIZ_AD)) }
+        guard let veri = try? StudyoJSON.kodla(MetinUcretOnayGovdesi(metinSha: sha)),
+              let yanit = await gonder(istek("POST", adres("/api/bolum/\(bolum)/metin-onayla"), govde: veri))
+        else { return .sonuc(.hata(durum: 0, ileti: Self.ULASILAMIYOR)) }
+        if yanit.durum == 409, (try? StudyoJSON.coz(HataKodu.self, yanit.veri).kod) == "metin_degisti" { return .metinDegisti }
+        if (200..<300).contains(yanit.durum) { return .sonuc(.tamam(durum: yanit.durum, veri: Bos())) }
+        return .sonuc(.hata(durum: yanit.durum, ileti: hataIletisi(yanit, cakismalar: Self.animasyonHatalari)))
+    }
+
+    private struct BolumMuzikGovdesi: Encodable {
+        let kimlik: String
+        let tekrarIzin: Bool?
+        enum CodingKeys: String, CodingKey { case kimlik, tekrarIzin = "tekrar_izin" }
+    }
+
+    func animasyonMuzikSec(bolum: String, kimlik: String, tekrarIzin: Bool?) async -> ApiSonuc<Bos> {
+        await adli(bolum) {
+            await adli(kimlik) { await animasyonYaz("/api/bolum/\(bolum)/muzik", BolumMuzikGovdesi(kimlik: kimlik, tekrarIzin: tekrarIzin)) }
+        }
+    }
+
+    func animasyonMedyaURL(bolum: String, anahtar: String) -> URL? {
+        guard Self.adGecerli(bolum), bolumMedyaAnahtariGecerli(anahtar) else { return nil }
+        return adres("/api/bolum/\(bolum)/medya/\(anahtar)")
+    }
+
+    func animasyonMedya(bolum: String, anahtar: String) async -> ApiSonuc<Data> {
+        guard let url = animasyonMedyaURL(bolum: bolum, anahtar: anahtar) else { return .hata(durum: 400, ileti: Self.GECERSIZ_AD) }
+        return await medyaOku(url)
+    }
+
+    private func animasyonYaz<G: Encodable>(_ yol: String, _ govde: G) async -> ApiSonuc<Bos> {
+        guard let veri = try? StudyoJSON.kodla(govde) else { return .hata(durum: 0, ileti: Self.COZULEMEDI) }
+        switch await ham(istek("POST", adres(yol), govde: veri), cakismalar: Self.animasyonHatalari) {
+        case .tamam(let durum, _): return .tamam(durum: durum, veri: Bos())
+        case .hata(let durum, let ileti): return .hata(durum: durum, ileti: ileti)
+        }
+    }
+}

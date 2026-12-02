@@ -17,9 +17,11 @@ public enum Rota: Hashable, Sendable {
     case isKaydi(String)
     /// Önceki video: uygulamanın üretmediği `inceleme/<tarih>-<ad>/` paketi (kimlik = klasör adı).
     case paket(String)
+    case seri(String)
+    case bolum(String)
 }
 
-public enum EkranAdi: Equatable, Sendable { case ana, galeri, karsilastir, kitaplik, yapilacaklar, yeni, kesif, konu, metin, uretim, bitti, paket }
+public enum EkranAdi: Equatable, Sendable { case ana, galeri, karsilastir, kitaplik, yapilacaklar, yeni, kesif, konu, metin, uretim, bitti, paket, seri, bolum }
 
 public func ekranSec(rota: Rota, kesif: Kesif?, is yanit: IsYaniti?) -> EkranAdi {
     switch rota {
@@ -31,6 +33,8 @@ public func ekranSec(rota: Rota, kesif: Kesif?, is yanit: IsYaniti?) -> EkranAdi
     case .yeni: return .yeni
     case .kesif: return kesif?.durum == .konuBekliyor ? .konu : .kesif
     case .paket: return .paket
+    case .seri: return .seri
+    case .bolum: return .bolum
     case .isKaydi:
         guard let k = yanit?.kayit else { return .uretim }
         if k.asama == .metinOnayi && k.durum == .bekliyor { return .metin }
@@ -42,7 +46,7 @@ public func ekranSec(rota: Rota, kesif: Kesif?, is yanit: IsYaniti?) -> EkranAdi
 /// Adım şeridi ana sayfada, galeride, kitaplıkta ve önceki video ekranında gösterilmez.
 public func adimSeridiGorunur(rota: Rota) -> Bool {
     switch rota {
-    case .ana, .galeri, .karsilastir, .kitaplik, .yapilacaklar, .paket: return false
+    case .ana, .galeri, .karsilastir, .kitaplik, .yapilacaklar, .paket, .seri, .bolum: return false
     case .yeni, .kesif, .isKaydi: return true
     }
 }
@@ -50,7 +54,7 @@ public func adimSeridiGorunur(rota: Rota) -> Bool {
 /// 0 Oyun · 1 Tür · 2 Konu · 3 Metin · 4 Üretim · 5 Video.
 public func adimSeridiKonumu(rota: Rota, kesif: Kesif?, is yanit: IsYaniti?) -> Int {
     switch rota {
-    case .ana, .galeri, .karsilastir, .kitaplik, .yapilacaklar, .yeni: return 0
+    case .ana, .galeri, .karsilastir, .kitaplik, .yapilacaklar, .yeni, .seri, .bolum: return 0
     case .paket: return 5
     case .kesif:
         guard let k = kesif else { return 0 }
