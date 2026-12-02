@@ -5,8 +5,31 @@
   "ad": "rdr2-ornek-konu",
   "baslik": "Örnek konu",
   "sira": 0,
+  "serit": "ajan",
   "asama": "uretim",
   "tahmin_ms": null
  },
+ "calisanlar": [
+  {
+   "etiket": "is:rdr2-ornek-konu",
+   "tur": "is",
+   "ad": "rdr2-ornek-konu",
+   "baslik": "Örnek konu",
+   "sira": 0,
+   "serit": "ajan",
+   "asama": "uretim",
+   "tahmin_ms": null
+  },
+  {
+   "etiket": "is:rdr2-ikinci-konu",
+   "tur": "is",
+   "ad": "rdr2-ikinci-konu",
+   "baslik": "İkinci konu",
+   "sira": 0,
+   "serit": "motor",
+   "asama": "hazirlik",
+   "tahmin_ms": null
+  }
+ ],
  "bekleyenler": []
 }

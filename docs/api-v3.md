@@ -93,7 +93,7 @@ varyant, kısayol ya da toplu işlem bunları geçemez. Ücretli çağrı doğur
 | `yukleme_kaydi` | 4.18 | B8 |
 | `canli_surec` | 4.19 | B9 |
 | `yayin_varyasyonlari` | 4.20 | B9 |
-| `uygulamadan_yukle` | 4.21 | B9 (tasarım) |
+| `uygulamadan_yukle` | 4.21 | B10 |
 | `oyun_kucuk_resmi` | 4.22 | B9 |
 
 ### 4.2 Aşama süreleri — `asama_sureleri`
@@ -205,10 +205,11 @@ Aynı anda en çok **bir ajan (Claude) koşusu** ve **bir ağır motor komutu** 
 - `GET /api/durum` → `sira` nesnesine eklenir: `calisanlar: [{etiket, serit: "ajan"|"motor"|"ag"}]` (açık küme `serit`). Eski `calisan` alanı kalır: çalışanlardan ilki ya da `null`.
 - `GET /api/kuyruk` öğelerinde `sira` 0 artık birden çok öğede olabilir (çalışanlar); `serit` alanı eklenir.
 - Bütünlük kapısı değişmez: ajan koşarken korunan köklere kimse yazmaz. Motor çıktıları o sırada kapı dışı bir hazırlık alanına yazılır ve ajan koşusu yokken kısa bir taşıma penceresinde işin dizinine taşınır. Bu iç ayrıntıdır; istemci yalnız ilerlemeyi görür.
+- Açma/kapama: `GET/POST /api/uretim` → `paralel: boolean` (varsayılan `false`). Kapalıyken tek şerit. Aynı birimde değilse ya da klon yapılamazsa açık olsa da tek şerit.
 
 ### 4.17 Aynı konudan birden çok video — `ayni_konu_coklu` [B7]
 Amaç: aynı konudan farklı açılarla en çok 3 video üretip **en iyisini seçmek** (hepsini yüklemek değil).
-- Ayar: `GET /api/uretim` → `uretim.json` `{ayni_konu_en_cok: 1|2|3}` (1 = kapalı, varsayılan). `POST /api/uretim` `{ayni_konu_en_cok}` → 200 aynı gövde; geçersiz 400; kilitli 423.
+- Ayar: `GET /api/uretim` → `uretim.json` `{ayni_konu_en_cok: 1|2|3, paralel: boolean}` (`ayni_konu_en_cok` 1 = kapalı, varsayılan; `paralel` §4.16). `POST /api/uretim` iki alandan birini ya da ikisini alır (en az biri zorunlu; verilmeyen alan korunur) → 200 tam gövde; geçersiz ya da boş gövde 400; kilitli 423.
 - Ek iş açma: yalnız `POST /api/kesif/:kimlik/konu` `{aday, ek: true}` (**insan kapısı 1**, her ek video ayrı tıklama). Ayar izin veriyorsa ve o adaydan açılmış iş sayısı sınırın altındaysa yeni iş açılır; adı `<ilk iş adı>-2` / `-3`. Değilse 409 `kod: "sinir"`. `ek` verilmezse bugünkü davranış (ikinci iş 409).
 - Ek iş kaynakları ilk işten paylaşır (yeniden indirme/analiz yok). Metin ajanına önceki işlerin onaylı metinleri "tekrarlama" diye verilir ve farklı bir açı istenir; kurgu kalıbı, müzik ve ilk 3 sn farklı seçilir. Her metin ayrı `metin-onayla` ister (**insan kapısı 2**); ücretli ses onaydan sonra.
 - İş kaydına eklenir: `kardes: {grup: string, sira: 1|2|3}` (grup = ilk işin adı; ilk işte de bulunur, yalnız ikinci iş açılınca).
@@ -236,8 +237,49 @@ SSE olay adı ve `tur` kümesi değişmez (§3); olaya yalnız isteğe bağlı a
 - `POST /api/is/:ad/yayin/secim` `{baslik?, aciklama?, hashtag?, kapak?}` → 200 `secim`. Başlık ≤ 100, açıklama ≤ 5000 karakter, hashtag en çok 15 (her biri `#` + harf/rakam, ≤ 40); paket `YAYIN.md`'si güncellenir. Ücretsiz.
 - `POST /api/is/:ad/yayin/oner` `{}` → 202: yayın ajanı (abonelik; ücretli ses yok) varyasyonları yeniden üretir. `guncel` hashtag'ler YouTube aramasında konuya uygun son 30 günün sık geçen etiketlerinden derlenir (kaynak gösterilir); tutmazsa yalnız `konu` etiketleri döner. Kanala özgü sabit etiketler kanal ayarından okunur (sabit kod yok).
 
-### 4.21 Uygulamadan Gizli yükleme — `uygulamadan_yukle` [B9, tasarım; uygulanabilirlik ayrıca araştırılacak]
-`POST /api/is/:ad/yukle` `{gorunurluk: "gizli", onay: <ad>}` → 202. Yalnız bitmiş, kontrolden geçmiş, paketli işte; kullanıcının açık tıklamasıyla. Yükleme becerisiyle (`.agents/skills/youtube-short-yukle`) aynı kurallar: yalnız Gizli; herkese açma, planlama, paylaşma yok. Durum `GET /api/is/:ad/yukleme` → `{durum: "yok"|"sirada"|"calisiyor"|"bitti"|"hata", hata, yukleme}`; başarıda §4.18 kaydı yazılır. Tarayıcıda oturum ve Studio etkileşimi gerektirdiğinden uygulama yolu (ajan + tarayıcı) ayrı karar ister; bu bölüm yalnız arayüz sözleşmesidir.
+### 4.21 Uygulamadan Gizli yükleme (YouTube Data API) — `uygulamadan_yukle` [B10]
+Kullanıcı kararı (2 Ara): yükleme YouTube'un resmî Data API v3'üyle yapılır. Tarayıcı ya da Studio otomasyonu kullanılmaz. Yükleme becerisi (`.agents/skills/youtube-short-yukle`) uygulama dışı yedek yol olarak kalır.
+
+**Kurallar**
+- `status.privacyStatus` sabit `"private"`. Herkese açık ya da listelenmemiş yükleme, planlı yayın (`publishAt`), görünürlük değiştirme, yorum ve paylaşım YOKTUR. Bu yollar uçta da istemcide de bulunmaz.
+- Yükleme yalnız kullanıcının açık tıklamasıyla başlar (`onay: <iş adı>`); kuyruk, toplu işlem ya da kısayol bunu başlatamaz.
+- Yalnız bitmiş, kontrolden geçmiş (`dusen: 0`) ve paketli iş yüklenebilir. Video dosyası paketteki teslim videosudur; başlık, açıklama ve etiketler §4.20 `secim`'den alınır.
+- Başarıda §4.18 yükleme kaydı sunucu tarafından yazılır (`gorunurluk: "gizli"`, `kanal`: yüklenen kanalın @etiketi). Aynı iş ikinci kez yüklenmek istenirse 409 `zaten_yuklendi`; kullanıcı yeniden yüklemek isterse `yeniden: true` ile, yine açık onayla.
+- Kimlik bilgisi: OAuth 2.0 "Masaüstü uygulaması" istemcisi; yalnız `https://www.googleapis.com/auth/youtube.upload` kapsamı (ve kanal adını okumak için `youtube.readonly`). İstemci kimliği ve sırrı ile yenileme jetonu macOS Anahtar Zinciri'nde tutulur (hizmet adı `shorts-studyo.youtube`). Depoya, `ayar.json`'a, günlüklere ve yanıtlara hiçbir sır yazılmaz.
+- Çok kanal: her bağlı YouTube kanalı için ayrı jeton (Anahtar Zinciri hesap adı = kanal kimliği). Yükleme işin kanalına gider (çok kanal işi §4.23 gelince işin kanalı oradan; o zamana kadar tek bağlı kanal).
+
+**Uçlar**
+- `GET /api/youtube` → `youtube.json` `{istemci_var: boolean, kanallar: [{kanal_kimligi, baslik, etiket}], kota: {gunluk: number, yukleme_maliyeti: number, bugun_harcanan_tahmini: number}}`. Kota değerleri `ayar.json > youtube.kota` içindeki ayarlanabilir değerlerdir (başlangıç: günlük 10.000 birim, `videos.insert` 1.600 birim). Bunlar Google'ın yayımladığı varsayılanlardır, **doğrulanmadı**; güncel olmayabilir. Gerçek değerler Google Cloud Console > API'ler ve Hizmetler > YouTube Data API v3 > Kotalar'dadır. `bugun_harcanan_tahmini` sunucunun kendi saydığı tahmindir.
+- `POST /api/youtube/istemci` `{istemci_json: string}` → 200 `{istemci_var: true}`. Gövde Google'dan indirilen istemci dosyasının içeriğidir (`installed.client_id`, `installed.client_secret`); başka biçim 400. Anahtar Zinciri'ne yazılır, dosya diske yazılmaz.
+- `POST /api/youtube/bagla` `{}` → 200 `{yetki_url}`. Sunucu `127.0.0.1` üzerinde rastgele bir bağlantı noktasında tek kullanımlık dönüş dinleyicisi açar (PKCE + `state`; 5 dk zaman aşımı). İstemci `yetki_url`'yi kullanıcının tarayıcısında açar. Kullanıcı Google'da hesabı ve kanalı (marka hesabı dahil) seçip izin verince kanal `GET /api/youtube`'da görünür. Durum: `GET /api/youtube/bagla` → `{durum: "yok"|"bekliyor"|"bitti"|"hata", hata}`.
+- `POST /api/youtube/kanal/:kanal_kimligi/kaldir` `{onay: <kanal_kimligi>}` → 200; jeton Anahtar Zinciri'nden silinir ve Google'da geri alınır (`revoke`).
+- `POST /api/is/:ad/yukle` `{onay: <ad>, kanal_kimligi?: string, yeniden?: boolean}` → 202 (`onay` tutmazsa 400 `onay_tutmadi`). Yükleme yazma sırasının dışında, ağ şeridinde koşar. Dosya okunur, korunan köklere yazım yalnız bitince §4.18 kaydına (kapı dışında) yapılır.
+- `GET /api/is/:ad/yukleme` → `{durum: "yok"|"sirada"|"yukleniyor"|"isleniyor"|"bitti"|"hata", yuzde: number|null, hata: {kod, ileti}|null, yukleme}`. `yukleme` §4.18 nesnesidir. `isleniyor`: dosya gönderildi, YouTube işliyor.
+
+**Yükleme ayrıntıları**
+- Devam ettirilebilir yükleme (`uploadType=resumable`). Ağ kesintisinde 3 kez üstel bekleme ile sürdürülür; sunucu kapanırsa yükleme `hata` olur ve kullanıcı yeniden başlatır (yarım yükleme YouTube'da video oluşturmaz).
+- Gövde: `snippet {title, description, tags, categoryId: <kanal ayarı, Oyun = 20>, defaultLanguage, defaultAudioLanguage}`, `status {privacyStatus: "private", selfDeclaredMadeForKids: <kanal ayarı, varsayılan false>, embeddable: true}`. Kanala özgü değerler kanal ayarından okunur; kodda sabit yok.
+- Kapak: `thumbnails.set` yalnız kanal doğrulanmışsa ve kullanıcı kapak seçmişse çağrılır (50 birim). Başarısızsa yükleme yine `bitti` olur ve uyarı döner.
+
+**Hata kodları (açık küme, `hata.kod`)**
+- `istemci_yok`: istemci dosyası girilmedi.
+- `yetki_gerekli`: jeton yok, geri alınmış ya da süresi dolmuş (`invalid_grant`). Kullanıcı "Bağla"yı yeniden yapar.
+- `kota_doldu`: `quotaExceeded`; Pasifik saatiyle gece yarısı sıfırlanır.
+- `yukleme_siniri`: `uploadLimitExceeded`; kanalın günlük yükleme sınırı.
+- `youtube_reddetti`: 400 / `invalidTitle` / `invalidDescription` / `invalidTags` (ileti YouTube'un iletisidir).
+- `ag_hatasi`: yeniden denemeler tükendi.
+- `zaten_yuklendi`: 409, yalnız `yeniden: true` ile geçilir.
+
+**Doğrulanmamış Google projesi**
+2020 sonrası açılan, Google denetiminden geçmemiş API projelerinin yüklediği videolar YouTube tarafından "özel" kipte kilitlenir. Bu akış zaten yalnız Gizli yüklediği için bu bir engel değildir. Uygulama "Test" yayın durumundaysa yenileme jetonu 7 günde düşer (`yetki_gerekli`); kalıcı bağlantı için uygulamayı "Üretim" durumuna almak gerekir (denetim gerekmez, yalnız onay ekranı uyarısı görülür).
+
+**Kullanıcının bir kerelik Google Cloud kurulumu**
+1. console.cloud.google.com → yeni proje (ör. "Shorts Stüdyo").
+2. "API'ler ve Hizmetler → Kitaplık" → **YouTube Data API v3** → Etkinleştir.
+3. "OAuth izin ekranı": kullanıcı türü **Harici**; uygulama adı ve destek e-postası; kapsamlar: `youtube.upload`, `youtube.readonly`; test kullanıcısı olarak kendi Google hesabın. İstersen "Uygulamayı yayınla" ile Üretim durumuna al (jeton 7 günde düşmesin).
+4. "Kimlik bilgileri → Kimlik bilgisi oluştur → OAuth istemci kimliği" → uygulama türü **Masaüstü uygulaması** → JSON'u indir.
+5. Shorts Stüdyo → Ayarlar → YouTube → "İstemci dosyası seç" (JSON) → "Kanalı bağla" → tarayıcıda hesabı ve kanalı (Easter Egg Lab) seç, izin ver.
+6. İndirilen JSON'u sil ya da güvenli bir yere kaldır (uygulama Anahtar Zinciri'ne kopyaladı).
 
 ### 4.22 Oyun küçük resmi — `oyun_kucuk_resmi` [B9]
 `GET /api/oyun/:kisa_ad/kucuk-resim` → JPEG (400x225) ya da 404. Kaynak: oyunun resmî yayıncı/mağaza sayfasındaki tanıtım görseli (yerel önbelleğe bir kez indirilir; `kaynak.json`'da URL ve lisans notu tutulur; yalnız uygulama içinde gösterilir, videoya girmez). Görsel bulunamazsa 404 ve arayüz baş harf rozeti gösterir. `GET /api/turler` ve keşif kaydı oyun nesnesine `kucuk_resim: "/api/oyun/<kisa_ad>/kucuk-resim" | null` eklenir.
@@ -289,3 +331,5 @@ Ek (B4 son): `adaylar[].karakter` ve `ucret.govde_karakter` (düzenlenmiş kanca
 - 2026-11-30: B8 uygulandı: yukleme_kaydi.
 - 2026-11-30: §4.19–4.22 canlı süreç verisi, yayın varyasyonları, uygulamadan Gizli yükleme (tasarım), oyun küçük resmi (B9; sözleşme).
 - 2026-11-30: B7 kısmen uygulandı: ayni_konu_coklu.
+- 2026-12-02: B7 uygulandı: paralel_uretim (varsayılan kapalı).
+- 2026-12-02: §4.21 YouTube Data API ile yeniden yazıldı (B10; yalnız Gizli, OAuth masaüstü istemcisi, Anahtar Zinciri, kota ve hata kodları, bir kerelik Google Cloud kurulumu). §4.17 `/api/uretim` gövdesi `paralel` ile güncellendi.

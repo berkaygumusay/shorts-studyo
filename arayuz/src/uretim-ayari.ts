@@ -4,11 +4,16 @@ import { z } from "zod";
 import { duzDosyaOku } from "./duz-dosya.js";
 import { YAZ_ONEKI, type Sira } from "./sira.js";
 
-export const UretimGirdisi = z.strictObject({ ayni_konu_en_cok: z.literal([1, 2, 3]) });
-type UretimDurumu = z.infer<typeof UretimGirdisi>;
+const UretimKaydi = z.strictObject({ ayni_konu_en_cok: z.literal([1, 2, 3]), paralel: z.boolean() });
+const KayitOkumaSemasi = UretimKaydi.extend({ paralel: UretimKaydi.shape.paralel.default(false) });
+export const UretimGirdisi = UretimKaydi.partial().refine(
+  (g) => g.ayni_konu_en_cok !== undefined || g.paralel !== undefined,
+  "en az bir üretim ayarı gerekli",
+);
+type UretimDurumu = z.infer<typeof UretimKaydi>;
 
 export class UretimAyari {
-  private ayar: UretimDurumu = { ayni_konu_en_cok: 1 };
+  private ayar: UretimDurumu = { ayni_konu_en_cok: 1, paralel: false };
   private bekliyor = false;
   private readonly yol: string;
 
@@ -17,7 +22,7 @@ export class UretimAyari {
     const kayit = duzDosyaOku(this.yol);
     if (kayit.tur !== "dosya") return;
     try {
-      const sonuc = UretimGirdisi.safeParse(JSON.parse(kayit.bytes.toString("utf8")));
+      const sonuc = KayitOkumaSemasi.safeParse(JSON.parse(kayit.bytes.toString("utf8")));
       if (sonuc.success) this.ayar = sonuc.data;
     } catch {
       /* Bozuk kayıt: varsayılan ayar kullanılır. */
@@ -28,8 +33,11 @@ export class UretimAyari {
     return { ...this.ayar };
   }
 
-  ayarla(ayar: UretimDurumu): UretimDurumu {
-    this.ayar = { ...ayar };
+  ayarla(ayar: z.infer<typeof UretimGirdisi>): UretimDurumu {
+    this.ayar = {
+      ayni_konu_en_cok: ayar.ayni_konu_en_cok ?? this.ayar.ayni_konu_en_cok,
+      paralel: ayar.paralel ?? this.ayar.paralel,
+    };
     if (this.o.sira.calisan() === null) {
       this.yaz();
     } else if (!this.bekliyor) {
