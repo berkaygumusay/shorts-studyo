@@ -92,8 +92,7 @@ describe("açılışta öksüz seslendir beklemesi", () => {
   it.skipIf(process.platform !== "darwin")("kapanış ön koşuyu da iptal eder; asıl gövdesi başlamaz", async () => {
     const env = kokKur();
     env.SHORTS_HAZIRLIK = path.join(path.dirname(env.MOTOR_ISLER!), "hazirlik");
-    const ayarYolu = path.join(env.MOTOR_DEPO!, "ayar.json");
-    fs.writeFileSync(ayarYolu, JSON.stringify({ ...JSON.parse(fs.readFileSync(ayarYolu, "utf8")), uretim: { paralel: true } }));
+    fs.writeFileSync(path.join(env.MOTOR_ISLER!, ".arayuz-uretim.json"), JSON.stringify({ ayni_konu_en_cok: 1, paralel: true }));
     const u = uygulamaKur({ env, ajan: ENJEKTE, diskBosGb: () => 9 });
     const asil = vi.fn(async () => {});
     const ajan = u.sira.ekle("is:a", async (sinyal) => {
@@ -128,8 +127,7 @@ describe("açılışta öksüz seslendir beklemesi", () => {
   it.each([undefined, false])("uretim.paralel %s iken yuva açılmaz", async (paralel) => {
     const env = kokKur();
     env.SHORTS_HAZIRLIK = path.join(path.dirname(env.MOTOR_ISLER!), "hazirlik");
-    const ayarYolu = path.join(env.MOTOR_DEPO!, "ayar.json");
-    fs.writeFileSync(ayarYolu, JSON.stringify({ ...JSON.parse(fs.readFileSync(ayarYolu, "utf8")), uretim: paralel === undefined ? undefined : { paralel } }));
+    fs.writeFileSync(path.join(env.MOTOR_ISLER!, ".arayuz-uretim.json"), JSON.stringify({ ayni_konu_en_cok: 1, paralel }));
     const u = uygulamaKur({ env, ajan: ENJEKTE, diskBosGb: () => 9 });
     const onKosu = vi.fn(async () => "duraklat" as const);
     try {
@@ -150,14 +148,14 @@ describe("açılışta öksüz seslendir beklemesi", () => {
 
 
 describe("açılışta iş taşımasını kurtarma", () => {
-  it.each(["yarım", "tamam", "ilk rename yapılmadı", "bozuk", "düşük disk", "hazırlık kökü taşındı", "hazırlık kökü çözülemiyor", "hazırlık yolu geçersiz", "silme günlüğü", "silinmiş dizin", "silinmiş dizin ve düşük disk", "yalnız varyant silinmiş"])("%s", async (kip) => {
+  it.each(["yarım", "tamam", "ilk rename yapılmadı", "bozuk", "düşük disk", "hazırlık kökü taşındı", "hazırlık kökü çözülemiyor", "hazırlık yolu geçersiz", "silme günlüğü", "silinmiş dizin", "silinmiş dizin ve düşük disk", "yalnız varyant silinmiş", "önceki silmeden kalan dizin", "taşımayla aynı zamanlı silinmiş dizin"])("%s", async (kip) => {
     const env = kokKur();
     const k = kokleriCoz(env);
     env.SHORTS_HAZIRLIK = path.join(path.dirname(k.isler), "hazirlik");
     const alan = path.join(env.SHORTS_HAZIRLIK, "film-123-abcdef");
     const hazirlik = path.join(alan, "isler", "film");
     const asil = path.join(k.isler, "film");
-    const zaman = 123;
+    const zaman = Date.parse("2026-12-02T01:22:00.000Z");
     const eskiAd = `.tasinan-film-${zaman}`;
     const eski = path.join(k.isler, eskiAd);
     const gunluk = path.join(k.isler, ".tasima-film.json");
@@ -192,6 +190,8 @@ describe("açılışta iş taşımasını kurtarma", () => {
       const silinen = kip === "yalnız varyant silinmiş" ? "film-v-1" : "film";
       fs.mkdirSync(path.join(k.isler, `.silinen-${silinen}-2026-12-02T01:23:00.000Z`));
     }
+    if (kip === "önceki silmeden kalan dizin") fs.mkdirSync(path.join(k.isler, ".silinen-film-2026-12-02T01:21:00.000Z"));
+    if (kip === "taşımayla aynı zamanlı silinmiş dizin") fs.mkdirSync(path.join(k.isler, `.silinen-film-${zaman}`));
 
     const uyari = vi.spyOn(console, "warn").mockImplementation(() => {});
     const u = uygulamaKur({ env, ajan: ENJEKTE, diskBosGb: () => dusukDisk ? 1.99 : 2 });
@@ -217,7 +217,7 @@ describe("açılışta iş taşımasını kurtarma", () => {
     const eskiAd = ".tasinan-film-123";
     const eski = path.join(k.isler, eskiAd);
     const asil = path.join(k.isler, "film");
-    const silme = path.join(k.isler, kip === "günlük" ? ".silme-film.json" : ".silinen-film-123");
+    const silme = path.join(k.isler, kip === "günlük" ? ".silme-film.json" : ".silinen-film-124");
     const gunluk = path.join(k.isler, ".tasima-film.json");
     fs.mkdirSync(eski);
     if (kip === "günlük") fs.writeFileSync(silme, JSON.stringify({ ad: "film", hedefler: [], zaman: 123 }));

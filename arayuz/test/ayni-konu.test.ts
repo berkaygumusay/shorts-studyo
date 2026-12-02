@@ -112,37 +112,54 @@ afterEach(async () => {
 });
 
 describe("aynı konudan ek iş", () => {
-  it("üretim ayarı 1 başlar ve POST ile kaydedilen 2 yeniden açılışta okunur", async () => {
+  it("üretim ayarı 1 ve kapalı başlar, kısmi POST öteki alanı korur ve ayarlar yeniden açılışta okunur", async () => {
     const ilk = await istek(AYAR);
     expect(ilk.status).toBe(200);
-    expect(await ilk.json()).toEqual({ ayni_konu_en_cok: 1 });
+    expect(await ilk.json()).toEqual({ ayni_konu_en_cok: 1, paralel: false });
     expect(fs.existsSync(ayarYolu)).toBe(false);
     const yanit = await istek(AYAR, { ayni_konu_en_cok: 2 });
     expect(yanit.status).toBe(200);
-    expect(await yanit.json()).toEqual({ ayni_konu_en_cok: 2 });
-    expect(JSON.parse(fs.readFileSync(ayarYolu, "utf8"))).toEqual({ ayni_konu_en_cok: 2 });
+    expect(await yanit.json()).toEqual({ ayni_konu_en_cok: 2, paralel: false });
+    const ac = await istek(AYAR, { paralel: true });
+    expect(ac.status).toBe(200);
+    expect(await ac.json()).toEqual({ ayni_konu_en_cok: 2, paralel: true });
+    expect(JSON.parse(fs.readFileSync(ayarYolu, "utf8"))).toEqual({ ayni_konu_en_cok: 2, paralel: true });
     await sunucu.kapat();
     kur();
-    expect(await (await istek(AYAR)).json()).toEqual({ ayni_konu_en_cok: 2 });
+    expect(await (await istek(AYAR)).json()).toEqual({ ayni_konu_en_cok: 2, paralel: true });
+    const kapa = await istek(AYAR, { ayni_konu_en_cok: 3, paralel: false });
+    expect(kapa.status).toBe(200);
+    expect(await kapa.json()).toEqual({ ayni_konu_en_cok: 3, paralel: false });
+  });
+
+  it("eski üretim ayarında konu sınırını korur ve paraleli kapalı okur", async () => {
+    await sunucu.kapat();
+    fs.writeFileSync(ayarYolu, JSON.stringify({ ayni_konu_en_cok: 3 }));
+    kur();
+    expect(await (await istek(AYAR)).json()).toEqual({ ayni_konu_en_cok: 3, paralel: false });
   });
 
   it("bozuk kayıtta 1 kullanır ve geçersiz gövdeleri 400 ile reddeder", async () => {
     await sunucu.kapat();
     fs.writeFileSync(ayarYolu, "{");
     kur();
-    const gecersiz = [...[0, 4, 1.5, "2", null].map((n) => ({ ayni_konu_en_cok: n })), { ayni_konu_en_cok: 2, ekstra: true }, {}];
+    const gecersiz = [
+      ...[0, 4, 1.5, "2", null].map((n) => ({ ayni_konu_en_cok: n })),
+      ...[0, "true", null].map((paralel) => ({ paralel })),
+      { ayni_konu_en_cok: 2, ekstra: true }, { paralel: true, ekstra: false }, {},
+    ];
     for (const girdi of gecersiz) {
       expect((await istek(AYAR, girdi)).status).toBe(400);
     }
     expect((await istek(KONU, { aday: ADAY, ek: "true" })).status).toBe(400);
-    expect(await (await istek(AYAR)).json()).toEqual({ ayni_konu_en_cok: 1 });
+    expect(await (await istek(AYAR)).json()).toEqual({ ayni_konu_en_cok: 1, paralel: false });
     expect(fs.readFileSync(ayarYolu, "utf8")).toBe("{");
   });
 
   it("bütünlük kilitliyken ayar yazımını 423 ile reddeder", async () => {
     sunucu.butunluk.kilitle("test");
     expect((await istek(AYAR, { ayni_konu_en_cok: 2 })).status).toBe(423);
-    expect(await (await istek(AYAR)).json()).toEqual({ ayni_konu_en_cok: 1 });
+    expect(await (await istek(AYAR)).json()).toEqual({ ayni_konu_en_cok: 1, paralel: false });
     expect(fs.existsSync(ayarYolu)).toBe(false);
   });
 
@@ -150,11 +167,12 @@ describe("aynı konudan ek iş", () => {
     await sunucu.sira.ekle("is:deneme", () => sunucu.butunluk.korumali([], async () => {
       expect((await istek(AYAR, { ayni_konu_en_cok: 2 })).status).toBe(200);
       expect((await istek(AYAR, { ayni_konu_en_cok: 3 })).status).toBe(200);
-      expect(await (await istek(AYAR)).json()).toEqual({ ayni_konu_en_cok: 3 });
+      expect((await istek(AYAR, { paralel: true })).status).toBe(200);
+      expect(await (await istek(AYAR)).json()).toEqual({ ayni_konu_en_cok: 3, paralel: true });
       expect(fs.existsSync(ayarYolu)).toBe(false);
     }));
     await sunucu.sira.bosalt();
-    expect(JSON.parse(fs.readFileSync(ayarYolu, "utf8"))).toEqual({ ayni_konu_en_cok: 3 });
+    expect(JSON.parse(fs.readFileSync(ayarYolu, "utf8"))).toEqual({ ayni_konu_en_cok: 3, paralel: true });
   });
 
   it("ek: true ile ilk işi açar, varsayılan ayarda ikinciyi sınırlar ve eski 409'u korur", async () => {

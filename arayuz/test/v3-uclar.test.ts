@@ -167,7 +167,7 @@ describe("yetenekler", () => {
   });
   it("uygulanan v3 anahtarları bildirilir", async () => {
     const g = await json("/api/yetenekler");
-    expect(g.ozellikler).toEqual(expect.arrayContaining(["asama_sureleri", "kontrol_yapisal", "cekimler", "bakim", "yukleme_kaydi", "ayni_konu_coklu"]));
+    expect(g.ozellikler).toEqual(expect.arrayContaining(["asama_sureleri", "kontrol_yapisal", "cekimler", "bakim", "yukleme_kaydi", "ayni_konu_coklu", "paralel_uretim"]));
     expect(g.ozellikler).toEqual([...OZELLIKLER]);
   });
 });

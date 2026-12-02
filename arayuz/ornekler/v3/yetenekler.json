@@ -26,6 +26,7 @@
   "paket_sil",
   "oncelik",
   "yukleme_kaydi",
-  "ayni_konu_coklu"
+  "ayni_konu_coklu",
+  "paralel_uretim"
  ]
 }

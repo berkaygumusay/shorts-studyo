@@ -484,13 +484,14 @@ export class IsAkisi {
         paket: null,
         kurcalandi: false,
       };
-      this.girisYaz(ad, kayit, this.b.onKosu === undefined);
+      const yazimOnce = this.b.onKosu === undefined || this.b.sira.calisan() === null;
+      this.girisYaz(ad, kayit, yazimOnce);
       const ilk = ekIs?.ilk;
       if (ilk?.kayit && ilk.kayit.kardes === undefined) {
         this.girisYaz(ilk.ad, { ...ilk.kayit, kardes: { grup: ilk.ad, sira: 1 } });
       }
       this.kuyrugaAl(ad, "hazirlik", (sinyal, takip) => this.hazirlikKosusu(ad, sinyal, takip));
-      if (this.b.onKosu !== undefined) this.yazimiSirala(ad);
+      if (!yazimOnce) this.yazimiSirala(ad);
       return structuredClone(kayit);
     } finally {
       // Kayıt belleğe girdi ise "bu aday için iş var" denetimi devralır; başarısızsa tekrar denenebilir.
@@ -1303,13 +1304,16 @@ export class IsAkisi {
       };
     }
     yeni = { ...yeni, durum: "sirada", hata: null };
-    this.girisYaz(ad, yeni, this.b.onKosu === undefined);
+    // Boş sırada kayıt hemen yazılabilir. Sonraya bırakılan yazım, bu iş ajana
+    // geçtiğinde sıranın başında kalıp ikinci işin ön koşusunu engellerdi.
+    const yazimOnce = this.b.onKosu === undefined || this.b.sira.calisan() === null;
+    this.girisYaz(ad, yeni, yazimOnce);
     if (kayit.asama === "hazirlik") {
       this.kuyrugaAl(ad, "hazirlik", (sinyal, takip) => this.hazirlikKosusu(ad, sinyal, takip));
     } else {
       this.kuyrugaAl(ad, "uretim", (sinyal, takip, tasinanKontrol) => this.uretimKosusu(ad, sinyal, takip, { tasinanKontrol }));
     }
-    if (this.b.onKosu !== undefined) this.yazimiSirala(ad);
+    if (!yazimOnce) this.yazimiSirala(ad);
     return structuredClone(yeni);
   }
 

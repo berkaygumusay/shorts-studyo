@@ -377,7 +377,7 @@ it("işe bağlı paket her iki silme ucunda is_paketi kodunu verir", async () =>
 
 it("yetenekler son eklenen anahtarları sırayla bildirir", async () => {
   const r = await iste("/api/yetenekler");
-  expect((await r.json()).ozellikler.slice(-6)).toEqual(["is_sil", "is_yeniden_adlandir", "paket_sil", "oncelik", "yukleme_kaydi", "ayni_konu_coklu"]);
+  expect((await r.json()).ozellikler.slice(-7)).toEqual(["is_sil", "is_yeniden_adlandir", "paket_sil", "oncelik", "yukleme_kaydi", "ayni_konu_coklu", "paralel_uretim"]);
 });
 
 it("is.json'u olan <ad>-v-N gerçek iştir ve silinmez; işten önceki tarihli aynı adlı paket silinmez", async () => {

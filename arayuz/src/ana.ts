@@ -160,10 +160,9 @@ const AyarSemasi = z.object({
   ),
   kara_liste: z.record(z.string(), z.array(z.string())),
   ajan: AjanAyariSemasi.optional(),
-  uretim: z.object({ paralel: z.boolean().default(false) }).default({ paralel: false }),
 });
 
-function ayarOku(k: Kokler): KesifAyari & { ajan?: { sinirlar: AjanSinirlari }; uretim: { paralel: boolean } } {
+function ayarOku(k: Kokler): KesifAyari & { ajan?: { sinirlar: AjanSinirlari } } {
   const yol = path.join(k.depo, "ayar.json");
   let ham: unknown;
   try {
@@ -174,7 +173,6 @@ function ayarOku(k: Kokler): KesifAyari & { ajan?: { sinirlar: AjanSinirlari }; 
   const s = AyarSemasi.safeParse(ham);
   if (!s.success) {
     if (s.error.issues.some((i) => i.path[0] === "ajan")) throw new Error("ayar.json biçimi geçersiz (ajan)");
-    if (s.error.issues.some((i) => i.path[0] === "uretim")) throw new Error("ayar.json biçimi geçersiz (uretim.paralel)");
     throw new Error("ayar.json biçimi geçersiz (turler/kara_liste)");
   }
   return s.data;
@@ -363,7 +361,8 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
     const hazirlik = env.ARAYUZ_TEST === "1"
       ? hazirlikKoku({ SHORTS_HAZIRLIK: env.SHORTS_HAZIRLIK || `${k.isler}-hazirlik` })
       : path.join(hazirlikKoku({}), islerKimligi);
-    const sira = new Sira({ onKosuAcik: () => ayar.uretim.paralel && onKosuUygun(k, diskBosGb, hazirlik) });
+    const sira = new Sira({ onKosuAcik: () => uretimAyari.durum().paralel && onKosuUygun(k, diskBosGb, hazirlik) });
+    const uretimAyari = new UretimAyari({ isler: k.isler, sira });
     tasimalariToparla(k, hazirlik, diskBosGb);
     silmeleriToparla(k, new Todolar(k.isler, sira, () => false));
     const ozet = { isler: 0, kesifler: 0, okunamayan: 0 };
@@ -410,7 +409,6 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
     const rezervasyon = new Rezervasyon();
     const modeller = new AjanModelleri({ isler: k.isler, sira });
     const oncelik = new Oncelik({ isler: k.isler, sira });
-    const uretimAyari = new UretimAyari({ isler: k.isler, sira });
     const marka = new Marka({ depo: k.depo, isler: k.isler, sira });
     let ajan: Ajan;
     if (o.ajan !== undefined) ajan = o.ajan;
@@ -426,7 +424,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
         sinirlar: ayar.ajan.sinirlar,
         modeller,
         kilitle: (n) => butunluk.kilitle(n),
-        korunanKokler: [k.depo, k.isler, k.kuyruk, k.inceleme, k.kesif, k.islenen, ...(ayar.uretim.paralel ? [hazirlik] : [])],
+        korunanKokler: [k.depo, k.isler, k.kuyruk, k.inceleme, k.kesif, k.islenen, hazirlik],
       });
     }
     const yayin = new OlayYayini();
@@ -519,7 +517,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       rezervasyon,
       yayin,
       diskBosGb,
-      ...(ayar.uretim.paralel ? { onKosu: { kok: hazirlik, motor: motorKur } } : {}),
+      onKosu: { kok: hazirlik, motor: motorKur },
       isBitti: yuklenenleriTemizle,
       marka: () => marka.durum(),
       uretimAyari,

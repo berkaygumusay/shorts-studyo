@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { z } from "zod";
-import { hazirlikOlaylariniBirlestir, isOlayGunluguYolu, isSiliniyor, silinenIsAdi } from "./durum.js";
+import { hazirlikOlaylariniBirlestir, isOlayGunluguYolu, isSiliniyor, silinenIsAdi, SILINEN_ONEKI } from "./durum.js";
 import { AltyapiHatasi } from "./hatalar.js";
 import type { Olay } from "./tipler.js";
 import { duzDosyaSha, jsonOku, jsonYaz } from "./yan-kosu.js";
@@ -230,6 +230,14 @@ function hazirlikArtigi(hazirlik: unknown, kok: string | null, ad: string): stri
   return null;
 }
 
+function sonradanSilinmisDizin(isler: string, girdi: string, ad: string, tasimaZamani: number): boolean {
+  if (silinenIsAdi(girdi) !== ad) return false;
+  const zaman = girdi.slice(SILINEN_ONEKI.length + ad.length + 1);
+  const milisaniye = /^\d+$/u.test(zaman) ? Number(zaman) : Date.parse(zaman);
+  return Number.isSafeInteger(milisaniye) && milisaniye > tasimaZamani &&
+    fs.lstatSync(path.join(isler, girdi), { throwIfNoEntry: false })?.isDirectory() === true;
+}
+
 export function tasimalariToparla(k: Kokler, kok: string, diskBosGb: () => number): void {
   const isler = gercekYol(k.isler);
   let hazirlikKoku: string | null = null;
@@ -275,8 +283,7 @@ export function tasimalariToparla(k: Kokler, kok: string, diskBosGb: () => numbe
         throw new Error("geçersiz iş dizini");
       }
       if (!mevcut && yedek) {
-        const silinmis = isSiliniyor(isler, ad) || girdiler.some((g) => silinenIsAdi(g) === ad &&
-          fs.lstatSync(path.join(isler, g), { throwIfNoEntry: false })?.isDirectory());
+        const silinmis = isSiliniyor(isler, ad) || girdiler.some((g) => sonradanSilinmisDizin(isler, g, ad, veri.zaman));
         // Silme kurtarması kanıtı kaldırmadan önce eski kopyayı da temizle.
         if (silinmis) hazirlikKapat(eski);
         else fs.renameSync(eski, asil);

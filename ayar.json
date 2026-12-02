@@ -441,7 +441,6 @@
    "uretilebilir": false
   }
  },
- "uretim": { "paralel": false },
  "ajan": {
   "_aciklama": "Gerçek ajanın aşama sınırları: en çok tur, süre (sn), tahmini bütçe (USD; abonelikte liste fiyatından tahmindir, fatura değil). Arayüzden değiştirilmez.",
   "sinirlar": {

@@ -390,7 +390,7 @@ describe("uç noktalar", () => {
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({ surum: 3, ozellikler: [...OZELLIKLER] });
     expect(OZELLIKLER).toEqual(expect.arrayContaining(["onceki_videolar", "ajan_modelleri", "yukleme_kaydi"]));
-    expect(OZELLIKLER.at(-1)).toBe("ayni_konu_coklu");
+    expect(OZELLIKLER.at(-1)).toBe("paralel_uretim");
   });
 
   it("OZELLIKLER: anahtar biçimi ve tekrarsızlık", () => {

@@ -205,6 +205,7 @@ Aynı anda en çok **bir ajan (Claude) koşusu** ve **bir ağır motor komutu** 
 - `GET /api/durum` → `sira` nesnesine eklenir: `calisanlar: [{etiket, serit: "ajan"|"motor"|"ag"}]` (açık küme `serit`). Eski `calisan` alanı kalır: çalışanlardan ilki ya da `null`.
 - `GET /api/kuyruk` öğelerinde `sira` 0 artık birden çok öğede olabilir (çalışanlar); `serit` alanı eklenir.
 - Bütünlük kapısı değişmez: ajan koşarken korunan köklere kimse yazmaz. Motor çıktıları o sırada kapı dışı bir hazırlık alanına yazılır ve ajan koşusu yokken kısa bir taşıma penceresinde işin dizinine taşınır. Bu iç ayrıntıdır; istemci yalnız ilerlemeyi görür.
+- Açma/kapama: `GET/POST /api/uretim` → `paralel: boolean` (varsayılan `false`). Kapalıyken tek şerit. Aynı birimde değilse ya da klon yapılamazsa açık olsa da tek şerit.
 
 ### 4.17 Aynı konudan birden çok video — `ayni_konu_coklu` [B7]
 Amaç: aynı konudan farklı açılarla en çok 3 video üretip **en iyisini seçmek** (hepsini yüklemek değil).
@@ -289,3 +290,4 @@ Ek (B4 son): `adaylar[].karakter` ve `ucret.govde_karakter` (düzenlenmiş kanca
 - 2026-11-30: B8 uygulandı: yukleme_kaydi.
 - 2026-11-30: §4.19–4.22 canlı süreç verisi, yayın varyasyonları, uygulamadan Gizli yükleme (tasarım), oyun küçük resmi (B9; sözleşme).
 - 2026-11-30: B7 kısmen uygulandı: ayni_konu_coklu.
+- 2026-12-02: B7 uygulandı: paralel_uretim (varsayılan kapalı).
