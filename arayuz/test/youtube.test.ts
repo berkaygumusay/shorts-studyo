@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { kesitKanaliYaz, KESIT } from "./yardimci/kanal.js";
 import { uygulamaKur, type Uygulama } from "../src/ana.js";
 import { isYaz } from "../src/durum.js";
 import { IsKaydiSemasi } from "../src/tipler.js";
@@ -109,6 +110,7 @@ beforeEach(() => {
   kayitYolu = path.join(kok, "yuklemeler.jsonl");
   env = { MOTOR_DEPO: kok, HOME: kok, ARAYUZ_TEST: "1", ANAHTAR_ZINCIRI: "bellek", MOTOR_YUKLEME_KAYDI: kayitYolu };
   fs.writeFileSync(path.join(kok, "ayar.json"), JSON.stringify(AYAR));
+  kesitKanaliYaz(kok);
   gorunen = [];
   gizliler = [...SIRLAR];
   for (const yontem of ["log", "info", "debug", "warn", "error", "dir", "trace", "table", "assert"] as const) {
@@ -265,9 +267,11 @@ describe("YouTube yerel API", () => {
     expect(dosyaSonu()).toHaveLength(3);
   });
 
-  it("Gizli yükleme bekleyen yayın seçimini kullanır", async () => {
+  it("Gizli yükleme bekleyen yayın seçimini ve kanalın yayın ayarlarını kullanır", async () => {
     const taban = "http://127.0.0.1:12345";
     Object.assign(env, { GOOGLE_JETON_URL: taban + "/token", YOUTUBE_YUKLEME_URL: taban + "/upload" });
+    kesitKanaliYaz(kok, { dil: "tr", diller: ["tr"],
+      yayin: { ...KESIT.yayin, kategori: "24", cocuklara_ozel: true, youtube_kanal_kimligi: KANAL } });
     baslat();
     isHazirla();
     kanaliHazirla();
@@ -288,10 +292,13 @@ describe("YouTube yerel API", () => {
       const secim = { baslik: "Yeni başlık", aciklama: "Yeni açıklama", hashtag: ["#Yeni"] };
       expect(await istek("/api/is/ornek/yayin/secim", secim)).toMatchObject({ durum: 200, govde: secim });
       expect(fs.existsSync(path.join(u.k.isler, "ornek", "yayin-secim.json"))).toBe(false);
+      expect((await istek("/api/is/ornek/yukle", { onay: "ornek", kanal_kimligi: "UC" + "j".repeat(22) })).durum).toBe(400);
+      expect(metadata).not.toHaveBeenCalled();
       await yukle();
       await vi.waitFor(() => expect(metadata).toHaveBeenCalledWith(expect.objectContaining({
-        snippet: expect.objectContaining({ title: secim.baslik, description: secim.aciklama, tags: ["Yeni"] }),
-        status: expect.objectContaining({ privacyStatus: "private" }),
+        snippet: expect.objectContaining({ title: secim.baslik, description: secim.aciklama, tags: ["Yeni"],
+          categoryId: "24", defaultLanguage: "tr", defaultAudioLanguage: "tr" }),
+        status: expect.objectContaining({ privacyStatus: "private", selfDeclaredMadeForKids: true }),
       })));
     } finally {
       coz();

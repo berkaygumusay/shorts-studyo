@@ -4,7 +4,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { Bulunamadi, Reddedildi } from "./hatalar.js";
 import type { IsKaydi } from "./tipler.js";
-import { gercekYol as gercekYolHam, icinde, isYolu, type Kokler } from "./yollar.js";
+import { gercekYol as gercekYolHam, goreliYolGecerli, icinde, isYolu, type Kokler } from "./yollar.js";
 
 type KapakAnahtari = "kapak" | `kapak-${1 | 2 | 3 | 4 | 5 | 6}`;
 export type MedyaAnahtari = "video" | "paylas" | "kareler" | "kanca" | "taslak" | "son-kare" | KapakAnahtari;
@@ -173,4 +173,23 @@ export function medyaYaniti(yol: string, tur: string, range: string | undefined,
   baslik["Content-Length"] = String(son - bas + 1);
   if (a !== "gecersiz") baslik["Content-Range"] = `bytes ${bas}-${son}/${boyut}`;
   return new Response(govde, { status: a === "gecersiz" ? 200 : 206, headers: baslik });
+}
+
+const LOGO_TURLERI = new Map([
+  [".png", "image/png"], [".jpg", "image/jpeg"], [".jpeg", "image/jpeg"], [".svg", "image/svg+xml"],
+]);
+
+export function kanalLogoYaniti(kok: string, logo: string | null, range: string | undefined): Response {
+  const bulunamadi = () => new Bulunamadi("kanal logosu bulunamadı");
+  if (logo === null || !goreliYolGecerli(logo)) throw bulunamadi();
+  const tur = LOGO_TURLERI.get(path.extname(logo).toLowerCase());
+  if (tur === undefined) throw bulunamadi();
+  const yol = path.join(kok, logo);
+  try {
+    const gercek = fs.realpathSync.native(yol);
+    if (!icinde(gercek, kok) || gercek !== yol) throw bulunamadi();
+    return medyaYaniti(yol, tur, range);
+  } catch {
+    throw bulunamadi();
+  }
 }

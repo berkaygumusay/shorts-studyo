@@ -23,6 +23,7 @@ import { OlayYayini, Rezervasyon, Sira } from "../src/sira.js";
 import { sunucuyuKur, type IsArayuzu, type KesifArayuzu, type SunucuBagimliliklari } from "../src/sunucu.js";
 import { IsKaydiSemasi, KesifSemasi, type IsKaydi } from "../src/tipler.js";
 import { SahteAjan } from "./yardimci/sahte-ajan.js";
+import { kesitKanaliYaz, KESIT } from "./yardimci/kanal.js";
 import { OZELLIKLER } from "../src/yetenekler.js";
 import type { Kokler } from "../src/yollar.js";
 
@@ -64,7 +65,7 @@ function kur(
     oku: (ad: string) => (ad in kayitlar ? (kayitlar[ad] as unknown as IsKaydi) : null),
     taslakOku: () => ornek("is").taslak,
     durdur: akis.durdur.bind(akis),
-    yayinOner: (ad: string) => akis.yayinOner(ad),
+    yayinOner: akis.yayinOner.bind(akis),
     onayliMetinOku: akis.onayliMetinOku.bind(akis),
     cekimYenidenDurumu: akis.cekimYenidenDurumu.bind(akis),
     varyantlarOku: akis.varyantlarOku.bind(akis),
@@ -139,8 +140,9 @@ const adimSure = (adim: string, ms: number | null, sonuc = "bitti") => ({ adim, 
 
 beforeEach(() => {
   t = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "v3-")));
-  k = { depo: path.join(t, "depo"), isler: path.join(t, "isler"), kuyruk: path.join(t, "kuyruk"), inceleme: path.join(t, "inceleme"), kesif: path.join(t, "kesif"), islenen: path.join(t, "islenen.jsonl") };
+  k = { depo: path.join(t, "depo"), isler: path.join(t, "depo", "isler"), kuyruk: path.join(t, "depo", "kuyruk"), inceleme: path.join(t, "depo", "inceleme"), kesif: path.join(t, "depo", "kesif"), islenen: path.join(t, "depo", "islenen.jsonl") };
   for (const d of [k.depo, k.isler, k.kuyruk, k.inceleme, k.kesif]) fs.mkdirSync(d, { recursive: true });
+  kesitKanaliYaz(k.depo);
   kilitli = false;
   kayitlar = {};
   kur();
@@ -906,7 +908,7 @@ describe("ornekler/v3 sözleşmesi (örnek anahtar kümesi = gerçek yanıt)", (
     const mevcut = { basliklar: ["RDR2 A", "RDR2 B", "RDR2 C"], aciklama: "Eski", sabit_yorum: "Yorum", hashtag: ["#Oyun"] };
     dosya(path.join(dizin, "paket.json"), JSON.stringify(mevcut));
     dosya(path.join(paket, "YAYIN.md"), "");
-    dosya(path.join(k.depo, "ayar.json"), JSON.stringify({ yayin: { sabit_hashtag: ["#Kanal1"] } }));
+    kesitKanaliYaz(k.depo, { yayin: { ...KESIT.yayin, sabit_hashtag: ["#Kanal1"] } });
     const gecerli = {
       basliklar: ["RDR2 Tracks", "RDR2 Trail", "RDR2 Clue"],
       aciklamalar: ["Follow the tracks.", "Look at the trail."],

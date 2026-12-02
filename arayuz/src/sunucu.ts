@@ -10,10 +10,11 @@ import { cekimlerOku, donmusTabloOku, guvenliIsDizini } from "./cekimler-oku.js"
 import { isEkleriOku } from "./is-ekleri.js";
 import { bos as bosKontrol, kontrolDosyasiOku, type KontrolYaniti } from "./kontrol-raporu.js";
 import type { AjanModelleri } from "./ajan-modelleri.js";
+import { kanalKokleri, kanalLogoKoku, kanallariOku, type Kanal, type KanalEnvanteri } from "./kanallar.js";
 import { kancayiAyir } from "./kanca.js";
 import { kardesler, kaynakAraliklari, ortusme } from "./karsilastir.js";
 import { Marka, MarkaGirdisi, sfxKimliginiDogrula } from "./marka.js";
-import { isPaketiKoku, medyaYaniti, medyaYolu, paketMedyaYolu, varyantMedyaYolu } from "./medya.js";
+import { isPaketiKoku, kanalLogoYaniti, medyaYaniti, medyaYolu, paketMedyaYolu, varyantMedyaYolu } from "./medya.js";
 import type { Motor } from "./motor.js";
 import { IsMuzikGirdisi, MuzikAlGirdisi, muzikBilgisiOku, muzikKimligi, muzikMedyaYaniti } from "./muzik.js";
 import { kimlikCoz, paketBul, paketleriListele, paketOku, tamAdVar, uygulamaPaketleri, yayinMetniniGuncelle, yayinMetniniHazirla, yayinPaketiOku, type Dislama } from "./paketler.js";
@@ -46,6 +47,7 @@ export type IsArayuzu = Pick<IsAkisi, "konuSec" | "oku" | "taslakOku" | "onayliM
 
 export type SunucuBagimliliklari = {
   k: Kokler;
+  kanallar?: KanalEnvanteri;
   kesif: KesifArayuzu;
   is: IsArayuzu;
   sira: Sira;
@@ -105,6 +107,10 @@ const KuyrukTuru = z.enum(["is", "kesif", "taslak", "muzik", "muzik-degisim", "c
 const OturumGirdisi = z.strictObject({ belirtec: z.string() });
 
 const CSP = "default-src 'none'; frame-ancestors 'none'";
+// Ortak uçlar ve kimliği URL'de taşıyan logo ucu kanal seçimine girmez.
+const KESIT_UCU = /^\/api\/(?:durum|kesif|is|paket(?:ler)?|galeri|todolar|bakim|marka|stil(?:ler)?|turler|oyun|konu)(?:\/|$)/;
+const KUYRUK_UCU = /^\/api\/kuyruk(?:\/|$)/;
+type KanalBaglami = { Variables: { kanal: Kanal } };
 
 function yanit(durum: number, govde: unknown): Response {
   return new Response(JSON.stringify(govde), { status: durum, headers: { "Content-Type": "application/json; charset=utf-8" } });
@@ -132,8 +138,18 @@ function tamSayi(d: string, ad: string): number {
   return Number(d);
 }
 
-export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
-  const app = new Hono();
+export function sunucuyuKur(b: SunucuBagimliliklari): Hono<KanalBaglami> {
+  const app = new Hono<KanalBaglami>();
+  const { kok: kanallarKoku, kanallar, varsayilanKanal } = b.kanallar ?? kanallariOku(b.k.depo);
+  const kanalHaritasi = new Map(kanallar.map((kanal) => [kanal.kimlik, kanal]));
+  const gercekDepo = gercekYol(b.k.depo);
+  const acilisKokleri = Object.entries(b.k).map(([ad, yol]) => [ad as keyof Kokler, gercekYol(yol)] as const);
+  const desteklenenKesitler = kanallar.filter((kanal) => {
+    if (kanal.uretim_turu !== "kesit") return false;
+    const kokler = kanalKokleri(kanal, gercekDepo);
+    return acilisKokleri.every(([ad, yol]) => kokler[ad] === yol);
+  });
+  const kesitKanali = desteklenenKesitler.find((kanal) => kanal === varsayilanKanal) ?? desteklenenKesitler[0];
   const yuklemeYolu = b.yuklemeYolu ?? (() => yuklemeKaydiYolu(b.k));
   const yuklemeler = () => yuklemeleriOku(yuklemeYolu());
   const youtube = b.youtube ?? new YoutubeYukleme({ k: b.k, sira: b.sira, yayin: b.yayin, yuklemeYolu, env: process.env });
@@ -193,6 +209,19 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     if (site !== undefined && site !== "same-origin" && site !== "none") return yanit(403, { hata: "yalnız aynı kökenden istek kabul edilir" });
     const yazma = c.req.method !== "GET";
     if (yazma && c.req.header("x-arayuz") !== "1") return yanit(403, { hata: "X-Arayuz başlığı gerekli" });
+    const kesitUcu = KESIT_UCU.test(c.req.path);
+    if (kesitUcu || KUYRUK_UCU.test(c.req.path)) {
+      const kimlik = c.req.header("x-kanal");
+      const kanal = kimlik === undefined ? varsayilanKanal : adGecerli(kimlik) ? kanalHaritasi.get(kimlik) : undefined;
+      if (!kanal) return yanit(404, { hata: "kanal bulunamadı", kod: "kanal_yok" });
+      if (kesitUcu && kanal.uretim_turu === "animasyon") {
+        return yanit(409, { hata: "bu uç kesit kanalı gerektirir", kod: "uretim_turu" });
+      }
+      if (kanal.uretim_turu === "kesit" && kanal !== kesitKanali) {
+        return yanit(409, { hata: "bu kesit kanalı desteklenmiyor", kod: "kanal_desteklenmiyor" });
+      }
+      c.set("kanal", kanal);
+    }
     const isAdi = /^\/api\/is\/([^/]+)(?:\/|$)/u.exec(c.req.path)?.[1];
     // İş silme kendi iş durumu ve kilit denetimini yapar.
     const isSilme = c.req.method === "POST" && /^\/api\/is\/[^/]+\/sil$/u.test(c.req.path);
@@ -253,6 +282,21 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     return r;
   });
 
+  app.get("/api/kanallar", () => yanit(200, {
+    varsayilan: varsayilanKanal?.kimlik ?? null,
+    kanallar: kanallar.map(({ kimlik, ad, kullanici_adi, platformlar, dil, diller, uretim_turu, marka }) => ({
+      kimlik, ad, kullanici_adi, platformlar, dil, diller, uretim_turu,
+      logo: marka.logo === null ? null : `/api/kanal/${kimlik}/logo`,
+      renkler: marka.renkler,
+    })),
+  }));
+
+  app.get("/api/kanal/:kimlik/logo", (c) => {
+    const kanal = kanalHaritasi.get(c.req.param("kimlik"));
+    if (kanal === undefined) throw new Bulunamadi("kanal logosu bulunamadı");
+    return kanalLogoYaniti(kanalLogoKoku(kanal, gercekDepo, kanallarKoku), kanal.marka.logo, c.req.header("range"));
+  });
+
   // ---- durum ----
   app.get("/api/durum", (c) => {
     const kesifler: unknown[] = [];
@@ -276,6 +320,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     kesifler.sort((p, q) => String((q as { olusturma: string }).olusturma).localeCompare(String((p as { olusturma: string }).olusturma)));
     isler.sort((p, q) => q.guncelleme.localeCompare(p.guncelleme));
     return yanit(200, {
+      kanal: c.var.kanal.kimlik,
       kesifler,
       isler,
       sira: { calisan: b.sira.calisan(), calisanlar: b.sira.calisanlar(), bekleyenler: b.sira.bekleyenler() },
@@ -451,7 +496,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     if (g instanceof Response) return g;
     yayinPaketi(isAdi);
     if (!b.is.yayinOner) throw new Error("yayın önerisi çalıştırılamadı");
-    b.is.yayinOner(isAdi);
+    b.is.yayinOner(isAdi, c.var.kanal.yayin.sabit_hashtag);
     return yanit(202, { kabul: true });
   });
 
@@ -527,7 +572,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
     const kayit = b.is.oku(isAdi, false);
     if (kayit === null) throw new Bulunamadi("iş bulunamadı");
-    return yanit(202, youtube.baslat(isAdi, kayit, g, bekleyenYayinSecimleri.get(isAdi)));
+    return yanit(202, youtube.baslat(isAdi, kayit, g, c.var.kanal, bekleyenYayinSecimleri.get(isAdi)));
   });
   app.get("/api/is/:ad/yukleme", (c) => {
     const isAdi = c.req.param("ad");
@@ -720,7 +765,9 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     return yanit(200, isSureleri(isAdi, kayit));
   });
 
-  const kuyrukYaniti = () => {
+  const kuyrukYaniti = (c: Context<KanalBaglami>) => {
+    const kanal = c.var.kanal.kimlik;
+    if (c.var.kanal.uretim_turu === "animasyon") return yanit(200, { calisan: null, calisanlar: [], bekleyenler: [] });
     const kayitlar = new Map<string, IsKaydi | null>();
     const oku = (isAdi: string): IsKaydi | null => {
       if (!kayitlar.has(isAdi)) {
@@ -744,7 +791,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
         const tahmin = isSureleri(ad, kayit).tahmin.filter(({ adim }) => kalan.has(adim));
         if (tahmin.length > 0) tahmin_ms = tahmin.reduce((toplam, adim) => toplam + adim.ortanca_ms, 0);
       }
-      return { etiket, tur, ad, baslik: kayit?.baslik ?? null, sira, serit, asama: tur === "is" ? kayit?.asama ?? null : null, tahmin_ms };
+      return { etiket, kanal, tur, ad, baslik: kayit?.baslik ?? null, sira, serit, asama: tur === "is" ? kayit?.asama ?? null : null, tahmin_ms };
     };
     const calisanlar = b.sira.calisanlar().map(({ etiket, serit }) => satir(etiket, 0, serit));
     return yanit(200, {
@@ -758,8 +805,9 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
     const g = await govdeOku(c, KuyrukSiralaGirdisi);
     if (g instanceof Response) return g;
     if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
-    b.sira.sirala(g.etiketler);
-    return kuyrukYaniti();
+    if (c.var.kanal.uretim_turu === "kesit") b.sira.sirala(g.etiketler);
+    else if (g.etiketler.length !== 0) throw new Cakisma("bekleyen kuyruk değişti", "kuyruk_degisti");
+    return kuyrukYaniti(c);
   });
 
   const isKontrolu = (isAdi: string, kayit: IsKaydi): KontrolYaniti => {

@@ -5,7 +5,6 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
-import type { Hono } from "hono";
 import { z } from "zod";
 import { ytDlpKaynagi } from "./adaylar.js";
 import type { Ajan, AjanSinirlari } from "./ajan.js";
@@ -31,6 +30,7 @@ import { cekimYenilemeleriniToparla } from "./cekim-yeniden.js";
 import { muzikKoku, muzikKokunuHazirla } from "./muzik.js";
 import { kaydetVeYayinla, OlayYayini, Rezervasyon, Sira, YAZ_ONEKI } from "./sira.js";
 import { sunucuyuKur } from "./sunucu.js";
+import { kanallariOku } from "./kanallar.js";
 import { OyunSemasi } from "./tipler.js";
 import { Todolar } from "./todolar.js";
 import { diskBosGbOku, gercekYol, kokleriCoz, motorAraclariniCoz, motorOrtami, motorYolDizinleri, type Kokler } from "./yollar.js";
@@ -66,7 +66,7 @@ export type UygulamaOrtami = {
 };
 
 export type Uygulama = {
-  app: Hono;
+  app: ReturnType<typeof sunucuyuKur>;
   oturum: Oturum;
   k: Kokler;
   port: number;
@@ -536,6 +536,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
     const youtube = new YoutubeYukleme({ k, sira, yayin, yuklemeYolu, env, saat: o.saat, baglamaMs: o.youtubeBaglamaMs });
     const app = sunucuyuKur({
       k,
+      kanallar: kanallariOku(k.depo, env),
       kesif,
       is,
       sira,

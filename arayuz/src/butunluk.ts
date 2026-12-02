@@ -58,6 +58,7 @@ const DEPO_GORELI = [
   "masaustu",
   "motor.sh",
   "ayar.json",
+  "kanallar/easter-egg-lab/kanal.json",
   "AGENTS.md",
   "CLAUDE.md",
   "install.sh",

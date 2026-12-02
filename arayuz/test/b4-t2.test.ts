@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { kesitKanaliYaz } from "./yardimci/kanal.js";
 import { AjanModelleri } from "../src/ajan-modelleri.js";
 import { uygulamaKur } from "../src/ana.js";
 import type { Butunluk } from "../src/butunluk.js";
@@ -77,6 +78,7 @@ function beklet(etiket: string) {
 beforeEach(() => {
   kok = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "b4-t2-")));
   k = { depo: kok, isler: path.join(kok, "isler"), inceleme: path.join(kok, "inceleme"), kuyruk: path.join(kok, "kuyruk"), kesif: path.join(kok, "kesif"), islenen: path.join(kok, "islenen.jsonl") };
+  kesitKanaliYaz(k.depo);
   fs.mkdirSync(k.isler);
   sira = new Sira();
   argv = [];

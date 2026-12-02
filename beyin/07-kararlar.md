@@ -19,6 +19,8 @@ Ayrıntılı ve tarihli kayıtlar `docs/superpowers/` altındadır: `specs/` (ta
 
 ## Teknik
 
+- 2 Ara: Kanala özgü değerler `kanal.json`'da tutulur. `ayar.json` ortak motor ayarını taşır.
+
 - Ajan dosya yazmaz; yapılandırılmış çıktı döner, sunucu yazar. Ajan kum havuzunda (sandbox-exec).
 - Bütünlük kapısı: ajan çalışırken korunan yollarda değişiklik → kalıcı kilit; kilitliyken hiçbir motor süreci başlamaz.
 - Kontrol kuralını erken uygulayan "ön kapılar" ücretli sesten önce; kontrol turu bütçesini yemez.

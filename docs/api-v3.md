@@ -40,7 +40,7 @@ varyant, kısayol ya da toplu işlem bunları geçemez. Ücretli çağrı doğur
 | Uç | İstek | Yanıt |
 |---|---|---|
 | `POST /api/oturum` | `{belirtec}` | 200 `{oturum:true}` + `Set-Cookie`; geçersiz/kullanılmış 403 |
-| `GET /api/durum` | | `{kesifler, isler, sira:{calisan, bekleyenler}, disk_bos_gb, kilitli, kilit_nedeni}` → `durum.json` |
+| `GET /api/durum` | | `{kanal, kesifler, isler, sira:{calisan, calisanlar, bekleyenler}, disk_bos_gb, kilitli, kilit_nedeni}` → `durum.json` |
 | `GET /api/turler` | | çıplak dizi `[{anahtar, ad, aciklama, uretilebilir}]` → `turler.json` |
 | `POST /api/kesif` | `{oyun_adi}` | 202 keşif kaydı |
 | `GET /api/kesif/:kimlik` | | keşif kaydı → `kesif.json` |
@@ -158,7 +158,7 @@ Yeni medya anahtarı: `kapak` (jpeg), iş ve pakette.
 Üçü de 200 ve listenin tamamı. En çok 500 öğe (409 `kod:"sinir"`).
 
 ### 4.10 Kuyruk — `kuyruk`
-`GET /api/kuyruk` → `kuyruk.json` `{calisan, bekleyenler: [{etiket, tur, ad, baslik, sira, asama, tahmin_ms}]}`; `calisan` aynı biçimde tek nesne ya da `null`.
+`GET /api/kuyruk` → `kuyruk.json` `{calisan, calisanlar, bekleyenler: [{etiket, kanal, tur, ad, baslik, sira, serit, asama, tahmin_ms}]}`. `calisanlar` aynı biçimde satırlar, `calisan` ilk satır ya da `null`.
 `tur`: `is | kesif`. `POST /api/kuyruk/sirala` `{etiketler: string[]}` (bekleyenlerin tam kümesi; değiştiyse 409) → 200 aynı gövde.
 Çıkarma: bugünkü `/durdur` ve `/iptal`. Kuyruk yalnız insan tıklamasıyla girmiş işleri taşır; kendisi konu ya da metin onaylamaz.
 
@@ -248,7 +248,7 @@ Kullanıcı kararı (2 Ara): yükleme YouTube'un resmî Data API v3'üyle yapıl
 - Yalnız bitmiş, kontrolden geçmiş (`dusen: 0`) ve paketli iş yüklenebilir. Video dosyası paketteki teslim videosudur; başlık, açıklama ve etiketler §4.20 `secim`'den alınır.
 - Başarıda §4.18 yükleme kaydı sunucu tarafından yazılır (`gorunurluk: "gizli"`, `kanal`: yüklenen kanalın @etiketi). Aynı iş ikinci kez yüklenmek istenirse 409 `zaten_yuklendi`; kullanıcı yeniden yüklemek isterse `yeniden: true` ile, yine açık onayla.
 - Kimlik bilgisi: OAuth 2.0 "Masaüstü uygulaması" istemcisi; yalnız `https://www.googleapis.com/auth/youtube.upload` kapsamı (ve kanal adını okumak için `youtube.readonly`). İstemci kimliği ve sırrı ile yenileme jetonu macOS Anahtar Zinciri'nde tutulur (hizmet adı `shorts-studyo.youtube`). Depoya, `ayar.json`'a, günlüklere ve yanıtlara hiçbir sır yazılmaz. Sır değeri `security` aracına argv ile değil stdin'den (`security -i`) verilir. **Kabul edilen sınır (2 Ara, kullanıcı kararı; "aynı kullanıcı tehdit modeli"):** kaydın erişim listesinde `security` aracı bulunduğundan aynı macOS kullanıcısıyla çalışan bir süreç sırrı soru penceresi olmadan okuyabilir. Tam çözüm ayrı iştir: sırlar imzalı uygulamanın erişim listesine sahip yerel Keychain kaydında tutulur (`beyin/07-kararlar.md`).
-- Çok kanal: her bağlı YouTube kanalı için ayrı jeton (Anahtar Zinciri hesap adı = kanal kimliği). Yükleme işin kanalına gider (çok kanal işi §4.23 gelince işin kanalı oradan; o zamana kadar tek bağlı kanal).
+- Her bağlı YouTube kanalı için ayrı jeton saklanır (Anahtar Zinciri hesap adı = kanal kimliği). Varsa seçili Stüdyo kanalının `yayin.youtube_kanal_kimligi` eşlemesi kullanılır. Eşleme boşsa istekteki hesap veya tek bağlı hesap kullanılır. Eşlemeyle çelişen hesap isteği 400 döner.
 
 **Uçlar**
 - `GET /api/youtube` → `youtube.json` `{istemci_var: boolean, kanallar: [{kanal_kimligi, baslik, etiket}], kota: {gunluk: number, yukleme_maliyeti: number, bugun_harcanan_tahmini: number}}`. Kota değerleri `ayar.json > youtube.kota` içindeki ayarlanabilir değerlerdir (başlangıç: günlük 10.000 birim, `videos.insert` 1.600 birim). Bunlar Google'ın yayımladığı varsayılanlardır, **doğrulanmadı**; güncel olmayabilir. Gerçek değerler Google Cloud Console > API'ler ve Hizmetler > YouTube Data API v3 > Kotalar'dadır. `bugun_harcanan_tahmini` sunucunun kendi saydığı tahmindir.
@@ -294,14 +294,16 @@ Tasarım: `docs/superpowers/specs/2026-11-30-cok-kanal-design.md`. Sunucu birden
 **`kanal.json` şeması (kesinleşen):**
 `{kimlik, ad, kullanici_adi: string|null, platformlar: ("youtube-shorts"|"instagram-reels")[], dil, diller: string[], uretim_turu: "kesit"|"animasyon", marka: {logo: <kanal klasörüne göreli yol>|null, renkler: {<ad>: "#RRGGBB"}}, yayin: {youtube_kanal_kimligi: string|null, sabit_hashtag: string[], kategori: string, cocuklara_ozel: boolean}, kesit?: {kokler: {isler, inceleme, kuyruk, kesif, islenen}}, animasyon?: {motor, araclar, profil, siniflar?: {<sinif>: {program_adi, acik}}}}`. Bilinmeyen alan korunur ama kullanılmaz. Geçersiz `kanal.json` o kanalı listeden düşürür (sunucu açılışı düşmez; uyarı).
 - Easter Egg Lab: `kanallar/easter-egg-lab/kanal.json` (`uretim_turu: "kesit"`). **1. adımda dosyalar taşınmaz:** `kesit.kokler` bugünkü depo kökü yollarını gösterir (`isler`, `inceleme`, …), böylece motor, beceriler ve testler bozulmaz. Fiziksel taşıma (tasarımdaki `kanallar/easter-egg-lab/` altına) ayrı ve geri alınabilir bir adımdır (2 Ara, ana oturum kararı: sonraya).
-- Bugün `ayar.json`'daki kanala özgü değerler (`yayin.sabit_hashtag`, `youtube.kategori|cocuklara_ozel|dil`) `kanal.json > yayin`'a taşınır; `ayar.json` motorun ortak ayarı olarak kalır.
+- Sabit hashtag, kategori ve çocuklara özel işareti `kanal.json > yayin`'dan, yayın dili `kanal.json > dil`'den okunur. `ayar.json` ortak motor ayarlarını ve YouTube kotasını taşır.
 
-**Kanal seçimi (her istek):** istemci `X-Kanal: <kimlik>` başlığı gönderir. Başlık yoksa varsayılan kanal (`ayar.json > varsayilan_kanal`, yoksa listedeki ilk `kesit` kanalı) — eski istemciler bozulmaz. Bilinmeyen kimlik 404 `kod: "kanal_yok"`. Kanaldan bağımsız uçlar başlığı yok sayar: `/api/oturum`, `/api/yetenekler`, `/api/kanallar`, `/api/oncelik`, `/api/uretim`, `/api/ajan/modeller`, `/api/muzik*` (müzik kitaplığı ortaktır), `/api/youtube` (bağlı hesaplar ortaktır; kanal eşlemesi `kanal.json > yayin.youtube_kanal_kimligi`).
-- Kanala bağlı uçlar seçili kanalın kökleriyle çalışır: `durum`, `kesif*`, `is*`, `paket*`, `galeri`, `todolar`, `kuyruk` (görünüm o kanalın öğeleri; yazma sırası ortaktır, öğelere `kanal` alanı eklenir), `bakim`, `marka`, `stil`. `uretim_turu: "animasyon"` kanalında kesit uçları (`kesif*`, `is*`) 409 `kod: "uretim_turu"`.
+**Kanal seçimi (her istek).** İstemci `X-Kanal: <kimlik>` başlığı gönderir. Başlık yoksa `ayar.json > varsayilan_kanal`, bu değer geçerli bir kanala karşılık gelmiyorsa listedeki ilk `kesit` kanalı seçilir. Kimlik `^[a-z0-9][a-z0-9-]{0,63}$` desenine uymalıdır. Geçersiz ya da bilinmeyen kimlik 404 `kod: "kanal_yok"` döner. Ortak uçlar başlığı yok sayar. Bu uçlar `/api/oturum`, `/api/yetenekler`, `/api/kanallar`, `/api/oncelik`, `/api/uretim`, `/api/ajan/modeller`, `/api/muzik*` ve `/api/youtube` ile onun hesap yönetimi alt uçlarıdır.
+- Kesit uçları seçili kanalın kökleriyle çalışır. Bunlar `durum`, `kesif*`, `is*`, `paket*`, `galeri`, `todolar`, `bakim`, `marka`, `stil` ve kesit hattının `turler`, `oyun`, `konu` uçlarıdır. Animasyon kanalı seçiliyken bu uçlar 409 `kod: "uretim_turu"` döner.
+- Bu aşamada tek kesit kanalı çalışabilir. Açılış kökleriyle eşleşen kesit kanalları arasından önce varsayılan, sonra listedeki ilk eşleşme alınır. Diğer kesit kanalları 409 `kod: "kanal_desteklenmiyor"` döner. Kesit kökleri depoya göreli ve depo içinde olmalıdır.
+- Yazma sırası ortaktır. `kuyruk` görünümünde seçili kanalın öğeleri yer alır ve her satır `kanal` taşır. Animasyon kanallarında kuyruk şimdilik boştur.
 
 **Uçlar:**
-- `GET /api/kanallar` → `kanallar.json` `{varsayilan, kanallar: [{kimlik, ad, kullanici_adi, platformlar, dil, diller, uretim_turu, logo: "/api/kanal/<kimlik>/logo"|null, renkler}]}`.
-- `GET /api/kanal/:kimlik/logo` → PNG/JPEG/SVG (yalnız `kanal.json > marka.logo`, kanal klasörü içinde; yoksa 404).
+- `GET /api/kanallar` → `kanallar.json` `{varsayilan, kanallar: [{kimlik, ad, kullanici_adi, platformlar, dil, diller, uretim_turu, logo: "/api/kanal/<kimlik>/logo"|null, renkler}]}`. Geçerli varsayılan bulunamazsa `varsayilan: null`.
+- `GET /api/kanal/:kimlik/logo` → PNG/JPEG/SVG. Kimlik URL'den alınır. `kanal.json > marka.logo` kanal klasörüne, EEL'de depo köküne görelidir. Eksik, geçersiz veya bağlı dosya 404 döner.
 - `GET /api/durum` gövdesine `kanal` (seçili kimlik).
 
 ### 4.24 Animasyon hattı — `animasyon_hatti` [B11]
@@ -334,7 +336,7 @@ Hat: `beyin/hatlar/animasyon.md` (bölüm klasörü, araçlar, çıkış kodlar�
 | `GET /api/durum` iş satırı | `adim: string \| null`, `paketli: boolean` | `galeri` |
 
 ## 6. `kod` değerleri (açık küme)
-`ucretli_onay_gerekli, kaynak_yok, tablo_yok, is_bitti, is_bitmedi, sinir, kuyruk_degisti, kullanimda, onay_tutmadi, calisiyor, sirada, sira_mesgul, is_paketi`
+`ucretli_onay_gerekli, kaynak_yok, tablo_yok, is_bitti, is_bitmedi, sinir, kuyruk_degisti, kullanimda, onay_tutmadi, calisiyor, sirada, sira_mesgul, is_paketi, kanal_yok, uretim_turu, kanal_desteklenmiyor`
 
 ## 7. B4 ayrıntıları (2026-11-27; uygulandıkça yetenek anahtarı eklenir)
 
@@ -378,3 +380,4 @@ Ek (B4 son): `adaylar[].karakter` ve `ucret.govde_karakter` (düzenlenmiş kanca
 - 2026-12-02: B9 kapsamında `yayin_varyasyonlari` uygulandı (§4.20). Eski paketler için varsayılan yayın seçimi türetilir. Yeni seçim `YAYIN.md` dosyasına yansır ve Gizli yüklemede kullanılır.
 - 2026-12-02: B9 kapsamında `oyun_kucuk_resmi` uygulandı (§4.22). Görsel kaynağı `ayar.json > oyunlar` haritasından alınır ve önbellekte `oyun-resim/<anahtar>.json` dosyasına kaydedilir. Hashtag, 30 günlük tarama ve künye düzeltmeleri uygulandı (§4.20).
 - 2026-12-02: §4.23 kanallar, §4.24 animasyon hattı (B11; 2 Ara onaylandı: EEL taşıması sonra, Öner/araştırma için yalnız okuma web izni, önce BID).
+- 2026-12-02: B11a kapsamında `kanallar` uygulandı (§4.23). Kanal seçimi, logo, kanal etiketli kuyruk ve kanala özgü yayın ayarları kesit sunucusuna eklendi.

@@ -2,6 +2,12 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-12-02 — [ortak] B11a kanal seçimi
+
+- `arka/is-sil` çalışma ağacında §4.23 uygulandı. EEL kendi kanal tanımını ve mevcut profil logosunu kullanıyor. BID ve PA taslak tanımları okunurken ortak şemaya eşleniyor.
+- Sunucu kanal envanterini, logo uçlarını ve kesit verileri için `X-Kanal` seçimini sunuyor. Yayın değerleri kanal tanımından geliyor. YouTube kotası ortak ayarda.
+- EEL dosyalarının taşınması ve animasyon hattının Stüdyo'ya bağlanması sonraki adımlar.
+
 ## 2026-12-01 — [EEL] TikTok 5 saatlik ölçümü
 
 5 saatlik denetim, 21.02–21.04 İstanbul saati. Üç gönderi **Herkes** görünürlüğünde. Yeni açılan içerik listesi ile Analytics sayaçları eşleşti. Parantezdeki farklar 3 saatlik ölçüme göre.

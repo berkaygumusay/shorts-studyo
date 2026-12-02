@@ -10,10 +10,7 @@
    "gunluk": 10000,
    "yukleme_maliyeti": 1600
   },
-  "kategori": "20",
-  "cocuklara_ozel": false,
-  "dil": "en",
-  "_aciklama": "Uygulamadan Gizli yükleme için varsayılan kanal ayarları ve yerel tahmin kotası. Gerçek kotayı Google Cloud Console'da doğrulayın."
+  "_aciklama": "Uygulamadan Gizli yükleme için ortak yerel tahmin kotası. Gerçek kotayı Google Cloud Console'da doğrulayın."
  },
  "tara": {
   "sorgular": [
@@ -153,7 +150,6 @@
   }
  },
  "yayin": {
-  "sabit_hashtag": [],
   "otomatik_yukleme": false,
   "not": "Yükleme yalnız kullanıcı onayıyla, elle."
  },

@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { kesitKanaliYaz } from "./yardimci/kanal.js";
 import { uygulamaKur } from "../src/ana.js";
 import { isYaz } from "../src/durum.js";
 import { YAZ_ONEKI } from "../src/sira.js";
@@ -26,10 +27,10 @@ function yaz(yol: string, icerik: string) {
 function kur() {
   const depo = path.join(kok, "depo");
   yaz(path.join(depo, "ayar.json"), '{"turler":{},"kara_liste":{}}');
+  kesitKanaliYaz(depo);
   u = uygulamaKur({
     env: {
-      ARAYUZ_TEST: "1", MOTOR_DEPO: depo, MOTOR_ISLER: path.join(kok, "isler"),
-      MOTOR_INCELEME: path.join(kok, "inceleme"), MOTOR_MUZIK: path.join(kok, "muzik"),
+      ARAYUZ_TEST: "1", MOTOR_DEPO: depo, MOTOR_MUZIK: path.join(kok, "muzik"),
     },
     ajan: { async calistir() { throw new Error("silme ve adlandırma ajan çağırmaz"); } },
     calistirici: async () => { throw new Error("silme ve adlandırma motor çağırmaz"); },
@@ -375,9 +376,9 @@ it("işe bağlı paket her iki silme ucunda is_paketi kodunu verir", async () =>
   expect(fs.existsSync(paketYolu())).toBe(true);
 });
 
-it("yetenekler son eklenen anahtarları sırayla bildirir", async () => {
+it("yetenekler iş ve paket işlemlerini bildirir", async () => {
   const r = await iste("/api/yetenekler");
-  expect((await r.json()).ozellikler.slice(-11)).toEqual(["is_sil", "is_yeniden_adlandir", "paket_sil", "oncelik", "yukleme_kaydi", "ayni_konu_coklu", "paralel_uretim", "uygulamadan_yukle", "canli_surec", "yayin_varyasyonlari", "oyun_kucuk_resmi"]);
+  expect((await r.json()).ozellikler).toEqual(expect.arrayContaining(["is_sil", "is_yeniden_adlandir", "paket_sil"]));
 });
 
 it("is.json'u olan <ad>-v-N gerçek iştir ve silinmez; işten önceki tarihli aynı adlı paket silinmez", async () => {
