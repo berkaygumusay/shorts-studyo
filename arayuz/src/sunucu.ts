@@ -24,7 +24,7 @@ import { muzikDegisimPaketYolu } from "./muzik-degisim.js";
 import { Oncelik, OncelikGirdisi } from "./oncelik.js";
 import { UretimAyari, UretimGirdisi } from "./uretim-ayari.js";
 import type { Oturum } from "./oturum.js";
-import { OyunKucukResimleri } from "./oyun-kucuk-resmi.js";
+import { OyunKucukResimleri, type OyunResmiCoz, type OyunResmiGetir } from "./oyun-kucuk-resmi.js";
 import { ozgunlukOlustur } from "./ozgunluk.js";
 import { surelerOlustur } from "./sureler.js";
 import { isKanali, kesifKanali, NUMARASIZ_OLAY, YAZ_ONEKI, type OlayYayini, type Serit, type Sira } from "./sira.js";
@@ -61,7 +61,9 @@ export type SunucuBagimliliklari = {
   turler: Record<string, TurTanimi>;
   oyunResmiOnbellek?: string;
   /** Testte HTTPS taşımasının yerini alır. */
-  oyunResmiGetir?: typeof fetch;
+  oyunResmiGetir?: OyunResmiGetir;
+  /** Testte DNS çözümlemesinin yerini alır. */
+  oyunResmiCoz?: OyunResmiCoz;
   /** Yalnız `kilitli` ve `kilitNedeni` okunur (durum uç noktası için). */
   butunluk: Pick<Butunluk, "kilitli" | "kilitNedeni">;
   /** Test için: SSE kalp atışı aralığı (varsayılan 15 000 ms). */
@@ -140,7 +142,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono {
   const uretimAyari = b.uretimAyari ?? new UretimAyari({ isler: b.k.isler, sira: b.sira });
   const todolar = new Todolar(b.k.isler, b.sira, () => b.butunluk.kilitli);
   const oyunResimleri = new OyunKucukResimleri(b.k.depo, motorOrtami(b.k, process.env),
-    b.oyunResmiOnbellek ?? process.env.SHORTS_ONBELLEK, () => b.butunluk.kilitli, b.oyunResmiGetir);
+    b.oyunResmiOnbellek ?? process.env.SHORTS_ONBELLEK, () => b.butunluk.kilitli, b.oyunResmiGetir, b.oyunResmiCoz);
   const kesifGovdesi = (kayit: Kesif) => ({ ...kayit, oyun: oyunResimleri.oyun(kayit.oyun) });
   const hostlar = new Set([`127.0.0.1:${b.port}`, `localhost:${b.port}`]);
   const kokenler = new Set([`http://127.0.0.1:${b.port}`, `http://localhost:${b.port}`]);

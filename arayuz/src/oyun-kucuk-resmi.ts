@@ -1,7 +1,12 @@
 import { execFile } from "node:child_process";
+import { promises as dns, type LookupAddress, type LookupAllOptions } from "node:dns";
+import { addAbortListener } from "node:events";
 import fs from "node:fs";
+import https from "node:https";
+import { BlockList, isIP } from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { Readable } from "node:stream";
 import { z } from "zod";
 import { Bulunamadi } from "./hatalar.js";
 import { medyaYaniti } from "./medya.js";
@@ -16,6 +21,17 @@ const TEKRAR_MS = 60 * 60 * 1000;
 const YONLENDIRMELER = new Set([301, 302, 303, 307, 308]);
 const GIRIS_BICIMLERI = new Map([["image/jpeg", "jpeg_pipe"], ["image/png", "png_pipe"], ["image/webp", "webp_pipe,webp_anim"]]);
 
+// BlockList IPv4 ile eşlenmiş IPv6 adreslerini karşılaştırabildiği için aileleri ayrı tut.
+const ENGELLI_IPV4 = new BlockList();
+for (const [adres, onek] of [
+  ["0.0.0.0", 32], ["10.0.0.0", 8], ["127.0.0.0", 8], ["169.254.0.0", 16],
+  ["172.16.0.0", 12], ["192.168.0.0", 16], ["224.0.0.0", 4],
+] as const) ENGELLI_IPV4.addSubnet(adres, onek);
+const ENGELLI_IPV6 = new BlockList();
+for (const [adres, onek] of [
+  ["::", 128], ["::1", 128], ["::ffff:0:0", 96], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8],
+] as const) ENGELLI_IPV6.addSubnet(adres, onek, "ipv6");
+
 const ResimKaynagi = z.object({
   kucuk_resim_url: z.string(),
   kaynak_sayfa: z.url({ protocol: /^https$/ }),
@@ -23,18 +39,76 @@ const ResimKaynagi = z.object({
 });
 const OyunAyari = z.object({ oyunlar: z.record(z.string(), z.unknown()) });
 type ResimKaynagi = z.infer<typeof ResimKaynagi>;
+type HttpsSecenekleri = { agent: https.Agent; servername: string; signal: AbortSignal };
+type ResimYaniti = Pick<Response, "status" | "ok" | "headers"> & { body: ReadableStream<Uint8Array> | null };
+export type OyunResmiGetir = (url: URL, secenekler: HttpsSecenekleri) => Promise<ResimYaniti>;
+export type OyunResmiCoz = (host: string, secenekler: LookupAllOptions) => Promise<LookupAddress[]>;
 
 export function kucukResimAnahtari(kisa_ad: string): string {
   return kisa_ad.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
-async function indir(adres: string, getir: typeof fetch) {
+function genelAdres(adres: string, aile: number): boolean {
+  if (aile !== isIP(adres)) return false;
+  if (aile === 4) return !ENGELLI_IPV4.check(adres);
+  return aile === 6 && !ENGELLI_IPV6.check(adres, "ipv6");
+}
+
+async function adresleriCoz(host: string, coz: OyunResmiCoz, sinyal: AbortSignal): Promise<LookupAddress[]> {
+  sinyal.throwIfAborted();
+  let dinleyici: Disposable | undefined;
+  try {
+    return await Promise.race([
+      coz(host, { all: true }),
+      new Promise<never>((_coz, reddet) => {
+        dinleyici = addAbortListener(sinyal, () => reddet(sinyal.reason));
+      }),
+    ]);
+  } finally {
+    dinleyici?.[Symbol.dispose]();
+  }
+}
+
+const httpsGetir: OyunResmiGetir = (url, secenekler) => new Promise((coz, reddet) => {
+  https.get(url, { ...secenekler, headers: { "Accept-Encoding": "identity" } }, (yanit) => {
+    const status = yanit.statusCode ?? 0;
+    const headers = new Headers();
+    for (const ad of ["location", "content-type", "content-length"] as const) {
+      const deger = yanit.headers[ad];
+      if (deger !== undefined) headers.set(ad, deger);
+    }
+    const body = Readable.toWeb(yanit, {
+      strategy: { highWaterMark: yanit.readableHighWaterMark, size: (parca: Uint8Array) => parca.byteLength },
+    }) as unknown as ReadableStream<Uint8Array>;
+    coz({ status, headers, body, ok: status >= 200 && status < 300 });
+  }).once("error", reddet);
+});
+
+async function indir(adres: string, getir: OyunResmiGetir, coz: OyunResmiCoz) {
   const sinyal = AbortSignal.timeout(ZAMAN_ASIMI_MS);
   let url = new URL(adres);
   for (let yonlendirme = 0; ; yonlendirme++) {
     if (url.protocol !== "https:") throw new Error("küçük resim adresi HTTPS olmalı");
-    const yanit = await getir(url, { redirect: "manual", signal: sinyal });
+    if (url.username || url.password) throw new Error("küçük resim adresi kimlik bilgisi içeremez");
+    const host = url.hostname.startsWith("[") ? url.hostname.slice(1, -1) : url.hostname;
+    const adresler = await adresleriCoz(host, coz, sinyal);
+    const secilen = adresler[0];
+    const aile = isIP(host);
+    // Node, URL'de doğrudan verilen IP için ajanın lookup işlevini çağırmaz.
+    if (!secilen || (aile && !genelAdres(host, aile)) || adresler.some(({ address, family }) => !genelAdres(address, family))) {
+      throw new Error("küçük resim adresi genel IP adresine çözümlenmiyor");
+    }
+    sinyal.throwIfAborted();
+    const agent = new https.Agent({
+      keepAlive: false,
+      lookup: (_host, secenekler, callback) => {
+        if (secenekler.all) callback(null, [secilen]);
+        else callback(null, secilen.address, secilen.family);
+      },
+    });
+    let yanit: ResimYaniti | undefined;
     try {
+      yanit = await getir(url, { agent, servername: aile === 0 ? host : "", signal: sinyal });
       if (YONLENDIRMELER.has(yanit.status)) {
         const konum = yanit.headers.get("location");
         if (!konum || yonlendirme >= 3) throw new Error("küçük resim yönlendirmesi geçersiz");
@@ -62,22 +136,26 @@ async function indir(adres: string, getir: typeof fetch) {
       }
       return { baytlar: Buffer.concat(parcalar, boyut), bicimler };
     } finally {
-      void yanit.body?.cancel().catch(() => undefined);
+      void yanit?.body?.cancel().catch(() => undefined);
+      agent.destroy();
     }
   }
 }
 
-function jpegYap(baytlar: Buffer, bicimler: string, env: NodeJS.ProcessEnv): Promise<Buffer> {
+function jpegYap(baytlar: Buffer, bicimler: string, env: NodeJS.ProcessEnv): Promise<Buffer | null> {
   return new Promise((coz, reddet) => {
+    let girdiHatasi: Error | undefined;
     const ffmpeg = execFile("ffmpeg", [
       "-nostdin", "-v", "error", "-protocol_whitelist", "pipe", "-format_whitelist", bicimler, "-i", "pipe:0",
       "-vf", "scale=400:225:force_original_aspect_ratio=increase,crop=400:225:exact=1,setsar=1",
       "-frames:v", "1", "-c:v", "mjpeg", "-f", "image2pipe", "pipe:1",
     ], { env, encoding: "buffer", timeout: ZAMAN_ASIMI_MS, killSignal: "SIGKILL" }, (hata, cikti) => {
-      if (hata || cikti.length === 0) reddet(hata ?? new Error("küçük resim dönüştürülemedi"));
+      // Kapanış sinyali doğrudan süreci sonlandırabilir veya FFmpeg 255 ile çıkabilir.
+      if (hata?.signal === "SIGTERM" || hata?.signal === "SIGINT" || hata?.code === 255) coz(null);
+      else if (hata || girdiHatasi || cikti.length === 0) reddet(hata ?? girdiHatasi ?? new Error("küçük resim dönüştürülemedi"));
       else coz(cikti);
     });
-    ffmpeg.stdin?.on("error", reddet);
+    ffmpeg.stdin?.on("error", (hata) => { girdiHatasi = hata; });
     ffmpeg.stdin?.end(baytlar);
   });
 }
@@ -88,7 +166,8 @@ export class OyunKucukResimleri {
   private readonly kok: string;
 
   constructor(private readonly depo: string, private readonly env: NodeJS.ProcessEnv,
-    onbellek: string | undefined, private readonly kilitli: () => boolean, private readonly getir: typeof fetch = fetch) {
+    onbellek: string | undefined, private readonly kilitli: () => boolean,
+    private readonly getir: OyunResmiGetir = httpsGetir, private readonly coz: OyunResmiCoz = dns.lookup) {
     this.kok = path.resolve(onbellek || path.join(os.homedir(), "Library", "Caches", "shorts-studyo"));
   }
 
@@ -118,26 +197,25 @@ export class OyunKucukResimleri {
   }
 
   private async kaydet(anahtar: string, kaynak: ResimKaynagi): Promise<void> {
+    let jpeg: Buffer | null;
     try {
-      const { baytlar, bicimler } = await indir(kaynak.kucuk_resim_url, this.getir);
-      if (this.kilitli()) throw new Error("küçük resim dönüştürme kilitli");
-      const jpeg = await jpegYap(baytlar, bicimler, this.env);
-      if (this.kilitli()) throw new Error("küçük resim kaydetme kilitli");
-      const dizin = this.dizin();
-      fs.mkdirSync(dizin, { recursive: true });
-      const meta = path.join(dizin, `${anahtar}.json`);
-      jsonYaz(meta, { ...kaynak, indirme_zamani: new Date().toISOString() });
-      try {
-        metinYaz(path.join(dizin, `${anahtar}.jpg`), jpeg);
-      } catch (hata) {
-        fs.rmSync(meta, { force: true });
-        throw hata;
-      }
+      const { baytlar, bicimler } = await indir(kaynak.kucuk_resim_url, this.getir, this.coz);
+      if (this.kilitli()) return;
+      jpeg = await jpegYap(baytlar, bicimler, this.env);
     } catch (hata) {
       this.basarisiz.set(anahtar, Date.now() + TEKRAR_MS);
       throw hata;
-    } finally {
-      this.indirmeler.delete(anahtar);
+    }
+    if (jpeg === null || this.kilitli()) return;
+    const dizin = this.dizin();
+    fs.mkdirSync(dizin, { recursive: true });
+    const meta = path.join(dizin, `${anahtar}.json`);
+    jsonYaz(meta, { ...kaynak, indirme_zamani: new Date().toISOString() });
+    try {
+      metinYaz(path.join(dizin, `${anahtar}.jpg`), jpeg);
+    } catch (hata) {
+      fs.rmSync(meta, { force: true });
+      throw hata;
     }
   }
 
@@ -152,7 +230,7 @@ export class OyunKucukResimleri {
         if (kaynak && !this.kilitli() && !this.basarisiz.has(anahtar)) {
           let indirme = this.indirmeler.get(anahtar);
           if (!indirme) {
-            indirme = this.kaydet(anahtar, kaynak);
+            indirme = this.kaydet(anahtar, kaynak).finally(() => this.indirmeler.delete(anahtar));
             this.indirmeler.set(anahtar, indirme);
           }
           await indirme;

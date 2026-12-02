@@ -1,9 +1,14 @@
 // docs/api-v3.md 4.2, 4.3, 4.4, 4.13: salt okunur uçlar + ornekler/v3 sözleşme testi.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import type { LookupAddress } from "node:dns";
+import { EventEmitter } from "node:events";
 import fs from "node:fs";
+import type { ClientRequest, IncomingMessage } from "node:http";
+import https from "node:https";
 import os from "node:os";
 import path from "node:path";
+import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AjanModelleri } from "../src/ajan-modelleri.js";
@@ -13,9 +18,9 @@ import { isYaz } from "../src/durum.js";
 import { IsAkisi } from "../src/is-akisi.js";
 import { Motor } from "../src/motor.js";
 import { Oturum } from "../src/oturum.js";
-import { kucukResimAnahtari } from "../src/oyun-kucuk-resmi.js";
+import { kucukResimAnahtari, type OyunResmiGetir } from "../src/oyun-kucuk-resmi.js";
 import { OlayYayini, Rezervasyon, Sira } from "../src/sira.js";
-import { sunucuyuKur, type IsArayuzu, type KesifArayuzu } from "../src/sunucu.js";
+import { sunucuyuKur, type IsArayuzu, type KesifArayuzu, type SunucuBagimliliklari } from "../src/sunucu.js";
 import { IsKaydiSemasi, KesifSemasi, type IsKaydi } from "../src/tipler.js";
 import { SahteAjan } from "./yardimci/sahte-ajan.js";
 import { OZELLIKLER } from "../src/yetenekler.js";
@@ -36,7 +41,7 @@ let app: ReturnType<typeof sunucuyuKur>;
 let sira: Sira;
 
 function kur(
-  ek: { bakimSiniri?: { azamiGirdi?: number; azamiMs?: number }; oyunResmiGetir?: typeof fetch } = {},
+  ek: Pick<SunucuBagimliliklari, "bakimSiniri" | "oyunResmiGetir" | "oyunResmiCoz"> = {},
   kuyruk = new Sira(),
   yayinTest?: { ajan: SahteAjan; tara: ReturnType<typeof vi.fn<(arg: string[]) => string>> },
 ): void {
@@ -180,6 +185,12 @@ describe("oyun küçük resmi (§4.22)", () => {
   function ayarla(url = kaynak.kucuk_resim_url) {
     dosya(path.join(k.depo, "ayar.json"), JSON.stringify({ oyunlar: { rdr2: { ...kaynak, kucuk_resim_url: url } } }));
   }
+  const genelAdres = { address: "93.184.216.34", family: 4 };
+  function resmiKur(getir: OyunResmiGetir, coz: (host: string) => Promise<LookupAddress[]> = async () => [genelAdres]) {
+    kur({ oyunResmiGetir: getir, oyunResmiCoz: coz });
+  }
+  const pngUret = () => execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "color=green:s=640x300",
+    "-frames:v", "1", "-f", "image2pipe", "-c:v", "png", "pipe:1"]);
 
   beforeEach(() => vi.stubEnv("SHORTS_ONBELLEK", path.dirname(onbellek())));
 
@@ -189,8 +200,8 @@ describe("oyun küçük resmi (§4.22)", () => {
   });
 
   it("ayarsız oyun için bağlantıyı null ve uçtan 404 döndürür", async () => {
-    const getir = vi.fn<typeof fetch>();
-    kur({ oyunResmiGetir: getir });
+    const getir = vi.fn<OyunResmiGetir>();
+    resmiKur(getir);
     expect((await json("/api/turler"))[0].oyun).toHaveProperty("kucuk_resim", null);
     expect((await json("/api/kesif/k-ornek00001")).oyun).toHaveProperty("kucuk_resim", null);
     expect((await ist(yol)).status).toBe(404);
@@ -199,8 +210,8 @@ describe("oyun küçük resmi (§4.22)", () => {
 
   it("bütünlük kilitliyken önbellek yoksa indirme başlatmaz", async () => {
     ayarla();
-    const getir = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 503 }));
-    kur({ oyunResmiGetir: getir });
+    const getir = vi.fn<OyunResmiGetir>().mockResolvedValue(new Response(null, { status: 503 }));
+    resmiKur(getir);
     kilitli = true;
     expect((await ist(yol)).status).toBe(404);
     expect(getir).not.toHaveBeenCalled();
@@ -208,11 +219,13 @@ describe("oyun küçük resmi (§4.22)", () => {
 
   it("eşzamanlı istekler için bir kez indirir, JPEG ve kaynak kaydını önbellekten sunar", async () => {
     ayarla();
-    const png = execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "color=green:s=640x300", "-frames:v", "1", "-f", "image2pipe", "-c:v", "png", "pipe:1"]);
-    const getir = vi.fn<typeof fetch>().mockImplementation(async (url) => String(url).endsWith("resim.png")
+    const png = pngUret();
+    const getir = vi.fn<OyunResmiGetir>().mockImplementation(async (url) => String(url).endsWith("resim.png")
       ? new Response(null, { status: 302, headers: { location: "/son.png" } })
       : new Response(new Uint8Array(png), { headers: { "Content-Type": "image/png" } }));
-    kur({ oyunResmiGetir: getir });
+    const ikinciAdres = { address: "2606:4700::1111", family: 6 };
+    const coz = vi.fn().mockResolvedValueOnce([genelAdres]).mockResolvedValueOnce([ikinciAdres]);
+    resmiKur(getir, coz);
     expect((await json("/api/turler"))[0].oyun).toHaveProperty("kucuk_resim", yol);
     expect((await json("/api/kesif/k-ornek00001")).oyun).toHaveProperty("kucuk_resim", yol);
     const cevaplar = await Promise.all([ist(yol), ist(yol)]);
@@ -224,12 +237,143 @@ describe("oyun küçük resmi (§4.22)", () => {
       expect(Buffer.from(await cevap.arrayBuffer())).toEqual(jpg);
     }
     expect(getir.mock.calls.map(([url]) => String(url))).toEqual([kaynak.kucuk_resim_url, "https://example.invalid/son.png"]);
+    expect(coz.mock.calls).toEqual([["example.invalid", { all: true }], ["example.invalid", { all: true }]]);
+    for (const [i, [url, secenek]] of getir.mock.calls.entries()) {
+      const adres = i === 0 ? genelAdres : ikinciAdres;
+      expect(secenek.servername).toBe(url.hostname);
+      const callback = vi.fn();
+      secenek.agent.options.lookup!(url.hostname, { all: false }, callback);
+      expect(callback).toHaveBeenLastCalledWith(null, adres.address, adres.family);
+      secenek.agent.options.lookup!(url.hostname, { all: true }, callback);
+      expect(callback).toHaveBeenLastCalledWith(null, [adres]);
+    }
     const bilgi = execFileSync("ffprobe", ["-v", "error", "-show_entries", "stream=codec_name,width,height", "-of", "json", "pipe:0"], { input: jpg });
     expect(JSON.parse(bilgi.toString()).streams).toEqual([{ codec_name: "mjpeg", width: 400, height: 225 }]);
     const meta = JSON.parse(fs.readFileSync(path.join(onbellek(), "rdr2.json"), "utf8"));
     expect(meta).toEqual({ ...kaynak, indirme_zamani: expect.any(String) });
     expect(new Date(meta.indirme_zamani).toISOString()).toBe(meta.indirme_zamani);
     expect(fs.readdirSync(onbellek()).sort()).toEqual(["rdr2.jpg", "rdr2.json"]);
+  });
+
+  it("doğrulanmış DNS adresini gerçek HTTPS taşımasının ajanına verir", async () => {
+    ayarla();
+    const png = pngUret();
+    const httpsGet = vi.spyOn(https, "get").mockImplementation((_url, _secenek, cevap) => {
+      const govde = Object.assign(new PassThrough(), {
+        statusCode: 200, headers: { "content-type": "image/png", "content-length": String(png.length) },
+      });
+      cevap?.(govde as unknown as IncomingMessage);
+      govde.end(png);
+      return new EventEmitter() as ClientRequest;
+    });
+    kur({ oyunResmiCoz: async () => [genelAdres] });
+    const yanit = await ist(yol);
+    expect(yanit.status).toBe(200);
+    await yanit.arrayBuffer();
+    expect(httpsGet).toHaveBeenCalledTimes(1);
+    const [url, secenek] = httpsGet.mock.calls[0]!;
+    expect(String(url)).toBe(kaynak.kucuk_resim_url);
+    expect(secenek.servername).toBe("example.invalid");
+    expect(secenek.agent).toBeInstanceOf(https.Agent);
+    const lookup = (secenek.agent as https.Agent).options.lookup!;
+    const callback = vi.fn();
+    lookup("example.invalid", { all: true }, callback);
+    expect(callback).toHaveBeenCalledWith(null, [genelAdres]);
+  });
+
+  it.each([
+    ["127.0.0.1", 4], ["::1", 6], ["10.1.2.3", 4], ["172.31.9.10", 4], ["192.168.1.1", 4],
+    ["fd12::1", 6], ["169.254.169.254", 4], ["fe80::1", 6], ["224.0.0.1", 4], ["ff02::1", 6],
+    ["0.0.0.0", 4], ["::", 6], ["::ffff:127.0.0.1", 6], ["::ffff:5db8:d822", 6],
+  ])("%s DNS yanıtında genel adres de olsa isteği engeller ve 404 yanıtını önbellekler", async (address, family) => {
+    ayarla();
+    const getir = vi.fn<OyunResmiGetir>().mockResolvedValue(new Response(null, { status: 503 }));
+    const coz = vi.fn().mockResolvedValue([genelAdres, { address, family }]);
+    resmiKur(getir, coz);
+    expect((await ist(yol)).status).toBe(404);
+    expect((await ist(yol)).status).toBe(404);
+    expect(coz).toHaveBeenCalledTimes(1);
+    expect(getir).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["https://127.0.0.1/resim.png", "127.0.0.1", 4],
+    ["https://[::1]/resim.png", "::1", 6],
+  ])("doğrudan IP adresini de denetler (%s)", async (url, address, family) => {
+    ayarla(url);
+    const coz = vi.fn().mockResolvedValue([{ address, family }]);
+    const getir = vi.fn<OyunResmiGetir>().mockResolvedValue(new Response(null, { status: 503 }));
+    resmiKur(getir, coz);
+    expect((await ist(yol)).status).toBe(404);
+    expect(coz).toHaveBeenCalledWith(address, { all: true });
+    expect(getir).not.toHaveBeenCalled();
+  });
+
+  it("yerel adrese çözümlenen yönlendirme hedefine istek göndermez", async () => {
+    ayarla();
+    const getir = vi.fn<OyunResmiGetir>().mockImplementation(async () =>
+      new Response(null, { status: 302, headers: { location: "https://yerel.invalid/resim.png" } }));
+    const coz = vi.fn().mockResolvedValueOnce([genelAdres]).mockResolvedValueOnce([{ address: "::1", family: 6 }]);
+    resmiKur(getir, coz);
+    expect((await ist(yol)).status).toBe(404);
+    expect((await ist(yol)).status).toBe(404);
+    expect(coz.mock.calls).toEqual([["example.invalid", { all: true }], ["yerel.invalid", { all: true }]]);
+    expect(getir.mock.calls.map(([url]) => String(url))).toEqual([kaynak.kucuk_resim_url]);
+  });
+
+  it("indirme sırasında kilitlenen kaydı kilit kalkınca yeniden dener", async () => {
+    ayarla();
+    const png = pngUret();
+    const cevap = () => new Response(new Uint8Array(png), { headers: { "Content-Type": "image/png" } });
+    const getir = vi.fn<OyunResmiGetir>().mockImplementationOnce(async () => {
+      kilitli = true;
+      return cevap();
+    }).mockImplementation(async () => cevap());
+    resmiKur(getir);
+    expect((await ist(yol)).status).toBe(404);
+    expect(fs.existsSync(onbellek())).toBe(false);
+    kilitli = false;
+    const yanit = await ist(yol);
+    expect(yanit.status).toBe(200);
+    await yanit.arrayBuffer();
+    expect(getir).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([["sinyalle", "kill -TERM $$"], ["255 çıkış koduyla", "exit 255"]])(
+    "%s sona erdirilen dönüştürmeyi sonraki istekte yeniden dener", async (_ad, komut) => {
+      ayarla();
+      const png = pngUret();
+      const ffmpeg = path.join(k.depo, ".venv", "bin", "ffmpeg");
+      dosya(ffmpeg, `#!/bin/sh\n${komut}\n`);
+      fs.chmodSync(ffmpeg, 0o755);
+      const getir = vi.fn<OyunResmiGetir>().mockImplementation(async () =>
+        new Response(new Uint8Array(png), { headers: { "Content-Type": "image/png" } }));
+      resmiKur(getir);
+      expect((await ist(yol)).status).toBe(404);
+      expect(fs.existsSync(onbellek())).toBe(false);
+      fs.unlinkSync(ffmpeg);
+      const yanit = await ist(yol);
+      expect(yanit.status).toBe(200);
+      await yanit.arrayBuffer();
+      expect(getir).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("geçici disk kayıt hatasından sonra yeniden dener", async () => {
+    ayarla();
+    const png = pngUret();
+    const cevap = () => new Response(new Uint8Array(png), { headers: { "Content-Type": "image/png" } });
+    const getir = vi.fn<OyunResmiGetir>().mockImplementationOnce(async () => {
+      dosya(onbellek(), "dizin yerine dosya");
+      return cevap();
+    }).mockImplementation(async () => cevap());
+    resmiKur(getir);
+    expect((await ist(yol)).status).toBe(404);
+    fs.unlinkSync(onbellek());
+    const yanit = await ist(yol);
+    expect(yanit.status).toBe(200);
+    await yanit.arrayBuffer();
+    expect(getir).toHaveBeenCalledTimes(2);
   });
 
   const animasyonluWebpDestegi = /\bwebp_anim\b/.test(execFileSync("ffmpeg", ["-hide_banner", "-demuxers"], { encoding: "utf8" }));
@@ -239,8 +383,8 @@ describe("oyun küçük resmi (§4.22)", () => {
       "UklGRkQBAABXRUJQVlA4WAoAAAACAAAAnwAAWQAAQU5JTQYAAAAAAAAAAABBTk1GjAAAAAAAAAAAAJ8AAFkAAJYAAAJWUDggdAAAAJAIAJ0BKqAAWgA+bTaZSaQjIqEgiACADYlpbt/wL0C8AfoBI+00B+AAIwoaKEKBSJhdKMMa2kSNA50G1tIkaBzoNraRI0DnQbW0iRhAA",
       "P7woi//+QXLC65Gv//yA/5Af8gP/4/FpL0D33UIuoRdQiGTCAAAQU5NRoQAAAAAAAAAAACfAABZAACWAAAAVlA4IGwAAADUBwCdASqgAFoAPm0yk0mCCAAA2JaW7f8C9AvAH6ASPtNAAh95kFFc6frbKdwNza6dB/T/oKSyw6PG106D+n/QUllh0eMQAAD++SYv//kB//kB//kB//ID//iF3shmPw3pRMZ5wH+SgBYkAAA=",
     ].join(""), "base64");
-    const getir = vi.fn<typeof fetch>().mockResolvedValue(new Response(new Uint8Array(animasyon), { headers: { "Content-Type": "image/webp" } }));
-    kur({ oyunResmiGetir: getir });
+    const getir = vi.fn<OyunResmiGetir>().mockResolvedValue(new Response(new Uint8Array(animasyon), { headers: { "Content-Type": "image/webp" } }));
+    resmiKur(getir);
     const cevap = await ist(yol);
     expect(cevap.status).toBe(200);
     expect(cevap.headers.get("Content-Type")).toBe("image/jpeg");
@@ -256,8 +400,8 @@ describe("oyun küçük resmi (§4.22)", () => {
     ["bozuk resim", kaynak.kucuk_resim_url, () => new Response("bozuk", { headers: { "Content-Type": "image/png" } }), 1],
   ] as const)("%s için 404 verir ve dosya yazmaz", async (_ad, url, cevap, cagri) => {
     ayarla(url);
-    const getir = vi.fn<typeof fetch>().mockImplementation(async () => cevap());
-    kur({ oyunResmiGetir: getir });
+    const getir = vi.fn<OyunResmiGetir>().mockImplementation(async () => cevap());
+    resmiKur(getir);
     expect((await ist(yol)).status).toBe(404);
     expect((await ist(yol)).status).toBe(404);
     expect(getir).toHaveBeenCalledTimes(cagri);
@@ -268,8 +412,8 @@ describe("oyun küçük resmi (§4.22)", () => {
     ayarla();
     let simdi = Date.now();
     const saat = vi.spyOn(Date, "now").mockImplementation(() => simdi);
-    const getir = vi.fn<typeof fetch>().mockImplementation(async () => new Response(null, { status: 503 }));
-    kur({ oyunResmiGetir: getir });
+    const getir = vi.fn<OyunResmiGetir>().mockImplementation(async () => new Response(null, { status: 503 }));
+    resmiKur(getir);
     try {
       expect((await ist(yol)).status).toBe(404);
       simdi += 3_599_999;
@@ -284,8 +428,8 @@ describe("oyun küçük resmi (§4.22)", () => {
   });
 
   it("geçersiz anahtarları ve önbellek bağlarını reddeder", async () => {
-    const getir = vi.fn<typeof fetch>();
-    kur({ oyunResmiGetir: getir });
+    const getir = vi.fn<OyunResmiGetir>();
+    resmiKur(getir);
     const dis = path.join(t, "dis");
     dosya(path.join(dis, "rdr2.jpg"), "özel dosya");
     fs.mkdirSync(onbellek(), { recursive: true });
