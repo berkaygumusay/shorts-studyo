@@ -2,6 +2,127 @@ import Foundation
 import Observation
 
 @MainActor @Observable
+public final class YayinOturumu {
+    public let okuma: YetenekliOkuma<YayinPaketi>
+    public private(set) var kayitSayisi = 0
+    public private(set) var oneriyor = false
+    public var kaydediyor: Bool { istek.bekliyor && !oneriyor }
+    public var hata: String? { yerelHata ?? istek.hata }
+    public var duzenlenebilir: Bool { model.yetenek("yayin_varyasyonlari") }
+    public var yazabilir: Bool { duzenlenebilir && !model.kilitli && okuma.deger != nil }
+
+    private let istek = TekIstek()
+    @ObservationIgnored private let api: any StudyoAPI
+    @ObservationIgnored private let model: StudyoModeli
+    @ObservationIgnored private let ad: String
+    @ObservationIgnored private let uyu: @Sendable (Duration) async -> Void
+    @ObservationIgnored private var gorunur = true
+    @ObservationIgnored nonisolated(unsafe) private var oneriOkumasi: Task<Void, Never>?
+    private var yerelHata: String?
+
+    init(api: any StudyoAPI, model: StudyoModeli, ad: String, okuma: YetenekliOkuma<YayinPaketi>,
+         uyu: @escaping @Sendable (Duration) async -> Void) {
+        self.api = api
+        self.model = model
+        self.ad = ad
+        self.okuma = okuma
+        self.uyu = uyu
+        istek.hataTepkisi = { [weak self] _ in self?.oneriyor = false }
+    }
+
+    deinit { oneriOkumasi?.cancel() }
+
+    public func baslat() {
+        gorunur = true
+        yenile()
+    }
+
+    public func yenile() {
+        if gorunur && !oneriyor { okuma.yenile() }
+    }
+
+    public func durdur() {
+        gorunur = false
+        okuma.durdur()
+        if oneriOkumasi != nil {
+            oneriOkumasi?.cancel()
+            oneriyiBitir()
+        }
+    }
+
+    public func kaydet(_ govde: YayinSecimGovdesi) {
+        guard gorunur, yazabilir, !istek.bekliyor, let paket = okuma.deger else { return }
+        let secim = paket.secim
+        let onceki = YayinSecimGovdesi(baslik: secim?.baslik, aciklama: secim?.aciklama,
+                                      hashtag: secim?.hashtag, kapak: secim?.kapak)
+        let govde = govde.degisenAlanlar(onceki: onceki)
+        guard govde != .init() else { return }
+        yerelHata = yayinSecimHatasi(govde)
+        guard yerelHata == nil else { return }
+        if let kapak = govde.kapak, !paket.kapakAdaylari.contains(where: { $0.sira == kapak }) {
+            yerelHata = "Seçilen kapak artık pakette yok."
+            return
+        }
+        let api = self.api, ad = self.ad
+        istek.gonder({ await api.yayinSecim(ad: ad, govde: govde) }) { [weak self] secim in
+            guard let self else { return }
+            if var paket = self.okuma.deger {
+                paket.secim = secim
+                self.okuma.uygula(paket)
+            }
+            self.kayitSayisi += 1
+            if self.gorunur { self.okuma.yenile() }
+            self.istek.anahtarDegisti(UUID().uuidString)
+        }
+    }
+
+    public func oner() {
+        guard gorunur, yazabilir, !istek.bekliyor else { return }
+        yerelHata = nil
+        oneriyor = true
+        let api = self.api, ad = self.ad, onceki = okuma.deger?.varyasyonlar
+        istek.gonder({ await api.yayinOner(ad: ad) }) { [weak self] _ in
+            guard let self else { return }
+            if self.gorunur { self.yeniOnerileriOku(onceki: onceki) } else { self.oneriyiBitir() }
+        }
+    }
+
+    private func yeniOnerileriOku(onceki: YayinVaryasyonlari?) {
+        okuma.durdur()
+        let api = self.api, ad = self.ad, uyu = self.uyu
+        oneriOkumasi = Task { [weak self] in
+            // 202 kabulü bildirir. Sözleşmedeki GET yeni varyasyonları gösterene kadar bekle.
+            for deneme in 0..<60 {
+                if deneme > 0 { await uyu(.seconds(2)) }
+                guard !Task.isCancelled else { return }
+                let sonuc = await api.yayinPaketi(ad: ad)
+                guard !Task.isCancelled, let self else { return }
+                switch sonuc {
+                case .tamam(_, let paket):
+                    self.okuma.uygula(paket)
+                    if let varyasyonlar = paket.varyasyonlar, varyasyonlar != onceki {
+                        self.oneriyiBitir()
+                        return
+                    }
+                case .hata(let durum, let ileti) where [400, 403, 404, 410, 423].contains(durum):
+                    self.oneriyiBitir(hata: ileti)
+                    return
+                case .hata: break
+                }
+            }
+            self?.oneriyiBitir(hata: "Yeni öneriler henüz görünmüyor.")
+        }
+    }
+
+    private func oneriyiBitir(hata: String? = nil) {
+        oneriOkumasi = nil
+        yerelHata = hata
+        oneriyor = false
+        istek.anahtarDegisti(UUID().uuidString)
+    }
+}
+
+@MainActor @Observable
 public final class TodoOturumu {
     public let okuma: YetenekliOkuma<TodoListesi>
     public let ekleme = TekIstek()

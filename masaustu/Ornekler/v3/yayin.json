@@ -9,6 +9,28 @@
  "hashtag": [
   "#RDR2"
  ],
+ "varyasyonlar": {
+  "basliklar": [
+   "What’s That Sound in Red Dead Redemption 2?",
+   "The Strange Sound in RDR2",
+   "Listen Closely in Red Dead Redemption 2"
+  ],
+  "aciklamalar": [
+   "Listen closely to this strange sound in Red Dead Redemption 2. What do you hear?",
+   "A closer look at the moment a strange sound cuts through the quiet in RDR2."
+  ],
+  "hashtag": [
+   {"etiket": "#RDR2", "neden": "Videodaki oyunun kısa adı.", "kaynak": "konu"},
+   {"etiket": "#RedDeadRedemption2", "neden": "Videodaki oyunun tam adı.", "kaynak": "konu"},
+   {"etiket": "#GamingMystery", "neden": "Videonun oyun gizemi temasını tanımlar.", "kaynak": "konu"}
+  ]
+ },
+ "secim": {
+  "baslik": "What’s That Sound in Red Dead Redemption 2?",
+  "aciklama": "Listen closely to this strange sound in Red Dead Redemption 2. What do you hear?",
+  "hashtag": ["#RDR2"],
+  "kapak": 1
+ },
  "altyazi_srt": "1\n00:00:00,000 --> 00:00:01,200\nTHERE'S A STRANGE\n",
  "kapak_adaylari": [
   {

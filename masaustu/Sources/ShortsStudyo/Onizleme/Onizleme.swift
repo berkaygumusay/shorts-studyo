@@ -334,15 +334,17 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         case "metin-kanit-bagi":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: ["kanit_defteri"]))
         case "bitti":
-            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: uretim.union(kitaplik).union(bitti).union(["sfx_otomatik"])))
+            var ozellikler = uretim.union(kitaplik).union(bitti).union(["sfx_otomatik"])
+            if senaryo == "bitti-karar" { ozellikler.insert("yayin_varyasyonlari") }
+            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: ozellikler))
         case "bitti-dar":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: uretim.union(bitti)))
         case "uretim", "uretim-hata", "uretim-kontrol-hata", "rapor", "paket":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: uretim))
         case "ana", "todolar", "kuyruk", "todolar-bos":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: planlama))
-        case "galeri", "galeri-bos", "galeri-secim", "karsilastir":
-            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: ["asama_sureleri", "kontrol_yapisal"]))
+        case "galeri", "galeri-hover", "galeri-bos", "galeri-secim", "karsilastir":
+            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: OnizlemeVerileri.kenarYetenekleri.union(["asama_sureleri", "kontrol_yapisal"])))
         case "ayarlar", "ayarlar-temizle":
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: ["bakim", "bakim_temizle"]))
         default:
@@ -373,14 +375,31 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     }
     func cekimler(ad: String) async -> ApiSonuc<CekimListesi> {
         let sonuc = oku("v3/cekimler.json", CekimListesi.self)
-        guard senaryo == "bitti-cekim", case .tamam(let d, var liste) = sonuc else { return sonuc }
+        guard case .cekim? = OnizlemeVerileri.bittiBaslangiclari[senaryo ?? ""],
+              case .tamam(let d, var liste) = sonuc else { return sonuc }
         liste.kaynaklarVar = true
+        liste.sureSn = 9.5
+        liste.kaynaklar.append(CekimKaynagi(harf: "B", kanal: "Örnek Kanal 2", etiket: "@ornek2",
+                                           url: "https://www.youtube.com/watch?v=bbbbbbbbbbb"))
+        liste.cekimler += [
+            Cekim(sira: 1, bas: 2, son: 4, kaynak: "B", kt: 38, hiz: 1.2, altyazi: true,
+                  katmanlar: ["panel", "ok"], kadraj: [.init(u: 0, x: 0.5, y: 0.6, z: 1)],
+                  oneriler: [.init(tur: "kadraj", aciklama: "hareket merkezine göre öneri")]),
+            Cekim(sira: 2, bas: 4, son: 7.5, kaynak: "A", kt: 92, hiz: 1, altyazi: true,
+                  katmanlar: ["kart"], kadraj: [], oneriler: []),
+            Cekim(sira: 3, bas: 7.5, son: 9.5, kaynak: "B", kt: 45, hiz: 1, altyazi: true,
+                  katmanlar: [], kadraj: [], oneriler: []),
+        ]
         return .tamam(durum: d, veri: liste)
     }
     func yayinPaketi(ad: String) async -> ApiSonuc<YayinPaketi> {
         let sonuc = oku("v3/yayin.json", YayinPaketi.self)
         guard case .tamam(let d, var paket) = sonuc else { return sonuc }
         paket.kapakAdaylari.append(contentsOf: OnizlemeVerileri.ekKapakAdaylari)
+        if senaryo != "bitti-karar" {
+            paket.varyasyonlar = nil
+            paket.secim = nil
+        }
         return .tamam(durum: d, veri: paket)
     }
 
@@ -744,6 +763,7 @@ enum Onizleme {
                 if bittiBaslangici != nil {
                     try await bekle("bitmiş video yetenekleri") {
                         OnizlemeVerileri.bittiYetenekleri.allSatisfy { m.yetenek($0) }
+                            && (ad != "bitti-karar" || m.yetenek("yayin_varyasyonlari"))
                     }
                 }
                 if m.durum?.sira.calisan != nil, anaSayfaSenaryosu || ad == "uyari" {
@@ -761,7 +781,9 @@ enum Onizleme {
             switch ad {
             case "metin-dar", "bitti-dar": varsayilan = CGSize(width: 900, height: 600)
             case "metin", "metin-muzik-onay": varsayilan = CGSize(width: varsayilanBoyut.width, height: 1280)
-            case "bitti-yayin", "bitti-varyant": varsayilan = CGSize(width: 1320, height: 1040)
+            case "bitti-yayin", "bitti-varyant", "bitti-cekim", "bitti-cekim-yeniden":
+                varsayilan = CGSize(width: 1320, height: 1040)
+            case "bitti-karar": varsayilan = CGSize(width: 1320, height: 1120)
             case "konu-secilemez-acik": varsayilan = CGSize(width: 1440, height: 1000)
             case "ana-uzun", "konum-uzun": varsayilan = CGSize(width: 900, height: 720)
             case "muzik": varsayilan = CGSize(width: varsayilanBoyut.width, height: 1000)
@@ -801,7 +823,7 @@ enum Onizleme {
         }
         let tam = AnyView(govde.environment(\.kenarMalzemeli, false).environment(\.gorselYukle, false)
             .environment(\.onizlemeGorseli, { OnizlemeGorselleri.resim(anahtar: $0, oran: $1) })
-            .environment(\.zorlaHal, s.hal ?? (ad == "ana-hover" ? .hover : nil))
+            .environment(\.zorlaHal, s.hal ?? (["ana-hover", "galeri-hover"].contains(ad) ? .hover : nil))
             .environment(\.anaOynatmaOnizlemesi, ad == "ana-oynatma")
             .environment(\.onizlemePaletSorgusu, ad == "palet-sonuc" ? "gizem" : (ad == "palet-bos" ? "zzz" : nil))
             .environment(\.galeriOnizlemeBaslangici, OnizlemeVerileri.galeriBaslangici(senaryo: ad))

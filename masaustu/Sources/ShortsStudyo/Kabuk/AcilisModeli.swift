@@ -54,6 +54,11 @@ final class UygulamaModeli {
 
     func kenarGeciciKapat() { kenarGecici = false }
 
+    func kenardaBaslikDuzenle(_ ad: String) {
+        kenarGeciciAc()
+        acilis.model?.baslikDuzenlemeyiAc(ad: ad)
+    }
+
     /// Ana pencere görünür ve anahtar mı (kapalıyken ya da Ayarlar öndeyken hayır).
     static var anaPencereOnde: Bool {
         guard let w = NSApp.keyWindow else { return false }

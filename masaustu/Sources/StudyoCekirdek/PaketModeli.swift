@@ -188,6 +188,8 @@ public final class PaketOturumu: BittiKaynagi {
         return YayinMetinleri(basliklar: y?.basliklar, aciklama: y?.aciklama, sabitYorum: y?.sabitYorum, ekranYazilari: [], bilinmiyor: y == nil)
     }
 
+    public var yuklemeKaydi: YuklemeKaydi? { model.yetenek("yukleme_kaydi") ? veri?.yukleme : nil }
+
     /// Görsel pakette yoksa nil: yükleyici kurulmaz, istek atılmaz ("görsel bilinmiyor").
     public var kancaGorseli: MedyaYukleyici? { veri?.medya.kanca == true ? kanca : nil }
     public var karelerGorseli: MedyaYukleyici? { veri?.medya.kareler == true ? kareler : nil }

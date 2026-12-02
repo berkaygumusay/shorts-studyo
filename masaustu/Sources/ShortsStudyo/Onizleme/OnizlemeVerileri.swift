@@ -9,9 +9,11 @@ enum OnizlemeVerileri {
 
     static let bittiBaslangiclari: [String: BittiOnizlemeBaslangici] = [
         "bitti-yayin": .yayin,
+        "bitti-karar": .karar(duzenlenmisBaslik: "What’s That Sound in RDR2? Listen Closely"),
         "bitti-varyant": .varyant(sira: 0),
         "bitti-muzik": .muzik(kimlik: "m-ornek00003"),
-        "bitti-cekim": .cekim(sira: 0),
+        "bitti-cekim": .cekim(sira: 1, formAcik: false),
+        "bitti-cekim-yeniden": .cekim(sira: 1, formAcik: true),
     ]
     static let bittiYetenekleri: Set<String> = [
         "yayin_paketi", "varyantlar", "muzik_degistir", "cekim_yeniden", "muzik_kitapligi", "cekimler", "kontrol_yapisal",
@@ -172,7 +174,7 @@ enum OnizlemeVerileri {
     static let anaEtkilesimSenaryolari = ["kabuk", "ana-hover", "ana-oynatma"]
     static let anaSenaryolari = ["ana", "ana-bos", "ana-yukleniyor", "ana-hata", "ana-uzun", "yalniz-bekleyen", "yalniz-suren",
                                  "palet-sonuc", "palet-bos", "kenar-uzun"] + anaEtkilesimSenaryolari + kenarSenaryolari + kenarGorunumleri.keys.sorted()
-    static let galeriSenaryolari = ["galeri", "galeri-bos", "galeri-secim", "karsilastir"]
+    static let galeriSenaryolari = ["galeri", "galeri-hover", "galeri-bos", "galeri-secim", "karsilastir"]
     static let kitaplikSenaryolari = ["stiller", "marka", "muzik", "muzik-bos"]
     static let metinKitaplikSenaryolari = ["metin", "metin-muzik-onay"]
     static let planlamaRotalari: [String: Rota] = ["todolar": .yapilacaklar, "kuyruk": .kuyruk, "todolar-bos": .yapilacaklar]
@@ -329,6 +331,7 @@ enum OnizlemeVerileri {
 
     private static func anaVeriSenaryosu(_ senaryo: String?) -> String? {
         guard let senaryo else { return nil }
+        if senaryo == "galeri-hover" { return "galeri" }
         if anaEtkilesimSenaryolari.contains(senaryo) || kenarSenaryolari.contains(senaryo) || kenarGorunumleri[senaryo] != nil {
             return "ana"
         }

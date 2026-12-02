@@ -1,5 +1,11 @@
 import Foundation
 
+public func galeriSutunSayisi(genislik: CGFloat, enAzKart: CGFloat, oluk: CGFloat) -> Int {
+    guard genislik > 0, enAzKart > 0, oluk >= 0 else { return 4 }
+    let sigan = ((genislik + oluk) / (enAzKart + oluk)).rounded(.down)
+    return max(4, Int(exactly: sigan) ?? 4)
+}
+
 public struct GaleriOgesi: Equatable, Sendable, Identifiable {
     public let id: Rota
     public let rota: Rota

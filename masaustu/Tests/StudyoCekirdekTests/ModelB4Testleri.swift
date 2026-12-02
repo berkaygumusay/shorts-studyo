@@ -3,6 +3,80 @@ import Testing
 @testable import StudyoCekirdek
 
 struct ModelB4Testleri {
+    @Test func yayinVaryasyonlariVeSecimBagimsizCozulur() throws {
+        let paket = try StudyoJSON.coz(YayinPaketi.self, ornek("v3/yayin.json"))
+        let varyasyonlar = try #require(paket.varyasyonlar)
+        #expect((3...5).contains(varyasyonlar.basliklar.count))
+        #expect((2...3).contains(varyasyonlar.aciklamalar.count))
+        #expect(varyasyonlar.hashtag.contains { $0.etiket == "#RDR2" && $0.kaynak == .konu })
+        #expect(paket.secim?.hashtag == ["#RDR2"])
+        #expect(paket.secim?.kapak == 1)
+
+        let eski = try StudyoJSON.coz(YayinPaketi.self, Data(#"{"basliklar":["Eski başlık"]}"#.utf8))
+        #expect(eski.varyasyonlar == nil && eski.secim == nil)
+        let bozuk = try StudyoJSON.coz(YayinPaketi.self, Data(#"""
+        {"basliklar":["Eski başlık"],"varyasyonlar":{"basliklar":42},"secim":{"kapak":"1"}}
+        """#.utf8))
+        #expect(bozuk.varyasyonlar == nil && bozuk.secim == nil)
+        #expect(bozuk.basliklar == ["Eski başlık"])
+
+        let kismi = try StudyoJSON.coz(YayinPaketi.self, Data(#"""
+        {"varyasyonlar":null,"secim":{"baslik":"Başlık","aciklama":"","hashtag":[],"kapak":2}}
+        """#.utf8))
+        #expect(kismi.varyasyonlar == nil && kismi.secim?.kapak == 2)
+    }
+
+    @Test func yayinSecimiSinirTablosu() {
+        let durumlar: [(YayinSecimGovdesi, Bool)] = [
+            (.init(), true),
+            (.init(baslik: String(repeating: "a", count: 100)), true),
+            (.init(baslik: String(repeating: "a", count: 101)), false),
+            (.init(baslik: String(repeating: "🎮", count: 50)), true),
+            (.init(baslik: String(repeating: "🎮", count: 51)), false),
+            (.init(aciklama: String(repeating: "a", count: 5000)), true),
+            (.init(aciklama: String(repeating: "a", count: 5001)), false),
+            (.init(hashtag: (1...15).map { "#Etiket\($0)" }), true),
+            (.init(hashtag: (1...16).map { "#Etiket\($0)" }), false),
+            (.init(hashtag: ["#RDR2", "#Türkçe1", "#" + String(repeating: "a", count: 39)]), true),
+            (.init(hashtag: ["#" + String(repeating: "a", count: 40)]), false),
+            (.init(hashtag: ["#"]), false),
+            (.init(hashtag: ["RDR2"]), false),
+            (.init(hashtag: ["#iki kelime"]), false),
+            (.init(hashtag: ["#alt_cizgi"]), false),
+            (.init(hashtag: ["#RDR2🎮"]), false),
+        ]
+        for (govde, gecerli) in durumlar {
+            #expect((yayinSecimHatasi(govde) == nil) == gecerli)
+        }
+    }
+
+    @Test func kapakNumarasiDiziKonumundanDegilMedyaYolundanGelir() {
+        let yollar: [(String?, Int?)] = [
+            ("/api/is/x-1/medya/kapak-2", 2),
+            ("/api/is/x-1/medya/kapak-6", 6),
+            ("/api/is/x-1/medya/kapak-7", nil),
+            ("/api/is/x-1/medya/kanca", nil),
+            (nil, nil),
+        ]
+        for (medya, beklenen) in yollar {
+            #expect(KapakAdayi(zaman: nil, medya: medya, netlik: nil).sira == beklenen)
+        }
+    }
+
+    @Test func yuklemeKaydiIsVePaketYanitindaOkunur() throws {
+        let yukleme = ["gorunurluk": "gizli", "zaman": "2026-12-02T10:00:00Z", "url": "https://youtu.be/aaaaaaaaaaa"]
+        for (ad, isKaydi) in [("is-bitti.json", true), ("paket.json", false)] {
+            var veri = try #require(JSONSerialization.jsonObject(with: ornek(ad)) as? [String: Any])
+            veri["yukleme"] = yukleme
+            let json = try JSONSerialization.data(withJSONObject: veri)
+            let kayit = isKaydi ? try StudyoJSON.coz(IsYaniti.self, json).yukleme
+                : try StudyoJSON.coz(PaketAyrintisi.self, json).yukleme
+            #expect(kayit?.gorunurluk == "gizli")
+            #expect(kayit?.zaman == "2026-12-02T10:00:00Z")
+            #expect(kayit?.url == "https://youtu.be/aaaaaaaaaaa")
+        }
+    }
+
     @Test func kanca_tek_cumle_ve_tek_satir_olmali() {
         #expect(kancaTekCumleMi("There's a strange sound in RDR2."))
         #expect(!kancaTekCumleMi("One. Two."))

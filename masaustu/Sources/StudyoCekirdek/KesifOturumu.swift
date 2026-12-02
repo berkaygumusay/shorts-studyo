@@ -342,7 +342,15 @@ public final class IsOturumu {
     }
 
     public func yayinOkuma() -> YetenekliOkuma<YayinPaketi> {
-        YetenekliOkuma(yetenek: "yayin_paketi", model: model) { [api, ad] in await api.yayinPaketi(ad: ad) }
+        YetenekliOkuma(yetenekVar: { [model] in
+            model.yetenek("yayin_paketi") || model.yetenek("yayin_varyasyonlari")
+        }) { [api, ad] in await api.yayinPaketi(ad: ad) }
+    }
+
+    public func yayinOturumu(
+        uyu: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }
+    ) -> YayinOturumu {
+        YayinOturumu(api: api, model: model, ad: ad, okuma: yayinOkuma(), uyu: uyu)
     }
 
     public var kanitDefteriVar: Bool { model.yetenek("kanit_defteri") }

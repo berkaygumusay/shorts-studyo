@@ -1,14 +1,47 @@
 import Foundation
 import Testing
+import StudyoCekirdek
 @testable import ShortsStudyo
 
 @MainActor
 struct BittiEkraniTestleri {
-    private func kaynakKodu() throws -> String {
+    private func kaynakKodu(_ dosya: String = "BittiEkrani") throws -> String {
         let kaynak = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/ShortsStudyo/Ekranlar/BittiEkrani.swift")
+            .appendingPathComponent("Sources/ShortsStudyo/Ekranlar/\(dosya).swift")
         return try String(contentsOf: kaynak, encoding: .utf8)
+    }
+
+    @Test func sonKararTopluKopyalarVeYuklemeYoluSunmaz() throws {
+        let ekran = try kaynakKodu()
+        let kod = try [ekran, kaynakKodu("BittiB4"), kaynakKodu("YayinKararPaneli")].joined(separator: "\n")
+        for yasak in ["YouTube'da yayınla", "/yukle", "Yolu kopyala", "SRT'yi kopyala", #""Kopyala""#] {
+            #expect(!kod.localizedCaseInsensitiveContains(yasak), "\(yasak)")
+        }
+        #expect(kod.components(separatedBy: "BittiKopyalamaDugmesi(").count - 1 == 1)
+        #expect(kod.contains("Hepsini kopyala"))
+        #expect(ekran.contains("Finder'da göster"))
+        #expect(!ekran.contains("Paket yolu bilinmiyor"))
+        #expect(!ekran.contains("Text(verbatim: o.paket"))
+        #expect(ekran.contains("Ayrıntılar"))
+        #expect(kod.contains("YouTube'a yüklendi (Gizli)"))
+    }
+
+    @Test func sonKararKapagiSunucudakiKayitlaKarsilastirir() {
+        let durumlar: [(kayitli: Int?, adaylar: [Int], secilen: Int?, beklenen: Int?)] = [
+            (5, [1, 2, 3], 1, 1),
+            (2, [1, 2, 3], 2, nil),
+            (2, [1, 2, 3], 1, 1),
+            (nil, [1, 2, 3], 1, 1),
+            (5, [1, 2, 3], nil, nil),
+        ]
+        for durum in durumlar {
+            let ilkKapak = durum.adaylar.first { $0 == durum.kayitli } ?? durum.adaylar.first
+            let ilkDegerler = YayinSecimGovdesi(kapak: ilkKapak)
+            let degisen = yayinKarariDegisiklikleri(.init(kapak: durum.secilen),
+                                                    ilkDegerler: ilkDegerler, kayitliKapak: durum.kayitli)
+            #expect(degisen.kapak == durum.beklenen)
+        }
     }
 
     @Test func kaynakTaramasiSaltOkunurEkran() throws {
@@ -35,5 +68,21 @@ struct BittiEkraniTestleri {
         #expect(duzenler[0].contains("paketEylemleri") && duzenler[0].contains("incelemeEylemleri"))
         #expect(duzenler[1].contains("HStack(spacing: Tema.Bosluk.s) { paketEylemleri }"))
         #expect(duzenler[1].contains("HStack(spacing: Tema.Bosluk.s) { incelemeEylemleri }"))
+    }
+
+    @Test func cekimlerAyrintilardaKendiSecimVeFormunuGosterir() throws {
+        let kod = try kaynakKodu()
+        for ad in ["private var studyoGovdesi", "private var ustBolum", "private var yanPanel",
+                   "private var ayrintilar", "private var paketEylemleri", "YayinKararPaneli("] {
+            #expect(kod.contains(ad), "\(ad)")
+        }
+        let bas = try #require(kod.range(of: "private struct CekimIcerigi: View"))
+        let cekimler = String(kod[bas.lowerBound...])
+        #expect(cekimler.contains(#"DisclosureGroup("Teknik ayrıntılar")"#))
+        #expect(cekimler.contains("teknikAyrintilar("))
+        #expect(cekimler.contains(#"Button("Bu çekimi yeniden üret")"#))
+        #expect(cekimler.contains("CekimYenidenFormu("))
+        #expect(!cekimler.contains(".uret(sira:"))
+        #expect(!cekimler.localizedCaseInsensitiveContains("ucretli"))
     }
 }

@@ -254,17 +254,19 @@ public struct IsYaniti: Codable, Equatable, Sendable {
     public var stil: String?
     public var muzik: IsMuzigi?
     public var sfxSecim: IsSfxSecimi?
+    public var yukleme: YuklemeKaydi?
     public init(kayit: IsKaydi, taslak: Taslak? = nil, taslakOkunamadi: Bool? = nil, onayliMetin: String? = nil,
                 kontrolRaporu: String? = nil, ekranYazilari: [String] = [], yayin: Yayin? = nil,
-                stil: String? = nil, muzik: IsMuzigi? = nil, sfxSecim: IsSfxSecimi? = nil) {
+                stil: String? = nil, muzik: IsMuzigi? = nil, sfxSecim: IsSfxSecimi? = nil, yukleme: YuklemeKaydi? = nil) {
         self.kayit = kayit; self.taslak = taslak; self.taslakOkunamadi = taslakOkunamadi; self.onayliMetin = onayliMetin
         self.kontrolRaporu = kontrolRaporu; self.ekranYazilari = ekranYazilari; self.yayin = yayin
         self.stil = stil; self.muzik = muzik
         self.sfxSecim = sfxSecim ?? kayit.sfxSecim
+        self.yukleme = yukleme
     }
     enum CodingKeys: String, CodingKey {
         case kayit, taslak, taslakOkunamadi = "taslak_okunamadi", onayliMetin = "onayli_metin"
-        case kontrolRaporu = "kontrol_raporu", ekranYazilari = "ekran_yazilari", yayin, stil, muzik, sfxSecim = "sfx_secim"
+        case kontrolRaporu = "kontrol_raporu", ekranYazilari = "ekran_yazilari", yayin, stil, muzik, sfxSecim = "sfx_secim", yukleme
     }
 
     public init(from decoder: Decoder) throws {
@@ -279,6 +281,7 @@ public struct IsYaniti: Codable, Equatable, Sendable {
         stil = try? kutu.decodeIfPresent(String.self, forKey: .stil)
         muzik = try? kutu.decodeIfPresent(IsMuzigi.self, forKey: .muzik)
         sfxSecim = (try? kutu.decodeIfPresent(IsSfxSecimi.self, forKey: .sfxSecim)) ?? kayit.sfxSecim
+        yukleme = try? kutu.decode(YuklemeKaydi.self, forKey: .yukleme)
     }
 }
 
@@ -450,6 +453,16 @@ public struct PaketMedya: Codable, Equatable, Sendable {
     public init(video: Bool, paylas: Bool, kareler: Bool, kanca: Bool) { self.video = video; self.paylas = paylas; self.kareler = kareler; self.kanca = kanca }
 }
 
+public struct YuklemeKaydi: Codable, Equatable, Sendable {
+    public var videoID: String?
+    public var url: String?
+    public var gorunurluk: String
+    public var kanal: String?
+    public var zaman: String
+
+    enum CodingKeys: String, CodingKey { case videoID = "video_id", url, gorunurluk, kanal, zaman }
+}
+
 /// `GET /api/paket/:kimlik`: yayın metni ve rapor eksikse nil (uydurma yok); metinler güvenilmez ajan çıktısıdır.
 public struct PaketAyrintisi: Codable, Equatable, Sendable {
     public var kimlik: String
@@ -459,10 +472,25 @@ public struct PaketAyrintisi: Codable, Equatable, Sendable {
     public var yayin: Yayin?
     public var kontrolRaporu: String?
     public var medya: PaketMedya
-    public init(kimlik: String, ad: String, tarih: String, dizin: String, yayin: Yayin?, kontrolRaporu: String?, medya: PaketMedya) {
+    public var yukleme: YuklemeKaydi?
+    public init(kimlik: String, ad: String, tarih: String, dizin: String, yayin: Yayin?, kontrolRaporu: String?,
+                medya: PaketMedya, yukleme: YuklemeKaydi? = nil) {
         self.kimlik = kimlik; self.ad = ad; self.tarih = tarih; self.dizin = dizin; self.yayin = yayin; self.kontrolRaporu = kontrolRaporu; self.medya = medya
+        self.yukleme = yukleme
     }
-    enum CodingKeys: String, CodingKey { case kimlik, ad, tarih, dizin, yayin, kontrolRaporu = "kontrol_raporu", medya }
+    enum CodingKeys: String, CodingKey { case kimlik, ad, tarih, dizin, yayin, kontrolRaporu = "kontrol_raporu", medya, yukleme }
+
+    public init(from decoder: Decoder) throws {
+        let kutu = try decoder.container(keyedBy: CodingKeys.self)
+        kimlik = try kutu.decode(String.self, forKey: .kimlik)
+        ad = try kutu.decode(String.self, forKey: .ad)
+        tarih = try kutu.decode(String.self, forKey: .tarih)
+        dizin = try kutu.decode(String.self, forKey: .dizin)
+        yayin = try kutu.decodeIfPresent(Yayin.self, forKey: .yayin)
+        kontrolRaporu = try kutu.decodeIfPresent(String.self, forKey: .kontrolRaporu)
+        medya = try kutu.decode(PaketMedya.self, forKey: .medya)
+        yukleme = try? kutu.decode(YuklemeKaydi.self, forKey: .yukleme)
+    }
 }
 
 // MARK: API v3 yetenekleri

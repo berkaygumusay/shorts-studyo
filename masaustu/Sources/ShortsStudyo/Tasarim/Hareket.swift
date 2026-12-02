@@ -4,6 +4,7 @@ extension Tema {
     enum Hareket {
         static let hover = Animation.easeOut(duration: Sure.hover)
         static let yay = Animation.spring(response: Sure.secim, dampingFraction: 0.86)
+        static let galeriGiris = Animation.easeOut(duration: Sure.secim)
         static let kesifGecisi = Animation.easeOut(duration: Sure.kesifGecisi)
         static let belirsizIlerleme = Animation.easeInOut(duration: Sure.belirsizIlerleme).repeatForever(autoreverses: true)
         static let kesifTarama = Animation.easeInOut(duration: Sure.kesifTarama).repeatForever(autoreverses: true)
