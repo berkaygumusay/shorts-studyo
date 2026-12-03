@@ -14,7 +14,6 @@ kanallar/<kanal>/
     ├── build.sh                şablon → backend veya operatör
     ├── sahne.html              video sahnesinin kafesli girişi
     ├── kapak-sahne.html        kapak sahnesinin kafesli girişi
-    ├── index.html              fark OCR’ının nötr referans girişi
     ├── README.md               şablon → üretim ajanı
     ├── src/                    şablon, sahne için üretim ajanı → sayfa motoru
     ├── tools/                  şablon → build.sh (zamanlama, görüntü denetimi, Node testi)
@@ -23,6 +22,7 @@ kanallar/<kanal>/
     ├── script/
     │   ├── kanal.json          yeni_bolum → sayfa, gen_lines (marka ve profilin yerel kopyası)
     │   ├── narration.json      metin ajanı ve insan → gen_lines, factlint, TTS, kapak
+    │   ├── texts.json          isteğe bağlı onaylı sahne metinleri → katman OCR
     │   ├── say.json            isteğe bağlı telaffuz → onay özeti, TTS
     │   ├── onay.json           insan → gen_lines, build.sh, ücretli TTS
     │   └── lines.json          gen_lines → sayfa, izgaracheck, ses araçları, muzik_sec
@@ -36,7 +36,7 @@ kanallar/<kanal>/
     ├── events.json             bölümün isteğe bağlı olayları → izgaracheck
     ├── out/                    build.sh, karistir → denetimler (kilitler, proxy, voice.wav, blackdetect.txt)
     ├── publish/                build.sh ve karistir → inceleme (final.mp4, platform MP4'leri, cover.jpg)
-    └── review/                 lemo-opuscar, stil_oner ve build.sh → insan (stil/, kare/, sahne.mp4, contact.jpg, deneme final.mp4 ve cover.jpg)
+    └── review/                 önizleme, sahne katmanları, bindirme örnekleri, OCR ret kareleri
 ```
 
 Araçlar `bolum.json > profil` yolunu depo köküne göre çözer. Bu dosya bulunamazsa eski bölümler için `shorts-reels.json` seçilir ve stderr'e uyarı yazılır. Sayfa yalnız bölüm içini okuyabildiği için `script/kanal.json` aynı profili gömer. Build profil kopyası ayrışırsa durur.
@@ -63,7 +63,7 @@ Araçlar `bolum.json > profil` yolunu depo köküne göre çözer. Bu dosya bulu
 | Hareket ön izle | `sh "$EP/build.sh" proxy` | Sayfa ve zamanlama girdileri | 2 fps `out/proxy.mp4`, hareket raporu, `lines.json` | 0 geçti, 1 ihlal/hata, 2 kullanım/çalışmadı | |
 | Kapak al | `sh "$EP/build.sh" cover` | Sayfa, `narration.json > baslik` | `publish/cover.jpg`, `lines.json` | 0 hazır, 1 hata, 2 kullanım/çalışmadı | |
 | Bayat teslimi temizle | `sh "$EP/build.sh" temizle` | `publish/` | Platform MP4’leri ve kapak silinir, `final.mp4` korunur | 0 temizlendi, 1 kilit/işlem hatası, 2 kullanım | |
-| Tam yapım | `sh "$EP/build.sh"` | Stil seçimi, onay, sayfa, varsa ses ve profilde gerekli müzik | Sessiz `publish/final.mp4`, varsa platform MP4'leri, kapak, `review/sahne.mp4`, 12 karelik `review/contact.jpg` | 0 tamam, 1 kapı/denetim/kilit/işlem hatası, 2 kullanım/çalışmadı | Seçim ve onayı tüketir |
+| Tam yapım | `sh "$EP/build.sh"` | Stil seçimi, onay, sayfa, varsa ses ve profilde gerekli müzik | Sessiz `publish/final.mp4`, varsa platform MP4'leri, kapak, `review/sahne.mp4`, `review/kapak-sahne.png`, bindirme örnekleri, 12 karelik `review/contact.jpg` | 0 tamam, 1 kapı/denetim/kilit/işlem hatası, 2 kullanım/çalışmadı | Seçim ve onayı tüketir |
 | Platform seslerini karıştır | `sh "$A/karistir.sh" "$EP"` | Stil seçimi, metin onayı, geçerli ses, sessiz ana kopya, zamanlama ve gerektiğinde lisanslı müzik | `out/voice.wav`, `publish/<ad>.mp4` | 0 hazır, 1 kapı/karışım/denetim/kilit hatası, 2 kullanım/çalışmadı | Seçim ve onayı doğrular |
 | Paket | 2. aşama | — | — | — | |
 
@@ -109,10 +109,17 @@ Künye varsa kanalın `script/kanal.json`'a kopyalanan `marka_paleti` alanını 
 
 ## BID'in iki katmanlı render sözleşmesi
 
+- Stüdyo'nun dış süresi, araç lideri çıktıktan sonra açık stdout/stderr borularını da kapsar. `build.sh` her `video.mjs` ve `still.mjs` çağrısını ayrı bir süreç grubunda `bekci.py` ile izler. `LEMO_DONE_SONRASI_SN` varsayılan 60 sn, `LEMO_TOPLAM_SN` varsayılan 3600 sn'dir. Süre dolunca render grubu kapanır ve yapım 124 ile durur.
 - `sahne.html` ve `kapak-sahne.html` bölümün ajan modüllerini ayrı girişlerden çalıştırır. `.ajan-kodu` işareti kafesi zorunlu kılar. Video sahnesi yalnız `{t, sceneIndex, fade}` ve dondurulmuş `profile`, `palette`, `style` kopyalarını alır. Kapak sahnesi `drawCover(g, { profile, palette, style })` ile başlıksız çizilir.
 - `bindirme_kur.py`, kafessiz açılan ayrı dizine kanonik kodu ve fontu, `script/{lines,kanal,narration}.json`, varsa `stil/secim.json`, `events.json` ve bölüm içi yerel SVG logoyu kopyalar. Dosya ve üst dizin bağları reddedilir. `bindirme.html` ve `bindirme-kapak.html` aynı şeffaf bindirme kodunu çalıştırır. `TEXTS(t)` yalnız güvenilir sayfadan alınır.
 - İki video `render(f / fps)` ile aynı kare aralığında çizilir. `TOTAL = round(lines.json.dur × fps)` sayfa dışından verilir. FFprobe toplamı, genişlik ve yüksekliği, kare hızını her iki videoda doğrular. RGB üzerinde düz alfa `overlay=format=auto` sonrasında BT.709 sınırlı aralık ve H.264 kodlama uygulanır. Şeffaf ara video kayıpsız RGBA PNG kareleri taşıyan MOV dosyasıdır.
-- `review/sahne.mp4` bindirme öncesi sahneyi finalin renk ve kodlama ayarlarıyla saklar. Kare ve kapak modları iki PNG'yi birleştirir. Stil önizlemesi geçici dizinlerde sunucunun yazdığı `stil/secim.json` dosyasını kullanır. Proxy aynı video birleştirmesini 2 fps'de çalıştırır.
+- `review/sahne.mp4` bindirme öncesi sahneyi finalin renk ve kodlama ayarlarıyla saklar. `review/kapak-sahne.png` yalnız kapak sahnesini içerir. Kare ve kapak modları iki PNG'yi birleştirir. Stil önizlemesi geçici dizinlerde sunucunun yazdığı `stil/secim.json` dosyasını kullanır. Proxy aynı video birleştirmesini 2 fps'de çalıştırır.
+
+## Sahne OCR'ı
+
+`bin/ocr_metin_denetle.py --bolum "$EP"` şablonlu veya ajan kodlu bölümün sahne videosunu ve kapak sahnesini okur. Üç karelik her pencere bağımsız örneklenir. Video ve kapak onaylı sahne yazılarını `script/texts.json` dosyasından alır. Güvenli alan veya metin ihlaline kırmızı kutuyla en fazla 20 küçük JPEG eşlik eder. Stüdyo OCR raporundaki sahne SHA-256 özetini doğrular ve paket öncesi tekrar hesaplar. İlk retten sonra sahne bir kez yeniden üretilir ve mevcut ses kullanılır.
+
+Kanonik `TEXTS` ile anlatım ortalarının ve kapanışın PNG örnekleri `review/bindirme-texts.json` ile `review/bindirme-ocr/` altında kalır. Duman testi eksikleri uyarı olarak verir. `tests/kabul_ocr.sh` sessiz yapımı geçici BID kopyalarında çalıştırır ve final anlatımını da seçili kutuları kırparak okur. Eski PA bölümleri `texts` bilgi raporu üretir.
 
 ## Denetimler ve çıkış kodları
 

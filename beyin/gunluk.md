@@ -2,6 +2,16 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-12-03 — [BID] Render süreç ömrü bekçileri
+
+- Stüdyo'nun dış süresi, `done` sonrasında liderin veya stdout'u açık tutan torunun asılı kaldığı gerçek süreç testleriyle doğrulandı. `build.sh` için her video ve kare render'ını izleyen, süresi dolunca süreç grubunu sonlandırıp 124 döndüren Python bekçisi eklendi.
+- Gerçek iki işçili Chromium koşusu yerel `listen EPERM` engeli nedeniyle atlandı. Deneme bölümünün `build.sh` kopyası güncellenmeyi bekliyor. [Katman-2b raporu](../.superpowers/codex/katman2b-rapor.md)
+
+## 2026-12-03 — [BID/PA] Sahne katmanı OCR geçidi ve ret kareleri
+
+- Şablonlu bölümlerin geçidi sahne videosunu ve kapak sahnesini örnekliyor. Stüdyo ret karelerini bölüm medya ucundan sunuyor, sahne dosyasının SHA-256 özetini paket öncesi doğruluyor ve ilk rette mevcut sesle bir kez yeniden yapıyor. Eski PA bölümleri bilgi kipini sürdürüyor.
+- Odaklı testlerde 235 Python, 96 Stüdyo ve 33 render testi geçti. Gerçek yapım `127.0.0.1 listen EPERM` nedeniyle kabul vakalarına ulaşamadı. Temel HEAD `aae160a`. [Katman-2 raporu](../.superpowers/codex/katman2-rapor.md)
+
 ## 2026-12-03 — [BID] Sahne ve bindirme ayrı render ediliyor
 
 - Sahne, kapak ve şeffaf bindirme için ayrı sayfalar eklendi. FFmpeg aynı kare sayısı ve profille render edilen katmanları birleştiriyor. Stüdyo yapım sonunda `review/sahne.mp4` dosyasını da bölüme taşıyor.

@@ -1,4 +1,4 @@
-// Kullanım: node textcheck.mjs <EP> [--step 0.1] [--bindirme <dizin>] — metin kutularını ve çakışmaları denetler.
+// Kullanım: node textcheck.mjs <EP> [--step 0.1] [--bindirme <dizin>] [--ocr-cikti <dizin>] — metin kutularını ve çakışmaları denetler.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -47,19 +47,41 @@ export function checkBoxes(boxes, config) {
   return { safe, frame, over, area: area / (width * height) };
 }
 
+export function ocrKareleri(schedule, fps) {
+  const last = Math.round(schedule.dur * fps) - 1;
+  const frames = schedule.lines.map(({ t0, t1 }) =>
+    Math.min(last, Math.ceil(t1 * fps - 1e-8) - 1, Math.round((t0 + t1) * fps / 2)));
+  return [...new Set([...frames, Math.min(last, Math.ceil((schedule.fade.t1 + 0.5) * fps))])].sort((a, b) => a - b);
+}
+
+async function ocrOrnekleriniYaz(page, schedule, { w, h, fps }, out) {
+  const dir = path.join(out, 'bindirme-ocr');
+  fs.mkdirSync(dir);
+  const ornekler = [];
+  for (const kare of ocrKareleri(schedule, fps)) {
+    const kutular = await page.evaluate(t => {
+      window.render(t);
+      return window.TEXTS(t);
+    }, kare / fps);
+    await page.screenshot({ path: path.join(dir, `kare-${kare}.png`), type: 'png', omitBackground: true });
+    ornekler.push({ kare, kutular });
+  }
+  fs.writeFileSync(path.join(out, 'bindirme-texts.json'), JSON.stringify({ w, h, fps, ornekler }));
+}
+
 async function main(args) {
   let options;
   try {
     options = parseArgs({ args, allowPositionals: true, options: {
       help: { type: 'boolean', short: 'h' }, step: { type: 'string', default: '0.1' },
-      bindirme: { type: 'string' },
+      bindirme: { type: 'string' }, 'ocr-cikti': { type: 'string' },
     } });
   } catch (error) {
     console.error(error.message);
   }
   const step = Number(options?.values.step);
   if (!options || options.values.help || options.positionals.length !== 1 || !Number.isFinite(step) || step <= 0) {
-    console.error('Kullanım: node textcheck.mjs <EP> [--step 0.1] [--bindirme <dizin>]');
+    console.error('Kullanım: node textcheck.mjs <EP> [--step 0.1] [--bindirme <dizin>] [--ocr-cikti <dizin>]');
     return 2;
   }
   const dir = path.resolve(options.positionals[0]);
@@ -125,7 +147,16 @@ async function main(args) {
     }
     console.log(`metin alanı: ortalama %${(100 * areaSum / samples.length).toFixed(1)} · en yüksek %${(100 * areaMax).toFixed(1)} (kare alanına oran)`);
     console.log(`güvenli alan ihlali: ${safe.size} · çakışma: ${over.size} · kare dışı rozet: ${frame.size}`);
-    return Number(Boolean(safe.size || over.size || frame.size));
+    if (safe.size || over.size || frame.size) return 1;
+    if (options.values['ocr-cikti']) {
+      try {
+        await ocrOrnekleriniYaz(demo.page, read(path.join(overlay, 'script/lines.json')),
+          config.kare, options.values['ocr-cikti']);
+      } catch (error) {
+        console.error(`bindirme OCR örnekleri alınamadı: ${error.message}`);
+      }
+    }
+    return 0;
   } finally {
     try {
       await browser?.close();

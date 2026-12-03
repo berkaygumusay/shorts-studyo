@@ -82,3 +82,16 @@ test('--kare-sayisi DUR okumadan tam kare sayısını ve PNG alfa kanalını seg
     assert.deepEqual([...decoded.stdout.subarray(offset, offset + 4)], [255, 0, 0, 127]);
   }
 });
+
+test('render çıkış bekçisi açık bir zamanlayıcıyı stderr ile bildirir', () => {
+  const watchdog = new URL('./exit-watchdog.mjs', import.meta.url).href;
+  const result = run(process.execPath, ['--input-type=module', '-e', `
+    import { watchRenderExit } from ${JSON.stringify(watchdog)};
+    const timeout = globalThis.setTimeout;
+    globalThis.setTimeout = (fn, delay) => timeout(fn, delay === 30_000 ? 250 : delay);
+    timeout(() => {}, 60_000);
+    watchRenderExit();
+  `], { timeout: 3_000 });
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /did not exit within 30s.*Timeout/);
+});

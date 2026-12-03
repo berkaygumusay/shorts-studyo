@@ -6,6 +6,7 @@
 // <out>.lock holds the owner's pid; if the owner is gone, or the lock file hasn't been refreshed for over 12 hours (the pid was reused by another process), it counts as stale and a new render takes over.
 import fs from 'fs'; import path from 'path'; import { spawn, execFileSync } from 'child_process';
 import { openDemo, closeServer, requireDemo, takeSize, GL_LOST_HELP, glLost } from './page.mjs';
+import { watchRenderExit } from './exit-watchdog.mjs';
 const args = process.argv.slice(2), { w: W, h: H } = takeSize(args), opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const target = args[0], { dir } = requireDemo(target);
 const alpha = args.includes('--alfa');
@@ -115,3 +116,4 @@ fs.renameSync(path.join(segDir, merged), out);   // any characters in the final 
 cleanup(); release();
 console.log('done', out, TOTAL, 'frames', ((Date.now() - t0) / 1000).toFixed(0) + 's');
 closeServer();
+watchRenderExit();

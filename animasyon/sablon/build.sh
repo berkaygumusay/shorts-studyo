@@ -27,9 +27,13 @@ A="$ROOT/animasyon/araclar"
 LIB="$ROOT/animasyon/lemo-opuscar"
 PY="$LIB/.venv/bin/python"
 export LIB LEMO_FF_THREADS=2 PYTHONDONTWRITEBYTECODE=1
+export LEMO_DONE_SONRASI_SN="${LEMO_DONE_SONRASI_SN:-60}" LEMO_TOPLAM_SN="${LEMO_TOPLAM_SN:-3600}"
 
 abort() { printf '%s\n' "$1" >&2; exit "${2:-1}"; }
 run() { nice -n 15 "$@"; }
+render() {
+    run "$PY" -B "$A/bekci.py" --done-sonrasi "$LEMO_DONE_SONRASI_SN" --toplam "$LEMO_TOPLAM_SN" -- node "$@"
+}
 tool() {
     name=$1
     shift
@@ -114,6 +118,7 @@ PYTHON
 SIZE=${format% *}
 FPS=${format##* }
 
+[ ! -L "$HERE/review" ] || abort 'build: review/ sembolik bağ olamaz'
 mkdir -p "$HERE/review"
 if [ -n "$mode" ] || [ "${DENEME:-0}" != 1 ]; then mkdir -p "$HERE/publish"; fi
 cd "$LIB"
@@ -132,9 +137,9 @@ video() {
     final=$2
     shift 2
     total=$(tool katman.py adet "$BINDIRME/script/lines.json" "$rate")
-    run node core/render/video.mjs "$HERE/sahne.html" --workers 2 --size "$SIZE" \
+    render core/render/video.mjs "$HERE/sahne.html" --workers 2 --size "$SIZE" \
         --fps "$rate" --kare-sayisi "$total" --out "$WORK/sahne.mp4"
-    run node core/render/video.mjs "$BINDIRME/bindirme.html" --workers 2 --size "$SIZE" \
+    render core/render/video.mjs "$BINDIRME/bindirme.html" --workers 2 --size "$SIZE" \
         --fps "$rate" --kare-sayisi "$total" --alfa --out "$WORK/bindirme.mov"
     tool katman.py video "$WORK/sahne.mp4" "$WORK/bindirme.mov" "$final" "$total" "$SIZE" "$rate" "$@"
 }
@@ -148,13 +153,13 @@ check() {
         printf '%s\n' 'factlint: facts.json yok (deneme)'
     fi
     if [ "$mode" = check ]; then
-        run node core/render/still.mjs "$HERE/sahne.html" 0.5 --size "$SIZE" --out "$WORK/check"
+        render core/render/still.mjs "$HERE/sahne.html" 0.5 --size "$SIZE" --out "$WORK/check"
     fi
-    run node "$A/textcheck.mjs" "$HERE" --bindirme "$BINDIRME"
+    run node "$A/textcheck.mjs" "$HERE" --bindirme "$BINDIRME" "$@"
 }
 
 make_cover() {
-    still "$WORK" "$SIZE" 0 --kapak
+    still "$WORK" "$SIZE" 0 --kapak "$@"
 }
 
 case $mode in
@@ -188,7 +193,7 @@ case $mode in
         ;;
 esac
 
-check
+check --ocr-cikti "$WORK"
 printf '%s\n' 'check: ok'
 video "$FPS" "$WORK/final.mp4" --review "$WORK/review-sahne.mp4"
 run "$PY" -B "$HERE/tools/kare_denetle.py" "$A" "$HERE" "$WORK/final.mp4"
@@ -210,7 +215,7 @@ if [ "${DENEME:-0}" != 1 ]; then
     fi
 fi
 
-make_cover
+make_cover --kapak-sahne "$WORK/kapak-sahne.png"
 TIMES=$(run "$PY" -B -c '
 import json, sys
 with open(sys.argv[1], encoding="utf-8") as source:
@@ -223,6 +228,12 @@ for t in $TIMES; do set -- "$@" "$WORK/contact/t_$t.jpg"; done
 run "$PY" -B core/render/sheet.py "$WORK/contact.jpg" "$@" --cols 6 --w 360
 mv "$WORK/cover.jpg" "$STAGE/publish/cover.jpg"
 mv "$WORK/review-sahne.mp4" "$HERE/review/sahne.mp4"
+mv "$WORK/kapak-sahne.png" "$HERE/review/kapak-sahne.png"
+rm -rf "$HERE/review/bindirme-ocr"
+rm -f "$HERE/review/bindirme-texts.json"
+if [ -f "$WORK/bindirme-texts.json" ]; then
+    mv "$WORK/bindirme-ocr" "$WORK/bindirme-texts.json" "$HERE/review/"
+fi
 if [ "${DENEME:-0}" = 1 ]; then
     mv "$STAGE/publish/final.mp4" "$STAGE/publish/cover.jpg" "$WORK/contact.jpg" "$HERE/review/"
     printf '%s\n' 'DENEME: yayınlanamaz (stil seçimi/metin onayı atlandı)'

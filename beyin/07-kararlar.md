@@ -19,12 +19,13 @@ Ayrıntılı ve tarihli kayıtlar `docs/superpowers/` altındadır: `specs/` (ta
 
 ## Animasyon OCR'ı (3 Ara)
 
-- Şablonlu veya ajan kodlu bölümde **fark OCR'ı** geçit olur. Yerleşim ve zaman, kanonik şablonun nötr referansındaki `TEXTS(t)` kutuları ve video kare sırasından gelir. Her örnek karede referansta okunan anlatım sözcükleri tam, stilize yazı karakterleri en az %80 oranında aynı kare ve kutuda bulunmalıdır. Rakam ve olumsuzluk birebir okunur. Eksiği olan her örnek kare `eksik_cumle` bulgusu üretir. Referansın görünür bir anlatım kutusunda pencere boyunca hiç okuma vermemesi veya tüm koşunun satırsız kalması çıkış 2'dir. Referansın onaylı metne göre kısmi okuma eksiği `sablon_ocr` uyarısıdır.
-- **A5.** Elle hazırlanmış eski PA s002–s004, kendi `TEXTS(t)` kutularıyla bilgi raporu üretir. Bulgular geçit sonucunu etkilemez. Gerçek fark kabulü BID denemesi ve yerel saldırı render'larıyla ölçülür.
+- 3 Ara, katman-2 kararı. Şablonlu veya ajan kodlu bölümde **katman OCR'ı** geçit olur. Ayrı sahne videosunda her üç kareden bağımsız bir örnek seçilir ve kapak sahnesi ayrıca okunur. Onaylı sahne metni dışındaki okumalar ve güvenli alan ihlalleri ret üretir. Ret kanıtı en fazla 20 kırmızı kutulu JPEG içerir.
+- Stüdyo paketlemeden önce denetlenen sahnenin SHA-256 özetini yeniden doğrular. İlk rette mevcut sesle bir sahne düzeltmesi yapılır. Güvenilir bindirmenin kararlı orta karelerindeki okuma eksikleri uyarı olarak görünür. Eski PA s002–s004, kendi `TEXTS(t)` kutularıyla bilgi raporu üretir.
 
 ## Teknik
 
-- 3 Ara — Video sahnesi derin dondurulmuş girdi kopyalarıyla ekran dışı tuvalde çalışır. Şablon ana tuvali sıfırladıktan sonra sahneyi aktarır ve bindirmeyi kendi verileriyle çizer. Künye zamanlaması ve sönme zemini çizimi hazırlayan çağrıya aittir. Fark OCR'ı ana kabul geçididir.
+- 3 Ara — Stüdyo'nun dış zaman sınırı tüm araç çağrısını, `build.sh` içindeki Python bekçisi ise her render çağrısını izler. `done` yazan render kapanmazsa, ara çıktı tamamlanmış olsa bile yapım başarısız sayılır.
+- 3 Ara — Video sahnesi derin dondurulmuş girdi kopyalarıyla ekran dışı tuvalde çalışır. Kanonik bindirme ayrı sayfada kendi verileriyle çizilir ve FFmpeg sahnenin üstüne yerleştirir.
 
 - 2 Ara: Kanala özgü değerler `kanal.json`'da tutulur. `ayar.json` ortak motor ayarını taşır.
 
@@ -76,4 +77,4 @@ Ayrıntılı ve tarihli kayıtlar `docs/superpowers/` altındadır: `specs/` (ta
 
 - Ajan sahne ve kapak görselini kendi kafesli sayfalarında çizer. Sunucu anlatım, rozet, sönme, künye ve başlığı ayrı, kanonik bir sayfada çizer. Böylece ajanın sayfa içindeki değişiklikleri yalnız sahne katmanını etkiler.
 - Şeffaf bindirme ara kaydı MOV içinde kayıpsız RGBA PNG'dir. Güvenilir kare sayısı ve ffprobe doğrulamasından sonra FFmpeg düz alfa ile birleştirir. Sadece sahneyi içeren `review/sahne.mp4` ilerideki OCR işi için kalır.
-- Fark OCR'ı bu aşamada final videoyu ve nötr referansı okumaya devam eder. [Hat sözleşmesi](hatlar/animasyon.md#bidin-iki-katmanlı-render-sözleşmesi)
+- Katman-2 OCR'ı ayrı sahne videosunu ve kapak sahnesini okur. [Hat sözleşmesi](hatlar/animasyon.md#bidin-iki-katmanlı-render-sözleşmesi)

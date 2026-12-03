@@ -12,7 +12,6 @@
 | `src/sahne.js`, `src/kapak.js` | Sunucunun ajan çıktısından yazdığı iki modül |
 | `bindirme.html`, `bindirme-kapak.html`, `src/bindirme.js` | Ayrı şeffaf katmanda sönme, anlatım, rozet, logo, künye ve kapak başlığı |
 | `src/metin.js`, `src/yazi.js`, `src/kontrast.js`, `src/marka.js` | Metin yerleşimi, okunabilirlik ve kanal görünümü |
-| `index.html`, `src/main.js` | Mevcut fark OCR'ı için nötr referans |
 | `tools/gen_lines.mjs`, `src/plan.mjs` | Okuma ve ses zamanlaması, kare ızgarası, süre ve onay denetimi |
 | `build.sh` | `check`, `kare <t…>`, `stil`, `proxy`, `cover`, `temizle` veya tam yapım |
 
@@ -24,4 +23,6 @@ Sahne girişleri dondurulmuş girdi kopyalarıyla bir `OffscreenCanvas` üzerind
 
 Yapım güvenilir `lines.json` süresinden `round(dur × fps)` kare hesaplar. FFprobe kare sayısını, boyutu ve fps'i iki ara dosyada da doğrular. FFmpeg düz alfa ile bindirir ve BT.709 H.264 ana kopyayı üretir. Kare, kapak, stil ve 2 fps proxy de iki katmanla hazırlanır. Stil örneği için sunucu özel bir çalışma dizininde `stil/secim.json` yazar. Kapak kipi ayrı sayfa girişleriyle seçilir.
 
-`DENEME=1 sh build.sh` sessiz ana kopyayı, kapağı, sahne videosunu ve temas sayfasını `review/` altında üretir. Normal yapımda stil ve metin onayı aranır. Sahne videosu `review/sahne.mp4` yolunda saklanır. Çıkış dosyaları ve kodları [hat sözleşmesinde](../../beyin/hatlar/animasyon.md) yer alır.
+Her `video.mjs` ve `still.mjs` çağrısını Lemo'nun Python ortamıyla çalışan `bekci.py` izler. `LEMO_DONE_SONRASI_SN` (varsayılan 60) ilk `done` satırından veya liderin arkasında canlı süreçler bırakarak çıkmasından sonraki süreyi, `LEMO_TOPLAM_SN` (varsayılan 3600) her render çağrısının toplam süresini belirler. Süre dolunca bekçi render grubuna TERM ve gerekirse 3 sn sonra KILL gönderir. Tamamlanmış bir ara dosya bulunsa bile `build.sh` çıkış 124 ile durur. Stüdyo ayrıca tüm araç çağrısını kendi dış zaman sınırıyla izler.
+
+`DENEME=1 sh build.sh` sessiz ana kopyayı, kapağı, sahne videosunu ve temas sayfasını `review/` altında üretir. Normal yapımda stil ve metin onayı aranır. Sahne OCR'ı `review/sahne.mp4` ve `review/kapak-sahne.png` dosyalarını kullanır. Duman testi için güvenilir örnekler `review/bindirme-texts.json` ve `review/bindirme-ocr/` altında kalır. Çıkış dosyaları ve kodları [hat sözleşmesinde](../../beyin/hatlar/animasyon.md) yer alır.

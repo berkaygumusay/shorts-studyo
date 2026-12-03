@@ -2,6 +2,7 @@
 
 from fractions import Fraction
 import math
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -69,7 +70,7 @@ def video_birlestir(sahne, bindirme, final, review, total, w, h, fps):
         ffmpeg("-threads", "2", "-i", sahne, "-vf", f"{RGB},{VF}", *encode, review)
 
 
-def render_kareler(sahne, bindirme, out, size, times, *, cover=False):
+def render_kareler(sahne, bindirme, out, size, times, *, cover=False, sahne_cikti=None):
     from PIL import Image
 
     out.mkdir(parents=True, exist_ok=True)
@@ -80,7 +81,10 @@ def render_kareler(sahne, bindirme, out, size, times, *, cover=False):
         (bindirme, overlay_page, "bindirme_"),
     ):
         # Pass local filenames to ffmpeg only on the video path. PIL opens exact still paths.
-        subprocess.run(["nice", "-n", "15", "node", "core/render/still.mjs", directory / entry, *times,
+        subprocess.run([sys.executable, "-B", Path(__file__).with_name("bekci.py"),
+                        "--done-sonrasi", os.environ.get("LEMO_DONE_SONRASI_SN") or "60",
+                        "--toplam", os.environ.get("LEMO_TOPLAM_SN") or "3600", "--",
+                        "nice", "-n", "15", "node", "core/render/still.mjs", directory / entry, *times,
                         "--size", size, "--alfa", "--prefix", prefix, "--out", out],
                        cwd=LEMO, stdout=sys.stderr, check=True)
     for time in dict.fromkeys(times):
@@ -91,7 +95,10 @@ def render_kareler(sahne, bindirme, out, size, times, *, cover=False):
                 raise ValueError(f"Katman kare boyutu uyuşmuyor: {time}")
             Image.alpha_composite(base.convert("RGB").convert("RGBA"), top.convert("RGBA")).convert("RGB").save(
                 out / ("cover.jpg" if cover else f"t_{time}.jpg"), quality=95, subsampling=0)
-        scene.unlink()
+        if sahne_cikti is not None:
+            scene.replace(sahne_cikti)
+        else:
+            scene.unlink()
         overlay.unlink()
 
 
@@ -107,6 +114,7 @@ def main():
     frames.add_argument("size")
     frames.add_argument("times", nargs="+")
     frames.add_argument("--kapak", action="store_true")
+    frames.add_argument("--kapak-sahne", type=Path)
     video = commands.add_parser("video")
     for name in ("sahne", "bindirme", "final"):
         video.add_argument(name, type=Path)
@@ -118,7 +126,15 @@ def main():
     if args.mode == "adet":
         print(kare_sayisi(read_json(args.lines)["dur"], args.fps))
     elif args.mode == "kare":
-        render_kareler(args.sahne, args.bindirme, args.out, args.size, args.times, cover=args.kapak)
+        if args.kapak_sahne is not None and (not args.kapak or len(args.times) != 1):
+            raise ValueError("--kapak-sahne yalnız tek kapak karesiyle kullanılabilir")
+        try:
+            render_kareler(args.sahne, args.bindirme, args.out, args.size, args.times,
+                           cover=args.kapak, sahne_cikti=args.kapak_sahne)
+        except subprocess.CalledProcessError as error:
+            if error.returncode == 124:
+                return 124
+            raise
     else:
         w, h = map(int, args.size.split("x"))
         video_birlestir(args.sahne, args.bindirme, args.final, args.review, args.total, w, h, args.fps)

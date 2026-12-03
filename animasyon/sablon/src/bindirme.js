@@ -23,7 +23,7 @@ function coverTitle(g, title, profile) {
   };
 }
 
-export async function kurBindirme({ cover = false, reference = false } = {}) {
+export async function kurBindirme({ cover = false } = {}) {
   const [schedule, channel, narration, style] = await Promise.all([
     loadSchedule(), readJSON('script/kanal.json'), cover ? readJSON('script/narration.json') : null,
     readJSON('stil/secim.json', { optional: true }),
@@ -52,10 +52,6 @@ export async function kurBindirme({ cover = false, reference = false } = {}) {
 
   function render(time) {
     g.reset();
-    if (reference) {
-      g.fillStyle = style?.palet.zemin ?? '#182338';
-      g.fillRect(0, 0, w, h);
-    }
     if (title) return [title()];
 
     const frame = frameAt(schedule, time);

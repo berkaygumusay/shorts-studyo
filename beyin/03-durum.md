@@ -21,7 +21,7 @@ Son güncelleme: **2026-12-03**. `main` = GitHub `berkaygumusay/shorts-studyo` (
   kanca varyantları (ücretli, ayrı onaylı), otomatik SFX, kaynak saklama + bakım temizliği.
 - Testler (2026-11-27, yeni klasörde): TS 1042, Python 444, Swift 747; GitHub Actions başarılı.
 
-- BID bölümlerinde onaylı ses, zamanlama, müzik, OCR, paket ve Gizli YouTube yüklemesi sunucu testlerinde sahte bağımlılıklarla doğrulandı. Gerçek bölüm yapımı ve macOS Vision koşusu doğrulanmayı bekliyor.
+- BID bölümlerinde onaylı ses, zamanlama, müzik, OCR, paket ve Gizli YouTube yüklemesi sunucu testlerinde sahte bağımlılıklarla doğrulandı. Katman OCR'ı, ret karesi ve mevcut sesle tek düzeltme odaklı testlerden geçti. Gerçek BID/PA kabulü yerel Chromium sunucusunun `listen EPERM` hatası nedeniyle doğrulanmayı bekliyor.
 
 ## Henüz denenmedi (önce bunlar)
 

@@ -25,7 +25,7 @@ const serveModule = new URL('./serve.mjs', import.meta.url).href;
 const pageModule = new URL('./page.mjs', import.meta.url).href;
 const cageModule = new URL('./kafes.mjs', import.meta.url).href;
 
-function run(source, args = [], vars = {}) {
+function run(source, args = [], vars = {}, exitAfterDoneMs) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, ['--input-type=module', '-e', source, ...args], {
       cwd: here, env: { ...env, ...vars }, stdio: ['ignore', 'pipe', 'pipe'],
@@ -33,12 +33,19 @@ function run(source, args = [], vars = {}) {
     let stdout = '', stderr = '';
     const timer = setTimeout(() => child.kill('SIGTERM'), 25_000);
     const force = setTimeout(() => child.kill('SIGKILL'), 30_000);
-    child.stdout.setEncoding('utf8').on('data', data => { stdout += data; });
+    let exitAfterDone;
+    child.stdout.setEncoding('utf8').on('data', data => {
+      stdout += data;
+      if (exitAfterDoneMs && !exitAfterDone && /^done .+ frames /m.test(stdout)) {
+        exitAfterDone = setTimeout(() => child.kill('SIGTERM'), exitAfterDoneMs);
+      }
+    });
     child.stderr.setEncoding('utf8').on('data', data => { stderr += data; });
     child.on('error', reject);
     child.on('close', (code, signal) => {
       clearTimeout(timer);
       clearTimeout(force);
+      clearTimeout(exitAfterDone);
       resolve({ code, signal, stdout, stderr });
     });
   });
@@ -48,9 +55,10 @@ async function episode(t, script = '') {
   const dir = await mkdtemp(path.join(tmpdir(), 'lemo-kafes-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   await cp(template, dir, { recursive: true });
+  // Generic renderer fixtures use their own index entry. The BID template uses explicit layer entries.
+  await writeFile(path.join(dir, 'index.html'), '<canvas></canvas><script type="module" src="src/main.js"></script>');
+  await writeFile(path.join(dir, 'src/main.js'), "import './sahne.js';\nwindow.READY = true;");
   if (script) {
-    // Reuse the real episode layout and entry module path with a minimal READY contract.
-    await writeFile(path.join(dir, 'src/main.js'), "import './sahne.js';\nwindow.READY = true;");
     await writeFile(path.join(dir, 'src/sahne.js'), script);
   }
   return dir;
@@ -253,18 +261,18 @@ test('kafes her HTTP yanıtına CSP ekler ve bayraksız başlıkları korur', as
     "object-src 'none'; base-uri 'none'; form-action 'none'";
   await serve(root, 0, template, true);
   for (const [url, status, host] of [
-    ['/@film/index.html', 200], ['/@film/src/main.js', 200], ['/@film/missing', 404],
-    ['/@film/src/SAHNE.js', 404], ['/@film/src/MAIN.js', 404], ['/@film/src/%6dain.js', 200],
+    ['/@film/sahne.html', 200], ['/@film/src/sahne-ana.js', 200], ['/@film/missing', 404],
+    ['/@film/src/SAHNE.js', 404], ['/@film/src/SAHNE-ANA.js', 404], ['/@film/src/%73ahne-ana.js', 200],
     ['/core/Lib.js', 404],
-    ['/%00', 400], ['/@film/index.html', 403, 'example.test'],
+    ['/%00', 400], ['/@film/sahne.html', 403, 'example.test'],
   ]) {
     const response = await request(url, host);
     assert.equal(response.status, status);
     assert.equal(response.headers['content-security-policy'], csp);
   }
-  const html = await request('/@film/index.html');
+  const html = await request('/@film/sahne.html');
   await serve(template, 0, undefined, false);
-  assert.deepEqual(await request('/index.html'), {
+  assert.deepEqual(await request('/sahne.html'), {
     status: 200, headers: { 'content-type': 'text/html; charset=utf-8' }, body: html.body,
   });
   assert.deepEqual(await request('/missing'), {
@@ -857,6 +865,31 @@ test('kafesli gerçek şablon çizilir ve prototip/tuval örneği değişiklikle
     ...reference, patchError: 'TypeError', arrayPatchError: 'TypeError',
     contextPatchErrors: Array.from({ length: 2 }, () => ({ error: 'TypeError', canvasExtensible: false })),
   });
+});
+
+test('video.mjs iki işçiyle sabit kare koşusunda done sonrasında 10 sn içinde çıkar', async t => {
+  if (!await local(t)) return;
+  const executable = await browserEnv(t);
+  if (!executable) return;
+  const dir = await episode(t);
+  await writeFile(path.join(dir, 'src/main.js'), `
+    const g = document.querySelector('canvas').getContext('2d');
+    window.render = t => {
+      g.fillStyle = t < 0.1 ? 'red' : 'blue';
+      g.fillRect(0, 0, 64, 64);
+    };
+    window.READY = true;
+  `);
+  const video = new URL('./video.mjs', import.meta.url).href;
+  const result = await run(`
+    process.argv = [process.execPath, ${JSON.stringify(video)}, ...process.argv.slice(1)];
+    await import(${JSON.stringify(video)});
+  `, [dir, '--kare-sayisi', '7', '--workers', '2', '--size', '64x64', '--fps', '30',
+    '--out', path.join(dir, 'video.mp4')], executable, 10_000);
+  if (chromiumMissing(t, result)) return;
+  assert.match(result.stdout, /^done .* 7 frames /m, result.stderr);
+  assert.equal(result.signal, null, result.stderr);
+  assert.equal(result.code, 0, result.stderr);
 });
 
 test('ayrı bindirme sayfalarının sunucu günlüğünde ajan modülleri yoktur', async t => {

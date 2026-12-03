@@ -6,6 +6,13 @@ import { type BolumPaketi } from "./paket.js";
 
 const STIL = /^([a-z0-9-]{2,30})\.jpg$/;
 const KARE = /^t_(\d{1,8}(?:\.\d{1,12})?)\.jpg$/;
+const OCR_RET = /^(?:[1-9]|1[0-9]|20)$/u;
+export const OCR_RET_YOLU = /^review\/ocr-ret\/([1-9]|1[0-9]|20)\.jpg$/u;
+
+export function ocrRetAnahtari(alt: string): string {
+  return `ocr-ret-${OCR_RET_YOLU.exec(alt)?.[1]}`;
+}
+
 const TESLIMLER = ["kapak", "youtube", "instagram", "final", "contact"] as const;
 
 function altYol(anahtar: string, paket: BolumPaketi | null): string | null {
@@ -23,6 +30,9 @@ function altYol(anahtar: string, paket: BolumPaketi | null): string | null {
   if (anahtar.startsWith("kare-")) {
     const dosya = `t_${anahtar.slice(5)}.jpg`;
     if (KARE.test(dosya)) return `review/kare/${dosya}`;
+  }
+  if (anahtar.startsWith("ocr-ret-") && OCR_RET.test(anahtar.slice(8))) {
+    return `review/ocr-ret/${anahtar.slice(8)}.jpg`;
   }
   return null;
 }

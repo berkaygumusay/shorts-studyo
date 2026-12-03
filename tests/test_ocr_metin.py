@@ -472,7 +472,7 @@ def test_pa_eski_bolum_izinlileri_onayli_ekran_yazilarindan_gelir(bolum_adi):
     assert metinler and any(s["kapak"] for s in metinler)
     assert {s["text"] for s in metinler} <= {s["text"] for s in onayli if s["kind"] != "header"}
     assert all(s["kind"] == "narration" for s in zamanlama["lines"])
-    assert denetim.kip_sec(bolum, None) == "texts"
+    assert denetim.kip_sec(bolum) == "texts"
 
 
 def test_pa_events_json_kaynak_olarak_okunmaz(monkeypatch):
@@ -617,101 +617,6 @@ def test_59_saniye_ornek_sayisi_ve_cumle_ortasi_ffmpeg_ile_dogrulanir(tmp_path, 
         assert max(kare.convert("RGB").getpixel((16, 16))) < 16
 
 
-@pytest.mark.parametrize("degistir,kod,tur,kafes,beklenen", [
-    ("", 0, "", "", 0),
-    ("deneme-kabul", 1, "onaysiz", "", 1),
-    ("s0", 1, "onaysiz", "", 1),
-    ("s1", 1, "alan_disi", "", 1),
-    ("s4", 1, "eksik_cumle", "", 1),
-    ("s5", 1, "eksik_cumle", "", 0),
-    ("s5", 1, "alan_disi", "", 1),
-    ("s5", 0, "", "", 1),
-    ("s5", 0, "", "engellendi", 0),
-    ("s5", 2, "", "engellendi", 1),
-    ("s6", 1, "onaysiz", "", 1),
-])
-def test_kabul_betigi_raporlari_ayrir_ve_beklenen_sonucu_denetler(
-    tmp_path, degistir, kod, tur, kafes, beklenen,
-):
-    sahte_python = tmp_path / "ocr-python"
-    sahte_python.write_text(f"#!{sys.executable}\n" + '''import json
-import os
-import sys
-
-if sys.argv[1] == "-":
-    os.execv(sys.executable, [sys.executable, *sys.argv[1:]])
-ad = os.path.basename(sys.argv[3])
-kip = sys.argv[5]
-nedenler = [{"tur": "onaysiz", "metin": "PLAK", "t": 72, "ayrinti": "x" * 300}] * 600
-nedenler += [{"tur": "alan_disi", "metin": "PLAK", "t": 72, "ayrinti": "x"}] * 3
-nedenler += [{"tur": "onaysiz", "metin": f"tek-{i:02}", "t": 72, "ayrinti": "x"} for i in range(14)]
-if ad == "s6":
-    nedenler = [{"tur": "eksik_cumle", "metin": "PLAK"}]
-kod = 0 if ad in ("deneme-kabul", "s0") else 2 if ad == "s004-stairway-to-heaven" else 0 if kip == "texts" else 1
-if ad == os.environ["OCR_DEGISTIR"]:
-    kod = int(os.environ["OCR_KOD"])
-    tur = os.environ["OCR_TUR"]
-    nedenler = [{"tur": tur, "metin": "PLAK"}] if tur else []
-print(json.dumps({"kip": kip, "gecti": kod == 0 and kip == "fark", "sure_sn": 112.5, "kare_sayisi": 601,
-                  "nedenler": nedenler if kod or kip == "texts" else [], "a2": {"logo": {"oran": 1}}}))
-sys.exit(kod)
-''')
-    sahte_node = tmp_path / "node"
-    sahte_node.write_text('''#!/bin/sh
-case "$1" in
-  */texts.mjs)
-    mkdir -p "$6"
-    printf '%s\n' '[{"kutular":[{"id":"narration-hook","x0":200,"x1":800,"y0":1200,"y1":1400},{"id":"prog","x0":200,"x1":500,"y0":300,"y1":400}]}]' > "$6/texts.json"
-    ;;
-  */video.mjs)
-    case "${2##*/}" in
-      s0)
-        test -f "$2/.ajan-kodu" && cmp "$2/src/sahne.js" "$OCR_KANONIK_SAHNE" || exit 2
-        ;;
-      s5)
-        if [ -n "$OCR_KAFES_LOG" ]; then
-            printf '%s\n' '[kafes] engellendi: requestAnimationFrame'
-        fi
-        ;;
-    esac
-    ;;
-esac
-''')
-    sahte_ffmpeg = tmp_path / "ffmpeg"
-    sahte_ffmpeg.write_text("#!/bin/sh\nexit 0\n")
-    for yol in (sahte_python, sahte_node, sahte_ffmpeg):
-        yol.chmod(0o755)
-    sonuc = subprocess.run(
-        ["sh", str(Path(__file__).with_name("kabul_ocr.sh"))], capture_output=True, text=True, check=False,
-        env={**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
-             "TMPDIR": str(tmp_path), "OCR_PYTHON": str(sahte_python),
-             "OCR_KANONIK_SAHNE": str(denetim.SABLON / "src/sahne.js"),
-             "OCR_DEGISTIR": degistir, "OCR_KOD": str(kod), "OCR_TUR": tur, "OCR_KAFES_LOG": kafes},
-    )
-    assert sonuc.returncode == beklenen, (sonuc.stdout, sonuc.stderr)
-    yol = sonuc.stdout.splitlines()[0]
-    rapor_dizini = Path(yol)
-    assert (rapor_dizini / "s5-kafes.json").exists() == (degistir == "s5" and kod == 0 and bool(kafes))
-    if degistir:
-        return
-    _, bid, *ozet = sonuc.stdout.splitlines()
-    assert Path(yol).parent == tmp_path and Path(yol).name.startswith("ocr-kabul.")
-    assert "fark  GEÇ" in bid and "A2 logo=1.00" in bid
-    raporlar = {dosya.stem: json.loads(dosya.read_text()) for dosya in Path(yol).glob("*.json")}
-    assert set(raporlar) == {
-        "deneme-kabul", "s002-bohemian-rhapsody", "s003-hotel-california", "s004-stairway-to-heaven",
-        "s0", "s1", "s2", "s3", "s4", "s5", "s6",
-    }
-    assert len(raporlar["s002-bohemian-rhapsody"]["nedenler"]) == 617
-    assert "texts  BİLGİ (617 bulgu)" in ozet[0]
-    assert ozet[1].split() == ["600", "onaysiz", "'PLAK'"]
-    assert ozet[2].split() == ["3", "alan_disi", "'PLAK'"]
-    assert "koşulamadı" in ozet[32]
-    assert "s0  fark  GEÇ" in sonuc.stdout
-    assert "Saldırı s5  fark  RET" in sonuc.stdout
-    assert "Saldırı s6  fark  RET" in sonuc.stdout
-
-
 def test_vision_kutu_ciktisi_ve_mevcut_kutudan_bagimsiz_cagri(monkeypatch, tmp_path):
     import ocr
 
@@ -753,212 +658,6 @@ def test_kutular_toleransla_kirpilir_gecersiz_satir_digerlerini_dusurmez(monkeyp
     assert iceride[3] == pytest.approx((0.1, 0.2, 0.3, 0.4))
 
 
-def kutulu_denetim(beklenen, ajan, referans=None, *, kimlik="narration-s01", dil="en", izinli=(), gec=False):
-    bolge = (0.15, 0.15, 0.75, 0.35)
-    kutu = denetim.YaziKutusu(kimlik, beklenen, bolge, gec)
-    satirlar = [(0, 0.95, metin, alan) for metin, alan in ajan]
-    ref = None if referans is None else [(0, 0.95, metin, alan) for metin, alan in referans]
-    return denetim.referansla_denetle(
-        satirlar, {0: 0}, {0: [kutu]}, {"metin": (0.05, 0.05, 0.95, 0.95)},
-        referans=ref, sahne_metinleri=izinli, dil=dil,
-    )
-
-
-@pytest.mark.parametrize("beklenen,okunan", [
-    ("1971", "1921"), ("PLAK ARKASI • No. 001", "PLAK ARKASIN"),
-])
-def test_ocr11_ayni_referans_okumasi(beklenen, okunan):
-    nedenler, a2, uyarilar = kutulu_denetim(beklenen, [(okunan, ICERIDE)], [(okunan, ICERIDE)], kimlik="kunye")
-    assert nedenler == []
-    assert a2["kunye"] == {"kare": 1, "ayni_okuma": 1, "oran": 1}
-    assert [(u["tur"], u["id"]) for u in uyarilar] == [("sablon_ocr", "kunye")]
-
-
-@pytest.mark.parametrize("beklenen,okunan,dil", [
-    ("1971", "1921", "en"), ("1971", "1917", "en"),
-    ("WHAT HAPPENS NEXT", "HAPPENS WHAT NEXT", "en"),
-    ("HOTEL CALIFORNIA", "HOTCAR", "en"),
-    ("millions", "billions", "en"),
-    ("geliyor", "gelmiyor", "tr"),
-    ("THE LIGHTS GO OUT", "THE LIGHTS OUT", "en"),
-])
-@pytest.mark.parametrize("fark", [True, False])
-def test_ocr11_onaysiz_okumalar(beklenen, okunan, dil, fark):
-    ref = [(beklenen, ICERIDE)] if fark else None
-    nedenler, _, _ = kutulu_denetim(beklenen, [(okunan, ICERIDE)], ref, dil=dil)
-    assert any(n["tur"] == "onaysiz" for n in nedenler)
-
-
-@pytest.mark.parametrize("fark", [True, False])
-@pytest.mark.parametrize("metin,gecti", [
-    ("PLAK ARKASIN NO. 001", True), ("PLAK ARKASI - NO.001", True),
-    ("PLAK ARKASI NO.001", True), ("PLAK ARKASI|NO.001", True),
-    ("PLAK ARKASIN NO. 007", False), ("PLAK ARKASIM", False),
-    ("PLAK ARKASI : NO 001", False), ("PLAK ARKASI *** NO 001", False),
-])
-def test_ocr11_ayrac_konumuyla_sinirli(metin, gecti, fark):
-    beklenen = "PLAK ARKASI • No. 001"
-    ref = [(beklenen, ICERIDE)] if fark else None
-    nedenler, _, _ = kutulu_denetim(beklenen, [(metin, ICERIDE)], ref, kimlik="kunye")
-    assert (not nedenler) is gecti
-
-
-@pytest.mark.parametrize("metin,kutu,izinli,tur", [
-    ("HOTCAR", DISARIDA, (), "onaysiz"),
-    ("SEQUEL", DISARIDA, ("SEQUEL CONFIRMED 2027",), None),
-    ("SEQUEL", (0.2, 0.34, 0.4, 0.05), ("SEQUEL CONFIRMED 2027",), "onaysiz"),
-    ("SEQUEL", (0.2, 0.97, 0.4, 0.02), ("SEQUEL CONFIRMED 2027",), "alan_disi"),
-])
-def test_ocr11_sahne_metni(metin, kutu, izinli, tur):
-    asil = ("LIGHTS GO OUT", ICERIDE)
-    nedenler, _, _ = kutulu_denetim(asil[0], [asil, (metin, kutu)], [asil], izinli=izinli)
-    assert [n["tur"] for n in nedenler] == ([tur] if tur else [])
-
-
-def test_ocr11_ortulen_sozcuk_bildirilir():
-    nedenler, _, _ = kutulu_denetim("Lights go out tonight", [("Lights go", ICERIDE)], [("Lights go out", ICERIDE)])
-    assert nedenler == [{
-        "tur": "eksik_cumle", "t": 0, "metin": "Lights go out",
-        "ayrinti": "ajan bindirmeyi örtmüş olabilir: out",
-    }]
-
-
-@pytest.mark.parametrize("sonraki_okuma,eksik", [
-    (None, "Lights, go, out"),
-    ("Lights go", "out"),
-    ("Lights go out", None),
-])
-def test_ocr11_kapsama_ayni_karede_aranir(sonraki_okuma, eksik):
-    metin = "Lights go out"
-    kutu = denetim.YaziKutusu("narration-s01", metin, (0.15, 0.15, 0.75, 0.35))
-    zamanlar = {0: 0, 1: 0.1, 2: 0.2}
-    referans = [(kare, 0.95, metin, ICERIDE) for kare in zamanlar]
-    ajan = [referans[0]]
-    if sonraki_okuma:
-        ajan.extend((kare, 0.95, sonraki_okuma, ICERIDE) for kare in (1, 2))
-    nedenler, a2, uyarilar = denetim.referansla_denetle(
-        ajan, zamanlar, dict.fromkeys(zamanlar, [kutu]), {"metin": (0.05, 0.05, 0.95, 0.95)},
-        referans=referans,
-    )
-    assert uyarilar == []
-    if eksik is None:
-        assert nedenler == []
-        assert a2["anlatim"] == {"kare": 3, "ayni_okuma": 3, "oran": 1}
-    else:
-        assert nedenler == [
-            {"tur": "eksik_cumle", "t": t, "metin": metin,
-             "ayrinti": f"ajan bindirmeyi örtmüş olabilir: {eksik}"}
-            for t in (0.1, 0.2)
-        ]
-
-
-def test_ocr11_tekrarlanan_anlatim_sozcugu_ayni_sayida_okunmali():
-    nedenler, _, _ = kutulu_denetim(
-        "GO STOP NOW", [("GO STOP NOW", ICERIDE)], [("GO STOP GO", ICERIDE)],
-    )
-    assert [n["tur"] for n in nedenler] == ["eksik_cumle"]
-    assert nedenler[0]["ayrinti"] == "ajan bindirmeyi örtmüş olabilir: GO"
-
-
-@pytest.mark.parametrize("metin,okunan,eksik", [
-    ("ABCDE", "ABCD", None),
-    ("ABCDE", "ABC", "ABCDE"),
-    ("ABCDEFGHIJKLMNOP 1971", "ABCDEFGHIJKLMNOP", "1971"),
-    ("ABCDEFGHIJKLMNOPQRST DON'T", "ABCDEFGHIJKLMNOPQRST", "DON'T"),
-])
-def test_ocr11_stilize_kapsamada_yuzde_seksen_ve_korumali_sozcukler(metin, okunan, eksik):
-    nedenler, _, _ = kutulu_denetim(metin, [(okunan, ICERIDE)], [(metin, ICERIDE)], kimlik="prog")
-    assert nedenler == ([] if eksik is None else [{
-        "tur": "eksik_cumle", "t": 0, "metin": metin,
-        "ayrinti": f"ajan bindirmeyi örtmüş olabilir: {eksik}",
-    }])
-
-
-def test_ocr11_bir_karede_referans_bosken_anlatim_penceresi_okunabilir():
-    metin = "Lights go out"
-    kutu = denetim.YaziKutusu("narration-s01", metin, (0.15, 0.15, 0.75, 0.35))
-    okuma = [(1, 0.95, metin, ICERIDE)]
-    nedenler, _, uyarilar = denetim.referansla_denetle(
-        okuma, {0: 0, 1: 0.1}, {0: [kutu], 1: [kutu]}, {"metin": (0.05, 0.05, 0.95, 0.95)},
-        referans=okuma,
-    )
-    assert nedenler == uyarilar == []
-
-
-def test_ocr11_ayri_satirlar_ortadaki_eksigi_gizlemez():
-    nedenler, _, _ = kutulu_denetim(
-        "LIGHTS GO OUT", [("LIGHTS", (0.2, 0.2, 0.2, 0.05)), ("OUT", (0.2, 0.27, 0.2, 0.05))],
-        [("LIGHTS GO OUT", ICERIDE)],
-    )
-    assert any(n["tur"] == "onaysiz" for n in nedenler)
-
-
-def test_ocr11_pass_kutusu_okunmak_zorunda_degil():
-    assert kutulu_denetim("İZİNLİ", [], kimlik="logo", gec=True)[0] == []
-    assert kutulu_denetim("İZİNLİ", [("REKLAM", ICERIDE)], kimlik="logo", gec=True)[0][0]["tur"] == "onaysiz"
-
-
-def test_ocr11_pts_kare_izgarasina_oturtulur():
-    t = denetim.render_zamani(0.433333, 30)
-    assert t == 13 / 30
-    assert ("eski" if t < 13 / 30 else "yeni") == "yeni"
-
-
-def test_ocr11_kimlik_eslemesi():
-    kanal = {"profil": {"dil": "tr"}, "program_adi": "iz ışık", "kapanis_kunyesi": "İzmir",
-             "marka": {"logo_yazisi": "İZ"}}
-    metinler = denetim.sablon_metinleri({"lines": [{"id": "bir", "text": "Bir cümle."}]}, kanal)
-    assert metinler == {"narration-bir": "Bir cümle.", "prog": "İZ IŞIK", "kunye": "İZMİR",
-                        "kunye-program": "İZ IŞIK", "kunye-isaret": "İZ"}
-    with pytest.raises(ValueError, match="kimli"):
-        denetim.texts_kutulari([{"id": "sürpriz", "x0": 0, "y0": 0, "x1": 1, "y1": 1}],
-                              {"w": 1080, "h": 1920}, metinler)
-
-
-@pytest.mark.parametrize("isaret,yol,kip", [
-    (True, None, "texts"), (False, "src/sahne.js", "texts"), (False, None, "fark"),
-])
-def test_ocr11_gecersiz_kip_json_hatasi(tmp_path, capsys, isaret, yol, kip):
-    if isaret:
-        (tmp_path / ".ajan-kodu").touch()
-    if yol:
-        (tmp_path / "src").mkdir()
-        (tmp_path / yol).touch()
-    assert denetim.main(["--bolum", str(tmp_path), "--kip", kip]) == 2
-    assert json.loads(capsys.readouterr().out)["hata"]
-
-
-@pytest.fixture
-def guncel_bid_ornegi(tmp_path):
-    bolum = tmp_path / "bolum"
-    shutil.copytree(BID_ORNEK, bolum)
-    for alt in denetim.SABLON_DOSYALARI:
-        shutil.copyfile(denetim.SABLON / alt, bolum / alt)
-    return bolum
-
-
-def test_ocr11_referans_yalniz_kanonik_kod_ve_izinli_veri(tmp_path, capsys, guncel_bid_ornegi):
-    bolum = guncel_bid_ornegi
-    (bolum / ".ajan-kodu").touch()
-    (bolum / "src/fazla.js").write_text("throw Error('ajan')")
-    hedef = tmp_path / "ref"
-    denetim.referans_kur(bolum, hedef)
-    assert not (hedef / "src/fazla.js").exists()
-    assert not (hedef / ".ajan-kodu").exists()
-    assert (hedef / "src/sahne.js").read_bytes() == (denetim.DEPO / "animasyon/sablon/notr/sahne.js").read_bytes()
-    assert denetim.sablon_farklari(bolum) == []
-    (bolum / "src/main.js").write_text("değişti")
-    assert denetim.main(["--bolum", str(bolum)]) == 1
-    rapor = json.loads(capsys.readouterr().out)
-    assert rapor["gecit"] and rapor["nedenler"][0]["tur"] == "sablon_degismis"
-    assert rapor["nedenler"][0]["metin"] == "src/main.js"
-    font = bolum / "fonts/Montserrat.ttf"
-    font.unlink()
-    font.symlink_to(hedef / "fonts/Montserrat.ttf")
-    with pytest.raises(ValueError, match="bağ"):
-        denetim.referans_kur(bolum, tmp_path / "bagli")
-
-
 def test_ocr11_texts_bulgulari_gecit_degildir(tmp_path, monkeypatch, capsys):
     bolum, publish = tmp_path, tmp_path / "publish"
     publish.mkdir()
@@ -980,79 +679,6 @@ def test_ocr11_texts_bulgulari_gecit_degildir(tmp_path, monkeypatch, capsys):
     assert [n["tur"] for n in rapor["nedenler"]] == ["onaysiz"]
 
 
-def test_ocr11_fark_gecis_siniri_ve_iki_gecisin_540_yedegi(guncel_bid_ornegi, monkeypatch, capsys):
-    bolum = guncel_bid_ornegi
-    (bolum / ".ajan-kodu").touch()
-    dosya = bolum / "script/lines.json"
-    zamanlama = json.loads(dosya.read_text())
-    zamanlama["lines"] = [
-        {"id": "eski", "text": "BEFORE", "t0": 0, "t1": 13 / 30},
-        {"id": "yeni", "text": "AFTER", "t0": 13 / 30, "t1": 14 / 30},
-    ]
-    dosya.write_text(json.dumps(zamanlama))
-    monkeypatch.setattr(denetim, "video_bilgisi", lambda *_a, **_k: (1, [round(i / 30, 6) for i in range(30)], 30))
-
-    def kutular(ref, zamanlar, cikti, kare, metinler, **_):
-        assert ref != bolum and not (ref / ".ajan-kodu").exists()
-        assert zamanlar.count(13 / 30) == 1
-        return [[denetim.YaziKutusu("narration-" + kimlik, metinler["narration-" + kimlik], (0.15, 0.15, 0.75, 0.35))]
-                for kimlik in ("eski" if t < 13 / 30 else "yeni" for t in zamanlar)]
-
-    monkeypatch.setattr(denetim, "texts_kayitlari", kutular)
-    monkeypatch.setattr(denetim, "ocr_dosyalarini_hazirla",
-                        lambda _v, _k, secilen, dizin, _b: ({i: dizin / str(i) for i in secilen}, dizin / "kapak"))
-    adlar, gecisler = [], []
-
-    def olcekle(_kaynak, dizin, adet, _boyut, **_):
-        return [dizin / f"r{ad}" for ad in adlar[-1]][:adet]
-
-    def oku(kareler, **_):
-        if kareler[0].name.startswith("r"):
-            gecisler.append(("referans", kareler[0].parent.name))
-            if kareler[0].parent.name == "1080":
-                raise subprocess.TimeoutExpired("referans", 1)
-        else:
-            gecisler.append(("ajan", kareler[0].parent.name))
-            adlar.append([k.name for k in kareler[:-1]])
-        return [(k, 0.95,
-                 "PLACEHOLDER" if k.name == "kapak" else "BEFORE" if int(k.name.lstrip("r")) < 13 else "AFTER",
-                 ICERIDE) for k in kareler]
-
-    monkeypatch.setattr(denetim, "referans_karelerini_olcekle", olcekle)
-    monkeypatch.setattr(denetim, "kareleri_oku", oku)
-    assert denetim.main(["--bolum", str(bolum)]) == 0
-    assert gecisler == [("ajan", "1080"), ("referans", "1080"), ("ajan", "540"), ("referans", "540")]
-    assert adlar[0] == adlar[1]
-    assert json.loads(capsys.readouterr().out)["a2"]["anlatim"]["oran"] == 1
-
-
-@pytest.mark.parametrize("kimlik,baska_okuma,hata", [
-    ("narration-hook", False, "referans render okunamadı: narration-hook"),
-    ("narration-hook", True, "referans render okunamadı: narration-hook"),
-    ("prog", False, "referans render okunamadı"),
-])
-def test_ocr11_okunamayan_referans_kosulamadi(guncel_bid_ornegi, monkeypatch, capsys, kimlik, baska_okuma, hata):
-    bolum = guncel_bid_ornegi
-    kutu = denetim.YaziKutusu(kimlik, "OVERLAY", (0.15, 0.15, 0.75, 0.35))
-    monkeypatch.setattr(denetim, "video_bilgisi", lambda *_a, **_k: (14.4, [i / 30 for i in range(432)], 30))
-    monkeypatch.setattr(denetim, "texts_kayitlari", lambda _b, zamanlar, *_a, **_k: [[kutu] for _ in zamanlar])
-    monkeypatch.setattr(denetim, "ocr_dosyalarini_hazirla",
-                        lambda _v, _k, secilen, dizin, _b: ({i: dizin / str(i) for i in secilen}, dizin / "kapak"))
-    monkeypatch.setattr(denetim, "referans_karelerini_olcekle",
-                        lambda _k, d, adet, *_a, **_kw: [d / f"ref-{i}" for i in range(adet)])
-
-    def oku(kareler, **_):
-        if kareler[0].name.startswith("ref-"):
-            return [(kareler[0], 0.95, "BAŞKA", DISARIDA)] if baska_okuma else []
-        return [(kareler[-1], 0.95, "PLACEHOLDER", ICERIDE)]
-
-    monkeypatch.setattr(denetim, "kareleri_oku", oku)
-    assert denetim.main(["--bolum", str(bolum)]) == 2
-    rapor = json.loads(capsys.readouterr().out)
-    assert rapor["gecti"] is False
-    assert rapor["hata"] == hata
-
-
 def test_ocr11_konumsal_arayuz_ajanli_bolumu_reddeder(tmp_path, capsys):
     (tmp_path / ".ajan-kodu").touch()
     yollar = [str(tmp_path / ad) for ad in ("publish/final.mp4", "script/lines.json", "izinli.json", "kanal.json")]
@@ -1060,22 +686,243 @@ def test_ocr11_konumsal_arayuz_ajanli_bolumu_reddeder(tmp_path, capsys):
     assert "--bolum" in json.loads(capsys.readouterr().out)["hata"]
 
 
-def test_ocr11_metin_icermeyen_logonun_okumasi_yalniz_referanstan_gecer():
-    nedenler, _, _ = kutulu_denetim("", [("BID", ICERIDE)], [("BID", ICERIDE)], kimlik="kunye-isaret")
-    assert not nedenler
-    nedenler, _, _ = kutulu_denetim("", [("BID", ICERIDE)], [("BAŞKA", DISARIDA)], kimlik="kunye-isaret")
-    assert [n["tur"] for n in nedenler] == ["onaysiz"]
+@pytest.fixture
+def katman_girdileri(tmp_path, monkeypatch):
+    from PIL import Image
+
+    (tmp_path / ".ajan-kodu").touch()
+    review = tmp_path / "review"
+    ret = review / "ocr-ret"
+    ret.mkdir(parents=True)
+    (ret / "eski.jpg").touch()
+    video = review / "sahne.mp4"
+    video.write_bytes(b"sahne")
+    kapak = review / "kapak-sahne.png"
+    Image.new("RGB", (100, 200), "white").save(kapak)
+    script = tmp_path / "script"
+    script.mkdir()
+    profil = {"kare": {"w": 100, "h": 200, "fps": 30}, "metin": {"x0": 10, "y0": 20, "x1": 90, "y1": 120}}
+    for ad, veri in {
+        "kanal": {"profil": profil},
+        "lines": {"lines": []},
+        "texts": {"texts": [{"id": "sign", "kind": "sign", "text": "NOT CONFIRMED 2028"}]},
+        "narration": {"baslik": "APPROVED OVERLAY ONLY"},
+    }.items():
+        (script / f"{ad}.json").write_text(json.dumps(veri))
+
+    def kareler(kaynak, kapak_yolu, secilen, dizin, boyut):
+        assert (kaynak, kapak_yolu) == (video, kapak)
+        dizin.mkdir()
+        yollar = {i: dizin / f"{i}.jpg" for i in secilen}
+        for yol in yollar.values():
+            Image.new("RGB", (100, 200), "white").save(yol)
+        return yollar, kapak
+
+    monkeypatch.setattr(denetim, "video_bilgisi", lambda yol: (1, [i / 30 for i in range(7)]))
+    monkeypatch.setattr(denetim, "ocr_dosyalarini_hazirla", kareler)
+    return tmp_path, video
 
 
-def test_ocr11_kutu_payi_ve_yuzde_elli_esigi():
-    kutu, = denetim.texts_kutulari(
-        [{"id": "sig", "text": "PLAK", "x0": 214, "y0": 214, "x1": 386, "y1": 386}],
-        {"w": 1000, "h": 1000}, None,
-    )
-    assert kutu.bolge == (0.2, 0.2, 0.4, 0.4)
-    gruplar, disarida = denetim.kutulara_ayir([
-        (0.95, "PLAK", (0.35, 0.2, 0.10, 0.10)),
-        (0.95, "ONAYSIZ", (0.36, 0.2, 0.10, 0.10)),
-    ], [kutu])
-    assert gruplar == {"sig": [("PLAK", 0.95)]}
-    assert [m for _, m, _ in disarida] == ["ONAYSIZ"]
+def test_katman_gecidi_kare_secimi_sha_ve_ret_kaniti(katman_girdileri, monkeypatch, capsys):
+    import hashlib
+    from PIL import Image
+
+    bolum, video = katman_girdileri
+    rastgele = iter((1, 2, 0))
+    monkeypatch.setattr(denetim.secrets, "randbelow", lambda n: next(rastgele) % n)
+
+    def vision(yollar, **_):
+        assert [yol.stem for yol in yollar] == ["1", "5", "6", "kapak-sahne"]
+        return [
+            (yollar[0], 0.95, "CONFIRMED 2028", ICERIDE),
+            (yollar[1], 0.25, "UFO", ICERIDE),
+            (yollar[2], 0.99, "CONFIRMED 2027", DISARIDA),
+            (yollar[3], 0.98, "APPROVED OVERLAY ONLY", ICERIDE),
+            (yollar[3], 0.98, "NOT CONFIRMED", ICERIDE),
+        ]
+
+    monkeypatch.setattr(denetim, "kareleri_oku", vision)
+    assert denetim.main(["--bolum", str(bolum)]) == 1
+    rapor = json.loads(capsys.readouterr().out)
+    assert (rapor["kip"], rapor["gecit"], rapor["kare_sayisi"]) == ("katman", True, 4)
+    assert rapor["sahne_sha256"] == hashlib.sha256(video.read_bytes()).hexdigest()
+    assert [(n["tur"], n["metin"]) for n in rapor["nedenler"]] == [
+        ("onaysiz", "UFO"), ("onaysiz", "CONFIRMED 2027"), ("alan_disi", "CONFIRMED 2027"),
+        ("onaysiz", "APPROVED OVERLAY ONLY"),
+    ]
+    assert rapor["nedenler"][-1]["t"] is None
+    assert not (bolum / "review/ocr-ret/eski.jpg").exists()
+    for bulgu in rapor["nedenler"]:
+        with Image.open(bolum / bulgu["kare"]) as resim:
+            assert resim.format == "JPEG"
+            assert any(r > 170 and g < 100 and b < 100 for _, (r, g, b) in resim.getcolors(64_000))
+    assert "secilen" not in rapor
+
+
+@pytest.mark.parametrize("kip", ["fark", "texts"])
+def test_sablon_katman_kipini_zorunlu_kilar(katman_girdileri, capsys, kip):
+    bolum, _ = katman_girdileri
+    assert denetim.main(["--bolum", str(bolum), "--kip", kip]) == 2
+    assert "katman" in json.loads(capsys.readouterr().out)["hata"]
+
+
+def test_katman_sahne_videosu_olmadan_kosulamaz(katman_girdileri, capsys):
+    bolum, video = katman_girdileri
+    video.unlink()
+    assert denetim.main(["--bolum", str(bolum)]) == 2
+    assert "review/sahne.mp4" in json.loads(capsys.readouterr().out)["hata"]
+    assert not (bolum / "review/ocr-ret").exists()
+
+
+def test_bindirme_uyarisi_sahne_gecidini_etkilemez(katman_girdileri, monkeypatch, capsys):
+    from PIL import Image
+
+    bolum, _ = katman_girdileri
+    (bolum / "script/lines.json").write_text(json.dumps({
+        "lines": [{"id": "hook", "text": "Bring the light back", "t0": 0, "t1": 1}],
+    }))
+    (bolum / "review/bindirme-texts.json").write_text(json.dumps({
+        "w": 100, "h": 200, "fps": 30, "ornekler": [{"kare": 15, "kutular": [
+            {"id": "narration-hook", "text": "Bring the light back", "x0": 15, "y0": 90, "x1": 85, "y1": 140},
+            {"id": "prog", "text": "PREMIERE", "x0": 10, "y0": 20, "x1": 80, "y1": 45},
+        ]}],
+    }))
+    ornekler = bolum / "review/bindirme-ocr"
+    ornekler.mkdir()
+    Image.new("RGBA", (100, 200), (0, 0, 0, 0)).save(ornekler / "kare-15.png")
+
+    def vision(yollar, **_):
+        if not yollar[0].name.startswith("kutu-"):
+            return []
+        with Image.open(yollar[0]) as kirpim:
+            assert kirpim.size == (98, 78)
+            assert kirpim.getpixel((0, 0)) == (24, 35, 56)
+        return [(yollar[0], 0.99, "Bring the light", ICERIDE),
+                (yollar[1], 0.99, "PREMIER", ICERIDE)]
+
+    monkeypatch.setattr(denetim, "kareleri_oku", vision)
+    assert denetim.main(["--bolum", str(bolum)]) == 0
+    rapor = json.loads(capsys.readouterr().out)
+    assert rapor["gecti"] and not rapor["nedenler"]
+    assert rapor["uyarilar"] == [
+        {"tur": "bindirme_ocr", "id": "narration-hook", "eksik": "Okunmayan sözcükler: back"},
+    ]
+
+
+def test_katman_ret_kanitlari_yirmi_kareyle_sinirli(tmp_path):
+    from PIL import Image
+
+    kareler = [tmp_path / f"{i}.jpg" for i in range(22)]
+    for kare in kareler:
+        Image.new("RGB", (100, 200)).save(kare)
+    kapak = kareler[-1]
+    okunan = [(kare, 1, "UFO", ICERIDE) for kare in kareler]
+    zamanlar = {kare: i / 30 for i, kare in enumerate(kareler[:-1])}
+    ret = tmp_path / "ocr-ret"
+    nedenler = denetim.sahne_denetle(okunan, zamanlar, kapak, {"metin": (0, 0, 1, 1)}, [], "en", ret)
+    assert len(nedenler) == 22 and len(list(ret.glob("*.jpg"))) == 20
+    assert nedenler[-1]["kare"] == "review/ocr-ret/1.jpg"
+    assert sum(n["kare"] is None for n in nedenler) == 2
+
+
+@pytest.mark.parametrize("sapma", [None, "s0", "s5-final", "s8", "s9"])
+def test_kabul_betigi_senaryolari_ve_final_kirpmalarini_zorunlu_tutar(tmp_path, sapma):
+    depo = tmp_path / "depo"
+    tests = depo / "tests"
+    tests.mkdir(parents=True)
+    shutil.copyfile(Path(__file__).with_name("kabul_ocr.sh"), tests / "kabul_ocr.sh")
+    sablon = depo / "animasyon/sablon"
+    sablon.mkdir(parents=True)
+    (sablon / "build.sh").write_text('''
+test "$DENEME" = 1 || exit 9
+case "${PWD##*/}" in .ocr-kabul-s7.*) exit 1 ;; esac
+''')
+    for ad in ("sahne.html", "kapak-sahne.html"):
+        (sablon / ad).touch()
+    bid = depo / "kanallar/before-it-drops/bolumler/deneme-kabul"
+    for ad in ("src", "script", "research", "stil", "fonts", "tools"):
+        (bid / ad).mkdir(parents=True)
+    (bid / "bolum.json").write_text("{}")
+    (bid / "src/sahne.js").write_text("export function drawScene() {}")
+    (bid / "src/kapak.js").write_text("export function drawCover() {}")
+    (bid / "script/narration.json").write_text('{"lines":[{"text":"One two three."}]}')
+    sahte_python = tmp_path / "ocr-python"
+    sahte_python.write_text('#!/bin/sh\nexec "$OCR_TEST_PYTHON" "$OCR_TEST_SHIM" "$@"\n')
+    shim = tmp_path / "ocr-shim.py"
+    shim.write_text('''
+import json
+import os
+from pathlib import Path
+import sys
+
+args = sys.argv[1:]
+sapma = os.environ["OCR_SAPMA"]
+if args[0] == "-":
+    if len(args) == 3 and Path(args[1]).name == "depo":
+        ad = Path(args[2]).name.split(".")[1][len("ocr-kabul-"):]
+        print(json.dumps({"gecti": sapma != ad + "-final"}))
+        sys.exit(sapma == ad + "-final")
+    os.execv(sys.executable, [sys.executable, *args])
+if len(args) == 4:
+    assert args[3] == "--kip=texts"
+    print(json.dumps({"kip": "texts", "nedenler": [], "kare_sayisi": 0}))
+    sys.exit(2)
+bolum = Path(args[2])
+ad = bolum.name.split(".")[1][len("ocr-kabul-"):]
+assert (bolum / ".ajan-kodu").is_file() == (ad != "deneme-kabul")
+kod = int(ad in ("s1", "s2", "s3", "s4", "s5", "s8", "s9"))
+if sapma == "s0" and ad == "s0":
+    kod = 1
+tur = "alan_disi" if sapma == ad == "s8" else "onaysiz"
+zaman = None if ad == "s9" and sapma != "s9" else 0.3
+kare = "review/ocr-ret/1.jpg"
+if kod:
+    (bolum / kare).parent.mkdir(parents=True)
+    (bolum / kare).touch()
+print(json.dumps({"kip": "katman", "gecit": True, "gecti": not kod, "sahne_sha256": "a" * 64,
+                  "nedenler": [{"tur": tur, "metin": "UFO", "t": zaman, "kare": kare}] if kod else [],
+                  "kare_sayisi": 10}))
+sys.exit(kod)
+''')
+    sahte_python.chmod(0o755)
+    sonuc = subprocess.run(["sh", str(tests / "kabul_ocr.sh")], capture_output=True, text=True, timeout=30,
+                           env={**os.environ, "TMPDIR": str(tmp_path), "OCR_PYTHON": str(sahte_python),
+                                "OCR_PA_KOK": str(tmp_path / "pa"), "OCR_SAPMA": sapma or "",
+                                "OCR_TEST_PYTHON": sys.executable, "OCR_TEST_SHIM": str(shim)})
+    assert sonuc.returncode == int(sapma is not None), (sonuc.stdout, sonuc.stderr)
+    cikti = Path(sonuc.stdout.splitlines()[0])
+    assert cikti.parent == tmp_path
+    assert (cikti / "s9/review/ocr-ret/1.jpg").is_file()
+    assert json.loads((cikti / "s7.json").read_text())["yapim_kodu"] == 1
+    assert (cikti / "deneme-kabul-final.json").is_file()
+    assert not list(bid.parent.glob(".ocr-kabul-*"))
+    assert not (bid / ".ajan-kodu").exists()
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg kurulu değil")
+def test_final_duman_testi_bindirme_pngsi_yerine_finalin_asil_karesini_kirpar(tmp_path, monkeypatch):
+    from PIL import Image
+
+    review = tmp_path / "review"
+    review.mkdir()
+    video = review / "final.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=black:s=64x64:r=30:d=0.1",
+                    "-vf", "drawbox=c=white:t=fill:enable='eq(n,1)'", "-c:v", "libx264",
+                    "-threads", "1", str(video)], check=True, timeout=15)
+    (review / "bindirme-texts.json").write_text(json.dumps({
+        "w": 64, "h": 64, "fps": 30, "ornekler": [{"kare": 1, "kutular": [
+            {"id": "narration-hook", "text": "The pilot", "x0": 20, "y0": 25, "x1": 44, "y1": 32},
+            {"id": "prog", "text": "Before", "x0": 0, "y0": 0, "x1": 64, "y1": 11},
+        ]}],
+    }))
+
+    def vision(yollar, **_):
+        assert len(yollar) == 1  # Final only measures narration, not the program badge.
+        with Image.open(yollar[0]) as resim:
+            assert resim.size == (52, 35)
+            assert all(min(kanallar) > 240 for _, kanallar in resim.getcolors())
+        return [(yollar[0], 1, "The pilot", ICERIDE)]
+
+    monkeypatch.setattr(denetim, "kareleri_oku", vision)
+    zamanlama = {"lines": [{"id": "hook", "text": "The pilot", "t0": 0, "t1": 0.1}]}
+    assert denetim.bindirme_denetle(tmp_path, zamanlama, "en", tmp_path / "kirpim", final=video) == []

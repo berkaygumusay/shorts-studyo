@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { checkBoxes as inspect, loadProfile } from '../textcheck.mjs';
+import { checkBoxes as inspect, loadProfile, ocrKareleri } from '../textcheck.mjs';
 
 const box = (id, x0, y0, x1, y1, pass = false) => ({ id, x0, y0, x1, y1, pass });
 const shorts = loadProfile(fileURLToPath(new URL('../../sablon/', import.meta.url)));
@@ -47,4 +47,11 @@ test('CLI help and missing arguments exit 2 without opening a browser', () => {
     assert.equal(result.status, 2, result.stderr);
     assert.match(result.stdout + result.stderr, /usage|kullanım/i);
   }
+});
+
+test('bindirme OCR her anlatım satırının orta karesini ve kararlı kapanışı seçer', () => {
+  const schedule = { dur: 5, fade: { t1: 4.2 }, lines: [
+    { t0: 0.1, t1: 1.6 }, { t0: 1.6, t1: 1.6333333333333333 }, { t0: 1.6333333333333333, t1: 3.5 },
+  ] };
+  assert.deepEqual(ocrKareleri(schedule, 30), [26, 48, 77, 141]);
 });

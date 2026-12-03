@@ -54,8 +54,8 @@ async function kafesliArac(b: AracOrtami, komut: string, argv: string[], cwd: st
   sinyal.throwIfAborted();
   const ayar = AracAyari.safeParse(bolumJsonOku(b.depo, "ayar.json")).data?.animasyon;
   const betik = path.basename(argv[0]!);
-  const gecisSayisi = betik === "ocr_metin_denetle.py" ? 2 : 1;
-  const sure = AbortSignal.timeout(Math.floor((ayar?.yapim_azami_sn ?? 3600) * gecisSayisi * 1000));
+  // Render'ın done satırı süreyi durdurmaz. Çalıştırıcı liderin ve stdio'nun kapanışını bekler.
+  const sure = AbortSignal.timeout(Math.floor((ayar?.yapim_azami_sn ?? 3600) * 1000));
   const birlesik = AbortSignal.any([sinyal, sure]);
   try {
     const sonuc = await b.calistirici(komut, argv, {
@@ -138,7 +138,7 @@ export function geciciOnizlemeBolumu<T>(depo: string, is: (dizin: string) => Pro
     const gercekKok = fs.realpathSync(kok);
     const ep = path.join(gercekKok, "kanallar", "onizleme", "bolumler", "onizleme");
     fs.mkdirSync(ep, { recursive: true });
-    const betikler = ["bindirme_kur.py", "katman.py", "factlint.py", "izgaracheck.py", "ortak.py", "motioncheck.py", "stil_oner.py", "stil_sec.py", "textcheck.mjs"];
+    const betikler = ["bekci.py", "bindirme_kur.py", "katman.py", "factlint.py", "izgaracheck.py", "ortak.py", "motioncheck.py", "stil_oner.py", "stil_sec.py", "textcheck.mjs"];
     if (yapimOut !== undefined) {
       betikler.push("teslimcheck.py");
       // Tam yapım bütün kapılarını çalıştırır. Stüdyo gerçek karışımı OCR sonrasına bırakır.
