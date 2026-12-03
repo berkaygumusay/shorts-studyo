@@ -313,8 +313,15 @@ struct GaleriEkrani: View {
                 onizlemeyiIste(AfisIstegi(rota: rota, klavye: false))
             }
         } else {
-            if fareRotasi == rota { fareRotasi = nil }
-            if afisIstegi?.rota == rota { onizlemeyiKapat() }
+            guard fareRotasi == rota else { return }
+            fareRotasi = nil
+            if onizlemeEtkin, let odak = afisOdagi {
+                if afisIstegi?.rota != odak || afisIstegi?.klavye != true {
+                    onizlemeyiIste(AfisIstegi(rota: odak, klavye: true))
+                }
+            } else if afisIstegi?.rota == rota {
+                onizlemeyiKapat()
+            }
         }
     }
 

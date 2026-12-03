@@ -137,7 +137,7 @@ func konumParcalari(rota: Rota, durum: DurumYaniti?, bolumler: KenarBolumleri,
     case .bolum(let kimlik):
         let bolum = animasyonBolumleri.first { $0.bolum == kimlik }
         let ad = konumBasligi(rota: rota, durum: durum, animasyonBolumleri: animasyonBolumleri)
-        return (ad, bolum.map { AnimasyonAsamasi(sunucu: $0.asama)?.ad ?? "Bilinmiyor" })
+        return (ad, bolum.map { AnimasyonAsamasi.gosterimAdi($0.asama) })
     case .kesif, .isKaydi, .paket:
         if let k = bolumler.tumu.first(where: { $0.rota == rota }) { return (k.ad, k.durum) }
         return (konumBasligi(rota: rota, durum: durum), nil)

@@ -366,11 +366,13 @@ public final class StudyoModeli {
         BolumOturumu(api: api, kimlik: kimlik, kanal: seciliKanal?.kimlik, etkin: animasyonOturumuEtkin(), kilit: { [weak self] in self?.kilitli ?? true })
     }
 
-    public func bolumYuklemeOturumu(_ kimlik: String) -> YuklemeOturumu {
+    public func bolumYuklemeOturumu(_ bolum: BolumOturumu) -> YuklemeOturumu {
+        let kimlik = bolum.kimlik
         let baglanti = AnimasyonKanalBaglantisi(api)
         let etkin = animasyonOturumuEtkin()
         return YuklemeOturumu(ad: kimlik, yetenekVar: { [weak self] in etkin() && self?.yetenek("uygulamadan_yukle") == true },
                              kilitli: { [weak self] in self?.kilitli ?? true }, eksikUcuGizle: true,
+                             paketEngeli: { bolum.youtubePaketGuncel ? nil : "Başarılı yapım ve güncel YouTube teslimi gerekli." },
                              oku: {
                                  await baglanti.iste { await $0.bolumYuklemeDurumu(bolum: kimlik) }
                              }, gonder: { onay, kanalKimligi, yeniden in

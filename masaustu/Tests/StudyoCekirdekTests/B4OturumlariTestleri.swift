@@ -325,6 +325,24 @@ struct B4OturumlariTestleri {
         #expect(!oturum.siralama.bekliyor)
     }
 
+    @Test(arguments: [true, false])
+    func kenarda_tasima_gorunen_komsuyu_kullanir_ve_tam_kumeyi_gonderir(yukari: Bool) async throws {
+        let model = try await modelYukle(["kuyruk"])
+        defer { model.durdur() }
+        let oturum = model.kuyrukOturumu()
+        var onceki = suruklemeListesi()
+        onceki.bekleyenler.swapAt(1, 2)
+        for i in onceki.bekleyenler.indices { onceki.bekleyenler[i].sira = i + 1 }
+        oturum.okuma.uygula(onceki)
+        api.ekle("kuyrukSirala", ApiSonuc<KuyrukDurumu>.hata(durum: 400, ileti: "test"))
+
+        let gorunen = ["is:a", "kesif:c"]
+        oturum.tasi(etiket: yukari ? "kesif:c" : "is:a", yukari: yukari, gorunenEtiketler: gorunen)
+        try #require(await bekle { api.biten("kuyrukSirala") == 1 })
+        let beklenen = yukari ? ["kesif:c", "is:a", "yaz:ayar"] : ["yaz:ayar", "kesif:c", "is:a"]
+        #expect(api.kuyrukSiralamalari == [beklenen])
+    }
+
     @Test func surukleme_kilitliyken_istek_atmaz() async throws {
         let model = try await modelYukle(["kuyruk"], kilitli: true)
         defer { model.durdur() }

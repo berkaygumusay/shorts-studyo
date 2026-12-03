@@ -15,6 +15,7 @@ public final class YuklemeOturumu {
     @ObservationIgnored private let eksikUcuGizle: Bool
     @ObservationIgnored private let yetenekVar: @MainActor () -> Bool
     @ObservationIgnored private let kilitli: @MainActor () -> Bool
+    @ObservationIgnored private let paketEngeli: @MainActor () -> String?
     @ObservationIgnored private let kayit: @MainActor () -> YuklemeKaydi?
     @ObservationIgnored private let uyu: @Sendable (Duration) async -> Void
     @ObservationIgnored nonisolated(unsafe) private var yoklama: Task<Void, Never>?
@@ -31,11 +32,13 @@ public final class YuklemeOturumu {
          kayit: @escaping @MainActor () -> YuklemeKaydi? = { nil },
          uyu: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
          eksikUcuGizle: Bool = false,
+         paketEngeli: @escaping @MainActor () -> String? = { nil },
          oku: @escaping @Sendable () async -> ApiSonuc<YuklemeDurumu>,
          gonder: @escaping @Sendable (String, String, Bool?) async -> YuklemeBaslatmaSonucu) {
         self.ad = ad
         self.yetenekVar = yetenekVar
         self.kilitli = kilitli
+        self.paketEngeli = paketEngeli
         self.kayit = kayit
         self.uyu = uyu
         self.eksikUcuGizle = eksikUcuGizle
@@ -51,6 +54,7 @@ public final class YuklemeOturumu {
     public var engel: String? {
         if kilitli() { return "Sunucu kilitli." }
         guard acik, yetenekVar(), !eksikUcuGizle || okumaBasarili else { return "YouTube yükleme kullanılamıyor." }
+        if let engel = paketEngeli() { return engel }
         if gonderiyor || durum?.suruyor == true { return "YouTube yüklemesi sürüyor." }
         switch durum?.durum {
         case "yok", "bitti", "hata": return nil

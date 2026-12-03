@@ -9,27 +9,37 @@ struct AnimasyonBolumEkrani: View {
     @State private var muzikKimligi: String?
     @State private var gunlukAcik = false
     @State private var finderHatasi: String?
+    @State private var paketMetaverisi: AnimasyonPaketi?
     @Environment(\.gorselYukle) private var gorselYukle
     let model: StudyoModeli?
     let depo: URL?
-    var onizleme = false
+    let onizleme: Bool
+    let onizlemePaketi: AnimasyonPaketi?
+    let onizlemeSesTekrarOnayiAcik: Bool
 
-    init(oturum: BolumOturumu, model: StudyoModeli? = nil, depo: URL? = nil, onizleme: Bool = false) {
-        self.model = model; self.depo = depo; self.onizleme = onizleme
+    init(oturum: BolumOturumu, model: StudyoModeli? = nil, depo: URL? = nil, onizleme: Bool = false,
+         onizlemePaketi: AnimasyonPaketi? = nil, onizlemeSesTekrarOnayiAcik: Bool = false) {
+        self.model = model; self.depo = depo; self.onizleme = onizleme; self.onizlemePaketi = onizlemePaketi
+        self.onizlemeSesTekrarOnayiAcik = onizlemeSesTekrarOnayiAcik
         _oturum = State(initialValue: oturum)
     }
 
-    private var onayAcik: Bool { oturum.stilOnayi != nil || oturum.metinOnayi != nil || oturum.muzikTekrarOnayi != nil }
+    private var onayAcik: Bool {
+        oturum.stilOnayi != nil || oturum.metinOnayi != nil || oturum.sesTekrarOnayi != nil || oturum.muzikTekrarOnayi != nil
+    }
+
+    private var karakter: String? { model?.animasyonBolumleri.first { $0.bolum == oturum.kimlik }?.karakter }
 
     var body: some View {
         ZStack {
             AnimasyonSayfa {
                 if let hata = oturum.hata { HataKutusu(ileti: hata) }
                 if let bolum = oturum.bolum {
-                    AnimasyonBaslik(ad: bolum.karakter ?? bolum.bolum, aciklama: "Bölüm üretimi")
+                    AnimasyonBaslik(ad: karakter ?? bolum.bolum, aciklama: "Bölüm üretimi")
                     serit(bolum)
                     suAn(bolum)
                     bolumIcerigi(bolum)
+                    surdurme
                     gunluk
                 } else if oturum.hata == nil || oturum.okuyor {
                     IlerlemeCizgisi(deger: nil, etiket: "Bölüm okunuyor")
@@ -43,45 +53,69 @@ struct AnimasyonBolumEkrani: View {
             .disabled(onayAcik).accessibilityHidden(onayAcik)
             if let stil = oturum.stilOnayi { AnimasyonStilOnaySayfasi(oturum: oturum, stil: stil) }
             else if let metin = oturum.metinOnayi { AnimasyonMetinOnaySayfasi(oturum: oturum, metin: metin) }
+            else if let tekrar = oturum.sesTekrarOnayi { AnimasyonSesTekrarOnaySayfasi(oturum: oturum, tekrar: tekrar) }
             else if let kimlik = oturum.muzikTekrarOnayi { AnimasyonMuzikOnaySayfasi(oturum: oturum, kimlik: kimlik) }
         }
         .hareket(Tema.Hareket.kesifGecisi, deger: onayAcik, azaltincaDurgun: true)
-        .task { await oturum.baslat() }
-        .task(id: oturum.bolum?.asama) {
-            if oturum.bolum?.asama == "muzik", model?.yetenek("muzik_kitapligi") == true { await oturum.muzikleriOku() }
+        .task {
+            await oturum.baslat()
+            if onizlemeSesTekrarOnayiAcik, !Task.isCancelled { oturum.sesTekrarOnayiniAc() }
+        }
+        .task(id: oturum.bolum?.muzikDegistirilebilir) {
+            if oturum.bolum?.muzikDegistirilebilir == true, model?.yetenek("muzik_kitapligi") == true { await oturum.muzikleriOku() }
+        }
+        .task(id: oturum.bolum) {
+            guard let depo, let bolum = oturum.bolum, model?.seciliKanal?.kimlik == bolum.kanal else {
+                paketMetaverisi = nil
+                return
+            }
+            paketMetaverisi = bolum.yayinPaketiOku(depo: depo)
         }
         .onDisappear { oturum.durdur() }
-        .onChange(of: model?.animasyonBolumleri.first { $0.bolum == oturum.kimlik }?.asama) {
+        .onChange(of: model?.animasyonBolumleri.first { $0.bolum == oturum.kimlik }) {
             Task { await oturum.yenile() }
         }
         .onChange(of: oturum.bolum?.metin) { duzeltmeAcik = false; duzeltme = "" }
         .onChange(of: oturum.kilitli) { if oturum.kilitli { oturum.onaylariKapat() } }
     }
 
-    private func serit(_ bolum: AnimasyonBolumu) -> some View {
-        let etkin = AnimasyonAsamasi(sunucu: bolum.asama)
-        let asamalar = AnimasyonAsamasi.allCases.map { asama in
-            let adim = bolum.adimlar?[asama.rawValue]
+    static func seritAsamalari(_ bolum: AnimasyonBolumu) -> [AsamaSeridi.Asama] {
+        AnimasyonAsamasi.allCases.map { asama in
+            let anahtar = asama.rawValue
+            let adim = bolum.adimDurumu(anahtar)
+            let etkin = anahtar == bolum.asama
             let durum: AsamaSeridi.Durum
-            if adim == "hata" || (asama == etkin && bolum.durum == "hata") { durum = .hata }
-            else if adim == "bitti" || (asama == .paket && bolum.paketHazir) { durum = .tamam }
-            else if asama == etkin || adim == "suruyor" { durum = .etkin }
+            if adim == "hata" || (etkin && bolum.durum == "hata") { durum = .hata }
+            else if etkin && bolum.durum != "bitti" { durum = .etkin }
+            else if adim == "bitti" { durum = .tamam }
+            else if adim == "calisiyor" { durum = .etkin }
             else { durum = .bekliyor }
             return AsamaSeridi.Asama(ad: asama.ad, simge: simge(asama), durum: durum)
         }
-        return AsamaSeridi(asamalar: asamalar, etiket: "Animasyon üretim aşamaları", aralik: Tema.Bosluk.s)
     }
 
-    private func simge(_ asama: AnimasyonAsamasi) -> String {
+    private func serit(_ bolum: AnimasyonBolumu) -> some View {
+        let asamalar = Self.seritAsamalari(bolum)
+        let serit = AsamaSeridi(asamalar: asamalar, etiket: "Animasyon üretim aşamaları", aralik: Tema.Bosluk.s)
+            .frame(minWidth: CGFloat(asamalar.count) * 56)
+        return ViewThatFits(in: .horizontal) {
+            serit
+            ScrollView(.horizontal) { serit }
+        }
+    }
+
+    private static func simge(_ asama: AnimasyonAsamasi) -> String {
         switch asama {
         case .arastirma: "magnifyingglass"
         case .stil: "paintpalette"
+        case .sahne: "square.on.square"
         case .metin: "text.alignleft"
         case .ucret: "number"
         case .ses: "waveform"
         case .zamanlama: "timer"
         case .muzik: "music.note"
-        case .render: "film"
+        case .yapim: "film"
+        case .karistir: "slider.horizontal.3"
         case .paket: "shippingbox"
         }
     }
@@ -93,14 +127,14 @@ struct AnimasyonBolumEkrani: View {
                 Spacer()
                 if oturum.bagli { Rozet(metin: "Canlı") }
             }
-            Text(verbatim: AnimasyonAsamasi(sunucu: bolum.asama)?.ad ?? "Aşama bilinmiyor")
+            Text(verbatim: AnimasyonAsamasi.gosterimAdi(bolum.asama))
                 .font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.acik)
-            if let son = oturum.olaylar.last, !son.ileti.isEmpty {
+            if AnimasyonAsamasi(rawValue: bolum.asama) != nil, let son = oturum.olaylar.last, !son.ileti.isEmpty {
                 Text(verbatim: son.ileti).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
             } else {
                 Text(verbatim: durumAdi(bolum.durum)).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
             }
-            if oturum.bagli && ["suruyor", "calisiyor"].contains(bolum.durum) {
+            if oturum.bagli && bolum.durum == "calisiyor" {
                 IlerlemeCizgisi(deger: oturum.ilerlemeYuzdesi.map { $0 / 100 }, etiket: "Bölüm ilerlemesi")
                 if let tahmin = oturum.kalanSureTahmini { CanliKalanSureYazisi(tahmin: tahmin, onEk: "Kalan: ") }
             }
@@ -110,7 +144,9 @@ struct AnimasyonBolumEkrani: View {
     private func durumAdi(_ durum: String) -> String {
         switch durum {
         case "bekliyor": "Bekliyor"
-        case "suruyor", "calisiyor": "Sürüyor"
+        case "sirada": "Sırada"
+        case "calisiyor": "Sürüyor"
+        case "hazir": "Onay bekliyor"
         case "bitti": "Tamamlandı"
         case "hata": "Aşama hatayla durdu"
         default: "Durum bilinmiyor"
@@ -118,10 +154,38 @@ struct AnimasyonBolumEkrani: View {
     }
 
     @ViewBuilder private func bolumIcerigi(_ bolum: AnimasyonBolumu) -> some View {
-        if bolum.stilOnayiBekliyor { stiller(bolum.stil?.oneriler ?? []) }
-        else if bolum.metinOnayiBekliyor { metin(bolum.metin) }
-        else if bolum.paketHazir { paket(bolum) }
-        else if bolum.asama == "muzik", model?.yetenek("muzik_kitapligi") == true { muzik }
+        if bolum.stilOnayiBekliyor { stiller(bolum.stil.oneriler) }
+        if bolum.asama == "ucret" { metin(bolum.metin) }
+        if bolum.paketHazir { paket(bolum) }
+        if bolum.muzikDegistirilebilir, model?.yetenek("muzik_kitapligi") == true { muzik }
+        if !bolum.paketHazir {
+            let kareler = bolum.medya.keys.filter { $0.hasPrefix("kare-") && bolum.medyaVar($0) }
+                .sorted { (Double($0.dropFirst(5)) ?? 0) < (Double($1.dropFirst(5)) ?? 0) }
+            if !kareler.isEmpty { sahneKareleri(kareler) }
+        }
+    }
+
+    private func sahneKareleri(_ anahtarlar: [String]) -> some View {
+        AnimasyonPanel {
+            SayfaBolumu(metin: "Sahne kareleri")
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 120, maximum: 170), spacing: Tema.Bosluk.m)],
+                      alignment: .leading, spacing: Tema.Bosluk.m) {
+                ForEach(anahtarlar, id: \.self) { anahtar in
+                    VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+                        AnimasyonMedyaGorseli(oturum: oturum, anahtar: anahtar, onizleme: onizleme)
+                        Text(verbatim: "\(anahtar.dropFirst(5)) sn").font(Tema.Yazi.ikincil)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var surdurme: some View {
+        if oturum.sesTekrarOnayiAcilabilir {
+            Button("Ücretli seslendirmeyi yeniden dene…", action: oturum.sesTekrarOnayiniAc).dugme(.ikincil, .orta)
+        } else if oturum.ucretsizSurdurulebilir {
+            Button("Yapımı sürdür") { Task { await oturum.ucretsizSurdur() } }.dugme(.ikincil, .orta)
+        }
     }
 
     private func stiller(_ stiller: [AnimasyonStilOnerisi]) -> some View {
@@ -131,28 +195,34 @@ struct AnimasyonBolumEkrani: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 175, maximum: 250), spacing: Tema.Bosluk.m, alignment: .top)],
                       alignment: .leading, spacing: Tema.Bosluk.m) {
                 ForEach(stiller) { stil in
-                    AnimasyonPanel {
+                    AnimasyonStilKarti(ad: stil.ad, gerekce: stil.gerekce,
+                                      secilebilir: oturum.stilSecilebilir && bolumMedyaAnahtariGecerli("stil-\(stil.id)"),
+                                      sec: { oturum.stilOnayiniAc(stil) }) {
                         AnimasyonMedyaGorseli(oturum: oturum, anahtar: "stil-\(stil.id)", onizleme: onizleme)
-                        Text(verbatim: stil.ad).font(Tema.Yazi.baslik2).foregroundStyle(Tema.parlak)
-                        if let aciklama = stil.aciklama ?? stil.gerekce {
-                            Text(verbatim: aciklama).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
-                        }
-                        Button("Bu stili seç") { oturum.stilOnayiniAc(stil) }.dugme(.ikincil, .orta)
-                            .disabled(!oturum.stilSecilebilir || !bolumMedyaAnahtariGecerli("stil-\(stil.id)"))
                     }
                 }
             }
         }
     }
 
-    private func metin(_ metin: AnimasyonMetni?) -> some View {
+    private func metin(_ metin: AnimasyonMetni) -> some View {
         VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
             SayfaBolumu(metin: "Seslendirme metni")
             AnimasyonPanel {
-                Text(verbatim: metin?.narration ?? "Metin hazırlanıyor.")
-                    .font(Tema.Yazi.govde).foregroundStyle(Tema.acik).lineSpacing(5).textSelection(.enabled)
+                if let anlatim = metin.narration {
+                    Text(verbatim: anlatim.baslik).font(Tema.Yazi.govdeKalin)
+                    ForEach(anlatim.lines, id: \.id) { satir in
+                        Text(verbatim: satir.text)
+                        if let ses = satir.say, ses != satir.text {
+                            Text(verbatim: "Seslendirme · \(ses)").font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+                        }
+                    }
+                } else {
+                    Text(verbatim: "Metin hazırlanıyor.")
+                }
             }
-            AnimasyonUcretKutusu(ucret: metin?.ucret)
+            .font(Tema.Yazi.govde).foregroundStyle(Tema.acik).lineSpacing(5).textSelection(.enabled)
+            AnimasyonUcretKutusu(ucret: metin.ucret)
             if duzeltmeAcik { duzeltmeFormu }
             HStack(spacing: Tema.Bosluk.s) {
                 Button("Düzeltme iste") { duzeltmeAcik = true }.dugme(.ikincil, .orta)
@@ -177,7 +247,7 @@ struct AnimasyonBolumEkrani: View {
                     Task { await oturum.metinDuzelt(not: not) }
                 }
                 .dugme(.ikincil, .orta)
-                .disabled(!oturum.metinDuzeltilebilir || duzeltme.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(!oturum.metinDuzeltilebilir || !(1...500).contains(duzeltme.trimmingCharacters(in: .whitespacesAndNewlines).utf16.count))
             }
         }
     }
@@ -229,41 +299,37 @@ struct AnimasyonBolumEkrani: View {
     }
 
     private func paket(_ bolum: AnimasyonBolumu) -> some View {
-        let paket = bolum.yayinPaketi
-        let anahtarlar = bolum.medya?.anahtarlar ?? []
+        let paket = onizlemePaketi ?? paketMetaverisi
         return VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
             SayfaBolumu(metin: "Yayın paketi")
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 160, maximum: 205), spacing: Tema.Bosluk.m, alignment: .top)],
                       alignment: .leading, spacing: Tema.Bosluk.m) {
-                if anahtarlar.contains("youtube") || paket?.platformlar?["youtube"] != nil { video("YouTube", anahtar: "youtube") }
-                if anahtarlar.contains("instagram") || paket?.platformlar?["instagram"] != nil { video("Instagram", anahtar: "instagram") }
-                if anahtarlar.contains("kapak") || paket?.kapak != nil {
-                    AnimasyonPanel {
-                        Text(verbatim: "Kapak").font(Tema.Yazi.govdeKalin)
+                if bolum.medyaVar("youtube") { video("YouTube", anahtar: "youtube") }
+                if bolum.medyaVar("instagram") { video("Instagram", anahtar: "instagram") }
+                if bolum.medyaVar("kapak") {
+                    AnimasyonPaketMedyaKarti(ad: "Kapak") {
                         AnimasyonMedyaGorseli(oturum: oturum, anahtar: "kapak", onizleme: onizleme)
                     }
                 }
             }
             if let paket {
-                if let baslik = paket.baslik { kopyalanabilir("Başlık", baslik) }
-                if let aciklama = paket.aciklama { kopyalanabilir("Açıklama", aciklama) }
-                if let hashtag = paket.hashtag { kopyalanabilir("Hashtag", hashtag.joined(separator: " ")) }
-            } else { BilgiKutusu(metin: "Paket metaverisi henüz görünmüyor.") }
-            Button("Finder'da göster") { finderdaGoster(bolum) }.dugme(.ikincil, .orta).disabled(depo == nil && !onizleme)
-            if let finderHatasi { HataKutusu(ileti: finderHatasi) }
-            BilgiKutusu(metin: "Instagram paylaşımını sen yaparsın.")
-            let youtubeVar = anahtarlar.contains("youtube") || paket?.platformlar?["youtube"] != nil
-            if let model, model.yetenek("uygulamadan_yukle"), youtubeVar {
-                AnimasyonYoutubeBolumu(model: model, kimlik: bolum.bolum, baslik: paket?.baslik ?? bolum.karakter ?? bolum.bolum)
+                AnimasyonPaketMetni(ad: "Başlık", metin: paket.baslik, kopyalanabilir: !onizleme)
+                AnimasyonPaketMetni(ad: "Açıklama", metin: paket.aciklama, kopyalanabilir: !onizleme)
+                AnimasyonPaketMetni(ad: "Hashtag", metin: paket.hashtag.joined(separator: " "), kopyalanabilir: !onizleme)
             } else {
-                BilgiKutusu(metin: "YouTube'a Gizli yükleme: yakında")
+                BilgiKutusu(metin: "Paket metaverisi okunamadı.")
+            }
+            Button("Finder'da göster") { finderdaGoster(bolum) }.dugme(.ikincil, .orta).disabled(depo == nil || onizleme)
+            if let finderHatasi { HataKutusu(ileti: finderHatasi) }
+            if bolum.medyaVar("instagram") { BilgiKutusu(metin: "Instagram paylaşımını sen yaparsın.") }
+            if let model, model.animasyonAkisi, model.yetenek("uygulamadan_yukle"), bolum.youtubeTeslimiHazir {
+                AnimasyonYoutubeBolumu(model: model, bolum: oturum, baslik: paket?.baslik ?? karakter ?? bolum.bolum)
             }
         }
     }
 
     private func video(_ ad: String, anahtar: String) -> some View {
-        AnimasyonPanel {
-            Text(verbatim: ad).font(Tema.Yazi.govdeKalin)
+        AnimasyonPaketMedyaKarti(ad: ad) {
             if onizleme { AnimasyonMedyaGorseli(oturum: oturum, anahtar: anahtar, onizleme: true) }
             else if gorselYukle, let url = oturum.videoURL(anahtar), let okuyucu = model?.kanalMedyaOkuyucu() {
                 AnimasyonPaketVideosu(url: url, okuyucu: okuyucu)
@@ -271,29 +337,11 @@ struct AnimasyonBolumEkrani: View {
         }
     }
 
-    private func kopyalanabilir(_ ad: String, _ metin: String) -> some View {
-        AnimasyonPanel {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
-                    Text(verbatim: ad).font(Tema.Yazi.govdeKalin)
-                    Text(verbatim: metin).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus).textSelection(.enabled)
-                }
-                Spacer(minLength: Tema.Bosluk.s)
-                Button("Kopyala") {
-                    let pano = NSPasteboard.general
-                    pano.clearContents(); pano.setString(metin, forType: .string)
-                }.dugme(.ikincil, .kucuk).disabled(onizleme).accessibilityLabel(Text(verbatim: "\(ad) kopyala"))
-            }
-        }
-    }
-
     private func finderdaGoster(_ bolum: AnimasyonBolumu) {
         guard let depo, model?.seciliKanal?.kimlik == bolum.kanal,
-              bolumMedyaAnahtariGecerli(bolum.kanal), bolumMedyaAnahtariGecerli(bolum.bolum) else { return }
-        let kok = depo.resolvingSymlinksInPath().standardizedFileURL
-        let klasor = kok.appendingPathComponent("kanallar/\(bolum.kanal)/bolumler/\(bolum.bolum)/publish", isDirectory: true)
-        guard klasor.resolvingSymlinksInPath().standardizedFileURL.path == klasor.standardizedFileURL.path else {
-            finderHatasi = "Paket klasörünün yolu doğrulanamadı."; return
+              let klasor = bolum.paketKlasoru(depo: depo) else {
+            finderHatasi = "Paket klasörünün yolu doğrulanamadı."
+            return
         }
         finderHatasi = finderdaGostermeHatasi(klasor.path)
         if finderHatasi == nil { NSWorkspace.shared.activateFileViewerSelecting([klasor]) }
@@ -306,10 +354,10 @@ private struct AnimasyonYoutubeBolumu: View {
     @State private var oturum: YuklemeOturumu
     @State private var youtube: YetenekliOkuma<YoutubeDurumu>
 
-    init(model: StudyoModeli, kimlik: String, baslik: String) {
+    init(model: StudyoModeli, bolum: BolumOturumu, baslik: String) {
         self.model = model
         self.baslik = baslik
-        _oturum = State(initialValue: model.bolumYuklemeOturumu(kimlik))
+        _oturum = State(initialValue: model.bolumYuklemeOturumu(bolum))
         _youtube = State(initialValue: model.youtubeOkuma())
     }
 
@@ -317,9 +365,10 @@ private struct AnimasyonYoutubeBolumu: View {
         Group {
             if oturum.okumaBasarili {
                 YayinYoutubeBolumu(model: model, oturum: oturum, youtube: youtube, baslik: baslik,
-                                  isEngeli: nil, kardesGrubu: nil, oturumuYonet: false)
-            } else {
-                BilgiKutusu(metin: "YouTube'a Gizli yükleme: yakında")
+                                  isEngeli: nil, kardesGrubu: nil, oturumuYonet: false, bolumOnayi: true)
+            } else if let hata = oturum.okumaHatasi {
+                HataKutusu(ileti: hata)
+                Button("Yükleme durumunu yeniden oku", action: oturum.yenile).dugme(.ikincil, .kucuk)
             }
         }
         .onAppear { oturum.baslat() }
@@ -327,17 +376,97 @@ private struct AnimasyonYoutubeBolumu: View {
     }
 }
 
-struct AnimasyonUcretKutusu: View {
-    let ucret: AnimasyonUcreti?
+struct AnimasyonStilKarti<Gorsel: View>: View {
+    let ad: String
+    let gerekce: String
+    var palet: [String] = []
+    let secilebilir: Bool
+    let sec: () -> Void
+    @ViewBuilder let gorsel: Gorsel
+
     var body: some View {
+        AnimasyonPanel {
+            gorsel
+            Text(verbatim: ad).font(Tema.Yazi.baslik2).foregroundStyle(Tema.parlak)
+            if !palet.isEmpty {
+                HStack(spacing: Tema.Bosluk.xs) {
+                    ForEach(palet.indices, id: \.self) { sira in
+                        Circle().fill(Tema.hexRenk(palet[sira]) ?? Tema.yuzey3)
+                            .overlay { Circle().strokeBorder(Tema.ortaGumus, lineWidth: Tema.Boy.inceCizgi) }
+                            .frame(width: Tema.Boy.kitaplikPaletRengi, height: Tema.Boy.kitaplikPaletRengi)
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: "Palet"))
+                .accessibilityValue(Text(verbatim: palet.joined(separator: ", ")))
+            }
+            Text(verbatim: gerekce).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+            Button(action: sec) { Text(verbatim: "Bu stili seç") }.dugme(.ikincil, .orta).disabled(!secilebilir)
+        }
+    }
+}
+
+struct AnimasyonPaketMedyaKarti<Icerik: View>: View {
+    let ad: String
+    @ViewBuilder let icerik: Icerik
+
+    var body: some View {
+        AnimasyonPanel {
+            Text(verbatim: ad).font(Tema.Yazi.govdeKalin)
+            icerik
+        }
+    }
+}
+
+struct AnimasyonPaketMetni: View {
+    let ad: String
+    let metin: String
+    let kopyalanabilir: Bool
+
+    var body: some View {
+        AnimasyonPanel {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+                    Text(verbatim: ad).font(Tema.Yazi.govdeKalin)
+                    Text(verbatim: metin).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus).textSelection(.enabled)
+                }
+                Spacer(minLength: Tema.Bosluk.s)
+                Button {
+                    let pano = NSPasteboard.general
+                    pano.clearContents()
+                    pano.setString(metin, forType: .string)
+                } label: {
+                    Text(verbatim: "Kopyala")
+                }
+                .dugme(.ikincil, .kucuk).disabled(!kopyalanabilir)
+                .accessibilityLabel(Text(verbatim: "\(ad) kopyala"))
+            }
+        }
+    }
+}
+
+struct AnimasyonUcretKutusu: View {
+    private let metin: String
+
+    init(ucret: AnimasyonUcreti?) {
         if let ucret, ucret.ucretliKarakter >= 0, ucret.onbellekKarakter >= 0 {
             if let tutar = ucret.tahminiTutarMetni {
-                BilgiKutusu(metin: "\(ucret.metin)\n\(tutar)")
+                metin = "\(ucret.metin)\n\(tutar)"
             } else {
-                BilgiKutusu(metin: ucret.metin)
+                metin = ucret.metin
             }
-        } else { BilgiKutusu(metin: "Ücret tahmini hazırlanıyor") }
+        } else {
+            metin = "Ücret tahmini hazırlanıyor"
+        }
     }
+
+    init(karakterSayisi: Int, tahminiTutarMetni: String?) {
+        let bicim: IntegerFormatStyle<Int> = .number.locale(Locale(identifier: "tr_TR"))
+        let karakter = "Cartesia: \(karakterSayisi.formatted(bicim)) ücretli karakter"
+        metin = tahminiTutarMetni.map { karakter + "\n" + $0 } ?? karakter
+    }
+
+    var body: some View { BilgiKutusu(metin: metin) }
 }
 
 private struct AnimasyonMedyaGorseli: View {
@@ -349,9 +478,9 @@ private struct AnimasyonMedyaGorseli: View {
 
     var body: some View {
         Rectangle().fill(Tema.tuval)
-            .aspectRatio(9.0 / 16.0, contentMode: .fit)
+            .aspectRatio(Tema.Boy.afisOrani, contentMode: .fit)
             .overlay {
-                if let resim = onizleme ? OnizlemeGorselleri.resim(anahtar: anahtar, oran: 9.0 / 16.0) : resim {
+                if let resim = onizleme ? OnizlemeGorselleri.resim(anahtar: anahtar, oran: Tema.Boy.afisOrani) : resim {
                     GeometryReader { geometri in
                         Image(nsImage: resim).resizable().scaledToFill().saturation(onizleme ? 0 : 1)
                             .frame(width: geometri.size.width, height: geometri.size.height).clipped()

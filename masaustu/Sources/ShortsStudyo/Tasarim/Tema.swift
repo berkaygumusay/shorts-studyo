@@ -196,6 +196,7 @@ enum Tema {
         static let kenarMenu: CGFloat = 20, kenarBaslikAlani: CGFloat = 24
         static let silmeKartiEn: CGFloat = 560, silmeListeYuk: CGFloat = 240, silmeOgeSatiri: CGFloat = 24
         static let ustCubuk: CGFloat = 52, komutCubugu: CGFloat = 260
+        static let onayMetinYuksekligi: CGFloat = 220
         static let kenarKanalLogo: CGFloat = 16, kanalMenuLogo: CGFloat = 36
         static let kanalMenuEn: CGFloat = 460, kanalMenuSatir: CGFloat = 64, kanalMenuBoy: CGFloat = 384
         static let kanalIletiEn: CGFloat = 245
@@ -250,6 +251,7 @@ enum Tema {
         static let studyoGorselBoy: CGFloat = 220, studyoKancaEn: CGFloat = 140
         static let studyoKapakEn: CGFloat = 96, studyoKapakSecimCizgisi: CGFloat = 2
         static let cekimSeridi: CGFloat = 28, studyoCizgi: CGFloat = 1
+        static let cekimSeridiEnAz: CGFloat = 64, cekimSeridiEnCok: CGFloat = 192
         static let guvenliAlanKesik: [CGFloat] = [4, 4]
     }
     enum Sure {

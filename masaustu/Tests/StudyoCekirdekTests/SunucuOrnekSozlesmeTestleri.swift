@@ -4,6 +4,11 @@ import Testing
 
 /// `arayuz/ornekler/v3/*.json` sunucu testlerinde gerçek yanıtla aynı anahtar kümesine sahip olduğu doğrulanan örneklerdir
 /// (`arayuz/test/v3-uclar.test.ts`). Burada istemci modellerinin bu gerçek biçimleri çözdüğü ve yeni alanları kaybetmediği sınanır.
+/// Animasyon (B11) örnekleri sunucu dalı birleşene dek depoda olmayabilir: o testler örnekler gelince kendiliğinden koşar.
+let animasyonOrnekleriVar: Bool = FileManager.default.fileExists(atPath: URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    .appendingPathComponent("arayuz/ornekler/v3/bolum.json").path)
+
 struct SunucuOrnekSozlesmeTestleri {
     private func sunucuOrnegi(_ ad: String) throws -> Data {
         let url = URL(fileURLWithPath: #filePath)
@@ -65,6 +70,79 @@ struct SunucuOrnekSozlesmeTestleri {
         for kanal in liste.kanallar {
             #expect(!kanal.kimlik.isEmpty && !kanal.ad.isEmpty)
             if let logo = kanal.logo { #expect(logo.hasPrefix("/api/kanal/")) }
+        }
+    }
+
+    @Test(.enabled(if: animasyonOrnekleriVar)) func animasyonHattiYetenegiBildirilir() throws {
+        let yetenekler = try coz(Yetenekler.self, "yetenekler.json")
+        #expect(yetenekler.iceriyor("animasyon_hatti"), "B11 sunucu örneğinde animasyon_hatti bulunmalı.")
+    }
+
+    @Test(.enabled(if: animasyonOrnekleriVar)) func animasyonSiniflariVeOneriOrnekleriCozulur() throws {
+        let siniflar = try coz(AnimasyonSiniflari.self, "animasyon-siniflar.json")
+        #expect(siniflar.siniflar.count == 6)
+        let film = try #require(siniflar.siniflar.first)
+        #expect(film.kimlik == "film-dizi" && film.programAdi == "Before the Premiere" && film.acik)
+        #expect(siniflar.siniflar.last?.acik == false)
+
+        let oneriler = try coz(AnimasyonOnerileri.self, "animasyon-oner.json")
+        #expect(oneriler.durum == "hazir")
+        let oneri = try #require(oneriler.oneriler.first)
+        #expect(oneri.tarih == "2027-01-05" && oneri.tarihKesin)
+        #expect(oneri.kaynakAlanAdlari == ["example.com", "example.org"])
+        #expect(oneri.neden == "Takvim duyuruldu")
+    }
+
+    @Test(.enabled(if: animasyonOrnekleriVar)) func animasyonSerisiVeBolumListesiOrnekleriCozulur() throws {
+        let seri = try coz(AnimasyonSerisi.self, "animasyon-seri.json")
+        #expect(seri.seri == "ornek-promiyer" && seri.durum == "onaylandi")
+        #expect(seri.sorular.isEmpty)
+        let plan = try #require(seri.plan)
+        #expect(plan.bolumler.map(\.sira) == [1, 2])
+        #expect(plan.bolumler.first?.onerilenYayinTarihi == "2027-01-02")
+        #expect(plan.bolumler.last?.onerilenYayinTarihi == nil)
+        #expect(plan.bolumler.last?.dogrulanamayan == ["Yayın tarihi"])
+
+        let liste = try coz(AnimasyonBolumListesi.self, "bolumler.json")
+        #expect(liste.bolumler.count == 1)
+        let bolum = try #require(liste.bolumler.first)
+        #expect(bolum.bolum == "ornek-promiyer-1-cagla" && bolum.seri == seri.seri)
+        #expect(bolum.karakter == "Çağla" && bolum.sinif == "film-dizi")
+        #expect(bolum.asama == "paket" && bolum.durum == "bitti")
+        #expect(bolum.guncelleme == "2026-12-02T00:00:00.000Z")
+    }
+
+    @Test(.enabled(if: animasyonOrnekleriVar)) func animasyonBolumuOrnegiCozulur() throws {
+        let bolum = try coz(AnimasyonBolumu.self, "bolum.json")
+        // §4.24 (4 Ara): OCR kaldırıldı; ham yanıtta `ocr` alanı ve `ocr` adımı yok.
+        let ham = try #require(try JSONSerialization.jsonObject(with: try sunucuOrnegi("bolum.json")) as? [String: Any])
+        #expect(ham["ocr"] == nil)
+        let hamAdimlar = try #require(ham["adimlar"] as? [[String: Any]])
+        #expect(!hamAdimlar.contains { $0["asama"] as? String == "ocr" })
+        let adimlar = bolum.adimlar
+        #expect(adimlar.map(\.asama) == ["arastirma", "stil", "sahne", "metin", "ucret", "ses",
+                                         "zamanlama", "muzik", "yapim", "karistir", "paket"])
+        #expect(adimlar.allSatisfy { $0.durum == "bitti" })
+        // "Gördüğünü onayla": sha'ya giren okunuş dosyası yanıtta da var.
+        if bolum.metin.shaGirdileri.contains("script/say.json") { #expect(bolum.metin.okunus != nil) }
+        #expect(bolum.metin.okunusTam)
+        #expect(bolum.stil.oneriler.map(\.id) == ["ink", "paper", "ink-alt"])
+        let stil = try #require(bolum.stil.oneriler.first)
+        #expect(stil.lemoStil == "ink-wash" && stil.palet.vurgu == "#ff5500")
+        #expect(stil.ornekKareT == 2 && stil.gerekce == "Clear silhouettes")
+        #expect(bolum.stil.secim?.secen == "kullanici")
+        #expect(bolum.stil.secim?.tarih == "2026-12-02T00:00:00.000Z")
+        #expect(bolum.metin.narration?.baslik == "The Pilot")
+        #expect(bolum.metin.narration?.lines.dropFirst().first?.facts == ["origin"])
+        #expect(bolum.metin.narration?.lines.dropFirst().first?.say == "The character debuts in the pilot.")
+        // Sha içeriğe (anlatım + okunuş) göre değişir; sabit değer değil biçim denetlenir.
+        #expect(bolum.metin.sha.map { $0.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil } == true)
+        let ucret = try #require(bolum.metin.ucret)
+        #expect(ucret.ucretliKarakter == 25 && ucret.onbellekKarakter == 7 && ucret.tahminiTutar == nil)
+        #expect(bolum.medya["kare-5"] == "/api/bolum/ornek-promiyer-1-cagla/medya/kare-5")
+        #expect(bolum.paketHazir && bolum.youtubeTeslimiHazir)
+        for anahtar in ["youtube", "instagram", "kapak", "final", "contact"] {
+            #expect(bolum.medyaVar(anahtar))
         }
     }
 }

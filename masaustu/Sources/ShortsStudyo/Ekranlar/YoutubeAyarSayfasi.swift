@@ -5,11 +5,17 @@ import StudyoCekirdek
 
 struct YoutubeAyarSayfasi: View {
     let oturum: YoutubeAyarOturumu
+    @Environment(\.accessibilityReduceMotion) private var azalt
     @State private var dosyaSeciliyor = false
     @State private var dosyaHatasi: String?
     @State private var kaldirilacak: String?
     @State private var kaldirmaOnayi = ""
     @State private var kurulumAcik: Bool
+    @State private var baglantiOdagiBekliyor = false
+    @FocusState private var odak: Odak?
+
+    private enum Odak: Hashable { case istemci, bagla, vazgec, kaldir(String), kaldirmaOnayi(String) }
+    private let izinBeklemeMetni = "Tarayıcıda izin bekleniyor…"
 
     init(oturum: YoutubeAyarOturumu, kurulumAcik: Bool = false) {
         self.oturum = oturum
@@ -48,6 +54,16 @@ struct YoutubeAyarSayfasi: View {
         }
         .onAppear { oturum.baslat() }
         .onDisappear { oturum.durdur() }
+        .onChange(of: oturum.izinBekleniyor) { _, bekleniyor in
+            if bekleniyor {
+                baglantiOdagiBekliyor = false
+                odak = .vazgec
+                AccessibilityNotification.Announcement(izinBeklemeMetni).post()
+            } else {
+                baglantiOdaginiIste()
+            }
+        }
+        .onChange(of: oturum.yazabilir) { baglantiOdaginiGeriVer() }
     }
 
     private func istemciKarti(_ durum: YoutubeDurumu) -> some View {
@@ -63,6 +79,7 @@ struct YoutubeAyarSayfasi: View {
                     dosyaSeciliyor = true
                 }
                 .dugme(.ikincil, .kucuk)
+                .focused($odak, equals: .istemci)
                 .disabled(!oturum.yazabilir)
             }
         }
@@ -75,10 +92,11 @@ struct YoutubeAyarSayfasi: View {
             }
             if oturum.izinBekleniyor {
                 HStack(spacing: Tema.Bosluk.m) {
-                    ProgressView().controlSize(.small).accessibilityHidden(true)
-                    Text("Tarayıcıda izin bekleniyor…").foregroundStyle(Tema.acik)
+                    if !azalt { ProgressView().controlSize(.small).accessibilityHidden(true) }
+                    Text(verbatim: izinBeklemeMetni).foregroundStyle(Tema.acik)
                     Spacer(minLength: Tema.Bosluk.s)
                     Button("Vazgeç") { oturum.vazgec() }.dugme(.ikincil, .kucuk)
+                        .focused($odak, equals: .vazgec)
                 }
             } else {
                 Button("Kanalı bağla") {
@@ -86,10 +104,11 @@ struct YoutubeAyarSayfasi: View {
                     oturum.bagla { NSWorkspace.shared.open($0) }
                 }
                 .dugme(.birincil, .kucuk)
+                .focused($odak, equals: .bagla)
                 .disabled(!durum.istemciVar || !oturum.yazabilir)
             }
         }
-        .hareket(deger: oturum.izinBekleniyor)
+        .hareket(deger: oturum.izinBekleniyor, azaltincaDurgun: true)
     }
 
     private func kanalSatiri(_ kanal: YoutubeKanali) -> some View {
@@ -107,6 +126,7 @@ struct YoutubeAyarSayfasi: View {
                         kaldirmaOnayi = ""
                     }
                     .dugme(.tehlike, .kucuk)
+                    .focused($odak, equals: .kaldir(kanal.id))
                     .disabled(!oturum.yazabilir)
                 }
             }
@@ -115,10 +135,12 @@ struct YoutubeAyarSayfasi: View {
                 Text(verbatim: soru).foregroundStyle(Tema.acik)
                 HStack(spacing: Tema.Bosluk.s) {
                     TextField("", text: $kaldirmaOnayi)
+                        .focused($odak, equals: .kaldirmaOnayi(kanal.id))
                         .alan(yerTutucu: kanal.etiket, bos: kaldirmaOnayi.isEmpty)
                         .autocorrectionDisabled()
                         .accessibilityLabel(Text(verbatim: soru))
                         .disabled(!oturum.yazabilir)
+                        .onAppear { odak = .kaldirmaOnayi(kanal.id) }
                     Button("Vazgeç", action: kaldirmayiKapat).dugme(.ikincil, .kucuk)
                         .disabled(oturum.gonderiyor)
                     Button("Kaldır") {
@@ -128,14 +150,36 @@ struct YoutubeAyarSayfasi: View {
                     .disabled(!oturum.yazabilir || kanal.etiket.isEmpty ||
                               !yuklemeOnayiTutar(yazilan: kaldirmaOnayi, ad: kanal.etiket))
                 }
+                .onExitCommand(perform: kaldirmayiKapat)
             }
         }
-        .hareket(deger: kaldirilacak == kanal.id)
+        .hareket(deger: kaldirilacak == kanal.id, azaltincaDurgun: true)
     }
 
     private func kaldirmayiKapat() {
+        guard !oturum.gonderiyor, let kimlik = kaldirilacak else { return }
         kaldirilacak = nil
         kaldirmaOnayi = ""
+        if oturum.okuma.deger?.kanallar.contains(where: { $0.id == kimlik }) == true {
+            odak = .kaldir(kimlik)
+        } else {
+            baglantiOdaginiIste()
+        }
+    }
+
+    private func baglantiOdaginiIste() {
+        baglantiOdagiBekliyor = true
+        baglantiOdaginiGeriVer()
+    }
+
+    private func baglantiOdaginiGeriVer() {
+        guard baglantiOdagiBekliyor, oturum.yazabilir, let durum = oturum.okuma.deger else { return }
+        baglantiOdagiBekliyor = false
+        if durum.istemciVar {
+            odak = .bagla
+        } else {
+            odak = .istemci
+        }
     }
 
     private func kotaSatiri(_ kota: YoutubeKotasi) -> some View {

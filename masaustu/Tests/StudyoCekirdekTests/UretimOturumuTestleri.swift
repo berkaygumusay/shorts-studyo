@@ -20,8 +20,8 @@ struct UretimOturumuTestleri {
         return m
     }
 
-    func kur(_ m: StudyoModeli, _ k: IsKaydi, ad: String = "is-1") async -> (IsOturumu, UretimOturumu) {
-        api.ekle("isOku", .tamam(durum: 200, veri: IsYaniti(kayit: k, kontrolRaporu: "satir 1\nsatir 2")))
+    func kur(_ m: StudyoModeli, _ k: IsKaydi, ad: String = "is-1", onayliMetin: String? = nil) async -> (IsOturumu, UretimOturumu) {
+        api.ekle("isOku", .tamam(durum: 200, veri: IsYaniti(kayit: k, onayliMetin: onayliMetin, kontrolRaporu: "satir 1\nsatir 2")))
         let io = m.isOturumu(ad)
         io.baslat()
         #expect(await bekle { io.veri != nil })
@@ -201,6 +201,138 @@ struct UretimOturumuTestleri {
         #expect(!o.bekliyor && o.surdurEtkin)
         #expect(await bekle { api.cagri("isOku") == 2 })
         io.durdur()
+    }
+
+    @Test func yarim_seslendirme_ucret_gosterilmeden_ve_guncel_ozet_onaylanmadan_surmez() async throws {
+        let m = await modelKur()
+        var k = isOrnegi(durum: .durduruldu)
+        k.onayliMetinSha = "guncel"
+        let (io, o) = await kur(m, k, onayliMetin: " e\u{301}\r\n😀 \n")
+        defer { io.durdur() }
+        #expect(o.surdurUcretliMi && o.surdurOnayi == nil)
+
+        o.surdur()
+        o.surdur(metinSha: "guncel")
+        await yarat()
+        #expect(api.cagri("surdur") == 0 && api.cagri("surdur:guncel") == 0)
+
+        o.surdurOnayiniAc()
+        let onay = try #require(o.surdurOnayi)
+        #expect(onay.metinSha == "guncel" && onay.karakterSayisi == 4)
+        #expect(o.surdurOnayiEtkin)
+        o.surdur(metinSha: "eski")
+        await yarat()
+        #expect(api.cagri("surdur:guncel") == 0 && api.cagri("surdur:eski") == 0)
+
+        o.surdurOnayiniKapat()
+        o.surdur(metinSha: onay.metinSha)
+        await yarat()
+        #expect(o.surdurOnayi == nil && api.cagri("surdur:guncel") == 0)
+
+        o.surdurOnayiniAc()
+        api.ekle("surdur:guncel", ApiSonuc<IsKaydi>.tamam(durum: 200, veri: k))
+        o.surdur(metinSha: onay.metinSha)
+        o.surdur(metinSha: onay.metinSha)
+        #expect(await bekle { api.biten("surdur:guncel") == 1 })
+        #expect(api.cagri("surdur") == 0 && api.cagri("surdur:guncel") == 1)
+    }
+
+    @Test(arguments: [true, false])
+    func ses_bittiyse_veya_asama_uretim_degilse_surdur_govdesiz(sesBitti: Bool) async {
+        let m = await modelKur()
+        var k = isOrnegi(asama: sesBitti ? .uretim : .hazirlik, durum: .durduruldu)
+        k.onayliMetinSha = "guncel"
+        if sesBitti { k.adimlar[.seslendir] = .bitti }
+        let (io, o) = await kur(m, k, onayliMetin: "Onaylı metin.")
+        defer { io.durdur() }
+        #expect(!o.surdurUcretliMi)
+        o.surdurOnayiniAc()
+        o.surdur(metinSha: "guncel")
+        #expect(o.surdurOnayi == nil)
+        api.ekle("surdur", ApiSonuc<IsKaydi>.tamam(durum: 200, veri: k))
+        o.surdur()
+        #expect(await bekle { api.biten("surdur") == 1 })
+        #expect(api.cagri("surdur:guncel") == 0)
+    }
+
+    @Test(arguments: [nil, "", " \r\n"] as [String?])
+    func onayli_metinden_karakter_sayisi_cikmazsa_onay_kapali(metin: String?) async throws {
+        let m = await modelKur()
+        var k = isOrnegi(durum: .yarida)
+        k.onayliMetinSha = "guncel"
+        let (io, o) = await kur(m, k, onayliMetin: metin)
+        defer { io.durdur() }
+
+        o.surdurOnayiniAc()
+        let onay = try #require(o.surdurOnayi)
+        #expect(onay.karakterSayisi == nil && !o.surdurOnayiEtkin)
+        o.surdur(metinSha: onay.metinSha)
+        await yarat()
+        #expect(api.cagri("surdur") == 0 && api.cagri("surdur:guncel") == 0)
+    }
+
+    @Test(arguments: ["guncel", "yeni"])
+    func kayit_degisince_acik_onay_gecersiz(sha: String) async {
+        let m = await modelKur()
+        var k = isOrnegi(durum: .yarida)
+        k.onayliMetinSha = "guncel"
+        let (io, o) = await kur(m, k, onayliMetin: "Onaylı metin.")
+        defer { io.durdur() }
+        o.surdurOnayiniAc()
+        #expect(o.surdurOnayiEtkin)
+
+        k.onayliMetinSha = sha
+        k.baslik = "Yeni başlık"
+        api.ekle("isOku", ApiSonuc<IsYaniti>.tamam(durum: 200, veri: IsYaniti(kayit: k, onayliMetin: "Onaylı metin.")))
+        io.yukleyici.yenile()
+        #expect(await bekle { io.veri?.kayit.baslik == "Yeni başlık" })
+        // Görünümün değişiklik bildirimi beklenmeden de eski düğme gönderemez.
+        o.surdur(metinSha: "guncel")
+        await yarat()
+        #expect(o.surdurOnayi == nil && !o.surdurOnayiEtkin)
+        #expect(api.cagri("surdur:guncel") == 0)
+    }
+
+    @Test func ucretli_surdur_409_sonrasi_kaydi_yeniden_okur_ve_yeni_onay_ister() async {
+        let m = await modelKur()
+        var k = isOrnegi(durum: .yarida)
+        k.onayliMetinSha = "eski"
+        let (io, o) = await kur(m, k, onayliMetin: "Eski metin.")
+        defer { io.durdur() }
+
+        k.onayliMetinSha = "yeni"
+        let okumaKapisi = Kapi()
+        api.ekle("isOku", ApiSonuc<IsYaniti>.tamam(durum: 200, veri: IsYaniti(kayit: k, onayliMetin: "Yeni metin!")), kapi: okumaKapisi)
+        api.ekle("surdur:eski", ApiSonuc<IsKaydi>.hata(durum: 409, ileti: "onaylı metin değişti"))
+        o.surdurOnayiniAc()
+        o.surdur(metinSha: "eski")
+        #expect(await bekle { o.hata == "onaylı metin değişti" && api.cagri("isOku") == 2 })
+        o.surdurOnayiniAc()
+        o.surdur(metinSha: "eski")
+        await yarat()
+        #expect(o.surdurOnayi == nil && api.cagri("surdur:eski") == 1)
+
+        okumaKapisi.ac()
+        #expect(await bekle { io.veri?.kayit.onayliMetinSha == "yeni" })
+        #expect(api.cagri("isOku") == 2 && o.surdurOnayi == nil && !o.surdurOnayiEtkin)
+        o.surdur(metinSha: "yeni")
+        await yarat()
+        #expect(api.cagri("surdur:yeni") == 0)
+        o.surdurOnayiniAc()
+        #expect(o.surdurOnayi?.metinSha == "yeni" && o.surdurOnayi?.karakterSayisi == 11)
+    }
+
+    @Test func ucretli_surdur_422_iletisini_gosterir() async {
+        let m = await modelKur()
+        var k = isOrnegi(durum: .yarida)
+        k.onayliMetinSha = "guncel"
+        let (io, o) = await kur(m, k, onayliMetin: "Onaylı metin.")
+        defer { io.durdur() }
+        api.ekle("surdur:guncel", ApiSonuc<IsKaydi>.hata(durum: 422, ileti: "Cartesia ücreti için açık onay gerekli"))
+        o.surdurOnayiniAc()
+        o.surdur(metinSha: "guncel")
+        #expect(await bekle { o.hata == "Cartesia ücreti için açık onay gerekli" })
+        #expect(o.surdurOnayi == nil && api.cagri("isOku") == 1)
     }
 
     @Test func kilitliyken_hicbir_eylem_gitmez() async {

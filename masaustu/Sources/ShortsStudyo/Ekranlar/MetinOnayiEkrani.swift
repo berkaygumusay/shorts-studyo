@@ -454,11 +454,18 @@ private struct AltCubuk: View {
     }
 
     private var onayDugmesi: some View {
-        Button { o.onayla() } label: { Text(verbatim: "Onayla ve üret") }
-            .dugme(.birincil, .buyuk)
-            .disabled(!o.onaylaEtkin)
-            .focusable(false)
-            .fixedSize()
+        VStack(alignment: .trailing, spacing: Tema.Bosluk.xs) {
+            if let karakter = seslendirmeKarakterSayisi(o.durum.metin) {
+                let bicim: IntegerFormatStyle<Int> = .number.locale(Locale(identifier: "tr_TR"))
+                Text(verbatim: "Cartesia: \(karakter.formatted(bicim)) ücretli karakter")
+                    .font(Tema.Yazi.kucuk).foregroundStyle(Tema.acik)
+            }
+            Button { o.onayla() } label: { Text(verbatim: "Onayla ve üret") }
+                .dugme(.birincil, .buyuk)
+                .disabled(!o.onaylaEtkin)
+                .focusable(false)
+                .fixedSize()
+        }
     }
 }
 

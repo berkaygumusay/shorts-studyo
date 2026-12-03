@@ -22,7 +22,7 @@ extension EnvironmentValues {
         get { self[KesifKancasiAnahtari.self] }
         set { self[KesifKancasiAnahtari.self] = newValue }
     }
-    /// Yalnız önizleme: üretim ekranı kurulunca kontrol raporu sayfasını açar (uygulamada nil).
+    /// Yalnız önizleme: üretim kaydı gelince başlangıç sayfasını açar (uygulamada nil).
     var uretimKancasi: (@MainActor (UretimOturumu) -> Void)? {
         get { self[UretimKancasiAnahtari.self] }
         set { self[UretimKancasiAnahtari.self] = newValue }

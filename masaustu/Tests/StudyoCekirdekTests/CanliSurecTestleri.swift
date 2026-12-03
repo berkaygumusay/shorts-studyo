@@ -180,9 +180,38 @@ struct CanliSurecTestleri {
         #expect(sonraki.canli.sonKare == nil)
     }
 
+    private func sonKareJPEG() throws -> Data {
+        try #require(Data(base64Encoded: "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAAEAAQBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAABP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AO//Z"))
+    }
+
+    @Test func mesgulkenYalnizEnYeniKareyiTamamlanincaYukler() async throws {
+        let api = SahteAPI()
+        let jpeg = try sonKareJPEG()
+        let kapi = Kapi()
+        defer { kapi.ac() }
+        api.ekle("isMedyasi", ApiSonuc<Data>.hata(durum: 404, ileti: "kare yok"), kapi: kapi)
+        api.ekle("isMedyasi", .tamam(durum: 200, veri: jpeg))
+        let yukleyici = SonKareYukleyici(api: api, ad: "is-1")
+        let son = SonKare(anahtar: "kare-2", zaman: "2026-11-25T18:00:12Z")
+
+        yukleyici.yukle(SonKare(anahtar: "son-kare", zaman: "2026-11-25T18:00:08Z"))
+        try #require(await bekle { api.cagri("isMedyasi") == 1 })
+        yukleyici.yukle(SonKare(anahtar: "son-kare", zaman: "2026-11-25T18:00:10Z"))
+        yukleyici.yukle(son)
+        yukleyici.yukle(son)
+        yukleyici.yukle(SonKare(anahtar: "son-kare", zaman: "2026-11-25T18:00:11Z"))
+        await yarat()
+        #expect(api.cagri("isMedyasi") == 1)
+
+        kapi.ac()
+        try #require(await bekle { !yukleyici.yukleniyor })
+        #expect(api.cagri("isMedyasi") == 2)
+        #expect(yukleyici.gosterilen == son)
+    }
+
     @Test func sonKareHataVeIptaldeOncekiJpegiKorur() async throws {
         let api = SahteAPI()
-        let jpeg = try #require(Data(base64Encoded: "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAAEAAQBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAABP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AO//Z"))
+        let jpeg = try sonKareJPEG()
         let kapi = Kapi()
         defer { kapi.ac() }
         api.ekle("isMedyasi", .tamam(durum: 200, veri: jpeg))
@@ -203,12 +232,19 @@ struct CanliSurecTestleri {
         yukleyici.yukle(SonKare(anahtar: "son-kare", zaman: "2026-11-25T18:00:12Z"))
         let tamam11 = await bekle { api.cagri("isMedyasi") == 3 }
         try #require(tamam11)
-        yukleyici.yukle(SonKare(anahtar: "kare-2", zaman: "2026-11-25T18:00:14Z"))
+        let bekleyen = SonKare(anahtar: "kare-2", zaman: "2026-11-25T18:00:14Z")
+        yukleyici.yukle(bekleyen)
         #expect(api.cagri("isMedyasi") == 3)
         yukleyici.durdur()
         let tamam12 = await bekle { api.biten("isMedyasi") == 3 && !yukleyici.yukleniyor }
         try #require(tamam12)
         #expect(yukleyici.gosterilen == ilk)
         #expect(api.cagri("isMedyasi") == 3)
+
+        api.ekle("isMedyasi", .tamam(durum: 200, veri: jpeg))
+        yukleyici.yukle(bekleyen)
+        try #require(await bekle { !yukleyici.yukleniyor })
+        #expect(api.cagri("isMedyasi") == 4)
+        #expect(yukleyici.gosterilen == bekleyen)
     }
 }

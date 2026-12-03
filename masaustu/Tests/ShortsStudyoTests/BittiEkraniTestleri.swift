@@ -88,4 +88,31 @@ struct BittiEkraniTestleri {
         #expect(!cekimler.contains(".uret(sira:"))
         #expect(!cekimler.localizedCaseInsensitiveContains("ucretli"))
     }
+
+    @Test func cekimSeridiGenislikleriOranSinirVeAlan() {
+        let durumlar: [(sureler: [Double], alan: CGFloat, beklenen: [CGFloat])] = [
+            ([], 300, []),
+            ([1, 2, 3], 312, [50, 100, 150]),
+            ([1, 2, 3], 252, [40, 80, 120]),
+            ([0.001, 10], 300, [40, 160]),
+            ([0.001, 4, 10], 290, [40, 64, 160]),
+            ([0.001, 4, 10], 262, [40, 60, 150]),
+            ([1, 2, 3], 20, [40, 40, 40]),
+            ([.nan, 0, -1], 162, [50, 50, 50]),
+        ]
+        let aralik: CGFloat = 6
+        let enAz: CGFloat = 40
+        let enCok: CGFloat = 160
+        for durum in durumlar {
+            let enler = cekimSeridiGenislikleri(sureler: durum.sureler, alan: durum.alan,
+                                                aralik: aralik, enAz: enAz, enCok: enCok)
+            #expect(enler.count == durum.beklenen.count)
+            for (en, beklenen) in zip(enler, durum.beklenen) {
+                #expect(abs(en - beklenen) < 0.001)
+                #expect((enAz...enCok).contains(en))
+            }
+            let araliklar = CGFloat(max(0, enler.count - 1)) * aralik
+            #expect(enler.reduce(0, +) + araliklar <= max(durum.alan, CGFloat(enler.count) * enAz + araliklar))
+        }
+    }
 }

@@ -228,18 +228,25 @@ private struct AyarlarGenelSayfasi: View {
     private func paralelUretimSatiri(_ oturum: AyarlarB6Oturumu) -> some View {
         AyarlarSatiri(etiket: "Paralel üretim") {
             VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
-                Toggle("Paralel üretim", isOn: Binding(
-                    get: { oturum.uretim.deger?.paralel ?? false },
-                    set: { oturum.uretimAyarla(paralel: $0) }))
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .disabled(oturum.kilitli || oturum.bekliyor || oturum.uretim.deger?.paralel == nil)
                 switch oturum.uretim.durum {
                 case .yukleniyor: bilgi("Yükleniyor…")
-                case .hata(let hata): okumaHatasi(hata) { oturum.uretim.yenile() }
-                case .gizli: okumaHatasi("Paralel üretim ayarı okunamadı.") { oturum.uretim.yenile() }
+                case .hata(let hata):
+                    bilgi("bilinmiyor")
+                    okumaHatasi(hata) { oturum.uretim.yenile() }
+                case .gizli:
+                    bilgi("bilinmiyor")
+                    okumaHatasi("Paralel üretim ayarı okunamadı.") { oturum.uretim.yenile() }
                 case .hazir(let ayar):
-                    if ayar.paralel == nil { bilgi("bilinmiyor") }
+                    if let paralel = ayar.paralel {
+                        Toggle("Paralel üretim", isOn: Binding(
+                            get: { paralel },
+                            set: { oturum.uretimAyarla(paralel: $0) }))
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .disabled(oturum.kilitli || oturum.bekliyor)
+                    } else {
+                        bilgi("bilinmiyor")
+                    }
                 }
                 bilgi("Bir video ajanı beklerken öteki videonun indirmesi ya da render'ı ilerler; konu ve metin onayları aynen sürer.")
             }

@@ -2,8 +2,10 @@ import SwiftUI
 import StudyoCekirdek
 
 struct AnimasyonOnizlemesi: View {
-    static let sahneler = ["anim-ana", "anim-kapsam", "anim-seri", "anim-seri-onay", "anim-stil", "anim-metin", "anim-metin-ucretsiz", "anim-paket"]
+    static let sahneler = ["anim-ana", "anim-kapsam", "anim-seri", "anim-seri-onay", "anim-stil", "anim-metin",
+                          "anim-metin-ucretsiz"] + AnimasyonOnizlemeAPI.paketSahneleri + ["anim-surdur-ucretli"]
     let ad: String
+    var model: StudyoModeli?
 
     var body: some View {
         icerik.frame(maxWidth: .infinity, maxHeight: .infinity).background(Tema.tuval)
@@ -19,7 +21,11 @@ struct AnimasyonOnizlemesi: View {
             AnimasyonSeriEkrani(oturum: SeriOturumu(api: api, kimlik: "ornek-seri"), kapat: {}, onizlemeCikarilan: 4,
                                 onizlemeOnayiAcik: ad == "anim-seri-onay")
         default:
-            AnimasyonBolumEkrani(oturum: BolumOturumu(api: api, kimlik: "ornek-bolum", akisAcik: false), onizleme: true)
+            let kimlik = AnimasyonOnizlemeAPI.bolumKimligi
+            let oturum = model?.bolumOturumu(kimlik) ?? BolumOturumu(api: api, kimlik: kimlik, akisAcik: false)
+            AnimasyonBolumEkrani(oturum: oturum, model: model, onizleme: true,
+                                  onizlemePaketi: AnimasyonOnizlemeAPI.paket.veri,
+                                  onizlemeSesTekrarOnayiAcik: ad == "anim-surdur-ucretli")
         }
     }
 }
@@ -55,7 +61,7 @@ struct AnimasyonOnizlemeAPI: AnimasyonAPI {
     func animasyonOnerileri() async -> ApiSonuc<AnimasyonOnerileri> { Self.oneriler }
 
     func animasyonSeriBaslat(sinif: String, etkinlik: String, kapsam: [String: String]) async -> ApiSonuc<AnimasyonSeriBaslangici> {
-        Self.coz(AnimasyonSeriBaslangici.self, #"{"seri":"ornek-seri"}"#)
+        Self.coz(AnimasyonSeriBaslangici.self, #"{"seri":"ornek-seri","durum":"sirada","sorular":[],"plan":null}"#)
     }
 
     func animasyonSeriOku() async -> ApiSonuc<AnimasyonSerisi> {
@@ -73,47 +79,88 @@ struct AnimasyonOnizlemeAPI: AnimasyonAPI {
         """)
     }
 
+    static let bolumKimligi = "ornek-bolum"
+    static let eskiSunucuSahnesi = "anim-eski-ocr"
+    static let paketSahneleri = ["anim-paket", "anim-yukle", eskiSunucuSahnesi]
+
+    static let paket = coz(AnimasyonPaketi.self, """
+    {"platformlar":{"youtube":"publish/youtube.mp4","instagram":"publish/instagram.mp4"},"kapak":"publish/cover.jpg",
+     "baslik":"Karakter 1: Bir dönüm noktası","aciklama":"Örnek etkinliğe uzanan ilk bölüm.",
+     "hashtag":["#OrnekEtkinlik","#KarakterDizisi"]}
+    """)
+
+    private var paketli: Bool { Self.paketSahneleri.contains(sahne) }
+
     func animasyonBolumleri() async -> ApiSonuc<AnimasyonBolumListesi> {
         Self.coz(AnimasyonBolumListesi.self, """
-        {"bolumler":[{"bolum":"ornek-bolum","seri":"ornek-seri","sinif":"ornek","karakter":"Karakter 1",
-                      "asama":"metin_onayi","durum":"bekliyor","guncelleme":"2026-12-02T10:00:00Z"}]}
+        {"bolumler":[{"bolum":"\(Self.bolumKimligi)","seri":"ornek-seri","sinif":"ornek","karakter":"Karakter 1",
+                      "asama":"\(paketli ? "paket" : "ucret")","durum":"\(paketli ? "bitti" : "hazir")",
+                      "guncelleme":"2026-12-02T10:00:00Z"}]}
         """)
     }
 
     func animasyonBolumOku(bolum: String) async -> ApiSonuc<AnimasyonBolumu> {
-        let asama: String
+        let asama: AnimasyonAsamasi
         let durum: String
-        let icerik: String
         switch sahne {
-        case "anim-stil":
-            asama = "stil_onayi"; durum = "bekliyor"
-            icerik = """
-            "adimlar":{"arastirma":"bitti"},"stil":{"secim":null,"oneriler":[
-              {"id":"kesik-kagit","ad":"Kesik kâğıt","aciklama":"Katmanlı siluetler ve yumuşak gölgeler."},
-              {"id":"film-seridi","ad":"Film şeridi","aciklama":"İnce taneli yüzey, yanal geçişler."},
-              {"id":"cizgi-alani","ad":"Çizgi alanı","aciklama":"Keskin kontur ve geniş boşluklar."}
-            ]}
-            """
-        case "anim-paket":
-            asama = "paket"; durum = "bitti"
-            let adimlar = AnimasyonAsamasi.allCases.map { "\"\($0.rawValue)\":\"bitti\"" }.joined(separator: ",")
-            icerik = """
-            "adimlar":{\(adimlar)},"medya":["youtube","instagram","kapak"],
-            "paket":{"platformlar":{"youtube":"youtube.mp4","instagram":"instagram.mp4"},"kapak":"cover.jpg",
-                      "baslik":"Karakter 1: Bir dönüm noktası","aciklama":"Örnek etkinliğe uzanan ilk bölüm.",
-                      "hashtag":["#OrnekEtkinlik","#KarakterDizisi"]}
-            """
-        default:
-            asama = "metin_onayi"; durum = "bekliyor"
-            let ucret = sahne == "anim-metin-ucretsiz" ? "null" : #"{"ucretli_karakter":1240,"onbellek_karakter":300,"tahmini_tutar":{"deger":1.24,"para_birimi":"USD"}}"#
-            icerik = """
-            "adimlar":{"arastirma":"bitti","stil":"bitti","metin":"bitti"},
-            "metin":{"narration":"Karakter 1'in hikâyesi, bütün planların bir gecede değiştiği bir kararla başlar.\\n\\nÖnce küçük görünen bu karar, onu dizinin en önemli çatışmasının ortasına yerleştirir. Örnek etkinlik yaklaştıkça bu ilk adımın neden önemli olduğunu hatırlamak iyi bir başlangıç.",
-                     "sha":"\(String(repeating: "a", count: 64))","ucret":\(ucret)}
-            """
+        case "anim-stil": asama = .stil; durum = "bekliyor"
+        case "anim-surdur-ucretli": asama = .ses; durum = "hata"
+        case _ where paketli: asama = .paket; durum = "bitti"
+        default: asama = .ucret; durum = "hazir"
         }
+
+        let palet = ##"{"zemin":"#161b21","murekkep":"#f4eee0","vurgu":"#ab8544"}"##
+        let stiller = [
+            ("kesik-kagit", "Kesik kâğıt", "Katmanlı siluetler ve yumuşak gölgeler."),
+            ("film-seridi", "Film şeridi", "İnce taneli yüzey, yanal geçişler."),
+            ("cizgi-alani", "Çizgi alanı", "Keskin kontur ve geniş boşluklar."),
+        ]
+        let oneriler = stiller.map { id, ad, gerekce in
+            #"{"id":"\#(id)","ad":"\#(ad)","lemo_stil":"ink-wash","gerekce":"\#(gerekce)","palet":\#(palet),"ornek_kare_t":2}"#
+        }.joined(separator: ",")
+        let secim = asama == .stil ? "null" :
+            #"{"id":"kesik-kagit","ad":"Kesik kâğıt","lemo_stil":"ink-wash","palet":\#(palet),"secen":"kullanici","tarih":"2026-12-02T10:00:00Z"}"#
+        let eskiSunucu = sahne == Self.eskiSunucuSahnesi
+        let tamamlananlar = AnimasyonAsamasi.allCases.prefix { $0 != asama }
+        let adimlar = (Array(tamamlananlar) + [asama])
+            .map { adim in
+                let adimDurumu = adim == asama && durum == "hata" ? "hata" : "bitti"
+                let kayit = #"{"asama":"\#(adim.rawValue)","durum":"\#(adimDurumu)"}"#
+                if eskiSunucu && adim == .karistir {
+                    return #"{"asama":"ocr","durum":"hata"},"# + kayit
+                }
+                return kayit
+            }.joined(separator: ",")
+        var anahtarlar = stiller.map { "stil-\($0.0)" }
+        if asama != .stil { anahtarlar += ["kare-1", "kare-5", "kare-10"] }
+        if paketli { anahtarlar += ["youtube", "instagram", "kapak", "final", "contact"] }
+        let medya = anahtarlar.map { anahtar in
+            #""\#(anahtar)":"/api/bolum/\#(bolum)/medya/\#(anahtar)""#
+        }.joined(separator: ",")
+
+        let anlatim = asama == .stil ? #"{"narration":null,"sha":null,"ucret":null}"# : metin
+        let eskiDenetimAlani = eskiSunucu ? """
+        "ocr":{"durum":"ret","zaman":null,"kare_sayisi":1,"bulgular":[
+          {"t":1.25,"metin":"ÖRNEK","tur":"onaysiz","ileti":"Onaylanmamış ekran yazısı bulundu."}
+        ]},
+        """ : ""
         return Self.coz(AnimasyonBolumu.self, """
-        {"bolum":"ornek-bolum","kanal":"ornek-kanal","sinif":"ornek","karakter":"Karakter 1","asama":"\(asama)","durum":"\(durum)",\(icerik)}
+        {"bolum":"\(bolum)","kanal":"\(OnizlemeKanallari.animasyon)","sinif":"ornek","asama":"\(asama.rawValue)",
+         "durum":"\(durum)","adimlar":[\(adimlar)],"stil":{"oneriler":[\(oneriler)],"secim":\(secim)},
+         "metin":\(anlatim),\(eskiDenetimAlani)"medya":{\(medya)}}
         """)
+    }
+
+    private var metin: String {
+        let tutar = ["anim-metin", "anim-surdur-ucretli"].contains(sahne) ? #"{"deger":1.24,"para_birimi":"USD"}"# : "null"
+        return """
+        {"narration":{"baslik":"Bir dönüm noktası","lines":[
+          {"id":"hook","text":"Her şey nasıl başladı?","facts":[]},
+          {"id":"origin","text":"İlk bölümde verdiği karar bütün planları değiştirdi.",
+           "say":"Planları değiştiren kararı ilk bölümde verdi.","facts":["origin"]},
+          {"id":"end","text":"Peki sırada ne var?","facts":[]}]},
+         "sha":"\(String(repeating: "a", count: 64))",
+         "ucret":{"ucretli_karakter":1240,"onbellek_karakter":300,"tahmini_tutar":\(tutar)}}
+        """
     }
 }

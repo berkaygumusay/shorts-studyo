@@ -91,6 +91,7 @@ private struct KayitSatiri: View {
     let menu: KenarMenusu?
     let kuyruk: KuyrukOturumu
     let kuyrukOgesi: KuyrukOgesi?
+    let gorunenEtiketler: [String]
     let secili: Bool
     let alan: Namespace.ID
     let eylem: () -> Void
@@ -165,7 +166,8 @@ private struct KayitSatiri: View {
 
     @ViewBuilder
     private func menuOgeleri(yalnizEtkin: Bool = false) -> some View {
-        kuyrukSiralamaEylemleri(kuyruk, oge: kuyrukOgesi, yalnizEtkin: yalnizEtkin)
+        kuyrukSiralamaEylemleri(kuyruk, oge: kuyrukOgesi, yalnizEtkin: yalnizEtkin,
+                               gorunenEtiketler: gorunenEtiketler)
         if let menu {
             kenarMenuOgeleri(menu, model: model, adlandir: model.baslikDuzenlemeyiAc(ad:), yalnizEtkin: yalnizEtkin)
         }
@@ -346,6 +348,10 @@ struct KenarListe: View {
     var body: some View {
         let paketler = model.paketListesi
         let sirada = siraliKenarKayitlari
+        let gorunenEtiketler = sirada.kayitlar.compactMap { kayit -> String? in
+            guard let oge = sirada.ogeler[kayit.rota], oge.siralanabilir else { return nil }
+            return oge.etiket
+        }
         let kuyrukSonu = sirada.ogeler.values.contains(where: { $0.sira != 0 }) ? sirada.kayitlar.last?.rota : nil
         VStack(spacing: 0) {
             sabitlemeDugmesi
@@ -387,7 +393,7 @@ struct KenarListe: View {
                                 bolum(b.baslik, adet: adet)
                             case .kayit(let k):
                                 VStack(spacing: 0) {
-                                    kayitSatiri(k, kuyrukOgesi: sirada.ogeler[k.rota])
+                                    kayitSatiri(k, kuyrukOgesi: sirada.ogeler[k.rota], gorunenEtiketler: gorunenEtiketler)
                                     if k.rota == kuyrukSonu {
                                         KuyrukSonBirakmaAlani(kuyruk: kuyruk, satirYuksekligi: Tema.Boy.kenarSatirIki)
                                     }
@@ -431,18 +437,24 @@ struct KenarListe: View {
 
     private func animasyonSatiri(_ bolum: AnimasyonBolumOzeti) -> some View {
         let rota = Rota.bolum(bolum.bolum)
+        let secili = model.rota == rota
+        let ad = bolum.karakter ?? bolum.bolum
+        let asama = AnimasyonAsamasi.gosterimAdi(bolum.asama)
         return Button { gezin(rota) } label: {
             HStack(spacing: Tema.Bosluk.s) {
                 SimgeSutunu { Image(systemName: "film").foregroundStyle(Tema.ortaGumus).accessibilityHidden(true) }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: bolum.karakter).font(Tema.Yazi.ikincil).foregroundStyle(Tema.acik).lineLimit(1)
-                    Text(verbatim: AnimasyonAsamasi(sunucu: bolum.asama)?.ad ?? "Bilinmiyor")
+                    Text(verbatim: ad).font(Tema.Yazi.ikincil).foregroundStyle(Tema.acik).lineLimit(1)
+                    Text(verbatim: asama)
                         .font(Tema.Yazi.kucuk).foregroundStyle(Tema.ortaGumus).lineLimit(1)
                 }
             }
             .padding(.vertical, Tema.Bosluk.xs)
         }
-        .buttonStyle(KenarSatirStili(secili: model.rota == rota, alan: oynatma))
+        .buttonStyle(KenarSatirStili(secili: secili, alan: oynatma))
+        .focusEffectDisabled()
+        .accessibilityLabel(Text(verbatim: "\(ad), \(asama)"))
+        .accessibilityAddTraits(secili ? .isSelected : [])
         .id(KenarKimligi.sayfa(rota))
     }
 
@@ -468,13 +480,13 @@ struct KenarListe: View {
     }
 
     @ViewBuilder
-    private func kayitSatiri(_ k: KenarKaydi, kuyrukOgesi: KuyrukOgesi?) -> some View {
+    private func kayitSatiri(_ k: KenarKaydi, kuyrukOgesi: KuyrukOgesi?, gorunenEtiketler: [String]) -> some View {
         if case .isKaydi(let ad) = k.rota, model.basligiDuzenlenen == ad {
             BaslikDuzenlemeSatiri(model: model, ad: ad, mevcut: k.ad)
         } else {
             KayitSatiri(model: model, kayit: k,
                        menu: kenarMenusu(kayit: k, durum: model.durum, yetenek: model.yetenek),
-                       kuyruk: kuyruk, kuyrukOgesi: kuyrukOgesi,
+                       kuyruk: kuyruk, kuyrukOgesi: kuyrukOgesi, gorunenEtiketler: gorunenEtiketler,
                        secili: model.rota == k.rota, alan: oynatma) { gezin(k.rota) }
         }
     }

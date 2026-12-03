@@ -1,7 +1,7 @@
 import SwiftUI
 import StudyoCekirdek
 
-private struct AnimasyonOnaySayfasi<Icerik: View>: View {
+struct AnimasyonOnaySayfasi<Icerik: View>: View {
     let baslik: String
     let birincil: String
     let etkin: Bool
@@ -9,14 +9,29 @@ private struct AnimasyonOnaySayfasi<Icerik: View>: View {
     let hata: String?
     let kapat: () -> Void
     let onayla: () -> Void
-    @ViewBuilder let icerik: Icerik
+    let baslikYazisi: Font
+    let icerik: Icerik
     @FocusState private var vazgecOdakta: Bool
+
+    init(baslik: String, birincil: String, etkin: Bool, bekliyor: Bool, hata: String?,
+         kapat: @escaping () -> Void, onayla: @escaping () -> Void, baslikYazisi: Font = Tema.Yazi.baslik1,
+         @ViewBuilder icerik: () -> Icerik) {
+        self.baslik = baslik
+        self.birincil = birincil
+        self.etkin = etkin
+        self.bekliyor = bekliyor
+        self.hata = hata
+        self.kapat = kapat
+        self.onayla = onayla
+        self.baslikYazisi = baslikYazisi
+        self.icerik = icerik()
+    }
 
     var body: some View {
         ZStack {
             Tema.modalPerde.ignoresSafeArea().accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Tema.Bosluk.l) {
-                Text(verbatim: baslik).font(Tema.Yazi.baslik1).foregroundStyle(Tema.parlak).accessibilityAddTraits(.isHeader)
+                Text(verbatim: baslik).font(baslikYazisi).foregroundStyle(Tema.parlak).accessibilityAddTraits(.isHeader)
                 icerik
                 if let hata { HataKutusu(ileti: hata) }
                 HStack(spacing: Tema.Bosluk.s) {
@@ -91,6 +106,7 @@ struct AnimasyonMetinOnaySayfasi: View {
         AnimasyonOnaySayfasi(baslik: "Metin ve ücret onayı", birincil: "Onayla ve seslendir", etkin: oturum.metinSecilebilir && metin.ucret != nil,
                              bekliyor: oturum.bekliyor, hata: oturum.hata, kapat: oturum.onaylariKapat,
                              onayla: { Task { await oturum.metinOnayiniGonder() } }) {
+            AnimasyonOnaylananMetin(metin: metin)
             AnimasyonUcretKutusu(ucret: metin.ucret)
             BilgiKutusu(metin: "Bu onay ücretli seslendirmeyi başlatır.")
         }
@@ -108,5 +124,85 @@ struct AnimasyonMuzikOnaySayfasi: View {
             Text(verbatim: oturum.muzikler.first { $0.kimlik == kimlik }?.ad ?? kimlik).font(Tema.Yazi.govdeKalin)
             BilgiKutusu(metin: "Bu seçim, bu parçanın kanalda yeniden kullanılmasına açıkça izin verir.")
         }
+    }
+}
+
+struct AnimasyonSesTekrarOnaySayfasi: View {
+    let oturum: BolumOturumu
+    let tekrar: AnimasyonMetni
+
+    var body: some View {
+        AnimasyonOnaySayfasi(baslik: "Ücretli seslendirmeyi yeniden dene", birincil: "Ücreti onayla ve yeniden dene",
+                             etkin: oturum.sesTekrarOnaylanabilir,
+                             bekliyor: oturum.bekliyor, hata: oturum.hata, kapat: oturum.onaylariKapat,
+                             onayla: { Task { await oturum.sesTekrarOnayiniGonder() } }) {
+            AnimasyonOnaylananMetin(metin: tekrar)
+            AnimasyonUcretKutusu(ucret: tekrar.ucret)
+            BilgiKutusu(metin: "Yeniden deneme ücretli seslendirmeyi tekrar başlatabilir.")
+        }
+    }
+}
+
+/// Sha'ya giren anlatım başlığı, satırlar, kanıt kimlikleri ve okunuş ayrıntıları.
+struct AnimasyonOnaylananMetin: View {
+    let metin: AnimasyonMetni
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+            Text(verbatim: "Onaylanan metin").font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.acik)
+            KaydirmaAlani {
+                VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
+                    if let anlatim = metin.narration {
+                        Text(verbatim: anlatim.baslik)
+                            .font(Tema.Yazi.baslik2).foregroundStyle(Tema.parlak)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityAddTraits(.isHeader)
+                        ForEach(anlatim.lines, id: \.id) { satir in
+                            VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+                                Text(verbatim: satir.text).font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
+                                // Seslendirme aracıyla aynı seçim: say.json `say` > anlatım `say` > ekran metni.
+                                let ek = metin.okunus?[satir.id]
+                                let soylenen = metin.soylenenMetin(satir)
+                                if soylenen != satir.text || ek?.speed != nil || ek?.emotion != nil {
+                                    okunusSatiri(.init(say: soylenen != satir.text ? soylenen : nil, speed: ek?.speed, emotion: ek?.emotion))
+                                }
+                                if !satir.facts.isEmpty {
+                                    AkisDuzeni(aralik: Tema.Bosluk.xs) {
+                                        ForEach(Array(satir.facts.enumerated()), id: \.offset) { oge in
+                                            let fact = oge.element
+                                            Rozet(metin: fact)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    let fazla = (metin.okunus ?? [:]).keys.filter { k in !(metin.narration?.lines.contains { $0.id == k } ?? false) }.sorted()
+                    ForEach(fazla, id: \.self) { k in
+                        if let okunus = metin.okunus?[k] {
+                            VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+                                Text(verbatim: k).font(Tema.Yazi.kucuk).foregroundStyle(Tema.ortaGumus)
+                                okunusSatiri(okunus)
+                            }
+                        }
+                    }
+                }
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(height: Tema.Boy.onayMetinYuksekligi)
+            if !metin.okunusTam {
+                HataKutusu(ileti: "Okunuş dosyası okunamadı; metin onaylanamaz.")
+            }
+        }
+    }
+
+    private func okunusSatiri(_ okunus: AnimasyonMetni.Okunus) -> some View {
+        let ekler = [okunus.speed.map { "hız \($0.formatted(.number.precision(.fractionLength(0...2)).locale(Locale(identifier: "tr_TR"))))" },
+                     okunus.emotion.map { "duygu: \($0)" }].compactMap { $0 }
+        let metin = [okunus.say.map { "Okunuş: \($0)" }, ekler.isEmpty ? nil : ekler.joined(separator: " · ")]
+            .compactMap { $0 }.joined(separator: " — ")
+        return Text(verbatim: metin).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }

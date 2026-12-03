@@ -32,16 +32,21 @@ struct UretimEkrani: View {
 
     var body: some View {
         ZStack {
-            if o.kayit != nil || !o.gunluk.isEmpty {
-                icerik(kayit: o.kayit, sureVerisi: sureler.deger)
-            } else {
-                IlkYukleme(yukleyici: o.yukleyici)
+            Group {
+                if o.kayit != nil || !o.gunluk.isEmpty {
+                    icerik(kayit: o.kayit, sureVerisi: sureler.deger)
+                } else {
+                    IlkYukleme(yukleyici: o.yukleyici)
+                }
             }
+            .disabled(o.surdurOnayi != nil)
+            .allowsHitTesting(o.surdurOnayi == nil)
+            .accessibilityHidden(o.surdurOnayi != nil)
+            if let onay = o.surdurOnayi { surdurOnaySayfasi(onay) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Tema.tuval)
         .onAppear {
-            kanca?(o)
             sureler.baslat()
             taslak.baslat()
             hataGunluguAcik = false
@@ -54,6 +59,9 @@ struct UretimEkrani: View {
             kancaKaresi.durdur()
             kontrolKareleri.durdur()
             o.kapat()
+        }
+        .onChange(of: o.kayit != nil, initial: true) { _, kayitHazir in
+            if kayitHazir { kanca?(o) }
         }
         .onChange(of: o.yukleyici.veri, initial: true) { onceki, yeni in
             o.yanitUygula()
@@ -102,6 +110,37 @@ struct UretimEkrani: View {
             guard kareAnahtari != nil, case .hazir(let veri) = durum, let gorsel = gorselCoz(veri) else { return }
             kareEtiketi = "Kontrol kareleri"
             kare = gorsel
+        }
+    }
+
+    private func surdurTiklandi() {
+        if o.surdurUcretliMi {
+            o.surdurOnayiniAc()
+        } else {
+            o.surdur()
+        }
+    }
+
+    private func surdurOnaySayfasi(_ onay: UcretliSurdurOnayi) -> some View {
+        AnimasyonOnaySayfasi(baslik: "Ücretli seslendirmeyle sürdür", birincil: "Onayla ve sürdür",
+                             etkin: o.surdurOnayiEtkin, bekliyor: false, hata: nil, kapat: o.surdurOnayiniKapat,
+                             onayla: { o.surdur(metinSha: onay.metinSha) }) {
+            // Gördüğünü onayla: seslendirilecek onaylı metnin tamamı.
+            if let metin = onay.metin, !metin.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text(verbatim: "Seslendirilecek onaylı metin").font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.acik)
+                KaydirmaAlani {
+                    Text(verbatim: metin).font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
+                        .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(height: Tema.Boy.onayMetinYuksekligi)
+            }
+            if let karakter = onay.karakterSayisi {
+                AnimasyonUcretKutusu(karakterSayisi: karakter, tahminiTutarMetni: nil)
+            } else {
+                HataKutusu(ileti: "Onaylı metin eksik veya boş. Seslendirilecek karakter sayısı hesaplanamadı.")
+            }
+            Text(verbatim: "Bu onay ücretli Cartesia seslendirmesini başlatabilir")
+                .font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
         }
     }
 
@@ -167,7 +206,7 @@ struct UretimEkrani: View {
                                 }
                             }
                             cizgi
-                            if let serit = o.serit { UretimSeritKarti(o: o, serit: serit) }
+                            if let serit = o.serit { UretimSeritKarti(o: o, serit: serit, surdur: surdurTiklandi) }
                             if let hata = o.hata { HataKutusu(ileti: hata) }
                             if let bilgi = o.bilgi { BilgiKutusu(metin: bilgi) }
                             sahne(kayit: kayit, etkin: etkin, baslangic: baslangic)
@@ -338,7 +377,7 @@ struct UretimEkrani: View {
     @ViewBuilder
     private func hataEylemDugmesi(_ eylem: HataEylemi, aile: DugmeStili.Aile, gunlugeGit: @escaping () -> Void) -> some View {
         let dugme: (ad: String, etkin: Bool, calistir: () -> Void)? = switch eylem {
-        case .surdur: ("Sürdür", o.surdurEtkin, { o.surdur() })
+        case .surdur: ("Sürdür", o.surdurEtkin, surdurTiklandi)
         case .kontrolRaporu: ("Kontrol raporunu aç", o.raporDugmesiGorunur, { o.raporuAc() })
         case .gunlugeBak: ("Günlüğe bak", true, gunlugeGit)
         case .yeniKesif: ("Yeni video", o.yeniKesifEtkin, { o.yeniKesif() })
@@ -621,6 +660,7 @@ private func uretimAdimiSimgesi(_ adim: Adim) -> String {
 private struct UretimSeritKarti: View {
     let o: UretimOturumu
     let serit: Serit
+    let surdur: () -> Void
 
     var body: some View {
         HStack(spacing: Tema.Bosluk.m) {
@@ -632,7 +672,7 @@ private struct UretimSeritKarti: View {
                     .dugme(.ikincil, .orta)
             }
             if o.surdurGorunur {
-                Button { o.surdur() } label: { Text(verbatim: "Sürdür") }
+                Button(action: surdur) { Text(verbatim: "Sürdür") }
                     .dugme(.ikincil, .orta)
                     .disabled(!o.surdurEtkin)
             }

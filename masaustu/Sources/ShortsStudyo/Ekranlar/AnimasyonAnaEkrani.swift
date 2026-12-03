@@ -164,9 +164,9 @@ struct AnimasyonAnaEkrani: View {
                 Button { git(.bolum(bolum.bolum)) } label: {
                     AnimasyonPanel {
                         HStack {
-                            Text(verbatim: bolum.karakter).font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.parlak)
+                            Text(verbatim: bolum.karakter ?? bolum.bolum).font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.parlak)
                             Spacer(minLength: Tema.Bosluk.s)
-                            Rozet(metin: AnimasyonAsamasi(sunucu: bolum.asama)?.ad ?? "Bilinmiyor")
+                            Rozet(metin: AnimasyonAsamasi.gosterimAdi(bolum.asama))
                         }
                     }
                 }

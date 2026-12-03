@@ -43,6 +43,17 @@ struct GaleriEkraniTestleri {
         #expect(oynatici.range(of: #"if sessizDongu\s*\{\s*p\.isMuted = true\s+p\.play\(\)"#, options: .regularExpression) != nil)
     }
 
+    @Test func fareCikincaKlavyeOdagiOnizlemeyiSaklarVeyaGeriGetirir() throws {
+        let kod = try kaynak("Ekranlar/GaleriEkrani.swift")
+        let baslangic = try #require(kod.range(of: "private func hoverDegisti"))
+        let bitis = try #require(kod.range(of: "private func onizlemeyiIste"))
+        let hover = kod[baslangic.lowerBound..<bitis.lowerBound]
+        #expect(hover.contains("guard fareRotasi == rota"))
+        #expect(hover.contains("if onizlemeEtkin, let odak = afisOdagi"))
+        #expect(hover.contains("afisIstegi?.rota != odak || afisIstegi?.klavye != true"))
+        #expect(hover.contains("AfisIstegi(rota: odak, klavye: true)"))
+    }
+
     @Test func galeriHoverSenaryosuAyniKayitlariKullanir() {
         #expect(Onizleme.ekranlar.contains("galeri-hover"))
         #expect(Onizleme.ayristir(["galeri-hover", "a.png", "--hal", "hover"])?.hal == .hover)

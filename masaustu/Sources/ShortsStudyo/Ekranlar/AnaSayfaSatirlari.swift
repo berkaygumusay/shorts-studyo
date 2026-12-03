@@ -111,7 +111,7 @@ struct KayitKaresi: View {
     }
 }
 
-private extension KenarKaydi {
+extension KenarKaydi {
     var erisilebilirAd: String {
         guard let oyunTamAd, oyunTamAd != ad else { return ad }
         if case .kesif = rota { return oyunTamAd }

@@ -253,9 +253,9 @@ public final class KuyrukOturumu {
         model.yetenek("kuyruk") && !model.kilitli && !siralama.bekliyor && okuma.deger != nil
     }
 
-    public func tasi(etiket: String, yukari: Bool) {
+    public func tasi(etiket: String, yukari: Bool, gorunenEtiketler: [String]? = nil) {
         guard siralamaYapilabilir, let liste = okuma.deger else { return }
-        let etiketler = liste.siralamaEtiketleri
+        let etiketler = gorunenEtiketler ?? liste.siralamaEtiketleri
         guard let i = etiketler.firstIndex(of: etiket) else { return }
         let hedef = i + (yukari ? -1 : 1)
         guard etiketler.indices.contains(hedef) else { return }

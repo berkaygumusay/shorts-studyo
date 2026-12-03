@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 public struct AnimasyonSinifi: Codable, Equatable, Sendable, Identifiable {
@@ -51,6 +52,9 @@ public struct AnimasyonPlanOgesi: Codable, Equatable, Sendable, Identifiable {
 
 public struct AnimasyonSeriBaslangici: Decodable, Equatable, Sendable {
     public let seri: String
+    public let durum: String
+    public let sorular: [String]
+    public let plan: AnimasyonSeriPlani?
 }
 
 public struct AnimasyonSeriPlani: Decodable, Equatable, Sendable {
@@ -75,34 +79,60 @@ public struct AnimasyonBolumListesi: Decodable, Sendable {
 
 public struct AnimasyonBolumOzeti: Codable, Equatable, Sendable, Identifiable {
     public let bolum: String
-    public let seri: String
+    public let seri: String?
     public let sinif: String
-    public let karakter: String
+    public let karakter: String?
     public let asama: String
     public let durum: String
     public let guncelleme: String
     public var id: String { bolum }
 }
 
-public struct AnimasyonStilOnerisi: Codable, Equatable, Sendable, Identifiable {
+public struct AnimasyonStilPaleti: Decodable, Equatable, Sendable {
+    public let zemin: String
+    public let murekkep: String
+    public let vurgu: String
+}
+
+public struct AnimasyonStilOnerisi: Decodable, Equatable, Sendable, Identifiable {
     public let id: String
     public let ad: String
-    public let aciklama: String?
-    public let gerekce: String?
+    public let lemoStil: String
+    public let gerekce: String
+    public let palet: AnimasyonStilPaleti
+    public let ornekKareT: Double
+
+    enum CodingKeys: String, CodingKey {
+        case id, ad, lemoStil = "lemo_stil", gerekce, palet, ornekKareT = "ornek_kare_t"
+    }
 }
 
 public struct AnimasyonStili: Decodable, Equatable, Sendable {
-    public let oneriler: [AnimasyonStilOnerisi]?
+    public let oneriler: [AnimasyonStilOnerisi]
     public let secim: Secim?
 
     public struct Secim: Decodable, Equatable, Sendable {
         public let id: String
-        public init(from decoder: Decoder) throws {
-            if let kimlik = try? decoder.singleValueContainer().decode(String.self) { id = kimlik }
-            else { id = try decoder.container(keyedBy: Alan.self).decode(String.self, forKey: .id) }
-        }
-        private enum Alan: String, CodingKey { case id }
+        public let ad: String
+        public let lemoStil: String
+        public let palet: AnimasyonStilPaleti
+        public let secen: String
+        public let tarih: String
+
+        enum CodingKeys: String, CodingKey { case id, ad, lemoStil = "lemo_stil", palet, secen, tarih }
     }
+}
+
+public struct AnimasyonStilSecimYaniti: Decodable, Sendable {
+    public let secim: AnimasyonStili.Secim
+}
+
+public struct AnimasyonKabulYaniti: Decodable, Sendable {
+    public let kabul: Bool
+}
+
+public struct AnimasyonMuzikYaniti: Decodable, Sendable {
+    public let kimlik: String
 }
 
 public struct AnimasyonUcreti: Decodable, Equatable, Sendable {
@@ -132,60 +162,99 @@ public struct AnimasyonUcreti: Decodable, Equatable, Sendable {
 }
 
 public struct AnimasyonMetni: Decodable, Equatable, Sendable {
-    public let narration: String?
+    public struct Anlatim: Decodable, Equatable, Sendable {
+        public struct Satir: Decodable, Equatable, Sendable {
+            public let id: String
+            public let text: String
+            public let say: String?
+            public let facts: [String]
+        }
+
+        public let baslik: String
+        public let lines: [Satir]
+        public var ekranMetni: String { lines.map(\.text).joined(separator: "\n\n") }
+    }
+
+    /// `script/say.json` satırı: düz okunuş metni ya da `{say?, speed?, emotion?}`.
+    public struct Okunus: Decodable, Equatable, Sendable {
+        public let say: String?
+        public let speed: Double?
+        public let emotion: String?
+
+        public init(say: String?, speed: Double? = nil, emotion: String? = nil) {
+            self.say = say; self.speed = speed; self.emotion = emotion
+        }
+
+        enum CodingKeys: String, CodingKey { case say, speed, emotion }
+
+        public init(from decoder: Decoder) throws {
+            if let metin = try? decoder.singleValueContainer().decode(String.self) {
+                self.init(say: metin)
+                return
+            }
+            let k = try decoder.container(keyedBy: CodingKeys.self)
+            self.init(say: try? k.decodeIfPresent(String.self, forKey: .say),
+                      speed: try? k.decodeIfPresent(Double.self, forKey: .speed),
+                      emotion: try? k.decodeIfPresent(String.self, forKey: .emotion))
+        }
+    }
+
+    public let narration: Anlatim?
+    /// Ayrıştırılmış `script/say.json` (yoksa nil). Sha'ya girer; onay sayfası bunu da gösterir.
+    public let okunus: [String: Okunus]?
     public let sha: String?
+    /// Sha'ya giren dosyalar (sırayla).
+    public let shaGirdileri: [String]
     public let ucret: AnimasyonUcreti?
 
-    private struct Anlatim: Decodable {
-        let lines: [Cumle]
+    enum CodingKeys: String, CodingKey { case narration, okunus, sha, shaGirdileri = "sha_girdileri", ucret }
+
+    public init(narration: Anlatim?, okunus: [String: Okunus]? = nil, sha: String?, shaGirdileri: [String] = [], ucret: AnimasyonUcreti?) {
+        self.narration = narration; self.okunus = okunus; self.sha = sha; self.shaGirdileri = shaGirdileri; self.ucret = ucret
     }
-    private struct Cumle: Decodable { let text: String }
-    private enum Alan: String, CodingKey { case narration, sha, ucret }
 
     public init(from decoder: Decoder) throws {
-        let alanlar = try decoder.container(keyedBy: Alan.self)
-        if let metin = try? alanlar.decode(String.self, forKey: .narration) { narration = metin }
-        else if let satirlar = try? alanlar.decode([Cumle].self, forKey: .narration) { narration = satirlar.map(\.text).joined(separator: "\n\n") }
-        else if let belge = try? alanlar.decode(Anlatim.self, forKey: .narration) { narration = belge.lines.map(\.text).joined(separator: "\n\n") }
-        else { narration = nil }
-        sha = try? alanlar.decode(String.self, forKey: .sha)
-        ucret = try? alanlar.decode(AnimasyonUcreti.self, forKey: .ucret)
+        let k = try decoder.container(keyedBy: CodingKeys.self)
+        narration = try k.decodeIfPresent(Anlatim.self, forKey: .narration)
+        okunus = try? k.decodeIfPresent([String: Okunus].self, forKey: .okunus)
+        sha = try k.decodeIfPresent(String.self, forKey: .sha)
+        shaGirdileri = (try? k.decodeIfPresent([String].self, forKey: .shaGirdileri)) ?? []
+        ucret = try k.decodeIfPresent(AnimasyonUcreti.self, forKey: .ucret)
+    }
+
+    /// Cartesia'nın okuyacağı metin: seslendirme aracıyla aynı öncelik (`tts_cartesia.py`: say.json `say` > anlatım `say` > `text`).
+    public func soylenenMetin(_ satir: Anlatim.Satir) -> String { okunus?[satir.id]?.say ?? satir.say ?? satir.text }
+
+    /// Sha'ya okunuş dosyası giriyorsa okunuş da yanıtta olmalı ("gördüğünü onayla").
+    public var okunusTam: Bool { !shaGirdileri.contains("script/say.json") || okunus != nil }
+
+    var guncelUcretVar: Bool {
+        guard let sha, animasyonShaGecerli(sha), let narration, okunusTam,
+              !narration.ekranMetni.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let ucret, ucret.ucretliKarakter >= 0, ucret.onbellekKarakter >= 0 else { return false }
+        return true
     }
 }
 
-public struct AnimasyonPaketi: Codable, Equatable, Sendable {
-    public let platformlar: [String: String]?
-    public let kapak: String?
-    public let baslik: String?
-    public let aciklama: String?
-    public let hashtag: [String]?
+/// Bölüm ayrıntısındaki medya haritasından ayrı, bölüm kökündeki paket.json.
+public struct AnimasyonPaketi: Decodable, Equatable, Sendable {
+    public struct Platformlar: Decodable, Equatable, Sendable {
+        public let youtube: String?
+        public let instagram: String?
+    }
+
+    public let platformlar: Platformlar
+    public let kapak: String
+    public let baslik: String
+    public let aciklama: String
+    public let hashtag: [String]
 }
 
-public struct AnimasyonMedyasi: Decodable, Equatable, Sendable {
-    public let anahtarlar: Set<String>
-    public let paket: AnimasyonPaketi?
+public struct AnimasyonAdimi: Decodable, Equatable, Sendable {
+    public let asama: String
+    public let durum: String
 
-    public init(from decoder: Decoder) throws {
-        if let liste = try? decoder.singleValueContainer().decode([String].self) {
-            anahtarlar = Set(liste.filter(bolumMedyaAnahtariGecerli)); paket = nil
-            return
-        }
-        let alanlar = try decoder.container(keyedBy: Alan.self)
-        anahtarlar = Set(alanlar.allKeys.compactMap { alan in
-            guard alan.stringValue != "paket", bolumMedyaAnahtariGecerli(alan.stringValue),
-                  (try? alanlar.decode(Bool.self, forKey: alan)) == true || (try? alanlar.decode(String.self, forKey: alan))?.isEmpty == false
-            else { return nil }
-            return alan.stringValue
-        })
-        paket = try? alanlar.decode(AnimasyonPaketi.self, forKey: Alan(stringValue: "paket"))
-    }
-
-    private struct Alan: CodingKey {
-        let stringValue: String
-        var intValue: Int? { nil }
-        init(stringValue: String) { self.stringValue = stringValue }
-        init?(intValue: Int) { return nil }
-    }
+    fileprivate enum CodingKeys: String, CodingKey { case asama, durum }
 }
 
 public struct AnimasyonBolumu: Decodable, Equatable, Sendable {
@@ -194,70 +263,112 @@ public struct AnimasyonBolumu: Decodable, Equatable, Sendable {
     public let sinif: String
     public let asama: String
     public let durum: String
-    private let adimlarVerisi: Adimlar?
-    public var adimlar: [String: String]? { adimlarVerisi?.durumlar }
+    public let adimlar: [AnimasyonAdimi]
+    public let stil: AnimasyonStili
+    public let metin: AnimasyonMetni
+    public let medya: [String: String]
 
-    private enum CodingKeys: String, CodingKey {
-        case bolum, kanal, sinif, asama, durum, adimlarVerisi = "adimlar", stil, metin, medya, paket, karakter
-    }
+    enum CodingKeys: String, CodingKey { case bolum, kanal, sinif, asama, durum, adimlar, stil, metin, medya }
 
-    private struct Adimlar: Decodable, Equatable, Sendable {
-        let durumlar: [String: String]
-
-        init(from decoder: Decoder) throws {
-            // Mevcut bölüm iskeleti boş bir dizi döndürür.
-            if let liste = try? decoder.unkeyedContainer(), liste.isAtEnd {
-                durumlar = [:]
-            } else {
-                durumlar = try decoder.singleValueContainer().decode([String: String].self)
-            }
+    public init(from decoder: Decoder) throws {
+        let alanlar = try decoder.container(keyedBy: CodingKeys.self)
+        bolum = try alanlar.decode(String.self, forKey: .bolum)
+        kanal = try alanlar.decode(String.self, forKey: .kanal)
+        sinif = try alanlar.decode(String.self, forKey: .sinif)
+        asama = try alanlar.decode(String.self, forKey: .asama)
+        durum = try alanlar.decode(String.self, forKey: .durum)
+        var adimKayitlari = try alanlar.nestedUnkeyedContainer(forKey: .adimlar)
+        var bilinenAdimlar: [AnimasyonAdimi] = []
+        while !adimKayitlari.isAtEnd {
+            let kayit = try adimKayitlari.nestedContainer(keyedBy: AnimasyonAdimi.CodingKeys.self)
+            let asama = try kayit.decode(String.self, forKey: .asama)
+            guard AnimasyonAsamasi(rawValue: asama) != nil else { continue }
+            let durum = try kayit.decode(String.self, forKey: .durum)
+            bilinenAdimlar.append(AnimasyonAdimi(asama: asama, durum: durum))
         }
+        adimlar = bilinenAdimlar
+        stil = try alanlar.decode(AnimasyonStili.self, forKey: .stil)
+        metin = try alanlar.decode(AnimasyonMetni.self, forKey: .metin)
+        medya = try alanlar.decode([String: String].self, forKey: .medya)
     }
-    public let stil: AnimasyonStili?
-    public let metin: AnimasyonMetni?
-    public let medya: AnimasyonMedyasi?
-    public let paket: AnimasyonPaketi?
-    public let karakter: String?
-    public var yayinPaketi: AnimasyonPaketi? { paket ?? medya?.paket }
-    public var stilOnayiBekliyor: Bool { ["stil", "stil_onayi"].contains(asama) && durum == "bekliyor" && stil?.secim == nil }
-    public var metinOnayiBekliyor: Bool { asama == "metin_onayi" && durum == "bekliyor" }
-    public var paketHazir: Bool { asama == "bitti" || (asama == "paket" && durum == "bitti") }
+
+    public func adimDurumu(_ asama: String) -> String? { adimlar.last { $0.asama == asama }?.durum }
+
+    public func medyaVar(_ anahtar: String) -> Bool {
+        bolumMedyaAnahtariGecerli(anahtar) && medya[anahtar] == "/api/bolum/\(bolum)/medya/\(anahtar)"
+    }
+
+    public var stilOnayiBekliyor: Bool { asama == "stil" && durum == "bekliyor" && stil.secim == nil }
+    public var metinOnayiBekliyor: Bool { asama == "ucret" && durum == "hazir" }
+    public var paketHazir: Bool { asama == "paket" && durum == "bitti" }
+    public var youtubeTeslimiHazir: Bool { paketHazir && medyaVar("youtube") }
+    var yapimDurdu: Bool {
+        // Eski bölüm OCR’da durmuş olabilir. Sürdürmeyi sunucu karara bağlar.
+        durum == "hata" && ["ses", "zamanlama", "muzik", "yapim", "ocr", "karistir", "paket"].contains(asama)
+    }
+    var sesTekrariGerekli: Bool { asama == "ses" && durum == "hata" && adimDurumu("ses") != "bitti" }
+    public var muzikDegistirilebilir: Bool {
+        adimDurumu("zamanlama") == "bitti" && (paketHazir || yapimDurdu)
+    }
+
+    private func bolumKlasoru(depo: URL) -> URL? {
+        guard Istemci.adGecerli(kanal), Istemci.adGecerli(bolum) else { return nil }
+        let kok = depo.resolvingSymlinksInPath().standardizedFileURL
+        let klasor = kok.appendingPathComponent("kanallar/\(kanal)/bolumler/\(bolum)", isDirectory: true)
+        return klasor.resolvingSymlinksInPath().path == klasor.path ? klasor : nil
+    }
+
+    public func paketKlasoru(depo: URL) -> URL? {
+        guard paketHazir, let klasor = bolumKlasoru(depo: depo)?.appendingPathComponent("publish", isDirectory: true),
+              klasor.resolvingSymlinksInPath().path == klasor.path else { return nil }
+        return klasor
+    }
+
+    public func yayinPaketiOku(depo: URL) -> AnimasyonPaketi? {
+        guard paketHazir, let yol = bolumKlasoru(depo: depo)?.appendingPathComponent("paket.json").path else { return nil }
+        let tanimlayici = open(yol, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+        guard tanimlayici >= 0 else { return nil }
+        let dosya = FileHandle(fileDescriptor: tanimlayici, closeOnDealloc: true)
+        let sinir = 1024 * 1024
+        var bilgi = stat()
+        guard fstat(tanimlayici, &bilgi) == 0,
+              bilgi.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG), bilgi.st_nlink == 1,
+              bilgi.st_size > 0, bilgi.st_size <= sinir,
+              let veri = try? dosya.read(upToCount: sinir + 1), veri.count <= sinir,
+              let paket = try? StudyoJSON.coz(AnimasyonPaketi.self, veri),
+              paket.kapak == "publish/cover.jpg",
+              paket.platformlar.youtube.map({ $0 == "publish/youtube.mp4" }) != false,
+              paket.platformlar.instagram.map({ $0 == "publish/instagram.mp4" }) != false else { return nil }
+        return paket
+    }
 }
 
 public enum AnimasyonAsamasi: String, CaseIterable, Sendable {
-    case arastirma, stil, metin, ucret, ses, zamanlama, muzik, render, paket
-
-    public init?(sunucu: String) {
-        switch sunucu {
-        case "stil_onayi": self = .stil
-        case "metin_onayi", "ucret_tahmini": self = .ucret
-        case "seslendirme", "seslendir": self = .ses
-        case "bitti": self = .paket
-        default: self.init(rawValue: sunucu)
-        }
-    }
+    case arastirma, stil, sahne, metin, ucret, ses, zamanlama, muzik, yapim, karistir, paket
 
     public var ad: String {
         switch self {
         case .arastirma: "Araştırma"
         case .stil: "Stil"
+        case .sahne: "Sahne"
         case .metin: "Metin"
         case .ucret: "Ücret"
         case .ses: "Ses"
         case .zamanlama: "Zamanlama"
         case .muzik: "Müzik"
-        case .render: "Render"
+        case .yapim: "Yapım"
+        case .karistir: "Karıştırma"
         case .paket: "Paket"
         }
+    }
+
+    public static func gosterimAdi(_ asama: String) -> String {
+        Self(rawValue: asama)?.ad ?? "Yapım sonrası adım"
     }
 }
 
 public func metinOnayiGonderilebilir(bolum: AnimasyonBolumu?, istekSuruyor: Bool = false, kilitli: Bool = false) -> Bool {
-    guard !istekSuruyor, !kilitli, bolum?.metinOnayiBekliyor == true, let metin = bolum?.metin,
-          let sha = metin.sha, animasyonShaGecerli(sha), let narration = metin.narration,
-          !narration.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-          let ucret = metin.ucret, ucret.ucretliKarakter >= 0, ucret.onbellekKarakter >= 0 else { return false }
-    return true
+    !istekSuruyor && !kilitli && bolum?.metinOnayiBekliyor == true && bolum?.metin.guncelUcretVar == true
 }
 
 func animasyonShaGecerli(_ sha: String) -> Bool {
@@ -268,9 +379,21 @@ public func seriOnayiTutar(yazilan: String, seri: String) -> Bool {
     !seri.isEmpty && yazilan.utf8.elementsEqual(seri.utf8)
 }
 
-public func bolumMedyaAnahtariGecerli(_ anahtar: String) -> Bool { Istemci.adGecerli(anahtar) }
+public func bolumMedyaAnahtariGecerli(_ anahtar: String) -> Bool {
+    switch anahtar {
+    case "contact", "kapak", "youtube", "instagram", "final": return true
+    case "stil-karsilastirma": return false
+    default:
+        return anahtar.range(of: #"^(?:stil-[a-z0-9-]{2,30}|kare-[0-9]{1,8}(?:\.[0-9]{1,12})?)\z"#,
+                             options: .regularExpression) != nil
+    }
+}
+
+func animasyonStilKimligiGecerli(_ id: String) -> Bool {
+    (2...30).contains(id.utf8.count) && Istemci.adGecerli(id) && id != "karsilastirma"
+}
 
 public enum AnimasyonMetinOnaySonucu: Sendable {
-    case sonuc(ApiSonuc<Bos>)
+    case sonuc(ApiSonuc<AnimasyonKabulYaniti>)
     case metinDegisti
 }

@@ -833,6 +833,29 @@ struct IstemciTestleri {
         #expect(!(b.hataIletisi ?? "").contains(Self.cerez))
     }
 
+    @Test func ucretli_surdur_onay_ve_ozet_gonderir() async throws {
+        let i = kur([SahteProtokol.json(422, #"{"hata":"Cartesia ücreti için açık onay gerekli","kod":"ucretli_onay_gerekli"}"#)])
+        let sonuc = await i.surdur(ad: "x-1", metinSha: "guncel")
+
+        let istek = try #require(istekler.first)
+        #expect(istekler.count == 1)
+        #expect(istek.metot == "POST")
+        #expect(istek.url.path == "/api/is/x-1/surdur")
+        #expect(metin(istek.govde) == #"{"metin_sha256":"guncel","ucretli_onay":true}"#)
+        #expect(sonuc.hataIletisi == "Cartesia ücreti için açık onay gerekli")
+    }
+
+    @Test func ucretsiz_surdur_govde_gondermez() async throws {
+        let kayit = isOrnegi(durum: .sirada)
+        let i = kur([.yanit(durum: 200, basliklar: ["Content-Type": "application/json"], govde: try StudyoJSON.kodla(kayit))])
+        let sonuc = await i.surdur(ad: "x-1")
+        let istek = try #require(istekler.first)
+        #expect(istek.metot == "POST" && istek.url.path == "/api/is/x-1/surdur")
+        #expect(istek.govde.isEmpty)
+        #expect(istek.basliklar["X-Arayuz"] == "1")
+        #expect(sonuc.veri == kayit)
+    }
+
     @Test func tum_yollar() async {
         let i = kur([SahteProtokol.json(200, "{}")])
         _ = await i.kesifBaslat(oyunAdi: "RDR2")
@@ -855,7 +878,7 @@ struct IstemciTestleri {
             "POST /api/kesif/k-1/iptal {}",
             "GET /api/is/x-1 ",
             #"POST /api/is/x-1/metin-duzelt {"not":"n"}"#,
-            "POST /api/is/x-1/surdur {}",
+            "POST /api/is/x-1/surdur ",
             "GET /api/ajan/modeller ",
         ])
     }

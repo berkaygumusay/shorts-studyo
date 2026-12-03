@@ -9,10 +9,14 @@ struct YayinYoutubeBolumu: View {
     let isEngeli: String?
     let kardesGrubu: String?
     var oturumuYonet = true
+    var bolumOnayi = false
 
     @Environment(\.openSettings) private var ayarlariAc
     @State private var onay: YuklemeOnayBilgisi?
     @State private var yuklenenKardes: String?
+    @FocusState private var odak: Odak?
+
+    private enum Odak: Hashable { case durum, eylem }
 
     private struct KardesOkumaKimligi: Equatable {
         let grup: String?
@@ -21,25 +25,50 @@ struct YayinYoutubeBolumu: View {
     }
 
     private var engel: String? { isEngeli ?? oturum.engel }
+    private var yuklemeBasligi: String { bolumOnayi ? "YouTube'a Gizli yükle" : "YouTube'da yayınla (Gizli)" }
+
+    private var durumMetni: String? {
+        if oturum.gonderiyor { return "Yükleme başlatılıyor…" }
+        switch oturum.durum?.durum {
+        case "sirada": return "Sırada"
+        case "yukleniyor": return "Yükleniyor"
+        case "isleniyor": return "YouTube işliyor"
+        case "bitti": return "Gizli yüklendi"
+        case "hata":
+            let hata = oturum.durum?.hata
+            return hata?.kod == "kayit_yazilamadi" ? "Yükleme kaydı hazırlanamadı." :
+                (hata?.metin ?? "YouTube yüklemesi tamamlanamadı.")
+        default: return nil
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
-            if oturum.gonderiyor {
-                durumSatiri("Yükleme başlatılıyor…", simge: "arrow.up.circle")
-            } else if let durum = oturum.durum {
-                switch durum.durum {
-                case "sirada": durumSatiri("Sırada", simge: "clock")
-                case "yukleniyor": ilerleme(durum.yuzde)
-                case "isleniyor": durumSatiri("YouTube işliyor", simge: "clock")
-                case "bitti":
+            if let metin = durumMetni {
+                VStack(alignment: .leading, spacing: 0) {
+                    if oturum.gonderiyor {
+                        durumSatiri(metin, simge: "arrow.up.circle")
+                    } else {
+                        switch oturum.durum?.durum {
+                        case "yukleniyor": ilerleme(oturum.durum?.yuzde)
+                        case "bitti": durumSatiri(metin, simge: "checkmark.circle")
+                        case "hata": HataKutusu(ileti: metin)
+                        default: durumSatiri(metin, simge: "clock")
+                        }
+                    }
+                }
+                .focusable()
+                .focused($odak, equals: .durum)
+            }
+            if !oturum.gonderiyor {
+                if let durum = oturum.durum, durum.durum == "bitti" {
                     tamamlandi(durum)
                     normalEylem
-                case "hata":
-                    hataSatiri(durum.hata)
-                default: normalEylem
+                } else if oturum.durum?.durum == "hata" {
+                    hataEylemi(oturum.durum?.hata)
+                } else if durumMetni == nil {
+                    normalEylem
                 }
-            } else {
-                normalEylem
             }
             if let hata = oturum.okumaHatasi {
                 HataKutusu(ileti: hata)
@@ -48,7 +77,13 @@ struct YayinYoutubeBolumu: View {
                 }
             }
         }
-        .hareket(deger: oturum.durum?.durum)
+        .hareket(deger: oturum.durum?.durum, azaltincaDurgun: true)
+        .onChange(of: oturum.durum?.durum) { _, yeni in
+            // HataKutusu hata metnini kendi değişiminde duyurur.
+            if yeni != "hata", let metin = durumMetni {
+                AccessibilityNotification.Announcement(metin).post()
+            }
+        }
         .onAppear {
             youtube.baslat(oncekiVeriyiKoru: false)
             if oturumuYonet { oturum.baslat() }
@@ -69,7 +104,7 @@ struct YayinYoutubeBolumu: View {
             let ad = await model.yuklenenKardesAdi(grup: kardesGrubu, haric: oturum.ad)
             if !Task.isCancelled { yuklenenKardes = ad }
         }
-        .sheet(item: $onay) { bilgi in
+        .sheet(item: $onay, onDismiss: { odak = durumMetni == nil ? .eylem : .durum }) { bilgi in
             YuklemeOnaySayfasi(bilgi: bilgi, oturum: oturum, yuklenenKardes: $yuklenenKardes) { onay = nil }
         }
     }
@@ -79,12 +114,13 @@ struct YayinYoutubeBolumu: View {
         case .hazir(let bilgi) where bilgi.kanallar.isEmpty:
             ayarlarDugmesi("Önce Ayarlar > YouTube'da kanal bağla")
         case .hazir:
-            yuklemeDugmesi(oturum.yenidenGerekli ? "Yeniden yükle (Gizli)…" : "YouTube'da yayınla (Gizli)")
+            yuklemeDugmesi(oturum.yenidenGerekli ? "Yeniden yükle (Gizli)…" : yuklemeBasligi)
         case .hata(let ileti):
             HataKutusu(ileti: ileti)
             Button("Kanalları yeniden oku") { youtube.baslat() }.dugme(.ikincil, .kucuk)
+                .focused($odak, equals: .eylem)
         case .yukleniyor:
-            Button("YouTube'da yayınla (Gizli)") {}
+            Button(yuklemeBasligi) {}
                 .dugme(.birincil, .orta)
                 .disabled(true)
                 .help("YouTube kanalları okunuyor.")
@@ -97,13 +133,15 @@ struct YayinYoutubeBolumu: View {
             .dugme(.birincil, .orta)
             .onKeyPress(.return) { .handled }
             .disabled(engel != nil || youtube.deger?.kanallar.isEmpty != false)
+            .focused($odak, equals: .eylem)
             .help(Text(verbatim: engel ?? "YouTube'a Gizli yükleme onayını aç."))
     }
 
     private func onayiAc() {
         guard engel == nil, let bilgi = youtube.deger, !bilgi.kanallar.isEmpty else { return }
         onay = .init(ad: oturum.ad, baslik: baslik, kanallar: bilgi.kanallar, kotaMaliyeti: bilgi.kota.yuklemeMaliyeti,
-                     yeniden: oturum.yenidenGerekli, oncekiURL: oturum.oncekiYukleme?.url)
+                     yeniden: oturum.yenidenGerekli, oncekiURL: bolumOnayi ? nil : oturum.oncekiYukleme?.url,
+                     bolumOnayi: bolumOnayi)
     }
 
     private func ayarlarDugmesi(_ baslik: String) -> some View {
@@ -114,27 +152,31 @@ struct YayinYoutubeBolumu: View {
             Text(verbatim: baslik).underline().foregroundStyle(Tema.acik)
         }
         .buttonStyle(.plain)
+        .focused($odak, equals: .eylem)
     }
 
     private func durumSatiri(_ baslik: String, simge: String) -> some View {
-        Label { Text(verbatim: baslik) } icon: { Image(systemName: simge) }
+        Label { Text(verbatim: baslik) } icon: { Image(systemName: simge).accessibilityHidden(true) }
             .font(Tema.Yazi.govdeKalin)
             .foregroundStyle(Tema.acik)
     }
 
     private func ilerleme(_ yuzde: Double?) -> some View {
         let deger = IlerlemeCizgisi.temizle(yuzde.map { $0 / 100 })
+        let yuzdeDegeri = deger.map { Int(($0 * 100).rounded()) }
         return VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
-            let baslik = deger.map { "Yükleniyor · %\(Int(($0 * 100).rounded()))" } ?? "Yükleniyor"
+            let baslik = yuzdeDegeri.map { "Yükleniyor · %\($0)" } ?? "Yükleniyor"
             durumSatiri(baslik, simge: "arrow.up.circle")
-            IlerlemeCizgisi(deger: deger, etiket: "YouTube yükleme ilerlemesi")
+            IlerlemeCizgisi(deger: deger, yavas: true)
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: "YouTube yükleme ilerlemesi"))
+        .accessibilityValue(Text(verbatim: yuzdeDegeri.map { "yüzde \($0)" } ?? "sürüyor"))
     }
 
     @ViewBuilder private func tamamlandi(_ durum: YuklemeDurumu) -> some View {
-        durumSatiri("Gizli yüklendi", simge: "checkmark.circle")
         if let uyari = durum.hata { BilgiKutusu(metin: uyari.metin) }
-        if let yukleme = oturum.oncekiYukleme {
+        if !bolumOnayi, let yukleme = oturum.oncekiYukleme {
             AkisDuzeni(aralik: Tema.Bosluk.s) {
                 if let adres = yukleme.videoID.flatMap(studioAdresi(videoId:)) {
                     Link("YouTube Studio'da aç", destination: adres)
@@ -147,9 +189,7 @@ struct YayinYoutubeBolumu: View {
         }
     }
 
-    @ViewBuilder private func hataSatiri(_ hata: YoutubeHatasi?) -> some View {
-        let mesaj = hata?.kod == "kayit_yazilamadi" ? "Yükleme kaydı hazırlanamadı." : hata?.metin
-        HataKutusu(ileti: mesaj ?? "YouTube yüklemesi tamamlanamadı.")
+    @ViewBuilder private func hataEylemi(_ hata: YoutubeHatasi?) -> some View {
         switch hata?.kod {
         case "ag_hatasi", "youtube_reddetti":
             if youtube.deger?.kanallar.isEmpty == false { yuklemeDugmesi("Yeniden dene") }
