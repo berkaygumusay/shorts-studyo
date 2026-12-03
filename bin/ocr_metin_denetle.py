@@ -2,14 +2,18 @@
 
 import argparse
 from bisect import bisect_left
-from collections import defaultdict
-from dataclasses import dataclass
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
 from functools import lru_cache
+from fractions import Fraction
+import hashlib
 import json
 import math
 from pathlib import Path
 import re
 import secrets
+import shutil
+import stat
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -27,6 +31,16 @@ OCR_HEDEF_VIDEO_SN = 59
 OCR_ASGARI_ZAMAN_ASIMI_SN = 360
 OCR_ZAMAN_ASIMI_CARPANI = 6
 DEPO = Path(__file__).resolve().parent.parent
+SABLON = DEPO / "animasyon/sablon"
+TEXTS_ARACI = DEPO / "animasyon/lemo-opuscar/core/render/texts.mjs"
+SABLON_DOSYALARI = (
+    "index.html", "src/main.js", "src/metin.js", "src/marka.js",
+    "src/yazi.js", "src/zaman.js", "src/plan.mjs",
+)
+REFERANS_VERISI = ("script/lines.json", "script/kanal.json", "script/narration.json",
+                   "stil/secim.json", "events.json", "fonts")
+KUTU_PAYI_PX = 14
+A2_TURLERI = ("anlatim", "rozet", "baslik", "kunye", "logo")
 TURKCE_KUCUK = str.maketrans("İI", "iı")
 HARF_KARISIMLARI = frozenset("ıil!|")
 AZAMI_OGE_GECISI = 0.8
@@ -124,10 +138,10 @@ def sayi(deger):
     return deger
 
 
-def video_bilgisi(video):
+def video_bilgisi(video, *, fps_ile=False):
     sonuc = subprocess.run(
         ["ffprobe", "-v", "error", "-protocol_whitelist", "file", "-select_streams", "v:0",
-         "-show_entries", "stream=duration:frame=best_effort_timestamp_time", "-of", "json", str(video)],
+         "-show_entries", "stream=duration,avg_frame_rate:frame=best_effort_timestamp_time", "-of", "json", str(video)],
         capture_output=True, check=True, timeout=30,
     )
     veri = json.loads(sonuc.stdout)
@@ -141,7 +155,17 @@ def video_bilgisi(video):
     if not zamanlar or any(a >= b for a, b in zip(zamanlar, zamanlar[1:])):
         raise ValueError("video kare zamanları eksik veya sırasız")
     baslangic = zamanlar[0]
-    return sure, [round(t - baslangic, 6) for t in zamanlar]
+    zamanlar = [round(t - baslangic, 6) for t in zamanlar]
+    if fps_ile:
+        fps = float(Fraction(akislar[0]["avg_frame_rate"]))
+        if fps <= 0:
+            raise ValueError("video kare hızı geçersiz")
+        return sure, zamanlar, fps
+    return sure, zamanlar
+
+
+def render_zamani(pts, fps):
+    return round(pts * fps) / fps
 
 
 def ornekler(zamanlama, video_sure, zamanlar, ogeler):
@@ -195,13 +219,17 @@ def alanla_cakisiyor_mu(kutu, alan):
     return cakisiyor_mu(kutu, (x0, y0, x1 - x0, y1 - y0))
 
 
+def ocr_olcegi(boyut):
+    return f"scale={boyut}:{boyut}:force_original_aspect_ratio=decrease"
+
+
 def kare_cikar(kaynak, zaman, hedef, boyut=1080):
     # Seeking on a still image can discard its only frame even at time zero.
     konum = ["-ss", f"{zaman:.6f}"] if zaman > 0 else []
     subprocess.run(
         ["ffmpeg", "-nostdin", "-v", "error", "-threads", "2", *konum,
          "-protocol_whitelist", "file", "-i", str(kaynak), "-map", "0:v:0", "-frames:v", "1",
-         "-vf", f"scale={boyut}:{boyut}:force_original_aspect_ratio=decrease", "-filter_threads", "2",
+         "-vf", ocr_olcegi(boyut), "-filter_threads", "2",
          "-threads", "2", str(hedef)],
         capture_output=True, check=True, timeout=30,
     )
@@ -226,7 +254,7 @@ def video_kareleri_cikar(video, secilen, dizin, boyut=1080):
     subprocess.run(
         ["ffmpeg", "-nostdin", "-v", "error", "-threads", "2", "-protocol_whitelist", "file", "-i", str(video),
          "-map", "0:v:0", "-filter_threads", "2", "-vf",
-         f"select='{filtre}',scale={boyut}:{boyut}:force_original_aspect_ratio=decrease",
+         f"select='{filtre}',{ocr_olcegi(boyut)}",
          "-fps_mode", "passthrough", "-threads", "2", "-start_number", "0", str(dizin / "ocr-%06d.jpg")],
         capture_output=True, check=True, timeout=90,
     )
@@ -262,32 +290,41 @@ def korumali_sozcuk(ham, dil):
 
 
 @lru_cache(maxsize=4096)
-def kirpik_parcalar(beklenen, okunan, dil, *, bastan, sondan):
+def kirpik_parcalar(beklenen, okunan, dil, *, bastan, sondan, birebir=False):
     if korumali_sozcuk(beklenen, dil) or korumali_sozcuk(okunan, dil):
         return ()
     harfler, boy = glifler(beklenen), len(glifler(okunan))
+    eslesir = normalize_esit if birebir else sozcuk_eslesir
     return tuple(
         set(range(bas, son))
         for bas in (range(len(harfler)) if bastan else (0,))
         for son in range(bas + max(1, boy - 1), min(len(harfler), bas + boy + 1) + 1)
-        if (sondan or son == len(harfler)) and sozcuk_eslesir(harfler[bas:son], okunan, dil)
+        if (sondan or son == len(harfler)) and eslesir(harfler[bas:son], okunan, dil)
     )
 
 
+def normalize_esit(beklenen, okunan, dil):
+    return sozcugu_katla(beklenen, dil) == sozcugu_katla(okunan, dil)
+
+
 @lru_cache(maxsize=4096)
-def bitisik_okuma(beklenen, okunan, dil):
+def bitisik_okuma(beklenen, okunan, dil, *, birebir=False):
     # İç sözcükler tam olmalı. Yalnız parçanın iki ucu aynı sözcük içinde kırpılabilir.
+    if not okunan:
+        return None
+    eslesir = normalize_esit if birebir else sozcuk_eslesir
     okumalar = []
     for bas in range(len(beklenen) - len(okunan) + 1):
         tam_sozcukler, karakterler = set(), set()
         for j, (asli, metin) in enumerate(zip(beklenen[bas:], okunan)):
             i = bas + j
-            if sozcuk_eslesir(asli, metin, dil):
+            if eslesir(asli, metin, dil):
                 tam_sozcukler.add(i)
                 konumlar = range(len(glifler(asli)))
             else:
                 ilk, son = j == 0, j == len(okunan) - 1
-                parcalar = kirpik_parcalar(asli, metin, dil, bastan=ilk, sondan=son) if ilk or son else ()
+                parcalar = (kirpik_parcalar(asli, metin, dil, bastan=ilk, sondan=son, birebir=birebir)
+                            if ilk or son else ())
                 if not parcalar:
                     break
                 konumlar = set.intersection(*parcalar)
@@ -356,22 +393,28 @@ def kare_okumalari(ifadeler, bolgedeki_satirlar, dil):
                 adaylar[j] = list(okuma_adaylari(ifadeler[j], yeni, dil))
 
 
+def ifade_eksigi(ifade, kapsam, dil, anlatim):
+    okunan_sozcukler, okunan_karakterler = kapsam
+    zorunlu = enumerate(ifade) if anlatim else (
+        (i, sozcuk) for i, sozcuk in enumerate(ifade) if korumali_sozcuk(sozcuk, dil)
+    )
+    eksik = list(dict.fromkeys(sozcuk for i, sozcuk in zorunlu if i not in okunan_sozcukler))
+    if eksik:
+        return f"Okunmayan sözcükler: {', '.join(eksik)}"
+    if not anlatim and 5 * len(okunan_karakterler) < 4 * sum(
+        h.isalnum() for sozcuk in ifade for h in glifler(sozcuk)
+    ):
+        return "Yazının en az %80'i okunmadı"
+    return None
+
+
 def kapsama_eksigi(oge, ifadeler, dil):
     ilk_eksik = None
-    for ifade, (okunan_sozcukler, okunan_karakterler) in ifadeler.items():
-        zorunlu = enumerate(ifade) if oge.anlatim else (
-            (i, sozcuk) for i, sozcuk in enumerate(ifade) if korumali_sozcuk(sozcuk, dil)
-        )
-        eksik = list(dict.fromkeys(sozcuk for i, sozcuk in zorunlu if i not in okunan_sozcukler))
-        if eksik:
-            ayrinti = f"Kararlı aralıkta okunmayan sözcükler: {', '.join(eksik)}"
-        elif oge.anlatim or 5 * len(okunan_karakterler) >= 4 * sum(
-            h.isalnum() for sozcuk in ifade for h in glifler(sozcuk)
-        ):
+    for ifade, kapsam in ifadeler.items():
+        eksik = ifade_eksigi(ifade, kapsam, dil, oge.anlatim)
+        if eksik is None:
             return None
-        else:
-            ayrinti = "Kararlı aralıkta yazının en az %80'i okunmadı"
-        ilk_eksik = ilk_eksik or ayrinti
+        ilk_eksik = ilk_eksik or f"Kararlı aralıkta {eksik[0].lower()}{eksik[1:]}"
     return ilk_eksik
 
 
@@ -488,14 +531,15 @@ def izinleri_oku(veri):
 
 
 def bolum_girdileri(bolum):
-    if bolum.parent.name != "bolumler":
-        raise ValueError("bölüm, kanalın bolumler dizininde olmalı")
     kanal_dizini = bolum.parent.parent
-    kanal = json_oku(kanal_dizini / "kanal.json")
-    profil_yolu = Path(kanal.get("animasyon_profili") or kanal["animasyon"]["profil"])
-    if profil_yolu.is_absolute() or ".." in profil_yolu.parts:
-        raise ValueError("kanal profil yolu geçersiz")
-    profil = json_oku(kanal_dizini.parent.parent / profil_yolu)
+    kanal_yolu = kanal_dizini / "kanal.json"
+    kanal = json_oku(kanal_yolu) if bolum.parent.name == "bolumler" and kanal_yolu.is_file() else {}
+    profil_yolu = kanal.get("animasyon_profili") or kanal.get("animasyon", {}).get("profil")
+    profil = None
+    if profil_yolu:
+        profil_yolu = Path(profil_yolu)
+        if profil_yolu.is_absolute() or ".." in profil_yolu.parts:
+            raise ValueError("kanal profil yolu geçersiz")
     script = bolum / "script"
     zamanlama = json_oku(script / "lines.json")
     anlatim = json_oku(script / "narration.json")
@@ -505,83 +549,29 @@ def bolum_girdileri(bolum):
         bolum_kanali = json_oku(gomulu_yol)
         marka = {**(kanal.get("marka") or {}), **(bolum_kanali.get("marka") or {})}
         kanal = {**kanal, **bolum_kanali, "marka": marka}
-        profil = kanal.get("profil") or profil
-    # Eski bölüm profillerine OCR bölgelerini aynı kare/metin geometrisine sahip güncel profilden ekle.
-    guncel_yol = DEPO / profil_yolu
-    if guncel_yol.is_file():
+        profil = bolum_kanali.get("profil")
+    if not profil and profil_yolu:
+        profil = json_oku(kanal_dizini.parent.parent / profil_yolu)
+    if not profil:
+        raise ValueError("Bölümün kanal profili bulunamadı")
+    # Retain profile compatibility for the old checks and the safe area used for scene/cover text.
+    guncel_yol = DEPO / profil_yolu if profil_yolu else None
+    if guncel_yol and guncel_yol.is_file():
         guncel = json_oku(guncel_yol)
         if all(profil.get(ad) == guncel.get(ad) for ad in ("kare", "metin")):
             adlar = ("rozet", "kunye", "kunye_kullanici", "logo", "anlatim", "kapak_metin",
-                     "ocr_gecis", "kapanis_programi", "ocr_tekrarlar")
+                     "ocr_gecis", "kapanis_programi", "ocr_tekrarlar", "sahne_metin")
             profil = {**{ad: guncel[ad] for ad in adlar if ad in guncel}, **profil}
     kanal["profil"] = profil
-    if (script / "texts.json").is_file() and (script / "series.json").is_file():
-        return pa_girdileri(bolum, zamanlama, kanal, anlatim)
-    if gomulu:
-        video = bolum / "review" / "final.mp4"
-        if not video.is_file():
-            video = bolum / "publish" / "final.mp4"
-        return video, zamanlama, kanal, metin_listesi([anlatim["baslik"]]), [], None, []
-    raise ValueError("bölümün kanal veya seri tanımı bulunamadı")
-
-
-def pa_girdileri(bolum, zamanlama, kanal, anlatim):
-    script = bolum / "script"
-    baslik = json_oku(script / "series.json")["header"]
-    if baslik["place"] != "block-bottom":
-        raise ValueError("seri künyesi konumu geçersiz")
-    x, y, w, h = map(sayi, baslik["block"])
-    taban = y + h - sayi(baslik["inset"])
-    boy = sayi(baslik["size"])
-    profil = kanal["profil"]
-    profil["anlatim"] = {"x0": x, "y0": y, "x1": x + w, "y1": h + y}
-    profil["seri_kunyesi"] = {"x0": x, "y0": max(y, taban - boy), "x1": x + w, "y1": min(y + h, taban + boy)}
-    if "logo" not in profil:
-        # Yerleşimi eski bölüm profillerinde de bulunan merkez plak etiketi.
-        kare_w, kare_h = (sayi(profil["kare"][alan]) for alan in ("w", "h"))
-        profil["logo"] = {"x0": 435 * kare_w / 1080, "x1": 645 * kare_w / 1080,
-                          "y0": 685 * kare_h / 1920, "y1": 895 * kare_h / 1920}
-    if "sahne_metin" not in profil:
-        # PA'nın resim alanı, bölümün onaylı anlatım bloğunun üstünde biter.
-        profil["sahne_metin"] = {"x0": 0, "y0": 0, "x1": profil["kare"]["w"], "y1": y}
-
-    metinler = json_oku(script / "texts.json")["texts"]
-    baslik_satirlari = [s for s in metinler if s.get("kind") == "header"]
-    kunye = dolu_metinler([baslik.get("text")]) or dolu_metinler(s["text"] for s in baslik_satirlari)
-    if not kunye:
-        kod = re.fullmatch(r"s([0-9]{3})(?:-.+)?", bolum.name)
-        if not kod:
-            raise ValueError("seri künyesi metni ve yayın numarası bulunamadı")
-        kunye = [f"PLAK ARKASI · No. {kod[1]}"]
-    if len(kunye) != 1:
-        raise ValueError("birden fazla onaylı seri künyesi")
-    zamanlar = {s["id"]: s for s in zamanlama["lines"] if "id" in s}
-    seri_zamani = next((zamanlar[s["id"]] for s in baslik_satirlari if s.get("id") in zamanlar), {})
-    if seri_zamani and seri_zamani.get("kind") != "header":
-        raise ValueError("seri künyesinin zaman türü uyuşmuyor")
-    seri = {"text": kunye[0], "t0": seri_zamani.get("t0", 0), "t1": seri_zamani.get("t1", zamanlama["fade"]["t0"])}
-    ekran_yazilari = ekran_girdileri(metinler, zamanlar)
-    # Eski Hotel bölümünde aynı onaylı tabela gece ve son afişte yeniden görünür.
-    # Tekrarların sınırları profilce seçilen onaylı anlatım işaretleridir.
-    tekrarlar = profil.get("ocr_tekrarlar", {}).get(bolum.name, [])
-    if tekrarlar:
-        varsayilan = {s["id"]: s for s in ekran_yazilari}
-        for tekrar in tekrarlar:
-            satir = varsayilan[tekrar["id"]]
-            ekran_yazilari.append({
-                **satir, "t0": zamanlar[tekrar["ilk"]]["t0"], "t1": zamanlar[tekrar["son"]]["t1"],
-                "kapak": False,
-            })
-
-    gecis = profil.get("ocr_gecis", {})
-    if "kunye_vurus" in gecis:
-        bar0, vurus0 = map(sayi, anlatim["fade"]["from"])
-        bar1, vurus1 = map(sayi, anlatim["fade"]["to"])
-        if bar0 == bar1 and vurus1 > vurus0:
-            vurus_sn = (zamanlama["fade"]["t1"] - zamanlama["fade"]["t0"]) / (vurus1 - vurus0)
-            profil["ocr_gecis"] = {**gecis, "kunye_sn": vurus_sn * sayi(gecis["kunye_vurus"])}
-    zamanlama = {**zamanlama, "lines": [s for s in zamanlama["lines"] if s.get("kind") == "narration"]}
-    return bolum / "publish" / "final.mp4", zamanlama, kanal, [], [], seri, ekran_yazilari
+    video = next((yol for yol in (bolum / "publish/final.mp4", bolum / "review/final.mp4") if yol.is_file()),
+                 bolum / "publish/final.mp4")
+    ekran_yazilari = []
+    if (script / "texts.json").is_file():
+        onayli = json_oku(script / "texts.json")["texts"]
+        zamanlar = {s["id"]: s for s in zamanlama["lines"]}
+        ekran_yazilari = ekran_girdileri(onayli, zamanlar)
+        zamanlama = {**zamanlama, "lines": [s for s in zamanlama["lines"] if s.get("kind", "narration") == "narration"]}
+    return video, zamanlama, kanal, dolu_metinler([anlatim.get("baslik")]), ekran_yazilari
 
 
 def ekran_girdileri(metinler, zamanlar):
@@ -728,6 +718,410 @@ def ocr_dosyalarini_hazirla(video, kapak, secilen, dizin, boyut):
     return kareler, kapak_karesi
 
 
+def yol_durumu(yol):
+    try:
+        return yol.lstat()
+    except FileNotFoundError:
+        return None
+
+
+def kip_sec(bolum, istenen):
+    src = yol_durumu(bolum / "src")
+    if src and stat.S_ISLNK(src.st_mode):
+        raise ValueError("src sembolik bağ olamaz")
+    ajan = yol_durumu(bolum / ".ajan-kodu") is not None
+    sablon = yol_durumu(bolum / "src/sahne.js") is not None
+    kip = "fark" if ajan or sablon else "texts"
+    if istenen == "texts" and kip == "fark":
+        raise ValueError("Ajan kodlu veya şablonlu bölümde texts kipi kullanılamaz; fark kipi zorunludur")
+    if istenen == "fark" and kip == "texts":
+        raise ValueError("Fark kipi için bölümde şablon veya .ajan-kodu işareti bulunmalıdır")
+    return kip
+
+
+def duz_girdi(kok, goreli):
+    """Her bileşeni lstat ile doğrula; eksik son yol isteğe bağlı olabilir."""
+    yol, durum = kok, None
+    parcalar = Path(goreli).parts
+    for i, parca in enumerate(parcalar):
+        yol /= parca
+        durum = yol_durumu(yol)
+        if durum is None:
+            return yol, None
+        if stat.S_ISLNK(durum.st_mode):
+            raise ValueError(f"OCR girdisi sembolik bağ olamaz: {yol.relative_to(kok)}")
+        klasor = stat.S_ISDIR(durum.st_mode)
+        if (i < len(parcalar) - 1 and not klasor) or not (klasor or stat.S_ISREG(durum.st_mode)):
+            raise ValueError(f"Geçersiz OCR girdisi: {yol.relative_to(kok)}")
+    return yol, durum
+
+
+def sablon_farklari(bolum):
+    farklar = []
+    for alt in SABLON_DOSYALARI:
+        yol, durum = duz_girdi(bolum, alt)
+        if durum is None or not stat.S_ISREG(durum.st_mode) or (
+            hashlib.sha256(yol.read_bytes()).digest() != hashlib.sha256((SABLON / alt).read_bytes()).digest()
+        ):
+            farklar.append({"tur": "sablon_degismis", "t": None, "metin": alt,
+                            "ayrinti": "Bölümün şablon dosyası kanonik kopyayla eşleşmiyor"})
+    return farklar
+
+
+def referans_kur(bolum, hedef):
+    def veri_kopyala(alt, *, zorunlu=False):
+        kaynak, durum = duz_girdi(bolum, alt)
+        if durum is None:
+            if zorunlu:
+                raise ValueError(f"Referans girdisi bulunamadı: {alt}")
+            return
+        hedef_yol = hedef / alt
+        if stat.S_ISDIR(durum.st_mode):
+            if Path(alt).parts[0] != "fonts":
+                raise ValueError(f"Referans girdisi dosya olmalıdır: {alt}")
+            hedef_yol.mkdir(parents=True, exist_ok=True)
+            for girdi in kaynak.iterdir():
+                veri_kopyala(Path(alt) / girdi.name, zorunlu=True)
+        else:
+            if alt == "fonts":
+                raise ValueError("Referans fonts girdisi dizin olmalıdır")
+            hedef_yol.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(kaynak, hedef_yol)
+
+    for alt in REFERANS_VERISI:
+        veri_kopyala(alt, zorunlu=alt.startswith("script/"))
+    shutil.copyfile(SABLON / "index.html", hedef / "index.html")
+    shutil.copytree(SABLON / "src", hedef / "src", ignore=shutil.ignore_patterns("*.test.mjs"))
+    for ad in ("sahne.js", "kapak.js"):
+        shutil.copyfile(SABLON / "notr" / ad, hedef / "src" / ad)
+
+
+def sablon_metinleri(zamanlama, kanal):
+    dil = kanal["profil"].get("dil", "en")
+
+    def buyut(metin):
+        if dil.lower().split("-")[0] in ("tr", "az"):
+            metin = metin.translate(str.maketrans("iı", "İI"))
+        return metin.upper()
+
+    program = buyut(kanal["program_adi"])
+    return {
+        **{f"narration-{satir['id']}": satir["text"] for satir in zamanlama["lines"]},
+        "prog": program, "kunye": buyut(kanal["kapanis_kunyesi"]), "kunye-program": program,
+        "kunye-isaret": (kanal.get("marka") or {}).get("logo_yazisi") or "",
+    }
+
+
+@dataclass(frozen=True)
+class YaziKutusu:
+    id: str
+    metin: str
+    bolge: tuple[float, float, float, float]
+    gec: bool = False
+
+    @property
+    def tur(self):
+        if self.id.startswith("narration-") or re.fullmatch(r"s\d+[\w.-]*", self.id):
+            return "anlatim"
+        if self.id.startswith(("prog", "rozet")):
+            return "rozet"
+        if self.id.startswith(("kunye-isaret", "logo")):
+            return "logo"
+        if (self.id.startswith("kunye") and not self.id.startswith("kunye-program")) or self.id == "sig":
+            return "kunye"
+        return "baslik"
+
+
+def texts_kutulari(kutular, kare, metinler):
+    if not isinstance(kutular, list):
+        raise ValueError("TEXTS kutu dizisi geçersiz")
+    w, h = (sayi(kare[alan]) for alan in ("w", "h"))
+    sonuc = {}
+    for kutu in kutular:
+        kimlik = kutu["id"]
+        if not isinstance(kimlik, str) or not kimlik or kimlik in sonuc:
+            raise ValueError(f"Geçersiz ya da yinelenen TEXTS kimliği: {kimlik}")
+        if metinler is not None and kimlik not in metinler:
+            raise ValueError(f"Bilinmeyen şablon TEXTS kimliği: {kimlik}")
+        metin = metinler[kimlik] if metinler is not None else kutu["text"]
+        gec = kutu.get("pass", False) if metinler is None else False
+        if not isinstance(metin, str) or not isinstance(gec, bool):
+            raise ValueError(f"Geçersiz TEXTS metni veya pass değeri: {kimlik}")
+        x0, y0, x1, y1 = (sayi(kutu[alan]) for alan in ("x0", "y0", "x1", "y1"))
+        if not x0 < x1 or not y0 < y1:
+            raise ValueError(f"Geçersiz TEXTS kutusu: {kimlik}")
+        # Referans rasteri ve pay aynı oranda küçülür; Vision da normalize koordinat döndürür.
+        sonuc[kimlik] = YaziKutusu(kimlik, metin, (
+            (x0 - KUTU_PAYI_PX) / w, (y0 - KUTU_PAYI_PX) / h,
+            (x1 + KUTU_PAYI_PX) / w, (y1 + KUTU_PAYI_PX) / h,
+        ), gec)
+    return list(sonuc.values())
+
+
+def texts_kayitlari(bolum, zamanlar, dizin, kare, metinler, *, timeout):
+    w, h = kare["w"], kare["h"]
+    zaman_dosyasi = dizin.parent / "zamanlar.json"
+    zaman_dosyasi.write_text(json.dumps(zamanlar), encoding="utf-8")
+    argv = ["node", str(TEXTS_ARACI), str(bolum), "--times", str(zaman_dosyasi),
+            "--out", str(dizin), "--size", f"{w}x{h}"]
+    if metinler is not None:
+        argv.append("--kare")
+    subprocess.run(argv, capture_output=True, check=True, timeout=timeout)
+    kayitlar = json_oku(dizin / "texts.json")
+    if not isinstance(kayitlar, list) or [k["t"] for k in kayitlar] != zamanlar:
+        raise ValueError("TEXTS kare sırası video örnekleriyle eşleşmedi")
+    return [texts_kutulari(k["kutular"], kare, metinler) for k in kayitlar]
+
+
+def referans_karelerini_olcekle(kaynak, dizin, adet, boyut, *, timeout):
+    hedef = dizin / "referans-%06d.png"
+    subprocess.run(
+        ["ffmpeg", "-nostdin", "-v", "error", "-threads", "2", "-protocol_whitelist", "file",
+         "-start_number", "0", "-i", str(kaynak / "kare_%d.png"), "-frames:v", str(adet),
+         "-filter_threads", "2", "-vf", ocr_olcegi(boyut), "-threads", "2", "-start_number", "0", str(hedef)],
+        capture_output=True, check=True, timeout=timeout,
+    )
+    yollar = sorted(dizin.glob("referans-*.png"))
+    if len(yollar) != adet or any(not yol.stat().st_size for yol in yollar):
+        raise ValueError("Referans kareleri video örnekleriyle eşleşmedi")
+    return yollar
+
+
+AYRAC = re.compile(r"[•·|]")
+
+
+@lru_cache(maxsize=4096)
+def ayrac_baglamlari(beklenen):
+    baglamlar = []
+    for ayirac in AYRAC.finditer(beklenen):
+        sol = ocr_sozcukleri(beklenen[:ayirac.start()])
+        sag = ocr_sozcukleri(beklenen[ayirac.end():])
+        if sol and sag:
+            # Only consume an OCR glyph between the approved neighbors (or at a clipped edge).
+            a, b = re.escape(sol[-1]), re.escape(sag[0])
+            aday = r"[^\w]*(?:[NYS][^\w]*)*?"
+            baglamlar.append(re.compile(
+                rf"(?<!\w)({a})({aday})(?={b}(?!\w)|$)|^({aday})(?={b}(?!\w))", re.IGNORECASE,
+            ))
+    return baglamlar
+
+
+def okuma_tokenleri(beklenen, okunan):
+    for desen in ayrac_baglamlari(beklenen):
+        if any((es[2] or es[3] or "").strip().upper() not in ("", "•", "·", "*", "-", ".", "+", "|", "N", "Y", "S")
+               for es in desen.finditer(okunan)):
+            return ()
+        okunan = desen.sub(lambda es: (es[1] or "") + " ", okunan)
+    return ocr_sozcukleri(okunan)
+
+
+def ifade_tokenleri(beklenen):
+    return ocr_sozcukleri(AYRAC.sub(" ", beklenen))
+
+
+def kesisim_orani(kutu, bolge):
+    x, y, w, h = kutu
+    x0, y0, x1, y1 = bolge
+    return max(0, min(x + w, x1) - max(x, x0)) * max(0, min(y + h, y1) - max(y, y0)) / (w * h)
+
+
+def kutulara_ayir(satirlar, kutular):
+    gruplar = defaultdict(list)
+    disarida = []
+    for guven, metin, konum in satirlar:
+        if not ocr_sozcukleri(metin):
+            continue
+        oran, kimlik = max(((kesisim_orani(konum, k.bolge), k.id) for k in kutular),
+                          default=(0, ""), key=lambda aday: aday[0]) if konum is not None else (0, "")
+        if oran + 1e-9 >= 0.5:
+            gruplar[kimlik].append((konum, metin, guven))
+        else:
+            disarida.append((guven, metin, konum))
+    for kimlik, satirlar in gruplar.items():
+        # Keep alternative OCR observations of the same ink separate. Join other lines in reading order.
+        grup, konumlar = [], []
+        gruplar[kimlik] = birlesik = []
+        for konum, metin, guven in okuma_sirasi(satirlar):
+            if any(cakisiyor_mu(konum, onceki) and
+                   min(konum[1] + konum[3], onceki[1] + onceki[3]) - max(konum[1], onceki[1])
+                   > min(konum[3], onceki[3]) / 2 for onceki in konumlar):
+                birlesik.append((" ".join(m for m, _ in grup), min(g for _, g in grup)))
+                grup, konumlar = [], []
+            grup.append((metin, guven))
+            konumlar.append(konum)
+        birlesik.append((" ".join(m for m, _ in grup), min(g for _, g in grup)))
+    return gruplar, disarida
+
+
+def ekle_kapsam(hedef, okuma):
+    for kumeye, konumlar in zip(hedef, okuma):
+        kumeye.update(konumlar)
+
+
+def okumalardan_kapsam(ifade, okumalar, dil):
+    kapsam = set(), set()
+    for okuma in okumalar:
+        # A longer approved reading can contain the complete (possibly partial) reference reading.
+        if bitisik_okuma(okuma, ifade, dil, birebir=True) is not None:
+            return set(range(len(ifade))), {(i, j) for i, s in enumerate(ifade)
+                                             for j, h in enumerate(glifler(s)) if h.isalnum()}
+        if (es := bitisik_okuma(ifade, okuma, dil, birebir=True)) is not None:
+            ekle_kapsam(kapsam, es)
+        else:
+            # Different OCR line splits or edge crops can leave just one reference word in common.
+            adetler = Counter(sozcugu_katla(s, dil) for s in okuma)
+            for i, sozcuk in enumerate(ifade):
+                katli = sozcugu_katla(sozcuk, dil)
+                if adetler[katli] > 0:
+                    adetler[katli] -= 1
+                    ekle_kapsam(kapsam, ({i}, {(i, j) for j, h in enumerate(glifler(sozcuk)) if h.isalnum()}))
+    return kapsam
+
+
+def karede_eksik_sozcukler(ifade, okumalar, dil, anlatim):
+    adetler = Counter()
+    for okuma in okumalar:
+        # Overlapping OCR alternatives must not count the same word twice.
+        adetler |= Counter(sozcugu_katla(s, dil) for s in okuma)
+    eksik = []
+    for sozcuk in ifade:
+        katli = sozcugu_katla(sozcuk, dil)
+        if adetler[katli] > 0:
+            adetler[katli] -= 1
+        else:
+            eksik.append(sozcuk)
+    if eksik and (anlatim or any(korumali_sozcuk(s, dil) for s in eksik)
+                  or ifade_eksigi(ifade, okumalardan_kapsam(ifade, okumalar, dil), dil, anlatim=False)):
+        return eksik
+    return []
+
+
+@dataclass
+class KutuPenceresi:
+    ilk_zaman: float
+    kutu: YaziKutusu
+    onayli_kapsam: tuple[set, set] = field(default_factory=lambda: (set(), set()))
+    referans_okundu: bool = False
+
+
+def bos_a2():
+    return {tur: {"kare": 0, "ayni_okuma": 0, "oran": None} for tur in A2_TURLERI}
+
+
+def referansla_denetle(okunan, zamanlar, kutular, alanlar, *, referans=None, sahne_metinleri=(), dil="en"):
+    ajan_satirlari, ref_satirlari = defaultdict(list), defaultdict(list)
+    for hedef, kaynak in ((ajan_satirlari, okunan), (ref_satirlari, referans or ())):
+        for kare, guven, metin, konum in kaynak:
+            hedef[kare].append((guven, metin, konum))
+
+    fark = referans is not None
+    a2 = bos_a2()
+    nedenler, uyarilar, pencereler = [], [], {}
+    for kare, t in zamanlar.items():
+        kare_kutulari = kutular[kare]
+        ajan, disarida = kutulara_ayir(ajan_satirlari[kare], kare_kutulari)
+        ref, _ = kutulara_ayir(ref_satirlari[kare], kare_kutulari)
+        for kutu in kare_kutulari:
+            beklenen = ifade_tokenleri(kutu.metin)
+            anahtar = (kutu.id, kutu.metin)
+            if (fark or not kutu.gec) and anahtar not in pencereler:
+                pencereler[anahtar] = KutuPenceresi(t, kutu)
+            pencere = pencereler[anahtar] if fark or not kutu.gec else None
+            ref_okuma = [m for m, _ in ref[kutu.id]]
+            ajan_okumalari = set()
+            if fark:
+                a2[kutu.tur]["kare"] += 1
+                if [sozcukler(m, dil) for m, _ in ajan[kutu.id]] == [sozcukler(m, dil) for m in ref_okuma]:
+                    a2[kutu.tur]["ayni_okuma"] += 1
+                pencere.referans_okundu |= bool(ref_okuma)
+                for metin in ref_okuma:
+                    tokenler = okuma_tokenleri(kutu.metin, metin)
+                    eslesme = bitisik_okuma(beklenen, tokenler, dil)
+                    if eslesme is not None:
+                        ekle_kapsam(pencere.onayli_kapsam, eslesme)
+            for metin, guven in ajan[kutu.id]:
+                tokenler = okuma_tokenleri(kutu.metin, metin)
+                onay = bitisik_okuma(beklenen, tokenler, dil)
+                ayni = any(
+                    metin.casefold().split() == m.casefold().split()
+                    or (bool(tokenler) and bitisik_okuma(ocr_sozcukleri(m), ocr_sozcukleri(metin), dil,
+                                                         birebir=True) is not None)
+                    for m in ref_okuma
+                )
+                if ayni or (onay is not None and guven >= ASGARI_GUVEN):
+                    if fark:
+                        ajan_okumalari.add(tokenler or ocr_sozcukleri(metin))
+                    elif pencere is not None and onay is not None:
+                        ekle_kapsam(pencere.onayli_kapsam, onay)
+                elif not kutu.metin or guven >= ASGARI_GUVEN or sum(h.isalpha() for h in metin) >= 4:
+                    nedenler.append({"tur": "onaysiz", "t": t, "metin": metin,
+                                    "ayrinti": "Bindirmede onaysız yazı"})
+            if fark:
+                for metin in ref_okuma:
+                    ifade = okuma_tokenleri(kutu.metin, metin) or ocr_sozcukleri(metin)
+                    eksik = karede_eksik_sozcukler(ifade, ajan_okumalari, dil, kutu.tur == "anlatim")
+                    if eksik:
+                        nedenler.append({"tur": "eksik_cumle", "t": t, "metin": metin,
+                                         "ayrinti": "ajan bindirmeyi örtmüş olabilir: " + ", ".join(eksik)})
+        for guven, metin, konum in disarida:
+            if guven < ASGARI_GUVEN and sum(h.isalpha() for h in metin) < 4:
+                continue
+            alan = alanlar.get("sahne_metin", alanlar["metin"])
+            if konum is not None and any(alanla_cakisiyor_mu(konum, k.bolge) for k in kare_kutulari):
+                nedenler.append({"tur": "onaysiz", "t": t, "metin": metin,
+                                 "ayrinti": "Ajan yazısı bindirmeye taşıyor"})
+            elif guven < ASGARI_GUVEN or not any(
+                bitisik_okuma(ifade_tokenleri(asli), okuma_tokenleri(asli, metin), dil) is not None
+                for asli in sahne_metinleri
+            ):
+                nedenler.append({"tur": "onaysiz", "t": t, "metin": metin,
+                                 "ayrinti": "Belirsiz yazı" if guven < GUVEN_ESIGI else "Onaysız yazı"})
+            alan_hatasi_ekle(nedenler, t, metin, konum, alan)
+
+    for pencere in pencereler.values():
+        t, kutu = pencere.ilk_zaman, pencere.kutu
+        anlatim = kutu.tur == "anlatim"
+        if fark and anlatim and not pencere.referans_okundu:
+            raise ValueError(f"referans render okunamadı: {kutu.id}")
+        if kutu.metin:
+            eksik = ifade_eksigi(ifade_tokenleri(kutu.metin), pencere.onayli_kapsam, dil, anlatim)
+            if eksik and fark:
+                uyarilar.append({"tur": "sablon_ocr", "id": kutu.id, "eksik": eksik})
+            elif eksik:
+                nedenler.append({"tur": "eksik_cumle", "t": t, "metin": kutu.metin, "ayrinti": eksik})
+    if fark and not referans:
+        raise ValueError("referans render okunamadı")
+    for sayim in a2.values():
+        if sayim["kare"]:
+            sayim["oran"] = sayim["ayni_okuma"] / sayim["kare"]
+    return nedenler, a2, uyarilar
+
+
+def kapak_denetimi(okunan, kare, izinli, sahne, alanlar, profil, dil):
+    alan = alanlar.get("kapak_metin", alanlar["metin"])
+    gruplar = defaultdict(list)
+    for satir in sahne:
+        if satir["kapak"]:
+            bolge = bolge_oku(satir["kapak_bolge"], profil["kare"]) if "kapak_bolge" in satir else alan
+            # Existing covers group title rows and artist/year rows in reading order.
+            tur = "artist" if satir["kind"] == "year" else satir["kind"]
+            anahtar = (tur, "" if tur in ("title", "artist") else satir["id"], satir["t0"], satir["t1"], bolge)
+            gruplar[anahtar].append(satir["text"])
+    metinler = dict.fromkeys([*((m, alan) for m in izinli),
+                             *((" ".join(m), anahtar[-1]) for anahtar, m in gruplar.items())])
+    if not metinler:
+        raise ValueError("Onaylı kapak metni bulunamadı")
+    ogeler = [BeklenenOge(metin, bolge, (0, 0), (0, 1), (1, 1)) for metin, bolge in metinler]
+    return denetle(okunan, {kare: 0}, [], alanlar, kapak=kare, kapak_ogeleri=ogeler, dil=dil)
+
+
+def kalan_sure(baslama, butce):
+    kalan = butce - (perf_counter() - baslama)
+    if kalan <= 0:
+        raise subprocess.TimeoutExpired("OCR", butce)
+    return kalan
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("video", nargs="?", type=Path)
@@ -735,66 +1129,131 @@ def main(argv=None):
     parser.add_argument("--izinli", type=Path, help="onaylı kapak metinleri ve eski girdilerde isteğe bağlı logo metni")
     parser.add_argument("--kanal", type=Path)
     parser.add_argument("--bolum", type=Path, help="bölüm dizininden video, kapak ve onaylı metinleri oku")
+    parser.add_argument("--kip", choices=("fark", "texts"))
     parser.add_argument("--dil", choices=("en", "tr"))
     args = parser.parse_args(argv)
     dosya_argumanlari = (args.video, args.lines, args.izinli, args.kanal)
     if (args.bolum is not None and any(dosya_argumanlari)) or (args.bolum is None and not all(dosya_argumanlari)):
         parser.error("--bolum veya video lines --izinli --kanal verilmelidir")
     baslama = perf_counter()
-    kare_sayisi, nedenler = 0, []
+    kare_sayisi, nedenler, uyarilar = 0, [], []
     dusuk_guven_sayisi = 0
-    kod, hata_nedeni = 2, None
+    kod, hata_nedeni, kip, a2 = 2, None, None, None
     try:
         if args.bolum is not None:
-            video, zamanlama, kanal, izinli, logo, seri, ekran_yazilari = bolum_girdileri(args.bolum.resolve())
+            bolum = args.bolum.absolute()
+            if not bolum.is_dir() or bolum.is_symlink():
+                raise ValueError("Bölüm düz bir dizin olmalıdır")
+            kip = kip_sec(bolum, args.kip)
+            if kip == "fark":
+                nedenler = sablon_farklari(bolum)
+                if nedenler:
+                    kod = 1
+                for alt in (*REFERANS_VERISI, "script/texts.json", "src/sahne.js", "src/kapak.js", ".ajan-kodu"):
+                    duz_girdi(bolum, alt)
+            if not nedenler:
+                video, zamanlama, kanal, izinli, ekran_yazilari = bolum_girdileri(bolum)
         else:
+            if args.kip is not None:
+                raise ValueError("--kip yalnız --bolum ile kullanılabilir")
+            for dosya in dosya_argumanlari:
+                for yol in (dosya.absolute(), dosya.resolve()):
+                    for ust in yol.parents:
+                        if kip_sec(ust, None) == "fark":
+                            raise ValueError("Ajan kodlu veya şablonlu bölüm --bolum ile denetlenmelidir")
             video, zamanlama, kanal = args.video.resolve(), json_oku(args.lines), json_oku(args.kanal)
             izinli, logo = izinleri_oku(json_oku(args.izinli))
-            seri, ekran_yazilari = None, []
-        alanlar = guvenli_alanlar(kanal["profil"])
-        dil = args.dil or kanal.get("dil") or kanal["profil"].get("dil", "en")
-        kapak = video.with_name("cover.jpg")
-        if not kapak.is_file():
-            raise ValueError("kapak bulunamadı")
-        video_sure, zamanlar = video_bilgisi(video)
-        ogeler, kapak_ogeleri = beklenen_ekran(zamanlama, kanal, izinli, logo, seri, ekran_yazilari,
-                                             video_sure, alanlar)
-        secilen = ornekler(zamanlama, video_sure, zamanlar, ogeler)
-        hedef_sure = OCR_HEDEF_SN * video_sure / OCR_HEDEF_VIDEO_SN
-        zaman_asimi = max(OCR_ASGARI_ZAMAN_ASIMI_SN, OCR_ZAMAN_ASIMI_CARPANI * video_sure)
-        with TemporaryDirectory(prefix="bolum-ocr-") as gecici:
-            dizin = Path(gecici)
-            for boyut, butce in ((1080, hedef_sure), (540, zaman_asimi)):
-                try:
-                    kareler, kapak_karesi = ocr_dosyalarini_hazirla(video, kapak, secilen, dizin / str(boyut), boyut)
-                    kare_sayisi = len(kareler) + 1
-                    kalan = butce - (perf_counter() - baslama)
-                    if kalan <= 0:
-                        raise subprocess.TimeoutExpired("OCR", butce)
-                    okunan = kareleri_oku([*kareler.values(), kapak_karesi], kutulu=True, timeout=kalan)
-                    break
-                except subprocess.TimeoutExpired:
-                    if boyut == 540:
-                        raise
-            if okunan is None:
-                raise ValueError("Vision çalıştırıcısı bulunamadı")
-            kare_zamanlari = {yol: zamanlar[i] for i, yol in kareler.items()}
-            kare_zamanlari[kapak_karesi] = 0
-            dusuk_guven_sayisi = sum(guven < ASGARI_GUVEN for _, guven, _, _ in okunan)
-            nedenler = denetle(okunan, kare_zamanlari, ogeler, alanlar,
-                               kapak=kapak_karesi, kapak_ogeleri=kapak_ogeleri, dil=dil)
-            kod = int(bool(nedenler))
+
+        if not nedenler:
+            alanlar = guvenli_alanlar(kanal["profil"])
+            dil = args.dil or kanal.get("dil") or kanal["profil"].get("dil", "en")
+            kapak = video.with_name("cover.jpg")
+            if not kapak.is_file():
+                raise ValueError("kapak bulunamadı")
+            if kip:
+                video_sure, zamanlar, fps = video_bilgisi(video, fps_ile=True)
+                zamanlar = [render_zamani(t, fps) for t in zamanlar]
+                if kip == "fark" and any(t != i / fps for i, t in enumerate(zamanlar)):
+                    raise ValueError("Video kare sırası sabit render ızgarasına uymuyor")
+                ogeler = []
+            else:
+                video_sure, zamanlar = video_bilgisi(video)
+                ogeler, kapak_ogeleri = beklenen_ekran(zamanlama, kanal, izinli, logo, None, [],
+                                                       video_sure, alanlar)
+            secilen = ornekler(zamanlama, video_sure, zamanlar, ogeler)
+            gecis_sayisi = 2 if kip == "fark" else 1
+            hedef_sure = gecis_sayisi * OCR_HEDEF_SN * video_sure / OCR_HEDEF_VIDEO_SN
+            zaman_asimi = gecis_sayisi * max(OCR_ASGARI_ZAMAN_ASIMI_SN, OCR_ZAMAN_ASIMI_CARPANI * video_sure)
+            with TemporaryDirectory(prefix="bolum-ocr-") as gecici:
+                dizin = Path(gecici)
+                if kip:
+                    referans_cikti = dizin / "texts"
+                    render_zamanlari = [zamanlar[i] for i in secilen]
+                    if kip == "fark":
+                        referans_bolum = dizin / "referans"
+                        referans_kur(bolum, referans_bolum)
+                        metinler = sablon_metinleri(zamanlama, kanal)
+                    else:
+                        referans_bolum, metinler = bolum, None
+                    kutu_kareleri = texts_kayitlari(referans_bolum, render_zamanlari, referans_cikti,
+                                                   kanal["profil"]["kare"], metinler,
+                                                   timeout=kalan_sure(baslama, zaman_asimi))
+                referans = None
+                for boyut, butce in ((1080, hedef_sure), (540, zaman_asimi)):
+                    try:
+                        kareler, kapak_karesi = ocr_dosyalarini_hazirla(video, kapak, secilen, dizin / str(boyut), boyut)
+                        kare_sayisi = len(kareler) + 1
+                        okunan = kareleri_oku([*kareler.values(), kapak_karesi], kutulu=True,
+                                             timeout=kalan_sure(baslama, butce))
+                        if okunan is None:
+                            raise ValueError("Vision çalıştırıcısı bulunamadı")
+                        if kip == "fark":
+                            ref_png = referans_karelerini_olcekle(referans_cikti, dizin / str(boyut), len(kareler),
+                                                                 boyut, timeout=kalan_sure(baslama, butce))
+                            ref_okuma = kareleri_oku(ref_png, kutulu=True, timeout=kalan_sure(baslama, butce))
+                            if ref_okuma is None:
+                                raise ValueError("Referans için Vision çalıştırıcısı bulunamadı")
+                            yol_eslemesi = dict(zip(ref_png, kareler.values()))
+                            referans = [(yol_eslemesi[yol], g, m, k) for yol, g, m, k in ref_okuma]
+                        break
+                    except subprocess.TimeoutExpired:
+                        if boyut == 540:
+                            raise
+                dusuk_guven_sayisi = sum(guven < ASGARI_GUVEN for _, guven, _, _ in okunan)
+                if kip:
+                    kare_zamanlari = dict(zip(kareler.values(), render_zamanlari))
+                    kutular = dict(zip(kareler.values(), kutu_kareleri))
+                    nedenler, a2, uyarilar = referansla_denetle(
+                        okunan, kare_zamanlari, kutular, alanlar, referans=referans,
+                        sahne_metinleri=[s["text"] for s in ekran_yazilari], dil=dil,
+                    )
+                    nedenler.extend(kapak_denetimi(okunan, kapak_karesi, izinli, ekran_yazilari, alanlar,
+                                                      kanal["profil"], dil))
+                else:
+                    kare_zamanlari = {yol: zamanlar[i] for i, yol in kareler.items()}
+                    kare_zamanlari[kapak_karesi] = 0
+                    nedenler = denetle(okunan, kare_zamanlari, ogeler, alanlar,
+                                       kapak=kapak_karesi, kapak_ogeleri=kapak_ogeleri, dil=dil)
+                kod = int(bool(nedenler) and kip != "texts")
     except subprocess.CalledProcessError as hata:
-        ayrinti = hata.stderr.decode(errors="replace").strip() if hata.stderr else f"araç çıkışı {hata.returncode}"
-        print(f"OCR yapılamadı: {ayrinti}", file=sys.stderr)
+        hata_nedeni = hata.stderr.decode(errors="replace").strip() if hata.stderr else f"araç çıkışı {hata.returncode}"
     except subprocess.TimeoutExpired:
         hata_nedeni = "Araç zaman aşımına uğradı"
-        print(f"OCR yapılamadı: {hata_nedeni}", file=sys.stderr)
-    except (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError, OverflowError, AttributeError) as hata:
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError, OverflowError,
+            AttributeError, ZeroDivisionError) as hata:
         hata_nedeni = str(hata)
+    if hata_nedeni:
+        kod = 2
         print(f"OCR yapılamadı: {hata_nedeni}", file=sys.stderr)
-    rapor = {"gecti": kod == 0, "nedenler": nedenler, "kare_sayisi": kare_sayisi,
+    rapor = {"gecti": kod == 0 and not nedenler, "nedenler": nedenler, "kare_sayisi": kare_sayisi,
              "dusuk_guven_sayisi": dusuk_guven_sayisi, "sure_sn": round(perf_counter() - baslama, 3)}
+    if kip:
+        rapor.update(kip=kip, gecit=kip == "fark")
+        if kip == "texts":
+            rapor["bilgi"] = True
+        else:
+            rapor["a2"] = a2 if a2 is not None else bos_a2()
+            rapor["uyarilar"] = uyarilar
     if hata_nedeni:
         rapor["hata"] = hata_nedeni
     print(json.dumps(rapor, ensure_ascii=False))

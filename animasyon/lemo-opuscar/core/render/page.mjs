@@ -32,7 +32,7 @@ export function takeSize(args) {
 const warned = new Set();   // each optional file warns only once per process (video.mjs opens several pages)
 const FATAL = new Set(['script', 'document']);   // things the page must have; module imports also have type script
 // gl: check for a lost WebGL context before handing the page over (the tools that only read the page, readcheck and events, pass false)
-export async function openDemo(dir, { w = 1920, h = 1080, q = '', warnings = false, gl = true } = {}) {
+export async function openDemo(dir, { w = 1920, h = 1080, q = '', warnings = false, gl = true, offline = false } = {}) {
   requireDemo(dir);
   const marked = fs.lstatSync(path.join(dir, '.ajan-kodu'), { throwIfNoEntry: false }) !== undefined;
   if (marked) console.error('[kafes] .ajan-kodu: kafes zorunlu');
@@ -65,6 +65,14 @@ export async function openDemo(dir, { w = 1920, h = 1080, q = '', warnings = fal
     }
   }
   const page = await (caged ? cagePage(browser, origin, viewport) : browser.newPage(viewport));
+  if (offline && !caged) {
+    await page.route('**/*', route => {
+      const url = new URL(route.request().url());
+      return url.origin === origin || ['data:', 'blob:'].includes(url.protocol)
+        ? route.continue()
+        : route.abort();
+    });
+  }
   await page.addInitScript(WATCH_GL_LOST);
   const log = [];   // recent errors, printed together if READY is slow to arrive
   const note = s => { log.push(s); if (log.length > 8) log.shift(); console.error(s); };

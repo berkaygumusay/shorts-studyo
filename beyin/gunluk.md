@@ -2,6 +2,16 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-12-03 — [BID] ocr11b fark OCR güvenlik denetimi
+
+- Fark OCR'ı örtmeyi aynı kare ve aynı kutuda denetliyor. Görünür anlatım penceresinde hiç okunmayan veya tümüyle boş referans, denetimi çıkış 2 ile durduruyor.
+- Sessiz kabul betiğine s0 kontrolü ve s6 aralıklı bindirme senaryosu eklendi. Betik her ret için beklenen bulgu türünü arıyor. Gerçek Chrome/Vision kabulü kullanıcı koşusunda bekliyor.
+
+## 2026-12-03 — [BID/PA] Fark OCR ve TEXTS kılavuzu
+
+- BID geçidi nötr referans ile aynı kare ve kutudaki Vision okumalarını karşılaştırıyor. Stüdyo `--bolum` çağrısını kullanıyor ve kip ile şablon OCR uyarılarını bölüm yanıtına taşıyor.
+- Eski PA bölümleri kendi `TEXTS` kutularından bilgi raporu üretiyor. Gerçek Chrome/Vision kabulü ve beş saldırı render'ı kullanıcı koşusunda bekliyor. Ayrıntılar `ocr11-rapor.md` içinde.
+
 ## 2026-12-03 — [BID/PA] ocr10 satır birleştirme ve kararlı pencere kapsamı
 
 - OCR kutuları kendi öğelerinde okuma sırasıyla birleşiyor. Her karede okunan yazı onaylı öğenin bitişik parçası olmalı. Rakam ve olumsuzluk içeren sözcüklerde normalleştirme sonrası birebir eşleşme gerekiyor.

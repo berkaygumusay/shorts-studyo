@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { isDeepStrictEqual } from "node:util";
 import { getDomain } from "tldts";
 import { z } from "zod";
 import type { Ajan } from "../ajan.js";
@@ -36,19 +35,24 @@ const YAPIM_ADIMLARI = ["ses", "zamanlama", "muzik", "yapim", "ocr", "karistir",
 const Asama = z.enum(["arastirma", "stil", "sahne", "metin", "ucret", ...YAPIM_ADIMLARI]);
 const Zamanlama = z.object({ dur: z.number().positive(), mode: z.literal("voice") });
 const OcrNedeni = z.object({
-  tur: z.enum(["onaysiz", "eksik_cumle", "alan_disi", "kunye_yok"]),
+  tur: z.enum(["onaysiz", "eksik_cumle", "alan_disi", "kunye_yok", "sablon_degismis"]),
   t: z.number().nonnegative().nullable(), metin: z.string().min(1), ayrinti: z.string().min(1),
 });
-const OcrRaporu = z.object({
+const OcrEkleri = z.object({
+  kip: z.enum(["fark", "texts"]).optional(),
+  uyarilar: z.array(z.object({ tur: z.literal("sablon_ocr"), id: z.string().min(1), eksik: z.string().min(1) })).optional(),
+});
+const OcrRaporu = OcrEkleri.extend({
+  gecit: z.boolean().optional(),
   gecti: z.boolean(), nedenler: z.array(OcrNedeni), kare_sayisi: z.int().nonnegative(), sure_sn: z.number().nonnegative(),
   hata: z.string().min(1).optional(),
 });
-const OCR_TURLERI = { onaysiz: "onaysiz", eksik_cumle: "eksik", alan_disi: "guvenli_alan", kunye_yok: "kunye" } as const;
+const OCR_TURLERI = { onaysiz: "onaysiz", eksik_cumle: "eksik", alan_disi: "guvenli_alan", kunye_yok: "kunye", sablon_degismis: "sablon_degismis" } as const;
 const OcrBulgusu = OcrNedeni.pick({ t: true, metin: true }).extend({
   tur: z.enum(OCR_TURLERI), ileti: z.string().min(1),
 });
 type OcrBulgusu = z.infer<typeof OcrBulgusu>;
-const OcrKaydi = z.object({
+const OcrKaydi = OcrEkleri.extend({
   durum: z.enum(["yok", "gecti", "ret", "yapilamadi"]), zaman: z.iso.datetime().nullable(),
   kare_sayisi: z.int().nonnegative(), bulgular: z.array(OcrBulgusu),
 });
@@ -491,7 +495,7 @@ export class BolumUretimi {
       aracCiktisi("build.sh", await bolumBuild(this.b, ep, [], sinyal));
       this.adimTamamla(b, kayit, sinyal, "görüntü yapımı tamamlandı");
       this.asamaBaslat(b, kayit, "ocr");
-      const maliyet = await this.ocr(b, kayit, ep, narration, sinyal);
+      const maliyet = await this.ocr(b, kayit, ep, sinyal);
       this.adimTamamla(b, kayit, sinyal, `ekran metni doğrulandı (${maliyet})`);
       this.asamaBaslat(b, kayit, "karistir");
       await this.karistir(ep, sinyal);
@@ -511,58 +515,47 @@ export class BolumUretimi {
     }, path.join(b.ep, "out"));
   }
 
-  private async ocr(b: BolumBaglami, kayit: Kayit, ep: string, anlatim: Anlatim, sinyal: AbortSignal) {
-    const kanal = b.kanal;
-    const izinli = "ocr-izinli.json";
-    const kanalGirdisi = "ocr-kanal.json";
+  private async ocr(b: BolumBaglami, kayit: Kayit, ep: string, sinyal: AbortSignal) {
     const zaman = new Date().toISOString();
     let kare_sayisi = 0;
     let maliyet: string | undefined;
     let ocrHatasi: string | undefined;
+    let ekler: z.infer<typeof OcrEkleri> = {};
     try {
-      for (const alt of [KANAL, ZAMANLAMA]) {
+      for (const alt of [KANAL, ZAMANLAMA, ANLATIM]) {
         const asil = bolumBaytlari(b.ep, alt);
         if (!asil || !bolumBaytlari(ep, alt)?.equals(asil)) {
           throw new Error(`yapım girdisi denetlenen bölümle eşleşmedi: ${alt}`);
         }
       }
       const gomulu = z.record(z.string(), z.unknown()).parse(bolumJsonOku(b.ep, KANAL));
-      const profil = z.record(z.string(), z.unknown()).parse(gomulu.profil);
-      const profilYolu = kanal.animasyon.profil;
-      if (!goreliYolGecerli(profilYolu)) throw new Error("kanal profil yolu geçersiz");
-      const guncel = z.record(z.string(), z.unknown()).parse(bolumJsonOku(this.b.depo, profilYolu));
-      const ocrProfilAlanlari = ["rozet", "kunye", "logo", "anlatim", "kapak_metin", "ocr_gecis", "kapanis_programi"];
-      const ocrProfili = isDeepStrictEqual(profil.kare, guncel.kare) && isDeepStrictEqual(profil.metin, guncel.metin)
-        ? { ...Object.fromEntries(ocrProfilAlanlari.filter((ad) => ad in guncel).map((ad) => [ad, guncel[ad]])), ...profil }
-        : profil;
-      bolumJsonYaz(ep, kanalGirdisi, {
-        ...gomulu, profil: ocrProfili, ad: kanal.ad, kullanici_adi: kanal.kullanici_adi, dil: kanal.dil,
-        marka: { logo_yazisi: kanal.marka.logo_yazisi },
-        kunye_satirlari: z.array(z.string()).catch([]).parse(kanal.kunye_satirlari),
-      });
-      bolumJsonYaz(ep, izinli, { metin: [anlatim.baslik] });
+      // The temporary episode is outside the channel directory. Supply the approved logo text in its embedded data.
+      bolumJsonYaz(ep, KANAL, { ...gomulu, marka: { logo_yazisi: b.kanal.marka.logo_yazisi } });
       duzBolumMedyasi(ep, "publish/cover.jpg");
-      const { yol } = duzBolumMedyasi(ep, "publish/final.mp4");
-      const sonuc = await animasyonAraci(this.b, "ocr_metin_denetle.py",
-        [yol, path.join(ep, ZAMANLAMA), "--izinli", path.join(ep, izinli), "--kanal", path.join(ep, kanalGirdisi)], sinyal);
+      duzBolumMedyasi(ep, "publish/final.mp4");
+      const sonuc = await animasyonAraci(this.b, "ocr_metin_denetle.py", ["--bolum", ep], sinyal);
       const rapor = OcrRaporu.parse(JSON.parse(sonuc.out));
+      ekler = OcrEkleri.parse(rapor);
       if (sonuc.kod === 2) ocrHatasi = rapor.hata;
       kare_sayisi = rapor.kare_sayisi;
       maliyet = `${kare_sayisi} kare, ${OcrSaniye.format(rapor.sure_sn)} sn`;
+      if (sonuc.kod !== 2 && (rapor.kip !== "fark" || rapor.gecit !== true)) {
+        throw new Error("Ajan kodlu bölüm için fark OCR geçidi gerekli");
+      }
       if (sonuc.kod === 0 && rapor.gecti && rapor.nedenler.length === 0 && kare_sayisi > 0) {
-        kayit.ocr = { durum: "gecti", zaman, kare_sayisi, bulgular: [] };
+        kayit.ocr = { durum: "gecti", zaman, kare_sayisi, bulgular: [], ...ekler };
         return maliyet;
       }
       if (sonuc.kod === 1 && !rapor.gecti && rapor.nedenler.length > 0) {
         const bulgular = rapor.nedenler.map(ocrBulgusu);
-        kayit.ocr = { durum: "ret", zaman, kare_sayisi, bulgular };
+        kayit.ocr = { durum: "ret", zaman, kare_sayisi, bulgular, ...ekler };
         throw new EkranMetniReddi(bulgular, maliyet);
       }
       aracCiktisi("ocr_metin_denetle.py", sonuc);
       throw new Error("OCR raporu ve çıkış kodu denetimden geçmedi");
     } catch (hata) {
       if (hata instanceof EkranMetniReddi) throw hata;
-      kayit.ocr = { durum: "yapilamadi", zaman, kare_sayisi, bulgular: [] };
+      kayit.ocr = { durum: "yapilamadi", zaman, kare_sayisi, bulgular: [], ...ekler };
       const ileti = maliyet ? `OCR yapılamadı (${maliyet})` : "OCR yapılamadı";
       throw new Error(ocrHatasi ? `${ileti}. ${ocrHatasi}` : ileti, { cause: hata });
     }
@@ -924,12 +917,14 @@ export class BolumUretimi {
 function ocrBulgusu({ tur, t, metin, ayrinti }: z.infer<typeof OcrNedeni>): OcrBulgusu {
   const alinti = `“${metin.replace(/[\s\p{Cc}\p{Cf}]+/gu, " ").trim().slice(0, 240)}”`;
   const zaman = t === null ? "" : ` (${OcrSaniye.format(t)} sn)`;
-  const onaysizAyrinti = ayrinti === "Belirsiz yazı" || ayrinti === "Farklı cümlelerden birleşik yazı";
+  const onaysizAyrinti = ["Belirsiz yazı", "Farklı cümlelerden birleşik yazı",
+    "Bindirmede onaysız yazı", "Ajan yazısı bindirmeye taşıyor"].includes(ayrinti);
   const iletiler = {
     onaysiz: `${onaysizAyrinti ? ayrinti : "Onaysız yazı"}: ${alinti}${zaman}`,
     alan_disi: `${ayrinti === "OCR kutusu geçersiz" ? ayrinti : "Güvenli alan dışında yazı"}: ${alinti}${zaman}`,
     eksik_cumle: `${ayrinti}: ${alinti}`,
     kunye_yok: `${ayrinti}: ${alinti}`,
+    sablon_degismis: `${ayrinti}: ${alinti}`,
   };
   return { tur: OCR_TURLERI[tur], t, metin, ileti: iletiler[tur] };
 }

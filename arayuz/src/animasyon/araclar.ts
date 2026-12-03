@@ -53,9 +53,10 @@ export function bolumBuild(b: AracOrtami, ep: string, argv: BuildArgumanlari, si
 async function kafesliArac(b: AracOrtami, komut: string, argv: string[], cwd: string, sinyal: AbortSignal) {
   sinyal.throwIfAborted();
   const ayar = AracAyari.safeParse(bolumJsonOku(b.depo, "ayar.json")).data?.animasyon;
-  const sure = AbortSignal.timeout(Math.floor((ayar?.yapim_azami_sn ?? 3600) * 1000));
-  const birlesik = AbortSignal.any([sinyal, sure]);
   const betik = path.basename(argv[0]!);
+  const gecisSayisi = betik === "ocr_metin_denetle.py" ? 2 : 1;
+  const sure = AbortSignal.timeout(Math.floor((ayar?.yapim_azami_sn ?? 3600) * gecisSayisi * 1000));
+  const birlesik = AbortSignal.any([sinyal, sure]);
   try {
     const sonuc = await b.calistirici(komut, argv, {
       cwd, env: { ...b.ortam, DENEME: "0", PYTHONDONTWRITEBYTECODE: "1", LEMO_KAFES: "1", LEMO_KAFES_SURE_SN: String(ayar?.kafes_sure_sn ?? 900) },

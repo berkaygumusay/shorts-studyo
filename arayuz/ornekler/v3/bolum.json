@@ -150,6 +150,8 @@
   }
  },
  "ocr": {
+  "kip": "fark",
+  "uyarilar": [{"tur": "sablon_ocr", "id": "prog", "eksik": "Bir sözcük"}],
   "durum": "gecti",
   "zaman": "2026-12-02T00:00:00.000Z",
   "kare_sayisi": 11,

@@ -17,6 +17,11 @@ Ayrıntılı ve tarihli kayıtlar `docs/superpowers/` altındadır: `specs/` (ta
 | 26 Kas | Bigfoot'un kırık kaynak bağları onarılmaz | Kullanıcı: "gerek yok şimdilik" |
 | 27 Kas | Kanal adı "Easter Egg Lab"; proje klasörü `~/Developer/Easter Egg Lab`; marka + beyin tek klasörde | Kullanıcı isteği |
 
+## Animasyon OCR'ı (3 Ara)
+
+- Şablonlu veya ajan kodlu bölümde **fark OCR'ı** geçit olur. Yerleşim ve zaman, kanonik şablonun nötr referansındaki `TEXTS(t)` kutuları ve video kare sırasından gelir. Her örnek karede referansta okunan anlatım sözcükleri tam, stilize yazı karakterleri en az %80 oranında aynı kare ve kutuda bulunmalıdır. Rakam ve olumsuzluk birebir okunur. Eksiği olan her örnek kare `eksik_cumle` bulgusu üretir. Referansın görünür bir anlatım kutusunda pencere boyunca hiç okuma vermemesi veya tüm koşunun satırsız kalması çıkış 2'dir. Referansın onaylı metne göre kısmi okuma eksiği `sablon_ocr` uyarısıdır.
+- **A5.** Elle hazırlanmış eski PA s002–s004, kendi `TEXTS(t)` kutularıyla bilgi raporu üretir. Bulgular geçit sonucunu etkilemez. Gerçek fark kabulü BID denemesi ve yerel saldırı render'larıyla ölçülür.
+
 ## Teknik
 
 - 2 Ara: Kanala özgü değerler `kanal.json`'da tutulur. `ayar.json` ortak motor ayarını taşır.
