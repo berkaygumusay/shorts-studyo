@@ -1,15 +1,10 @@
 import { drawText, fit } from './yazi.js';
-import { clamp, loadSchedule, readJSON } from './zaman.js';
-import { makeSchedule } from './plan.mjs';
+import { clamp } from './zaman.js';
 
 const DEFAULT_END_GROUND = '#0b1019';
-export let END_GROUND = DEFAULT_END_GROUND;
 const lerp = (a, b, u) => a + (b - a) * u;
-let creditSchedule;
 
 export async function loadLogo(source) {
-  // main awaits this hook before laying out the credit. Style previews may have no lines.json yet.
-  creditSchedule = await loadSchedule(true) ?? { narration: await readJSON('script/narration.json') };
   if (!source) return null;
   const image = new Image();
   if (source.trimStart().startsWith('<svg')) {
@@ -65,15 +60,15 @@ export function drawProgram(g, label, frame, bounds, frameWidth = 1080) {
   return box;
 }
 
-export function layoutCredit(g, channel) {
+export function layoutCredit(g, channel, fade) {
   const bounds = channel.profil.metin;
   const width = bounds.x1 - bounds.x0 - 52;
   const height = (bounds.y1 - bounds.y0) / 6;
   const brand = channel.marka_paleti;
-  END_GROUND = brand?.zemin ?? DEFAULT_END_GROUND;
   return {
     brand,
-    fade: brand ? creditSchedule.fade ?? makeSchedule(creditSchedule.narration, channel.profil, null, null).fade : null,
+    fade,
+    endGround: brand?.zemin ?? DEFAULT_END_GROUND,
     wordmark: fit(g, channel.kapanis_kunyesi.toLocaleUpperCase(channel.profil.dil),
       { weight: 900, max: brand ? 56 : 75, min: 54, width, height }),
     program: fit(g, channel.program_adi.toLocaleUpperCase(channel.profil.dil),

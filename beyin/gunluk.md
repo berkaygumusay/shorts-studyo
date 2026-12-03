@@ -2,6 +2,124 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-12-04 — [BID][ortak] Animasyon OCR’ı kaldırıldı
+
+- Ekran metni OCR betiği, örnekler, ara sahne kopyaları, ret medyası, otomatik OCR düzeltmesi ve bölüm yanıtındaki OCR alanı kaldırıldı. Stüdyo yapımdan sonra sesleri karıştırıp teslimi paketliyor.
+- İki katmanlı render, render kafesi, sahne kodu denetimi, süreç bekçileri, görüntü denetimleri ve ücretli onay kapısı sürüyor. Yayın öncesi ekran metnini kullanıcı izleyerek denetliyor. EEL kesit hattının kaba söz OCR’ı kendi akışında çalışıyor.
+- Uygulama `arka/is-sil` çalışma ağacında, temel HEAD `74f0059`. [Değişiklikler ve doğrulama raporu](../.superpowers/codex/ocr-sil-rapor.md)
+
+## 2026-12-03 — [BID] Katman-3b alan denetimi yazı kutusuyla yapılıyor
+
+- t0'da Vision’ın eşkenar dörtgen köşesini satıra eklemesinden kaynaklanan yanlış ret için sahne ve kapak yazı kutusuyla denetleniyor. Ret görseli aynı kutuyu çiziyor. Satır kutusu sıralamada ve yazı kutusu elde edilemediğinde kullanılıyor.
+- `arka/is-sil` çalışma ağacında Python 3.12 ile 346 test geçti, dört PA kabul testi girdileri bulunmadığı için atlandı. Swift derlendi, yeni önbellek anahtarı doğrulandı ve Stüdyo tür denetimi geçti. Gerçek Vision okuması bu ortamda hata verdi. [Katman-3b raporu](../.superpowers/codex/katman3b-rapor.md)
+
+## 2026-12-03 — [BID] Sahne OCR eşlemesi ve örnekleme
+
+- Katman geçidi bütün sözcükleri ve olumsuzluk komşuluğunu koruyor. Aynı karedeki satırlar okuma sırasında birlikte denetleniyor. Gizli kaymalı ızgara, en az 0,2 sn görünen yazının bir karesini kesin olarak örnekliyor. Gri tonlu değişim taraması hareketli aralıklardaki ara kareleri de ekliyor.
+- Temel HEAD `ec0a133`. 320 Python ve 55 Stüdyo testi geçti. Deneme sahnesindeki 432 kareden 392–393'ü tam çözünürlükte OCR'a seçildi. Gerçek kabul `listen EPERM` hatasında durdu ve yerel Vision okuması hata verdi. [Katman-3 raporu](../.superpowers/codex/katman3-rapor.md)
+
+## 2026-12-03 — [BID] Render süreç ömrü bekçileri
+
+- Stüdyo'nun dış süresi, `done` sonrasında liderin veya stdout'u açık tutan torunun asılı kaldığı gerçek süreç testleriyle doğrulandı. `build.sh` için her video ve kare render'ını izleyen, süresi dolunca süreç grubunu sonlandırıp 124 döndüren Python bekçisi eklendi.
+- Gerçek iki işçili Chromium koşusu yerel `listen EPERM` engeli nedeniyle atlandı. Deneme bölümünün `build.sh` kopyası güncellenmeyi bekliyor. [Katman-2b raporu](../.superpowers/codex/katman2b-rapor.md)
+
+## 2026-12-03 — [BID/PA] Sahne katmanı OCR geçidi ve ret kareleri
+
+- Şablonlu bölümlerin geçidi sahne videosunu ve kapak sahnesini örnekliyor. Stüdyo ret karelerini bölüm medya ucundan sunuyor, sahne dosyasının SHA-256 özetini paket öncesi doğruluyor ve ilk rette mevcut sesle bir kez yeniden yapıyor. Eski PA bölümleri bilgi kipini sürdürüyor.
+- Odaklı testlerde 235 Python, 96 Stüdyo ve 33 render testi geçti. Gerçek yapım `127.0.0.1 listen EPERM` nedeniyle kabul vakalarına ulaşamadı. Temel HEAD `aae160a`. [Katman-2 raporu](../.superpowers/codex/katman2-rapor.md)
+
+## 2026-12-03 — [BID] Sahne ve bindirme ayrı render ediliyor
+
+- Sahne, kapak ve şeffaf bindirme için ayrı sayfalar eklendi. FFmpeg aynı kare sayısı ve profille render edilen katmanları birleştiriyor. Stüdyo yapım sonunda `review/sahne.mp4` dosyasını da bölüme taşıyor.
+- Mevcut fark OCR'ı için nötr referans girişi korunuyor. Temel HEAD `983f6f5`. Uygulama ve doğrulama ayrıntıları [katman raporunda](../.superpowers/codex/katman-rapor.md).
+
+## 2026-12-03 — [BID] Şablon bindirmesi sahneden ayrıldı
+
+- Sahne dondurulmuş girdi kopyalarıyla ekran dışı tuvale çiziliyor. Şablon ana bağlamı sıfırlayıp sahneyi aktarıyor, ardından sönmeyi ve bindirmeyi kendi verileriyle çiziyor. Künye yerleşimi çağrılar arasında durum paylaşmıyor.
+- Geçici test bölümleri güncel kanonik dosyalarla hazırlanıyor. Gerçek Chromium doğrulaması yerel izin engeli nedeniyle bekliyor. [Bölüm şablonu](../animasyon/sablon/README.md)
+
+## 2026-12-03 — [BID] ocr11b fark OCR güvenlik denetimi
+
+- Fark OCR'ı örtmeyi aynı kare ve aynı kutuda denetliyor. Görünür anlatım penceresinde hiç okunmayan veya tümüyle boş referans, denetimi çıkış 2 ile durduruyor.
+- Sessiz kabul betiğine s0 kontrolü ve s6 aralıklı bindirme senaryosu eklendi. Betik her ret için beklenen bulgu türünü arıyor. Gerçek Chrome/Vision kabulü kullanıcı koşusunda bekliyor.
+
+## 2026-12-03 — [BID/PA] Fark OCR ve TEXTS kılavuzu
+
+- BID geçidi nötr referans ile aynı kare ve kutudaki Vision okumalarını karşılaştırıyor. Stüdyo `--bolum` çağrısını kullanıyor ve kip ile şablon OCR uyarılarını bölüm yanıtına taşıyor.
+- Eski PA bölümleri kendi `TEXTS` kutularından bilgi raporu üretiyor. Gerçek Chrome/Vision kabulü ve beş saldırı render'ı kullanıcı koşusunda bekliyor. Ayrıntılar `ocr11-rapor.md` içinde.
+
+## 2026-12-03 — [BID/PA] ocr10 satır birleştirme ve kararlı pencere kapsamı
+
+- OCR kutuları kendi öğelerinde okuma sırasıyla birleşiyor. Her karede okunan yazı onaylı öğenin bitişik parçası olmalı. Rakam ve olumsuzluk içeren sözcüklerde normalleştirme sonrası birebir eşleşme gerekiyor.
+- Kararlı pencere boyunca anlatımın tüm sözcükleri ve stilize yazının karakterlerinin en az %80'i aranıyor. Eksik anlatım sözcükleri raporda adlarıyla yer alıyor. `marka.logo_yazisi` kapanışta logo bölgesinde ayrı denetleniyor.
+- 242 odaklı Python ve 52 Stüdyo animasyon testi geçti. TypeScript tür denetimi geçti. Gerçek dört video Vision'ın ilk karede verdiği `Foundation._GenericObjCError error 0` nedeniyle değerlendirilemedi. HEAD `16dc956`.
+
+## 2026-12-03 — [BID/PA] ocr9 beklenen ekran durumu
+
+- OCR, kararlı öğeleri aynı karede kendi kutularında tam arıyor. Geçişte yalnız onaylı öğenin bitişik parçası eşleşiyor. Giriş ve çıkış toplamı öğe başına 0,8 sn ile sınırlı. Geçişlerin zaman birleşimi videonun %20’sini aşarsa Stüdyo denetimi durdurup nedeni gösteriyor.
+- PA yayın numarası onaylı seri künyesinden geliyor. Hotel California’nın tekrar görünen tabelası onaylı satır zamanlarına bağlı. BID kapanış logosu ve kanal künyesi kanal verisinden, program adı bölüm verisinden geliyor.
+- Odaklı Python koşusunda 217, Stüdyo animasyon koşusunda 52 test geçti. TypeScript tür denetimi geçti. Geniş pytest koşusundaki 72 başarısız test ve 5 kurulum hatasının listesi temiz `f9c3966` ile aynı. Vision tek karede `Foundation._GenericObjCError error 0` verdi. Dört videonun gerçek kabul sonucu bilinmiyor.
+
+## 2026-12-03 — [BID/PA] ocr8 gerçek kabul bulgularının normalizasyonu
+
+- `--bolum`, gömülü kanal verisini kanalın marka alanlarıyla birleştiriyor. `BID` logosu kendi bölgesinde birebir ve zaman penceresinden bağımsız eşleşiyor.
+- Türkçe OCR, olumsuzluk işaretini aksanlar kaldırılmadan çıkarıyor. Sözcük başına bir tanımlı OCR glif karışımı kullanılabiliyor. Sayı sözcüklerinde yalnız sınırlı glif tablosu geçerli. Saf rakamların değeri ve olumsuzluk ekleri korunuyor.
+- PA anlatım alanı bölümün `series.json > header.block` verisinden geliyor. Başlık ve başlıkla aynı yazıyı taşıyan tabelanın kısmi görünümü, onaylı ekran metni ve çizimin kamera pencereleriyle sınırlı. Satır uçlarındaki kırpılmalar tam sözcük kapsamasının yerine geçmiyor.
+- PA yayın numarası çizimin kullandığı onaylı künye metninden geliyor. Gerçek kaynaklarda Bohemian Rhapsody 002, Hotel California 001 ve Stairway to Heaven 003. Ayraç okumaları ve sıfır dolgusu normalleşiyor. `PLAE` için K/E varyantı künye baskısının ilk sözcüğüyle sınırlı.
+- Odaklı pytest koşusunda 194 test ve 10 alt test geçti. Geniş koşuda 640 test geçti, 1 atlandı. 69 başarısız test ve 5 kurulum hatasının listesi ocr7 ile aynı. Dört videonun Vision kabulü ana oturumda bekliyor.
+
+## 2026-12-03 — [BID/PA] ocr7 örnekleme ve seri künyesi
+
+- OCR, PA seri künyesinin yerleşimini `series.json` dosyasından okuyor. Burada metni bulunan künye onu kullanıyor. Mevcut bölümlerde numara onaylı `texts.json` başlığından geliyor. Künye ile kapanıştaki plak etiketinde ayrı OCR kutularına düşen bitişik sözcükler birebir eşleşiyor.
+- Bozuk marka okumaları tanımlı marka bölgesi ve animasyon penceresinde, en fazla %40 Levenshtein uzaklığı ve %30 uzunluk farkıyla kabul ediliyor. Sayı içeren bozuk okumalar reddediliyor. `SEQUEL CONFIRMED 2027` senaryosu rozet geçişinde reddedildi.
+- Piksel farkı örneklemesi kaldırıldı. Rastgele başlangıçlı 0,1 saniyelik örnekler, cümle ortaları, video uçları ve kapak seçiliyor. 59 saniyelik sentetik video kapakla 593 kare verdi. 1080 px için süre hedefi 59 saniyelik videoda 120 saniye. Hedef aşılırsa aynı kareler 540 px ile deneniyor. Zaman aşımı video süresinin altı katı ve en az 360 saniye.
+- Kabul betiği tam JSON raporlarını `${TMPDIR}/ocr-kabul/` dizinine yazıyor. Ekranda neden türü ve metne göre en sık 15 bulgu görünüyor.
+- 127 odaklı Python testi geçti. Geniş koşuda 579 geçti ve 1 atlandı. 69 başarısız test ve 5 kurulum hatası ocr6 koşusuyla aynı. Dört gerçek videonun Vision kabulü ve OCR süreleri açık.
+
+## 2026-12-03 — [BID/PA] ocr6 marka verisi ve bölüm kabulü
+
+- `arka/is-sil` çalışma ağacında Stüdyo, OCR için logo yazısını kanal tanımından aktarıyor. Program rozeti ve kapanış künyesi profil bölgeleriyle denetleniyor. Geçişteki bozuk marka okumaları yalnızca ilgili marka bölgesi ve animasyon süresinde kabul ediliyor. Künye kapsaması için normal okuma gerekiyor.
+- Türkçe OCR, NFKC ve Türkçe harf kurallarını uygulayıp olumsuzluk işaretlerini koruyarak birebir karşılaştırıyor. `--bolum` BID ve PA bölüm verisini doğrudan okuyor. PA'da seri künyesi `series.json` yerleşimi ve onaylı ekran yazılarından kuruluyor. PA kapağının metin bölgesi profilinde ayrıca tanımlı.
+- Odaklı koşuda 103 Python ve 74 TypeScript testi ile tür denetimi geçti. Tam TypeScript koşusunda 1.422 test geçti, 8 atlandı. Aynı 18 başarısız test ve loopback `EPERM` hatası ocr5 koşusunda da görüldü.
+- `pytest tests -q` koşusunda 555 test geçti, 1 atlandı, 69 başarısız test ve 5 kurulum hatası çıktı. Bu başarısızlıkların tamamı ocr5 koşusunda da görüldü. Depo kökünden yol belirtmeden çalıştırılan pytest'in ek hataları aynı adlı `tts_cartesia` modüllerinin birlikte yüklenmesi ve test ortamındaki `soundfile` eksikliğiyle ilgiliydi.
+- `tests/kabul_ocr.sh` dört bölümden kapak dahil sırasıyla 421, 1.574, 1.653 ve 1.987 kare hazırladı. Vision dört koşuda da ilk karede `Foundation._GenericObjCError error 0` verdi. Betik çıkış 2 ile tamamlandı. Gerçek video kabulü açık.
+
+## 2026-12-03 — [BID] ocr5 kare denetimi ve Error prototipi
+
+- `arka/is-sil` çalışma ağacında OCR, gerçek kare zamanları üzerinden 0,1 saniye aralıkla ve her koşuda rastgele başlangıçla örnekliyor. 96×160 RGB önizlemede 8×8 bölgelerin ortalama farkı 6'yı aşarsa aradaki kaynak kareleri de okuyor. İlk ve son kare ile kapak denetime giriyor.
+- Karede okuma sırasıyla birleşen anlatım tek bir onaylı ifadenin bitişik parçasıyla eşleşmeli. Tam ve ayrı konumdaki kanal, program ve künye yazıları ayrı değerlendiriliyor. Stüdyo birleşik cümle ve belirsiz yazı retlerini gösteriyor. Türkçe eşleşmede Levenshtein kapalı. Korunan kökler ve `n't` içeren sözcükler birebir eşleşiyor.
+- Kafes `Error.prototype` eklemelerini engelliyor. `then`, `toString` ve `stack` yazılamıyor. Alt sınıflar `name` ve `message` atayabiliyor.
+- Odaklı koşularda 67 Python ve 52 animasyon TypeScript testi geçti. Tür denetimi geçti. Tam TypeScript koşusunda 1.422 geçti, 8 atlandı. Aynı 18 başarısız test ve loopback hatası temiz `20fee04` tabanında görüldü. Geniş Python koşusunda 529 geçti, 1 atlandı. 72 başarısız test ve 5 kurulum hatasının listesi önceki ocr4 koşusuyla aynı.
+- Gerçek Chromium testleri yerel dinleme izni nedeniyle atlandı. Kafesin kalan 6 testi geçti. 59 saniyelik sentetik videoda 981 video karesi ve kapak seçildi. Hazırlık 1080 px'te 10,50, 540 px'te 9,71 saniye sürdü. Vision iki boyutta da ilk karede hata verdi. Tam OCR süresi bilinmiyor. 180 saniyelik zaman aşımından sonra aynı karelerin 540 px ile yeniden denenmesi odaklı testte doğrulandı.
+
+## 2026-12-03 — [BID/EEL] ocr4 güvence ve ücretli sürdürme
+
+- `arka/is-sil` çalışma ağacında OCR, video boyunca 0,5 saniyelik örnekleri ve kapağı denetliyor. Satırlar izinli ifadelerin bitişik parçalarıyla eşleşiyor. Cümlenin tüm sözcükleri kendi aralığında sırasıyla aranıyor. Düşük güven ve geçersiz kutu satır düzeyinde raporlanıyor. K3 aynı metin kurallarıyla çalışıyor.
+- Kafes her yol bileşenini dizindeki yazımıyla karşılaştırıyor. Sahne ve kapak modüllerinin harf varyantlarını ajan çağrı noktası sayıyor. `Error` alt sınıfları kendi adını atayabiliyor ve yığın izleme özellikleri kilitli.
+- BID ve EEL'de bitmemiş seslendirmeyi sürdürmek açık Cartesia onayı ve güncel metin özeti istiyor. BID'in ilk onay dosyası sürdürmede korunuyor. EEL masaüstü Sürdür eyleminde ücret onayını kullanıcıdan alıyor. Varyantın mevcut ücret kapısı var. Müzik, tek çekim ve başlangıçta öksüz süreci bekleme yolları yeni Cartesia çağrısı oluşturmuyor.
+- Odaklı 97 Python ve 393 TypeScript testi ile tür denetimi geçti. Tam Python koşusunda 514 test geçti, 1 atlandı. 72 başarısız test ve 5 kurulum hatası temiz `afeff86` tabanında da görüldü. Tam TypeScript koşusunda 1.412 test geçti, 8 atlandı. Kalan 18 başarısız test ve loopback hatası tabanda da görüldü.
+- Tam Swift koşusunda 934 testten biri örnekteki `isler[1].kontrol: null` değerini çözerken başarısız oldu. Örnek ve çözücü tabanla aynı. Sürdür onayı ve istemci gövdesi testleri geçti.
+- Kafes koşusunda 6 test geçti, 12 gerçek Chromium testi loopback `EPERM` nedeniyle atlandı. 8 saniyelik sentetik videoda kapak dahil 17 kare için Vision hatasına kadar 0,937 saniye ölçüldü. Taban sürüm 9 karede 0,605 saniye sürdü. İki koşu da çıkış 2 ile reddetti. Commit oluşturulmadı.
+
+## 2026-12-03 — [BID] OCR yayın kapısı ve render kafesi
+
+- `arka/is-sil` çalışma ağacında OCR, onaysız sözcüğü, kendi aralığında okunmayan cümleyi, profilin güvenli alanı dışındaki yazıyı ve eksik program adı veya künyeyi ayrı nedenlerle reddediyor. Stüdyo Türkçe ret iletisini ve kare sayısı ile süreyi bölüm olayına yazıyor.
+- Kafes korunan yuvaları yapısal V8 çağrı noktalarıyla denetliyor. Yerleşik kurucular ve prototipler donduruluyor. Canvas ve OffscreenCanvas örneklerine ve bağlamlarına yeni özellik eklenmesi engelleniyor.
+- 36 odaklı Python testi, 38 animasyon TypeScript testi, tür denetimi ve 21 bayraksız Node testi geçti. Tam TypeScript koşusunda 1.406 test geçti, 8 atlandı. Kalan 18 başarısız test ve loopback hatası temiz `770130a` tabanında da görüldü. Geniş Python koşusundaki 69 başarısız test ve 5 kurulum hatası da aynı testlerde tabanda yeniden görüldü.
+- Kafeste 6 test geçti, 11 gerçek Chromium testi loopback `EPERM` nedeniyle atlandı. Ayrı Chromium başlatma denemesi macOS Mach port izninde durdu. Bayraksız s004 zamanlaması kayıtlı dosyayla aynı üretildi. Tam s004 kontrolü tarayıcı adımında loopback iznine takıldı. Swift derlendi ve deneme videosundan 7 kare çıkarıldı. Vision okuma hatasında OCR kapısı çıkış 2 ile reddetti. Commit oluşturulmadı.
+
+## 2026-12-03 — [BID] b11c2b bölüm yapımı ve Gizli yükleme
+
+- `arka/is-sil` çalışma ağacına metin ve ücret onayı, Cartesia sesi, ses zamanlaması, lisanslı müzik seçimi, yapım, OCR, karışım ve bölüm paketi eklendi. Geçici yapımın görüntüsü, kapak ve künye dahil OCR'dan geçince platform teslimleri hazırlanıyor.
+- Açık bölüm onayıyla çalışan Gizli yükleme, iş yüklemesiyle aynı YouTube çekirdeğini kullanıyor. Bölüm kaydı `bolum:<kanal>:<bolum>` anahtarıyla tutuluyor. `animasyon_hatti` duyurusu ve beş v3 yanıt örneği eklendi.
+- Tür denetimi ve 20 OCR testi geçti. Tam TypeScript koşusu 1.402 geçti, 8 atlandı, 19 başarısız ve 1 loopback `EPERM` hatasıyla çıktı. Temiz `5540815` tabanında aynı 18 test ve loopback hatası görüldü. Süreç iptali zaman aşımı da tabanda tek başına yeniden üretildi. Cartesia ve Google sahte çalıştırıcılarla sınandı. Commit oluşturulmadı.
+
+## 2026-12-03 — [BID] b11c2a sahne kodu ve kafesli araçlar
+
+- `arka/is-sil` çalışma ağacında araçsız `bid_sahne`, stil seçimi sonrası sahne ve kapak kodu üretiyor. Sunucu iki dosyayı doğruluyor ve kalıcı `.ajan-kodu` işaretini önce yazarak atomik olarak yerlerine taşıyor.
+- Kafesli `build.sh check` ve `kare 1 5 10` geçici bir bölümde aynı sahne koduyla çalışıyor. Kareler bölüm medyasına aktarılıyor ve akış metne geçiyor. Kod reddi veya denetim hatası bir düzeltme turu açıyor.
+- Tür denetimi geçti. Odaklı koşuda 271 test geçti, 2 test atlandı. Tam TypeScript koşusunda 1.392 test geçti ve 8 test atlandı. Kalan 18 başarısız test ve bir loopback hatası `7115df7` tabanında da görüldü. Gerçek kafes denemesi Chromium öncesinde `127.0.0.1` dinleme izninde durdu. Commit oluşturulmadı.
+
 ## 2026-12-03 — [EEL] YouTube Shorts ve TikTok istatistik karşılaştırması
 
 İstanbul saatiyle akşam ölçümü. Görüntüleme farkları 2 Aralık 16.02–16.13 denetimine göre. Üç video iki platformda da herkese açık.

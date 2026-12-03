@@ -1,4 +1,5 @@
 import * as surecler from "node:child_process";
+import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
@@ -735,6 +736,34 @@ describe("gercekCalistirici", () => {
   it("iptal: SIGTERM'i yok sayan süreç SIGKILL ile 4 sn içinde yok olur", async () => {
     await iptalDene("inatci.sh", 4000);
   }, 10000);
+
+  it("kafesli araç iptalinde lider erken kapansa da gruba SIGKILL için 5 sn tanır", async () => {
+    const pid = 12345;
+    const cocuk = Object.assign(new surecler.ChildProcess(), { pid, stdout: new PassThrough(), stderr: new PassThrough() });
+    const spawn = vi.mocked(surecler.spawn).mockReturnValueOnce(cocuk);
+    const kill = vi.spyOn(process, "kill").mockReturnValue(true);
+    vi.useFakeTimers();
+    try {
+      const ac = new AbortController();
+      const sonuc = gercekCalistirici("/bin/sh", ["build.sh", "check"], {
+        cwd: k.depo, env: { LEMO_KAFES: "1" }, sinyal: ac.signal, iptaldeGrubuKapat: true,
+      });
+      const iptal = expect(sonuc).rejects.toMatchObject({ name: "AbortError" });
+      ac.abort();
+      expect(kill).toHaveBeenCalledWith(-pid, "SIGTERM");
+      cocuk.emit("exit", null, "SIGTERM");
+      cocuk.emit("close", null, "SIGTERM");
+      vi.advanceTimersByTime(4999);
+      expect(kill).not.toHaveBeenCalledWith(-pid, "SIGKILL");
+      vi.advanceTimersByTime(1);
+      await iptal;
+      expect(kill).toHaveBeenCalledWith(-pid, "SIGKILL");
+    } finally {
+      vi.useRealTimers();
+      kill.mockRestore();
+      spawn.mockClear();
+    }
+  });
 
   it("iptal: borusunu açık tutan kaçak torun kuyruğu tıkamaz; çıkıştan en çok ~3 sn sonra AbortError", async () => {
     const pidDosyasi = path.join(k.depo, "torun-tutar.pid");

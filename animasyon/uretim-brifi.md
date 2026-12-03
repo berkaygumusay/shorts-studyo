@@ -9,7 +9,7 @@ Build one code-drawn vertical episode in `<EP>` about `<KARAKTER>` in the human-
 - `bolum.json` identifies the channel, format profile and program. `script/kanal.json` provides the same profile and the branding to the page.
 - `research/facts.json` holds the verified facts. `script/narration.json` supplies the chosen character's cover title and approved screen text. When present, `audio/voice/` supplies the clip and word timings.
 - `stil/secim.json` records the human's palette and style choice. `script/onay.json` records the human's text and Cartesia approval.
-- `index.html`, `src/main.js`, `src/zaman.js`, `src/metin.js`, `src/marka.js`, `src/kapak.js`, `tools/gen_lines.mjs` and `build.sh` provide the shared production contract. Montserrat and its OFL are under `fonts/`.
+- `sahne.html`, `kapak-sahne.html`, `bindirme.html`, `bindirme-kapak.html`, `src/zaman.js`, `src/metin.js`, `src/marka.js`, `src/kapak.js`, `tools/gen_lines.mjs` and `build.sh` provide the shared production contract. Montserrat and its OFL are under `fonts/`.
 
 ## Hard rules
 

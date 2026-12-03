@@ -33,6 +33,7 @@ export const ASAMA_ARACLARI: Record<AjanAsamasi, readonly string[]> = {
   bid_arastirma: [...WEB],
   bid_seri: [],
   bid_stil: [],
+  bid_sahne: [],
   bid_metin: [],
 };
 
@@ -43,11 +44,19 @@ export const TUM_ARACLAR: readonly string[] = [
 ];
 
 /** Aşamanın okuyabileceği mutlak yollar; iş dizininin kendisi hiçbir zaman kök değildir. */
-export function okunurYollar(asama: AjanAsamasi, isDizini: string | null, o: { kontrolDahil: boolean }): string[] {
+export type SahneOkuma = { stilDizini: string; anlatimVar: boolean };
+
+export function okunurYollar(asama: AjanAsamasi, isDizini: string | null, o: { kontrolDahil: boolean; sahne?: SahneOkuma }): string[] {
   if (isDizini === null) return [];
   const j = (...p: string[]): string => join(isDizini, ...p);
   if (asama === "bid_stil") return [j("research", "facts.json"), j("script", "kanal.json")];
   if (asama === "bid_metin") return [j("research", "facts.json"), j("stil", "secim.json"), j("script", "kanal.json")];
+  if (asama === "bid_sahne") return [
+    j("research", "facts.json"), j("stil", "secim.json"), j("stil", "oneriler.json"),
+    ...(o.sahne?.anlatimVar ? [j("script", "narration.json")] : []), j("script", "kanal.json"),
+    j("src", "sahne.js"), j("src", "kapak.js"), j("src", "sahne-ana.js"),
+    ...(o.sahne ? [o.sahne.stilDizini] : []),
+  ];
   if (!ASAMA_ARACLARI[asama].includes("Read")) return [];
   const metin = [j("is.json"), j("kaynaklar.json"), j("dokum"), j("kare")];
   switch (asama) {

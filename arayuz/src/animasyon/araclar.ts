@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { z } from "zod";
 import { duzDosyaOku } from "../duz-dosya.js";
 import { Reddedildi } from "../hatalar.js";
 import type { Calistirici } from "../motor.js";
@@ -10,34 +11,66 @@ export type AracOrtami = {
   depo: string;
   calistirici: Calistirici;
   ortam: Record<string, string>;
+  cartesiaAnahtari?: string;
+  ucretliAracTestteKapali?: boolean;
 };
 
 const PYTHON = "animasyon/lemo-opuscar/.venv/bin/python";
-type Betik = "yeni_bolum.py" | "factlint.py" | "stil_oner.py" | "stil_sec.py" | "tts_cartesia.py";
+type Betik = "yeni_bolum.py" | "factlint.py" | "stil_oner.py" | "stil_sec.py" | "tts_cartesia.py" | "karistir.sh" | "muzik_sec.py";
+const Saniye = z.number().min(0.001).max((2 ** 31 - 1) / 1000);
+const AracAyari = z.object({ animasyon: z.object({
+  kafes_sure_sn: Saniye.catch(900),
+  yapim_azami_sn: Saniye.catch(3600),
+}).optional() });
 
 export class AnimasyonAracHatasi extends Error {}
 
 export async function animasyonAraci(b: AracOrtami, betik: Betik, argv: string[], sinyal: AbortSignal) {
+  const dosya = path.join(b.depo, "animasyon/araclar", betik);
+  if (betik === "karistir.sh") return kafesliArac(b, "/bin/sh", [dosya, ...argv], b.depo, sinyal);
   const komut = path.join(b.depo, PYTHON);
   try {
     fs.accessSync(komut, fs.constants.X_OK);
     if (!fs.statSync(komut).isFile()) throw new Error("python dosyası yok");
   } catch {
-    throw new AnimasyonAracHatasi(`animasyon Python çalıştırıcısı bulunamadı veya çalıştırılamıyor: ${PYTHON}`);
+    throw new AnimasyonAracHatasi(`animasyon Python çalıştırıcısı bulunamadı veya çalıştırılamıyor: ${PYTHON} (kurulum: ./install.sh)`);
   }
+  const ucretli = betik === "tts_cartesia.py" && argv[0] !== "tahmin";
+  if (ucretli && b.ucretliAracTestteKapali) throw new AnimasyonAracHatasi("test kipinde gerçek Cartesia kapalı");
+  const ekOrtam: Record<string, string> | undefined = ucretli && b.cartesiaAnahtari ? { CARTESIA_API_KEY: b.cartesiaAnahtari }
+    : undefined;
+  return kafesliArac({ ...b, ortam: { ...b.ortam, ...ekOrtam } }, komut, [dosya, ...argv], b.depo, sinyal);
+}
+
+type BuildArgumanlari = [] | ["check" | "cover" | "proxy" | "stil" | "temizle"] | ["kare", string, ...string[]];
+
+export function bolumBuild(b: AracOrtami, ep: string, argv: BuildArgumanlari, sinyal: AbortSignal) {
+  if (bolumBaytlari(ep, "build.sh") === null) throw new AnimasyonAracHatasi("build.sh dosyası okunamadı");
+  return kafesliArac(b, "/bin/sh", [path.join(ep, "build.sh"), ...argv], ep, sinyal);
+}
+
+async function kafesliArac(b: AracOrtami, komut: string, argv: string[], cwd: string, sinyal: AbortSignal) {
   sinyal.throwIfAborted();
-  const sure = AbortSignal.timeout(120_000);
+  const ayar = AracAyari.safeParse(bolumJsonOku(b.depo, "ayar.json")).data?.animasyon;
+  const betik = path.basename(argv[0]!);
+  // Render'ın done satırı süreyi durdurmaz. Çalıştırıcı liderin ve stdio'nun kapanışını bekler.
+  const sure = AbortSignal.timeout(Math.floor((ayar?.yapim_azami_sn ?? 3600) * 1000));
+  const birlesik = AbortSignal.any([sinyal, sure]);
   try {
-    return await b.calistirici(komut, [path.join(b.depo, "animasyon/araclar", betik), ...argv], {
-      cwd: b.depo, env: { ...b.ortam, PYTHONDONTWRITEBYTECODE: "1" }, sinyal: AbortSignal.any([sinyal, sure]),
+    const sonuc = await b.calistirici(komut, argv, {
+      cwd, env: { ...b.ortam, DENEME: "0", PYTHONDONTWRITEBYTECODE: "1", LEMO_KAFES: "1", LEMO_KAFES_SURE_SN: String(ayar?.kafes_sure_sn ?? 900) },
+      sinyal: birlesik, iptaldeGrubuKapat: true,
     });
-  } catch {
+    birlesik.throwIfAborted();
+    return sonuc;
+  } catch (hata) {
+    if (sure.aborted && birlesik.reason === sure.reason) throw new AnimasyonAracHatasi(`${betik} zaman aşımına uğradı`);
     sinyal.throwIfAborted();
-    throw new AnimasyonAracHatasi(sure.aborted ? `${betik} zaman aşımına uğradı` : `${betik} çalıştırılamadı`);
+    throw new AnimasyonAracHatasi(`${betik} çalıştırılamadı`, { cause: hata });
   }
 }
 
-export function aracCiktisi(betik: Betik, sonuc: Awaited<ReturnType<Calistirici>>): string {
+export function aracCiktisi(betik: Betik | "build.sh" | "build.sh check" | "build.sh kare" | "build.sh proxy", sonuc: Awaited<ReturnType<Calistirici>>): string {
   if (sonuc.kod === 0) return sonuc.out;
   const neden = [sonuc.err, sonuc.out].join(" ").replace(/[\s\p{Cc}\p{Cf}]+/gu, " ").trim().slice(0, 300);
   throw new AnimasyonAracHatasi(`${betik} çıkış ${sonuc.kod}${neden ? `: ${neden}` : ""}`);
@@ -89,11 +122,37 @@ export function bolumJsonYaz(ep: string, alt: string, veri: unknown): void {
   bolumDosyasiYaz(ep, alt, JSON.stringify(veri) + "\n");
 }
 
-export async function geciciBolum<T>(is: (dizin: string) => Promise<T>): Promise<T> {
-  const dizin = fs.mkdtempSync(path.join(os.tmpdir(), "bid-bolum-"));
+export async function geciciBolum<T>(is: (dizin: string) => Promise<T>, ust = os.tmpdir()): Promise<T> {
+  const dizin = fs.mkdtempSync(path.join(ust, ".bid-bolum-"));
   try {
     return await is(dizin);
   } finally {
     fs.rmSync(dizin, { force: true, recursive: true });
   }
+}
+
+/** build.sh dört üst dizinden araç köküne ulaşır. textcheck.mjs giriş dosyasını kendi gerçek yoluyla karşılaştırır. */
+export function geciciOnizlemeBolumu<T>(depo: string, is: (dizin: string) => Promise<T>, yapimOut?: string): Promise<T> {
+  return geciciBolum(async (kok) => {
+    const gercekKok = fs.realpathSync(kok);
+    const ep = path.join(gercekKok, "kanallar", "onizleme", "bolumler", "onizleme");
+    fs.mkdirSync(ep, { recursive: true });
+    const betikler = ["bekci.py", "bindirme_kur.py", "katman.py", "factlint.py", "izgaracheck.py", "ortak.py", "motioncheck.py", "stil_oner.py", "stil_sec.py", "textcheck.mjs"];
+    if (yapimOut !== undefined) {
+      betikler.push("teslimcheck.py");
+      // Tam yapım bütün kapılarını çalıştırır. Stüdyo gerçek karışımı tam yapımdan sonra çalıştırır.
+      bolumDosyasiYaz(gercekKok, "animasyon/araclar/karistir.sh", "#!/bin/sh\nexit 0\n");
+    }
+    for (const betik of betikler) {
+      const alt = `animasyon/araclar/${betik}`;
+      const baytlar = bolumBaytlari(depo, alt);
+      if (baytlar === null) throw new AnimasyonAracHatasi(`önizleme aracı okunamadı: ${betik}`);
+      bolumDosyasiYaz(gercekKok, alt, baytlar);
+    }
+    for (const alt of ["animasyon/sablon", "montaj/font", "animasyon/profiller"]) {
+      fs.cpSync(path.join(depo, alt), path.join(gercekKok, alt), { recursive: true });
+    }
+    fs.symlinkSync(path.join(depo, "animasyon/lemo-opuscar"), path.join(gercekKok, "animasyon/lemo-opuscar"));
+    return is(ep);
+  }, yapimOut);
 }

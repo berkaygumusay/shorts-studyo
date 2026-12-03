@@ -1,0 +1,19 @@
+{
+ "durum": "hazir",
+ "oneriler": [
+  {
+   "etkinlik": "Örnek Prömiyer",
+   "tarih": "2027-01-05",
+   "tarih_kesin": true,
+   "kaynaklar": [
+    {
+     "url": "https://example.com/a"
+    },
+    {
+     "url": "https://example.org/b"
+    }
+   ],
+   "neden": "Takvim duyuruldu"
+  }
+ ]
+}

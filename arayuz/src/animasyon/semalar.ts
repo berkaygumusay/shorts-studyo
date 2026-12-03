@@ -76,6 +76,8 @@ export const StilSecimi = StilOnerisi.pick({ id: true, ad: true, lemo_stil: true
 });
 export const StilGirdisi = z.strictObject({ id: StilKimligi });
 export const MetinDuzeltmeGirdisi = z.strictObject({ not: z.string().max(500).trim().min(1) });
+export const MetinOnayGirdisi = z.strictObject({ metin_sha256: z.string(), ucretli_onay: z.boolean().optional() });
+export const MuzikGirdisi = z.strictObject({ kimlik: Kimlik, tekrar_izin: z.boolean().optional() });
 export const Anlatim = z.strictObject({
   baslik: KisaMetin,
   lines: z.array(z.strictObject({
@@ -83,3 +85,9 @@ export const Anlatim = z.strictObject({
     facts: z.array(SatirKimligi).max(20),
   })).min(1).max(60).refine(benzersiz, "satır kimlikleri benzersiz olmalı"),
 });
+
+const OkunusMetni = z.string().refine((metin) => metin.trim().length > 0);
+export const Okunus = z.record(SatirKimligi, z.union([
+  OkunusMetni,
+  z.strictObject({ say: OkunusMetni.optional(), speed: z.number().optional(), emotion: OkunusMetni.optional() }),
+]));

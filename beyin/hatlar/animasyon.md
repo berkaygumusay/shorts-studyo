@@ -12,7 +12,8 @@ kanallar/<kanal>/
 └── bolumler/<bölüm>/           yeni_bolum şablonu kurar; var olan hedef korunur
     ├── bolum.json              yeni_bolum → araçlar (seçili profil yolu, kimlikler)
     ├── build.sh                şablon → backend veya operatör
-    ├── index.html              şablon → lemo-opuscar
+    ├── sahne.html              video sahnesinin kafesli girişi
+    ├── kapak-sahne.html        kapak sahnesinin kafesli girişi
     ├── README.md               şablon → üretim ajanı
     ├── src/                    şablon, sahne için üretim ajanı → sayfa motoru
     ├── tools/                  şablon → build.sh (zamanlama, görüntü denetimi, Node testi)
@@ -34,7 +35,7 @@ kanallar/<kanal>/
     ├── events.json             bölümün isteğe bağlı olayları → izgaracheck
     ├── out/                    build.sh, karistir → denetimler (kilitler, proxy, voice.wav, blackdetect.txt)
     ├── publish/                build.sh ve karistir → inceleme (final.mp4, platform MP4'leri, cover.jpg)
-    └── review/                 lemo-opuscar, stil_oner ve build.sh → insan (stil/, kare/, contact.jpg, deneme final.mp4 ve cover.jpg)
+    └── review/                 önizleme kareleri, stil örnekleri ve temas sayfası
 ```
 
 Araçlar `bolum.json > profil` yolunu depo köküne göre çözer. Bu dosya bulunamazsa eski bölümler için `shorts-reels.json` seçilir ve stderr'e uyarı yazılır. Sayfa yalnız bölüm içini okuyabildiği için `script/kanal.json` aynı profili gömer. Build profil kopyası ayrışırsa durur.
@@ -105,13 +106,22 @@ Başarılı TTS, `audio/voice/kaynak.json` dosyasına `{metin_sha256, voice, mod
 
 Künye varsa kanalın `script/kanal.json`'a kopyalanan `marka_paleti` alanını kullanır. BID işaretinin kıvılcımı sönme tamamlandıktan sonra fitilde 1,2 saniye ilerler ve D'ye yaklaşık 12 piksel kala titreşir. Paletsiz bölümler varsayılan künyeyi kullanır.
 
+## BID'in iki katmanlı render sözleşmesi
+
+- Stüdyo'nun dış süresi, araç lideri çıktıktan sonra açık stdout/stderr borularını da kapsar. `build.sh` her `video.mjs` ve `still.mjs` çağrısını ayrı bir süreç grubunda `bekci.py` ile izler. `LEMO_DONE_SONRASI_SN` varsayılan 60 sn, `LEMO_TOPLAM_SN` varsayılan 3600 sn'dir. Süre dolunca render grubu kapanır ve yapım 124 ile durur.
+- `sahne.html` ve `kapak-sahne.html` bölümün ajan modüllerini ayrı girişlerden çalıştırır. `.ajan-kodu` işareti kafesi zorunlu kılar. Video sahnesi yalnız `{t, sceneIndex, fade}` ve dondurulmuş `profile`, `palette`, `style` kopyalarını alır. Kapak sahnesi `drawCover(g, { profile, palette, style })` ile başlıksız çizilir.
+- `bindirme_kur.py`, kafessiz açılan ayrı dizine kanonik kodu ve fontu, `script/{lines,kanal,narration}.json`, varsa `stil/secim.json`, `events.json` ve bölüm içi yerel SVG logoyu kopyalar. Dosya ve üst dizin bağları reddedilir. `bindirme.html` ve `bindirme-kapak.html` aynı şeffaf bindirme kodunu çalıştırır. `TEXTS(t)` yalnız güvenilir sayfadan alınır.
+- İki video `render(f / fps)` ile aynı kare aralığında çizilir. `TOTAL = round(lines.json.dur × fps)` sayfa dışından verilir. FFprobe toplamı, genişlik ve yüksekliği, kare hızını her iki videoda doğrular. RGB üzerinde düz alfa `overlay=format=auto` sonrasında BT.709 sınırlı aralık ve H.264 kodlama uygulanır. Şeffaf ara video kayıpsız RGBA PNG kareleri taşıyan MOV dosyasıdır.
+- Ara video ve PNG katmanları geçici yapım dizininde tutulur. Kare ve kapak modları iki PNG'yi birleştirir. Stil önizlemesi geçici dizinlerde sunucunun yazdığı `stil/secim.json` dosyasını kullanır. Proxy aynı video birleştirmesini 2 fps'de çalıştırır.
+- Stüdyo görüntü yapımından sonra `karistir.sh` çalıştırır ve doğrulanan teslimleri paketler. Yayın öncesi ekran metnini kullanıcı videoyu izleyerek denetler. YouTube yüklemesi Gizli yapılır.
+
 ## Denetimler ve çıkış kodları
 
 | Komut | Kontrol ve girdi | Çıktı |
 |---|---|---|
 | `"$PY" "$A/izgaracheck.py" "$EP"` | `lines.json` ve varsa `events.json` kare zamanları | stdout'ta ızgara ihlalleri |
 | `"$PY" "$A/factlint.py" "$EP"` | `facts.json`, `narration.json`, `lines.json` | stdout'ta kaynak ve sayı ihlalleri. Build, facts dosyası yoksa deneme iletisiyle atlar |
-| `node "$A/textcheck.mjs" "$EP" [--step 0.1]` | Sayfanın `TEXTS(t)` kutuları ve profil | stdout'ta güvenli alan, çakışma ve rozet denetimi |
+| `node "$A/textcheck.mjs" "$EP" [--step 0.1]` | Güvenilir bindirmenin `TEXTS(t)` kutuları ve profil | stdout'ta güvenli alan, çakışma ve rozet denetimi |
 | `"$PY" "$A/motioncheck.py" "$EP" [--video <ep-göreli-veya-mutlak-MP4>]` | Sessiz video veya proxy, nesne bandı, varsa sönme sınırı | stdout'ta hareket ve görüntü farkları |
 | `"$PY" "$A/sescheck.py" "$EP" publish/<ad>.mp4 --muzik 0\|1` | Tek ses izi, profil LUFS/TP, `out/voice.wav`, klipler, 1 ise müzik lisansı ve doğrulama özeti | stdout'ta ses denetimi |
 | `"$PY" "$A/teslimcheck.py" "$EP" publish/<ad>.mp4` | Süre, çözünürlük, fps, H.264, BT.709, edit list, tek AAC izi | stdout'ta biçim denetimi |

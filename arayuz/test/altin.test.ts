@@ -295,7 +295,7 @@ describe("üretim koşusu: tam diziler", () => {
       oturum: null, kontrol_turu: 0, hata: null, olusturma: "2026-01-01T00:00:00.000Z", guncelleme: "2026-01-01T00:00:00.000Z",
       paket: null, kurcalandi: false,
     } as IsKaydi);
-    akis.surdur(AD);
+    akis.surdur(AD, { ucretli_onay: true, metin_sha256: metinSha });
     await sira.bosalt();
     return { son: isOku(ur, AD)!, ajan };
   }

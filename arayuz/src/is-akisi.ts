@@ -1321,7 +1321,7 @@ export class IsAkisi {
     }
   }
 
-  surdur(ad: string): IsKaydi {
+  surdur(ad: string, onay: { ucretli_onay?: boolean; metin_sha256?: string } = {}): IsKaydi {
     this.kilitDenetle();
     this.bosta();
     const kayit = this.varOlan(ad);
@@ -1340,6 +1340,12 @@ export class IsAkisi {
     }
     if (kayit.asama === "uretim" && kayit.onayli_metin_sha === null) throw new Reddedildi("onaylı metin yok; metni yeniden onayla");
     if (ilkBitmeyen(kayit) !== "temizlik") this.diskDenetle(); // indirme ve render yer ister (temizlik yer açar: atlanır)
+    if (kayit.asama === "uretim" && kayit.adimlar.seslendir !== "bitti") {
+      if (onay.ucretli_onay !== true || !onay.metin_sha256) {
+        throw new Reddedildi("Cartesia ücreti için açık onay gerekli", "ucretli_onay_gerekli");
+      }
+      if (onay.metin_sha256 !== kayit.onayli_metin_sha) throw new Cakisma("onaylı metin değişti", "metin_degisti");
+    }
     let yeni = kayit;
     // Eski oturum, silinmiş kaynakların görüntüleriyle kurulmuştu: yeni indirmeyle yeni oturum.
     if (yetersiz) yeni = { ...sifirla(kayit, ["topla"]), oturum: null };

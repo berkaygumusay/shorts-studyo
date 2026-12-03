@@ -450,6 +450,10 @@
    "uretilebilir": false
   }
  },
+ "animasyon": {
+  "kafes_sure_sn": 900,
+  "yapim_azami_sn": 3600
+ },
  "ajan": {
   "_aciklama": "Gerçek ajanın aşama sınırları: en çok tur, süre (sn), tahmini bütçe (USD; abonelikte liste fiyatından tahmindir, fatura değil). Arayüzden değiştirilmez.",
   "sinirlar": {

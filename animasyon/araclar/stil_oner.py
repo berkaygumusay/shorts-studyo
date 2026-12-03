@@ -9,7 +9,9 @@ import subprocess
 import sys
 import tempfile
 
-from ortak import LEMO, Parser, profil, read_json
+from bindirme_kur import SABLON, bindirme_kur, bolum_girdisi, kopyala
+from katman import render_kareler
+from ortak import LEMO, Parser, profil, read_json, write_json
 
 
 def proposals(ep):
@@ -61,7 +63,7 @@ def render(ep, entries):
     from PIL import Image, ImageOps
 
     config = profil(ep)
-    if config != read_json(ep / "script/kanal.json")["profil"]:
+    if config != read_json(bolum_girdisi(ep, Path("script/kanal.json")))["profil"]:
         raise ValueError("script/kanal.json profil kopyası güncel değil")
     frame = config["kare"]
     size = f"{frame['w']}x{frame['h']}"
@@ -69,13 +71,32 @@ def render(ep, entries):
     review.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=review) as temp:
         pending = Path(temp)
+        bindirme = pending / "bindirme"
+        bindirme_kur(ep, bindirme, lines_zorunlu=False)
+        if not (bindirme / "script/lines.json").is_file():
+            subprocess.run(["node", SABLON / "tools/gen_lines.mjs", bindirme], stdout=sys.stderr, check=True)
+        sahne = pending / "sahne"
+        for alt in ("sahne.html", "src/sahne-ana.js", "src/sahne-girdileri.js", "src/zaman.js", "src/package.json"):
+            kopyala(SABLON / alt, sahne / alt)
+        for alt in ("script/kanal.json", "script/lines.json", "fonts/Montserrat.ttf"):
+            kopyala(bindirme / alt, sahne / alt)
+        kopyala(bolum_girdisi(ep, Path("src/sahne.js")), sahne / "src/sahne.js")
+        if bolum_girdisi(ep, Path(".ajan-kodu"), zorunlu=False) is not None:
+            (sahne / ".ajan-kodu").touch()
+
+        duration = read_json(bindirme / "script/lines.json")["dur"]
         shots, references, posters = [], [], []
         for item in entries:
             identity, time, style = (item[key] for key in ("id", "ornek_kare_t", "lemo_stil"))
+            if time >= duration:
+                raise ValueError(f"{identity}: stil örneği sürenin dışında ({time} ≥ {duration})")
+            choice = {key: item[key] for key in ("id", "ad", "lemo_stil", "palet")}
+            for directory in (sahne, bindirme):
+                selection = directory / "stil/secim.json"
+                selection.parent.mkdir(exist_ok=True)
+                write_json(selection, choice)
             time = str(time)
-            subprocess.run(["nice", "-n", "15", "node", "core/render/still.mjs", ep, time,
-                            "--size", size, "--q", f"stil={identity}", "--out", pending],
-                           cwd=LEMO, stdout=sys.stderr, check=True)
+            render_kareler(sahne, bindirme, pending, size, [time])
             shot = pending / f"{identity}.jpg"
             (pending / f"t_{time}.jpg").rename(shot)
             shots.append(shot)

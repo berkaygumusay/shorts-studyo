@@ -6,21 +6,35 @@ import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url
 import { serve, pageURL } from './serve.mjs';
 import { createRequire } from 'module';
 import { EXE, ARGS, warnIfSoftwareGL, WATCH_GL_LOST, GL_LOST_HELP, glLost } from './browser.mjs';
-import { KAFES, cageArgs, cagePage, startCage, endCage, cageLogUrl, logBlockedLocalResource } from './kafes.mjs';
+import { KAFES, cageArgs, cagePage, startCage, endCage, trackCageBrowser, cageLogUrl, logBlockedLocalResource } from './kafes.mjs';
 export { GL_LOST_HELP, glLost };
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+// One promise, not the awaited value: parallel workers (video.mjs without a probe page) must share one server, or the extra one stays open.
 let srv = null;
-export async function server() { if (!srv) srv = await serve(ROOT); return srv; }
+export function server() { srv ??= serve(ROOT); return srv; }
 const episodeServers = new Map();
-function cagedServer(dir) {
+function episodeServer(dir, caged) {
   const episode = path.resolve(dir);
-  if (!episodeServers.has(episode)) episodeServers.set(episode, serve(ROOT, 0, episode, true));
-  return episodeServers.get(episode);
+  const key = `${caged}:${episode}`;
+  if (!episodeServers.has(key)) {
+    episodeServers.set(key, caged ? serve(ROOT, 0, episode, true) : serve(episode, 0, episode, false));
+  }
+  return episodeServers.get(key);
 }
-// every entry script calls this before creating any output directory
-export function requireDemo(dir) {
-  if (!dir || dir.startsWith('--')) { console.error('usage: <demo> is the folder that holds index.html (see core/README.md)'); process.exit(2); }
-  if (!fs.existsSync(path.join(dir, 'index.html'))) { console.error(`no index.html in "${dir}": the demo folder is wrong or the page isn't there yet`); process.exit(2); }
+// Every entry script calls this before creating any output directory.
+export function requireDemo(target) {
+  if (!target || target.startsWith('--')) {
+    console.error('usage: <demo> is a folder with index.html or a path to an HTML entry');
+    process.exit(2);
+  }
+  const named = target.endsWith('.html');
+  const dir = named ? path.dirname(target) : target;
+  const entry = named ? path.basename(target) : 'index.html';
+  if (!fs.statSync(path.join(dir, entry), { throwIfNoEntry: false })?.isFile()) {
+    console.error(`no ${entry} in "${dir}": the demo folder is wrong or the page isn't there yet`);
+    process.exit(2);
+  }
+  return { dir, entry };
 }
 // --size WxH (default 1920x1080): removes the pair from args and returns { w, h }. Width and height must be even (an H.264 yuv420p requirement), 16–8192
 export function takeSize(args) {
@@ -32,13 +46,19 @@ export function takeSize(args) {
 const warned = new Set();   // each optional file warns only once per process (video.mjs opens several pages)
 const FATAL = new Set(['script', 'document']);   // things the page must have; module imports also have type script
 // gl: check for a lost WebGL context before handing the page over (the tools that only read the page, readcheck and events, pass false)
-export async function openDemo(dir, { w = 1920, h = 1080, q = '', warnings = false, gl = true } = {}) {
-  requireDemo(dir);
+export async function openDemo(target, { w = 1920, h = 1080, q = '', warnings = false, gl = true, offline = false } = {}) {
+  const { dir, entry } = requireDemo(target);
+  const scene = entry === 'sahne.html' || entry === 'kapak-sahne.html';
+  const overlay = entry === 'bindirme.html' || entry === 'bindirme-kapak.html';
   const marked = fs.lstatSync(path.join(dir, '.ajan-kodu'), { throwIfNoEntry: false }) !== undefined;
+  if (overlay && (marked || ['src/sahne.js', 'src/kapak.js'].some(file =>
+    fs.lstatSync(path.join(dir, file), { throwIfNoEntry: false })))) {
+    throw new Error('Bindirme sayfası için bindirme_kur ile hazırlanmış dizin gerekir');
+  }
   if (marked) console.error('[kafes] .ajan-kodu: kafes zorunlu');
-  const caged = KAFES || marked;
+  const caged = !overlay && (KAFES || marked);
   if (caged) startCage();
-  const { port } = await (caged ? cagedServer(dir) : server());
+  const { port } = await (caged || overlay ? episodeServer(dir, caged) : server());
   let browser;
   try {
     browser = await chromium.launch(caged
@@ -57,13 +77,38 @@ export async function openDemo(dir, { w = 1920, h = 1080, q = '', warnings = fal
   }
   const viewport = { viewport: { width: w, height: h }, deviceScaleFactor: 1 };
   const origin = `http://127.0.0.1:${port}`;
-  const page = await (caged ? cagePage(browser, origin, viewport) : browser.newPage(viewport));
+  if (caged) {
+    try { await trackCageBrowser(browser); }
+    catch (error) {
+      console.error(`[kafes] Chrome süreç izlemesi başlatılamadı (${error.code || error.name})`);
+      process.exit(1);
+    }
+  }
+  const page = await (caged ? cagePage(browser, origin, viewport, { scene }) : browser.newPage(viewport));
+  if ((offline || overlay) && !caged) {
+    await page.route('**/*', route => {
+      const url = new URL(route.request().url());
+      return url.origin === origin || ['data:', 'blob:'].includes(url.protocol)
+        ? route.continue()
+        : route.abort();
+    });
+  }
   await page.addInitScript(WATCH_GL_LOST);
   const log = [];   // recent errors, printed together if READY is slow to arrive
   const note = s => { log.push(s); if (log.length > 8) log.shift(); console.error(s); };
   page.on('console', m => {
     const t = m.text();
-    if (caged && logBlockedLocalResource(t)) return;
+    if (caged) {
+      if (m.type() === 'warning' && t.startsWith('[kafes] korunan yuva: ')) {
+        note(t);
+        process.exit(1);
+      }
+      if (logBlockedLocalResource(t)) return;
+      if (m.type() === 'error' && /Content Security Policy/i.test(t)) {
+        note('[kafes] CSP isteği engelledi');
+        return;
+      }
+    }
     if (m.type() === 'error' && /^Failed to load resource/.test(t)) return;   // printed with its URL by the response event below
     if (m.type() === 'error' || (warnings && m.type() === 'warning') || /too many active webgl contexts/i.test(t)) note('[page] ' + t.slice(0, 300));
   });
@@ -106,7 +151,7 @@ export async function openDemo(dir, { w = 1920, h = 1080, q = '', warnings = fal
     const url = caged ? new URL(u) : null;
     note(`[page] request failed ${url && url.origin !== origin ? cageLogUrl(url) : u} (${error})`);
   });
-  await page.goto(pageURL(ROOT, port, dir, caged) + (q ? '?' + q : ''));
+  await page.goto(pageURL(overlay ? path.resolve(dir) : ROOT, port, dir, caged, encodeURIComponent(entry)) + (q ? '?' + q : ''));
   const hint = setTimeout(() => {
     console.error(`still waiting for window.READY after 20 s. The page has to set window.READY = true once fonts and images are loaded.\n` +
       (log.length ? '  problems seen so far:\n    ' + log.join('\n    ') + '\n' : '  no console errors so far: is the <script> closed, does it reach the line that sets window.READY?\n') +
@@ -125,7 +170,8 @@ export async function openDemo(dir, { w = 1920, h = 1080, q = '', warnings = fal
   return { browser, page };
 }
 export function closeServer() {
-  if (srv) srv.server.close();
+  if (srv) void srv.then(({ server }) => server.close(), () => {});
+  srv = null;
   endCage();
   for (const pending of episodeServers.values()) void pending.then(({ server }) => server.close(), () => {});
   episodeServers.clear();

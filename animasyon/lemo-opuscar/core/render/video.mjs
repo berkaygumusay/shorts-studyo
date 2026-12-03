@@ -1,16 +1,25 @@
-// Render video: node core/render/video.mjs <demo> [--fps 24] [--workers 3] [--q 'k=v'] [--out <demo>/out/video.mp4] [--size 1920x1080]
+// Render video: node core/render/video.mjs <demo|entry.html> [--kare-sayisi N] [--alfa] [--fps 24] [--workers 3] [--q 'k=v'] [--out <demo>/out/video.mp4] [--size 1920x1080]
 // when several films are in production in parallel, use 3 workers (the default); a render on its own can go up to 6
-// each worker has its own browser; JPEG screenshots are piped to ffmpeg; the segments are joined losslessly at the end
+// each worker has its own browser; JPEG screenshots (PNG with --alfa) are piped to ffmpeg; the segments are joined losslessly at the end
 // with the environment variable RENDER_SLOTS (an integer) set, the machine runs at most that many full-film renders at once (slot.mjs); unset means no limit. Segment files go in a hidden directory next to --out, unique to each render, deleted when the render finishes (or fails, or is interrupted).
 // The same demo can render several versions in parallel, but each version needs its own --out: two renders writing the same --out fail with an error instead of silently overwriting each other.
 // <out>.lock holds the owner's pid; if the owner is gone, or the lock file hasn't been refreshed for over 12 hours (the pid was reused by another process), it counts as stale and a new render takes over.
 import fs from 'fs'; import path from 'path'; import { spawn, execFileSync } from 'child_process';
 import { openDemo, closeServer, requireDemo, takeSize, GL_LOST_HELP, glLost } from './page.mjs';
+import { watchRenderExit } from './exit-watchdog.mjs';
 const args = process.argv.slice(2), { w: W, h: H } = takeSize(args), opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
-const dir = args[0]; requireDemo(dir);
+const target = args[0], { dir } = requireDemo(target);
+const alpha = args.includes('--alfa');
+const fileExt = alpha ? 'mov' : 'mp4';
+const fixedFrames = args.includes('--kare-sayisi');
+const frameCount = Number(opt('--kare-sayisi'));
+if (fixedFrames && (!Number.isSafeInteger(frameCount) || frameCount <= 0)) {
+  console.error('--kare-sayisi must be a positive integer');
+  process.exit(2);
+}
 const FPS = +opt('--fps', 24), WK = +opt('--workers', 3), Q = opt('--q', '');
 if (!(FPS > 0) || !Number.isInteger(WK) || WK < 1) { console.error('bad --fps / --workers: fps must be > 0, workers an integer ≥ 1'); process.exit(2); }
-const out = path.resolve(opt('--out', path.join(dir, 'out', 'video.mp4')));
+const out = path.resolve(opt('--out', path.join(dir, 'out', `video.${fileExt}`)));
 const outDir = path.dirname(out), base = path.basename(out, path.extname(out));
 fs.mkdirSync(outDir, { recursive: true });
 
@@ -47,17 +56,28 @@ const fail = msg => { console.error(msg); cleanup(); process.exit(1); };
 
 const release = process.env.RENDER_SLOTS ? await (await import('./slot.mjs')).acquire() : () => {};   // with RENDER_SLOT_HELD=1 (an outer process already holds a slot), pass straight through
 segDir = fs.mkdtempSync(path.join(outDir, `.${base}_segs-`)); fs.writeFileSync(path.join(segDir, 'pid'), String(process.pid));
-const probe = await openDemo(dir, { w: W, h: H, q: Q }); const DUR = await probe.page.evaluate(() => window.DUR); await probe.browser.close();
-if (!(DUR > 0)) fail(`window.DUR must be a positive number of seconds (got ${DUR})`);
-const TOTAL = Math.round(DUR * FPS), per = Math.ceil(TOTAL / WK), t0 = Date.now();
+let TOTAL = frameCount;
+if (!fixedFrames) {
+  const probe = await openDemo(target, { w: W, h: H, q: Q });
+  const duration = await probe.page.evaluate(() => window.DUR);
+  await probe.browser.close();
+  if (!(duration > 0)) fail(`window.DUR must be a positive number of seconds (got ${duration})`);
+  TOTAL = Math.round(duration * FPS);
+}
+const per = Math.ceil(TOTAL / WK), t0 = Date.now();
+const inputCodec = alpha ? 'png' : 'mjpeg';
+const outputCodec = alpha
+  ? ['-c:v', 'png', '-pix_fmt', 'rgba']
+  : ['-c:v', 'libx264', '-preset', 'medium', '-crf', '14', '-pix_fmt', 'yuv420p'];
+const screenshot = alpha ? { type: 'png', omitBackground: true } : { type: 'jpeg', quality: 95 };
 let abort = null;   // a worker found the WebGL context lost: every worker stops feeding and lets its ffmpeg finish (on Windows a killed
                     // ffmpeg keeps its segment busy for a while), then the render fails with nothing left behind
 try { await Promise.all([...Array(WK)].map(async (_, w) => {
   const a = w * per, b = Math.min(TOTAL, a + per); if (a >= b) return;
-  const { browser, page } = await openDemo(dir, { w: W, h: H, q: Q });
+  const { browser, page } = await openDemo(target, { w: W, h: H, q: Q });
   // cwd set to the segment directory with relative filenames: that way ffmpeg won't read characters such as # ? in the path as protocol syntax
-  const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', '-',
-    '-c:v', 'libx264', '-preset', 'medium', '-crf', '14', '-pix_fmt', 'yuv420p', ...(process.env.LEMO_FF_THREADS ? ['-threads', process.env.LEMO_FF_THREADS] : []), `seg_${w}.mp4`], { cwd: segDir, stdio: ['pipe', 'inherit', 'inherit'] });
+  const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', inputCodec, '-i', '-',
+    ...outputCodec, ...(process.env.LEMO_FF_THREADS ? ['-threads', process.env.LEMO_FF_THREADS] : []), `seg_${w}.${fileExt}`], { cwd: segDir, stdio: ['pipe', 'inherit', 'inherit'] });
   procs.add(ff); ff.on('close', () => procs.delete(ff));
   let dead = null;   // ffmpeg exited early (missing encoder, disk full…): its own error is already on stderr; here we just note it and stop feeding frames
   let done; const closed = new Promise(r => { done = r; }); ff.on('close', code => done(code));
@@ -65,7 +85,7 @@ try { await Promise.all([...Array(WK)].map(async (_, w) => {
   ff.stdin.on('error', () => { dead ??= 'ffmpeg closed its input early'; });
   for (let f = a; f < b && !dead && !abort; f++) {
     await page.evaluate(t => window.render(t), f / FPS);
-    const buf = await page.screenshot({ type: 'jpeg', quality: 95 });
+    const buf = await page.screenshot(screenshot);
     if (dead) break;
     if (!ff.stdin.write(buf)) await Promise.race([new Promise(r => ff.stdin.once('drain', r)), closed]);
     if ((f - a) % 60 === 0) console.log(`w${w} ${f - a}/${b - a}  ${((Date.now() - t0) / 1000).toFixed(0)}s`);
@@ -78,10 +98,22 @@ try { await Promise.all([...Array(WK)].map(async (_, w) => {
 })); } catch (e) { fail(`render stopped: ${String(e.message || e).split('\n')[0]}`); }   // e.g. the page's render(t) threw
 if (abort) fail(abort);
 const list = path.join(segDir, 'segs.txt');
-fs.writeFileSync(list, [...Array(WK)].map((_, w) => `file 'seg_${w}.mp4'`).filter((_, w) => w * per < TOTAL).join('\n'));
-try { execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', 'segs.txt', '-c', 'copy', 'merged.mp4'], { cwd: segDir, stdio: ['ignore', 'inherit', 'inherit'] }); }
+const manifest = [];
+for (let w = 0; w * per < TOTAL; w++) {
+  manifest.push(`file 'seg_${w}.${fileExt}'`);
+  if (fixedFrames || alpha) {
+    // The concat demuxer otherwise uses the container duration, rounded to milliseconds.
+    const first = w * per, next = Math.min(TOTAL, first + per);
+    const micros = Math.round(next / FPS * 1e6) - Math.round(first / FPS * 1e6);
+    manifest.push(`duration ${(micros / 1e6).toFixed(6)}`);
+  }
+}
+fs.writeFileSync(list, manifest.join('\n'));
+const merged = `merged.${fileExt}`;
+try { execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', 'segs.txt', '-c', 'copy', merged], { cwd: segDir, stdio: ['ignore', 'inherit', 'inherit'] }); }
 catch { fail('ffmpeg could not join the segments (its message is above)'); }
-fs.renameSync(path.join(segDir, 'merged.mp4'), out);   // any characters in the final filename are fine: it doesn't go through ffmpeg
+fs.renameSync(path.join(segDir, merged), out);   // any characters in the final filename are fine: it doesn't go through ffmpeg
 cleanup(); release();
 console.log('done', out, TOTAL, 'frames', ((Date.now() - t0) / 1000).toFixed(0) + 's');
 closeServer();
+watchRenderExit();

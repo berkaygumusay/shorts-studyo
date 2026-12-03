@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
+import type { BolumUretimi } from "../animasyon/bolum-uretimi.js";
+import { duzBolumMedyasi } from "../animasyon/medya.js";
 import { depoKorunanlari, kokKorunanlari } from "../butunluk.js";
 import { guvenliIsDizini } from "../cekimler-oku.js";
 import { kontrolDosyasiOku } from "../kontrol-raporu.js";
@@ -14,7 +16,7 @@ import type { IsKaydi } from "../tipler.js";
 import { gercekYol, icinde, type Kokler } from "../yollar.js";
 import { yayinKunyesiOlustur } from "../yayin-kunye.js";
 import { KayitliHashtagler, yayinSecimiOku, type YayinSecimKaydi } from "../yayin-verisi.js";
-import { isYuklemesi, yuklemeleriOku, type Yukleme } from "../yukleme.js";
+import { hedefYuklemesi, yuklemeleriOku, type Yukleme } from "../yukleme.js";
 import { Google, KanalKimligi, YoutubeApi, type VideoAyari, type YoutubeKanal } from "./api.js";
 import { YoutubeHatasi, youtubeHatasi, type YoutubeHataGovdesi } from "./hata.js";
 import { YoutubeKota } from "./kota.js";
@@ -39,7 +41,12 @@ const PaketSecimi = z.object({ secim: Secim });
 const KAPAK_MALIYETI = 50;
 const KAPAK_AZAMI = 50 * 1024 * 1024;
 
-type VideoBilgisi = { kimlik: string; dosya: string; kimlikBilgisi: { dev: number; ino: number }; baslik: string; aciklama: string; etiketler: string[]; kapak: number | null };
+type VideoBilgisi = {
+  dosya: string; kimlikBilgisi: { dev: number; ino: number }; baslik: string; aciklama: string; etiketler: string[];
+  kapakYolu: (() => string) | null;
+};
+type YuklemeHedefi = { anahtar: string; paket: string | null; olusturma: string; tur: "iş" | "bölüm" };
+type BolumHedefi = ReturnType<BolumUretimi["yuklemeHedefi"]>;
 type YuklemeDurumu = {
   durum: "yok" | "sirada" | "yukleniyor" | "isleniyor" | "bitti" | "hata";
   yuzde: number | null;
@@ -83,20 +90,40 @@ export class YoutubeYukleme {
   }
 
   yuklemeDurumu(ad: string, kayit: IsKaydi): YuklemeDurumu {
-    const durum = this.bellektenOku(ad, kayit);
+    return this.hedefDurumu(isHedefi(ad, kayit));
+  }
+
+  bolumDurumu(bolum: BolumHedefi): YuklemeDurumu {
+    return this.hedefDurumu(bolumHedefi(bolum));
+  }
+
+  baslat(ad: string, kayit: IsKaydi, girdi: z.infer<typeof YukleGirdisi>, seciliKanal: Kanal, bekleyenSecim?: YayinSecimKaydi): YuklemeDurumu {
+    return this.hedefBaslat(isHedefi(ad, kayit), girdi, seciliKanal, () => videoBilgisi(this.o.k, ad, kayit, bekleyenSecim));
+  }
+
+  bolumBaslat(bolum: BolumHedefi, girdi: z.infer<typeof YukleGirdisi>, seciliKanal: Kanal): YuklemeDurumu {
+    return this.hedefBaslat(bolumHedefi(bolum), girdi, seciliKanal, () => bolumVideoBilgisi(bolum));
+  }
+
+  private hedefDurumu(hedef: YuklemeHedefi): YuklemeDurumu {
+    const durum = this.bellektenOku(hedef);
     if (durum?.hata?.kod === "kayit_yazilamadi") return { ...durum };
-    const yukleme = this.kayitliYukleme(kayit) ?? durum?.yukleme ?? null;
+    const yukleme = this.kayitliYukleme(hedef) ?? durum?.yukleme ?? null;
     if (durum !== undefined) return { ...durum, yukleme };
     return { durum: yukleme === null ? "yok" : "bitti", yuzde: yukleme === null ? null : 100, hata: null, yukleme };
   }
 
-  baslat(ad: string, kayit: IsKaydi, girdi: z.infer<typeof YukleGirdisi>, seciliKanal: Kanal, bekleyenSecim?: YayinSecimKaydi): YuklemeDurumu {
+  private hedefBaslat(
+    hedef: YuklemeHedefi, girdi: z.infer<typeof YukleGirdisi>, seciliKanal: Kanal, videoOku: () => VideoBilgisi,
+  ): YuklemeDurumu {
+    const { anahtar, paket, olusturma, tur } = hedef;
     if (this.omur.signal.aborted) throw new YoutubeHatasi("ag_hatasi");
-    if (this.aktif.has(ad)) throw new Cakisma("bu işin YouTube yüklemesi sürüyor", "kullanimda");
-    const video = videoBilgisi(this.o.k, ad, kayit, bekleyenSecim);
-    const onceki = this.kayitliYukleme(kayit) ?? this.bellektenOku(ad, kayit)?.yukleme ?? null;
-    if (girdi.yeniden !== true && (onceki !== null || this.kota.yuklemeVar(video.kimlik, kayit.olusturma))) {
-      throw new Cakisma("iş daha önce YouTube'a yüklendi", "zaten_yuklendi");
+    if (this.aktif.has(anahtar)) throw new Cakisma(`bu ${tur === "iş" ? "işin" : "bölümün"} YouTube yüklemesi sürüyor`, "kullanimda");
+    const video = videoOku();
+    if (paket === null) throw new Cakisma("yükleme paketi gerekli", "is_bitmedi");
+    const onceki = this.kayitliYukleme(hedef) ?? this.bellektenOku(hedef)?.yukleme ?? null;
+    if (girdi.yeniden !== true && (onceki !== null || this.kota.yuklemeVar(paket, olusturma))) {
+      throw new Cakisma(`${tur} daha önce YouTube'a yüklendi`, "zaten_yuklendi");
     }
     if (!this.oauth.istemciVar()) throw new YoutubeHatasi("istemci_yok");
     const kanallar = this.oauth.kanallar();
@@ -114,9 +141,9 @@ export class YoutubeYukleme {
     const yol = kayitYolunuDogrula(this.o.k, this.o.yuklemeYolu());
     const istek = this.oauth.yetkiliIstek(kanal.kanal_kimligi, this.omur.signal);
     const durum: YuklemeDurumu = { durum: "sirada", yuzde: null, hata: null, yukleme: onceki };
-    this.durumlar.set(ad, { paket: video.kimlik, olusturma: kayit.olusturma, durum });
-    const yukleme = this.yukle(ad, video, durum, ayar, kanal, yol, istek).finally(() => this.aktif.delete(ad));
-    this.aktif.set(ad, yukleme);
+    this.durumlar.set(anahtar, { paket, olusturma, durum });
+    const yukleme = this.yukle(anahtar, paket, video, durum, ayar, kanal, yol, istek).finally(() => this.aktif.delete(anahtar));
+    this.aktif.set(anahtar, yukleme);
     return { ...durum };
   }
 
@@ -126,13 +153,13 @@ export class YoutubeYukleme {
     await Promise.allSettled(this.aktif.values());
   }
 
-  private bellektenOku(ad: string, kayit: IsKaydi): YuklemeDurumu | undefined {
-    const onceki = this.durumlar.get(ad);
-    return kayit.paket && onceki?.paket === path.basename(kayit.paket) && onceki.olusturma === kayit.olusturma ? onceki.durum : undefined;
+  private bellektenOku({ anahtar, paket, olusturma }: YuklemeHedefi): YuklemeDurumu | undefined {
+    const onceki = this.durumlar.get(anahtar);
+    return onceki?.paket === paket && onceki.olusturma === olusturma ? onceki.durum : undefined;
   }
 
-  private kayitliYukleme(kayit: IsKaydi): Yukleme | null {
-    return isYuklemesi(yuklemeleriOku(this.o.yuklemeYolu()), kayit);
+  private kayitliYukleme({ paket, olusturma }: YuklemeHedefi): Yukleme | null {
+    return hedefYuklemesi(yuklemeleriOku(this.o.yuklemeYolu()), paket, olusturma);
   }
 
   private ayarOku() {
@@ -143,7 +170,7 @@ export class YoutubeYukleme {
   }
 
   private async yukle(
-    ad: string, video: VideoBilgisi, durum: YuklemeDurumu, ayar: YuklemeAyari,
+    anahtar: string, paket: string, video: VideoBilgisi, durum: YuklemeDurumu, ayar: YuklemeAyari,
     kanal: YoutubeKanal, yol: string, istek: ReturnType<YoutubeOAuth["yetkiliIstek"]>,
   ): Promise<void> {
     try {
@@ -173,7 +200,7 @@ export class YoutubeYukleme {
           video_id: id, url: `https://youtu.be/${id}`, gorunurluk: "gizli",
           kanal: kanal.etiket, zaman: this.saat().toISOString(),
         };
-        yazim = this.kota.yuklemeEkle(video.kimlik, id, yukleme.zaman);
+        yazim = this.kota.yuklemeEkle(paket, id, yukleme.zaman);
       } finally {
         await dosya.close();
       }
@@ -182,18 +209,17 @@ export class YoutubeYukleme {
       // Korunan iş köküne yazım sıraya alındıysa §4.18 kaydından önce boşaltılır.
       await yazim;
       try {
-        kaydiYaz(kayitYolunuDogrula(this.o.k, yol), video.kimlik, yukleme);
+        kaydiYaz(kayitYolunuDogrula(this.o.k, yol), paket, yukleme);
       } catch {
         const ileti = `Video Gizli yüklendi (kimlik ${id}) ama yükleme kaydı yazılamadı`;
         durum.durum = "bitti";
         durum.hata = { kod: "kayit_yazilamadi", ileti };
-        this.olay(ad, "durum", ileti);
+        this.olay(anahtar, "durum", ileti);
         return;
       }
-      if (video.kapak !== null) {
+      if (video.kapakYolu !== null) {
         try {
-          const { yol: kapakYolu } = paketMedyaYolu(this.o.k, video.kimlik, ad, `kapak-${video.kapak}`);
-          const kapak = duzOkuSinirli(kapakYolu, KAPAK_AZAMI);
+          const kapak = duzOkuSinirli(video.kapakYolu(), KAPAK_AZAMI);
           if (kapak === null || kapak.length === 0) throw new YoutubeHatasi("ag_hatasi");
           if (!await this.api.kapakYetkisi(kanal.kanal_kimligi, istek)) throw new YoutubeHatasi("yetki_gerekli");
           await this.api.islemeyiBekle(id, istek, this.omur.signal);
@@ -201,20 +227,43 @@ export class YoutubeYukleme {
           this.kota.harcananEkle(KAPAK_MALIYETI);
           await this.api.kapakYukle(id, new Uint8Array(kapak), istek);
         } catch {
-          this.olay(ad, "durum", "Video Gizli yüklendi. Seçili kapak uygulanamadı.");
+          this.olay(anahtar, "durum", "Video Gizli yüklendi. Seçili kapak uygulanamadı.");
         }
       }
       durum.durum = "bitti";
-      this.olay(ad, "durum", "Video YouTube'a Gizli yüklendi.");
+      this.olay(anahtar, "durum", "Video YouTube'a Gizli yüklendi.");
     } catch (hata) {
       durum.durum = "hata";
       durum.hata = youtubeHatasi(hata).govde();
-      this.olay(ad, "hata", "YouTube yüklemesi tamamlanamadı.");
+      this.olay(anahtar, "hata", "YouTube yüklemesi tamamlanamadı.");
     }
   }
 
-  private olay(ad: string, tur: "durum" | "hata", ileti: string): void {
-    this.o.yayin.yayinla(isKanali(ad), { sira: NUMARASIZ_OLAY, zaman: this.saat().toISOString(), tur, ileti });
+  private olay(anahtar: string, tur: "durum" | "hata", ileti: string): void {
+    this.o.yayin.yayinla(anahtar, { sira: NUMARASIZ_OLAY, zaman: this.saat().toISOString(), tur, ileti });
+  }
+}
+
+function isHedefi(ad: string, kayit: IsKaydi): YuklemeHedefi {
+  return { anahtar: isKanali(ad), paket: kayit.paket ? path.basename(kayit.paket) : null, olusturma: kayit.olusturma, tur: "iş" };
+}
+
+function bolumHedefi({ anahtar, olusturma }: BolumHedefi): YuklemeHedefi {
+  return { anahtar, paket: anahtar, olusturma, tur: "bölüm" };
+}
+
+function bolumVideoBilgisi({ ep, paket }: BolumHedefi): VideoBilgisi {
+  const bitmedi = () => new Cakisma("yükleme için başarılı yapım ve YouTube teslimi gerekli", "is_bitmedi");
+  if (!paket?.platformlar.youtube) throw bitmedi();
+  try {
+    const { yol, st } = duzBolumMedyasi(ep, paket.platformlar.youtube);
+    if (st.size === 0) throw bitmedi();
+    return {
+      dosya: yol, kimlikBilgisi: { dev: st.dev, ino: st.ino }, baslik: paket.baslik,
+      aciklama: paket.aciklama, etiketler: paket.hashtag.map((etiket) => etiket.slice(1)), kapakYolu: null,
+    };
+  } catch {
+    throw bitmedi();
   }
 }
 
@@ -250,12 +299,13 @@ function videoBilgisi(k: Kokler, ad: string, kayit: IsKaydi, bekleyenSecim?: Yay
   } else if (yeniSecim !== undefined) {
     aciklama = seciliAciklama(yayinPaketiOku(k, ad, paket).aciklama, yeniSecim, false);
   }
+  const kapak = yeniSecim?.kapak_secildi === false ? null : yayin.kapak ?? null;
   return {
-    kimlik, dosya, kimlikBilgisi: { dev: st.dev, ino: st.ino },
+    dosya, kimlikBilgisi: { dev: st.dev, ino: st.ino },
     baslik: yayin.baslik,
     aciklama,
     etiketler: yayin.hashtag.map((e) => e.replace(/^#/, "")),
-    kapak: yeniSecim?.kapak_secildi === false ? null : yayin.kapak ?? null,
+    kapakYolu: kapak === null ? null : () => paketMedyaYolu(k, kimlik, ad, `kapak-${kapak}`).yol,
   };
 }
 

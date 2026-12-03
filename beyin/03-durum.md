@@ -1,6 +1,6 @@
 # 03 — Güncel durum
 
-Son güncelleme: **2026-12-03**. `main` = GitHub `berkaygumusay/shorts-studyo` (özel). Plan 3 birleştirmesi `6ae3753`.
+Son güncelleme: **2026-12-04**. `main` = GitHub `berkaygumusay/shorts-studyo` (özel). Plan 3 birleştirmesi `6ae3753`.
 
 ## Kanal ve yayın durumu
 
@@ -20,6 +20,8 @@ Son güncelleme: **2026-12-03**. `main` = GitHub `berkaygumusay/shorts-studyo` (
 - Özellikler: yayın paketi (başlık, kapak adayları, SRT), müzik değiştirme, tek çekim yeniden üretme,
   kanca varyantları (ücretli, ayrı onaylı), otomatik SFX, kaynak saklama + bakım temizliği.
 - Testler (2026-11-27, yeni klasörde): TS 1042, Python 444, Swift 747; GitHub Actions başarılı.
+
+- BID bölümlerinde onaylı ses, zamanlama, müzik, yapım, karışım, paket ve Gizli YouTube yüklemesi sunucu testlerinde sahte bağımlılıklarla doğrulanıyor. 4 Aralık kullanıcı kararıyla animasyon OCR’ı kaldırıldı. Yayın öncesi ekran metnini kullanıcı videoyu izleyerek denetliyor. EEL kesit hattının kaba söz OCR'ı sürüyor.
 
 ## Henüz denenmedi (önce bunlar)
 

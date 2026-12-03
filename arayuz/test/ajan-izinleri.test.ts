@@ -51,7 +51,7 @@ describe("ajan izinleri", () => {
     expect(ASAMA_ARACLARI).toEqual({
       tur: web, konu: web, metin: [...oku, ...web], metin_duzelt: [...oku, ...web], metin_denetle: [...oku, ...web],
       kurgu: oku, kurgu_duzelt: oku, kurgu_bak: oku, yayin_oner: [],
-      bid_oner: web, bid_arastirma: web, bid_seri: [], bid_stil: [], bid_metin: [],
+      bid_oner: web, bid_arastirma: web, bid_seri: [], bid_stil: [], bid_sahne: [], bid_metin: [],
     });
     expect(TUM_ARACLAR).toContain("Bash");
     for (const l of Object.values(ASAMA_ARACLARI)) for (const y of ["Bash", "Task", "Agent", "NotebookEdit", "Write", "Edit", "MultiEdit"]) expect(l).not.toContain(y);

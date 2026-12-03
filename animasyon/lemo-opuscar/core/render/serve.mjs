@@ -9,10 +9,16 @@ const T = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charse
   '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.mp4': 'video/mp4', '.txt': 'text/plain; charset=utf-8', '.map': 'application/json' };
 // film projects outside the repo (in skill mode, in the user's own folder) are mounted under /@film/; /core/…, /styles/…, /node_modules/… still come from the repo root
 const MOUNT = '/@film/'; let filmDir = null;
+const CSP = [
+  "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:", "font-src 'self' data:", "connect-src 'self'",
+  "worker-src 'none'", "child-src 'none'", "frame-src 'none'", "object-src 'none'",
+  "base-uri 'none'", "form-action 'none'",
+].join('; ');
 const STYLE_SUGGESTIONS = 'stil/oneriler.json';
 // The episode template loads these alongside its top-level src modules and fonts.
 const FILM_FILES = new Set([
-  'index.html', 'script/lines.json', 'script/kanal.json', 'script/narration.json',
+  'index.html', 'sahne.html', 'kapak-sahne.html', 'script/lines.json', 'script/kanal.json', 'script/narration.json',
   'events.json', 'stil/secim.json', STYLE_SUGGESTIONS,
 ]);
 function filmPathAllowed(relative) {
@@ -21,18 +27,19 @@ function filmPathAllowed(relative) {
     (/^src\/[^/]+\.m?js$/.test(relative) && !relative.endsWith('.test.mjs'));
 }
 
-export function pageURL(root, port, dir, caged = KAFES) {
-  if (caged) return `http://127.0.0.1:${port}${MOUNT}index.html`;
+export function pageURL(root, port, dir, caged = KAFES, entry = 'index.html') {
+  if (caged) return `http://127.0.0.1:${port}${MOUNT}${entry}`;
   const abs = path.resolve(dir), rel = path.relative(root, abs);
-  if (rel.startsWith('..') || path.isAbsolute(rel)) { filmDir = abs; return `http://127.0.0.1:${port}${MOUNT}index.html`; }
-  return `http://127.0.0.1:${port}/${rel.split(path.sep).map(encodeURIComponent).join('/')}/index.html`;
+  if (rel.startsWith('..') || path.isAbsolute(rel)) { filmDir = abs; return `http://127.0.0.1:${port}${MOUNT}${entry}`; }
+  return `http://127.0.0.1:${port}/${rel ? rel.split(path.sep).map(encodeURIComponent).join('/') + '/' : ''}${entry}`;
 }
 // URL path → file on disk; outside the root / decoding failure / contains NUL returns { status }
 export function resolveRequest(root, url, episodeDir, caged = KAFES) {
   let u; try { u = decodeURIComponent(url.split('?')[0].split('#')[0]); } catch { return { status: 400 }; }
   if (u.includes('\0')) return { status: 400 };
   if (caged) return resolveCagedRequest(root, u, episodeDir);
-  const [base, rest] = filmDir && u.startsWith(MOUNT) ? [filmDir, u.slice(MOUNT.length)] : [root, u];
+  const mounted = episodeDir ?? filmDir;
+  const [base, rest] = mounted && u.startsWith(MOUNT) ? [mounted, u.slice(MOUNT.length)] : [root, u];
   const p = path.resolve(base, '.' + path.sep + rest.replace(/^\/+/, ''));
   if (p !== base && !p.startsWith(base + path.sep)) return { status: 403 };
   return { path: p };
@@ -45,13 +52,18 @@ function resolveCagedRequest(root, url, episodeDir) {
   const relative = url.slice(prefix.length);
   if (prefix === MOUNT && !filmPathAllowed(relative)) return { status: 404 };
   try {
-    const base = prefix === MOUNT ? fs.realpathSync(episodeDir) : path.join(fs.realpathSync(root), 'core');
-    const file = fs.realpathSync(path.join(base, relative));
-    if (file !== base && !file.startsWith(base + path.sep)) return { status: 403 };
+    const base = fs.realpathSync(prefix === MOUNT ? episodeDir : root);
+    const mountRoot = prefix === MOUNT ? base : path.join(base, 'core');
+    let requested = base;
+    for (const part of (prefix === MOUNT ? relative : `core/${relative}`).split('/')) {
+      if (!part || !fs.readdirSync(requested).includes(part)) return { status: 404 };
+      requested = path.join(requested, part);
+    }
+    const file = fs.realpathSync(requested);
+    if (!file.startsWith(mountRoot + path.sep)) return { status: 403 };
+    if (file !== requested) return { status: 404 };
     if (prefix === MOUNT) {
-      const realRelative = path.relative(base, file);
-      if (!filmPathAllowed(realRelative)) return { status: 404 };
-      if (relative === STYLE_SUGGESTIONS || realRelative === STYLE_SUGGESTIONS) {
+      if (relative === STYLE_SUGGESTIONS) {
         return { path: file, styleSuggestions: true };
       }
     }
@@ -71,6 +83,7 @@ function previewSuggestions(data) {
 export function serve(root, port = 0, episodeDir, caged = KAFES) {
   return new Promise((res, reject) => {
     const s = http.createServer((q, r) => {
+      if (caged) r.setHeader('Content-Security-Policy', CSP);
       const send = (code, body) => { r.writeHead(code, { 'Content-Type': 'text/plain' }); r.end(body); };
       try {
         if (caged) {
@@ -93,8 +106,8 @@ export function serve(root, port = 0, episodeDir, caged = KAFES) {
         });
       } catch { send(400, 'bad request'); }
     });
+    s.once('error', reject);
     if (caged) {
-      s.once('error', reject);
       s.on('connect', (_, socket) => socket.destroy());
       s.on('upgrade', (_, socket) => socket.destroy());
     }

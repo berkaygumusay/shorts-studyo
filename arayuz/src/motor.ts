@@ -18,6 +18,8 @@ export type Calistirici = (
     env: Record<string, string>;
     oncelik?: OncelikKipi;
     sinyal?: AbortSignal;
+    /** İptalde lider erken çıksa bile aynı grupta kalan süreçleri öldür. */
+    iptaldeGrubuKapat?: boolean;
     satir?: (akis: "out" | "err", metin: string) => void;
     /** Süreç başlar başlamaz (pid = süreç grubu): çökme sonrası sahipsiz grubun bulunması için kayıt tutulur. */
     basladi?: (pid: number) => void;
@@ -82,6 +84,7 @@ export type MotorSecenekleri = {
 };
 
 const OLDURME_BEKLEME_MS = 2000;
+const KAFES_TEMIZLIK_BEKLEME_MS = 5000;
 // İptalde süreç çıktıktan sonra stdio'nun kapanması için en çok bu kadar beklenir (kaçan torun borunun ucunu tutabilir).
 const KAPANIS_BEKLEME_MS = 3000;
 
@@ -91,20 +94,26 @@ function iptalHatasi(): Error {
   return e;
 }
 
-// Süreç grubunu öldürür: önce SIGTERM, 2 sn sonra hâlâ yaşıyorsa SIGKILL.
-function grubuOldur(pid: number): NodeJS.Timeout | undefined {
-  const gonder = (sinyal: NodeJS.Signals): boolean => {
-    try {
-      process.kill(-pid, sinyal);
-      return true;
-    } catch {
-      return false; // grup artık yok
-    }
-  };
-  if (!gonder("SIGTERM")) return undefined;
+function grubaSinyal(pid: number, sinyal: NodeJS.Signals): boolean {
+  try {
+    return process.kill(-pid, sinyal);
+  } catch {
+    return false; // grup artık yok
+  }
+}
+
+// Süreç grubuna önce SIGTERM, verilen süre dolunca SIGKILL gönderir.
+function grubuOldur(pid: number, beklemeMs = OLDURME_BEKLEME_MS, sureSonu?: () => void): NodeJS.Timeout | undefined {
+  if (!grubaSinyal(pid, "SIGTERM")) return undefined;
   return setTimeout(() => {
-    gonder("SIGKILL");
-  }, OLDURME_BEKLEME_MS);
+    grubaSinyal(pid, "SIGKILL");
+    sureSonu?.();
+  }, beklemeMs);
+}
+
+function grupKaldi(pid: number): boolean {
+  try { return process.kill(-pid, 0); }
+  catch (hata) { return (hata as NodeJS.ErrnoException).code !== "ESRCH"; }
 }
 
 export const MOTOR_ONCELIK_ARACLARI = ["/usr/bin/nice", "/usr/sbin/taskpolicy"] as const;
@@ -139,6 +148,7 @@ export const gercekCalistirici: Calistirici = (komut, arg, s) =>
     // nice ve taskpolicy exec ile komuta dönüşür: spawn PID'i süreç grubunun lideri kalır.
     const [program, argv] = s.oncelik === undefined ? [komut, arg] : oncelikleSar(komut, arg, s.oncelik);
     const env = s.oncelik === undefined ? s.env : { ...s.env, SHORTS_ONCELIK: s.oncelik };
+    const kafesTemizligi = s.iptaldeGrubuKapat && env.LEMO_KAFES === "1";
     const cocuk = spawn(program, argv, { cwd: s.cwd, env, shell: false, detached: true, stdio: ["ignore", "pipe", "pipe"] });
     if (cocuk.pid !== undefined) {
       try {
@@ -153,6 +163,7 @@ export const gercekCalistirici: Calistirici = (komut, arg, s) =>
     let iptalEdildi = false;
     let oldurmeZamanlayicisi: NodeJS.Timeout | undefined;
     let kapanisZamanlayicisi: NodeJS.Timeout | undefined;
+    let iptalKapanisGoruldu = false;
     let cikti = false; // 'exit' görüldü (stdio hâlâ açık olabilir)
     const tampon = { out: "", err: "" };
 
@@ -172,12 +183,13 @@ export const gercekCalistirici: Calistirici = (komut, arg, s) =>
       }
     };
 
-    // İptalde süreç gerçekten çıkana (exit) ve stdio kapanana (close) kadar beklenir; ama kaçan bir torun (kendi
-    // oturumunda) boruyu açık tutabilir: exit'ten sonra en çok KAPANIS_BEKLEME_MS beklenip AbortError ile bırakılır.
+    // Lider çıkınca stdio kapanışını sınırlı süre bekle. Kafesli araçta grup kaldıysa SIGTERM süresini de tamamla.
     const iptalReddet = (): void => {
+      if (bitti) return;
+      iptalKapanisGoruldu = true;
+      if (kafesTemizligi && oldurmeZamanlayicisi !== undefined && cocuk.pid !== undefined && grupKaldi(cocuk.pid)) return;
       clearTimeout(oldurmeZamanlayicisi);
       clearTimeout(kapanisZamanlayicisi);
-      if (bitti) return;
       bitti = true;
       s.sinyal?.removeEventListener("abort", iptal);
       cocuk.stdout.destroy();
@@ -190,10 +202,18 @@ export const gercekCalistirici: Calistirici = (komut, arg, s) =>
     const iptal = (): void => {
       if (bitti || iptalEdildi) return;
       iptalEdildi = true;
-      if (cocuk.pid !== undefined) oldurmeZamanlayicisi = grubuOldur(cocuk.pid);
+      if (cocuk.pid !== undefined) {
+        oldurmeZamanlayicisi = kafesTemizligi
+          ? grubuOldur(cocuk.pid, KAFES_TEMIZLIK_BEKLEME_MS, () => {
+              oldurmeZamanlayicisi = undefined;
+              if (iptalKapanisGoruldu) iptalReddet();
+            })
+          : grubuOldur(cocuk.pid);
+      }
       kapanisiBekle();
     };
     s.sinyal?.addEventListener("abort", iptal, { once: true });
+    if (s.sinyal?.aborted) iptal();
 
     cocuk.stdout.setEncoding("utf8");
     cocuk.stderr.setEncoding("utf8");
@@ -218,14 +238,16 @@ export const gercekCalistirici: Calistirici = (komut, arg, s) =>
     });
     cocuk.on("close", (kod, sinyal) => {
       s.sinyal?.removeEventListener("abort", iptal);
-      clearTimeout(oldurmeZamanlayicisi);
+      if (iptalEdildi) {
+        if (!kafesTemizligi && s.iptaldeGrubuKapat && oldurmeZamanlayicisi !== undefined && cocuk.pid !== undefined) {
+          grubaSinyal(cocuk.pid, "SIGKILL");
+        }
+        iptalReddet();
+        return;
+      }
       clearTimeout(kapanisZamanlayicisi);
       if (bitti) return;
       bitti = true;
-      if (iptalEdildi) {
-        red(iptalHatasi());
-        return;
-      }
       artigiBosalt();
       const sinyalNo = sinyal ? (os.constants.signals[sinyal] ?? 0) : 0;
       coz({ kod: kod ?? 128 + sinyalNo, out, err });

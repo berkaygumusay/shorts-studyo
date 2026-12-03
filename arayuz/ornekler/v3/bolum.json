@@ -1,0 +1,161 @@
+{
+ "bolum": "ornek-promiyer-1-cagla",
+ "kanal": "before-it-drops",
+ "sinif": "film-dizi",
+ "asama": "paket",
+ "durum": "bitti",
+ "adimlar": [
+  {
+   "asama": "arastirma",
+   "durum": "bitti"
+  },
+  {
+   "asama": "stil",
+   "durum": "bitti"
+  },
+  {
+   "asama": "sahne",
+   "durum": "bitti"
+  },
+  {
+   "asama": "metin",
+   "durum": "bitti"
+  },
+  {
+   "asama": "ucret",
+   "durum": "bitti"
+  },
+  {
+   "asama": "ses",
+   "durum": "bitti"
+  },
+  {
+   "asama": "zamanlama",
+   "durum": "bitti"
+  },
+  {
+   "asama": "muzik",
+   "durum": "bitti"
+  },
+  {
+   "asama": "yapim",
+   "durum": "bitti"
+  },
+  {
+   "asama": "karistir",
+   "durum": "bitti"
+  },
+  {
+   "asama": "paket",
+   "durum": "bitti"
+  }
+ ],
+ "stil": {
+  "oneriler": [
+   {
+    "id": "ink",
+    "ad": "ink",
+    "lemo_stil": "ink-wash",
+    "gerekce": "Clear silhouettes",
+    "palet": {
+     "zemin": "#111111",
+     "murekkep": "#eeeeee",
+     "vurgu": "#ff5500"
+    },
+    "ornek_kare_t": 2
+   },
+   {
+    "id": "paper",
+    "ad": "paper",
+    "lemo_stil": "ink-wash",
+    "gerekce": "Clear silhouettes",
+    "palet": {
+     "zemin": "#111111",
+     "murekkep": "#eeeeee",
+     "vurgu": "#ff5500"
+    },
+    "ornek_kare_t": 2
+   },
+   {
+    "id": "ink-alt",
+    "ad": "ink-alt",
+    "lemo_stil": "ink-wash",
+    "gerekce": "Clear silhouettes",
+    "palet": {
+     "zemin": "#111111",
+     "murekkep": "#eeeeee",
+     "vurgu": "#ff5500"
+    },
+    "ornek_kare_t": 2
+   }
+  ],
+  "secim": {
+   "id": "ink",
+   "ad": "ink",
+   "lemo_stil": "ink-wash",
+   "palet": {
+    "zemin": "#111111",
+    "murekkep": "#eeeeee",
+    "vurgu": "#ff5500"
+   },
+   "secen": "kullanici",
+   "tarih": "2026-12-02T00:00:00.000Z"
+  }
+ },
+ "metin": {
+  "narration": {
+   "baslik": "The Pilot",
+   "lines": [
+    {
+     "id": "hook",
+     "text": "Where did it all begin?",
+     "facts": []
+    },
+    {
+     "id": "origin",
+     "text": "The character first appears in the pilot.",
+     "say": "The character debuts in the pilot.",
+     "facts": [
+      "origin"
+     ]
+    },
+    {
+     "id": "end",
+     "text": "What comes next?",
+     "facts": []
+    }
+   ]
+  },
+  "okunus": {
+   "hook": "Where'd it all begin?",
+   "origin": {
+    "say": "The character debuts in the pilot.",
+    "speed": 0.95,
+    "emotion": "neutral"
+   }
+  },
+  "sha": "c320ab99d206285453ba949a36ee65e767f996f53156a212202878b74a261c5c",
+  "sha_girdileri": [
+   "script/narration.json",
+   "script/say.json"
+  ],
+  "ucret": {
+   "ucretli_karakter": 25,
+   "onbellek_karakter": 7,
+   "tahmini_tutar": null
+  }
+ },
+ "medya": {
+  "stil-ink-alt": "/api/bolum/ornek-promiyer-1-cagla/medya/stil-ink-alt",
+  "stil-ink": "/api/bolum/ornek-promiyer-1-cagla/medya/stil-ink",
+  "stil-paper": "/api/bolum/ornek-promiyer-1-cagla/medya/stil-paper",
+  "kare-1": "/api/bolum/ornek-promiyer-1-cagla/medya/kare-1",
+  "kare-10": "/api/bolum/ornek-promiyer-1-cagla/medya/kare-10",
+  "kare-5": "/api/bolum/ornek-promiyer-1-cagla/medya/kare-5",
+  "kapak": "/api/bolum/ornek-promiyer-1-cagla/medya/kapak",
+  "youtube": "/api/bolum/ornek-promiyer-1-cagla/medya/youtube",
+  "instagram": "/api/bolum/ornek-promiyer-1-cagla/medya/instagram",
+  "final": "/api/bolum/ornek-promiyer-1-cagla/medya/final",
+  "contact": "/api/bolum/ornek-promiyer-1-cagla/medya/contact"
+ }
+}

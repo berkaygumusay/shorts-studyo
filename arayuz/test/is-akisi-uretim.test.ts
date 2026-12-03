@@ -235,8 +235,14 @@ function kayitHazirla(ek: Partial<IsKaydi> = {}): IsKaydi {
   return kayit;
 }
 
+function ucretliSurdur(akis: IsAkisi): IsKaydi {
+  return akis.surdur(AD, { ucretli_onay: true, metin_sha256: isOku(k, AD)!.onayli_metin_sha! });
+}
+
 async function kos(akis: IsAkisi): Promise<IsKaydi> {
-  akis.surdur(AD);
+  const akisKaydi = isOku(k, AD)!;
+  if (akisKaydi.adimlar.seslendir === "bitti") akis.surdur(AD);
+  else ucretliSurdur(akis);
   await sira.bosalt();
   return isOku(k, AD)!;
 }
@@ -338,7 +344,7 @@ describe.skipIf(process.platform !== "darwin")("üretimin ön koşusu", () => {
         expect(() => akis.surdur(AD)).toThrow("onaylı metin yok");
         expect(sira.onKosuDurumu(`is:${AD}`)).toBeNull();
       } else {
-        akis.surdur(AD);
+        ucretliSurdur(akis);
         const onKosu = sira.ajanda(false);
         expect(onKosu).toBeDefined();
         await onKosu;
@@ -1199,6 +1205,20 @@ describe("üretim: kurgu oturumu", () => {
 });
 
 describe("üretim: sürdürme ve durdurma", () => {
+  it("surdur, bitmemiş seslendirme için güncel metne bağlı ücret onayı ister", async () => {
+    const kayit = kayitHazirla({ durum: "yarida" });
+    const { akis } = kur();
+    expect(() => akis.surdur(AD)).toThrow(expect.objectContaining({ durum: 422, kod: "ucretli_onay_gerekli" }));
+    expect(() => akis.surdur(AD, { ucretli_onay: true, metin_sha256: "0".repeat(64) }))
+      .toThrow(expect.objectContaining({ durum: 409, kod: "metin_degisti" }));
+    await sira.bosalt();
+    expect(sayim("seslendir")).toBe(0);
+    expect(isOku(k, AD)).toEqual(kayit);
+    ucretliSurdur(akis);
+    await sira.bosalt();
+    expect(sayim("seslendir")).toBe(1);
+  });
+
   it("seslendir bitmişse surdur sesi yeniden üretmez: sik'ten devam eder", async () => {
     kayitHazirla({ durum: "yarida" });
     const kayit = isOku(k, AD)!;
@@ -1245,7 +1265,7 @@ describe("üretim: sürdürme ve durdurma", () => {
     sesiBekle = true;
     const basladi = new Promise<void>((c) => (sesBasladi = c));
     const { akis } = kur();
-    akis.surdur(AD);
+    ucretliSurdur(akis);
     await basladi;
     akis.durdur(AD);
     await sira.bosalt(); // iptal işlenmeseydi sahte adım 30 sn bekler ve test zaman aşımına uğrardı
@@ -1950,7 +1970,7 @@ describe("üretim: kontrol raporsuz çökme, disk, temizlik", () => {
   it("sırada beklerken disk dolarsa: koşu başlarken anlaşılır hata, ücretli seslendirme yok", async () => {
     kayitHazirla();
     const { akis } = kur();
-    akis.surdur(AD); // disk yeterli: kabul edildi
+    ucretliSurdur(akis); // disk yeterli: kabul edildi
     diskHook = () => 1.5; // koşu başlamadan önce doldu
     await sira.bosalt();
     expect(sayim("seslendir")).toBe(0);
@@ -2020,7 +2040,7 @@ describe("üretim: iptal sinyali motor komutlarına ulaşır", () => {
       bekleyenKomut = komut;
       const basladi = new Promise<void>((c) => (sesBasladi = c));
       const { akis } = kur();
-      akis.surdur(AD);
+      ucretliSurdur(akis);
       await basladi;
       akis.durdur(AD);
       await sira.bosalt(); // iptal ulaşmasaydı sahte komut 30 sn bekler
@@ -2221,7 +2241,7 @@ describe("üretim: adım süre kayıtları", () => {
     bekleyenKomut = "kur";
     const basladi = new Promise<void>((c) => (sesBasladi = c));
     const { akis } = kur();
-    akis.surdur(AD);
+    ucretliSurdur(akis);
     await basladi;
     akis.durdur(AD);
     await sira.bosalt();
@@ -2499,7 +2519,7 @@ describe("üretim: hata ve iptal olayları adım ve süre taşır", () => {
     bekleyenKomut = "kur";
     const basladi = new Promise<void>((c) => (sesBasladi = c));
     const { akis } = kur();
-    akis.surdur(AD);
+    ucretliSurdur(akis);
     await basladi;
     akis.durdur(AD);
     await sira.bosalt();
