@@ -485,6 +485,9 @@ export class GercekAjan implements Ajan {
         }
       };
 
+      // StructuredOutput bir araç çağrısıdır. CLI üst düzey nesne ister.
+      const sema = i.sema;
+      const diziSemasi = i.sema instanceof z.ZodArray ? z.strictObject({ sonuc: sema }) : null;
       let sonStderr = "";
       const options: Options = {
         abortController: ac,
@@ -499,7 +502,7 @@ export class GercekAjan implements Ajan {
         mcpServers: {},
         strictMcpConfig: true,
         model,
-        outputFormat: { type: "json_schema", schema: ciktiSemasi(i.sema) },
+        outputFormat: { type: "json_schema", schema: ciktiSemasi(diziSemasi ?? i.sema) },
         pathToClaudeCodeExecutable: b.cliYolu,
         permissionMode: "dontAsk",
         settingSources: [],
@@ -564,6 +567,10 @@ export class GercekAjan implements Ajan {
       if (sureDoldu) throw new AjanSinirHatasi(i.asama, "sure");
       if (donguHatasi && i.oturum !== null && (oturumYok || oturumYokMu(sonStderr))) throw new AjanOturumYokHatasi();
       if (donguHatasi) throw new AjanCiktiHatasi(i.asama, "ajan süreci beklenmedik biçimde bitti");
+      if (diziSemasi !== null) {
+        const { cikti, oturum } = sonucuCevir(i.asama, sonSonuc, diziSemasi, false, i.oturum !== null);
+        return { cikti: cikti.sonuc, oturum };
+      }
       return sonucuCevir(i.asama, sonSonuc, i.sema, false, i.oturum !== null);
     } finally {
       if (zamanlayici !== undefined) clearTimeout(zamanlayici);

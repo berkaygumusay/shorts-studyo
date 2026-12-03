@@ -15,6 +15,7 @@ import { akisTuru, bolumKanali, PaBolumGirdisi, siniflar } from "./animasyon/bol
 import { PaKunyeGirdisi } from "./animasyon/pa-bolum-uretimi.js";
 import { PaSarkiGirdisi, sarkiHatasi } from "./animasyon/pa-sarki.js";
 import { PaVurusGirdisi } from "./animasyon/pa-vurus.js";
+import { PaOneriGirdisi } from "./animasyon/pa-semalar.js";
 import { MetinDuzeltmeGirdisi, MetinOnayGirdisi, MuzikGirdisi, OnerGirdisi, SeriGirdisi, SeriOnayi, StilGirdisi } from "./animasyon/semalar.js";
 import type { AjanModelleri } from "./ajan-modelleri.js";
 import { kanalKokleri, kanalLogoKoku, kanallariOku, type Kanal, type KanalEnvanteri } from "./kanallar.js";
@@ -120,7 +121,7 @@ const CSP = "default-src 'none'; frame-ancestors 'none'";
 const KESIT_UCU = /^\/api\/(?:durum|kesif|is|paket(?:ler)?|galeri|todolar|bakim|marka|stil(?:ler)?|turler|oyun|konu)(?:\/|$)/;
 const ANIMASYON_UCU = /^\/api\/(?:animasyon|bolum(?:ler)?)(?:\/|$)/;
 const kesitSiraGirdisi = (etiket: string): boolean => !/^(?:bid|pa)_/.test(etiket);
-const PA_BOLUM_YAZMA_UCLARI = new Set(["stil", "metin-duzelt", "metin-onayla", "surdur", "muzik", "kunye", "sarki", "vurus", "yukle"]);
+const PA_BOLUM_YAZMA_UCLARI = new Set(["stil", "metin-duzelt", "metin-onayla", "surdur", "muzik", "kunye", "sarki", "vurus", "yukle", "arastir", "dogrula"]);
 const KUYRUK_UCU = /^\/api\/kuyruk(?:\/|$)/;
 type KanalBaglami = { Variables: { kanal: Kanal } };
 
@@ -373,10 +374,10 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono<KanalBaglami> {
         animasyonAkisi().pa.yazilabilirBolum(kanal, ad(c, "bolum", "bölüm kimliği"));
         if (islem === "muzik") throw new Cakisma("bu animasyon akışında müzik seçimi yok", "uretim_turu");
       }
-      if (islem === "yukle" && !kanal.platformlar.includes("youtube-shorts")) {
+      if (islem === "yukle" && (akisTuru(kanal) === "pa" || !kanal.platformlar.includes("youtube-shorts"))) {
         throw new Cakisma("kanal YouTube Shorts platformunu desteklemiyor", "platform_yok");
       }
-      if (akisTuru(kanal) === "pa" && ["stil", "metin-duzelt", "metin-onayla", "surdur", "yukle"].includes(islem)) {
+      if (akisTuru(kanal) === "pa" && islem === "surdur") {
         throw new Cakisma("bu bölüm adımı henüz kullanılamıyor", "on_kosul");
       }
     }
@@ -417,26 +418,41 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono<KanalBaglami> {
     if (girdi instanceof Response) return girdi;
     return yanit(202, animasyonAkisi().pa.vurusSirala(kanal, bolum, girdi));
   });
+  app.post("/api/bolum/:bolum/arastir", (c) =>
+    yanit(202, animasyonAkisi().pa.arastir(paKanali(c), ad(c, "bolum", "bölüm kimliği"))));
+  app.post("/api/bolum/:bolum/dogrula", (c) =>
+    yanit(202, animasyonAkisi().pa.dogrula(paKanali(c), ad(c, "bolum", "bölüm kimliği"))));
+  app.post("/api/bolum/:bolum/oneri/:cumle/uygula", async (c) => {
+    const kanal = paKanali(c);
+    const bolum = ad(c, "bolum", "bölüm kimliği");
+    animasyonAkisi().pa.yazilabilirBolum(kanal, bolum);
+    const g = await govdeOku(c, PaOneriGirdisi);
+    if (g instanceof Response) return g;
+    return yanit(202, animasyonAkisi().pa.oneriUygula(kanal, bolum, c.req.param("cumle"), g.oneri_sha256));
+  });
   app.post("/api/bolum/:bolum/stil", async (c) => {
+    const kanal = animasyonKanali(c);
     const bolum = ad(c, "bolum", "bölüm kimliği");
     const g = await govdeOku(c, StilGirdisi);
     if (g instanceof Response) return g;
     if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
-    return yanit(200, await animasyonAkisi().bolum.stilSec(animasyonKanali(c), bolum, g.id));
+    return yanit(200, await bolumUretimi(kanal).stilSec(kanal, bolum, g.id));
   });
   app.post("/api/bolum/:bolum/metin-duzelt", async (c) => {
+    const kanal = animasyonKanali(c);
     const bolum = ad(c, "bolum", "bölüm kimliği");
     const g = await govdeOku(c, MetinDuzeltmeGirdisi);
     if (g instanceof Response) return g;
     if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
-    return yanit(202, animasyonAkisi().bolum.metinDuzelt(animasyonKanali(c), bolum, g.not));
+    return yanit(202, bolumUretimi(kanal).metinDuzelt(kanal, bolum, g.not));
   });
   app.post("/api/bolum/:bolum/metin-onayla", async (c) => {
+    const kanal = animasyonKanali(c);
     const bolum = ad(c, "bolum", "bölüm kimliği");
     const g = await govdeOku(c, MetinOnayGirdisi);
     if (g instanceof Response) return g;
     if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
-    return yanit(202, animasyonAkisi().bolum.metinOnayla(animasyonKanali(c), bolum, g.metin_sha256, g.ucretli_onay));
+    return yanit(202, bolumUretimi(kanal).metinOnayla(kanal, bolum, g.metin_sha256, g.ucretli_onay));
   });
   app.post("/api/bolum/:bolum/surdur", async (c) => {
     const bolum = ad(c, "bolum", "bölüm kimliği");
@@ -1300,7 +1316,8 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono<KanalBaglami> {
     const durum = hataKodu(e);
     if (durum !== null) {
       const kod = e instanceof Cakisma || e instanceof GecersizGirdi || e instanceof Reddedildi ? e.kod : undefined;
-      return yanit(durum, { hata: e.message, ...(kod !== undefined ? { kod } : {}) });
+      const cumleler = e instanceof Cakisma ? e.cumleler : undefined;
+      return yanit(durum, { hata: e.message, ...(kod !== undefined ? { kod } : {}), ...(cumleler === undefined ? {} : { cumleler }) });
     }
     // Yalnız hata türü yazılır: iletide yol/sır olabilir, URL'de belirteç olabilir.
     console.error(`sunucu hatası: ${e instanceof Error ? e.name : typeof e}`);

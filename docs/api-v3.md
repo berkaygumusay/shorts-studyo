@@ -343,11 +343,11 @@ Hat: `beyin/hatlar/animasyon.md` (bölüm klasörü, araçlar, çıkış kodlar�
 
 **Plak Arkası (`X-Kanal: plak-arkasi`) — `plak_arkasi` [B12, sözleşme 2026-12-04]**
 
-Bölüm, olay ve medya yolları BID ile ortaktır. Stil, metin ve sürdürme uçlarının PA davranışı sonraki aşamalarda açılır.
+Bölüm, olay ve medya yolları BID ile ortaktır. PA-2, stil seçimi, metin ve bağımsız doğrulama uçlarını açar.
 - İki katmanlı render geçerlidir. OCR yoktur. Kapı 2 (stil) ve kapı 3 (metin + Cartesia ücreti) yalnız insan uçlarından geçer. Seri planı, Öner akışı ve kapı 1 yoktur. Müzik yoktur.
-- Yetenek anahtarı `plak_arkasi`'dır. PA-1 ve PA-1b, varsayılanı kapalı olan `ayar.json > animasyon.plak_arkasi_acik` ile açılır. Bayrak kapalıyken PA bölüm uçları 404 döner.
+- Yetenek anahtarı `plak_arkasi`'dır. PA uçları, varsayılanı kapalı olan `ayar.json > animasyon.plak_arkasi_acik` ile açılır. Bayrak kapalıyken PA bölüm uçları 404 döner.
 - **Akış ayrımı:** `kanal.json > animasyon.akis: "bid" | "pa"`. PA bölümleri sınıfsızdır, yani `bolum.json`'da `sinif` alanı yoktur.
-- `GET /api/bolum/:bolum` yeni ve eski PA bölümlerinde `{bolum, kanal, akis: "pa", eski: boolean, sinif: null, asama, durum, adimlar, stil, sarki, kunye, vurus, olgular, kontroller, metin, medya, yerel_medya}` döner. `kunye` madde 1'deki `{yayin_no: number|null, onerilen: number}` biçimindedir. `olgular` PA-2'ye, `kontroller` PA-3'e kadar boş dizidir.
+- `GET /api/bolum/:bolum` yeni ve eski PA bölümlerinde `{bolum, kanal, akis: "pa", eski: boolean, sinif: null, asama, durum, adimlar, stil, sarki, kunye, vurus, olgular, kontroller, metin, medya, yerel_medya}` döner. `kunye` madde 1'deki `{yayin_no: number|null, onerilen: number}` biçimindedir. `kontroller` PA-3'e kadar boş dizidir.
 
 **1. Bölüm açma, kimlik, yayın no**
 - `POST /api/bolum` `{sarki_adi (1–100), sanatci (1–100), yil (1900–bu yıl)}` → 201 `{bolum}`.
@@ -389,7 +389,7 @@ Bölüm, olay ve medya yolları BID ile ortaktır. Stil, metin ve sürdürme uç
 - `songsync` `uv run --python 3.12 --with librosa --with numpy --with soundfile` ile koşar. İlk koşu ağ ister; `install.sh` bu bağımlılıkları ısıtır. Testler hazır `timeline.json` kullanır.
 
 **4. Olgular ve bağımsız doğrulama**
-- Bu maddenin uygulaması PA-2'dedir. Bölüm açıldığında araştırma kendiliğinden başlar. Araştırma ajanı (`pa_arastirma`) `research/facts.json` dosyasını yazar.
+- Bu maddenin uygulaması PA-2'dedir. Bölüm açıldığında araştırma kendiliğinden başlar. Sunucu `pa_arastirma` çıktısını doğrulayıp `research/facts.json` dosyasına yazar.
 - `POST /api/bolum/:bolum/arastir` → 202 ile araştırmayı, `POST /api/bolum/:bolum/dogrula` → 202 ile doğrulamayı yeniden çalıştırır.
 - Bağımsız doğrulama ajanı (`pa_dogrula`) dosya yazmaz; JSON döndürür ve sunucu sonucu `research/factcheck.json`'a yazar. Her ekran cümlesini yeniden doğrular ve ifade önerir.
 - İki ajan da Öner gibi yalnız salt okuma web iznine sahiptir (WebSearch/WebFetch). Yazma, form doldurma ve oturum açma yoktur. Kullanıcı kararı: 4 Ara.
@@ -405,7 +405,7 @@ Bölüm, olay ve medya yolları BID ile ortaktır. Stil, metin ve sürdürme uç
 **5. Metin**
 - `script/narration.json` dört bölümü sabit sırayla taşır: başlık → tarihçe → anlam → kapanış.
 - Her ekranda iki tam cümle olur; kapanış tek cümledir. Ekran ölçü başında başlar ve normalde 3 ölçü sürer.
-- `metin`, BID'deki `{narration, okunus, sha, sha_girdileri, ucret}` biçimindedir. Metin yoksa `null` döner. PA-2'de `ekranlar` eklenir.
+- `metin`, BID'deki `{narration, okunus, sha, sha_girdileri, ucret}` biçimindedir. Metin yoksa `null` döner. Yeni PA taslakları `ekranlar` ve `yerlesim_hatasi: string|null` taşır. Ekranlar segmente sığmazsa hata, sığmayan cümleler için de `sigiyor: false` döner.
   ```
   ekranlar: [{bolum: "baslik"|"tarihce"|"anlam"|"kapanis", ekran, olcu_bas, olcu_sayisi,
               cumleler: [{id, metin, kelime, sure_sn, gereken_sn, sigiyor, olgular: string[],
@@ -415,12 +415,14 @@ Bölüm, olay ve medya yolları BID ile ortaktır. Stil, metin ve sürdürme uç
   - `gereken_sn = karakter/12 + 1`.
   - `sigiyor = sure_sn ≥ gereken_sn && kelime ≤ 16`.
 - `POST /api/bolum/:bolum/metin-duzelt` `{not}` sonrası doğrulama kendiliğinden çalışır.
-- `POST /api/bolum/:bolum/oneri/:cumle/uygula` `{oneri_sha256}` → 202. Sunucu cümleyi öneri metniyle birebir değiştirir ve ajan çağırmadan düzenlemeyi kaydeder. Kapı 3 onayı düşer ve doğrulama yeniden çalışır. Öneri değişmişse 409 `oneri_degisti` döner. `oneri_sha256` yalnız cümle önerilerinde yer alır.
+- `POST /api/bolum/:bolum/oneri/:cumle/uygula` `{oneri_sha256}` → 202. Sunucu cümleyi öneri metniyle birebir değiştirir ve ajan çağırmadan düzenlemeyi kaydeder. Kapı 3 onayı düşer ve doğrulama yeniden çalışır. Uygulanan cümlenin eski `say` alanı ve varsa `script/say.json` içindeki o cümleye ait telaffuz silinir. Diğer satırların telaffuzu, hız ve duygu ayarları korunur. Öneri değişmişse 409 `oneri_degisti` döner. `oneri_sha256` yalnız cümle önerilerinde yer alır. PA ajan metinleri (`text`, `say`, `oneri`) satır sonu, denetim ya da biçim karakteri (bidi, sıfır genişlik) ve baş/son boşluk taşıyamaz; böyle bir çıktı geçersiz sayılır. `say` varsa doğrulama girdisine girer ve ekrandaki metinle aynı içeriği taşımalıdır. Olgu kaynakları alan adlı HTTP(S) adresleridir; IP adresi ve tek etiketli ad kabul edilmez.
 - Kapı 3, BID gövdesine ek olarak şunları ister:
-  - bütün cümlelerde `sigiyor`; değilse 409 `sigmiyor`;
+  - bütün cümlelerde `sigiyor` ve `yerlesim_hatasi: null`. Aksi hâlde 409 `sigmiyor` yanıtı `cumleler` dizisinde ilgili cümle kimliklerini taşır.
   - madde 4'teki olgu kuralı;
   - `vurus.gecici = false`.
   - Okuma kuralı gevşetilmez.
+- `olgu_dogrulanmadi` yanıtı da ilgili kimlikleri `cumleler` dizisinde taşır.
+- PA-2, Kapı 3 onayını `script/onay.json`'a kaydeder. Bölüm ayrıntısı `asama: "ucret", durum: "onayli"` döner. `POST /api/bolum/:bolum/surdur`, ses adımı PA-4'te açılana kadar 409 `on_kosul` döner.
 - Satır sayısı (≤ 3) ve punto (≥ 50 px) `build.sh check` ile denetlenir.
 - Seslendirme cümle başınadır (`audio/voice/<id>.wav`). Ücret BID ile aynı hesaplanır.
 - Şarkı sözü ekrana yazılmaz ve çevrilmez.
@@ -447,6 +449,7 @@ Bölüm, olay ve medya yolları BID ile ortaktır. Stil, metin ve sürdürme uç
 - Eski bölümlerde yalnız `final`, `kapak` ve `contact` medyası verilir, `yerel_medya: []` döner. Her yazma ucu 409 `eski_bolum` döner.
 
 **9. Akış ve katmanlar**
+- `stil.oneriler`, her öneride `{id, ad, gerekce, lemo_stil, palet, yazi_tipi, ornek}` taşır. `ornek` değeri PA-2'de `null` ve `medya` sözlüğünde `stil-*` anahtarı bulunmaz. Kapı 2 `POST /api/bolum/:bolum/stil` ve BID'deki `{id}` gövdesiyle çalışır. `secim`, seçilen `yazi_tipi` değerini de taşır.
 - Adımlar:
   - `arastirma` bölüm açılınca kendiliğinden başlar.
   - `sarki` → `vurus`;

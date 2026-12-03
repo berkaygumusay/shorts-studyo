@@ -1,27 +1,38 @@
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
+import type { Ajan, AjanAsamasi } from "../ajan.js";
+import { ajanOlaySuzgeci, okunurYollar } from "../ajan-izinleri.js";
 import { KILIT_ILETISI, type Butunluk } from "../butunluk.js";
-import { Bulunamadi, Cakisma, Kilitli, Reddedildi } from "../hatalar.js";
-import type { OlayYayini, Sira } from "../sira.js";
+import { Bulunamadi, Cakisma, GecersizGirdi, Kilitli, Reddedildi } from "../hatalar.js";
+import { NUMARASIZ_OLAY, type OlayYayini, type Sira } from "../sira.js";
 import { OlaySemasi, type Olay } from "../tipler.js";
 import { adGecerli } from "../yollar.js";
 import {
-  animasyonAraci, aracCiktisi, bolumAltDizini, bolumBaytlari, bolumJsonOku, bolumJsonYaz, type AracOrtami,
+  animasyonAraci, aracCiktisi, bolumAltDizini, bolumBaytlari, bolumJsonOku, bolumJsonYaz, lemoStilleri, type AracOrtami,
 } from "./araclar.js";
 import { bolumKanali, bolumOlaylari, bolumOku, bolumlerKoku, slug, type AnimasyonKanali, type PaBolumGirdisi } from "./bolumler.js";
 import { VURUS_TIK_YOLU, bolumMedyaYaniti, bolumMedyalari, duzBolumMedyasi } from "./medya.js";
-import { ANLATIM, bolumMetniOku } from "./metin.js";
+import { ANLATIM, SAY, bolumMetniOku } from "./metin.js";
+import { DOGRULAMA, OLGULAR, dogrulamaGirdisi, dogrulamaSonuclari, dogrulanmayanCumleler, olguEkranaUygun, olguYaniti, sha256 } from "./pa-arastirma.js";
+import { PA_AZAMI_KELIME, PA_OKUMA_KURALI, paYerlesim, taslakOku } from "./pa-yerlesim.js";
+import { PA_YAZI_TIPLERI, PaAnlatim, PaDogrulama, PaMetin, PaOlgular, PaStilOnerileri, PaStilSecimi } from "./pa-semalar.js";
+import { SES_EKSIK, UcretTahmini, ucretTahminEt, ucretYaniti } from "./ucret.js";
 import { PaSarki, sarkiHatasi, sarkiyiYokla, secilenSarkiyiKopyala } from "./pa-sarki.js";
-import { geciciZamanCizelgesi, PaVurus, paVurusOku, type PaVurusGirdisi } from "./pa-vurus.js";
+import { ZamanCizelgesi, geciciZamanCizelgesi, PaVurus, paVurusOku, type PaVurusGirdisi } from "./pa-vurus.js";
 
 const KAYIT = ".arayuz-uretim.json";
 const BOLUM = "bolum.json";
 const HARITA = "timeline.json";
+const ONERILER = "stil/oneriler.json";
+const SECIM = "stil/secim.json";
+const ONAY = "script/onay.json";
+const KILAVUZ = "beyin/kanallar/plak-arkasi/uretim-kilavuzu.md";
+const METIN_ADIMLARI = new Set<PaAsama>(["metin", "dogrulama", "ucret"]);
 const YayinNo = z.int().min(1).max(999);
 export const PaKunyeGirdisi = z.strictObject({ yayin_no: YayinNo });
 
-const PaAnlatim = z.looseObject({
+const EskiPaAnlatim = z.looseObject({
   lines: z.array(z.looseObject({ id: z.string().min(1), text: z.string().min(1) })).min(1),
 });
 const EskiEkranYazilari = z.object({
@@ -39,11 +50,15 @@ const PaKayit = z.looseObject({
   kunye: z.object({ yayin_no: YayinNo.nullable() }),
   sarki: PaSarki.nullable(), vurus: PaVurus.nullable(),
   paket_eski: z.boolean().optional(),
+  tahmin: UcretTahmini.nullish(),
+  dogrulamaSha: z.string().optional(),
+  stilId: z.string().optional(),
 });
 type PaKayit = z.infer<typeof PaKayit>;
 type Bagimliliklar = AracOrtami & {
   kanallarKoku: string;
-  butunluk: Pick<Butunluk, "kilitli">;
+  ajan: Ajan;
+  butunluk: Pick<Butunluk, "korumali" | "kilitli">;
   sira: Sira;
   yayin: Pick<OlayYayini, "yayinla">;
 };
@@ -152,11 +167,12 @@ export class PaBolumUretimi {
       }
       try {
         bolumJsonYaz(ep, BOLUM, { bolum, kanal: kanal.kimlik, olusturuldu: new Date().toISOString(), sarki: { ad, sanatci, yil } });
-        return { bolum };
       } catch (hata) {
         fs.rmdirSync(ep);
         throw hata;
       }
+      this.arastir(kanal, bolum);
+      return { bolum };
     }
     throw new Cakisma("üç haneli bölüm kimliği kalmadı", "sinir");
   }
@@ -164,7 +180,7 @@ export class PaBolumUretimi {
   private baglam(kanal: AnimasyonKanali, bolum: string) {
     const kok = bolumlerKoku(this.b.kanallarKoku, kanal);
     const kimlik = bolumOku(kanal, kok, bolum, "pa");
-    return { kok, ep: path.join(kok, bolum), kimlik, anahtar: bolumKanali(kanal, bolum) };
+    return { kanal, kok, ep: path.join(kok, bolum), kimlik, anahtar: bolumKanali(kanal, bolum) };
   }
 
   private kayit({ ep, kimlik, anahtar }: PaBolumBaglami): PaKayit {
@@ -222,7 +238,7 @@ export class PaBolumUretimi {
     const ep = path.join(kok, bolum);
     const eski = eskiBolumOku(ep);
     const b = eski === null ? { eski: false as const, ...this.baglam(kanal, bolum) } : { eski: true as const, ...eski };
-    const { okunusHatasi: _, ...metin } = bolumMetniOku(ep, PaAnlatim);
+    const { okunusHatasi: _, ...metin } = bolumMetniOku(ep, EskiPaAnlatim);
     const temel = { bolum, kanal: kanal.kimlik, akis: "pa" as const, sinif: null, stil: bosStil,
       olgular: [], kontroller: [], metin: metin.narration === null ? null : { ...metin, ucret: null } };
     const onerilen = Math.max(0, ...this.yayinNumaralari(kanal, kok).values()) + 1;
@@ -231,10 +247,33 @@ export class PaBolumUretimi {
         sarki: b.sarki === null ? null : { ...b.sarki, dosya: null }, vurus: null,
         kunye: { yayin_no: b.yayin_no, onerilen }, medya: bolumMedyalari(ep, bolum, null, "pa-eski"), yerel_medya: [] };
     }
-    const { asama, durum, adimlar, sarki: dosya, vurus, kunye } = this.kayit(b);
+    const kayit = this.kayit(b);
+    const { asama, durum, adimlar, sarki: dosya, vurus, kunye } = kayit;
     const medya = bolumMedyalari(ep, bolum, null, "pa");
-    return { ...temel, eski: false, asama, durum, adimlar, sarki: { ...b.kimlik.sarki, dosya },
-      vurus, kunye: { ...kunye, onerilen }, medya, yerel_medya: Object.hasOwn(medya, "vurus-tik") ? ["vurus-tik"] : [] };
+    const oneriler = this.stilOnerileriniOku(ep);
+    const secim = this.stilSeciminiOku(ep, kayit);
+    const olgular = this.olgulariOku(ep);
+    const { okunusHatasi, ...paMetni } = bolumMetniOku(ep, PaAnlatim);
+    const anlatim = paMetni.narration;
+    const dogrulama = anlatim === null ? null : this.dogrulamayiOku(ep, kayit, olgular, anlatim);
+    const cumleSonuclari = dogrulamaSonuclari(dogrulama?.cumleler ?? [], true);
+    const yerlesim = anlatim === null ? null : this.yerlesimOku(ep, anlatim);
+    const ekranlar = yerlesim?.ekranlar.map(({ cumleler, ...ekran }) => ({
+      ...ekran, cumleler: cumleler.map((cumle) => ({
+        ...cumle, dogrulama: cumleSonuclari.get(cumle.id) ?? { durum: "bekliyor" as const },
+      })),
+    }));
+    const tahmin = this.guncelTahmin(b, kayit, paMetni.sha);
+    return { ...temel, eski: false, asama: okunusHatasi ? "metin" : asama, durum: okunusHatasi ? "hata" : durum,
+      adimlar: okunusHatasi ? adimlar.map((a) => a.asama === "metin" ? { ...a, durum: "hata" } : a) : adimlar,
+      stil: { oneriler: oneriler.map((oneri) => ({ ...oneri, ornek: null })), secim },
+      olgular: olguYaniti(olgular, dogrulama?.olgular ?? []),
+      metin: anlatim === null ? temel.metin : {
+        ...paMetni, ekranlar, yerlesim_hatasi: yerlesim?.yerlesim_hatasi ?? null,
+        ucret: tahmin === null ? null : ucretYaniti(this.b.depo, tahmin),
+      },
+      sarki: { ...b.kimlik.sarki, dosya }, vurus, kunye: { ...kunye, onerilen }, medya,
+      yerel_medya: Object.hasOwn(medya, "vurus-tik") ? ["vurus-tik"] : [] };
   }
 
   medya(kanal: AnimasyonKanali, bolum: string, anahtar: string, range: string | undefined) {
@@ -275,18 +314,373 @@ export class PaBolumUretimi {
     return { kunye: { yayin_no, onerilen: Math.max(...nolar.values()) + 1 } };
   }
 
-  async sarkiAl(kanal: AnimasyonKanali, bolum: string, yol: string) {
+  arastir(kanal: AnimasyonKanali, bolum: string) {
     const b = this.yazilabilirBolum(kanal, bolum);
     this.bosBolum(b);
+    const kayit = this.kayit(b);
+    const secim = this.stilSeciminiOku(b.ep, kayit);
+    const silinecekler = { [ANLATIM]: null, [SAY]: null, [DOGRULAMA]: null, [ONAY]: null,
+      ...(secim === null ? { [ONERILER]: null } : {}) };
+    this.metinAdimlariniSil(kayit);
+    kayit.adimlar = kayit.adimlar.filter(({ asama }) => asama !== "arastirma" && (secim !== null || asama !== "stil"));
+    delete kayit.dogrulamaSha;
+    this.isiSirala(b, kayit, "arastirma", async (sinyal) => {
+      const olgular = await this.ajan(b, "pa_arastirma", { sarki: b.kimlik.sarki, dil: "tr" }, PaOlgular, sinyal);
+      bolumJsonYaz(b.ep, OLGULAR, olgular);
+      this.asamayiBitir(b, kayit, "araştırma tamamlandı");
+      if (secim !== null) {
+        await this.metinHazirla(b, kayit, sinyal);
+        return;
+      }
+      this.asamayiBaslat(b, kayit, "stil");
+      const lemo_stilleri = lemoStilleri(this.b.depo);
+      const oneriler = await this.ajan(b, "pa_stil", {
+        olgular, sarki: b.kimlik.sarki, lemo_stilleri, yazi_tipleri: PA_YAZI_TIPLERI,
+      }, PaStilOnerileri, sinyal);
+      if (oneriler.oneriler.some(({ lemo_stil }) => !lemo_stilleri.includes(lemo_stil))) {
+        throw new Error("lemo_stil klasörü bulunamadı");
+      }
+      bolumJsonYaz(b.ep, ONERILER, oneriler);
+      adim(kayit, "stil", "bitti");
+      kayit.durum = "bekliyor";
+      this.olay(b, kayit, "kapi", "stil seçimi bekleniyor");
+    }, silinecekler);
+    return { kabul: true };
+  }
+
+  stilSec(kanal: AnimasyonKanali, bolum: string, id: string) {
+    const b = this.yazilabilirBolum(kanal, bolum);
+    this.bosBolum(b);
+    const kayit = this.kayit(b);
+    const oneriler = this.stilOnerileriniOku(b.ep);
+    if (oneriler.length === 0 || this.stilSeciminiOku(b.ep, kayit) !== null) {
+      throw new Cakisma("stil seçimi beklenmiyor", "on_kosul");
+    }
+    const oneri = oneriler.find((oge) => id === oge.id);
+    if (oneri === undefined) throw new GecersizGirdi("stil önerisi bulunamadı");
+    const { ad, lemo_stil, palet, yazi_tipi } = oneri;
+    const secim = { id, ad, lemo_stil, palet, yazi_tipi, secen: "kullanici" as const, tarih: new Date().toISOString() };
+    kayit.stilId = id;
+    this.isiSirala(b, kayit, "metin", (sinyal) => this.metinHazirla(b, kayit, sinyal), { [SECIM]: secim });
+    return { secim };
+  }
+
+  metinDuzelt(kanal: AnimasyonKanali, bolum: string, not: string) {
+    const b = this.yazilabilirBolum(kanal, bolum);
+    this.bosBolum(b);
+    const kayit = this.kayit(b);
+    this.metinOnKosullari(b.ep, kayit);
+    const onceki = this.anlatimiOku(b.ep);
+    this.metinAdimlariniSil(kayit);
+    this.isiSirala(b, kayit, "metin", (sinyal) => this.metinHazirla(b, kayit, sinyal, { not, onceki }), { [ONAY]: null });
+    return { kabul: true };
+  }
+
+  dogrula(kanal: AnimasyonKanali, bolum: string) {
+    const b = this.yazilabilirBolum(kanal, bolum);
+    this.bosBolum(b);
+    const kayit = this.kayit(b);
+    if (this.anlatimiOku(b.ep) === null) throw new Cakisma("önce metin hazırlanmalı", "on_kosul");
+    this.isiSirala(b, kayit, "dogrulama", (sinyal) => this.metinDogrula(b, kayit, sinyal));
+    return { kabul: true };
+  }
+
+  oneriUygula(kanal: AnimasyonKanali, bolum: string, cumle: string, ozet: string) {
+    const b = this.yazilabilirBolum(kanal, bolum);
+    this.bosBolum(b);
+    const kayit = this.kayit(b);
+    const { narration, okunus, okunusHatasi } = bolumMetniOku(b.ep, PaAnlatim);
+    const degisti = () => new Cakisma("cümle önerisi değişti", "oneri_degisti");
+    if (narration === null) throw degisti();
+    const dogrulama = this.dogrulamayiOku(b.ep, kayit, this.olgulariOku(b.ep), narration);
+    const oneri = dogrulama?.cumleler.find(({ id, durum }) => id === cumle && durum === "oneri")?.oneri;
+    if (oneri === undefined || sha256(oneri) !== ozet) throw degisti();
+    if (okunusHatasi) throw new Cakisma("script/say.json okunamadı veya geçersiz", "on_kosul");
+    const taslak = taslakOku(narration);
+    for (const { cumleler } of taslak.ekranlar) {
+      const satir = cumleler.find(({ id }) => id === cumle);
+      if (satir === undefined) continue;
+      satir.text = oneri;
+      delete satir.say;
+    }
+    const dosyalar: Record<string, unknown> = {
+      [ANLATIM]: paYerlesim(bolumJsonOku(b.ep, HARITA), taslak).narration, [ONAY]: null, [DOGRULAMA]: null,
+    };
+    if (okunus !== null && Object.hasOwn(okunus, cumle)) {
+      const satir = okunus[cumle];
+      if (typeof satir === "string") delete okunus[cumle];
+      else if (satir?.say !== undefined) {
+        delete satir.say;
+        if (Object.keys(satir).length === 0) delete okunus[cumle];
+      }
+      dosyalar[SAY] = Object.keys(okunus).length === 0 ? null : okunus;
+    }
+    delete kayit.dogrulamaSha;
+    kayit.tahmin = null;
+    kayit.adimlar = kayit.adimlar.filter(({ asama }) => asama !== "dogrulama" && asama !== "ucret");
+    this.isiSirala(b, kayit, "dogrulama", (sinyal) => this.metinDogrula(b, kayit, sinyal), dosyalar);
+    return { kabul: true };
+  }
+
+  metinOnayla(kanal: AnimasyonKanali, bolum: string, sha: string, ucretliOnay: boolean | undefined) {
+    const b = this.yazilabilirBolum(kanal, bolum);
+    this.bosBolum(b);
+    const kayit = this.kayit(b);
+    if (this.stilSeciminiOku(b.ep, kayit) === null) throw new Cakisma("önce stil seçilmeli", "on_kosul");
+    const harita = ZamanCizelgesi.safeParse(bolumJsonOku(b.ep, HARITA)).data;
+    if (kayit.vurus?.gecici !== false || harita?.provisional !== false) {
+      throw new Cakisma("gerçek vuruş haritası gerekli", "vurus_gecici");
+    }
+    const metin = bolumMetniOku(b.ep, PaAnlatim);
+    const anlatim = metin.narration;
+    if (anlatim === null) throw new Cakisma("metin hazırlanmadı", "sigmiyor", []);
+    const yerlesim = paYerlesim(harita, taslakOku(anlatim));
+    const tasanlar = yerlesim.ekranlar.flatMap(({ cumleler }) => cumleler.filter(({ sigiyor }) => !sigiyor).map(({ id }) => id));
+    if (yerlesim.yerlesim_hatasi !== null || tasanlar.length > 0 ||
+        yerlesim.narration.lines.length !== anlatim.lines.length ||
+        yerlesim.narration.lines.some(({ id, bar, beat }, i) => {
+          const satir = anlatim.lines[i];
+          return satir?.id !== id || satir.bar !== bar || satir.beat !== beat;
+        })) {
+      throw new Cakisma(yerlesim.yerlesim_hatasi ?? "metin okuma bütçesine sığmıyor veya yerleşim güncel değil",
+        "sigmiyor", tasanlar.length > 0 ? tasanlar : anlatim.lines.map(({ id }) => id));
+    }
+    const olgular = this.olgulariOku(b.ep);
+    const dogrulama = this.dogrulamayiOku(b.ep, kayit, olgular, anlatim);
+    const dogrulanmayan = dogrulanmayanCumleler(anlatim, olgular, dogrulama);
+    if (dogrulanmayan.length > 0) throw new Cakisma("cümle veya bağlı olgular doğrulanmadı", "olgu_dogrulanmadi", dogrulanmayan);
+    if (sha !== metin.sha) throw new Cakisma("metin değişti", "metin_degisti");
+    if (this.guncelTahmin(b, kayit, sha) === null || kayit.asama !== "ucret" || !["hazir", "onayli"].includes(kayit.durum)) {
+      throw new Cakisma("güncel ücret tahmini gerekli", "on_kosul");
+    }
+    if (ucretliOnay !== true) throw new Reddedildi("Cartesia ücreti için açık onay gerekli", "ucretli_onay_gerekli");
+    kayit.durum = "onayli";
+    this.dosyalariKaydet(b, kayit, {
+      [ONAY]: { metin_sha256: sha, onaylayan: "kullanici", tarih: new Date().toISOString() },
+    }, "kapi", "metin ve Cartesia ücreti onaylandı");
+    return { kabul: true };
+  }
+
+  private metinOnKosullari(ep: string, kayit: PaKayit) {
+    const secim = this.stilSeciminiOku(ep, kayit);
+    if (secim === null || !kayit.adimlar.some(({ asama, durum }) => asama === "arastirma" && durum === "bitti")) {
+      throw new Cakisma("önce araştırma tamamlanmalı ve stil seçilmeli", "on_kosul");
+    }
+    return secim;
+  }
+
+  private async metinHazirla(b: PaBolumBaglami, kayit: PaKayit, sinyal: AbortSignal, duzeltme?: { not: string; onceki: PaAnlatim | null }) {
+    const secim = this.metinOnKosullari(b.ep, kayit);
+    this.asamayiBaslat(b, kayit, "metin");
+    const olgular = this.olgulariOku(b.ep).map((olgu) => ({ ...olgu, ekrana_uygun: olguEkranaUygun(olgu) }));
+    const harita = ZamanCizelgesi.safeParse(bolumJsonOku(b.ep, HARITA)).data;
+    const vurus = kayit.vurus;
+    const kurallar = (bolumBaytlari(this.b.depo, KILAVUZ)?.toString("utf8") ?? "").split("\n")
+      .filter((satir) => /^\| G(?:[1-9]|1[0-5]) \|/u.test(satir)).map((satir) => satir.split("|")[2]!.trim());
+    if (kurallar.length !== 15) throw new Error("Plak Arkası üretim kılavuzunda G1–G15 kuralları bulunamadı");
+    // Kılavuzdaki görsel/teslim kuralları bağlamdır. PA-2 okuma bütçesi API sözleşmesinden gelir.
+    const metin = await this.ajan(b, "pa_metin", {
+      sarki: b.kimlik.sarki, dil: "tr", olgular, secim, kurallar: kurallar.map((kural, i) => `G${i + 1} ${kural}`),
+      vurus: vurus === null || harita === undefined ? null : {
+        olcu_sayisi: harita.downbeats.slice(1).filter((t) => t <= vurus.segment.son_sn).length,
+        segment_suresi_sn: vurus.segment.son_sn - vurus.segment.bas_sn, olcu_suresi_sn: harita.bar,
+        olcu_sureleri_sn: harita.downbeats.slice(1, harita.bars + 1).map((t, i) => t - harita.downbeats[i]!),
+      },
+      okuma_kurali: PA_OKUMA_KURALI, kelime_siniri: PA_AZAMI_KELIME,
+      ...(duzeltme === undefined ? {} : { duzeltme }),
+    }, PaMetin, sinyal);
+    const kimlikler = new Set(olgular.map(({ id }) => id));
+    if (metin.ekranlar.some(({ cumleler }) => cumleler.some(({ facts }) => facts.some((id) => !kimlikler.has(id))))) {
+      throw new Error("metin bilinmeyen olguya bağlı");
+    }
+    const { narration } = paYerlesim(harita, metin);
+    const oncekiOkunus = bolumMetniOku(b.ep, PaAnlatim).okunus;
+    const ayniMetin = new Set(narration.lines.filter(({ id, text, say }) =>
+      duzeltme?.onceki?.lines.some((satir) => satir.id === id && satir.text === text && satir.say === say)).map(({ id }) => id));
+    const kalanOkunus = Object.fromEntries(Object.entries(oncekiOkunus ?? {}).filter(([id]) => ayniMetin.has(id)));
+    adim(kayit, "metin", "bitti");
+    delete kayit.dogrulamaSha;
+    this.dosyalariKaydet(b, kayit, {
+      [ANLATIM]: narration, [DOGRULAMA]: null,
+      [SAY]: Object.keys(kalanOkunus).length > 0 ? kalanOkunus : null,
+    }, "adim", "metin hazır");
+    await this.metinDogrula(b, kayit, sinyal);
+  }
+
+  private async metinDogrula(b: PaBolumBaglami, kayit: PaKayit, sinyal: AbortSignal) {
+    this.asamayiBaslat(b, kayit, "dogrulama");
+    const anlatim = this.anlatimiOku(b.ep);
+    if (anlatim === null) throw new Cakisma("önce metin hazırlanmalı", "on_kosul");
+    const olgular = this.olgulariOku(b.ep);
+    const girdi = dogrulamaGirdisi(olgular, anlatim);
+    const sonuc = await this.ajan(b, "pa_dogrula", { ...girdi, dil: "tr" }, PaDogrulama, sinyal);
+    for (const anahtar of ["olgular", "cumleler"] as const) {
+      const kimlikler = new Set(girdi[anahtar].map(({ id }) => id));
+      if (sonuc[anahtar].length !== kimlikler.size || sonuc[anahtar].some(({ id }) => !kimlikler.has(id))) {
+        throw new Error(`bağımsız doğrulama kimlikleri geçersiz: ${anahtar}`);
+      }
+    }
+    kayit.dogrulamaSha = sha256(JSON.stringify([girdi, sonuc]));
+    adim(kayit, "dogrulama", "bitti");
+    this.dosyalariKaydet(b, kayit, {
+      [DOGRULAMA]: sonuc,
+      ...(dogrulanmayanCumleler(anlatim, olgular, sonuc).length === 0 ? {} : { [ONAY]: null }),
+    }, "adim", "bağımsız doğrulama tamamlandı");
+    await this.ucretHazirla(b, kayit, sinyal);
+  }
+
+  private async ucretHazirla(b: PaBolumBaglami, kayit: PaKayit, sinyal: AbortSignal) {
+    this.asamayiBaslat(b, kayit, "ucret");
+    const ses = b.kanal.ses?.cartesia_ses;
+    if (!ses) {
+      kayit.tahmin = null;
+      adim(kayit, "ucret", "bitti");
+      kayit.durum = SES_EKSIK;
+      this.olay(b, kayit, "durum", SES_EKSIK);
+      return;
+    }
+    const { sha, okunusHatasi } = bolumMetniOku(b.ep, PaAnlatim);
+    if (okunusHatasi) throw new Error("script/say.json okunamadı veya geçersiz");
+    if (sha === null) throw new Error("script/narration.json okunamadı veya geçersiz");
+    const dil = b.kanal.dil;
+    const tahmin = await ucretTahminEt(this.b, b.ep, ses, dil, sinyal);
+    this.kilitDenetle(sinyal);
+    if (sha !== bolumMetniOku(b.ep, PaAnlatim).sha) throw new Cakisma("ücret tahmini sırasında metin değişti");
+    kayit.tahmin = { ...tahmin, sha, ses, dil };
+    adim(kayit, "ucret", "bitti");
+    kayit.durum = this.onayVar(b.ep) ? "onayli" : "hazir";
+    this.olay(b, kayit, "kapi", "ücret tahmini hazır");
+  }
+
+  private olgulariOku(ep: string) {
+    return PaOlgular.safeParse(bolumJsonOku(ep, OLGULAR)).data ?? [];
+  }
+
+  private anlatimiOku(ep: string) {
+    return bolumMetniOku(ep, PaAnlatim).narration;
+  }
+
+  private yerlesimOku(ep: string, anlatim: PaAnlatim) {
+    return paYerlesim(bolumJsonOku(ep, HARITA), taslakOku(anlatim));
+  }
+
+  private dogrulamayiOku(ep: string, kayit: PaKayit, olgular: PaOlgular, anlatim: PaAnlatim) {
+    if (kayit.dogrulamaSha === undefined) return null;
+    const sonuc = PaDogrulama.safeParse(bolumJsonOku(ep, DOGRULAMA)).data;
+    return sonuc !== undefined && kayit.dogrulamaSha === sha256(JSON.stringify([dogrulamaGirdisi(olgular, anlatim), sonuc]))
+      ? sonuc : null;
+  }
+
+  private guncelTahmin(b: PaBolumBaglami, kayit: PaKayit, sha: string | null) {
+    const tahmin = kayit.tahmin;
+    return tahmin && tahmin.sha === sha && tahmin.ses === b.kanal.ses?.cartesia_ses && tahmin.dil === b.kanal.dil ? tahmin : null;
+  }
+
+  private stilOnerileriniOku(ep: string) {
+    return PaStilOnerileri.safeParse(bolumJsonOku(ep, ONERILER)).data?.oneriler ?? [];
+  }
+
+  private stilSeciminiOku(ep: string, kayit: PaKayit) {
+    if (kayit.stilId === undefined) return null;
+    const secim = PaStilSecimi.safeParse(bolumJsonOku(ep, SECIM)).data;
+    const oneri = this.stilOnerileriniOku(ep).find(({ id }) => id === kayit.stilId);
+    return secim && oneri && secim.id === oneri.id && secim.ad === oneri.ad && secim.yazi_tipi === oneri.yazi_tipi &&
+      secim.lemo_stil === oneri.lemo_stil && JSON.stringify(secim.palet) === JSON.stringify(oneri.palet) ? secim : null;
+  }
+
+  private metinAdimlariniSil(kayit: PaKayit) {
+    kayit.tahmin = null;
+    kayit.adimlar = kayit.adimlar.filter(({ asama }) => !METIN_ADIMLARI.has(asama));
+  }
+
+  private async ajan<T>(b: PaBolumBaglami, asama: AjanAsamasi, girdi: unknown, sema: z.ZodType<T>, sinyal: AbortSignal) {
+    const olay = ajanOlaySuzgeci(() => new Date(), (ileti) => {
+      this.b.yayin.yayinla(b.anahtar, { sira: NUMARASIZ_OLAY, zaman: new Date().toISOString(), tur: "ajan", ileti });
+    });
+    const okunur = okunurYollar(asama, b.ep, { kontrolDahil: false });
+    const { cikti } = await this.b.butunluk.korumali([], () => this.b.ajan.calistir({
+      asama, girdi, sema, calismaDizini: this.b.depo, okunur, oturum: null, sinyal, olay,
+    }), [b.ep]);
+    this.kilitDenetle(sinyal);
+    return sema.parse(cikti);
+  }
+
+  private asamayiBaslat(b: PaBolumBaglami, kayit: PaKayit, asama: PaAsama) {
+    if (kayit.asama === asama && kayit.durum === "calisiyor") return;
+    kayit.asama = asama;
+    kayit.durum = "calisiyor";
+    adim(kayit, asama, "calisiyor");
+    this.olay(b, kayit, "adim", `${asama} başladı`);
+  }
+
+  private asamayiBitir(b: PaBolumBaglami, kayit: PaKayit, ileti: string) {
+    adim(kayit, kayit.asama, "bitti");
+    this.olay(b, kayit, "adim", ileti);
+  }
+
+  private isiSirala(b: PaBolumBaglami, kayit: PaKayit, asama: PaAsama, is: (sinyal: AbortSignal) => Promise<void>,
+    dosyalar: Record<string, unknown> = {}) {
+    kayit.asama = asama;
+    kayit.durum = "sirada";
+    this.mesgul.add(b.anahtar);
+    try {
+      this.dosyalariKaydet(b, kayit, dosyalar, "durum", `${asama} sırada`);
+    } catch (hata) {
+      this.mesgul.delete(b.anahtar);
+      throw hata;
+    }
+    const hataKaydet = (hata: unknown) => {
+      kayit.durum = "hata";
+      adim(kayit, kayit.asama, "hata");
+      if (!this.b.butunluk.kilitli) {
+        const ileti = hata instanceof Error ? hata.message.replace(/\s+/gu, " ").slice(0, 500) : "bölüm adımı tamamlanamadı";
+        this.olay(b, kayit, "hata", ileti);
+      }
+    };
+    void this.b.sira.ekle(`pa_${asama}:${b.anahtar}`, async (sinyal) => {
+      try {
+        this.kilitDenetle(sinyal);
+        this.yazilabilirBolum(b.kanal, b.kimlik.bolum);
+        this.asamayiBaslat(b, kayit, asama);
+        await is(sinyal);
+      } catch (hata) {
+        hataKaydet(hata);
+      } finally {
+        this.mesgul.delete(b.anahtar);
+      }
+    }).catch((hata) => {
+      if (this.mesgul.delete(b.anahtar)) hataKaydet(hata);
+    }).catch(() => {});
+  }
+
+  private dosyalariKaydet(b: PaBolumBaglami, kayit: PaKayit, dosyalar: Record<string, unknown>, tur: Olay["tur"], ileti: string) {
+    if (Object.keys(dosyalar).length === 0) return this.olay(b, kayit, tur, ileti);
+    const hazirlik = this.hazirlikDizini(b.ep);
+    try {
+      const degisimler = Object.fromEntries(Object.entries(dosyalar).map(([alt, veri], i) => {
+        if (veri === null) return [alt, null];
+        const gecici = `hazir-${i}.json`;
+        bolumJsonYaz(hazirlik, gecici, veri);
+        return [alt, path.join(hazirlik, gecici)];
+      }));
+      dosyalariDegistir(b.ep, hazirlik, degisimler, () => this.olay(b, kayit, tur, ileti));
+    } finally {
+      fs.rmSync(hazirlik, { recursive: true, force: true });
+    }
+  }
+
+  async sarkiAl(kanal: AnimasyonKanali, bolum: string, yol: string) {
+    const b = this.yazilabilirBolum(kanal, bolum);
     this.onaysizSarki(b.ep);
+    this.bosBolum(b);
     this.mesgul.add(b.anahtar);
     try {
       // Şarkılı geçici dosyalar da yalnız git dışındaki bölüm alanında durur.
       const hazirlik = this.hazirlikDizini(b.ep);
       try {
-        let dosya: ReturnType<typeof secilenSarkiyiKopyala>;
+        let dosya: Awaited<ReturnType<typeof secilenSarkiyiKopyala>>;
         try {
-          dosya = secilenSarkiyiKopyala(yol, hazirlik);
+          dosya = await secilenSarkiyiKopyala(yol, hazirlik);
         } catch (hata) {
           if (hata instanceof Reddedildi) throw hata;
           throw sarkiHatasi("şarkı dosyası güvenli biçimde okunamadı veya kopyalanamadı");
@@ -305,9 +699,16 @@ export class PaBolumUretimi {
         degisimler[`audio/song.${sarki.tur}`] = dosya.hedef;
         kayit.sarki = sarki;
         kayit.vurus = null;
-        kayit.asama = "sarki";
+        const anlatim = this.anlatimiOku(b.ep);
+        if (anlatim !== null) {
+          const yerlesim = paYerlesim(null, taslakOku(anlatim));
+          bolumJsonYaz(hazirlik, "narration.json", yerlesim.narration);
+          degisimler[ANLATIM] = path.join(hazirlik, "narration.json");
+          kayit.tahmin = null;
+        }
+        kayit.asama = this.stilOnerileriniOku(b.ep).length > 0 && this.stilSeciminiOku(b.ep, kayit) === null ? "stil" : "sarki";
         kayit.durum = "bekliyor";
-        kayit.adimlar = kayit.adimlar.filter(({ asama }) => asama !== "vurus");
+        kayit.adimlar = kayit.adimlar.filter(({ asama }) => asama !== "vurus" && asama !== "ucret");
         adim(kayit, "sarki", "bitti");
         dosyalariDegistir(b.ep, hazirlik, degisimler, () => this.olay(b, kayit, "adim", "şarkı alındı"));
         return { sarki: { ...b.kimlik.sarki, dosya: sarki } };
@@ -321,8 +722,8 @@ export class PaBolumUretimi {
 
   vurusSirala(kanal: AnimasyonKanali, bolum: string, girdi: PaVurusGirdisi) {
     const b = this.yazilabilirBolum(kanal, bolum);
-    this.bosBolum(b);
     this.onaysizSarki(b.ep);
+    this.bosBolum(b);
     const kayit = this.kayit(b);
     const gecici = "gecici_bpm" in girdi;
     const sarki = kayit.sarki;
@@ -332,62 +733,54 @@ export class PaBolumUretimi {
     if (!gecici && typeof girdi.baslangic === "number" && sarki !== null && girdi.baslangic >= sarki.sure_sn) {
       throw new Reddedildi("başlangıç şarkının süresinden kısa olmalı");
     }
-    kayit.asama = "vurus";
-    kayit.durum = "sirada";
-    this.olay(b, kayit, "durum", "vuruş haritası sırada");
-    this.mesgul.add(b.anahtar);
-    const hataKaydet = (hata: unknown) => {
-      kayit.durum = "hata";
-      adim(kayit, "vurus", "hata");
-      if (!this.b.butunluk.kilitli) {
-        const ileti = hata instanceof Error ? hata.message.replace(/\s+/g, " ").slice(0, 500) : "vuruş haritası hazırlanamadı";
-        this.olay(b, kayit, "hata", ileti);
-      }
-    };
-    void this.b.sira.ekle(`pa_vurus:${b.anahtar}`, async (sinyal) => {
+    this.isiSirala(b, kayit, "vurus", async (sinyal) => {
+      const hazirlik = this.hazirlikDizini(b.ep);
       try {
+        if (gecici) {
+          bolumJsonYaz(hazirlik, HARITA, geciciZamanCizelgesi(girdi));
+        } else if (sarki !== null) {
+          const alt = `audio/song.${sarki.tur}`;
+          const { yol } = duzBolumMedyasi(b.ep, alt);
+          bolumAltDizini(hazirlik, "audio", true);
+          await secilenSarkiyiKopyala(yol, path.join(hazirlik, "audio"));
+          this.kilitDenetle(sinyal);
+          const argv = [hazirlik, "--audio", alt];
+          if (girdi.olcu !== undefined) argv.push("--bars", String(girdi.olcu));
+          if (girdi.baslangic !== undefined) argv.push("--start", String(girdi.baslangic));
+          argv.push("--flash", "12");
+          aracCiktisi("pa/songsync.py", await animasyonAraci(this.b, "pa/songsync.py", argv, sinyal));
+          duzBolumMedyasi(hazirlik, VURUS_TIK_YOLU);
+        }
         this.kilitDenetle(sinyal);
         this.yazilabilirBolum(kanal, bolum);
-        kayit.durum = "calisiyor";
-        adim(kayit, "vurus", "calisiyor");
-        this.olay(b, kayit, "adim", "vuruş haritası hazırlanıyor");
-        const hazirlik = this.hazirlikDizini(b.ep);
-        try {
-          if (gecici) {
-            bolumJsonYaz(hazirlik, HARITA, geciciZamanCizelgesi(girdi));
-          } else if (sarki !== null) {
-            const alt = `audio/song.${sarki.tur}`;
-            const { yol } = duzBolumMedyasi(b.ep, alt);
-            bolumAltDizini(hazirlik, "audio", true);
-            fs.copyFileSync(yol, path.join(hazirlik, alt), fs.constants.COPYFILE_FICLONE);
-            const argv = [hazirlik, "--audio", alt];
-            if (girdi.olcu !== undefined) argv.push("--bars", String(girdi.olcu));
-            if (girdi.baslangic !== undefined) argv.push("--start", String(girdi.baslangic));
-            argv.push("--flash", "12");
-            aracCiktisi("pa/songsync.py", await animasyonAraci(this.b, "pa/songsync.py", argv, sinyal));
-            duzBolumMedyasi(hazirlik, VURUS_TIK_YOLU);
-          }
-          this.kilitDenetle(sinyal);
-          this.yazilabilirBolum(kanal, bolum);
-          const vurus = paVurusOku(bolumJsonOku(hazirlik, HARITA));
-          if (vurus.gecici !== gecici) throw new Reddedildi("vuruş haritasının türü beklenenle eşleşmiyor");
-          const yeniKayit: PaKayit = { ...kayit, durum: "bekliyor", vurus, adimlar: kayit.adimlar.map((a) => ({ ...a })) };
-          adim(yeniKayit, "vurus", "bitti");
-          dosyalariDegistir(b.ep, hazirlik, {
-            [HARITA]: path.join(hazirlik, HARITA),
-            [VURUS_TIK_YOLU]: gecici ? null : path.join(hazirlik, VURUS_TIK_YOLU),
-          }, () => this.olay(b, yeniKayit, "adim", "vuruş haritası hazır"));
-        } finally {
-          fs.rmSync(hazirlik, { recursive: true, force: true });
+        const harita = bolumJsonOku(hazirlik, HARITA);
+        const vurus = paVurusOku(harita);
+        if (vurus.gecici !== gecici) throw new Reddedildi("vuruş haritasının türü beklenenle eşleşmiyor");
+        const yeniKayit: PaKayit = { ...kayit, durum: "bekliyor", vurus, adimlar: kayit.adimlar.map((a) => ({ ...a })) };
+        adim(yeniKayit, "vurus", "bitti");
+        const degisimler: Record<string, string | null> = {
+          [HARITA]: path.join(hazirlik, HARITA),
+          [VURUS_TIK_YOLU]: gecici ? null : path.join(hazirlik, VURUS_TIK_YOLU),
+        };
+        const anlatim = this.anlatimiOku(b.ep);
+        if (anlatim !== null) {
+          bolumJsonYaz(hazirlik, "narration.json", paYerlesim(harita, taslakOku(anlatim)).narration);
+          degisimler[ANLATIM] = path.join(hazirlik, "narration.json");
+          yeniKayit.tahmin = null;
+          yeniKayit.adimlar = yeniKayit.adimlar.filter(({ asama }) => asama !== "ucret");
+        } else if (this.stilOnerileriniOku(b.ep).length > 0 && this.stilSeciminiOku(b.ep, kayit) === null) {
+          yeniKayit.asama = "stil";
         }
-      } catch (hata) {
-        hataKaydet(hata);
+        dosyalariDegistir(b.ep, hazirlik, degisimler, () => this.olay(b, yeniKayit, "adim", "vuruş haritası hazır"));
+        Object.assign(kayit, yeniKayit);
       } finally {
-        this.mesgul.delete(b.anahtar);
+        fs.rmSync(hazirlik, { recursive: true, force: true });
       }
-    }).catch((hata) => {
-      if (this.mesgul.delete(b.anahtar)) hataKaydet(hata);
-    }).catch(() => {});
+      const anlatim = this.anlatimiOku(b.ep);
+      if (anlatim !== null && this.dogrulamayiOku(b.ep, kayit, this.olgulariOku(b.ep), anlatim) !== null) {
+        await this.ucretHazirla(b, kayit, sinyal);
+      }
+    });
     return { kabul: true };
   }
 
@@ -396,11 +789,15 @@ export class PaBolumUretimi {
     return fs.mkdtempSync(path.join(ep, "preview", ".pa-"));
   }
 
-  private onaysizSarki(ep: string) {
+  private onayVar(ep: string) {
     const script = fs.lstatSync(path.join(ep, "script"), { throwIfNoEntry: false });
     if (script !== undefined && !script.isDirectory()) throw new Reddedildi("bölüm betik yolu reddedildi");
-    if (script !== undefined && fs.lstatSync(path.join(ep, "script/onay.json"), { throwIfNoEntry: false }) !== undefined) {
-      throw new Cakisma("metni onaylanan bölümün şarkısı değiştirilemez", "onayli");
+    return script !== undefined && fs.lstatSync(path.join(ep, ONAY), { throwIfNoEntry: false }) !== undefined;
+  }
+
+  private onaysizSarki(ep: string) {
+    if (this.onayVar(ep)) {
+      throw new Cakisma("metni onaylanan bölümün şarkısı veya vuruş haritası değiştirilemez", "onayli");
     }
   }
 

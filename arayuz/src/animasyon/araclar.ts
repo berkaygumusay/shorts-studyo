@@ -5,7 +5,15 @@ import path from "node:path";
 import { z } from "zod";
 import { duzDosyaOku } from "../duz-dosya.js";
 import { Reddedildi } from "../hatalar.js";
+import { gercekYol } from "../yollar.js";
 import type { Calistirici } from "../motor.js";
+
+export function lemoStilleri(depo: string): string[] {
+  const kok = path.join(depo, "animasyon/lemo-opuscar/styles");
+  if (gercekYol(kok) !== kok) throw new Reddedildi("lemo stil dizini reddedildi");
+  return fs.readdirSync(kok, { withFileTypes: true })
+    .filter((girdi) => girdi.isDirectory() && /^[a-z0-9_-]+$/u.test(girdi.name)).map(({ name }) => name).sort();
+}
 
 export type AracOrtami = {
   depo: string;

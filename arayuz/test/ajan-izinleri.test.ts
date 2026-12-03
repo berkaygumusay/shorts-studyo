@@ -52,6 +52,7 @@ describe("ajan izinleri", () => {
       tur: web, konu: web, metin: [...oku, ...web], metin_duzelt: [...oku, ...web], metin_denetle: [...oku, ...web],
       kurgu: oku, kurgu_duzelt: oku, kurgu_bak: oku, yayin_oner: [],
       bid_oner: web, bid_arastirma: web, bid_seri: [], bid_stil: [], bid_sahne: [], bid_metin: [],
+      pa_arastirma: web, pa_stil: [], pa_metin: [], pa_dogrula: web,
     });
     expect(TUM_ARACLAR).toContain("Bash");
     for (const l of Object.values(ASAMA_ARACLARI)) for (const y of ["Bash", "Task", "Agent", "NotebookEdit", "Write", "Edit", "MultiEdit"]) expect(l).not.toContain(y);
@@ -70,6 +71,23 @@ describe("ajan izinleri", () => {
         expect(await aracKarari(b, "WebFetch", { url }, coz)).toEqual(ret);
       }
     }
+  });
+
+  it("PA araştırma ve doğrulama yalnız salt okunur web kullanır", async () => {
+    const dns = vi.fn(async () => [{ address: "8.8.8.8", family: 4 }]);
+    for (const asama of ["pa_arastirma", "pa_stil", "pa_metin", "pa_dogrula"] as const) {
+      const b = baglam(asama, true);
+      const web = asama === "pa_arastirma" || asama === "pa_dogrula" ? izin : ret;
+      expect(b.okunur).toEqual([]);
+      for (const arac of ["Read", "Glob", "Grep", "Bash", "Write", "Edit", "Agent"]) {
+        expect(aracKarari(b, arac, { file_path: "x" })).toEqual(ret);
+      }
+      expect(aracKarari(b, "WebSearch", { query: "şarkı" })).toEqual(web);
+      expect(await aracKarari(b, "WebFetch", { url: "https://example.com" }, dns)).toEqual(web);
+      expect(await aracKarari(b, "WebFetch", { url: "https://example.com" },
+        async () => [{ address: "127.0.0.1", family: 4 }])).toEqual(ret);
+    }
+    expect(dns).toHaveBeenCalledTimes(2);
   });
 
   it("read_izinli_ve_ret", () => {

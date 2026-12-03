@@ -148,9 +148,13 @@ Renderler başsızdır. `nice -n 15`, iki render worker'ı, `ffmpeg -threads 2` 
 
 Kanalın `animasyon_profili` alanı `animasyon/profiller/reels-tr.json` dosyasını gösterir. Bölümler `kanallar/plak-arkasi/bolumler/` altında kendi `build.sh` dosyalarını ve sayfalarını taşır. Üretim kararları ve G1–G15 [Plak Arkası üretim kılavuzunda](../kanallar/plak-arkasi/uretim-kilavuzu.md) bulunur.
 
-- Stüdyo, PA kanalını `animasyon.akis: "pa"` ile seçer. PA-1 uçları `ayar.json > animasyon.plak_arkasi_acik` ile yerel olarak açılır. Varsayılan değer kapalıdır.
+- Stüdyo, PA kanalını `animasyon.akis: "pa"` ile seçer. PA uçları `ayar.json > animasyon.plak_arkasi_acik` ile yerel olarak açılır. Varsayılan değer kapalıdır.
 - Yeni bölüm sınıfsız `bolum.json` ile başlar. `.arayuz-uretim.json` künye, şarkı dosyası künyesi, vuruş özeti, adımlar ve olayları tutar. Eski bölümler salt okunur ve yayın numaraları `publish/YAYIN.md` başlıklarından okunur.
 - Şarkı `audio/song.<uzantı>` altında tutulur. Vuruş işi `timeline.json` ve gerçek şarkıda `preview/beat_flash.wav` yazar. Tempo sınıflamasında sözsüz girişin vuruş aralıkları kullanılır. Medyan aralıktan %5'i aşan sapma değişken tempo sayılır.
+
+- Bölüm açılışı sıraya araştırmayı alır. Araştırma `research/facts.json` ve ardından üç stil önerisi üretir. İnsan stili seçince metin, bağımsız doğrulama (`research/factcheck.json`) ve yerel Cartesia tahmini sırayla çalışır. Yalnız araştırma ve bağımsız doğrulama salt okunur web araçlarını kullanır.
+- `script/narration.json` içindeki `pa-studyo-1` metni ölçü ve yarım vuruşlara yerleştirilir. Kapı 3, gerçek vuruş haritası, sığan ve doğrulanmış cümleler, güncel metin özeti ve açık ücret onayı ister. Telaffuz ve metin özeti için BID ile ortak `script/say.json` kuralı uygulanır.
+- Yeniden araştırma, metin ve onayı düşürür, seçili stili korur. Öneri kabulü ilgili cümlenin telaffuzunu da siler. Onaylı bölümün şarkısı ve vuruş haritası sabitlenir. Ses adımı PA-4 ile açılacak.
 
 `animasyon/araclar/pa/` içindeki araçlar ve [kullanım satırları](../../animasyon/araclar/pa/README.md).
 

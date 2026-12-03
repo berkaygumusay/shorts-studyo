@@ -56,7 +56,7 @@ const StilKimligi = z.string().regex(/^[a-z0-9][a-z0-9-]{1,29}$/).refine((id) =>
 const LemoStili = z.string().regex(/^[a-z0-9_-]+$/).max(64);
 const Renk = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 const Palet = z.strictObject({ zemin: Renk, murekkep: Renk, vurgu: Renk });
-const StilOnerisi = z.strictObject({
+export const StilOnerisi = z.strictObject({
   id: StilKimligi, ad: KisaMetin, lemo_stil: LemoStili, gerekce: z.string().trim().min(1).max(1000),
   palet: Palet, ornek_kare_t: z.number().nonnegative(),
 });

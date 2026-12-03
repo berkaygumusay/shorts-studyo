@@ -11,6 +11,7 @@ import { adGecerli, gercekYol } from "../yollar.js";
 import { acikSinif, bolumOku, bolumlerKoku, slug, type AnimasyonKanali } from "./bolumler.js";
 import { animasyonAraci, type AracOrtami } from "./araclar.js";
 import { BolumUretimi } from "./bolum-uretimi.js";
+import { bagimsizKaynakSayisi } from "./kaynaklar.js";
 import { PaBolumUretimi } from "./pa-bolum-uretimi.js";
 import { ONER_HATASI_AZAMI, OnerCiktisi, OnerKaydi, SeriKaydi, SeriPlani, SeriSorulari, type SeriGirdisi } from "./semalar.js";
 
@@ -44,9 +45,7 @@ function atomikYaz(yol: string, kayit: Oner | Seri): void {
 }
 
 function kesinTarih(oneri: Oner["oneriler"][number]): boolean {
-  // Muhafazakâr gruplama: aynı alanın alt alan adları ayrı kaynak sayılmaz.
-  const alanlar = new Set(oneri.kaynaklar.map(({ url }) => new URL(url).hostname.replace(/\.+$/, "").split(".").slice(-2).join(".")));
-  return oneri.tarih_kesin && oneri.tarih !== null && alanlar.size >= 2;
+  return oneri.tarih_kesin && oneri.tarih !== null && bagimsizKaynakSayisi(oneri.kaynaklar.map(({ url }) => url)) >= 2;
 }
 
 function yaridaMi(kayit: Oner | Seri | null): boolean {

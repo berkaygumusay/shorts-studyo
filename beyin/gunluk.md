@@ -2,6 +2,11 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-12-04 — [PA] Araştırmadan Kapı 3'e
+
+- Şarkı araştırması, stil seçimi, vuruşa oturan metin, bağımsız doğrulama, ücret tahmini ve Kapı 3 kaydı PA-2'de bağlandı. Şarkı alma ve vuruş hazırlığında dosya kopyası asenkron çalışıyor.
+- Çalışma ağacı `arka/is-sil`, temel commit `a947d84`. PA bayrağı kapalı. PA kanalında Taylan'ın Cartesia ses kimliği henüz tanımlı değil. [PA-2 raporu](../.superpowers/codex/pa2-rapor.md)
+
 ## 2026-12-04 — [PA][BID] PA-1b bölüm ve kanal sözleşmesi
 
 - Kanal akışı, birleşik şarkı künyesi, PA liste satırı ve yerel vuruş sesi Frontend 2 sözleşmesiyle eşleştirildi. BID bölüm ayrıntısına `akis` eklendi. PA-2 doğrulama sırası ve uçları API sözleşmesine işlendi.

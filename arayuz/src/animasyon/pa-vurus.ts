@@ -11,7 +11,7 @@ export type PaVurusGirdisi = z.infer<typeof PaVurusGirdisi>;
 
 const Zaman = z.number().nonnegative();
 const ZamanDizisi = z.array(Zaman).min(2).refine((dizi) => dizi.every((t, i) => i === 0 || t > dizi[i - 1]!));
-const ZamanCizelgesi = z.object({
+export const ZamanCizelgesi = z.object({
   provisional: z.boolean(), song_start: Zaman, bpm: z.number().positive(),
   meter: z.literal("4/4"), bar: z.number().positive(), beat: z.number().positive(), bars: Olcu, dur: z.number().positive(),
   beats: ZamanDizisi, downbeats: ZamanDizisi,

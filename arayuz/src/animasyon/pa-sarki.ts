@@ -19,7 +19,7 @@ function ayniDosya(a: fs.Stats, b: fs.Stats): boolean {
   return a.dev === b.dev && a.ino === b.ino;
 }
 
-export function secilenSarkiyiKopyala(yol: string, hazirlik: string) {
+export async function secilenSarkiyiKopyala(yol: string, hazirlik: string) {
   if (!path.isAbsolute(yol) || yol.includes("\0")) throw sarkiHatasi("şarkı yolu mutlak ve geçerli olmalı");
   const st = fs.lstatSync(yol, { throwIfNoEntry: false });
   if (st === undefined) throw sarkiHatasi("şarkı dosyası bulunamadı");
@@ -39,7 +39,7 @@ export function secilenSarkiyiKopyala(yol: string, hazirlik: string) {
     if (!acik.isFile() || acik.nlink !== 1 || !ayniDosya(st, acik) || acik.size !== st.size) {
       throw sarkiHatasi("şarkı dosyası doğrulama sırasında değişti");
     }
-    fs.copyFileSync(`/dev/fd/${fd}`, hedef, fs.constants.COPYFILE_FICLONE | fs.constants.COPYFILE_EXCL);
+    await fs.promises.copyFile(`/dev/fd/${fd}`, hedef, fs.constants.COPYFILE_FICLONE | fs.constants.COPYFILE_EXCL);
     const son = fs.fstatSync(fd);
     if (son.nlink !== 1 || son.size !== acik.size || son.mtimeMs !== acik.mtimeMs || son.ctimeMs !== acik.ctimeMs
         || fs.statSync(hedef).size !== acik.size) throw sarkiHatasi("şarkı dosyası kopyalama sırasında değişti");
@@ -57,7 +57,7 @@ const Probe = z.object({
 });
 const PozitifTamSayi = z.int().positive();
 
-export async function sarkiyiYokla(b: AracOrtami, dosya: ReturnType<typeof secilenSarkiyiKopyala>): Promise<PaSarki> {
+export async function sarkiyiYokla(b: AracOrtami, dosya: Awaited<ReturnType<typeof secilenSarkiyiKopyala>>): Promise<PaSarki> {
   const { hedef, ...meta } = dosya;
   let sonuc: z.infer<typeof Probe> | undefined;
   try {
