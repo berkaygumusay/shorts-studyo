@@ -61,3 +61,6 @@ Ayrıntılı ve tarihli kayıtlar `docs/superpowers/` altındadır: `specs/` (ta
   - Pencereler sunucunun onaylı zamanlamasından gelir, ajan kodundan değil. Öğe başına en çok 0,8 sn; toplam animasyon süresi videonun en çok %20'si.
   - Rakam ve olumsuzluk kuralları her pencerede geçerli.
   - Kabul ölçütü: dört gerçek video geçer, saldırı testleri (anagram dahil: "HOTEL CALIFORNIA" harfleriyle "FAIL"/"NOT") ret alır.
+- 3 Ara, ocr10 kararı: bir öğenin OCR satırları her karede okuma sırasıyla birleşir. Kararlı karelerde ve geçişlerde okunan yazı kendi bölgesindeki öğenin bitişik parçası olmalı.
+  - Anlatımın her sözcüğü kararlı penceredeki en az bir karede tam okunmalı. Eksik sözcüğün adı raporda yer alır.
+  - Stilize yazılarda kararlı karelerin birleşimi karakterlerin en az %80'ini kapsamalı. Rakam ve olumsuzluk içeren sözcükler tam okunmalı. Kanalın `marka.logo_yazisi` değeri kapanıştaki logo bölgesinde ayrı bir öğe olarak aranır.

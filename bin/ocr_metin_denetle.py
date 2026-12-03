@@ -84,33 +84,19 @@ def glifler(sozcuk):
                    if harf.isalnum() or harf in "!|")
 
 
-def olumsuz_ek_baslangici(sozcuk):
-    kucuk = sozcuk.translate(TURKCE_KUCUK).casefold()
-    if kucuk.startswith(("değil", "yok", "hiç")):
-        return 0
-    ek = OLUMSUZ_EK.fullmatch(kucuk.rstrip("!"))
-    return len(glifler(kucuk[:ek.start("ek")])) if ek else None
-
-
 def glif_karisimi_mi(beklenen, okunan, dil):
     a, b = glifler(beklenen), glifler(okunan)
     a_katli = tuple(katla(h) or h for h in a)
     b_katli = tuple(katla(h) or h for h in b)
-    a_ek, b_ek = (olumsuz_ek_baslangici(beklenen), olumsuz_ek_baslangici(okunan)) if dil == "tr" else (None, None)
-    if (a_ek is None) != (b_ek is None):
-        return False
-    a_govde, b_govde = (len(a) if a_ek is None else a_ek), (len(b) if b_ek is None else b_ek)
-    if a_katli[a_govde:] != b_katli[b_govde:]:
-        return False
     if len(a) != len(b):
-        if any(h.isdigit() for h in a) or abs(len(a) - len(b)) != 1:
+        if abs(len(a) - len(b)) != 1:
             return False
         # rn / m tek görsel gliftir. Birleşik glifin iki yanında harfler aynı kalır.
-        kisa, uzun = sorted((a_katli[:a_govde], b_katli[:b_govde]), key=len)
+        kisa, uzun = sorted((a_katli, b_katli), key=len)
         return any(kisa[i] == "m" and uzun[i:i + 2] == ("r", "n")
                    and kisa[:i] == uzun[:i] and kisa[i + 1:] == uzun[i + 2:] for i in range(len(kisa)))
     farklar = [i for i, (x, y) in enumerate(zip(a_katli, b_katli)) if x != y]
-    if len(farklar) != 1 or farklar[0] >= min(a_govde, b_govde):
+    if len(farklar) != 1:
         return False
     i = farklar[0]
     if {a[i], b[i]} <= {"T", "I"}:
@@ -127,9 +113,7 @@ def sozcuk_eslesir(beklenen_ham, okunan_ham, dil):
     beklenen, okunan = (sozcugu_katla(s, dil) for s in (beklenen_ham, okunan_ham))
     if beklenen.replace("'", "") == okunan.replace("'", ""):
         return True
-    if tuple(filter(str.isdigit, beklenen)) != tuple(filter(str.isdigit, okunan)):
-        return False
-    if any(soz.startswith(BIREBIR_ONEKLER) or "n't" in soz for soz in (beklenen, okunan)):
+    if korumali_sozcuk(beklenen_ham, dil) or korumali_sozcuk(okunan_ham, dil):
         return False
     return glif_karisimi_mi(beklenen_ham, okunan_ham, dil)
 
@@ -261,6 +245,7 @@ class BeklenenOge:
     cikis_penceresi: tuple[float, float]
     eksik_turu: str = "eksik_cumle"
     alternatifler: tuple[str, ...] = ()
+    anlatim: bool = False
 
     def animasyonda(self, t):
         return aralikta(t, self.giris_penceresi) or aralikta(t, self.cikis_penceresi)
@@ -277,28 +262,43 @@ def korumali_sozcuk(ham, dil):
 
 
 @lru_cache(maxsize=4096)
-def kirpik_parca_mi(beklenen, okunan, dil, *, bastan, sondan):
+def kirpik_parcalar(beklenen, okunan, dil, *, bastan, sondan):
     if korumali_sozcuk(beklenen, dil) or korumali_sozcuk(okunan, dil):
-        return False
+        return ()
     harfler, boy = glifler(beklenen), len(glifler(okunan))
-    return any(
-        sozcuk_eslesir(harfler[bas:son], okunan, dil)
+    return tuple(
+        set(range(bas, son))
         for bas in (range(len(harfler)) if bastan else (0,))
         for son in range(bas + max(1, boy - 1), min(len(harfler), bas + boy + 1) + 1)
-        if sondan or son == len(harfler)
+        if (sondan or son == len(harfler)) and sozcuk_eslesir(harfler[bas:son], okunan, dil)
     )
 
 
 @lru_cache(maxsize=4096)
-def bitisik_animasyon_parcasi_mi(beklenen, okunan, dil):
+def bitisik_okuma(beklenen, okunan, dil):
     # İç sözcükler tam olmalı. Yalnız parçanın iki ucu aynı sözcük içinde kırpılabilir.
-    return any(
-        all(sozcuk_eslesir(a, b, dil)
-            or ((j == 0 or j == len(okunan) - 1)
-                and kirpik_parca_mi(a, b, dil, bastan=j == 0, sondan=j == len(okunan) - 1))
-            for j, (a, b) in enumerate(zip(beklenen[i:], okunan)))
-        for i in range(len(beklenen) - len(okunan) + 1)
-    )
+    okumalar = []
+    for bas in range(len(beklenen) - len(okunan) + 1):
+        tam_sozcukler, karakterler = set(), set()
+        for j, (asli, metin) in enumerate(zip(beklenen[bas:], okunan)):
+            i = bas + j
+            if sozcuk_eslesir(asli, metin, dil):
+                tam_sozcukler.add(i)
+                konumlar = range(len(glifler(asli)))
+            else:
+                ilk, son = j == 0, j == len(okunan) - 1
+                parcalar = kirpik_parcalar(asli, metin, dil, bastan=ilk, sondan=son) if ilk or son else ()
+                if not parcalar:
+                    break
+                konumlar = set.intersection(*parcalar)
+            karakterler.update((i, k) for k in konumlar if glifler(asli)[k].isalnum())
+        else:
+            okumalar.append((tam_sozcukler, karakterler))
+    if not okumalar:
+        return None
+    # Aynı okuma birden çok yere uyuyorsa yalnız ortak konumlar kesin olarak okunmuştur.
+    sozcukler, karakterler = zip(*okumalar)
+    return frozenset.intersection(*map(frozenset, sozcukler)), frozenset.intersection(*map(frozenset, karakterler))
 
 
 def okuma_sirasi(satirlar):
@@ -315,25 +315,64 @@ def okuma_sirasi(satirlar):
     return [satir for _, bant in satir_bantlari for satir in sorted(bant, key=lambda s: s[0][0])]
 
 
-def tam_okuma_adaylari(oge, satirlar, dil):
-    ifadeler = [ocr_sozcukleri(metin) for metin in (oge.metin, *oge.alternatifler)]
+def okuma_adaylari(ifadeler, sirali, dil):
     azami = max(map(len, ifadeler))
-    sirali = okuma_sirasi([satir for satir in satirlar if alanda_mi(satir[0], (oge.bolge,))])
     for bas in range(len(sirali)):
-        tokenler, grup = (), []
+        tokenler, grup, kutular = (), set(), []
         for kutu, token, i in sirali[bas:]:
-            if any(cakisiyor_mu(kutu, onceki) for onceki, _ in grup):
+            if any(cakisiyor_mu(kutu, onceki)
+                   and min(kutu[1] + kutu[3], onceki[1] + onceki[3]) - max(kutu[1], onceki[1])
+                   > min(kutu[3], onceki[3]) / 2 for onceki in kutular):
                 break
-            grup.append((kutu, i))
+            kutular.append(kutu)
+            grup.add(i)
             tokenler += token
             if len(tokenler) > azami:
                 break
-            if any(tum_sozcukler_eslesir(ifade, tokenler, dil) for ifade in ifadeler):
-                yield {j for _, j in grup}
+            kapsamlar = [(ifade, okuma) for ifade in ifadeler
+                         if (okuma := bitisik_okuma(ifade, tokenler, dil)) is not None]
+            if kapsamlar:
+                yield grup.copy(), kapsamlar
 
 
-def tum_sozcukler_eslesir(beklenen, okunan, dil):
-    return len(beklenen) == len(okunan) and all(sozcuk_eslesir(a, b, dil) for a, b in zip(beklenen, okunan))
+def okuma_onceligi(okuma):
+    grup, kapsamlar = okuma
+    return any(len(sozcukler) == len(ifade) for ifade, (sozcukler, _) in kapsamlar), len(grup)
+
+
+def kare_okumalari(ifadeler, bolgedeki_satirlar, dil):
+    kalan = bolgedeki_satirlar.copy()
+    adaylar = {i: list(okuma_adaylari(ifadeler[i], satirlar, dil)) for i, satirlar in kalan.items()}
+    while any(adaylar.values()):
+        en_iyi = ((i, max(okumalar, key=okuma_onceligi)) for i, okumalar in adaylar.items() if okumalar)
+        i, (grup, kapsamlar) = max(en_iyi, key=lambda aday: (*okuma_onceligi(aday[1]), -len(adaylar[aday[0]])))
+        yield i, grup, kapsamlar
+        del adaylar[i], kalan[i]
+        # Başka bir öğeye ait kutu iki satır arasındaysa onları artık birlikte oku.
+        for j, satirlar in kalan.items():
+            yeni = [satir for satir in satirlar if satir[2] not in grup]
+            if len(yeni) != len(satirlar):
+                kalan[j] = yeni
+                adaylar[j] = list(okuma_adaylari(ifadeler[j], yeni, dil))
+
+
+def kapsama_eksigi(oge, ifadeler, dil):
+    ilk_eksik = None
+    for ifade, (okunan_sozcukler, okunan_karakterler) in ifadeler.items():
+        zorunlu = enumerate(ifade) if oge.anlatim else (
+            (i, sozcuk) for i, sozcuk in enumerate(ifade) if korumali_sozcuk(sozcuk, dil)
+        )
+        eksik = list(dict.fromkeys(sozcuk for i, sozcuk in zorunlu if i not in okunan_sozcukler))
+        if eksik:
+            ayrinti = f"Kararlı aralıkta okunmayan sözcükler: {', '.join(eksik)}"
+        elif oge.anlatim or 5 * len(okunan_karakterler) >= 4 * sum(
+            h.isalnum() for sozcuk in ifade for h in glifler(sozcuk)
+        ):
+            return None
+        else:
+            ayrinti = "Kararlı aralıkta yazının en az %80'i okunmadı"
+        ilk_eksik = ilk_eksik or ayrinti
+    return ilk_eksik
 
 
 def denetle(okunan, zamanlar, ogeler, alanlar, *, kapak=None, kapak_ogeleri=(), dil="en"):
@@ -342,10 +381,21 @@ def denetle(okunan, zamanlar, ogeler, alanlar, *, kapak=None, kapak_ogeleri=(), 
         satirlar[kare].append((guven, metin, kutu))
 
     nedenler = []
+    numarali = list(enumerate(ogeler))
+    kapak_numarali = list(enumerate(kapak_ogeleri, len(ogeler)))
+    ifadeler = {i: tuple(ocr_sozcukleri(metin) for metin in (oge.metin, *oge.alternatifler))
+                for i, oge in (*numarali, *kapak_numarali)}
+    kararli_kapsamlar = {}
     for kare, t in zamanlar.items():
-        adaylar = kapak_ogeleri if kare == kapak else ogeler
-        kararli = [oge for oge in adaylar if aralikta(t, oge.kararli)]
-        animasyon = [oge for oge in adaylar if oge.animasyonda(t)]
+        adaylar = kapak_numarali if kare == kapak else numarali
+        etkin = {}
+        for i, oge in adaylar:
+            if aralikta(t, oge.kararli):
+                etkin[i] = oge
+                if i not in kararli_kapsamlar:
+                    kararli_kapsamlar[i] = {ifade: (set(), set()) for ifade in ifadeler[i]}
+            elif oge.animasyonda(t):
+                etkin[i] = oge
         genel_alan = alanlar.get("kapak_metin", alanlar["metin"]) if kare == kapak else alanlar["metin"]
         kare_satirlari = satirlar[kare]
         kutulu = []
@@ -359,35 +409,53 @@ def denetle(okunan, zamanlar, ogeler, alanlar, *, kapak=None, kapak_ogeleri=(), 
             elif tokenler and kutu is not None:
                 kutulu.append((kutu, tokenler, i))
 
-        # Her kararlı öğe aynı karede kendi OCR kutularıyla okunmalı.
+        # Aynı bölgeyi paylaşan öğeler (ör. çıkış ve giriş) ayrı kutuları kullanır.
+        bolgedeki_satirlar = {i: okuma_sirasi([satir for satir in kutulu if alanda_mi(satir[0], (oge.bolge,))])
+                             for i, oge in etkin.items()}
         kullanilan = set()
-        for oge, okumalar in sorted(((oge, list(tam_okuma_adaylari(oge, kutulu, dil))) for oge in kararli),
-                                    key=lambda cift: len(cift[1])):
-            okuma = next((grup for grup in okumalar if not grup & kullanilan), None)
-            if okuma:
-                kullanilan.update(okuma)
-            else:
-                nedenler.append({"tur": oge.eksik_turu, "t": t, "metin": oge.metin,
-                                 "ayrinti": "Beklenen yazı kararlı karede okunmadı"})
+        for i, grup, kapsamlar in kare_okumalari(ifadeler, bolgedeki_satirlar, dil):
+            kullanilan.update(grup)
+            if aralikta(t, etkin[i].kararli):
+                for ifade, (sozcukler, karakterler) in kapsamlar:
+                    tam, glif = kararli_kapsamlar[i][ifade]
+                    tam.update(sozcukler)
+                    glif.update(karakterler)
+
+        # Birleşik ifade uymadıysa kalan satırları kendi öğesinin okuma sırasıyla bildir.
+        bolge_sahipleri = defaultdict(list)
+        for i, bolgedeki in bolgedeki_satirlar.items():
+            for _, _, satir in bolgedeki:
+                bolge_sahipleri[satir].append(i)
+        gruplanan = set()
+        for i, bolgedeki in bolgedeki_satirlar.items():
+            tek_bolgeli = [(tokenler, j) for _, tokenler, j in bolgedeki if bolge_sahipleri[j] == [i]]
+            if len(tek_bolgeli) < 2 or all(j in kullanilan for _, j in tek_bolgeli):
+                continue
+            grup = [j for tokenler, j in tek_bolgeli if not any(
+                bitisik_okuma(ifade, tokenler, dil) is not None
+                for diger in etkin.keys() - {i} for ifade in ifadeler[diger]
+            )]
+            if len(grup) > 1 and not kullanilan.issuperset(grup):
+                metin = " ".join(kare_satirlari[j][1] for j in grup)
+                guven = min(kare_satirlari[j][0] for j in grup)
+                ayrinti = "Belirsiz yazı" if guven < GUVEN_ESIGI else "Onaysız yazı"
+                nedenler.append({"tur": "onaysiz", "t": t, "metin": metin, "ayrinti": ayrinti})
+                gruplanan.update(grup)
 
         for i, (guven, metin, kutu) in enumerate(kare_satirlari):
             tokenler = ocr_sozcukleri(metin)
-            if i in kullanilan or guven < ASGARI_GUVEN or not tokenler:
-                continue
-            eslesen = [oge for oge in animasyon if any(
-                bitisik_animasyon_parcasi_mi(ocr_sozcukleri(ifade), tokenler, dil)
-                for ifade in (oge.metin, *oge.alternatifler))]
-            if kutu is not None and any(alanda_mi(kutu, (oge.bolge,)) for oge in eslesen):
+            if i in kullanilan or i in gruplanan or guven < ASGARI_GUVEN or not tokenler:
                 continue
             ayrinti = "Belirsiz yazı" if guven < GUVEN_ESIGI else "Onaysız yazı"
             nedenler.append({"tur": "onaysiz", "t": t, "metin": metin, "ayrinti": ayrinti})
-            # Yanlış bölgedeki tam eşleşme de güvenli alan ihlalidir.
-            ilgili = [oge.bolge for oge in kararli if any(
-                tum_sozcukler_eslesir(ifade, tokenler, dil)
-                for ifade in map(ocr_sozcukleri, (oge.metin, *oge.alternatifler)))]
-            izinli_alanlar = [*ilgili, *(oge.bolge for oge in eslesen)] or [genel_alan]
+            izinli_alanlar = [oge.bolge for j, oge in etkin.items() if any(
+                bitisik_okuma(ifade, tokenler, dil) is not None for ifade in ifadeler[j])]
+            izinli_alanlar = izinli_alanlar or [genel_alan]
             if kutu is None or not alanda_mi(kutu, izinli_alanlar):
                 alan_hatasi_ekle(nedenler, t, metin, kutu, izinli_alanlar[0])
+    for i, oge in (*numarali, *kapak_numarali):
+        if i in kararli_kapsamlar and (eksik := kapsama_eksigi(oge, kararli_kapsamlar[i], dil)) is not None:
+            nedenler.append({"tur": oge.eksik_turu, "t": oge.kararli[0], "metin": oge.metin, "ayrinti": eksik})
     return nedenler
 
 
@@ -551,7 +619,7 @@ def beklenen_ekran(zamanlama, kanal, kapak_metinleri, logo_metinleri, seri, ekra
     kapak_girdileri = [(metin, kapak_alani) for metin in kapak_metinleri]
     ogeler, kapak_ogeleri = [], []
 
-    def ekle(metin, alan, bas, son, gecis=(0, 0), *, rozet=None, marka=False, alternatifler=()):
+    def ekle(metin, alan, bas, son, gecis=(0, 0), *, rozet=None, marka=False, alternatifler=(), anlatim=False):
         bas, son = max(0, sayi(bas)), sayi(son)
         giris, cikis = map(sayi, gecis)
         if not ocr_sozcukleri(metin) or not 0 <= bas < son <= video_sure or min(giris, cikis) < 0:
@@ -562,7 +630,7 @@ def beklenen_ekran(zamanlama, kanal, kapak_metinleri, logo_metinleri, seri, ekra
         giris_sonu, cikis_sonu = min(bas + giris, son), min(son + cikis, video_sure)
         eksik = "kunye_yok" if marka else "eksik_cumle"
         ogeler.append(BeklenenOge(metin, alan, (bas, giris_sonu), (giris_sonu, son), (son, cikis_sonu),
-                                  eksik, alternatifler))
+                                  eksik, alternatifler, anlatim))
         if rozet is not None:
             # Rozet önce kararlıdır, konum animasyonundan sonra aynı metin yeniden kararlı olur.
             g0, g1 = map(sayi, rozet)
@@ -585,7 +653,7 @@ def beklenen_ekran(zamanlama, kanal, kapak_metinleri, logo_metinleri, seri, ekra
             raise ValueError("anlatım satırı zamanı geçersiz")
         onceki_son = son
         alan = bolge_oku(satir["bolge"], profil["kare"]) if "bolge" in satir else alanlar.get("anlatim", alanlar["metin"])
-        ekle(satir["text"], alan, bas, son, gecisler.get("anlatim", (0, 0)))
+        ekle(satir["text"], alan, bas, son, gecisler.get("anlatim", (0, 0)), anlatim=True)
 
     gruplar = defaultdict(list)
     for s in ekran_yazilari:
@@ -612,13 +680,18 @@ def beklenen_ekran(zamanlama, kanal, kapak_metinleri, logo_metinleri, seri, ekra
     if not kunye or not (program or seri):
         raise ValueError("kanal künyesi veya program adı geçersiz")
     kunye_alani = alanlar.get("kunye", alanlar["metin"])
-    logo_alani = alanlar.get("logo", kunye_alani)
+    kanal_logosu = dolu_metinler([(kanal.get("marka") or {}).get("logo_yazisi")])
+    logo = kanal_logosu or logo_metinleri
     kapanis_gecisi = (gecisler.get("kunye_sn", 0), 0)
+    for metin in dict.fromkeys(logo):
+        alan = alanlar["logo"] if kanal_logosu else alanlar.get("logo", kunye_alani)
+        ekle(metin, alan, kapanis, video_sure, kapanis_gecisi)
     if seri:
         ekle(seri["text"], alanlar["seri_kunyesi"], seri["t0"], seri["t1"],
              gecisler.get("seri_kunyesi", (0, 0)), marka=True)
         # PA kapanışında plak etiketi ve aşağıdaki kanal künyesi ayrı yazılardır.
-        ekle(kunye[0], logo_alani, kapanis, video_sure, kapanis_gecisi, marka=True)
+        if not logo:
+            ekle(kunye[0], alanlar.get("logo", kunye_alani), kapanis, video_sure, kapanis_gecisi, marka=True)
         for metin in kunye:
             alan = alanlar.get("kunye_kullanici", kunye_alani) if metin == kanal.get("kullanici_adi") else kunye_alani
             ekle(metin, alan, kapanis, video_sure, kapanis_gecisi, marka=True)
@@ -627,9 +700,9 @@ def beklenen_ekran(zamanlama, kanal, kapak_metinleri, logo_metinleri, seri, ekra
              rozet=gecisler.get("rozet"), marka=True)
         ekle(kunye[0], kunye_alani, kapanis, video_sure, kapanis_gecisi, marka=True, alternatifler=tuple(kunye[1:]))
         ekle(program[0], alanlar.get("kapanis_programi", kunye_alani), kapanis, video_sure, kapanis_gecisi, marka=True)
-        logo = dolu_metinler([(kanal.get("marka") or {}).get("logo_yazisi")]) or logo_metinleri
-        for metin in dict.fromkeys([*logo, *metin_listesi(kanal.get("kunye_satirlari", []))]):
-            ekle(metin, logo_alani if metin in logo else kunye_alani, kapanis, video_sure, kapanis_gecisi, marka=True)
+        for metin in dict.fromkeys(metin_listesi(kanal.get("kunye_satirlari", []))):
+            if metin not in logo:
+                ekle(metin, kunye_alani, kapanis, video_sure, kapanis_gecisi, marka=True)
     gecis_butcesi(ogeler, video_sure)
     return ogeler, kapak_ogeleri
 

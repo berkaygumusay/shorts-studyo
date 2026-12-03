@@ -12,9 +12,21 @@
   "y0": 180,
   "y1": 1700
  },
- "kunye": {"x0": 60, "x1": 940, "y0": 1190, "y1": 1390},
+ "kunye": {"x0": 60, "x1": 940, "y0": 1190, "y1": 1310},
+ "kunye_kullanici": {"x0": 60, "x1": 940, "y0": 1310, "y1": 1390},
  "kapak_metin": {"x0": 60, "x1": 1010, "y0": 180, "y1": 1390},
- "ocr_gecis": {"kunye_vurus": 0.5},
+ "ocr_gecis": {
+  "kunye_vurus": 0.5,
+  "anlatim": [0.4, 0.4],
+  "sahne_metin": [0.4, 0.4],
+  "seri_kunyesi": [0, 0.8]
+ },
+ "ocr_tekrarlar": {
+  "s003-hotel-california": [
+   {"id": "sign0", "ilk": "s5a", "son": "s5a"},
+   {"id": "sign0", "ilk": "s6a", "son": "s6a"}
+  ]
+ },
  "nesne_bandi": {
   "y0": 180,
   "y1": 1390

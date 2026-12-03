@@ -2,6 +2,18 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-12-03 — [BID/PA] ocr10 satır birleştirme ve kararlı pencere kapsamı
+
+- OCR kutuları kendi öğelerinde okuma sırasıyla birleşiyor. Her karede okunan yazı onaylı öğenin bitişik parçası olmalı. Rakam ve olumsuzluk içeren sözcüklerde normalleştirme sonrası birebir eşleşme gerekiyor.
+- Kararlı pencere boyunca anlatımın tüm sözcükleri ve stilize yazının karakterlerinin en az %80'i aranıyor. Eksik anlatım sözcükleri raporda adlarıyla yer alıyor. `marka.logo_yazisi` kapanışta logo bölgesinde ayrı denetleniyor.
+- 242 odaklı Python ve 52 Stüdyo animasyon testi geçti. TypeScript tür denetimi geçti. Gerçek dört video Vision'ın ilk karede verdiği `Foundation._GenericObjCError error 0` nedeniyle değerlendirilemedi. HEAD `16dc956`.
+
+## 2026-12-03 — [BID/PA] ocr9 beklenen ekran durumu
+
+- OCR, kararlı öğeleri aynı karede kendi kutularında tam arıyor. Geçişte yalnız onaylı öğenin bitişik parçası eşleşiyor. Giriş ve çıkış toplamı öğe başına 0,8 sn ile sınırlı. Geçişlerin zaman birleşimi videonun %20’sini aşarsa Stüdyo denetimi durdurup nedeni gösteriyor.
+- PA yayın numarası onaylı seri künyesinden geliyor. Hotel California’nın tekrar görünen tabelası onaylı satır zamanlarına bağlı. BID kapanış logosu ve kanal künyesi kanal verisinden, program adı bölüm verisinden geliyor.
+- Odaklı Python koşusunda 217, Stüdyo animasyon koşusunda 52 test geçti. TypeScript tür denetimi geçti. Geniş pytest koşusundaki 72 başarısız test ve 5 kurulum hatasının listesi temiz `f9c3966` ile aynı. Vision tek karede `Foundation._GenericObjCError error 0` verdi. Dört videonun gerçek kabul sonucu bilinmiyor.
+
 ## 2026-12-03 — [BID/PA] ocr8 gerçek kabul bulgularının normalizasyonu
 
 - `--bolum`, gömülü kanal verisini kanalın marka alanlarıyla birleştiriyor. `BID` logosu kendi bölgesinde birebir ve zaman penceresinden bağımsız eşleşiyor.

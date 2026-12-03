@@ -22,8 +22,11 @@ ROZET = (0.2, 0.81, 0.5, 0.04)
     ("ALIFORNI", 1.1, True),
     ("HOTEL CALIFOR", 3.1, True),
     ("FAIL", 1.1, False),
+    ("FAIL", 2, False),
     ("NOT", 1.1, False),
+    ("NOT", 2, False),
     ("HOTCAR", 1.1, False),
+    ("HOTCAR", 2, False),
     ("HOTEL ALIFORNI", 1.1, False),
     ("ALIFORNI", 2, False),
     ("ALIFORNI", 3.5, False),
@@ -34,7 +37,9 @@ def test_ocr9_beklenen_ekran_durumu(okunan, t, gecti):
     oge = denetim.BeklenenOge("HOTEL CALIFORNIA", (0, 0, 1, 1), (1, 1.4), (1.4, 3), (3, 3.4))
     nedenler = denetim.denetle([(0, 0.9, okunan, ICERIDE)], {0: t}, [oge], {"metin": (0, 0, 1, 1)})
     assert (not nedenler) is gecti
-    if not gecti:
+    if okunan == "ALIFORNI" and t == 2:
+        assert [n["tur"] for n in nedenler] == ["eksik_cumle"]
+    elif not gecti:
         assert any(n["tur"] == "onaysiz" for n in nedenler)
 
 
@@ -205,6 +210,8 @@ def kare_denetle(beklenen, okunan, *, t=0.8, dil="en"):
     ("hiç", "hic", "tr"),
     ("gelmiyor", "gelml yor", "tr"),
     ("gelmiyor", "gelmlyor", "tr"),
+    ("gelmiyor", "geimiyor", "tr"),
+    ("1917I", "1917l", "tr"),
     ("Günün Programı", "Günün Programı REKLAM", "tr"),
     ("BEFORE THE PREMIERE", "BEPORF TNE PREMIFRE", "en"),
     ("BEFORE THE PREMIERE", "DERUDE DIE NIEMIRDS", "en"),
@@ -252,13 +259,62 @@ def test_animasyonda_yalniz_uclar_kirpilir(beklenen, okunan, gecti):
     assert (not kare_denetle(beklenen, okunan, t=0.4, dil="tr")) is gecti
 
 
-def test_kararli_parcalar_farkli_karelerden_tamamlanmaz():
-    oge = denetim.BeklenenOge("Gece Sinyali", (0, 0, 1, 1), (0, 0), (0, 2), (2, 2))
+@pytest.mark.parametrize("anlatim", [True, False])
+def test_kararli_parcalar_farkli_karelerden_tamamlanir(anlatim):
+    oge = denetim.BeklenenOge("Gece Sinyali", (0, 0, 1, 1), (0, 0), (0, 2), (2, 2), anlatim=anlatim)
     bulgular = denetim.denetle(
         [(0, 0.9, "Gece", ICERIDE), (1, 0.9, "Sinyali", ICERIDE)], {0: 0.5, 1: 1}, [oge],
         {"metin": (0, 0, 1, 1)},
     )
-    assert [b["tur"] for b in bulgular].count("eksik_cumle") == 2
+    assert not bulgular
+
+
+@pytest.mark.parametrize("satirlar,gecti", [
+    (("Every story starts with a", "choice."), True),
+    (("Every story starts", "choice."), False),
+    (("Every story starts with a", "choice. REKLAM"), False),
+])
+def test_kaydirilan_anlatim_okuma_sirasinda_birlesir(satirlar, gecti):
+    alan = (0, 0, 1, 1)
+    oge = denetim.BeklenenOge("Every story starts with a choice.", alan, (0, 0.4), (0.4, 2), (2, 2), anlatim=True)
+    # Vision okuma sırasını ters verebilir ve satır kutuları birkaç piksel çakışabilir.
+    okunan = [(kare, 0.9, satir, kutu) for kare in (0, 1) for satir, kutu in
+              zip(reversed(satirlar), ((0.2, 0.24, 0.25, 0.05), ICERIDE))]
+    bulgular = denetim.denetle(okunan, {0: 0.2, 1: 0.5}, [oge], {"metin": alan})
+    assert (not bulgular) is gecti
+    if not gecti:
+        assert [(b["t"], b["metin"]) for b in bulgular if b["tur"] == "onaysiz"] == [
+            (0.2, " ".join(satirlar)), (0.5, " ".join(satirlar)),
+        ]
+
+
+@pytest.mark.parametrize("kararli", [("The artist", "confirmed the date"), ("The artist reportedl", "confirmed the date")])
+def test_anlatimda_gecis_ve_kirpilan_sozcuk_kapsama_sayilmaz(kararli):
+    alan = (0, 0, 1, 1)
+    metin = "The artist reportedly confirmed the date"
+    oge = denetim.BeklenenOge(metin, alan, (0, 0.4), (0.4, 2), (2, 2), anlatim=True)
+    okunan = [(kare, 0.9, yazi, ICERIDE) for kare, yazi in enumerate((metin, *kararli))]
+    neden, = denetim.denetle(okunan, {0: 0.2, 1: 0.5, 2: 1}, [oge], {"metin": alan})
+    assert neden["tur"] == "eksik_cumle" and neden["metin"] == metin
+    assert "reportedly" in neden["ayrinti"]
+
+
+@pytest.mark.parametrize("metin,okumalar,retler", [
+    ("RHAPSODY", ("HAPSODY",), set()),
+    ("ABCDE", ("ABCD",), set()),
+    ("ABCDE", ("ABC", "BCD"), set()),
+    ("ABCDE", ("ABC", "ABC"), {"eksik_cumle"}),
+    ("ABCDE", ("ABC", "CDE"), set()),
+    ("RHAPSODY 1971", ("RHAPSODY 1917", "RHAPSODY 1971"), {"onaysiz"}),
+    ("RHAPSODY 7", ("RHAPSODY",), {"eksik_cumle"}),
+    ("RHAPSODY NO", ("RHAPSODY",), {"eksik_cumle"}),
+])
+def test_stilize_yazida_karakter_kapsamasi_ve_korumali_sozcukler(metin, okumalar, retler):
+    alan = (0, 0, 1, 1)
+    oge = denetim.BeklenenOge(metin, alan, (0, 0), (0, 2), (2, 2))
+    okunan = [(kare, 0.9, metin, ICERIDE) for kare, metin in enumerate(okumalar)]
+    nedenler = denetim.denetle(okunan, {kare: kare for kare in range(len(okumalar))}, [oge], {"metin": alan})
+    assert {n["tur"] for n in nedenler} == retler
 
 
 def test_ayri_ocr_kutulari_ayni_kararli_karede_birlesir():
@@ -271,12 +327,30 @@ def test_ayri_ocr_kutulari_ayni_kararli_karede_birlesir():
     assert not bulgular
 
 
+def test_ust_uste_ayni_ocr_kutulari_okuma_sirasi_olusturmaz():
+    alan = (0, 0, 1, 1)
+    oge = denetim.BeklenenOge("CAT DOG", alan, (0, 0), (0, 2), (2, 2), anlatim=True)
+    okunan = [(0, 0.9, yazi, ICERIDE) for yazi in ("CAT", "DOG")]
+    assert "onaysiz" in {b["tur"] for b in denetim.denetle(okunan, {0: 1}, [oge], {"metin": alan})}
+
+
+@pytest.mark.parametrize("metinler,satirlar", [
+    (("ALPHA BETA", "BRAND"), ("ALPHA", "BRAND", "BETA")),
+    (("BETA GAMMA", "ALPHA BETA GAMMA DELTA"), ("ALPHA", "BETA", "GAMMA", "DELTA", "BETA", "GAMMA")),
+])
+def test_ortak_bolgedeki_ogelerin_satirlari_ayri_birlesir(metinler, satirlar):
+    alan = (0, 0, 1, 1)
+    ogeler = [denetim.BeklenenOge(metin, alan, (0, 0), (0, 2), (2, 2)) for metin in metinler]
+    okunan = [(0, 0.9, yazi, (0.2, 0.2 + i * 0.07, 0.5, 0.05)) for i, yazi in enumerate(satirlar)]
+    assert not denetim.denetle(okunan, {0: 1}, ogeler, {"metin": alan})
+
+
 @pytest.mark.parametrize("kutu", [None, DISARIDA, ROZET])
 def test_anlatim_kendi_bolgesinde_olmali(girdiler, monkeypatch, capsys, kutu):
     okuma(monkeypatch, girdiler, (15, [(0.9, "Günün Programı", ROZET), (0.9, "Öykü başlar.", kutu)]))
     assert denetim.main(girdiler[0]) == 1
     nedenler = json.loads(capsys.readouterr().out)["nedenler"]
-    assert {n["tur"] for n in nedenler} == {"alan_disi", "onaysiz", "eksik_cumle"}
+    assert {n["tur"] for n in nedenler} == {"alan_disi", "onaysiz"}
 
 
 @pytest.mark.parametrize("metin,kare", [
@@ -311,7 +385,7 @@ def test_kararli_anlatim_kutusuna_tasinan_marka_reddedilir(girdiler, monkeypatch
     okuma(monkeypatch, girdiler, (15, [(0.9, "Öykü başlar", ICERIDE), (0.9, "Günün Programı", ICERIDE)]))
     assert denetim.main(girdiler[0]) == 1
     nedenler = json.loads(capsys.readouterr().out)["nedenler"]
-    assert {n["tur"] for n in nedenler} == {"onaysiz", "alan_disi", "kunye_yok"}
+    assert {n["tur"] for n in nedenler} == {"onaysiz", "alan_disi"}
     assert all(n["metin"] == "Günün Programı" for n in nedenler)
 
 
@@ -333,11 +407,27 @@ def test_kunye_kanal_json_alternatifleri(girdiler, monkeypatch, kunye):
     assert denetim.main(girdiler[0]) == 0
 
 
-@pytest.mark.parametrize("kare,tur", [(15, "eksik_cumle"), (30, "kunye_yok"), (210, "kunye_yok"), ("kapak", "eksik_cumle")])
-def test_bir_kararli_karedeki_eksik_yazi_reddedilir(girdiler, monkeypatch, capsys, kare, tur):
+def test_eski_izinli_logo_metinleri_profilde_logo_alani_olmadan_okunur(girdiler, monkeypatch):
+    argv, _ = girdiler
+    Path(argv[3]).write_text(json.dumps({"metin": ["KAPAK BAŞLIĞI"], "marka": ["LOGO"]}))
+    okuma(monkeypatch, girdiler, (210, [
+        (0.9, "Gece Sinyali", ICERIDE), (0.9, "GÜNÜN PROGRAMI", PROGRAM_SONU),
+        (0.9, "LOGO", (0.22, 0.45, 0.3, 0.05)),
+    ]))
+    assert denetim.main(argv) == 0
+
+
+@pytest.mark.parametrize("kare", [15, 30, 210])
+def test_bir_kararli_video_karesinde_yazi_okunmayabilir(girdiler, monkeypatch, kare):
     okuma(monkeypatch, girdiler, (kare, []))
+    assert denetim.main(girdiler[0]) == 0
+
+
+def test_kapakta_yazi_okunmali(girdiler, monkeypatch, capsys):
+    okuma(monkeypatch, girdiler, ("kapak", []))
     assert denetim.main(girdiler[0]) == 1
-    assert tur in {n["tur"] for n in json.loads(capsys.readouterr().out)["nedenler"]}
+    neden, = json.loads(capsys.readouterr().out)["nedenler"]
+    assert neden["tur"] == "eksik_cumle"
 
 
 def test_oge_ve_video_gecis_sinirlari(girdiler, monkeypatch, capsys):
@@ -464,6 +554,8 @@ def test_bid_gercek_kanal_logosu_ve_kapanis(zaman, kutu, gecti):
     markalar = [o for o in ogeler if o.metin in ("BID", "Before It Drops", "Before the Premiere")
                 and o.kararli[1] == zamanlama["dur"]]
     assert {o.metin for o in markalar} == {"BID", "Before It Drops", "Before the Premiere"}
+    bid, = [o for o in markalar if o.metin == kanal["marka"]["logo_yazisi"]]
+    assert bid.bolge == alanlar["logo"] and bid.eksik_turu != "kunye_yok"
     assert [o.metin for o in kapak] == ["PLACEHOLDER"]
     okunan = [
         (0, 0.9, "BID", kutu),
