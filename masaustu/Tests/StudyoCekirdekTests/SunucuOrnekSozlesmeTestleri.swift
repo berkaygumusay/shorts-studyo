@@ -114,9 +114,10 @@ struct SunucuOrnekSozlesmeTestleri {
 
     @Test(.enabled(if: animasyonOrnekleriVar)) func animasyonBolumuOrnegiCozulur() throws {
         let bolum = try coz(AnimasyonBolumu.self, "bolum.json")
-        #expect(bolum.adimlar.map(\.asama) == ["arastirma", "stil", "sahne", "metin", "ucret", "ses",
-                                                "zamanlama", "muzik", "yapim", "ocr", "karistir", "paket"])
-        #expect(bolum.adimlar.allSatisfy { $0.durum == "bitti" })
+        let adimlar = bolum.adimlar.filter { $0.asama != "ocr" }
+        #expect(adimlar.map(\.asama) == ["arastirma", "stil", "sahne", "metin", "ucret", "ses",
+                                         "zamanlama", "muzik", "yapim", "karistir", "paket"])
+        #expect(adimlar.allSatisfy { $0.durum == "bitti" })
         // "Gördüğünü onayla": sha'ya giren okunuş dosyası yanıtta da var.
         if bolum.metin.shaGirdileri.contains("script/say.json") { #expect(bolum.metin.okunus != nil) }
         #expect(bolum.metin.okunusTam)
@@ -133,12 +134,6 @@ struct SunucuOrnekSozlesmeTestleri {
         #expect(bolum.metin.sha.map { $0.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil } == true)
         let ucret = try #require(bolum.metin.ucret)
         #expect(ucret.ucretliKarakter == 25 && ucret.onbellekKarakter == 7 && ucret.tahminiTutar == nil)
-        let ocr = try #require(bolum.ocr)
-        #expect(ocr.durum == "gecti" && ocr.zaman == "2026-12-02T00:00:00.000Z")
-        #expect(ocr.kareSayisi == 11 && ocr.bulgular.isEmpty)
-        #expect(ocr.kip == "katman")
-        #expect(ocr.uyarilar.count == 1)
-        #expect(ocr.uyarilar.first?.id == "prog")
         #expect(bolum.medya["kare-5"] == "/api/bolum/ornek-promiyer-1-cagla/medya/kare-5")
         #expect(bolum.paketHazir && bolum.youtubeTeslimiHazir)
         for anahtar in ["youtube", "instagram", "kapak", "final", "contact"] {

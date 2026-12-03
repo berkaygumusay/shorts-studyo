@@ -15,7 +15,7 @@ struct PASesDosyasi {
 enum PAAsama: String, CaseIterable {
     case sarki = "Şarkı", vurus = "Vuruş haritası", arastirma = "Araştırma", dogrulama = "Doğrulama"
     case stil = "Stil", metin = "Metin", ucret = "Ücret", ses = "Ses", zamanlama = "Zamanlama"
-    case yapim = "Yapım", kontroller = "Kontroller", ocr = "OCR", paket = "Paket"
+    case yapim = "Yapım", kontroller = "Kontroller", paket = "Paket"
 
     var simge: String {
         switch self {
@@ -30,7 +30,6 @@ enum PAAsama: String, CaseIterable {
         case .zamanlama: "timer"
         case .yapim: "film"
         case .kontroller: "checklist"
-        case .ocr: "text.viewfinder"
         case .paket: "shippingbox"
         }
     }
@@ -162,17 +161,6 @@ struct PAKontrol: Identifiable {
     let gecti: Bool
 }
 
-struct PAOCRDenetimi {
-    struct Bulgu {
-        let saniye: Double?
-        let metin: String
-        let ileti: String
-    }
-
-    let hata: String?
-    let bulgular: [Bulgu]
-}
-
 struct PAPaketTaslagi {
     let kunye: PAYayinKunye
     let seriKunyeAdi: String
@@ -188,7 +176,6 @@ struct PABolumTaslagi {
     var metin: [PAMetinBolumu] = []
     var ucret: PAUcretTaslagi? = nil
     var kontroller: [PAKontrol] = []
-    var ocr: PAOCRDenetimi? = nil
     var paket: PAPaketTaslagi? = nil
 
     var metinOnaylanabilir: Bool {

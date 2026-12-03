@@ -3,8 +3,7 @@ import StudyoCekirdek
 
 struct AnimasyonOnizlemesi: View {
     static let sahneler = ["anim-ana", "anim-kapsam", "anim-seri", "anim-seri-onay", "anim-stil", "anim-metin",
-                          "anim-metin-ucretsiz", "anim-paket", "anim-ocr", "anim-ocr-katman", "anim-ocr-uyari",
-                          "anim-yukle", "anim-surdur-ucretli"]
+                          "anim-metin-ucretsiz"] + AnimasyonOnizlemeAPI.paketSahneleri + ["anim-surdur-ucretli"]
     let ad: String
     var model: StudyoModeli?
 
@@ -81,6 +80,8 @@ struct AnimasyonOnizlemeAPI: AnimasyonAPI {
     }
 
     static let bolumKimligi = "ornek-bolum"
+    static let eskiSunucuSahnesi = "anim-eski-ocr"
+    static let paketSahneleri = ["anim-paket", "anim-yukle", eskiSunucuSahnesi]
 
     static let paket = coz(AnimasyonPaketi.self, """
     {"platformlar":{"youtube":"publish/youtube.mp4","instagram":"publish/instagram.mp4"},"kapak":"publish/cover.jpg",
@@ -88,7 +89,7 @@ struct AnimasyonOnizlemeAPI: AnimasyonAPI {
      "hashtag":["#OrnekEtkinlik","#KarakterDizisi"]}
     """)
 
-    private var paketli: Bool { ["anim-paket", "anim-yukle", "anim-ocr-uyari"].contains(sahne) }
+    private var paketli: Bool { Self.paketSahneleri.contains(sahne) }
 
     func animasyonBolumleri() async -> ApiSonuc<AnimasyonBolumListesi> {
         Self.coz(AnimasyonBolumListesi.self, """
@@ -103,9 +104,8 @@ struct AnimasyonOnizlemeAPI: AnimasyonAPI {
         let durum: String
         switch sahne {
         case "anim-stil": asama = .stil; durum = "bekliyor"
-        case "anim-ocr", "anim-ocr-katman": asama = .ocr; durum = "hata"
         case "anim-surdur-ucretli": asama = .ses; durum = "hata"
-        case "anim-paket", "anim-yukle", "anim-ocr-uyari": asama = .paket; durum = "bitti"
+        case _ where paketli: asama = .paket; durum = "bitti"
         default: asama = .ucret; durum = "hazir"
         }
 
@@ -120,11 +120,16 @@ struct AnimasyonOnizlemeAPI: AnimasyonAPI {
         }.joined(separator: ",")
         let secim = asama == .stil ? "null" :
             #"{"id":"kesik-kagit","ad":"Kesik kâğıt","lemo_stil":"ink-wash","palet":\#(palet),"secen":"kullanici","tarih":"2026-12-02T10:00:00Z"}"#
+        let eskiSunucu = sahne == Self.eskiSunucuSahnesi
         let tamamlananlar = AnimasyonAsamasi.allCases.prefix { $0 != asama }
         let adimlar = (Array(tamamlananlar) + [asama])
             .map { adim in
                 let adimDurumu = adim == asama && durum == "hata" ? "hata" : "bitti"
-                return #"{"asama":"\#(adim.rawValue)","durum":"\#(adimDurumu)"}"#
+                let kayit = #"{"asama":"\#(adim.rawValue)","durum":"\#(adimDurumu)"}"#
+                if eskiSunucu && adim == .karistir {
+                    return #"{"asama":"ocr","durum":"hata"},"# + kayit
+                }
+                return kayit
             }.joined(separator: ",")
         var anahtarlar = stiller.map { "stil-\($0.0)" }
         if asama != .stil { anahtarlar += ["kare-1", "kare-5", "kare-10"] }
@@ -134,10 +139,15 @@ struct AnimasyonOnizlemeAPI: AnimasyonAPI {
         }.joined(separator: ",")
 
         let anlatim = asama == .stil ? #"{"narration":null,"sha":null,"ucret":null}"# : metin
+        let eskiDenetimAlani = eskiSunucu ? """
+        "ocr":{"durum":"ret","zaman":null,"kare_sayisi":1,"bulgular":[
+          {"t":1.25,"metin":"ÖRNEK","tur":"onaysiz","ileti":"Onaylanmamış ekran yazısı bulundu."}
+        ]},
+        """ : ""
         return Self.coz(AnimasyonBolumu.self, """
         {"bolum":"\(bolum)","kanal":"\(OnizlemeKanallari.animasyon)","sinif":"ornek","asama":"\(asama.rawValue)",
          "durum":"\(durum)","adimlar":[\(adimlar)],"stil":{"oneriler":[\(oneriler)],"secim":\(secim)},
-         "metin":\(anlatim),"ocr":\(ocr(bolum: bolum)),"medya":{\(medya)}}
+         "metin":\(anlatim),\(eskiDenetimAlani)"medya":{\(medya)}}
         """)
     }
 
@@ -152,33 +162,5 @@ struct AnimasyonOnizlemeAPI: AnimasyonAPI {
          "sha":"\(String(repeating: "a", count: 64))",
          "ucret":{"ucretli_karakter":1240,"onbellek_karakter":300,"tahmini_tutar":\(tutar)}}
         """
-    }
-
-    private func ocr(bolum: String) -> String {
-        let kare = "/api/bolum/\(bolum)/medya/ocr-ret-1"
-        let uyarilar = #"[{"tur":"bindirme_ocr","id":"prog","eksik":"Program adı"}]"#
-        return switch sahne {
-        case "anim-ocr":
-            """
-            {"durum":"ret","zaman":"2026-12-03T12:00:00Z","kare_sayisi":11,"bulgular":[
-              {"t":1.25,"metin":"REKLAM","tur":"onaysiz","ileti":"Onaylanmamış ekran yazısı bulundu."},
-              {"t":3,"metin":"ÖRNEK","tur":"guvenli_alan","ileti":"Ekran yazısı güvenli alanın dışında."}
-            ]}
-            """
-        case "anim-ocr-katman":
-            """
-            {"durum":"ret","zaman":"2026-12-03T12:00:00Z","kare_sayisi":11,"kip":"katman","uyarilar":\(uyarilar),"bulgular":[
-              {"t":1.25,"metin":"REKLAM","tur":"onaysiz","ileti":"Onaylanmamış ekran yazısı bulundu.","kare":"\(kare)"},
-              {"t":1.25,"metin":"ÖRNEK","tur":"guvenli_alan","ileti":"Ekran yazısı güvenli alanın dışında.","kare":"\(kare)"},
-              {"t":null,"metin":"","tur":"kunye","ileti":"Kapakta künye bulunamadı.","kare":null}
-            ]}
-            """
-        case "anim-ocr-uyari":
-            #"{"durum":"gecti","zaman":"2026-12-03T12:00:00Z","kare_sayisi":11,"kip":"katman","uyarilar":\#(uyarilar),"bulgular":[]}"#
-        case "anim-paket", "anim-yukle":
-            #"{"durum":"gecti","zaman":"2026-12-03T12:00:00Z","kare_sayisi":11,"bulgular":[]}"#
-        default:
-            "null"
-        }
     }
 }

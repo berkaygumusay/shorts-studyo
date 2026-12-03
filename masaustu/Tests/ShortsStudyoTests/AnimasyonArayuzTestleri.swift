@@ -88,42 +88,67 @@ struct AnimasyonArayuzTestleri {
     }
 
     @Test(arguments: ["anim-ana", "anim-kapsam", "anim-seri", "anim-seri-onay", "anim-stil", "anim-metin",
-                      "anim-metin-ucretsiz", "anim-paket", "anim-ocr", "anim-ocr-katman", "anim-ocr-uyari",
+                      "anim-metin-ucretsiz", "anim-paket", "anim-eski-ocr",
                       "anim-yukle", "anim-surdur-ucretli"])
     func senaryolarKayitli(ad: String) {
         #expect(Onizleme.ekranlar.contains(ad))
         #expect(Onizleme.ayristir([ad, "a.png"])?.ad == ad)
     }
 
-    @Test func katmanOcrOnizlemeleriOrtakKareVeBagimsizUyariSunar() async throws {
-        let kimlik = AnimasyonOnizlemeAPI.bolumKimligi
-        let retYanit = await AnimasyonOnizlemeAPI(sahne: "anim-ocr-katman").animasyonBolumOku(bolum: kimlik)
-        let retBolumu = try #require(retYanit.veri)
-        let ret = try #require(retBolumu.ocr)
-        #expect(ret.kip == "katman" && ret.durum == "ret")
-        #expect(ret.bulgular.count == 3)
-        #expect(ret.bulgular.filter { $0.t == nil }.count == 1)
-        #expect(ret.bulgular.map { retBolumu.ocrRetKaresiAnahtari($0) } == ["ocr-ret-1", "ocr-ret-1", nil])
-        #expect(ret.uyarilar.count == 1)
-
-        let uyariYanit = await AnimasyonOnizlemeAPI(sahne: "anim-ocr-uyari").animasyonBolumOku(bolum: kimlik)
-        let gectiBolumu = try #require(uyariYanit.veri)
-        let gecti = try #require(gectiBolumu.ocr)
-        #expect(gecti.durum == "gecti" && gecti.bulgular.isEmpty && gecti.uyarilar.count == 1)
-        #expect(gectiBolumu.ocrPaneliGorunur && gectiBolumu.ocrUyarisi == nil && gectiBolumu.paketHazir)
+    @Test(arguments: ["anim-ocr", "anim-ocr-katman", "anim-ocr-uyari"])
+    func eskiSahnelerKayitliDegil(ad: String) {
+        #expect(!Onizleme.ekranlar.contains(ad))
     }
 
-    @Test func yeniBolumOnizlemeleriFarkliTeslimDurumlariGosterir() async throws {
+    @MainActor @Test func eskiPaketOnizlemesiAyniSeridiVeTeslimiGosterir() async throws {
         let kimlik = AnimasyonOnizlemeAPI.bolumKimligi
-        let reddedilenYanit = await AnimasyonOnizlemeAPI(sahne: "anim-ocr").animasyonBolumOku(bolum: kimlik)
+        let eskiYanit = await AnimasyonOnizlemeAPI(sahne: "anim-eski-ocr").animasyonBolumOku(bolum: kimlik)
+        let yeniYanit = await AnimasyonOnizlemeAPI(sahne: "anim-paket").animasyonBolumOku(bolum: kimlik)
         let teslimYanit = await AnimasyonOnizlemeAPI(sahne: "anim-yukle").animasyonBolumOku(bolum: kimlik)
-        let reddedilen = try #require(reddedilenYanit.veri)
+        let eski = try #require(eskiYanit.veri)
+        let yeni = try #require(yeniYanit.veri)
         let teslim = try #require(teslimYanit.veri)
-        #expect(reddedilen.ocrReddedildi && !reddedilen.youtubeTeslimiHazir)
-        let bulgular = reddedilen.ocrBulgulari(olaylar: [])
-        #expect(bulgular.map(\.tur) == ["onaysiz", "guvenli_alan"])
-        #expect(bulgular.allSatisfy { !$0.ileti.isEmpty })
+        #expect(eski == yeni)
+        let serit = AnimasyonBolumEkrani.seritAsamalari(eski)
+        #expect(serit.map(\.ad) == ["Araştırma", "Stil", "Sahne", "Metin", "Ücret", "Ses", "Zamanlama",
+                                    "Müzik", "Yapım", "Karıştırma", "Paket"])
+        #expect(serit.allSatisfy { $0.durum == .tamam })
+        #expect(eski.paketHazir && eski.youtubeTeslimiHazir)
         #expect(teslim.youtubeTeslimiHazir && teslim.medyaVar("instagram") && teslim.medyaVar("kapak"))
+    }
+
+    @Test func bilinmeyenAsamalarGenelEtiketAlir() {
+        #expect(AnimasyonAsamasi(rawValue: "ocr") == nil)
+        #expect(AnimasyonAsamasi.gosterimAdi("ocr") == "Yapım sonrası adım")
+        #expect(AnimasyonAsamasi.gosterimAdi("gelecek") == "Yapım sonrası adım")
+        #expect(AnimasyonAsamasi.gosterimAdi("paket") == "Paket")
+    }
+
+    @Test func kaynaklardaYalnizEskiSunucuUyumuKalir() throws {
+        let kaynak = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources")
+        let dosyalar = try #require(FileManager.default.enumerator(at: kaynak, includingPropertiesForKeys: nil))
+        var izinliSatirlar: [String: Set<String>] = [
+            "StudyoCekirdek/AnimasyonModelleri.swift": [
+                #"durum == "hata" && ["ses", "zamanlama", "muzik", "yapim", "ocr", "karistir", "paket"].contains(asama)"#,
+            ],
+            "ShortsStudyo/Onizleme/AnimasyonOnizlemesi.swift": [
+                #"static let eskiSunucuSahnesi = "anim-eski-ocr""#,
+                ##"return #"{"asama":"ocr","durum":"hata"},"# + kayit"##,
+                #""ocr":{"durum":"ret","zaman":null,"kare_sayisi":1,"bulgular":["#,
+            ],
+        ]
+        for case let dosya as URL in dosyalar where dosya.pathExtension == "swift" {
+            let yol = String(dosya.path.dropFirst(kaynak.path.count + 1))
+            let kod = try String(contentsOf: dosya, encoding: .utf8)
+            for (sira, kaynakSatiri) in kod.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+                let satir = String(kaynakSatiri).trimmingCharacters(in: .whitespaces)
+                guard !satir.hasPrefix("//"), satir.range(of: "ocr", options: .caseInsensitive) != nil else { continue }
+                let izinli = izinliSatirlar[yol]?.remove(satir) != nil
+                #expect(izinli, "\(yol):\(sira + 1) \(satir)")
+            }
+        }
     }
 
     @MainActor @Test func ucretliSurdurOnizlemesiOnayIcinTahminSunar() async throws {

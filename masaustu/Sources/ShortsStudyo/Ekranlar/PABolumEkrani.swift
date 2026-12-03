@@ -41,8 +41,7 @@ struct PABolumEkrani: View {
         let guncel = asamalar.firstIndex(of: ilerleme) ?? 0
         let isaretler = asamalar.enumerated().map { sira, asama in
             let durum: AsamaSeridi.Durum
-            if asama == .ocr && bolum.ocr?.hata != nil { durum = .hata }
-            else if sira < guncel || (asama == .paket && bolum.paket != nil) { durum = .tamam }
+            if sira < guncel || (asama == .paket && bolum.paket != nil) { durum = .tamam }
             else if sira == guncel { durum = .etkin }
             else { durum = .bekliyor }
             return AsamaSeridi.Asama(ad: asama.rawValue, simge: asama.simge, durum: durum)
@@ -84,9 +83,9 @@ struct PABolumEkrani: View {
             else { metinVeUcret }
         case .ses:
             bosAsama(sesOnaylandi ? "Metin ve Cartesia ücreti önizlemede onaylandı." : "Cartesia seslendirmesi metin ve ücret onayından sonra başlar.")
-        case .yapim, .kontroller, .ocr:
+        case .yapim, .kontroller:
             if bolum.kontroller.isEmpty { bosAsama("Yapım kontrolleri henüz hazır değil.") }
-            else { PAKontrolBolumu(kontroller: bolum.kontroller, ocr: bolum.ocr) }
+            else { PAKontrolBolumu(kontroller: bolum.kontroller) }
         case .paket:
             if let paket = bolum.paket { PAPaketEkrani(sarki: bolum.sarki, paket: paket) }
             else { bosAsama("Instagram paketi henüz hazır değil.") }

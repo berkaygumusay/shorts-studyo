@@ -888,7 +888,7 @@ enum Onizleme {
                 try await bekle("animasyon ve YouTube yükleme yetenekleri") { model.animasyonAkisi }
             }
             let ekran = AnimasyonOnizlemesi(ad: ad, model: model).environment(\.gorselYukle, false).environment(\.zorlaHal, s.hal)
-            let boy = ["anim-paket", "anim-yukle"].contains(ad) ? 1200 : 860
+            let boy = AnimasyonOnizlemeAPI.paketSahneleri.contains(ad) ? 1200 : 860
             try await yaz(AnyView(ekran), boyut: CGSize(width: s.genislik ?? 1120, height: s.yukseklik ?? boy), cikti: cikti)
             return
         }

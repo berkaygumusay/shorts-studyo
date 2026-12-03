@@ -166,7 +166,7 @@ struct AnimasyonAnaEkrani: View {
                         HStack {
                             Text(verbatim: bolum.karakter ?? bolum.bolum).font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.parlak)
                             Spacer(minLength: Tema.Bosluk.s)
-                            Rozet(metin: AnimasyonAsamasi(rawValue: bolum.asama)?.ad ?? bolum.asama)
+                            Rozet(metin: AnimasyonAsamasi.gosterimAdi(bolum.asama))
                         }
                     }
                 }

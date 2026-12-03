@@ -198,7 +198,6 @@ struct PAMetinBolumuGorunumu: View {
 
 struct PAKontrolBolumu: View {
     let kontroller: [PAKontrol]
-    let ocr: PAOCRDenetimi?
 
     var body: some View {
         AnimasyonPanel {
@@ -215,11 +214,6 @@ struct PAKontrolBolumu: View {
                           simge: kontrol.gecti ? "checkmark" : "xmark")
                 }
             }
-        }
-        if let ocr {
-            AnimasyonOCRPaneli(uyari: ocr.hata, bulgular: ocr.bulgular.map {
-                .init(saniye: $0.saniye, ileti: $0.ileti, metin: $0.metin)
-            }, saniyeMetni: PASureBicimi.saniye)
         }
     }
 }

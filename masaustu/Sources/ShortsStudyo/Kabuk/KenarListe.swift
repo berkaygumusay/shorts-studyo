@@ -439,7 +439,7 @@ struct KenarListe: View {
         let rota = Rota.bolum(bolum.bolum)
         let secili = model.rota == rota
         let ad = bolum.karakter ?? bolum.bolum
-        let asama = AnimasyonAsamasi(rawValue: bolum.asama)?.ad ?? bolum.asama
+        let asama = AnimasyonAsamasi.gosterimAdi(bolum.asama)
         return Button { gezin(rota) } label: {
             HStack(spacing: Tema.Bosluk.s) {
                 SimgeSutunu { Image(systemName: "film").foregroundStyle(Tema.ortaGumus).accessibilityHidden(true) }

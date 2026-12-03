@@ -78,8 +78,6 @@ struct PAOnizlemesi: View {
         }
         if asama == .kontroller {
             bolum.kontroller = kontroller(hepsiGecti: false)
-            bolum.ocr = PAOCRDenetimi(hata: "Bir karede onaysız ekran metni bulundu.",
-                                     bulgular: [.init(saniye: 18.4, metin: "Örnek taslak etiketi", ileti: "Onaysız ekran metni")])
         }
         return AcikBolum(taslak: bolum, asama: asama)
     }
@@ -88,7 +86,6 @@ struct PAOnizlemesi: View {
         let metin = metin(kisaButce: false)
         return PABolumTaslagi(sarki: sarki, sesDosyasi: ses, vurus: vurusHaritasi(gecici: false), olgular: olgular,
                               stiller: stiller, metin: metin, ucret: ucret(metin), kontroller: kontroller(hepsiGecti: true),
-                              ocr: PAOCRDenetimi(hata: nil, bulgular: []),
                               paket: PAPaketTaslagi(kunye: PAYayinKunye(sira: sira), seriKunyeAdi: "PLAK ARKASI",
                                                     aciklama: "\(sarki.ad) · \(sarki.sanatci) (\(sarki.yil))\n\nSade bir giriş, örnek kaydın hikâyesini açıyor."))
     }
