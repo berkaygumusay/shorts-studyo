@@ -24,6 +24,8 @@ Ayrıntılı ve tarihli kayıtlar `docs/superpowers/` altındadır: `specs/` (ta
 
 ## Teknik
 
+- 3 Ara — Video sahnesi derin dondurulmuş girdi kopyalarıyla ekran dışı tuvalde çalışır. Şablon ana tuvali sıfırladıktan sonra sahneyi aktarır ve bindirmeyi kendi verileriyle çizer. Künye zamanlaması ve sönme zemini çizimi hazırlayan çağrıya aittir. Fark OCR'ı ana kabul geçididir.
+
 - 2 Ara: Kanala özgü değerler `kanal.json`'da tutulur. `ayar.json` ortak motor ayarını taşır.
 
 - Ajan dosya yazmaz; yapılandırılmış çıktı döner, sunucu yazar. Ajan kum havuzunda (sandbox-exec).
@@ -69,3 +71,9 @@ Ayrıntılı ve tarihli kayıtlar `docs/superpowers/` altındadır: `specs/` (ta
 - 3 Ara, ocr10 kararı: bir öğenin OCR satırları her karede okuma sırasıyla birleşir. Kararlı karelerde ve geçişlerde okunan yazı kendi bölgesindeki öğenin bitişik parçası olmalı.
   - Anlatımın her sözcüğü kararlı penceredeki en az bir karede tam okunmalı. Eksik sözcüğün adı raporda yer alır.
   - Stilize yazılarda kararlı karelerin birleşimi karakterlerin en az %80'ini kapsamalı. Rakam ve olumsuzluk içeren sözcükler tam okunmalı. Kanalın `marka.logo_yazisi` değeri kapanıştaki logo bölgesinde ayrı bir öğe olarak aranır.
+
+## BID sahne ve bindirmeyi ayrı render eder (3 Ara, ana oturum kararı)
+
+- Ajan sahne ve kapak görselini kendi kafesli sayfalarında çizer. Sunucu anlatım, rozet, sönme, künye ve başlığı ayrı, kanonik bir sayfada çizer. Böylece ajanın sayfa içindeki değişiklikleri yalnız sahne katmanını etkiler.
+- Şeffaf bindirme ara kaydı MOV içinde kayıpsız RGBA PNG'dir. Güvenilir kare sayısı ve ffprobe doğrulamasından sonra FFmpeg düz alfa ile birleştirir. Sadece sahneyi içeren `review/sahne.mp4` ilerideki OCR işi için kalır.
+- Fark OCR'ı bu aşamada final videoyu ve nötr referansı okumaya devam eder. [Hat sözleşmesi](hatlar/animasyon.md#bidin-iki-katmanlı-render-sözleşmesi)

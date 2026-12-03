@@ -476,11 +476,14 @@ export class BolumUretimi {
     const { narration } = this.onayliMetin(b, kayit);
     if (!bolumAltDizini(b.ep, "out", true)) throw new Reddedildi("yapım dizini reddedildi");
     await geciciOnizlemeBolumu(this.b.depo, async (ep) => {
-      for (const alt of ["build.sh", "index.html", ".ajan-kodu", KANAL, ANLATIM, OLGULAR, ONERILER, SECIM]) {
+      for (const alt of ["build.sh", "index.html", "sahne.html", "kapak-sahne.html", ".ajan-kodu", KANAL, ANLATIM, OLGULAR, ONERILER, SECIM]) {
         bolumDosyasiYaz(ep, alt, this.ajanDosyasi(b.ep, alt));
       }
-      const say = bolumBaytlari(b.ep, SAY);
-      if (say !== null) bolumDosyasiYaz(ep, SAY, say);
+      this.yerelLogoyuKopyala(b.ep, ep);
+      for (const alt of [SAY, "events.json"]) {
+        const baytlar = bolumBaytlari(b.ep, alt);
+        if (baytlar !== null) bolumDosyasiYaz(ep, alt, baytlar);
+      }
       for (const alt of ["src", "fonts", "tools"]) {
         if (!bolumAltDizini(b.ep, alt)) throw new Reddedildi(`yapım girdisi reddedildi: ${alt}`);
         fs.cpSync(path.join(b.ep, alt), path.join(ep, alt), { recursive: true, filter: (yol) => {
@@ -504,7 +507,10 @@ export class BolumUretimi {
       this.onayliMetin(b, kayit);
       const olgular = Olgular.parse(bolumJsonOku(b.ep, OLGULAR)).filter(olguDogrulandi);
       const paket = paketOlustur(teslimler, narration, olgular, b.kanal, kayit.karakter ?? narration.baslik);
-      const medya = this.teslimleriDogrula(ep, paket);
+      const sahneAlt = "review/sahne.mp4";
+      const sahne = duzBolumMedyasi(ep, sahneAlt);
+      if (sahne.st.size === 0) throw new Error(`boş yapım dosyası: ${sahneAlt}`);
+      const medya = [...this.teslimleriDogrula(ep, paket), { alt: sahneAlt, yol: sahne.yol }];
       for (const { alt, yol } of medya) {
         if (!bolumAltDizini(b.ep, path.dirname(alt), true)) throw new Reddedildi("teslim dizini reddedildi");
         fs.renameSync(yol, path.join(b.ep, alt));
@@ -530,7 +536,12 @@ export class BolumUretimi {
       }
       const gomulu = z.record(z.string(), z.unknown()).parse(bolumJsonOku(b.ep, KANAL));
       // The temporary episode is outside the channel directory. Supply the approved logo text in its embedded data.
-      bolumJsonYaz(ep, KANAL, { ...gomulu, marka: { logo_yazisi: b.kanal.marka.logo_yazisi } });
+      const logo = this.yerelLogo(ep);
+      const referansLogo = "fonts/bid-ocr-logo.svg";
+      if (logo) bolumDosyasiYaz(ep, referansLogo, logo.baytlar);
+      // The current OCR reference copies fonts/ and preserves the approved SVG bytes there.
+      bolumJsonYaz(ep, KANAL, { ...gomulu, ...(logo ? { logo_svg: referansLogo } : {}),
+        marka: { logo_yazisi: b.kanal.marka.logo_yazisi } });
       duzBolumMedyasi(ep, "publish/cover.jpg");
       duzBolumMedyasi(ep, "publish/final.mp4");
       const sonuc = await animasyonAraci(this.b, "ocr_metin_denetle.py", ["--bolum", ep], sinyal);
@@ -678,6 +689,24 @@ export class BolumUretimi {
     return baytlar.toString("utf8");
   }
 
+  private yerelLogo(kaynak: string) {
+    const { logo_svg: logo } = z.object({ logo_svg: z.string().optional() }).parse(bolumJsonOku(kaynak, KANAL));
+    if (!logo || logo.trimStart().startsWith("<svg")) return;
+    const yol = decodeURIComponent(logo.trim());
+    const alt = path.posix.normalize(yol);
+    if (/[?#]/u.test(logo) || yol.split("/").includes("..") || !goreliYolGecerli(alt) || !alt.endsWith(".svg")) {
+      throw new Reddedildi("logo_svg bölüm içi yerel SVG olmalıdır");
+    }
+    const baytlar = bolumBaytlari(kaynak, alt);
+    if (baytlar === null) throw new Reddedildi("bölüm logosu okunamadı");
+    return { alt, baytlar };
+  }
+
+  private yerelLogoyuKopyala(kaynak: string, hedef: string): void {
+    const logo = this.yerelLogo(kaynak);
+    if (logo) bolumDosyasiYaz(hedef, logo.alt, logo.baytlar);
+  }
+
   private async sahneOnizle(b: BolumBaglami, cikti: z.infer<typeof SahneCiktisi>, sinyal: AbortSignal): Promise<void> {
     await geciciOnizlemeBolumu(this.b.depo, async (ep) => {
       // Şablon anlatımı kaynak iddiası taşımayan bir önizlemedir. Gerçek olgular ve
@@ -685,6 +714,7 @@ export class BolumUretimi {
       this.sablonKopyala(ep);
       bolumJsonYaz(ep, "bolum.json", { profil: b.kanal.animasyon.profil });
       bolumDosyasiYaz(ep, KANAL, this.ajanDosyasi(b.ep, KANAL));
+      this.yerelLogoyuKopyala(b.ep, ep);
       bolumDosyasiYaz(ep, SECIM, this.ajanDosyasi(b.ep, SECIM));
       sahneKoduYaz(ep, cikti);
       const kontrol = await bolumBuild(this.b, ep, ["check"], sinyal);
@@ -773,7 +803,7 @@ export class BolumUretimi {
   private kanalOzeti(b: BolumBaglami) {
     return z.object({
       program_adi: z.string(), kapanis_kunyesi: z.string(), profil: z.record(z.string(), z.unknown()),
-      marka_paleti: z.record(z.string(), z.string()).optional(),
+      marka_paleti: z.record(z.string(), z.string()).optional(), logo_svg: z.string().optional(),
     }).parse(bolumJsonOku(b.ep, KANAL));
   }
 
@@ -789,6 +819,7 @@ export class BolumUretimi {
       this.sablonKopyala(ep);
       bolumJsonYaz(ep, "bolum.json", { profil: b.kanal.animasyon.profil });
       bolumJsonYaz(ep, KANAL, this.kanalOzeti(b));
+      this.yerelLogoyuKopyala(b.ep, ep);
       bolumJsonYaz(ep, ONERILER, oneriler);
       aracCiktisi("stil_oner.py", await animasyonAraci(this.b, "stil_oner.py", [ep], sinyal));
       this.kilitDenetle(sinyal);

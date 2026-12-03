@@ -34,10 +34,8 @@ const channel = {
   marka_paleti: { zemin: '#2B0130', krem: '#FEF6D4', kivilcim: '#FE5001' },
 };
 
-test('künye kutuları güvenli alandadır ve fitil D’ye yaklaşık 12 px kala durur', async (t) => {
+test('künye kutuları güvenli alandadır ve fitil D’ye yaklaşık 12 px kala durur', () => {
   const schedule = { fade, dur: 7, lines: [{ t0: 0.1, t1: 4 }] };
-  t.mock.method(globalThis, 'fetch', async () => ({ ok: true, json: async () => schedule }));
-  await marka.loadLogo();
   let fuse;
   let start;
   let end;
@@ -54,8 +52,10 @@ test('künye kutuları güvenli alandadır ve fitil D’ye yaklaşık 12 px kala
         actualBoundingBoxAscent: size * 0.4, actualBoundingBoxDescent: size * 0.3 };
     },
   };
-  const credit = marka.layoutCredit(ctx, channel);
-  assert.equal(marka.END_GROUND, '#2B0130');
+  const credit = marka.layoutCredit(ctx, channel, fade);
+  const otherCredit = marka.layoutCredit(ctx, { ...channel, marka_paleti: undefined }, fade);
+  assert.equal(credit.endGround, '#2B0130');
+  assert.equal(otherCredit.endGround, '#0b1019');
   function sample(time) {
     const boxes = marka.drawCredit(ctx, credit, frameAt(schedule, time), bounds, {}, null);
     assert.deepEqual(boxes.map(({ id }) => id), ['kunye-isaret', 'kunye', 'kunye-program']);

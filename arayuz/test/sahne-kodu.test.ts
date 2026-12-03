@@ -35,11 +35,12 @@ it.each([
   expect(() => sahneKoduDogrula({ ...kod, kapak_js: kod.kapak_js + "\nconst p = " + JSON.stringify(desen) + ";" })).toThrow(/kapak\.js/);
 });
 
-it("şablonu kabul eder, import istisnasını dosya ve birebir satırla sınırlar", () => {
-  expect(() => sahneKoduDogrula(kod)).not.toThrow();
-  expect(() => sahneKoduDogrula({ ...kod, kapak_js: kod.kapak_js.replace("import { sigdir }", "import {  sigdir }") })).toThrow(/import/);
-  expect(() => sahneKoduDogrula({ ...kod, sahne_js: kod.kapak_js + kod.sahne_js })).toThrow(/import/);
-  expect(() => sahneKoduDogrula({ ...kod, kapak_js: kod.kapak_js + "\nimport\n'./metin.js';" })).toThrow(/import/);
+it("başlıksız kapak imzasını kabul eder, eski imzayı ve içe aktarımı reddeder", () => {
+  const kapak_js = "export function drawCover(g, { profile, palette, style }) {}";
+  expect(() => sahneKoduDogrula({ ...kod, kapak_js })).not.toThrow();
+  expect(() => sahneKoduDogrula({ ...kod, kapak_js: "export function drawCover(g, title, profile) {}" })).toThrow(/drawCover/);
+  expect(() => sahneKoduDogrula({ ...kod, kapak_js: "import { sigdir } from './metin.js';\n" + kapak_js })).toThrow(/import/);
+  expect(() => sahneKoduDogrula({ ...kod, kapak_js: kapak_js + "\nimport\n'./metin.js';" })).toThrow(/import/);
 });
 
 it("200 KiB sınırını UTF-8 baytlarıyla uygular", () => {

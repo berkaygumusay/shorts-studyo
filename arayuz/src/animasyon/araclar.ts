@@ -138,7 +138,7 @@ export function geciciOnizlemeBolumu<T>(depo: string, is: (dizin: string) => Pro
     const gercekKok = fs.realpathSync(kok);
     const ep = path.join(gercekKok, "kanallar", "onizleme", "bolumler", "onizleme");
     fs.mkdirSync(ep, { recursive: true });
-    const betikler = ["factlint.py", "izgaracheck.py", "ortak.py", "motioncheck.py", "stil_oner.py", "stil_sec.py", "textcheck.mjs"];
+    const betikler = ["bindirme_kur.py", "katman.py", "factlint.py", "izgaracheck.py", "ortak.py", "motioncheck.py", "stil_oner.py", "stil_sec.py", "textcheck.mjs"];
     if (yapimOut !== undefined) {
       betikler.push("teslimcheck.py");
       // Tam yapım bütün kapılarını çalıştırır. Stüdyo gerçek karışımı OCR sonrasına bırakır.
@@ -150,7 +150,9 @@ export function geciciOnizlemeBolumu<T>(depo: string, is: (dizin: string) => Pro
       if (baytlar === null) throw new AnimasyonAracHatasi(`önizleme aracı okunamadı: ${betik}`);
       bolumDosyasiYaz(gercekKok, alt, baytlar);
     }
-    fs.cpSync(path.join(depo, "animasyon/profiller"), path.join(gercekKok, "animasyon/profiller"), { recursive: true });
+    for (const alt of ["animasyon/sablon", "montaj/font", "animasyon/profiller"]) {
+      fs.cpSync(path.join(depo, alt), path.join(gercekKok, alt), { recursive: true });
+    }
     fs.symlinkSync(path.join(depo, "animasyon/lemo-opuscar"), path.join(gercekKok, "animasyon/lemo-opuscar"));
     return is(ep);
   }, yapimOut);

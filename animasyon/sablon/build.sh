@@ -76,8 +76,7 @@ require() {
 }
 require nice node
 case $mode in
-    '') require ffmpeg ffprobe ;;
-    proxy|cover) require ffmpeg ;;
+    ''|proxy) require ffmpeg ffprobe ;;
 esac
 WORK=$(mktemp -d "$HERE/out/build.XXXXXX")
 
@@ -87,6 +86,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, sys.argv[1])
+from bindirme_kur import bolum_girdisi
 from ortak import calistir, onay_gecerli, profil, read_json
 from stil_sec import stil_gecerli
 
@@ -100,7 +100,7 @@ def main():
                 print(f"build: {gate}: {issue}", file=sys.stderr)
                 return 1
     source = profil(ep)
-    if source != read_json(ep / "script/kanal.json")["profil"]:
+    if source != read_json(bolum_girdisi(ep, Path("script/kanal.json")))["profil"]:
         print("build: script/kanal.json profil kopyası güncel değil", file=sys.stderr)
         return 1
     frame = source["kare"]
@@ -119,40 +119,68 @@ if [ -n "$mode" ] || [ "${DENEME:-0}" != 1 ]; then mkdir -p "$HERE/publish"; fi
 cd "$LIB"
 
 generate() { run node "$HERE/tools/gen_lines.mjs"; }
-still() { run node core/render/still.mjs "$HERE" --size "$SIZE" "$@"; }
-video() { run node core/render/video.mjs "$HERE" --workers 2 --size "$SIZE" "$@"; }
+BINDIRME="$WORK/bindirme"
+prepare() {
+    # Detect links in the episode inputs before gen_lines can overwrite lines.json.
+    tool bindirme_kur.py "$HERE" "$BINDIRME" --zamanlama-istege-bagli
+    generate
+    cp "$HERE/script/lines.json" "$BINDIRME/script/lines.json"
+}
+still() { tool katman.py kare "$HERE" "$BINDIRME" "$@"; }
+video() {
+    rate=$1
+    final=$2
+    shift 2
+    total=$(tool katman.py adet "$BINDIRME/script/lines.json" "$rate")
+    run node core/render/video.mjs "$HERE/sahne.html" --workers 2 --size "$SIZE" \
+        --fps "$rate" --kare-sayisi "$total" --out "$WORK/sahne.mp4"
+    run node core/render/video.mjs "$BINDIRME/bindirme.html" --workers 2 --size "$SIZE" \
+        --fps "$rate" --kare-sayisi "$total" --alfa --out "$WORK/bindirme.mov"
+    tool katman.py video "$WORK/sahne.mp4" "$WORK/bindirme.mov" "$final" "$total" "$SIZE" "$rate" "$@"
+}
 
 check() {
-    generate
+    prepare
     tool izgaracheck.py "$HERE"
     if [ -f "$HERE/research/facts.json" ]; then
         tool factlint.py "$HERE"
     else
         printf '%s\n' 'factlint: facts.json yok (deneme)'
     fi
-    run node "$A/textcheck.mjs" "$HERE"
-    printf '%s\n' 'check: ok'
+    if [ "$mode" = check ]; then
+        run node core/render/still.mjs "$HERE/sahne.html" 0.5 --size "$SIZE" --out "$WORK/check"
+    fi
+    run node "$A/textcheck.mjs" "$HERE" --bindirme "$BINDIRME"
 }
 
 make_cover() {
-    still 0 --q 'cover=1' --out "$WORK"
-    run ffmpeg -v error -y -threads 2 -i "$WORK/t_0.jpg" -threads 2 -frames:v 1 -q:v 2 "$WORK/cover.jpg"
+    still "$WORK" "$SIZE" 0 --kapak
 }
 
 case $mode in
-    check) check; exit 0 ;;
-    kare) generate; still "$@" --out "$HERE/review/kare"; exit 0 ;;
+    check)
+        check
+        printf '%s\n' 'check: ok'
+        exit 0
+        ;;
+    kare)
+        prepare
+        still "$WORK/kare" "$SIZE" "$@"
+        mkdir -p "$HERE/review/kare"
+        mv "$WORK/kare/"*.jpg "$HERE/review/kare/"
+        exit 0
+        ;;
     stil) tool stil_oner.py "$HERE"; exit 0 ;;
     proxy)
-        generate
-        video --fps 2 --out "$WORK/proxy.mp4"
+        prepare
+        video 2 "$WORK/proxy.mp4"
         tool motioncheck.py "$HERE" --video "$WORK/proxy.mp4"
         mv "$WORK/proxy.mp4" "$HERE/out/proxy.mp4"
         printf '%s\n' "$HERE/out/proxy.mp4"
         exit 0
         ;;
     cover)
-        generate
+        prepare
         make_cover
         mv "$WORK/cover.jpg" "$HERE/publish/cover.jpg"
         printf '%s\n' "$HERE/publish/cover.jpg"
@@ -161,14 +189,8 @@ case $mode in
 esac
 
 check
-video --fps "$FPS" --out "$WORK/video.mp4"
-
-# Grade into limited-range BT.709, with a closed two-second GOP and no edit list.
-VF="scale=in_range=full:in_color_matrix=bt601:out_range=tv:out_color_matrix=bt709:flags=accurate_rnd+full_chroma_int+full_chroma_inp,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709"
-GOP=$((2 * FPS))
-X264="-c:v libx264 -preset slow -crf 17 -maxrate 16M -bufsize 32M -g $GOP -keyint_min $GOP -sc_threshold 0 -bf 0 -profile:v high -level 4.1 -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -r $FPS"
-run ffmpeg -v error -y -threads 2 -i "$WORK/video.mp4" -an -vf "$VF" $X264 \
-    -threads 2 -filter_threads 2 -movflags +faststart -use_editlist 0 "$WORK/final.mp4"
+printf '%s\n' 'check: ok'
+video "$FPS" "$WORK/final.mp4" --review "$WORK/review-sahne.mp4"
 run "$PY" -B "$HERE/tools/kare_denetle.py" "$A" "$HERE" "$WORK/final.mp4"
 tool motioncheck.py "$HERE" --video "$WORK/final.mp4"
 
@@ -194,12 +216,13 @@ import json, sys
 with open(sys.argv[1], encoding="utf-8") as source:
     duration = json.load(source)["dur"]
 print(" ".join(f"{duration * (index + 0.5) / 12:.2f}" for index in range(12)))
-' "$HERE/script/lines.json")
-still $TIMES --out "$WORK/contact"
+' "$BINDIRME/script/lines.json")
+still "$WORK/contact" "$SIZE" $TIMES
 set --
 for t in $TIMES; do set -- "$@" "$WORK/contact/t_$t.jpg"; done
 run "$PY" -B core/render/sheet.py "$WORK/contact.jpg" "$@" --cols 6 --w 360
 mv "$WORK/cover.jpg" "$STAGE/publish/cover.jpg"
+mv "$WORK/review-sahne.mp4" "$HERE/review/sahne.mp4"
 if [ "${DENEME:-0}" = 1 ]; then
     mv "$STAGE/publish/final.mp4" "$STAGE/publish/cover.jpg" "$WORK/contact.jpg" "$HERE/review/"
     printf '%s\n' 'DENEME: yayınlanamaz (stil seçimi/metin onayı atlandı)'
@@ -208,4 +231,4 @@ fi
 for output in "$STAGE/publish/"*; do mv "$output" "$HERE/publish/"; done
 if [ -f "$STAGE/out/voice.wav" ]; then mv "$STAGE/out/voice.wav" "$HERE/out/voice.wav"; fi
 mv "$WORK/contact.jpg" "$HERE/review/contact.jpg"
-printf '%s\n' 'build: publish/final.mp4 · publish/cover.jpg · review/contact.jpg'
+printf '%s\n' 'build: publish/final.mp4 · publish/cover.jpg · review/sahne.mp4 · review/contact.jpg'

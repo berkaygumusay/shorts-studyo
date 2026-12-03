@@ -36,7 +36,7 @@ try {
     const canonical = fileURLToPath(new URL('../../../sablon/', import.meta.url));
     const expected = new Map([
       ['index.html', 'index.html'],
-      ...['main.js', 'metin.js', 'marka.js', 'yazi.js', 'zaman.js', 'plan.mjs']
+      ...['main.js', 'bindirme.js', 'kontrast.js', 'metin.js', 'marka.js', 'yazi.js', 'zaman.js', 'plan.mjs']
         .map(name => [`src/${name}`, `src/${name}`]),
       ['src/sahne.js', 'notr/sahne.js'], ['src/kapak.js', 'notr/kapak.js'],
     ]);

@@ -928,9 +928,17 @@ def test_ocr11_gecersiz_kip_json_hatasi(tmp_path, capsys, isaret, yol, kip):
     assert json.loads(capsys.readouterr().out)["hata"]
 
 
-def test_ocr11_referans_yalniz_kanonik_kod_ve_izinli_veri(tmp_path, capsys):
+@pytest.fixture
+def guncel_bid_ornegi(tmp_path):
     bolum = tmp_path / "bolum"
-    shutil.copytree(denetim.DEPO / "kanallar/before-it-drops/bolumler/deneme-kabul", bolum)
+    shutil.copytree(BID_ORNEK, bolum)
+    for alt in denetim.SABLON_DOSYALARI:
+        shutil.copyfile(denetim.SABLON / alt, bolum / alt)
+    return bolum
+
+
+def test_ocr11_referans_yalniz_kanonik_kod_ve_izinli_veri(tmp_path, capsys, guncel_bid_ornegi):
+    bolum = guncel_bid_ornegi
     (bolum / ".ajan-kodu").touch()
     (bolum / "src/fazla.js").write_text("throw Error('ajan')")
     hedef = tmp_path / "ref"
@@ -943,6 +951,7 @@ def test_ocr11_referans_yalniz_kanonik_kod_ve_izinli_veri(tmp_path, capsys):
     assert denetim.main(["--bolum", str(bolum)]) == 1
     rapor = json.loads(capsys.readouterr().out)
     assert rapor["gecit"] and rapor["nedenler"][0]["tur"] == "sablon_degismis"
+    assert rapor["nedenler"][0]["metin"] == "src/main.js"
     font = bolum / "fonts/Montserrat.ttf"
     font.unlink()
     font.symlink_to(hedef / "fonts/Montserrat.ttf")
@@ -971,9 +980,8 @@ def test_ocr11_texts_bulgulari_gecit_degildir(tmp_path, monkeypatch, capsys):
     assert [n["tur"] for n in rapor["nedenler"]] == ["onaysiz"]
 
 
-def test_ocr11_fark_gecis_siniri_ve_iki_gecisin_540_yedegi(tmp_path, monkeypatch, capsys):
-    bolum = tmp_path / "bolum"
-    shutil.copytree(BID_ORNEK, bolum)
+def test_ocr11_fark_gecis_siniri_ve_iki_gecisin_540_yedegi(guncel_bid_ornegi, monkeypatch, capsys):
+    bolum = guncel_bid_ornegi
     (bolum / ".ajan-kodu").touch()
     dosya = bolum / "script/lines.json"
     zamanlama = json.loads(dosya.read_text())
@@ -1023,9 +1031,8 @@ def test_ocr11_fark_gecis_siniri_ve_iki_gecisin_540_yedegi(tmp_path, monkeypatch
     ("narration-hook", True, "referans render okunamadı: narration-hook"),
     ("prog", False, "referans render okunamadı"),
 ])
-def test_ocr11_okunamayan_referans_kosulamadi(tmp_path, monkeypatch, capsys, kimlik, baska_okuma, hata):
-    bolum = tmp_path / "bolum"
-    shutil.copytree(BID_ORNEK, bolum)
+def test_ocr11_okunamayan_referans_kosulamadi(guncel_bid_ornegi, monkeypatch, capsys, kimlik, baska_okuma, hata):
+    bolum = guncel_bid_ornegi
     kutu = denetim.YaziKutusu(kimlik, "OVERLAY", (0.15, 0.15, 0.75, 0.35))
     monkeypatch.setattr(denetim, "video_bilgisi", lambda *_a, **_k: (14.4, [i / 30 for i in range(432)], 30))
     monkeypatch.setattr(denetim, "texts_kayitlari", lambda _b, zamanlar, *_a, **_k: [[kutu] for _ in zamanlar])

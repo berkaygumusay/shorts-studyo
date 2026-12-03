@@ -54,7 +54,7 @@ export function okunurYollar(asama: AjanAsamasi, isDizini: string | null, o: { k
   if (asama === "bid_sahne") return [
     j("research", "facts.json"), j("stil", "secim.json"), j("stil", "oneriler.json"),
     ...(o.sahne?.anlatimVar ? [j("script", "narration.json")] : []), j("script", "kanal.json"),
-    j("src", "sahne.js"), j("src", "kapak.js"), j("src", "main.js"),
+    j("src", "sahne.js"), j("src", "kapak.js"), j("src", "sahne-ana.js"),
     ...(o.sahne ? [o.sahne.stilDizini] : []),
   ];
   if (!ASAMA_ARACLARI[asama].includes("Read")) return [];

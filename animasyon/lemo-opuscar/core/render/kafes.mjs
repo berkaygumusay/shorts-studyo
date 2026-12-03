@@ -149,7 +149,7 @@ export function logBlockedLocalResource(message) {
 }
 
 // Serialized by Playwright. Keep the setter's stack inspection independent of page globals.
-function protectPage(origin) {
+function protectPage({ origin, slots }) {
   const { defineProperty, freeze, preventExtensions } = Object;
   const warn = console.warn.bind(console);
   const { captureStackTrace } = Error;
@@ -204,7 +204,7 @@ function protectPage(origin) {
   }
 
   let ready = false;
-  for (const name of ['TEXTS', 'render', 'DUR', 'READY', 'EV']) {
+  for (const name of slots) {
     let current;
     defineProperty(globalThis, name, {
       configurable: false, enumerable: true,
@@ -244,6 +244,7 @@ function protectPage(origin) {
     lock(globalThis, name, freeze(builtin));
   }
   if (globalThis.document?.fonts) lock(document, 'fonts', freeze(document.fonts));
+  if (globalThis.structuredClone) lock(globalThis, 'structuredClone', freeze(structuredClone));
   if (globalThis.requestAnimationFrame) lock(globalThis, 'requestAnimationFrame', freeze(requestAnimationFrame));
   if (globalThis.performance) {
     const clock = performance;
@@ -257,7 +258,7 @@ function protectPage(origin) {
   }
 }
 
-export async function cagePage(browser, origin, viewport) {
+export async function cagePage(browser, origin, viewport, { scene = false } = {}) {
   const context = await browser.newContext({ ...viewport, serviceWorkers: 'block', acceptDownloads: false });
   let firstPage;
   context.on('page', page => {
@@ -285,7 +286,8 @@ export async function cagePage(browser, origin, viewport) {
       return ws.close();
     });
   }
-  await context.addInitScript(protectPage, origin);
+  const slots = scene ? ['render', 'READY'] : ['TEXTS', 'render', 'DUR', 'READY', 'EV'];
+  await context.addInitScript(protectPage, { origin, slots });
   const page = await context.newPage();
   if (typeof context.routeWebSocket !== 'function') {
     const cdp = await context.newCDPSession(page);

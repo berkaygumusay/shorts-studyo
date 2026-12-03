@@ -362,8 +362,8 @@ test('kafes tarayıcı ayarları, ağ kuralları ve pencere kapatma', async t =>
     assert.deepEqual(options, { ...viewport, serviceWorkers: 'block', acceptDownloads: false });
     return context;
   };
-  let initScript;
-  context.addInitScript = async script => { initScript = script; };
+  let initScript, initArgs;
+  context.addInitScript = async (script, args) => { initScript = script; initArgs = args; };
   context.newPage = async () => { context.emit('page', page); return page; };
   let httpRoute, wsRoute;
   context.route = async (pattern, handler) => { assert.equal(pattern, '**/*'); httpRoute = handler; };
@@ -376,13 +376,14 @@ test('kafes tarayıcı ayarları, ağ kuralları ve pencere kapatma', async t =>
     console: { warn: message => warnings.push(message) },
   };
   runInNewContext(`
+    globalThis.structuredClone = value => value;
     globalThis.CanvasRenderingContext2D = class { fillText(text) { return text; } };
     globalThis.HTMLCanvasElement = class {
       getContext(type) { return type === '2d' ? new CanvasRenderingContext2D() : null; }
     };
     globalThis.OffscreenCanvas = class extends HTMLCanvasElement {};
   `, globals);
-  runInNewContext(`(${initScript})(${JSON.stringify(origin)})`, globals);
+  runInNewContext(`(${initScript})(${JSON.stringify(initArgs)})`, globals);
   assert.deepEqual(
     runInNewContext(
       '[typeof WebAssembly, typeof Worker, typeof SharedWorker, typeof SharedArrayBuffer].join(",")',
@@ -393,7 +394,7 @@ test('kafes tarayıcı ayarları, ağ kuralları ve pencere kapatma', async t =>
   const main = { filename: `${origin}/@film/src/main.js` };
   const scene = { filename: `${origin}/@film/src/sahne.js` };
   const cover = { filename: `${origin}/@film/src/kapak.js` };
-  runInNewContext('globalThis.TEXTS = () => "başlık"; globalThis.EV = [];', globals, main);
+  runInNewContext('globalThis.TEXTS = () => "başlık"; globalThis.render = time => time; globalThis.EV = [];', globals, main);
   runInNewContext('globalThis.TEXTS = null;', globals, scene);
   runInNewContext('globalThis.READY = true;', globals, cover);
   assert.equal(runInNewContext('TEXTS()', globals), 'başlık');
@@ -435,6 +436,13 @@ test('kafes tarayıcı ayarları, ağ kuralları ve pencere kapatma', async t =>
   assert.throws(() => runInNewContext('"use strict"; Array.prototype.push = () => 0;', globals, scene),
     { name: 'TypeError' });
   assert.equal(runInNewContext('[].push(TEXTS())', globals), 1);
+  assert.throws(() => runInNewContext('"use strict"; structuredClone = null;', globals, scene), { name: 'TypeError' });
+  runInNewContext('render = null; TEXTS = null; DUR = 20; READY = false;', globals, scene);
+  assert.deepEqual(warnings.slice(-4), ['render', 'TEXTS', 'DUR', 'READY'].map(name => `[kafes] korunan yuva: ${name}`));
+  assert.equal(runInNewContext('render(3)', globals), 3);
+  assert.equal(runInNewContext('TEXTS()', globals), 'başlık');
+  assert.equal(globals.DUR, 4);
+  assert.equal(globals.READY, true);
   for (const name of ['HTMLCanvasElement', 'OffscreenCanvas']) {
     assert.throws(() => runInNewContext(`(() => {
       const canvas = new ${name}();
@@ -820,8 +828,11 @@ test('kafesli gerçek şablon çizilir ve prototip/tuval örneği değişiklikle
     const { pixels, ...result } = await page.evaluate(() => {
       window.render(0.5);
       return {
-        pixels: document.querySelector('canvas').toDataURL(), boxes: window.TEXTS(0.5),
+        pixels: document.querySelector('canvas').toDataURL(),
+        sceneGlobals: ['TEXTS', 'DUR'].filter(key => key in window),
         font: [...document.fonts].find(face => face.family === 'Montserrat')?.status,
+        canvasReset: typeof CanvasRenderingContext2D.prototype.reset,
+        cloneWritable: Object.getOwnPropertyDescriptor(window, 'structuredClone').writable,
         patchError: window.patchError,
         arrayPatchError: window.arrayPatchError,
         contextPatchErrors: window.contextPatchErrors,
@@ -832,18 +843,62 @@ test('kafesli gerçek şablon çizilir ve prototip/tuval örneği değişiklikle
     closeServer();
   `;
   const vars = { ...executable, LEMO_KAFES: '1' };
-  const original = await run(source, [baseline], vars);
+  const original = await run(source, [path.join(baseline, 'sahne.html')], vars);
   if (chromiumMissing(t, original)) return;
   assert.equal(original.code, 0, original.stderr);
   const reference = JSON.parse(original.stdout);
-  assert.ok(reference.boxes.some(box => box.id === 'narration-hook'), original.stdout);
+  assert.deepEqual(reference.sceneGlobals, []);
   assert.equal(reference.font, 'loaded');
-  const changed = await run(source, [patched], vars);
+  assert.equal(reference.canvasReset, 'function');
+  assert.equal(reference.cloneWritable, false);
+  const changed = await run(source, [path.join(patched, 'sahne.html')], vars);
   assert.equal(changed.code, 0, changed.stderr);
   assert.deepEqual(JSON.parse(changed.stdout), {
     ...reference, patchError: 'TypeError', arrayPatchError: 'TypeError',
     contextPatchErrors: Array.from({ length: 2 }, () => ({ error: 'TypeError', canvasExtensible: false })),
   });
+});
+
+test('ayrı bindirme sayfalarının sunucu günlüğünde ajan modülleri yoktur', async t => {
+  if (!await local(t)) return;
+  const executable = await browserEnv(t);
+  if (!executable) return;
+  const ep = await templateEpisode(t);
+  const dir = await mkdtemp(path.join(tmpdir(), 'lemo-overlay-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const overlay = path.join(dir, 'bindirme');
+  execFileSync(path.resolve(root, '.venv/bin/python'), ['-B',
+    path.join(repo, 'animasyon/araclar/bindirme_kur.py'), ep, overlay]);
+
+  const { server, port } = await serve(overlay, 0, overlay, false);
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const requests = [];
+  server.on('request', req => requests.push(req.url));
+  const result = await run(`
+    import assert from 'node:assert/strict';
+    import { chromium } from 'playwright-core';
+    import { EXE } from ${JSON.stringify(new URL('./browser.mjs', import.meta.url).href)};
+    const browser = await chromium.launch({ executablePath: EXE });
+    try {
+      const page = await browser.newPage({ viewport: { width: 1080, height: 1920 } });
+      for (const entry of ['bindirme.html', 'bindirme-kapak.html']) {
+        await page.goto(process.argv[1] + '/' + entry);
+        await page.waitForFunction(() => window.READY);
+        const boxes = await page.evaluate(() => window.TEXTS(0.5).map(box => box.id));
+        assert.ok(boxes.includes(entry === 'bindirme.html' ? 'narration-hook' : 'cover-title'));
+        const alpha = await page.locator('canvas').evaluate(canvas =>
+          canvas.getContext('2d').getImageData(0, 0, 1, 1).data[3]);
+        assert.equal(alpha, 0);
+      }
+    } finally {
+      await browser.close();
+    }
+  `, [`http://127.0.0.1:${port}`], executable);
+  if (chromiumMissing(t, result)) return;
+  assert.equal(result.code, 0, result.stderr);
+  assert.ok(requests.includes('/src/bindirme.js'), requests.join(', '));
+  assert.ok(requests.includes('/bindirme-kapak.html'), requests.join(', '));
+  assert.ok(requests.every(url => !/\/(sahne|kapak)\.js(?:$|\?)/.test(url)), requests.join(', '));
 });
 
 test('CSP dinamik kod derlemeyi, data modülünü ve çerçeve yüklemesini engeller', async t => {

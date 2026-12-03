@@ -1,7 +1,7 @@
 // Placeholder scene. Replace this function with the episode's researched, code-drawn scene.
 export const DEFAULT_PALETTE = { zemin: '#182338', murekkep: '#f5ecdd', vurgu: '#ffbd59' };
 
-export function drawScene(g, { frame, profile, palette }) {
+export function drawScene(g, { frame, profile, palette, style }) {
   const { kare: { w, h }, nesne_bandi: band } = profile;
   const height = band.y1 - band.y0;
   const shot = Math.floor(frame.t / 2);

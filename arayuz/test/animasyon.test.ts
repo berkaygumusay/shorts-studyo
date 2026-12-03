@@ -44,7 +44,7 @@ const OKUNUS = {
 };
 const SAHNE = {
   sahne_js: "export const DEFAULT_PALETTE = {};\nexport function drawScene(g, { frame, profile, palette }) {}\n",
-  kapak_js: "export function drawCover(g, title, profile) {}\n",
+  kapak_js: "export function drawCover(g, { profile, palette, style }) {}\n",
   notlar: [],
 };
 
@@ -181,6 +181,7 @@ async function bolumAc(ek: Senaryo = {}, ses?: string, buildHatalari = 0, yapim?
           fs.writeFileSync(path.join(onizleme, "publish/final.mp4"), "sessiz");
           fs.writeFileSync(path.join(onizleme, "publish/cover.jpg"), "kapak");
           fs.writeFileSync(path.join(onizleme, "review/contact.jpg"), "contact");
+          fs.writeFileSync(path.join(onizleme, "review/sahne.mp4"), "sahne");
         }
         return BASARILI;
       }
@@ -353,12 +354,12 @@ describe("§4.24 bölüm üretimi", () => {
     expect(ajan.cagrilar.map(({ asama }) => asama)).toEqual(["bid_seri", "bid_arastirma", "bid_stil", "bid_sahne", "bid_metin"]);
     expect(ajan.cagrilar.find(({ asama }) => asama === "bid_sahne")).toMatchObject({
       girdi: { stil_kilavuzu: { "STYLE.md": "Fırça kılavuzu" }, dosyalar: {
-        "src/main.js": expect.any(String), "script/narration.json": expect.any(String),
+        "src/sahne-ana.js": expect.any(String), "script/narration.json": expect.any(String),
       } },
     });
     expect(ajaniCalistir.mock.calls.find(([istek]) => istek.asama === "bid_sahne")?.[0].okunur).toEqual([
       ...["research/facts.json", "stil/secim.json", "stil/oneriler.json", "script/narration.json", "script/kanal.json",
-        "src/sahne.js", "src/kapak.js", "src/main.js"].map((alt) => path.join(ep, alt)),
+        "src/sahne.js", "src/kapak.js", "src/sahne-ana.js"].map((alt) => path.join(ep, alt)),
       path.join(depo, "animasyon/lemo-opuscar/styles/ink-wash"),
     ]);
     const komutlar = calistir.mock.calls.map(([, args]) => args);

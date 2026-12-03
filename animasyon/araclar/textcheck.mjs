@@ -1,5 +1,7 @@
-// Kullanım: node textcheck.mjs <EP> [--step 0.1] — metin kutularını ve çakışmaları denetler.
+// Kullanım: node textcheck.mjs <EP> [--step 0.1] [--bindirme <dizin>] — metin kutularını ve çakışmaları denetler.
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -50,20 +52,17 @@ async function main(args) {
   try {
     options = parseArgs({ args, allowPositionals: true, options: {
       help: { type: 'boolean', short: 'h' }, step: { type: 'string', default: '0.1' },
+      bindirme: { type: 'string' },
     } });
   } catch (error) {
     console.error(error.message);
   }
   const step = Number(options?.values.step);
   if (!options || options.values.help || options.positionals.length !== 1 || !Number.isFinite(step) || step <= 0) {
-    console.error('Kullanım: node textcheck.mjs <EP> [--step 0.1]');
+    console.error('Kullanım: node textcheck.mjs <EP> [--step 0.1] [--bindirme <dizin>]');
     return 2;
   }
   const dir = path.resolve(options.positionals[0]);
-  if (!fs.existsSync(path.join(dir, 'index.html'))) {
-    console.error(`index.html yok: ${dir}`);
-    return 2;
-  }
   let engine;
   try {
     engine = await import(pathToFileURL(path.resolve(LIB, 'core/render/page.mjs')).href);
@@ -71,11 +70,18 @@ async function main(args) {
     console.error(`textcheck çalışmadı: ${error.message}`);
     return 2;
   }
-  let browser;
+  let browser, temp;
   try {
     const config = loadProfile(dir);
     const { w, h } = config.kare;
-    const demo = await engine.openDemo(dir, { w, h, gl: false });
+    let overlay = options.values.bindirme;
+    if (!overlay) {
+      temp = fs.mkdtempSync(path.join(tmpdir(), 'bid-textcheck-'));
+      overlay = path.join(temp, 'bindirme');
+      execFileSync(path.join(LIB, '.venv/bin/python'), ['-B', fileURLToPath(new URL('bindirme_kur.py', import.meta.url)),
+        dir, overlay], { stdio: 'inherit' });
+    }
+    const demo = await engine.openDemo(path.join(overlay, 'bindirme.html'), { w, h, gl: false });
     browser = demo.browser;
     const samples = await demo.page.evaluate((interval) => {
       const duration = window.DUR;
@@ -125,11 +131,13 @@ async function main(args) {
       await browser?.close();
     } finally {
       engine.closeServer();
+      if (temp) fs.rmSync(temp, { recursive: true, force: true });
     }
   }
 }
 
-if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) &&
+    pathToFileURL(fs.realpathSync(process.argv[1])).href === import.meta.url) {
   try {
     process.exitCode = await main(process.argv.slice(2));
   } catch (error) {

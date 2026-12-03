@@ -18,7 +18,7 @@ const CSP = [
 const STYLE_SUGGESTIONS = 'stil/oneriler.json';
 // The episode template loads these alongside its top-level src modules and fonts.
 const FILM_FILES = new Set([
-  'index.html', 'script/lines.json', 'script/kanal.json', 'script/narration.json',
+  'index.html', 'sahne.html', 'kapak-sahne.html', 'script/lines.json', 'script/kanal.json', 'script/narration.json',
   'events.json', 'stil/secim.json', STYLE_SUGGESTIONS,
 ]);
 function filmPathAllowed(relative) {
@@ -27,18 +27,19 @@ function filmPathAllowed(relative) {
     (/^src\/[^/]+\.m?js$/.test(relative) && !relative.endsWith('.test.mjs'));
 }
 
-export function pageURL(root, port, dir, caged = KAFES) {
-  if (caged) return `http://127.0.0.1:${port}${MOUNT}index.html`;
+export function pageURL(root, port, dir, caged = KAFES, entry = 'index.html') {
+  if (caged) return `http://127.0.0.1:${port}${MOUNT}${entry}`;
   const abs = path.resolve(dir), rel = path.relative(root, abs);
-  if (rel.startsWith('..') || path.isAbsolute(rel)) { filmDir = abs; return `http://127.0.0.1:${port}${MOUNT}index.html`; }
-  return `http://127.0.0.1:${port}/${rel.split(path.sep).map(encodeURIComponent).join('/')}/index.html`;
+  if (rel.startsWith('..') || path.isAbsolute(rel)) { filmDir = abs; return `http://127.0.0.1:${port}${MOUNT}${entry}`; }
+  return `http://127.0.0.1:${port}/${rel ? rel.split(path.sep).map(encodeURIComponent).join('/') + '/' : ''}${entry}`;
 }
 // URL path → file on disk; outside the root / decoding failure / contains NUL returns { status }
 export function resolveRequest(root, url, episodeDir, caged = KAFES) {
   let u; try { u = decodeURIComponent(url.split('?')[0].split('#')[0]); } catch { return { status: 400 }; }
   if (u.includes('\0')) return { status: 400 };
   if (caged) return resolveCagedRequest(root, u, episodeDir);
-  const [base, rest] = filmDir && u.startsWith(MOUNT) ? [filmDir, u.slice(MOUNT.length)] : [root, u];
+  const mounted = episodeDir ?? filmDir;
+  const [base, rest] = mounted && u.startsWith(MOUNT) ? [mounted, u.slice(MOUNT.length)] : [root, u];
   const p = path.resolve(base, '.' + path.sep + rest.replace(/^\/+/, ''));
   if (p !== base && !p.startsWith(base + path.sep)) return { status: 403 };
   return { path: p };
@@ -105,8 +106,8 @@ export function serve(root, port = 0, episodeDir, caged = KAFES) {
         });
       } catch { send(400, 'bad request'); }
     });
+    s.once('error', reject);
     if (caged) {
-      s.once('error', reject);
       s.on('connect', (_, socket) => socket.destroy());
       s.on('upgrade', (_, socket) => socket.destroy());
     }

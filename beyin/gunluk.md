@@ -2,6 +2,16 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-12-03 — [BID] Sahne ve bindirme ayrı render ediliyor
+
+- Sahne, kapak ve şeffaf bindirme için ayrı sayfalar eklendi. FFmpeg aynı kare sayısı ve profille render edilen katmanları birleştiriyor. Stüdyo yapım sonunda `review/sahne.mp4` dosyasını da bölüme taşıyor.
+- Mevcut fark OCR'ı için nötr referans girişi korunuyor. Temel HEAD `983f6f5`. Uygulama ve doğrulama ayrıntıları [katman raporunda](../.superpowers/codex/katman-rapor.md).
+
+## 2026-12-03 — [BID] Şablon bindirmesi sahneden ayrıldı
+
+- Sahne dondurulmuş girdi kopyalarıyla ekran dışı tuvale çiziliyor. Şablon ana bağlamı sıfırlayıp sahneyi aktarıyor, ardından sönmeyi ve bindirmeyi kendi verileriyle çiziyor. Künye yerleşimi çağrılar arasında durum paylaşmıyor.
+- Geçici test bölümleri güncel kanonik dosyalarla hazırlanıyor. Gerçek Chromium doğrulaması yerel izin engeli nedeniyle bekliyor. [Bölüm şablonu](../animasyon/sablon/README.md)
+
 ## 2026-12-03 — [BID] ocr11b fark OCR güvenlik denetimi
 
 - Fark OCR'ı örtmeyi aynı kare ve aynı kutuda denetliyor. Görünür anlatım penceresinde hiç okunmayan veya tümüyle boş referans, denetimi çıkış 2 ile durduruyor.
