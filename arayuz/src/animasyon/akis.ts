@@ -8,9 +8,10 @@ import { Bulunamadi, Cakisma, GecersizGirdi, Kilitli } from "../hatalar.js";
 import { ekJsonOku } from "../is-ekleri.js";
 import type { OlayYayini, Sira } from "../sira.js";
 import { adGecerli, gercekYol } from "../yollar.js";
-import { acikSinif, bolumOku, bolumlerKoku, type AnimasyonKanali } from "./bolumler.js";
+import { acikSinif, bolumOku, bolumlerKoku, slug, type AnimasyonKanali } from "./bolumler.js";
 import { animasyonAraci, type AracOrtami } from "./araclar.js";
 import { BolumUretimi } from "./bolum-uretimi.js";
+import { PaBolumUretimi } from "./pa-bolum-uretimi.js";
 import { ONER_HATASI_AZAMI, OnerCiktisi, OnerKaydi, SeriKaydi, SeriPlani, SeriSorulari, type SeriGirdisi } from "./semalar.js";
 
 type Oner = z.infer<typeof OnerKaydi>;
@@ -42,11 +43,6 @@ function atomikYaz(yol: string, kayit: Oner | Seri): void {
   }
 }
 
-function slug(metin: string, yedek: string): string {
-  return metin.toLowerCase().replace(/ı/g, "i").normalize("NFKD").replace(/\p{M}/gu, "")
-    .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || yedek;
-}
-
 function kesinTarih(oneri: Oner["oneriler"][number]): boolean {
   // Muhafazakâr gruplama: aynı alanın alt alan adları ayrı kaynak sayılmaz.
   const alanlar = new Set(oneri.kaynaklar.map(({ url }) => new URL(url).hostname.replace(/\.+$/, "").split(".").slice(-2).join(".")));
@@ -75,9 +71,11 @@ export class AnimasyonAkisi {
   private readonly seriler = new Map<string, Seri>();
   private readonly islenenOnaylar = new Set<string>();
   readonly bolum: BolumUretimi;
+  readonly pa: PaBolumUretimi;
 
   constructor(private readonly b: Bagimliliklar) {
     this.bolum = new BolumUretimi(b);
+    this.pa = new PaBolumUretimi(b);
   }
 
   private kok(kanal: AnimasyonKanali): string {
@@ -287,7 +285,7 @@ export class AnimasyonAkisi {
 
   private bolumEslesiyor(kanal: AnimasyonKanali, bolum: string, sinif: string): boolean {
     try {
-      return bolumOku(kanal, this.kok(kanal), bolum).sinif === sinif;
+      return bolumOku(kanal, this.kok(kanal), bolum, "bid").sinif === sinif;
     } catch {
       return false;
     }

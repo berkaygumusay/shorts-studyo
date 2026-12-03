@@ -9,7 +9,8 @@
    "dil": "en",
    "diller": ["en"],
    "uretim_turu": "animasyon",
-   "logo": null,
+   "akis": "bid",
+   "logo": "/api/kanal/before-it-drops/logo",
    "renkler": {"zemin": "#2B0130", "krem": "#FEF6D4", "kivilcim": "#FE5001"}
   },
   {
@@ -20,6 +21,7 @@
    "dil": "en",
    "diller": ["en"],
    "uretim_turu": "kesit",
+   "akis": null,
    "logo": "/api/kanal/easter-egg-lab/logo",
    "renkler": {}
   },
@@ -31,6 +33,7 @@
    "dil": "tr",
    "diller": ["tr"],
    "uretim_turu": "animasyon",
+   "akis": "pa",
    "logo": null,
    "renkler": {"etiket": "#c4472f", "yazi": "#f3ead8"}
   }

@@ -16,7 +16,7 @@ export type AracOrtami = {
 };
 
 const PYTHON = "animasyon/lemo-opuscar/.venv/bin/python";
-type Betik = "yeni_bolum.py" | "factlint.py" | "stil_oner.py" | "stil_sec.py" | "tts_cartesia.py" | "karistir.sh" | "muzik_sec.py";
+type Betik = "yeni_bolum.py" | "factlint.py" | "stil_oner.py" | "stil_sec.py" | "tts_cartesia.py" | "karistir.sh" | "muzik_sec.py" | "pa/songsync.py";
 const Saniye = z.number().min(0.001).max((2 ** 31 - 1) / 1000);
 const AracAyari = z.object({ animasyon: z.object({
   kafes_sure_sn: Saniye.catch(900),
@@ -28,6 +28,10 @@ export class AnimasyonAracHatasi extends Error {}
 export async function animasyonAraci(b: AracOrtami, betik: Betik, argv: string[], sinyal: AbortSignal) {
   const dosya = path.join(b.depo, "animasyon/araclar", betik);
   if (betik === "karistir.sh") return kafesliArac(b, "/bin/sh", [dosya, ...argv], b.depo, sinyal);
+  if (betik === "pa/songsync.py") {
+    const komut = ["-n", "15", "uv", "run", "--python", "3.12", "--with", "librosa", "--with", "numpy", "--with", "soundfile", "python"];
+    return kafesliArac(b, "nice", [...komut, dosya, ...argv], b.depo, sinyal, "songsync.py");
+  }
   const komut = path.join(b.depo, PYTHON);
   try {
     fs.accessSync(komut, fs.constants.X_OK);
@@ -49,10 +53,9 @@ export function bolumBuild(b: AracOrtami, ep: string, argv: BuildArgumanlari, si
   return kafesliArac(b, "/bin/sh", [path.join(ep, "build.sh"), ...argv], ep, sinyal);
 }
 
-async function kafesliArac(b: AracOrtami, komut: string, argv: string[], cwd: string, sinyal: AbortSignal) {
+async function kafesliArac(b: AracOrtami, komut: string, argv: string[], cwd: string, sinyal: AbortSignal, betik = path.basename(argv[0]!)) {
   sinyal.throwIfAborted();
   const ayar = AracAyari.safeParse(bolumJsonOku(b.depo, "ayar.json")).data?.animasyon;
-  const betik = path.basename(argv[0]!);
   // Render'ın done satırı süreyi durdurmaz. Çalıştırıcı liderin ve stdio'nun kapanışını bekler.
   const sure = AbortSignal.timeout(Math.floor((ayar?.yapim_azami_sn ?? 3600) * 1000));
   const birlesik = AbortSignal.any([sinyal, sure]);

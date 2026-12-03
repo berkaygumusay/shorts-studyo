@@ -11,6 +11,7 @@
   "araclar": "animasyon/araclar",
   "format": {"genislik": 1080, "yukseklik": 1920, "fps": 30, "azami_sure_sn": 59},
   "animasyon_profili": "animasyon/profiller/shorts-reels.json",
+  "animasyon": {"akis": "bid"},
   "ses": {"anlatim": "cartesia", "muzik": "yerel-kitaplik-lisansli"},
   "siniflar": {
     "film-dizi": {"program_adi": "Before the Premiere", "acik": true},
@@ -22,6 +23,6 @@
   },
   "kapanis_kunyesi": "Before It Drops",
   "marka_paleti": {"zemin": "#2B0130", "krem": "#FEF6D4", "kivilcim": "#FE5001"},
-  "marka": {"logo": "bilinmiyor (aday seçimi bekliyor)", "logo_yazisi": "BID", "kapak": "bilinmiyor (aday seçimi bekliyor)"},
+  "marka": {"logo": "marka/logo/son/before_it_drops_logo_800_youtube_avatar.png", "logo_yazisi": "BID", "kapak": "bilinmiyor (aday seçimi bekliyor)"},
   "yayin": {"youtube": "yalnız açık istekle, Gizli", "instagram": "paket; paylaşımı kullanıcı yapar"}
 }

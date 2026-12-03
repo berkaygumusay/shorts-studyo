@@ -2,6 +2,16 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-12-04 — [PA][BID] PA-1b bölüm ve kanal sözleşmesi
+
+- Kanal akışı, birleşik şarkı künyesi, PA liste satırı ve yerel vuruş sesi Frontend 2 sözleşmesiyle eşleştirildi. BID bölüm ayrıntısına `akis` eklendi. PA-2 doğrulama sırası ve uçları API sözleşmesine işlendi.
+- `arka/is-sil` çalışma ağacında temel commit `065fe28`. PA bayrağı varsayılan olarak kapalı. Üç hedef dosyada 102 test ve TypeScript denetimi geçti. [PA-1b raporu](../.superpowers/codex/pa1b-rapor.md)
+
+## 2026-12-04 — [PA] Stüdyo sunucu iskeleti
+
+- PA ve BID akışları kanal verisinde ayrıldı. PA-1, sınıfsız bölüm açma, yayın numarası, yerel şarkı alma, vuruş haritası ve eski bölümlerin salt okunur görünümünü ekledi. PA uçları iç ayarla açılıyor ve varsayılan kapalı.
+- `arka/is-sil` çalışma ağacında temel commit `065fe28`. Araştırma, metin, ses ve yapım sonraki aşamalara ayrıldı. [PA-1 uygulama ve doğrulama raporu](../.superpowers/codex/pa1-rapor.md)
+
 ## 2026-12-04 — [PA][ortak] Plak Arkası Stüdyo sözleşmesi
 
 - §4.24 Plak Arkası sözleşmesi kullanıcı onayıyla yazıldı (B12, `plak_arkasi`; henüz uygulanmadı): bölüm açma ve yayın no, şarkı dosyası, vuruş haritası, olgular ve salt okuma web izinli bağımsız doğrulama, okuma bütçesi, kontroller, paket (YouTube yok), eski bölümler. Kılavuz sapması (katman ayrımı) `07-kararlar.md` ve PA `kararlar.md` içinde.

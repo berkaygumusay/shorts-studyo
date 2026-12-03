@@ -14,6 +14,7 @@
  "motor": "animasyon/lemo-opuscar",
  "araclar": "animasyon/araclar/pa",
  "animasyon_profili": "animasyon/profiller/reels-tr.json",
+ "animasyon": {"akis": "pa"},
  "ses": {
   "anlatim": "cartesia",
   "muzik": "yok",
@@ -21,7 +22,8 @@
  },
  "seri_kunyesi": "kanallar/plak-arkasi/marka/kimlik/seri.json",
  "marka": {
-  "logo": "kanallar/plak-arkasi/marka/logo/ (kod: logo.js, index.html)",
+  "logo": null,
+  "_logo_notu": "bilinmiyor: onaylı profil fotoğrafı dosyası depoda yok; video sonu logosu kodla çizilir (marka/logo/logo.js)",
   "video_sonu": "kanallar/plak-arkasi/marka/logo/plak-arkasi_video-sonu.jpg"
  },
  "marka_renkleri": {

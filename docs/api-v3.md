@@ -294,7 +294,7 @@ Anahtar, `kisa_ad` küçük harfe çevrilip `[a-z0-9]` dışındaki diziler `-` 
 Tasarım: `docs/superpowers/specs/2026-11-30-cok-kanal-design.md`. Sunucu birden çok kanala üretim yapar; kanal adı, @kullanıcı adı, logo, dil ve yayın değerleri yalnız `kanallar/<kimlik>/kanal.json`'dan okunur (kodda sabit yok).
 
 **`kanal.json` şeması (kesinleşen):**
-`{kimlik, ad, kullanici_adi: string|null, platformlar: ("youtube-shorts"|"instagram-reels")[], dil, diller: string[], uretim_turu: "kesit"|"animasyon", marka: {logo: <kanal klasörüne göreli yol>|null, renkler: {<ad>: "#RRGGBB"}}, yayin: {youtube_kanal_kimligi: string|null, sabit_hashtag: string[], kategori: string, cocuklara_ozel: boolean}, kesit?: {kokler: {isler, inceleme, kuyruk, kesif, islenen}}, animasyon?: {motor, araclar, profil, siniflar?: {<sinif>: {program_adi, acik}}}}`. Bilinmeyen alan korunur ama kullanılmaz. Geçersiz `kanal.json` o kanalı listeden düşürür (sunucu açılışı düşmez; uyarı).
+`{kimlik, ad, kullanici_adi: string|null, platformlar: ("youtube-shorts"|"instagram-reels")[], dil, diller: string[], uretim_turu: "kesit"|"animasyon", marka: {logo: <kanal klasörüne göreli yol>|null, renkler: {<ad>: "#RRGGBB"}}, yayin: {youtube_kanal_kimligi: string|null, sabit_hashtag: string[], kategori: string, cocuklara_ozel: boolean}, kesit?: {kokler: {isler, inceleme, kuyruk, kesif, islenen}}, animasyon?: {motor, araclar, profil, akis?: "bid"|"pa", siniflar?: {<sinif>: {program_adi, acik}}}}`. Bilinmeyen alan korunur ama kullanılmaz. Geçersiz `kanal.json` o kanalı listeden düşürür (sunucu açılışı düşmez; uyarı).
 - Easter Egg Lab: `kanallar/easter-egg-lab/kanal.json` (`uretim_turu: "kesit"`). **1. adımda dosyalar taşınmaz:** `kesit.kokler` bugünkü depo kökü yollarını gösterir (`isler`, `inceleme`, …), böylece motor, beceriler ve testler bozulmaz. Fiziksel taşıma (tasarımdaki `kanallar/easter-egg-lab/` altına) ayrı ve geri alınabilir bir adımdır (2 Ara, ana oturum kararı: sonraya).
 - Sabit hashtag, kategori ve çocuklara özel işareti `kanal.json > yayin`'dan, yayın dili `kanal.json > dil`'den okunur. `ayar.json` ortak motor ayarlarını ve YouTube kotasını taşır.
 
@@ -304,7 +304,7 @@ Tasarım: `docs/superpowers/specs/2026-11-30-cok-kanal-design.md`. Sunucu birden
 - Yazma sırası ortaktır. `kuyruk` görünümünde seçili kanalın öğeleri yer alır ve her satır `kanal` taşır. Animasyon kanallarında kuyruk şimdilik boştur.
 
 **Uçlar:**
-- `GET /api/kanallar` → `kanallar.json` `{varsayilan, kanallar: [{kimlik, ad, kullanici_adi, platformlar, dil, diller, uretim_turu, logo: "/api/kanal/<kimlik>/logo"|null, renkler}]}`. Geçerli varsayılan bulunamazsa `varsayilan: null`.
+- `GET /api/kanallar` → `kanallar.json` `{varsayilan, kanallar: [{kimlik, ad, kullanici_adi, platformlar, dil, diller, uretim_turu, akis: "bid"|"pa"|null, logo: "/api/kanal/<kimlik>/logo"|null, renkler}]}`. Kesit kanallarında `akis: null`. Akışı belirtilmeyen sınıflı animasyon kanalında `akis: "bid"`. Geçerli varsayılan bulunamazsa `varsayilan: null`.
 - `GET /api/kanal/:kimlik/logo` → PNG/JPEG/SVG. Kimlik URL'den alınır. `kanal.json > marka.logo` kanal klasörüne, EEL'de depo köküne görelidir. Eksik, geçersiz veya bağlı dosya 404 döner.
 - `GET /api/durum` gövdesine `kanal` (seçili kimlik).
 
@@ -320,7 +320,7 @@ Hat: `beyin/hatlar/animasyon.md` (bölüm klasörü, araçlar, çıkış kodlar�
   - `sorular`: `string[]` (1–2 soru metni). Yanıtlar aynı uca ikinci POST ile: `{sinif, etkinlik, kapsam: {<soru metni>: <yanıt>}}`; sunucu aynı seriyi sürdürüp planı üretir.
   - Dil: bu sürümde tek dil (kanal `dil`); çok dil için seri POST'una ileride isteğe bağlı `dil` eklenir.
 - `GET /api/bolumler` (kanala bağlı) → `{bolumler: [{bolum, seri, sinif, karakter, asama, durum, guncelleme}]}` (en yeni önce).
-- `GET /api/bolum/:bolum` → `{bolum, kanal, sinif, asama, durum, adimlar, stil: {oneriler, secim}, metin: {narration, okunus, sha: string | null, sha_girdileri: string[], ucret: {ucretli_karakter, onbellek_karakter, tahmini_tutar: {deger, para_birimi} | null} | null}, medya}`. `okunus`, ayrıştırılmış `script/say.json` içeriğidir (`{<satır kimliği>: string | {say?: string, speed?: number, emotion?: string}}`) ve dosya yoksa `null` döner. `sha_girdileri` özetin dosyalarını sırayla listeler (`script/narration.json`, varsa `script/say.json`). Özet, anlatımın ham baytlarını, bir NUL baytını ve varsa telaffuzun ham baytlarını sırayla birleştirir. Geçersiz veya okunamayan `say.json` için `okunus`, `sha` ve `ucret` `null`, `sha_girdileri` `[]`, metin adımı `hata` döner ve onay reddedilir. Olaylar `GET /api/bolum/:bolum/olaylar` üzerinden izlenir (SSE, §3 ve §4.19 kuralları).
+- `GET /api/bolum/:bolum` → `{bolum, kanal, akis: "bid", sinif, asama, durum, adimlar, stil: {oneriler, secim}, metin: {narration, okunus, sha: string | null, sha_girdileri: string[], ucret: {ucretli_karakter, onbellek_karakter, tahmini_tutar: {deger, para_birimi} | null} | null}, medya}`. `okunus`, ayrıştırılmış `script/say.json` içeriğidir (`{<satır kimliği>: string | {say?: string, speed?: number, emotion?: string}}`) ve dosya yoksa `null` döner. `sha_girdileri` özetin dosyalarını sırayla listeler (`script/narration.json`, varsa `script/say.json`). Özet, anlatımın ham baytlarını, bir NUL baytını ve varsa telaffuzun ham baytlarını sırayla birleştirir. Geçersiz veya okunamayan `say.json` için `okunus`, `sha` ve `ucret` `null`, `sha_girdileri` `[]`, metin adımı `hata` döner ve onay reddedilir. Olaylar `GET /api/bolum/:bolum/olaylar` üzerinden izlenir (SSE, §3 ve §4.19 kuralları).
 - `tahmini_tutar`: `ucretli_karakter` × `ayar.json > seslendir.cartesia_karakter_ucreti` (`{deger_1000_karakter, para_birimi}`; kullanıcının girdiği, doğrulanmamış fiyat). Ayar yoksa `null` (tutar uydurulmaz; arayüz yalnız karakter sayısını gösterir).
 - Akış adımları (sunucu yürütür, yazma sırasıyla): araştırma (ajan → `research/facts.json`; her olgu en az iki bağımsız alan adı, `factlint`) → stil önerisi (ajan → `stil/oneriler.json`, `stil_oner.py` ile 3 örnek kare) → **kapı 2** → sahne kodu (`bid_sahne`, aşağıda) → metin (ajan → `script/narration.json`) → ücret tahmini (`tts_cartesia.py tahmin`) → **kapı 3** → ses (`tts_cartesia.py`) → zamanlama (`gen_lines`) → müzik (`muzik_sec.py`, kanal içinde tekrar yasağı) → `build.sh` → `karistir.sh` → paket.
 - `POST /api/bolum/:bolum/stil` `{id}` → 200 (**kapı 2**; `stil/secim.json`, `secen` = "kullanici").
@@ -341,11 +341,13 @@ Hat: `beyin/hatlar/animasyon.md` (bölüm klasörü, araçlar, çıkış kodlar�
 - Animasyon araçlarında `ayar.json > animasyon.yapim_azami_sn` (varsayılan 3600 sn) Stüdyo'nun dış zaman sınırıdır. Render `done` yazsa veya araç lideri çıkıp stdio açık kalsa bile süre işler. Zaman aşımında Stüdyo süreç grubunu sonlandırır ve `AnimasyonAracHatasi` döndürür. Şablonun `build.sh` betiğinde her video ve kare render'ı ayrıca kendi süreç grubunda izlenir.
 - Kesin kurallar: Cartesia yalnız kapı 3'ten sonra; testler ağa çıkmaz, ücretli çağrı yapmaz; hiçbir referans görsel kareye konmaz (her kare kodla çizilir); `bin/kontrol.py` kesit hattınındır, animasyon hattının denetimleri (`build.sh check` vb.) gevşetilmez.
 
-**Plak Arkası (`X-Kanal: plak-arkasi`) — `plak_arkasi` [B12; sözleşme 2026-12-04, kullanıcı onayı; henüz uygulanmadı]:**
-BID bölüm uçları (`GET /api/bolum/:bolum`, olaylar, `stil`, `metin-duzelt`, `metin-onayla`, `surdur`, medya) PA'da aynen geçerlidir. Aşağıda yalnız farklar yazılıdır.
+**Plak Arkası (`X-Kanal: plak-arkasi`) — `plak_arkasi` [B12, sözleşme 2026-12-04]**
+
+Bölüm, olay ve medya yolları BID ile ortaktır. Stil, metin ve sürdürme uçlarının PA davranışı sonraki aşamalarda açılır.
 - İki katmanlı render geçerlidir. OCR yoktur. Kapı 2 (stil) ve kapı 3 (metin + Cartesia ücreti) yalnız insan uçlarından geçer. Seri planı, Öner akışı ve kapı 1 yoktur. Müzik yoktur.
-- Yetenek anahtarı `plak_arkasi`'dır. Anahtar kapalıyken PA uçları 404 döner.
+- Yetenek anahtarı `plak_arkasi`'dır. PA-1 ve PA-1b, varsayılanı kapalı olan `ayar.json > animasyon.plak_arkasi_acik` ile açılır. Bayrak kapalıyken PA bölüm uçları 404 döner.
 - **Akış ayrımı:** `kanal.json > animasyon.akis: "bid" | "pa"`. PA bölümleri sınıfsızdır, yani `bolum.json`'da `sinif` alanı yoktur.
+- `GET /api/bolum/:bolum` yeni ve eski PA bölümlerinde `{bolum, kanal, akis: "pa", eski: boolean, sinif: null, asama, durum, adimlar, stil, sarki, kunye, vurus, olgular, kontroller, metin, medya, yerel_medya}` döner. `kunye` madde 1'deki `{yayin_no: number|null, onerilen: number}` biçimindedir. `olgular` PA-2'ye, `kontroller` PA-3'e kadar boş dizidir.
 
 **1. Bölüm açma, kimlik, yayın no**
 - `POST /api/bolum` `{sarki_adi (1–100), sanatci (1–100), yil (1900–bu yıl)}` → 201 `{bolum}`.
@@ -367,13 +369,14 @@ BID bölüm uçları (`GET /api/bolum/:bolum`, olaylar, `stil`, `metin-duzelt`, 
   - süre 30 sn–15 dk arasında olmalı.
   - Uymazsa 422 `sarki_gecersiz` döner.
 - Dosya `audio/song.<uzantı>` olarak bölüme APFS klonuyla (olmazsa kopyayla) alınır. Git dışında kalır ve hiçbir yere yüklenmez.
-- Yanıt: `sarki: {ad, tur, boyut_bayt, sure_sn, ornekleme_hz, kanal_sayisi} | null`.
-- Kapı 3'ten önce şarkı değiştirilebilir; o zaman vuruş haritası yeniden üretilir. Kapı 3'ten sonra 409 `onayli` döner.
+- **değişti (4 Ara): künye ve dosya tek nesnede**. Bölüm ayrıntısında ve başarılı şarkı yükleme yanıtında `sarki: {ad, sanatci, yil, dosya: {ad, tur, boyut_bayt, sure_sn, ornekleme_hz, kanal_sayisi} | null} | null`. Dıştaki `ad` şarkı adıdır, `dosya.ad` dosya adıdır. Eski bölümde `dosya: null` döner ve şarkı künyesi güvenilir bir yerel kaynaktan okunur (`publish/YAYIN.md` veya `script/texts.json`). Künye doğrulanamazsa `sarki: null` döner.
+- Kapı 3'ten önce şarkı değiştirilebilir. Şarkı değişiminden sonra vuruş haritası yeniden üretilmelidir. Kapı 3'ten sonra 409 `onayli` döner.
 
 **3. Vuruş haritası**
 - `POST /api/bolum/:bolum/vurus` → 202. İki gövde biçimi vardır:
   - `{olcu?: 8–32, baslangic?: "auto" | sn}`: `songsync.py` ile `timeline.json` üretilir.
   - Şarkı yoksa `{gecici_bpm: 40–220, olcu: 8–32}`: harita `gecici: true` olur.
+- PA-2 sözleşmesinde bu uç yeniden çağrılabilir. Kapı 3'ten sonra 409 `onayli` döner.
 - Yanıt:
   ```
   vurus: {gecici, bpm: number|null, tempo: "sabit"|"degisken", olcu_sayisi,
@@ -386,7 +389,8 @@ BID bölüm uçları (`GET /api/bolum/:bolum`, olaylar, `stil`, `metin-duzelt`, 
 - `songsync` `uv run --python 3.12 --with librosa --with numpy --with soundfile` ile koşar. İlk koşu ağ ister; `install.sh` bu bağımlılıkları ısıtır. Testler hazır `timeline.json` kullanır.
 
 **4. Olgular ve bağımsız doğrulama**
-- Araştırma ajanı (`pa_arastirma`) `research/facts.json` dosyasını yazar.
+- Bu maddenin uygulaması PA-2'dedir. Bölüm açıldığında araştırma kendiliğinden başlar. Araştırma ajanı (`pa_arastirma`) `research/facts.json` dosyasını yazar.
+- `POST /api/bolum/:bolum/arastir` → 202 ile araştırmayı, `POST /api/bolum/:bolum/dogrula` → 202 ile doğrulamayı yeniden çalıştırır.
 - Bağımsız doğrulama ajanı (`pa_dogrula`) dosya yazmaz; JSON döndürür ve sunucu sonucu `research/factcheck.json`'a yazar. Her ekran cümlesini yeniden doğrular ve ifade önerir.
 - İki ajan da Öner gibi yalnız salt okuma web iznine sahiptir (WebSearch/WebFetch). Yazma, form doldurma ve oturum açma yoktur. Kullanıcı kararı: 4 Ara.
 - Yanıt:
@@ -401,13 +405,17 @@ BID bölüm uçları (`GET /api/bolum/:bolum`, olaylar, `stil`, `metin-duzelt`, 
 **5. Metin**
 - `script/narration.json` dört bölümü sabit sırayla taşır: başlık → tarihçe → anlam → kapanış.
 - Her ekranda iki tam cümle olur; kapanış tek cümledir. Ekran ölçü başında başlar ve normalde 3 ölçü sürer.
-- `metin` alanı BID'deki alanlara ek olarak şunu taşır:
+- `metin`, BID'deki `{narration, okunus, sha, sha_girdileri, ucret}` biçimindedir. Metin yoksa `null` döner. PA-2'de `ekranlar` eklenir.
   ```
   ekranlar: [{bolum: "baslik"|"tarihce"|"anlam"|"kapanis", ekran, olcu_bas, olcu_sayisi,
-              cumleler: [{id, metin, kelime, sure_sn, gereken_sn, sigiyor, olgular: string[]}]}]
+              cumleler: [{id, metin, kelime, sure_sn, gereken_sn, sigiyor, olgular: string[],
+                          dogrulama: {durum: "bekliyor"|"gecti"|"oneri"|"ret",
+                                     oneri?: string, oneri_sha256?: string}}]}]
   ```
   - `gereken_sn = karakter/12 + 1`.
   - `sigiyor = sure_sn ≥ gereken_sn && kelime ≤ 16`.
+- `POST /api/bolum/:bolum/metin-duzelt` `{not}` sonrası doğrulama kendiliğinden çalışır.
+- `POST /api/bolum/:bolum/oneri/:cumle/uygula` `{oneri_sha256}` → 202. Sunucu cümleyi öneri metniyle birebir değiştirir ve ajan çağırmadan düzenlemeyi kaydeder. Kapı 3 onayı düşer ve doğrulama yeniden çalışır. Öneri değişmişse 409 `oneri_degisti` döner. `oneri_sha256` yalnız cümle önerilerinde yer alır.
 - Kapı 3, BID gövdesine ek olarak şunları ister:
   - bütün cümlelerde `sigiyor`; değilse 409 `sigmiyor`;
   - madde 4'teki olgu kuralı;
@@ -427,21 +435,23 @@ BID bölüm uçları (`GET /api/bolum/:bolum`, olaylar, `stil`, `metin-duzelt`, 
   - `final.mp4`: yalnız Türkçe anlatım. Tek AAC 48 kHz izi; şarkı ya da müzik yok (G15).
   - `cover.jpg`, `caption.md` (kanca, "Biliyor muydunuz?", Kaynaklar, hashtag), `alt_text.txt`.
   - `paket.json`: `{platformlar: {instagram: "final.mp4"}, kapak, caption, alt_text, yayin_no}`.
-- Medya anahtarları: `final`, `kapak`, `contact`. Yalnız PA'da ayrıca:
-  - `onizleme`: `preview/sync_preview.mp4`, şarkılı.
-  - `vurus-tik`: `preview/beat_flash.wav`.
-  - Bu ikisi yalnız yerel medya ucundan sunulur ve yanıtta `yerel: true` taşır. `publish/`, `paket.json` ve yükleme yollarına girmez.
-- YouTube yoktur: `POST /api/bolum/:bolum/yukle` 409 `platform_yok` döner. Instagram paylaşımını kullanıcı yapar.
+- `medya`, BID'deki gibi `{anahtar: url}` sözlüğüdür. Teslim anahtarları `final`, `kapak` ve `contact` değerlerini alır.
+- `yerel_medya: string[]` yalnız `medya` içinde mevcut yerel anahtarları içerir. Bu dosyalar yalnız yerel medya ucundan sunulur ve `publish/`, `paket.json` ve yükleme yollarına girmez.
+  - `vurus-tik`, yeni PA bölümlerinde `preview/beat_flash.wav` olarak sunulur (`audio/wav`, Range desteği).
+  - `onizleme`, PA-3'te `preview/sync_preview.mp4` olarak sunulur ve şarkılıdır.
+- YouTube yoktur: `POST /api/bolum/:bolum/yukle` 409 `platform_yok` döner. Instagram paylaşımını kullanıcı yapar. PA'da `POST /api/bolum/:bolum/muzik` 409 `uretim_turu` döner.
 
-**8. Eski bölümler (s002–s004)**
-- `GET /api/bolumler` bunları `eski: true` ile salt okunur olarak listeler. Liste dosya yapısından türetilir (`publish/final.mp4` + `script/narration.json`); `bolum.json` yazılmaz.
-- Yalnız `final`, `kapak` ve `contact` medyası verilir. Her yazma ucu 409 `eski_bolum` döner.
+**8. Bölüm listesi ve eski bölümler (s002–s004)**
+- `GET /api/bolumler` → `{bolumler: [{bolum, asama, durum, guncelleme, eski: boolean, sarki: {ad, sanatci, yil} | null, yayin_no: number | null}]}` (en yeni önce). `seri`, `sinif` ve `karakter` anahtarları PA satırına dahil edilmez.
+- Eski bölümler, `publish/final.mp4` ve `script/narration.json` varlığından tanınır. Salt okunur satırlarda `eski: true`, `asama: "paket"` ve `durum: "bitti"` döner. `bolum.json` yazılmaz.
+- Eski bölümlerde yalnız `final`, `kapak` ve `contact` medyası verilir, `yerel_medya: []` döner. Her yazma ucu 409 `eski_bolum` döner.
 
 **9. Akış ve katmanlar**
 - Adımlar:
-  - `sarki` → `vurus` → `arastirma` → `dogrulama`;
+  - `arastirma` bölüm açılınca kendiliğinden başlar.
+  - `sarki` → `vurus`;
   - `stil` (kapı 2) → `sahne` (`pa_sahne`; `bid_sahne` kuralları: yalnız `src/sahne.js`/`src/kapak.js`, kafes);
-  - `metin` → `ucret` → kapı 3;
+  - `metin` → `dogrulama` → `ucret` → kapı 3;
   - `ses` (Cartesia, cümle başına) → `zamanlama` (`gen_lines` vuruş haritasından; `voice_track` ilk sözcüğü vuruşa oturtur);
   - `kunye` → `yapim` (`build.sh`, iki katman) → `kontroller`;
   - `seslendir` (`voice_mux`: sessiz final + anlatım; şarkılı önizleme yalnız `preview/`) → `paket`.
@@ -472,7 +482,7 @@ BID bölüm uçları (`GET /api/bolum/:bolum`, olaylar, `stil`, `metin-duzelt`, 
 | `GET /api/durum` iş satırı | `adim: string \| null`, `paketli: boolean` | `galeri` |
 
 ## 6. `kod` değerleri (açık küme)
-`ucretli_onay_gerekli, kaynak_yok, tablo_yok, is_bitti, is_bitmedi, sinir, kuyruk_degisti, kullanimda, onay_tutmadi, calisiyor, sirada, sira_mesgul, is_paketi, kanal_yok, uretim_turu, kanal_desteklenmiyor, sarki_gecersiz, onayli, kunye_kullanimda, kunye_yok, vurus_gecici, olgu_dogrulanmadi, sigmiyor, platform_yok, eski_bolum`
+`ucretli_onay_gerekli, kaynak_yok, tablo_yok, is_bitti, is_bitmedi, sinir, kuyruk_degisti, kullanimda, onay_tutmadi, calisiyor, sirada, sira_mesgul, is_paketi, kanal_yok, uretim_turu, kanal_desteklenmiyor, sarki_gecersiz, onayli, kunye_kullanimda, kunye_yok, vurus_gecici, olgu_dogrulanmadi, sigmiyor, platform_yok, eski_bolum, oneri_degisti`
 
 ## 7. B4 ayrıntıları (2026-11-27; uygulandıkça yetenek anahtarı eklenir)
 
@@ -521,3 +531,4 @@ Ek (B4 son): `adaylar[].karakter` ve `ucret.govde_karakter` (düzenlenmiş kanca
 - 2026-12-03: B11 uygulandı: kanallar, animasyon_hatti.
 - 2026-12-04 — §4.24’ten animasyon OCR’ı, bölüm yanıtındaki `ocr` alanı, üretim adımı ve ret medyası kaldırıldı.
 - 2026-12-04 — §4.24 Plak Arkası sözleşmesi (B12, `plak_arkasi`; kullanıcı onayı, henüz uygulanmadı): bölüm açma ve yayın no, şarkı dosyası, vuruş haritası, olgular ve bağımsız doğrulama (salt okuma web), metin okuma bütçesi, kontroller, paket (YouTube yok, şarkılı önizleme yalnız yerel), eski bölümler, katman ayrımı.
+- 2026-12-04 — PA-1 varsayılanı kapalı bayrakla uygulandı. PA-1b kanal ve bölüm akış alanlarını, birleşik şarkı künyesini, PA liste biçimini ve yerel vuruş sesini ekledi. PA-2 doğrulama sırası ve uçları sözleşmeye işlendi.

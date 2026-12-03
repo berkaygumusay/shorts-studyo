@@ -16,9 +16,10 @@ import {
 } from "./araclar.js";
 import { bolumKanali, bolumOlaylari, bolumOku, bolumlerKoku, type AnimasyonKanali } from "./bolumler.js";
 import { bolumMedyaYaniti, bolumMedyalari, duzBolumMedyasi } from "./medya.js";
+import { ANLATIM, SAY, bolumMetniOku } from "./metin.js";
 import { BolumPaketi, ciktilar, paketOlustur } from "./paket.js";
 import { SahneCiktisi, SahneKoduHatasi, sahneKoduYaz } from "./sahne-kodu.js";
-import { Anlatim, ArastirmaCiktisi, Okunus, Olgular, SeriKaydi, StilOnerileri, StilSecimi } from "./semalar.js";
+import { Anlatim, ArastirmaCiktisi, Olgular, SeriKaydi, StilOnerileri, StilSecimi } from "./semalar.js";
 
 type Bagimliliklar = AracOrtami & {
   ajan: Ajan;
@@ -65,8 +66,6 @@ const OLGULAR = "research/facts.json";
 const ONERILER = "stil/oneriler.json";
 const SECIM = "stil/secim.json";
 const KANAL = "script/kanal.json";
-const ANLATIM = "script/narration.json";
-const SAY = "script/say.json";
 const ONAY = "script/onay.json";
 const ZAMANLAMA = "script/lines.json";
 const PAKET = "paket.json";
@@ -81,7 +80,7 @@ export class BolumUretimi {
 
   private baglam(kanal: AnimasyonKanali, bolum: string) {
     const kok = bolumlerKoku(this.b.kanallarKoku, kanal);
-    const kunye = bolumOku(kanal, kok, bolum);
+    const kunye = bolumOku(kanal, kok, bolum, "bid");
     return { kanal, kunye, ep: path.join(kok, bolum), anahtar: bolumKanali(kanal, bolum) };
   }
 
@@ -147,7 +146,7 @@ export class BolumUretimi {
     const ucret = tahmin !== null && tahmin.sha === metin.sha && tahmin.ses === kanal.ses?.cartesia_ses && tahmin.dil === kanal.dil
       ? this.ucretYaniti(tahmin) : null;
     return {
-      bolum, kanal: kanal.kimlik, sinif: b.kunye.sinif, asama, durum, adimlar,
+      bolum, kanal: kanal.kimlik, akis: "bid" as const, sinif: b.kunye.sinif, asama, durum, adimlar,
       stil: { oneriler, secim }, metin: { ...metin, ucret },
       medya: bolumMedyalari(b.ep, bolum, okunusHatasi ? null : this.paketOku(b, kayit)),
     };
@@ -648,36 +647,7 @@ export class BolumUretimi {
   }
 
   private metinOku(b: BolumBaglami, kayit: Kayit) {
-    const bos = { narration: null, okunus: null, sha: null, sha_girdileri: [], okunusHatasi: false };
-    if (!kayit.metinYazildi) return bos;
-    const ham = bolumBaytlari(b.ep, ANLATIM);
-    if (ham === null) return bos;
-    let narration: Anlatim;
-    try {
-      narration = Anlatim.parse(JSON.parse(ham.toString("utf8")));
-    } catch {
-      return bos;
-    }
-
-    const hataliOkunus = { ...bos, narration, okunusHatasi: true };
-    try {
-      const say = bolumBaytlari(b.ep, SAY);
-      if (say === null && (!bolumAltDizini(b.ep, "script") ||
-        fs.lstatSync(path.join(b.ep, SAY), { throwIfNoEntry: false }) !== undefined)) return hataliOkunus;
-
-      let okunus: z.infer<typeof Okunus> | null = null;
-      if (say !== null) {
-        const veri = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(say));
-        okunus = Okunus.parse(veri);
-        // Ayrıştırıcının atladığı bir anahtar (ör. __proto__) özette kalmamalı.
-        if (Object.keys(veri).length !== Object.keys(okunus).length) return hataliOkunus;
-      }
-      const sha = createHash("sha256").update(ham).update("\0").update(say ?? "").digest("hex");
-      const sha_girdileri = say === null ? [ANLATIM] : [ANLATIM, SAY];
-      return { narration, okunus, sha, sha_girdileri, okunusHatasi: false };
-    } catch {
-      return hataliOkunus;
-    }
+    return bolumMetniOku(b.ep, Anlatim, kayit.metinYazildi);
   }
 
   private ucretYaniti({ ucretli_karakter, onbellek_karakter }: Ucret) {

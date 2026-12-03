@@ -892,7 +892,7 @@ describe("§4.24 animasyon iskeleti", () => {
     expect((await (await istek("/api/yetenekler")).json()).ozellikler).toContain("animasyon_hatti");
   });
 
-  it("v3 envanterindeki beş animasyon örneği gerçek uç yanıtlarıyla eşleşir", async () => {
+  it("BID bölüm yanıtına yalnız akis ekler ve beş animasyon örneğini birebir karşılar", async () => {
     const oneri = { etkinlik: ISTEK.etkinlik, tarih: "2027-01-05", tarih_kesin: true,
       kaynaklar: [{ url: "https://example.com/a" }, { url: "https://example.org/b" }], neden: "Takvim duyuruldu" };
     const { onayla } = await kapidaBekle({ okunusJson: JSON.stringify(OKUNUS) + "\n" }, { bid_oner: { cikti: { oneriler: [oneri] } } });
@@ -914,6 +914,10 @@ describe("§4.24 animasyon iskeleti", () => {
       const ornek = JSON.parse(fs.readFileSync(new URL(`../ornekler/v3/${ad}.json`, import.meta.url), "utf8"));
       expect(govde).toEqual(ornek);
     }
+    const preview = path.join(bolumler, "ornek-promiyer-1-cagla", "preview");
+    fs.mkdirSync(preview, { recursive: true });
+    fs.writeFileSync(path.join(preview, "beat_flash.wav"), "tik");
+    expect((await istek(`${BOLUM_UCU}/medya/vurus-tik`)).status).toBe(404);
   });
 
   it("Öner ortak sırada çalışır, öneriyi bölümler altında saklar ve zayıf tarihi kesin saymaz", async () => {

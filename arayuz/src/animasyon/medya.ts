@@ -7,8 +7,15 @@ import { type BolumPaketi } from "./paket.js";
 const STIL = /^([a-z0-9-]{2,30})\.jpg$/;
 const KARE = /^t_(\d{1,8}(?:\.\d{1,12})?)\.jpg$/;
 const TESLIMLER = ["kapak", "youtube", "instagram", "final", "contact"] as const;
+export const VURUS_TIK_YOLU = "preview/beat_flash.wav";
+const ESKI_TESLIMLER = new Map([
+  ["final", "publish/final.mp4"], ["kapak", "publish/cover.jpg"], ["contact", "review/contact.jpg"],
+]);
+type MedyaProfili = "bid" | "pa" | "pa-eski";
 
-function altYol(anahtar: string, paket: BolumPaketi | null): string | null {
+function altYol(anahtar: string, paket: BolumPaketi | null, profil: MedyaProfili): string | null {
+  if (profil === "pa-eski") return ESKI_TESLIMLER.get(anahtar) ?? null;
+  if (profil === "pa") return anahtar === "vurus-tik" ? VURUS_TIK_YOLU : null;
   switch (anahtar) {
     case "contact": return "review/contact.jpg";
     case "kapak": return paket?.kapak ?? null;
@@ -42,19 +49,24 @@ export function duzBolumMedyasi(ep: string, alt: string) {
   return { yol, st };
 }
 
-export function bolumMedyaYaniti(ep: string, anahtar: string, range: string | undefined, paket: BolumPaketi | null): Response {
-  const alt = altYol(anahtar, paket);
+export function bolumMedyaYaniti(
+  ep: string, anahtar: string, range: string | undefined, paket: BolumPaketi | null, profil: MedyaProfili = "bid",
+): Response {
+  const alt = altYol(anahtar, paket, profil);
   if (alt === null) throw new Bulunamadi("medya bulunamadı");
   const { yol } = duzBolumMedyasi(ep, alt);
-  if (anahtar === "contact" && paket === null) throw new Bulunamadi("medya bulunamadı");
-  return medyaYaniti(yol, alt.endsWith(".mp4") ? "video/mp4" : "image/jpeg", range);
+  if (profil === "bid" && anahtar === "contact" && paket === null) throw new Bulunamadi("medya bulunamadı");
+  const tur = anahtar === "vurus-tik" ? "audio/wav" : alt.endsWith(".mp4") ? "video/mp4" : "image/jpeg";
+  return medyaYaniti(yol, tur, range);
 }
 
-export function bolumMedyalari(ep: string, bolum: string, paket: BolumPaketi | null): Record<string, string> {
+export function bolumMedyalari(
+  ep: string, bolum: string, paket: BolumPaketi | null, profil: MedyaProfili = "bid",
+): Record<string, string> {
   const medya: Record<string, string> = {};
   const ekle = (anahtar: string) => {
-    const alt = altYol(anahtar, paket);
-    if (alt === null || (anahtar === "contact" && paket === null)) return;
+    const alt = altYol(anahtar, paket, profil);
+    if (alt === null || (profil === "bid" && anahtar === "contact" && paket === null)) return;
     try {
       const { st } = duzBolumMedyasi(ep, alt);
       if (st.size > 0) medya[anahtar] = `/api/bolum/${bolum}/medya/${anahtar}`;
@@ -62,6 +74,14 @@ export function bolumMedyalari(ep: string, bolum: string, paket: BolumPaketi | n
       if (!(hata instanceof Bulunamadi || hata instanceof Reddedildi)) throw hata;
     }
   };
+  if (profil === "pa-eski") {
+    for (const anahtar of ESKI_TESLIMLER.keys()) ekle(anahtar);
+    return medya;
+  }
+  if (profil === "pa") {
+    ekle("vurus-tik");
+    return medya;
+  }
   for (const [dizin, desen, onek] of [["review/stil", STIL, "stil-"], ["review/kare", KARE, "kare-"]] as const) {
     const review = fs.lstatSync(path.join(ep, "review"), { throwIfNoEntry: false });
     if (!review?.isDirectory() || !fs.lstatSync(path.join(ep, dizin), { throwIfNoEntry: false })?.isDirectory()) continue;

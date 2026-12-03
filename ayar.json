@@ -451,6 +451,7 @@
   }
  },
  "animasyon": {
+  "plak_arkasi_acik": false,
   "kafes_sure_sn": 900,
   "yapim_azami_sn": 3600
  },
