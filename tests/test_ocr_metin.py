@@ -836,3 +836,17 @@ def test_ocr8_kismi_anlatim_tam_sozcuk_kapsamasinin_yerine_gecmez():
         anlatim_satirlari=[denetim.EkranMetni(metin, (0.4, 1), "narration")], dil="tr",
     )
     assert [bulgu["tur"] for bulgu in bulgular] == ["eksik_cumle"]
+
+
+def test_ana_oturum_saldiri_rakam_yer_degistirme_ve_rakam_degisimi():
+    from ocr_metin_denetle import sozcuk_eslesir
+    assert not sozcuk_eslesir("1971", "1917", "en")
+    assert not sozcuk_eslesir("1971", "1981", "en")
+    assert not sozcuk_eslesir("1971", "1917", "tr")
+
+
+def test_ana_oturum_saldiri_satir_ortasindan_eksik_sozcuk():
+    from ocr_metin_denetle import cumle_okundu_mu, bitisik_parca_mi
+    beklenen = "the vault was never opened again"
+    assert not cumle_okundu_mu(beklenen, ["the vault was opened again"], "en")
+    assert not bitisik_parca_mi("the vault opened again", [beklenen], "en")
