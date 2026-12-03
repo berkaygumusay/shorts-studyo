@@ -34,7 +34,7 @@ export async function animasyonAraci(b: AracOrtami, betik: Betik, argv: string[]
     fs.accessSync(komut, fs.constants.X_OK);
     if (!fs.statSync(komut).isFile()) throw new Error("python dosyası yok");
   } catch {
-    throw new AnimasyonAracHatasi(`animasyon Python çalıştırıcısı bulunamadı veya çalıştırılamıyor: ${PYTHON}`);
+    throw new AnimasyonAracHatasi(`animasyon Python çalıştırıcısı bulunamadı veya çalıştırılamıyor: ${PYTHON} (kurulum: ./install.sh)`);
   }
   const ucretli = betik === "tts_cartesia.py" && argv[0] !== "tahmin";
   if (ucretli && b.ucretliAracTestteKapali) throw new AnimasyonAracHatasi("test kipinde gerçek Cartesia kapalı");

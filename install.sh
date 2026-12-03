@@ -56,7 +56,21 @@ if [ "$whisper" = 1 ]; then
   if uv run --with faster-whisper --with numpy python -c 'import faster_whisper' >/dev/null 2>&1; then ok "faster-whisper"; else eksik "faster-whisper" "check your network / uv"; fi
 else echo "  - faster-whisper: downloads on first transcription (or run ./install.sh --whisper)"; fi
 
-echo "3) Agents"
+echo "3) Animation pipeline (lemo-opuscar: Node packages, headless Chromium, Python 3.12 venv) and Shorts Studio"
+# Git-ignored, machine-local: a removed worktree or a cache prune loses them; this step rebuilds them (idempotent).
+if command -v npm >/dev/null 2>&1; then
+  if LEMO_OPUSCAR_HOME="$M/animasyon/lemo-opuscar" sh animasyon/lemo-opuscar/plugin/skills/lemo-opuscar/scripts/setup.sh deps >/dev/null \
+     && animasyon/lemo-opuscar/.venv/bin/python -c 'import numpy, scipy, soundfile, PIL' 2>/dev/null \
+     && [ -f animasyon/lemo-opuscar/node_modules/playwright-core/package.json ]; then
+    ok "animasyon/lemo-opuscar (.venv, node_modules, chromium-headless-shell)"
+  else eksik "animation deps" "run: LEMO_OPUSCAR_HOME=\"$M/animasyon/lemo-opuscar\" sh animasyon/lemo-opuscar/plugin/skills/lemo-opuscar/scripts/setup.sh deps"; fi
+  if [ -f arayuz/package-lock.json ]; then
+    if [ -d arayuz/node_modules ] || (cd arayuz && npm ci --no-audit --no-fund --loglevel=error >/dev/null); then ok "arayuz/node_modules"
+    else eksik "arayuz deps" "run: npm --prefix arayuz ci"; fi
+  fi
+else eksik "npm (Node 20+)" "$(ipucu nodejs nodejs node)"; fi
+
+echo "4) Agents"
 for a in claude codex agy; do command -v "$a" >/dev/null 2>&1 && ok "$a found"; done
 echo "  Opening this folder in Claude Code, Codex or Antigravity is enough: the skill is in .agents/skills/."
 if [ -n "$ajan" ]; then ./ajan-kur.sh "$ajan" || eksik_var=1; fi

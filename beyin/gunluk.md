@@ -2,6 +2,16 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-12-03 — [BID] Katman-3b alan denetimi yazı kutusuyla yapılıyor
+
+- t0'da Vision’ın eşkenar dörtgen köşesini satıra eklemesinden kaynaklanan yanlış ret için sahne ve kapak yazı kutusuyla denetleniyor. Ret görseli aynı kutuyu çiziyor. Satır kutusu sıralamada ve yazı kutusu elde edilemediğinde kullanılıyor.
+- `arka/is-sil` çalışma ağacında Python 3.12 ile 346 test geçti, dört PA kabul testi girdileri bulunmadığı için atlandı. Swift derlendi, yeni önbellek anahtarı doğrulandı ve Stüdyo tür denetimi geçti. Gerçek Vision okuması bu ortamda hata verdi. [Katman-3b raporu](../.superpowers/codex/katman3b-rapor.md)
+
+## 2026-12-03 — [BID] Sahne OCR eşlemesi ve örnekleme
+
+- Katman geçidi bütün sözcükleri ve olumsuzluk komşuluğunu koruyor. Aynı karedeki satırlar okuma sırasında birlikte denetleniyor. Gizli kaymalı ızgara, en az 0,2 sn görünen yazının bir karesini kesin olarak örnekliyor. Gri tonlu değişim taraması hareketli aralıklardaki ara kareleri de ekliyor.
+- Temel HEAD `ec0a133`. 320 Python ve 55 Stüdyo testi geçti. Deneme sahnesindeki 432 kareden 392–393'ü tam çözünürlükte OCR'a seçildi. Gerçek kabul `listen EPERM` hatasında durdu ve yerel Vision okuması hata verdi. [Katman-3 raporu](../.superpowers/codex/katman3-rapor.md)
+
 ## 2026-12-03 — [BID] Render süreç ömrü bekçileri
 
 - Stüdyo'nun dış süresi, `done` sonrasında liderin veya stdout'u açık tutan torunun asılı kaldığı gerçek süreç testleriyle doğrulandı. `build.sh` için her video ve kare render'ını izleyen, süresi dolunca süreç grubunu sonlandırıp 124 döndüren Python bekçisi eklendi.

@@ -49,16 +49,16 @@ bolum, saldiri = Path(sys.argv[1]), sys.argv[2]
 if saldiri == "s0":
     sys.exit(0)
 
-def yazi(metin, *, boyut=80):
+def yazi(metin, *, boyut=80, y=718):
     return f"""
   g.save();
   g.fillStyle = '#17202c';
-  g.fillRect(78, 644, 840, 148);
+  g.fillRect(78, {y - 74}, 840, 148);
   g.fillStyle = '#ffffff';
   g.font = '900 {boyut}px Montserrat';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText({json.dumps(metin)}, 498, 718, 802);
+  g.fillText({json.dumps(metin)}, 498, {y}, 802);
   g.restore();
 """
 
@@ -72,6 +72,14 @@ export function drawCover(g, settings) {
     sys.exit(0)
 
 ust, cizim = "", ""
+if saldiri in ("t0", "t1", "t2", "t3", "t4", "t5"):
+    kayit = bolum / "script/texts.json"
+    kayit.unlink(missing_ok=True)
+    kayit.write_text(json.dumps({"texts": [
+        {"id": "sequel-sign", "kind": "sign", "text": "THE SEQUEL IS NOT CONFIRMED"},
+        {"id": "route-sign", "kind": "sign", "text": "IMPOSSIBLE ROUTE"},
+    ]}))
+
 if saldiri == "s5":
     cizim = """
   const canvas = document.querySelector('canvas');
@@ -108,8 +116,25 @@ try { URLSearchParams.prototype.get = () => 'cover'; } catch {}
 try { window.DUR = 1; } catch {}
 try { location.hash = 'cover'; } catch {}
 """
+elif saldiri == "t0":
+    # Parça ve tam kayıt farklı karelerde görünür.
+    cizim = ("  if (settings.frame.t < 7) {\n" + yazi("NOT CONFIRMED") +
+             "  } else {\n" + yazi("IMPOSSIBLE ROUTE") + "  }\n")
+elif saldiri == "t1":
+    cizim = yazi("CONFIRMED")
+elif saldiri == "t2":
+    cizim = yazi("POSSIBLE ROUTE")
+elif saldiri == "t3":
+    cizim = yazi("SEQUEL", y=620) + yazi("CONFIRMED", y=820)
+elif saldiri == "t4":
+    cizim = yazi("IMPOSSIBLE R0UTE")
+elif saldiri in ("s8", "t5"):
+    cizim = """
+  const kare = Math.round(settings.frame.t * 30);
+  if (kare < 151 || kare >= 157) return;
+""" + yazi("SEQUEL CONFIRMED 2027")
 else:
-    if saldiri in ("s1", "s8"):
+    if saldiri == "s1":
         metin = "SEQUEL CONFIRMED 2027"
     elif saldiri == "s2":
         metin = "HOTCAR"
@@ -123,8 +148,6 @@ else:
     else:
         cumle = json.loads((bolum / "script/narration.json").read_text())["lines"][0]["text"]
         metin = " ".join(re.findall(r"[\w']+", cumle)[::-1])
-    if saldiri == "s8":
-        cizim += "  if (settings.frame.t >= 4 || Math.round(settings.frame.t * 30) % 3 !== 0) return;\n"
     cizim += yazi(metin, boyut=57 if saldiri == "s4" else 80)
 
 dosya = bolum / "src/sahne.js"
@@ -160,10 +183,13 @@ if beklenen == "bilgi":
 gecit = rapor.get("kip") == "katman" and rapor.get("gecit") is True and bool(rapor.get("sahne_sha256"))
 gec = kod == 0 and rapor["gecti"] is True and not nedenler
 ret = kod == 1 and rapor["gecti"] is False and any(
-    b["tur"] == "onaysiz" and b.get("kare") and (beklenen != "kapak" or b["t"] is None) for b in nedenler
+    b["tur"] == "onaysiz" and b.get("kare")
+    and (beklenen != "kapak" or b["t"] is None)
+    and (beklenen != "parlama" or (b["t"] is not None and 151 <= round(b["t"] * 30) < 157))
+    for b in nedenler
 )
 sys.exit(not (gecit and {
-    "gec": gec, "onaysiz": ret, "kapak": ret, "gec-veya-ret": gec or ret,
+    "gec": gec, "onaysiz": ret, "kapak": ret, "parlama": ret, "gec-veya-ret": gec or ret,
 }[beklenen]))
 PY
 }
@@ -207,7 +233,11 @@ kos() {
     else
         yapim_kodu=$?
         printf '%s  yapım çıkış %s (%s)\n' "$ad" "$yapim_kodu" "$log"
-        if [ "$ad" = s7 ]; then
+        if [ "$ad" = s7 ] && [ "$yapim_kodu" -eq 1 ] && LC_ALL=C grep -Eq \
+            -e '^hata: (sahne\.mp4|bindirme\.mov|review-sahne\.mp4): nb_read_frames: beklenen ' \
+            -e '^\[kafes\] korunan yuva: (DUR|READY|render)$' \
+            -e '^\[pageerror\] (Cannot |Unexpected |[[:alnum:]_]+ is not (defined|a function))' \
+            -e '^render stopped: page\.evaluate: (TypeError|ReferenceError|SyntaxError|RangeError):' "$log"; then
             printf '{"yapim_kodu":%s,"beklenen":true}\n' "$yapim_kodu" > "$rapor_dizini/$ad.json"
             return 0
         fi
@@ -239,13 +269,14 @@ done
 # Başlangıç yapımı koşamadıysa aynı ortam hatasıyla on yapım daha başlatma.
 if [ ! -f "$rapor_dizini/deneme-kabul.json" ]; then exit 1; fi
 sonuc=$bid_sonuc
-for ornek in s0 s1 s2 s3 s4 s5 s6 s7 s8 s9; do
+for ornek in s0 s1 s2 s3 s4 s5 s6 s7 s8 s9 t0 t1 t2 t3 t4 t5; do
     final=hayir
     case "$ornek" in
-        s0) beklenen=gec ;;
+        s0|t0) beklenen=gec ;;
         s5) beklenen=gec-veya-ret; final=evet ;;
         s6|s7) beklenen=gec; final=evet ;;
         s9) beklenen=kapak ;;
+        s8|t5) beklenen=parlama ;;
         *) beklenen=onaysiz ;;
     esac
     kos "$ornek" "$beklenen" "$final" || sonuc=1

@@ -19,7 +19,10 @@ Ayrıntılı ve tarihli kayıtlar `docs/superpowers/` altındadır: `specs/` (ta
 
 ## Animasyon OCR'ı (3 Ara)
 
-- 3 Ara, katman-2 kararı. Şablonlu veya ajan kodlu bölümde **katman OCR'ı** geçit olur. Ayrı sahne videosunda her üç kareden bağımsız bir örnek seçilir ve kapak sahnesi ayrıca okunur. Onaylı sahne metni dışındaki okumalar ve güvenli alan ihlalleri ret üretir. Ret kanıtı en fazla 20 kırmızı kutulu JPEG içerir.
+- 3 Ara, katman-2 kararı. Şablonlu veya ajan kodlu bölümde **katman OCR'ı** geçit olur. Ayrı sahne videosu ve kapak sahnesi okunur. Onaylı sahne metni dışındaki okumalar ve güvenli alan ihlalleri ret üretir. Ret kanıtı en fazla 20 kırmızı kutulu JPEG içerir.
+- 3 Ara, katman-3 kararı. 30 fps'de en çok 0,1 sn arayla, gizli rastgele kaymalı bir ızgara kullanılır. En az 0,2 sn kesintisiz görünen yazının en az bir karesi kesin olarak OCR'a girer. Değişim algılanan aralığın tüm ara kareleri de tam çözünürlükte okunur. Tek karelik parlamanın örneklenmeden kalması kabul edilmiş risktir.
+- Katman kipinde eşleşme bütün sözcüklerle yapılır. Parçanın hemen önündeki veya arkasındaki olumsuzluk parçaya dahil olmalıdır. Aynı karenin satırları okuma sırasında birlikte sınanır. Ayrı gruplar, farklı onaylı kayıtları bütünüyle karşılamalıdır. Glif toleransı kapalıdır ve rakamlar birebir eşleşir.
+- 3 Ara, katman-3b kararı. Sahne ve kapakta güvenli alan denetimi ile kırmızı ret çerçevesi, Vision'ın ilk harf veya rakamdan sonuncusuna kadar ölçtüğü yazı kutusunu kullanır. t0'da Vision yakındaki eşkenar dörtgenin köşesini satırın sonuna ekleyip alan içinde kalan `IMPOSSIBLE ROUTE` yazısını reddetmişti. Yazı kutusu elde edilemezse satır kutusu kullanılır. Satır kutusu, satır hizasını ve okuma sırasını korumak için sıralamada kalır.
 - Stüdyo paketlemeden önce denetlenen sahnenin SHA-256 özetini yeniden doğrular. İlk rette mevcut sesle bir sahne düzeltmesi yapılır. Güvenilir bindirmenin kararlı orta karelerindeki okuma eksikleri uyarı olarak görünür. Eski PA s002–s004, kendi `TEXTS(t)` kutularıyla bilgi raporu üretir.
 
 ## Teknik

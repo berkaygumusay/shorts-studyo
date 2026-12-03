@@ -628,6 +628,26 @@ def test_vision_kutu_ciktisi_ve_mevcut_kutudan_bagimsiz_cagri(monkeypatch, tmp_p
     assert (yol, guven, metin) == (kare, 0.6, "Bir\tik i")
     assert kutu == pytest.approx((0.1, 0.2, 0.3, 0.4))
     assert ocr.kareleri_oku([kare]) == [(kare, 0.6, "Bir\tik i")]
+    assert ocr.kareleri_oku([kare], kutulu=True, yazi_kutulu=True) == [(yol, guven, metin, kutu, None)]
+
+
+def test_vision_yazi_kutusu_istege_bagli_ve_metin_sekmeleri_korunur(monkeypatch, tmp_path):
+    import ocr
+
+    kare = tmp_path / "kare.jpg"
+    metin = "›\tIMPOSSIBLE ROUTE 7"
+    sonuc = subprocess.CompletedProcess([], 0, (
+        f"OCR\t2\n{kare}\t0.6\t0.1\t0.2\t0.3\t0.4\t0.15\t0.2\t0.24\t0.4\t{metin}\n"
+    ).encode())
+    monkeypatch.setattr(ocr, "ocr_ikili", lambda: tmp_path / "ocr")
+    monkeypatch.setattr(ocr.subprocess, "run", lambda *_, **__: sonuc)
+
+    yol, guven, okuma, satir_kutusu, yazi_kutusu = ocr.kareleri_oku([kare], kutulu=True, yazi_kutulu=True)[0]
+    assert (yol, guven, okuma) == (kare, 0.6, metin)
+    assert satir_kutusu == pytest.approx((0.1, 0.2, 0.3, 0.4))
+    assert yazi_kutusu == pytest.approx((0.15, 0.2, 0.24, 0.4))
+    assert ocr.kareleri_oku([kare], kutulu=True) == [(yol, guven, metin, satir_kutusu)]
+    assert ocr.kareleri_oku([kare]) == [(yol, guven, metin)]
 
 
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg kurulu değil")
@@ -688,6 +708,7 @@ def test_ocr11_konumsal_arayuz_ajanli_bolumu_reddeder(tmp_path, capsys):
 
 @pytest.fixture
 def katman_girdileri(tmp_path, monkeypatch):
+    import numpy as np
     from PIL import Image
 
     (tmp_path / ".ajan-kodu").touch()
@@ -705,12 +726,12 @@ def katman_girdileri(tmp_path, monkeypatch):
     for ad, veri in {
         "kanal": {"profil": profil},
         "lines": {"lines": []},
-        "texts": {"texts": [{"id": "sign", "kind": "sign", "text": "NOT CONFIRMED 2028"}]},
+        "texts": {"texts": [{"id": "sign", "kind": "sign", "text": "THE SEQUEL IS NOT CONFIRMED 2028"}]},
         "narration": {"baslik": "APPROVED OVERLAY ONLY"},
     }.items():
         (script / f"{ad}.json").write_text(json.dumps(veri))
 
-    def kareler(kaynak, kapak_yolu, secilen, dizin, boyut):
+    def kareler(kaynak, kapak_yolu, secilen, dizin, boyut, **_):
         assert (kaynak, kapak_yolu) == (video, kapak)
         dizin.mkdir()
         yollar = {i: dizin / f"{i}.jpg" for i in secilen}
@@ -718,7 +739,8 @@ def katman_girdileri(tmp_path, monkeypatch):
             Image.new("RGB", (100, 200), "white").save(yol)
         return yollar, kapak
 
-    monkeypatch.setattr(denetim, "video_bilgisi", lambda yol: (1, [i / 30 for i in range(7)]))
+    monkeypatch.setattr(denetim, "video_bilgisi", lambda yol, *, fps_ile: (1, [i / 30 for i in range(7)], 30))
+    monkeypatch.setattr(denetim, "katman_kucuk_kareler", lambda *_, **__: np.zeros((7, 25, 12), dtype=np.uint8))
     monkeypatch.setattr(denetim, "ocr_dosyalarini_hazirla", kareler)
     return tmp_path, video
 
@@ -728,17 +750,15 @@ def test_katman_gecidi_kare_secimi_sha_ve_ret_kaniti(katman_girdileri, monkeypat
     from PIL import Image
 
     bolum, video = katman_girdileri
-    rastgele = iter((1, 2, 0))
-    monkeypatch.setattr(denetim.secrets, "randbelow", lambda n: next(rastgele) % n)
+    monkeypatch.setattr(denetim.secrets, "randbelow", lambda n: 1)
 
     def vision(yollar, **_):
-        assert [yol.stem for yol in yollar] == ["1", "5", "6", "kapak-sahne"]
+        assert [yol.stem for yol in yollar] == ["1", "4", "6", "kapak-sahne"]
         return [
-            (yollar[0], 0.95, "CONFIRMED 2028", ICERIDE),
+            (yollar[0], 0.95, "NOT CONFIRMED 2028", ICERIDE),
             (yollar[1], 0.25, "UFO", ICERIDE),
             (yollar[2], 0.99, "CONFIRMED 2027", DISARIDA),
             (yollar[3], 0.98, "APPROVED OVERLAY ONLY", ICERIDE),
-            (yollar[3], 0.98, "NOT CONFIRMED", ICERIDE),
         ]
 
     monkeypatch.setattr(denetim, "kareleri_oku", vision)
@@ -757,6 +777,191 @@ def test_katman_gecidi_kare_secimi_sha_ve_ret_kaniti(katman_girdileri, monkeypat
             assert resim.format == "JPEG"
             assert any(r > 170 and g < 100 and b < 100 for _, (r, g, b) in resim.getcolors(64_000))
     assert "secilen" not in rapor
+
+
+@pytest.mark.parametrize("kapak", [False, True], ids=["sahne", "kapak"])
+@pytest.mark.parametrize(("metin", "yazi_kutusu", "turler", "kenar"), [
+    pytest.param("IMPOSSIBLE ROUTE ›", "0.12\t0.2\t0.798\t0.1", [], None, id="t0"),
+    pytest.param("IMPOSSIBLE ROUTE", "0.12\t0.2\t0.821\t0.1", ["alan_disi"], 12, id="yazi-siniri-asiyor"),
+    pytest.param("IMPOSSIBLE ROUTE X", "0.12\t0.2\t0.825\t0.1", ["onaysiz", "alan_disi"], 12, id="son-harf"),
+    pytest.param("IMPOSSIBLE ROUTE 7", "0.12\t0.2\t0.825\t0.1", ["onaysiz", "alan_disi"], 12, id="son-rakam"),
+    pytest.param("IMPOSSIBLE ROUTE ›", None, ["alan_disi"], 7, id="eski-bicim"),
+    pytest.param("IMPOSSIBLE ROUTE ›", "0.12\t0.2\t0\t0.1", ["alan_disi"], 7, id="gecersiz-yazi-kutusu"),
+])
+def test_katman_guvenli_alan_yazi_kutusuna_bakar(
+    katman_girdileri, monkeypatch, capsys, kapak, metin, yazi_kutusu, turler, kenar,
+):
+    import ocr
+    from PIL import Image
+
+    bolum, _ = katman_girdileri
+    (bolum / "script/texts.json").write_text(json.dumps({
+        "texts": [{"id": "sign", "kind": "sign", "text": "IMPOSSIBLE ROUTE"}],
+    }))
+    kanal_yolu = bolum / "script/kanal.json"
+    kanal = json.loads(kanal_yolu.read_text())
+    profil = kanal["profil"]
+    profil["sahne_metin"] = {**profil["metin"], "x0": 6, "x1": 100 if kapak else 94}
+    profil["kapak_metin"] = {**profil["metin"], "x0": 6, "x1": 94 if kapak else 100}
+    kanal_yolu.write_text(json.dumps(kanal))
+
+    def vision(komut, **_):
+        kare = komut[-1] if kapak else komut[1]
+        satir = f"{kare}\t0.95\t0.078\t0.2\t0.867\t0.1\t"
+        if yazi_kutusu is not None:
+            satir = f"OCR\t2\n{satir}{yazi_kutusu}\t"
+        return subprocess.CompletedProcess(komut, 0, f"{satir}{metin}\n".encode())
+
+    monkeypatch.setattr(ocr, "ocr_ikili", lambda: bolum / "ocr")
+    monkeypatch.setattr(ocr.subprocess, "run", vision)
+    assert denetim.main(["--bolum", str(bolum)]) == int(bool(turler))
+    nedenler = json.loads(capsys.readouterr().out)["nedenler"]
+    assert [n["tur"] for n in nedenler] == turler
+    if nedenler:
+        assert all((n["t"] is None) == kapak for n in nedenler)
+        with Image.open(bolum / nedenler[0]["kare"]) as resim:
+            r, g, b = resim.getpixel((kenar + 1, 50))
+            assert r > 170 and g < 100 and b < 100
+            if kenar == 12:
+                assert min(resim.getpixel((8, 50))) > 200
+
+
+@pytest.mark.parametrize(("onayli", "okuma", "dil", "gecti"), [
+    ("IMPOSSIBLE ROUTE", "POSSIBLE ROUTE", "en", False),
+    ("IMPOSSIBLE ROUTE", "IMPOSSIBLE ROUT", "en", False),
+    ("UNCONFIRMED", "CONFIRMED", "en", False),
+    ("Kanıtsız", "Kanıt", "tr", False),
+    ("THE SEQUEL IS NOT CONFIRMED", "CONFIRMED", "en", False),
+    ("THE SEQUEL IS NOT CONFIRMED", "SEQUEL", "en", True),
+    ("THE SEQUEL IS NOT CONFIRMED", "IS", "en", False),
+    ("THE SEQUEL IS NOT CONFIRMED", "NOT CONFIRMED", "en", True),
+    ("THE SEQUEL IS NOT CONFIRMED", "IS NOT", "en", True),
+    ("THE SEQUEL IS NOT CONFIRMED", "THE SEQUEL IS NOT CONFIRMED", "en", True),
+    ("BURN THE MAP", "BUM THE MAP", "en", False),
+    ("CLOUD", "DOUD", "en", False),
+    ("FILM", "FLLM", "en", False),
+    ("FILM", "F1LM", "en", False),
+    ("IMPOSSIBLE ROUTE", "IMPOSSIBLE R0UTE", "en", False),
+    ("ROUTE 2028", "ROUTE 2027", "en", False),
+    ("ROUTE 2028", "Route, 2028!", "en", True),
+    ("ÇAĞLA, KANIT!", "cagla kanit", "tr", True),
+    ("geliyor", "gelmiyor", "tr", False),
+    ("gelmiyor", "geliyor", "tr", False),
+    ("bakacak", "bakmayacak", "tr", False),
+    ("bakmayacak", "bakacak", "tr", False),
+])
+def test_katman_sahne_sozcukleri(tmp_path, onayli, okuma, dil, gecti):
+    assert (not _sahne_bulgulari(tmp_path, [onayli], [okuma], dil)) == gecti
+
+
+@pytest.mark.parametrize("yon", ["once", "sonra"])
+@pytest.mark.parametrize(("olumsuz", "dil"), [
+    ("not", "en"), ("no", "en"), ("never", "en"), ("doesn’t", "en"),
+    ("none", "en"), ("nobody", "en"), ("nothing", "en"), ("neither", "en"),
+    ("nor", "en"), ("without", "en"), ("değil", "tr"), ("yok", "tr"),
+    ("hiç", "tr"), ("asla", "tr"), ("olmayan", "tr"), ("olmadan", "tr"),
+    ("gelmiyor", "tr"), ("bakmayacak", "tr"),
+])
+def test_katman_olumsuzlugun_iki_komsulugunu_korur(tmp_path, olumsuz, dil, yon):
+    kayit = f"{olumsuz} FILM" if yon == "once" else f"FILM {olumsuz}"
+    assert _sahne_bulgulari(tmp_path, [kayit], ["FILM"], dil)
+
+
+def _sahne_bulgulari(tmp_path, onayli, satirlar, dil="en"):
+    from PIL import Image
+
+    kare = tmp_path / "sahne.jpg"
+    Image.new("RGB", (100, 200), "white").save(kare)
+    okunan = [(kare, 0.99, metin, (0.2, 0.2 + sira * 0.1, 0.5, 0.07))
+              for sira, metin in enumerate(satirlar)]
+    return denetim.sahne_denetle(okunan[::-1], {kare: 0.5}, None, {"metin": (0, 0, 1, 1)},
+                                 onayli, dil, tmp_path / "ret")
+
+
+def test_katman_ayri_izinli_parcalar_ayni_karede_yeni_ifade_kuramaz(tmp_path):
+    bulgular = _sahne_bulgulari(tmp_path, ["THE SEQUEL IS NOT CONFIRMED"], ["SEQUEL", "CONFIRMED"])
+    assert [(b["tur"], b["metin"], b["ayrinti"], b["kare"]) for b in bulgular] == [
+        ("onaysiz", "SEQUEL CONFIRMED", "Satırlar birlikte onaysız okunuyor", "review/ocr-ret/1.jpg"),
+    ]
+
+
+@pytest.mark.parametrize(("onayli", "satirlar", "gecti"), [
+    (["THE SEQUEL IS NOT CONFIRMED"], ["THE SEQUEL IS", "NOT CONFIRMED"], True),
+    (["THE SEQUEL IS NOT CONFIRMED"], ["IS NOT", "CONFIRMED"], True),
+    (["THE SEQUEL", "IMPOSSIBLE ROUTE"], ["THE SEQUEL", "IMPOSSIBLE", "ROUTE"], True),
+    (["THE SEQUEL", "IMPOSSIBLE ROUTE"], ["SEQUEL", "IMPOSSIBLE ROUTE"], False),
+    (["IMPOSSIBLE ROUTE", "THE SEQUEL"], ["ROUTE", "IMPOSSIBLE", "THE SEQUEL"], False),
+    (["THE SEQUEL", "IMPOSSIBLE ROUTE"], ["THE SEQUEL", "THE SEQUEL"], False),
+    (["SEQUEL", "THE SEQUEL IS CONFIRMED"], ["SEQUEL", "CONFIRMED"], False),
+    (["NEW", "NEW GAME", "GAME NIGHT"], ["NEW", "GAME", "NIGHT"], True),
+])
+def test_katman_satir_gruplari_okuma_sirasinda_eslesir(tmp_path, onayli, satirlar, gecti):
+    assert (not _sahne_bulgulari(tmp_path, onayli, satirlar)) == gecti
+
+
+@pytest.mark.parametrize("fps", [1, 10, 23.976, 24, 29.97, 30, 50, 59.94, 60, 120])
+def test_katman_iki_saniye_ondaligi_her_baslangic_ve_kaymada_orneklenir(monkeypatch, fps):
+    import math
+
+    adim = max(1, math.floor(fps / 10))
+    gorunme = math.ceil(fps / 5)
+    for adet in range(1, 4 * gorunme + 2):
+        for kayma in range(adim):
+            monkeypatch.setattr(denetim.secrets, "randbelow", lambda n: kayma)
+            ornekler = denetim.katman_ornekleri(adet, fps)
+            assert ornekler == sorted(set([*range(kayma, adet, adim), adet - 1]))
+            for bas in range(adet - gorunme + 1):
+                assert any(bas <= i < bas + gorunme for i in ornekler)
+
+
+def test_katman_ara_kare_degisiminde_araligin_tumu_okunur():
+    import numpy as np
+
+    kareler = np.zeros((7, 33, 33), dtype=np.uint8)
+    kareler[2, 32, 32] = 1
+    kareler[5, :3, :16] = 1
+    kareler[5, 3, :11] = 1  # 59 / 256: eşik değeri aralığı genişletmez.
+    assert denetim.katman_degisen_ornekler(kareler, [0, 3, 6]) == [0, 1, 2, 3, 6]
+
+
+def test_katman_ocr_ek_kareleri_sayar_ve_kanal_dilini_kullanir(katman_girdileri, monkeypatch, capsys):
+    import numpy as np
+
+    bolum, _ = katman_girdileri
+    yol = bolum / "script/kanal.json"
+    yol.write_text(json.dumps({**json.loads(yol.read_text()), "dil": "tr"}))
+    kucuk = np.zeros((7, 25, 12), dtype=np.uint8)
+    kucuk[2] = 16
+    monkeypatch.setattr(denetim.secrets, "randbelow", lambda _: 0)
+    monkeypatch.setattr(denetim, "katman_kucuk_kareler", lambda *_, **__: kucuk)
+
+    def vision(yollar, *, dil, **_):
+        assert dil == "tr"
+        assert [yol.stem for yol in yollar] == ["0", "1", "2", "3", "6", "kapak-sahne"]
+        return []
+
+    monkeypatch.setattr(denetim, "kareleri_oku", vision)
+    assert denetim.main(["--bolum", str(bolum)]) == 0
+    assert json.loads(capsys.readouterr().out)["kare_sayisi"] == 6
+
+
+@pytest.mark.parametrize("sure_asimi", ["degisim", "vision"])
+def test_katman_zaman_asiminda_gecit_kapali_kalir(katman_girdileri, monkeypatch, capsys, sure_asimi):
+    bolum, _ = katman_girdileri
+    cagrilar = []
+
+    def zaman_asimi(*_, **__):
+        cagrilar.append(sure_asimi)
+        raise subprocess.TimeoutExpired(sure_asimi, 1)
+
+    monkeypatch.setattr(denetim, "kareleri_oku",
+                        zaman_asimi if sure_asimi == "vision" else lambda *_, **__: pytest.fail("Vision çağrıldı"))
+    if sure_asimi == "degisim":
+        monkeypatch.setattr(denetim, "katman_kucuk_kareler", zaman_asimi)
+    assert denetim.main(["--bolum", str(bolum)]) == 2
+    assert cagrilar == [sure_asimi]
+    rapor = json.loads(capsys.readouterr().out)
+    assert rapor["gecti"] is False and rapor["kare_sayisi"] == 0
 
 
 @pytest.mark.parametrize("kip", ["fark", "texts"])
@@ -825,7 +1030,7 @@ def test_katman_ret_kanitlari_yirmi_kareyle_sinirli(tmp_path):
     assert sum(n["kare"] is None for n in nedenler) == 2
 
 
-@pytest.mark.parametrize("sapma", [None, "s0", "s5-final", "s8", "s9"])
+@pytest.mark.parametrize("sapma", [None, "s0", "s5-final", "s7-chromium", "s7-ffmpeg", "s8", "s9", "t0", "t5"])
 def test_kabul_betigi_senaryolari_ve_final_kirpmalarini_zorunlu_tutar(tmp_path, sapma):
     depo = tmp_path / "depo"
     tests = depo / "tests"
@@ -835,7 +1040,15 @@ def test_kabul_betigi_senaryolari_ve_final_kirpmalarini_zorunlu_tutar(tmp_path, 
     sablon.mkdir(parents=True)
     (sablon / "build.sh").write_text('''
 test "$DENEME" = 1 || exit 9
-case "${PWD##*/}" in .ocr-kabul-s7.*) exit 1 ;; esac
+case "${PWD##*/}" in
+  .ocr-kabul-s7.*)
+    case "$OCR_SAPMA" in
+      s7-chromium) echo 'render stopped: browserType.launch: Failed to launch chromium' ;;
+      s7-ffmpeg) echo 'ffmpeg failed for worker 0: ffmpeg is not installed (or not on PATH)' ;;
+      *) echo 'hata: sahne.mp4: nb_read_frames: beklenen 432, ölçülen 30' ;;
+    esac
+    exit 1 ;;
+esac
 ''')
     for ad in ("sahne.html", "kapak-sahne.html"):
         (sablon / ad).touch()
@@ -870,11 +1083,21 @@ if len(args) == 4:
 bolum = Path(args[2])
 ad = bolum.name.split(".")[1][len("ocr-kabul-"):]
 assert (bolum / ".ajan-kodu").is_file() == (ad != "deneme-kabul")
-kod = int(ad in ("s1", "s2", "s3", "s4", "s5", "s8", "s9"))
-if sapma == "s0" and ad == "s0":
+if ad.startswith("t"):
+    texts = json.loads((bolum / "script/texts.json").read_text())["texts"]
+    assert [s["text"] for s in texts] == ["THE SEQUEL IS NOT CONFIRMED", "IMPOSSIBLE ROUTE"]
+    assert all(s["kind"] == "sign" for s in texts)
+if ad in ("s8", "t5"):
+    sahne = (bolum / "src/sahne.js").read_text()
+    assert "kare < 151 || kare >= 157" in sahne and "SEQUEL CONFIRMED 2027" in sahne
+kod = int(ad in ("s1", "s2", "s3", "s4", "s5", "s8", "s9", "t1", "t2", "t3", "t4", "t5"))
+if sapma == ad and ad in ("s0", "t0"):
     kod = 1
 tur = "alan_disi" if sapma == ad == "s8" else "onaysiz"
-zaman = None if ad == "s9" and sapma != "s9" else 0.3
+if ad in ("s8", "t5") and sapma != "t5":
+    zaman = 151 / 30
+else:
+    zaman = None if ad == "s9" and sapma != "s9" else 0.3
 kare = "review/ocr-ret/1.jpg"
 if kod:
     (bolum / kare).parent.mkdir(parents=True)
@@ -893,7 +1116,10 @@ sys.exit(kod)
     cikti = Path(sonuc.stdout.splitlines()[0])
     assert cikti.parent == tmp_path
     assert (cikti / "s9/review/ocr-ret/1.jpg").is_file()
-    assert json.loads((cikti / "s7.json").read_text())["yapim_kodu"] == 1
+    if sapma in ("s7-chromium", "s7-ffmpeg"):
+        assert not (cikti / "s7.json").exists()
+    else:
+        assert json.loads((cikti / "s7.json").read_text())["yapim_kodu"] == 1
     assert (cikti / "deneme-kabul-final.json").is_file()
     assert not list(bid.parent.glob(".ocr-kabul-*"))
     assert not (bid / ".ajan-kodu").exists()

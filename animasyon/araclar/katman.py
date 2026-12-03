@@ -68,6 +68,7 @@ def video_birlestir(sahne, bindirme, final, review, total, w, h, fps):
            "-map", "[final]", *encode, final)
     if review is not None:
         ffmpeg("-threads", "2", "-i", sahne, "-vf", f"{RGB},{VF}", *encode, review)
+        video_dogrula(review, total, w, h, fps)
 
 
 def render_kareler(sahne, bindirme, out, size, times, *, cover=False, sahne_cikti=None):

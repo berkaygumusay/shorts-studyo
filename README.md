@@ -42,7 +42,7 @@ git clone https://github.com/berkaygumusay/shorts-studyo && cd shorts-studyo
 ./install.sh
 ```
 
-`install.sh` checks `python3` (3.10+), `ffmpeg`, `yt-dlp` and [`uv`](https://docs.astral.sh/uv/), prints the install command for anything missing (it never uses `sudo`), and caches the Python dependencies through `uv`. Options:
+`install.sh` checks `python3` (3.10+), `ffmpeg`, `yt-dlp` and [`uv`](https://docs.astral.sh/uv/), prints the install command for anything missing (it never uses `sudo`), caches the Python dependencies through `uv`, and builds the git-ignored animation environment (`animasyon/lemo-opuscar/.venv`, `node_modules`, headless Chromium) plus `arayuz/node_modules`. Run it again whenever those folders are missing (a fresh worktree, a removed worktree, a cache prune). Options:
 
 ```sh
 ./install.sh --whisper        # also download faster-whisper now (else: on first transcription)

@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from fractions import Fraction
 import hashlib
+from itertools import accumulate
 import json
 import math
 from pathlib import Path
@@ -37,6 +38,9 @@ TURKCE_KUCUK = str.maketrans("İI", "iı")
 HARF_KARISIMLARI = frozenset("ıil!|")
 AZAMI_OGE_GECISI = 0.8
 AZAMI_GECIS_ORANI = 0.2
+KATMAN_BLOK = 16
+KATMAN_KUCUK_OLCEK = 8
+KATMAN_DEGISIM_ESIGI = 59 / 256  # Deneme sahnesinden yeniden kodlanan sabit karelerde ölçülen en büyük blok ortalaması.
 # -ma/-me, daralan -mı/-mi/-mu/-mü ve ardından gelebilen kip/fiilimsi ekleri.
 OLUMSUZ_EK = re.compile(
     r"[^\W\d_]{2,}(?P<ek>m[ıiuü]yor\w*|m[ae](?:d[ıiuü]\w*|z\w*|m[ıi][şs]\w*|"
@@ -215,15 +219,15 @@ def ocr_olcegi(boyut):
     return f"scale={boyut}:{boyut}:force_original_aspect_ratio=decrease"
 
 
-def kare_cikar(kaynak, zaman, hedef, boyut=1080):
+def kare_cikar(kaynak, zaman, hedef, boyut=1080, *, timeout=30):
     # Seeking on a still image can discard its only frame even at time zero.
     konum = ["-ss", f"{zaman:.6f}"] if zaman > 0 else []
     subprocess.run(
         ["ffmpeg", "-nostdin", "-v", "error", "-threads", "2", *konum,
          "-protocol_whitelist", "file", "-i", str(kaynak), "-map", "0:v:0", "-frames:v", "1",
-         "-vf", ocr_olcegi(boyut), "-filter_threads", "2",
+         *(["-vf", ocr_olcegi(boyut)] if boyut is not None else []), "-filter_threads", "2",
          "-threads", "2", str(hedef)],
-        capture_output=True, check=True, timeout=30,
+        capture_output=True, check=True, timeout=timeout,
     )
     if not hedef.is_file() or not hedef.stat().st_size:
         raise ValueError("örnek kare çıkarılamadı")
@@ -240,16 +244,17 @@ def kare_secim_filtresi(secilen):
     return f"if(lt(n,{secilen[orta]}),{kare_secim_filtresi(secilen[:orta])},{kare_secim_filtresi(secilen[orta:])})"
 
 
-def video_kareleri_cikar(video, secilen, dizin, boyut=1080):
+def video_kareleri_cikar(video, secilen, dizin, boyut=1080, *, timeout=90):
     # Tek geçişte kaynak kare numarasını seç; arama yuvarlaması komşu kareyi getirmesin.
-    filtre = kare_secim_filtresi(secilen)
+    filtre = f"select='{kare_secim_filtresi(secilen)}'"
+    if boyut is not None:
+        filtre += f",{ocr_olcegi(boyut)}"
     try:
         subprocess.run(
             ["ffmpeg", "-nostdin", "-v", "error", "-threads", "2", "-protocol_whitelist", "file", "-i", str(video),
-             "-map", "0:v:0", "-filter_threads", "2", "-vf",
-             f"select='{filtre}',{ocr_olcegi(boyut)}",
+             "-map", "0:v:0", "-filter_threads", "2", "-vf", filtre,
              "-fps_mode", "passthrough", "-threads", "2", "-start_number", "0", str(dizin / "ocr-%06d.jpg")],
-            capture_output=True, check=True, timeout=90,
+            capture_output=True, check=True, timeout=timeout,
         )
     except subprocess.CalledProcessError as hata:
         # Some ffmpeg filter errors echo the entire randomly selected frame expression.
@@ -713,11 +718,14 @@ def gecis_butcesi(ogeler, video_sure):
         raise ValueError(f"OCR animasyon süresi {toplam:.3f} sn, videonun %20 sınırını aşıyor")
 
 
-def ocr_dosyalarini_hazirla(video, kapak, secilen, dizin, boyut):
+def ocr_dosyalarini_hazirla(video, kapak, secilen, dizin, boyut, *, timeout=None):
+    baslama = perf_counter() if timeout is not None else None
     dizin.mkdir()
-    kareler = dict(zip(secilen, video_kareleri_cikar(video, secilen, dizin, boyut)))
+    video_suresi = {} if timeout is None else {"timeout": min(90, kalan_sure(baslama, timeout))}
+    kareler = dict(zip(secilen, video_kareleri_cikar(video, secilen, dizin, boyut, **video_suresi)))
     kapak_karesi = dizin / "kapak.jpg"
-    kare_cikar(kapak, 0, kapak_karesi, boyut)
+    kapak_suresi = {} if timeout is None else {"timeout": min(30, kalan_sure(baslama, timeout))}
+    kare_cikar(kapak, 0, kapak_karesi, boyut, **kapak_suresi)
     return kareler, kapak_karesi
 
 
@@ -938,33 +946,129 @@ def dosya_sha256(yol):
         return hashlib.file_digest(kaynak, "sha256").hexdigest()
 
 
-def katman_ornekleri(adet):
-    # Son pencere eksikse yalnız var olan kareler arasında seçim yap.
-    return [i + secrets.randbelow(min(3, adet - i)) for i in range(0, adet, 3)]
+def katman_ornekleri(adet, fps):
+    adim = max(1, math.floor(fps / 10))
+    kayma = secrets.randbelow(adim)
+    secilen = list(range(kayma, adet, adim))
+    if not secilen or secilen[-1] != adet - 1:
+        secilen.append(adet - 1)
+    return secilen
+
+
+def katman_kucuk_kareler(video, adet, boyut, *, timeout):
+    import numpy as np
+
+    w, h = (max(1, boyut[k] // KATMAN_KUCUK_OLCEK) for k in ("w", "h"))
+    sonuc = subprocess.run(
+        ["ffmpeg", "-nostdin", "-v", "error", "-xerror", "-threads", "2", "-protocol_whitelist", "file",
+         "-i", str(video), "-map", "0:v:0", "-filter_threads", "2",
+         "-vf", f"scale={w}:{h}:flags=area,format=gray", "-fps_mode", "passthrough",
+         "-frames:v", str(adet + 1), "-f", "rawvideo", "-pix_fmt", "gray", "-threads", "2", "-"],
+        capture_output=True, check=True, timeout=timeout,
+    )
+    if len(sonuc.stdout) != adet * w * h:
+        raise ValueError("Değişim taramasındaki sahne kare sayısı uyuşmuyor")
+    return np.frombuffer(sonuc.stdout, dtype=np.uint8).reshape(adet, h, w)
+
+
+def katman_degisen_ornekler(kareler, secilen):
+    import numpy as np
+
+    _, h, w = kareler.shape
+    ys, xs = np.arange(0, h, KATMAN_BLOK), np.arange(0, w, KATMAN_BLOK)
+    blok_alani = np.diff(np.r_[ys, h])[:, None] * np.diff(np.r_[xs, w])
+    blok_esikleri = KATMAN_DEGISIM_ESIGI * blok_alani
+    sonuc = [secilen[0]]
+    for bas, son in zip(secilen, secilen[1:]):
+        if son - bas > 1:
+            onceki = kareler[bas].astype(np.int16)
+            for i in range(bas + 1, son + 1):
+                fark = np.abs(kareler[i] - onceki)
+                toplam = np.add.reduceat(np.add.reduceat(fark, ys, axis=0), xs, axis=1)
+                if np.any(toplam > blok_esikleri):
+                    sonuc.extend(range(bas + 1, son))
+                    break
+        sonuc.append(son)
+    return sonuc
+
+
+KATMAN_OLUMSUZ_SOZCUKLER = frozenset(sozcukler(
+    "not no never none nobody nothing neither nor without değil yok hiç asla olmayan olmadan"
+))
+
+
+def katman_onayli_kayit(metin, dil):
+    ham = ifade_tokenleri(metin)
+    olumsuz = tuple(
+        katla(s) in KATMAN_OLUMSUZ_SOZCUKLER or sozcuk_katla(s).endswith("n't")
+        or (dil == "tr" and turkce_sozcuk_katla(s).startswith("!"))
+        for s in ham
+    )
+    return tuple(map(katla, ham)), olumsuz
+
+
+def katman_satirlari_eslesir(satirlar, onayli):
+    sozcukler = tuple(s for satir in satirlar for s in satir)
+    for kayit, olumsuz in onayli:
+        for bas in range(len(kayit) - len(sozcukler) + 1):
+            son = bas + len(sozcukler)
+            if ((bas == 0 or not olumsuz[bas - 1]) and (son == len(kayit) or not olumsuz[son])
+                    and kayit[bas:son] == sozcukler):
+                return True
+    if len(satirlar) < 2:
+        return False
+
+    # Gruplar yalnız OCR satırı sınırında ayrılır ve her grup farklı bir tam kaydı kullanır.
+    sinirlar = set(accumulate(map(len, satirlar)))
+
+    @lru_cache(maxsize=None)
+    def tam_kayitlara_ayir(bas, kullanilan):
+        if bas == len(sozcukler):
+            return True
+        for i, (kayit, _) in enumerate(onayli):
+            son = bas + len(kayit)
+            if (i not in kullanilan and kayit and son in sinirlar and sozcukler[bas:son] == kayit
+                    and tam_kayitlara_ayir(son, kullanilan | {i})):
+                return True
+        return False
+
+    return tam_kayitlara_ayir(0, frozenset())
 
 
 def sahne_denetle(okunan, zamanlar, kapak, alanlar, sahne_metinleri, dil, ret_dizini):
     from PIL import Image, ImageDraw
 
     nedenler, retler = [], defaultdict(list)
-    onayli = [(metin, ifade_tokenleri(metin)) for metin in sahne_metinleri]
-    for kare, guven, metin, kutu in okunan:
-        if not ocr_sozcukleri(metin):
-            continue
+    onayli = [katman_onayli_kayit(metin, dil) for metin in sahne_metinleri]
+    kare_okumalari = defaultdict(list)
+    for kare, guven, metin, satir_kutusu, *ek_kutular in okunan:
+        if sozcukler := tuple(map(katla, ifade_tokenleri(metin))):
+            yazi_kutusu = (ek_kutular[0] if ek_kutular and ek_kutular[0] is not None else satir_kutusu)
+            kare_okumalari[kare].append((satir_kutusu, guven, metin, sozcukler, yazi_kutusu))
+    for kare, okumalar in kare_okumalari.items():
         t = None if kare == kapak else zamanlar[kare]
         alan = alanlar.get("sahne_metin", alanlar["metin"])
         if kare == kapak:
             alan = alanlar.get("kapak_metin", alan)
-        bulgular = []
-        if not any(bitisik_okuma(ifade, okuma_tokenleri(asli, metin), dil) is not None
-                   for asli, ifade in onayli):
-            bulgular.append({"tur": "onaysiz", "t": t, "metin": metin,
-                             "ayrinti": "Belirsiz yazı" if guven < GUVEN_ESIGI else "Onaysız yazı"})
-        alan_hatasi_ekle(bulgular, t, metin, kutu, alan)
-        for bulgu in bulgular:
-            bulgu["kare"] = None
-            retler[kare].append((bulgu, kutu))
-        nedenler.extend(bulgular)
+        # Satır kutuları, parçaların hizasını ve mevcut okuma sırasını korur.
+        sirali = okuma_sirasi([s for s in okumalar if s[0] is not None])
+        sirali.extend(s for s in okumalar if s[0] is None)
+        if not katman_satirlari_eslesir([s[3] for s in sirali], onayli):
+            if len(sirali) > 1:
+                ayrinti = "Satırlar birlikte onaysız okunuyor"
+            else:
+                ayrinti = "Belirsiz yazı" if sirali[0][1] < GUVEN_ESIGI else "Onaysız yazı"
+            bulgu = {"tur": "onaysiz", "t": t, "metin": " ".join(s[2] for s in sirali),
+                     "ayrinti": ayrinti, "kare": None}
+            nedenler.append(bulgu)
+            retler[kare].extend((bulgu, s[4]) for s in sirali)
+        for _, _, metin, _, yazi_kutusu in sirali:
+            bulgular = []
+            alan_hatasi_ekle(bulgular, t, metin, yazi_kutusu, alan)
+            for bulgu in bulgular:
+                bulgu["kare"] = None
+                retler[kare].append((bulgu, yazi_kutusu))
+            nedenler.extend(bulgular)
 
     if retler:
         ret_dizini.mkdir()
@@ -1150,43 +1254,61 @@ def main(argv=None):
             kapak = video.with_name("cover.jpg")
             if not kapak.is_file():
                 raise ValueError("kapak bulunamadı")
-        if kip == "texts":
+        if kip in ("katman", "texts"):
             video_sure, zamanlar, fps = video_bilgisi(video, fps_ile=True)
-            zamanlar = [render_zamani(t, fps) for t in zamanlar]
         else:
             video_sure, zamanlar = video_bilgisi(video)
+        if kip == "texts":
+            zamanlar = [render_zamani(t, fps) for t in zamanlar]
         ogeler = []
         if kip is None:
             ogeler, kapak_ogeleri = beklenen_ekran(zamanlama, kanal, izinli, logo, None, [], video_sure, alanlar)
-        secilen = (katman_ornekleri(len(zamanlar)) if kip == "katman"
-                   else ornekler(zamanlama, video_sure, zamanlar, ogeler))
-        hedef_sure = OCR_HEDEF_SN * video_sure / OCR_HEDEF_VIDEO_SN
         zaman_asimi = max(OCR_ASGARI_ZAMAN_ASIMI_SN, OCR_ZAMAN_ASIMI_CARPANI * video_sure)
+        if kip == "katman":
+            taban = katman_ornekleri(len(zamanlar), fps)
+            kucuk = katman_kucuk_kareler(video, len(zamanlar), kanal["profil"]["kare"],
+                                        timeout=kalan_sure(baslama, zaman_asimi))
+            secilen = katman_degisen_ornekler(kucuk, taban)
+            del kucuk
+        else:
+            secilen = ornekler(zamanlama, video_sure, zamanlar, ogeler)
         with TemporaryDirectory(prefix="bolum-ocr-") as gecici:
             dizin = Path(gecici)
             if kip == "texts":
                 render_zamanlari = [zamanlar[i] for i in secilen]
                 kutu_kareleri = texts_kayitlari(bolum, render_zamanlari, dizin / "texts", kanal["profil"]["kare"],
                                                timeout=kalan_sure(baslama, zaman_asimi))
-            for boyut, butce in ((1080, hedef_sure), (540, zaman_asimi)):
-                try:
-                    kareler, kapak_karesi = ocr_dosyalarini_hazirla(video, kapak, secilen, dizin / str(boyut), boyut)
-                    kare_sayisi = len(kareler) + 1
-                    okunan = kareleri_oku([*kareler.values(), kapak_karesi], kutulu=True,
-                                         timeout=kalan_sure(baslama, butce))
-                    if okunan is None:
-                        raise ValueError("Vision çalıştırıcısı bulunamadı")
-                    break
-                except subprocess.TimeoutExpired:
-                    if boyut == 540:
-                        raise
-            dusuk_guven_sayisi = sum(guven < ASGARI_GUVEN for _, guven, _, _ in okunan)
+            if kip == "katman":
+                kareler, kapak_karesi = ocr_dosyalarini_hazirla(
+                    video, kapak, secilen, dizin / "sahne", None, timeout=kalan_sure(baslama, zaman_asimi),
+                )
+                okunan = kareleri_oku([*kareler.values(), kapak_karesi], kutulu=True, yazi_kutulu=True, dil=dil,
+                                     timeout=kalan_sure(baslama, zaman_asimi))
+                if okunan is None:
+                    raise ValueError("Vision çalıştırıcısı bulunamadı")
+                kare_sayisi = len(kareler) + 1
+            else:
+                hedef_sure = OCR_HEDEF_SN * video_sure / OCR_HEDEF_VIDEO_SN
+                for boyut, butce in ((1080, hedef_sure), (540, zaman_asimi)):
+                    try:
+                        kareler, kapak_karesi = ocr_dosyalarini_hazirla(video, kapak, secilen, dizin / str(boyut), boyut)
+                        kare_sayisi = len(kareler) + 1
+                        okunan = kareleri_oku([*kareler.values(), kapak_karesi], kutulu=True,
+                                             timeout=kalan_sure(baslama, butce))
+                        if okunan is None:
+                            raise ValueError("Vision çalıştırıcısı bulunamadı")
+                        break
+                    except subprocess.TimeoutExpired:
+                        if boyut == 540:
+                            raise
+            dusuk_guven_sayisi = sum(satir[1] < ASGARI_GUVEN for satir in okunan)
             kare_zamanlari = {yol: zamanlar[i] for i, yol in kareler.items()}
             sahne_metinleri = [s["text"] for s in ekran_yazilari] if kip else []
             if kip == "katman":
                 if dosya_sha256(video) != sahne_sha256:
                     raise ValueError("Sahne videosu OCR sırasında değişti")
                 nedenler = sahne_denetle(okunan, kare_zamanlari, kapak_karesi, alanlar, sahne_metinleri, dil, ret_dizini)
+                kalan_sure(baslama, zaman_asimi)
                 try:
                     uyarilar = bindirme_denetle(bolum, zamanlama, dil, dizin / "bindirme",
                                                timeout=kalan_sure(baslama, zaman_asimi))
