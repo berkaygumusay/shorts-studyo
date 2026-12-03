@@ -21,7 +21,7 @@ kanallar/*/bolumler/*
 !kanallar/*/bolumler/.gitkeep
 # animasyon motorunun yerel bağımlılıkları (APFS klonu, git dışı)
 animasyon/lemo-opuscar/.venv/
-animasyon/lemo-opuscar/node_modules/
+animasyon/lemo-opuscar/node_modules
 
 # Plak Arkası bölümleri: kaynak, script, research, publish metinleri ve CREDITS git'e girer;
 # büyük çıktılar, ses dosyaları (şarkı = kullanıcının dosyası, Cartesia sesleri) ve videolar girmez (diskte durur).
