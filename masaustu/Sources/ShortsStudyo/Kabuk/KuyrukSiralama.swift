@@ -72,20 +72,29 @@ struct KuyrukSonBirakmaAlani: View {
 }
 
 @MainActor @ViewBuilder
-func kuyrukSiralamaEylemleri(_ kuyruk: KuyrukOturumu, oge: KuyrukOgesi?, yalnizEtkin: Bool = false) -> some View {
+func kuyrukSiralamaEylemleri(_ kuyruk: KuyrukOturumu, oge: KuyrukOgesi?, yalnizEtkin: Bool = false,
+                           gorunenEtiketler: [String]? = nil) -> some View {
     if let oge, oge.siralanabilir, let liste = kuyruk.okuma.deger {
-        let etiketler = liste.siralamaEtiketleri
-        if let sira = etiketler.firstIndex(of: oge.etiket) {
+        let tamSira = liste.siralamaEtiketleri
+        let etiketler = gorunenEtiketler ?? tamSira
+        if let sira = etiketler.firstIndex(of: oge.etiket), let tamKonum = tamSira.firstIndex(of: oge.etiket) {
             let yukari = kuyruk.siralamaYapilabilir && sira > etiketler.startIndex
             let asagi = kuyruk.siralamaYapilabilir && sira + 1 < etiketler.endIndex
+            let basa = kuyruk.siralamaYapilabilir && tamKonum > tamSira.startIndex
             if !yalnizEtkin || yukari {
-                Button("Yukarı taşı") { kuyruk.tasi(etiket: oge.etiket, yukari: true) }.disabled(!yukari)
+                Button("Yukarı taşı") {
+                    kuyruk.tasi(etiket: oge.etiket, yukari: true, gorunenEtiketler: gorunenEtiketler)
+                }
+                .disabled(!yukari)
             }
             if !yalnizEtkin || asagi {
-                Button("Aşağı taşı") { kuyruk.tasi(etiket: oge.etiket, yukari: false) }.disabled(!asagi)
+                Button("Aşağı taşı") {
+                    kuyruk.tasi(etiket: oge.etiket, yukari: false, gorunenEtiketler: gorunenEtiketler)
+                }
+                .disabled(!asagi)
             }
-            if !yalnizEtkin || yukari {
-                Button("Sıranın başına al") { kuyruk.basaAl(etiket: oge.etiket) }.disabled(!yukari)
+            if !yalnizEtkin || basa {
+                Button("Sıranın başına al") { kuyruk.basaAl(etiket: oge.etiket) }.disabled(!basa)
             }
         }
     }

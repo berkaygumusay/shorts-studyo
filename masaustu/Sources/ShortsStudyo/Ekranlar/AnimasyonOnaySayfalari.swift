@@ -143,7 +143,7 @@ struct AnimasyonSesTekrarOnaySayfasi: View {
     }
 }
 
-/// Onaylanan metnin tamamı: sha'ya giren her satır (ekran metni + varsa okunuşu, hız ve duygu). "Gördüğünü onayla."
+/// Sha'ya giren anlatım başlığı, satırlar, kanıt kimlikleri ve okunuş ayrıntıları.
 struct AnimasyonOnaylananMetin: View {
     let metin: AnimasyonMetni
 
@@ -153,6 +153,10 @@ struct AnimasyonOnaylananMetin: View {
             KaydirmaAlani {
                 VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
                     if let anlatim = metin.narration {
+                        Text(verbatim: anlatim.baslik)
+                            .font(Tema.Yazi.baslik2).foregroundStyle(Tema.parlak)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityAddTraits(.isHeader)
                         ForEach(anlatim.lines, id: \.id) { satir in
                             VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
                                 Text(verbatim: satir.text).font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
@@ -161,6 +165,14 @@ struct AnimasyonOnaylananMetin: View {
                                 let soylenen = metin.soylenenMetin(satir)
                                 if soylenen != satir.text || ek?.speed != nil || ek?.emotion != nil {
                                     okunusSatiri(.init(say: soylenen != satir.text ? soylenen : nil, speed: ek?.speed, emotion: ek?.emotion))
+                                }
+                                if !satir.facts.isEmpty {
+                                    AkisDuzeni(aralik: Tema.Bosluk.xs) {
+                                        ForEach(Array(satir.facts.enumerated()), id: \.offset) { oge in
+                                            let fact = oge.element
+                                            Rozet(metin: fact)
+                                        }
+                                    }
                                 }
                             }
                         }

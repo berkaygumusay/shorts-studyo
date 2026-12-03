@@ -2,7 +2,7 @@ import Foundation
 import ImageIO
 import Observation
 
-/// Tek işin canlı JPEG'i. Meşgulken gelen kareler kuyruğa alınmaz.
+/// Tek işin canlı JPEG'i. Meşgulken yalnız en yeni bildirim saklanır.
 @MainActor @Observable
 public final class SonKareYukleyici {
     public private(set) var gorsel: CGImage?
@@ -12,6 +12,7 @@ public final class SonKareYukleyici {
     @ObservationIgnored private let api: StudyoAPI
     @ObservationIgnored private let ad: String
     @ObservationIgnored private var sonBildirim: SonKare?
+    @ObservationIgnored private var bekleyen: SonKare?
     @ObservationIgnored nonisolated(unsafe) private var gorev: Task<Void, Never>?
 
     public init(api: StudyoAPI, ad: String) {
@@ -22,11 +23,20 @@ public final class SonKareYukleyici {
 
     public func yukle(_ kare: SonKare) {
         guard medyaAnahtariGecerli(kare.anahtar), kare != sonBildirim else { return }
+        if let onceki = sonBildirim, let oncekiZaman = isoTarih(onceki.zaman),
+           let yeniZaman = isoTarih(kare.zaman), yeniZaman < oncekiZaman { return }
         sonBildirim = kare
-        guard !yukleniyor else { return }
+        if yukleniyor {
+            bekleyen = kare
+        } else {
+            iste(kare)
+        }
+    }
+
+    private func iste(_ kare: SonKare) {
         let api = self.api, ad = self.ad
         gorev = Task { [weak self] in
-            defer { self?.gorev = nil }
+            defer { self?.istekBitti() }
             guard !Task.isCancelled else { return }
             let sonuc = await api.isMedyasi(ad: ad, anahtar: kare.anahtar)
             guard !Task.isCancelled, let self, let veri = sonuc.veri, gorselVerisiGecerli(veri),
@@ -37,5 +47,18 @@ public final class SonKareYukleyici {
         }
     }
 
-    public func durdur() { gorev?.cancel() }
+    private func istekBitti() {
+        gorev = nil
+        if let sonraki = bekleyen {
+            bekleyen = nil
+            iste(sonraki)
+        }
+    }
+
+    public func durdur() {
+        bekleyen = nil
+        sonBildirim = nil
+        // İptali işleyen istek dönene kadar ikinci bir istek başlatılmaz.
+        gorev?.cancel()
+    }
 }

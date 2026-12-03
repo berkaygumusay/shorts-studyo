@@ -114,6 +114,8 @@ private struct KonuKardesSutunu: View {
         .padding(Tema.Bosluk.l)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .yukseltiKabi()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: isOzeti.baslik))
         .task(id: isImzasi(durum: model.durum, ad: isOzeti.ad)) {
             let kayit = await model.kardesYuklemeKaydi(ad: isOzeti.ad)
             if !Task.isCancelled { ayrintiYukleme = kayit }
@@ -122,10 +124,10 @@ private struct KonuKardesSutunu: View {
 
     private var ozgunluk: some View {
         VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
-            Text("Özgünlük").font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.parlak)
             if isOzeti.ozgunluk.isEmpty {
-                Text("ölçülemedi").font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
+                alan("Özgünlük", "ölçülemedi")
             } else {
+                Text(verbatim: "Özgünlük").font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.parlak)
                 ForEach(isOzeti.ozgunluk.indices, id: \.self) { i in
                     let olcum = isOzeti.ozgunluk[i]
                     HStack(alignment: .firstTextBaseline, spacing: Tema.Bosluk.s) {
@@ -134,6 +136,7 @@ private struct KonuKardesSutunu: View {
                         Text(verbatim: olcumDegeri(olcum)).foregroundStyle(Tema.parlak)
                     }
                     .font(Tema.Yazi.govde)
+                    .accessibilityElement(children: .combine)
                 }
             }
         }
@@ -145,6 +148,7 @@ private struct KonuKardesSutunu: View {
             Text(verbatim: deger).font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .accessibilityElement(children: .combine)
     }
 
     private func olcumDegeri(_ olcum: KarsilastirmaOlcumu) -> String {

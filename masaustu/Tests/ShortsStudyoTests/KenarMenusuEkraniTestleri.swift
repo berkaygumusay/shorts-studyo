@@ -47,6 +47,14 @@ struct KenarMenusuEkraniTestleri {
         ) != nil)
     }
 
+    @Test func kenarSiralamaEylemleriGorunenSatirlarinSirasiniAlir() throws {
+        let kod = try kaynakKodu("KenarListe.swift")
+        let menu = try kaynakKodu("KuyrukSiralama.swift")
+        #expect(kod.contains(#"let gorunenEtiketler = sirada.kayitlar.compactMap"#))
+        #expect(kod.contains("gorunenEtiketler: gorunenEtiketler"))
+        #expect(menu.components(separatedBy: "gorunenEtiketler: gorunenEtiketler").count == 3)
+    }
+
     @Test func yeniGorunumlerDuzMetinKullanir() throws {
         for dosya in ["BaslikDuzenlemeSatiri.swift", "SilmeOnaySayfasi.swift"] {
             let kod = try kaynakKodu(dosya)

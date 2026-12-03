@@ -251,6 +251,7 @@ enum Tema {
         static let studyoGorselBoy: CGFloat = 220, studyoKancaEn: CGFloat = 140
         static let studyoKapakEn: CGFloat = 96, studyoKapakSecimCizgisi: CGFloat = 2
         static let cekimSeridi: CGFloat = 28, studyoCizgi: CGFloat = 1
+        static let cekimSeridiEnAz: CGFloat = 64, cekimSeridiEnCok: CGFloat = 192
         static let guvenliAlanKesik: [CGFloat] = [4, 4]
     }
     enum Sure {

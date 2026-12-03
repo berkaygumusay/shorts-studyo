@@ -4,6 +4,26 @@ import Testing
 @testable import ShortsStudyo
 
 struct AnimasyonArayuzTestleri {
+    @Test func imzaliAnlatimBasligiVeFactKimlikleriOnaydaGorunur() throws {
+        let dosya = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/ShortsStudyo/Ekranlar/AnimasyonOnaySayfalari.swift")
+        let kod = try String(contentsOf: dosya, encoding: .utf8)
+        let baslangic = try #require(kod.range(of: "struct AnimasyonOnaylananMetin: View"))
+        let gorunum = kod[baslangic.lowerBound...]
+        let baslik = try #require(gorunum.range(of: "Text(verbatim: anlatim.baslik)"))
+        let satir = try #require(gorunum.range(of: "Text(verbatim: satir.text)"))
+        #expect(baslik.lowerBound < satir.lowerBound)
+        #expect(gorunum[satir.upperBound...].contains("if !satir.facts.isEmpty"))
+        #expect(gorunum.contains("Rozet(metin: fact)"))
+    }
+
+    @Test func kanalRozetHarfiTurkceBuyur() {
+        #expect(kanalRozetHarfi("  inci\n") == "İ")
+        #expect(kanalRozetHarfi("ışık") == "I")
+        #expect(kanalRozetHarfi("  ") == "")
+    }
+
     @Test func kapilarYalnizOnaySayfalarindaVeKaynaklarDuzMetin() throws {
         let kaynak = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

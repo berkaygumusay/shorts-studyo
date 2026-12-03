@@ -109,22 +109,34 @@ struct SurenKarti: View {
 
     private func kompaktCanli(_ satir: AnaKuyrukSatiri, buyuk: Bool = false) -> some View {
         let ilerleme = satir.kayit.flatMap { model.anaSayfa.ilerleme(kayit: $0) }
-        return VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+        let adim = ilerleme?.yazi ?? satir.kayit?.adim.map(adimAdi)
+        let serit = satir.oge?.serit
+        let etiket = [KayitIsareti.suruyor.erisilebilirlik, satir.kayit?.erisilebilirAd ?? satir.ad,
+                      adim, serit.map(kuyrukSeritAdi)].compactMap { $0 }.joined(separator: ", ")
+        let bilgi = VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
             HStack(spacing: Tema.Bosluk.s) {
                 KayitIsaretiGorunumu(isaret: .suruyor)
-                if let rota = satir.rota {
-                    Button { git(rota) } label: { canliAd(satir, buyuk: buyuk) }
-                        .buttonStyle(KartIciStili())
-                } else {
-                    canliAd(satir, buyuk: buyuk)
-                }
+                canliAd(satir, buyuk: buyuk)
                 Spacer(minLength: Tema.Bosluk.s)
-                if let serit = satir.oge?.serit { Rozet(metin: kuyrukSeritAdi(serit)) }
+                if let serit { Rozet(metin: kuyrukSeritAdi(serit)) }
             }
-            if let ilerleme {
-                Text(verbatim: ilerleme.yazi).font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
+            if let adim {
+                Text(verbatim: adim).font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
             }
-            IlerlemeCizgisi(deger: ilerleme?.oran, etiket: "İlerleme", kalin: Tema.Boy.kuyrukCizgi, yavas: true)
+        }
+        return VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+            if let rota = satir.rota {
+                Button { git(rota) } label: { bilgi }
+                    .buttonStyle(KartIciStili())
+                    .focusEffectDisabled()
+                    .accessibilityLabel(Text(verbatim: etiket))
+            } else {
+                bilgi
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(verbatim: etiket))
+            }
+            IlerlemeCizgisi(deger: ilerleme?.oran, etiket: "\(satir.ad) ilerlemesi",
+                            kalin: Tema.Boy.kuyrukCizgi, yavas: true)
         }
         .padding(Tema.Bosluk.l)
         .frame(minHeight: buyuk ? Tema.Boy.canliKart : nil)

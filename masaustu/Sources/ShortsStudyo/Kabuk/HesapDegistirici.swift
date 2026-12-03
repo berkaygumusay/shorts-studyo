@@ -64,8 +64,6 @@ private struct KanalMenuSatiri: View {
     let secili: Bool
     let model: StudyoModeli?
     let eylem: () -> Void
-    @State private var uzerinde = false
-    @Environment(\.isFocused) private var odakta
 
     private var kullaniciAdi: String? {
         guard let ad = kanal.kullaniciAdi, !ad.isEmpty else { return nil }
@@ -105,23 +103,43 @@ private struct KanalMenuSatiri: View {
                         .accessibilityHidden(true)
                 }
             }
-            .padding(.horizontal, Tema.Bosluk.s)
-            .frame(height: Tema.Boy.kanalMenuSatir)
-            .background(secili ? Tema.yuzey3 : uzerinde ? Tema.yuzey2 : Color.clear,
-                        in: RoundedRectangle(cornerRadius: Tema.Kose.kontrol))
-            .overlay {
-                if odakta {
-                    RoundedRectangle(cornerRadius: Tema.Kose.kontrol)
-                        .strokeBorder(Tema.acik, lineWidth: Tema.Boy.halkaKalinlik)
-                }
-            }
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .onHover { uzerinde = $0 }
-        .hareket(deger: uzerinde)
+        .buttonStyle(KanalMenuSatirStili(secili: secili))
+        .focusEffectDisabled()
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(secili ? .isSelected : [])
+    }
+}
+
+private struct KanalMenuSatirStili: ButtonStyle {
+    let secili: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        Govde(icerik: configuration.label, secili: secili)
+    }
+
+    private struct Govde<I: View>: View {
+        let icerik: I
+        let secili: Bool
+        @Environment(\.isFocused) private var odakta
+        @Environment(\.zorlaHal) private var zorla
+        @State private var uzerinde = false
+
+        var body: some View {
+            let hover = uzerinde || zorla == .hover
+            let odak = odakta || zorla == .odak
+            let sekil = RoundedRectangle(cornerRadius: Tema.Kose.kontrol)
+            icerik
+                .padding(.horizontal, Tema.Bosluk.s)
+                .frame(height: Tema.Boy.kanalMenuSatir)
+                .background(secili ? Tema.yuzey3 : hover ? Tema.yuzey2 : Color.clear, in: sekil)
+                .overlay {
+                    if odak { sekil.strokeBorder(Tema.acik, lineWidth: Tema.Boy.halkaKalinlik) }
+                }
+                .contentShape(sekil)
+                .onHover { uzerinde = $0 }
+                .hareket(deger: hover, azaltincaDurgun: true)
+        }
     }
 }
 
@@ -139,6 +157,11 @@ private func kanalPlatformu(_ platform: String) -> (ad: String, simge: String) {
     case "instagram-reels": ("Instagram Reels", "camera")
     default: (platform, "globe")
     }
+}
+
+func kanalRozetHarfi(_ ad: String) -> String {
+    String(ad.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1))
+        .uppercased(with: Locale(identifier: "tr_TR"))
 }
 
 private struct KanalLogosu: View {
@@ -164,7 +187,7 @@ private struct KanalLogosu: View {
             if let resim {
                 OyunResmiDolgusu(resim: Image(nsImage: resim)).transition(.opacity)
             } else {
-                Text(verbatim: String(kanal.ad.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1)).uppercased())
+                Text(verbatim: kanalRozetHarfi(kanal.ad))
                     .font(Tema.Yazi.govdeKalin).foregroundStyle(harfRengi(arkaplan: renk))
             }
         }

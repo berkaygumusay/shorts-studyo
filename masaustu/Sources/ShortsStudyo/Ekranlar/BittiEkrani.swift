@@ -784,6 +784,39 @@ private struct CekimIcerigi: View {
     }
 }
 
+/// Süreyle orantılı, sınırlara sıkıştırılmış hücreler. Minimumlar sığmazsa şerit kaydırılır.
+func cekimSeridiGenislikleri(sureler: [Double], alan: CGFloat, aralik: CGFloat,
+                            enAz: CGFloat, enCok: CGFloat) -> [CGFloat] {
+    let sureler = sureler.map { $0.isFinite && $0 > 0 ? $0 : 1 }
+    guard let enUzun = sureler.max() else { return [] }
+    let hucreAlani = alan - CGFloat(sureler.count - 1) * aralik
+    guard hucreAlani > CGFloat(sureler.count) * enAz else {
+        return Array(repeating: enAz, count: sureler.count)
+    }
+
+    let agirliklar = sureler.map { CGFloat($0 / enUzun) }
+    func genislik(_ agirlik: CGFloat, olcek: CGFloat) -> CGFloat {
+        min(enCok, max(enAz, agirlik * olcek))
+    }
+
+    // En uzun çekim üst sınıra ulaşınca kalan boşluk kısa çekimleri büyütmez.
+    let sinirliEnler = agirliklar.map { genislik($0, olcek: enCok) }
+    if sinirliEnler.reduce(0, +) <= hucreAlani { return sinirliEnler }
+
+    var alt: CGFloat = 0
+    var ust = enCok
+    for _ in 0..<40 {
+        let orta = (alt + ust) / 2
+        let toplam = agirliklar.reduce(CGFloat.zero) { $0 + genislik($1, olcek: orta) }
+        if toplam <= hucreAlani {
+            alt = orta
+        } else {
+            ust = orta
+        }
+    }
+    return agirliklar.map { genislik($0, olcek: alt) }
+}
+
 private struct CekimZamanSeridi: View {
     let cekimler: [Cekim]
     let seciliSira: Int
@@ -791,23 +824,19 @@ private struct CekimZamanSeridi: View {
     let kareler: [Int: CGImage]
     let sec: (Cekim) -> Void
     private let kareBoy: CGFloat = 96
-    private let enAzEn: CGFloat = 64
 
     var body: some View {
         let sureler = cekimler.map { c in
             cekimOrtaZamani(c) == nil ? 1 : (c.sure ?? 1)
         }
-        let enUzun = sureler.max() ?? 1
-        // Önce süre oranı korunur. Çok kısa kesimler için kaydırılabilir şeritte okunur bir alt sınır var.
-        let agirliklar = sureler.map { CGFloat(max(0.001, $0 / enUzun)) }
         let aralik = Tema.Bosluk.xs
         GeometryReader { alan in
-            let toplamEn = max(0, alan.size.width - CGFloat(cekimler.count - 1) * aralik)
-            let olcek = max(enAzEn / (agirliklar.min() ?? 1), toplamEn / max(1, agirliklar.reduce(0, +)))
+            let enler = cekimSeridiGenislikleri(sureler: sureler, alan: alan.size.width, aralik: aralik,
+                                               enAz: Tema.Boy.cekimSeridiEnAz, enCok: Tema.Boy.cekimSeridiEnCok)
             ScrollView(.horizontal) {
                 LazyHStack(spacing: aralik) {
                     ForEach(cekimler.indices, id: \.self) { i in
-                        kutu(cekimler[i], en: agirliklar[i] * olcek)
+                        kutu(cekimler[i], en: enler[i])
                     }
                 }
                 .padding(.vertical, aralik)
