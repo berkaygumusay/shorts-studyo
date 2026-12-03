@@ -42,10 +42,6 @@
    "durum": "bitti"
   },
   {
-   "asama": "ocr",
-   "durum": "bitti"
-  },
-  {
    "asama": "karistir",
    "durum": "bitti"
   },
@@ -148,14 +144,6 @@
    "onbellek_karakter": 7,
    "tahmini_tutar": null
   }
- },
- "ocr": {
-  "kip": "katman",
-  "uyarilar": [{"tur": "bindirme_ocr", "id": "prog", "eksik": "Bir sözcük"}],
-  "durum": "gecti",
-  "zaman": "2026-12-02T00:00:00.000Z",
-  "kare_sayisi": 11,
-  "bulgular": []
  },
  "medya": {
   "stil-ink-alt": "/api/bolum/ornek-promiyer-1-cagla/medya/stil-ink-alt",

@@ -12,12 +12,11 @@ export type AracOrtami = {
   calistirici: Calistirici;
   ortam: Record<string, string>;
   cartesiaAnahtari?: string;
-  ocrOnbellek?: string;
   ucretliAracTestteKapali?: boolean;
 };
 
 const PYTHON = "animasyon/lemo-opuscar/.venv/bin/python";
-type Betik = "yeni_bolum.py" | "factlint.py" | "stil_oner.py" | "stil_sec.py" | "tts_cartesia.py" | "karistir.sh" | "muzik_sec.py" | "ocr_metin_denetle.py";
+type Betik = "yeni_bolum.py" | "factlint.py" | "stil_oner.py" | "stil_sec.py" | "tts_cartesia.py" | "karistir.sh" | "muzik_sec.py";
 const Saniye = z.number().min(0.001).max((2 ** 31 - 1) / 1000);
 const AracAyari = z.object({ animasyon: z.object({
   kafes_sure_sn: Saniye.catch(900),
@@ -27,7 +26,7 @@ const AracAyari = z.object({ animasyon: z.object({
 export class AnimasyonAracHatasi extends Error {}
 
 export async function animasyonAraci(b: AracOrtami, betik: Betik, argv: string[], sinyal: AbortSignal) {
-  const dosya = path.join(b.depo, betik === "ocr_metin_denetle.py" ? "bin" : "animasyon/araclar", betik);
+  const dosya = path.join(b.depo, "animasyon/araclar", betik);
   if (betik === "karistir.sh") return kafesliArac(b, "/bin/sh", [dosya, ...argv], b.depo, sinyal);
   const komut = path.join(b.depo, PYTHON);
   try {
@@ -39,7 +38,7 @@ export async function animasyonAraci(b: AracOrtami, betik: Betik, argv: string[]
   const ucretli = betik === "tts_cartesia.py" && argv[0] !== "tahmin";
   if (ucretli && b.ucretliAracTestteKapali) throw new AnimasyonAracHatasi("test kipinde gerçek Cartesia kapalı");
   const ekOrtam: Record<string, string> | undefined = ucretli && b.cartesiaAnahtari ? { CARTESIA_API_KEY: b.cartesiaAnahtari }
-    : betik === "ocr_metin_denetle.py" && b.ocrOnbellek ? { SHORTS_ONBELLEK: b.ocrOnbellek } : undefined;
+    : undefined;
   return kafesliArac({ ...b, ortam: { ...b.ortam, ...ekOrtam } }, komut, [dosya, ...argv], b.depo, sinyal);
 }
 
@@ -141,7 +140,7 @@ export function geciciOnizlemeBolumu<T>(depo: string, is: (dizin: string) => Pro
     const betikler = ["bekci.py", "bindirme_kur.py", "katman.py", "factlint.py", "izgaracheck.py", "ortak.py", "motioncheck.py", "stil_oner.py", "stil_sec.py", "textcheck.mjs"];
     if (yapimOut !== undefined) {
       betikler.push("teslimcheck.py");
-      // Tam yapım bütün kapılarını çalıştırır. Stüdyo gerçek karışımı OCR sonrasına bırakır.
+      // Tam yapım bütün kapılarını çalıştırır. Stüdyo gerçek karışımı tam yapımdan sonra çalıştırır.
       bolumDosyasiYaz(gercekKok, "animasyon/araclar/karistir.sh", "#!/bin/sh\nexit 0\n");
     }
     for (const betik of betikler) {

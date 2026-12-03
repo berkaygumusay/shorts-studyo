@@ -8,7 +8,6 @@
   "logo": {"x0": 180, "x1": 820, "y0": 610, "y1": 985},
   "kapanis_programi": {"x0": 60, "x1": 940, "y0": 1044, "y1": 1150},
   "anlatim": {"x0": 60, "x1": 940, "y0": 1044, "y1": 1480},
-  "ocr_gecis": {"rozet": [1.0, 1.4], "kunye_sn": 0.5},
   "nesne_bandi": {"y0": 250, "y1": 1480},
   "ses": {"lufs": -14.0, "lufs_tol": 1.0, "tp_max": -1.0, "muzik_db_alti": 18},
   "ciktilar": [{"ad": "youtube", "muzik": true}, {"ad": "instagram", "muzik": false}],

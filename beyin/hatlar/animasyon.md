@@ -22,7 +22,6 @@ kanallar/<kanal>/
     ├── script/
     │   ├── kanal.json          yeni_bolum → sayfa, gen_lines (marka ve profilin yerel kopyası)
     │   ├── narration.json      metin ajanı ve insan → gen_lines, factlint, TTS, kapak
-    │   ├── texts.json          isteğe bağlı onaylı sahne metinleri → katman OCR
     │   ├── say.json            isteğe bağlı telaffuz → onay özeti, TTS
     │   ├── onay.json           insan → gen_lines, build.sh, ücretli TTS
     │   └── lines.json          gen_lines → sayfa, izgaracheck, ses araçları, muzik_sec
@@ -36,7 +35,7 @@ kanallar/<kanal>/
     ├── events.json             bölümün isteğe bağlı olayları → izgaracheck
     ├── out/                    build.sh, karistir → denetimler (kilitler, proxy, voice.wav, blackdetect.txt)
     ├── publish/                build.sh ve karistir → inceleme (final.mp4, platform MP4'leri, cover.jpg)
-    └── review/                 önizleme, sahne katmanları, bindirme örnekleri, OCR ret kareleri
+    └── review/                 önizleme kareleri, stil örnekleri ve temas sayfası
 ```
 
 Araçlar `bolum.json > profil` yolunu depo köküne göre çözer. Bu dosya bulunamazsa eski bölümler için `shorts-reels.json` seçilir ve stderr'e uyarı yazılır. Sayfa yalnız bölüm içini okuyabildiği için `script/kanal.json` aynı profili gömer. Build profil kopyası ayrışırsa durur.
@@ -63,7 +62,7 @@ Araçlar `bolum.json > profil` yolunu depo köküne göre çözer. Bu dosya bulu
 | Hareket ön izle | `sh "$EP/build.sh" proxy` | Sayfa ve zamanlama girdileri | 2 fps `out/proxy.mp4`, hareket raporu, `lines.json` | 0 geçti, 1 ihlal/hata, 2 kullanım/çalışmadı | |
 | Kapak al | `sh "$EP/build.sh" cover` | Sayfa, `narration.json > baslik` | `publish/cover.jpg`, `lines.json` | 0 hazır, 1 hata, 2 kullanım/çalışmadı | |
 | Bayat teslimi temizle | `sh "$EP/build.sh" temizle` | `publish/` | Platform MP4’leri ve kapak silinir, `final.mp4` korunur | 0 temizlendi, 1 kilit/işlem hatası, 2 kullanım | |
-| Tam yapım | `sh "$EP/build.sh"` | Stil seçimi, onay, sayfa, varsa ses ve profilde gerekli müzik | Sessiz `publish/final.mp4`, varsa platform MP4'leri, kapak, `review/sahne.mp4`, `review/kapak-sahne.png`, bindirme örnekleri, 12 karelik `review/contact.jpg` | 0 tamam, 1 kapı/denetim/kilit/işlem hatası, 2 kullanım/çalışmadı | Seçim ve onayı tüketir |
+| Tam yapım | `sh "$EP/build.sh"` | Stil seçimi, onay, sayfa, varsa ses ve profilde gerekli müzik | Sessiz `publish/final.mp4`, varsa platform MP4'leri, kapak, 12 karelik `review/contact.jpg` | 0 tamam, 1 kapı/denetim/kilit/işlem hatası, 2 kullanım/çalışmadı | Seçim ve onayı tüketir |
 | Platform seslerini karıştır | `sh "$A/karistir.sh" "$EP"` | Stil seçimi, metin onayı, geçerli ses, sessiz ana kopya, zamanlama ve gerektiğinde lisanslı müzik | `out/voice.wav`, `publish/<ad>.mp4` | 0 hazır, 1 kapı/karışım/denetim/kilit hatası, 2 kullanım/çalışmadı | Seçim ve onayı doğrular |
 | Paket | 2. aşama | — | — | — | |
 
@@ -113,13 +112,8 @@ Künye varsa kanalın `script/kanal.json`'a kopyalanan `marka_paleti` alanını 
 - `sahne.html` ve `kapak-sahne.html` bölümün ajan modüllerini ayrı girişlerden çalıştırır. `.ajan-kodu` işareti kafesi zorunlu kılar. Video sahnesi yalnız `{t, sceneIndex, fade}` ve dondurulmuş `profile`, `palette`, `style` kopyalarını alır. Kapak sahnesi `drawCover(g, { profile, palette, style })` ile başlıksız çizilir.
 - `bindirme_kur.py`, kafessiz açılan ayrı dizine kanonik kodu ve fontu, `script/{lines,kanal,narration}.json`, varsa `stil/secim.json`, `events.json` ve bölüm içi yerel SVG logoyu kopyalar. Dosya ve üst dizin bağları reddedilir. `bindirme.html` ve `bindirme-kapak.html` aynı şeffaf bindirme kodunu çalıştırır. `TEXTS(t)` yalnız güvenilir sayfadan alınır.
 - İki video `render(f / fps)` ile aynı kare aralığında çizilir. `TOTAL = round(lines.json.dur × fps)` sayfa dışından verilir. FFprobe toplamı, genişlik ve yüksekliği, kare hızını her iki videoda doğrular. RGB üzerinde düz alfa `overlay=format=auto` sonrasında BT.709 sınırlı aralık ve H.264 kodlama uygulanır. Şeffaf ara video kayıpsız RGBA PNG kareleri taşıyan MOV dosyasıdır.
-- `review/sahne.mp4` bindirme öncesi sahneyi finalin renk ve kodlama ayarlarıyla saklar. `review/kapak-sahne.png` yalnız kapak sahnesini içerir. Kare ve kapak modları iki PNG'yi birleştirir. Stil önizlemesi geçici dizinlerde sunucunun yazdığı `stil/secim.json` dosyasını kullanır. Proxy aynı video birleştirmesini 2 fps'de çalıştırır.
-
-## Sahne OCR'ı
-
-`bin/ocr_metin_denetle.py --bolum "$EP"` şablonlu veya ajan kodlu bölümün sahne videosunu ve kapak sahnesini okur. Üç karelik her pencere bağımsız örneklenir. Video ve kapak onaylı sahne yazılarını `script/texts.json` dosyasından alır. Güvenli alan veya metin ihlaline kırmızı kutuyla en fazla 20 küçük JPEG eşlik eder. Stüdyo OCR raporundaki sahne SHA-256 özetini doğrular ve paket öncesi tekrar hesaplar. İlk retten sonra sahne bir kez yeniden üretilir ve mevcut ses kullanılır.
-
-Kanonik `TEXTS` ile anlatım ortalarının ve kapanışın PNG örnekleri `review/bindirme-texts.json` ile `review/bindirme-ocr/` altında kalır. Duman testi eksikleri uyarı olarak verir. `tests/kabul_ocr.sh` sessiz yapımı geçici BID kopyalarında çalıştırır ve final anlatımını da seçili kutuları kırparak okur. Eski PA bölümleri `texts` bilgi raporu üretir.
+- Ara video ve PNG katmanları geçici yapım dizininde tutulur. Kare ve kapak modları iki PNG'yi birleştirir. Stil önizlemesi geçici dizinlerde sunucunun yazdığı `stil/secim.json` dosyasını kullanır. Proxy aynı video birleştirmesini 2 fps'de çalıştırır.
+- Stüdyo görüntü yapımından sonra `karistir.sh` çalıştırır ve doğrulanan teslimleri paketler. Yayın öncesi ekran metnini kullanıcı videoyu izleyerek denetler. YouTube yüklemesi Gizli yapılır.
 
 ## Denetimler ve çıkış kodları
 
@@ -137,7 +131,7 @@ Denetimlerde `0` temiz, `1` ihlal veya işlem hatası, `2` kullanım veya deneti
 
 Tam yapım, kilidi aldıktan sonra `publish/` içindeki platform MP4’lerini ve `cover.jpg` dosyasını temizler. Önceki `final.mp4`, başarılı normal yapımın sonunda yenilenir. Yapım, denetim, varsa karışım, kapak ve temas sayfası tamamlanınca dosyaları teslim yollarına taşır. Ses zamanlaması bulunmayan normal yapım sessiz ana kopya üretir. Backend platform dosyalarını yalnız sesli bir yapımın başarılı çağrısından sonra ve o anki profilden okur.
 
-`DENEME=1 sh build.sh` stil ve metin onayı zorunluluğunu ön izleme için kaldırır. Mevcut hatalı onay kaydı veya bayat ses zamanlaması yine hata verir. Deneme ses karışımını atlar, yeni `final.mp4`, `sahne.mp4`, `cover.jpg` ve `contact.jpg` dosyalarını `review/` altında bırakır ve `DENEME: yayınlanamaz (stil seçimi/metin onayı atlandı)` yazar.
+`DENEME=1 sh build.sh` stil ve metin onayı zorunluluğunu ön izleme için kaldırır. Mevcut hatalı onay kaydı veya bayat ses zamanlaması yine hata verir. Deneme ses karışımını atlar, yeni `final.mp4`, `cover.jpg` ve `contact.jpg` dosyalarını `review/` altında bırakır ve `DENEME: yayınlanamaz (stil seçimi/metin onayı atlandı)` yazar.
 
 ## Profiller ve yük
 

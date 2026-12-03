@@ -54,7 +54,7 @@ def ffmpeg(*args):
                     "-filter_threads", "2", "-filter_complex_threads", "2", *args], check=True)
 
 
-def video_birlestir(sahne, bindirme, final, review, total, w, h, fps):
+def video_birlestir(sahne, bindirme, final, total, w, h, fps):
     for dosya in (sahne, bindirme):
         video_dogrula(dosya, total, w, h, fps)
     gop = str(2 * fps)
@@ -66,12 +66,9 @@ def video_birlestir(sahne, bindirme, final, review, total, w, h, fps):
     ffmpeg("-threads", "2", "-i", sahne, "-threads", "2", "-i", bindirme, "-filter_complex",
            f"[0:v]{RGB}[scene];[scene][1:v]overlay=format=auto:alpha=straight:shortest=1,{VF}[final]",
            "-map", "[final]", *encode, final)
-    if review is not None:
-        ffmpeg("-threads", "2", "-i", sahne, "-vf", f"{RGB},{VF}", *encode, review)
-        video_dogrula(review, total, w, h, fps)
 
 
-def render_kareler(sahne, bindirme, out, size, times, *, cover=False, sahne_cikti=None):
+def render_kareler(sahne, bindirme, out, size, times, *, cover=False):
     from PIL import Image
 
     out.mkdir(parents=True, exist_ok=True)
@@ -96,10 +93,7 @@ def render_kareler(sahne, bindirme, out, size, times, *, cover=False, sahne_cikt
                 raise ValueError(f"Katman kare boyutu uyuşmuyor: {time}")
             Image.alpha_composite(base.convert("RGB").convert("RGBA"), top.convert("RGBA")).convert("RGB").save(
                 out / ("cover.jpg" if cover else f"t_{time}.jpg"), quality=95, subsampling=0)
-        if sahne_cikti is not None:
-            scene.replace(sahne_cikti)
-        else:
-            scene.unlink()
+        scene.unlink()
         overlay.unlink()
 
 
@@ -115,30 +109,26 @@ def main():
     frames.add_argument("size")
     frames.add_argument("times", nargs="+")
     frames.add_argument("--kapak", action="store_true")
-    frames.add_argument("--kapak-sahne", type=Path)
     video = commands.add_parser("video")
     for name in ("sahne", "bindirme", "final"):
         video.add_argument(name, type=Path)
     video.add_argument("total", type=int)
     video.add_argument("size")
     video.add_argument("fps", type=int)
-    video.add_argument("--review", type=Path)
     args = parser.parse_args()
     if args.mode == "adet":
         print(kare_sayisi(read_json(args.lines)["dur"], args.fps))
     elif args.mode == "kare":
-        if args.kapak_sahne is not None and (not args.kapak or len(args.times) != 1):
-            raise ValueError("--kapak-sahne yalnız tek kapak karesiyle kullanılabilir")
         try:
             render_kareler(args.sahne, args.bindirme, args.out, args.size, args.times,
-                           cover=args.kapak, sahne_cikti=args.kapak_sahne)
+                           cover=args.kapak)
         except subprocess.CalledProcessError as error:
             if error.returncode == 124:
                 return 124
             raise
     else:
         w, h = map(int, args.size.split("x"))
-        video_birlestir(args.sahne, args.bindirme, args.final, args.review, args.total, w, h, args.fps)
+        video_birlestir(args.sahne, args.bindirme, args.final, args.total, w, h, args.fps)
     return 0
 
 

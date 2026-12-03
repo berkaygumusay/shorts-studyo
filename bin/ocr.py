@@ -35,63 +35,22 @@ def ocr_ikili() -> Path | None:
         return None
 
 
-Kutu = tuple[float, float, float, float]
-KUTU_TOLERANSI = 0.02
-
-
-def kutuyu_kirp(x: str, y: str, w: str, h: str) -> Kutu | None:
-    try:
-        sol, ust, genislik, yukseklik = map(float, (x, y, w, h))
-    except ValueError:
-        return None
-    sag, alt = sol + genislik, ust + yukseklik
-    if not (-KUTU_TOLERANSI <= sol < sag <= 1 + KUTU_TOLERANSI
-            and -KUTU_TOLERANSI <= ust < alt <= 1 + KUTU_TOLERANSI):
-        return None
-    sol, ust, sag, alt = max(0, sol), max(0, ust), min(1, sag), min(1, alt)
-    if not (sol < sag and ust < alt):
-        return None
-    return sol, ust, sag - sol, alt - ust
-
-
-def kareleri_oku(
-    kareler: list[Path], *, kutulu: bool = False, yazi_kutulu: bool = False,
-    timeout: float = 120, dil: str | None = None,
-) -> list[
-    tuple[Path, float, str] | tuple[Path, float, str, Kutu | None] | tuple[Path, float, str, Kutu | None, Kutu | None]
-] | None:
-    """Kutulu okumaya istenirse beşinci alan olarak yazı kutusunu ekler."""
+def kareleri_oku(kareler: list[Path]) -> list[tuple[Path, float, str]] | None:
     ikili = ocr_ikili()
     if ikili is None:
         return None
     if not kareler:
         return []
-    dil_secimi = ["--dil", "tr-TR"] if dil == "tr" else []
-    sonuc = subprocess.run([str(ikili), *dil_secimi, *(str(kare) for kare in kareler)],
-                           capture_output=True, check=True, timeout=timeout)
+    sonuc = subprocess.run([str(ikili), *(str(kare) for kare in kareler)],
+                           capture_output=True, check=True, timeout=120)
     yollar = set(kareler)
-    ham_satirlar = sonuc.stdout.decode("utf-8").splitlines()
-    # Metin sekme içerebilir. Sütun sayısı yerine çıktı başlığı biçimi belirler.
-    yeni_bicim = ham_satirlar[:1] == ["OCR\t2"]
-    if yeni_bicim:
-        del ham_satirlar[0]
     satirlar = []
-    for satir in ham_satirlar:
-        dosya, guven, x, y, w, h, metin = satir.split("\t", 6)
+    for satir in sonuc.stdout.decode("utf-8").splitlines():
+        dosya, guven, metin = satir.split("\t", 2)
         yol, deger = Path(dosya), float(guven)
         if yol not in yollar or not 0 <= deger <= 1:
             raise ValueError("geçersiz OCR satırı")
-        yazi_kutusu = None
-        if yeni_bicim:
-            yx, yy, yw, yh, metin = metin.split("\t", 4)
-            if kutulu and yazi_kutulu:
-                yazi_kutusu = kutuyu_kirp(yx, yy, yw, yh)
-        okuma = (yol, deger, metin)
-        if kutulu:
-            okuma = (*okuma, kutuyu_kirp(x, y, w, h))
-            if yazi_kutulu:
-                okuma = (*okuma, yazi_kutusu)
-        satirlar.append(okuma)
+        satirlar.append((yol, deger, metin))
     return satirlar
 
 

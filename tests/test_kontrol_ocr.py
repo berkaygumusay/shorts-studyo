@@ -107,13 +107,3 @@ def test_bos_liste_ve_dusuk_guven_uyari(monkeypatch, tmp_path):
     monkeypatch.setattr(kontrol, "kareleri_oku", lambda k: [(kare, 0.3, "Holy shit")])
     durum, ayrinti = kontrol.ocr_maddesi([kare])
     assert durum == "UYARI" and "düşük güven" in ayrinti
-
-@pytest.mark.parametrize("metin,beklenen", [("SWITCHGEAR", True), ("Holy shit", False)])
-def test_k3_kenar_disindaki_kutu_yuzunden_uyariya_dusmez(monkeypatch, tmp_path, metin, beklenen):
-    import ocr
-
-    kare = tmp_path / "000000.jpg"
-    sonuc = subprocess.CompletedProcess([], 0, f"{kare}\t0.9\t-0.05\t0.2\t0.3\t0.4\t{metin}\n".encode())
-    monkeypatch.setattr(ocr, "ocr_ikili", lambda: tmp_path / "ocr")
-    monkeypatch.setattr(ocr.subprocess, "run", lambda *_, **__: sonuc)
-    assert kontrol.ocr_maddesi([kare])[0] is beklenen

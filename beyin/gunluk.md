@@ -2,6 +2,12 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-12-04 — [BID][ortak] Animasyon OCR’ı kaldırıldı
+
+- Ekran metni OCR betiği, örnekler, ara sahne kopyaları, ret medyası, otomatik OCR düzeltmesi ve bölüm yanıtındaki OCR alanı kaldırıldı. Stüdyo yapımdan sonra sesleri karıştırıp teslimi paketliyor.
+- İki katmanlı render, render kafesi, sahne kodu denetimi, süreç bekçileri, görüntü denetimleri ve ücretli onay kapısı sürüyor. Yayın öncesi ekran metnini kullanıcı izleyerek denetliyor. EEL kesit hattının kaba söz OCR’ı kendi akışında çalışıyor.
+- Uygulama `arka/is-sil` çalışma ağacında, temel HEAD `74f0059`. [Değişiklikler ve doğrulama raporu](../.superpowers/codex/ocr-sil-rapor.md)
+
 ## 2026-12-03 — [BID] Katman-3b alan denetimi yazı kutusuyla yapılıyor
 
 - t0'da Vision’ın eşkenar dörtgen köşesini satıra eklemesinden kaynaklanan yanlış ret için sahne ve kapak yazı kutusuyla denetleniyor. Ret görseli aynı kutuyu çiziyor. Satır kutusu sıralamada ve yazı kutusu elde edilemediğinde kullanılıyor.
