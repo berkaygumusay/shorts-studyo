@@ -38,6 +38,8 @@ struct EkranYonlendirici: View {
     let bolumler: KenarBolumleri
     let todolariGoster: () -> Void
 
+    @State private var paDosyaHatasi: (nesil: Int, bolum: String, ileti: String)?
+
     var body: some View {
         if model.rotaKullanilabilir(model.rota) {
             ekran
@@ -49,6 +51,14 @@ struct EkranYonlendirici: View {
     @ViewBuilder private var anaSayfa: some View {
         if model.kesitAkisi {
             AnaSayfaEkrani(model: model, uygulama: uygulama).id(model.rota)
+        } else if model.paAkisi, let kanal = model.seciliKanal {
+            PAAnaEkrani(kanalAdi: kanal.ad, oturum: model.paAnaOturumu(), bolumler: model.paBolumleri,
+                        listeHatasi: model.hata, bolumAcildi: { bolum in
+                paDosyaHatasi = bolum.dosyaHatasi.map { (model.kanalNesli, bolum.kimlik, $0) }
+                uygulama.git(.bolum(bolum.kimlik))
+                model.yenile()
+            }, bolumuGoster: { uygulama.git(.bolum($0.bolum)) })
+            .id(model.kanalNesli)
         } else if model.animasyonAkisi, let kanal = model.seciliKanal {
             AnimasyonAnaEkrani(kanalAdi: kanal.ad, oturum: model.animasyonAnaOturumu(), git: uygulama.git,
                                bolumler: model.animasyonBolumleri)
@@ -73,7 +83,17 @@ struct EkranYonlendirici: View {
         case .seri(let kimlik):
             AnimasyonSeriEkrani(oturum: model.seriOturumu(kimlik), kapat: { git(.ana) }).id(model.rota)
         case .bolum(let kimlik):
-            AnimasyonBolumEkrani(oturum: model.bolumOturumu(kimlik), model: model, depo: uygulama.acilis.depoDizini).id(model.rota)
+            if model.paAkisi {
+                let kayit = paDosyaHatasi
+                let hata = kayit?.nesil == model.kanalNesli && kayit?.bolum == kimlik ? kayit?.ileti : nil
+                PABolumEkrani(oturum: model.paBolumOturumu(kimlik, ilkHata: hata),
+                              model: model, depo: uygulama.acilis.depoDizini, geri: { git(.ana) })
+                    .id(model.kanalNesli)
+                    .id(model.rota)
+                    .onAppear { paDosyaHatasi = nil }
+            } else {
+                AnimasyonBolumEkrani(oturum: model.bolumOturumu(kimlik), model: model, depo: uygulama.acilis.depoDizini).id(model.rota)
+            }
         case .galeri:
             GaleriEkrani(model: model, git: git, adlandir: uygulama.kenardaBaslikDuzenle).id(model.rota)
         case .karsilastir(let grup):

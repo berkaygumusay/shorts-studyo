@@ -1,43 +1,55 @@
 import Foundation
 import Testing
+import StudyoCekirdek
 @testable import ShortsStudyo
 
 struct PAArayuzTestleri {
-    @Test func okumaButcesiBoslukVeNoktalamaDahilSiniriKabulEder() {
-        let metin = "Örnek cümle."
-        #expect(PAMetinKurali.okumaSuresi(metin) == 2)
-        #expect(PAMetinKurali.okumaButcesineSigar(metin, sure: 2))
-        #expect(!PAMetinKurali.okumaButcesineSigar(metin, sure: 1.99))
-    }
-
-    @Test func onAltiKelimeDahilVeBosluklarSayilmaz() {
-        let onAlti = Array(repeating: "örnek", count: 16).joined(separator: " \t ")
-        #expect(PAMetinKurali.kelimeSayisi("\n" + onAlti + " ") == 16)
-        #expect(PAMetinKurali.kelimeSinirinaSigar(onAlti))
-        #expect(!PAMetinKurali.kelimeSinirinaSigar(onAlti + "\nkelime"))
-    }
-
     @Test func kunyeYayinSirasiniUcHaneIleGosterir() {
-        #expect(PAYayinKunye(sira: 4).metin(seri: "PLAK ARKASI") == "PLAK ARKASI · No. 004")
-        #expect(PAYayinKunye(sira: 29).numara == "029")
-        #expect(PAYayinKunye(sira: 120).numara == "120")
-        #expect(PAYayinKunye(sira: 1000).numara == "1000")
+        #expect(PAKunyesi.numara(4) == "No. 004")
+        #expect(PAKunyesi.numara(29) == "No. 029")
+        #expect(PAKunyesi.numara(120) == "No. 120")
+        #expect(PAKunyesi.numara(nil) == "No. —")
     }
 
-    @Test func degiskenTempoSabitSayiGostermez() {
-        #expect(PATempo.degisken.gosterim == "değişken")
-        #expect(PATempo.sabit(73.5).gosterim == "73,5 BPM")
-        #expect(PATempo.sabit(74).gosterim == "74 BPM")
+    @Test func asamaSeridiSozlesmeSirasinda() {
+        #expect(PAAsamasi.allCases.map(\.rawValue) == [
+            "sarki", "vurus", "arastirma", "stil", "sahne", "metin", "dogrulama", "ucret",
+            "ses", "zamanlama", "kunye", "yapim", "kontroller", "seslendir", "paket",
+        ])
     }
 
-    @Test(arguments: ["pa-ana", "pa-ana-dosyali", "pa-vurus", "pa-vurus-gecici", "pa-arastirma",
-                      "pa-stil", "pa-metin", "pa-kontroller", "pa-paket"])
-    func senaryolarKayitli(ad: String) {
+    @Test(arguments: [11, 15])
+    func asamaSeridiSatirlariSirayiKorur(adimSayisi: Int) {
+        let satirlar = AsamaSeridi.satirAraliklari(adimSayisi: adimSayisi)
+        let beklenen = adimSayisi == 15 ? [0..<8, 8..<15] : [0..<11]
+        #expect(satirlar == beklenen)
+        #expect(satirlar.flatMap { $0 } == Array(0..<adimSayisi))
+    }
+
+    @Test(arguments: ["pa-ana", "pa-ana-dosyali", "pa-vurus", "pa-vurus-gecici", "pa-arastirma", "pa-stil",
+                      "pa-metin", "pa-kontroller", "pa-paket", "pa-eski", "pa-kunye", "pa-oneri", "pa-gecici-vurus"])
+    func senaryolarKayitliVeGercekModellerleCozulur(ad: String) throws {
         #expect(Onizleme.ekranlar.contains(ad))
         #expect(Onizleme.ayristir([ad, "a.png"])?.ad == ad)
+        let sahne = try #require(PAOnizlemesi.Sahne(rawValue: ad))
+        let liste = try #require(PAOnizlemeFiksturu.liste(sahne: sahne).veri)
+        #expect(!liste.bolumler.isEmpty)
+        guard let kimlik = sahne.ilkBolum else { return }
+        let bolum = try #require(PAOnizlemeFiksturu.bolum(kimlik, sahne: sahne).veri)
+        #expect(bolum.asama == sahne.asama.rawValue)
+        switch sahne {
+        case .eski: #expect(bolum.eski && !bolum.medyaVar("onizleme"))
+        case .paket: #expect(bolum.paketHazir && bolum.teslimMedyasiVar("final"))
+        case .kunye: #expect(bolum.kunye.yayinNo == nil && (1...999).contains(bolum.kunye.onerilen))
+        case .oneri: #expect(bolum.cumleler.contains { $0.oneriUygulanabilir })
+        case .gecici, .geciciVurus: #expect(bolum.vurus?.gecici == true && bolum.sarki?.dosya == nil)
+        case .vurus: #expect(bolum.vurus?.tempo == "degisken" && bolum.vurus?.bpm == nil)
+        case .metin: #expect(bolum.cumleler.contains { !$0.sigiyor } && !bolum.metinOnaylanabilir)
+        default: break
+        }
     }
 
-    @Test func kaynaklarYalnizYerelOnizlemeIcerir() throws {
+    @Test func kaynaklarYerelMedyayiTeslimdenAyirir() throws {
         let kaynak = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources")
@@ -50,22 +62,32 @@ struct PAArayuzTestleri {
         for case let dosya as URL in dosyalar where dosya.pathExtension == "swift" && dosya.lastPathComponent.hasPrefix("PA") {
             bulunan += 1
             let metin = try String(contentsOf: dosya, encoding: .utf8)
-            for ad in ["Hotel California", "Bohemian Rhapsody", "Stairway to Heaven", "Eagles", "Queen", "Led Zeppelin"] {
-                #expect(metin.range(of: ad, options: .caseInsensitive) == nil)
-            }
-            for yasak in ["StudyoAPI", "URLSession", "http://", "https://", "YouTube"] {
+            for yasak in ["Hotel California", "Bohemian Rhapsody", "Stairway to Heaven", "Eagles", "Queen", "Led Zeppelin",
+                          "URLSession", "YouTube", "/yukle", "bolumYukle", "ShareLink", "NSPasteboard", "AnimasyonPaketMetni"] {
                 #expect(metin.range(of: yasak, options: .caseInsensitive) == nil)
             }
         }
         #expect(bulunan > 0)
-        let istemci = try oku("StudyoCekirdek/Istemci.swift")
-        for yasak in ["plak-arkasi", "/sarki", "sarki_adi", "vurus", "reels"] {
-            #expect(istemci.range(of: yasak, options: .caseInsensitive) == nil)
+        let oturum = try oku("StudyoCekirdek/PAOturumlari.swift")
+        for yasak in ["/yukle", "bolumYukle", "bolumYuklemeDurumu", "animasyonMuzikSec"] {
+            #expect(!oturum.contains(yasak))
         }
+        let istemci = try oku("StudyoCekirdek/Istemci.swift")
+        let paUclari = try #require(istemci.components(separatedBy: "public protocol PAAPI:").last)
+        #expect(!paUclari.contains("/yukle"))
         let paket = try oku("ShortsStudyo/Ekranlar/PAPaketEkrani.swift")
-        #expect(paket.contains("Instagram paylaşımını sen yaparsın"))
+        #expect(paket.contains("Instagram paylaşımını sen yaparsın."))
+        #expect(paket.contains(#"bolum.yerelMi("onizleme")"#))
+        for anahtar in ["final", "kapak", "contact"] {
+            #expect(paket.contains("bolum.teslimMedyasiVar(\"\(anahtar)\")"))
+        }
+        #expect(paket.contains(#"yerel: anahtar == "onizleme""#))
+        let oynatici = try oku("ShortsStudyo/Ekranlar/VideoOynatici.swift")
+        #expect(oynatici.contains("v.showsSharingServiceButton = false"))
+        #expect(oynatici.contains("v.allowsVideoFrameAnalysis = false"))
         let ana = try oku("ShortsStudyo/Ekranlar/PAAnaEkrani.swift")
-        #expect(ana.contains("Ses dosyası yalnız bu bilgisayarda vuruş haritası ve şarkılı önizleme için kullanılır; hiçbir yere yüklenmez. Instagram'daki kayıtla aynı sürüm olmalı. Korsan ya da dönüştürücü sitelerden indirilmiş dosya kullanma."))
-        #expect(ana.contains("allowedContentTypes: [.audio]"))
+        #expect(ana.contains("Ses dosyası yalnız bu bilgisayarda vuruş haritası ve şarkılı önizleme için kullanılır"))
+        #expect(!ana.contains("AVURLAsset"))
+        #expect(ana.contains(#"["mp3", "m4a", "aac", "wav", "flac"]"#))
     }
 }

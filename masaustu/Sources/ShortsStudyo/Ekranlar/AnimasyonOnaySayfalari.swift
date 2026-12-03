@@ -206,3 +206,38 @@ struct AnimasyonOnaylananMetin: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 }
+
+struct PABolumOnaylari: View {
+    let oturum: PABolumOturumu
+
+    @ViewBuilder var body: some View {
+        if let stil = oturum.stilOnayi {
+            AnimasyonOnaySayfasi(baslik: "Stil seçimini onayla", birincil: "Stili onayla", etkin: oturum.stilSecilebilir,
+                                 bekliyor: oturum.bekliyor, hata: oturum.hata, kapat: oturum.onaylariKapat,
+                                 onayla: { Task { await oturum.stilOnayiniGonder() } }, baslikYazisi: Tema.Yazi.goruntu) {
+                Text(verbatim: stil.ad).font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.parlak)
+                BilgiKutusu(metin: "Metin seçtiğin stile göre hazırlanır.")
+            }
+        } else if let metin = oturum.metinOnayi {
+            ucretOnayi(metin, tekrar: false)
+        } else if let metin = oturum.sesTekrarOnayi {
+            ucretOnayi(metin, tekrar: true)
+        }
+    }
+
+    private func ucretOnayi(_ metin: AnimasyonMetni, tekrar: Bool) -> some View {
+        AnimasyonOnaySayfasi(baslik: tekrar ? "Ücretli ses adımını sürdür" : "Metin ve ücret onayı",
+                             birincil: tekrar ? "Ücreti onayla ve sürdür" : "Onayla ve seslendir",
+                             etkin: tekrar ? oturum.sesTekrarOnaylanabilir : oturum.metinSecilebilir,
+                             bekliyor: oturum.bekliyor, hata: oturum.hata, kapat: oturum.onaylariKapat, onayla: {
+            Task {
+                if tekrar { await oturum.sesTekrarOnayiniGonder() }
+                else { await oturum.metinOnayiniGonder() }
+            }
+        }, baslikYazisi: Tema.Yazi.goruntu) {
+            AnimasyonOnaylananMetin(metin: metin)
+            AnimasyonUcretKutusu(ucret: metin.ucret)
+            BilgiKutusu(metin: "Bu onay ücretli seslendirmeyi başlatır.")
+        }
+    }
+}

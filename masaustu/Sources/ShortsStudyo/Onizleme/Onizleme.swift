@@ -130,7 +130,28 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         set { kanalKilidi.withLock { kayitliKanal = newValue } }
     }
 
+    private var paSahnesi: PAOnizlemesi.Sahne? { senaryo.flatMap(PAOnizlemesi.Sahne.init(rawValue:)) }
+
+    func paBolumleri() async -> ApiSonuc<PABolumListesi> {
+        guard let paSahnesi else { return .hata(durum: 404, ileti: Self.yok) }
+        return PAOnizlemeFiksturu.liste(sahne: paSahnesi)
+    }
+
+    func paBolumOku(bolum: String) async -> ApiSonuc<PABolumu> {
+        guard let paSahnesi else { return .hata(durum: 404, ileti: Self.yok) }
+        return PAOnizlemeFiksturu.bolum(bolum, sahne: paSahnesi)
+    }
+
+    func paBolumAc(sarkiAdi: String, sanatci: String, yil: Int) async -> ApiSonuc<PABolumAcmaYaniti> {
+        guard paSahnesi != nil else { return .hata(durum: 404, ileti: Self.yok) }
+        return PAOnizlemeFiksturu.acildi()
+    }
+
     func kanallar() async -> ApiSonuc<KanalListesi> {
+        if paSahnesi != nil {
+            let kanal = PAOnizlemeFiksturu.kanal
+            return .tamam(durum: 200, veri: KanalListesi(varsayilan: kanal.kimlik, kanallar: [kanal]))
+        }
         if senaryo == "anim-yukle" {
             return .tamam(durum: 200, veri: KanalListesi(varsayilan: OnizlemeKanallari.animasyon,
                                                         kanallar: OnizlemeKanallari.liste.kanallar))
@@ -457,6 +478,9 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
     }
 
     func yetenekler() async -> ApiSonuc<Yetenekler> {
+        if paSahnesi != nil {
+            return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: ["kanallar", "plak_arkasi"]))
+        }
         if senaryo == "anim-yukle" {
             return .tamam(durum: 200, veri: Yetenekler(surum: 3, ozellikler: ["kanallar", "animasyon_hatti", "uygulamadan_yukle"]))
         }
@@ -876,7 +900,12 @@ enum Onizleme {
     static func uret(_ s: Secenekler) async throws {
         let ad = s.ad, cikti = s.cikti
         if let sahne = PAOnizlemesi.Sahne(rawValue: ad) {
-            let ekran = PAOnizlemesi(sahne: sahne).environment(\.zorlaHal, s.hal)
+            let model = StudyoModeli(api: OnizlemeAPI(klasor: try fikstur(), senaryo: ad))
+            model.baslat()
+            defer { model.durdur() }
+            try await bekle("bölüm listesi") { model.paAkisi && !model.paBolumleri.isEmpty }
+            let ekran = PAOnizlemesi(sahne: sahne, model: model)
+                .environment(\.gorselYukle, false).environment(\.zorlaHal, s.hal)
             try await yaz(AnyView(ekran), boyut: CGSize(width: s.genislik ?? 1120, height: s.yukseklik ?? sahne.yukseklik), cikti: cikti)
             return
         }

@@ -207,9 +207,12 @@ public struct AnimasyonMetni: Decodable, Equatable, Sendable {
     public let shaGirdileri: [String]
     public let ucret: AnimasyonUcreti?
 
-    enum CodingKeys: String, CodingKey { case narration, okunus, sha, shaGirdileri = "sha_girdileri", ucret }
+    public let ekranlar: [PAMetinEkrani]?
 
-    public init(narration: Anlatim?, okunus: [String: Okunus]? = nil, sha: String?, shaGirdileri: [String] = [], ucret: AnimasyonUcreti?) {
+    enum CodingKeys: String, CodingKey { case narration, okunus, sha, shaGirdileri = "sha_girdileri", ucret, ekranlar }
+
+    public init(narration: Anlatim?, okunus: [String: Okunus]? = nil, sha: String?, shaGirdileri: [String] = [], ucret: AnimasyonUcreti?, ekranlar: [PAMetinEkrani]? = nil) {
+        self.ekranlar = ekranlar
         self.narration = narration; self.okunus = okunus; self.sha = sha; self.shaGirdileri = shaGirdileri; self.ucret = ucret
     }
 
@@ -220,6 +223,7 @@ public struct AnimasyonMetni: Decodable, Equatable, Sendable {
         sha = try k.decodeIfPresent(String.self, forKey: .sha)
         shaGirdileri = (try? k.decodeIfPresent([String].self, forKey: .shaGirdileri)) ?? []
         ucret = try k.decodeIfPresent(AnimasyonUcreti.self, forKey: .ucret)
+        ekranlar = try k.decodeIfPresent([PAMetinEkrani].self, forKey: .ekranlar)
     }
 
     /// Cartesia'nın okuyacağı metin: seslendirme aracıyla aynı öncelik (`tts_cartesia.py`: say.json `say` > anlatım `say` > `text`).
@@ -227,6 +231,8 @@ public struct AnimasyonMetni: Decodable, Equatable, Sendable {
 
     /// Sha'ya okunuş dosyası giriyorsa okunuş da yanıtta olmalı ("gördüğünü onayla").
     public var okunusTam: Bool { !shaGirdileri.contains("script/say.json") || okunus != nil }
+
+    func onaySha(guncel: AnimasyonMetni?) -> String? { self == guncel ? sha : nil }
 
     var guncelUcretVar: Bool {
         guard let sha, animasyonShaGecerli(sha), let narration, okunusTam,
@@ -255,6 +261,18 @@ public struct AnimasyonAdimi: Decodable, Equatable, Sendable {
     public let durum: String
 
     fileprivate enum CodingKeys: String, CodingKey { case asama, durum }
+
+    static func oku(_ kayitlar: UnkeyedDecodingContainer, bilinen: (String) -> Bool) throws -> [Self] {
+        var kayitlar = kayitlar
+        var adimlar: [Self] = []
+        while !kayitlar.isAtEnd {
+            let kayit = try kayitlar.nestedContainer(keyedBy: CodingKeys.self)
+            let asama = try kayit.decode(String.self, forKey: .asama)
+            guard bilinen(asama) else { continue }
+            adimlar.append(Self(asama: asama, durum: try kayit.decode(String.self, forKey: .durum)))
+        }
+        return adimlar
+    }
 }
 
 public struct AnimasyonBolumu: Decodable, Equatable, Sendable {
@@ -277,16 +295,9 @@ public struct AnimasyonBolumu: Decodable, Equatable, Sendable {
         sinif = try alanlar.decode(String.self, forKey: .sinif)
         asama = try alanlar.decode(String.self, forKey: .asama)
         durum = try alanlar.decode(String.self, forKey: .durum)
-        var adimKayitlari = try alanlar.nestedUnkeyedContainer(forKey: .adimlar)
-        var bilinenAdimlar: [AnimasyonAdimi] = []
-        while !adimKayitlari.isAtEnd {
-            let kayit = try adimKayitlari.nestedContainer(keyedBy: AnimasyonAdimi.CodingKeys.self)
-            let asama = try kayit.decode(String.self, forKey: .asama)
-            guard AnimasyonAsamasi(rawValue: asama) != nil else { continue }
-            let durum = try kayit.decode(String.self, forKey: .durum)
-            bilinenAdimlar.append(AnimasyonAdimi(asama: asama, durum: durum))
+        adimlar = try AnimasyonAdimi.oku(alanlar.nestedUnkeyedContainer(forKey: .adimlar)) {
+            AnimasyonAsamasi(rawValue: $0) != nil
         }
-        adimlar = bilinenAdimlar
         stil = try alanlar.decode(AnimasyonStili.self, forKey: .stil)
         metin = try alanlar.decode(AnimasyonMetni.self, forKey: .metin)
         medya = try alanlar.decode([String: String].self, forKey: .medya)
@@ -311,21 +322,13 @@ public struct AnimasyonBolumu: Decodable, Equatable, Sendable {
         adimDurumu("zamanlama") == "bitti" && (paketHazir || yapimDurdu)
     }
 
-    private func bolumKlasoru(depo: URL) -> URL? {
-        guard Istemci.adGecerli(kanal), Istemci.adGecerli(bolum) else { return nil }
-        let kok = depo.resolvingSymlinksInPath().standardizedFileURL
-        let klasor = kok.appendingPathComponent("kanallar/\(kanal)/bolumler/\(bolum)", isDirectory: true)
-        return klasor.resolvingSymlinksInPath().path == klasor.path ? klasor : nil
-    }
-
     public func paketKlasoru(depo: URL) -> URL? {
-        guard paketHazir, let klasor = bolumKlasoru(depo: depo)?.appendingPathComponent("publish", isDirectory: true),
-              klasor.resolvingSymlinksInPath().path == klasor.path else { return nil }
-        return klasor
+        guard paketHazir else { return nil }
+        return animasyonPaketKlasoru(depo: depo, kanal: kanal, bolum: bolum)
     }
 
     public func yayinPaketiOku(depo: URL) -> AnimasyonPaketi? {
-        guard paketHazir, let yol = bolumKlasoru(depo: depo)?.appendingPathComponent("paket.json").path else { return nil }
+        guard paketHazir, let yol = animasyonBolumKlasoru(depo: depo, kanal: kanal, bolum: bolum)?.appendingPathComponent("paket.json").path else { return nil }
         let tanimlayici = open(yol, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
         guard tanimlayici >= 0 else { return nil }
         let dosya = FileHandle(fileDescriptor: tanimlayici, closeOnDealloc: true)
@@ -341,6 +344,19 @@ public struct AnimasyonBolumu: Decodable, Equatable, Sendable {
               paket.platformlar.instagram.map({ $0 == "publish/instagram.mp4" }) != false else { return nil }
         return paket
     }
+}
+
+private func animasyonBolumKlasoru(depo: URL, kanal: String, bolum: String) -> URL? {
+    guard Istemci.adGecerli(kanal), Istemci.adGecerli(bolum) else { return nil }
+    let kok = depo.resolvingSymlinksInPath().standardizedFileURL
+    let klasor = kok.appendingPathComponent("kanallar/\(kanal)/bolumler/\(bolum)", isDirectory: true)
+    return klasor.resolvingSymlinksInPath().path == klasor.path ? klasor : nil
+}
+
+func animasyonPaketKlasoru(depo: URL, kanal: String, bolum: String) -> URL? {
+    guard let klasor = animasyonBolumKlasoru(depo: depo, kanal: kanal, bolum: bolum)?.appendingPathComponent("publish", isDirectory: true),
+          klasor.resolvingSymlinksInPath().path == klasor.path else { return nil }
+    return klasor
 }
 
 public enum AnimasyonAsamasi: String, CaseIterable, Sendable {

@@ -1,18 +1,36 @@
 import Foundation
 import Observation
 
-struct AnimasyonKanalBaglantisi: Sendable {
+enum AnimasyonKanalBaglami {
     @TaskLocal static var kanalNesli: Int?
-    let api: AnimasyonAPI
+}
+
+struct AnimasyonKanalBaglantisi<API: Sendable>: Sendable {
+    let api: API
     private let nesil: Int?
 
-    init(_ api: AnimasyonAPI) {
+    init(_ api: API) {
         self.api = api; nesil = (api as? Istemci)?.secimNesli
     }
 
-    func iste<Veri: Sendable>(_ istek: @Sendable (AnimasyonAPI) async -> Veri) async -> Veri {
-        await Self.$kanalNesli.withValue(nesil) { await istek(api) }
+    func iste<Veri: Sendable>(_ istek: @Sendable (API) async -> Veri) async -> Veri {
+        await AnimasyonKanalBaglami.$kanalNesli.withValue(nesil) { await istek(api) }
     }
+}
+
+@MainActor
+func animasyonBolumOlayAkisi(api: AnimasyonAPI, kimlik: String, yeniOlay: @escaping (Olay) -> Void) -> OlayAkisi? {
+    guard let kaynak = api.olayKaynagi(yol: .bolum(kimlik)) else { return nil }
+    let akis = OlayAkisi(kaynak: kaynak, gecmis: OlayGecmisi(), olayCozucu: { veri in
+        let cozucu = JSONDecoder()
+        cozucu.userInfo[Olay.animasyonAkisi] = true
+        return try cozucu.decode(Olay.self, from: veri)
+    })
+    akis.yeniOlay = { olay in
+        guard olay.tur != .motor || olay.ek == nil else { return }
+        yeniOlay(olay)
+    }
+    return akis
 }
 
 @MainActor @Observable
@@ -37,7 +55,7 @@ public final class AnimasyonAnaOturumu {
         }
     }
 
-    @ObservationIgnored private let baglanti: AnimasyonKanalBaglantisi
+    @ObservationIgnored private let baglanti: AnimasyonKanalBaglantisi<AnimasyonAPI>
     @ObservationIgnored private let etkin: () -> Bool
     @ObservationIgnored private let kilit: () -> Bool
     @ObservationIgnored private let denemeSiniri: Int
@@ -180,7 +198,7 @@ public final class SeriOturumu {
     public var onaylanabilir: Bool { secilebilir && (plan?.plan?.bolumler.contains { !cikarilan.contains($0.sira) } == true) }
     public var imzaGecerli: Bool { onayAcik && onaylanabilir && seriOnayiTutar(yazilan: yazilan, seri: kimlik) }
 
-    @ObservationIgnored private let baglanti: AnimasyonKanalBaglantisi
+    @ObservationIgnored private let baglanti: AnimasyonKanalBaglantisi<AnimasyonAPI>
     @ObservationIgnored private let etkin: () -> Bool
     @ObservationIgnored private let kilit: () -> Bool
     @ObservationIgnored private let yenile: () -> Void
@@ -270,7 +288,7 @@ public final class BolumOturumu {
     private var stilGonderildi = false
     private var yenidenOkunacak = false
 
-    @ObservationIgnored private let baglanti: AnimasyonKanalBaglantisi
+    @ObservationIgnored private let baglanti: AnimasyonKanalBaglantisi<AnimasyonAPI>
     @ObservationIgnored private let kanal: String?
     @ObservationIgnored private let etkin: () -> Bool
     @ObservationIgnored private let kilit: () -> Bool
@@ -291,14 +309,10 @@ public final class BolumOturumu {
     public func baslat() async {
         guard !acik, etkin() else { return }
         acik = true
-        if akisAcik, akis == nil, let kaynak = baglanti.api.olayKaynagi(yol: .bolum(kimlik)) {
-            let akis = OlayAkisi(kaynak: kaynak, gecmis: OlayGecmisi(), olayCozucu: { veri in
-                let cozucu = JSONDecoder()
-                cozucu.userInfo[Olay.animasyonAkisi] = true
-                return try cozucu.decode(Olay.self, from: veri)
-            })
-            akis.yeniOlay = { [weak self] olay in self?.olayGeldi(olay) }
-            self.akis = akis
+        if akisAcik, akis == nil {
+            akis = animasyonBolumOlayAkisi(api: baglanti.api, kimlik: kimlik) { [weak self] _ in
+                self?.olayGeldi()
+            }
         }
         akis?.baslat()
         await yenile()
@@ -310,8 +324,7 @@ public final class BolumOturumu {
         stilOnayi = nil; metinOnayi = nil; sesTekrarOnayi = nil; muzikTekrarOnayi = nil
     }
 
-    private func olayGeldi(_ olay: Olay) {
-        if olay.tur == .motor, olay.ek != nil { return }
+    private func olayGeldi() {
         yenidenOkunacak = true; kayitGuncel = false
         okumaPlanla()
     }
@@ -383,7 +396,7 @@ public final class BolumOturumu {
     }
 
     public func metinOnayiniGonder() async {
-        guard metinSecilebilir, let metinOnayi, metinOnayi == bolum?.metin, let sha = metinOnayi.sha else { return }
+        guard metinSecilebilir, let metinOnayi, let sha = metinOnayi.onaySha(guncel: bolum?.metin) else { return }
         bekliyor = true; hata = nil; self.metinOnayi = nil
         defer { bekliyor = false; okumaPlanla() }
         let sonuc = await baglanti.iste { [kimlik] in await $0.animasyonMetinOnayla(bolum: kimlik, sha: sha) }
@@ -417,7 +430,7 @@ public final class BolumOturumu {
 
     public func sesTekrarOnayiniGonder() async {
         guard sesTekrarOnaylanabilir, let sesTekrarOnayi,
-              sesTekrarOnayi == bolum?.metin, let sha = sesTekrarOnayi.sha else { return }
+              let sha = sesTekrarOnayi.onaySha(guncel: bolum?.metin) else { return }
         await yapimiSurdur(sha: sha)
     }
 

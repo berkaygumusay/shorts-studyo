@@ -1,24 +1,32 @@
+import AVFoundation
 import SwiftUI
+import StudyoCekirdek
 
 struct PABolumEkrani: View {
-    private enum Onay {
-        case stil(PAStilOnerisi)
-        case metin
+    @State private var oturum: PABolumOturumu
+    @State private var gorunen: PAAsamasi?
+    @State private var dosyaSeciliyor = false
+    @State private var dosyaHatasi: String?
+    @State private var duzeltmeAcik = false
+    @State private var duzeltme = ""
+    @State private var gunlukAcik = false
+
+    let model: StudyoModeli?
+    let depo: URL?
+    let onizleme: Bool
+    let geri: () -> Void
+
+    init(oturum: PABolumOturumu, model: StudyoModeli? = nil, depo: URL? = nil, onizleme: Bool = false,
+         geri: @escaping () -> Void) {
+        _oturum = State(initialValue: oturum)
+        self.model = model
+        self.depo = depo
+        self.onizleme = onizleme
+        self.geri = geri
     }
 
-    let bolum: PABolumTaslagi
-    let geri: () -> Void
-    @State private var ilerleme: PAAsama
-    @State private var gorunen: PAAsama
-    @State private var onay: Onay?
-    @State private var secilenStil: String?
-    @State private var sesOnaylandi = false
-
-    init(bolum: PABolumTaslagi, asama: PAAsama, geri: @escaping () -> Void) {
-        self.bolum = bolum
-        self.geri = geri
-        _ilerleme = State(initialValue: asama)
-        _gorunen = State(initialValue: asama)
+    private var onayAcik: Bool {
+        oturum.stilOnayi != nil || oturum.metinOnayi != nil || oturum.sesTekrarOnayi != nil
     }
 
     var body: some View {
@@ -27,150 +35,437 @@ struct PABolumEkrani: View {
                 Button(action: geri) {
                     Label { Text(verbatim: "Bölümler") } icon: { Image(systemName: "chevron.left") }
                 }.dugme(.sessiz, .kucuk)
-                AnimasyonBaslik(ad: bolum.sarki.ad, aciklama: "\(bolum.sarki.sanatci) · \(bolum.sarki.yil)")
-                asamaSeridi
-                icerik
-            }
-            .disabled(onay != nil).accessibilityHidden(onay != nil)
-            onaySayfasi
-        }
-    }
-
-    private var asamaSeridi: some View {
-        let asamalar = PAAsama.allCases
-        let guncel = asamalar.firstIndex(of: ilerleme) ?? 0
-        let isaretler = asamalar.enumerated().map { sira, asama in
-            let durum: AsamaSeridi.Durum
-            if sira < guncel || (asama == .paket && bolum.paket != nil) { durum = .tamam }
-            else if sira == guncel { durum = .etkin }
-            else { durum = .bekliyor }
-            return AsamaSeridi.Asama(ad: asama.rawValue, simge: asama.simge, durum: durum)
-        }
-        let serit = AsamaSeridi(asamalar: isaretler, etiket: "Bölüm aşamaları", aralik: Tema.Bosluk.s,
-                               adlarBelirgin: true, secili: asamalar.firstIndex(of: gorunen),
-                               sec: { gorunen = asamalar[$0] })
-            .frame(minWidth: CGFloat(asamalar.count) * 67)
-        return ViewThatFits(in: .horizontal) {
-            serit
-            ScrollView(.horizontal) { serit }
-        }
-    }
-
-    @ViewBuilder private var icerik: some View {
-        switch gorunen {
-        case .sarki:
-            AnimasyonPanel {
-                SayfaBolumu(metin: "Şarkı kaydı")
-                if let ses = bolum.sesDosyasi {
-                    Text(verbatim: "\(ses.ad) · \(PASureBicimi.saniye(ses.sure))")
-                        .font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.acik)
-                } else {
-                    Text(verbatim: "Ses dosyası seçilmedi.").font(Tema.Yazi.govde).foregroundStyle(Tema.ortaGumus)
+                if let hata = dosyaHatasi ?? oturum.hata { HataKutusu(ileti: hata) }
+                if let bolum = oturum.bolum {
+                    AnimasyonBaslik(ad: bolum.baslik, aciklama: "\(bolum.altBaslik) · \(PAKunyesi.numara(bolum.kunye.yayinNo))")
+                    if bolum.eski {
+                        PAEskiRozeti()
+                        sarkiPaneli(bolum)
+                        paket(bolum)
+                    } else {
+                        let asama = gorunen ?? PAAsamasi(rawValue: bolum.asama)
+                        asamaSeridi(bolum, gorunen: asama)
+                        durumSatiri(bolum)
+                        icerik(bolum, asama: asama)
+                        surdurme
+                        gunluk
+                    }
+                } else if oturum.hata == nil || oturum.okuyor {
+                    IlerlemeCizgisi(deger: nil, etiket: "Bölüm okunuyor")
                 }
-                BilgiKutusu(metin: PAAnaEkrani.sesDosyasiBilgisi)
+                if oturum.bolum?.eski != true && (oturum.hata != nil || (!onizleme && oturum.bolum != nil && !oturum.bagli)) {
+                    Button { Task { await oturum.yenile() } } label: { Text(verbatim: "Bölümü yeniden oku") }
+                        .dugme(.ikincil, .kucuk).disabled(oturum.okuyor || oturum.bekliyor)
+                }
+                if oturum.bekliyor { IlerlemeCizgisi(deger: nil, etiket: "Bölüm güncelleniyor") }
             }
-        case .vurus, .zamanlama:
-            if let harita = bolum.vurus { PAVurusBolumu(harita: harita) }
-            else { bosAsama("Vuruş haritası henüz yok.") }
-        case .arastirma, .dogrulama:
-            if bolum.olgular.isEmpty { bosAsama("Araştırma ve doğrulama henüz hazır değil.") }
-            else { PAArastirmaBolumu(olgular: bolum.olgular) }
-        case .stil:
-            if bolum.stiller.isEmpty { bosAsama("Stil önerileri henüz hazır değil.") }
-            else { stiller }
-        case .metin, .ucret:
-            if bolum.metin.isEmpty { bosAsama("Seslendirme metni henüz hazır değil.") }
-            else { metinVeUcret }
+            .disabled(onayAcik).accessibilityHidden(onayAcik)
+            PABolumOnaylari(oturum: oturum)
+        }
+        .hareket(Tema.Hareket.kesifGecisi, deger: onayAcik, azaltincaDurgun: true)
+        .fileImporter(isPresented: $dosyaSeciliyor, allowedContentTypes: PAAnaEkrani.sesTurleri) { sonuc in
+            switch sonuc {
+            case .success(let url):
+                dosyaHatasi = nil
+                Task { await oturum.sarkiEkle(url) }
+            case .failure:
+                dosyaHatasi = "Şarkı dosyası seçilemedi."
+            }
+        }
+        .task { await oturum.baslat() }
+        .onDisappear { oturum.durdur() }
+        .onChange(of: model?.paBolumleri.first { $0.bolum == oturum.kimlik }) {
+            Task { await oturum.listeDegisti() }
+        }
+        .onChange(of: oturum.bolum?.asama) { gorunen = nil }
+        .onChange(of: oturum.bolum?.metin) { duzeltmeAcik = false; duzeltme = "" }
+        .onChange(of: oturum.kilitli) { if oturum.kilitli { oturum.onaylariKapat() } }
+    }
+
+    private func asamaSeridi(_ bolum: PABolumu, gorunen: PAAsamasi?) -> some View {
+        let asamalar = PAAsamasi.allCases
+        let isaretler = asamalar.map { asama in
+            let adim = bolum.adimDurumu(asama.rawValue)
+            let etkin = asama.rawValue == bolum.asama
+            let durum: AsamaSeridi.Durum
+            if adim == "hata" || (etkin && bolum.durum == "hata") { durum = .hata }
+            else if etkin && bolum.durum != "bitti" { durum = .etkin }
+            else if adim == "bitti" || (asama == .paket && bolum.paketHazir) { durum = .tamam }
+            else if adim == "calisiyor" { durum = .etkin }
+            else { durum = .bekliyor }
+            return AsamaSeridi.Asama(ad: asama.ad, simge: asama.simge, durum: durum)
+        }
+        let secili = asamalar.firstIndex { $0 == gorunen }
+        let satirAraliklari = AsamaSeridi.satirAraliklari(adimSayisi: asamalar.count)
+        func satir(_ siraAraligi: Range<Int>? = nil) -> some View {
+            AsamaSeridi(asamalar: isaretler, etiket: nil, aralik: Tema.Bosluk.s,
+                       adlarBelirgin: true, secili: secili, sec: { self.gorunen = asamalar[$0] },
+                       siraAraligi: siraAraligi)
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(Tema.Bosluk.xs)
+        }
+        func seciliyiGoster(_ vekil: ScrollViewProxy) {
+            if let secili { vekil.scrollTo(secili, anchor: .center) }
+        }
+
+        return ViewThatFits(in: .horizontal) {
+            satir()
+            VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+                ForEach(satirAraliklari, id: \.lowerBound) { satir($0) }
+            }
+            ScrollViewReader { vekil in
+                ScrollView(.horizontal) {
+                    satir().padding(.trailing, Tema.Bosluk.m)
+                }
+                .scrollIndicators(.visible)
+                .onAppear { seciliyiGoster(vekil) }
+                .onChange(of: secili) { seciliyiGoster(vekil) }
+                .onChange(of: bolum.asama) { seciliyiGoster(vekil) }
+                .mask {
+                    HStack(spacing: 0) {
+                        Rectangle().fill(.white)
+                        LinearGradient(colors: [.white, .clear], startPoint: .leading, endPoint: .trailing)
+                            .frame(width: Tema.Bosluk.m)
+                    }
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: "Bölüm aşamaları"))
+    }
+
+    private func durumSatiri(_ bolum: PABolumu) -> some View {
+        VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+            Rozet(metin: "\(PAAsamasi(rawValue: bolum.asama)?.ad ?? "bilinmiyor") · \(PADurumMetni.bolum(bolum.durum))",
+                  tur: bolum.durum == "hata" ? .hata : .notr)
+            if bolum.durum == "calisiyor" {
+                IlerlemeCizgisi(deger: oturum.ilerlemeYuzdesi.map { $0 / 100 }, etiket: "Bölüm ilerlemesi")
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private func icerik(_ bolum: PABolumu, asama: PAAsamasi?) -> some View {
+        switch asama {
+        case .sarki: sarkiPaneli(bolum)
+        case .vurus: vurusPaneli(bolum)
+        case .arastirma:
+            PAArastirmaBolumu(olgular: bolum.olgular)
+            Button { Task { await oturum.arastir() } } label: { Text(verbatim: "Araştırmayı yeniden koş") }
+                .dugme(.ikincil, .orta).disabled(!oturum.yazilabilir)
+        case .stil: stiller(bolum)
+        case .sahne: sahne(bolum)
+        case .metin, .dogrulama, .ucret:
+            if asama == .dogrulama { PAArastirmaBolumu(olgular: bolum.olgular) }
+            metinPaneli(bolum)
         case .ses:
-            bosAsama(sesOnaylandi ? "Metin ve Cartesia ücreti önizlemede onaylandı." : "Cartesia seslendirmesi metin ve ücret onayından sonra başlar.")
-        case .yapim, .kontroller:
-            if bolum.kontroller.isEmpty { bosAsama("Yapım kontrolleri henüz hazır değil.") }
-            else { PAKontrolBolumu(kontroller: bolum.kontroller) }
-        case .paket:
-            if let paket = bolum.paket { PAPaketEkrani(sarki: bolum.sarki, paket: paket) }
-            else { bosAsama("Instagram paketi henüz hazır değil.") }
+            BilgiKutusu(metin: bolum.metinOnayli ? "Ses adımı · \(PADurumMetni.bolum(bolum.adimDurumu("ses") ?? bolum.durum))"
+                       : "Cartesia seslendirmesi metin ve ücret onayından sonra başlar.")
+        case .zamanlama:
+            if let harita = bolum.vurus { PAVurusBolumu(harita: harita) }
+            else { BilgiKutusu(metin: "Vuruş haritası henüz yok.") }
+        case .kunye: PAKunyeBolumu(bolum: bolum, oturum: oturum)
+        case .yapim, .kontroller, .seslendir: PAKontrolBolumu(kontroller: bolum.kontroller)
+        case .paket: paket(bolum)
+        case nil: BilgiKutusu(metin: "Bölüm aşaması bilinmiyor.")
         }
     }
 
-    private func bosAsama(_ bilgi: String) -> some View {
+    private func sarkiPaneli(_ bolum: PABolumu) -> some View {
         AnimasyonPanel {
-            SayfaBolumu(metin: gorunen.rawValue)
-            BilgiKutusu(metin: bilgi)
+            SayfaBolumu(metin: "Şarkı kaydı")
+            Text(verbatim: PAKunyesi.numara(bolum.kunye.yayinNo))
+                .font(Tema.Yazi.govdeKalin.monospacedDigit()).foregroundStyle(Tema.acik)
+            if let ses = bolum.sarki?.dosya {
+                Text(verbatim: "\(ses.ad) · \(ses.tur) · \(PASureBicimi.saniye(ses.sureSn))")
+                    .font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.acik)
+                Text(verbatim: "\(ses.orneklemeHz) Hz · \(ses.kanalSayisi) kanal · \(ses.boyutBayt.formatted(.byteCount(style: .file)))")
+                    .font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+            } else {
+                Text(verbatim: bolum.eski ? "Ses dosyası bilinmiyor." : "Ses dosyası seçilmedi.")
+                    .font(Tema.Yazi.govde).foregroundStyle(Tema.ortaGumus)
+            }
+            if !bolum.eski {
+                BilgiKutusu(metin: PAAnaEkrani.sesDosyasiBilgisi)
+                if !bolum.metinOnayli {
+                    Button {
+                        dosyaHatasi = nil
+                        dosyaSeciliyor = true
+                    } label: { Text(verbatim: "Şarkı dosyası seç") }
+                    .dugme(.ikincil, .orta).disabled(!oturum.sesDosyasiDegisebilir)
+                }
+            }
         }
     }
 
-    private var stiller: some View {
+    @ViewBuilder private func vurusPaneli(_ bolum: PABolumu) -> some View {
+        if let harita = bolum.vurus { PAVurusBolumu(harita: harita) }
+        else { BilgiKutusu(metin: "Vuruş haritası henüz yok.") }
+        if bolum.medyaVar("vurus-tik"), bolum.yerelMi("vurus-tik") {
+            PAVurusDinleme(oturum: oturum, onizleme: onizleme)
+        }
+        if !bolum.metinOnayli {
+            if bolum.sarki?.dosya == nil {
+                PAGeciciVurusFormu(oturum: oturum)
+            } else {
+                Button { Task { await oturum.vurusYenile() } } label: { Text(verbatim: "Vuruş haritasını yeniden üret") }
+                    .dugme(.ikincil, .orta).disabled(!oturum.sesDosyasiDegisebilir)
+            }
+        }
+    }
+
+    private func stiller(_ bolum: PABolumu) -> some View {
         VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
             SayfaBolumu(metin: "Stil önerileri")
-            if let secilenStil { Rozet(metin: "Seçilen stil · \(secilenStil)", simge: "checkmark") }
+            if let secim = bolum.stil.secim { Rozet(metin: "Seçilen stil · \(secim.ad)", simge: "checkmark") }
+            if bolum.stil.oneriler.isEmpty { BilgiKutusu(metin: "Stil önerileri henüz hazır değil.") }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 184, maximum: 250), spacing: Tema.Bosluk.m, alignment: .top)],
                       alignment: .leading, spacing: Tema.Bosluk.m) {
-                ForEach(bolum.stiller) { stil in
-                    AnimasyonStilKarti(ad: stil.ad, gerekce: stil.gerekce, palet: stil.palet,
-                                      secilebilir: ilerleme == .stil, sec: { onay = .stil(stil) }) {
-                        PAOrnekKare(cizim: stil.cizim, palet: stil.palet)
+                ForEach(Array(bolum.stil.oneriler.enumerated()), id: \.element.id) { oge in
+                    let stil = oge.element
+                    let anahtar = "stil-\(stil.id)"
+                    AnimasyonStilKarti(ad: stil.ad, gerekce: stil.gerekce,
+                                      palet: [stil.palet.zemin, stil.palet.murekkep, stil.palet.vurgu],
+                                      secilebilir: oturum.stilSecilebilir && bolumMedyaAnahtariGecerli(anahtar),
+                                      sec: { oturum.stilOnayiniAc(stil) }) {
+                        if onizleme, bolum.medyaVar(anahtar) {
+                            let cizimler: [PAOrnekKare.Cizim] = [.plak, .baski, .iz]
+                            PAOrnekKare(cizim: cizimler[oge.offset % cizimler.count],
+                                        palet: [stil.palet.zemin, stil.palet.murekkep, stil.palet.vurgu])
+                        } else {
+                            AnimasyonMedyaGorseli(anahtar: anahtar, onizleme: false, medya: oturum.medya)
+                        }
                     }
                 }
             }.frame(maxWidth: 744, alignment: .leading)
         }
     }
 
-    private var metinVeUcret: some View {
-        VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
-            PAMetinBolumuGorunumu(bolumler: bolum.metin)
-            SayfaBolumu(metin: "Cartesia ücreti")
-            ucretKutusu
-            // Okuma kuralı gevşetilmez (kılavuz §4): sığmayan ya da 16 kelimeyi aşan cümle varken onay yok.
-            let metinUygun = bolum.metin.allSatisfy { $0.ekranlar.allSatisfy { $0.cumleler.allSatisfy(\.onaylanabilir) } }
-            if !metinUygun {
-                BilgiKutusu(metin: "Okuma bütçesine sığmayan ya da 16 kelimeyi aşan cümle var; düzeltilmeden onaylanamaz.")
-            }
-            Button { onay = .metin } label: { Text(verbatim: "Metni ve ücretli seslendirmeyi onayla") }
-                .dugme(.birincil, .orta)
-                .disabled(bolum.ucret == nil || !metinUygun || ![.metin, .ucret].contains(ilerleme))
-        }
-    }
-
-    @ViewBuilder private var ucretKutusu: some View {
-        if let ucret = bolum.ucret {
-            AnimasyonUcretKutusu(karakterSayisi: ucret.karakterSayisi, tahminiTutarMetni: ucret.tahminiTutarMetni)
-        } else {
-            AnimasyonUcretKutusu(ucret: nil)
-        }
-    }
-
-    @ViewBuilder private var onaySayfasi: some View {
-        switch onay {
-        case .stil(let stil):
-            AnimasyonOnaySayfasi(baslik: "Stil seçimini onayla", birincil: "Stili onayla", etkin: true, bekliyor: false,
-                                 hata: nil, kapat: { onay = nil }, onayla: {
-                secilenStil = stil.ad
-                ilerle(.metin)
-            }, baslikYazisi: Tema.Yazi.goruntu) {
-                Text(verbatim: stil.ad).font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.parlak)
-                BilgiKutusu(metin: "Metin seçtiğin stile göre hazırlanır.")
-            }
-        case .metin:
-            AnimasyonOnaySayfasi(baslik: "Metin ve ücret onayı", birincil: "Onayla ve seslendir", etkin: bolum.metinOnaylanabilir,
-                                 bekliyor: false, hata: nil, kapat: { onay = nil }, onayla: {
-                sesOnaylandi = true
-                ilerle(.ses)
-            }, baslikYazisi: Tema.Yazi.goruntu) {
-                ucretKutusu
-                if bolum.metinOnaylanabilir {
-                    BilgiKutusu(metin: "Bu onay önizlemeyi ses aşamasına geçirir.")
-                } else {
-                    BilgiKutusu(metin: "Onay için tüm cümlelerin kelime sınırına ve okuma bütçesine sığması gerekir.")
+    private func sahne(_ bolum: PABolumu) -> some View {
+        let kareler = bolum.medya.keys.filter { $0.hasPrefix("kare-") && bolum.medyaVar($0) }.sorted()
+        return AnimasyonPanel {
+            SayfaBolumu(metin: "Sahne kareleri")
+            if kareler.isEmpty { BilgiKutusu(metin: "Henüz sahne karesi yok.") }
+            else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 220), spacing: Tema.Bosluk.m)]) {
+                    ForEach(kareler, id: \.self) { anahtar in
+                        AnimasyonPaketMedyaKarti(ad: String(anahtar.dropFirst("kare-".count)) + " sn") {
+                            AnimasyonMedyaGorseli(anahtar: anahtar, onizleme: onizleme, medya: oturum.medya)
+                        }
+                    }
                 }
             }
-        case nil:
-            EmptyView()
         }
     }
 
-    private func ilerle(_ asama: PAAsama) {
-        onay = nil
-        ilerleme = asama
-        gorunen = asama
+    private func metinPaneli(_ bolum: PABolumu) -> some View {
+        VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
+            if let ekranlar = bolum.metin?.ekranlar, !ekranlar.isEmpty {
+                PAMetinBolumuGorunumu(ekranlar: ekranlar, yazilabilir: oturum.metinDuzeltilebilir) { cumle in
+                    Task { await oturum.oneriUygula(cumle) }
+                }
+                HStack {
+                    Button { Task { await oturum.dogrula() } } label: { Text(verbatim: "Doğrulamayı yeniden koş") }
+                        .dugme(.ikincil, .orta).disabled(!oturum.yazilabilir)
+                    Button { duzeltmeAcik = true } label: { Text(verbatim: "Düzeltme iste") }
+                        .dugme(.ikincil, .orta).disabled(!oturum.metinDuzeltilebilir || duzeltmeAcik)
+                }
+                if duzeltmeAcik { duzeltmeFormu }
+            } else { BilgiKutusu(metin: "Seslendirme metni henüz hazır değil.") }
+            if !bolum.metinOnayli {
+                SayfaBolumu(metin: "Cartesia ücreti")
+                AnimasyonUcretKutusu(ucret: bolum.metin?.ucret)
+                ForEach(bolum.metinOnayEngelleri, id: \.self) { engel in BilgiKutusu(metin: engel) }
+                Button { oturum.metinOnayiniAc() } label: { Text(verbatim: "Metni ve ücretli seslendirmeyi onayla") }
+                    .dugme(.birincil, .orta).disabled(!oturum.metinSecilebilir || duzeltmeAcik)
+            }
+        }
+    }
+
+    private var duzeltmeFormu: some View {
+        AnimasyonPanel {
+            SayfaBolumu(metin: "Düzeltme notu")
+            TextField("", text: $duzeltme, axis: .vertical).alan(yerTutucu: "Neyin değişmesini istiyorsun?", bos: duzeltme.isEmpty)
+                .accessibilityLabel(Text(verbatim: "Düzeltme notu")).disabled(!oturum.metinDuzeltilebilir)
+            HStack {
+                Button { duzeltmeAcik = false } label: { Text(verbatim: "Vazgeç") }
+                    .dugme(.sessiz, .kucuk).disabled(oturum.bekliyor)
+                Button {
+                    let not = duzeltme
+                    Task { await oturum.metinDuzelt(not: not) }
+                } label: { Text(verbatim: "Düzeltmeyi gönder") }
+                .dugme(.ikincil, .orta)
+                .disabled(!oturum.metinDuzeltilebilir || !(1...500).contains(duzeltme.trimmingCharacters(in: .whitespacesAndNewlines).utf16.count))
+            }
+        }
+    }
+
+    private func paket(_ bolum: PABolumu) -> some View {
+        PAPaketEkrani(bolum: bolum, oturum: oturum, model: model, depo: depo,
+                      okuyucu: model?.kanalMedyaOkuyucu(), onizleme: onizleme)
+    }
+
+    @ViewBuilder private var surdurme: some View {
+        if oturum.ucretsizSurdurulebilir {
+            Button { Task { await oturum.ucretsizSurdur() } } label: { Text(verbatim: "Sürdür") }
+                .dugme(.birincil, .orta)
+        } else if oturum.sesTekrarOnayiAcilabilir {
+            Button { oturum.sesTekrarOnayiniAc() } label: { Text(verbatim: "Ücret tahminini incele ve sürdür") }
+                .dugme(.ikincil, .orta).disabled(!oturum.sesTekrarOnaylanabilir)
+        }
+    }
+
+    private var gunluk: some View {
+        AnimasyonPanel {
+            DisclosureGroup(isExpanded: $gunlukAcik) {
+                if oturum.olaylar.isEmpty { Text(verbatim: "Henüz olay yok.").foregroundStyle(Tema.ortaGumus) }
+                else {
+                    KaydirmaAlani {
+                        LazyVStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+                            ForEach(oturum.olaylar.reversed(), id: \.sira) { olay in
+                                HStack(alignment: .firstTextBaseline, spacing: Tema.Bosluk.m) {
+                                    Text(verbatim: olay.zaman).font(Tema.gunlukKucuk).foregroundStyle(Tema.ortaGumus)
+                                    Text(verbatim: olay.ileti).font(Tema.Yazi.ikincil)
+                                        .foregroundStyle(olay.tur == .hata ? Tema.hataMetin : Tema.acik)
+                                }
+                            }
+                        }.frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
+                    }.frame(height: min(240, CGFloat(oturum.olaylar.count) * 33))
+                }
+            } label: { SayfaBolumu(metin: "Günlük") }
+                .hareket(Tema.Hareket.kesifGecisi, deger: gunlukAcik)
+        }
+    }
+}
+
+private struct PAKunyeBolumu: View {
+    let bolum: PABolumu
+    let oturum: PABolumOturumu
+    @State private var numara = ""
+    @State private var duzenle = false
+
+    private var gecerliNo: Int? {
+        guard let sayi = Int(numara), (1...999).contains(sayi), sayi != bolum.kunye.yayinNo else { return nil }
+        return sayi
+    }
+
+    var body: some View {
+        AnimasyonPanel {
+            SayfaBolumu(metin: "Künye")
+            Text(verbatim: PAKunyesi.numara(bolum.kunye.yayinNo))
+                .font(Tema.Yazi.baslik2.monospacedDigit()).foregroundStyle(Tema.acik)
+            if duzenle || bolum.kunye.yayinNo == nil {
+                if bolum.kunye.yayinNo == nil {
+                    Text(verbatim: "Önerilen: \(PAKunyesi.numara(bolum.kunye.onerilen))")
+                        .font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+                }
+                if bolum.paketHazir { BilgiKutusu(metin: "Paket eskir, yeniden yapım gerekir.") }
+                TextField("", text: $numara).alan(yerTutucu: "1–999", bos: numara.isEmpty)
+                    .accessibilityLabel(Text(verbatim: "Yayın numarası")).disabled(!oturum.yazilabilir)
+                Button {
+                    if let gecerliNo { Task { await oturum.kunyeKaydet(gecerliNo) } }
+                } label: { Text(verbatim: "Yayın numarasını kaydet") }
+                    .dugme(.birincil, .orta).onKeyPress(.return) { .handled }
+                    .disabled(gecerliNo == nil || !oturum.yazilabilir)
+            } else {
+                Button { duzenle = true } label: { Text(verbatim: "Yayın numarasını değiştir") }
+                    .dugme(.ikincil, .orta).disabled(!oturum.yazilabilir)
+            }
+        }
+        .onAppear { numarayiDoldur() }
+        .onChange(of: bolum.kunye.yayinNo) { duzenle = false; numarayiDoldur() }
+    }
+
+    private func numarayiDoldur() {
+        let aday = bolum.kunye.yayinNo ?? bolum.kunye.onerilen
+        numara = (1...999).contains(aday) ? String(aday) : ""
+    }
+}
+
+private struct PAGeciciVurusFormu: View {
+    let oturum: PABolumOturumu
+    @State private var bpmMetni = ""
+    @State private var olcuMetni = ""
+
+    private var bpm: Double? { Double(bpmMetni.replacingOccurrences(of: ",", with: ".")) }
+    private var olcu: Int? { Int(olcuMetni) }
+    private var gecerli: Bool { bpm.map { (40...220).contains($0) } == true && olcu.map { (8...32).contains($0) } == true }
+
+    var body: some View {
+        AnimasyonPanel {
+            SayfaBolumu(metin: "Geçici vuruş haritası")
+            HStack {
+                TextField("", text: $bpmMetni).alan(yerTutucu: "BPM (40–220)", bos: bpmMetni.isEmpty)
+                    .accessibilityLabel(Text(verbatim: "Geçici tempo"))
+                TextField("", text: $olcuMetni).alan(yerTutucu: "Ölçü (8–32)", bos: olcuMetni.isEmpty)
+                    .accessibilityLabel(Text(verbatim: "Ölçü sayısı"))
+            }.disabled(!oturum.sesDosyasiDegisebilir)
+            Button {
+                if let bpm, let olcu { Task { await oturum.geciciVurus(bpm: bpm, olcu: olcu) } }
+            } label: { Text(verbatim: "Geçici harita oluştur") }
+                .dugme(.ikincil, .orta).disabled(!gecerli || !oturum.sesDosyasiDegisebilir)
+        }
+        .onAppear {
+            if let harita = oturum.bolum?.vurus, harita.gecici {
+                bpmMetni = harita.bpm.map(PASureBicimi.sayi) ?? ""
+                olcuMetni = String(harita.olcuSayisi)
+            }
+        }
+    }
+}
+
+private struct PAVurusDinleme: View {
+    let oturum: PABolumOturumu
+    let onizleme: Bool
+    @State private var oynatici: AVAudioPlayer?
+    @State private var yukleme: Task<Void, Never>?
+    @State private var hata: String?
+
+    var body: some View {
+        AnimasyonPanel {
+            Button { dinle() } label: { Text(verbatim: "Vuruşları dinle · yalnız bu bilgisayarda") }
+                .dugme(.ikincil, .orta).disabled(yukleme != nil || onizleme)
+            if let oynatici {
+                Button { oynatici.stop(); self.oynatici = nil } label: { Text(verbatim: "Durdur") }
+                    .dugme(.sessiz, .kucuk)
+            }
+            if let hata { HataKutusu(ileti: hata) }
+        }
+        .onDisappear { yukleme?.cancel(); yukleme = nil; oynatici?.stop(); oynatici = nil }
+    }
+
+    private func dinle() {
+        oynatici?.stop()
+        hata = nil
+        yukleme = Task {
+            guard let veri = await oturum.medya("vurus-tik"), !Task.isCancelled,
+                  let ses = try? AVAudioPlayer(data: veri), ses.play() else {
+                if !Task.isCancelled { hata = "Vuruş sesi oynatılamadı."; yukleme = nil }
+                return
+            }
+            oynatici = ses; yukleme = nil
+        }
+    }
+}
+
+private extension PAAsamasi {
+    var simge: String {
+        switch self {
+        case .sarki: "music.note"
+        case .vurus: "metronome"
+        case .arastirma: "magnifyingglass"
+        case .stil: "paintpalette"
+        case .sahne: "square.on.square"
+        case .metin: "text.alignleft"
+        case .dogrulama: "checkmark.seal"
+        case .ucret: "number"
+        case .ses: "waveform"
+        case .zamanlama: "timer"
+        case .kunye: "number.square"
+        case .yapim: "film"
+        case .kontroller: "checklist"
+        case .seslendir: "speaker.wave.2"
+        case .paket: "shippingbox"
+        }
     }
 }

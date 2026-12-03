@@ -44,6 +44,7 @@ struct UstCubuk: View {
 
     var body: some View {
         let konum = konumParcalari(rota: model.rota, durum: model.durum, bolumler: bolumler, animasyonBolumleri: model.animasyonBolumleri)
+        let paBolumu = seciliPABolumu
         HStack(spacing: Tema.Bosluk.l) {
             if kenarGorunumu == .gizli {
                 Button { uygulama.kenarGeciciAc() } label: {
@@ -53,18 +54,22 @@ struct UstCubuk: View {
                 .help(Text(verbatim: "Kenar çubuğunu göster"))
                 .accessibilityLabel(Text(verbatim: "Kenar çubuğunu göster"))
             }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: Tema.Bosluk.m) {
-                    ad(konum.ad).fixedSize()
-                    if let d = konum.durum { durum(d).fixedSize() }
+            if let paBolumu {
+                paKonumu(paBolumu)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Tema.Bosluk.m) {
+                        ad(konum.ad).fixedSize()
+                        if let d = konum.durum { durum(d).fixedSize() }
+                    }
+                    ad(konum.ad)
                 }
-                ad(konum.ad)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .help(Text(verbatim: konum.ad))   // kesilen konumun tamamı
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: [konum.ad, konum.durum].compactMap { $0 }.joined(separator: ", ")))
+                .accessibilityAddTraits(.isHeader)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .help(Text(verbatim: konum.ad))   // kesilen konumun tamamı
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(verbatim: [konum.ad, konum.durum].compactMap { $0 }.joined(separator: ", ")))
-            .accessibilityAddTraits(.isHeader)
 
             if let ileti = model.kanalIletisi {
                 Text(verbatim: ileti).font(Tema.Yazi.ikincil).foregroundStyle(Tema.acik)
@@ -95,6 +100,26 @@ struct UstCubuk: View {
         .padding(.trailing, sayfaPayi)
         .frame(height: Tema.Boy.ustCubuk)
         .overlay(alignment: .bottom) { Rectangle().fill(Tema.cizgi).frame(height: 1) }
+    }
+
+    private var seciliPABolumu: PABolumSatiri? {
+        guard model.paAkisi, case .bolum(let kimlik) = model.rota else { return nil }
+        return model.paBolumleri.first { $0.bolum == kimlik }
+    }
+
+    private func paKonumu(_ bolum: PABolumSatiri) -> some View {
+        let altBaslik = "\(bolum.altBaslik) · \(bolum.kunyeMetni)"
+        return HStack(spacing: Tema.Bosluk.s) {
+            VStack(alignment: .leading, spacing: 0) {
+                ad(bolum.baslik)
+                durum(altBaslik)
+            }
+            if bolum.eski { PAEskiRozeti() }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .help(Text(verbatim: "\(bolum.baslik) · \(altBaslik)"))
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 
     private func videoTodoDugmesi(_ ad: String) -> some View {
