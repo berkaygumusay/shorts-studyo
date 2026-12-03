@@ -114,7 +114,12 @@ struct SunucuOrnekSozlesmeTestleri {
 
     @Test(.enabled(if: animasyonOrnekleriVar)) func animasyonBolumuOrnegiCozulur() throws {
         let bolum = try coz(AnimasyonBolumu.self, "bolum.json")
-        let adimlar = bolum.adimlar.filter { $0.asama != "ocr" }
+        // §4.24 (4 Ara): OCR kaldırıldı; ham yanıtta `ocr` alanı ve `ocr` adımı yok.
+        let ham = try #require(try JSONSerialization.jsonObject(with: try sunucuOrnegi("bolum.json")) as? [String: Any])
+        #expect(ham["ocr"] == nil)
+        let hamAdimlar = try #require(ham["adimlar"] as? [[String: Any]])
+        #expect(!hamAdimlar.contains { $0["asama"] as? String == "ocr" })
+        let adimlar = bolum.adimlar
         #expect(adimlar.map(\.asama) == ["arastirma", "stil", "sahne", "metin", "ucret", "ses",
                                          "zamanlama", "muzik", "yapim", "karistir", "paket"])
         #expect(adimlar.allSatisfy { $0.durum == "bitti" })
