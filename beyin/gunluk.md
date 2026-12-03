@@ -2,6 +2,10 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-12-04 — [PA][ortak] Plak Arkası Stüdyo sözleşmesi
+
+- §4.24 Plak Arkası sözleşmesi kullanıcı onayıyla yazıldı (B12, `plak_arkasi`; henüz uygulanmadı): bölüm açma ve yayın no, şarkı dosyası, vuruş haritası, olgular ve salt okuma web izinli bağımsız doğrulama, okuma bütçesi, kontroller, paket (YouTube yok), eski bölümler. Kılavuz sapması (katman ayrımı) `07-kararlar.md` ve PA `kararlar.md` içinde.
+
 ## 2026-12-04 — [BID][ortak] Animasyon OCR’ı kaldırıldı
 
 - Ekran metni OCR betiği, örnekler, ara sahne kopyaları, ret medyası, otomatik OCR düzeltmesi ve bölüm yanıtındaki OCR alanı kaldırıldı. Stüdyo yapımdan sonra sesleri karıştırıp teslimi paketliyor.
