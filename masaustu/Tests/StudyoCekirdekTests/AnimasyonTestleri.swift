@@ -43,6 +43,15 @@ struct AnimasyonTestleri {
     @Test(arguments: ["", "../kapak", "kare/2", "YouTube", "x", "kare-2.", "stil-karsilastirma", "stil-a", "stil-aa\n", "kare-2%2f"])
     func gecersizMedya(anahtar: String) { #expect(!bolumMedyaAnahtariGecerli(anahtar)) }
 
+    @Test func ocrRetMedyaAnahtariTablosu() {
+        let ornekler = [("ocr-ret-1", true), ("ocr-ret-9", true), ("ocr-ret-10", true), ("ocr-ret-20", true),
+                        ("ocr-ret-0", false), ("ocr-ret-21", false), ("ocr-ret-01", false), ("ocr-ret-1a", false),
+                        ("ocr-ret-1\n", false), ("ocr-ret-１", false)]
+        for (anahtar, beklenen) in ornekler {
+            #expect(bolumMedyaAnahtariGecerli(anahtar) == beklenen, "Anahtar: \(anahtar.debugDescription)")
+        }
+    }
+
     @Test func kaynakDetaylariVeGecersizSemaGosterilmez() throws {
         let veri = Data(#"{"etkinlik":"Örnek","tarih":null,"tarih_kesin":false,"neden":"Örnek","kaynaklar":[{"url":"https://duyuru.example/takvim?iz=1"},{"url":"file:///ornek"},{"url":"https://kullanici@not.example/"},{"url":"https://duyuru.example/arsiv"}]}"#.utf8)
         let onerilen = try StudyoJSON.coz(AnimasyonOnerisi.self, veri)
@@ -304,12 +313,103 @@ struct AnimasyonTestleri {
         #expect(denetim.durum == durum)
         #expect(denetim.zaman == "2026-12-02T00:00:00.000Z")
         #expect(denetim.kareSayisi == 11)
+        #expect(denetim.kip == nil && denetim.uyarilar.isEmpty)
+        #expect(denetim.bulgular.allSatisfy { $0.kare == nil })
+        // Eski sunucu kare saklamaz: "Kare saklanmadı" notu çıkmaz.
+        #expect(denetim.bulgular.allSatisfy { !denetim.kareSaklanmadi($0) })
         #expect(denetim.bulgular.map(\.tur) == ["onaysiz", "eksik", "guvenli_alan", "kunye", "gelecek"])
         #expect(denetim.bulgular.first?.t == 1.25)
         #expect(denetim.bulgular.last?.t == nil)
         #expect(denetim.bulgular.last?.ileti == "Yeni OCR bulgusu.")
         #expect(bolum.ocrBulgulari(olaylar: []) == (durum == "ret" ? denetim.bulgular : []))
         #expect((bolum.ocrUyarisi != nil) == ["ret", "yapilamadi"].contains(durum))
+    }
+
+    @Test(arguments: ["katman", "texts", "gelecek"])
+    func ocrKipiUyarilariVeKareleriCozulur(kip: String) throws {
+        let ocr = """
+        {"durum":"ret","zaman":null,"kare_sayisi":11,"kip":"\(kip)",
+         "uyarilar":[{"tur":"bindirme_ocr","id":"prog","eksik":"Program adı"},
+                     {"tur":"gelecek","id":"etiket","eksik":"Alt başlık"}],
+         "bulgular":[{"t":1.25,"metin":"REKLAM","tur":"sablon_degismis","ileti":"Yazı değişmiş.",
+                      "kare":"/api/bolum/ornek/medya/ocr-ret-1"},
+                     {"t":null,"metin":"Kapak yazısı","tur":"gelecek","ileti":"Yeni bulgu.","kare":null}]}
+        """
+        let bolum = try StudyoJSON.coz(AnimasyonBolumu.self, Data(Self.bolum(ocr: ocr).utf8))
+        let denetim = try #require(bolum.ocr)
+        #expect(denetim.kip == kip)
+        #expect(denetim.uyarilar.map(\.tur) == ["bindirme_ocr", "gelecek"])
+        #expect(denetim.uyarilar.map(\.id) == ["prog", "etiket"])
+        #expect(denetim.uyarilar.map(\.eksik) == ["Program adı", "Alt başlık"])
+        #expect(denetim.bulgular.map(\.tur) == ["sablon_degismis", "gelecek"])
+        #expect(denetim.bulgular.map(\.kare) == ["/api/bolum/ornek/medya/ocr-ret-1", nil])
+        #expect(denetim.bulgular.last?.t == nil)
+        #expect(denetim.bulgular.map { denetim.kareSaklanmadi($0) } == [false, true])
+    }
+
+    @Test func ocrRetKaresiYoluTablosu() throws {
+        let bolum = try StudyoJSON.coz(AnimasyonBolumu.self, Data(Self.bolum().utf8))
+        #expect(bolum.medya.isEmpty)
+        let ornekler: [(String?, String?)] = [
+            ("/api/bolum/ornek/medya/ocr-ret-1", "ocr-ret-1"),
+            ("/api/bolum/ornek/medya/ocr-ret-20", "ocr-ret-20"),
+            ("/api/bolum/baska/medya/ocr-ret-1", nil),
+            ("/api/bolum/ornek/medya/../ocr-ret-1", nil),
+            ("/api/bolum/ornek/medya/ocr-ret-1?x=1", nil),
+            ("http://ornek.test/api/bolum/ornek/medya/ocr-ret-1", nil),
+            ("/api/bolum/ornek/medya/ocr-ret-21", nil),
+            ("/api/bolum/ornek/medya/ocr-ret-0", nil),
+            ("/api/bolum/ornek/medya/ocr-ret-01", nil),
+            ("/api/bolum/ornek/medya/kare-1", nil),
+            ("/api/is/ornek/medya/ocr-ret-1", nil),
+            (nil, nil)
+        ]
+        for (yol, beklenen) in ornekler {
+            let bulgu = AnimasyonOCRBulgusu(t: nil, metin: "", tur: "eksik", ileti: "Yazı eksik.", kare: yol)
+            #expect(bolum.ocrRetKaresiAnahtari(bulgu) == beklenen, "Yol: \(yol ?? "nil")")
+        }
+    }
+
+    @Test func ocrEtiketleri() {
+        let bulguTurleri: [(String, String?)] = [
+            ("onaysiz", "Onaysız yazı"), ("eksik", "Eksik yazı"), ("guvenli_alan", "Güvenli alan dışında"),
+            ("kunye", "Künye"), ("sablon_degismis", "Şablon değişmiş"), ("gelecek", nil)
+        ]
+        for (tur, beklenen) in bulguTurleri { #expect(ocrBulguTuruEtiketi(tur) == beklenen) }
+        let kipler: [(String?, String?)] = [
+            ("katman", "Sahne katmanı denetimi"), ("texts", "Bilgi kipi (eski bölüm): yalnız bilgi verir"),
+            ("gelecek", nil), (nil, nil)
+        ]
+        for (kip, beklenen) in kipler { #expect(ocrKipEtiketi(kip) == beklenen) }
+    }
+
+    @Test func ocrPanelGorunurluguTablosu() throws {
+        let uyarilar = #"[{"tur":"bindirme_ocr","id":"prog","eksik":"Program adı"}]"#
+        let ornekler = [("gecti", "[]", false), ("gecti", uyarilar, true), ("ret", "[]", true),
+                        ("yapilamadi", "[]", true), ("yok", "[]", false), ("gelecek", uyarilar, true)]
+        for (durum, uyarilar, beklenen) in ornekler {
+            let ocr = #"{"durum":"\#(durum)","zaman":null,"kare_sayisi":0,"bulgular":[],"uyarilar":\#(uyarilar)}"#
+            let json = Self.bolum(asama: "paket", durum: "bitti", adimlar: #"[{"asama":"ocr","durum":"bitti"}]"#, ocr: ocr)
+            let bolum = try StudyoJSON.coz(AnimasyonBolumu.self, Data(json.utf8))
+            #expect(bolum.ocrPaneliGorunur == beklenen)
+            if durum == "gecti" { #expect(bolum.paketHazir) }
+        }
+    }
+
+    @MainActor @Test func ocrRetKaresiMedyaSozluguOlmadanOkunur() async {
+        let ocr = """
+        {"durum":"ret","zaman":null,"kare_sayisi":11,"kip":"katman","bulgular":[
+            {"t":1.25,"metin":"Örnek","tur":"eksik","ileti":"Yazı eksik.","kare":"/api/bolum/ornek/medya/ocr-ret-1"},
+            {"t":3,"metin":"Başka","tur":"eksik","ileti":"Yazı eksik.","kare":"/api/bolum/baska/medya/ocr-ret-2"}
+        ]}
+        """
+        let test = IstemciTestleri()
+        let api = test.kur([SahteProtokol.json(200, Self.bolum(ocr: ocr)), SahteProtokol.json(200, "{}")])
+        let oturum = BolumOturumu(api: api, kimlik: "ornek", akisAcik: false)
+        await oturum.baslat()
+        #expect(await oturum.medya("ocr-ret-2") == nil)
+        #expect(await oturum.medya("ocr-ret-1") == Data("{}".utf8))
+        #expect(test.istekler.map { $0.url.path } == ["/api/bolum/ornek", "/api/bolum/ornek/medya/ocr-ret-1"])
     }
 
     @Test(arguments: ["null", #"{"durum":"yok","zaman":null,"kare_sayisi":0,"bulgular":[]}"#])
@@ -349,6 +449,8 @@ struct AnimasyonTestleri {
         let bulgular = bolum.ocrBulgulari(olaylar: [olay])
         #expect(bulgular.map(\.t) == [1.25, 3])
         #expect(bulgular.map(\.metin) == ["REKLAM", "ÖRNEK"])
+        #expect(bulgular.allSatisfy { $0.kare == nil })
+        #expect(bolum.ocrPaneliGorunur)
         #expect(!bolum.paketHazir && !bolum.youtubeTeslimiHazir)
     }
 

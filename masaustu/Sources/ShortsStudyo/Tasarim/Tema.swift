@@ -181,6 +181,7 @@ enum Tema {
         static let aramaPayKahraman: CGFloat = 8, aramaPayOrta: CGFloat = 5, aramaPayKucuk: CGFloat = 4
         static let ilerlemeCubuk: CGFloat = 3, ilerlemePlayheadYuk: CGFloat = 11, ilerlemeAralik: CGFloat = 2
         static let kareSimge: CGFloat = 20, bosSimge: CGFloat = 28, bosMetinEn: CGFloat = 360, tusEn: CGFloat = 20
+        static let ocrKucukKareEn: CGFloat = 64, ocrBuyukKareBoy: CGFloat = 480
         static let halkaKalinlik: CGFloat = 2, halkaAralik: CGFloat = 2
         static let inceCizgi: CGFloat = 1
         static let playheadKalinlik: CGFloat = 2

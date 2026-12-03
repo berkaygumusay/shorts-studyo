@@ -136,6 +136,9 @@ struct SunucuOrnekSozlesmeTestleri {
         let ocr = try #require(bolum.ocr)
         #expect(ocr.durum == "gecti" && ocr.zaman == "2026-12-02T00:00:00.000Z")
         #expect(ocr.kareSayisi == 11 && ocr.bulgular.isEmpty)
+        #expect(ocr.kip == "katman")
+        #expect(ocr.uyarilar.count == 1)
+        #expect(ocr.uyarilar.first?.id == "prog")
         #expect(bolum.medya["kare-5"] == "/api/bolum/ornek-promiyer-1-cagla/medya/kare-5")
         #expect(bolum.paketHazir && bolum.youtubeTeslimiHazir)
         for anahtar in ["youtube", "instagram", "kapak", "final", "contact"] {

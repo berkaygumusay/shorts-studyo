@@ -466,7 +466,10 @@ public final class BolumOturumu {
     }
 
     public func medya(_ anahtar: String) async -> Data? {
-        guard etkin(), bolum?.medyaVar(anahtar) == true else { return nil }
+        // Ret karesi, medya sözlüğü yerine yalnız bir OCR bulgusunda kayıtlı olabilir.
+        guard etkin(), let bolum,
+              bolum.medyaVar(anahtar) || bolum.ocr?.bulgular.contains(where: { bolum.ocrRetKaresiAnahtari($0) == anahtar }) == true
+        else { return nil }
         let sonuc = await baglanti.iste { [kimlik] in await $0.animasyonMedya(bolum: kimlik, anahtar: anahtar) }
         return etkin() && !Task.isCancelled ? sonuc.veri : nil
     }

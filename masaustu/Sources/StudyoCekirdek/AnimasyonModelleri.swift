@@ -261,6 +261,21 @@ public struct AnimasyonOCRBulgusu: Decodable, Equatable, Sendable {
     /// Sunucu yeni türler ekleyebilir. Gösterilecek metin türden bağımsızdır.
     public let tur: String
     public let ileti: String
+    public let kare: String?
+
+    init(t: Double?, metin: String, tur: String, ileti: String, kare: String? = nil) {
+        self.t = t
+        self.metin = metin
+        self.tur = tur
+        self.ileti = ileti
+        self.kare = kare
+    }
+}
+
+public struct AnimasyonOCRUyarisi: Decodable, Equatable, Sendable {
+    public let tur: String
+    public let id: String
+    public let eksik: String
 }
 
 public struct AnimasyonOCRDenetimi: Decodable, Equatable, Sendable {
@@ -268,9 +283,26 @@ public struct AnimasyonOCRDenetimi: Decodable, Equatable, Sendable {
     public let durum: String
     public let zaman: String?
     public let kareSayisi: Int
+    public let kip: String?
+    public let uyarilar: [AnimasyonOCRUyarisi]
     public let bulgular: [AnimasyonOCRBulgusu]
 
-    enum CodingKeys: String, CodingKey { case durum, zaman, kareSayisi = "kare_sayisi", bulgular }
+    enum CodingKeys: String, CodingKey { case durum, zaman, kareSayisi = "kare_sayisi", kip, uyarilar, bulgular }
+
+    public init(from decoder: Decoder) throws {
+        let alanlar = try decoder.container(keyedBy: CodingKeys.self)
+        durum = try alanlar.decode(String.self, forKey: .durum)
+        zaman = try alanlar.decodeIfPresent(String.self, forKey: .zaman)
+        kareSayisi = try alanlar.decode(Int.self, forKey: .kareSayisi)
+        kip = try alanlar.decodeIfPresent(String.self, forKey: .kip)
+        uyarilar = try alanlar.decodeIfPresent([AnimasyonOCRUyarisi].self, forKey: .uyarilar) ?? []
+        bulgular = try alanlar.decode([AnimasyonOCRBulgusu].self, forKey: .bulgular)
+    }
+}
+
+extension AnimasyonOCRDenetimi {
+    /// Ret karesi saklayan (kip bildiren) sunucuda `kare: null` = kare saklanmadı. Eski sunucu hiç kare saklamaz; orada not yok.
+    public func kareSaklanmadi(_ bulgu: AnimasyonOCRBulgusu) -> Bool { durum == "ret" && kip != nil && bulgu.kare == nil }
 }
 
 public struct AnimasyonBolumu: Decodable, Equatable, Sendable {
@@ -309,6 +341,13 @@ public struct AnimasyonBolumu: Decodable, Equatable, Sendable {
         bolumMedyaAnahtariGecerli(anahtar) && medya[anahtar] == "/api/bolum/\(bolum)/medya/\(anahtar)"
     }
 
+    public func ocrRetKaresiAnahtari(_ bulgu: AnimasyonOCRBulgusu) -> String? {
+        let onEk = "/api/bolum/\(bolum)/medya/"
+        guard Istemci.adGecerli(bolum), let yol = bulgu.kare, yol.hasPrefix(onEk) else { return nil }
+        let anahtar = String(yol.dropFirst(onEk.count))
+        return ocrRetMedyaAnahtariGecerli(anahtar) ? anahtar : nil
+    }
+
     public var stilOnayiBekliyor: Bool { asama == "stil" && durum == "bekliyor" && stil.secim == nil }
     public var metinOnayiBekliyor: Bool { asama == "ucret" && durum == "hazir" }
     public var ocrReddedildi: Bool {
@@ -319,6 +358,7 @@ public struct AnimasyonBolumu: Decodable, Equatable, Sendable {
         if ocrReddedildi { return "Ekran metni denetimden geçmedi. Paket ve yükleme kapalı." }
         return nil
     }
+    public var ocrPaneliGorunur: Bool { ocrUyarisi != nil || ocr?.uyarilar.isEmpty == false }
     public var paketHazir: Bool {
         asama == "paket" && durum == "bitti" && adimDurumu("ocr") == "bitti" &&
             !ocrReddedildi && ocr?.durum != "yapilamadi"
@@ -384,6 +424,25 @@ public struct AnimasyonBolumu: Decodable, Equatable, Sendable {
     }
 }
 
+public func ocrBulguTuruEtiketi(_ tur: String) -> String? {
+    switch tur {
+    case "onaysiz": "Onaysız yazı"
+    case "eksik": "Eksik yazı"
+    case "guvenli_alan": "Güvenli alan dışında"
+    case "kunye": "Künye"
+    case "sablon_degismis": "Şablon değişmiş"
+    default: nil
+    }
+}
+
+public func ocrKipEtiketi(_ kip: String?) -> String? {
+    switch kip {
+    case "katman": "Sahne katmanı denetimi"
+    case "texts": "Bilgi kipi (eski bölüm): yalnız bilgi verir"
+    default: nil
+    }
+}
+
 public enum AnimasyonAsamasi: String, CaseIterable, Sendable {
     case arastirma, stil, sahne, metin, ucret, ses, zamanlama, muzik, yapim, ocr, karistir, paket
 
@@ -422,9 +481,14 @@ public func bolumMedyaAnahtariGecerli(_ anahtar: String) -> Bool {
     case "contact", "kapak", "youtube", "instagram", "final": return true
     case "stil-karsilastirma": return false
     default:
+        if anahtar.hasPrefix("ocr-ret-") { return ocrRetMedyaAnahtariGecerli(anahtar) }
         return anahtar.range(of: #"^(?:stil-[a-z0-9-]{2,30}|kare-[0-9]{1,8}(?:\.[0-9]{1,12})?)\z"#,
                              options: .regularExpression) != nil
     }
+}
+
+private func ocrRetMedyaAnahtariGecerli(_ anahtar: String) -> Bool {
+    anahtar.range(of: #"^ocr-ret-(?:[1-9]|1[0-9]|20)\z"#, options: .regularExpression) != nil
 }
 
 func animasyonStilKimligiGecerli(_ id: String) -> Bool {

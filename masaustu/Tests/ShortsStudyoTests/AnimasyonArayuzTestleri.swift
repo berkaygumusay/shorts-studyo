@@ -88,10 +88,29 @@ struct AnimasyonArayuzTestleri {
     }
 
     @Test(arguments: ["anim-ana", "anim-kapsam", "anim-seri", "anim-seri-onay", "anim-stil", "anim-metin",
-                      "anim-metin-ucretsiz", "anim-paket", "anim-ocr", "anim-yukle", "anim-surdur-ucretli"])
+                      "anim-metin-ucretsiz", "anim-paket", "anim-ocr", "anim-ocr-katman", "anim-ocr-uyari",
+                      "anim-yukle", "anim-surdur-ucretli"])
     func senaryolarKayitli(ad: String) {
         #expect(Onizleme.ekranlar.contains(ad))
         #expect(Onizleme.ayristir([ad, "a.png"])?.ad == ad)
+    }
+
+    @Test func katmanOcrOnizlemeleriOrtakKareVeBagimsizUyariSunar() async throws {
+        let kimlik = AnimasyonOnizlemeAPI.bolumKimligi
+        let retYanit = await AnimasyonOnizlemeAPI(sahne: "anim-ocr-katman").animasyonBolumOku(bolum: kimlik)
+        let retBolumu = try #require(retYanit.veri)
+        let ret = try #require(retBolumu.ocr)
+        #expect(ret.kip == "katman" && ret.durum == "ret")
+        #expect(ret.bulgular.count == 3)
+        #expect(ret.bulgular.filter { $0.t == nil }.count == 1)
+        #expect(ret.bulgular.map { retBolumu.ocrRetKaresiAnahtari($0) } == ["ocr-ret-1", "ocr-ret-1", nil])
+        #expect(ret.uyarilar.count == 1)
+
+        let uyariYanit = await AnimasyonOnizlemeAPI(sahne: "anim-ocr-uyari").animasyonBolumOku(bolum: kimlik)
+        let gectiBolumu = try #require(uyariYanit.veri)
+        let gecti = try #require(gectiBolumu.ocr)
+        #expect(gecti.durum == "gecti" && gecti.bulgular.isEmpty && gecti.uyarilar.count == 1)
+        #expect(gectiBolumu.ocrPaneliGorunur && gectiBolumu.ocrUyarisi == nil && gectiBolumu.paketHazir)
     }
 
     @Test func yeniBolumOnizlemeleriFarkliTeslimDurumlariGosterir() async throws {

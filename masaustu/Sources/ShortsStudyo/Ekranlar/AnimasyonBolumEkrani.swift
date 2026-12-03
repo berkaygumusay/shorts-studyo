@@ -38,11 +38,7 @@ struct AnimasyonBolumEkrani: View {
                     AnimasyonBaslik(ad: karakter ?? bolum.bolum, aciklama: "Bölüm üretimi")
                     serit(bolum)
                     suAn(bolum)
-                    if let uyari = bolum.ocrUyarisi {
-                        AnimasyonOCRPaneli(uyari: uyari, bulgular: bolum.ocrBulgulari(olaylar: oturum.olaylar).map {
-                            .init(saniye: $0.t, ileti: $0.ileti, metin: $0.metin)
-                        })
-                    }
+                    if bolum.ocrPaneliGorunur { ocrPaneli(bolum) }
                     bolumIcerigi(bolum)
                     surdurme
                     gunluk
@@ -82,6 +78,18 @@ struct AnimasyonBolumEkrani: View {
         }
         .onChange(of: oturum.bolum?.metin) { duzeltmeAcik = false; duzeltme = "" }
         .onChange(of: oturum.kilitli) { if oturum.kilitli { oturum.onaylariKapat() } }
+    }
+
+    private func ocrPaneli(_ bolum: AnimasyonBolumu) -> some View {
+        let denetim = bolum.ocr
+        let bulgular = denetim?.bulgular ?? bolum.ocrBulgulari(olaylar: oturum.olaylar)
+        return AnimasyonOCRPaneli(uyari: bolum.ocrUyarisi, bulgular: bulgular.map { bulgu in
+            .init(saniye: bulgu.t, ileti: bulgu.ileti, metin: bulgu.metin,
+                  turEtiketi: ocrBulguTuruEtiketi(bulgu.tur), kareAnahtari: bolum.ocrRetKaresiAnahtari(bulgu),
+                  kareSaklanmadi: denetim?.kareSaklanmadi(bulgu) ?? false)
+        }, kipEtiketi: ocrKipEtiketi(denetim?.kip), uyarilar: denetim?.uyarilar ?? [],
+           gecti: denetim?.durum == "gecti", kapakEtiketi: "Kapak", oturum: oturum, onizleme: onizleme)
+        .id(denetim?.zaman)
     }
 
     private func serit(_ bolum: AnimasyonBolumu) -> some View {
@@ -387,29 +395,84 @@ struct AnimasyonOCRPaneli: View {
         let saniye: Double?
         let ileti: String
         let metin: String
+        var turEtiketi: String? = nil
+        var kareAnahtari: String? = nil
+        var kareSaklanmadi = false
     }
 
     let uyari: String?
     let bulgular: [Bulgu]
     var saniyeMetni: (Double) -> String = { "\($0.formatted(.number.precision(.fractionLength(0...3)))) sn" }
+    var kipEtiketi: String? = nil
+    var uyarilar: [AnimasyonOCRUyarisi] = []
+    var gecti = true
+    var kapakEtiketi: String? = nil
+    var oturum: BolumOturumu? = nil
+    var onizleme = false
 
     var body: some View {
-        AnimasyonPanel {
+        let kareGruplari = Dictionary(grouping: bulgular.indices) { bulgular[$0].kareAnahtari }
+        return AnimasyonPanel {
             SayfaBolumu(metin: "OCR denetimi")
+            if let kipEtiketi {
+                Text(verbatim: kipEtiketi).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+            }
             if let uyari { HataKutusu(ileti: uyari) }
-            else if bulgular.isEmpty { Rozet(metin: "Geçti", simge: "checkmark") }
+            else if gecti && bulgular.isEmpty { Rozet(metin: "Geçti", simge: "checkmark") }
             ForEach(bulgular.indices, id: \.self) { sira in
                 let bulgu = bulgular[sira]
-                let zaman = bulgu.saniye.map { saniyeMetni($0) + " · " } ?? ""
-                VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
-                    Text(verbatim: zaman + bulgu.ileti).font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
-                    if !bulgu.metin.isEmpty {
-                        Text(verbatim: bulgu.metin).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+                if let oturum, let anahtar = bulgu.kareAnahtari, let siralar = kareGruplari[anahtar] {
+                    if siralar.first == sira {
+                        HStack(alignment: .top, spacing: Tema.Bosluk.m) {
+                            VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+                                ForEach(siralar, id: \.self) { bulguSatiri(bulgular[$0]) }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            AnimasyonMedyaGorseli(oturum: oturum, anahtar: anahtar, onizleme: onizleme,
+                                                 buyutmeZamani: zaman(bulgu) ?? "Kapak")
+                                .frame(width: Tema.Boy.ocrKucukKareEn)
+                                .id(anahtar)
+                        }
                     }
+                } else {
+                    bulguSatiri(bulgu)
                 }
-                .textSelection(.enabled)
+            }
+            if !uyarilar.isEmpty {
+                Divider()
+                HStack(spacing: Tema.Bosluk.s) {
+                    Image(systemName: "exclamationmark.triangle")
+                        .foregroundStyle(Tema.ortaGumus).accessibilityHidden(true)
+                    Text(verbatim: "Bindirme okuma uyarıları — paketlemeyi etkilemez")
+                        .font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.acik)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                ForEach(uyarilar.indices, id: \.self) { sira in
+                    let uyari = uyarilar[sira]
+                    Text(verbatim: "\(uyari.id) · eksik: \(uyari.eksik)")
+                        .font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+                }
             }
         }
+    }
+
+    private func zaman(_ bulgu: Bulgu) -> String? {
+        bulgu.saniye.map(saniyeMetni) ?? kapakEtiketi
+    }
+
+    private func bulguSatiri(_ bulgu: Bulgu) -> some View {
+        let baslik = [zaman(bulgu), bulgu.turEtiketi, bulgu.ileti].compactMap { $0 }.joined(separator: " · ")
+        return VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+            Text(verbatim: baslik).font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
+            if !bulgu.metin.isEmpty {
+                Text(verbatim: bulgu.metin).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+            }
+            if bulgu.kareSaklanmadi {
+                Text(verbatim: "Kare saklanmadı").font(Tema.Yazi.kucuk).foregroundStyle(Tema.ortaGumus)
+            }
+        }
+        .textSelection(.enabled)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -509,28 +572,93 @@ struct AnimasyonUcretKutusu: View {
 private struct AnimasyonMedyaGorseli: View {
     @Environment(\.gorselYukle) private var gorselYukle
     @State private var resim: NSImage?
+    @State private var okumaBitti = false
+    @State private var buyukAcik = false
     let oturum: BolumOturumu
     let anahtar: String
     let onizleme: Bool
+    var buyutmeZamani: String? = nil
 
     var body: some View {
+        let gorunenResim = onizleme ? OnizlemeGorselleri.resim(anahtar: anahtar, oran: Tema.Boy.afisOrani) : resim
+        let yukleniyor = gorselYukle && !onizleme && !okumaBitti
+        Group {
+            if let buyutmeZamani {
+                Button { buyukAcik = true } label: { kucukGorsel(gorunenResim) }
+                    .buttonStyle(KartDugmeStili()).focusEffectDisabled()
+                    .accessibilityLabel(Text(verbatim: "Ret karesini büyüt, \(buyutmeZamani)"))
+                    .sheet(isPresented: $buyukAcik) {
+                        AnimasyonOCRKareSayfasi(resim: gorunenResim, zaman: buyutmeZamani,
+                                                yukleniyor: yukleniyor) { buyukAcik = false }
+                    }
+            } else {
+                kucukGorsel(gorunenResim).accessibilityHidden(true)
+            }
+        }
+        .task(id: anahtar) {
+            guard gorselYukle, !onizleme else { return }
+            okumaBitti = false
+            let veri = await oturum.medya(anahtar)
+            guard !Task.isCancelled else { return }
+            okumaBitti = true
+            guard let veri, gorselVerisiGecerli(veri), let gorsel = gorselCoz(veri) else { return }
+            resim = NSImage(cgImage: gorsel, size: .zero)
+        }
+    }
+
+    private func kucukGorsel(_ resim: NSImage?) -> some View {
         Rectangle().fill(Tema.tuval)
-            .aspectRatio(9.0 / 16.0, contentMode: .fit)
+            .aspectRatio(Tema.Boy.afisOrani, contentMode: .fit)
             .overlay {
-                if let resim = onizleme ? OnizlemeGorselleri.resim(anahtar: anahtar, oran: 9.0 / 16.0) : resim {
+                if let resim {
                     GeometryReader { geometri in
-                        Image(nsImage: resim).resizable().scaledToFill().saturation(onizleme ? 0 : 1)
+                        Image(nsImage: resim).resizable()
+                            .aspectRatio(contentMode: buyutmeZamani == nil ? .fill : .fit)
+                            .saturation(onizleme && buyutmeZamani == nil ? 0 : 1)
                             .frame(width: geometri.size.width, height: geometri.size.height).clipped()
                     }
                 } else { Image(systemName: "photo").font(Tema.Yazi.boslukSimgesi).foregroundStyle(Tema.solukGumus) }
             }
             .clipShape(RoundedRectangle(cornerRadius: Tema.Kose.kontrol))
-            .accessibilityHidden(true)
-            .task(id: anahtar) {
-                guard gorselYukle, !onizleme, let veri = await oturum.medya(anahtar), !Task.isCancelled,
-                      gorselVerisiGecerli(veri), let gorsel = gorselCoz(veri) else { return }
-                resim = NSImage(cgImage: gorsel, size: .zero)
+    }
+}
+
+private struct AnimasyonOCRKareSayfasi: View {
+    let resim: NSImage?
+    let zaman: String
+    let yukleniyor: Bool
+    let kapat: () -> Void
+    @FocusState private var kapatOdakta: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
+            HStack {
+                Text(verbatim: "Ret karesi · \(zaman)").font(Tema.Yazi.baslik2).foregroundStyle(Tema.parlak)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: Tema.Bosluk.s)
+                Button(action: kapat) { Text(verbatim: "Kapat") }
+                    .buttonStyle(IkincilDugmeStili()).focusEffectDisabled()
+                    .keyboardShortcut(.cancelAction)
+                    .focused($kapatOdakta)
             }
+            ZStack {
+                Tema.tuval
+                if let resim {
+                    Image(nsImage: resim).resizable().scaledToFit()
+                        .accessibilityLabel(Text(verbatim: "Ret karesi"))
+                } else if yukleniyor {
+                    IlerlemeCizgisi(deger: nil, etiket: "Ret karesi yükleniyor").padding(Tema.Bosluk.xl)
+                } else {
+                    Text(verbatim: "Ret karesi görüntülenemiyor.").font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+                }
+            }
+            .frame(width: Tema.Boy.ocrBuyukKareBoy, height: Tema.Boy.ocrBuyukKareBoy)
+            .clipShape(RoundedRectangle(cornerRadius: Tema.Kose.kontrol))
+        }
+        .padding(Tema.Bosluk.xl)
+        .background(Tema.yuzey1)
+        .onAppear { kapatOdakta = true }
+        .onExitCommand(perform: kapat)
     }
 }
 
