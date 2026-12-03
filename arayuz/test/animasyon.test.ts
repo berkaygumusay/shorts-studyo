@@ -244,10 +244,11 @@ async function bolumAc(ek: Senaryo = {}, ses?: string, buildHatalari = 0, yapim?
         break;
       case "ocr_metin_denetle.py": {
         const izinli = JSON.parse(fs.readFileSync(argv[4]!, "utf8"));
-        expect(izinli).toEqual({ metin: ["The Pilot"], marka: ["BID"] });
+        expect(izinli).toEqual({ metin: ["The Pilot"] });
         expect(argv[5]).toBe("--kanal");
         expect(JSON.parse(fs.readFileSync(argv[6]!, "utf8"))).toEqual({
           program_adi: "Test", kapanis_kunyesi: "BID", profil: {}, ad: "Before It Drops", kullanici_adi: null,
+          marka: { logo_yazisi: "BID" },
           dil: "en", kunye_satirlari: ["An Original Series"],
         });
         expect(path.basename(hedef!)).toBe("final.mp4");
@@ -255,7 +256,8 @@ async function bolumAc(ek: Senaryo = {}, ses?: string, buildHatalari = 0, yapim?
         expect(fs.existsSync(path.join(ep, "paket.json"))).toBe(false);
         const kod = yapim?.ocr ?? 0;
         const nedenler = kod === 1 ? [yapim?.ocrNedeni ?? { tur: "onaysiz", t: 12.4, metin: "REKLAM", ayrinti: "İzinli olmayan sözcük: REKLAM" }] : [];
-        return { kod, out: JSON.stringify({ gecti: kod === 0, nedenler, kare_sayisi: 11, sure_sn: 2.4 }), err: "" };
+        const hata = kod === 2 ? "OCR animasyon süresi 3.000 sn, videonun %20 sınırını aşıyor" : undefined;
+        return { kod, out: JSON.stringify({ gecti: kod === 0, nedenler, kare_sayisi: 11, sure_sn: 2.4, hata }), err: "" };
       }
       case "tts_cartesia.py":
         if (hedef === ep && yapim) {
@@ -774,7 +776,7 @@ describe("§4.24 bölüm teslimi", () => {
     });
     expect(kayit.ocr).toEqual(govde.ocr);
     expect(kayit.olaylar.findLast(({ tur }: { tur: string }) => tur === "hata")).toMatchObject({
-      ileti: expect.stringContaining(ocr === 1 ? "Onaysız yazı: “REKLAM” (12,4 sn)" : "OCR yapılamadı"),
+      ileti: expect.stringContaining(ocr === 1 ? "Onaysız yazı: “REKLAM” (12,4 sn)" : "videonun %20 sınırını aşıyor"),
     });
     expect(fs.existsSync(path.join(ep, "paket.json"))).toBe(false);
     expect(fs.existsSync(path.join(ep, "publish/final.mp4"))).toBe(false);

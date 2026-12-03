@@ -41,6 +41,7 @@ const OcrNedeni = z.object({
 });
 const OcrRaporu = z.object({
   gecti: z.boolean(), nedenler: z.array(OcrNedeni), kare_sayisi: z.int().nonnegative(), sure_sn: z.number().nonnegative(),
+  hata: z.string().min(1).optional(),
 });
 const OCR_TURLERI = { onaysiz: "onaysiz", eksik_cumle: "eksik", alan_disi: "guvenli_alan", kunye_yok: "kunye" } as const;
 const OcrBulgusu = OcrNedeni.pick({ t: true, metin: true }).extend({
@@ -517,6 +518,7 @@ export class BolumUretimi {
     const zaman = new Date().toISOString();
     let kare_sayisi = 0;
     let maliyet: string | undefined;
+    let ocrHatasi: string | undefined;
     try {
       for (const alt of [KANAL, ZAMANLAMA]) {
         const asil = bolumBaytlari(b.ep, alt);
@@ -529,20 +531,22 @@ export class BolumUretimi {
       const profilYolu = kanal.animasyon.profil;
       if (!goreliYolGecerli(profilYolu)) throw new Error("kanal profil yolu geçersiz");
       const guncel = z.record(z.string(), z.unknown()).parse(bolumJsonOku(this.b.depo, profilYolu));
-      const ocrProfilAlanlari = ["rozet", "kunye", "logo", "anlatim", "kapak_metin", "ocr_gecis"];
+      const ocrProfilAlanlari = ["rozet", "kunye", "logo", "anlatim", "kapak_metin", "ocr_gecis", "kapanis_programi"];
       const ocrProfili = isDeepStrictEqual(profil.kare, guncel.kare) && isDeepStrictEqual(profil.metin, guncel.metin)
         ? { ...Object.fromEntries(ocrProfilAlanlari.filter((ad) => ad in guncel).map((ad) => [ad, guncel[ad]])), ...profil }
         : profil;
       bolumJsonYaz(ep, kanalGirdisi, {
         ...gomulu, profil: ocrProfili, ad: kanal.ad, kullanici_adi: kanal.kullanici_adi, dil: kanal.dil,
+        marka: { logo_yazisi: kanal.marka.logo_yazisi },
         kunye_satirlari: z.array(z.string()).catch([]).parse(kanal.kunye_satirlari),
       });
-      bolumJsonYaz(ep, izinli, { metin: [anlatim.baslik], marka: kanal.marka.logo_yazisi ? [kanal.marka.logo_yazisi] : [] });
+      bolumJsonYaz(ep, izinli, { metin: [anlatim.baslik] });
       duzBolumMedyasi(ep, "publish/cover.jpg");
       const { yol } = duzBolumMedyasi(ep, "publish/final.mp4");
       const sonuc = await animasyonAraci(this.b, "ocr_metin_denetle.py",
         [yol, path.join(ep, ZAMANLAMA), "--izinli", path.join(ep, izinli), "--kanal", path.join(ep, kanalGirdisi)], sinyal);
       const rapor = OcrRaporu.parse(JSON.parse(sonuc.out));
+      if (sonuc.kod === 2) ocrHatasi = rapor.hata;
       kare_sayisi = rapor.kare_sayisi;
       maliyet = `${kare_sayisi} kare, ${OcrSaniye.format(rapor.sure_sn)} sn`;
       if (sonuc.kod === 0 && rapor.gecti && rapor.nedenler.length === 0 && kare_sayisi > 0) {
@@ -559,7 +563,8 @@ export class BolumUretimi {
     } catch (hata) {
       if (hata instanceof EkranMetniReddi) throw hata;
       kayit.ocr = { durum: "yapilamadi", zaman, kare_sayisi, bulgular: [] };
-      throw new Error(maliyet ? `OCR yapılamadı (${maliyet})` : "OCR yapılamadı", { cause: hata });
+      const ileti = maliyet ? `OCR yapılamadı (${maliyet})` : "OCR yapılamadı";
+      throw new Error(ocrHatasi ? `${ileti}. ${ocrHatasi}` : ileti, { cause: hata });
     }
   }
 
