@@ -55,3 +55,9 @@ Ayrıntılı ve tarihli kayıtlar `docs/superpowers/` altındadır: `specs/` (ta
   - kanal künyesi (`kanal.json`'dan) yoksa → ret.
   Eşleşme normalize edilir (büyük/küçük harf, noktalama, 0/O ve 1/l karışımı, bulanık sınır). Ret nedeni kullanıcı ekranında okunur yazılır.
 - Ayrı iş (BID alanı, listede): tam izolasyon. SES `lockdown` + Compartment ile ajan sahne kodu window'suz ayrı bir bölmede çalışır; şablon `main.js` değişikliği gerektirir.
+- 3 Ara, ana oturum kararı (OCR yaklaşımı yenilendi): denetim "beklenen ekran durumu"na göre yapılır. Sunucu her örnek an için onaylı veriden (`lines.json`, `texts.json`, künye ve logo zamanları ve bölgeleri) ekranda olması gereken metinleri kurar.
+  - Kararlı karelerde katı kural: beklenen metin okunmalı, beklenmeyen okunur metin olmamalı.
+  - Animasyon pencerelerinde okunan parça beklenen öğenin BİTİŞİK alt dizgisi olmalı (harf sırası korunur; sırasız karakter çantası ve aralıklı alt dizi YOK, çünkü anagramla ya da harf atlayarak yeni sözcük kurulabilir).
+  - Pencereler sunucunun onaylı zamanlamasından gelir, ajan kodundan değil. Öğe başına en çok 0,8 sn; toplam animasyon süresi videonun en çok %20'si.
+  - Rakam ve olumsuzluk kuralları her pencerede geçerli.
+  - Kabul ölçütü: dört gerçek video geçer, saldırı testleri (anagram dahil: "HOTEL CALIFORNIA" harfleriyle "FAIL"/"NOT") ret alır.
