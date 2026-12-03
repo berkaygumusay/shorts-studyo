@@ -1,12 +1,12 @@
 # 03 — Güncel durum
 
-Son güncelleme: **2026-12-02**. `main` = GitHub `berkaygumusay/shorts-studyo` (özel). Plan 3 birleştirmesi `6ae3753`.
+Son güncelleme: **2026-12-03**. `main` = GitHub `berkaygumusay/shorts-studyo` (özel). Plan 3 birleştirmesi `6ae3753`.
 
 ## Kanal ve yayın durumu
 
 - [Vice City Portal](https://youtube.com/shorts/bVzoNQMsoYc), [Saw / Hyde Island](https://youtube.com/shorts/r4V-ZUpcfKY) ve [Capri / Pentagram](https://youtube.com/shorts/lw1VsgfmHY8) 30 Kasım’dan beri YouTube’da **Herkese Açık**. Üçünün görünürlüğü 1 Aralık’ta Studio’da doğrulandı.
 - Aynı üç video 1 Aralık’ta TikTok’ta **Herkes** görünürlüğüyle yayımlandı. [Kanal notunda](04-kanal.md#tiktok-studio) gönderi bağlantıları, müzikler ve doğrulanan web yayın akışı yer alıyor.
-- Beş tek seferlik Codex denetimi tamamlandı. [2 Aralık son ölçümünde](gunluk.md#2026-12-02--eel-son-youtube-shorts-ve-tiktok-denetimi) YouTube Shorts içerik listesinde 970, TikTok Studio’da 250 görüntüleme vardı. Capri iki platformda da erişimde önde. YouTube toplam abone ve üç TikTok gönderisinden gelen takipçi sayısı 0.
+- Beş tek seferlik Codex denetimi tamamlandı. [3 Aralık ölçümünde](gunluk.md#2026-12-03--eel-youtube-shorts-ve-tiktok-istatistik-karşılaştırması) YouTube Shorts içerik listesinde 1.124 (+154), TikTok Studio’da 273 (+23) görüntüleme vardı. Capri iki platformda da erişimde önde. Üç videodan kazanılan YouTube abonesi ve TikTok takipçisi 0.
 
 ## Çalışıyor (testlerle doğrulandı)
 

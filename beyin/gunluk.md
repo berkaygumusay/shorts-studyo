@@ -2,6 +2,23 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-12-03 — [EEL] YouTube Shorts ve TikTok istatistik karşılaştırması
+
+İstanbul saatiyle akşam ölçümü. Görüntüleme farkları 2 Aralık 16.02–16.13 denetimine göre. Üç video iki platformda da herkese açık.
+
+| Gönderi | YouTube içerik listesi | YouTube aktif izlenme / ortalama süre / izlemeye devam¹ | TikTok Analytics | TikTok ortalama süre / tamamlanma |
+|---|---:|---:|---:|---:|
+| Vice City Portal | 267 (+4) | 110 (+2) / 20 sn / %43,8 | 76 (+4) | 7,42 sn / %7,1 |
+| Saw / Hyde Island | 43 (+7) | 21 (+3) / 24 sn / %53,8 | 68 (+3) | 6,50 sn / %4,4 |
+| Capri / Pentagram | 814 (+143) | 250 (+85) / 25 sn / %29,5 | 129 (+16) | 7,28 sn / %7,6 |
+| Toplam | 1.124 (+154) | 381 (+90) / 23 sn / %33,5 | 273 (+23) | |
+
+¹ YouTube Gelişmiş Mod, 2 Aralık sonuna kadar işlenen veri. Raporda Portal 269, Saw 43 ve Capri 813 görüntüleme var. Beğeniler sırasıyla 3, 1 ve 4. Paylaşımlar 0, 0 ve 1. Kazanılan abone üçünde de 0. İçerik listesinde yorumlar 0.
+
+- YouTube son 48 saat toplamı 787’den 544’e indi. Son 48 saatin 502 görüntülemesi Capri, 26’sı Saw ve 16’sı Portal’dan geldi.
+- TikTok beğenileri Portal 4, Saw 1 ve Capri 3. Üç videoda da yorum, paylaşım ve yeni takipçi 0. Capri 2 kez kaydedildi. Capri’nin arama payı %37,9’dan %42,8’e çıktı ve Sizin İçin payı %62,1’den %57,2’ye indi. Portal ve Saw 100 görüntüleme eşiğinin altında, trafik kaynakları bilinmiyor.
+- Capri iki platformda görüntüleme artışında önde. YouTube’da izlemeye devam oranı ilk 1 Aralık kontrolündeki %13,1’den %29,5’e çıktı. Saw güncel YouTube izlemeye devam oranında önde (%53,8, 21 aktif izlenme). TikTok’ta tamamlanma %7,6 ile Capri’de en yüksek. [YouTube Studio](https://studio.youtube.com/channel/UCosHxddbFF6ubTdq7Wsq8Ew/analytics/hub_overview) · [TikTok Studio](https://www.tiktok.com/tiktokstudio/content)
+
 ## 2026-12-02 — [BID] Render kafesi denetim düzeltmeleri
 
 - `arka/is-sil` çalışma ağacında `.ajan-kodu` bölüm için kafesi zorunlu kılıyor. Kafesli Chromium V8’i `--jitless` ile başlatıyor ve sayfa betiklerinden önce WebAssembly, Worker, SharedWorker ve SharedArrayBuffer erişimini kapatıyor.
