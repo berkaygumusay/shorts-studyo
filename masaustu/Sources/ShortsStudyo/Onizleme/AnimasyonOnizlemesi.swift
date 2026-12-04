@@ -3,6 +3,7 @@ import StudyoCekirdek
 
 struct AnimasyonOnizlemesi: View {
     static let sahneler = ["anim-ana", "anim-kapsam", "anim-seri", "anim-seri-onay", "anim-stil", "anim-metin",
+                          "animasyon-oner-suruyor", "animasyon-oner-hazir", "animasyon-oner-arka",
                           "anim-metin-ucretsiz"] + AnimasyonOnizlemeAPI.paketSahneleri + ["anim-surdur-ucretli"]
     let ad: String
     var model: StudyoModeli?
@@ -14,9 +15,13 @@ struct AnimasyonOnizlemesi: View {
     @ViewBuilder private var icerik: some View {
         let api = AnimasyonOnizlemeAPI(sahne: ad)
         switch ad {
-        case "anim-ana", "anim-kapsam":
-            AnimasyonAnaEkrani(kanalAdi: "Örnek kanal", oturum: AnimasyonAnaOturumu(api: api, uyu: { _ in }), git: { _ in },
-                               onizlemedeOneriler: true, onizlemeKapsami: ad == "anim-kapsam" ? AnimasyonOnizlemeAPI.oneriler.veri?.oneriler.first : nil)
+        case "anim-ana", "anim-kapsam", "animasyon-oner-suruyor", "animasyon-oner-hazir", "animasyon-oner-arka":
+            let oturum = AnimasyonAnaOturumu(api: api, uyu: { sure in
+                if api.oneriSuruyor { try? await Task.sleep(for: sure) }
+            })
+            AnimasyonAnaEkrani(kanalAdi: "Örnek kanal", oturum: oturum, git: { _ in },
+                               onizlemedeTakibiBirak: ad == "animasyon-oner-arka",
+                               onizlemeKapsami: ad == "anim-kapsam" ? AnimasyonOnizlemeAPI.oneriler.veri?.oneriler.first : nil)
         case "anim-seri", "anim-seri-onay":
             AnimasyonSeriEkrani(oturum: SeriOturumu(api: api, kimlik: "ornek-seri"), kapat: {}, onizlemeCikarilan: 4,
                                 onizlemeOnayiAcik: ad == "anim-seri-onay")
@@ -32,6 +37,7 @@ struct AnimasyonOnizlemesi: View {
 
 struct AnimasyonOnizlemeAPI: AnimasyonAPI {
     let sahne: String
+    private let oneriBaslatildiMs = Int64((Date().timeIntervalSince1970 - 65) * 1_000)
     init(sahne: String) { self.sahne = sahne }
 
     private static func coz<Veri: Decodable & Sendable>(_ tur: Veri.Type, _ json: String) -> ApiSonuc<Veri> {
@@ -40,7 +46,7 @@ struct AnimasyonOnizlemeAPI: AnimasyonAPI {
     }
 
     static let oneriler = coz(AnimasyonOnerileri.self, """
-        {"durum":"hazir","oneriler":[
+        {"sinif":"ornek","durum":"hazir","oneriler":[
           {"etkinlik":"Örnek etkinlik","tarih":"2027-02-10","tarih_kesin":true,
            "kaynaklar":[{"url":"https://etkinlik.example/takvim"},{"url":"https://haber.example/duyuru"}],
            "neden":"Açıklanan program, beş bölümlük bir karakter dizisine alan açıyor."},
@@ -57,8 +63,18 @@ struct AnimasyonOnizlemeAPI: AnimasyonAPI {
         """)
     }
 
-    func animasyonOner(sinif: String) async -> ApiSonuc<AnimasyonOnerileri> { Self.oneriler }
-    func animasyonOnerileri() async -> ApiSonuc<AnimasyonOnerileri> { Self.oneriler }
+    fileprivate var oneriSuruyor: Bool { ["animasyon-oner-suruyor", "animasyon-oner-arka"].contains(sahne) }
+
+    func animasyonOner(sinif: String) async -> AnimasyonOneriBaslatmaSonucu {
+        .sonuc(await animasyonOnerileri())
+    }
+
+    func animasyonOnerileri() async -> ApiSonuc<AnimasyonOnerileri> {
+        guard oneriSuruyor else { return Self.oneriler }
+        return Self.coz(AnimasyonOnerileri.self, """
+        {"sinif":"ornek","durum":"calisiyor","oneriler":[],"baslatildi_ms":\(oneriBaslatildiMs)}
+        """)
+    }
 
     func animasyonSeriBaslat(sinif: String, etkinlik: String, kapsam: [String: String]) async -> ApiSonuc<AnimasyonSeriBaslangici> {
         Self.coz(AnimasyonSeriBaslangici.self, #"{"seri":"ornek-seri","durum":"sirada","sorular":[],"plan":null}"#)

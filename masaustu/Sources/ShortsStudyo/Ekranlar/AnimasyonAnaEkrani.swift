@@ -48,17 +48,17 @@ struct AnimasyonAnaEkrani: View {
     let bolumler: [AnimasyonBolumOzeti]
     let git: (Rota) -> Void
     @State private var oturum: AnimasyonAnaOturumu
-    @State private var istek: Islem?
-    var onizlemedeOneriler = false
-    var onizlemeKapsami: AnimasyonOnerisi?
+    @State private var istek: Islem? = .acilis
+    let onizlemedeTakibiBirak: Bool
+    let onizlemeKapsami: AnimasyonOnerisi?
 
-    private enum Islem: Equatable { case siniflar, oner, kapsam(AnimasyonOnerisi), plan }
+    private enum Islem: Equatable { case acilis, siniflar, oner, kapsam(AnimasyonOnerisi), plan }
 
-    init(kanalAdi: String, oturum: AnimasyonAnaOturumu, git: @escaping (Rota) -> Void, onizlemedeOneriler: Bool = false,
+    init(kanalAdi: String, oturum: AnimasyonAnaOturumu, git: @escaping (Rota) -> Void, onizlemedeTakibiBirak: Bool = false,
          onizlemeKapsami: AnimasyonOnerisi? = nil, bolumler: [AnimasyonBolumOzeti] = []) {
         self.kanalAdi = kanalAdi; self.git = git; self.onizlemeKapsami = onizlemeKapsami
         self.bolumler = bolumler
-        self.onizlemedeOneriler = onizlemedeOneriler
+        self.onizlemedeTakibiBirak = onizlemedeTakibiBirak
         _oturum = State(initialValue: oturum)
     }
 
@@ -66,27 +66,31 @@ struct AnimasyonAnaEkrani: View {
         AnimasyonSayfa {
             AnimasyonBaslik(ad: kanalAdi, aciklama: "Etkinlik keşfet, kapsamı belirle ve bölüm planını incele.")
             if let hata = oturum.hata { HataKutusu(ileti: hata) }
+            if let bilgi = oturum.bilgi { BilgiKutusu(metin: bilgi) }
             if let etkinlik = oturum.etkinlik { kapsam(etkinlik) }
             else { secim; oneriler }
-            bolumListesi
             if oturum.bekliyor {
-                IlerlemeCizgisi(deger: nil, etiket: "Veri hazırlanıyor")
-                if istek != nil {
-                    Button("Beklemeyi bırak") { istek = nil }.dugme(.sessiz, .kucuk)
+                if let baslangic = oturum.oneriTakipBaslangici {
+                    oneriIlerlemesi(baslangic: baslangic)
+                } else {
+                    IlerlemeCizgisi(deger: nil, etiket: "Veri hazırlanıyor")
+                }
+                if istek != nil, (istek != .acilis && istek != .oner) || oturum.oneriTakipBaslangici != nil {
+                    Button { istek = nil } label: { Text(verbatim: "Beklemeyi bırak") }
+                        .dugme(.sessiz, .kucuk)
                 }
             }
+            bolumListesi
         }
-        .task {
-            await oturum.baslat()
-            if onizlemedeOneriler, let sinif = oturum.siniflar.first(where: \.acik) {
-                oturum.sinifSec(sinif)
-                await oturum.oner()
-                if let onizlemeKapsami { await oturum.kapsamiBaslat(onizlemeKapsami) }
-            }
+        .onChange(of: oturum.oneriTakipBaslangici) { _, baslangic in
+            if onizlemedeTakibiBirak, istek == .acilis, baslangic != nil { istek = nil }
         }
         .task(id: istek) {
             guard let istek else { return }
             switch istek {
+            case .acilis:
+                await oturum.baslat()
+                if let onizlemeKapsami { await oturum.kapsamiBaslat(onizlemeKapsami) }
             case .siniflar: await oturum.baslat()
             case .oner: await oturum.oner()
             case .kapsam(let etkinlik): await oturum.kapsamiBaslat(etkinlik)
@@ -95,6 +99,20 @@ struct AnimasyonAnaEkrani: View {
             guard !Task.isCancelled else { return }
             self.istek = nil
             if let seri = oturum.plan?.seri { git(.seri(seri)) }
+        }
+    }
+
+    private func oneriIlerlemesi(baslangic: Date) -> some View {
+        let etiket = "İnternette araştırılıyor; birkaç dakika sürebilir."
+        return VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+            Text(verbatim: etiket).font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
+                .accessibilityHidden(true)
+            IlerlemeCizgisi(deger: nil, etiket: etiket, yavas: true)
+            TimelineView(.periodic(from: baslangic, by: 1)) { zaman in
+                let saniye = Int(zaman.date.timeIntervalSince(baslangic))
+                Text(verbatim: "Geçen süre \(animasyonOneriGecenSure(saniye))")
+                    .font(Tema.Yazi.canliSayac).foregroundStyle(Tema.ortaGumus)
+            }
         }
     }
 
@@ -121,15 +139,32 @@ struct AnimasyonAnaEkrani: View {
                 .disabled(!sinif.acik || oturum.bekliyor || istek != nil)
             }
         }
-        if oturum.sinif != nil {
-            Button("Öner") { istek = .oner }.dugme(.birincil, .orta)
-                .disabled(oturum.bekliyor || oturum.kilitli || istek != nil)
+        if oturum.oneriTakipBaslangici == nil, let eylem = oturum.oneriEylemi {
+            oneriDugmesi(eylem)
+        }
+    }
+
+    private func oneriDugmesi(_ eylem: AnimasyonOneriEylemi) -> some View {
+        let metin: String
+        switch eylem {
+        case .oner: metin = "Öner"
+        case .takibeBaglan: metin = "Takibe bağlan"
+        case .yenidenOner: metin = "Yeniden öner"
+        }
+        return VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+            Button { istek = .oner } label: { Text(verbatim: metin) }
+                .dugme(eylem == .yenidenOner ? .ikincil : .birincil, .orta)
+                .disabled(oturum.bekliyor || istek != nil || (oturum.kilitli && eylem != .takibeBaglan))
+            if eylem == .yenidenOner {
+                Text(verbatim: "Yeni araştırma başlatır; mevcut öneriler yenileriyle değişir.")
+                    .font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+            }
         }
     }
 
     @ViewBuilder private var oneriler: some View {
         if oturum.onerildi {
-            SayfaBolumu(metin: "Etkinlik önerileri")
+            SayfaBolumu(metin: oturum.oneriSinifAdi.map { "Etkinlik önerileri · \($0)" } ?? "Etkinlik önerileri")
             if oturum.oneriler.isEmpty { BilgiKutusu(metin: "Bu sınıf için henüz etkinlik önerisi bulunamadı.") }
             ForEach(oturum.oneriler.indices, id: \.self) { sira in
                 let onerilen = oturum.oneriler[sira]
@@ -151,7 +186,8 @@ struct AnimasyonAnaEkrani: View {
                         .accessibilityLabel(Text(verbatim: "Kaynak alan adları"))
                     }
                     Button("Bu etkinlikle seri planla") { istek = .kapsam(onerilen) }
-                        .dugme(.ikincil, .orta).disabled(oturum.bekliyor || oturum.kilitli || istek != nil)
+                        .dugme(.ikincil, .orta)
+                        .disabled(oturum.bekliyor || oturum.kilitli || istek != nil || oturum.sinif?.acik != true)
                 }
             }
         }

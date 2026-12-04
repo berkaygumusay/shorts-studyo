@@ -88,11 +88,21 @@ struct AnimasyonArayuzTestleri {
     }
 
     @Test(arguments: ["anim-ana", "anim-kapsam", "anim-seri", "anim-seri-onay", "anim-stil", "anim-metin",
+                      "animasyon-oner-suruyor", "animasyon-oner-hazir", "animasyon-oner-arka",
                       "anim-metin-ucretsiz", "anim-paket", "anim-eski-ocr",
                       "anim-yukle", "anim-surdur-ucretli"])
     func senaryolarKayitli(ad: String) {
         #expect(Onizleme.ekranlar.contains(ad))
         #expect(Onizleme.ayristir([ad, "a.png"])?.ad == ad)
+    }
+
+    @Test(arguments: [("animasyon-oner-suruyor", "calisiyor"), ("animasyon-oner-arka", "calisiyor"),
+                      ("animasyon-oner-hazir", "hazir")])
+    func oneriSahneleriSahteApiDurumunuOkur(ad: String, durum: String) async throws {
+        let api = AnimasyonOnizlemeAPI(sahne: ad)
+        let kayit = try #require(await api.animasyonOnerileri().veri)
+        #expect(kayit.durum == durum && kayit.sinif == "ornek")
+        #expect(durum == "hazir" ? !kayit.oneriler.isEmpty : kayit.baslatildiMs != nil)
     }
 
     @Test(arguments: ["anim-ocr", "anim-ocr-katman", "anim-ocr-uyari"])

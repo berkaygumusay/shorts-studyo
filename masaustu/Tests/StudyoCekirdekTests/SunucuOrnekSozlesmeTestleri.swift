@@ -140,7 +140,7 @@ struct SunucuOrnekSozlesmeTestleri {
         #expect(siniflar.siniflar.last?.acik == false)
 
         let oneriler = try coz(AnimasyonOnerileri.self, "animasyon-oner.json")
-        #expect(oneriler.durum == "hazir")
+        #expect(oneriler.oneriDurumu == .hazir)
         let oneri = try #require(oneriler.oneriler.first)
         #expect(oneri.tarih == "2027-01-05" && oneri.tarihKesin)
         #expect(oneri.kaynakAlanAdlari == ["example.com", "example.org"])

@@ -443,16 +443,21 @@ struct AnimasyonTestleri {
     @MainActor @Test func onerYoklamasiSinirliVeIptalEdilebilir() async throws {
         let test = IstemciTestleri()
         let api = test.kur([SahteProtokol.json(200, #"{"siniflar":[{"kimlik":"ornek","ad":"Örnek","program_adi":"Örnek","acik":true}]}"#),
-                            SahteProtokol.json(202, #"{"durum":"sirada","oneriler":[]}"#), SahteProtokol.json(200, #"{"durum":"calisiyor","oneriler":[]}"#)])
+                            SahteProtokol.json(200, #"{"durum":"bos","oneriler":[]}"#),
+                            SahteProtokol.json(202, #"{"durum":"sirada","oneriler":[]}"#), SahteProtokol.json(200, #"{"durum":"calisiyor","oneriler":[]}"#),
+                            SahteProtokol.json(200, #"{"durum":"calisiyor","oneriler":[]}"#)])
         let oturum = AnimasyonAnaOturumu(api: api, denemeSiniri: 2, uyu: { _ in })
         await oturum.baslat()
         oturum.sinifSec(try #require(oturum.siniflar.first))
         await oturum.oner()
-        #expect(test.istekler.map(\.metot) == ["GET", "POST", "GET", "GET"])
-        #expect(oturum.hata != nil)
+        #expect(test.istekler.map(\.metot) == ["GET", "GET", "POST", "GET", "GET"])
+        #expect(oturum.hata == nil)
+        #expect(oturum.bilgi == "Öneri hâlâ sürüyor. Takibe yeniden bağlanabilirsin.")
+        #expect(oturum.oneriEylemi == .takibeBaglan)
 
         let iptalTesti = IstemciTestleri()
         let iptalApi = iptalTesti.kur([SahteProtokol.json(200, #"{"siniflar":[{"kimlik":"ornek","ad":"Örnek","program_adi":"Örnek","acik":true}]}"#),
+                                     SahteProtokol.json(200, #"{"durum":"bos","oneriler":[]}"#),
                                      SahteProtokol.json(202, #"{"durum":"sirada","oneriler":[]}"#)])
         let iptalOturumu = AnimasyonAnaOturumu(api: iptalApi, uyu: { _ in
             withUnsafeCurrentTask { $0?.cancel() }
@@ -460,13 +465,14 @@ struct AnimasyonTestleri {
         await iptalOturumu.baslat()
         iptalOturumu.sinifSec(try #require(iptalOturumu.siniflar.first))
         await Task { await iptalOturumu.oner() }.value
-        #expect(iptalTesti.istekler.map(\.metot) == ["GET", "POST"])
+        #expect(iptalTesti.istekler.map(\.metot) == ["GET", "GET", "POST"])
         #expect(!iptalOturumu.bekliyor)
     }
 
     @MainActor @Test func kapsamVePlanYoklamasiOnayGondermez() async throws {
         let test = IstemciTestleri()
         let api = test.kur([SahteProtokol.json(200, #"{"siniflar":[{"kimlik":"ornek","ad":"Örnek","program_adi":"Örnek","acik":true}]}"#),
+                            SahteProtokol.json(200, #"{"durum":"bos","oneriler":[]}"#),
                             SahteProtokol.json(202, #"{"durum":"sirada","oneriler":[]}"#),
                             SahteProtokol.json(200, #"{"durum":"hazir","oneriler":[{"etkinlik":"Örnek","tarih":null,"tarih_kesin":false,"kaynaklar":[],"neden":"Örnek"}]}"#),
                             SahteProtokol.json(202, #"{"seri":"seri-1","durum":"sirada","sorular":[],"plan":null}"#),
@@ -484,7 +490,7 @@ struct AnimasyonTestleri {
         oturum.kapsam["Hangi karakter?"] = "Karakter 1"
         await oturum.planiOlustur()
         #expect(oturum.plan?.plan?.bolumler.count == 1)
-        #expect(test.istekler.map(\.metot) == ["GET", "POST", "GET", "POST", "GET", "GET", "POST", "GET"])
+        #expect(test.istekler.map(\.metot) == ["GET", "GET", "POST", "GET", "POST", "GET", "GET", "POST", "GET"])
         let postlar = test.istekler.filter { $0.metot == "POST" }
         #expect(postlar.map { $0.url.path } == ["/api/animasyon/oner", "/api/animasyon/seri", "/api/animasyon/seri"])
         #expect(postlar.last.map { test.metin($0.govde) } == #"{"etkinlik":"Örnek","kapsam":{"Hangi karakter?":"Karakter 1"},"sinif":"ornek"}"#)

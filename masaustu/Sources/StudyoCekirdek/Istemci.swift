@@ -83,7 +83,7 @@ public enum OlayYolu: Equatable, Sendable { case kesif(String), isKaydi(String),
 
 public protocol AnimasyonAPI: Sendable {
     func animasyonSiniflari() async -> ApiSonuc<AnimasyonSiniflari>
-    func animasyonOner(sinif: String) async -> ApiSonuc<AnimasyonOnerileri>
+    func animasyonOner(sinif: String) async -> AnimasyonOneriBaslatmaSonucu
     func animasyonOnerileri() async -> ApiSonuc<AnimasyonOnerileri>
     func animasyonSeriBaslat(sinif: String, etkinlik: String, kapsam: [String: String]) async -> ApiSonuc<AnimasyonSeriBaslangici>
     func animasyonSeriOku() async -> ApiSonuc<AnimasyonSerisi>
@@ -567,6 +567,10 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
 
     private func ham(_ r: HazirIstek, cakismalar: [CakismaIletisi] = []) async -> ApiSonuc<Ham> {
         guard let h = await gonder(r) else { return .hata(durum: 0, ileti: Self.ULASILAMIYOR) }
+        return ham(h, cakismalar: cakismalar)
+    }
+
+    private func ham(_ h: Ham, cakismalar: [CakismaIletisi]) -> ApiSonuc<Ham> {
         guard (200..<300).contains(h.durum) else {
             return .hata(durum: h.durum, ileti: hataIletisi(h, cakismalar: cakismalar))
         }
@@ -574,7 +578,11 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
     }
 
     private func coz<T: Decodable & Sendable>(_ tur: T.Type, _ r: HazirIstek, cakismalar: [CakismaIletisi] = []) async -> ApiSonuc<T> {
-        switch await ham(r, cakismalar: cakismalar) {
+        coz(tur, await ham(r, cakismalar: cakismalar))
+    }
+
+    private func coz<T: Decodable & Sendable>(_ tur: T.Type, _ sonuc: ApiSonuc<Ham>) -> ApiSonuc<T> {
+        switch sonuc {
         case .hata(let d, let m): return .hata(durum: d, ileti: m)
         case .tamam(let d, let h):
             guard let v = try? StudyoJSON.coz(tur, h.veri) else { return .hata(durum: d, ileti: Self.COZULEMEDI) }
@@ -1233,7 +1241,7 @@ private struct Bos2: Encodable {}
 public extension AnimasyonAPI {
     private func animasyonYok<T: Sendable>() -> ApiSonuc<T> { .hata(durum: 404, ileti: "Animasyon verisi yok.") }
     func animasyonSiniflari() async -> ApiSonuc<AnimasyonSiniflari> { animasyonYok() }
-    func animasyonOner(sinif: String) async -> ApiSonuc<AnimasyonOnerileri> { animasyonYok() }
+    func animasyonOner(sinif: String) async -> AnimasyonOneriBaslatmaSonucu { .sonuc(animasyonYok()) }
     func animasyonOnerileri() async -> ApiSonuc<AnimasyonOnerileri> { animasyonYok() }
     func animasyonSeriBaslat(sinif: String, etkinlik: String, kapsam: [String: String]) async -> ApiSonuc<AnimasyonSeriBaslangici> { animasyonYok() }
     func animasyonSeriOku() async -> ApiSonuc<AnimasyonSerisi> { animasyonYok() }
@@ -1258,6 +1266,7 @@ public extension AnimasyonAPI {
 public extension Istemci {
     private static var animasyonHatalari: [CakismaIletisi] {
         [(409, "sinif_kapali", "Bu sınıf henüz açılmadı."),
+         (409, "oner_suruyor", "Şu an başka bir sınıf için öneri araştırılıyor."),
          (422, "ucretli_onay_gerekli", "Sunucu ücretli seslendirme için açık onay istiyor. Ücret tahminini yeniden kontrol et.")]
     }
 
@@ -1265,10 +1274,26 @@ public extension Istemci {
         await get(AnimasyonSiniflari.self, "/api/animasyon/siniflar", cakismalar: Self.animasyonHatalari)
     }
 
-    func animasyonOner(sinif: String) async -> ApiSonuc<AnimasyonOnerileri> {
-        await adli(sinif) {
-            await post(AnimasyonOnerileri.self, "/api/animasyon/oner", ["sinif": sinif], cakismalar: Self.animasyonHatalari)
+    func animasyonOner(sinif: String) async -> AnimasyonOneriBaslatmaSonucu {
+        guard Self.adGecerli(sinif) else { return .sonuc(.hata(durum: 400, ileti: Self.GECERSIZ_AD)) }
+        guard let govde = try? StudyoJSON.kodla(["sinif": sinif]) else {
+            return .sonuc(.hata(durum: 0, ileti: Self.COZULEMEDI))
         }
+        guard let yanit = await gonder(istek("POST", adres("/api/animasyon/oner"), govde: govde)) else {
+            return .sonuc(.hata(durum: 0, ileti: Self.ULASILAMIYOR))
+        }
+        if yanit.durum == 409 {
+            let kod = try? StudyoJSON.coz(HataKodu.self, yanit.veri).kod
+            if kod == "oner_suruyor" {
+                return .suruyor(ileti: hataIletisi(yanit, cakismalar: Self.animasyonHatalari), eskiSunucu: false)
+            }
+            if kod == nil,
+               let mesaj = try? StudyoJSON.coz(HataGovdesi.self, yanit.veri).hata,
+               mesaj.hasPrefix("öneri zaten sırada veya çalışıyor") {
+                return .suruyor(ileti: "Öneri araştırması sürüyor.", eskiSunucu: true)
+            }
+        }
+        return .sonuc(coz(AnimasyonOnerileri.self, ham(yanit, cakismalar: Self.animasyonHatalari)))
     }
 
     func animasyonOnerileri() async -> ApiSonuc<AnimasyonOnerileri> {
