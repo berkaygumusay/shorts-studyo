@@ -80,7 +80,7 @@ def test_topla_bilinmeyen_aday(tmp_path):
     yt.chmod(0o755)
     kuyruk = tmp_path / "kuyruk"
     kuyruk.mkdir()
-    isler = BIN.parent / "isler" / "x"
+    isler = BIN.parent / "kanallar/easter-egg-lab/isler/x"
     assert not isler.exists()
     args = ("x", "https://example.invalid/1", "--aday", "yok--boyle")
     r = calistir("topla.py", kuyruk, *args, path=sahte)
@@ -149,7 +149,7 @@ def test_topla_aday_is_json_yazar_indirmeden_once(tmp_path):
     assert r.returncode == 3, r.stderr   # BİLEREK DEĞİŞTİ: yt-dlp hep düşer -> meta hatası + <2 kaynak = çıkış 3 (eskiden 0); is.json yine yazılır
     is_json = json.loads((isler / "vamp" / "is.json").read_text())
     assert is_json == {"aday": RID, "oyun": {"ad": RDR, "kisa_ad": "RDR2", "takma_adlar": [], "yayinci": None}, "tur": "gizem"}
-    assert not (BIN.parent / "isler" / "vamp").exists()
+    assert not (BIN.parent / "kanallar/easter-egg-lab/isler/vamp").exists()
     # var olan is.json: yalnız üç anahtar güncellenir, ötekiler kalır
     (isler / "vamp" / "is.json").write_text(json.dumps({"aday": "eski", "baska": 1}))
     assert calistir("topla.py", kuyruk, "vamp", "--aday", RID, path=sahte, env_ek=env).returncode == 3

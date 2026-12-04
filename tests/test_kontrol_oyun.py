@@ -65,7 +65,7 @@ def _bigfoot_kopyasi(hedef):
     Çıktı videosu (~40 MB) de gerçekten kopyalanır: sert bağ gerçek dosyanın nlink/ctime'ını değiştirirdi (arayüz
     bütünlük kapısı bunu başka işin dosyasına dokunma sayar).
     """
-    gercek = KOK / "isler" / "bigfoot"
+    gercek = KOK / "kanallar/easter-egg-lab/isler/bigfoot"
     kopya = hedef / "bigfoot"
     kopya.mkdir()
     for ad in ("cekimler.json", "is.json", "metin.txt"):
@@ -81,7 +81,7 @@ def _bigfoot_kopyasi(hedef):
 
 
 def test_gta_madde_metinleri_degismedi(tmp_path):
-    gercek = KOK / "isler" / "bigfoot"
+    gercek = KOK / "kanallar/easter-egg-lab/isler/bigfoot"
     if not (gercek / "cekimler.json").exists():
         pytest.skip("isler/bigfoot yok")
     rapor = gercek / "KONTROL.md"

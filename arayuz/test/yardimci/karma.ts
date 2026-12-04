@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { gercekCalistirici, type Calistirici } from "../../src/motor.js";
+import { EEL_KANAL_GORELI, kokleriCoz } from "../../src/yollar.js";
 import { SahteAjan, senaryoyuYukle, type SahteAdim } from "./sahte-ajan.js";
 import { kelimeZamanlari, sentetikIs, type SentetikIs } from "./sentetik.js";
 
@@ -123,12 +124,13 @@ export function karmaCalistirici(medya: SentetikIs, argvler: string[][]): Calist
 export function geciciKurulum(t: string, port: number): { env: Record<string, string>; medya: SentetikIs } {
   const depo = path.join(t, "motor");
   fs.mkdirSync(depo);
-  for (const g of ["motor.sh", "bin", "montaj", "ayar.json", ".python-version", "istemler", "izin", "kanallar/easter-egg-lab/kanal.json"]) {
+  for (const g of ["motor.sh", "bin", "montaj", "ayar.json", ".python-version", "istemler",
+    `${EEL_KANAL_GORELI}/izin/SABLON.md`, `${EEL_KANAL_GORELI}/kanal.json`]) {
     fs.cpSync(path.join(GERCEK_DEPO, g), path.join(depo, g), {
       recursive: true, filter: (y) => path.basename(y) !== "__pycache__" && path.basename(y) !== "izinler.jsonl",
     });
   }
-  const kokler = { isler: path.join(depo, "isler"), kuyruk: path.join(depo, "kuyruk"), inceleme: path.join(depo, "inceleme"), kesif: path.join(depo, "kesif"), islenen: path.join(depo, "islenen.jsonl") };
+  const kokler = kokleriCoz({ MOTOR_DEPO: depo });
   for (const d of [kokler.isler, kokler.kuyruk, kokler.inceleme, kokler.kesif]) fs.mkdirSync(d);
   const medya = sentetikIs(path.join(t, "medya"), "medya", ONAYLI_METIN.metin);
   const env: Record<string, string> = {

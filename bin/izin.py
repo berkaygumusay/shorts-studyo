@@ -15,18 +15,17 @@ from pathlib import Path
 
 import oyun as oyunmod
 
-MOTOR = Path(__file__).resolve().parents[1]
-DOSYA = MOTOR / "izin" / "izinler.jsonl"
-
-
 def oku():
-    if not DOSYA.exists():
+    dosya = oyunmod.izin_koku() / "izinler.jsonl"
+    if not dosya.exists():
         return []
-    return [json.loads(x) for x in DOSYA.read_text().splitlines() if x.strip()]
+    return [json.loads(x) for x in dosya.read_text().splitlines() if x.strip()]
 
 
 def yaz(kayitlar):
-    DOSYA.write_text("".join(json.dumps(k, ensure_ascii=False) + "\n" for k in kayitlar))
+    dosya = oyunmod.izin_koku() / "izinler.jsonl"
+    dosya.parent.mkdir(parents=True, exist_ok=True)
+    dosya.write_text("".join(json.dumps(k, ensure_ascii=False) + "\n" for k in kayitlar))
 
 
 def main():
@@ -40,6 +39,7 @@ def main():
     c = alt.add_parser("cevap"); c.add_argument("--url", required=True); c.add_argument("--cevap", choices=["evet", "hayir"], required=True); c.add_argument("--kanit")
     d = alt.add_parser("durum"); d.add_argument("is_klasoru")
     a = ap.parse_args()
+    oyunmod.eel_verisini_denetle()
     if a.komut in ("mesaj", "durum"):
         J = Path(a.is_klasoru).resolve()
         T = json.loads((J / "cekimler.json").read_text())
@@ -49,7 +49,7 @@ def main():
                 k = kayit.get(s["url"])
                 print(f"{s['kanal']} ({s['url']}): " + ("istenmedi" if not k else f"istendi {k['istek_tarihi']}, cevap: {k.get('cevap') or 'yok'}"))
             return
-        sablon = (MOTOR / "izin" / "SABLON.md").read_text()
+        sablon = (oyunmod.izin_koku() / "SABLON.md").read_text()
         dm = sablon.split("## DM (kısa)")[1].split("## E-posta")[0].strip()
         ep = sablon.split("## E-posta")[1].split("## Kayıt")[0].strip()
         konu = a.konu or T["ayar"].get("konu", "")

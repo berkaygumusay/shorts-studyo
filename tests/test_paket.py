@@ -61,10 +61,13 @@ def test_not_yayinci_yoksa_genel(tmp_path):
     assert "Rockstar" not in yayin
 
 
-def test_gta_notu_ayni(tmp_path):
+def test_gta_notu_ayni(tmp_path, monkeypatch):
+    izin = tmp_path / "izin kökü"
+    monkeypatch.setenv("MOTOR_IZIN", str(izin))
     j = is_kur(tmp_path / "gta")
     yayin = (paket_calistir(j, tmp_path / "inc") / "YAYIN.md").read_text()
     assert GTA_NOT in yayin
+    assert f"`{izin / 'SABLON.md'}`" in yayin
 
 
 def test_paket_bilgi_ve_anlatim(tmp_path):
@@ -183,7 +186,6 @@ def test_paket_muzik_lisansini_yaziyor(monkeypatch, tmp_path):
     j = is_kur(tmp_path / "lisansli", muzik={"gecici": False, **muzik, "boyut": len(ses), "sha256": hashlib.sha256(ses).hexdigest()})
     (j / "ses" / "muzik.wav").write_bytes(ses)
     paket = paket_ici(monkeypatch, j, tmp_path / "inc")
-    monkeypatch.setattr(paket, "MOTOR", tmp_path)
     _sahte_kodla(monkeypatch, paket, [0.1])
     paket.main()
     p = tmp_path / "inc" / "2026-01-02-lisansli"
@@ -208,7 +210,6 @@ def test_paket_kullanilan_sfx_kunyesini_bir_kez_yazar(monkeypatch, tmp_path):
                     for t, kimlik in enumerate([kunye["kimlik"], kunye["kimlik"], "m-bbbbbbbbbb"])]
     (j / "cekimler.json").write_text(json.dumps(tablo))
     paket = paket_ici(monkeypatch, j, tmp_path / "inc")
-    monkeypatch.setattr(paket, "MOTOR", tmp_path)
     monkeypatch.setattr(paket, "yayin_ekleri", lambda *_: ([], None))
     _sahte_kodla(monkeypatch, paket, [0.1])
     paket.main()
@@ -229,7 +230,6 @@ def test_paket_bayat_muzik_lisansini_yazmaz(monkeypatch, tmp_path, capsys, ses):
     if ses is not None:
         (j / "ses" / "muzik.wav").write_bytes(ses)
     paket = paket_ici(monkeypatch, j, tmp_path / "inc")
-    monkeypatch.setattr(paket, "MOTOR", tmp_path)
     _sahte_kodla(monkeypatch, paket, [0.1])
     paket.main()
     p = tmp_path / "inc" / "2026-01-02-bayat"
@@ -242,14 +242,13 @@ def test_paket_bayat_muzik_lisansini_yazmaz(monkeypatch, tmp_path, capsys, ses):
 def test_lisanssiz_paket_yayin_md_birebir(monkeypatch, tmp_path, muzik):
     j = is_kur(tmp_path / "eski", muzik=muzik)
     paket = paket_ici(monkeypatch, j, tmp_path / "inc")
-    monkeypatch.setattr(paket, "MOTOR", tmp_path)
     monkeypatch.setattr(paket, "yayin_ekleri", lambda *_: ([{"sira": 1}], None))
     _sahte_kodla(monkeypatch, paket, [0.1])
     paket.main()
     p = tmp_path / "inc" / "2026-01-02-eski"
     beklenen = (
         "# YAYIN — eski (YÜKLENMEDİ; kullanıcı onayı bekler)\n\n"
-        "- **İzin durumu:** Kanal A: istenmedi; Kanal B: istenmedi  (şablon: `motor/izin/SABLON.md`, "
+        f"- **İzin durumu:** Kanal A: istenmedi; Kanal B: istenmedi  (şablon: `{tmp_path / 'izin/SABLON.md'}`, "
         "metin: `bin/izin.py mesaj <iş>`; motor mesaj göndermez)\n"
         "- Video: `eski.mp4` · paylaşım kopyası: `eski-paylas.mp4` (0.1 MB)\n"
         "- Kanca klipleri: `kancalar/` (yok)\n"
@@ -349,6 +348,7 @@ def paket_ice_aktar():
 def paket_ici(monkeypatch, j, inc):
     paket = paket_ice_aktar()
     monkeypatch.setenv("MOTOR_INCELEME", str(inc))
+    monkeypatch.setenv("MOTOR_IZIN", str(inc.parent / "izin"))
     monkeypatch.setattr(sys, "argv", ["paket.py", str(j), "--tarih", "2026-01-02"])
     return paket
 

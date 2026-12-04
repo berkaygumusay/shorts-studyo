@@ -8,6 +8,7 @@ import { cekimleriKur, metniDondur } from "../src/dondur.js";
 import { isOku, isYaz, kesifYaz } from "../src/durum.js";
 import type { Calistirici } from "../src/motor.js";
 import type { Kesif } from "../src/tipler.js";
+import { kokleriCoz } from "../src/yollar.js";
 import { SahteAjan } from "./yardimci/sahte-ajan.js";
 
 const AD = "ornek-gizli-tren";
@@ -96,10 +97,11 @@ async function sinir(n: number): Promise<void> {
 beforeEach(() => {
   kok = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ayni-konu-")));
   kesitKanaliYaz(kok);
-  for (const dizin of ["isler", "kuyruk", "inceleme", "kesif", "deneme"]) fs.mkdirSync(path.join(kok, dizin));
+  const k = kokleriCoz({ MOTOR_DEPO: kok });
+  for (const dizin of [k.isler, k.kuyruk, k.inceleme, k.kesif]) fs.mkdirSync(dizin);
   fs.writeFileSync(path.join(kok, "ayar.json"), JSON.stringify({ turler: {}, kara_liste: { spoiler: [], ciplak: [], supheli: [] } }));
-  ayarYolu = path.join(kok, "isler", ".arayuz-uretim.json");
-  kuyrukYolu = path.join(kok, "kuyruk", "ornek");
+  ayarYolu = path.join(k.isler, ".arayuz-uretim.json");
+  kuyrukYolu = path.join(k.kuyruk, "ornek");
   fs.mkdirSync(kuyrukYolu);
   dogrulamaYaz("hazir");
   motorCagrilari = [];

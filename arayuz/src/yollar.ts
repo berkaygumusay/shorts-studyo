@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { duzDosyaOku } from "./duz-dosya.js";
 import { GecersizGirdi } from "./hatalar.js";
 
 export type Kokler = {
@@ -11,6 +12,8 @@ export type Kokler = {
   inceleme: string;
   kesif: string;
   islenen: string;
+  izin?: string;
+  marka?: string;
 };
 
 type Ortam = Record<string, string | undefined>;
@@ -29,6 +32,20 @@ export function diskBosGbOku(k: Kokler): number {
 
 // Bu dosyanın iki üst dizini: gerçek depo kökü (MOTOR_DEPO'dan bağımsız).
 const GERCEK_DEPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+export const EEL_KANAL_GORELI = "kanallar/easter-egg-lab";
+export const EEL_TASIMA_BILDIRIMI = `${EEL_KANAL_GORELI}/.tasima.json`;
+
+const EEL_KOKLERI = {
+  isler: { ad: "isler", ortam: "MOTOR_ISLER" },
+  kuyruk: { ad: "kuyruk", ortam: "MOTOR_KUYRUK" },
+  inceleme: { ad: "inceleme", ortam: "MOTOR_INCELEME" },
+  kesif: { ad: "kesif", ortam: "MOTOR_KESIF" },
+  islenen: { ad: "islenen.jsonl", ortam: "MOTOR_ISLENEN" },
+  izin: { ad: "izin", ortam: "MOTOR_IZIN" },
+  marka: { ad: "marka", ortam: "MOTOR_MARKA" },
+} as const;
+type EelKokAdi = keyof typeof EEL_KOKLERI;
+const EEL_KOK_ADLARI = Object.keys(EEL_KOKLERI) as EelKokAdi[];
 
 const AD_DESENI = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
@@ -71,25 +88,88 @@ export function gercekDepoIcinde(yol: string): boolean {
   return icinde(gercekYol(yol), gercekYol(GERCEK_DEPO));
 }
 
-export function kokleriCoz(env: Ortam): Kokler {
+function eelYolu(depo: string, ad: EelKokAdi): string {
+  return path.join(depo, EEL_KANAL_GORELI, EEL_KOKLERI[ad].ad);
+}
+
+export function izinKoku(k: Pick<Kokler, "depo" | "izin">): string {
+  return k.izin ?? eelYolu(k.depo, "izin");
+}
+
+export function markaKoku(k: Pick<Kokler, "depo" | "marka">): string {
+  return k.marka ?? eelYolu(k.depo, "marka");
+}
+
+export function kokleriCoz(env: Ortam): Required<Kokler> {
   const depo = path.resolve(ayarli(env, "MOTOR_DEPO") ?? GERCEK_DEPO);
-  const k: Kokler = {
+  const coz = (ad: EelKokAdi): string => path.resolve(ayarli(env, EEL_KOKLERI[ad].ortam) ?? eelYolu(depo, ad));
+  const k = {
     depo,
-    isler: path.resolve(ayarli(env, "MOTOR_ISLER") ?? path.join(depo, "isler")),
-    kuyruk: path.resolve(ayarli(env, "MOTOR_KUYRUK") ?? path.join(depo, "kuyruk")),
-    inceleme: path.resolve(ayarli(env, "MOTOR_INCELEME") ?? path.join(depo, "inceleme")),
-    kesif: path.resolve(ayarli(env, "MOTOR_KESIF") ?? path.join(depo, "kesif")),
-    islenen: path.resolve(ayarli(env, "MOTOR_ISLENEN") ?? path.join(depo, "islenen.jsonl")),
+    isler: coz("isler"),
+    kuyruk: coz("kuyruk"),
+    inceleme: coz("inceleme"),
+    kesif: coz("kesif"),
+    islenen: coz("islenen"),
+    izin: coz("izin"),
+    marka: coz("marka"),
   };
   if (env.ARAYUZ_TEST === "1") {
     const gercek = gercekYol(GERCEK_DEPO);
-    for (const ad of ["isler", "kuyruk", "inceleme", "kesif", "islenen"] as const) {
+    for (const ad of EEL_KOK_ADLARI) {
       if (icinde(gercekYol(k[ad]), gercek)) {
         throw new Error(`test kipinde kök depo içinde: ${ad}`);
       }
     }
   }
   return k;
+}
+
+function eelVerisiVarMi(kok: string, ad: Exclude<EelKokAdi, "marka">): boolean {
+  const st = fs.lstatSync(kok, { throwIfNoEntry: false });
+  if (st === undefined) return false;
+  if (ad === "islenen") return !(st.isFile() && st.size === 0);
+  if (!st.isDirectory()) return true;
+  if (ad === "izin") return fs.lstatSync(path.join(kok, "izinler.jsonl"), { throwIfNoEntry: false }) !== undefined;
+  return fs.readdirSync(kok, { withFileTypes: true }).some((girdi) =>
+    ad !== "kuyruk" || girdi.name !== "ONAY.md" || !girdi.isFile());
+}
+
+function eelYerlesimHatasi(depo: string, ileti: string): Error {
+  const ek = depo === GERCEK_DEPO ? "" : `\nDenetlenen depo (MOTOR_DEPO): ${depo}`;
+  return new Error(`${ileti}${ek}`);
+}
+
+function tasimaBildiriminiDogrula(depo: string): void {
+  const bildirim = duzDosyaOku(path.join(depo, EEL_TASIMA_BILDIRIMI));
+  if (bildirim.tur === "yok") return;
+  if (bildirim.tur !== "dosya") throw eelYerlesimHatasi(depo, "EEL taşıma bildirimi okunamadı");
+  let durum: unknown;
+  try {
+    durum = JSON.parse(bildirim.bytes.toString("utf8"))?.durum;
+  } catch {
+    throw eelYerlesimHatasi(depo, "EEL taşıma bildirimi okunamadı");
+  }
+  if (durum !== "tamamlandı") throw eelYerlesimHatasi(depo, "EEL taşıması yarım kaldı; python3 bin/eel_tasi.py --geri");
+}
+
+/** Açılışta çalışma verisini tek konuma zorlar. Her MOTOR_* ayarı yalnız kendi kökünü kapsamdan çıkarır. */
+export function eelYerlesiminiDogrula(k: Required<Kokler>, env: Ortam): void {
+  const varsayilanlar = EEL_KOK_ADLARI.filter((ad) => ad !== "marka")
+    .filter((ad) => ayarli(env, EEL_KOKLERI[ad].ortam) === undefined);
+  if (varsayilanlar.length > 0 || ayarli(env, EEL_KOKLERI.marka.ortam) === undefined) {
+    for (const ust of [path.dirname(EEL_KANAL_GORELI), EEL_KANAL_GORELI]) {
+      const st = fs.lstatSync(path.join(k.depo, ust), { throwIfNoEntry: false });
+      if (st === undefined) break;
+      if (!st.isDirectory()) throw eelYerlesimHatasi(k.depo, `EEL kökü sembolik bağ ya da dizin olmayan bir girdi içeriyor: ${ust}`);
+    }
+  }
+  if (varsayilanlar.length === 0) return;
+  tasimaBildiriminiDogrula(k.depo);
+  const eski = varsayilanlar.some((ad) => eelVerisiVarMi(path.join(k.depo, EEL_KOKLERI[ad].ad), ad));
+  if (!eski) return;
+  const yeni = varsayilanlar.some((ad) => eelVerisiVarMi(k[ad], ad));
+  if (yeni) throw eelYerlesimHatasi(k.depo, "EEL verisi iki konumda; eski ve yeni kökü elle karşılaştır, sonra bin/eel_tasi.py --kuru");
+  throw eelYerlesimHatasi(k.depo, "EEL verisi eski konumda; önce python3 bin/eel_tasi.py --kuru, sonra --uygula");
 }
 
 export function motorOrtami(k: Kokler, env: Ortam): Record<string, string> {
@@ -104,11 +184,8 @@ export function motorOrtami(k: Kokler, env: Ortam): Record<string, string> {
     if (d !== undefined) o[ad] = d;
   }
   o.PYTHONDONTWRITEBYTECODE = "1";
-  o.MOTOR_ISLER = path.resolve(k.isler);
-  o.MOTOR_KUYRUK = path.resolve(k.kuyruk);
-  o.MOTOR_INCELEME = path.resolve(k.inceleme);
-  o.MOTOR_KESIF = path.resolve(k.kesif);
-  o.MOTOR_ISLENEN = path.resolve(k.islenen);
+  const kokler = { ...k, izin: izinKoku(k), marka: markaKoku(k) };
+  for (const ad of EEL_KOK_ADLARI) o[EEL_KOKLERI[ad].ortam] = path.resolve(kokler[ad]);
   return o;
 }
 

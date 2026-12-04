@@ -72,7 +72,7 @@ def test_kuyruk_koku_env_ve_varsayilan(monkeypatch, tmp_path):
     monkeypatch.setenv("MOTOR_KUYRUK", str(tmp_path))
     assert oyun.kuyruk_koku() == tmp_path
     monkeypatch.delenv("MOTOR_KUYRUK")
-    assert oyun.kuyruk_koku() == Path(oyun.__file__).resolve().parent.parent / "kuyruk"
+    assert oyun.kuyruk_koku() == Path(oyun.__file__).resolve().parent.parent / "kanallar/easter-egg-lab/kuyruk"
 
 def test_ad_tek_bosluk_ya_da_satir_sonu_esler_seri_esleme():
     """Sözcükler arası en çok TEK boşluk (\\s?): daha geniş eşleşme GTA 6 kuralını gevşetir."""
@@ -125,16 +125,76 @@ def test_is_oyunu_bozuk_is_json(tmp_path):
 
 
 def test_kok_cozumleyicileri(monkeypatch, tmp_path):
-    depo = Path(oyun.__file__).resolve().parent.parent
+    depo = Path(oyun.__file__).resolve().parent.parent / "kanallar/easter-egg-lab"
     for ad, f, varsayilan in (("MOTOR_ISLER", oyun.isler_koku, depo / "isler"),
                               ("MOTOR_INCELEME", oyun.inceleme_koku, depo / "inceleme"),
-                              ("MOTOR_ISLENEN", oyun.islenen_yolu, depo / "islenen.jsonl")):
+                              ("MOTOR_ISLENEN", oyun.islenen_yolu, depo / "islenen.jsonl"),
+                              ("MOTOR_KESIF", oyun.kesif_koku, depo / "kesif"),
+                              ("MOTOR_IZIN", oyun.izin_koku, depo / "izin"),
+                              ("MOTOR_MARKA", oyun.marka_koku, depo / "marka")):
         monkeypatch.delenv(ad, raising=False)
         assert f() == varsayilan
         monkeypatch.setenv(ad, "")
         assert f() == varsayilan                           # boş değer = tanımsız
         monkeypatch.setenv(ad, str(tmp_path / "x"))
         assert f() == tmp_path / "x"
+
+
+@pytest.mark.parametrize("girdi,ortam", [
+    ("isler/ornek/is.json", "MOTOR_ISLER"),
+    ("inceleme/paket/video.mp4", "MOTOR_INCELEME"),
+    ("kesif/k-ornek.json", "MOTOR_KESIF"),
+    ("kuyruk/rdr2/onaylanan.jsonl", "MOTOR_KUYRUK"),
+    ("islenen.jsonl", "MOTOR_ISLENEN"),
+    ("izin/izinler.jsonl", "MOTOR_IZIN"),
+])
+def test_eel_eski_veride_durur_ve_yalniz_ilgili_gecersiz_kilma_atlar(tmp_path, monkeypatch, girdi, ortam):
+    monkeypatch.setattr(oyun, "_DEPO", tmp_path)
+    eski = tmp_path / girdi
+    eski.parent.mkdir(parents=True, exist_ok=True)
+    eski.write_text("veri")
+    monkeypatch.setenv(ortam, "")
+    monkeypatch.setenv("MOTOR_MARKA", str(tmp_path / "gecici-marka"))
+    with pytest.raises(SystemExit, match="EEL verisi eski konumda.*--kuru.*--uygula"):
+        oyun.eel_verisini_denetle()
+    monkeypatch.setenv(ortam, str(tmp_path / "gecici"))
+    oyun.eel_verisini_denetle()
+
+
+def test_eel_iki_konumda_durur_ve_temiz_yeni_duzen_acilir(tmp_path, monkeypatch):
+    monkeypatch.setattr(oyun, "_DEPO", tmp_path)
+    for girdi in ("kuyruk/ONAY.md", "izin/SABLON.md", "kanallar/easter-egg-lab/inceleme/paket.json"):
+        yol = tmp_path / girdi
+        yol.parent.mkdir(parents=True, exist_ok=True)
+        yol.touch()
+    oyun.eel_verisini_denetle()
+    (tmp_path / "kuyruk/onaylanan.jsonl").touch()
+    with pytest.raises(SystemExit, match="EEL verisi iki konumda"):
+        oyun.eel_verisini_denetle()
+
+
+@pytest.mark.parametrize("durum", ["uygulanıyor", "geri alınıyor"])
+def test_eel_yarim_tasimada_yeni_duzen_acilmaz(tmp_path, monkeypatch, durum):
+    import json
+
+    monkeypatch.setattr(oyun, "_DEPO", tmp_path)
+    kanal = tmp_path / "kanallar/easter-egg-lab"
+    kanal.mkdir(parents=True)
+    bildirim = kanal / ".tasima.json"
+    bildirim.write_text(json.dumps({"durum": durum}))
+    with pytest.raises(SystemExit, match="EEL taşıması yarım kaldı.*--geri"):
+        oyun.eel_verisini_denetle()
+    bildirim.write_text(json.dumps({"durum": "tamamlandı"}))
+    oyun.eel_verisini_denetle()
+
+
+def test_eel_kanal_dizini_bag_ise_varsayilan_kok_acilmaz(tmp_path, monkeypatch):
+    monkeypatch.setattr(oyun, "_DEPO", tmp_path)
+    dis = tmp_path / "dis"
+    dis.mkdir()
+    (tmp_path / "kanallar").symlink_to(dis, target_is_directory=True)
+    with pytest.raises(SystemExit, match="EEL kökü.*sembolik bağ"):
+        oyun.eel_verisini_denetle()
 
 
 def _kimlik(*args):

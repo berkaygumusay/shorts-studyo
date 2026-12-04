@@ -249,7 +249,7 @@ def test_yayin_md_tam_metin(gecen):
     assert kapak_satiri == f"- Kapak adayları: kapak/ ({kapak_sayisi})\n"
     assert "".join(satirlar) == """# YAYIN — altin (YÜKLENMEDİ; kullanıcı onayı bekler)
 
-- **İzin durumu:** Kanal A: istenmedi; Kanal B: istenmedi  (şablon: `motor/izin/SABLON.md`, metin: `bin/izin.py mesaj <iş>`; motor mesaj göndermez)
+- **İzin durumu:** Kanal A: istenmedi; Kanal B: istenmedi  (şablon: `kanallar/easter-egg-lab/izin/SABLON.md`, metin: `bin/izin.py mesaj <iş>`; motor mesaj göndermez)
 - Video: `altin.mp4` · paylaşım kopyası: `altin-paylas.mp4` (X MB)
 - Kanca klipleri: `kancalar/` (yok)
 - Altyazı: altin.srt

@@ -184,6 +184,7 @@ def main():
     if a.etiketler is not None:
         print(json.dumps(etiketleri_tara(a.etiketler, dt.date.today()), ensure_ascii=False))
         return
+    oyunmod.eel_verisini_denetle()
     ayar = json.loads((MOTOR / "ayar.json").read_text())
     oyun = oyunmod.oyun_bilgisi({"oyun": {"ad": a.oyun, "kisa_ad": a.kisa_ad, "takma_adlar": a.takma,
                                           "yayinci": a.yayinci}} if a.oyun else {})

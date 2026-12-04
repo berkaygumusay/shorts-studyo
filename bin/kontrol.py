@@ -154,6 +154,8 @@ def main():
     ap.add_argument("--tablo", default="cekimler.json")
     ap.add_argument("--video", default=None)
     a = ap.parse_args()
+    oyun = oyun_modul()
+    oyun.eel_verisini_denetle()
     J = Path(a.is_klasoru).resolve()
     T = json.loads((J / a.tablo).read_text())
     A = T["ayar"]
@@ -235,7 +237,6 @@ def main():
          f"katmanlı süre %{analiz / toplam * 100:.0f} (bunun %{kod_tam / toplam * 100:.0f}'i bulanık zeminli tam kart); "
          "üst başlık, künye ve altyazı tüm videoda ayrıca var")
     # kanca kuralı: ilk cümlede oyun adı (B kalıbı); oyun ayar.oyun'dan, yoksa GTA 6
-    oyun = oyun_modul()
     O = oyun.is_oyunu(J, A)
     kanca_ad = f"Kanca kuralı: ilk cümlede '{O['ad']}' (B kalıbı)"
     mt = J / A.get("metin_dosyasi", "metin.txt")
@@ -261,7 +262,7 @@ def main():
          f"bulunan: {sorted(bulunan) or 'yok'}")
     # izin durumu
     izin = {}
-    ip = MOTOR / "izin" / "izinler.jsonl"
+    ip = oyun.izin_koku() / "izinler.jsonl"
     if ip.exists():
         for x in ip.read_text().splitlines():
             if x.strip():

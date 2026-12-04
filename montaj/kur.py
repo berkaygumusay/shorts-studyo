@@ -1927,6 +1927,7 @@ def main():
     ap.add_argument("--son-kare", type=Path, help="render sırasında 540 px JPEG önizleme yolu")
     ap.add_argument("--ilerleme", action="store_true", help="ILERLEME <yüzde> satırlarını yaz")
     a = ap.parse_args()
+    oyun.eel_verisini_denetle()
     if a.yalniz_ses:
         if a.kare or a.taslak or a.cikti or a.bas != 0 or a.son is not None:
             ap.error("--yalniz-ses tam ana video için kullanılır")

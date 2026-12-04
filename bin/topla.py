@@ -795,6 +795,7 @@ def main():
     ap.add_argument("--azami", type=int, default=3)
     ap.add_argument("--whisper-yok", action="store_true")
     a = ap.parse_args()
+    oyunmod.eel_verisini_denetle()
     urller = list(a.urller)
     aday_kaydi = None
     if a.aday:

@@ -18,7 +18,7 @@ ses) --force olmadan reddedilir. Sentez dönene kadar hiçbir dosyaya dokunulmaz
 sonra iz (ham.uretiliyor = özet + yeni mp3 sha256), mp3, varsa ham.kelimeler.json ve meta atomik yazılır, iz silinir.
 Kesilirse iz sayesinde meta ücretsiz tamamlanır. İş ses dizini flock ile kilitlenir. sha'sız eski biçimli ham.json
 geçerli sayılır. Kelime zamanı bayrağı (ayar ya da GTA6_KELIME_ZAMANI=1) önbellek özetini değiştirmez.
-İş adı ^[A-Za-z0-9][A-Za-z0-9_-]*$ olmalı. İş klasörü kökü: MOTOR_ISLER ya da <motor>/isler.
+İş adı ^[A-Za-z0-9][A-Za-z0-9_-]*$ olmalı. İş kökü: MOTOR_ISLER ya da <motor>/kanallar/easter-egg-lab/isler.
 """
 import argparse
 import base64
@@ -271,6 +271,8 @@ def main():
         sys.exit('hata: say için metin gerekli: tts_cartesia.py say "<metin>"')
     if not a.voice:
         sys.exit("ses kimliği yok: --voice <id> ya da ayar.json > seslendir.cartesia.ses (liste: tts_cartesia.py voices)")
+    if a.hedef != "say" or not a.out:
+        oyunmod.eel_verisini_denetle()
     if a.hedef == "say":
         cikti = say_cikti(a.out)
         cikti.parent.mkdir(parents=True, exist_ok=True)

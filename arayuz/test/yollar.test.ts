@@ -12,14 +12,13 @@ function gecici(): string {
 }
 
 describe("kokleriCoz", () => {
-  it("varsayılan kökler depo altındadır", () => {
+  it("varsayılan kökler EEL kanal dizini altındadır", () => {
     const k = kokleriCoz({});
+    const kanal = path.join(GERCEK_DEPO, "kanallar", "easter-egg-lab");
     expect(k.depo).toBe(GERCEK_DEPO);
-    expect(k.isler).toBe(path.join(GERCEK_DEPO, "isler"));
-    expect(k.kuyruk).toBe(path.join(GERCEK_DEPO, "kuyruk"));
-    expect(k.inceleme).toBe(path.join(GERCEK_DEPO, "inceleme"));
-    expect(k.kesif).toBe(path.join(GERCEK_DEPO, "kesif"));
-    expect(k.islenen).toBe(path.join(GERCEK_DEPO, "islenen.jsonl"));
+    expect(k).toMatchObject({ isler: path.join(kanal, "isler"), kuyruk: path.join(kanal, "kuyruk"),
+      inceleme: path.join(kanal, "inceleme"), kesif: path.join(kanal, "kesif"), islenen: path.join(kanal, "islenen.jsonl"),
+      izin: path.join(kanal, "izin"), marka: path.join(kanal, "marka") });
   });
 
   it("her MOTOR_* değişkeni geçersiz kılar", () => {
@@ -31,6 +30,8 @@ describe("kokleriCoz", () => {
       MOTOR_INCELEME: path.join(t, "n"),
       MOTOR_KESIF: path.join(t, "e"),
       MOTOR_ISLENEN: path.join(t, "s.jsonl"),
+      MOTOR_IZIN: path.join(t, "izinler"),
+      MOTOR_MARKA: path.join(t, "varliklar"),
     });
     expect(k).toEqual({
       depo: path.join(t, "d"),
@@ -39,13 +40,15 @@ describe("kokleriCoz", () => {
       inceleme: path.join(t, "n"),
       kesif: path.join(t, "e"),
       islenen: path.join(t, "s.jsonl"),
+      izin: path.join(t, "izinler"),
+      marka: path.join(t, "varliklar"),
     });
   });
 
   it("boş değer ayarsız sayılır", () => {
     const k = kokleriCoz({ MOTOR_DEPO: "", MOTOR_ISLER: "" });
     expect(k.depo).toBe(GERCEK_DEPO);
-    expect(k.isler).toBe(path.join(GERCEK_DEPO, "isler"));
+    expect(k.isler).toBe(path.join(GERCEK_DEPO, "kanallar", "easter-egg-lab", "isler"));
   });
 
   it("test kipinde gerçek depo içindeki kök hata verir", () => {
@@ -92,17 +95,19 @@ describe("kokleriCoz", () => {
 });
 
 describe("kök koruması ek durumlar", () => {
-  const ADLAR = ["isler", "kuyruk", "inceleme", "kesif", "islenen"] as const;
+  const ADLAR = ["isler", "kuyruk", "inceleme", "kesif", "islenen", "izin", "marka"] as const;
   const MOTOR: Record<(typeof ADLAR)[number], string> = {
     isler: "MOTOR_ISLER",
     kuyruk: "MOTOR_KUYRUK",
     inceleme: "MOTOR_INCELEME",
     kesif: "MOTOR_KESIF",
     islenen: "MOTOR_ISLENEN",
+    izin: "MOTOR_IZIN",
+    marka: "MOTOR_MARKA",
   };
   const temel = (t: string) => ({ ARAYUZ_TEST: "1", MOTOR_DEPO: t });
 
-  it("beş kökün her biri depo içinde ise hata verir", () => {
+  it("köklerin her biri depo içinde ise hata verir", () => {
     const t = gecici();
     for (const ad of ADLAR) {
       expect(() => kokleriCoz({ ...temel(t), [MOTOR[ad]]: path.join(GERCEK_DEPO, "x") })).toThrow(
@@ -198,6 +203,8 @@ describe("motorOrtami", () => {
     expect(o.MOTOR_INCELEME).toBe(k.inceleme);
     expect(o.MOTOR_KESIF).toBe(k.kesif);
     expect(o.MOTOR_ISLENEN).toBe(k.islenen);
+    expect(o.MOTOR_IZIN).toBe(k.izin);
+    expect(o.MOTOR_MARKA).toBe(k.marka);
   });
 
   it("transkript ayarları (GTA6_TRANSKRIPT, GTA6_WHISPER_MODEL, GTA6_WHISPER_CPU) varsa geçer, yoksa eklenmez", () => {
@@ -219,10 +226,10 @@ describe("motorOrtami", () => {
 
   it("göreli Kokler verilse bile MOTOR_* mutlak yayılır", () => {
     const o = motorOrtami(
-      { depo: "d", isler: "i", kuyruk: "k", inceleme: "n", kesif: "e", islenen: "s.jsonl" },
+      { depo: "d", isler: "i", kuyruk: "k", inceleme: "n", kesif: "e", islenen: "s.jsonl", izin: "z", marka: "m" },
       {},
     );
-    for (const ad of ["MOTOR_ISLER", "MOTOR_KUYRUK", "MOTOR_INCELEME", "MOTOR_KESIF", "MOTOR_ISLENEN"]) {
+    for (const ad of ["MOTOR_ISLER", "MOTOR_KUYRUK", "MOTOR_INCELEME", "MOTOR_KESIF", "MOTOR_ISLENEN", "MOTOR_IZIN", "MOTOR_MARKA"]) {
       expect(path.isAbsolute(o[ad] ?? "")).toBe(true);
     }
   });

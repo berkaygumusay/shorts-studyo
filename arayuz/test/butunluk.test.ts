@@ -48,6 +48,25 @@ const okuma = (n: { v: number }) => (p: string) => {
 };
 
 describe("korunan yol listeleri", () => {
+  it("EEL kanal dizini boşken bile bir bağla değiştirilirse kilitler", async () => {
+    const yol = join(k.depo, "kanallar", "easter-egg-lab");
+    mkdirSync(yol, { recursive: true });
+    const butunluk = new Butunluk(k);
+    await expect(butunluk.korumali([], async () => {
+      rmSync(yol, { recursive: true });
+      symlinkSync(tmp, yol);
+    })).rejects.toBeInstanceOf(KapiIhlali);
+    expect(butunluk.kilitli).toBe(true);
+  });
+
+  it.each(["izin/SABLON.md", "marka/logo/eel.png", ".tasima.json"])("korunan EEL dosyası değişirse kilitler (%s)", async (goreli) => {
+    const yol = join(k.depo, "kanallar", "easter-egg-lab", goreli);
+    yaz(yol);
+    const butunluk = new Butunluk(k);
+    await expect(butunluk.korumali([], async () => appendFileSync(yol, "değişti"))).rejects.toBeInstanceOf(KapiIhlali);
+    expect(butunluk.kilitli).toBe(true);
+  });
+
   it("depoKorunanlari yalnız var olanları verir; kokKorunanlari hepsini", () => {
     const d = depoKorunanlari(k);
     expect(d).toContain(join(k.depo, "bin"));

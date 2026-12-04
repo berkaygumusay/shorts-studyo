@@ -41,4 +41,4 @@ Claude aboneliği (Pro) ve ChatGPT/Codex girişi var. Seslendirme Cartesia (ücr
 5. **Ücretli çağrılar** (Cartesia sesi, gerçek ajan) yalnız açık kullanıcı onayıyla; testler asla ücretli/ağ çağrısı yapmaz.
 6. **Sırlar** (Cartesia anahtarı, Claude jetonu) Anahtar Zinciri'nde; dosyaya, günlüğe, ekrana yazılmaz.
 7. **Görünüm tek yerden:** video görünümü `ayar.json > stil`.
-8. Paketler (`inceleme/`) otomatik silinmez.
+8. Paketler (`kanallar/easter-egg-lab/inceleme/`) otomatik silinmez.

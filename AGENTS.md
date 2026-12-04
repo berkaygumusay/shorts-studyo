@@ -7,6 +7,7 @@ Bu depo Claude Code, Codex ve Antigravity ile aynı biçimde çalışır. Üreti
 YouTube yükleme isteklerinde `.agents/skills/youtube-short-yukle/SKILL.md`'yi kullan.
 
 - Giriş noktası `./motor.sh` (argümansız: kullanım). Ajan adımlarının talimatları `istemler/*.md`.
+- Easter Egg Lab veri ve marka köklerinin varsayılanı `kanallar/easter-egg-lab/` altındadır. Etkin yolu `python3 bin/oyun.py yol <kök>` ile çöz. Eski veri için önce `python3 bin/eel_tasi.py --kuru` çıktısını incele.
 - **YouTube yükleme:** Kullanıcı hazır bir videoyu yüklemeyi açıkça istediğinde Chrome üzerinden Easter Egg Lab kanalına **Gizli** olarak yükle. Rutin yükleme onayını tekrar isteme.
 - Üretim motoru inceleme paketi çıkarır. Ajan mesaj göndermez ve zamanlayıcıyı kullanıcı onaysız açmaz.
 - **Onay yalnız insanın:** `./motor.sh onayla <aday_id>` komutunu kullanıcı söylemeden çalıştırma.

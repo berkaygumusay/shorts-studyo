@@ -17,7 +17,7 @@ import { OlayYayini, Rezervasyon, Sira } from "../src/sira.js";
 import { sunucuyuKur, type KesifArayuzu } from "../src/sunucu.js";
 import { IsKaydiSemasi, type IsKaydi } from "../src/tipler.js";
 import { zamanEsle } from "../src/varyant-zaman.js";
-import type { Kokler } from "../src/yollar.js";
+import { kokleriCoz, type Kokler } from "../src/yollar.js";
 
 const AD = "film";
 const PORT = 4318;
@@ -100,7 +100,7 @@ async function kod(r: Response, status: number, kod?: string) {
 
 beforeEach(() => {
   kok = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "b4-t3-")));
-  k = { depo: kok, isler: path.join(kok, "isler"), inceleme: path.join(kok, "inceleme"), kuyruk: path.join(kok, "kuyruk"), kesif: path.join(kok, "kesif"), islenen: path.join(kok, "islenen.jsonl") };
+  k = kokleriCoz({ MOTOR_DEPO: kok });
   kesitKanaliYaz(k.depo);
   fs.mkdirSync(k.isler);
   sira = new Sira();

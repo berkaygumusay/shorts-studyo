@@ -11,7 +11,7 @@ import { KayitliHashtagler, seciliBasliklar, YAYIN_SECIM_DOSYASI, yayinSecimiOku
 import { paketMedyaYolu } from "./medya.js";
 import type { IsKaydi, PaketAyrintisi, PaketOzeti, Yayin } from "./tipler.js";
 import { yayinKunyesiOlustur } from "./yayin-kunye.js";
-import { gercekYol, type Kokler } from "./yollar.js";
+import { gercekYol, icinde, izinKoku, type Kokler } from "./yollar.js";
 
 export const PAKET_AZAMI = 200;
 const KIMLIK_DESENI = /^(\d{4})-(\d{2})-(\d{2})-([a-z0-9][a-z0-9-]{0,63})$/;
@@ -298,7 +298,10 @@ function altDizin(kok: string, ad: string): string | null {
 
 export function izinKayitlariOku(k: Kokler) {
   const kayitlar = new Map<string, z.infer<typeof IzinKaydi>>();
-  const dizin = altDizin(k.depo, "izin");
+  const izin = path.resolve(izinKoku(k));
+  const depo = path.resolve(k.depo);
+  const taban = icinde(izin, depo) ? depo : path.dirname(izin);
+  const dizin = altDizin(taban, path.relative(taban, izin));
   const dosya = dizin === null ? null : duzOkuSinirli(path.join(dizin, "izinler.jsonl"), 4 * 1024 * 1024);
   for (const satir of dosya?.toString("utf8").split(/\r?\n/) ?? []) {
     if (satir.trim() === "") continue;

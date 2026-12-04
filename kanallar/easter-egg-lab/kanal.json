@@ -18,11 +18,11 @@
  },
  "kesit": {
   "kokler": {
-   "isler": "isler",
-   "inceleme": "inceleme",
-   "kuyruk": "kuyruk",
-   "kesif": "kesif",
-   "islenen": "islenen.jsonl"
+   "isler": "kanallar/easter-egg-lab/isler",
+   "inceleme": "kanallar/easter-egg-lab/inceleme",
+   "kuyruk": "kanallar/easter-egg-lab/kuyruk",
+   "kesif": "kanallar/easter-egg-lab/kesif",
+   "islenen": "kanallar/easter-egg-lab/islenen.jsonl"
   }
  }
 }

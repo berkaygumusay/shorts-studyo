@@ -16,7 +16,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { KapiIhlali, Kilitli, type Ihlal } from "./hatalar.js";
-import { gercekYol, icinde, type Kokler } from "./yollar.js";
+import { EEL_KANAL_GORELI, EEL_TASIMA_BILDIRIMI, gercekYol, icinde, izinKoku, markaKoku, type Kokler } from "./yollar.js";
 
 /** Düz dizge: dizin ağacı. `{ dosya }`: tek düz dosya (ör. sunucunun canlı olaylar.jsonl'ı). */
 export type Izin = string | { dosya: string };
@@ -69,7 +69,10 @@ const DEPO_GORELI = [
 
 // Henüz olmayanlar da dahil: sonradan beliren yol "eklendi" ihlalidir.
 function depoAdaylari(k: Kokler): string[] {
-  return DEPO_GORELI.map((g) => path.join(k.depo, g));
+  return [...new Set([
+    ...DEPO_GORELI.map((g) => path.join(k.depo, g)),
+    izinKoku({ depo: k.depo }), markaKoku({ depo: k.depo }), izinKoku(k), markaKoku(k), path.join(k.depo, EEL_TASIMA_BILDIRIMI),
+  ])];
 }
 
 function claudeWorktrees(depo: string): string {
@@ -290,7 +293,7 @@ export function karsilastir(once: Goruntu, sonra: Goruntu, izinli: Izin[]): Ihla
 export const KILIT_ISARETI_ADI = ".arayuz.kilitli";
 
 /** Her kilit hatasının (HTTP 423, `Kilitli`) tek iletisi: işaret dosyasını incelemeyi söyler. */
-export const KILIT_ILETISI = "sunucu kilitli: korunan dosyalar değişti; isler/.arayuz.kilitli dosyasını incele, sil, sonra aç";
+export const KILIT_ILETISI = `sunucu kilitli: korunan dosyalar değişti; ${EEL_KANAL_GORELI}/isler/${KILIT_ISARETI_ADI} dosyasını incele, sil, sonra aç`;
 
 /** Kilit nedeni ajanın eline geçmiş dosyadan gelebilir: denetim/biçim karakteri boşluk olur, boşluklar sıkışır, en çok 200 karakter. */
 export function nedenTemizle(n: string): string {

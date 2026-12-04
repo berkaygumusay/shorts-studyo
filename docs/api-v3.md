@@ -24,7 +24,7 @@ uygulanırken yalnız **eklenebilir**.
 | POST | `X-Arayuz: 1` (yoksa 403). Gövdeli uçlarda `Content-Type: application/json`, gövde ≤ 64 KB (413); bilinmeyen alan 400. Gövdesiz uçlar (§3'te "gövde yok") gövdeyi okumaz |
 | Yöntem | Yalnız GET ve POST (v3'ün hepsi). Çerezli HEAD `/api/*` 405; öbür yöntemler 404 (`X-Arayuz` yoksa 403) |
 | Köken | `Host` `127.0.0.1:<port>`/`localhost:<port>`; `Origin` varsa aynı; `Sec-Fetch-Site` yalnız `same-origin`/`none` |
-| Kilit | Bütünlük kilidi varken `POST /api/oturum` dışındaki POST'lar 423; GET'ler sürer |
+| Kilit | Bütünlük kilidi varken `POST /api/oturum` dışındaki POST'lar 423; GET'ler sürer. Kalıcı işaret, varsayılan EEL kurulumunda `kanallar/easter-egg-lab/isler/.arayuz.kilitli` yolundadır |
 | Hata gövdesi | `{ "hata": "<Türkçe ileti>" }`; yalnız §4 uçları ayrıca `"kod"` verebilir (açık küme, §6; [VAR] uçları vermez). Örnek `hata.json` |
 | Kodlar | 400 geçersiz girdi · 403 oturum/köken · 404 yok · 405 · 409 çakışma · 413 · 416 aralık · 422 kural gereği reddedildi · 423 kilitli · 429 çok akış (20) · 500 · 507 disk < 2 GB (`konu`, `metin-onayla`, `surdur`) |
 | Ad biçimi | iş adı, keşif kimliği, v3 kimlikleri `^[a-z0-9][a-z0-9-]{0,63}$`; paket kimliği `yyyy-aa-gg-<ad>` |
@@ -184,7 +184,7 @@ Video: `GET /api/is/:ad/varyant/:kimlik/medya/video`.
 
 **Silme önizlemesi.** `GET /api/is/:ad/silme-onizleme` → `silme-onizleme.json`
 `{ad, baslik, ogeler: [{yol, tur: "dizin"|"dosya", boyut}], toplam_bayt, paket_var, uyari: string[]}`.
-`yol` proje köküne göre göreli yoldur (ör. `isler/<ad>`, `inceleme/<tarih>-<ad>`); `boyut` bayt (dizinlerde içerik toplamı; ölçülemezse `null`, `toplam_bayt` o zaman ölçülenlerin toplamıdır; yapılacaklar ve kuyruk girdileri dosya değil kayıt olarak silinir ve listede yer almaz). Önizleme hiçbir şeyi değiştirmez ve yalnız o an silinecekleri listeler. Silinenler: iş dizini, inceleme paketi ve paketin kanca varyantları, işin render ve medya önbellekleri, galeri ve özgünlük kayıtları, işe bağlı yapılacaklar ve kuyruk girdileri. Silinmeyenler: keşif kaydı, müzik kitaplığı, YouTube'a yüklenmiş videolar. `uyari` her zaman `"YouTube'a yüklenmiş videolar silinmez; yalnız bu bilgisayardaki kopyalar silinir"` metnini içerir; diğer uyarılar açık metindir (ör. keşif kaydının kaldığı, bitmiş işin konusunun taramada yeniden çıkmayacağı).
+`yol` proje köküne göre göreli yoldur (ör. `kanallar/easter-egg-lab/isler/<ad>`, `kanallar/easter-egg-lab/inceleme/<tarih>-<ad>`); `boyut` bayt (dizinlerde içerik toplamı; ölçülemezse `null`, `toplam_bayt` o zaman ölçülenlerin toplamıdır; yapılacaklar ve kuyruk girdileri dosya değil kayıt olarak silinir ve listede yer almaz). Önizleme hiçbir şeyi değiştirmez ve yalnız o an silinecekleri listeler. Silinenler: iş dizini, inceleme paketi ve paketin kanca varyantları, işin render ve medya önbellekleri, galeri ve özgünlük kayıtları, işe bağlı yapılacaklar ve kuyruk girdileri. Silinmeyenler: keşif kaydı, müzik kitaplığı, YouTube'a yüklenmiş videolar. `uyari` her zaman `"YouTube'a yüklenmiş videolar silinmez; yalnız bu bilgisayardaki kopyalar silinir"` metnini içerir; diğer uyarılar açık metindir (ör. keşif kaydının kaldığı, bitmiş işin konusunun taramada yeniden çıkmayacağı).
 
 **İş silme (`is_sil`).** `POST /api/is/:ad/sil` `{onay}` → 200 `{silindi: true, ad}` → `is-sil.json`. `onay` iş adının (`ad`, başlık değil) birebir aynısı olmalı; değilse 400 `kod: "onay_tutmadi"`. Geri alınamaz; çöp kutusu yoktur.
 - İş çalışıyorsa 409 `kod: "calisiyor"`; sırada bekliyorsa 409 `kod: "sirada"` (önce durdurulmalı ya da kuyruktan çıkmalı).
@@ -295,7 +295,7 @@ Tasarım: `docs/superpowers/specs/2026-11-30-cok-kanal-design.md`. Sunucu birden
 
 **`kanal.json` şeması (kesinleşen):**
 `{kimlik, ad, kullanici_adi: string|null, platformlar: ("youtube-shorts"|"instagram-reels")[], dil, diller: string[], uretim_turu: "kesit"|"animasyon", marka: {logo: <kanal klasörüne göreli yol>|null, renkler: {<ad>: "#RRGGBB"}}, yayin: {youtube_kanal_kimligi: string|null, sabit_hashtag: string[], kategori: string, cocuklara_ozel: boolean}, kesit?: {kokler: {isler, inceleme, kuyruk, kesif, islenen}}, animasyon?: {motor, araclar, profil, akis?: "bid"|"pa", siniflar?: {<sinif>: {program_adi, acik}}}}`. Bilinmeyen alan korunur ama kullanılmaz. Geçersiz `kanal.json` o kanalı listeden düşürür (sunucu açılışı düşmez; uyarı).
-- Easter Egg Lab: `kanallar/easter-egg-lab/kanal.json` (`uretim_turu: "kesit"`). **1. adımda dosyalar taşınmaz:** `kesit.kokler` bugünkü depo kökü yollarını gösterir (`isler`, `inceleme`, …), böylece motor, beceriler ve testler bozulmaz. Fiziksel taşıma (tasarımdaki `kanallar/easter-egg-lab/` altına) ayrı ve geri alınabilir bir adımdır (2 Ara, ana oturum kararı: sonraya).
+- Easter Egg Lab, `kanallar/easter-egg-lab/kanal.json` üzerinden `kesit` üretir. `kesit.kokler` değerleri depoya görelidir (ör. `kanallar/easter-egg-lab/isler`). Sunucu açılışta eski konum verisini denetler. İlgili `MOTOR_*` geçersiz kılmaları kendi köklerini bu denetimin dışında tutar.
 - Sabit hashtag, kategori ve çocuklara özel işareti `kanal.json > yayin`'dan, yayın dili `kanal.json > dil`'den okunur. `ayar.json` ortak motor ayarlarını ve YouTube kotasını taşır.
 
 **Kanal seçimi (her istek).** İstemci `X-Kanal: <kimlik>` başlığı gönderir. Başlık yoksa `ayar.json > varsayilan_kanal`, bu değer geçerli bir kanala karşılık gelmiyorsa listedeki ilk `kesit` kanalı seçilir. Kimlik `^[a-z0-9][a-z0-9-]{0,63}$` desenine uymalıdır. Geçersiz ya da bilinmeyen kimlik 404 `kod: "kanal_yok"` döner. Ortak uçlar başlığı yok sayar. Bu uçlar `/api/oturum`, `/api/yetenekler`, `/api/kanallar`, `/api/oncelik`, `/api/uretim`, `/api/ajan/modeller`, `/api/muzik*` ve `/api/youtube` ile onun hesap yönetimi alt uçlarıdır.
@@ -305,7 +305,7 @@ Tasarım: `docs/superpowers/specs/2026-11-30-cok-kanal-design.md`. Sunucu birden
 
 **Uçlar:**
 - `GET /api/kanallar` → `kanallar.json` `{varsayilan, kanallar: [{kimlik, ad, kullanici_adi, platformlar, dil, diller, uretim_turu, akis: "bid"|"pa"|null, logo: "/api/kanal/<kimlik>/logo"|null, renkler}]}`. Kesit kanallarında `akis: null`. Akışı belirtilmeyen sınıflı animasyon kanalında `akis: "bid"`. Geçerli varsayılan bulunamazsa `varsayilan: null`.
-- `GET /api/kanal/:kimlik/logo` → PNG/JPEG/SVG. Kimlik URL'den alınır. `kanal.json > marka.logo` kanal klasörüne, EEL'de depo köküne görelidir. Eksik, geçersiz veya bağlı dosya 404 döner.
+- `GET /api/kanal/:kimlik/logo` → PNG/JPEG/SVG. Kimlik URL'den alınır. `kanal.json > marka.logo` her kanal için kendi klasörüne görelidir. Eksik, geçersiz veya bağlı dosya 404 döner.
 - `GET /api/durum` gövdesine `kanal` (seçili kimlik).
 
 ### 4.24 Animasyon hattı — `animasyon_hatti` [B11]

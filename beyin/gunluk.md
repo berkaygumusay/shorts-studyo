@@ -2,6 +2,11 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-12-04 — [EEL] Kanal veri kökleri ve taşıma betiği
+
+- Python motoru ve Stüdyo varsayılanları `kanallar/easter-egg-lab/` altına geçti. İzli marka dosyaları ve iki şablon yer değiştirdi. Eski, iki konuma yayılmış veya yarım taşınmış veri açılışta hata veriyor.
+- `bin/eel_tasi.py` kuru denetim, aynı disk üzerinde taşıma ve bildirimden geri alma kiplerini sağlar. Ana deponun veri taşıması bekliyor. [EEL-T raporu](../.superpowers/codex/eel-tasi-rapor.md)
+
 ## 2026-12-04 — [PA] Kapı 3’ten sesli Instagram paketine
 
 - PA-4 ve PA-4b, `arka/is-sil` çalışma ağacında `f0301ad` üzerine tamamlandı. Kapı 3 yapımı sıraya alıyor. Hata sonrası sürdürme, tamamlanmış sesi koruyor. Sesli zamanlama yalnız `script/lines.json` dosyasına yazılıyor.

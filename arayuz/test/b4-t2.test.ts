@@ -15,7 +15,7 @@ import { Oturum } from "../src/oturum.js";
 import { OlayYayini, Rezervasyon, Sira } from "../src/sira.js";
 import { sunucuyuKur, type KesifArayuzu } from "../src/sunucu.js";
 import { IsKaydiSemasi, type IsKaydi } from "../src/tipler.js";
-import type { Kokler } from "../src/yollar.js";
+import { kokleriCoz, type Kokler } from "../src/yollar.js";
 
 const AD = "film";
 const PORT = 4318;
@@ -77,7 +77,7 @@ function beklet(etiket: string) {
 
 beforeEach(() => {
   kok = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "b4-t2-")));
-  k = { depo: kok, isler: path.join(kok, "isler"), inceleme: path.join(kok, "inceleme"), kuyruk: path.join(kok, "kuyruk"), kesif: path.join(kok, "kesif"), islenen: path.join(kok, "islenen.jsonl") };
+  k = kokleriCoz({ MOTOR_DEPO: kok });
   kesitKanaliYaz(k.depo);
   fs.mkdirSync(k.isler);
   sira = new Sira();

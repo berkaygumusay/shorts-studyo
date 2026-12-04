@@ -7,8 +7,11 @@
 # Asla yüklemez; onay vermez (onay yalnız insan: motor.sh onayla <id>).
 set -uo pipefail
 M="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-mkdir -p "$M/kuyruk"
-LOG="$M/kuyruk/oto-$(date +%Y%m%d-%H%M).log"
+KUYRUK="$(python3 -B "$M/bin/oyun.py" yol kuyruk)" || exit $?
+mkdir -p "$KUYRUK" || exit $?
+KUYRUK="$(cd "$KUYRUK" && pwd -P)" || exit $?
+export MOTOR_KUYRUK="$KUYRUK"
+LOG="$KUYRUK/oto-$(date +%Y%m%d-%H%M).log"
 exec >>"$LOG" 2>&1
 echo "== $(date -Is) tara"
 "$M/bin/tara.py" --n 8 --gun 4 --detay 60 || echo "tara hata $?"
@@ -28,5 +31,5 @@ echo "ajan komutu: $GTA6_OTO_KOMUT"
 echo "== $(date -Is) üretim"
 cd "$M"
 # shellcheck disable=SC2086
-flock -n "$M/kuyruk/.uretim-kilit" $GTA6_OTO_KOMUT "$(cat "$M/istemler/oto.md")" < /dev/null || echo "komut hata $?"
+flock -n "$KUYRUK/.uretim-kilit" $GTA6_OTO_KOMUT "$(cat "$M/istemler/oto.md")" < /dev/null || echo "komut hata $?"
 echo "== $(date -Is) bitti"

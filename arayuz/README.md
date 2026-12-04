@@ -6,7 +6,7 @@ izler. Sunucuda web istemcisi ya da statik sunum yoktur. Hattı aşamalı sürer
 
 1. **Konu seç.** Oyun adı -> tür -> tarama -> konu kartları. Bir kartı tıklamak motorun `onayla` adımıdır (insan kapısı 1).
 2. **Metni onayla.** Ajanın yazdığı metin senin görmenle dondurulur; bu onay ücretli sesi ve render'ı başlatır (insan kapısı 2).
-   Sonrası: ses, kurgu (ajan), `kur`, `kontrol`, `paket` -> `inceleme/<tarih>-<iş>/`. Hiçbir şey yüklenmez ya da gönderilmez.
+   Sonrası: ses, kurgu (ajan), `kur`, `kontrol`, `paket` -> `kanallar/easter-egg-lab/inceleme/<tarih>-<iş>/`. Hiçbir şey yüklenmez ya da gönderilmez.
 
 Ajan bir arayüzün arkasındadır ve **güvenilmezdir**: her çalışmanın öncesi ve sonrası korunan dosyalar karşılaştırılır.
 Ajan, Claude Agent SDK ile çalışan **gerçek ajandır** (aşağıda). Sahte ajan kipi kaldırıldı: sahte ajan yalnız test koduna aittir (`test/yardimci/sahte-ajan.ts`), ürün kodu onu içermez ve sunucu hiçbir ortam değişkeniyle ya da seçenekle ona geçmez.
@@ -23,7 +23,7 @@ Uygulama bu komutu kendisi çalıştırır (`./motor.sh masaustu`); elle başlat
 |---|---|
 | `ARAYUZ_AJAN` | kullanma. Boş ya da `gercek` zararsızdır (yok sayılır); başka dolu değer, sahte koşu ücretsiz sanılmasın diye başlatmayı "sahte ajan kipi kaldırıldı" iletisiyle reddeder. `ARAYUZ_SENARYO` da yok sayılır |
 | `ARAYUZ_PORT` | varsayılan 4317 |
-| `MOTOR_DEPO`, `MOTOR_ISLER`, `MOTOR_KUYRUK`, `MOTOR_INCELEME`, `MOTOR_KESIF`, `MOTOR_ISLENEN` | kökleri değiştirir (varsayılan: depo içinde `isler/`, `kuyruk/`, `inceleme/`, `kesif/`, `islenen.jsonl`) |
+| `MOTOR_DEPO`, `MOTOR_ISLER`, `MOTOR_KUYRUK`, `MOTOR_INCELEME`, `MOTOR_KESIF`, `MOTOR_ISLENEN`, `MOTOR_IZIN`, `MOTOR_MARKA` | depo ve EEL veri köklerini değiştirir. Varsayılan kökler `kanallar/easter-egg-lab/` altında |
 
 Başlayınca iki satır yazar: yarıda kalan iş/keşif sayıları ve **tek kullanımlık belirteç satırı** (biçim değişmez):
 
@@ -38,7 +38,7 @@ Belirteç yalnız belleğe ve bu satıra yazılır; dosyaya, günlüğe ya da AP
 `/api/...` uç noktaları `src/sunucu.ts`'tedir. Her yanıtta `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`.
 
 Önceki videolar (salt okunur): `GET /api/paketler`, `GET /api/paket/:kimlik`, `GET /api/paket/:kimlik/medya/:anahtar`
-(`video|paylas|kareler|kanca`, Range destekli). `inceleme/<yyyy-aa-gg>-<ad>/` altındaki, uygulamanın bir işine ait olmayan
+(`video|paylas|kareler|kanca`, Range destekli). `kanallar/easter-egg-lab/inceleme/<yyyy-aa-gg>-<ad>/` altındaki, uygulamanın bir işine ait olmayan
 (`paket` alanı aynı gerçek yolu göstermeyen) paketleri listeler; bağ ve sert bağ reddedilir, hiçbir uç yazmaz. `YAYIN.md`
 bölümleri eksik ya da bozuksa `yayin: null` döner (uydurma yok); metinler güvenilmez ajan çıktısıdır.
 
@@ -140,15 +140,15 @@ süreç grubundan kaçan bir torun süreç, kapanış dizisi tarafından görül
   Belirteç `POST /api/oturum` (`{"belirtec": ...}`) ile değiştirilir; bu tek uç çerez ve kilit aramaz
   (yalnız `POST` + tam yol), Host/Origin/`Sec-Fetch-Site`, `X-Arayuz`, JSON ve 64 KB kurallarını aynen uygular.
 - **`X-Arayuz: 1` başlığı + JSON.** Her POST bu başlığı ve `Content-Type: application/json` ister; basit form gönderimi geçmez.
-- **Tek örnek kilidi.** `isler/.arayuz.kilit` (pid içerir). Aynı köklerde ikinci sunucu başlamaz ve hiçbir işin durumunu
+- **Tek örnek kilidi.** `kanallar/easter-egg-lab/isler/.arayuz.kilit` (pid içerir). Aynı köklerde ikinci sunucu başlamaz ve hiçbir işin durumunu
   değiştirmez; ölü pid'li bayat kilit güvenle yenilenir. Kilit kapanışta silinir.
-- **Bütünlük kapısı ve kilit.** Ajan çalışırken motorun kendisi (`bin/`, `montaj/`, `istemler/`, `ayar.json`, `motor.sh`, `izin/`,
+- **Bütünlük kapısı ve kilit.** Ajan çalışırken motorun kendisi (`bin/`, `montaj/`, `istemler/`, `ayar.json`, `motor.sh`, `kanallar/easter-egg-lab/izin/`,
   `arayuz/` …), depo kökünün girdi listesi ve kökteki düzey dosyalar (yeni `pyproject.toml` gibi), motorun PATH'inde
   çalıştırdığı araçlar (`bash`, `python3`, `uv`, `ffmpeg`, `ffprobe`, `yt-dlp`, `node`, `npm`, `npx`) ve PATH dizinlerinin girdi
   listesi (öne yeni bir ikili konması) ile işin onaylı metni / çekim tablosu korunur. Biri değişirse iş `hata` olur ve sunucu
   **kilitlenir**: durum `kilitli: true`, `POST /api/oturum` dışındaki tüm POST'lar 423. Keşif ajanının izinli tek yolu kendi olay günlüğüdür: onun her
   ihlali de kilitler. Ajan başka bir işin dosyasına dokunduysa o iş de `kurcalandi` + `hata` olur.
-  Kilit **kalıcıdır**: `isler/.arayuz.kilitli` (`{neden, zaman}`) yazılır ve sunucu, korunan dosyaları denetleyip bu dosyayı
+  Kilit **kalıcıdır**: `kanallar/easter-egg-lab/isler/.arayuz.kilitli` (`{neden, zaman}`) yazılır ve sunucu, korunan dosyaları denetleyip bu dosyayı
   elle silene kadar yeniden **açılmaz**.
 - **Kapanış.** SIGINT/SIGTERM'de çalışan iş iptal edilir (motor süreç grupları öldürülür; çöküşten kalan artık gruplar açılışta, yalnız kimliği doğrulanırsa öldürülür), bekleyen işler düşürülür, kuyruğun
   boşalması en çok 10 sn beklenir. Kuyrukta (`sirada`) ya da çalışırken kalan işler yeniden açılışta `yarida` olur ve sürdürülebilir.

@@ -54,7 +54,7 @@ beforeEach(() => {
     fs.mkdirSync(hedef);
     fs.copyFileSync(path.join(DEPO, "kanallar", kimlik, "kanal.json"), path.join(hedef, "kanal.json"));
   }
-  for (const [kimlik, logo] of [["before-it-drops", BID_LOGO], ["plak-arkasi", PA_LOGO]] as const) {
+  for (const [kimlik, logo] of [["before-it-drops", BID_LOGO], ["easter-egg-lab", LOGO], ["plak-arkasi", PA_LOGO]] as const) {
     const hedef = path.join(kanallar, kimlik, logo);
     fs.mkdirSync(path.dirname(hedef), { recursive: true });
     fs.copyFileSync(path.join(DEPO, "kanallar", kimlik, logo), hedef);
@@ -87,9 +87,10 @@ describe("§4.23 kanal seçimi", () => {
     expect(uyari).not.toHaveBeenCalled();
     expect(varsayilanKanal?.kimlik).toBe("easter-egg-lab");
     if (varsayilanKanal?.uretim_turu !== "kesit") throw new Error("varsayılan kesit kanalı bulunamadı");
+    const eel = path.join(DEPO, "kanallar", "easter-egg-lab");
     expect(kanalKokleri(varsayilanKanal, DEPO)).toEqual({
-      depo: DEPO.replace(/\/$/, ""), isler: path.join(DEPO, "isler"), inceleme: path.join(DEPO, "inceleme"),
-      kuyruk: path.join(DEPO, "kuyruk"), kesif: path.join(DEPO, "kesif"), islenen: path.join(DEPO, "islenen.jsonl"),
+      depo: DEPO.replace(/\/$/, ""), isler: path.join(eel, "isler"), inceleme: path.join(eel, "inceleme"),
+      kuyruk: path.join(eel, "kuyruk"), kesif: path.join(eel, "kesif"), islenen: path.join(eel, "islenen.jsonl"),
     });
   });
 
@@ -129,9 +130,6 @@ describe("§4.23 kanal seçimi", () => {
     const bozuk = path.join(kanallar, "bozuk");
     fs.mkdirSync(bozuk);
     fs.writeFileSync(path.join(bozuk, "kanal.json"), "{");
-    const logo = path.join(depo, LOGO);
-    fs.mkdirSync(path.dirname(logo), { recursive: true });
-    fs.copyFileSync(path.join(DEPO, LOGO), logo);
     baslat();
     const r = await istek("/api/kanallar", "../yok");
     expect(r.status).toBe(200);
@@ -217,8 +215,10 @@ describe("§4.23 kanal seçimi", () => {
   });
 
   it("başlangıç kökleriyle uyuşmayan kesit kanalını reddeder", async () => {
+    kanalYaz(kanallar, "ayni", { ...KESIT, kimlik: "ayni" });
     kanalYaz(kanallar, "ikinci", { ...KESIT, kimlik: "ikinci", kesit: { kokler: { ...KESIT.kesit.kokler, isler: "baska/isler" } } });
     baslat();
+    expect((await istek("/api/durum", "ayni")).status).toBe(200);
     const r = await istek("/api/is/ornek", "ikinci");
     expect(r.status).toBe(409);
     expect(await r.json()).toMatchObject({ kod: "kanal_desteklenmiyor" });
@@ -271,11 +271,85 @@ describe("§4.23 kanal seçimi", () => {
   });
 });
 
+describe("EEL açılış koruması", () => {
+  const eelKoku = "kanallar/easter-egg-lab";
+  function veriYaz(goreli: string): void {
+    const yol = path.join(depo, goreli);
+    fs.mkdirSync(path.dirname(yol), { recursive: true });
+    fs.writeFileSync(yol, "{}\n");
+  }
+
+  it.each([
+    ["isler/deneme/is.json", "MOTOR_ISLER"],
+    ["inceleme/deneme/paket.json", "MOTOR_INCELEME"],
+    ["kesif/deneme.json", "MOTOR_KESIF"],
+    ["kuyruk/rdr2/onaylanan.jsonl", "MOTOR_KUYRUK"],
+    ["islenen.jsonl", "MOTOR_ISLENEN"],
+    ["izin/izinler.jsonl", "MOTOR_IZIN"],
+  ])("eski %s ile yazmadan durur, yalnız ilgili ortam ayarıyla açılır", (eski, ayar) => {
+    veriYaz(eski);
+    expect(() => baslat({ MOTOR_MARKA: path.join(kok, "marka") })).toThrow(/^EEL verisi eski konumda; önce python3 bin\/eel_tasi\.py --kuru, sonra --uygula/);
+    expect(fs.existsSync(path.join(depo, eelKoku))).toBe(false);
+    expect(() => baslat({ [ayar]: path.join(kok, "gecici-kok") })).not.toThrow();
+  });
+
+  it("boş eski islenen.jsonl veri sayılmaz (taşıma betiğiyle aynı kural)", () => {
+    fs.writeFileSync(path.join(depo, "islenen.jsonl"), "");
+    expect(() => baslat({ MOTOR_MARKA: path.join(kok, "marka") })).not.toThrow();
+  });
+
+  it("farklı köklerde olsa da iki konumdaki veriyi bildirir", () => {
+    veriYaz("izin/izinler.jsonl");
+    veriYaz(`${eelKoku}/kesif/deneme.json`);
+    expect(() => baslat()).toThrow(/^EEL verisi iki konumda; eski ve yeni kökü elle karşılaştır/);
+  });
+
+  it.each(["uygulanıyor", "geri alınıyor"])("yarım taşıma (%s) veri bulunmasa bile açılışı engeller", (durum) => {
+    const yol = path.join(depo, eelKoku, ".tasima.json");
+    fs.mkdirSync(path.dirname(yol), { recursive: true });
+    fs.writeFileSync(yol, JSON.stringify({ durum }));
+    expect(() => baslat()).toThrow(expect.objectContaining({ message: expect.stringContaining(`Denetlenen depo (MOTOR_DEPO): ${depo}`) }));
+    expect(() => baslat()).toThrow(/EEL taşıması yarım kaldı.*eel_tasi\.py --geri/);
+    expect(() => baslat({ MOTOR_ISLER: path.join(kok, "i"), MOTOR_INCELEME: path.join(kok, "n"),
+      MOTOR_KUYRUK: path.join(kok, "k"), MOTOR_KESIF: path.join(kok, "e"), MOTOR_ISLENEN: path.join(kok, "s"),
+      MOTOR_IZIN: path.join(kok, "z") })).not.toThrow();
+  });
+
+  it("taşıma örnek kilidi alınırken başlarsa açılışı durdurur ve kilidi bırakır", () => {
+    const yol = path.join(depo, eelKoku, ".tasima.json");
+    const kilit = path.join(depo, eelKoku, "isler", ".arayuz.kilit");
+    const bagla = fs.linkSync;
+    vi.spyOn(fs, "linkSync").mockImplementation((kaynak, hedef) => {
+      bagla(kaynak, hedef);
+      if (hedef === kilit) fs.writeFileSync(yol, JSON.stringify({ durum: "uygulanıyor" }));
+    });
+    expect(() => baslat()).toThrow(/EEL taşıması yarım kaldı/);
+    expect(fs.existsSync(kilit)).toBe(false);
+  });
+
+  it("eski izli şablonlar varken yeni yerleşimde açılır", () => {
+    veriYaz("kuyruk/ONAY.md");
+    veriYaz("izin/SABLON.md");
+    veriYaz(`${eelKoku}/islenen.jsonl`);
+    fs.writeFileSync(path.join(depo, eelKoku, ".tasima.json"), JSON.stringify({ durum: "tamamlandı" }));
+    baslat();
+    expect(u?.k.isler).toBe(path.join(depo, eelKoku, "isler"));
+    expect(fs.existsSync(path.join(depo, "isler"))).toBe(false);
+  });
+
+  it("EEL kanal dizini sembolik bağsa bağın hedefinde iş dizini açmaz", () => {
+    const hedef = path.join(kok, "baska-kanal");
+    fs.mkdirSync(hedef);
+    fs.mkdirSync(path.join(depo, "kanallar"));
+    fs.symlinkSync(hedef, path.join(depo, eelKoku));
+    expect(() => baslat()).toThrow(/EEL kökü sembolik bağ/);
+    expect(fs.readdirSync(hedef)).toEqual([]);
+  });
+});
+
 describe("kanal logosu", () => {
-  it("EEL logo yolunu depo kökünden, diğer kanalları kendi klasöründen çözer", async () => {
-    const logo = path.join(depo, LOGO);
-    fs.mkdirSync(path.dirname(logo), { recursive: true });
-    fs.copyFileSync(path.join(DEPO, LOGO), logo);
+  it("EEL logo yolunu diğer kanallar gibi kendi klasöründen çözer", async () => {
+    const logo = path.join(kanallar, "easter-egg-lab", LOGO);
     const bid = path.join(kanallar, "before-it-drops");
     const tanim = JSON.parse(fs.readFileSync(path.join(bid, "kanal.json"), "utf8"));
     kanalYaz(kanallar, "before-it-drops", { ...tanim, marka: { logo: "logo.svg" } });

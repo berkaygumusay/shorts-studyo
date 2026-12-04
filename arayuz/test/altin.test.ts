@@ -303,7 +303,9 @@ describe("üretim koşusu: tam diziler", () => {
   const ortak = {
     komut: "motor.sh",
     cwd: ".",
-    env: { MOTOR_INCELEME: "inceleme", MOTOR_ISLENEN: "islenen.jsonl", MOTOR_ISLER: "isler", MOTOR_KESIF: "kesif", MOTOR_KUYRUK: "kuyruk", PYTHONDONTWRITEBYTECODE: "1" },
+    env: { MOTOR_INCELEME: "inceleme", MOTOR_ISLENEN: "islenen.jsonl", MOTOR_ISLER: "isler",
+      MOTOR_IZIN: "kanallar/easter-egg-lab/izin", MOTOR_KESIF: "kesif", MOTOR_KUYRUK: "kuyruk",
+      MOTOR_MARKA: "kanallar/easter-egg-lab/marka", PYTHONDONTWRITEBYTECODE: "1" },
   };
 
   it("motor çağrıları: sıra, argv, cwd ve ortam (PATH hariç) tam eşit", async () => {

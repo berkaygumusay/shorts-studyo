@@ -18,7 +18,8 @@ Tarama satırı biçimi (tara.py yazar; her satır bir aday, JSON Lines):
   Zorunlu anahtar eksikse betik hiçbir şey yazmadan, satırı ve anahtarı söyleyerek 1 ile çıkar.
 "oyun" ve "tur" satırdan dogrulama.json'a, oradan onaylanan.jsonl'a taşınır (topla bunları isler/<iş>/is.json'a yazar).
 
-Kullanım: dogrula.py [--oyun AD] [--tarama kuyruk/tarama-X.jsonl] [--ek-kaynak aday_id=url ...]
+Kullanım: dogrula.py [--oyun AD] [--tarama DOSYA] [--ek-kaynak aday_id=url ...]
+Kuyruk ve iş köklerini `python3 bin/oyun.py yol kuyruk` ve `python3 bin/oyun.py yol isler` gösterir.
           dogrula.py --onayla aday_id   (yalnız insan çalıştırır; dizin kimlikten çıkar, onaylanan.jsonl'a ekler)
 """
 import argparse
@@ -42,13 +43,6 @@ def kanal_sayisi(videolar):
     kayıttaki hiçbir videoda kimlik yoksa (eski taramalar) farklı kanal adları."""
     kimlikler = {v["kanal_kimligi"] for v in videolar if v.get("kanal_kimligi")}
     return len(kimlikler) if kimlikler else len({v["kanal"] for v in videolar})
-
-
-def goster(yol, kok):
-    try:
-        return "kuyruk/" + str(yol.relative_to(kok))
-    except ValueError:
-        return str(yol)
 
 
 def satir_dogrula(i, s):
@@ -75,6 +69,7 @@ def main():
     ap.add_argument("--onayla")
     ap.add_argument("--not", dest="onay_notu", default="kullanıcı onayı")
     a = ap.parse_args()
+    oyunmod.eel_verisini_denetle()
     kok = oyunmod.kuyruk_koku()
     try:
         if a.onayla:
@@ -98,7 +93,7 @@ def main():
             f.write(json.dumps(kayit, ensure_ascii=False) + "\n")
         durum[a.onayla]["durum"] = "onaylandi"
         durum_yolu.write_text(json.dumps(durum, ensure_ascii=False, indent=1))
-        print(f"onaylandı: {a.onayla} -> {goster(K / 'onaylanan.jsonl', kok)} (sonraki: motor.sh topla {a.onayla})")
+        print(f"onaylandı: {a.onayla} -> {K / 'onaylanan.jsonl'} (sonraki: motor.sh topla {a.onayla})")
         return
 
     tarama = Path(a.tarama) if a.tarama else son_tarama(K)

@@ -3,12 +3,25 @@
 set -euo pipefail
 M="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 B="$M/bin"
-ISLER="${MOTOR_ISLER:-$M/isler}"   # iş kökü; boş değer = ayarsız (bin/oyun.py isler_koku ile aynı kural)
+yol() { python3 -B "$B/oyun.py" yol "$@"; }
+paketle() { MOTOR_ISLER="$ISLER" "$M/masaustu/paketle.sh" "$@"; }
 # Transkript betiği (kelime zamanları): GTA6_TRANSKRIPT ortam değişkeni ya da ayar.json > transkript.betik.
 # Arayüz: python <betik> <ses|video> --out <dizin> --dil <kod>  ->  <dizin>/<ad>.json (kelime zamanlı), .srt, .txt
 WHISPER="${GTA6_TRANSKRIPT:-$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("transkript",{}).get("betik",""))' "$M/ayar.json" 2>/dev/null || true)}"
 [ -z "$WHISPER" ] || case "$WHISPER" in /*) ;; *) WHISPER="$M/$WHISPER" ;; esac
 komut="${1:-yardim}"; shift || true
+case "$komut" in
+  sik|zaman|kare|kur|taslak|ses-yeniden|kontrol|izin|muzik-gecici|paket|sunucu)
+    ISLER="$(yol isler)" ;;
+  arayuz|masaustu)
+    # npm ve open çalışma dizinini değiştirebilir; verilen kökleri çağıranın dizinine bağla.
+    for ad in MOTOR_DEPO MOTOR_ISLER MOTOR_KUYRUK MOTOR_INCELEME MOTOR_KESIF MOTOR_ISLENEN MOTOR_IZIN MOTOR_MARKA; do
+      deger="${!ad-}"
+      case "$deger" in ""|/*) ;; *) export "$ad=$PWD/$deger" ;; esac
+    done
+    if [ -n "${MOTOR_DEPO:-}" ]; then ISLER="$(yol isler "--depo=$MOTOR_DEPO")"
+    else ISLER="$(yol isler)"; fi ;;
+esac
 
 [ -n "$WHISPER" ] || WHISPER="$B/transkript.py"   # paketle gelen varsayılan (faster-whisper)
 
@@ -103,7 +116,7 @@ case "$komut" in
              fi
              exec npm --prefix "$M/arayuz" run basla -- "$@" ;;   # native uygulamanın başlattığı yerel sunucu (127.0.0.1)
   masaustu)  [ -e "$ISLER/.arayuz.kilitli" ] && { echo "arayuz kilitli: $ISLER/.arayuz.kilitli dosyasını incele, sil, sonra aç" >&2; exit 1; }
-             APP="$("$M/masaustu/paketle.sh" --uygulama-yolu)"
+             APP="$(paketle --uygulama-yolu)"
              kp=""; acik=0
              if [ -f "$ISLER/.arayuz.kilit" ]; then   # sunucu açıksa derleme yapma (bütünlük kapısı); var olan uygulama açılır
                kp=$(tr -dc '0-9' < "$ISLER/.arayuz.kilit" 2>/dev/null || true)
@@ -113,7 +126,7 @@ case "$komut" in
                [ -d "$APP" ] || { echo "arayuz açık (pid $kp); önce kapat" >&2; exit 1; }
                echo "arayuz açık (pid $kp); derleme atlandı" >&2
              else
-               "$M/masaustu/paketle.sh" --guncel-mi || "$M/masaustu/paketle.sh" || exit 1
+               paketle --guncel-mi || paketle || exit 1
              fi
              ek=()
              while IFS= read -r ad; do
@@ -122,7 +135,8 @@ case "$komut" in
              exec open ${ek[@]+"${ek[@]}"} "$APP" ;;   # yerli macOS uygulaması (Shorts Stüdyo); sunucuyu kendisi başlatır
   kimlik)    "$B/oyun.py" kimlik "$@" ;;                            # oyun slug'ı / kuyruk dizini / aday kimliği (tek JSON satırı)
   oto)       exec "$M/zamanlayici/calistir.sh" "$@" ;;             # tara+dogrula; GTA6_AJAN/GTA6_OTO_KOMUT varsa ajanla üretim (taslak)
-  durum)     echo "== onay kuyruğu"; sed -n '1,40p' "$M/kuyruk/ONAY.md" 2>/dev/null || echo "(yok)"
-             echo "== inceleme"; ls -1 "$M/inceleme" 2>/dev/null ;;
+  durum)     KUYRUK="$(yol kuyruk)"; INCELEME="$(yol inceleme)"
+             echo "== onay kuyruğu"; sed -n '1,40p' "$KUYRUK/ONAY.md" 2>/dev/null || echo "(yok)"
+             echo "== inceleme"; ls -1 "$INCELEME" 2>/dev/null ;;
   *) sed -n '/## Komutlar/,/## İnsan kapıları/p' "$M/docs/REFERANS.md" 2>/dev/null || echo "kullanım: motor.sh tara|dogrula|onayla|topla|sik|zaman|kare|kur|kontrol|izin|muzik-gecici|paket|bitir|sunucu|arayuz|masaustu|kimlik|oto|durum" ;;
 esac

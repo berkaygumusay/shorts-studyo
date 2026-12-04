@@ -3,7 +3,7 @@
 Tek fikir: **siyah zemin, beyaz form, tek vurgu rengi.** Laboratuvar / numune etiketi ciddiyeti; gradyan, parlak 3D,
 "AI" estetiği ve yaygın web fontları yok.
 
-## Marka (logo ve kanal kapağı) — `marka/`
+## Marka (logo ve kanal kapağı) — `kanallar/easter-egg-lab/marka/`
 
 - **Logo A1 "Specimen contour":** siyah zeminde kalın, eşit beyaz konturlu siyah bir yumurta; üzerinde düzensiz,
   asimetrik beyaz lekeler (bilinen oyun yumurtalarına benzemesin diye); altında 45° kesik köşeli ağır "LAB".
@@ -11,7 +11,7 @@ Tek fikir: **siyah zemin, beyaz form, tek vurgu rengi.** Laboratuvar / numune et
 - **Kapak K3:** siyah zemin, ortada "EASTER EGG LAB", ince yatay çizgi ve köşe kesim işaretleri; yazı 1546×423 güvenli alanda.
 - Renkler: siyah `#000000`, beyaz `#FFFFFF`. Sarı yalnız denemelerde.
 - **Font yok:** harfler görsel modeli tarafından çizildi; yeni metin gerekirse elle vektörlenmeli ya da lisansı okunmuş açık bir font seçilmeli.
-- Üretim: Codex CLI yerleşik görsel üretimi + yerel Python/PIL işleme. İstemler ve tüm adaylar `marka/logo/tur*/`, `marka/kapak/tur*/`. Ayrıntı: `marka/README.md`.
+- Üretim: Codex CLI yerleşik görsel üretimi + yerel Python/PIL işleme. İstemler ve tüm adaylar `kanallar/easter-egg-lab/marka/logo/tur*/`, `kanallar/easter-egg-lab/marka/kapak/tur*/`. Ayrıntı: `kanallar/easter-egg-lab/marka/README.md`.
 
 ## Video görünümü — tek kaynak `ayar.json > stil`
 

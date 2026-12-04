@@ -30,7 +30,6 @@ Son güncelleme: 2026-12-02 (ilk YouTube Shorts ve TikTok denetimlerinin kapanı
 ```
 Easter Egg Lab/                ← depo kökü (git: github.com/berkaygumusay/shorts-studyo, özel)
 ├── beyin/                     ← BURASI: projenin hafızası (bu belge)
-├── marka/                     ← logo ve kanal kapağı (son dosyalar + üretim istemleri)
 ├── AGENTS.md / CLAUDE.md      ← ajan kuralları (beyin/'e yönlendirir)
 ├── motor.sh, bin/, montaj/    ← video motoru (Python + ffmpeg)
 ├── arayuz/                    ← yerel sunucu (Node/TypeScript, Hono) + gerçek Claude ajanı
@@ -39,7 +38,8 @@ Easter Egg Lab/                ← depo kökü (git: github.com/berkaygumusay/sh
 ├── ayar.json                  ← motorun ve görünümün tek ayar dosyası
 ├── docs/                      ← API sözleşmesi (api-v3.md), başvuru, plan ve kararlar
 ├── tests/                     ← Python testleri ve duman testi
-├── isler/ kesif/ kuyruk/ inceleme/  ← ÇALIŞMA VERİSİ (git dışı): işler, keşifler, onay kuyruğu, bitmiş paketler
+├── kanallar/easter-egg-lab/   ← EEL kanal tanımı ve marka/
+│   └── isler/ kesif/ kuyruk/ inceleme/  ← işler, keşifler, onay kuyruğu, bitmiş paketler
 └── arsiv/                     ← yerel çalışma arşivi (git dışı): Plan 3 ekran görüntüleri, Codex brifleri
 ```
 

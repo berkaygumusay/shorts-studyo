@@ -156,7 +156,8 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono<KanalBaglami> {
   const { kok: kanallarKoku, kanallar, varsayilanKanal } = b.kanallar ?? kanallariOku(b.k.depo);
   const kanalHaritasi = new Map(kanallar.map((kanal) => [kanal.kimlik, kanal]));
   const gercekDepo = gercekYol(b.k.depo);
-  const acilisKokleri = Object.entries(b.k).map(([ad, yol]) => [ad as keyof Kokler, gercekYol(yol)] as const);
+  const kesitKokleri = ["depo", "isler", "kuyruk", "inceleme", "kesif", "islenen"] as const;
+  const acilisKokleri = kesitKokleri.map((ad) => [ad, gercekYol(b.k[ad])] as const);
   const desteklenenKesitler = kanallar.filter((kanal) => {
     if (kanal.uretim_turu !== "kesit") return false;
     if (kanal === varsayilanKanal) return true;
@@ -314,7 +315,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono<KanalBaglami> {
     varsayilan: varsayilanKanal?.kimlik ?? null,
     kanallar: kanallar.map((kanal) => {
       const { kimlik, ad, kullanici_adi, platformlar, dil, diller, uretim_turu, marka } = kanal;
-      const logo = kanalLogoDosyasi(kanalLogoKoku(kanal, gercekDepo, kanallarKoku), marka.logo);
+      const logo = kanalLogoDosyasi(kanalLogoKoku(kanal, kanallarKoku), marka.logo);
       const akis = kanal.uretim_turu === "animasyon" ? akisTuru(kanal) : null;
       return { kimlik, ad, kullanici_adi, platformlar, dil, diller, uretim_turu, akis,
         logo: logo === null ? null : `/api/kanal/${kimlik}/logo`, renkler: marka.renkler };
@@ -324,7 +325,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono<KanalBaglami> {
   app.get("/api/kanal/:kimlik/logo", (c) => {
     const kanal = kanalHaritasi.get(c.req.param("kimlik"));
     if (kanal === undefined) throw new Bulunamadi("kanal logosu bulunamadı");
-    return kanalLogoYaniti(kanalLogoKoku(kanal, gercekDepo, kanallarKoku), kanal.marka.logo, c.req.header("range"));
+    return kanalLogoYaniti(kanalLogoKoku(kanal, kanallarKoku), kanal.marka.logo, c.req.header("range"));
   });
 
   const animasyonKanali = (c: Context<KanalBaglami>) => {

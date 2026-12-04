@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""İNCELEME PAKETİ adımı: yayına hazır ama YÜKLENMEMİŞ paket -> motor/inceleme/<tarih>-<ad>/.
+"""İNCELEME PAKETİ: yüklenmemiş paket -> <inceleme kökü>/<tarih>-<ad>/.
 
 İçerik: video (tam kalite), <ad>-paylas.mp4 (720p, < 30 MB), kanca klipleri (varsa), KONTROL.md, kontrol kareleri,
 YAYIN.md (3 başlık önerisi, açıklama taslağı, sabit yorum önerisi, etiketler). Açıklamadaki künye bloğu
@@ -24,7 +24,6 @@ import gecici_muzik
 import oyun as oyunmod
 
 BIN = Path(__file__).resolve().parent
-MOTOR = BIN.parent
 ILK_MAXRATE = ("5M", "10M")     # paylaşım kopyası: önce bu (maxrate, bufsize)
 AZAMI_MB = 30                   # paylaşım kopyası bunun altında kalmalı
 
@@ -167,6 +166,7 @@ def main():
     ap.add_argument("is_klasoru")
     ap.add_argument("--tarih", type=dt.date.fromisoformat, default=dt.date.today())
     a = ap.parse_args()
+    oyunmod.eel_verisini_denetle()
     tarih = a.tarih.isoformat()
     J = Path(a.is_klasoru).resolve()
     T = json.loads((J / "cekimler.json").read_text())
@@ -215,7 +215,10 @@ def main():
         kopyala(J / "kontrol" / "kare-0.2.png", kk / "kare-0.2.png")
 
     izin = {}
-    ip = MOTOR / "izin" / "izinler.jsonl"
+    ip = oyunmod.izin_koku() / "izinler.jsonl"
+    sablon = ip.with_name("SABLON.md")
+    if sablon.is_relative_to(BIN.parent):
+        sablon = sablon.relative_to(BIN.parent)
     if ip.exists():
         for x in ip.read_text().splitlines():
             if x.strip():
@@ -226,7 +229,7 @@ def main():
                              f"istendi {izin[s['url']]['istek_tarihi']}, cevap: {izin[s['url']].get('cevap') or 'yok'}")
         for s in T["kaynaklar"].values())
     md = [f"# YAYIN — {ad} (YÜKLENMEDİ; kullanıcı onayı bekler)", "",
-          f"- **İzin durumu:** {izin_satir}  (şablon: `motor/izin/SABLON.md`, metin: `bin/izin.py mesaj <iş>`; "
+          f"- **İzin durumu:** {izin_satir}  (şablon: `{sablon}`, metin: `bin/izin.py mesaj <iş>`; "
           "motor mesaj göndermez)",
           f"- Video: `{ad}.mp4` · paylaşım kopyası: `{paylas.name}` ({mb:.1f} MB)",
           f"- Kanca klipleri: `kancalar/` ({', '.join(p.name for p in sorted(kanca_dir.glob('*.mp4'))) if kanca_dir.exists() else 'yok'})"]

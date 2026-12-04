@@ -34,8 +34,9 @@ Son güncelleme: **2026-12-04**. `main` = GitHub `berkaygumusay/shorts-studyo` (
 
 ## Açık öneriler / küçük işler
 
+- EEL veri yolları kanal altına alındı. Ana deponun verisi için taşıma öncesi `python3 bin/eel_tasi.py --kuru` incelemesi bekliyor. [EEL-T raporu](../.superpowers/codex/eel-tasi-rapor.md)
 - Eskiyen kanca varyantını kayıtlı sesle ücretsiz yenileme ucu (`POST /api/is/:ad/varyant/:kimlik/yenile`) — onay bekliyor.
-- `isler/bigfoot` kaynak bağlantıları kırık (eski Desktop yolu); yeniden render gerekmedikçe dokunma (kullanıcı kararı).
+- Bigfoot işinin kaynak bağlantıları eski Desktop yolunu gösteriyor. Yeniden render gerekmedikçe dokunma (kullanıcı kararı).
 
 ## Bilinen ortam durumu
 

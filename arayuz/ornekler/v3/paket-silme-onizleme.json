@@ -2,7 +2,7 @@
  "kimlik": "2026-11-21-ornek",
  "ad": "ornek",
  "ogeler": [
-  { "yol": "inceleme/2026-11-21-ornek", "tur": "dizin", "boyut": 48000000 }
+  { "yol": "kanallar/easter-egg-lab/inceleme/2026-11-21-ornek", "tur": "dizin", "boyut": 48000000 }
  ],
  "toplam_bayt": 48000000,
  "uyari": [

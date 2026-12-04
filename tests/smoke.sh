@@ -49,18 +49,30 @@ HOME="$H" "$M/ajan-kur.sh" codex >/dev/null 2>&1; grep -qx mine "$H/.codex/skill
 gec "ajan-kur.sh install / remove / no overwrite"
 
 # scheduler presets: fake agents + fake scan, check the prompt arrives as the single last argument
-R="$T/repo"; cp -a "$M" "$R"; rm -f "$R"/kuyruk/oto-*.log
+R="$T/repo"; mkdir -p "$R/bin" "$R/zamanlayici" "$R/istemler"
+cp "$M/motor.sh" "$R/"
+cp "$M/bin/oyun.py" "$R/bin/"
+cp "$M/zamanlayici/calistir.sh" "$R/zamanlayici/"
+cp "$M/istemler/oto.md" "$R/istemler/"
+K="$R/kanallar/easter-egg-lab/kuyruk"
 printf '#!/bin/sh\necho stub\n' > "$R/bin/tara.py"; cp "$R/bin/tara.py" "$R/bin/dogrula.py"
+chmod +x "$R/bin/tara.py" "$R/bin/dogrula.py"
 mkdir -p "$T/bin"
+# Ajan yönlendirmesi için flock taklidi. Gerçek kilit mekanizması bu testin dışında.
+printf '#!/bin/sh\n[ "$1" = -n ] || exit 2\n: > "$2"\nshift 2\nexec "$@"\n' > "$T/bin/flock"
+chmod +x "$T/bin/flock"
 for a in claude codex agy; do
   printf '#!/bin/sh\nfor x; do son="$x"; done\nprintf "%%s|%%s\\n" "%s" "$(printf "%%s" "$son" | head -1)"\n' "$a" > "$T/bin/$a"; chmod +x "$T/bin/$a"
 done
 for a in claude:claude codex:codex antigravity:agy; do
-  rm -f "$R"/kuyruk/oto-*.log
+  rm -f "$K"/oto-*.log
   PATH="$T/bin:$PATH" GTA6_AJAN="${a%%:*}" "$R/motor.sh" oto
-  grep -q "^${a##*:}|İŞÇİ KOŞUSU" "$R"/kuyruk/oto-*.log || dus "preset ${a%%:*}"
+  grep -q "^${a##*:}|İŞÇİ KOŞUSU" "$K"/oto-*.log || dus "preset ${a%%:*}"
+  [ -f "$K/.uretim-kilit" ] && [ ! -e "$R/kuyruk" ] || dus "scheduler queue root"
 done
-rm -f "$R"/kuyruk/oto-*.log; PATH="$T/bin:$PATH" GTA6_AJAN= "$R/motor.sh" oto; grep -q 'atlandı' "$R"/kuyruk/oto-*.log || dus "no agent -> skip"
+rm -f "$K"/oto-*.log; PATH="$T/bin:$PATH" GTA6_AJAN= "$R/motor.sh" oto; grep -q 'atlandı' "$K"/oto-*.log || dus "no agent -> skip"
 if PATH="$T/bin:$PATH" GTA6_AJAN=bogus "$R/motor.sh" oto; then dus "unknown agent should fail"; fi
+(cd "$T" && PATH="$T/bin:$PATH" MOTOR_KUYRUK=ozel GTA6_AJAN=codex "$R/motor.sh" oto)
+[ -f "$T/ozel/.uretim-kilit" ] && grep -q '^codex|İŞÇİ KOŞUSU' "$T"/ozel/oto-*.log || dus "relative scheduler queue override"
 gec "scheduler presets: claude, codex, antigravity"
 echo "all smoke checks passed"

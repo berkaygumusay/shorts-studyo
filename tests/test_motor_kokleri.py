@@ -15,7 +15,7 @@ def motor(*args, isler, yol_basi=None):
 def test_isler_koku_ortamdan(tmp_path):
     kok = (tmp_path / "isler").resolve()
     kok.mkdir()
-    gercek = DEPO / "isler" / "yok-is-kok-testi"
+    gercek = DEPO / "kanallar/easter-egg-lab/isler/yok-is-kok-testi"
     assert not gercek.exists()
     r = motor("muzik-gecici", "yok-is-kok-testi", isler=str(kok))
     assert r.returncode != 0
@@ -26,8 +26,68 @@ def test_isler_koku_ortamdan(tmp_path):
 def test_bos_isler_koku_depo_islerine_duser():
     r = motor("muzik-gecici", "yok-is-kok-testi", isler="")
     assert r.returncode != 0
-    assert str(DEPO / "isler" / "yok-is-kok-testi") in r.stderr
-    assert not (DEPO / "isler" / "yok-is-kok-testi").exists()
+    varsayilan = DEPO / "kanallar/easter-egg-lab/isler/yok-is-kok-testi"
+    assert str(varsayilan) in r.stderr
+    assert not varsayilan.exists()
+
+
+def test_durum_yeni_kokleri_okur_ve_eski_veride_durur(tmp_path):
+    import shutil
+
+    (tmp_path / "bin").mkdir()
+    shutil.copy2(DEPO / "motor.sh", tmp_path / "motor.sh")
+    shutil.copy2(DEPO / "bin/oyun.py", tmp_path / "bin/oyun.py")
+    yeni = tmp_path / "kanallar/easter-egg-lab"
+    (yeni / "kuyruk").mkdir(parents=True)
+    (yeni / "kuyruk/ONAY.md").write_text("YENI-ONAY\n")
+    (yeni / "inceleme/paket").mkdir(parents=True)
+    once = subprocess.run([str(tmp_path / "motor.sh"), "durum"], capture_output=True, text=True)
+    assert once.returncode == 0
+    assert "YENI-ONAY" in once.stdout and "paket" in once.stdout
+    (tmp_path / "islenen.jsonl").write_text("{\"id\":\"eski\"}\n")
+    sonra = subprocess.run([str(tmp_path / "motor.sh"), "durum"], capture_output=True, text=True)
+    assert sonra.returncode != 0 and "EEL verisi iki konumda" in sonra.stderr
+
+
+def test_arayuz_kilidi_studyonun_sectigi_depoda_denetime_girer(tmp_path):
+    import shutil
+
+    motor_depo = tmp_path / "motor"
+    motor_depo.mkdir()
+    (motor_depo / "bin").mkdir()
+    shutil.copy2(DEPO / "motor.sh", motor_depo / "motor.sh")
+    shutil.copy2(DEPO / "bin/oyun.py", motor_depo / "bin/oyun.py")
+    (motor_depo / "islenen.jsonl").write_text("{\"id\":\"eski\"}\n")
+    studyo = tmp_path / "studyo"
+    isler = studyo / "kanallar/easter-egg-lab/isler"
+    isler.mkdir(parents=True)
+    (isler / ".arayuz.kilitli").touch()
+    sonuc = subprocess.run(
+        [str(motor_depo / "motor.sh"), "arayuz"],
+        env={**os.environ, "MOTOR_DEPO": str(studyo), "MOTOR_ISLER": ""},
+        capture_output=True,
+        text=True,
+    )
+    assert sonuc.returncode == 1
+    assert str(isler / ".arayuz.kilitli") in sonuc.stderr
+
+
+def test_arayuz_goreli_gecersiz_kilmalari_baslatilan_surece_mutlak_verir(tmp_path):
+    sahte = tmp_path / "bin"
+    sahte.mkdir()
+    npm = sahte / "npm"
+    npm.write_text('#!/bin/sh\nprintf "%s\\n" "$MOTOR_DEPO" "$MOTOR_ISLER"\n')
+    npm.chmod(0o755)
+    sonuc = subprocess.run(
+        [str(DEPO / "motor.sh"), "arayuz"],
+        cwd=tmp_path,
+        env={**os.environ, "PATH": f"{sahte}{os.pathsep}{os.environ['PATH']}",
+             "MOTOR_DEPO": "depo", "MOTOR_ISLER": "özel işler"},
+        capture_output=True,
+        text=True,
+    )
+    assert sonuc.returncode == 0, sonuc.stderr
+    assert sonuc.stdout.splitlines() == [str(tmp_path / "depo"), str(tmp_path / "özel işler")]
 
 
 def test_arayuz_kilitliyken_acilmaz(tmp_path):

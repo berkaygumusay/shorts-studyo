@@ -67,7 +67,7 @@ function semayaEsle(ham: unknown): unknown {
   };
 }
 
-export function kanalKokleri(kanal: Pick<KesitKanali, "kesit">, depo: string): Kokler {
+export function kanalKokleri(kanal: Pick<KesitKanali, "kesit">, depo: string): Omit<Kokler, "izin" | "marka"> {
   const kok = gercekYol(depo);
   const coz = (goreli: string): string => {
     if (!goreliYolGecerli(goreli)) throw new Error("geçersiz kesit kökü");
@@ -128,9 +128,6 @@ export function kanallariOku(depo: string, env: Ortam = process.env): KanalEnvan
   return { kok, kanallar, varsayilanKanal };
 }
 
-// EEL varlıklarının taşınması ayrı bir adım. O zamana kadar logo için kanal kökü depodur.
-const EEL_DEPO_KOKUNU_KULLANAN_KANAL = "easter-egg-lab";
-
-export function kanalLogoKoku(kanal: Kanal, gercekDepo: string, kanallarKoku: string): string {
-  return kanal.kimlik === EEL_DEPO_KOKUNU_KULLANAN_KANAL ? gercekDepo : path.join(kanallarKoku, kanal.kimlik);
+export function kanalLogoKoku(kanal: Kanal, kanallarKoku: string): string {
+  return path.join(kanallarKoku, kanal.kimlik);
 }

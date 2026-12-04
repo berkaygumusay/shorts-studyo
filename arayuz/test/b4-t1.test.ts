@@ -10,7 +10,7 @@ import { Oturum } from "../src/oturum.js";
 import { OlayYayini, Sira } from "../src/sira.js";
 import { sunucuyuKur, type IsArayuzu, type KesifArayuzu } from "../src/sunucu.js";
 import { IsKaydiSemasi, type IsKaydi } from "../src/tipler.js";
-import type { Kokler } from "../src/yollar.js";
+import { izinKoku, type Kokler } from "../src/yollar.js";
 
 const ORNEK = new URL("../ornekler/v3/is.json", import.meta.url);
 const ORNEK_KAYIT = IsKaydiSemasi.parse(JSON.parse(fs.readFileSync(ORNEK, "utf8")).kayit);
@@ -106,7 +106,7 @@ describe("yayın paketi", () => {
     const kaynaklar = ["A", "B", "C", "D", "E", "F", "G"].map((kanal) => ({ kanal, url: `https://example.invalid/${kanal}` }));
     yaz(path.join(k.isler, "hazir", "kaynaklar.json"), JSON.stringify(Object.fromEntries(kaynaklar.map((x) => [x.kanal, x]))));
     const cevaplar = ["bekleniyor", "EVET", "hayır", "izin", "ret", "hayir"];
-    yaz(path.join(k.depo, "izin", "izinler.jsonl"), [
+    yaz(path.join(izinKoku(k), "izinler.jsonl"), [
       JSON.stringify({ url: kaynaklar[1]!.url, istek_tarihi: "eski", cevap: "ret" }),
       ...cevaplar.map((cevap, i) => JSON.stringify({ url: kaynaklar[i + 1]!.url, istek_tarihi: TARIH, cevap })),
     ].join("\n"));
@@ -326,7 +326,7 @@ describe("yapılacaklar", () => {
     const ilk = (await json(url)).oneriler.map((x: { tur: string; is: string }) => [x.tur, x.is]);
     expect(ilk).toHaveLength(5);
     expect(ilk).toEqual(expect.arrayContaining(beklenen));
-    yaz(path.join(k.depo, "izin", "izinler.jsonl"), Object.values(kaynaklar).map(({ url }) => JSON.stringify({ url, istek_tarihi: TARIH })).join("\n"));
+    yaz(path.join(izinKoku(k), "izinler.jsonl"), Object.values(kaynaklar).map(({ url }) => JSON.stringify({ url, istek_tarihi: TARIH })).join("\n"));
     expect((await json(url)).oneriler).toHaveLength(4);
     for (let i = 0; i < 51; i++) kayitlar.set(`metin-${i}`, kayitlar.get("metin")!);
     expect((await json(url)).oneriler).toHaveLength(50);
