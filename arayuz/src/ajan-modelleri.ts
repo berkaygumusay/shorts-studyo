@@ -35,6 +35,7 @@ export const ASAMA_ADLARI: Record<AjanAsamasi, string> = {
   pa_stil: "PA stil önerileri",
   pa_metin: "PA bölüm metni",
   pa_sahne: "PA sahne kodu",
+  pa_yayin: "PA yayın metni",
   pa_dogrula: "PA bağımsız doğrulama",
 };
 

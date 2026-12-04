@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { PaBolumGirdisi } from "../src/animasyon/bolumler.js";
-import { PaDogrulama, PaOlgular } from "../src/animasyon/pa-semalar.js";
+import { PaDogrulama, PaOlgular, PaYayin } from "../src/animasyon/pa-semalar.js";
 
 const olgu = (sources: string[]) => [{ id: "f1", claim: "İddia.", kind: "history", sources, note: "" }];
 
@@ -23,4 +23,16 @@ it("şarkı adı ve sanatçı denetim, bidi ve sıfır genişlik karakteri taş�
   const girdi = (sarki_adi: string) => PaBolumGirdisi.safeParse({ sarki_adi, sanatci: "Led Zeppelin", yil: 1971 }).success;
   expect(girdi("Stairway to Heaven")).toBe(true);
   for (const kotu of ["Ters \u202Eyön", "Sıfır\u200Bgenişlik", "İki\nsatır"]) expect(girdi(kotu), JSON.stringify(kotu)).toBe(false);
+});
+
+it("yayın çıktısı yalnız olgu kimlikleri, sıkı hashtagler ve görünür alt metin taşır", () => {
+  const yayin = { biliyor: ["f1"], hashtagler: ["#plakarkasi", "#müzik", "#rock1971"], alt_metin: "Bir plak dönüyor." };
+  expect(PaYayin.safeParse(yayin).success).toBe(true);
+  for (const degisim of [
+    { biliyor: ["f1", "f1"] }, { kanca: "Ajan kancası." }, { alt_metin: "Bir plak\u202E dönüyor." },
+    { hashtagler: ["#plakarkasi", "#rock-n-roll", "#müzik"] },
+    { hashtagler: ["#plakarkasi", "#müzik", "#müzik\n"] },
+  ]) {
+    expect(PaYayin.safeParse({ ...yayin, ...degisim }).success).toBe(false);
+  }
 });

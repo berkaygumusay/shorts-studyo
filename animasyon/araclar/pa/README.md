@@ -26,11 +26,14 @@ nice -n 15 uv run --python 3.12 --with librosa --with numpy --with soundfile pyt
     [--marks audio/marks.json] [--bars 20] [--bpm 74] [--start auto|<sn>] [--anybeat] [--until <sn>] [--flash 12]
 node animasyon/araclar/pa/textcheck.mjs <bölüm> [--step 0.1]
 animasyon/lemo-opuscar/.venv/bin/python animasyon/araclar/pa/voice_track.py <bölüm> <out.wav>
-sh animasyon/araclar/pa/voice_mux.sh <bölüm>
+sh animasyon/araclar/pa/voice_mux.sh <bölüm> [yerel şarkı dosyası]
 python3 animasyon/araclar/pa/voicecheck.py <bölüm> [publish/final.mp4]
+animasyon/lemo-opuscar/.venv/bin/python animasyon/araclar/teslimcheck.py <bölüm> [publish/final.mp4] --pa
 ```
 
 `install.sh`, `songsync.py` için Python 3.12 ve ses paketlerini uv önbelleğine alır. İlk kurulum ağ erişimi ister. `voice_track.py` motorun `numpy` ve `soundfile` içeren Python ortamını kullanır. `voice_mux.sh` öncesinde `publish/final.mp4` sessiz olmalı ve `audio/voice/` altında `<id>.wav`, `dur.json`, `words.json` hazır olmalıdır.
+
+Stüdyo `dur.json` ve `words.json` ile ses zamanlarını yalnız `script/lines.json` dosyasına yazar. Anlatım girdisinde `kind: "narration"`, `voice_at`, `lead` ve `voice` alanları bulunur. `voice_mux.sh` mp3, m4a, aac, wav ve flac şarkı dosyalarını yerel `preview/sync_preview.mp4` girdisi olarak kullanır. Sesli teslim denetimi tek H.264 ve tek AAC 48 kHz izi, sıfır başlangıç, edit list ve fast start düzenini kontrol eder. Stüdyo kontrol sonuçlarını `review/kontroller.json` dosyasına kaydeder.
 
 Cartesia sentezi `script/onay.json` kapısını doğrulayan ortak komutla yapılır. [Üretim kılavuzu](../../../beyin/kanallar/plak-arkasi/uretim-kilavuzu.md)
 

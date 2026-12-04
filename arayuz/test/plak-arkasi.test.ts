@@ -7,7 +7,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AjanIstegi } from "../src/ajan.js";
 import type { PaDogrulama, PaMetin, PaOlgular } from "../src/animasyon/pa-semalar.js";
 import { uygulamaKur, type Uygulama } from "../src/ana.js";
-import { PaBolumUretimi } from "../src/animasyon/pa-bolum-uretimi.js";
 import { kanallariOku } from "../src/kanallar.js";
 import { paVurusOku } from "../src/animasyon/pa-vurus.js";
 import { gercekCalistirici, type Calistirici } from "../src/motor.js";
@@ -31,6 +30,8 @@ const OLGULAR: PaOlgular = [
     sources: ["https://a.example.com/a", "https://b.example.com/b", "http://example.org/c"], note: "Albüm kaydı." },
   { id: "f3", claim: "Grup ışığı simge olarak kullanır.", kind: "interpretation",
     sources: ["https://a.example.com/a", "https://b.example.com/b"], note: "Tek alan." },
+  { id: "f4", claim: "Albüm daha sonra yeniden basıldı.", kind: "history",
+    sources: ["https://example.com/a", "https://example.org/b"], note: "Ek bilgi." },
 ];
 const STIL = {
   oneriler: ["art-deco", "blueprint", "engraving"].map((id, i) => ({
@@ -56,8 +57,9 @@ const denetim = ({ olgular, cumleler }: { olgular: { id: string }[]; cumleler: {
 const SAHNE = {
   sahne_js: "export function drawScene(g, { frame, profile, palette, style }) {}",
   kapak_js: "export function drawCover(g, { profile, palette, style }) {}",
-  notlar: [],
+  notlar: [], aciklama: "Bir plak ve bir lamba görülüyor.",
 };
+const YAYIN = { biliyor: ["f2", "f4"], hashtagler: ["#rock", "#plakarkasi", "#müzik"], alt_metin: SAHNE.aciklama };
 const stilMedya = (uc: string) => Object.fromEntries(STIL.oneriler.map(({ id }) => [`stil-${id}`, `${uc}/medya/stil-${id}`]));
 const BITEN_ARASTIRMA = [{ asama: "arastirma", durum: "bitti" }, { asama: "stil", durum: "bitti" }];
 const ajan = vi.fn(async (i: AjanIstegi<unknown>): Promise<unknown> => {
@@ -67,6 +69,7 @@ const ajan = vi.fn(async (i: AjanIstegi<unknown>): Promise<unknown> => {
     case "pa_metin": return METIN;
     case "pa_dogrula": return denetim(i.girdi as Parameters<typeof denetim>[0]);
     case "pa_sahne": return SAHNE;
+    case "pa_yayin": return YAYIN;
     default: throw new Error("beklenmeyen ajan");
   }
 });
@@ -156,11 +159,12 @@ function baslat(acik?: boolean, ses?: string | null) {
   cerez = u.oturum.degistir(u.oturum.tekKullanimlik)!;
 }
 
-function istek(yol: string, govde?: unknown, kanal = PA, basliklar: Record<string, string> = {}) {
+function istek(yol: string, govde?: unknown, kanal = PA, basliklar: Record<string, string> = {},
+  method = govde === undefined ? "GET" : "POST") {
   return Promise.resolve(u.app.request(yol, {
     headers: { Host: `127.0.0.1:${u.port}`, Cookie: `arayuz_oturum=${cerez}`,
       "X-Kanal": kanal, "X-Arayuz": "1", "Content-Type": "application/json", ...basliklar },
-    method: govde === undefined ? "GET" : "POST", body: JSON.stringify(govde),
+    method, body: JSON.stringify(govde),
   }));
 }
 
@@ -219,7 +223,7 @@ it.each([
   await durum("/api/bolum", 422, { ...GIRDILER, ...(Object.keys(degisim).length ? degisim : { sarki_adi: undefined }) });
 });
 
-it("künye önerisi eskileri ve yeni atamaları sayar, bitmiş paket eskir", async () => {
+it("künye önerisi eskileri ve yeni atamaları sayar, yapım öncesi aşama korunur", async () => {
   baslat(true);
   const ilk = await ac();
   const ikinci = await ac();
@@ -230,7 +234,7 @@ it("künye önerisi eskileri ve yeni atamaları sayar, bitmiş paket eskir", asy
     sarki: { ...SARKI, dosya: null },
     kunye: { yayin_no: null, onerilen: 4 }, vurus: null, olgular: expect.arrayContaining([
       expect.objectContaining({ id: "f2", tur: "tarihce", bagimsiz_kaynak: 2 }),
-    ]), kontroller: [],
+    ]), kontroller: bosKontroller(), paket: null,
     metin: null, medya: stilMedya(ilk.uc), yerel_medya: [],
   });
   expect(await durum(ilk.uc + "/kunye", 409, { yayin_no: 1 })).toMatchObject({ kod: "kunye_kullanimda" });
@@ -241,13 +245,10 @@ it("künye önerisi eskileri ve yeni atamaları sayar, bitmiş paket eskir", asy
   expect(atamalar.map((r) => r.status).sort()).toEqual([200, 409]);
   const kazanan = atamalar[0]!.status === 200 ? ilk : ikinci;
   expect(await (atamalar.find((r) => r.status === 200)!).json()).toEqual({ kunye: { yayin_no: 4, onerilen: 5 } });
-  const kayitYolu = path.join(kazanan.ep, ".arayuz-uretim.json");
-  const kayit = JSON.parse(fs.readFileSync(kayitYolu, "utf8"));
-  fs.writeFileSync(kayitYolu, JSON.stringify({ ...kayit, asama: "paket", durum: "bitti" }));
   await durum(kazanan.uc + "/kunye", 200, { yayin_no: 5 });
-  expect(JSON.parse(fs.readFileSync(kayitYolu, "utf8"))).toMatchObject({ paket_eski: true, kunye: { yayin_no: 5 } });
+  expect(await durum(kazanan.uc, 200)).toMatchObject({ paket: null, adimlar: BITEN_ARASTIRMA });
   expect((await durum("/api/bolumler", 200)).bolumler.find(({ bolum }: { bolum: string }) => bolum === kazanan.bolum))
-    .toEqual({ bolum: kazanan.bolum, asama: "paket", durum: "bitti", guncelleme: expect.any(String),
+    .toEqual({ bolum: kazanan.bolum, asama: "stil", durum: "bekliyor", guncelleme: expect.any(String),
       eski: false, sarki: SARKI, yayin_no: 5 });
 });
 
@@ -278,7 +279,7 @@ it("eski bölümler salt okunur kalır, bağlar bölüm veya medya oluşturmaz",
   expect(await durum(uc, 200)).toEqual({
     bolum: ESKILER[0], kanal: PA, akis: "pa", eski: true, sinif: null, asama: "paket", durum: "bitti",
     stil: { oneriler: [], secim: null }, adimlar: [], sarki: { ...eskiSarkilar[0], dosya: null },
-    kunye: { yayin_no: 2, onerilen: 4 }, vurus: null, olgular: [], kontroller: [], metin: null,
+    kunye: { yayin_no: 2, onerilen: 4 }, vurus: null, olgular: [], kontroller: [], metin: null, paket: null,
     medya: { final: uc + "/medya/final", kapak: uc + "/medya/kapak", contact: uc + "/medya/contact" }, yerel_medya: [],
   });
   for (const medya of ["final", "kapak", "contact"]) {
@@ -511,10 +512,10 @@ it("eksik ve güvensiz vuruş sesini listelemez veya sunmaz", async () => {
   await durum(tik, 404);
   expect((await durum(uc, 200)).yerel_medya).toEqual([]);
   fs.mkdirSync(preview, { recursive: true });
-  fs.writeFileSync(path.join(preview, "sync_preview.mp4"), "gelecek");
+  fs.symlinkSync(path.join(depo, "ayar.json"), path.join(preview, "sync_preview.mp4"));
   fs.symlinkSync(path.join(depo, "ayar.json"), dosya);
   expect((await durum(uc, 200)).medya).toEqual(stilMedya(uc));
-  await durum(uc + "/medya/onizleme", 404);
+  await durum(uc + "/medya/onizleme", 422);
   await durum(tik, 422);
   fs.unlinkSync(dosya);
   fs.linkSync(path.join(depo, "ayar.json"), dosya);
@@ -595,10 +596,11 @@ it("açılış araştırmayı kuyruğa alır, Kapı 2 metin ve doğrulama zincir
     vurus: { olcu_sayisi: 16, segment_suresi_sn: 32, olcu_suresi_sn: 2 },
     okuma_kurali: { karakter_saniye: 12, ek_sn: 1 }, kelime_siniri: 16,
     olgular: [expect.objectContaining({ ekrana_uygun: true }), expect.objectContaining({ ekrana_uygun: true }),
-      expect.objectContaining({ ekrana_uygun: false })], kurallar: Array(15).fill(expect.stringMatching(/^G\d+ /u)),
+      expect.objectContaining({ ekrana_uygun: false }), expect.objectContaining({ ekrana_uygun: true })],
+    kurallar: Array(15).fill(expect.stringMatching(/^G\d+ /u)),
   } });
   expect(ajan.mock.calls[3]?.[0]).toMatchObject({ okunur: [], oturum: null, girdi: {
-    olgular: OLGULAR.slice(0, 2), cumleler: expect.arrayContaining([expect.objectContaining({ id: "s2a", facts: ["f2"] })]),
+    olgular: OLGULAR, cumleler: expect.arrayContaining([expect.objectContaining({ id: "s2a", facts: ["f2"] })]),
   } });
   const { metin, olgular, asama, durum: sonDurum } = await durum(uc, 200);
   expect([asama, sonDurum]).toEqual(["ucret", "hazir"]);
@@ -610,7 +612,8 @@ it("açılış araştırmayı kuyruğa alır, Kapı 2 metin ve doğrulama zincir
     { id: "f2", tur: "tarihce", bagimsiz_kaynak: 2, kaynaklar: [
       { alan: "example.com" }, { alan: "example.com" }, { alan: "example.org" },
     ], dogrulama: { durum: "gecti" } },
-    { id: "f3", tur: "yorum", bagimsiz_kaynak: 1, dogrulama: { durum: "bekliyor" } },
+    { id: "f3", tur: "yorum", bagimsiz_kaynak: 1, dogrulama: { durum: "gecti" } },
+    { id: "f4", tur: "tarihce", bagimsiz_kaynak: 2, dogrulama: { durum: "gecti" } },
   ]);
   expect(fs.existsSync(path.join(ep, "research/factcheck.json"))).toBe(true);
   expect(await durum(uc + "/metin-onayla", 409, { metin_sha256: metin.sha, ucretli_onay: true })).toMatchObject({ kod: "vurus_gecici" });
@@ -658,17 +661,22 @@ it("Kapı 3 stil, gerçek vuruş, güncel SHA ve açık ücret onayı ister; ona
   expect(await durum(url, 409, onay("eski"))).toMatchObject({ kod: "metin_degisti" });
   expect(await durum(url, 422, onay(metin.sha, false))).toMatchObject({ kod: "ucretli_onay_gerekli" });
   const aracSayisi = calistir.mock.calls.length;
+  expect(await durum(url, 409, onay(metin.sha))).toMatchObject({ kod: "kunye_yok" });
+  expect(fs.existsSync(path.join(ep, "script/onay.json"))).toBe(false);
+  await durum(uc + "/kunye", 200, { yayin_no: 4 });
+  yapimiTaklitEt(ep);
   await durum(url, 202, onay(metin.sha));
+  await u.sira.bosalt();
   expect(JSON.parse(fs.readFileSync(path.join(ep, "script/onay.json"), "utf8"))).toEqual({
     metin_sha256: metin.sha, onaylayan: "kullanici", tarih: expect.any(String),
   });
-  expect(await durum(uc, 200)).toMatchObject({ asama: "ucret", durum: "onayli" });
+  expect(await durum(uc, 200)).toMatchObject({ asama: "paket", durum: "bitti" });
   expect(await durum(uc + "/surdur", 409, {})).toMatchObject({ kod: "on_kosul" });
   expect(await durum(uc + "/vurus", 409, {})).toMatchObject({ kod: "onayli" });
-  expect(calistir).toHaveBeenCalledTimes(aracSayisi);
+  expect(calistir).toHaveBeenCalledTimes(aracSayisi + 5);
 });
 
-it.each(["sigmiyor", "segment", "olgusuz", "tek_kaynak", "olgu_ret", "cumle_ret"] as const)(
+it.each(["sigmiyor", "segment", "olgusuz", "tek_kaynak", "olgu_ret", "sarki_ret", "cumle_ret"] as const)(
   "Kapı 3 sığmayan veya doğrulanmayan cümlenin kimliğini verir (%s)", async (vaka) => {
     const normal = ajan.getMockImplementation()!;
     const taslak = structuredClone(METIN);
@@ -681,6 +689,7 @@ it.each(["sigmiyor", "segment", "olgusuz", "tek_kaynak", "olgu_ret", "cumle_ret"
       if (i.asama !== "pa_dogrula") return normal(i);
       const sonuc = denetim(i.girdi as Parameters<typeof denetim>[0]);
       if (vaka === "olgu_ret") sonuc.olgular.find(({ id }) => id === "f2")!.durum = "ret";
+      if (vaka === "sarki_ret") sonuc.olgular.find(({ id }) => id === "f1")!.durum = "ret";
       if (vaka === "cumle_ret") sonuc.cumleler.find(({ id }) => id === "s2a")!.durum = "ret";
       return sonuc;
     });
@@ -693,7 +702,7 @@ it.each(["sigmiyor", "segment", "olgusuz", "tek_kaynak", "olgu_ret", "cumle_ret"
     if (vaka === "segment") expect(metin.yerlesim_hatasi).toMatch(/segment/u);
     const sigmiyor = vaka === "sigmiyor" || vaka === "segment";
     expect(await durum(uc + "/metin-onayla", 409, { metin_sha256: metin.sha, ucretli_onay: true }))
-      .toMatchObject({ kod: sigmiyor ? "sigmiyor" : "olgu_dogrulanmadi", cumleler: expect.arrayContaining([vaka === "segment" ? "s5a" : "s2a"]) });
+      .toMatchObject({ kod: sigmiyor ? "sigmiyor" : "olgu_dogrulanmadi", cumleler: expect.arrayContaining([vaka === "segment" ? "s5a" : vaka === "sarki_ret" ? "s1a" : "s2a"]) });
     expect(fs.existsSync(path.join(ep, "script/onay.json"))).toBe(false);
   },
 );
@@ -781,9 +790,12 @@ it("metin-düzelt ve yeniden araştırma onayı düşürür, araştırma stil se
   await gercekVurus(uc, ep);
   const secim = (await stilSec(uc)).secim;
   const onayYolu = path.join(ep, "script/onay.json");
+  await durum(uc + "/kunye", 200, { yayin_no: 4 });
+  yapimiTaklitEt(ep);
   async function onayla() {
     const { metin } = await durum(uc, 200);
     await durum(uc + "/metin-onayla", 202, { metin_sha256: metin.sha, ucretli_onay: true });
+    await u.sira.bosalt();
   }
   await onayla();
   ajan.mockClear();
@@ -795,7 +807,6 @@ it("metin-düzelt ve yeniden araştırma onayı düşürür, araştırma stil se
   expect(fs.existsSync(onayYolu)).toBe(false);
   await onayla();
   ajan.mockClear();
-  tahmin();
   await durum(uc + "/dogrula", 202, {});
   await u.sira.bosalt();
   expect(ajan.mock.calls.map(([i]) => i.asama)).toEqual(["pa_dogrula"]);
@@ -898,46 +909,414 @@ it("PA sahne yazımında bağlantıyı izlemez", async () => {
   expect(fs.existsSync(path.join(ep, ".ajan-kodu"))).toBe(false);
 });
 
-it("sessiz yapım onay, künye ve denetlenmiş sahne ister; sürdür PA-4 ön koşulunda kalır", async () => {
+
+const KONTROLLER = ["check", "beatcheck", "factlint", "motioncheck", "voicecheck", "teslimcheck"];
+const YAPIM = ["ses", "zamanlama", "kunye", "yapim", "kontroller", "seslendir", "paket"];
+function bosKontroller() {
+  return KONTROLLER.map((ad) => ({ ad, durum: "kosmadi", ileti: "" }));
+}
+
+async function onayaHazir() {
   baslat(true, "taylan-test");
-  const { uc, ep, bolum } = await ac();
-  const kanal = kanallariOku(depo).kanallar.find((k) => k.kimlik === PA)!;
-  if (kanal.uretim_turu !== "animasyon") throw new Error("PA kanalı bulunamadı");
-  const pa = new PaBolumUretimi({
-    depo, kanallarKoku: path.join(depo, "kanallar"), calistirici: calistir, ortam: {},
-    ajan: { async calistir() { throw new Error("yapım ajan çağırmaz"); } },
-    sira: u.sira, yayin: u.yayin, butunluk: u.butunluk,
-  });
-  await expect(pa.sessizYap(kanal, bolum)).rejects.toMatchObject({ kod: "on_kosul" });
-  await gercekVurus(uc, ep);
-  await stilSec(uc);
-  const { metin } = await durum(uc, 200);
-  await durum(uc + "/metin-onayla", 202, { metin_sha256: metin.sha, ucretli_onay: true });
-  await expect(pa.sessizYap(kanal, bolum)).rejects.toMatchObject({ kod: "kunye_yok" });
-  await durum(uc + "/kunye", 200, { yayin_no: 999 });
-  const sahne = path.join(ep, "src/sahne.js");
-  fs.appendFileSync(sahne, "\n");
-  await expect(pa.sessizYap(kanal, bolum)).rejects.toMatchObject({ kod: "on_kosul" });
-  fs.writeFileSync(sahne, SAHNE.sahne_js);
-  await durum(uc + "/surdur", 409, {});
-  calistir.mockImplementationOnce(async (_komut, argv, options) => {
-    expect(argv[1]).toBe("zamanlama");
-    expect(fs.existsSync(path.join(options.cwd, "script/kunye.json"))).toBe(false);
-    fs.writeFileSync(path.join(options.cwd, "script/lines.json"), "{}");
-    return BASARILI;
-  }).mockImplementationOnce(async (_komut, argv, options) => {
-    expect(argv).toEqual([path.join(options.cwd, "build.sh")]);
-    expect(options.env).toMatchObject({ LEMO_KAFES: "1", DENEME: "0" });
-    expect(JSON.parse(fs.readFileSync(path.join(options.cwd, "script/kunye.json"), "utf8"))).toEqual({ yayin_no: 999 });
-    for (const alt of ["publish/final.mp4", "publish/cover.jpg", "review/contact.jpg"]) {
-      fs.mkdirSync(path.dirname(path.join(options.cwd, alt)), { recursive: true });
-      fs.writeFileSync(path.join(options.cwd, alt), "çıktı");
+  const bolum = await ac();
+  await gercekVurus(bolum.uc, bolum.ep);
+  await stilSec(bolum.uc);
+  const { metin } = await durum(bolum.uc, 200);
+  return { ...bolum, onay: { metin_sha256: metin.sha, ucretli_onay: true } };
+}
+
+function ciktiYaz(ep: string, alt: string, veri: string) {
+  const yol = path.join(ep, alt);
+  fs.mkdirSync(path.dirname(yol), { recursive: true });
+  fs.writeFileSync(yol, veri);
+}
+
+function yapimiTaklitEt(ep: string, { uzunSes = false, kaldi = false, uyari = false } = {}) {
+  const normal = calistir.getMockImplementation()!;
+  calistir.mockImplementation(async (komut, argv, options) => {
+    const [betik, hedef] = argv;
+    if (betik?.endsWith("/tts_cartesia.py") && hedef !== "tahmin") {
+      expect(argv.slice(1)).toEqual([ep, "--voice", "taylan-test", "--lang", "tr"]);
+      const ids = METIN.ekranlar.flatMap(({ cumleler }) => cumleler.map(({ id }) => id));
+      for (const id of ids) ciktiYaz(ep, `audio/voice/${id}.wav`, "sentetik wav");
+      ciktiYaz(ep, "audio/voice/dur.json", JSON.stringify(Object.fromEntries(ids.map((id) => [id, uzunSes && id === "s2b" ? 9 : 1]))));
+      ciktiYaz(ep, "audio/voice/words.json", JSON.stringify(Object.fromEntries(ids.map((id) => [id, [{ start: 0.04 }]]))));
+      return BASARILI;
     }
-    return BASARILI;
+    if (betik?.endsWith("/build.sh") && hedef === "zamanlama") {
+      const lines = execFileSync(process.execPath, [path.join(options.cwd, "tools/gen_lines.mjs"), options.cwd]);
+      return { ...BASARILI, out: lines.toString() };
+    }
+    if (betik?.endsWith("/build.sh") && hedef === undefined) {
+      expect(fs.existsSync(path.join(options.cwd, "script/lines.json"))).toBe(true);
+      const hareket = kaldi ? "kaldi" : uyari ? "uyari" : "gecti";
+      const out = KONTROLLER.slice(0, 4).map((ad) =>
+        `PA_KONTROL ${ad} ${ad === "motioncheck" ? hareket : "gecti"} test ${ad}`).join("\n");
+      if (kaldi) return { kod: 1, out, err: "sahne durağan" };
+      for (const alt of ["publish/final.mp4", "publish/cover.jpg", "review/contact.jpg"]) ciktiYaz(options.cwd, alt, "sessiz yapım");
+      return { ...BASARILI, out };
+    }
+    if (betik?.endsWith("/pa/voice_mux.sh")) {
+      expect(argv[2]).toBe(path.join(ep, "audio/song.wav"));
+      const final = path.join(hedef!, "publish/final.mp4");
+      expect(fs.readFileSync(final, "utf8")).toBe("sessiz yapım");
+      fs.writeFileSync(final, "yalnız anlatım");
+      ciktiYaz(hedef!, "preview/sync_preview.mp4", "yerel önizleme");
+      return { ...BASARILI, out: "PA_KONTROL voicecheck gecti test voicecheck" };
+    }
+    if (betik?.endsWith("/teslimcheck.py")) {
+      expect(fs.readFileSync(path.join(hedef!, "publish/final.mp4"), "utf8")).toBe("yalnız anlatım");
+      expect(argv.slice(2)).toEqual(["publish/final.mp4", "--pa"]);
+      return { ...BASARILI, out: "test teslimcheck" };
+    }
+    return normal(komut, argv, options);
   });
-  await pa.sessizYap(kanal, bolum);
-  expect(fs.readFileSync(path.join(ep, "publish/final.mp4"), "utf8")).toBe("çıktı");
-  expect(fs.readFileSync(path.join(ep, "script/kunye.json"), "utf8")).toBe('{"yayin_no":999}\n');
-  expect(await durum(uc, 200)).toMatchObject({ asama: "yapim", durum: "bitti" });
-  await durum(uc + "/medya/final", 404);
+}
+
+async function paketiHazirla() {
+  const bolum = await onayaHazir();
+  await durum(bolum.uc + "/kunye", 200, { yayin_no: 4 });
+  yapimiTaklitEt(bolum.ep);
+  await durum(bolum.uc + "/metin-onayla", 202, bolum.onay);
+  await u.sira.bosalt();
+  return bolum;
+}
+
+it("doğrulama özeti değişmezse bitmiş paket güncel kalır", async () => {
+  const { uc } = await paketiHazirla();
+  expect(await durum(uc, 200)).toMatchObject({ asama: "paket", durum: "bitti", paket: { eski: false } });
+  calistir.mockClear();
+  ajan.mockClear();
+  await durum(uc + "/dogrula", 202, {});
+  await u.sira.bosalt();
+  expect(await durum(uc, 200)).toMatchObject({ asama: "paket", durum: "bitti", paket: { eski: false } });
+  expect(ajan.mock.calls.map(([i]) => i.asama)).toEqual(["pa_dogrula"]);
+  expect(calistir).not.toHaveBeenCalled();
+});
+
+it("caption olgusu ret alırsa geçerli onayla yalnız paket yenilenir", async () => {
+  const { uc, ep } = await paketiHazirla();
+  const onayYolu = path.join(ep, "script/onay.json");
+  const onay = fs.readFileSync(onayYolu);
+  expect((await durum(uc, 200)).paket.caption).toContain(OLGULAR[3]!.claim);
+  const normal = ajan.getMockImplementation()!;
+  ajan.mockImplementation(async (i) => {
+    if (i.asama === "pa_dogrula") {
+      const sonuc = denetim(i.girdi as Parameters<typeof denetim>[0]);
+      sonuc.olgular.find(({ id }) => id === "f4")!.durum = "ret";
+      return sonuc;
+    }
+    if (i.asama === "pa_yayin") {
+      expect(i.girdi).toMatchObject({ olgular: [{ id: "f2", claim: OLGULAR[1]!.claim }] });
+      return { ...YAYIN, biliyor: ["f2"] };
+    }
+    return normal(i);
+  });
+  calistir.mockClear();
+  ajan.mockClear();
+  await durum(uc + "/dogrula", 202, {});
+  await u.sira.bosalt();
+  expect(await durum(uc, 200)).toMatchObject({ asama: "paket", durum: "hata", paket: { eski: true } });
+  expect(fs.readFileSync(onayYolu)).toEqual(onay);
+  const kayit = JSON.parse(fs.readFileSync(path.join(ep, ".arayuz-uretim.json"), "utf8"));
+  expect(kayit.olaylar.at(-1)).toMatchObject({ tur: "hata", ileti: "doğrulama değişti, paket yeniden kurulmalı" });
+  const surdur = await istek(uc + "/surdur", undefined, PA, {}, "POST");
+  expect(surdur.status).toBe(200);
+  expect(await surdur.json()).toEqual({ kabul: true });
+  await u.sira.bosalt();
+  const biten = await durum(uc, 200);
+  expect(biten).toMatchObject({ asama: "paket", durum: "bitti", paket: { eski: false, yayin_no: 4 } });
+  expect(biten.paket.caption).not.toContain(OLGULAR[3]!.claim);
+  expect(ajan.mock.calls.map(([i]) => i.asama)).toEqual(["pa_dogrula", "pa_yayin"]);
+  expect(calistir).not.toHaveBeenCalled();
+});
+
+it("ekran cümlesi ret alırsa paket eskir ve Kapı 3 yeniden gerekir", async () => {
+  const { uc, ep, onay } = await paketiHazirla();
+  expect(await durum(uc, 200)).toMatchObject({ asama: "paket", durum: "bitti", paket: { eski: false } });
+  const normal = ajan.getMockImplementation()!;
+  ajan.mockImplementation(async (i) => {
+    if (i.asama !== "pa_dogrula") return normal(i);
+    const sonuc = denetim(i.girdi as Parameters<typeof denetim>[0]);
+    sonuc.cumleler.find(({ id }) => id === "s2a")!.durum = "ret";
+    return sonuc;
+  });
+  tahmin();
+  await durum(uc + "/dogrula", 202, {});
+  await u.sira.bosalt();
+  expect(await durum(uc, 200)).toMatchObject({ asama: "ucret", durum: "hazir", paket: { eski: true } });
+  expect(fs.existsSync(path.join(ep, "script/onay.json"))).toBe(false);
+  expect(await durum(uc + "/metin-onayla", 409, onay)).toMatchObject({ kod: "olgu_dogrulanmadi", cumleler: ["s2a"] });
+});
+
+it("bitmiş bölümün yayın numarası değişince kayıtlı sesle yeniden yapım başlar", async () => {
+  const { uc, ep } = await paketiHazirla();
+  await durum(uc + "/kunye", 200, { yayin_no: 4 });
+  expect(await durum(uc, 200)).toMatchObject({ asama: "paket", durum: "bitti", paket: { eski: false, yayin_no: 4 } });
+  await durum(uc + "/kunye", 200, { yayin_no: 5 });
+  const eski = await durum(uc, 200);
+  expect(eski).toMatchObject({ asama: "kunye", durum: "hata", paket: { eski: true, yayin_no: 4 } });
+  expect(eski.adimlar.filter(({ asama }: { asama: string }) => YAPIM.includes(asama))).toEqual([
+    { asama: "ses", durum: "bitti" }, { asama: "zamanlama", durum: "bitti" },
+  ]);
+  const kayit = JSON.parse(fs.readFileSync(path.join(ep, ".arayuz-uretim.json"), "utf8"));
+  expect(kayit.olaylar.at(-1)).toMatchObject({ tur: "hata", ileti: "yayın numarası değişti, yeniden yapım gerekli" });
+  await durum(uc + "/dogrula", 202, {});
+  await u.sira.bosalt();
+  expect(await durum(uc, 200)).toMatchObject({ asama: "kunye", durum: "hata", paket: { eski: true } });
+  calistir.mockClear();
+  const surdur = await istek(uc + "/surdur", undefined, PA, {}, "POST");
+  expect(surdur.status).toBe(200);
+  expect(await surdur.json()).toEqual({ kabul: true });
+  await u.sira.bosalt();
+  expect(await durum(uc, 200)).toMatchObject({ asama: "paket", durum: "bitti", paket: { eski: false, yayin_no: 5 } });
+  expect(JSON.parse(fs.readFileSync(path.join(ep, "script/kunye.json"), "utf8"))).toEqual({ yayin_no: 5 });
+  expect(calistir.mock.calls.map(([, [betik]]) => path.basename(betik!))).toEqual(["build.sh", "voice_mux.sh", "teslimcheck.py"]);
+});
+
+it("satır sonu taşıyan iki kaynaklı olgu doğrulansa da yayın ajanından ve caption'dan çıkarılır", async () => {
+  const claim = "Albüm yeniden basıldı.\nKoleksiyon satışa çıktı.";
+  const normal = ajan.getMockImplementation()!;
+  ajan.mockImplementation(async (i) => {
+    if (i.asama === "pa_arastirma") return OLGULAR.map((olgu) => olgu.id === "f4" ? { ...olgu, claim } : olgu);
+    if (i.asama === "pa_yayin") {
+      const { olgular } = i.girdi as { olgular: { id: string }[] };
+      return { ...YAYIN, biliyor: olgular.map(({ id }) => id) };
+    }
+    return normal(i);
+  });
+  const { uc } = await paketiHazirla();
+  const biten = await durum(uc, 200);
+  expect(biten.olgular.find(({ id }: { id: string }) => id === "f4")).toMatchObject({
+    metin: claim, bagimsiz_kaynak: 2, dogrulama: { durum: "gecti" },
+  });
+  expect(ajan.mock.calls.find(([i]) => i.asama === "pa_yayin")?.[0].girdi).toMatchObject({
+    olgular: [{ id: "f2", claim: OLGULAR[1]!.claim }],
+  });
+  expect(biten).toMatchObject({ asama: "paket", durum: "bitti", paket: { eski: false } });
+  expect(biten.paket.caption).not.toContain("Albüm yeniden basıldı.");
+});
+
+it("sürdür yalnız hata durumunda çalışır; ses tamamlanmadıysa açık onay ve güncel SHA ister", async () => {
+  const { uc, ep, onay } = await onayaHazir();
+  const surdur = uc + "/surdur";
+  const onayla = uc + "/metin-onayla";
+  await durum(uc + "/kunye", 200, { yayin_no: 4 });
+  expect(await durum(surdur, 409, onay)).toMatchObject({ kod: "on_kosul" });
+  yapimiTaklitEt(ep);
+  let sirayiAc!: () => void;
+  const engel = u.sira.ekle("test", () => new Promise<void>((coz) => { sirayiAc = coz; }));
+  let sesiBitir!: () => void;
+  let sesBasladi!: () => void;
+  const sesBaslangici = new Promise<void>((coz) => { sesBasladi = coz; });
+  const sesSonucu = new Promise<void>((coz) => { sesiBitir = coz; });
+  calistir.mockImplementationOnce(async () => {
+    sesBasladi();
+    await sesSonucu;
+    return { ...BASARILI, kod: 1, err: "test ses hatası" };
+  });
+  try {
+    await durum(onayla, 202, onay);
+    expect(await durum(uc, 200)).toMatchObject({ asama: "ses", durum: "sirada" });
+    expect(await durum(surdur, 409, onay)).toMatchObject({ kod: "on_kosul" });
+    sirayiAc();
+    await Promise.race([sesBaslangici, u.sira.bosalt()]);
+    expect(await durum(uc, 200)).toMatchObject({ asama: "ses", durum: "calisiyor" });
+    expect(await durum(surdur, 409, onay)).toMatchObject({ kod: "on_kosul" });
+  } finally {
+    sirayiAc();
+    sesiBitir();
+    await engel;
+    await u.sira.bosalt();
+  }
+  expect(await durum(uc, 200)).toMatchObject({ asama: "ses", durum: "hata" });
+  expect(await durum(surdur, 422, {})).toMatchObject({ kod: "ucretli_onay_gerekli" });
+  expect(await durum(surdur, 409, { ...onay, metin_sha256: "eski" })).toMatchObject({ kod: "metin_degisti" });
+  const yer = path.join(ep, "src/sahne.js");
+  const sahne = fs.readFileSync(yer);
+  fs.appendFileSync(yer, "\n");
+  expect(await durum(surdur, 409, onay)).toMatchObject({ kod: "on_kosul" });
+  fs.writeFileSync(yer, sahne);
+  await durum(surdur, 200, onay);
+  await u.sira.bosalt();
+  expect(await durum(uc, 200)).toMatchObject({ asama: "paket", durum: "bitti" });
+  expect(await durum(surdur, 409, {})).toMatchObject({ kod: "on_kosul" });
+});
+
+it("bağsız olgu değişince eski doğrulama Kapı 3 için geçersizleşir", async () => {
+  const { uc, ep, onay } = await onayaHazir();
+  await durum(uc + "/kunye", 200, { yayin_no: 4 });
+  ciktiYaz(ep, "research/facts.json", JSON.stringify(OLGULAR.map((olgu) =>
+    olgu.id === "f4" ? { ...olgu, claim: "Ek olgu düzenlendi." } : olgu)));
+  expect(await durum(uc + "/metin-onayla", 409, onay)).toMatchObject({ kod: "olgu_dogrulanmadi" });
+  expect(fs.existsSync(path.join(ep, "script/onay.json"))).toBe(false);
+});
+
+it.each(["eksik", "yinelenen", "fazla"] as const)("bağsız olgu kimliği %s ise doğrulama kaydedilmez", async (vaka) => {
+  const normal = ajan.getMockImplementation()!;
+  ajan.mockImplementation(async (i) => {
+    if (i.asama !== "pa_dogrula") return normal(i);
+    const sonuc = denetim(i.girdi as Parameters<typeof denetim>[0]);
+    if (vaka === "eksik") sonuc.olgular = sonuc.olgular.filter(({ id }) => id !== "f4");
+    if (vaka === "yinelenen") sonuc.olgular.push({ id: "f4", durum: "gecti" });
+    if (vaka === "fazla") sonuc.olgular.push({ id: "f5", durum: "gecti" });
+    return sonuc;
+  });
+  baslat(true);
+  const { uc, ep } = await ac();
+  await stilSec(uc, false);
+  expect(await durum(uc, 200)).toMatchObject({ asama: "dogrulama", durum: "hata" });
+  expect(fs.existsSync(path.join(ep, "research/factcheck.json"))).toBe(false);
+});
+
+it.each(["ret", "oneri", "bekliyor"] as const)("bağsız olgunun %s durumu yapımı engellemez", async (sonuc) => {
+  const normal = ajan.getMockImplementation()!;
+  ajan.mockImplementation(async (i) => {
+    if (i.asama === "pa_yayin") {
+      expect(i.girdi).toMatchObject({ olgular: [{ id: "f2", claim: OLGULAR[1]!.claim }] });
+      return { biliyor: ["f2"], hashtagler: ["#rock", "#müzik", "#albüm"], alt_metin: SAHNE.aciklama };
+    }
+    if (i.asama !== "pa_dogrula") return normal(i);
+    const kontrol = denetim(i.girdi as Parameters<typeof denetim>[0]);
+    kontrol.olgular = kontrol.olgular.map((olgu) => olgu.id === "f4" ? {
+      id: olgu.id, durum: sonuc, ...(sonuc === "oneri" ? { oneri: "Albüm yeniden yayımlandı." } : {}),
+    } : olgu);
+    return kontrol;
+  });
+  const { uc, ep, onay } = await onayaHazir();
+  await durum(uc + "/kunye", 200, { yayin_no: 4 });
+  yapimiTaklitEt(ep);
+  await durum(uc + "/metin-onayla", 202, onay);
+  await u.sira.bosalt();
+  const bolum = await durum(uc, 200);
+  expect(bolum.olgular.find(({ id }: { id: string }) => id === "f4").dogrulama).toEqual({
+    durum: sonuc, ...(sonuc === "oneri" ? { oneri: "Albüm yeniden yayımlandı." } : {}),
+  });
+  expect(bolum.durum).toBe("bitti");
+  expect(bolum.paket.caption).toContain("• Grup albümü yayımladı.");
+  expect(bolum.paket.caption).not.toContain(OLGULAR[3]!.claim);
+});
+
+it.each(["f1", "f3", "bilinmeyen"])("yayın ajanının uygunsuz olgu seçimi paketi engeller (%s)", async (id) => {
+  const normal = ajan.getMockImplementation()!;
+  ajan.mockImplementation((i) => i.asama === "pa_yayin"
+    ? Promise.resolve({ biliyor: [id], hashtagler: ["#rock", "#müzik", "#albüm"], alt_metin: SAHNE.aciklama })
+    : normal(i));
+  const { uc, ep, onay } = await onayaHazir();
+  await durum(uc + "/kunye", 200, { yayin_no: 4 });
+  yapimiTaklitEt(ep);
+  await durum(uc + "/metin-onayla", 202, onay);
+  await u.sira.bosalt();
+  expect(await durum(uc, 200)).toMatchObject({ asama: "paket", durum: "hata", paket: null });
+});
+
+it("yayın için uygun olgu yoksa başlık ve maddeler yazılmaz", async () => {
+  const normal = ajan.getMockImplementation()!;
+  ajan.mockImplementation(async (i) => {
+    if (i.asama === "pa_arastirma") {
+      return OLGULAR.map((olgu) => ({ ...olgu, kind: "song_content", sources: [] }));
+    }
+    if (i.asama === "pa_yayin") {
+      expect(i.girdi).toMatchObject({ olgular: [] });
+      return { biliyor: [], hashtagler: ["#rock", "#müzik", "#albüm"], alt_metin: SAHNE.aciklama };
+    }
+    return normal(i);
+  });
+  const { uc, ep, onay } = await onayaHazir();
+  await durum(uc + "/kunye", 200, { yayin_no: 4 });
+  yapimiTaklitEt(ep);
+  await durum(uc + "/metin-onayla", 202, onay);
+  await u.sira.bosalt();
+  expect((await durum(uc, 200)).paket.caption).toBe(
+    "Müzik başlıyor.\n\n🎵 Örnek — Çağrı & Işık (1971)\n\n#plakarkasi #rock #müzik #albüm\n",
+  );
+});
+
+it("ses ve zamanlamada Kapı 3 ile sahne kaydı korunur, yayın paketi ve yerel medya ayrılır", async () => {
+  const { uc, ep } = await onayaHazir();
+  await durum(uc + "/kunye", 200, { yayin_no: 4 });
+  ciktiYaz(ep, "script/say.json", '{"s2a":"Albüm bin dokuz yüz yetmiş birde çıktı."}\n');
+  tahmin();
+  await durum(uc + "/dogrula", 202, {});
+  await u.sira.bosalt();
+  const { metin } = await durum(uc, 200);
+  const onay = { metin_sha256: metin.sha, ucretli_onay: true };
+  const ornekEslesir = (ad: string, yanit: unknown) => {
+    const yol = new URL(`../ornekler/v3/${ad}.json`, import.meta.url);
+    expect(yanit).toEqual(JSON.parse(fs.readFileSync(yol, "utf8")));
+  };
+  const ornekle = (yanit: { stil: { secim: { tarih: string } } }) => ({ ...yanit, stil: { ...yanit.stil, secim: { ...yanit.stil.secim, tarih: "2026-12-04T00:00:00.000Z" } } });
+  ornekEslesir("pa-bolum", ornekle(await durum(uc, 200)));
+  const dosyalar = ["script/narration.json", "script/say.json", "script/sahne.json", "src/sahne.js", "src/kapak.js", ".ajan-kodu"];
+  const baytlar = () => dosyalar.map((alt) => fs.existsSync(path.join(ep, alt)) ? fs.readFileSync(path.join(ep, alt)) : null);
+  const sahneSha = () => JSON.parse(fs.readFileSync(path.join(ep, ".arayuz-uretim.json"), "utf8")).sahneSha;
+  const onceki = baytlar();
+  const sha = sahneSha();
+  yapimiTaklitEt(ep);
+  const normal = calistir.getMockImplementation()!;
+  const onayYolu = path.join(ep, "script/onay.json");
+  let onayBaytlari: Buffer | undefined;
+  calistir.mockImplementation(async (...args) => {
+    if (args[1][0]?.endsWith("/tts_cartesia.py")) onayBaytlari = fs.readFileSync(onayYolu);
+    return normal(...args);
+  });
+  await durum(uc + "/metin-onayla", 202, onay);
+  await u.sira.bosalt();
+  expect(onayBaytlari).toBeDefined();
+  expect(fs.readFileSync(onayYolu)).toEqual(onayBaytlari);
+  expect(baytlar()).toEqual(onceki);
+  expect(sahneSha()).toBe(sha);
+  const biten = await durum(uc, 200);
+  expect(biten.adimlar.filter(({ asama }: { asama: string }) => YAPIM.includes(asama)))
+    .toEqual(YAPIM.map((asama) => ({ asama, durum: "bitti" })));
+  ornekEslesir("pa-bolum-bitti", ornekle(biten));
+  expect(biten.paket.caption).toBe("Müzik başlıyor.\n\nBiliyor muydunuz?\n• Albüm daha sonra yeniden basıldı.\n• Grup albümü yayımladı.\n\n🎵 Örnek — Çağrı & Işık (1971)\n\nKaynaklar: example.com, example.org\n\n#plakarkasi #rock #müzik\n");
+  expect(biten.paket.alt_text).toBe(SAHNE.aciklama + " Altta Türkçe yazılar; ses yalnız Türkçe anlatım.");
+  expect(JSON.parse(fs.readFileSync(path.join(ep, "publish/paket.json"), "utf8"))).toEqual({
+    platformlar: { instagram: "final.mp4" }, kapak: "cover.jpg", caption: "caption.md", alt_text: "alt_text.txt", yayin_no: 4,
+  });
+  expect(fs.readdirSync(path.join(ep, "publish")).sort()).toEqual(["alt_text.txt", "caption.md", "cover.jpg", "final.mp4", "paket.json"]);
+  expect(await (await istek(biten.medya.final)).text()).toBe("yalnız anlatım");
+  const onizleme = await istek(biten.medya.onizleme, undefined, PA, { Range: "bytes=0-4" });
+  expect(onizleme.status).toBe(206);
+  expect(onizleme.headers.get("content-type")).toBe("video/mp4");
+  await durum(uc + "/kunye", 200, { yayin_no: 5 });
+  expect((await durum(uc, 200)).paket).toMatchObject({ eski: true, yayin_no: 4 });
+  expect(await durum(uc + "/yukle", 409, {})).toMatchObject({ kod: "platform_yok" });
+  expect(await durum(uc + "/muzik", 409, {})).toMatchObject({ kod: "uretim_turu" });
+});
+
+it("ses sığmazsa yapım durur ve tekrar sürdür taşan cümleyi bildirir", async () => {
+  const { uc, ep, onay } = await onayaHazir();
+  await durum(uc + "/kunye", 200, { yayin_no: 4 });
+  yapimiTaklitEt(ep, { uzunSes: true });
+  await durum(uc + "/metin-onayla", 202, onay);
+  await u.sira.bosalt();
+  const veri = await durum(uc, 200);
+  expect(veri).toMatchObject({ asama: "zamanlama", durum: "hata", paket: null });
+  expect(veri.metin.ekranlar[1].cumleler[1]).toMatchObject({ id: "s2b", ses_sn: 9, sigiyor: false });
+  expect(await durum(uc + "/surdur", 409, {})).toMatchObject({ kod: "ses_sigmiyor", cumleler: ["s2b"] });
+  expect(fs.existsSync(path.join(ep, "publish/final.mp4"))).toBe(false);
+});
+
+it("kalan kontrol paketlemeyi engeller, sürdür yapımdan devam eder", async () => {
+  const { uc, ep, onay } = await onayaHazir();
+  await durum(uc + "/kunye", 200, { yayin_no: 4 });
+  yapimiTaklitEt(ep, { kaldi: true });
+  await durum(uc + "/metin-onayla", 202, onay);
+  await u.sira.bosalt();
+  expect(await durum(uc, 200)).toMatchObject({ durum: "hata", paket: null, kontroller: expect.arrayContaining([
+    { ad: "motioncheck", durum: "kaldi", ileti: "test motioncheck" },
+  ]) });
+  expect(await durum(uc + "/medya/final", 404)).toHaveProperty("hata");
+  yapimiTaklitEt(ep, { uyari: true });
+  const sonra = calistir.mock.calls.length;
+  const surdur = await istek(uc + "/surdur", undefined, PA, {}, "POST");
+  expect(surdur.status).toBe(200);
+  expect(await surdur.json()).toEqual({ kabul: true });
+  await u.sira.bosalt();
+  expect(await durum(uc, 200)).toMatchObject({ durum: "bitti", kontroller: expect.arrayContaining([
+    { ad: "motioncheck", durum: "uyari", ileti: "test motioncheck" },
+  ]) });
+  expect(calistir.mock.calls.slice(sonra).map(([, [betik]]) => path.basename(betik!))).toEqual(["build.sh", "voice_mux.sh", "teslimcheck.py"]);
 });

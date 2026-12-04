@@ -37,6 +37,11 @@ Sözleşme: `docs/api-v3.md` §4.24 Plak Arkası (B12, `plak_arkasi`).
 - **Eski s002–s004** salt okunur `eski: true` olarak listelenir.
 - **Ön koşullar:** `songsync` librosa'yı `uv run --with` ile kullanır ve `install.sh` bu bağımlılığı ısıtır. `.gitignore` m4a, flac ve aac şarkıları da yok sayar.
 
+## Plak Arkası yapım ve yayın metni (4 Ara 2026)
+
+- Kullanıcı Kapı 3’te güncel metni ve ücreti onayladığında yapım kendiliğinden sıraya alınır. `surdur` hataya düşen yapımı sürdürür. Tamamlanmış ses yeniden üretilmez. Kaynak ana oturum aracılığıyla kullanıcı, 4 Ara.
+- Kullanıcının “Evet, ek bilgi olsun” kararıyla bağımsız doğrulama tüm araştırma olgularını kapsar. Kapı 3 için yalnız cümlelerin ve onlara bağlı olguların geçmesi gerekir. Yayın metnindeki “Biliyor muydunuz?” bölümü, geçen ve en az iki bağımsız kaynağı olan olgulardan en çok altısını seçer. Ekranda yer almayan uygun maddeler önce gelir. Kaynak ana oturum aracılığıyla kullanıcı, 4 Ara.
+
 ## Animasyon OCR'ı (3 Ara, karar geçmişi)
 
 - **Kaldırıldı (4 Ara 2026, kullanıcı kararı):** OCR denetimi kaldırıldı. 3 Ara, katman-2 kararı. Şablonlu veya ajan kodlu bölümde **katman OCR'ı** geçit olur. Ayrı sahne videosu ve kapak sahnesi okunur. Onaylı sahne metni dışındaki okumalar ve güvenli alan ihlalleri ret üretir. Ret kanıtı en fazla 20 kırmızı kutulu JPEG içerir.

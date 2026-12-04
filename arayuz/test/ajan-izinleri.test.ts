@@ -52,7 +52,7 @@ describe("ajan izinleri", () => {
       tur: web, konu: web, metin: [...oku, ...web], metin_duzelt: [...oku, ...web], metin_denetle: [...oku, ...web],
       kurgu: oku, kurgu_duzelt: oku, kurgu_bak: oku, yayin_oner: [],
       bid_oner: web, bid_arastirma: web, bid_seri: [], bid_stil: [], bid_sahne: [], bid_metin: [],
-      pa_arastirma: web, pa_stil: [], pa_metin: [], pa_sahne: [], pa_dogrula: web,
+      pa_arastirma: web, pa_stil: [], pa_metin: [], pa_sahne: [], pa_dogrula: web, pa_yayin: [],
     });
     expect(TUM_ARACLAR).toContain("Bash");
     for (const l of Object.values(ASAMA_ARACLARI)) for (const y of ["Bash", "Task", "Agent", "NotebookEdit", "Write", "Edit", "MultiEdit"]) expect(l).not.toContain(y);
@@ -75,7 +75,7 @@ describe("ajan izinleri", () => {
 
   it("PA araştırma ve doğrulama yalnız salt okunur web kullanır", async () => {
     const dns = vi.fn(async () => [{ address: "8.8.8.8", family: 4 }]);
-    for (const asama of ["pa_arastirma", "pa_stil", "pa_metin", "pa_dogrula", "pa_sahne"] as const) {
+    for (const asama of ["pa_arastirma", "pa_stil", "pa_metin", "pa_dogrula", "pa_sahne", "pa_yayin"] as const) {
       const b = baglam(asama, true);
       const web = asama === "pa_arastirma" || asama === "pa_dogrula" ? izin : ret;
       expect(b.okunur).toEqual([]);

@@ -377,9 +377,6 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono<KanalBaglami> {
       if (islem === "yukle" && (akisTuru(kanal) === "pa" || !kanal.platformlar.includes("youtube-shorts"))) {
         throw new Cakisma("kanal YouTube Shorts platformunu desteklemiyor", "platform_yok");
       }
-      if (akisTuru(kanal) === "pa" && islem === "surdur") {
-        throw new Cakisma("bu bölüm adımı henüz kullanılamıyor", "on_kosul");
-      }
     }
     await next();
   });
@@ -455,11 +452,12 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono<KanalBaglami> {
     return yanit(202, bolumUretimi(kanal).metinOnayla(kanal, bolum, g.metin_sha256, g.ucretli_onay));
   });
   app.post("/api/bolum/:bolum/surdur", async (c) => {
+    const kanal = animasyonKanali(c);
     const bolum = ad(c, "bolum", "bölüm kimliği");
     const g = await govdeOku(c, SurdurGirdisi, true);
     if (g instanceof Response) return g;
     if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
-    return yanit(200, animasyonAkisi().bolum.surdur(animasyonKanali(c), bolum, g.ucretli_onay, g.metin_sha256));
+    return yanit(200, bolumUretimi(kanal).surdur(kanal, bolum, g.ucretli_onay, g.metin_sha256));
   });
   app.post("/api/bolum/:bolum/muzik", async (c) => {
     const bolum = ad(c, "bolum", "bölüm kimliği");

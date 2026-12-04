@@ -60,3 +60,14 @@ it("dört ölçüyü yalnız en uzun metinli tek ekrana verir", () => {
   taslak.ekranlar[0]!.olcu_sayisi = 3;
   expect(paYerlesim(tl, taslak).yerlesim_hatasi).toMatch(/en uzun/u);
 });
+
+it("ses bütçesi ikinci cümleyi kaydırır ve ekrana sığmayan sesi gösterir", () => {
+  const taslak = metin();
+  const ses = Object.fromEntries(taslak.ekranlar.flatMap(({ cumleler }) =>
+    cumleler.map(({ id }) => [id, { ses_sn: id === "s0a" ? 3 : id === "s0b" ? 4 : 1, lead: 0.02 }])));
+  const sonuc = paYerlesim(sabit, taslak, ses);
+  expect(sonuc.ekranlar[0]?.cumleler).toMatchObject([
+    { ses_sn: 3, sure_sn: 3.5, sigiyor: true }, { ses_sn: 4, sure_sn: 2.5, sigiyor: false },
+  ]);
+  expect(sonuc.narration.lines[1]).toMatchObject({ bar: 2, beat: 4 });
+});

@@ -24,7 +24,7 @@ export type AracOrtami = {
 };
 
 const PYTHON = "animasyon/lemo-opuscar/.venv/bin/python";
-type Betik = "yeni_bolum.py" | "factlint.py" | "stil_oner.py" | "stil_sec.py" | "tts_cartesia.py" | "karistir.sh" | "muzik_sec.py" | "pa/songsync.py";
+type Betik = "yeni_bolum.py" | "factlint.py" | "stil_oner.py" | "stil_sec.py" | "tts_cartesia.py" | "karistir.sh" | "muzik_sec.py" | "pa/songsync.py" | "pa/voice_mux.sh" | "teslimcheck.py";
 const Saniye = z.number().min(0.001).max((2 ** 31 - 1) / 1000);
 const AracAyari = z.object({ animasyon: z.object({
   kafes_sure_sn: Saniye.catch(900),
@@ -35,7 +35,7 @@ export class AnimasyonAracHatasi extends Error {}
 
 export async function animasyonAraci(b: AracOrtami, betik: Betik, argv: string[], sinyal: AbortSignal) {
   const dosya = path.join(b.depo, "animasyon/araclar", betik);
-  if (betik === "karistir.sh") return kafesliArac(b, "/bin/sh", [dosya, ...argv], b.depo, sinyal);
+  if (betik === "karistir.sh" || betik === "pa/voice_mux.sh") return kafesliArac(b, "/bin/sh", [dosya, ...argv], b.depo, sinyal);
   if (betik === "pa/songsync.py") {
     const komut = ["-n", "15", "uv", "run", "--python", "3.12", "--with", "librosa", "--with", "numpy", "--with", "soundfile", "python"];
     return kafesliArac(b, "nice", [...komut, dosya, ...argv], b.depo, sinyal, "songsync.py");
@@ -81,9 +81,13 @@ async function kafesliArac(b: AracOrtami, komut: string, argv: string[], cwd: st
   }
 }
 
+export function aracIletisi(metin: string) {
+  return metin.replace(/[\s\p{Cc}\p{Cf}]+/gu, " ").trim().slice(0, 300);
+}
+
 export function aracCiktisi(betik: Betik | "build.sh" | "build.sh check" | "build.sh kare" | "build.sh proxy" | "build.sh zamanlama", sonuc: Awaited<ReturnType<Calistirici>>): string {
   if (sonuc.kod === 0) return sonuc.out;
-  const neden = [sonuc.err, sonuc.out].join(" ").replace(/[\s\p{Cc}\p{Cf}]+/gu, " ").trim().slice(0, 300);
+  const neden = aracIletisi([sonuc.err, sonuc.out].join(" "));
   throw new AnimasyonAracHatasi(`${betik} çıkış ${sonuc.kod}${neden ? `: ${neden}` : ""}`);
 }
 

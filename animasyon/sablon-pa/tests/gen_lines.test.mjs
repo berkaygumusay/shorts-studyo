@@ -40,3 +40,29 @@ test('ikinci cümle yoksa ilk cümle ekran sınırına kadar kalır', () => {
   assert.equal(first.t1, next.t0);
   assert.equal(first.t1, timeline.downbeats[3]);
 });
+
+test('ses kipinde TS ve Node aynı vuruşları, süreleri ve cümle kimliklerini kullanır', async () => {
+  const require = (await import('node:module')).createRequire(new URL('arayuz/package.json', (await import('./fikstur.mjs')).root));
+  const { paYerlesim, taslakOku } = await require('tsx/esm/api').tsImport(
+    '../../../arayuz/src/animasyon/pa-yerlesim.ts', import.meta.url);
+  const draft = taslakOku(placement.narration);
+  draft.ekranlar[3].cumleler[1].text = 'Ses artık yükseliyor.';
+  const approved = paYerlesim(timeline, draft).narration;
+  const id = approved.lines[6].id;
+  const ses = Object.fromEntries(approved.lines.map(line => [line.id, {
+    ses_sn: line.id === id ? 2.8 : 0.8, lead: line.id === id ? 0.04 : 0.03,
+  }]));
+  const voiced = paYerlesim(timeline, draft, ses);
+  const schedule = scheduleFor(approved, timeline, 30, ses);
+  assert.notEqual(schedule.lines[7].beat, approved.lines[7].beat);
+  for (const [i, line] of schedule.lines.entries()) {
+    const { bar, beat } = voiced.narration.lines[i];
+    const sentence = voiced.ekranlar[line.card - 1].cumleler.find(sentence => sentence.id === line.id);
+    assert.equal(sentence.sigiyor, true);
+    assert.deepEqual([line.bar, line.beat, line.t1 - line.t0, line.voice], [bar, beat, sentence.sure_sn, sentence.ses_sn]);
+    assert.equal(line.voice_at, line.t0 - ses[line.id].lead);
+  }
+  ses[id].ses_sn = 100;
+  assert.equal(paYerlesim(timeline, draft, ses).ekranlar[3].cumleler[0].sigiyor, false);
+  assert.throws(() => scheduleFor(approved, timeline, 30, ses), /ses_sigmiyor/u);
+});

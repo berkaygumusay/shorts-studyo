@@ -6,6 +6,11 @@ export type { PaMetin } from "./pa-semalar.js";
 export const PA_AZAMI_KELIME = 16;
 export const PA_OKUMA_KURALI = { karakter_saniye: 12, ek_sn: 1 } as const;
 const gereken = (text: string) => [...text].length / PA_OKUMA_KURALI.karakter_saniye + PA_OKUMA_KURALI.ek_sn;
+export type PaSesSureleri = Record<string, { ses_sn: number; lead: number }>;
+
+function gorunurSure(text: string, ses: PaSesSureleri[string] | undefined) {
+  return Math.max(gereken(text), ses === undefined ? 0 : ses.ses_sn + 0.3);
+}
 
 export function taslakOku({ baslik, ekranlar, lines }: PaAnlatim): PaMetin {
   return { baslik, ekranlar: ekranlar.map((ekran, i) => ({
@@ -16,7 +21,7 @@ export function taslakOku({ baslik, ekranlar, lines }: PaAnlatim): PaMetin {
   })) };
 }
 
-export function paYerlesim(harita: unknown, metin: PaMetin) {
+export function paYerlesim(harita: unknown, metin: PaMetin, sesler?: PaSesSureleri) {
   const aday = ZamanCizelgesi.safeParse(harita).data;
   const tl = aday?.downbeats.slice(0, aday.bars + 1).every((t, i) => t === aday.beats[4 * i]) ? aday : undefined;
   const son = tl === undefined ? 0 : Math.min(tl.dur, tl.vocal_in?.t ?? tl.dur);
@@ -29,6 +34,7 @@ export function paYerlesim(harita: unknown, metin: PaMetin) {
     : kuralHatasi ? "Yalnız en uzun metinli ekran dört ölçü sürebilir." : null;
   const lines: PaAnlatim["lines"] = [];
   let olcu = 0;
+  let oncekiSesSonu = -Infinity;
   const ekranlar = metin.ekranlar.map(({ bolum, olcu_sayisi, cumleler }, i) => {
     const olcuBas = olcu;
     olcu += olcu_sayisi;
@@ -48,7 +54,7 @@ export function paYerlesim(harita: unknown, metin: PaMetin) {
       }
     }
     const ikinci = cumleler.length === 2 && yerlesti
-      ? yariVuruslar.find(({ t }) => t - bas > gereken(cumleler[0]!.text)) : undefined;
+      ? yariVuruslar.find(({ t }) => t - bas > gorunurSure(cumleler[0]!.text, sesler?.[cumleler[0]!.id])) : undefined;
     return {
       bolum, ekran: i + 1, olcu_bas: olcuBas + 1, olcu_sayisi,
       cumleler: cumleler.map((cumle, sira) => {
@@ -56,12 +62,17 @@ export function paYerlesim(harita: unknown, metin: PaMetin) {
         const sure_sn = !yerlesti || konum === undefined ? 0 : (sira === 0 && ikinci ? ikinci.t : bitis) - konum.t;
         const gereken_sn = gereken(cumle.text);
         const kelime = cumle.text.trim().split(/\s+/u).length;
-        const sigiyor = konum !== undefined && sure_sn >= gereken_sn && kelime <= PA_AZAMI_KELIME;
+        const ses = sesler?.[cumle.id];
+        const sesBas = konum !== undefined && ses !== undefined ? konum.t - ses.lead : null;
+        const sigiyor = konum !== undefined && sure_sn >= gorunurSure(cumle.text, ses) && kelime <= PA_AZAMI_KELIME &&
+          (sesler === undefined || (sesBas !== null && sesBas >= oncekiSesSonu));
+        if (sigiyor && sesBas !== null && ses !== undefined) oncekiSesSonu = sesBas + ses.ses_sn;
         lines.push({
           ...cumle, card: i + 1, part: bolum, bar: konum?.bar ?? null, beat: konum?.beat ?? null,
           slot: "s1", role: bolum === "kapanis" ? "kapanis" : sira === 0 ? "cumle1" : "cumle2",
         });
-        return { id: cumle.id, metin: cumle.text, kelime, sure_sn, gereken_sn, sigiyor, olgular: cumle.facts };
+        return { id: cumle.id, metin: cumle.text, kelime, sure_sn, gereken_sn, sigiyor, olgular: cumle.facts,
+          ses_sn: ses?.ses_sn ?? null };
       }),
     };
   });

@@ -1210,7 +1210,7 @@ describe("uygulamaKur", () => {
       bid_stil: { sure_sn: 120 }, bid_sahne: { sure_sn: 180 }, bid_metin: { sure_sn: 120 },
       pa_arastirma: { sure_sn: 180 }, pa_stil: { sure_sn: 120 }, pa_metin: { sure_sn: 120 }, pa_dogrula: { sure_sn: 180 },
     });
-    expect(Object.keys(s.sinirlar)).toHaveLength(20);
+    expect(Object.keys(s.sinirlar)).toHaveLength(21);
   });
 
   it("ajan_bolumu_yoksa_enjekte_ajanla_acilir: ajan bölümü silinmişse enjekte (test) ajanıyla açılır", () => {
@@ -1534,7 +1534,7 @@ describe("ajan modelleri", () => {
     expect(d.modeller).toHaveLength(3);
     expect(d.asamalar).toMatchObject({ bid_oner: null, bid_arastirma: null, bid_seri: null, bid_stil: null, bid_sahne: null, bid_metin: null });
     expect(d.asamalar).toMatchObject({ pa_arastirma: null, pa_stil: null, pa_metin: null, pa_dogrula: null });
-    expect(Object.keys(d.asamalar)).toHaveLength(20);
+    expect(Object.keys(d.asamalar)).toHaveLength(21);
     expect(d.asama_adlari.kurgu_bak).toBe("Son bakış");
     expect(d.gecerli.metin).toBe(OPUS);
   });

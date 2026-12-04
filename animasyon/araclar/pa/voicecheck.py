@@ -27,16 +27,18 @@ a = np.abs(np.frombuffer(raw, np.float32)); hop = SR // 200
 env = np.array([a[i:i + hop].max() for i in range(0, len(a) - hop, hop)]); T = lambda k: k * hop / SR
 lines = sorted([l for l in L['lines'] if l['kind'] == 'narration'], key=lambda l: l['t0'])
 W = json.load(open(os.path.join(ep, 'audio/voice/words.json')))
-def clip_onset(id):   # same detector on the source clip (any rate): onset of speech in seconds from the clip start
+def clip_onset(id, crop):   # same detector on the source clip (any rate): onset of speech in seconds from the clip start
     r = subprocess.run(['ffmpeg', '-v', 'error', '-i', os.path.join(ep, 'audio/voice', id + '.wav'), '-ac', '1', '-ar', str(SR), '-f', 'f32le', '-'], capture_output=True).stdout
-    b = np.abs(np.frombuffer(r, np.float32)); e2 = np.array([b[i:i + hop].max() for i in range(0, len(b) - hop, hop)])
+    b = np.abs(np.frombuffer(r, np.float32)[round(crop * SR):]); e2 = np.array([b[i:i + hop].max() for i in range(0, len(b) - hop, hop)])
     return next(j for j, v in enumerate(e2) if v > 0.12 * e2.max()) * hop / SR
 print('voice vs. beats (first word in the file = file onset − (clip onset − words.json first-word start)):')
 for i, l in enumerate(lines):
-    k0 = int((l['t0'] - 0.3) * 200); k1 = int((lines[i + 1]['t0'] - 0.3) * 200) if i + 1 < len(lines) else int((L['fade']['t0']) * 200)
+    k0 = max(0, int((l['t0'] - 0.3) * 200)); k1 = int((lines[i + 1]['t0'] - 0.3) * 200) if i + 1 < len(lines) else int((L['fade']['t0']) * 200)
     seg = env[k0:k1]; pk = seg.max() if len(seg) else 0
     on = next((T(k0 + j) for j, v in enumerate(seg) if v > 0.12 * pk), None) if pk > 0 else None
-    d = clip_onset(l['id']) - W[l['id']][0]['start']
+    lead = W[l['id']][0]['start']
+    crop = max(0, -l.get('voice_at', l['t0'] - lead))
+    d = clip_onset(l['id'], crop) - (lead - crop)
     fw = None if on is None else on - d; off = None if fw is None else fw - l['t0']; ok = off is not None and abs(off) <= 0.05
     print(f"  {l['id']:4s} beat {l.get('at', ''):7s} {l['t0']:7.3f} s · first word {'—' if fw is None else f'{fw:7.3f}'} {'—' if off is None else f'{off * 1000:+5.0f} ms'} {'ok' if ok else 'BAD'} · acoustic onset {'—' if on is None else f'{(on - l[chr(116) + chr(48)]) * 1000:+5.0f} ms'}")
     if not ok: bad += 1

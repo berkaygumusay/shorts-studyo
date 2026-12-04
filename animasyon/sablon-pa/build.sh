@@ -125,12 +125,44 @@ video() {
     tool katman.py video "$WORK/sahne.mp4" "$WORK/bindirme.mov" "$final" "$total" "$SIZE" "$rate"
     tool katman.py dogrula "$final" "$total" "$SIZE" "$rate"
 }
+kontrol() {
+    ad=$1
+    shift
+    log="$WORK/kontrol-$ad.log"
+    kod=0
+    "$@" >"$log" 2>&1 || kod=$?
+    cat "$log"
+    durum=gecti
+    if [ "$kod" -ne 0 ]; then
+        durum=kaldi
+    elif grep -q '^WARN ' "$log"; then
+        durum=uyari
+    fi
+    if [ "$durum" = uyari ]; then
+        ozet=$(grep '^WARN ' "$log" | tail -n 3 | tr '\n' ' ')
+    else
+        ozet=$(tail -n 3 "$log" | tr '\n' ' ')
+    fi
+    printf 'PA_KONTROL %s %s %s\n' "$ad" "$durum" "$ozet"
+    return "$kod"
+}
+yazi_check() {
+    render "$A/pa/textcheck.mjs" "$BINDIRME" --bindirme || return $?
+    render "$A/pa/textcheck.mjs" "$BINDIRME" --kapak || return $?
+    render "$HERE/tools/readcheck.mjs" "$BINDIRME" || return $?
+}
 check() {
-    tool pa/beatcheck.py "$HERE" --map timeline.json --sub 2
-    tool pa/factlint.py "$HERE"
-    render "$A/pa/textcheck.mjs" "$BINDIRME" --bindirme
-    render "$A/pa/textcheck.mjs" "$BINDIRME" --kapak
-    render "$HERE/tools/readcheck.mjs" "$BINDIRME"
+    kontrol beatcheck tool pa/beatcheck.py "$HERE" --map timeline.json --sub 2
+    kontrol factlint tool pa/factlint.py "$HERE"
+    kontrol check yazi_check
+}
+hareket_check() {
+    run "$PY" -B "$HERE/tools/kare_denetle.py" "$A" "$HERE" "$1" || return $?
+    if [ -s "$HERE/out/blackdetect.txt" ]; then
+        printf '%s\n' 'blackdetect: PA filminde siyah aralık var' >&2
+        return 1
+    fi
+    tool pa/motioncheck.py "$HERE" --video "$1"
 }
 
 case $mode in
@@ -159,9 +191,7 @@ esac
 
 check
 video "$FPS" "$WORK/final.mp4"
-run "$PY" -B "$HERE/tools/kare_denetle.py" "$A" "$HERE" "$WORK/final.mp4"
-[ ! -s "$HERE/out/blackdetect.txt" ] || abort 'blackdetect: PA filminde siyah aralık var'
-tool pa/motioncheck.py "$HERE" --video "$WORK/final.mp4"
+kontrol motioncheck hareket_check "$WORK/final.mp4"
 tool teslimcheck.py "$HERE" "$WORK/final.mp4" --sessiz
 make_cover
 TIMES=$(run "$PY" -B -c '

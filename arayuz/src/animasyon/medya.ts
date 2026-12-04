@@ -3,6 +3,7 @@ import path from "node:path";
 import { Bulunamadi, Reddedildi } from "../hatalar.js";
 import { medyaYaniti } from "../medya.js";
 import { type BolumPaketi } from "./paket.js";
+import { PA_ONIZLEME } from "./pa-teslim.js";
 
 const STIL = /^([a-z0-9-]{2,30})\.jpg$/;
 const KARE = /^t_(\d{1,8}(?:\.\d{1,12})?)\.jpg$/;
@@ -11,12 +12,15 @@ export const VURUS_TIK_YOLU = "preview/beat_flash.wav";
 const ESKI_TESLIMLER = new Map([
   ["final", "publish/final.mp4"], ["kapak", "publish/cover.jpg"], ["contact", "review/contact.jpg"],
 ]);
-type MedyaProfili = "bid" | "pa" | "pa-eski";
+type MedyaProfili = "bid" | "pa" | "pa-paket" | "pa-eski";
 
 function altYol(anahtar: string, paket: BolumPaketi | null, profil: MedyaProfili): string | null {
   if (profil === "pa-eski") return ESKI_TESLIMLER.get(anahtar) ?? null;
-  if (profil === "pa" && anahtar === "vurus-tik") return VURUS_TIK_YOLU;
-  if (profil === "pa" && !anahtar.startsWith("stil-")) return null;
+  if (profil === "pa" || profil === "pa-paket") {
+    if (anahtar === "vurus-tik") return VURUS_TIK_YOLU;
+    if (anahtar === "onizleme") return PA_ONIZLEME;
+    if (!anahtar.startsWith("stil-")) return profil === "pa-paket" ? ESKI_TESLIMLER.get(anahtar) ?? null : null;
+  }
   switch (anahtar) {
     case "contact": return "review/contact.jpg";
     case "kapak": return paket?.kapak ?? null;
@@ -79,9 +83,12 @@ export function bolumMedyalari(
     for (const anahtar of ESKI_TESLIMLER.keys()) ekle(anahtar);
     return medya;
   }
-  if (profil === "pa") ekle("vurus-tik");
+  if (profil === "pa" || profil === "pa-paket") {
+    ekle("vurus-tik");
+    ekle("onizleme");
+  }
   for (const [dizin, desen, onek] of [["review/stil", STIL, "stil-"], ["review/kare", KARE, "kare-"]] as const) {
-    if (profil === "pa" && onek !== "stil-") continue;
+    if ((profil === "pa" || profil === "pa-paket") && onek !== "stil-") continue;
     const review = fs.lstatSync(path.join(ep, "review"), { throwIfNoEntry: false });
     if (!review?.isDirectory() || !fs.lstatSync(path.join(ep, dizin), { throwIfNoEntry: false })?.isDirectory()) continue;
     for (const dosya of fs.readdirSync(path.join(ep, dizin))) {

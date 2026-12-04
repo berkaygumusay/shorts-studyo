@@ -4,7 +4,7 @@ import { Anlatim, StilOnerisi, StilSecimi } from "./semalar.js";
 
 // Satır sonu, denetim, biçim (bidi, sıfır genişlik) karakteri ve kenar boşluğu reddedilir:
 // onay ekranında okunan metin ekranda ve seste aynı görünmeli.
-const GorunenMetin = z.string().max(2000)
+export const GorunenMetin = z.string().max(2000)
   .refine((s) => s.trim().length > 0 && s === s.trim(), "metin boş olamaz veya boşlukla başlayıp bitemez")
   .refine((s) => !/[\p{Cc}\p{Cf}\u2028\u2029]/u.test(s), "metin denetim veya biçim karakteri içeremez");
 const Satir = Anlatim.shape.lines.element.extend({ text: GorunenMetin, say: GorunenMetin.optional(), image: GorunenMetin.optional() });
@@ -71,13 +71,25 @@ export const PaAnlatim = z.strictObject({
 export type PaAnlatim = z.infer<typeof PaAnlatim>;
 
 const Dogrulama = z.strictObject({
-  id: Kimlik, durum: z.enum(["gecti", "oneri", "ret"]),
+  id: Kimlik,
   // Önerinin baytları uygulama anına kadar aynen saklanır.
   oneri: GorunenMetin.optional(),
-}).refine(({ durum, oneri }) => (durum === "oneri") === (oneri !== undefined));
+});
+const oneriUyumlu = ({ durum, oneri }: { durum: string; oneri?: string }) =>
+  (durum === "oneri") === (oneri !== undefined);
 export const PaDogrulama = z.strictObject({
-  olgular: z.array(Dogrulama).max(80).refine(benzersiz),
-  cumleler: z.array(Dogrulama).max(11).refine(benzersiz),
+  olgular: z.array(Dogrulama.extend({ durum: z.enum(["gecti", "oneri", "ret", "bekliyor"]) })
+    .refine(oneriUyumlu)).max(80).refine(benzersiz),
+  cumleler: z.array(Dogrulama.extend({ durum: z.enum(["gecti", "oneri", "ret"]) })
+    .refine(oneriUyumlu)).max(11).refine(benzersiz),
 });
 export type PaDogrulama = z.infer<typeof PaDogrulama>;
 export const PaOneriGirdisi = z.strictObject({ oneri_sha256: z.string() });
+
+const PaHashtag = GorunenMetin.regex(/^#[\p{L}\p{N}]+$/u);
+export const PaYayin = z.strictObject({
+  biliyor: z.array(Kimlik).max(6).refine((ids) => new Set(ids).size === ids.length),
+  hashtagler: z.array(PaHashtag).min(3).max(8)
+    .refine((etiketler) => new Set(etiketler.map((etiket) => etiket.toLowerCase())).size === etiketler.length),
+  alt_metin: GorunenMetin,
+});

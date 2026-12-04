@@ -12,8 +12,11 @@ export const sha256 = (metin: string) => createHash("sha256").update(metin, "utf
 export function dogrulamaGirdisi(olgular: PaOlgular, anlatim: PaAnlatim) {
   const cumleler = anlatim.lines.map(({ id, part, text, say, facts }) => (
     { id, bolum: part, text, ...(say === undefined ? {} : { say }), facts }));
-  const bagli = new Set(cumleler.flatMap(({ facts }) => facts));
-  return { cumleler, olgular: olgular.filter(({ id }) => bagli.has(id)) };
+  return { cumleler, olgular };
+}
+
+export function dogrulamaOzeti(girdi: ReturnType<typeof dogrulamaGirdisi>, sonuc: PaDogrulama) {
+  return sha256(JSON.stringify(["tum-olgular", girdi, sonuc]));
 }
 
 export function dogrulamaSonuclari(kayitlar: PaDogrulama["olgular"], cumle = false) {
@@ -39,6 +42,6 @@ export function dogrulanmayanCumleler(anlatim: PaAnlatim, olgular: PaOlgular, do
   return anlatim.lines.filter(({ id, facts }) => facts.length === 0 || cumleSonuclari.get(id) !== "gecti"
     || facts.some((kimlik) => {
       const olgu = olguKayitlari.get(kimlik);
-      return olgu === undefined || (olgu.kind !== "song_content" && (!olguEkranaUygun(olgu) || olguSonuclari.get(kimlik) !== "gecti"));
+      return olgu === undefined || !olguEkranaUygun(olgu) || olguSonuclari.get(kimlik) !== "gecti";
     })).map(({ id }) => id);
 }

@@ -11,7 +11,7 @@
   },
   "build.sh": {
     "source": "animasyon/sablon-pa/build.sh",
-    "sha256": "da5ee8ccf57b3ce45a8467887199d3b1c544f1a7eb97880bc8f9c6a9d04d631a"
+    "sha256": "68988963cc487b1894a512159007df014e04d04b1c773e175797a24c1a557605"
   },
   "fonts/Archivo-VF.ttf": {
     "source": "animasyon/sablon-pa/fonts/Archivo-VF.ttf",
@@ -127,7 +127,7 @@
   },
   "tools/gen_lines.mjs": {
     "source": "animasyon/sablon-pa/tools/gen_lines.mjs",
-    "sha256": "db01f365dde2fb4104e7ccb93dac0793526c20a8148542add3273305bd0c0391"
+    "sha256": "41b29dceab768c9973fa7988e245a5f0c8dbc783bcd8e41d9a4dcc80c3d7d650"
   },
   "tools/kare_denetle.py": {
     "source": "animasyon/sablon/tools/kare_denetle.py",

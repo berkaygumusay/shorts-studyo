@@ -2,6 +2,13 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-12-04 — [PA] Kapı 3’ten sesli Instagram paketine
+
+- PA-4 ve PA-4b, `arka/is-sil` çalışma ağacında `f0301ad` üzerine tamamlandı. Kapı 3 yapımı sıraya alıyor. Hata sonrası sürdürme, tamamlanmış sesi koruyor. Sesli zamanlama yalnız `script/lines.json` dosyasına yazılıyor.
+- Doğrulama tüm olguları alıyor. Yayın metni yalnız en az iki bağımsız kaynaklı, doğrulanmış olgulardan madde seçiyor ve seçilen ekran dışı olgular önce geliyor. Denetlenen final yalnız anlatım taşıyor. Şarkılı önizleme yerel.
+- 231 hedefli sunucu testi, TypeScript denetimi, 13 Node testi ve 45 Python testi geçti. Sentetik ses ve teslim denetimi dahil. Gerçek PA render testi ana oturumun koşusuna kaldı. `plak_arkasi` yetenek anahtarının mevcut listeyle farkı rapora işlendi. [PA-4 raporu](../.superpowers/codex/pa4-rapor.md)
+- PA-4c’de doğrulama veya yayın numarası değişince paket eski sayılıyor, Kapı 3 onayı geçerliyse kayıtlı sesle yenileniyor ve yayın ajanı yalnız görünür metin kuralına uyan olguları alıyor. [PA-4c raporu](../.superpowers/codex/pa4c-rapor.md)
+
 ## 2026-12-04 — [PA] İki katmanlı Stüdyo yapımı
 
 - PA şablonu, kayan tempolu anlatım, güvenilir bindirme, üç kareli stil örnekleri ve kafesli sahne denetimi bağlandı. Kapı 3, yayın no ve denetlenmiş sahne sunucu içi sessiz yapımın koşullarıdır.
