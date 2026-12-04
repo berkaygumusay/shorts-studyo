@@ -48,6 +48,14 @@ function kesinTarih(oneri: Oner["oneriler"][number]): boolean {
   return oneri.tarih_kesin && oneri.tarih !== null && bagimsizKaynakSayisi(oneri.kaynaklar.map(({ url }) => url)) >= 2;
 }
 
+function onerYaniti(kayit: Oner) {
+  return {
+    sinif: kayit.sinif, durum: kayit.durum, oneriler: kayit.oneriler,
+    ...(kayit.baslatildi_ms !== undefined ? { baslatildi_ms: kayit.baslatildi_ms } : {}),
+    ...(kayit.hata !== undefined ? { hata: kayit.hata } : {}),
+  };
+}
+
 function yaridaMi(kayit: Oner | Seri | null): boolean {
   return kayit?.durum === "calisiyor" || kayit?.durum === "sirada";
 }
@@ -93,14 +101,20 @@ export class AnimasyonAkisi {
     const kayit = this.onerKaydi(kanal);
     if (kayit === null) return { durum: "bos", oneriler: [] };
     acikSinif(kanal, kayit.sinif);
-    return { durum: kayit.durum, oneriler: kayit.oneriler, hata: kayit.hata };
+    return onerYaniti(kayit);
   }
 
   oner(kanal: AnimasyonKanali, sinifKimligi: string) {
     const sinif = acikSinif(kanal, sinifKimligi);
     const kok = this.kok(kanal);
-    if (yaridaMi(this.onerKaydi(kanal))) throw new Cakisma("öneri zaten sırada veya çalışıyor");
-    const kayit: Oner = { sinif: sinifKimligi, durum: "sirada", oneriler: [] };
+    const mevcut = this.onerKaydi(kanal);
+    if (mevcut !== null && yaridaMi(mevcut)) {
+      // Aynı sınıf için süren öneri: yeni ajan başlatılmaz, süren kaydın durumu döner (istemci beklemeyi bırakıp
+      // yeniden basmış olabilir). Başka sınıf sürerken çakışma kalır.
+      if (mevcut.sinif === sinifKimligi) return onerYaniti(mevcut);
+      throw new Cakisma(`öneri zaten sırada veya çalışıyor: ${mevcut.sinif} sınıfı`, "oner_suruyor");
+    }
+    const kayit: Oner = { sinif: sinifKimligi, durum: "sirada", oneriler: [], baslatildi_ms: Date.now() };
     this.oneriler.set(kanal.kimlik, kayit);
     this.ajaniSirayaAl(kanal, "bid_oner", kayit, path.join(kok, ".oner.json"), async (sinyal) => {
       const cikti = await this.ajan("bid_oner", {
@@ -109,7 +123,7 @@ export class AnimasyonAkisi {
       kayit.oneriler = cikti.oneriler.map((oneri) => ({ ...oneri, tarih_kesin: kesinTarih(oneri) }));
       kayit.durum = "hazir";
     });
-    return { durum: kayit.durum, oneriler: kayit.oneriler };
+    return onerYaniti(kayit);
   }
 
   private seriOku(kok: string, kimlik: string): Seri | null {

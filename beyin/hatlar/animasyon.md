@@ -148,7 +148,7 @@ Renderler başsızdır. `nice -n 15`, iki render worker'ı, `ffmpeg -threads 2` 
 
 Kanalın `animasyon_profili` alanı `animasyon/profiller/reels-tr.json` dosyasını gösterir. Bölümler `kanallar/plak-arkasi/bolumler/` altında kendi `build.sh` dosyalarını ve sayfalarını taşır. Üretim kararları ve G1–G15 [Plak Arkası üretim kılavuzunda](../kanallar/plak-arkasi/uretim-kilavuzu.md) bulunur.
 
-- Stüdyo, PA kanalını `animasyon.akis: "pa"` ile seçer. PA uçları `ayar.json > animasyon.plak_arkasi_acik` ile yerel olarak açılır. Varsayılan değer kapalıdır.
+- Stüdyo, PA kanalını `animasyon.akis: "pa"` ile seçer. PA uçları `ayar.json > animasyon.plak_arkasi_acik` ile yerel olarak açılır; 4 Ara 2026 kullanıcı kararıyla açık (`true`). Açıkken `/api/yetenekler` `plak_arkasi` bildirir.
 - Yeni bölüm sınıfsız `bolum.json` ve `animasyon/sablon-pa/` ile başlar. `.arayuz-uretim.json` künye, şarkı dosyası künyesi, vuruş özeti, adımlar ve olayları tutar. Eski bölümler salt okunur ve yayın numaraları `publish/YAYIN.md` başlıklarından okunur.
 - Şarkı `audio/song.<uzantı>` altında tutulur. Vuruş işi `timeline.json` ve gerçek şarkıda `preview/beat_flash.wav` yazar. Tempo sınıflamasında sözsüz girişin vuruş aralıkları kullanılır. Medyan aralıktan %5'i aşan sapma değişken tempo sayılır.
 
