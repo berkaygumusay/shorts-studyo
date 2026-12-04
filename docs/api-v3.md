@@ -343,14 +343,15 @@ Hat: `beyin/hatlar/animasyon.md` (bölüm klasörü, araçlar, çıkış kodlar�
 
 **Plak Arkası (`X-Kanal: plak-arkasi`) — `plak_arkasi` [B12, sözleşme 2026-12-04]**
 
-Bölüm, olay ve medya yolları BID ile ortaktır. PA-2, stil seçimi, metin ve bağımsız doğrulama uçlarını açar.
+Bölüm, olay ve medya yolları BID ile ortaktır. PA, stil seçimi, metin ve bağımsız doğrulama uçlarını kullanır.
 - İki katmanlı render geçerlidir. OCR yoktur. Kapı 2 (stil) ve kapı 3 (metin + Cartesia ücreti) yalnız insan uçlarından geçer. Seri planı, Öner akışı ve kapı 1 yoktur. Müzik yoktur.
 - Yetenek anahtarı `plak_arkasi`'dır. PA uçları, varsayılanı kapalı olan `ayar.json > animasyon.plak_arkasi_acik` ile açılır. Bayrak kapalıyken PA bölüm uçları 404 döner.
 - **Akış ayrımı:** `kanal.json > animasyon.akis: "bid" | "pa"`. PA bölümleri sınıfsızdır, yani `bolum.json`'da `sinif` alanı yoktur.
-- `GET /api/bolum/:bolum` yeni ve eski PA bölümlerinde `{bolum, kanal, akis: "pa", eski: boolean, sinif: null, asama, durum, adimlar, stil, sarki, kunye, vurus, olgular, kontroller, metin, medya, yerel_medya}` döner. `kunye` madde 1'deki `{yayin_no: number|null, onerilen: number}` biçimindedir. `kontroller` PA-3'e kadar boş dizidir.
+- `GET /api/bolum/:bolum` yeni ve eski PA bölümlerinde `{bolum, kanal, akis: "pa", eski: boolean, sinif: null, asama, durum, adimlar, stil, sarki, kunye, vurus, olgular, kontroller, metin, medya, yerel_medya}` döner. `kunye` madde 1'deki `{yayin_no: number|null, onerilen: number}` biçimindedir. `kontroller` PA-4’e kadar boş dizidir.
 
 **1. Bölüm açma, kimlik, yayın no**
 - `POST /api/bolum` `{sarki_adi (1–100), sanatci (1–100), yil (1900–bu yıl)}` → 201 `{bolum}`.
+- Sunucu yeni bölüme `animasyon/sablon-pa/` şablonunu SHA-256 listesine göre kurar.
 - Kimliği sunucu `sNNN-<slug>` biçiminde üretir. NNN, kanaldaki en büyük `sNNN` + 1'dir. Bu kimlik üretim kimliğidir ve değişmez.
 - Yayın no ayrıdır: künye yayın sırasını izler (karar 2026-11-18).
 - `POST /api/bolum/:bolum/kunye` `{yayin_no: 1–999}` → 200. Bu yalnız insan ucudur.
@@ -422,8 +423,8 @@ Bölüm, olay ve medya yolları BID ile ortaktır. PA-2, stil seçimi, metin ve 
   - `vurus.gecici = false`.
   - Okuma kuralı gevşetilmez.
 - `olgu_dogrulanmadi` yanıtı da ilgili kimlikleri `cumleler` dizisinde taşır.
-- PA-2, Kapı 3 onayını `script/onay.json`'a kaydeder. Bölüm ayrıntısı `asama: "ucret", durum: "onayli"` döner. `POST /api/bolum/:bolum/surdur`, ses adımı PA-4'te açılana kadar 409 `on_kosul` döner.
-- Satır sayısı (≤ 3) ve punto (≥ 50 px) `build.sh check` ile denetlenir.
+- Kapı 3 onayı `script/onay.json` dosyasına kaydedilir. Bölüm ayrıntısı `asama: "ucret", durum: "onayli"` döner. `POST /api/bolum/:bolum/surdur`, ses adımı PA-4’te açılana kadar 409 `on_kosul` döner. PA-3’ün sessiz yapımı yalnız sunucu içinden çağrılır.
+- Satır sayısı (≤ 3), punto (cümle 54–64 px, kapanış 80–84 px), güvenli alan ve okuma süresi `build.sh check` ile denetlenir. Cümlede sahne ajanına aktarılan isteğe bağlı bir `image` açıklaması bulunabilir.
 - Seslendirme cümle başınadır (`audio/voice/<id>.wav`). Ücret BID ile aynı hesaplanır.
 - Şarkı sözü ekrana yazılmaz ve çevrilmez.
 
@@ -440,7 +441,7 @@ Bölüm, olay ve medya yolları BID ile ortaktır. PA-2, stil seçimi, metin ve 
 - `medya`, BID'deki gibi `{anahtar: url}` sözlüğüdür. Teslim anahtarları `final`, `kapak` ve `contact` değerlerini alır.
 - `yerel_medya: string[]` yalnız `medya` içinde mevcut yerel anahtarları içerir. Bu dosyalar yalnız yerel medya ucundan sunulur ve `publish/`, `paket.json` ve yükleme yollarına girmez.
   - `vurus-tik`, yeni PA bölümlerinde `preview/beat_flash.wav` olarak sunulur (`audio/wav`, Range desteği).
-  - `onizleme`, PA-3'te `preview/sync_preview.mp4` olarak sunulur ve şarkılıdır.
+  - `onizleme`, PA-4’te `preview/sync_preview.mp4` olarak sunulur ve şarkılıdır.
 - YouTube yoktur: `POST /api/bolum/:bolum/yukle` 409 `platform_yok` döner. Instagram paylaşımını kullanıcı yapar. PA'da `POST /api/bolum/:bolum/muzik` 409 `uretim_turu` döner.
 
 **8. Bölüm listesi ve eski bölümler (s002–s004)**
@@ -449,25 +450,28 @@ Bölüm, olay ve medya yolları BID ile ortaktır. PA-2, stil seçimi, metin ve 
 - Eski bölümlerde yalnız `final`, `kapak` ve `contact` medyası verilir, `yerel_medya: []` döner. Her yazma ucu 409 `eski_bolum` döner.
 
 **9. Akış ve katmanlar**
-- `stil.oneriler`, her öneride `{id, ad, gerekce, lemo_stil, palet, yazi_tipi, ornek}` taşır. `ornek` değeri PA-2'de `null` ve `medya` sözlüğünde `stil-*` anahtarı bulunmaz. Kapı 2 `POST /api/bolum/:bolum/stil` ve BID'deki `{id}` gövdesiyle çalışır. `secim`, seçilen `yazi_tipi` değerini de taşır.
+- `stil.oneriler`, her öneride `{id, ad, gerekce, lemo_stil, palet, yazi_tipi, ornek}` taşır. `ornek`, üç örnek kare içeren JPEG’in `medya["stil-<id>"]` adresidir. Dosya eksikse `null` döner. Kapı 2 `POST /api/bolum/:bolum/stil` ve BID'deki `{id}` gövdesiyle çalışır. `secim`, seçilen `yazi_tipi` değerini de taşır.
 - Adımlar:
   - `arastirma` bölüm açılınca kendiliğinden başlar.
   - `sarki` → `vurus`;
-  - `stil` (kapı 2) → `sahne` (`pa_sahne`; `bid_sahne` kuralları: yalnız `src/sahne.js`/`src/kapak.js`, kafes);
-  - `metin` → `dogrulama` → `ucret` → kapı 3;
+  - `stil` (kapı 2) → `metin` → `dogrulama`;
+  - gerçek vuruş haritası ve okuma bütçesine sığan metinle `sahne` (`pa_sahne`, araçsız). Sunucu `src/sahne.js` ve `src/kapak.js` modüllerini kafeste denetler. Ret durumunda `son_red` ile en çok bir düzeltme alır;
+  - `ucret` → kapı 3;
   - `ses` (Cartesia, cümle başına) → `zamanlama` (`gen_lines` vuruş haritasından; `voice_track` ilk sözcüğü vuruşa oturtur);
   - `kunye` → `yapim` (`build.sh`, iki katman) → `kontroller`;
   - `seslendir` (`voice_mux`: sessiz final + anlatım; şarkılı önizleme yalnız `preview/`) → `paket`.
+- PA-3 iç yapımı güncel Kapı 3 kaydı, yayın no ve girdilerle eşleşen sahne denetimi ister. Çıktılar sessiz `publish/final.mp4`, `publish/cover.jpg` ve `review/contact.jpg` dosyalarıdır. Paket medyası PA-4’te açılır.
 - **Güvenilir bindirme (PA)** ajan kodu çalıştırmaz. Şunları çizer:
   - yazı bloğu: x 40–1040, y 1400–1680 (`marka/kimlik/seri.json`);
-  - cümleler: 54–64 px, ≤ 3 satır, rakamlar dik;
+  - anlatım bloğunda aynı anda tek cümle görünür. Yeni cümle eskisinin yerine basılır (s004, 2026-11-17). Cümleler x 60–940 ve `block.y + 10` ile künyenin `gap` üstü arasında ortalanır. Ekrandaki cümleler 54–64 px aralığında en büyük ortak puntoyu kullanır. Kapanış 80–84 px kullanır. Üst sınır üç satırdır ve rakamlar dik basılır;
   - künye `PLAK ARKASI · No. NNN`;
-  - sade, ortak basım silmesi;
+  - cümle ve ekran geçişlerinde ortak, soldan sağa yarım vuruşluk basım silmesi. Silme sınırının solunda yeni, sağında önceki cümle görünür;
   - sönme ve seri logosu (`marka/logo` güvenilir kopyası, ~2 sn);
   - kapak başlığı: şarkı adı ile sanatçı · yıl, 3:4 kırpma bandında.
+- `script/lines.json` satırında `t0` basımın başlangıcı, `wipe_t1` yarım vuruşluk basımın bitişi, `t1` sonraki cümleye devrin veya ekranın bitiş anıdır. Kapanış için `t1 = fade.t0`. Cümle değişiminde eski cümlenin sağ parçası yeni basım tamamlanana kadar kalabilir. PA-2 okuma bütçesi `t1 - t0` üzerinden hesaplanır ve basım tamamlandıktan sonraki her çıktı karesinde metin tam görünür.
 - Bindirmenin renk ve yazı tipi onaylı `stil/secim.json`'dan gelir: palet ve izinli yazı tipi listesinden biri (bugün Archivo, Cinzel, IM Fell English).
 - **Ajan sahnesi** görüntü bandını (y ≈ 180–1390) ve kapak sahnesini çizer. Şarkıdaki adlar sahnede birebir yazılabilir ve denetlenmez.
-  - Sahne zamanı vuruş haritasındandır: `frame` alanlarına `bar` ve `beat` eklenir. Kod saniye yazmaz.
+  - `frame` dondurulmuş `{t, sceneIndex, fade, bar, beat}` nesnesidir. `t` saniye, `sceneIndex` başlayan son cümlenin sıfır tabanlı dizini, `fade` 0–1, `bar` 1 tabanlı ölçü ve `beat` 1 tabanlı kesirli vuruştur. `bar` ve `beat` bölümün `timeline.json` haritasından gelir ve kayan tempo korunur. Sahne hareketleri `bar` ve `beat` ile zamanlanır.
 - Kesin kurallar:
   - Cartesia yalnız kapı 3'ten sonra çalışır.
   - Şarkı ve şarkılı önizleme hiçbir yere yüklenmez.

@@ -54,10 +54,13 @@ const BidBolum = TemelBolum.extend({
   sinif: z.string(),
   seri: z.string().optional(), karakter: z.string().optional(),
 });
-const SarkiAdi = z.string().trim().min(1).max(100);
+// Kapağa güvenilir bindirmeyle basılır: PA metinleri gibi denetim, biçim (bidi, sıfır genişlik) ve satır ayırıcı karakteri taşıyamaz.
+const SarkiAdi = z.string().trim().min(1).max(100)
+  .refine((s) => !/[\p{Cc}\p{Cf}\u2028\u2029]/u.test(s), "şarkı adı denetim veya biçim karakteri içeremez");
 const SarkiYili = z.int().min(1900).refine((yil) => yil <= new Date().getFullYear());
 export const PaBolumGirdisi = z.strictObject({ sarki_adi: SarkiAdi, sanatci: SarkiAdi, yil: SarkiYili });
 const PaBolum = TemelBolum.strict().extend({
+  profil: z.string().optional(),
   sarki: z.strictObject({ ad: SarkiAdi, sanatci: SarkiAdi, yil: SarkiYili }),
 });
 

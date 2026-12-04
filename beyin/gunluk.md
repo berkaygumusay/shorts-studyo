@@ -2,6 +2,12 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-12-04 — [PA] İki katmanlı Stüdyo yapımı
+
+- PA şablonu, kayan tempolu anlatım, güvenilir bindirme, üç kareli stil örnekleri ve kafesli sahne denetimi bağlandı. Kapı 3, yayın no ve denetlenmiş sahne sunucu içi sessiz yapımın koşullarıdır.
+- Çalışma ağacı `arka/is-sil`, temel commit `35f58d7`. Gerçek render denemesi vuruş ve olgu denetimlerinden sonra yerel dinleme iznine takıldı. Ses ve paket PA-4’te açılacak. [PA-3 raporu](../.superpowers/codex/pa3-rapor.md)
+- PA-3b düzeltmesinde anlatım s004’teki 2026-11-17 kararına göre tam blokta tek cümleye döndü ve yeni cümle eskisinin yerine yarım vuruşta basılıyor. [PA-3b raporu](../.superpowers/codex/pa3b-rapor.md)
+
 ## 2026-12-04 — [PA] Araştırmadan Kapı 3'e
 
 - Şarkı araştırması, stil seçimi, vuruşa oturan metin, bağımsız doğrulama, ücret tahmini ve Kapı 3 kaydı PA-2'de bağlandı. Şarkı alma ve vuruş hazırlığında dosya kopyası asenkron çalışıyor.

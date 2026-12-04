@@ -7,6 +7,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AjanIstegi } from "../src/ajan.js";
 import type { PaDogrulama, PaMetin, PaOlgular } from "../src/animasyon/pa-semalar.js";
 import { uygulamaKur, type Uygulama } from "../src/ana.js";
+import { PaBolumUretimi } from "../src/animasyon/pa-bolum-uretimi.js";
+import { kanallariOku } from "../src/kanallar.js";
 import { paVurusOku } from "../src/animasyon/pa-vurus.js";
 import { gercekCalistirici, type Calistirici } from "../src/motor.js";
 import { kesitKanaliYaz } from "./yardimci/kanal.js";
@@ -22,6 +24,7 @@ let depo: string;
 let bolumler: string;
 let u: Uygulama;
 let cerez: string;
+let beklenenTahmin: number;
 const OLGULAR: PaOlgular = [
   { id: "f1", claim: "Şarkı yavaş başlar.", kind: "song_content", sources: [], note: "Kayıt." },
   { id: "f2", claim: "Grup albümü yayımladı.", kind: "history", number: "1971",
@@ -50,6 +53,12 @@ const denetim = ({ olgular, cumleler }: { olgular: { id: string }[]; cumleler: {
   olgular: olgular.map(({ id }) => ({ id, durum: "gecti" })),
   cumleler: cumleler.map(({ id }) => ({ id, durum: "gecti" })),
 });
+const SAHNE = {
+  sahne_js: "export function drawScene(g, { frame, profile, palette, style }) {}",
+  kapak_js: "export function drawCover(g, { profile, palette, style }) {}",
+  notlar: [],
+};
+const stilMedya = (uc: string) => Object.fromEntries(STIL.oneriler.map(({ id }) => [`stil-${id}`, `${uc}/medya/stil-${id}`]));
 const BITEN_ARASTIRMA = [{ asama: "arastirma", durum: "bitti" }, { asama: "stil", durum: "bitti" }];
 const ajan = vi.fn(async (i: AjanIstegi<unknown>): Promise<unknown> => {
   switch (i.asama) {
@@ -57,6 +66,7 @@ const ajan = vi.fn(async (i: AjanIstegi<unknown>): Promise<unknown> => {
     case "pa_stil": return STIL;
     case "pa_metin": return METIN;
     case "pa_dogrula": return denetim(i.girdi as Parameters<typeof denetim>[0]);
+    case "pa_sahne": return SAHNE;
     default: throw new Error("beklenmeyen ajan");
   }
 });
@@ -81,7 +91,14 @@ beforeEach(() => {
     fs.writeFileSync(path.join(ep, "review/contact.jpg"), "contact");
     fs.writeFileSync(path.join(ep, "script/narration.json"), "{}");
   }
-  for (const { lemo_stil } of STIL.oneriler) fs.mkdirSync(path.join(depo, "animasyon/lemo-opuscar/styles", lemo_stil), { recursive: true });
+  for (const { lemo_stil } of STIL.oneriler) {
+    const stil = path.join(depo, "animasyon/lemo-opuscar/styles", lemo_stil);
+    fs.mkdirSync(stil, { recursive: true });
+    fs.writeFileSync(path.join(stil, "STYLE.md"), "Stil kılavuzu");
+  }
+  for (const alt of ["animasyon/sablon", "animasyon/sablon-pa", "animasyon/profiller", `kanallar/${PA}/marka/kimlik`]) {
+    fs.cpSync(new URL(`../../${alt}`, import.meta.url), path.join(depo, alt), { recursive: true });
+  }
   const kilavuz = "beyin/kanallar/plak-arkasi/uretim-kilavuzu.md";
   fs.mkdirSync(path.dirname(path.join(depo, kilavuz)), { recursive: true });
   fs.copyFileSync(new URL(`../../${kilavuz}`, import.meta.url), path.join(depo, kilavuz));
@@ -89,7 +106,29 @@ beforeEach(() => {
   fs.mkdirSync(path.dirname(python), { recursive: true });
   fs.writeFileSync(python, "", { mode: 0o700 });
   ajan.mockReset();
-  calistir.mockReset().mockImplementation(async () => { throw new Error("beklenmeyen araç"); });
+  beklenenTahmin = 0;
+  calistir.mockReset().mockImplementation(async (_komut, argv, options) => {
+    if (argv[0]?.endsWith("/stil_oner.py")) {
+      expect(argv.slice(2)).toEqual(["--akis", "pa"]);
+      expect(options.env?.LEMO_KAFES).toBe("1");
+      const review = path.join(argv[1]!, "review/stil");
+      fs.mkdirSync(review, { recursive: true });
+      for (const { id } of STIL.oneriler) fs.writeFileSync(path.join(review, `${id}.jpg`), id);
+      return BASARILI;
+    }
+    if (argv[0]?.endsWith("/build.sh") && ["check", "proxy"].includes(argv[1] ?? "")) {
+      expect(options.env).toMatchObject({ LEMO_KAFES: "1", PA_DEPO: depo });
+      expect(fs.existsSync(path.join(options.cwd, ".ajan-kodu"))).toBe(true);
+      return BASARILI;
+    }
+    if (argv[0]?.endsWith("/tts_cartesia.py") && beklenenTahmin > 0) {
+      beklenenTahmin--;
+      expect(argv.slice(1)).toEqual(["tahmin", expect.stringContaining(bolumler), "--voice", "taylan-test", "--lang", "tr"]);
+      expect(options.env?.CARTESIA_API_KEY).toBeUndefined();
+      return { ...BASARILI, out: "tahmin: 110 ücretli karakter (önbellekte 30) · Cartesia ≈ 1 kredi/karakter" };
+    }
+    throw new Error("beklenmeyen araç");
+  });
 });
 
 afterEach(async () => {
@@ -101,7 +140,7 @@ afterEach(async () => {
   }
 });
 
-function baslat(acik?: boolean, ses?: string) {
+function baslat(acik?: boolean, ses?: string | null) {
   if (ses !== undefined) {
     const yol = path.join(depo, "kanallar", PA, "kanal.json");
     const kanal = JSON.parse(fs.readFileSync(yol, "utf8"));
@@ -158,9 +197,12 @@ it("eski kimliklerden sonra atomik ve sınıfsız bölüm açar", async () => {
   const [ilk, ikinci] = await Promise.all([ac(), ac()]);
   expect([ilk.bolum, ikinci.bolum].sort()).toEqual(["s005-cagri-isik", "s006-cagri-isik"]);
   expect(JSON.parse(fs.readFileSync(path.join(ilk.ep, "bolum.json"), "utf8"))).toEqual({
-    bolum: ilk.bolum, kanal: PA, olusturuldu: expect.any(String),
+    bolum: ilk.bolum, kanal: PA, olusturuldu: expect.any(String), profil: "animasyon/profiller/reels-tr.json",
     sarki: { ad: GIRDILER.sarki_adi, sanatci: GIRDILER.sanatci, yil: 1971 },
   });
+  for (const alt of ["build.sh", "sahne.html", "bindirme.html", "src/logo.js", "script/series.json", "tools/gen_lines.mjs"]) {
+    expect(fs.existsSync(path.join(ilk.ep, alt)), alt).toBe(true);
+  }
   expect((await ac({ ...GIRDILER, sarki_adi: "A".repeat(100) })).bolum).toBe("s007-" + "a".repeat(59));
   expect((await ac({ ...GIRDILER, sarki_adi: "A".repeat(58) + " - " + "B".repeat(39) })).bolum).toBe("s008-" + "a".repeat(58));
   expect((await ac({ ...GIRDILER, sarki_adi: "🎵" })).bolum).toBe("s009-sarki");
@@ -184,12 +226,12 @@ it("künye önerisi eskileri ve yeni atamaları sayar, bitmiş paket eskir", asy
   const detay = await durum(ilk.uc, 200);
   expect(detay).toEqual({
     bolum: ilk.bolum, kanal: PA, akis: "pa", eski: false, sinif: null, asama: "stil", durum: "bekliyor",
-    stil: { oneriler: STIL.oneriler.map((oneri) => ({ ...oneri, ornek: null })), secim: null }, adimlar: BITEN_ARASTIRMA,
+    stil: { oneriler: STIL.oneriler.map((oneri) => ({ ...oneri, ornek: stilMedya(ilk.uc)[`stil-${oneri.id}`] })), secim: null }, adimlar: BITEN_ARASTIRMA,
     sarki: { ...SARKI, dosya: null },
     kunye: { yayin_no: null, onerilen: 4 }, vurus: null, olgular: expect.arrayContaining([
       expect.objectContaining({ id: "f2", tur: "tarihce", bagimsiz_kaynak: 2 }),
     ]), kontroller: [],
-    metin: null, medya: {}, yerel_medya: [],
+    metin: null, medya: stilMedya(ilk.uc), yerel_medya: [],
   });
   expect(await durum(ilk.uc + "/kunye", 409, { yayin_no: 1 })).toMatchObject({ kod: "kunye_kullanimda" });
   fs.unlinkSync(path.join(bolumler, ESKILER[2]!, "publish/final.mp4"));
@@ -345,7 +387,6 @@ it("gerçek ffprobe ile şarkıyı alır, haritayı silerek değiştirir ve onay
   probe();
   await durum(uc + "/sarki", 200, { yol: m4a });
   expect(fs.readdirSync(path.join(ep, "audio"))).toEqual(["song.m4a"]);
-  fs.mkdirSync(path.join(ep, "script"));
   fs.writeFileSync(path.join(ep, "script/onay.json"), "{}");
   expect(await durum(uc + "/sarki", 409, { yol })).toMatchObject({ kod: "onayli" });
   expect(await durum(uc + "/vurus", 409, {})).toMatchObject({ kod: "onayli" });
@@ -367,7 +408,7 @@ it("lstat ile open arasında değiştirilen girdi işlenmez", async () => {
   expect(await durum(uc + "/sarki", 422, { yol })).toMatchObject({
     kod: "sarki_gecersiz", hata: expect.stringContaining("doğrulama sırasında değişti"),
   });
-  expect(calistir).not.toHaveBeenCalled();
+  expect(calistir.mock.calls.filter(([, argv]) => !argv[0]?.endsWith("/stil_oner.py"))).toHaveLength(0);
   expect(fs.existsSync(path.join(ep, "audio/song.wav"))).toBe(false);
 });
 
@@ -394,7 +435,7 @@ it("geçici harita kuyruğa girer ve songsync biçiminde yazılır", async () =>
   await durum(uc + "/vurus", 422, { gecici_bpm: 120 });
   await durum(uc + "/vurus", 202, { gecici_bpm: 120, olcu: 8 });
   await u.sira.bosalt();
-  expect(calistir).not.toHaveBeenCalled();
+  expect(calistir.mock.calls.filter(([, argv]) => !argv[0]?.endsWith("/stil_oner.py"))).toHaveLength(0);
   expect(JSON.parse(fs.readFileSync(path.join(ep, "timeline.json"), "utf8"))).toMatchObject({
     provisional: true, bpm: 120, bars: 8, bar: 2, beat: 0.5, dur: 16, vocal_in: null,
     downbeats: [0, 2, 4, 6, 8, 10, 12, 14, 16], beats: Array.from({ length: 33 }, (_, i) => i / 2),
@@ -439,7 +480,7 @@ it("songsync emrini kuyrukta çalıştırır ve s004 haritasını ayrıştırır
   expect(fs.readFileSync(path.join(ep, "timeline.json"), "utf8")).toBe(FIKSTUR);
   const tik = uc + "/medya/vurus-tik";
   const { medya, yerel_medya } = await durum(uc, 200);
-  expect(medya).toEqual({ "vurus-tik": tik });
+  expect(medya).toEqual({ ...stilMedya(uc), "vurus-tik": tik });
   expect(yerel_medya).toEqual(["vurus-tik"]);
   const tam = await istek(tik);
   expect(tam.status).toBe(200);
@@ -472,7 +513,7 @@ it("eksik ve güvensiz vuruş sesini listelemez veya sunmaz", async () => {
   fs.mkdirSync(preview, { recursive: true });
   fs.writeFileSync(path.join(preview, "sync_preview.mp4"), "gelecek");
   fs.symlinkSync(path.join(depo, "ayar.json"), dosya);
-  expect((await durum(uc, 200)).medya).toEqual({});
+  expect((await durum(uc, 200)).medya).toEqual(stilMedya(uc));
   await durum(uc + "/medya/onizleme", 404);
   await durum(tik, 422);
   fs.unlinkSync(dosya);
@@ -481,7 +522,7 @@ it("eksik ve güvensiz vuruş sesini listelemez veya sunmaz", async () => {
   fs.renameSync(preview, path.join(ep, "baska"));
   fs.symlinkSync(path.join(ep, "baska"), preview);
   const { medya, yerel_medya } = await durum(uc, 200);
-  expect(medya).toEqual({});
+  expect(medya).toEqual(stilMedya(uc));
   expect(yerel_medya).toEqual([]);
   await durum(tik, 422);
 });
@@ -499,12 +540,7 @@ it("uzun haritada en çok 400 segment içi vuruş verir ve sabit BPM'i girişten
 });
 
 function tahmin() {
-  calistir.mockImplementationOnce(async (_komut, argv, secenekler) => {
-    expect(argv[0]).toBe(path.join(depo, "animasyon/araclar/tts_cartesia.py"));
-    expect(argv.slice(1)).toEqual(["tahmin", expect.stringContaining(bolumler), "--voice", "taylan-test", "--lang", "tr"]);
-    expect(secenekler.env?.CARTESIA_API_KEY).toBeUndefined();
-    return { ...BASARILI, out: "tahmin: 110 ücretli karakter (önbellekte 30) · Cartesia ≈ 1 kredi/karakter" };
-  });
+  beklenenTahmin++;
 }
 
 async function gercekVurus(uc: string, ep: string, harita = FIKSTUR) {
@@ -550,7 +586,7 @@ it("açılış araştırmayı kuyruğa alır, Kapı 2 metin ve doğrulama zincir
   expect(ajan.mock.calls.map(([i]) => i.asama)).toEqual(["pa_arastirma", "pa_stil"]);
   expect(ajan.mock.calls[0]?.[0]).toMatchObject({ okunur: [], oturum: null, girdi: { sarki: SARKI, dil: "tr" } });
   expect(JSON.parse(fs.readFileSync(path.join(ep, "research/facts.json"), "utf8"))).toEqual(OLGULAR);
-  expect((await durum(uc, 200)).medya).toEqual({});
+  expect((await durum(uc, 200)).medya).toEqual(stilMedya(uc));
   await durum(uc + "/vurus", 202, { gecici_bpm: 120, olcu: 16 });
   await u.sira.bosalt();
   expect(await stilSec(uc)).toMatchObject({ secim: { id: "art-deco", yazi_tipi: "Archivo", secen: "kullanici" } });
@@ -583,7 +619,7 @@ it("açılış araştırmayı kuyruğa alır, Kapı 2 metin ve doğrulama zincir
   const gercek = (await durum(uc, 200)).metin;
   expect(gercek.sha).not.toBe(metin.sha);
   expect(gercek.ekranlar.at(-1).cumleler[0].dogrulama.durum).toBe("gecti");
-  expect(ajan).toHaveBeenCalledTimes(4);
+  expect(ajan.mock.calls.map(([i]) => i.asama)).toEqual(["pa_arastirma", "pa_stil", "pa_metin", "pa_dogrula", "pa_sahne"]);
 });
 
 it.each([
@@ -605,7 +641,7 @@ it.each([
   if (hedef === "pa_metin" || hedef === "pa_dogrula") await stilSec(uc, false);
   expect(await durum(uc, 200)).toMatchObject({ asama, durum: "hata" });
   expect(fs.existsSync(path.join(ep, dosya))).toBe(false);
-  expect(calistir).not.toHaveBeenCalled();
+  expect(calistir.mock.calls.filter(([, argv]) => !argv[0]?.endsWith("/stil_oner.py"))).toHaveLength(0);
 });
 
 it("Kapı 3 stil, gerçek vuruş, güncel SHA ve açık ücret onayı ister; onaydan sonra vuruş değişmez", async () => {
@@ -688,7 +724,7 @@ it("seslendirilecek say metni bağımsız doğrulamaya gider", async () => {
 });
 
 it("ses kimliği yoksa ücret onayı açılmaz", async () => {
-  baslat(true);
+  baslat(true, null);
   const { uc, ep } = await ac();
   await gercekVurus(uc, ep);
   await stilSec(uc, false);
@@ -698,7 +734,7 @@ it("ses kimliği yoksa ücret onayı açılmaz", async () => {
   expect(calistir.mock.calls.every(([, argv]) => !argv.includes("tahmin"))).toBe(true);
 });
 
-it("öneri eşleşmesi birebir metni uygular, eski telaffuzu ve onayı siler, yalnız doğrulamayı yeniden çağırır", async () => {
+it("öneri eşleşmesi birebir metni uygular, eski telaffuzu ve onayı siler, doğrulama ve değişen sahneyi yeniden çağırır", async () => {
   const normal = ajan.getMockImplementation()!;
   const oneri = "Albüm o yıl  yayımlandı.";
   let oner = true;
@@ -729,7 +765,7 @@ it("öneri eşleşmesi birebir metni uygular, eski telaffuzu ve onayı siler, ya
   tahmin();
   await durum(uygula, 202, { oneri_sha256: sha });
   await u.sira.bosalt();
-  expect(ajan.mock.calls.map(([i]) => i.asama)).toEqual(["pa_dogrula"]);
+  expect(ajan.mock.calls.map(([i]) => i.asama)).toEqual(["pa_dogrula", "pa_sahne"]);
   expect(fs.existsSync(onayYolu)).toBe(false);
   const yeni = (await durum(uc, 200)).metin;
   expect(yeni.ekranlar[1].cumleler[0]).toMatchObject({ metin: oneri, dogrulama: { durum: "gecti" } });
@@ -754,7 +790,7 @@ it("metin-düzelt ve yeniden araştırma onayı düşürür, araştırma stil se
   tahmin();
   await durum(uc + "/metin-duzelt", 202, { not: "Girişi akıcı kıl." });
   await u.sira.bosalt();
-  expect(ajan.mock.calls.map(([i]) => i.asama)).toEqual(["pa_metin", "pa_dogrula"]);
+  expect(ajan.mock.calls.map(([i]) => i.asama)).toEqual(["pa_metin", "pa_dogrula", "pa_sahne"]);
   expect(ajan.mock.calls[0]?.[0].girdi).toMatchObject({ duzeltme: { not: "Girişi akıcı kıl.", onceki: { template: "pa-studyo-1" } } });
   expect(fs.existsSync(onayYolu)).toBe(false);
   await onayla();
@@ -768,7 +804,7 @@ it("metin-düzelt ve yeniden araştırma onayı düşürür, araştırma stil se
   tahmin();
   await durum(uc + "/arastir", 202, {});
   await u.sira.bosalt();
-  expect(ajan.mock.calls.map(([i]) => i.asama)).toEqual(["pa_arastirma", "pa_metin", "pa_dogrula"]);
+  expect(ajan.mock.calls.map(([i]) => i.asama)).toEqual(["pa_arastirma", "pa_metin", "pa_dogrula", "pa_sahne"]);
   expect(fs.existsSync(onayYolu)).toBe(false);
   expect((await durum(uc, 200)).stil.secim).toEqual(secim);
 });
@@ -799,4 +835,109 @@ it("asenkron şarkı kopyası sürerken API yanıt verir ve ikinci yazmayı redd
   }
   expect(await ilk).toMatchObject({ kod: "sarki_gecersiz", hata: expect.stringContaining("kopyalama sırasında değişti") });
   expect(fs.existsSync(path.join(ep, "audio/song.wav"))).toBe(false);
+});
+
+it("PA stil örneklerini medya URL'si ve JPEG olarak yayımlar", async () => {
+  baslat(true);
+  const { uc } = await ac();
+  const { stil, medya } = await durum(uc, 200);
+  expect(medya).toEqual(stilMedya(uc));
+  for (const { id, ornek } of stil.oneriler) {
+    expect(ornek).toBe(medya[`stil-${id}`]);
+    const yanit = await istek(ornek);
+    expect(yanit.headers.get("content-type")).toBe("image/jpeg");
+    expect(await yanit.text()).toBe(id);
+  }
+});
+
+it.each(["yasak", "denetim", "ikinci-ret"] as const)("PA sahne için bir düzeltme hakkı verir (%s)", async (vaka) => {
+  const normalAjan = ajan.getMockImplementation()!;
+  const normalArac = calistir.getMockImplementation()!;
+  const yasak = { ...SAHNE, sahne_js: SAHNE.sahne_js + "\nfetch('x');" };
+  let tur = 0;
+  ajan.mockImplementation(async (i) => {
+    if (i.asama !== "pa_sahne") return normalAjan(i);
+    tur++;
+    expect(i).toMatchObject({ okunur: [], oturum: null, girdi: {
+      sarki: SARKI, narration: { template: "pa-studyo-1" }, vurus: { olcu_sayisi: 22 },
+      frame: { bar: expect.any(String), beat: expect.any(String) },
+      goruntu_bandi: { y0: 180, y1: 1390 }, sag_alt_yasak: { x0: 958, y0: 1200 },
+    } });
+    if (tur === 2) expect(i.girdi).toHaveProperty("son_red", expect.stringMatching(/yasak|hareket/u));
+    return vaka === "ikinci-ret" || (vaka === "yasak" && tur === 1) ? yasak : SAHNE;
+  });
+  calistir.mockImplementation(async (...args) => {
+    if (vaka === "denetim" && tur === 1 && args[1][1] === "proxy") return { ...BASARILI, kod: 1, err: "hareket" };
+    return normalArac(...args);
+  });
+  baslat(true);
+  const { uc, ep } = await ac();
+  const onceki = fs.readFileSync(path.join(ep, "src/sahne.js"), "utf8");
+  await gercekVurus(uc, ep);
+  await stilSec(uc, false);
+  expect(tur).toBe(2);
+  expect(fs.readFileSync(path.join(ep, "src/sahne.js"), "utf8")).toBe(vaka === "ikinci-ret" ? onceki : SAHNE.sahne_js);
+  expect(fs.existsSync(path.join(ep, ".ajan-kodu"))).toBe(vaka !== "ikinci-ret");
+  expect(fs.readFileSync(path.join(ep, "src/bindirme.js"), "utf8")).toBe(
+    fs.readFileSync(path.join(depo, "animasyon/sablon-pa/src/bindirme.js"), "utf8"),
+  );
+});
+
+it("PA sahne yazımında bağlantıyı izlemez", async () => {
+  baslat(true);
+  const { uc, ep } = await ac();
+  const dosya = path.join(ep, "src/sahne.js");
+  const hedef = path.join(ep, "src/yerel.js");
+  fs.renameSync(dosya, hedef);
+  fs.symlinkSync(hedef, dosya);
+  const onceki = fs.readFileSync(hedef, "utf8");
+  await gercekVurus(uc, ep);
+  await stilSec(uc, false);
+  expect(await durum(uc, 200)).toMatchObject({ asama: "sahne", durum: "hata" });
+  expect(fs.readFileSync(hedef, "utf8")).toBe(onceki);
+  expect(fs.existsSync(path.join(ep, ".ajan-kodu"))).toBe(false);
+});
+
+it("sessiz yapım onay, künye ve denetlenmiş sahne ister; sürdür PA-4 ön koşulunda kalır", async () => {
+  baslat(true, "taylan-test");
+  const { uc, ep, bolum } = await ac();
+  const kanal = kanallariOku(depo).kanallar.find((k) => k.kimlik === PA)!;
+  if (kanal.uretim_turu !== "animasyon") throw new Error("PA kanalı bulunamadı");
+  const pa = new PaBolumUretimi({
+    depo, kanallarKoku: path.join(depo, "kanallar"), calistirici: calistir, ortam: {},
+    ajan: { async calistir() { throw new Error("yapım ajan çağırmaz"); } },
+    sira: u.sira, yayin: u.yayin, butunluk: u.butunluk,
+  });
+  await expect(pa.sessizYap(kanal, bolum)).rejects.toMatchObject({ kod: "on_kosul" });
+  await gercekVurus(uc, ep);
+  await stilSec(uc);
+  const { metin } = await durum(uc, 200);
+  await durum(uc + "/metin-onayla", 202, { metin_sha256: metin.sha, ucretli_onay: true });
+  await expect(pa.sessizYap(kanal, bolum)).rejects.toMatchObject({ kod: "kunye_yok" });
+  await durum(uc + "/kunye", 200, { yayin_no: 999 });
+  const sahne = path.join(ep, "src/sahne.js");
+  fs.appendFileSync(sahne, "\n");
+  await expect(pa.sessizYap(kanal, bolum)).rejects.toMatchObject({ kod: "on_kosul" });
+  fs.writeFileSync(sahne, SAHNE.sahne_js);
+  await durum(uc + "/surdur", 409, {});
+  calistir.mockImplementationOnce(async (_komut, argv, options) => {
+    expect(argv[1]).toBe("zamanlama");
+    expect(fs.existsSync(path.join(options.cwd, "script/kunye.json"))).toBe(false);
+    fs.writeFileSync(path.join(options.cwd, "script/lines.json"), "{}");
+    return BASARILI;
+  }).mockImplementationOnce(async (_komut, argv, options) => {
+    expect(argv).toEqual([path.join(options.cwd, "build.sh")]);
+    expect(options.env).toMatchObject({ LEMO_KAFES: "1", DENEME: "0" });
+    expect(JSON.parse(fs.readFileSync(path.join(options.cwd, "script/kunye.json"), "utf8"))).toEqual({ yayin_no: 999 });
+    for (const alt of ["publish/final.mp4", "publish/cover.jpg", "review/contact.jpg"]) {
+      fs.mkdirSync(path.dirname(path.join(options.cwd, alt)), { recursive: true });
+      fs.writeFileSync(path.join(options.cwd, alt), "çıktı");
+    }
+    return BASARILI;
+  });
+  await pa.sessizYap(kanal, bolum);
+  expect(fs.readFileSync(path.join(ep, "publish/final.mp4"), "utf8")).toBe("çıktı");
+  expect(fs.readFileSync(path.join(ep, "script/kunye.json"), "utf8")).toBe('{"yayin_no":999}\n');
+  expect(await durum(uc, 200)).toMatchObject({ asama: "yapim", durum: "bitti" });
+  await durum(uc + "/medya/final", 404);
 });

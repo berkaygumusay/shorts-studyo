@@ -38,6 +38,7 @@ export const ASAMA_ARACLARI: Record<AjanAsamasi, readonly string[]> = {
   pa_arastirma: [...WEB],
   pa_stil: [],
   pa_metin: [],
+  pa_sahne: [],
   pa_dogrula: [...WEB],
 };
 

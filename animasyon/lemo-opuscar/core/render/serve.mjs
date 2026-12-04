@@ -21,7 +21,11 @@ const FILM_FILES = new Set([
   'index.html', 'sahne.html', 'kapak-sahne.html', 'script/lines.json', 'script/kanal.json', 'script/narration.json',
   'events.json', 'stil/secim.json', STYLE_SUGGESTIONS,
 ]);
-function filmPathAllowed(relative) {
+function filmPathAllowed(relative, episodeDir) {
+  if (relative === 'timeline.json') {
+    // The PA scene needs song timing. Its canonical series file identifies the PA template.
+    return fs.lstatSync(path.join(episodeDir, 'script/series.json'), { throwIfNoEntry: false })?.isFile() ?? false;
+  }
   if (relative.split('/').some(part => part.startsWith('.'))) return false;
   return FILM_FILES.has(relative) || relative.startsWith('fonts/') ||
     (/^src\/[^/]+\.m?js$/.test(relative) && !relative.endsWith('.test.mjs'));
@@ -50,8 +54,8 @@ function resolveCagedRequest(root, url, episodeDir) {
   const prefix = url.startsWith('/core/') ? '/core/' : episodeDir && url.startsWith(MOUNT) ? MOUNT : null;
   if (!prefix) return { status: 404 };
   const relative = url.slice(prefix.length);
-  if (prefix === MOUNT && !filmPathAllowed(relative)) return { status: 404 };
   try {
+    if (prefix === MOUNT && !filmPathAllowed(relative, episodeDir)) return { status: 404 };
     const base = fs.realpathSync(prefix === MOUNT ? episodeDir : root);
     const mountRoot = prefix === MOUNT ? base : path.join(base, 'core');
     let requested = base;

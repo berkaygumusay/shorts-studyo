@@ -140,7 +140,7 @@ Tam yapım, kilidi aldıktan sonra `publish/` içindeki platform MP4’lerini ve
 | Before It Drops | `shorts-reels.json` / İngilizce | x 60–940, y 250–1480 | y 250–1480 | YouTube anlatım + lisanslı müzik, Instagram yalnız anlatım |
 | Plak Arkası | `reels-tr.json` / Türkçe | x 60–940, y 180–1700 | y 180–1390 | Instagram yalnız anlatım |
 
-İki profil de 1080×1920, 30 fps, en fazla 59 sn ve −14 ± 1 LUFS, ≤ −1 dBTP kullanır. Instagram müziğini kullanıcı Instagram'da ekler. Plak Arkası taşındığında kanal profili `reels-tr.json` olur. Şarkıya göre vuruş zamanlaması bölümün kendi `tools/gen_lines.mjs` dosyasında kalır ve ortak `lines.json` sözleşmesini üretir.
+İki profil de 1080×1920, 30 fps ve −14 ± 1 LUFS, ≤ −1 dBTP kullanır. Süre sınırı BID’de 59 sn, PA’da 90 sn. Instagram müziğini kullanıcı Instagram'da ekler. Şarkıya göre vuruş zamanlaması bölümün kendi `tools/gen_lines.mjs` dosyasında kalır ve ortak `lines.json` sözleşmesini üretir.
 
 Renderler başsızdır. `nice -n 15`, iki render worker'ı, `ffmpeg -threads 2` ve `LEMO_FF_THREADS=2` kullanılır. `out/.kilit` bölümün eşzamanlı build ve karışım çağrılarını engeller ve çıkışta kalkar. Backend farklı bölümlerdeki yapımları da sıraya alır. Müzik seçimi kanal içinde kilitlenir.
 
@@ -149,12 +149,16 @@ Renderler başsızdır. `nice -n 15`, iki render worker'ı, `ffmpeg -threads 2` 
 Kanalın `animasyon_profili` alanı `animasyon/profiller/reels-tr.json` dosyasını gösterir. Bölümler `kanallar/plak-arkasi/bolumler/` altında kendi `build.sh` dosyalarını ve sayfalarını taşır. Üretim kararları ve G1–G15 [Plak Arkası üretim kılavuzunda](../kanallar/plak-arkasi/uretim-kilavuzu.md) bulunur.
 
 - Stüdyo, PA kanalını `animasyon.akis: "pa"` ile seçer. PA uçları `ayar.json > animasyon.plak_arkasi_acik` ile yerel olarak açılır. Varsayılan değer kapalıdır.
-- Yeni bölüm sınıfsız `bolum.json` ile başlar. `.arayuz-uretim.json` künye, şarkı dosyası künyesi, vuruş özeti, adımlar ve olayları tutar. Eski bölümler salt okunur ve yayın numaraları `publish/YAYIN.md` başlıklarından okunur.
+- Yeni bölüm sınıfsız `bolum.json` ve `animasyon/sablon-pa/` ile başlar. `.arayuz-uretim.json` künye, şarkı dosyası künyesi, vuruş özeti, adımlar ve olayları tutar. Eski bölümler salt okunur ve yayın numaraları `publish/YAYIN.md` başlıklarından okunur.
 - Şarkı `audio/song.<uzantı>` altında tutulur. Vuruş işi `timeline.json` ve gerçek şarkıda `preview/beat_flash.wav` yazar. Tempo sınıflamasında sözsüz girişin vuruş aralıkları kullanılır. Medyan aralıktan %5'i aşan sapma değişken tempo sayılır.
 
-- Bölüm açılışı sıraya araştırmayı alır. Araştırma `research/facts.json` ve ardından üç stil önerisi üretir. İnsan stili seçince metin, bağımsız doğrulama (`research/factcheck.json`) ve yerel Cartesia tahmini sırayla çalışır. Yalnız araştırma ve bağımsız doğrulama salt okunur web araçlarını kullanır.
+- Bölüm açılışı sıraya araştırmayı alır. Araştırma `research/facts.json` ve ardından üç stil önerisi üretir. Her stil önerisinin üç karesi bir JPEG sayfasıdır. İnsan stili seçince metin ve bağımsız doğrulama (`research/factcheck.json`) çalışır. Gerçek harita ve sığan bir metin hazır olduğunda araçsız `pa_sahne` kafeste denetlenir. Ardından yerel Cartesia tahmini hazırlanır. Yalnız araştırma ve bağımsız doğrulama salt okunur web araçlarını kullanır.
 - `script/narration.json` içindeki `pa-studyo-1` metni ölçü ve yarım vuruşlara yerleştirilir. Kapı 3, gerçek vuruş haritası, sığan ve doğrulanmış cümleler, güncel metin özeti ve açık ücret onayı ister. Telaffuz ve metin özeti için BID ile ortak `script/say.json` kuralı uygulanır.
 - Yeniden araştırma, metin ve onayı düşürür, seçili stili korur. Öneri kabulü ilgili cümlenin telaffuzunu da siler. Onaylı bölümün şarkısı ve vuruş haritası sabitlenir. Ses adımı PA-4 ile açılacak.
+- `tools/gen_lines.mjs`, PA-2’nin ölçü yerleşimini değişken tempolu `timeline.json` üzerinden `script/lines.json` dosyasına çevirir. Yazı bloğu, künye, logo ve kapak başlığı ayrı güvenilir bindirme dizininde çizilir. Ortak BID dosyaları ve PA’ya özel varlıklar şablon SHA-256 listesiyle kurulur.
+- Anlatım bloğunda aynı anda tek cümle görünür. Yeni cümle eskisinin yerine basılır (s004, 2026-11-17). Cümleler künyenin üstündeki tam alana ortalanır ve aynı ekranda ortak punto kullanır. `t1` cümlenin sonraki basıma devredildiği veya ekranın bittiği andır. Cümle ve ekran değişimlerinde aynı yarım vuruşluk silme uygulanır.
+- PA yapımı Kapı 3 kaydını, yayın no’yu ve güncel sahne denetimini doğrular. İç sıra `zamanlama` → `script/kunye.json` → kafesli `yapim`. Çıktı sessiz final, kapak ve temas sayfasıdır. PA-4 ses adımını getirene kadar API’de `surdur` 409 `on_kosul` döner.
+- PA `build.sh` kipleri `check`, `kare`, `stil`, `cover` ve `temizle`. `DENEME=1` onaysız bir deneme üretir. Sunucu iç kipleri `zamanlama` ve `proxy` zamanlama ve hareket denetimini çalıştırır. [PA şablonu](../../animasyon/sablon-pa/README.md)
 
 `animasyon/araclar/pa/` içindeki araçlar ve [kullanım satırları](../../animasyon/araclar/pa/README.md).
 

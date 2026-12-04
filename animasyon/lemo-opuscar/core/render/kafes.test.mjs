@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { cageArgs, cagePage } from './kafes.mjs';
-import { serve } from './serve.mjs';
+import { resolveRequest, serve } from './serve.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../..');
@@ -295,6 +295,18 @@ async function filmFiles(dir) {
   await symlink('../script/onay.json', path.join(dir, 'fonts/onay.json'));
   await symlink('sahne.js', path.join(dir, 'src/takma-ad.js'));
 }
+
+test('PA sahnesinde bölüm vuruş haritası okunur, künye verisi kapalıdır', async t => {
+  const dir = await episode(t);
+  await filmFiles(dir);
+  await writeFile(path.join(dir, 'timeline.json'), '{}');
+  await writeFile(path.join(dir, 'script/kunye.json'), '{}');
+  assert.deepEqual(resolveRequest(root, '/@film/timeline.json', dir, true), { status: 404 });
+  await writeFile(path.join(dir, 'script/series.json'), '{}');
+  assert.equal(resolveRequest(root, '/@film/timeline.json', dir, true).path, await realpath(path.join(dir, 'timeline.json')));
+  assert.deepEqual(resolveRequest(root, '/@film/script/kunye.json', dir, true), { status: 404 });
+  assert.deepEqual(resolveRequest(root, '/@film/script/series.json', dir, true), { status: 404 });
+});
 
 test('kafes sunucusu yalnız izinli tabanlardan gerçek dosya yolları çözer', async t => {
   const dir = await episode(t);

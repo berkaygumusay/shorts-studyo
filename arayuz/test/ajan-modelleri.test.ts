@@ -29,8 +29,8 @@ describe("AjanModelleri", () => {
     expect(m.acilisUyarisi).toBeNull();
     expect(d.genel).toBe(OPUS);
     expect(Object.values(d.asamalar).every((v) => v === null)).toBe(true);
-    expect(Object.keys(d.asamalar)).toHaveLength(19);
-    expect(d.asamalar).toMatchObject({ pa_arastirma: null, pa_stil: null, pa_metin: null, pa_dogrula: null });
+    expect(Object.keys(d.asamalar)).toHaveLength(20);
+    expect(d.asamalar).toMatchObject({ pa_arastirma: null, pa_stil: null, pa_metin: null, pa_dogrula: null, pa_sahne: null });
     expect(Object.values(d.gecerli).every((v) => v === OPUS)).toBe(true);
     expect(d.asama_adlari.kurgu_bak).toBe("Son bakış");
     expect(d.modeller).toHaveLength(3);

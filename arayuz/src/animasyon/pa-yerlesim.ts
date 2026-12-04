@@ -10,8 +10,8 @@ const gereken = (text: string) => [...text].length / PA_OKUMA_KURALI.karakter_sa
 export function taslakOku({ baslik, ekranlar, lines }: PaAnlatim): PaMetin {
   return { baslik, ekranlar: ekranlar.map((ekran, i) => ({
     ...ekran,
-    cumleler: lines.filter(({ card }) => card === i + 1).map(({ id, text, facts, say }) => (
-      { id, text, facts, ...(say === undefined ? {} : { say }) }
+    cumleler: lines.filter(({ card }) => card === i + 1).map(({ id, text, facts, say, image }) => (
+      { id, text, facts, ...(say === undefined ? {} : { say }), ...(image === undefined ? {} : { image }) }
     )),
   })) };
 }

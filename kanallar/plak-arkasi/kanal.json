@@ -17,13 +17,15 @@
  "animasyon": {"akis": "pa"},
  "ses": {
   "anlatim": "cartesia",
+  "cartesia_ses": "c1cfee3d-532d-47f8-8dd2-8e5b2b66bf1d",
+  "_cartesia_ses_notu": "Taylan (masculine, tr): Cartesia ücretsiz ses listesinden (GET /voices, language=tr, q=Taylan) tek eşleşme, 2026-12-04.",
   "muzik": "yok",
   "sarki_sozu": "yok"
  },
  "seri_kunyesi": "kanallar/plak-arkasi/marka/kimlik/seri.json",
  "marka": {
-  "logo": null,
-  "_logo_notu": "bilinmiyor: onaylı profil fotoğrafı dosyası depoda yok; video sonu logosu kodla çizilir (marka/logo/logo.js)",
+  "logo": "marka/logo/plak-arkasi_profil.jpg",
+  "_logo_notu": "Instagram profil fotoğrafı: SliverStudio brand/logo/out/avatar0.jpg kopyası (aynı onaylı çizim, logo.js fmt=avatar; kılavuz 2026-11-17). Video sonu logosu kodla çizilir (marka/logo/logo.js).",
   "video_sonu": "kanallar/plak-arkasi/marka/logo/plak-arkasi_video-sonu.jpg"
  },
  "marka_renkleri": {

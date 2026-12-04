@@ -158,6 +158,7 @@ export const AjanAyariSemasi = z.strictObject({
     bid_metin: AsamaSiniriSemasi.default({ azami_tur: 10, sure_sn: 120, butce_usd: 1 }),
     pa_arastirma: AsamaSiniriSemasi.default({ azami_tur: 20, sure_sn: 180, butce_usd: 2 }),
     pa_stil: AsamaSiniriSemasi.default({ azami_tur: 10, sure_sn: 120, butce_usd: 1 }),
+    pa_sahne: AsamaSiniriSemasi.default({ azami_tur: 10, sure_sn: 180, butce_usd: 2 }),
     pa_metin: AsamaSiniriSemasi.default({ azami_tur: 10, sure_sn: 120, butce_usd: 1 }),
     pa_dogrula: AsamaSiniriSemasi.default({ azami_tur: 20, sure_sn: 180, butce_usd: 2 }),
   }),

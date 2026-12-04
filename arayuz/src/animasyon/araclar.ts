@@ -54,7 +54,7 @@ export async function animasyonAraci(b: AracOrtami, betik: Betik, argv: string[]
   return kafesliArac({ ...b, ortam: { ...b.ortam, ...ekOrtam } }, komut, [dosya, ...argv], b.depo, sinyal);
 }
 
-type BuildArgumanlari = [] | ["check" | "cover" | "proxy" | "stil" | "temizle"] | ["kare", string, ...string[]];
+type BuildArgumanlari = [] | ["check" | "cover" | "proxy" | "stil" | "temizle" | "zamanlama"] | ["kare", string, ...string[]];
 
 export function bolumBuild(b: AracOrtami, ep: string, argv: BuildArgumanlari, sinyal: AbortSignal) {
   if (bolumBaytlari(ep, "build.sh") === null) throw new AnimasyonAracHatasi("build.sh dosyası okunamadı");
@@ -81,7 +81,7 @@ async function kafesliArac(b: AracOrtami, komut: string, argv: string[], cwd: st
   }
 }
 
-export function aracCiktisi(betik: Betik | "build.sh" | "build.sh check" | "build.sh kare" | "build.sh proxy", sonuc: Awaited<ReturnType<Calistirici>>): string {
+export function aracCiktisi(betik: Betik | "build.sh" | "build.sh check" | "build.sh kare" | "build.sh proxy" | "build.sh zamanlama", sonuc: Awaited<ReturnType<Calistirici>>): string {
   if (sonuc.kod === 0) return sonuc.out;
   const neden = [sonuc.err, sonuc.out].join(" ").replace(/[\s\p{Cc}\p{Cf}]+/gu, " ").trim().slice(0, 300);
   throw new AnimasyonAracHatasi(`${betik} çıkış ${sonuc.kod}${neden ? `: ${neden}` : ""}`);

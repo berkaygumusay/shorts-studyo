@@ -109,6 +109,11 @@ def main():
     frames.add_argument("size")
     frames.add_argument("times", nargs="+")
     frames.add_argument("--kapak", action="store_true")
+    validate = commands.add_parser("dogrula")
+    validate.add_argument("video", type=Path)
+    validate.add_argument("total", type=int)
+    validate.add_argument("size")
+    validate.add_argument("fps", type=int)
     video = commands.add_parser("video")
     for name in ("sahne", "bindirme", "final"):
         video.add_argument(name, type=Path)
@@ -128,7 +133,10 @@ def main():
             raise
     else:
         w, h = map(int, args.size.split("x"))
-        video_birlestir(args.sahne, args.bindirme, args.final, args.total, w, h, args.fps)
+        if args.mode == "dogrula":
+            video_dogrula(args.video, args.total, w, h, args.fps)
+        else:
+            video_birlestir(args.sahne, args.bindirme, args.final, args.total, w, h, args.fps)
     return 0
 
 

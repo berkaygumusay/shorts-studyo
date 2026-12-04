@@ -15,7 +15,8 @@ type MedyaProfili = "bid" | "pa" | "pa-eski";
 
 function altYol(anahtar: string, paket: BolumPaketi | null, profil: MedyaProfili): string | null {
   if (profil === "pa-eski") return ESKI_TESLIMLER.get(anahtar) ?? null;
-  if (profil === "pa") return anahtar === "vurus-tik" ? VURUS_TIK_YOLU : null;
+  if (profil === "pa" && anahtar === "vurus-tik") return VURUS_TIK_YOLU;
+  if (profil === "pa" && !anahtar.startsWith("stil-")) return null;
   switch (anahtar) {
     case "contact": return "review/contact.jpg";
     case "kapak": return paket?.kapak ?? null;
@@ -78,11 +79,9 @@ export function bolumMedyalari(
     for (const anahtar of ESKI_TESLIMLER.keys()) ekle(anahtar);
     return medya;
   }
-  if (profil === "pa") {
-    ekle("vurus-tik");
-    return medya;
-  }
+  if (profil === "pa") ekle("vurus-tik");
   for (const [dizin, desen, onek] of [["review/stil", STIL, "stil-"], ["review/kare", KARE, "kare-"]] as const) {
+    if (profil === "pa" && onek !== "stil-") continue;
     const review = fs.lstatSync(path.join(ep, "review"), { throwIfNoEntry: false });
     if (!review?.isDirectory() || !fs.lstatSync(path.join(ep, dizin), { throwIfNoEntry: false })?.isDirectory()) continue;
     for (const dosya of fs.readdirSync(path.join(ep, dizin))) {

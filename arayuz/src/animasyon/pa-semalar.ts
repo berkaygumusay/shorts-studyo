@@ -1,4 +1,5 @@
 import { z } from "zod";
+import paFontlari from "../../../animasyon/sablon-pa/fonts/izinli.json" with { type: "json" };
 import { Anlatim, StilOnerisi, StilSecimi } from "./semalar.js";
 
 // Satır sonu, denetim, biçim (bidi, sıfır genişlik) karakteri ve kenar boşluğu reddedilir:
@@ -6,7 +7,7 @@ import { Anlatim, StilOnerisi, StilSecimi } from "./semalar.js";
 const GorunenMetin = z.string().max(2000)
   .refine((s) => s.trim().length > 0 && s === s.trim(), "metin boş olamaz veya boşlukla başlayıp bitemez")
   .refine((s) => !/[\p{Cc}\p{Cf}\u2028\u2029]/u.test(s), "metin denetim veya biçim karakteri içeremez");
-const Satir = Anlatim.shape.lines.element.extend({ text: GorunenMetin, say: GorunenMetin.optional() });
+const Satir = Anlatim.shape.lines.element.extend({ text: GorunenMetin, say: GorunenMetin.optional(), image: GorunenMetin.optional() });
 const Kimlik = Satir.shape.id;
 const benzersiz = (ogeler: { id: string }[]) => new Set(ogeler.map(({ id }) => id)).size === ogeler.length;
 
@@ -28,7 +29,7 @@ export const PaOlgular = z.array(z.strictObject({
   .refine((olgular) => Buffer.byteLength(JSON.stringify(olgular), "utf8") < 1024 * 1024, "olgu dosyası çok büyük");
 export type PaOlgular = z.infer<typeof PaOlgular>;
 
-export const PA_YAZI_TIPLERI = ["Archivo", "Cinzel", "IM Fell English"] as const;
+export const PA_YAZI_TIPLERI = Object.keys(paFontlari) as (keyof typeof paFontlari)[];
 const YaziTipi = z.enum(PA_YAZI_TIPLERI);
 export const PaStilOnerileri = z.strictObject({
   oneriler: z.array(StilOnerisi.omit({ ornek_kare_t: true }).extend({ yazi_tipi: YaziTipi }))

@@ -34,7 +34,7 @@
    "diller": ["tr"],
    "uretim_turu": "animasyon",
    "akis": "pa",
-   "logo": null,
+   "logo": "/api/kanal/plak-arkasi/logo",
    "renkler": {"etiket": "#c4472f", "yazi": "#f3ead8"}
   }
  ]
