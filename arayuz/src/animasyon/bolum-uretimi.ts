@@ -12,13 +12,16 @@ import { OlaySemasi, type Olay } from "../tipler.js";
 import { adGecerli, gercekYol, goreliYolGecerli } from "../yollar.js";
 import {
   animasyonAraci, aracCiktisi, bolumAltDizini, bolumBaytlari, bolumBuild, bolumDosyasiYaz, bolumJsonOku, bolumJsonYaz,
-  geciciBolum, geciciOnizlemeBolumu, type AracOrtami,
+  geciciBolum, geciciOnizlemeBolumu, lemoStilleri, type AracOrtami,
 } from "./araclar.js";
 import { bolumKanali, bolumOlaylari, bolumOku, bolumlerKoku, type AnimasyonKanali } from "./bolumler.js";
 import { bolumMedyaYaniti, bolumMedyalari, duzBolumMedyasi } from "./medya.js";
+import { ANLATIM, SAY, bolumMetniOku } from "./metin.js";
 import { BolumPaketi, ciktilar, paketOlustur } from "./paket.js";
 import { SahneCiktisi, SahneKoduHatasi, sahneKoduYaz } from "./sahne-kodu.js";
-import { Anlatim, ArastirmaCiktisi, Okunus, Olgular, SeriKaydi, StilOnerileri, StilSecimi } from "./semalar.js";
+import { Anlatim, ArastirmaCiktisi, Olgular, SeriKaydi, StilOnerileri, StilSecimi } from "./semalar.js";
+
+import { SES_EKSIK, UcretTahmini, ucretTahminEt, ucretYaniti } from "./ucret.js";
 
 type Bagimliliklar = AracOrtami & {
   ajan: Ajan;
@@ -37,8 +40,6 @@ const Zamanlama = z.object({ dur: z.number().positive(), mode: z.literal("voice"
 const SahneIsareti = z.object({ sha256: z.object({ "sahne.js": z.string(), "kapak.js": z.string() }) });
 const Onay = z.object({ metin_sha256: z.string(), onaylayan: z.literal("kullanici"), tarih: z.iso.datetime({ offset: true }) });
 type Asama = z.infer<typeof Asama>;
-const Ucret = z.object({ ucretli_karakter: z.int().nonnegative(), onbellek_karakter: z.int().nonnegative() });
-type Ucret = z.infer<typeof Ucret>;
 const Adim = z.object({ asama: Asama, durum: z.enum(["calisiyor", "bitti", "hata"]) });
 // Eski bölüm kayıtları okunur, kaldırılan aşama yeni kayda ve yanıta taşınmaz.
 const EskiAsama = z.literal("ocr");
@@ -51,7 +52,7 @@ const Kayit = z.object({
   karakter: z.string().optional(),
   stilId: z.string().nullable(),
   metinYazildi: z.boolean(),
-  tahmin: Ucret.extend({ sha: z.string(), ses: z.string(), dil: z.string() }).nullable(),
+  tahmin: UcretTahmini.nullable(),
   onaySha: z.string().optional(),
   sahneSha: z.string().optional(),
   muzikSecildi: z.boolean().optional(),
@@ -65,13 +66,10 @@ const OLGULAR = "research/facts.json";
 const ONERILER = "stil/oneriler.json";
 const SECIM = "stil/secim.json";
 const KANAL = "script/kanal.json";
-const ANLATIM = "script/narration.json";
-const SAY = "script/say.json";
 const ONAY = "script/onay.json";
 const ZAMANLAMA = "script/lines.json";
 const PAKET = "paket.json";
 const KARE_ZAMANLARI = ["1", "5", "10"] as const;
-const SES_EKSIK = "Cartesia ses kimliği kanal tanımında yok";
 
 export class BolumUretimi {
   private readonly calisanlar = new Map<string, Kayit>();
@@ -81,7 +79,7 @@ export class BolumUretimi {
 
   private baglam(kanal: AnimasyonKanali, bolum: string) {
     const kok = bolumlerKoku(this.b.kanallarKoku, kanal);
-    const kunye = bolumOku(kanal, kok, bolum);
+    const kunye = bolumOku(kanal, kok, bolum, "bid");
     return { kanal, kunye, ep: path.join(kok, bolum), anahtar: bolumKanali(kanal, bolum) };
   }
 
@@ -145,9 +143,9 @@ export class BolumUretimi {
       : kayit.adimlar;
     const tahmin = kayit.tahmin;
     const ucret = tahmin !== null && tahmin.sha === metin.sha && tahmin.ses === kanal.ses?.cartesia_ses && tahmin.dil === kanal.dil
-      ? this.ucretYaniti(tahmin) : null;
+      ? ucretYaniti(this.b.depo, tahmin) : null;
     return {
-      bolum, kanal: kanal.kimlik, sinif: b.kunye.sinif, asama, durum, adimlar,
+      bolum, kanal: kanal.kimlik, akis: "bid" as const, sinif: b.kunye.sinif, asama, durum, adimlar,
       stil: { oneriler, secim }, metin: { ...metin, ucret },
       medya: bolumMedyalari(b.ep, bolum, okunusHatasi ? null : this.paketOku(b, kayit)),
     };
@@ -174,12 +172,12 @@ export class BolumUretimi {
       this.olay(b, kayit, "adim", "araştırma doğrulandı");
 
       this.asamaBaslat(b, kayit, "stil");
-      const lemoStilleri = this.lemoStilleri();
+      const secilebilirStiller = lemoStilleri(this.b.depo);
       const oneriler = await this.ajan(b, kayit, "bid_stil", {
-        karakter: koken.karakter, dil: kanal.dil, lemo_stilleri: lemoStilleri,
+        karakter: koken.karakter, dil: kanal.dil, lemo_stilleri: secilebilirStiller,
         facts: facts.filter(olguDogrulandi), kanal: this.kanalOzeti(b),
       }, StilOnerileri, sinyal);
-      if (oneriler.oneriler.some(({ lemo_stil }) => !lemoStilleri.includes(lemo_stil))) {
+      if (oneriler.oneriler.some(({ lemo_stil }) => !secilebilirStiller.includes(lemo_stil))) {
         throw new Error("lemo_stil klasörü bulunamadı");
       }
       await this.stilOnizle(b, oneriler, sinyal);
@@ -536,14 +534,10 @@ export class BolumUretimi {
         this.olay(b, kayit, "durum", SES_EKSIK);
         return;
       }
-      const tahmin = await animasyonAraci(this.b, "tts_cartesia.py", ["tahmin", b.ep, "--voice", ses, "--lang", b.kanal.dil], sinyal);
-      const cikti = aracCiktisi("tts_cartesia.py", tahmin);
-      const eslesen = /^tahmin: (\d+) ücretli karakter \(önbellekte (\d+)\) · Cartesia ≈ 1 kredi\/karakter\s*$/m.exec(cikti);
-      const sayilar = Ucret.safeParse({ ucretli_karakter: Number(eslesen?.[1]), onbellek_karakter: Number(eslesen?.[2]) });
-      if (!sayilar.success) throw new Error("tts_cartesia.py geçerli karakter tahmini döndürmedi");
+      const tahmin = await ucretTahminEt(this.b, b.ep, ses, b.kanal.dil, sinyal);
       if (sha !== this.metinOku(b, kayit).sha) throw new Cakisma("ücret tahmini sırasında metin değişti");
       this.kilitDenetle(sinyal);
-      kayit.tahmin = { ...sayilar.data, sha, ses, dil: b.kanal.dil };
+      kayit.tahmin = { ...tahmin, sha, ses, dil: b.kanal.dil };
       this.adimDurumu(kayit, "bitti");
       kayit.durum = "hazir";
       this.olay(b, kayit, "durum", "ücret tahmini hazır");
@@ -551,7 +545,7 @@ export class BolumUretimi {
   }
 
   private async sahne(b: BolumBaglami, kayit: Kayit, stil: string, sinyal: AbortSignal): Promise<void> {
-    if (!this.lemoStilleri().includes(stil)) throw new Reddedildi("seçili lemo stil dizini bulunamadı");
+    if (!lemoStilleri(this.b.depo).includes(stil)) throw new Reddedildi("seçili lemo stil dizini bulunamadı");
     const stilDizini = path.join(this.b.depo, "animasyon/lemo-opuscar/styles", stil);
     const stilKilavuzu = { "STYLE.md": this.ajanDosyasi(stilDizini, "STYLE.md") };
     const anlatimVar = fs.lstatSync(path.join(b.ep, ANLATIM), { throwIfNoEntry: false }) !== undefined;
@@ -648,45 +642,7 @@ export class BolumUretimi {
   }
 
   private metinOku(b: BolumBaglami, kayit: Kayit) {
-    const bos = { narration: null, okunus: null, sha: null, sha_girdileri: [], okunusHatasi: false };
-    if (!kayit.metinYazildi) return bos;
-    const ham = bolumBaytlari(b.ep, ANLATIM);
-    if (ham === null) return bos;
-    let narration: Anlatim;
-    try {
-      narration = Anlatim.parse(JSON.parse(ham.toString("utf8")));
-    } catch {
-      return bos;
-    }
-
-    const hataliOkunus = { ...bos, narration, okunusHatasi: true };
-    try {
-      const say = bolumBaytlari(b.ep, SAY);
-      if (say === null && (!bolumAltDizini(b.ep, "script") ||
-        fs.lstatSync(path.join(b.ep, SAY), { throwIfNoEntry: false }) !== undefined)) return hataliOkunus;
-
-      let okunus: z.infer<typeof Okunus> | null = null;
-      if (say !== null) {
-        const veri = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(say));
-        okunus = Okunus.parse(veri);
-        // Ayrıştırıcının atladığı bir anahtar (ör. __proto__) özette kalmamalı.
-        if (Object.keys(veri).length !== Object.keys(okunus).length) return hataliOkunus;
-      }
-      const sha = createHash("sha256").update(ham).update("\0").update(say ?? "").digest("hex");
-      const sha_girdileri = say === null ? [ANLATIM] : [ANLATIM, SAY];
-      return { narration, okunus, sha, sha_girdileri, okunusHatasi: false };
-    } catch {
-      return hataliOkunus;
-    }
-  }
-
-  private ucretYaniti({ ucretli_karakter, onbellek_karakter }: Ucret) {
-    const ayar = z.object({ seslendir: z.object({ cartesia_karakter_ucreti: z.object({
-      deger_1000_karakter: z.number().nonnegative(), para_birimi: z.string().trim().min(1),
-    }) }) }).safeParse(bolumJsonOku(this.b.depo, "ayar.json")).data?.seslendir.cartesia_karakter_ucreti;
-    const deger = ayar ? ucretli_karakter / 1000 * ayar.deger_1000_karakter : null;
-    return { ucretli_karakter, onbellek_karakter,
-      tahmini_tutar: ayar && deger !== null && Number.isFinite(deger) ? { deger, para_birimi: ayar.para_birimi } : null };
+    return bolumMetniOku(b.ep, Anlatim, kayit.metinYazildi);
   }
 
   private oneriler(b: BolumBaglami, kayit: Kayit) {
@@ -716,13 +672,6 @@ export class BolumUretimi {
       program_adi: z.string(), kapanis_kunyesi: z.string(), profil: z.record(z.string(), z.unknown()),
       marka_paleti: z.record(z.string(), z.string()).optional(), logo_svg: z.string().optional(),
     }).parse(bolumJsonOku(b.ep, KANAL));
-  }
-
-  private lemoStilleri(): string[] {
-    const kok = path.join(this.b.depo, "animasyon/lemo-opuscar/styles");
-    if (gercekYol(kok) !== kok) throw new Reddedildi("lemo stil dizini reddedildi");
-    return fs.readdirSync(kok, { withFileTypes: true })
-      .filter((girdi) => girdi.isDirectory() && /^[a-z0-9_-]+$/.test(girdi.name)).map(({ name }) => name).sort();
   }
 
   private async stilOnizle(b: BolumBaglami, oneriler: StilOnerileri, sinyal: AbortSignal): Promise<void> {

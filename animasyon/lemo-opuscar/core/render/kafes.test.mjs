@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { cageArgs, cagePage } from './kafes.mjs';
-import { serve } from './serve.mjs';
+import { resolveRequest, serve } from './serve.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../..');
@@ -173,7 +173,8 @@ test('Playwright çağrıları ve istek günlükleri kafes bayrağına göre', a
             console.log(JSON.stringify({ cageContext: true }));
             return Object.assign(new EventEmitter(), {
               addInitScript: async () => console.log(JSON.stringify({ cageInitScript: true })),
-              route: async () => {}, routeWebSocket: async () => {},
+              route: async () => {},
+              newCDPSession: async () => Object.assign(new EventEmitter(), { send: async () => ({}) }),
               newPage: () => newPage(options),
             });
           },
@@ -296,6 +297,18 @@ async function filmFiles(dir) {
   await symlink('sahne.js', path.join(dir, 'src/takma-ad.js'));
 }
 
+test('PA sahnesinde bölüm vuruş haritası okunur, künye verisi kapalıdır', async t => {
+  const dir = await episode(t);
+  await filmFiles(dir);
+  await writeFile(path.join(dir, 'timeline.json'), '{}');
+  await writeFile(path.join(dir, 'script/kunye.json'), '{}');
+  assert.deepEqual(resolveRequest(root, '/@film/timeline.json', dir, true), { status: 404 });
+  await writeFile(path.join(dir, 'script/series.json'), '{}');
+  assert.equal(resolveRequest(root, '/@film/timeline.json', dir, true).path, await realpath(path.join(dir, 'timeline.json')));
+  assert.deepEqual(resolveRequest(root, '/@film/script/kunye.json', dir, true), { status: 404 });
+  assert.deepEqual(resolveRequest(root, '/@film/script/series.json', dir, true), { status: 404 });
+});
+
 test('kafes sunucusu yalnız izinli tabanlardan gerçek dosya yolları çözer', async t => {
   const dir = await episode(t);
   await filmFiles(dir);
@@ -373,10 +386,13 @@ test('kafes tarayıcı ayarları, ağ kuralları ve pencere kapatma', async t =>
   let initScript, initArgs;
   context.addInitScript = async (script, args) => { initScript = script; initArgs = args; };
   context.newPage = async () => { context.emit('page', page); return page; };
-  let httpRoute, wsRoute;
+  let httpRoute;
+  const cdp = new EventEmitter(), cdpCalls = [];
+  cdp.send = async (method, params) => { cdpCalls.push([method, params]); return {}; };
+  context.newCDPSession = async target => { assert.equal(target, page); return cdp; };
   context.route = async (pattern, handler) => { assert.equal(pattern, '**/*'); httpRoute = handler; };
-  context.routeWebSocket = async (pattern, handler) => { assert.equal(pattern, '**'); wsRoute = handler; };
   assert.equal(await cagePage(browser, origin, viewport), page);
+  assert.deepEqual(cdpCalls, [['Network.enable', undefined], ['Network.setBlockedURLs', { urls: ['ws://*', 'wss://*'] }]]);
   const warnings = [];
   const globals = {
     navigator: {}, Worker: class {}, SharedWorker: class {},
@@ -481,11 +497,11 @@ test('kafes tarayıcı ayarları, ağ kuralları ve pencere kapatma', async t =>
     assert.equal(action, decision, url);
   }
   const close = t.mock.fn(async () => {});
-  wsRoute({ url: () => 'ws://127.0.0.1:43211/secret', close });
+  cdp.emit('Network.webSocketCreated', { url: 'ws://127.0.0.1:43211/secret' });
   context.emit('page', { close });
   page.emit('popup', { close });
   page.emit('download', { cancel: close });
-  assert.equal(close.mock.callCount(), 4);
+  assert.equal(close.mock.callCount(), 3);
   assert.deepEqual(log.mock.calls.map(({ arguments: [entry] }) => entry), [
     '[kafes] engellendi: fetch http://127.0.0.1:43211',
     '[kafes] engellendi: fetch http://localhost:43210',
@@ -576,6 +592,8 @@ test('kafes sahneyi çalıştırır, dış HTTP ve WebSocket sunucusuna sıfır 
       const webSocket = trace('WebSocket', new Promise(resolve => {
         const ws = new WebSocket(outside.replace('http:', 'ws:') + '/socket?secret=socket');
         ws.onclose = () => resolve('closed');
+        // Chrome fires only "error" (readyState CLOSED, no "close") for a socket blocked by the page CSP.
+        ws.onerror = () => resolve(ws.readyState === WebSocket.CLOSED ? 'closed' : 'error');
         ws.onopen = () => { ws.close(); resolve('opened'); };
       }));
       const eventSource = trace('EventSource', new Promise(resolve => {
@@ -614,6 +632,9 @@ test('kafes sahneyi çalıştırır, dış HTTP ve WebSocket sunucusuna sıfır 
     const { page, browser } = await openDemo(process.argv[1], { gl: false });
     console.error('[test] openDemo döndü');
     console.log(JSON.stringify(await page.evaluate(() => window.outcomes)));
+    // The cage closes popups asynchronously (kafes.mjs: void page.close()); wait for that close, then count.
+    await Promise.all(page.context().pages().filter(p => p !== page && !p.isClosed())
+      .map(p => p.waitForEvent('close', { timeout: 5_000 }).catch(() => {})));
     console.log(page.context().pages().length);
     console.error('[test] sonuçlar alındı');
     await browser.close();

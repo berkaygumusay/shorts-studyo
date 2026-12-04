@@ -25,8 +25,9 @@ const TemelKanal = z.looseObject({
   kesit: z.looseObject({ kokler: KesitKokleri }).optional(),
   animasyon: z.looseObject({
     motor: Dolu, araclar: Dolu, profil: Dolu,
+    akis: z.enum(["bid", "pa"]).optional(),
     siniflar: z.record(z.string(), z.looseObject({ program_adi: Dolu, acik: z.boolean() })).optional(),
-  }).optional(),
+  }).refine((a) => a.akis !== undefined || a.siniflar !== undefined).optional(),
 });
 const KanalSemasi = z.discriminatedUnion("uretim_turu", [
   TemelKanal.extend({ uretim_turu: z.literal("kesit"), kesit: TemelKanal.shape.kesit.unwrap() }),
@@ -40,6 +41,7 @@ export type KanalEnvanteri = { kok: string; kanallar: Kanal[]; varsayilanKanal: 
 const Taslak = z.looseObject({
   uretim_turu: z.literal("animasyon"),
   animasyon_profili: Dolu,
+  animasyon: z.looseObject({}).optional(),
   marka: z.looseObject({ logo: z.string().nullable().optional() }).optional(),
   yayin: z.looseObject({}).optional(),
 });
@@ -47,7 +49,7 @@ const Ayar = z.object({ varsayilan_kanal: z.unknown().optional() });
 
 function semayaEsle(ham: unknown): unknown {
   const taslak = Taslak.safeParse(ham).data;
-  if (taslak === undefined || taslak.animasyon !== undefined) return ham;
+  if (taslak === undefined) return ham;
   const { marka, yayin } = taslak;
   const logo = marka?.logo;
   return {
@@ -58,7 +60,10 @@ function semayaEsle(ham: unknown): unknown {
       renkler: marka?.renkler ?? taslak.marka_paleti ?? taslak.marka_renkleri ?? {},
     },
     yayin: { youtube_kanal_kimligi: null, sabit_hashtag: [], kategori: "", cocuklara_ozel: false, ...yayin },
-    animasyon: { motor: taslak.motor, araclar: taslak.araclar, profil: taslak.animasyon_profili, siniflar: taslak.siniflar },
+    animasyon: {
+      motor: taslak.motor, araclar: taslak.araclar, profil: taslak.animasyon_profili,
+      siniflar: taslak.siniflar, akis: taslak.akis, ...taslak.animasyon,
+    },
   };
 }
 

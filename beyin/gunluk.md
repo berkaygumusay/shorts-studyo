@@ -2,6 +2,38 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-12-04 — [PA] Kapı 3’ten sesli Instagram paketine
+
+- PA-4 ve PA-4b, `arka/is-sil` çalışma ağacında `f0301ad` üzerine tamamlandı. Kapı 3 yapımı sıraya alıyor. Hata sonrası sürdürme, tamamlanmış sesi koruyor. Sesli zamanlama yalnız `script/lines.json` dosyasına yazılıyor.
+- Doğrulama tüm olguları alıyor. Yayın metni yalnız en az iki bağımsız kaynaklı, doğrulanmış olgulardan madde seçiyor ve seçilen ekran dışı olgular önce geliyor. Denetlenen final yalnız anlatım taşıyor. Şarkılı önizleme yerel.
+- 231 hedefli sunucu testi, TypeScript denetimi, 13 Node testi ve 45 Python testi geçti. Sentetik ses ve teslim denetimi dahil. Gerçek PA render testi ana oturumun koşusuna kaldı. `plak_arkasi` yetenek anahtarının mevcut listeyle farkı rapora işlendi. [PA-4 raporu](../.superpowers/codex/pa4-rapor.md)
+- PA-4c’de doğrulama veya yayın numarası değişince paket eski sayılıyor, Kapı 3 onayı geçerliyse kayıtlı sesle yenileniyor ve yayın ajanı yalnız görünür metin kuralına uyan olguları alıyor. [PA-4c raporu](../.superpowers/codex/pa4c-rapor.md)
+
+## 2026-12-04 — [PA] İki katmanlı Stüdyo yapımı
+
+- PA şablonu, kayan tempolu anlatım, güvenilir bindirme, üç kareli stil örnekleri ve kafesli sahne denetimi bağlandı. Kapı 3, yayın no ve denetlenmiş sahne sunucu içi sessiz yapımın koşullarıdır.
+- Çalışma ağacı `arka/is-sil`, temel commit `35f58d7`. Gerçek render denemesi vuruş ve olgu denetimlerinden sonra yerel dinleme iznine takıldı. Ses ve paket PA-4’te açılacak. [PA-3 raporu](../.superpowers/codex/pa3-rapor.md)
+- PA-3b düzeltmesinde anlatım s004’teki 2026-11-17 kararına göre tam blokta tek cümleye döndü ve yeni cümle eskisinin yerine yarım vuruşta basılıyor. [PA-3b raporu](../.superpowers/codex/pa3b-rapor.md)
+
+## 2026-12-04 — [PA] Araştırmadan Kapı 3'e
+
+- Şarkı araştırması, stil seçimi, vuruşa oturan metin, bağımsız doğrulama, ücret tahmini ve Kapı 3 kaydı PA-2'de bağlandı. Şarkı alma ve vuruş hazırlığında dosya kopyası asenkron çalışıyor.
+- Çalışma ağacı `arka/is-sil`, temel commit `a947d84`. PA bayrağı kapalı. PA kanalında Taylan'ın Cartesia ses kimliği henüz tanımlı değil. [PA-2 raporu](../.superpowers/codex/pa2-rapor.md)
+
+## 2026-12-04 — [PA][BID] PA-1b bölüm ve kanal sözleşmesi
+
+- Kanal akışı, birleşik şarkı künyesi, PA liste satırı ve yerel vuruş sesi Frontend 2 sözleşmesiyle eşleştirildi. BID bölüm ayrıntısına `akis` eklendi. PA-2 doğrulama sırası ve uçları API sözleşmesine işlendi.
+- `arka/is-sil` çalışma ağacında temel commit `065fe28`. PA bayrağı varsayılan olarak kapalı. Üç hedef dosyada 102 test ve TypeScript denetimi geçti. [PA-1b raporu](../.superpowers/codex/pa1b-rapor.md)
+
+## 2026-12-04 — [PA] Stüdyo sunucu iskeleti
+
+- PA ve BID akışları kanal verisinde ayrıldı. PA-1, sınıfsız bölüm açma, yayın numarası, yerel şarkı alma, vuruş haritası ve eski bölümlerin salt okunur görünümünü ekledi. PA uçları iç ayarla açılıyor ve varsayılan kapalı.
+- `arka/is-sil` çalışma ağacında temel commit `065fe28`. Araştırma, metin, ses ve yapım sonraki aşamalara ayrıldı. [PA-1 uygulama ve doğrulama raporu](../.superpowers/codex/pa1-rapor.md)
+
+## 2026-12-04 — [PA][ortak] Plak Arkası Stüdyo sözleşmesi
+
+- §4.24 Plak Arkası sözleşmesi kullanıcı onayıyla yazıldı (B12, `plak_arkasi`; henüz uygulanmadı): bölüm açma ve yayın no, şarkı dosyası, vuruş haritası, olgular ve salt okuma web izinli bağımsız doğrulama, okuma bütçesi, kontroller, paket (YouTube yok), eski bölümler. Kılavuz sapması (katman ayrımı) `07-kararlar.md` ve PA `kararlar.md` içinde.
+
 ## 2026-12-04 — [BID][ortak] Animasyon OCR’ı kaldırıldı
 
 - Ekran metni OCR betiği, örnekler, ara sahne kopyaları, ret medyası, otomatik OCR düzeltmesi ve bölüm yanıtındaki OCR alanı kaldırıldı. Stüdyo yapımdan sonra sesleri karıştırıp teslimi paketliyor.

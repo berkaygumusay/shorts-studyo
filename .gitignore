@@ -29,9 +29,13 @@ animasyon/lemo-opuscar/node_modules
 kanallar/plak-arkasi/bolumler/*/out/
 kanallar/plak-arkasi/bolumler/*/preview/
 kanallar/plak-arkasi/bolumler/*/review/
+kanallar/plak-arkasi/bolumler/*/audio/song.*
 kanallar/plak-arkasi/**/*.mp4
 kanallar/plak-arkasi/**/*.wav
 kanallar/plak-arkasi/**/*.mp3
+kanallar/plak-arkasi/**/*.m4a
+kanallar/plak-arkasi/**/*.flac
+kanallar/plak-arkasi/**/*.aac
 kanallar/plak-arkasi/**/*.npy
 kanallar/plak-arkasi/**/*.bak
 kanallar/plak-arkasi/**/*.bak_*

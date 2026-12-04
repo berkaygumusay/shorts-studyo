@@ -35,6 +35,12 @@ export const ASAMA_ARACLARI: Record<AjanAsamasi, readonly string[]> = {
   bid_stil: [],
   bid_sahne: [],
   bid_metin: [],
+  pa_arastirma: [...WEB],
+  pa_stil: [],
+  pa_metin: [],
+  pa_sahne: [],
+  pa_yayin: [],
+  pa_dogrula: [...WEB],
 };
 
 /** `disallowedTools` = bunlardan aşamanınkiler dışı. */

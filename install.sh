@@ -58,6 +58,11 @@ else echo "  - faster-whisper: downloads on first transcription (or run ./instal
 
 echo "3) Animation pipeline (lemo-opuscar: Node packages, headless Chromium, Python 3.12 venv) and Shorts Studio"
 # Git-ignored, machine-local: a removed worktree or a cache prune loses them; this step rebuilds them (idempotent).
+if uv run --python 3.12 --with librosa --with numpy --with soundfile python -c 'import librosa' >/dev/null 2>&1; then
+  ok "Plak Arkası songsync (librosa, numpy, soundfile)"
+else
+  eksik "Plak Arkası songsync" "check your network and retry: uv run --python 3.12 --with librosa --with numpy --with soundfile python -c 'import librosa'"
+fi
 if command -v npm >/dev/null 2>&1; then
   if LEMO_OPUSCAR_HOME="$M/animasyon/lemo-opuscar" sh animasyon/lemo-opuscar/plugin/skills/lemo-opuscar/scripts/setup.sh deps >/dev/null \
      && animasyon/lemo-opuscar/.venv/bin/python -c 'import numpy, scipy, soundfile, PIL' 2>/dev/null \

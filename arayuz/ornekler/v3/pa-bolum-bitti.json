@@ -1,0 +1,1042 @@
+{
+  "bolum": "s005-cagri-isik",
+  "kanal": "plak-arkasi",
+  "akis": "pa",
+  "sinif": null,
+  "stil": {
+    "oneriler": [
+      {
+        "id": "art-deco",
+        "ad": "art-deco",
+        "lemo_stil": "art-deco",
+        "gerekce": "Şarkının renkleriyle uyumlu.",
+        "palet": {
+          "zemin": "#000000",
+          "murekkep": "#ffffff",
+          "vurgu": "#883322"
+        },
+        "yazi_tipi": "Archivo",
+        "ornek": "/api/bolum/s005-cagri-isik/medya/stil-art-deco"
+      },
+      {
+        "id": "blueprint",
+        "ad": "blueprint",
+        "lemo_stil": "blueprint",
+        "gerekce": "Şarkının renkleriyle uyumlu.",
+        "palet": {
+          "zemin": "#000000",
+          "murekkep": "#ffffff",
+          "vurgu": "#883322"
+        },
+        "yazi_tipi": "Cinzel",
+        "ornek": "/api/bolum/s005-cagri-isik/medya/stil-blueprint"
+      },
+      {
+        "id": "engraving",
+        "ad": "engraving",
+        "lemo_stil": "engraving",
+        "gerekce": "Şarkının renkleriyle uyumlu.",
+        "palet": {
+          "zemin": "#000000",
+          "murekkep": "#ffffff",
+          "vurgu": "#883322"
+        },
+        "yazi_tipi": "IM Fell English",
+        "ornek": "/api/bolum/s005-cagri-isik/medya/stil-engraving"
+      }
+    ],
+    "secim": {
+      "id": "art-deco",
+      "ad": "art-deco",
+      "lemo_stil": "art-deco",
+      "palet": {
+        "zemin": "#000000",
+        "murekkep": "#ffffff",
+        "vurgu": "#883322"
+      },
+      "secen": "kullanici",
+      "tarih": "2026-12-04T00:00:00.000Z",
+      "yazi_tipi": "Archivo"
+    }
+  },
+  "olgular": [
+    {
+      "id": "f1",
+      "metin": "Şarkı yavaş başlar.",
+      "tur": "sarki_icerigi",
+      "kaynaklar": [],
+      "bagimsiz_kaynak": 0,
+      "dogrulama": {
+        "durum": "gecti"
+      }
+    },
+    {
+      "id": "f2",
+      "metin": "Grup albümü yayımladı.",
+      "tur": "tarihce",
+      "kaynaklar": [
+        {
+          "url": "https://a.example.com/a",
+          "alan": "example.com"
+        },
+        {
+          "url": "https://b.example.com/b",
+          "alan": "example.com"
+        },
+        {
+          "url": "http://example.org/c",
+          "alan": "example.org"
+        }
+      ],
+      "bagimsiz_kaynak": 2,
+      "dogrulama": {
+        "durum": "gecti"
+      }
+    },
+    {
+      "id": "f3",
+      "metin": "Grup ışığı simge olarak kullanır.",
+      "tur": "yorum",
+      "kaynaklar": [
+        {
+          "url": "https://a.example.com/a",
+          "alan": "example.com"
+        },
+        {
+          "url": "https://b.example.com/b",
+          "alan": "example.com"
+        }
+      ],
+      "bagimsiz_kaynak": 1,
+      "dogrulama": {
+        "durum": "gecti"
+      }
+    },
+    {
+      "id": "f4",
+      "metin": "Albüm daha sonra yeniden basıldı.",
+      "tur": "tarihce",
+      "kaynaklar": [
+        {
+          "url": "https://example.com/a",
+          "alan": "example.com"
+        },
+        {
+          "url": "https://example.org/b",
+          "alan": "example.org"
+        }
+      ],
+      "bagimsiz_kaynak": 2,
+      "dogrulama": {
+        "durum": "gecti"
+      }
+    }
+  ],
+  "kontroller": [
+    {
+      "ad": "check",
+      "durum": "gecti",
+      "ileti": "test check"
+    },
+    {
+      "ad": "beatcheck",
+      "durum": "gecti",
+      "ileti": "test beatcheck"
+    },
+    {
+      "ad": "factlint",
+      "durum": "gecti",
+      "ileti": "test factlint"
+    },
+    {
+      "ad": "motioncheck",
+      "durum": "gecti",
+      "ileti": "test motioncheck"
+    },
+    {
+      "ad": "voicecheck",
+      "durum": "gecti",
+      "ileti": "test voicecheck"
+    },
+    {
+      "ad": "teslimcheck",
+      "durum": "gecti",
+      "ileti": "test teslimcheck"
+    }
+  ],
+  "paket": {
+    "caption": "Müzik başlıyor.\n\nBiliyor muydunuz?\n• Albüm daha sonra yeniden basıldı.\n• Grup albümü yayımladı.\n\n🎵 Örnek — Çağrı & Işık (1971)\n\nKaynaklar: example.com, example.org\n\n#plakarkasi #rock #müzik\n",
+    "alt_text": "Bir plak ve bir lamba görülüyor. Altta Türkçe yazılar; ses yalnız Türkçe anlatım.",
+    "yayin_no": 4,
+    "eski": false
+  },
+  "metin": {
+    "narration": {
+      "template": "pa-studyo-1",
+      "baslik": "İlk ışık",
+      "ekranlar": [
+        {
+          "bolum": "baslik",
+          "olcu_sayisi": 3
+        },
+        {
+          "bolum": "tarihce",
+          "olcu_sayisi": 3
+        },
+        {
+          "bolum": "anlam",
+          "olcu_sayisi": 3
+        },
+        {
+          "bolum": "anlam",
+          "olcu_sayisi": 3
+        },
+        {
+          "bolum": "kapanis",
+          "olcu_sayisi": 3
+        }
+      ],
+      "lines": [
+        {
+          "id": "s1a",
+          "text": "Müzik başlıyor.",
+          "facts": [
+            "f1"
+          ],
+          "card": 1,
+          "part": "baslik",
+          "bar": 1,
+          "beat": 1,
+          "slot": "s1",
+          "role": "cumle1"
+        },
+        {
+          "id": "s1b",
+          "text": "Ses yükseliyor.",
+          "facts": [
+            "f1"
+          ],
+          "card": 1,
+          "part": "baslik",
+          "bar": 1,
+          "beat": 4,
+          "slot": "s1",
+          "role": "cumle2"
+        },
+        {
+          "id": "s2a",
+          "text": "Albüm 1971’de çıktı.",
+          "say": "Albüm bin dokuz yüz yetmiş birde çıktı.",
+          "facts": [
+            "f2"
+          ],
+          "card": 2,
+          "part": "tarihce",
+          "bar": 4,
+          "beat": 1,
+          "slot": "s1",
+          "role": "cumle1"
+        },
+        {
+          "id": "s2b",
+          "text": "Ses yükseliyor.",
+          "facts": [
+            "f1"
+          ],
+          "card": 2,
+          "part": "tarihce",
+          "bar": 4,
+          "beat": 4.5,
+          "slot": "s1",
+          "role": "cumle2"
+        },
+        {
+          "id": "s3a",
+          "text": "Müzik başlıyor.",
+          "facts": [
+            "f1"
+          ],
+          "card": 3,
+          "part": "anlam",
+          "bar": 7,
+          "beat": 1,
+          "slot": "s1",
+          "role": "cumle1"
+        },
+        {
+          "id": "s3b",
+          "text": "Ses yükseliyor.",
+          "facts": [
+            "f1"
+          ],
+          "card": 3,
+          "part": "anlam",
+          "bar": 7,
+          "beat": 4,
+          "slot": "s1",
+          "role": "cumle2"
+        },
+        {
+          "id": "s4a",
+          "text": "Müzik başlıyor.",
+          "facts": [
+            "f1"
+          ],
+          "card": 4,
+          "part": "anlam",
+          "bar": 10,
+          "beat": 1,
+          "slot": "s1",
+          "role": "cumle1"
+        },
+        {
+          "id": "s4b",
+          "text": "Ses yükseliyor.",
+          "facts": [
+            "f1"
+          ],
+          "card": 4,
+          "part": "anlam",
+          "bar": 10,
+          "beat": 4,
+          "slot": "s1",
+          "role": "cumle2"
+        },
+        {
+          "id": "s5a",
+          "text": "Müzik başlıyor.",
+          "facts": [
+            "f1"
+          ],
+          "card": 5,
+          "part": "kapanis",
+          "bar": 13,
+          "beat": 1,
+          "slot": "s1",
+          "role": "kapanis"
+        }
+      ]
+    },
+    "okunus": {
+      "s2a": "Albüm bin dokuz yüz yetmiş birde çıktı."
+    },
+    "sha": "413110db4dbe6b02cd9fd026655f4a9a4025053e615957190f3c03deb3f9c050",
+    "sha_girdileri": [
+      "script/narration.json",
+      "script/say.json"
+    ],
+    "ekranlar": [
+      {
+        "bolum": "baslik",
+        "ekran": 1,
+        "olcu_bas": 1,
+        "olcu_sayisi": 3,
+        "cumleler": [
+          {
+            "id": "s1a",
+            "metin": "Müzik başlıyor.",
+            "kelime": 2,
+            "sure_sn": 2.345215,
+            "gereken_sn": 2.25,
+            "sigiyor": true,
+            "olgular": [
+              "f1"
+            ],
+            "ses_sn": 1,
+            "dogrulama": {
+              "durum": "gecti"
+            }
+          },
+          {
+            "id": "s1b",
+            "metin": "Ses yükseliyor.",
+            "kelime": 2,
+            "sure_sn": 7.395556000000001,
+            "gereken_sn": 2.25,
+            "sigiyor": true,
+            "olgular": [
+              "f1"
+            ],
+            "ses_sn": 1,
+            "dogrulama": {
+              "durum": "gecti"
+            }
+          }
+        ]
+      },
+      {
+        "bolum": "tarihce",
+        "ekran": 2,
+        "olcu_bas": 4,
+        "olcu_sayisi": 3,
+        "cumleler": [
+          {
+            "id": "s2a",
+            "metin": "Albüm 1971’de çıktı.",
+            "kelime": 3,
+            "sure_sn": 3.059229,
+            "gereken_sn": 2.666666666666667,
+            "sigiyor": true,
+            "olgular": [
+              "f2"
+            ],
+            "ses_sn": 1,
+            "dogrulama": {
+              "durum": "gecti"
+            }
+          },
+          {
+            "id": "s2b",
+            "metin": "Ses yükseliyor.",
+            "kelime": 2,
+            "sure_sn": 7.1111109999999975,
+            "gereken_sn": 2.25,
+            "sigiyor": true,
+            "olgular": [
+              "f1"
+            ],
+            "ses_sn": 1,
+            "dogrulama": {
+              "durum": "gecti"
+            }
+          }
+        ]
+      },
+      {
+        "bolum": "anlam",
+        "ekran": 3,
+        "olcu_bas": 7,
+        "olcu_sayisi": 3,
+        "cumleler": [
+          {
+            "id": "s3a",
+            "metin": "Müzik başlıyor.",
+            "kelime": 2,
+            "sure_sn": 2.484535000000001,
+            "gereken_sn": 2.25,
+            "sigiyor": true,
+            "olgular": [
+              "f1"
+            ],
+            "ses_sn": 1,
+            "dogrulama": {
+              "durum": "gecti"
+            }
+          },
+          {
+            "id": "s3b",
+            "metin": "Ses yükseliyor.",
+            "kelime": 2,
+            "sure_sn": 7.534876000000001,
+            "gereken_sn": 2.25,
+            "sigiyor": true,
+            "olgular": [
+              "f1"
+            ],
+            "ses_sn": 1,
+            "dogrulama": {
+              "durum": "gecti"
+            }
+          }
+        ]
+      },
+      {
+        "bolum": "anlam",
+        "ekran": 4,
+        "olcu_bas": 10,
+        "olcu_sayisi": 3,
+        "cumleler": [
+          {
+            "id": "s4a",
+            "metin": "Müzik başlıyor.",
+            "kelime": 2,
+            "sure_sn": 2.542584999999999,
+            "gereken_sn": 2.25,
+            "sigiyor": true,
+            "olgular": [
+              "f1"
+            ],
+            "ses_sn": 1,
+            "dogrulama": {
+              "durum": "gecti"
+            }
+          },
+          {
+            "id": "s4b",
+            "metin": "Ses yükseliyor.",
+            "kelime": 2,
+            "sure_sn": 7.616145000000003,
+            "gereken_sn": 2.25,
+            "sigiyor": true,
+            "olgular": [
+              "f1"
+            ],
+            "ses_sn": 1,
+            "dogrulama": {
+              "durum": "gecti"
+            }
+          }
+        ]
+      },
+      {
+        "bolum": "kapanis",
+        "ekran": 5,
+        "olcu_bas": 13,
+        "olcu_sayisi": 3,
+        "cumleler": [
+          {
+            "id": "s5a",
+            "metin": "Müzik başlıyor.",
+            "kelime": 2,
+            "sure_sn": 10.08907,
+            "gereken_sn": 2.25,
+            "sigiyor": true,
+            "olgular": [
+              "f1"
+            ],
+            "ses_sn": 1,
+            "dogrulama": {
+              "durum": "gecti"
+            }
+          }
+        ]
+      }
+    ],
+    "yerlesim_hatasi": null,
+    "ucret": {
+      "ucretli_karakter": 110,
+      "onbellek_karakter": 30,
+      "tahmini_tutar": null
+    }
+  },
+  "eski": false,
+  "asama": "paket",
+  "durum": "bitti",
+  "adimlar": [
+    {
+      "asama": "arastirma",
+      "durum": "bitti"
+    },
+    {
+      "asama": "stil",
+      "durum": "bitti"
+    },
+    {
+      "asama": "sarki",
+      "durum": "bitti"
+    },
+    {
+      "asama": "vurus",
+      "durum": "bitti"
+    },
+    {
+      "asama": "metin",
+      "durum": "bitti"
+    },
+    {
+      "asama": "dogrulama",
+      "durum": "bitti"
+    },
+    {
+      "asama": "sahne",
+      "durum": "bitti"
+    },
+    {
+      "asama": "ucret",
+      "durum": "bitti"
+    },
+    {
+      "asama": "ses",
+      "durum": "bitti"
+    },
+    {
+      "asama": "zamanlama",
+      "durum": "bitti"
+    },
+    {
+      "asama": "kunye",
+      "durum": "bitti"
+    },
+    {
+      "asama": "yapim",
+      "durum": "bitti"
+    },
+    {
+      "asama": "kontroller",
+      "durum": "bitti"
+    },
+    {
+      "asama": "seslendir",
+      "durum": "bitti"
+    },
+    {
+      "asama": "paket",
+      "durum": "bitti"
+    }
+  ],
+  "sarki": {
+    "ad": "Çağrı & Işık",
+    "sanatci": "Örnek",
+    "yil": 1971,
+    "dosya": {
+      "ad": "sentetik.wav",
+      "tur": "wav",
+      "boyut_bayt": 3,
+      "sure_sn": 35,
+      "ornekleme_hz": 8000,
+      "kanal_sayisi": 1
+    }
+  },
+  "vurus": {
+    "gecici": false,
+    "bpm": null,
+    "tempo": "degisken",
+    "olcu_sayisi": 22,
+    "vokal_giris_sn": 52.884,
+    "segment": {
+      "bas_sn": 0,
+      "son_sn": 52.884,
+      "ad": "sözsüz giriş"
+    },
+    "vuruslar": [
+      {
+        "t": 0,
+        "olcu_basi": true
+      },
+      {
+        "t": 0.766259,
+        "olcu_basi": false
+      },
+      {
+        "t": 1.544127,
+        "olcu_basi": false
+      },
+      {
+        "t": 2.345215,
+        "olcu_basi": false
+      },
+      {
+        "t": 3.157914,
+        "olcu_basi": true
+      },
+      {
+        "t": 3.959002,
+        "olcu_basi": false
+      },
+      {
+        "t": 4.771701,
+        "olcu_basi": false
+      },
+      {
+        "t": 5.596009,
+        "olcu_basi": false
+      },
+      {
+        "t": 6.443537,
+        "olcu_basi": true
+      },
+      {
+        "t": 7.267846,
+        "olcu_basi": false
+      },
+      {
+        "t": 8.092154,
+        "olcu_basi": false
+      },
+      {
+        "t": 8.904853,
+        "olcu_basi": false
+      },
+      {
+        "t": 9.740771,
+        "olcu_basi": true
+      },
+      {
+        "t": 10.646349,
+        "olcu_basi": false
+      },
+      {
+        "t": 11.517098,
+        "olcu_basi": false
+      },
+      {
+        "t": 12.376236,
+        "olcu_basi": false
+      },
+      {
+        "t": 13.223764,
+        "olcu_basi": true
+      },
+      {
+        "t": 14.059683,
+        "olcu_basi": false
+      },
+      {
+        "t": 14.895601,
+        "olcu_basi": false
+      },
+      {
+        "t": 15.719909,
+        "olcu_basi": false
+      },
+      {
+        "t": 16.567438,
+        "olcu_basi": true
+      },
+      {
+        "t": 17.414966,
+        "olcu_basi": false
+      },
+      {
+        "t": 18.262494,
+        "olcu_basi": false
+      },
+      {
+        "t": 19.075193,
+        "olcu_basi": false
+      },
+      {
+        "t": 19.911111,
+        "olcu_basi": true
+      },
+      {
+        "t": 20.73542,
+        "olcu_basi": false
+      },
+      {
+        "t": 21.571338,
+        "olcu_basi": false
+      },
+      {
+        "t": 22.395646,
+        "olcu_basi": false
+      },
+      {
+        "t": 23.266395,
+        "olcu_basi": true
+      },
+      {
+        "t": 24.137143,
+        "olcu_basi": false
+      },
+      {
+        "t": 24.961451,
+        "olcu_basi": false
+      },
+      {
+        "t": 25.82059,
+        "olcu_basi": false
+      },
+      {
+        "t": 26.644898,
+        "olcu_basi": true
+      },
+      {
+        "t": 27.457596,
+        "olcu_basi": false
+      },
+      {
+        "t": 28.258685,
+        "olcu_basi": false
+      },
+      {
+        "t": 29.094603,
+        "olcu_basi": false
+      },
+      {
+        "t": 29.930522,
+        "olcu_basi": true
+      },
+      {
+        "t": 30.76644,
+        "olcu_basi": false
+      },
+      {
+        "t": 31.602358,
+        "olcu_basi": false
+      },
+      {
+        "t": 32.473107,
+        "olcu_basi": false
+      },
+      {
+        "t": 33.285805,
+        "olcu_basi": true
+      },
+      {
+        "t": 34.121723,
+        "olcu_basi": false
+      },
+      {
+        "t": 34.946032,
+        "olcu_basi": false
+      },
+      {
+        "t": 35.79356,
+        "olcu_basi": false
+      },
+      {
+        "t": 36.617868,
+        "olcu_basi": true
+      },
+      {
+        "t": 37.488617,
+        "olcu_basi": false
+      },
+      {
+        "t": 38.382585,
+        "olcu_basi": false
+      },
+      {
+        "t": 39.253333,
+        "olcu_basi": false
+      },
+      {
+        "t": 40.089252,
+        "olcu_basi": true
+      },
+      {
+        "t": 40.92517,
+        "olcu_basi": false
+      },
+      {
+        "t": 41.784308,
+        "olcu_basi": false
+      },
+      {
+        "t": 42.643447,
+        "olcu_basi": false
+      },
+      {
+        "t": 43.502585,
+        "olcu_basi": true
+      },
+      {
+        "t": 44.326893,
+        "olcu_basi": false
+      },
+      {
+        "t": 45.162812,
+        "olcu_basi": false
+      },
+      {
+        "t": 46.02195,
+        "olcu_basi": false
+      },
+      {
+        "t": 46.823039,
+        "olcu_basi": true
+      },
+      {
+        "t": 47.600907,
+        "olcu_basi": false
+      },
+      {
+        "t": 48.494875,
+        "olcu_basi": false
+      },
+      {
+        "t": 49.295964,
+        "olcu_basi": false
+      },
+      {
+        "t": 50.178322,
+        "olcu_basi": true
+      },
+      {
+        "t": 51.09551,
+        "olcu_basi": false
+      },
+      {
+        "t": 52.012698,
+        "olcu_basi": false
+      },
+      {
+        "t": 52.929887,
+        "olcu_basi": false
+      },
+      {
+        "t": 53.684535,
+        "olcu_basi": true
+      },
+      {
+        "t": 54.566893,
+        "olcu_basi": false
+      },
+      {
+        "t": 55.356372,
+        "olcu_basi": false
+      },
+      {
+        "t": 56.15746,
+        "olcu_basi": false
+      },
+      {
+        "t": 56.993379,
+        "olcu_basi": true
+      },
+      {
+        "t": 57.771247,
+        "olcu_basi": false
+      },
+      {
+        "t": 58.572336,
+        "olcu_basi": false
+      },
+      {
+        "t": 59.443084,
+        "olcu_basi": false
+      },
+      {
+        "t": 60.279002,
+        "olcu_basi": true
+      },
+      {
+        "t": 61.126531,
+        "olcu_basi": false
+      },
+      {
+        "t": 61.974059,
+        "olcu_basi": false
+      },
+      {
+        "t": 62.775147,
+        "olcu_basi": false
+      },
+      {
+        "t": 63.599456,
+        "olcu_basi": true
+      },
+      {
+        "t": 64.493424,
+        "olcu_basi": false
+      },
+      {
+        "t": 65.306122,
+        "olcu_basi": false
+      },
+      {
+        "t": 66.118821,
+        "olcu_basi": false
+      },
+      {
+        "t": 66.931519,
+        "olcu_basi": true
+      },
+      {
+        "t": 67.720998,
+        "olcu_basi": false
+      },
+      {
+        "t": 68.533696,
+        "olcu_basi": false
+      },
+      {
+        "t": 69.346395,
+        "olcu_basi": false
+      },
+      {
+        "t": 70.193923,
+        "olcu_basi": true
+      },
+      {
+        "t": 70.995011,
+        "olcu_basi": false
+      },
+      {
+        "t": 71.81932,
+        "olcu_basi": false
+      },
+      {
+        "t": 72.655238,
+        "olcu_basi": false
+      },
+      {
+        "t": 73.514376,
+        "olcu_basi": true
+      },
+      {
+        "t": 74.315465,
+        "olcu_basi": false
+      },
+      {
+        "t": 75.116553,
+        "olcu_basi": false
+      },
+      {
+        "t": 76.022132,
+        "olcu_basi": false
+      },
+      {
+        "t": 76.86966,
+        "olcu_basi": true
+      },
+      {
+        "t": 77.740408,
+        "olcu_basi": false
+      },
+      {
+        "t": 78.564717,
+        "olcu_basi": false
+      },
+      {
+        "t": 79.400635,
+        "olcu_basi": false
+      },
+      {
+        "t": 80.213333,
+        "olcu_basi": true
+      },
+      {
+        "t": 81.060862,
+        "olcu_basi": false
+      },
+      {
+        "t": 81.90839,
+        "olcu_basi": false
+      },
+      {
+        "t": 82.744308,
+        "olcu_basi": false
+      },
+      {
+        "t": 83.568617,
+        "olcu_basi": true
+      },
+      {
+        "t": 84.416145,
+        "olcu_basi": false
+      },
+      {
+        "t": 85.240454,
+        "olcu_basi": false
+      },
+      {
+        "t": 86.111202,
+        "olcu_basi": false
+      },
+      {
+        "t": 86.88907,
+        "olcu_basi": true
+      }
+    ]
+  },
+  "kunye": {
+    "yayin_no": 4,
+    "onerilen": 5
+  },
+  "medya": {
+    "vurus-tik": "/api/bolum/s005-cagri-isik/medya/vurus-tik",
+    "onizleme": "/api/bolum/s005-cagri-isik/medya/onizleme",
+    "stil-art-deco": "/api/bolum/s005-cagri-isik/medya/stil-art-deco",
+    "stil-blueprint": "/api/bolum/s005-cagri-isik/medya/stil-blueprint",
+    "stil-engraving": "/api/bolum/s005-cagri-isik/medya/stil-engraving",
+    "kapak": "/api/bolum/s005-cagri-isik/medya/kapak",
+    "final": "/api/bolum/s005-cagri-isik/medya/final",
+    "contact": "/api/bolum/s005-cagri-isik/medya/contact"
+  },
+  "yerel_medya": [
+    "vurus-tik",
+    "onizleme"
+  ]
+}

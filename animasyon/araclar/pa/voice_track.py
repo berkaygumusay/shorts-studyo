@@ -12,7 +12,7 @@ L = json.load(open(os.path.join(ep, 'script/lines.json')))
 W = json.load(open(os.path.join(ep, 'audio/voice/words.json')))
 fade = L.get('fade', {}).get('t0', 1e9)
 lines = sorted([l for l in L['lines'] if l['kind'] == 'narration'], key=lambda l: l['t0'])
-sr, buf, prev_end, bad = None, None, -1.0, 0
+sr, buf, prev_end, bad = None, None, -float("inf"), 0
 print('voice placement (first word vs. the sentence beat):')
 for l in lines:
     f = os.path.join(ep, 'audio/voice', l['id'] + '.wav')
@@ -26,7 +26,11 @@ for l in lines:
     ok = abs(off) <= 0.05 and start >= prev_end - 1e-3 and end + 0.3 <= l['t1'] + 1e-3 and end <= fade
     print(f"  {l['id']:4s} beat {l.get('at', ''):7s} {l['t0']:7.3f} s · clip {start:7.3f}–{end:7.3f} · first word {word:7.3f} ({off * 1000:+5.1f} ms) · sentence to {l['t1']:7.3f} {'ok' if ok else 'BAD'}")
     if not ok: bad += 1
-    buf[i:i + len(a)] += a[:max(0, len(buf) - i)]; prev_end = end
+    # İlk kelime 0. vuruştaysa klibin vuruş öncesindeki kısmı dosya dışına düşebilir.
+    left, right = max(0, i), min(i + len(a), len(buf))
+    if left < right:
+        buf[left:right] += a[left - i:right - i]
+    prev_end = end
 if buf is None: sys.exit(1)
 with tempfile.TemporaryDirectory() as td:
     raw = os.path.join(td, 'raw.wav'); sf.write(raw, np.stack([buf, buf], 1), sr, subtype='PCM_16')   # dual mono: measured as stereo

@@ -1,0 +1,140 @@
+{
+  "bindirme-kapak.html": {
+    "source": "animasyon/sablon/bindirme-kapak.html",
+    "sha256": "4d6c4f5344d351ca61d44a87db71a8f29541df821355c1aa42a8722e0b1e07d8",
+    "overlay": true
+  },
+  "bindirme.html": {
+    "source": "animasyon/sablon/bindirme.html",
+    "sha256": "82449d20b4b9caabd24fc8a7e0c3d6fdfa5c54c9661450f1b3eda62c90d0211e",
+    "overlay": true
+  },
+  "build.sh": {
+    "source": "animasyon/sablon-pa/build.sh",
+    "sha256": "68988963cc487b1894a512159007df014e04d04b1c773e175797a24c1a557605"
+  },
+  "fonts/Archivo-VF.ttf": {
+    "source": "animasyon/sablon-pa/fonts/Archivo-VF.ttf",
+    "sha256": "0e094a7d3c7c4c25cf1310c4b30014f1dae9332220b1c2c88f4fa996f0b05053",
+    "overlay": true
+  },
+  "fonts/Cinzel.ttf": {
+    "source": "animasyon/sablon-pa/fonts/Cinzel.ttf",
+    "sha256": "f4d83d34d1f6c741193e4acf4b3dff9531e5a67b6aa65228d00a7db72a4e0f34",
+    "overlay": true
+  },
+  "fonts/IMFellEnglish-Roman.ttf": {
+    "source": "animasyon/sablon-pa/fonts/IMFellEnglish-Roman.ttf",
+    "sha256": "fe9705bbde51af802719246d4608d08d37bde956ab99d9a590da996a5221a24c",
+    "overlay": true
+  },
+  "fonts/OFL-Archivo.txt": {
+    "source": "animasyon/sablon-pa/fonts/OFL-Archivo.txt",
+    "sha256": "a966ee0c11fe57dda960dda405a9f1a108a8cb8defe12298875b22fb50f8170d",
+    "overlay": true
+  },
+  "fonts/OFL-Cinzel.txt": {
+    "source": "animasyon/sablon-pa/fonts/OFL-Cinzel.txt",
+    "sha256": "f2b3029aba64c378bf0963b62945eee15e564fe4330b934c8f2eb058282b5e83",
+    "overlay": true
+  },
+  "fonts/OFL-IMFellEnglish.txt": {
+    "source": "animasyon/sablon-pa/fonts/OFL-IMFellEnglish.txt",
+    "sha256": "2a3ca501fc4d5efcad9798531e3e06962b1e20c60e464f6cbd6c17630112c773",
+    "overlay": true
+  },
+  "fonts/izinli.json": {
+    "source": "animasyon/sablon-pa/fonts/izinli.json",
+    "sha256": "d721ac568aea42313426418e469ee42c2659eb1286170dba4da62f735d6bfab5",
+    "overlay": true
+  },
+  "kapak-sahne.html": {
+    "source": "animasyon/sablon/kapak-sahne.html",
+    "sha256": "ef80eca8b1b479140c72f60aeb00bdabb496e34a7aba63799a51555576c314e1"
+  },
+  "sahne.html": {
+    "source": "animasyon/sablon/sahne.html",
+    "sha256": "d4a8974a04e2d1d0de51e7efff5fa4923c9682931233046bb185fe5e54dec7c5"
+  },
+  "script/series.json": {
+    "source": "kanallar/plak-arkasi/marka/kimlik/seri.json",
+    "sha256": "09f0cdfd4d0357d85a57ee166b7432a0449af539f40030f7f804e8e5f25e7153"
+  },
+  "src/bindirme-kapak.js": {
+    "source": "animasyon/sablon/src/bindirme-kapak.js",
+    "sha256": "a119432f50cfa8ed81d0b42ebf89a5ec63e82202632207c30609e5cb54097f5b",
+    "overlay": true
+  },
+  "src/bindirme-video.js": {
+    "source": "animasyon/sablon/src/bindirme-video.js",
+    "sha256": "99b9c12ba732d2618c861393e380f0849af5d4fc9ea7012dd8c9d5bf7bd08f63",
+    "overlay": true
+  },
+  "src/bindirme.js": {
+    "source": "animasyon/sablon-pa/src/bindirme.js",
+    "sha256": "e790ecb2fc04cb7c8760b67aba5a3a8e1136ae757a4d8481c816a805a1c88ca3",
+    "overlay": true
+  },
+  "src/kapak-sahne-ana.js": {
+    "source": "animasyon/sablon-pa/src/kapak-sahne-ana.js",
+    "sha256": "beee6eb29c27d58638242aead4a89b3558de3666f5291c84417eeef666d8a759"
+  },
+  "src/kapak.js": {
+    "source": "animasyon/sablon-pa/src/kapak.js",
+    "sha256": "2161ea728ac629549b9f26e84fa29c4d2a39fcc5ba18bf01cd4216fddbd148a4"
+  },
+  "src/kontrast.js": {
+    "source": "animasyon/sablon/src/kontrast.js",
+    "sha256": "bc7d07af94c78b11abedf9224b16a0629e6fb80ee228c2c22210b99ff7303fdc",
+    "overlay": true
+  },
+  "src/logo.js": {
+    "source": "animasyon/sablon-pa/src/logo.js",
+    "sha256": "238f365af82f7922938feba94f6d5ed43db08b3438fe69952b546dc281183a2c",
+    "overlay": true
+  },
+  "src/pa-yazi.js": {
+    "source": "animasyon/sablon-pa/src/pa-yazi.js",
+    "sha256": "06be292b7532573ba8719d97ceabfc9bfa74c25dffb649f6e055c8e78faf8482",
+    "overlay": true
+  },
+  "src/pa-zaman.js": {
+    "source": "animasyon/sablon-pa/src/pa-zaman.js",
+    "sha256": "1e0b670c440217004087e109a6def3a0517671370f51073c68a6eb759eb78895",
+    "overlay": true
+  },
+  "src/package.json": {
+    "source": "animasyon/sablon/src/package.json",
+    "sha256": "d02836298858858f52f01f58c6afc45f02db04d86adad0fb3bba92ed1abb53f0",
+    "overlay": true
+  },
+  "src/sahne-ana.js": {
+    "source": "animasyon/sablon-pa/src/sahne-ana.js",
+    "sha256": "2d375122024961698783bcf26be10bcf6f6e4cc360bf049acfa22723b8295ed8"
+  },
+  "src/sahne-girdileri.js": {
+    "source": "animasyon/sablon/src/sahne-girdileri.js",
+    "sha256": "1b8a3ca4e23699e4ec9d48a5f2fdec4909b7b9d82d731ac4c7aa04df8751d2ca"
+  },
+  "src/sahne.js": {
+    "source": "animasyon/sablon-pa/src/sahne.js",
+    "sha256": "51f0f9e524580ed3278e80d5ee86de2330a4731b54efe3a7b623ee7a07c176ca"
+  },
+  "src/zaman.js": {
+    "source": "animasyon/sablon/src/zaman.js",
+    "sha256": "bb2a51f668a5f4a4bc5c14b8168073c7dcee42002e8d6e134441b4d905c17de7",
+    "overlay": true
+  },
+  "tools/gen_lines.mjs": {
+    "source": "animasyon/sablon-pa/tools/gen_lines.mjs",
+    "sha256": "41b29dceab768c9973fa7988e245a5f0c8dbc783bcd8e41d9a4dcc80c3d7d650"
+  },
+  "tools/kare_denetle.py": {
+    "source": "animasyon/sablon/tools/kare_denetle.py",
+    "sha256": "03c189ecf3f30a77881780dd44b8c69c3302e2549b6f8b99ac4fccc505c6a392"
+  },
+  "tools/readcheck.mjs": {
+    "source": "animasyon/sablon-pa/tools/readcheck.mjs",
+    "sha256": "34e847ec9a5ff51873736ad36ef00eff94cc6aad0000534080851e4ee251c3ca"
+  }
+}

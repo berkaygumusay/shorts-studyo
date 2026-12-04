@@ -22,6 +22,7 @@ Son güncelleme: **2026-12-04**. `main` = GitHub `berkaygumusay/shorts-studyo` (
 - Testler (2026-11-27, yeni klasörde): TS 1042, Python 444, Swift 747; GitHub Actions başarılı.
 
 - BID bölümlerinde onaylı ses, zamanlama, müzik, yapım, karışım, paket ve Gizli YouTube yüklemesi sunucu testlerinde sahte bağımlılıklarla doğrulanıyor. 4 Aralık kullanıcı kararıyla animasyon OCR’ı kaldırıldı. Yayın öncesi ekran metnini kullanıcı videoyu izleyerek denetliyor. EEL kesit hattının kaba söz OCR'ı sürüyor.
+- PA-4 çalışma ağacında Kapı 3’ten Instagram paketine kadar akış sunucu testlerinde sahte bağımlılıklarla doğrulandı. Gerçek FFmpeg araçları sentetik sesle denendi. PA bayrağı varsayılan olarak kapalı, gerçek Stüdyo render doğrulaması bekliyor. [PA-4 raporu](../.superpowers/codex/pa4-rapor.md)
 
 ## Henüz denenmedi (önce bunlar)
 

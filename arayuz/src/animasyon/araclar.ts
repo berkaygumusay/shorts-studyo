@@ -5,7 +5,15 @@ import path from "node:path";
 import { z } from "zod";
 import { duzDosyaOku } from "../duz-dosya.js";
 import { Reddedildi } from "../hatalar.js";
+import { gercekYol } from "../yollar.js";
 import type { Calistirici } from "../motor.js";
+
+export function lemoStilleri(depo: string): string[] {
+  const kok = path.join(depo, "animasyon/lemo-opuscar/styles");
+  if (gercekYol(kok) !== kok) throw new Reddedildi("lemo stil dizini reddedildi");
+  return fs.readdirSync(kok, { withFileTypes: true })
+    .filter((girdi) => girdi.isDirectory() && /^[a-z0-9_-]+$/u.test(girdi.name)).map(({ name }) => name).sort();
+}
 
 export type AracOrtami = {
   depo: string;
@@ -16,7 +24,7 @@ export type AracOrtami = {
 };
 
 const PYTHON = "animasyon/lemo-opuscar/.venv/bin/python";
-type Betik = "yeni_bolum.py" | "factlint.py" | "stil_oner.py" | "stil_sec.py" | "tts_cartesia.py" | "karistir.sh" | "muzik_sec.py";
+type Betik = "yeni_bolum.py" | "factlint.py" | "stil_oner.py" | "stil_sec.py" | "tts_cartesia.py" | "karistir.sh" | "muzik_sec.py" | "pa/songsync.py" | "pa/voice_mux.sh" | "teslimcheck.py";
 const Saniye = z.number().min(0.001).max((2 ** 31 - 1) / 1000);
 const AracAyari = z.object({ animasyon: z.object({
   kafes_sure_sn: Saniye.catch(900),
@@ -27,7 +35,11 @@ export class AnimasyonAracHatasi extends Error {}
 
 export async function animasyonAraci(b: AracOrtami, betik: Betik, argv: string[], sinyal: AbortSignal) {
   const dosya = path.join(b.depo, "animasyon/araclar", betik);
-  if (betik === "karistir.sh") return kafesliArac(b, "/bin/sh", [dosya, ...argv], b.depo, sinyal);
+  if (betik === "karistir.sh" || betik === "pa/voice_mux.sh") return kafesliArac(b, "/bin/sh", [dosya, ...argv], b.depo, sinyal);
+  if (betik === "pa/songsync.py") {
+    const komut = ["-n", "15", "uv", "run", "--python", "3.12", "--with", "librosa", "--with", "numpy", "--with", "soundfile", "python"];
+    return kafesliArac(b, "nice", [...komut, dosya, ...argv], b.depo, sinyal, "songsync.py");
+  }
   const komut = path.join(b.depo, PYTHON);
   try {
     fs.accessSync(komut, fs.constants.X_OK);
@@ -42,17 +54,16 @@ export async function animasyonAraci(b: AracOrtami, betik: Betik, argv: string[]
   return kafesliArac({ ...b, ortam: { ...b.ortam, ...ekOrtam } }, komut, [dosya, ...argv], b.depo, sinyal);
 }
 
-type BuildArgumanlari = [] | ["check" | "cover" | "proxy" | "stil" | "temizle"] | ["kare", string, ...string[]];
+type BuildArgumanlari = [] | ["check" | "cover" | "proxy" | "stil" | "temizle" | "zamanlama"] | ["kare", string, ...string[]];
 
 export function bolumBuild(b: AracOrtami, ep: string, argv: BuildArgumanlari, sinyal: AbortSignal) {
   if (bolumBaytlari(ep, "build.sh") === null) throw new AnimasyonAracHatasi("build.sh dosyası okunamadı");
   return kafesliArac(b, "/bin/sh", [path.join(ep, "build.sh"), ...argv], ep, sinyal);
 }
 
-async function kafesliArac(b: AracOrtami, komut: string, argv: string[], cwd: string, sinyal: AbortSignal) {
+async function kafesliArac(b: AracOrtami, komut: string, argv: string[], cwd: string, sinyal: AbortSignal, betik = path.basename(argv[0]!)) {
   sinyal.throwIfAborted();
   const ayar = AracAyari.safeParse(bolumJsonOku(b.depo, "ayar.json")).data?.animasyon;
-  const betik = path.basename(argv[0]!);
   // Render'ın done satırı süreyi durdurmaz. Çalıştırıcı liderin ve stdio'nun kapanışını bekler.
   const sure = AbortSignal.timeout(Math.floor((ayar?.yapim_azami_sn ?? 3600) * 1000));
   const birlesik = AbortSignal.any([sinyal, sure]);
@@ -70,9 +81,13 @@ async function kafesliArac(b: AracOrtami, komut: string, argv: string[], cwd: st
   }
 }
 
-export function aracCiktisi(betik: Betik | "build.sh" | "build.sh check" | "build.sh kare" | "build.sh proxy", sonuc: Awaited<ReturnType<Calistirici>>): string {
+export function aracIletisi(metin: string) {
+  return metin.replace(/[\s\p{Cc}\p{Cf}]+/gu, " ").trim().slice(0, 300);
+}
+
+export function aracCiktisi(betik: Betik | "build.sh" | "build.sh check" | "build.sh kare" | "build.sh proxy" | "build.sh zamanlama", sonuc: Awaited<ReturnType<Calistirici>>): string {
   if (sonuc.kod === 0) return sonuc.out;
-  const neden = [sonuc.err, sonuc.out].join(" ").replace(/[\s\p{Cc}\p{Cf}]+/gu, " ").trim().slice(0, 300);
+  const neden = aracIletisi([sonuc.err, sonuc.out].join(" "));
   throw new AnimasyonAracHatasi(`${betik} çıkış ${sonuc.kod}${neden ? `: ${neden}` : ""}`);
 }
 

@@ -2,6 +2,8 @@
 >
 > Taşıma notu: Ortak Cartesia komutu `python3 animasyon/araclar/tts_cartesia.py <bölüm> --voice <id> --lang tr`, bölümün `script/onay.json` kaydını ses üretiminden önce doğrular. Kaydın metin özeti, `script/narration.json` ve varsa `script/say.json` girdilerine bağlıdır. [Onay kaydı](../../hatlar/animasyon.md#json-girdileri)
 
+> **2026-12-04 sapma (Shorts Stüdyo, kullanıcı onayı):** Stüdyo'da üretilen yeni bölümlerde §2'deki künye, §7'deki yazı bloğu ve rakel, §2'deki kapanış logosu ve kapak başlığı güvenilir bindirmede ortak kodla çizilir. Renk ve yazı tipi onaylı stil paletinden ve izinli yazı tipi listesinden gelir; stile özgü blok malzemesi yoktur. Ajan yalnız sahneyi çizer. Ayrıntı: `docs/api-v3.md` §4.24 Plak Arkası ve `kararlar.md` (2026-12-04). Aşağıdaki kurallar başka her konuda geçerlidir.
+
 # Güncel video üretim kılavuzu — "Plak Arkası" (@plak.arkasi) (v1, 2026-11-16)
 
 Bu dosya, seri için bugüne kadar alınan bütün üretim kararlarını tek yerde toplar. Yeni bir bölüme başlamadan önce baştan sona okunur. Adım adım sıra için SliverStudio kaynak belgesi `workflow/sarki-bolumu.md` (salt okunur), ayrıntılı kurallar için aşağıdaki bağlantılar kullanılır. Kılavuz ile başka bir belge çelişirse **bu kılavuz ve en yeni tarihli karar** geçerlidir; çelişki görülürse eski belge düzeltilir.

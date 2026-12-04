@@ -21,6 +21,27 @@ Ayrıntılı ve tarihli kayıtlar `docs/superpowers/` altındadır: `specs/` (ta
 
 Animasyon hattında (BID ve PA) OCR kaldırıldı. Tek güvence yayın öncesi insan izlemesi. **Kapsam ayrımı (kullanıcı kararı: "EEL'de kalsın"):** Easter Egg Lab kesit hattının kaba söz denetimi (`bin/kontrol.py`, `bin/ocr.py`, `bin/ocr.swift`) aynen sürer ve gevşetilmez; kaldırılan yalnız animasyonun ekran metni OCR'ıdır. YouTube yüklemesi Gizli yapılır. İki katmanlı render, render kafesi ve sahne kodu kuralları sürer. Kararın gerekçesi aşırı mühendislik, Vision için en az 18 GB boş disk alanı, süre ve yanlış alarmlardı.
 
+## Plak Arkası Stüdyo akışı (4 Ara 2026, kullanıcı onayı: "Hepsini onayla")
+
+Sözleşme: `docs/api-v3.md` §4.24 Plak Arkası (B12, `plak_arkasi`).
+- **Katman ayrımı.** Bu karar kılavuzdan bilinçli bir sapmadır.
+  - Güvenilir bindirme şunları çizer: yazı bloğu, cümleler, künye, sade ortak basım silmesi, sönme ile seri logosu ve kapak başlığı. Renk ve yazı tipi onaylı stil paletinden ve izinli yazı tipi listesinden gelir.
+  - Ajan yalnız sahneyi ve kapak sahnesini çizer. Şarkıdaki adlar sahnede yazılabilir; bunlar denetlenmez (OCR yok, insan izler).
+  - Kaybedilen: künye ve blok, stile özgü malzemeyle (ör. s004 kurşun çerçeve) çizilemez.
+- **Yayın no** yapımdan önce zorunludur. Kullanıcı atar, sunucu sıradakini önerir. Klasör kimliği `sNNN` üretim kimliğidir.
+- **Geçici BPM** ile taslak işler ilerleyebilir. Kapı 3 ve yapım için gerçek vuruş haritası gerekir.
+- **Web izni.** PA araştırma ajanı ve bağımsız doğrulama ajanı salt okuma web izni alır (2 Ara kararının genişletilmesi). Yazma, form doldurma ve oturum açma yoktur.
+- **Şarkılı önizleme** ve tık sesi yalnız yerel medya olarak kalır. Paket ve yükleme yollarına girmez.
+- **YouTube yok.** PA'da yükleme ucu 409 `platform_yok` döner.
+- **Yetenek ve akış.** Ayrı yetenek anahtarı `plak_arkasi` kullanılır. BID ile PA ayrımı `kanal.json > animasyon.akis` alanıyla yapılır. İki kanalın geçersiz logo alanı düzeltilir (onaylı ek veri).
+- **Eski s002–s004** salt okunur `eski: true` olarak listelenir.
+- **Ön koşullar:** `songsync` librosa'yı `uv run --with` ile kullanır ve `install.sh` bu bağımlılığı ısıtır. `.gitignore` m4a, flac ve aac şarkıları da yok sayar.
+
+## Plak Arkası yapım ve yayın metni (4 Ara 2026)
+
+- Kullanıcı Kapı 3’te güncel metni ve ücreti onayladığında yapım kendiliğinden sıraya alınır. `surdur` hataya düşen yapımı sürdürür. Tamamlanmış ses yeniden üretilmez. Kaynak ana oturum aracılığıyla kullanıcı, 4 Ara.
+- Kullanıcının “Evet, ek bilgi olsun” kararıyla bağımsız doğrulama tüm araştırma olgularını kapsar. Kapı 3 için yalnız cümlelerin ve onlara bağlı olguların geçmesi gerekir. Yayın metnindeki “Biliyor muydunuz?” bölümü, geçen ve en az iki bağımsız kaynağı olan olgulardan en çok altısını seçer. Ekranda yer almayan uygun maddeler önce gelir. Kaynak ana oturum aracılığıyla kullanıcı, 4 Ara.
+
 ## Animasyon OCR'ı (3 Ara, karar geçmişi)
 
 - **Kaldırıldı (4 Ara 2026, kullanıcı kararı):** OCR denetimi kaldırıldı. 3 Ara, katman-2 kararı. Şablonlu veya ajan kodlu bölümde **katman OCR'ı** geçit olur. Ayrı sahne videosu ve kapak sahnesi okunur. Onaylı sahne metni dışındaki okumalar ve güvenli alan ihlalleri ret üretir. Ret kanıtı en fazla 20 kırmızı kutulu JPEG içerir.

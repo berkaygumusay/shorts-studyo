@@ -31,10 +31,15 @@ if end is None:
     try: end = json.load(open(os.path.join(a.ep, 'script/lines.json'))).get('fade', {}).get('t0')
     except Exception: end = None
 H = a.y1 - a.y0; h = round(H / 10)
-raw = subprocess.run(['ffmpeg', '-v', 'error', '-threads', '2', '-i', vid, '-vf',
+result = subprocess.run(['ffmpeg', '-v', 'error', '-threads', '2', '-i', vid, '-vf',
                       f'crop=1080:{H}:0:{a.y0},scale=108:{h},fps=2,format=gray', '-f', 'rawvideo', '-'],
-                     capture_output=True).stdout
-d = np.frombuffer(raw, np.uint8).reshape(-1, h, 108).astype(float)
+                     capture_output=True)
+if result.returncode or len(result.stdout) < 2 * h * 108:
+    print('motioncheck: en az iki kare okunamadı', file=sys.stderr)
+    if result.stderr:
+        print(result.stderr.decode(errors='replace').strip(), file=sys.stderr)
+    sys.exit(2)
+d = np.frombuffer(result.stdout, np.uint8).reshape(-1, h, 108).astype(float)
 if end is not None: d = d[:max(2, int(end * 2))]
 n = len(d); T = lambda i: i / 2
 ch = (np.abs(np.diff(d, axis=0)) > 12).mean((1, 2)) * 100          # 0,5 sn içinde değişen piksel %

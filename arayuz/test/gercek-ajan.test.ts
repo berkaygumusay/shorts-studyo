@@ -16,7 +16,7 @@ import { sahteSorgu, type SahteSenaryo } from "./yardimci/sahte-sorgu.js";
 import { kosulBekle } from "./yardimci/bekle.js";
 
 const JETON = "sk-ant-oat-TEST-SIZINTI";
-const ASAMALAR: AjanAsamasi[] = ["tur", "konu", "metin", "metin_duzelt", "metin_denetle", "kurgu", "kurgu_duzelt", "kurgu_bak", "yayin_oner"];
+const ASAMALAR: AjanAsamasi[] = ["tur", "konu", "metin", "metin_duzelt", "metin_denetle", "kurgu", "kurgu_duzelt", "kurgu_bak", "yayin_oner", "pa_arastirma"];
 const SEMA = z.object({ x: z.string() });
 // macOS /bin/sh yeniden bash'e exec eder; yalnız /bin/sh izinli profilde çalışmaz. /bin/dash kullanılır (Görev 2).
 const KABUK = "/bin/dash";
@@ -258,6 +258,16 @@ describe("calistir", () => {
     const { sonuc } = calistir({ mesajlar: [basariMesaji()] });
     expect(await sonuc).toEqual({ cikti: { x: "tamam" }, oturum: "s9" });
     expect(geciciKalan()).toEqual([]);
+  });
+
+  it("araştırmanın dizi çıktısını StructuredOutput nesnesinden açar", async () => {
+    const f = sahteSorgu({ mesajlar: [basariMesaji({ sonuc: ["olgu"] })] });
+    const bag = bagimlilik({ sorgu: f.sorgu });
+    const sonuc = await new GercekAjan(bag).calistir({ ...istek(), asama: "pa_arastirma", okunur: [],
+      sema: z.array(z.string()) });
+    expect(sonuc.cikti).toEqual(["olgu"]);
+    expect(f.gorulen.options?.outputFormat).toMatchObject({ type: "json_schema",
+      schema: { type: "object", required: ["sonuc"], properties: { sonuc: { type: "array" } } } });
   });
 
   it("araç olayları: izinli ad, değilse ?", async () => {

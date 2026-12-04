@@ -5,10 +5,13 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { uygulamaKur, type Uygulama } from "../src/ana.js";
 import { kanalKokleri, kanallariOku } from "../src/kanallar.js";
+import { akisTuru } from "../src/animasyon/bolumler.js";
 import { kanalYaz, KESIT } from "./yardimci/kanal.js";
 
 const DEPO = fileURLToPath(new URL("../../", import.meta.url));
 const LOGO = "marka/logo/son/easter_egg_lab_logo_800_avatar.png";
+const BID_LOGO = "marka/logo/son/before_it_drops_logo_800_youtube_avatar.png";
+const PA_LOGO = "marka/logo/plak-arkasi_profil.jpg";
 let kok: string;
 let depo: string;
 let kanallar: string;
@@ -51,6 +54,11 @@ beforeEach(() => {
     fs.mkdirSync(hedef);
     fs.copyFileSync(path.join(DEPO, "kanallar", kimlik, "kanal.json"), path.join(hedef, "kanal.json"));
   }
+  for (const [kimlik, logo] of [["before-it-drops", BID_LOGO], ["plak-arkasi", PA_LOGO]] as const) {
+    const hedef = path.join(kanallar, kimlik, logo);
+    fs.mkdirSync(path.dirname(hedef), { recursive: true });
+    fs.copyFileSync(path.join(DEPO, "kanallar", kimlik, logo), hedef);
+  }
 });
 
 afterEach(async () => {
@@ -62,23 +70,58 @@ afterEach(async () => {
 
 describe("§4.23 kanal seçimi", () => {
   it("depodaki EEL ve iki taslak kanalın üretim bilgilerini yükler", () => {
+    const uyari = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { kanallar: tanimlar, varsayilanKanal } = kanallariOku(DEPO, { MOTOR_KANALLAR: kanallar, ARAYUZ_TEST: "0" });
     expect(tanimlar).toEqual([
       expect.objectContaining({ kimlik: "before-it-drops", kullanici_adi: null,
-        animasyon: { motor: "animasyon/lemo-opuscar", araclar: "animasyon/araclar", profil: "animasyon/profiller/shorts-reels.json",
+        marka: expect.objectContaining({ logo: BID_LOGO }),
+        animasyon: { akis: "bid", motor: "animasyon/lemo-opuscar", araclar: "animasyon/araclar", profil: "animasyon/profiller/shorts-reels.json",
           siniflar: expect.objectContaining({ "film-dizi": { program_adi: "Before the Premiere", acik: true } }) },
         yayin: expect.objectContaining({ instagram: "paket; paylaşımı kullanıcı yapar" }) }),
       expect.objectContaining({ kimlik: "easter-egg-lab", dil: "en",
         marka: { logo: LOGO, renkler: {} }, yayin: { youtube_kanal_kimligi: null, sabit_hashtag: [], kategori: "20", cocuklara_ozel: false } }),
       expect.objectContaining({ kimlik: "plak-arkasi",
-        animasyon: { motor: "animasyon/lemo-opuscar", araclar: "animasyon/araclar/pa", profil: "animasyon/profiller/reels-tr.json" } }),
+        marka: expect.objectContaining({ logo: PA_LOGO }),
+        animasyon: { akis: "pa", motor: "animasyon/lemo-opuscar", araclar: "animasyon/araclar/pa", profil: "animasyon/profiller/reels-tr.json" } }),
     ]);
+    expect(uyari).not.toHaveBeenCalled();
     expect(varsayilanKanal?.kimlik).toBe("easter-egg-lab");
     if (varsayilanKanal?.uretim_turu !== "kesit") throw new Error("varsayılan kesit kanalı bulunamadı");
     expect(kanalKokleri(varsayilanKanal, DEPO)).toEqual({
       depo: DEPO.replace(/\/$/, ""), isler: path.join(DEPO, "isler"), inceleme: path.join(DEPO, "inceleme"),
       kuyruk: path.join(DEPO, "kuyruk"), kesif: path.join(DEPO, "kesif"), islenen: path.join(DEPO, "islenen.jsonl"),
     });
+  });
+
+  it("sınıflı eski taslağı BID sayar ve akışsız sınıfsız tanımı atlar", async () => {
+    const uyari = vi.spyOn(console, "warn").mockImplementation(() => {});
+    for (const kanal of ["before-it-drops", "plak-arkasi"]) {
+      const yol = path.join(kanallar, kanal, "kanal.json");
+      const taslak = JSON.parse(fs.readFileSync(yol, "utf8"));
+      delete taslak.animasyon;
+      fs.writeFileSync(yol, JSON.stringify(taslak));
+    }
+    const envanter = kanallariOku(depo, { MOTOR_KANALLAR: kanallar, ARAYUZ_TEST: "1" });
+    const bid = envanter.kanallar.find(({ kimlik }) => kimlik === "before-it-drops");
+    if (bid?.uretim_turu !== "animasyon") throw new Error("BID bulunamadı");
+    expect(akisTuru(bid)).toBe("bid");
+    expect(envanter.kanallar.some(({ kimlik }) => kimlik === "plak-arkasi")).toBe(false);
+    expect(uyari).toHaveBeenCalledExactlyOnceWith("geçersiz kanal tanımı atlandı: plak-arkasi");
+    baslat();
+    expect((await istek("/api/animasyon/siniflar", "before-it-drops")).status).toBe(200);
+    const { kanallar: satirlar } = await (await istek("/api/kanallar")).json();
+    expect(satirlar.find(({ kimlik }: { kimlik: string }) => kimlik === "before-it-drops")?.akis).toBe("bid");
+  });
+
+  it("BID ve PA profil logolarını sunar", async () => {
+    baslat();
+    const bid = await istek("/api/kanal/before-it-drops/logo");
+    expect(bid.status).toBe(200);
+    expect(bid.headers.get("content-type")).toBe("image/png");
+    expect((await bid.arrayBuffer()).byteLength).toBeGreaterThan(0);
+    const pa = await istek("/api/kanal/plak-arkasi/logo");
+    expect(pa.status).toBe(200);
+    expect(pa.headers.get("content-type")).toBe("image/jpeg");
   });
 
   it("üç kanalın tanımını sunar, bozuk dosyayı uyarıyla atlar", async () => {
@@ -241,7 +284,7 @@ describe("kanal logosu", () => {
     const envanter = await (await istek("/api/kanallar")).json();
     expect(envanter.kanallar).toEqual(expect.arrayContaining([
       expect.objectContaining({ kimlik: "easter-egg-lab", logo: "/api/kanal/easter-egg-lab/logo" }),
-      expect.objectContaining({ kimlik: "plak-arkasi", logo: null }),
+      expect.objectContaining({ kimlik: "plak-arkasi", logo: "/api/kanal/plak-arkasi/logo" }),
     ]));
     const r = await istek("/api/kanal/easter-egg-lab/logo", "bilinmeyen");
     expect(r.status).toBe(200);

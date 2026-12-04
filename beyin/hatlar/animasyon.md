@@ -140,13 +140,27 @@ Tam yapım, kilidi aldıktan sonra `publish/` içindeki platform MP4’lerini ve
 | Before It Drops | `shorts-reels.json` / İngilizce | x 60–940, y 250–1480 | y 250–1480 | YouTube anlatım + lisanslı müzik, Instagram yalnız anlatım |
 | Plak Arkası | `reels-tr.json` / Türkçe | x 60–940, y 180–1700 | y 180–1390 | Instagram yalnız anlatım |
 
-İki profil de 1080×1920, 30 fps, en fazla 59 sn ve −14 ± 1 LUFS, ≤ −1 dBTP kullanır. Instagram müziğini kullanıcı Instagram'da ekler. Plak Arkası taşındığında kanal profili `reels-tr.json` olur. Şarkıya göre vuruş zamanlaması bölümün kendi `tools/gen_lines.mjs` dosyasında kalır ve ortak `lines.json` sözleşmesini üretir.
+İki profil de 1080×1920, 30 fps ve −14 ± 1 LUFS, ≤ −1 dBTP kullanır. Süre sınırı BID’de 59 sn, PA’da 90 sn. Instagram müziğini kullanıcı Instagram'da ekler. Şarkıya göre vuruş zamanlaması bölümün kendi `tools/gen_lines.mjs` dosyasında kalır ve ortak `lines.json` sözleşmesini üretir.
 
 Renderler başsızdır. `nice -n 15`, iki render worker'ı, `ffmpeg -threads 2` ve `LEMO_FF_THREADS=2` kullanılır. `out/.kilit` bölümün eşzamanlı build ve karışım çağrılarını engeller ve çıkışta kalkar. Backend farklı bölümlerdeki yapımları da sıraya alır. Müzik seçimi kanal içinde kilitlenir.
 
 ## Plak Arkası (reels-tr)
 
 Kanalın `animasyon_profili` alanı `animasyon/profiller/reels-tr.json` dosyasını gösterir. Bölümler `kanallar/plak-arkasi/bolumler/` altında kendi `build.sh` dosyalarını ve sayfalarını taşır. Üretim kararları ve G1–G15 [Plak Arkası üretim kılavuzunda](../kanallar/plak-arkasi/uretim-kilavuzu.md) bulunur.
+
+- Stüdyo, PA kanalını `animasyon.akis: "pa"` ile seçer. PA uçları `ayar.json > animasyon.plak_arkasi_acik` ile yerel olarak açılır. Varsayılan değer kapalıdır.
+- Yeni bölüm sınıfsız `bolum.json` ve `animasyon/sablon-pa/` ile başlar. `.arayuz-uretim.json` künye, şarkı dosyası künyesi, vuruş özeti, adımlar ve olayları tutar. Eski bölümler salt okunur ve yayın numaraları `publish/YAYIN.md` başlıklarından okunur.
+- Şarkı `audio/song.<uzantı>` altında tutulur. Vuruş işi `timeline.json` ve gerçek şarkıda `preview/beat_flash.wav` yazar. Tempo sınıflamasında sözsüz girişin vuruş aralıkları kullanılır. Medyan aralıktan %5'i aşan sapma değişken tempo sayılır.
+
+- Bölüm açılışı sıraya araştırmayı alır. Araştırma `research/facts.json` ve ardından üç stil önerisi üretir. Her stil önerisinin üç karesi bir JPEG sayfasıdır. İnsan stili seçince metin ve bağımsız doğrulama (`research/factcheck.json`) çalışır. Cümleler ve ekranda görünmeyenler dahil tüm olgular doğrulanır. Gerçek harita ve sığan metin hazır olduğunda araçsız `pa_sahne` kafeste denetlenir ve görsel açıklaması sahne özetine bağlanır. Ardından yerel Cartesia tahmini hazırlanır. Yalnız araştırma ve bağımsız doğrulama salt okunur web araçlarını kullanır.
+- `script/narration.json` içindeki `pa-studyo-1` metni ölçü ve yarım vuruşlara yerleştirilir. Kapı 3 gerçek vuruş haritası, okuma bütçesine sığan doğrulanmış cümleler ve bağlı olgular, güncel metin özeti ve açık ücret onayı ister. Telaffuz ve metin özeti için BID ile ortak `script/say.json` kuralı uygulanır.
+- Yeniden araştırma metin ve onayı düşürür, seçili stili korur. Öneri kabulü ilgili cümlenin telaffuzunu da siler. Onaylı bölümün şarkısı ve vuruş haritası sabitlenir.
+- `tools/gen_lines.mjs`, PA-2’nin ölçü yerleşimini değişken tempolu `timeline.json` üzerinden `script/lines.json` dosyasına çevirir. Yazı bloğu, künye, logo ve kapak başlığı ayrı güvenilir bindirme dizininde çizilir. Ortak BID dosyaları ve PA’ya özel varlıklar şablon SHA-256 listesiyle kurulur.
+- Anlatım bloğunda aynı anda tek cümle görünür. Yeni cümle eskisinin yerine basılır (s004, 2026-11-17). Cümleler künyenin üstündeki tam alana ortalanır ve aynı ekranda ortak punto kullanır. `t1` cümlenin sonraki basıma devredildiği veya ekranın bittiği andır. Cümle ve ekran değişimlerinde aynı yarım vuruşluk silme uygulanır.
+- Kapı 3 onayı yayın no’yu ve sahne denetimini doğrular ve sırayı başlatır. Adımlar `ses` → `zamanlama` → `kunye` → `yapim` → `kontroller` → `seslendir` → `paket` biçimindedir. `surdur` yalnız hataya düşen yapımı sürdürür. Ses adımı bittiyse yeni ücret onayı gerekmez.
+- Sesli zamanlama cümlenin ilk kelimesini vuruşa yerleştirir. Ekran süresi en az okuma süresi ve ses + 0,3 sn kadardır. Yalnız `script/lines.json` güncellenir. Sığmayan cümle `ses_sigmiyor` ile yapımı durdurur.
+- Altı kontrol `review/kontroller.json` altında izlenir. `pa_yayin` en az iki bağımsız kaynaklı doğrulanmış olgu kümesinden seçim yapar ve sahne açıklamasından alt metin üretir. Sunucu kapanış cümlesini kanca yapar ve Instagram paketini yazar. Şarkılı önizleme yalnız `preview/sync_preview.mp4` ile yerel medya ucundan sunulur.
+- PA `build.sh` kipleri `check`, `kare`, `stil`, `cover` ve `temizle`. `DENEME=1` onaysız bir deneme üretir. Sunucu iç kipleri `zamanlama` ve `proxy` zamanlama ve hareket denetimini çalıştırır. [PA şablonu](../../animasyon/sablon-pa/README.md)
 
 `animasyon/araclar/pa/` içindeki araçlar ve [kullanım satırları](../../animasyon/araclar/pa/README.md).
 
@@ -165,7 +179,7 @@ Kanalın `animasyon_profili` alanı `animasyon/profiller/reels-tr.json` dosyası
 
 `timeline.json`, gerçek vuruşları (`beats`), ölçü başlarını (`downbeats`), `song_start`, `vocal_in` ve varsa imge zamanlarını taşır. Bölümün `tools/gen_lines.mjs` betiği haritayı, `script/narration.json` ve `script/texts.json` ile birleştirip `script/lines.json` üretir. Aynı betik `kanallar/plak-arkasi/marka/kimlik/seri.json` dosyasını `script/series.json` olarak kopyalar. Sahne olayları da ölçü/vuruş zamanından türetilir.
 
-Ortak komut `python3 animasyon/araclar/tts_cartesia.py <bölüm> --voice <id> --lang tr` ses üretmeden önce `script/onay.json` kaydını denetler. Yayın için `publish/final.mp4` tek AAC izinde yalnız Türkçe anlatım taşır. Şarkı, müzik ve efekt teslim sesine girmez. Kullanıcının `audio/song.mp3` dosyası yerel analiz ve `preview/` altındaki şarkılı önizleme içindir. Kullanıcı şarkıyı ve videoyu Instagram'da birleştirip paylaşır.
+Ortak komut `python3 animasyon/araclar/tts_cartesia.py <bölüm> --voice <id> --lang tr` ses üretmeden önce ve sonra `script/onay.json` kaydını denetler. Yayın için `publish/final.mp4` tek AAC 48 kHz izinde yalnız Türkçe anlatım taşır. Kullanıcının `audio/song.<tür>` dosyası yerel analiz ve `preview/` altındaki şarkılı önizleme içindir. Kullanıcı şarkıyı ve videoyu Instagram'da birleştirip paylaşır.
 
 | Komut | İşlev |
 |---|---|
