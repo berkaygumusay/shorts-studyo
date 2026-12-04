@@ -3,7 +3,9 @@
 Bu klasör projenin **tek giriş noktasıdır**. Claude Code, Codex ya da bir insan projeyi ilk kez açtığında önce burayı okur.
 Kod değil, bilgi tutar: ne yapıyoruz, nasıl çalışıyor, nerede kaldık, neden böyle karar verdik.
 
-Son güncelleme: 2026-12-02 (ilk YouTube Shorts ve TikTok denetimlerinin kapanışı).
+Son güncelleme: 2026-12-04 (uygulama donuk; üretim sohbetten).
+
+> **4 Aralık 2026'dan beri uygulama (`masaustu/`, `arayuz/`) donuk.** Bölümler sohbetten üretilir: [sohbetten-uretim.md](sohbetten-uretim.md). Donuk işler: [donuk-isler.md](donuk-isler.md). Uygulamaya yeni ekran, düğme ya da özellik eklenmez; yalnız üretimi engelleyen hata, kullanıcıya sorularak düzeltilir.
 
 ## Okuma sırası
 
@@ -16,6 +18,8 @@ Son güncelleme: 2026-12-02 (ilk YouTube Shorts ve TikTok denetimlerinin kapanı
 | [05-tasarim-dili.md](05-tasarim-dili.md) | Video görünümü, uygulama teması, logo ve kapak | Görsel/arayüz işlerinde |
 | [06-calisma-bicimi.md](06-calisma-bicimi.md) | Kim kod yazar, kim denetler, kullanım sınırları, oturum düzeni | Bir işi başlatmadan önce |
 | [07-kararlar.md](07-kararlar.md) | Önemli kararların özeti ve ayrıntılı belgelere bağlantılar | "Bu neden böyle?" sorusunda |
+| [sohbetten-uretim.md](sohbetten-uretim.md) | Kanal kanal sohbetten bölüm üretme akışı: komutlar, istemler, insan kapıları | Bölüm üretmeden önce |
+| [donuk-isler.md](donuk-isler.md) | Uygulama donukken bekleyen işler | Uygulama işine dönmeden önce |
 | [gunluk.md](gunluk.md) | Tarihli günlük: ne oldu, ne değişti | Geçmişi anlamak ve **her önemli işten sonra yazmak** için |
 
 ## Bu klasörü güncel tutmak (her ajan için kural)

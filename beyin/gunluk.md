@@ -2,6 +2,13 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-12-04 — [ortak] Uygulama donuk; üretim sohbetten
+
+- Kullanıcı kararı: `masaustu/` ve `arayuz/` bir süre donuk. Akış: [sohbetten-uretim.md](sohbetten-uretim.md), bekleyen işler: [donuk-isler.md](donuk-isler.md).
+- Donmadan önce son birleştirmeler: PA yeteneği ayarla açık (2de572c), BID Öner aynı sınıf için idempotent (5b6137c), k16 Öner ekranı (08df675). Swift 1119/1119.
+- Frontend 2 ve Backend 2 oturumları arşivlendi; eel-is-sil ve eel-ui çalışma kopyaları ile eski derleme önbellekleri silindi (~5 GB).
+- Ölçüt: haftada çıkan video. Her bölüm bitince buraya bir satır.
+
 ## 2026-12-04 — [ortak][EEL] EEL verisi kanal klasöründe; sırlar yalnız imzalı uygulamada
 
 - EEL verisi (`isler`, `inceleme`, `kesif`, `kuyruk`, `islenen.jsonl`) `kanallar/easter-egg-lab/` altına taşındı (`bin/eel_tasi.py --uygula`, bildirim `kanallar/easter-egg-lab/.tasima.json`; geri alma `--geri`). `ayar.json` ve `arsiv/` kökte.
