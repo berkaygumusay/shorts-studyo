@@ -41,6 +41,7 @@ export const OnerKaydi = OnerCiktisi.extend({
   sinif: Kimlik,
   durum: z.enum(["sirada", "calisiyor", "hazir", "hata"]),
   hata: z.string().min(1).max(ONER_HATASI_AZAMI).optional(),
+  baslatildi_ms: z.number().int().nonnegative().optional(), // 4 Ara öncesi kayıtlarda yok
 });
 export const SeriKaydi = SeriGirdisi.extend({
   seri: Kimlik,

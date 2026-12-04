@@ -1,4 +1,5 @@
 {
+ "sinif": "film-dizi",
  "durum": "hazir",
  "oneriler": [
   {
@@ -15,5 +16,6 @@
    ],
    "neden": "Takvim duyuruldu"
   }
- ]
+ ],
+ "baslatildi_ms": 1796380800000
 }

@@ -907,6 +907,10 @@ describe("§4.24 animasyon iskeleti", () => {
       const yanit = await istek(yol);
       expect(yanit.status).toBe(200);
       const govde = await yanit.json();
+      if (ad === "animasyon-oner") {
+        expect(govde.baslatildi_ms).toEqual(expect.any(Number));
+        govde.baslatildi_ms = 1796380800000;
+      }
       for (const bolum of ad === "bolumler" ? govde.bolumler : []) {
         expect(bolum.guncelleme).toMatch(/^\d{4}-\d{2}-\d{2}T/);
         bolum.guncelleme = TARIH;
@@ -931,7 +935,9 @@ describe("§4.24 animasyon iskeleti", () => {
     void u!.sira.ekle("test:beklet", () => new Promise<void>((coz) => { bitir = coz; }));
     try {
       expect((await istek(`${TABAN}/oner`, FILM)).status).toBe(202);
-      expect(await (await istek(`${TABAN}/oner`)).json()).toMatchObject({ durum: "sirada", oneriler: [] });
+      expect(await (await istek(`${TABAN}/oner`)).json()).toEqual({
+        sinif: "film-dizi", durum: "sirada", oneriler: [], baslatildi_ms: expect.any(Number),
+      });
       expect(ajan.cagrilar).toHaveLength(0);
       const kuyruk = await istek("/api/kuyruk", undefined, "easter-egg-lab");
       expect((await kuyruk.json()).bekleyenler).toEqual([]);
@@ -941,9 +947,9 @@ describe("§4.24 animasyon iskeleti", () => {
       bitir();
     }
     await u!.sira.bosalt();
-    expect(await (await istek(`${TABAN}/oner`)).json()).toEqual({ durum: "hazir", oneriler: [
+    expect(await (await istek(`${TABAN}/oner`)).json()).toEqual({ sinif: "film-dizi", durum: "hazir", oneriler: [
       { ...oneriler[0], tarih_kesin: false }, oneriler[1],
-    ] });
+    ], baslatildi_ms: expect.any(Number) });
     expect(fs.existsSync(path.join(bolumler, ".oner.json"))).toBe(true);
     expect(ajan.cagrilar.map((cagri) => cagri.asama)).toEqual(["bid_oner"]);
     expect(calistir).not.toHaveBeenCalled();
@@ -952,13 +958,42 @@ describe("§4.24 animasyon iskeleti", () => {
     expect(await (await istek(`${TABAN}/oner`)).json()).toMatchObject({ durum: "hazir", oneriler: expect.any(Array) });
   });
 
+  it("Öner aynı sınıf için süren işte idempotent, başka sınıf sürerken 409, hazırken yeniden önerir", async () => {
+    const kanalYolu = path.join(bolumler, "..", "kanal.json");
+    const kanal = JSON.parse(fs.readFileSync(kanalYolu, "utf8"));
+    kanal.siniflar.spor.acik = true;
+    fs.writeFileSync(kanalYolu, JSON.stringify(kanal));
+    const oneriler = [{ etkinlik: "Örnek", tarih: null, tarih_kesin: false, neden: "n", kaynaklar: [{ url: "https://example.com/a" }] }];
+    const ajan = baslat({ bid_oner: [{ cikti: { oneriler } }, { cikti: { oneriler } }] });
+    let bitir!: () => void;
+    void u!.sira.ekle("test:beklet", () => new Promise<void>((coz) => { bitir = coz; }));
+    try {
+      expect((await istek(`${TABAN}/oner`, FILM)).status).toBe(202);
+      const tekrar = await istek(`${TABAN}/oner`, FILM);
+      expect(tekrar.status).toBe(202);
+      expect(await tekrar.json()).toEqual({ sinif: "film-dizi", durum: "sirada", oneriler: [], baslatildi_ms: expect.any(Number) });
+      const baska = await istek(`${TABAN}/oner`, { sinif: "spor" });
+      expect(baska.status).toBe(409);
+      expect(await baska.json()).toMatchObject({ kod: "oner_suruyor", hata: expect.stringContaining("film-dizi") });
+    } finally {
+      bitir();
+    }
+    await u!.sira.bosalt();
+    expect(ajan.cagrilar.map((cagri) => cagri.asama)).toEqual(["bid_oner"]);
+    expect(await (await istek(`${TABAN}/oner`)).json()).toMatchObject({ durum: "hazir" });
+    // Hazır kayıt varken yeni Öner yeniden önerir (yeni ajan turu).
+    expect((await istek(`${TABAN}/oner`, FILM)).status).toBe(202);
+    await u!.sira.bosalt();
+    expect(ajan.cagrilar.map((cagri) => cagri.asama)).toEqual(["bid_oner", "bid_oner"]);
+  });
+
   it("Öner bütünlük ihlali sonrası sonuç yayımlamaz", async () => {
     baslat({ bid_oner: { cikti: { oneriler: [] }, dosyalar: { "kanallar/yeni/kanal.json": "{}" } } });
     expect((await istek(`${TABAN}/oner`, FILM)).status).toBe(202);
     await u!.sira.bosalt();
     expect(u!.butunluk.kilitli).toBe(true);
     expect(await (await istek(`${TABAN}/oner`)).json()).toEqual({
-      durum: "hata", oneriler: [], hata: "ajan izinli alanın dışına dokundu",
+      sinif: "film-dizi", durum: "hata", oneriler: [], hata: "ajan izinli alanın dışına dokundu", baslatildi_ms: expect.any(Number),
     });
     expect(JSON.parse(fs.readFileSync(path.join(bolumler, ".oner.json"), "utf8"))).toMatchObject({ durum: "calisiyor", oneriler: [] });
   });
@@ -974,7 +1009,7 @@ describe("§4.24 animasyon iskeleti", () => {
 
     const durum = await (await istek(`${TABAN}/oner`)).json();
     expect(durum).toEqual({
-      durum: "hata", oneriler: [],
+      sinif: "film-dizi", durum: "hata", oneriler: [], baslatildi_ms: expect.any(Number),
       hata: expect.stringMatching(/ajan çıktısı geçersiz.*oneriler\.0\.kaynaklar\.0\.url/),
     });
 
