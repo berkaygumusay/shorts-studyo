@@ -80,7 +80,7 @@ struct ModelTestleri {
 
     @Test func biten_is() throws {
         let i = try StudyoJSON.coz(IsYaniti.self, ornek("is-bitti.json"))
-        #expect(i.kayit.paket == "/Users/ornek/depo/inceleme/is-rdr2-gizem")
+        #expect(i.kayit.paket == "/Users/ornek/depo/kanallar/easter-egg-lab/inceleme/is-rdr2-gizem")
         #expect(i.kayit.paket?.hasPrefix("/") == true)
         #expect(i.yayin?.sabitYorum == "Sence bu ne?")
         #expect(i.ekranYazilari.count == 2)
@@ -145,7 +145,7 @@ struct ModelTestleri {
 
     @Test func hata_govdesi() throws {
         let h = try StudyoJSON.coz(HataGovdesi.self, ornek("hata-423.json"))
-        #expect(h.hata == "sunucu kilitli: korunan dosyalar değişti; isler/.arayuz.kilitli dosyasını incele, sil, sonra aç")
+        #expect(h.hata == "sunucu kilitli: korunan dosyalar değişti; kanallar/easter-egg-lab/isler/.arayuz.kilitli dosyasını incele, sil, sonra aç")
     }
 
     @Test func asamalar_null_kodlanir() throws {

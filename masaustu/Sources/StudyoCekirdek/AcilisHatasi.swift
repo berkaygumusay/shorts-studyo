@@ -1,18 +1,22 @@
 import Foundation
 
-/// Sunucu açılamadı: sınıf, kullanıcıya gösterilecek ileti ve (varsa) sunucunun stderr satırları.
+/// Sunucu açılamadı: sınıf, kullanıcıya gösterilecek ileti, komutlar ve sunucunun stderr satırları.
 /// İletiler "yeniden başlat" demez; kilit için yeniden deneme yoktur.
 public struct AcilisHatasi: Equatable, Error, Sendable {
-    public enum Tur: Equatable, Sendable { case kilit, zatenAcik, portKullanimda, zamanAsimi, depoYok, dumanKosulu, ajanKosulu, diger }
+    public enum Tur: Equatable, Sendable {
+        case kilit, eelEskiKonum, eelIkiKonum, zatenAcik, portKullanimda, zamanAsimi, depoYok, dumanKosulu, ajanKosulu, diger
+    }
 
     public var tur: Tur
     public var ileti: String
     public var satirlar: [String]
+    public var komutlar: [String]
 
-    public init(tur: Tur, ileti: String, satirlar: [String] = []) {
+    public init(tur: Tur, ileti: String, satirlar: [String] = [], komutlar: [String] = []) {
         self.tur = tur
         self.ileti = ileti
         self.satirlar = satirlar
+        self.komutlar = komutlar
     }
 
     public var yenidenDenenebilir: Bool { tur != .kilit }
@@ -46,13 +50,28 @@ let baslatilamadiSatiri = "sunucu başlatılamadı: betik ya da dizin bulunamad�
 /// Sınıflandırmanın baktığı son stderr satırı sayısı: eski uyarı satırları (örn. bir önceki çalışmanın "kullanımda" iletisi) kararı bozmasın.
 let siniflandirmaSatiri = 12
 
-/// `hazirdiktanSonra`: sunucu `.hazir` olduktan sonra çöktü; o zaman port/başka-örnek iletileri açılış çakışması değildir
-/// (çöken sunucu kendi portunu tuttuğu için "kullanımda" yanlış sınıf olurdu), yalnız kilit ve genel sınıflar kalır.
+/// `hazirdiktanSonra`: sunucu `.hazir` olduktan sonra çöktü; taşıma, port ve başka örnek denetimleri yalnız açılışta geçerlidir.
 public func acilisHatasiSiniflandir(kod: Int32, stderr: [String], hazirdiktanSonra: Bool = false) -> AcilisHatasi {
     let hepsi = stderr.suffix(siniflandirmaSatiri).joined(separator: "\n")
     func var_(_ parca: String) -> Bool { hepsi.contains(parca) }
     if var_(".arayuz.kilitli") {
         return AcilisHatasi(tur: .kilit, ileti: KILIT_PERDESI_ILETISI, satirlar: stderr)
+    }
+    if !hazirdiktanSonra, var_("EEL verisi eski konumda") {
+        return AcilisHatasi(
+            tur: .eelEskiKonum,
+            ileti: "EEL verisi eski konumda. Terminalde depo kökünde önce denetle, sonra taşı. Uygulama taşımayı kendisi yapmaz.",
+            satirlar: stderr,
+            komutlar: ["python3 bin/eel_tasi.py --kuru", "python3 bin/eel_tasi.py --uygula"]
+        )
+    }
+    if !hazirdiktanSonra, var_("EEL verisi iki konumda") {
+        return AcilisHatasi(
+            tur: .eelIkiKonum,
+            ileti: "EEL verisi hem eski hem yeni konumda. Eski ve yeni kökü elle karşılaştır, sonra denetle. Uygulama hiçbir şeyi silmez ya da taşımaz.",
+            satirlar: stderr,
+            komutlar: ["python3 bin/eel_tasi.py --kuru"]
+        )
     }
     if !hazirdiktanSonra, var_("zaten çalışıyor") || var_("zaten açık") {
         return AcilisHatasi(tur: .zatenAcik, ileti: "Başka bir Shorts Stüdyo ya da ./motor.sh arayuz açık; onu kapat.", satirlar: stderr)

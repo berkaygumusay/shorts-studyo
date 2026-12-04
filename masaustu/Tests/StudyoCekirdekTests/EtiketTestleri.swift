@@ -82,7 +82,7 @@ struct EtiketTestleri {
     }
 
     @Test func kilit_iletisi_yeniden_baslat_demez() {
-        #expect(KILIT_PERDESI_ILETISI == "isler/.arayuz.kilitli dosyasını incele, sil, sonra aç")
+        #expect(KILIT_PERDESI_ILETISI == "kanallar/easter-egg-lab/isler/.arayuz.kilitli dosyasını incele, sil, sonra aç")
         #expect(!KILIT_PERDESI_ILETISI.lowercased().contains("yeniden"))
         #expect(!KILIT_PERDESI_ILETISI.lowercased().contains("başlat"))
         #expect(CIKIS_SORUSU == "Üretim sürüyor; çıkarsan iş yarıda kalır. Yine de çık?")
