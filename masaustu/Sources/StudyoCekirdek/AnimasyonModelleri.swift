@@ -36,9 +36,36 @@ public struct AnimasyonOnerisi: Codable, Equatable, Sendable {
 }
 
 public struct AnimasyonOnerileri: Codable, Equatable, Sendable {
+    public let sinif: String?
     public let durum: String
     public let oneriler: [AnimasyonOnerisi]
     public let hata: String?
+    public let baslatildiMs: Int64?
+
+    enum CodingKeys: String, CodingKey { case sinif, durum, oneriler, hata, baslatildiMs = "baslatildi_ms" }
+
+    var oneriDurumu: AnimasyonOneriDurumu { AnimasyonOneriDurumu(rawValue: durum) ?? .bilinmiyor }
+}
+
+enum AnimasyonOneriDurumu: String {
+    case bos, sirada, calisiyor, hazir, hata, bilinmiyor
+}
+
+public enum AnimasyonOneriBaslatmaSonucu: Sendable {
+    case sonuc(ApiSonuc<AnimasyonOnerileri>)
+    case suruyor(ileti: String, eskiSunucu: Bool)
+}
+
+public enum AnimasyonOneriEylemi: Equatable, Sendable {
+    case oner, takibeBaglan, yenidenOner
+}
+
+public func animasyonOneriGecenSure(_ saniye: Int) -> String {
+    let toplam = max(0, saniye)
+    guard toplam >= 60 else { return "\(toplam) sn" }
+    let kalan = toplam % 60
+    let s = kalan < 10 ? "0\(kalan)" : "\(kalan)"
+    return "\(toplam / 60) dk \(s) sn"
 }
 
 public struct AnimasyonPlanOgesi: Codable, Equatable, Sendable, Identifiable {

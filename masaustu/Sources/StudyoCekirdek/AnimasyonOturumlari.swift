@@ -45,7 +45,38 @@ public final class AnimasyonAnaOturumu {
     public private(set) var plan: AnimasyonSerisi?
     public private(set) var hata: String?
     public private(set) var bekliyor = false
-    public private(set) var onerildi = false
+    private var oneriDurumu: AnimasyonOneriDurumu = .bos
+    private var oneriSinifi: String?
+    private var oneriNotu: String?
+    private var oneriTakipte = false
+    private var oneriCakismasi: (istenenSinif: String, eskiSunucu: Bool)?
+    private(set) var arkaPlandakiOneri: OneriTakibi?
+
+    struct OneriTakibi {
+        let sinif: String?
+        let baglanmaSinifi: String
+        let baslangic: Date
+        let baslatildiMs: Int64?
+    }
+
+    public var onerildi: Bool { oneriDurumu == .hazir }
+    public var oneriSinifAdi: String? {
+        oneriSinifi.map { kimlik in siniflar.first { $0.kimlik == kimlik }?.ad ?? kimlik }
+    }
+    public var bilgi: String? {
+        if let oneriNotu { return oneriNotu }
+        if !bekliyor, arkaPlandakiOneri != nil { return "Öneri arka planda sürüyor." }
+        return nil
+    }
+    public var oneriTakipBaslangici: Date? { oneriTakipte ? arkaPlandakiOneri?.baslangic : nil }
+    public var oneriEylemi: AnimasyonOneriEylemi? {
+        guard let sinif, sinif.acik else { return nil }
+        if arkaPlandakiOneri?.baglanmaSinifi == sinif.kimlik || oneriCakismasi?.istenenSinif == sinif.kimlik {
+            return .takibeBaglan
+        }
+        if oneriDurumu == .hazir || oneriDurumu == .hata { return .yenidenOner }
+        return .oner
+    }
     public var kilitli: Bool { kilit() }
     public var kapsamHazir: Bool {
         guard let sorular, !sorular.isEmpty, kapsamSerisi != nil, etkinlik != nil else { return false }
@@ -60,25 +91,34 @@ public final class AnimasyonAnaOturumu {
     @ObservationIgnored private let kilit: () -> Bool
     @ObservationIgnored private let denemeSiniri: Int
     @ObservationIgnored private let uyu: @Sendable (Duration) async -> Void
+    @ObservationIgnored private let simdi: () -> Date
+    @ObservationIgnored private let yoklamaSimdi: () -> ContinuousClock.Instant
 
     public init(api: AnimasyonAPI, etkin: @escaping () -> Bool = { true }, kilit: @escaping () -> Bool = { false },
-                denemeSiniri: Int = 100, uyu: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
+                denemeSiniri: Int = 100, uyu: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
+                simdi: @escaping () -> Date = { Date() },
+                yoklamaSimdi: @escaping () -> ContinuousClock.Instant = { ContinuousClock.now }) {
         baglanti = AnimasyonKanalBaglantisi(api); self.etkin = etkin; self.kilit = kilit; self.denemeSiniri = min(100, max(0, denemeSiniri)); self.uyu = uyu
+        self.simdi = simdi
+        self.yoklamaSimdi = yoklamaSimdi
     }
 
     public func baslat() async {
-        guard etkin(), !bekliyor else { return }
+        guard etkin(), !Task.isCancelled, !bekliyor else { return }
         bekliyor = true; hata = nil
         defer { bekliyor = false }
         let sonuc = await baglanti.iste { await $0.animasyonSiniflari() }
         guard etkin(), !Task.isCancelled else { return }
         siniflar = sonuc.veri?.siniflar ?? []
         hata = sonuc.hataIletisi
+        guard sonuc.veri != nil else { return }
+        await oneriDurumunuOku()
     }
 
     public func sinifSec(_ secim: AnimasyonSinifi) {
         guard etkin(), !bekliyor, secim.acik, siniflar.contains(secim), secim != sinif else { return }
-        sinif = secim; oneriler = []; onerildi = false
+        sinif = secim
+        oneriler = []; oneriDurumu = .bos; oneriSinifi = nil; oneriNotu = nil
         kapsamiKapat()
     }
 
@@ -88,25 +128,114 @@ public final class AnimasyonAnaOturumu {
     }
 
     public func oner() async {
-        guard etkin(), !Task.isCancelled, !kilitli, !bekliyor, let sinif, sinif.acik else { return }
+        guard etkin(), !Task.isCancelled, !bekliyor, let sinif, let eylem = oneriEylemi,
+              eylem == .takibeBaglan || !kilitli else { return }
         kapsamiKapat()
-        bekliyor = true; oneriler = []; onerildi = false
+        bekliyor = true; oneriNotu = nil
         defer { bekliyor = false }
+        if eylem == .takibeBaglan {
+            await oneriDurumunuOku(okumaNotu: "Öneri durumu okunamadı. Takibe yeniden bağlanabilirsin.")
+            return
+        }
+
         let baslangic = await baglanti.iste { await $0.animasyonOner(sinif: sinif.kimlik) }
         guard etkin(), !Task.isCancelled else { return }
-        if let mesaj = baslangic.hataIletisi { hata = mesaj; return }
-        let sonuc = await yokla(oku: { [baglanti] in await baglanti.iste { await $0.animasyonOnerileri() } }) { yanit in
-            ["hazir", "hata"].contains(yanit.durum)
+        switch baslangic {
+        case .sonuc(.tamam(_, let veri)):
+            await oneriyiTakipEt(veri, eskiSinif: sinif.kimlik)
+        case .sonuc(.hata(_, let ileti)):
+            hata = ileti
+        case .suruyor(let ileti, let eskiSunucu):
+            oneriCakismasi = (sinif.kimlik, eskiSunucu)
+            await oneriDurumunuOku(okumaNotu: ileti)
         }
-        guard etkin(), !Task.isCancelled, let sonuc else { return }
-        if let veri = sonuc.veri {
-            if veri.durum == "hata" { hata = veri.hata ?? "Öneri araştırması tamamlanamadı." }
-            else { oneriler = veri.oneriler; onerildi = true }
-        } else { hata = sonuc.hataIletisi }
+    }
+
+    private func oneriDurumunuOku(okumaNotu: String? = nil) async {
+        let sonuc = await baglanti.iste { await $0.animasyonOnerileri() }
+        guard etkin(), !Task.isCancelled else { return }
+        guard let veri = sonuc.veri else { oneriNotu = okumaNotu; return }
+        // Kodsuz 409 alan eski sunucu işin sınıfını hiç göndermeyebilir.
+        // İstenen sınıf, yalnız tekrar bağlanma düğmesini bulmak için kullanılır.
+        let eskiSinif = arkaPlandakiOneri?.sinif
+        let baglanmaSinifi = eskiSinif == nil ? arkaPlandakiOneri?.baglanmaSinifi : nil
+        let eskiCakismaSinifi = oneriCakismasi?.eskiSunucu == true ? oneriCakismasi?.istenenSinif : nil
+        oneriCakismasi = nil
+        await oneriyiTakipEt(veri, eskiSinif: eskiSinif, bilinmeyenSinifaBaglan: baglanmaSinifi ?? eskiCakismaSinifi)
+    }
+
+    private func oneriyiTakipEt(_ ilkKayit: AnimasyonOnerileri, eskiSinif: String?, bilinmeyenSinifaBaglan: String? = nil) async {
+        guard oneriKaydiniUygula(ilkKayit, eskiSinif: eskiSinif, bilinmeyenSinifaBaglan: bilinmeyenSinifaBaglan) else { return }
+        oneriTakipte = true
+        defer { oneriTakipte = false }
+        let sonuc = await yokla(oku: { [baglanti] in await baglanti.iste { await $0.animasyonOnerileri() } }) { kayit in
+            oneriKaydiniUygula(kayit, eskiSinif: arkaPlandakiOneri?.sinif, bilinmeyenSinifaBaglan: bilinmeyenSinifaBaglan)
+        }
+        guard etkin(), !Task.isCancelled else { return }
+        switch sonuc {
+        case .zamanAsimi:
+            oneriNotu = "Öneri hâlâ sürüyor. Takibe yeniden bağlanabilirsin."
+        case .yanit(let yanit):
+            if let mesaj = yanit.hataIletisi { hata = mesaj }
+        case .iptal:
+            break
+        }
+    }
+
+    private func oneriKaydiniUygula(_ kayit: AnimasyonOnerileri, eskiSinif: String?, bilinmeyenSinifaBaglan: String?) -> Bool {
+        let kimlik = kayit.sinif ?? eskiSinif
+        let kaydinSinifi = siniflar.first { $0.kimlik == kimlik }
+        let durum = kayit.oneriDurumu
+        oneriDurumu = durum
+        switch durum {
+        case .sirada, .calisiyor:
+            oneriler = []; oneriSinifi = nil
+            if kimlik == nil, let bilinmeyenSinifaBaglan {
+                oneriNotu = "Süren öneri araştırmasının sınıfı bilinmiyor."
+                arastirmaBaslangiciniKaydet(sinif: nil, baglanmaSinifi: bilinmeyenSinifaBaglan, baslatildiMs: kayit.baslatildiMs)
+                return true
+            }
+            guard let kaydinSinifi, kaydinSinifi.acik else {
+                arkaPlandakiOneri = nil
+                let ad = kaydinSinifi?.ad ?? kimlik ?? "bilinmiyor"
+                oneriNotu = "Öneri araştırmasının sınıfı kullanılamıyor (\(ad))."
+                return false
+            }
+            if let sinif, sinif != kaydinSinifi {
+                oneriNotu = "Şu an \(kaydinSinifi.ad) için öneri araştırılıyor."
+            }
+            sinif = kaydinSinifi
+            arastirmaBaslangiciniKaydet(sinif: kaydinSinifi.kimlik, baglanmaSinifi: kaydinSinifi.kimlik, baslatildiMs: kayit.baslatildiMs)
+            return true
+        case .hazir, .hata:
+            sinif = kaydinSinifi
+            oneriSinifi = kimlik
+            oneriler = durum == .hazir ? kayit.oneriler : []
+            hata = durum == .hata ? (kayit.hata ?? "Öneri araştırması tamamlanamadı.") : nil
+        case .bos, .bilinmiyor:
+            oneriler = []; oneriSinifi = nil
+        }
+        arkaPlandakiOneri = nil; oneriNotu = nil
+        return false
+    }
+
+    private func arastirmaBaslangiciniKaydet(sinif: String?, baglanmaSinifi: String, baslatildiMs: Int64?) {
+        let onceki = arkaPlandakiOneri.flatMap { $0.sinif == sinif && $0.baglanmaSinifi == baglanmaSinifi ? $0 : nil }
+        let sunucuAni = baslatildiMs ?? onceki?.baslatildiMs
+        if let onceki, onceki.baslatildiMs == sunucuAni { return }
+
+        let an = simdi()
+        let baslangic = sunucuAni.flatMap { ms -> Date? in
+            guard ms >= 0 else { return nil }
+            let tarih = Date(timeIntervalSince1970: Double(ms) / 1_000)
+            return tarih <= an ? tarih : nil
+        }
+        arkaPlandakiOneri = OneriTakibi(sinif: sinif, baglanmaSinifi: baglanmaSinifi, baslangic: baslangic ?? an,
+                                       baslatildiMs: sunucuAni)
     }
 
     public func kapsamiBaslat(_ secim: AnimasyonOnerisi) async {
-        guard etkin(), !kilitli, !bekliyor, oneriler.contains(secim) else { return }
+        guard etkin(), !kilitli, !bekliyor, sinif?.acik == true, oneriler.contains(secim) else { return }
         etkinlik = secim; sorular = nil; kapsam = [:]; kapsamSerisi = nil; plan = nil
         await seriBaslat(yanitlar: [:], soruBekleniyor: true)
     }
@@ -132,10 +261,16 @@ public final class AnimasyonAnaOturumu {
             return
         }
         let sonuc = await yokla(oku: { [baglanti] in await baglanti.iste { await $0.animasyonSeriOku() } }) { yanit in
-            yanit.seri != seri.seri || ["soru_bekliyor", "hazir", "hata", "onaylandi"].contains(yanit.durum)
+            yanit.seri == seri.seri && !["soru_bekliyor", "hazir", "hata", "onaylandi"].contains(yanit.durum)
         }
-        guard etkin(), !Task.isCancelled, let sonuc else { return }
-        guard let veri = sonuc.veri else { hata = sonuc.hataIletisi; return }
+        guard etkin(), !Task.isCancelled else { return }
+        let yanit: ApiSonuc<AnimasyonSerisi>
+        switch sonuc {
+        case .iptal: return
+        case .zamanAsimi: hata = "Hazırlık zaman aşımına uğradı."; return
+        case .yanit(let okuma): yanit = okuma
+        }
+        guard let veri = yanit.veri else { hata = yanit.hataIletisi; return }
         guard veri.seri == seri.seri else { kapsamiYenidenIste(); return }
         switch veri.durum {
         case "hata":
@@ -158,25 +293,25 @@ public final class AnimasyonAnaOturumu {
     }
 
     private func yokla<Veri: Sendable>(oku: @escaping @Sendable () async -> ApiSonuc<Veri>,
-                                      hazir: (Veri) -> Bool) async -> ApiSonuc<Veri>? {
-        let saat = ContinuousClock()
-        let son = saat.now + .seconds(300)
+                                      devam: (Veri) -> Bool) async -> OkumaSonucu<Veri> {
+        let son = yoklamaSimdi() + .seconds(300)
         for _ in 0..<denemeSiniri {
-            let kalan = son - saat.now
+            let kalan = son - yoklamaSimdi()
             guard kalan > .zero else { break }
             await uyu(min(.seconds(3), kalan))
-            guard etkin(), !Task.isCancelled else { return nil }
-            let okumaSuresi = son - saat.now
+            guard etkin(), !Task.isCancelled else { return .iptal }
+            let okumaSuresi = son - yoklamaSimdi()
             guard okumaSuresi > .zero else { break }
             switch await zamanAsimliOku(zamanAsimi: okumaSuresi, uyu: { try? await Task.sleep(for: $0) }, oku) {
-            case .iptal: return nil
-            case .zamanAsimi: return .hata(durum: 0, ileti: "Hazırlık zaman aşımına uğradı.")
+            case .iptal: return .iptal
+            case .zamanAsimi: return .zamanAsimi
             case .yanit(let yanit):
-                if let veri = yanit.veri, !hazir(veri) { continue }
-                return yanit
+                guard etkin(), !Task.isCancelled else { return .iptal }
+                if let veri = yanit.veri, devam(veri) { continue }
+                return .yanit(yanit)
             }
         }
-        return .hata(durum: 0, ileti: "Hazırlık zaman aşımına uğradı.")
+        return .zamanAsimi
     }
 }
 
