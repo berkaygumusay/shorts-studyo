@@ -43,6 +43,13 @@ public final class AcilisAkisi {
 
     @ObservationIgnored private let depo: URL?
     public var depoDizini: URL? { depo }
+    /// Sır geçişi, sunucu açılmadan da motorun kullandığı Cartesia ayarını okuyabilir.
+    public var motorAyarDosyasi: URL? {
+        guard let depo else { return nil }
+        guard let yol = ortam["MOTOR_DEPO"], !yol.isEmpty else { return depo.appendingPathComponent("ayar.json") }
+        let kok = yol.hasPrefix("/") ? URL(fileURLWithPath: yol, isDirectory: true) : depo.appendingPathComponent(yol, isDirectory: true)
+        return kok.appendingPathComponent("ayar.json")
+    }
     @ObservationIgnored private let ortam: [String: String]
     @ObservationIgnored private let ayarlar: StudyoAyarlari
     @ObservationIgnored private let ev: String

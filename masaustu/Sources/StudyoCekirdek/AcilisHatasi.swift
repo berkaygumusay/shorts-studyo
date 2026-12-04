@@ -23,6 +23,10 @@ public struct AcilisHatasi: Equatable, Error, Sendable {
     }
 
     public var yenidenDenenebilir: Bool { tur != .kilit }
+
+    public func sirAyariDugmesiGorunur(durdu: Bool, ayarAcilebilir: Bool) -> Bool {
+        !durdu && ayarAcilebilir && tur == .ajanKosulu && ileti.contains("Sırları taşı")
+    }
 }
 
 /// Gerçek ajanın ön koşul iletileri (`arayuz/src/ana.ts`): sunucu bunlardan biriyle, kilit almadan çıkar.

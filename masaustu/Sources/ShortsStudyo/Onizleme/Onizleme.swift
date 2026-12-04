@@ -21,6 +21,11 @@ private final class OnizlemeSureci: SunucuSureciArayuzu, @unchecked Sendable {
     func durdur() async {}
 }
 
+private struct OnizlemeEskiSirDeposu: EskiSirDeposu {
+    func eskiOku(servis: String, hesap: String?) throws(SirHatasi) -> Data { throw .yok }
+    func eskiYoutubeKanalHesaplari() throws(SirHatasi) -> [String] { [] }
+}
+
 /// Metin onayı önizlemesi için gerçekçi (uzun, İngilizce) metin, iddia, kanca ve uyarılar; fikstürün kısa Türkçe metni yerine geçer.
 private enum MetinOrnegi {
     static let ad = "is-rdr2-gizem"
@@ -813,6 +818,7 @@ enum Onizleme {
         "ayarlar-temizle": .init(sekme: .bakim, bakimSecimi: "kaynaklar"),
         "ayarlar-youtube": .init(sekme: .youtube),
         "ayarlar-youtube-bos": .init(sekme: .youtube, youtubeKurulumuAcik: true),
+        "ayarlar-sirlar": .init(sekme: .sirlar),
     ]
     static let ayarlarYetenekleri: Set<String> = ["oncelik", "ayni_konu_coklu", "paralel_uretim", "bakim", "bakim_temizle"]
 
@@ -829,6 +835,7 @@ enum Onizleme {
             "EEL taşıması yarım kaldı; python3 bin/eel_tasi.py --geri",
             "Denetlenen depo (MOTOR_DEPO): /depo/ornek-depo",
         ],
+        "acilis-sir-yok": ["Claude jetonu Anahtar Zinciri'nde yok (shorts-studyo.sir.claude); Shorts Stüdyo > Sırları taşı"],
     ]
 
     static let ekranlar: [String] = ["kilit", "uyari", "palet", "yeni-kesif", "yeni-kesif-oyun-resmi", "tur", "konu", "konu-secilemez-acik", "kesif-calisiyor", "kesif-hata", "kesif-canli", "kesif-canli-hata",
@@ -988,7 +995,10 @@ enum Onizleme {
         let akis = AcilisAkisi(depo: klasor.deletingLastPathComponent().deletingLastPathComponent(), ortam: [:], ayarlar: StudyoAyarlari(),
                                surecUret: { _ in surec }, istemciUret: { _ in api },
                                modelUret: { StudyoModeli(api: $0, taslaklar: $1, ayarlar: ayarlar) })
-        let uyg = UygulamaModeli(acilis: akis, ayarlar: ayarlar)
+        let sirGecisi = ad == "acilis-sir-yok"
+            ? SirGecisiOturumu(gecis: SirGecisi(eski: OnizlemeEskiSirDeposu(), yeni: BellekSirDeposu()), ayarDosyasi: nil)
+            : nil
+        let uyg = UygulamaModeli(acilis: akis, ayarlar: ayarlar, sirGecisi: sirGecisi)
         if let kenar = OnizlemeKanallari.kenarGorunumleri[ad] ?? OnizlemeVerileri.kenarGorunumleri[ad] {
             uyg.kenarSabit = kenar == .sutun
             uyg.kenarGecici = kenar == .ustte
@@ -1043,7 +1053,7 @@ enum Onizleme {
                 uretim.baslat()
                 try await bekle("üretim ayarları") { uretim.oncelik.deger != nil && uretim.uretim.deger != nil }
                 yukseklik = baslangic.gelismisAcik ? Tema.Boy.ayarlarAyrintiliOnizlemeBoy : Tema.Boy.ayarlarOnizlemeBoy
-            case .ajan:
+            case .ajan, .sirlar:
                 yukseklik = Tema.Boy.ayarlarAyrintiliOnizlemeBoy
             case .bakim:
                 bakim.okuma.baslat()

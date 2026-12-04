@@ -39,6 +39,30 @@ kaynak_ozeti() {
   )
 }
 
+imza_kimligi() {
+  local cikti kimlikler
+  if [ "${STUDYO_IMZA+x}" = x ]; then
+    if [ -z "$STUDYO_IMZA" ] || [ "$STUDYO_IMZA" = "-" ]; then
+      echo "STUDYO_IMZA geçerli bir kod imzalama kimliği olmalı." >&2
+      return 1
+    fi
+    printf '%s\n' "$STUDYO_IMZA"
+    return
+  fi
+  cikti="$(security find-identity -v -p codesigning)" || {
+    echo "Kod imzalama kimlikleri okunamadı. STUDYO_IMZA ile bir kimlik seç." >&2
+    return 1
+  }
+  kimlikler="$(printf '%s\n' "$cikti" | LC_ALL=C awk '
+    $1 ~ /^[0-9]+\)$/ && $2 ~ /^[[:xdigit:]]+$/ && length($2) == 40 && $0 ~ / "Apple Development:/ { print $2 }
+  ')"
+  case "$kimlikler" in
+    "") echo "Geçerli Apple Development imza kimliği bulunamadı. STUDYO_IMZA ile bir kimlik seç." >&2; return 1 ;;
+    *$'\n'*) echo "Birden çok Apple Development imza kimliği var. STUDYO_IMZA ile bir kimlik seç." >&2; return 1 ;;
+    *) printf '%s\n' "$kimlikler" ;;
+  esac
+}
+
 case "${1:-}" in
   --derleme-yolu) printf '%s\n' "$CIKTI/build" ;;
   --uygulama-yolu) printf '%s\n' "$UYGULAMA" ;;
@@ -125,6 +149,9 @@ case "${1:-}" in
     plutil -insert NSAppTransportSecurity.NSAllowsLocalNetworking -bool true "$P"
     plutil -insert StudyoDepo -string "$DEPO" "$P"
     plutil -lint "$P" >/dev/null
+    KIMLIK="$(imza_kimligi)" || exit 1
+    codesign --force --options runtime --timestamp=none --sign "$KIMLIK" "$YENI"
+    codesign --verify --strict "$YENI"
     [ ! -e "$UYGULAMA" ] || mv "$UYGULAMA" "$T/eski"
     mv "$YENI" "$UYGULAMA"   # düşerse EXIT tuzağı eskiyi geri koyar
     echo "kuruldu: $UYGULAMA"

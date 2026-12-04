@@ -102,6 +102,19 @@ extension IstemciTestleri {
         #expect(kod == "zaten_yuklendi")
         #expect(await i.youtubeIstemciYaz(json: "{}").hataIletisi == "Geçerli bir Google Cloud masaüstü istemci dosyası seç.")
     }
+
+    @Test func youtubeSirAracisiYokIletisi() async {
+        let araciYok = SahteProtokol.json(503, #"{"hata":"ham ileti","kod":"sir_araci_yok"}"#)
+        let i = kur([araciYok, araciYok, araciYok,
+                     SahteProtokol.json(503, #"{"hata":"ham ileti","kod":"baska_hata"}"#)])
+        let ileti = "Sır aracısı yok; Shorts Stüdyo uygulamasından aç."
+        #expect(await i.youtube().hataIletisi == ileti)
+        #expect(await i.youtubeIstemciYaz(json: "{}").hataIletisi == ileti)
+        guard case .hata(503, let yuklemeIletisi, let kod) = await i.isYukle(ad: "x", onay: "x", kanalKimligi: nil, yeniden: nil)
+        else { Issue.record("503 bekleniyordu"); return }
+        #expect(yuklemeIletisi == ileti && kod == "sir_araci_yok")
+        #expect(await i.youtubeIstemciYaz(json: "{}").hataIletisi == "İstemci dosyası kaydedilemedi.")
+    }
 }
 
 @MainActor

@@ -81,6 +81,15 @@ struct AcilisAkisiTestleri {
         await t.value
     }
 
+    @Test func sir_gecisi_ayar_dosyasi_sunucu_olmadan_cozulur() {
+        let k = AkisKurulumu()
+        #expect(k.akis(depo: nil).motorAyarDosyasi == nil)
+        #expect(k.akis(ortam: ["MOTOR_DEPO": ""]).motorAyarDosyasi?.path == "/depo/ayar.json")
+        #expect(k.akis(ortam: ["MOTOR_DEPO": "veri"]).motorAyarDosyasi?.path == "/depo/veri/ayar.json")
+        #expect(k.akis(ortam: ["MOTOR_DEPO": "/veri"]).motorAyarDosyasi?.path == "/veri/ayar.json")
+        #expect(k.komutlar.isEmpty)
+    }
+
     @Test func depo_yoksa_acilamadi() async {
         let k = AkisKurulumu()
         let a = k.akis(depo: nil)

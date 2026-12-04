@@ -13,8 +13,10 @@
 [ "$#" -ge 1 ] || { echo "kullanım: sunucu-bekcisi.sh <komut> [arg…]" >&2; exit 2; }
 
 exec 3<&0
+# Sır aracısı varsa fd 4 ve STUDYO_SIR_FD çocuğa aynen geçer. Bekçi bunları kullanmaz.
 "$@" </dev/null 3<&- &
 cocuk=$!
+exec 4>&-
 
 # Bekçi ölmez: sinyal gelince çocuk bitene dek beklemeyi sürdürür. Sinyal çocuğa İLETİLMEZ: grup sinyali ona zaten
 # ulaşır; ikinci bir TERM gerçek sunucuyu (node zinciri dahil) kapanışın ortasında öldürürdü.
@@ -22,6 +24,7 @@ trap ':' TERM
 trap ':' INT
 
 (
+  unset STUDYO_SIR_FD
   # Engelleyen okuma (bash 3.2'de `read -t` zaman aşımı ile EOF'u ayırt edemez): veri gelirse yut, EOF'ta çık.
   while read -r _ <&3; do :; done
   # Grup TERM'i bu alt kabuğa da ulaşır: sinyali yakala ki bekleme döngüsü yaşasın.
@@ -38,7 +41,7 @@ trap ':' INT
     if [ $((SECONDS - basla)) -ge $((limit + 1)) ]; then kill -KILL -- "-$$" 2>/dev/null; break; fi
     sleep 0.2
   done
-) &
+) 4>&- &
 izleyici=$!
 
 while :; do

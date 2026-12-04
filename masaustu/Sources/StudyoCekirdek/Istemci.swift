@@ -513,6 +513,7 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
     private struct Ham { var durum: Int; var yanit: HTTPURLResponse; var veri: Data }
     private struct HataKodu: Decodable { var kod: String }
     private typealias CakismaIletisi = (durum: Int, kod: String, ileti: String)
+    private static let SIR_ARACI_YOK = "Sır aracısı yok; Shorts Stüdyo uygulamasından aç."
     private static let silmeCakismalari: [CakismaIletisi] = [
         (400, "onay_tutmadi", SILME_ONAYI_TUTMUYOR),
         (409, "calisiyor", "Bu iş şu an çalışıyor; bitince ya da durdurulunca silinebilir."),
@@ -539,12 +540,14 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
     }
 
     private func hataIletisi(_ h: Ham, cakismalar: [CakismaIletisi] = []) -> String {
-        if !cakismalar.isEmpty, let kod = try? StudyoJSON.coz(HataKodu.self, h.veri).kod,
+        let kod = try? StudyoJSON.coz(HataKodu.self, h.veri).kod
+        if h.durum == 503, kod == "sir_araci_yok" { return Self.SIR_ARACI_YOK }
+        if let kod,
            let cakisma = cakismalar.first(where: { $0.durum == h.durum && $0.kod == kod }) {
             return cakisma.ileti
         }
         if h.yanit.url?.path.hasPrefix("/api/bolum/") == true,
-           let kod = try? StudyoJSON.coz(HataKodu.self, h.veri).kod,
+           let kod,
            let ileti = Self.paHataIletileri[kod] {
             if kod == "olgu_dogrulanmadi" {
                 return Self.olguHataIletisi(ileti, veri: h.veri)
@@ -554,7 +557,7 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
         if let g = try? StudyoJSON.coz(HataGovdesi.self, h.veri), !g.hata.isEmpty {
             if h.durum == 403, g.hata == "oturum gerekli" { return Self.OTURUM_YOK }
             if h.durum == 409, let yol = h.yanit.url?.path, yol.hasPrefix("/api/kesif/"), yol.hasSuffix("/konu"),
-               (try? StudyoJSON.coz(HataKodu.self, h.veri).kod) == "sinir" {
+               kod == "sinir" {
                 return g.hata.prefix(1).uppercased() + String(g.hata.dropFirst())
             }
             return g.hata
@@ -944,6 +947,8 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
         struct Govde: Encodable { let istemci_json: String }
         switch await post(YoutubeIstemciYaniti.self, "/api/youtube/istemci", Govde(istemci_json: json)) {
         case .tamam(let durum, let yanit): return .tamam(durum: durum, veri: yanit)
+        case .hata(503, let ileti) where ileti == Self.SIR_ARACI_YOK:
+            return .hata(durum: 503, ileti: Self.SIR_ARACI_YOK)
         case .hata(let durum, _):
             // Bu uçta sunucu/çözümleme iletisi dosya içeriğini yansıtabilir.
             let ileti = durum == 400 ? "Geçerli bir Google Cloud masaüstü istemci dosyası seç." : "İstemci dosyası kaydedilemedi."

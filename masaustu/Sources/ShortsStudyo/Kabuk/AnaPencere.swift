@@ -17,8 +17,9 @@ struct AnaPencere: View {
                 }
                 .accessibilityElement(children: .ignore)   // tek okunur
                 .accessibilityLabel(Text(verbatim: "Sunucu açılıyor"))
-            case .hata(let h, let durdu, let yenidenDene):
-                SunucuAcilamadi(hata: h, durdu: durdu, yenidenDene: yenidenDene) {
+            case .hata(let hata, let durdu, let yenidenDene):
+                SunucuAcilamadi(hata: hata, durdu: durdu, yenidenDene: yenidenDene,
+                                sirAyariniAc: sirAyariEylemi(hata, durdu: durdu)) {
                     Task { await uygulama.acilis.yenidenDene() }
                 }
             case .ana:
@@ -32,6 +33,12 @@ struct AnaPencere: View {
         .onAppear { uygulama.ayarAcici = { ayarlariAc() } }
         .frame(minWidth: 900, minHeight: 560)
         .ignoresSafeArea()
+    }
+
+    @MainActor
+    private func sirAyariEylemi(_ hata: AcilisHatasi, durdu: Bool) -> (() -> Void)? {
+        guard hata.sirAyariDugmesiGorunur(durdu: durdu, ayarAcilebilir: uygulama.sirGecisi != nil) else { return nil }
+        return { uygulama.sirAyarlariniAc() }
     }
 }
 
