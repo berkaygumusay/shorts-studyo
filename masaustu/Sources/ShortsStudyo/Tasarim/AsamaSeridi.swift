@@ -29,15 +29,31 @@ struct AsamaSeridi: View {
     }
 
     let asamalar: [Asama]
-    let etiket: String
+    let etiket: String?
     var aralik = Tema.Bosluk.m
     var adlarBelirgin = false
     var secili: Int? = nil
     var sec: ((Int) -> Void)? = nil
+    var siraAraligi: Range<Int>? = nil
 
-    var body: some View {
+    nonisolated static func satirAraliklari(adimSayisi: Int) -> [Range<Int>] {
+        guard adimSayisi > AnimasyonAsamasi.allCases.count else { return [0..<adimSayisi] }
+        let orta = (adimSayisi + 1) / 2
+        return [0..<orta, orta..<adimSayisi]
+    }
+
+    @ViewBuilder var body: some View {
+        if let etiket {
+            satir.accessibilityElement(children: .contain)
+                .accessibilityLabel(Text(verbatim: etiket))
+        } else {
+            satir
+        }
+    }
+
+    private var satir: some View {
         HStack(alignment: .top, spacing: aralik) {
-            ForEach(asamalar.indices, id: \.self) { sira in
+            ForEach(siraAraligi ?? asamalar.indices, id: \.self) { sira in
                 if let sec {
                     Button { sec(sira) } label: {
                         isaret(asamalar[sira])
@@ -52,14 +68,13 @@ struct AsamaSeridi: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(secili == sira ? .isSelected : [])
+                    .accessibilitySortPriority(Double(asamalar.count - sira))
                     .id(sira)
                 } else {
                     isaret(asamalar[sira]).id(sira)
                 }
             }
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text(verbatim: etiket))
         .hareket(Tema.Hareket.kesifGecisi, deger: asamalar.map(\.durum), azaltincaDurgun: true)
     }
 

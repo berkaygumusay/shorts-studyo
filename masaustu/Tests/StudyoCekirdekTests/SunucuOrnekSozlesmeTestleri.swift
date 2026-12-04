@@ -9,6 +9,10 @@ let animasyonOrnekleriVar: Bool = FileManager.default.fileExists(atPath: URL(fil
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     .appendingPathComponent("arayuz/ornekler/v3/bolum.json").path)
 
+let paOrnekleriVar: Bool = FileManager.default.fileExists(atPath: URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    .appendingPathComponent("arayuz/ornekler/v3/pa-bolum.json").path)
+
 struct SunucuOrnekSozlesmeTestleri {
     private func sunucuOrnegi(_ ad: String) throws -> Data {
         let url = URL(fileURLWithPath: #filePath)
@@ -71,6 +75,16 @@ struct SunucuOrnekSozlesmeTestleri {
             #expect(!kanal.kimlik.isEmpty && !kanal.ad.isEmpty)
             if let logo = kanal.logo { #expect(logo.hasPrefix("/api/kanal/")) }
         }
+    }
+
+    @Test(.enabled(if: paOrnekleriVar)) func paSunucuOrnekleriCozulur() throws {
+        let bolum = try coz(PABolumu.self, "pa-bolum.json")
+        #expect(bolum.akis == "pa")
+        let bitti = try coz(PABolumu.self, "pa-bolum-bitti.json")
+        #expect(bitti.paketHazir)
+        let kanallar = try coz(KanalListesi.self, "kanallar.json")
+        let kanal = try #require(kanallar.kanallar.first { $0.kimlik == bolum.kanal })
+        #expect(kanal.akis == "pa" && kanal.uretimTuru == "animasyon")
     }
 
     @Test(.enabled(if: animasyonOrnekleriVar)) func animasyonHattiYetenegiBildirilir() throws {

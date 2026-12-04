@@ -107,6 +107,7 @@ final class VideoYoneticisi {
 struct OynaticiGorunumu: NSViewRepresentable {
     let oynatici: AVPlayer?
     var denetimler: AVPlayerViewControlsStyle = .inline
+    var yerel = false
 
     func makeNSView(context: Context) -> AVPlayerView {
         let v = AVPlayerView()
@@ -114,6 +115,10 @@ struct OynaticiGorunumu: NSViewRepresentable {
         v.videoGravity = .resizeAspect
         v.showsFullScreenToggleButton = false
         v.allowsPictureInPicturePlayback = false
+        if yerel {
+            v.showsSharingServiceButton = false
+            v.allowsVideoFrameAnalysis = false
+        }
         v.updatesNowPlayingInfoCenter = false       // Now Playing / medya tuşlarına kaydolmaz
         v.player = oynatici
         return v

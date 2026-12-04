@@ -83,7 +83,10 @@ public final class StudyoModeli {
     public var animasyonKanali: Bool { kanalHazir && seciliKanal?.uretimTuru == "animasyon" }
     private var animasyonUcuVar: Bool?
     // Yalnız yetenekle (sunucu uçları sunsa da `animasyon_hatti` bildirilmeden akış açılmaz).
-    public var animasyonAkisi: Bool { animasyonKanali && yetenek("animasyon_hatti") }
+    public var paKanali: Bool { animasyonKanali && seciliKanal?.akis == "pa" }
+    public var paAkisi: Bool { paKanali && yetenek("plak_arkasi") }
+    public var animasyonAkisi: Bool { animasyonKanali && seciliKanal?.akis != "pa" && yetenek("animasyon_hatti") }
+    public private(set) var paBolumleri: [PABolumSatiri] = []
     public private(set) var animasyonBolumleri: [AnimasyonBolumOzeti] = []
 
     public func rotaKullanilabilir(_ rota: Rota) -> Bool {
@@ -91,7 +94,8 @@ public final class StudyoModeli {
         case .ana, .kitaplik: return true
         case .yapilacaklar: return kanalHazir
         case .galeri, .karsilastir, .yeni, .kesif, .isKaydi, .paket: return kesitAkisi
-        case .seri(let kimlik), .bolum(let kimlik): return animasyonAkisi && Istemci.adGecerli(kimlik)
+        case .seri(let kimlik): return animasyonAkisi && Istemci.adGecerli(kimlik)
+        case .bolum(let kimlik): return (animasyonAkisi || paAkisi) && Istemci.adGecerli(kimlik)
         }
     }
 
@@ -366,6 +370,21 @@ public final class StudyoModeli {
         BolumOturumu(api: api, kimlik: kimlik, kanal: seciliKanal?.kimlik, etkin: animasyonOturumuEtkin(), kilit: { [weak self] in self?.kilitli ?? true })
     }
 
+    private func paOturumuEtkin() -> () -> Bool {
+        let nesil = kanalNesli
+        return { [weak self] in self?.kanalNesli == nesil && self?.paAkisi == true }
+    }
+
+    public func paAnaOturumu() -> PAAnaOturumu {
+        PAAnaOturumu(api: api, etkin: paOturumuEtkin(), kilit: { [weak self] in self?.kilitli ?? true })
+    }
+
+    public func paBolumOturumu(_ kimlik: String, ilkHata: String? = nil) -> PABolumOturumu {
+        PABolumOturumu(api: api, kimlik: kimlik, kanal: seciliKanal?.kimlik, ilkHata: ilkHata,
+                      etkin: paOturumuEtkin(), kilit: { [weak self] in self?.kilitli ?? true },
+                      listeyiYenile: { [weak self] in self?.yenile() })
+    }
+
     public func bolumYuklemeOturumu(_ bolum: BolumOturumu) -> YuklemeOturumu {
         let kimlik = bolum.kimlik
         let baglanti = AnimasyonKanalBaglantisi(api)
@@ -532,6 +551,18 @@ public final class StudyoModeli {
         sirada = true
         let benim = nesil
         let kutu = Zayif(self), api = self.api, uyu = self.uyu, sure = zamanAsimi, kanal = kanalNesli
+        if paKanali {
+            guard paAkisi else { sirada = false; return }
+            let oturum = paAnaOturumu()
+            okuma = Task {
+                let sonuc = await zamanAsimliOku(zamanAsimi: sure, uyu: uyu) { await oturum.listeyiOku() }
+                kutu.nesne?.animasyonListesiOkundu(sonuc, benim, kanal: kanal) { model, liste in
+                    var gorulen: Set<String> = []
+                    model.paBolumleri = liste.bolumler.filter { Istemci.adGecerli($0.bolum) && gorulen.insert($0.bolum).inserted }
+                }
+            }
+            return
+        }
         if animasyonKanali {
             let baglanti = AnimasyonKanalBaglantisi(api)
             // Yetenek yoksa yoklama yok (yer tutucu ana sayfa kalır).
@@ -540,7 +571,10 @@ public final class StudyoModeli {
                 let s = await zamanAsimliOku(zamanAsimi: sure, uyu: uyu) {
                     await baglanti.iste { await $0.animasyonBolumleri() }
                 }
-                kutu.nesne?.bolumOkumasiBitti(s, benim, kanal: kanal)
+                kutu.nesne?.animasyonListesiOkundu(s, benim, kanal: kanal) { model, liste in
+                    var gorulen: Set<String> = []
+                    model.animasyonBolumleri = liste.bolumler.filter { Istemci.adGecerli($0.bolum) && gorulen.insert($0.bolum).inserted }
+                }
             }
             return
         }
@@ -569,14 +603,14 @@ public final class StudyoModeli {
         if animasyonAkisi || elle { tetikle(elle: elle) }
     }
 
-    private func bolumOkumasiBitti(_ s: OkumaSonucu<AnimasyonBolumListesi>, _ benim: Int, kanal: Int) {
+    private func animasyonListesiOkundu<Liste: Sendable>(_ s: OkumaSonucu<Liste>, _ benim: Int, kanal: Int,
+                                              uygula: (StudyoModeli, Liste) -> Void) {
         guard benim == nesil, kanal == kanalNesli else { return }
         sirada = false
         okuma = nil
         switch s {
         case .yanit(.tamam(_, let liste)):
-            var gorulen: Set<String> = []
-            animasyonBolumleri = liste.bolumler.filter { Istemci.adGecerli($0.bolum) && gorulen.insert($0.bolum).inserted }
+            uygula(self, liste)
             ulasilamiyor = false
             hata = nil
         case .zamanAsimi, .yanit(.hata(0, _)):
@@ -772,6 +806,7 @@ public final class StudyoModeli {
         turlerOkundu = false
         turler = []
         animasyonBolumleri = []
+        paBolumleri = []
         animasyonUcuVar = nil
         if let durum { kanalGecisDurumu = durum }
         durum = nil

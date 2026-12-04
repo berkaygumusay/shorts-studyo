@@ -185,6 +185,7 @@ struct BittiKopyalamaDugmesi: View {
     let metin: String
     let baslik: String
     var tur: DugmeStili.Aile = .sessiz
+    var geribildirimHareketli = false
     @State private var kopyalamaAni: UUID?
 
     var body: some View {
@@ -197,7 +198,10 @@ struct BittiKopyalamaDugmesi: View {
                 Text(verbatim: baslik).hidden().accessibilityHidden(true)
                 Text(verbatim: "Kopyalandı").hidden().accessibilityHidden(true)
                 Text(verbatim: kopyalamaAni == nil ? baslik : "Kopyalandı")
+                    .contentTransition(geribildirimHareketli ? .opacity : .identity)
             }
+            .hareket(Tema.Hareket.kesifGecisi, deger: geribildirimHareketli && kopyalamaAni != nil,
+                     azaltincaDurgun: true)
         }
         .dugme(tur, .kucuk)
         .fixedSize(horizontal: true, vertical: false)

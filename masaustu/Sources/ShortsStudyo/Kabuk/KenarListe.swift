@@ -338,7 +338,8 @@ struct KenarListe: View {
         if anaSecili { return .ana }
         if yeniSecili { return .yeni }
         if model.rota == .yapilacaklar { return model.yetenek("todolar") ? .sayfa(.yapilacaklar) : nil }
-        if case .bolum(let kimlik) = model.rota, model.animasyonBolumleri.contains(where: { $0.bolum == kimlik }) {
+        if case .bolum(let kimlik) = model.rota,
+           model.animasyonBolumleri.contains(where: { $0.bolum == kimlik }) || model.paBolumleri.contains(where: { $0.bolum == kimlik }) {
             return .sayfa(model.rota)
         }
         guard let kayit = bolumler.tumu.first(where: { $0.rota == model.rota }) else { return nil }
@@ -380,6 +381,12 @@ struct KenarListe: View {
                         if model.kesitAkisi && bolumler.bos && model.durum != nil && paketler.yuklendi && paketler.hata == nil {
                             Text(verbatim: "Başlamak için Yeni video").font(Tema.Yazi.kucuk).foregroundStyle(Tema.solukGumus)
                                 .padding(.horizontal, Tema.Bosluk.s).padding(.top, Tema.Bosluk.l)
+                        }
+                        if model.paAkisi && !model.paBolumleri.isEmpty {
+                            KenarBasligi(metin: "Bölümler").padding(.top, Tema.Bosluk.m)
+                            ForEach(model.paBolumleri) { bolum in
+                                paSatiri(bolum)
+                            }
                         }
                         if !model.animasyonBolumleri.isEmpty {
                             KenarBasligi(metin: "Bölümler").padding(.top, Tema.Bosluk.m)
@@ -433,6 +440,28 @@ struct KenarListe: View {
                 uygulama.eylemHatasi = nil
             }
         }
+    }
+
+    private func paSatiri(_ bolum: PABolumSatiri) -> some View {
+        let rota = Rota.bolum(bolum.bolum)
+        let secili = model.rota == rota
+        let altBaslik = "\(bolum.altBaslik) · \(bolum.kunyeMetni)"
+        return Button { gezin(rota) } label: {
+            HStack(alignment: .top, spacing: Tema.Bosluk.s) {
+                SimgeSutunu { Image(systemName: "music.note").foregroundStyle(Tema.ortaGumus).accessibilityHidden(true) }
+                VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+                    Text(verbatim: bolum.baslik).font(Tema.Yazi.ikincil).foregroundStyle(Tema.acik).lineLimit(1)
+                    Text(verbatim: altBaslik).font(Tema.Yazi.kucuk).foregroundStyle(Tema.ortaGumus).lineLimit(1)
+                    if bolum.eski { PAEskiRozeti() }
+                }
+            }
+            .padding(.vertical, Tema.Bosluk.xs)
+        }
+        .buttonStyle(KenarSatirStili(secili: secili, alan: oynatma))
+        .focusEffectDisabled()
+        .accessibilityLabel(Text(verbatim: "\(bolum.baslik), \(altBaslik)" + (bolum.eski ? ", Eski bölüm · salt okunur" : "")))
+        .accessibilityAddTraits(secili ? .isSelected : [])
+        .id(KenarKimligi.sayfa(rota))
     }
 
     private func animasyonSatiri(_ bolum: AnimasyonBolumOzeti) -> some View {

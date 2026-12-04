@@ -380,6 +380,7 @@ struct AnimasyonStilKarti<Gorsel: View>: View {
     let ad: String
     let gerekce: String
     var palet: [String] = []
+    var yaziTipi: String? = nil
     let secilebilir: Bool
     let sec: () -> Void
     @ViewBuilder let gorsel: Gorsel
@@ -399,6 +400,9 @@ struct AnimasyonStilKarti<Gorsel: View>: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text(verbatim: "Palet"))
                 .accessibilityValue(Text(verbatim: palet.joined(separator: ", ")))
+            }
+            if let yaziTipi {
+                Text(verbatim: "Yazı tipi · \(yaziTipi)").font(Tema.Yazi.kucuk).foregroundStyle(Tema.ortaGumus)
             }
             Text(verbatim: gerekce).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
             Button(action: sec) { Text(verbatim: "Bu stili seç") }.dugme(.ikincil, .orta).disabled(!secilebilir)
@@ -469,20 +473,32 @@ struct AnimasyonUcretKutusu: View {
     var body: some View { BilgiKutusu(metin: metin) }
 }
 
-private struct AnimasyonMedyaGorseli: View {
+struct AnimasyonMedyaGorseli: View {
     @Environment(\.gorselYukle) private var gorselYukle
     @State private var resim: NSImage?
-    let oturum: BolumOturumu
     let anahtar: String
     let onizleme: Bool
+    let tumGorsel: Bool
+    let medya: (String) async -> Data?
+
+    init(oturum: BolumOturumu, anahtar: String, onizleme: Bool) {
+        self.init(anahtar: anahtar, onizleme: onizleme, medya: oturum.medya)
+    }
+
+    init(anahtar: String, onizleme: Bool, tumGorsel: Bool = false, medya: @escaping (String) async -> Data?) {
+        self.anahtar = anahtar
+        self.onizleme = onizleme
+        self.tumGorsel = tumGorsel
+        self.medya = medya
+    }
 
     var body: some View {
         Rectangle().fill(Tema.tuval)
-            .aspectRatio(Tema.Boy.afisOrani, contentMode: .fit)
+            .aspectRatio(tumGorsel ? 4.0 / 3.0 : Tema.Boy.afisOrani, contentMode: .fit)
             .overlay {
                 if let resim = onizleme ? OnizlemeGorselleri.resim(anahtar: anahtar, oran: Tema.Boy.afisOrani) : resim {
                     GeometryReader { geometri in
-                        Image(nsImage: resim).resizable().scaledToFill().saturation(onizleme ? 0 : 1)
+                        Image(nsImage: resim).resizable().aspectRatio(contentMode: tumGorsel ? .fit : .fill).saturation(onizleme ? 0 : 1)
                             .frame(width: geometri.size.width, height: geometri.size.height).clipped()
                     }
                 } else { Image(systemName: "photo").font(Tema.Yazi.boslukSimgesi).foregroundStyle(Tema.solukGumus) }
@@ -490,21 +506,22 @@ private struct AnimasyonMedyaGorseli: View {
             .clipShape(RoundedRectangle(cornerRadius: Tema.Kose.kontrol))
             .accessibilityHidden(true)
             .task(id: anahtar) {
-                guard gorselYukle, !onizleme, let veri = await oturum.medya(anahtar), !Task.isCancelled,
+                guard gorselYukle, !onizleme, let veri = await medya(anahtar), !Task.isCancelled,
                       gorselVerisiGecerli(veri), let gorsel = gorselCoz(veri) else { return }
                 resim = NSImage(cgImage: gorsel, size: .zero)
             }
     }
 }
 
-private struct AnimasyonPaketVideosu: View {
+struct AnimasyonPaketVideosu: View {
     @State private var video = VideoYoneticisi()
     let url: URL
     let okuyucu: KanalMedyaOkuyucu
+    var yerel = false
 
     var body: some View {
         Rectangle().fill(Tema.tuval).aspectRatio(9.0 / 16.0, contentMode: .fit)
-            .overlay { OynaticiGorunumu(oynatici: video.oynatici) }
+            .overlay { OynaticiGorunumu(oynatici: video.oynatici, yerel: yerel) }
             .overlay(alignment: .center) { if let hata = video.hata { HataKutusu(ileti: hata) } }
             .clipShape(RoundedRectangle(cornerRadius: Tema.Kose.kontrol))
             .onAppear { video.ac(url: url, cerez: nil, okuyucu: okuyucu) }
