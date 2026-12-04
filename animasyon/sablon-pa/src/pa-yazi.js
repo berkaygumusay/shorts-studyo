@@ -56,20 +56,43 @@ export function drawRow(g, row) {
   g.letterSpacing = '0px';
 }
 
+// Türkçe soru eki (ayrı yazılan mı/mi/mu/mü ve kişi, zaman ekli biçimleri) önceki kelimeden kopmaz.
+const V = '[ıiuü]';
+const SORU_EKI = new RegExp(`^m${V}(?:y?${V}m|y?${V}z|s${V}n(?:${V}z)?|d${V}r(?:lar|ler)?`
+  + `|yd${V}(?:m|n|k|n${V}z|lar|ler)?|ym${V}ş(?:${V}m|s${V}n|${V}z|s${V}n${V}z|lar|ler)?|ysa|yse)?`
+  + '[?!.,;:…»”"\'’)]*$', 'iu');
+const KISA_SON = 4;
+
+export function kelimeler(text) {
+  const words = [];
+  for (const word of text.trim().split(/\s+/u).filter(Boolean)) {
+    if (words.length && SORU_EKI.test(word)) words[words.length - 1] = `${words.at(-1)} ${word}`;
+    else words.push(word);
+  }
+  return words;
+}
+
 function layoutAtSize(g, { id, text }, family, bounds, size, spacing, maxRows) {
   const { x0, x1, y0, y1 } = bounds;
-  const rows = [];
-  let current = '';
-  for (const word of text.trim().split(/\s+/u)) {
-    const next = current ? `${current} ${word}` : word;
-    if (current && measure(g, next, family, size, spacing).width > x1 - x0) {
-      rows.push(measure(g, current, family, size, spacing));
-      current = word;
+  const fits = line => measure(g, line.join(' '), family, size, spacing).width <= x1 - x0;
+  const lines = [];
+  let current = [];
+  for (const word of kelimeler(text)) {
+    if (current.length && !fits([...current, word])) {
+      lines.push(current);
+      current = [word];
     } else {
-      current = next;
+      current.push(word);
     }
   }
-  rows.push(measure(g, current, family, size, spacing));
+  lines.push(current);
+  // Son satırda tek kısa kelime kalırsa önceki satırdan bir kelime aşağı alınır; genişlik korunmazsa vazgeçilir.
+  const last = lines.at(-1), prev = lines.at(-2);
+  if (prev?.length > 1 && last.length === 1 && [...last[0].replace(/[^\p{L}\p{N}]/gu, '')].length <= KISA_SON) {
+    const moved = [prev.at(-1), ...last];
+    if (fits(moved)) lines.splice(-2, 2, prev.slice(0, -1), moved);
+  }
+  const rows = lines.map(line => measure(g, line.join(' '), family, size, spacing));
   const leading = rows.slice(1).map((row, i) => Math.max(size * 0.76, rows[i].descent + row.ascent + 4));
   const height = rows[0].ascent + leading.reduce((sum, gap) => sum + gap, 0) + rows.at(-1).descent;
   if (rows.length > maxRows || height > y1 - y0 || rows.some(row => row.width > x1 - x0)) return;

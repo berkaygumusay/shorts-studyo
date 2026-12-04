@@ -57,6 +57,9 @@ test('PA 999 gerçek sessiz render', { skip: process.env.PA_RENDER_TEST !== '1',
         assert.ok(frames[1].filter(box => box.id.split(':')[0] === next.id).every(box => box.x1 <= 540 + 1e-6));
         assert.deepEqual(ids(frames[2]), [next.id]);
       }
+      const closing = lines.at(-1);
+      const rows = await page.evaluate(t => window.TEXTS(t).filter(box => box.id !== 'sig').map(box => box.text), closing.t1 - 0.05);
+      assert.ok(rows.length > 1 && rows.every(text => !/^m[ıiuü]\S*$/iu.test(text.trim())), rows.join(' | '));
     } finally {
       await browser.close();
       closeServer();

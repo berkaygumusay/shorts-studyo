@@ -95,7 +95,7 @@
   },
   "src/pa-yazi.js": {
     "source": "animasyon/sablon-pa/src/pa-yazi.js",
-    "sha256": "06be292b7532573ba8719d97ceabfc9bfa74c25dffb649f6e055c8e78faf8482",
+    "sha256": "cf369790fdc153e7449a466b77ad58de3e8ff4f771977088754210cfcd47b686",
     "overlay": true
   },
   "src/pa-zaman.js": {
