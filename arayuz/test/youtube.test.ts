@@ -5,10 +5,11 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { kesitKanaliYaz, KESIT } from "./yardimci/kanal.js";
-import { uygulamaKur, type Uygulama } from "../src/ana.js";
+import { uygulamaKur, type Uygulama, type UygulamaOrtami } from "../src/ana.js";
 import { isYaz } from "../src/durum.js";
 import { IsKaydiSemasi } from "../src/tipler.js";
 import { anahtarZinciri } from "../src/youtube/anahtar-zinciri.js";
+import { SirHatasi } from "../src/sir-araci.js";
 import { Google, YoutubeApi } from "../src/youtube/api.js";
 import { YoutubeKota } from "../src/youtube/kota.js";
 import { yumusat } from "../src/youtube/hata.js";
@@ -63,8 +64,8 @@ function istemci(girdi = { installed: { client_id: KIMLIK, client_secret: SIR } 
   return { istemci_json: JSON.stringify(girdi) };
 }
 
-function baslat(ek: Partial<Parameters<typeof uygulamaKur>[0]> = {}) {
-  u = uygulamaKur({ env, ajan: { calistir: vi.fn().mockRejectedValue(new Error("ajan çağrılmamalı")) }, diskBosGb: () => 12, ...ek });
+function baslat(ek: Omit<Partial<UygulamaOrtami>, "ajan"> = {}) {
+  u = uygulamaKur({ env, diskBosGb: () => 12, ...ek, ajan: { calistir: vi.fn().mockRejectedValue(new Error("ajan çağrılmamalı")) } });
   cerez = u.oturum.degistir(u.oturum.tekKullanimlik)!;
   olayAboneligi?.();
   olayAboneligi = u.yayin.abone("is:ornek", (olay) => gorunen.push(JSON.stringify(olay)));
@@ -97,10 +98,10 @@ function isHazirla(ek: Partial<typeof IS> = {}, gecti = true, kapak = false) {
   }
 }
 
-function kanaliHazirla() {
+async function kanaliHazirla() {
   const depo = anahtarZinciri(env);
-  depo.yaz("istemci", JSON.stringify({ client_id: KIMLIK, client_secret: SIR, kanallar: [KANAL] }));
-  depo.yaz(`kanal:${KANAL}`, JSON.stringify({
+  await depo.yaz("istemci", JSON.stringify({ client_id: KIMLIK, client_secret: SIR, kanallar: [KANAL] }));
+  await depo.yaz(`kanal:${KANAL}`, JSON.stringify({
     kanal_kimligi: KANAL, baslik: "Örnek kanal", etiket: "@ornek_kanal", client_id: KIMLIK, refresh_token: YENILEME,
   }));
 }
@@ -175,12 +176,41 @@ describe("YouTube yerel API", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("testte gerçek Anahtar Zinciri seçilemez", () => {
+  it("testte gerçek Anahtar Zinciri seçilemez", async () => {
     const depo = anahtarZinciri({ ARAYUZ_TEST: "1", ANAHTAR_ZINCIRI: "gercek" });
-    depo.yaz("istemci", SIR);
-    expect(depo.oku("istemci")).toBe(SIR);
-    depo.sil("istemci");
-    expect(depo.oku("istemci")).toBeNull();
+    await depo.yaz("istemci", SIR);
+    await expect(depo.oku("istemci")).resolves.toBe(SIR);
+    await depo.sil("istemci");
+    await expect(depo.oku("istemci")).resolves.toBeNull();
+  });
+
+  it("aracı yoksa YouTube 503 verir; erişim ve zaman aşımı sır sızdırmadan ayrılır", async () => {
+    const eski = process.env.ARAYUZ_TEST;
+    delete process.env.ARAYUZ_TEST;
+    try {
+      delete env.ARAYUZ_TEST;
+      delete env.ANAHTAR_ZINCIRI;
+      baslat();
+      expect(await istek("/api/youtube")).toMatchObject({ durum: 503, govde: {
+        kod: "sir_araci_yok", hata: "Sır aracısı yok; Shorts Stüdyo uygulamasından aç.",
+      } });
+      const depo = { oku: vi.fn(), yaz: vi.fn().mockResolvedValue(undefined), sil: vi.fn().mockResolvedValue(undefined) };
+      const zincir = anahtarZinciri(env, depo);
+      for (const kod of ["araci_yok", "erisim_reddedildi", "araci_zaman_asimi"] as const) {
+        depo.oku.mockRejectedValueOnce(Object.assign(new SirHatasi(kod), { message: "GIZLI-DEGER-123" }));
+        await expect(zincir.oku("istemci")).rejects.toMatchObject({
+          kod: kod === "araci_yok" ? "sir_araci_yok" : "anahtar_zinciri", durum: kod === "araci_yok" ? 503 : 500,
+        });
+      }
+      depo.oku.mockResolvedValueOnce(null);
+      await expect(zincir.oku("istemci")).resolves.toBeNull();
+      await zincir.yaz(`kanal:${KANAL}`, "düz UTF-8\n");
+      expect(depo.yaz).toHaveBeenCalledWith(`youtube:kanal:${KANAL}`, "düz UTF-8\n");
+      await zincir.sil(`kanal:${KANAL}`);
+      expect(depo.sil).toHaveBeenCalledWith(`youtube:kanal:${KANAL}`);
+    } finally {
+      if (eski !== undefined) process.env.ARAYUZ_TEST = eski;
+    }
   });
 
   it("kota koşu boyunca bellekte kalır, yazılır, açılışta okunur ve Pasifik gece yarısında sıfırlanır", async () => {
@@ -220,7 +250,7 @@ describe("YouTube yerel API", () => {
     });
     baslat();
     isHazirla();
-    kanaliHazirla();
+    await kanaliHazirla();
     const dosyaSonu = () => fs.readFileSync(kayitYolu, "utf8").trim().split("\n");
     fs.writeFileSync(kayitYolu, "bozuk satır");
     let jetonIstekleri = 0;
@@ -282,7 +312,7 @@ describe("YouTube yerel API", () => {
       yayin: { ...KESIT.yayin, kategori: "24", cocuklara_ozel: true, youtube_kanal_kimligi: KANAL } });
     baslat();
     isHazirla();
-    kanaliHazirla();
+    await kanaliHazirla();
     const metadata = vi.fn();
     vi.stubGlobal("fetch", async (url: URL, g: RequestInit) => {
       if (url.pathname === "/token") return Response.json({ access_token: ERISIM });
@@ -319,7 +349,7 @@ describe("YouTube yerel API", () => {
   it("YAYIN.md ve klip künyesi yoksa yüklemeyi başlatmaz", async () => {
     baslat();
     isHazirla();
-    kanaliHazirla();
+    await kanaliHazirla();
     fs.unlinkSync(path.join(u.k.inceleme, PAKET, "YAYIN.md"));
     fs.writeFileSync(path.join(u.k.isler, "ornek", "yayin-secim.json"), JSON.stringify({
       baslik: "Başlık", aciklama: "Açıklama", hashtag: [], kapak: 1,
@@ -343,7 +373,7 @@ describe("YouTube yerel API", () => {
     const secenekler = { saat: () => saat };
     baslat(secenekler);
     isHazirla();
-    kanaliHazirla();
+    await kanaliHazirla();
 
     const ac = fs.openSync;
     const acma = process.getuid?.() === 0 ? vi.spyOn(fs, "openSync").mockImplementation((...g) => {
@@ -634,7 +664,7 @@ describe.skipIf(!portAcik)("127.0.0.1 üzerinde sahte Google HTTP", () => {
     baslat();
     await baglan(true);
     const depo = anahtarZinciri(env);
-    expect(depo.oku(`kanal:${KANAL}`)).toContain(YENILEME);
+    await expect(depo.oku(`kanal:${KANAL}`)).resolves.toContain(YENILEME);
     await u.kapat();
     baslat();
     expect((await istek("/api/youtube")).govde.kanallar).toHaveLength(1);
@@ -642,7 +672,7 @@ describe.skipIf(!portAcik)("127.0.0.1 üzerinde sahte Google HTTP", () => {
     expect(await istek(yol, { onay: "yanlis" })).toMatchObject({ durum: 400, govde: { kod: "onay_tutmadi" } });
     expect((await istek(yol, { onay: KANAL })).durum).toBe(200);
     expect(googleIstekleri.filter(({ yol }) => yol === "/revoke")).toHaveLength(1);
-    expect(depo.oku(`kanal:${KANAL}`)).toBeNull();
+    await expect(depo.oku(`kanal:${KANAL}`)).resolves.toBeNull();
     expect((await istek("/api/youtube")).govde.kanallar).toEqual([]);
   });
 

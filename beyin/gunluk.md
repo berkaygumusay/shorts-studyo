@@ -2,6 +2,11 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-12-04 — [SIR-S] Sunucu sır aracısı v1
+
+- YouTube, Claude ve Cartesia sunucu tarafında uygulamanın fd 4 aracısına geçti. Çocuk süreçler soketi devralmaz; iki TTS yolu önbellek için anahtar okumaz.
+- `arka/is-sil` çalışma ağacı; commit yok. İmzalı uygulama ve gerçek Anahtar Zinciriyle ortak doğrulama ayrı oturumda. [Sunucu raporu](../.superpowers/codex/sir-sunucu-rapor.md)
+
 ## 2026-12-04 — [EEL] Kanal veri kökleri ve taşıma betiği
 
 - Python motoru ve Stüdyo varsayılanları `kanallar/easter-egg-lab/` altına geçti. İzli marka dosyaları ve iki şablon yer değiştirdi. Eski, iki konuma yayılmış veya yarım taşınmış veri açılışta hata veriyor.

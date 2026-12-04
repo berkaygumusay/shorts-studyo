@@ -165,17 +165,20 @@ describe("Motor argv ve ortam", () => {
   });
 
   it("ortam: yalnız motorOrtami anahtarları; CARTESIA_API_KEY yalnız seslendir'de", async () => {
-    const env = { HOME: "/h", CARTESIA_API_KEY: "gizli-anahtar", BASKA: "x" };
+    const env = { HOME: "/h", CARTESIA_API_KEY: "gizli-anahtar", STUDYO_SIR_FD: "4", BASKA: "x" };
     const m = motor(env);
     await m.sik("is1");
+    sonuclar.push({ kod: 75, out: "", err: "" });
     await m.seslendir("is1");
     expect(cagrilar[0]!.env).toEqual(motorOrtami(k, env));
     expect(cagrilar[0]!.env.CARTESIA_API_KEY).toBeUndefined();
     expect(cagrilar[0]!.env.BASKA).toBeUndefined();
+    expect(cagrilar[0]!.env.STUDYO_SIR_FD).toBeUndefined();
     expect(cagrilar[1]!.arg).toEqual(["seslendir", "is1"]);
-    expect(cagrilar[1]!.env).toEqual({ ...motorOrtami(k, env), CARTESIA_API_KEY: "gizli-anahtar" });
+    expect(cagrilar[1]!.env).toEqual({ ...motorOrtami(k, env), STUDYO_CARTESIA_ONBELLEK: "1" });
+    expect(cagrilar[2]!.env).toEqual({ ...motorOrtami(k, env), CARTESIA_API_KEY: "gizli-anahtar" });
     await motor({ HOME: "/h" }).seslendir("is1");
-    expect(cagrilar[2]!.env.CARTESIA_API_KEY).toBeUndefined();
+    expect(cagrilar[3]!.env.CARTESIA_API_KEY).toBeUndefined();
   });
 
   it("geçersiz iş adı / aday kimliği süreç başlatmadan GecersizGirdi", async () => {
@@ -482,7 +485,7 @@ describe("Motor: iptal sinyali, süre sınırı, süreç kaydı", () => {
     await m.seslendir("is1"); // ücretli sentez genel motor kaydına girmez (açılış temizliği öldürmesin); ayrı "bekle" kaydına girer
     expect(olaylar).toEqual([]);
     const bekle: string[] = [];
-    const m2 = new Motor(k, async (_k, _a, s) => (s.basladi?.(77), { kod: 0, out: "", err: "" }), { HOME: "/h" }, undefined, {
+    const m2 = new Motor(k, async (_k, _a, s) => (s.basladi?.(77), { kod: s.env.STUDYO_CARTESIA_ONBELLEK ? 75 : 0, out: "", err: "" }), { HOME: "/h", CARTESIA_API_KEY: "sahte" }, undefined, {
       surecKaydi: kayit,
       bekleKaydi: { basladi: (p) => void bekle.push(`basladi:${p}`), bitti: () => void bekle.push("bitti") },
     });

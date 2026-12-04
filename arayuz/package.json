@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "basla": "node --import tsx src/ana.ts",
+    "basla": "node src/basla.mjs",
     "duman:sunucu": "ARAYUZ_TEST=1 UV_OFFLINE=1 node --import tsx test/duman/sunucu.ts",
     "duman": "ARAYUZ_TEST=1 UV_OFFLINE=1 node --import tsx test/duman/uygulama.ts",
     "test": "vitest run --configLoader runner",

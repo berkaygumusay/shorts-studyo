@@ -1,11 +1,13 @@
-"""Kullanım: python tts_cartesia.py <EP> --voice <id> | tahmin <EP> --voice <id> | voices | say <metin> --voice <id> --ucretli."""
+"""Cartesia TTS: <EP> --voice <id> | tahmin <EP> --voice <id> | voices | say <metin> --voice <id> --ucretli.
+
+API anahtarı yalnız CARTESIA_API_KEY ortam değişkeninden okunur; Stüdyo yalnız ücretli koşuda bunu verir.
+"""
 
 import base64
 import hashlib
 import json
 import os
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
 import urllib.error
@@ -13,7 +15,7 @@ import urllib.parse
 import urllib.request
 import wave
 
-from ortak import (ROOT, SATIR_KIMLIGI, Parser, calistir, dolu_metin, iso_now, metin_girdileri, metin_ozeti,
+from ortak import (SATIR_KIMLIGI, Parser, calistir, dolu_metin, iso_now, metin_girdileri, metin_ozeti,
                    onay_gecerli, onay_sorunu, read_json, write_json, write_json_atomic)
 
 
@@ -25,19 +27,8 @@ SR = 44100
 
 def api_key():
     key = os.environ.get("CARTESIA_API_KEY", "").strip()
-    if key:
-        return key
-    settings = ROOT / "ayar.json"
-    cartesia = read_json(settings).get("seslendir", {}).get("cartesia", {}) if settings.is_file() else {}
-    service = cartesia.get("anahtar_zinciri") or "sliverstudio-cartesia"
-    try:
-        key = subprocess.run(["security", "find-generic-password", "-s", service, "-w"],
-                             capture_output=True, text=True, errors="replace", check=True).stdout.strip()
-    except (OSError, subprocess.CalledProcessError):
-        key = ""
     if not key:
-        print(f"Cartesia API anahtarı yok: Anahtar Zinciri servisi '{service}'", file=sys.stderr)
-        raise SystemExit(2)
+        sys.exit("Cartesia API anahtarı yok: CARTESIA_API_KEY ver (Stüdyo uygulaması anahtarı kendisi verir)")
     return key
 
 
@@ -150,6 +141,10 @@ def episode(args, estimate):
 
 def render_episode(out, lines, args, digest, *, estimate):
     cache = out / ".cache"
+    only_cache = not estimate and os.environ.get("STUDYO_CARTESIA_ONBELLEK") == "1"
+    if only_cache and (args.force or any(not (cache / f"{key}.wav").is_file() or not (cache / f"{key}.json").is_file()
+                                         for _, _, key in lines)):
+        return 75
     source = out / "kaynak.json"
     if not estimate:
         cache.mkdir(parents=True, exist_ok=True)
@@ -173,6 +168,8 @@ def render_episode(out, lines, args, digest, *, estimate):
                 seen.add(cache_key)
             continue
         if not hit:
+            if only_cache:
+                return 75
             pcm, words = synth(*options)
             with tempfile.TemporaryDirectory(dir=cache) as temp:
                 pending_wav, pending_json = Path(temp) / wav_path.name, Path(temp) / json_path.name

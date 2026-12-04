@@ -321,7 +321,10 @@ describe("üretim koşusu: tam diziler", () => {
         ["kur", AD],
         ["kontrol", AD],
         ["paket", AD],
-      ].map((arg) => ({ ...ortak, arg, env: { ...ortak.env, HOME: "/h", ...(arg[0] === "kur" ? { MOTOR_KUR_CANLI_DIZIN: `isler/${AD}` } : {}) } })),
+      ].map((arg) => ({ ...ortak, arg, env: { ...ortak.env, HOME: "/h",
+        ...(arg[0] === "seslendir" ? { STUDYO_CARTESIA_ONBELLEK: "1" } : {}),
+        ...(arg[0] === "kur" ? { MOTOR_KUR_CANLI_DIZIN: `isler/${AD}` } : {}),
+      } })),
     );
   });
 

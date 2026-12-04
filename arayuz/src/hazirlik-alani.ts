@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { cocukBekle } from "./cocuk.js";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -34,7 +34,7 @@ export function hazirlikKoku(env: Record<string, string | undefined> = process.e
 }
 
 function apfsMi(yol: string): boolean {
-  return process.platform === "darwin" && spawnSync("/bin/df", ["-T", "apfs", yol], { stdio: "ignore" }).status === 0;
+  return process.platform === "darwin" && cocukBekle("/bin/df", ["-T", "apfs", yol], {}, ["ignore", "ignore", "ignore"]).status === 0;
 }
 
 function ayrikHazirlikYolu(k: Kokler, kok: string): string | null {
@@ -88,7 +88,7 @@ export function klonla(kaynak: string, hedef: string): boolean {
     const dev = fs.statSync(ust).dev;
     if (!apfsMi(ust) || dizinAgaci(kaynak, dev) === null) return false;
     try {
-      if (spawnSync("/bin/cp", ["-c", "-R", path.resolve(kaynak), path.resolve(hedef)], { stdio: "ignore" }).status === 0 &&
+      if (cocukBekle("/bin/cp", ["-c", "-R", path.resolve(kaynak), path.resolve(hedef)], {}, ["ignore", "ignore", "ignore"]).status === 0 &&
           dizinAgaci(hedef, dev) !== null) return true;
     } catch {
       hazirlikKapat(hedef);

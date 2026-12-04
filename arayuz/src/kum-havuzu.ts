@@ -1,6 +1,7 @@
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
+import { cocukBaslat } from "./cocuk.js";
 
 export const SANDBOX_EXEC = "/usr/bin/sandbox-exec";
 
@@ -139,14 +140,14 @@ export function kumHavuzundaBaslat(
   komut: string,
   argv: string[],
   s: { cwd: string; env: Record<string, string> },
+  sandboxYolu = SANDBOX_EXEC,
 ): ChildProcessWithoutNullStreams {
-  if (!existsSync(SANDBOX_EXEC)) throw new Error("sandbox-exec bulunamadı");
-  return spawn(SANDBOX_EXEC, ["-p", profil, komut, ...argv], {
+  if (!existsSync(sandboxYolu)) throw new Error("sandbox-exec bulunamadı");
+  return cocukBaslat(sandboxYolu, ["-p", profil, komut, ...argv], {
     cwd: s.cwd,
     env: s.env,
     detached: true,
-    stdio: ["pipe", "pipe", "pipe"],
-  });
+  }, ["pipe", "pipe", "pipe"]);
 }
 
 export function grupYasiyor(pgid: number): boolean {
@@ -225,7 +226,7 @@ export function sdkOrtaminiSuz(
   return env;
 }
 
-const YASAK_AD = new Set(["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"]);
+const YASAK_AD = new Set(["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "GH_TOKEN", "GITHUB_TOKEN", "STUDYO_SIR_FD"]);
 const YASAK_ONEK = ["CARTESIA", "AWS_", "BUN_"];
 
 export function ortamiDenetle(env: Record<string, string>): void {

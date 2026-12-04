@@ -48,47 +48,23 @@ Testler: `npm --prefix arayuz test` (sunucu projesi, node); `npm --prefix arayuz
 
 ## Gerçek ajan
 
-Başlatma (yalnız macOS; `sandbox-exec` gerekir):
+Shorts Stüdyo uygulamasından başlat (yalnız macOS; `sandbox-exec` gerekir). Uygulama sunucuyu `./motor.sh arayuz` ile
+başlatır ve ona sır aracısının soketini verir. Terminalden aynı komutu doğrudan çalıştırmak aracı sağlamaz;
+gerçek ajan bu şekilde açılamaz. Ön koşul eksikse sunucu kilit almadan çıkar ve uygulama "Sunucu açılamadı" ekranında
+Türkçe iletiyi gösterir.
 
-```sh
-./motor.sh arayuz
-```
-
-Uygulama sunucuyu hep bu yolla açar (Ayarlar'da ajan seçimi yoktur). Ön koşul eksikse sunucu
-açılmaz ve uygulama aynı Türkçe iletiyi "Sunucu açılamadı" ekranında gösterir; jetonu kurup "Yeniden dene" yeter. Uygulamanın çocuk ortamına
-`HOME`/`USER`/`PATH` geçer; jeton ve `ANTHROPIC_*`/Cartesia anahtarları geçmez (jetonu sunucu Anahtar Zinciri'nden kendisi okur).
-
-Sunucu başlamadan önce şunları denetler (eksikse tek satırlık Türkçe hata verip çıkar, kilit almaz):
-test kipi kapalı, macOS, `sandbox-exec`, Claude Code ikilisi (`npm --prefix arayuz ci` kurar), Anahtar Zinciri'nde jeton,
-`ayar.json > ajan`.
-
-### Jeton kurulumu (kendi Terminal'inde)
-
-Jetonu sunucu ya da bir ajan değil, sen kurarsın. Jeton bir yıllıktır; yenilemek için aynı komutlar (`-U` günceller):
-
-```sh
-claude setup-token
-security add-generic-password -U -s shorts-studyo-claude -a "$USER" -w
-clear && printf '\e[3J'
-security find-generic-password -s shorts-studyo-claude >/dev/null && echo var
-```
-
-`-w` değersiz verilince `security` jetonu komut satırı yerine istemden okur; böylece jeton komut satırına ve kabuk geçmişine
-girmez. `clear && printf '\e[3J'` ekranı ve kaydırma belleğini temizler; `setup-token` jetonu terminale bastığı için aksi halde jeton kaydırma belleğinde kalır. Son komut yalnız varlığı denetler, jetonu **basmaz**.
-
-**Uyarı:** `setup-token` çıktısı terminalde satır kayarak görünür. Jetonun **tamamını** kopyala; kesik kopya
-`401 OAuth access token is invalid` verir. Jetonu basmadan uzunluk denetimi:
-
-```sh
-security find-generic-password -s shorts-studyo-claude -w | awk '{ print length($0) }'
-```
-
-(Çalışan jeton 108 karakterdi; 80 civarı kesik demektir.)
+Sunucu test kipinin kapalı olduğunu, macOS'u, `sandbox-exec` ve Claude Code ikilisini (`npm --prefix arayuz ci`),
+uygulama aracısından gelen jetonu ve `ayar.json > ajan` ayarını denetler. Eski kayıt için **Shorts Stüdyo > Sırları taşı**
+işlemini çalıştır ve yeniden dene. Jetonu terminale, günlüğe veya dosyaya yazma.
 
 ### Jeton nerede durur
 
-Anahtar Zinciri'nde (servis `shorts-studyo-claude`), sunucu belleğinde ve ajan sürecinin ortamında (`CLAUDE_CODE_OAUTH_TOKEN`).
+Anahtar Zinciri'ndeki imzalı uygulamaya ait `shorts-studyo.sir.claude` / `jeton` kaydında, açılışta bir kez okunduktan
+sonra sunucu belleğinde ve gerçek ajan sürecinin ortamında (`CLAUDE_CODE_OAUTH_TOKEN`).
 Hiçbir dosyaya, günlüğe, olay akışına, HTTP yanıtına ya da tarayıcıya yazılmaz.
+
+Cartesia anahtarı da uygulama aracısından gelir, fakat yalnız önbelleğin karşılayamadığı ücretli ses gerektiğinde okunur.
+Anahtar yalnız o çağrıya `CARTESIA_API_KEY` olarak verilir. Terminalden doğrudan seslendirme için aynı ortam değişkenini kullan.
 
 ### Ajan evi
 

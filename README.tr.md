@@ -67,7 +67,7 @@ Klasörü ajanında aç ve **"GTA 6 easter egg Shorts motorunu çalıştır"** d
 
 Her klasörden çağırmak istersen `./ajan-kur.sh hepsi` skill'i `~/.claude/skills`, `~/.codex/skills` ve `~/.gemini/config/skills` altına kopyalar. `./ajan-kur.sh hepsi --kaldir` yalnız kendi kurduğunu siler.
 
-Seslendirme: `./motor.sh seslendir <iş>` Cartesia kullanır (anahtar macOS Anahtar Zinciri'nden ya da `CARTESIA_API_KEY`'den okunur). `kanallar/easter-egg-lab/isler/<iş>/ses/anlatim/ham.mp3` üreten başka her şey de olur. Kendi TTS'ini `claude mcp add`, `codex mcp add` ya da `agy mcp add` ile ekleyebilirsin.
+Seslendirme: `./motor.sh seslendir <iş>` Cartesia kullanır, anahtarı yalnız `CARTESIA_API_KEY` ortam değişkeninden okur. Shorts Stüdyo'da anahtar yalnız ücretli sentez gerektiğinde uygulamanın sır aracısından alınır; önbellek anahtar istemez. `kanallar/easter-egg-lab/isler/<iş>/ses/anlatim/ham.mp3` üreten başka her şey de olur. Kendi TTS'ini `claude mcp add`, `codex mcp add` ya da `agy mcp add` ile ekleyebilirsin.
 
 ## Elle çalıştır
 

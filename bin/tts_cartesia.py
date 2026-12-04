@@ -9,9 +9,7 @@ Kullanım:
   tts_cartesia.py say "<metin>" [--voice <id>] [-o dosya.mp3]   # varsayılan çıktı: isler/_ses-deneme/deneme.mp3
 
 Ses kimliği verilmezse ayar.json > seslendir.cartesia.ses kullanılır.
-API anahtarı (dosyaya, sohbete, komut satırına yazılmaz), sırayla:
-  1. ortam değişkeni CARTESIA_API_KEY
-  2. macOS Anahtar Zinciri, servis adı ayar.json > seslendir.cartesia.anahtar_zinciri (varsayılan "sliverstudio-cartesia")
+API anahtarı yalnız CARTESIA_API_KEY ortam değişkeninden okunur; Stüdyo yalnız ücretli koşuda bunu verir.
 Önbellek: ham.mp3 yanında ham.json (metin+ayar özeti); aynıysa yeniden ücret ödenmez (--force ile yeniden üretir).
 ham.mp3 var ama ham.json yoksa/bozuksa/mp3 özeti (ham.json > mp3_sha256) tutmuyorsa (başkasının ya da elle konan
 ses) --force olmadan reddedilir. Sentez dönene kadar hiçbir dosyaya dokunulmaz (API hatasında eski ses+meta kalır);
@@ -47,15 +45,14 @@ AYAR = json.loads((MOTOR / "ayar.json").read_text()).get("seslendir", {}).get("c
 
 
 def api_key():
-    k = os.environ.get("CARTESIA_API_KEY")
+    k = os.environ.get("CARTESIA_API_KEY", "").strip()
     if k:
-        return k.strip()
-    servis = AYAR.get("anahtar_zinciri", "sliverstudio-cartesia")
-    try:
-        return subprocess.run(["security", "find-generic-password", "-s", servis, "-w"],
-                              capture_output=True, text=True, errors="replace", check=True).stdout.strip()
-    except Exception:
-        sys.exit(f"Cartesia API anahtarı yok: CARTESIA_API_KEY ya da Anahtar Zinciri servisi '{servis}'")
+        return k
+    sys.exit("Cartesia API anahtarı yok: CARTESIA_API_KEY ver (Stüdyo uygulaması anahtarı kendisi verir)")
+
+
+def sir_icermeyen_ortam():
+    return {ad: deger for ad, deger in os.environ.items() if ad not in {"CARTESIA_API_KEY", "STUDYO_SIR_FD"}}
 
 
 IS_ADI = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
@@ -203,7 +200,7 @@ def pcm_mp3(pcm):
         mp3 = Path(dizin) / "ses.mp3"
         r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-f", "s16le", "-ar", "44100", "-ac", "1", "-i", "-",
                             "-c:a", "libmp3lame", "-b:a", "192k", "-ar", "44100", "-write_xing", "1", str(mp3)],
-                           input=pcm, capture_output=True)
+                           input=pcm, capture_output=True, env=sir_icermeyen_ortam())
         if r.returncode:
             sse_hatasi("MP3 kodlama hatası", r.stderr.decode(errors="replace").strip())
         return mp3.read_bytes()
@@ -362,6 +359,8 @@ def main():
             sys.exit(f"hata: {eksik} içinde ödenmiş kısmi ses var (Cartesia akışı yarım kalmıştı); "
                      "yeniden ücret ödemeden durdum. Yeniden üretmek için --force (kısmi ses yerinde kalır) "
                      "ya da dosyayı inceleyip sil")
+        if os.environ.get("STUDYO_CARTESIA_ONBELLEK") == "1":
+            sys.exit(75)
         # Sıra: sentez -> ham.mp3.tmp (fsync) -> iz -> os.replace -> kelimeler -> meta -> iz silinir.
         # İz yazıldıktan sonra ses ücretsiz kurtarılır; kelimeler henüz yazılmadıysa whisper devreye girer.
         if kelime_zamani:
@@ -394,7 +393,7 @@ def main():
         atomik(meta, json.dumps({**ozet, "mp3_sha256": yeni_sha}, ensure_ascii=False, indent=1))
         iz.unlink()
         sure = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(cikti)],
-                              capture_output=True, text=True, errors="replace").stdout.strip()
+                              capture_output=True, text=True, errors="replace", env=sir_icermeyen_ortam()).stdout.strip()
         print(json.dumps({"cikti": str(cikti), "sure_sn": float(sure or 0), "kelime": len(metin.split()), **ozet},
                          ensure_ascii=False))
 

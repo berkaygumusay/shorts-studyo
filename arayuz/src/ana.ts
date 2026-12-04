@@ -1,14 +1,14 @@
 import { createHash, randomBytes } from "node:crypto";
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { z } from "zod";
 import { ytDlpKaynagi } from "./adaylar.js";
 import type { Ajan, AjanSinirlari } from "./ajan.js";
 import { AnimasyonAkisi } from "./animasyon/akis.js";
+import { cartesiaAnahtariOku } from "./cartesia-anahtari.js";
+import { SirHatasi, sirAraciniAc, type SirDeposu } from "./sir-araci.js";
 import { AjanModelleri } from "./ajan-modelleri.js";
 import { yuklenmisIsDosyalariniSil } from "./bakim.js";
 import { Butunluk, KILIT_ISARETI_ADI, kokKorunanlari, nedenTemizle } from "./butunluk.js";
@@ -62,6 +62,7 @@ export type UygulamaOrtami = {
   youtubeBaglamaMs?: number;
   /** Test için: gerçek ajan ön koşul bağımlılıkları (varsayılan: gerçek sistem). */
   onKosul?: OnKosulBagimliliklari;
+  sirAraci?: SirDeposu;
   /** Test için: açılışta öksüz `seslendir` beklemesi (varsayılan: gerçek süreç kaydı). Ortam değişkeniyle açılamaz; `main()` veremez. */
   oksuz?: { varMi: () => boolean; bitsin: (sinyal: AbortSignal) => Promise<unknown> };
 };
@@ -94,7 +95,7 @@ export type Uygulama = {
 /** Ajan kapanışının en kötü durumundan (SIGTERM 2 sn + SIGKILL yoklaması 5 sn) uzun olmalı. */
 export const KAPANIS_BEKLEME_MS = 10_000;
 
-export const JETON_SERVISI = "shorts-studyo-claude";
+export const JETON_SERVISI = "shorts-studyo.sir.claude";
 
 export function ajanEviYolu(ev: string): string {
   return path.join(ev, "Library", "Application Support", "shorts-studyo");
@@ -104,32 +105,33 @@ export function cliYoluCoz(depo: string, arch: string = process.arch): string {
   return path.join(depo, "arayuz", "node_modules", "@anthropic-ai", `claude-agent-sdk-darwin-${arch}`, "claude");
 }
 
-/** Jeton yalnız dönüş değerindedir; hiçbir yere yazılmaz. Hata ya da boş çıktı: null. */
-export function varsayilanJetonOku(): string | null {
-  try {
-    const j = execFileSync("/usr/bin/security", ["find-generic-password", "-s", JETON_SERVISI, "-w"], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-      timeout: 10_000,
-    }).trim();
-    return j === "" ? null : j;
-  } catch {
-    return null;
-  }
+export async function varsayilanJetonOku(araci?: Pick<SirDeposu, "oku">): Promise<string | null> {
+  if (araci === undefined) throw new SirHatasi("araci_yok");
+  return araci.oku("claude");
 }
 
-export type OnKosulBagimliliklari = { platform: string; varMi: (p: string) => boolean; jetonOku: () => string | null };
+export type OnKosulBagimliliklari = { platform: string; varMi: (p: string) => boolean; jetonOku: () => Promise<string | null> };
+type AjanOnKosulu = { jeton: string; cliYolu: string };
 
 /** Gerçek ajanın ön koşulları; ilk eksikte sabit iletili hata (jeton içermez). */
-export function gercekOnKosullari(env: Ortam, k: Kokler, b: OnKosulBagimliliklari): { jeton: string; cliYolu: string } {
-  if (env.ARAYUZ_TEST === "1" || process.env.ARAYUZ_TEST === "1") throw new Error("test kipinde gerçek ajan başlatılamaz");
-  if (b.platform !== "darwin") throw new Error("gerçek ajan yalnız macOS'ta çalışır (sandbox-exec)");
-  if (!b.varMi(SANDBOX_EXEC)) throw new Error("sandbox-exec bulunamadı");
-  const cliYolu = cliYoluCoz(k.depo);
-  if (!b.varMi(cliYolu)) throw new Error("Claude Code ikilisi bulunamadı; npm --prefix arayuz ci");
-  const jeton = b.jetonOku();
-  if (jeton === null || jeton === "") throw new Error("Claude jetonu Anahtar Zinciri'nde yok (shorts-studyo-claude); arayuz/README.md 'Gerçek ajan'");
-  return { jeton, cliYolu };
+export function gercekOnKosullari(env: Ortam, k: Kokler, b: OnKosulBagimliliklari): Promise<AjanOnKosulu> {
+  return Promise.resolve().then(async () => {
+    if (env.ARAYUZ_TEST === "1" || process.env.ARAYUZ_TEST === "1") throw new Error("test kipinde gerçek ajan başlatılamaz");
+    if (b.platform !== "darwin") throw new Error("gerçek ajan yalnız macOS'ta çalışır (sandbox-exec)");
+    if (!b.varMi(SANDBOX_EXEC)) throw new Error("sandbox-exec bulunamadı");
+    const cliYolu = cliYoluCoz(k.depo);
+    if (!b.varMi(cliYolu)) throw new Error("Claude Code ikilisi bulunamadı; npm --prefix arayuz ci");
+    let jeton: string | null;
+    try {
+      jeton = (await b.jetonOku())?.trim() ?? null;
+    } catch (hata) {
+      const kod = hata instanceof SirHatasi ? hata.kod : "anahtar_zinciri";
+      if (kod === "araci_yok") throw new Error("Claude jetonu Anahtar Zinciri'nde yok: sır aracısı yok; Shorts Stüdyo uygulamasından aç");
+      throw new Error("Claude jetonu Anahtar Zinciri'nde yok: erişilemedi (" + kod + ")");
+    }
+    if (!jeton || jeton.includes("\0")) throw new Error("Claude jetonu Anahtar Zinciri'nde yok (" + JETON_SERVISI + "); Shorts Stüdyo > Sırları taşı");
+    return { jeton, cliYolu };
+  });
 }
 
 export const AsamaSiniriSemasi = z.strictObject({
@@ -339,7 +341,9 @@ function portCoz(env: Ortam): number {
 }
 
 /** Dinlemek dışında her şeyi yapar: kökler, yarıda kalanlar, akışlar, uygulama. Hata fırlatır (çıkış `main`de). */
-export function uygulamaKur(o: UygulamaOrtami): Uygulama {
+export function uygulamaKur(o: UygulamaOrtami & { ajan: Ajan }): Uygulama;
+export function uygulamaKur(o: UygulamaOrtami & { ajan?: undefined }): Promise<Uygulama>;
+export function uygulamaKur(o: UygulamaOrtami): Uygulama | Promise<Uygulama> {
   const env = o.env;
   // Sahte kip kaldırıldı: boş/gercek dışında dolu değer, sahte bir koşunun ücretsiz sanılmasın diye en başta reddedilir
   // (port, kök, ön koşul, kilit ve jeton okumasından önce). Eski senaryo değişkeni artık anlamsızdır ve okunmaz.
@@ -349,10 +353,15 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
   const k = kokleriCoz(env);
   eelYerlesiminiDogrula(k, env);
   // Ajan enjekte edilmediyse (üretimin tek yolu) gerçek ajan ön koşulları kilitten ÖNCE denetlenir: reddedilen başlangıç kilit bırakmaz.
-  const onKosul =
-    o.ajan === undefined
-      ? gercekOnKosullari(env, k, o.onKosul ?? { platform: process.platform, varMi: (p) => fs.existsSync(p), jetonOku: varsayilanJetonOku })
-      : null;
+  if (o.ajan !== undefined) return uygulamayiHazirla(o, k, port, null);
+  return gercekOnKosullari(env, k, o.onKosul ?? {
+    platform: process.platform, varMi: fs.existsSync, jetonOku: () => varsayilanJetonOku(o.sirAraci),
+  }).then((onKosul) => uygulamayiHazirla(o, k, port, onKosul));
+}
+
+function uygulamayiHazirla(o: UygulamaOrtami, k: Required<Kokler>, port: number, onKosul: AjanOnKosulu | null): Uygulama {
+  const env = o.env;
+  const cartesiaOku = () => cartesiaAnahtariOku(o.sirAraci, env.CARTESIA_API_KEY);
   const ayar = ayarOku(k);
   if (o.ajan === undefined && ayar.ajan === undefined) throw new Error("ayar.json > ajan gerekli (gerçek ajan)");
 
@@ -478,7 +487,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       o.calistirici ?? oncelikliCalistirici,
       env,
       motorSatirlari((ad, ileti) => void kaydetVeYayinla(kokler, yayin, ad, { tur: "motor", ileti })),
-      { surecKaydi, bekleKaydi, kilitli: () => butunluk.kilitli },
+      { surecKaydi, bekleKaydi, kilitli: () => butunluk.kilitli, cartesiaAnahtariOku: cartesiaOku },
     );
     const motor = motorKur(k);
     const kesif = new KesifAkisi({
@@ -551,7 +560,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
       ...(o.boyutOlcer !== undefined ? { boyutOlcer: o.boyutOlcer } : {}),
     });
     const oturum = new Oturum(o.rastgele);
-    const youtube = new YoutubeYukleme({ k, sira, yayin, yuklemeYolu, env, saat: o.saat, baglamaMs: o.youtubeBaglamaMs });
+    const youtube = new YoutubeYukleme({ k, sira, yayin, yuklemeYolu, env, saat: o.saat, baglamaMs: o.youtubeBaglamaMs, sirAraci: o.sirAraci });
     const app = sunucuyuKur({
       k,
       kanallar,
@@ -559,7 +568,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
         ajan, butunluk, sira, yayin, depo: k.depo, kanallarKoku: kanallar.kok,
         calistirici: oncelikliCalistirici,
         ortam: { ...motorOrtami(k, env), MOTOR_MUZIK: muzikKoku(k.depo, env) },
-        cartesiaAnahtari: env.CARTESIA_API_KEY,
+        cartesiaAnahtariOku: cartesiaOku,
         ucretliAracTestteKapali: (env.ARAYUZ_TEST === "1" || process.env.ARAYUZ_TEST === "1") && o.calistirici === undefined,
       }),
       kesif,
@@ -607,10 +616,11 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
   }
 }
 
-function main(): void {
+export async function main(env: Ortam): Promise<void> {
+  const sirAraci = sirAraciniAc(env);
   let u: Uygulama;
   try {
-    u = uygulamaKur({ env: process.env });
+    u = await uygulamaKur({ env, sirAraci });
   } catch (e) {
     console.error(e instanceof Error ? e.message : "başlatılamadı");
     process.exit(1);
@@ -624,7 +634,11 @@ function main(): void {
     if (kapaniyor) return; // tekrarlayan sinyaller (süreç grubu + üst süreç iletimi) kapanışı bölmez; ilk çıkış kodu geçerli
     kapaniyor = true;
     sunucu?.close(); // yeni istek kabul edilmez; sonra çalışan iş iptal edilir ve motor süreçleri durdurulur
-    void u.kapat().finally(() => process.exit(kod));
+    // Aracı en son kapanır: kapanış sırasında süren YouTube yüklemesi jeton okuyup yazabilmeli.
+    void u.kapat().finally(() => {
+      sirAraci?.kapat();
+      process.exit(kod);
+    });
   };
   // `on`, `once` değil: aynı sinyal birden çok yoldan gelir (süreç grubu + üst süreç iletimi); ikincisi varsayılan eylemle
   // süreci kapanışın ortasında öldürmemeli.
@@ -639,6 +653,3 @@ function main(): void {
     kapat(1);
   });
 }
-
-const dogrudan = process.argv[1] !== undefined && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
-if (dogrudan) main();

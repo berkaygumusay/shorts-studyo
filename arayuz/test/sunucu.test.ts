@@ -1160,7 +1160,7 @@ describe("medya", () => {
 });
 
 // Ürün kodunda sahte kip yok: bu dosyadaki kurulumlar sahte ajanı `o.ajan` ile enjekte eder; gerçek-ajan yolu `uygulamaKurHam` ile sınanır.
-const uygulamaKur = (o: UygulamaOrtami): ReturnType<typeof uygulamaKurHam> => uygulamaKurHam({ ajan: kayitliSahteAjan(), ...o });
+const uygulamaKur = (o: UygulamaOrtami) => uygulamaKurHam({ ...o, ajan: o.ajan ?? kayitliSahteAjan() });
 
 describe("uygulamaKur", () => {
   function ortam(t: string): Record<string, string> {
@@ -1268,34 +1268,34 @@ describe("uygulamaKur", () => {
     expect(u.oturum.tekKullanimlik).toMatch(/^[0-9a-f]{64}$/);
   });
 
-  it("ARAYUZ_AJAN gercek iken test kipinde reddedilir", () => {
+  it("ARAYUZ_AJAN gercek iken test kipinde reddedilir", async () => {
     const t = kokKur();
-    expect(() => uygulamaKurHam({ env: { ...ortam(t), ARAYUZ_AJAN: "gercek" } })).toThrow("test kipinde gerçek ajan başlatılamaz");
+    await expect(uygulamaKurHam({ env: { ...ortam(t), ARAYUZ_AJAN: "gercek" } })).rejects.toThrow("test kipinde gerçek ajan başlatılamaz");
   });
 
-  it("gercek_kilit_almadan_reddedilir", () => {
+  it("gercek_kilit_almadan_reddedilir", async () => {
     const t = kokKur();
-    const onKosul = { platform: "linux", varMi: () => true, jetonOku: () => "j" };
+    const onKosul = { platform: "linux", varMi: () => true, jetonOku: async () => "j" };
     const env = { ...ortam(t), ARAYUZ_AJAN: "gercek" };
     delete (env as Record<string, string | undefined>).ARAYUZ_TEST;
     const eski = process.env.ARAYUZ_TEST;
     delete process.env.ARAYUZ_TEST;
     try {
-      expect(() => uygulamaKurHam({ env, onKosul })).toThrow("yalnız macOS'ta");
+      await expect(uygulamaKurHam({ env, onKosul })).rejects.toThrow("yalnız macOS'ta");
     } finally {
       if (eski !== undefined) process.env.ARAYUZ_TEST = eski;
     }
     expect(fs.existsSync(path.join(t, "depo", "isler", ".arayuz.kilit"))).toBe(false);
   });
 
-  it("gercek_ayar_ajansiz_reddedilir (kilit bırakılmaz)", () => {
+  it("gercek_ayar_ajansiz_reddedilir (kilit bırakılmaz)", async () => {
     const t = kokKur();
     const env = { ...ortam(t), ARAYUZ_AJAN: "gercek" };
     delete (env as Record<string, string | undefined>).ARAYUZ_TEST;
     const eski = process.env.ARAYUZ_TEST;
     delete process.env.ARAYUZ_TEST;
     try {
-      expect(() => uygulamaKurHam({ env, onKosul: { platform: "darwin", varMi: () => true, jetonOku: () => "j" } })).toThrow("ayar.json > ajan gerekli (gerçek ajan)");
+      await expect(uygulamaKurHam({ env, onKosul: { platform: "darwin", varMi: () => true, jetonOku: async () => "j" } })).rejects.toThrow("ayar.json > ajan gerekli (gerçek ajan)");
     } finally {
       if (eski !== undefined) process.env.ARAYUZ_TEST = eski;
     }

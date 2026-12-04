@@ -70,9 +70,13 @@ Sözleşme: `docs/api-v3.md` §4.24 Plak Arkası (B12, `plak_arkasi`).
 
 ## Sırlar ve tehdit modeli
 
-- 2 Ara, kullanıcı kararı: YouTube istemci sırrı ve yenileme jetonu şimdilik `/usr/bin/security` ile Anahtar Zinciri'ne yazılır. Değer argv'de değil, stdin'den (`security -i`) verilir.
-- Kabul edilen sınır, "aynı kullanıcı tehdit modeli": kaydın erişim listesinde `security` aracı bulunduğu için aynı macOS kullanıcısıyla çalışan bir süreç sırrı soru penceresi olmadan okuyabilir. Böyle bir süreç zaten sunucunun belleğini ve oturum dosyalarını da okuyabilir; jetonun kapsamı yalnız yükleme ve okuma.
-- Ayrı iş (listede): bütün sırlar yalnız imzalı uygulamanın erişim listesine sahip yerel Keychain kaydında tutulur, sunucu sırra uygulama üzerinden erişir. Kapsam: YouTube sırları, Cartesia anahtarı ve Claude jetonu.
+**4 Ara 2026, kullanıcı kararı (2 Aralık geçici sınırının yerine):**
+
+- YouTube istemcisi ve kanal jetonları, Claude jetonu ve Cartesia anahtarı yalnız imzalı Stüdyo'nun erişim listesine sahip yeni yerel Anahtar Zinciri kayıtlarında saklanır. `security` çağrılmaz.
+- Sunucu sırları uygulamanın devrettiği UNIX soketinden (fd 4) alır. İşaret ve soket alt süreçlere geçmez; v1 kapalı listesinde Claude/Cartesia salt okunur.
+- Sırlar düz UTF-8'dir. Değerler, kanal kimlikleri ve soket ayrıntıları aracı hatalarında veya günlüklerde bulunmaz. Kopmada aracı yeniden açılmaz; 60 saniyelik zaman aşımı yalnız ilgili isteği düşürür.
+- Uygulamada kullanıcı **Sırları taşı** işlemini başlatır. YouTube'un eski base64url değerleri çözülür; yeni kayıtlar geri okunarak doğrulanır; eski kayıtlar silinmez.
+- Claude jetonu yalnız gerçek ajan açılışında okunur. Cartesia anahtarı yalnız ücretli ses çocuğuna verilir; önbellek anahtar istemez. Aracısız terminal seslendirmesi açıkça verilen `CARTESIA_API_KEY` ile mümkündür.
 
 ## Animasyon hattında sahne kodu (2 Ara, kullanıcı kararı)
 

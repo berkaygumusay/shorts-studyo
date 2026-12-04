@@ -2,6 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { z } from "zod";
 import { Bulunamadi, Cakisma, GecersizGirdi } from "../hatalar.js";
+import type { SirDeposu } from "../sir-araci.js";
 import { anahtarZinciri } from "./anahtar-zinciri.js";
 import { Google, KanalKimligi, YoutubeApi, type YetkiliIstek, type YoutubeKanal } from "./api.js";
 import { YoutubeHatasi, youtubeHatasi, type YoutubeHataGovdesi } from "./hata.js";
@@ -31,6 +32,7 @@ export class YoutubeOAuth {
   private readonly yenilemeler = new Map<string, Promise<string>>();
   private readonly kaldirilanlar = new Set<string>();
   private readonly omur = new AbortController();
+  private depoKuyrugu = Promise.resolve();
   private baglama: BaglamaDurumu = { durum: "yok", hata: null };
   private baglamayiBitir?: (durum: BaglamaDurumu) => void;
 
@@ -39,31 +41,39 @@ export class YoutubeOAuth {
     private readonly google: Google,
     private readonly api: YoutubeApi,
     private readonly baglamaMs = BAGLAMA_MS,
+    araci?: SirDeposu,
   ) {
-    this.zincir = anahtarZinciri(env);
+    this.zincir = anahtarZinciri(env, araci);
   }
 
-  istemciVar(): boolean {
-    return this.istemciOku() !== null;
+  private depoDegistir(islem: () => Promise<void>): Promise<void> {
+    const sonuc = this.depoKuyrugu.then(islem);
+    this.depoKuyrugu = sonuc.catch(() => {});
+    return sonuc;
   }
 
-  kanallar(): YoutubeKanal[] {
-    return (this.istemciOku()?.kanallar ?? []).flatMap((kimlik) => {
-      const kayit = this.kanalOku(kimlik);
-      if (kayit === null) return [];
+  async bagliHesaplar(): Promise<{ istemci_var: boolean; kanallar: YoutubeKanal[] }> {
+    const istemci = await this.istemciOku();
+    const kanallar: YoutubeKanal[] = [];
+    for (const kimlik of istemci?.kanallar ?? []) {
+      const kayit = await this.kanalOku(kimlik);
+      if (kayit === null) continue;
       const { kanal_kimligi, baslik, etiket } = kayit;
-      return [{ kanal_kimligi, baslik, etiket }];
-    });
+      kanallar.push({ kanal_kimligi, baslik, etiket });
+    }
+    return { istemci_var: istemci !== null, kanallar };
   }
 
-  istemciYaz(ham: string): void {
+  async istemciYaz(ham: string): Promise<void> {
     const istemci = MasaustuIstemcisi.safeParse(jsonCoz(ham)).data?.installed;
     if (istemci === undefined || istemci.client_id.includes(istemci.client_secret)) throw new GecersizGirdi("geçerli bir YouTube masaüstü istemci JSON'u gerekli");
-    if (this.baglama.durum === "bekliyor") throw new Cakisma("YouTube kanal bağlantısı sürüyor", "kullanimda");
     this.google.sirEkle(istemci.client_secret);
-    const eski = this.istemciOku();
-    this.zincir.yaz("istemci", JSON.stringify({ ...istemci, kanallar: eski?.kanallar ?? [] }));
-    if (eski?.client_id !== istemci.client_id || eski.client_secret !== istemci.client_secret) this.erisim.clear();
+    await this.depoDegistir(async () => {
+      if (this.baglama.durum === "bekliyor") throw new Cakisma("YouTube kanal bağlantısı sürüyor", "kullanimda");
+      const eski = await this.istemciOku();
+      await this.zincir.yaz("istemci", JSON.stringify({ ...istemci, kanallar: eski?.kanallar ?? [] }));
+      if (eski?.client_id !== istemci.client_id || eski.client_secret !== istemci.client_secret) this.erisim.clear();
+    });
   }
 
   durum(): BaglamaDurumu {
@@ -78,8 +88,9 @@ export class YoutubeOAuth {
 
   async bagla(): Promise<string> {
     if (this.omur.signal.aborted) throw new YoutubeHatasi("ag_hatasi");
+    const istemci = await this.istemciGerekli();
+    if (this.omur.signal.aborted) throw new YoutubeHatasi("ag_hatasi");
     if (this.baglama.durum === "bekliyor") this.baglamayiIptalEt();
-    const istemci = this.istemciGerekli();
     const yetki = this.google.adres("GOOGLE_YETKI_URL");
     this.google.adres("GOOGLE_JETON_URL");
     this.google.adres("YOUTUBE_API_URL");
@@ -151,11 +162,11 @@ export class YoutubeOAuth {
   }
 
   async kaldir(kimlik: string): Promise<void> {
-    const kanal = this.kanalOku(kimlik);
-    if (kanal === null) throw new Bulunamadi("bağlı YouTube kanalı bulunamadı");
     if (this.kaldirilanlar.has(kimlik)) throw new Cakisma("YouTube kanalı kaldırılıyor", "kullanimda");
     this.kaldirilanlar.add(kimlik);
     try {
+      const kanal = await this.kanalOku(kimlik);
+      if (kanal === null) throw new Bulunamadi("bağlı YouTube kanalı bulunamadı");
       const yanit = await this.formGonder("GOOGLE_IPTAL_URL", { token: kanal.refresh_token }, this.omur.signal);
       if (!yanit.ok) {
         const govde = await yanit.json().catch(() => null);
@@ -163,25 +174,28 @@ export class YoutubeOAuth {
       } else {
         await yanit.body?.cancel();
       }
-      this.zincir.sil(`kanal:${kimlik}`);
-      this.erisim.delete(kimlik);
-      const istemci = this.istemciGerekli();
-      this.zincir.yaz("istemci", JSON.stringify({ ...istemci, kanallar: istemci.kanallar.filter((k) => k !== kimlik) }));
+      await this.depoDegistir(async () => {
+        await this.zincir.sil(`kanal:${kimlik}`);
+        this.erisim.delete(kimlik);
+        const istemci = await this.istemciGerekli();
+        await this.zincir.yaz("istemci", JSON.stringify({ ...istemci, kanallar: istemci.kanallar.filter((k) => k !== kimlik) }));
+      });
     } finally {
       this.kaldirilanlar.delete(kimlik);
     }
   }
 
-  yetkiliIstek(kimlik: string, sinyal: AbortSignal): YetkiliIstek {
-    const istemci = this.istemciGerekli();
-    const kanal = this.kanalOku(kimlik);
+  async yetkiliIstek(kimlik: string, sinyal: AbortSignal): Promise<YetkiliIstek> {
+    const istemci = await this.istemciGerekli();
+    const kanal = await this.kanalOku(kimlik);
     if (kanal === null || kanal.client_id !== istemci.client_id || this.kaldirilanlar.has(kimlik)) throw new YoutubeHatasi("yetki_gerekli");
     let yenilendi = false;
     let erisim = this.erisim.get(kimlik);
     return async (url, girdi) => {
-      const gonder = (jeton: string) => {
+      const gonder = async (jeton: string) => {
+        const guncelKanal = await this.kanalOku(kimlik);
         sinyal.throwIfAborted();
-        if (this.kaldirilanlar.has(kimlik) || this.kanalOku(kimlik) === null) throw new YoutubeHatasi("yetki_gerekli");
+        if (this.kaldirilanlar.has(kimlik) || guncelKanal === null) throw new YoutubeHatasi("yetki_gerekli");
         const istek = girdi();
         const headers = new Headers(istek.headers);
         headers.set("Authorization", `Bearer ${jeton}`);
@@ -197,7 +211,8 @@ export class YoutubeOAuth {
       yenilendi = true;
       try {
         erisim = (guncel !== undefined && guncel !== erisim) ? guncel : await this.yenile(kimlik);
-      } catch {
+      } catch (hata) {
+        if (hata instanceof YoutubeHatasi && (hata.kod === "sir_araci_yok" || hata.kod === "anahtar_zinciri")) throw hata;
         throw new YoutubeHatasi("yetki_gerekli");
       }
       const tekrar = await gonder(erisim);
@@ -214,20 +229,20 @@ export class YoutubeOAuth {
     this.erisim.clear();
   }
 
-  private istemciOku(): Istemci | null {
-    const istemci = IstemciDeposu.safeParse(jsonCoz(this.zincir.oku("istemci"))).data ?? null;
+  private async istemciOku(): Promise<Istemci | null> {
+    const istemci = IstemciDeposu.safeParse(jsonCoz(await this.zincir.oku("istemci"))).data ?? null;
     this.google.sirEkle(istemci?.client_secret);
     return istemci;
   }
 
-  private istemciGerekli(): Istemci {
-    const istemci = this.istemciOku();
+  private async istemciGerekli(): Promise<Istemci> {
+    const istemci = await this.istemciOku();
     if (istemci === null) throw new YoutubeHatasi("istemci_yok");
     return istemci;
   }
 
-  private kanalOku(kimlik: string): KayitliKanal | null {
-    const kanal = KanalDeposu.safeParse(jsonCoz(this.zincir.oku(`kanal:${kimlik}`))).data;
+  private async kanalOku(kimlik: string): Promise<KayitliKanal | null> {
+    const kanal = KanalDeposu.safeParse(jsonCoz(await this.zincir.oku(`kanal:${kimlik}`))).data;
     if (kanal === undefined || kanal.kanal_kimligi !== kimlik) return null;
     this.google.sirEkle(kanal.refresh_token);
     return kanal;
@@ -241,13 +256,18 @@ export class YoutubeOAuth {
     const kanal = await this.api.kanal(jeton.access_token, sinyal);
     sinyal.throwIfAborted();
     const kimlik = kanal.kanal_kimligi;
-    if (this.kaldirilanlar.has(kimlik)) throw new YoutubeHatasi("yetki_gerekli");
-    const guncel = this.istemciGerekli();
-    if (!guncel.kanallar.includes(kimlik)) {
-      this.zincir.yaz("istemci", JSON.stringify({ ...guncel, kanallar: [...guncel.kanallar, kimlik] }));
-    }
-    this.zincir.yaz(`kanal:${kimlik}`, JSON.stringify({ ...kanal, client_id: istemci.client_id, refresh_token: jeton.refresh_token }));
-    this.erisim.set(kimlik, jeton.access_token);
+    await this.depoDegistir(async () => {
+      const guncel = await this.istemciGerekli();
+      sinyal.throwIfAborted();
+      if (this.kaldirilanlar.has(kimlik) || guncel.client_id !== istemci.client_id || guncel.client_secret !== istemci.client_secret) {
+        throw new YoutubeHatasi("yetki_gerekli");
+      }
+      if (!guncel.kanallar.includes(kimlik)) {
+        await this.zincir.yaz("istemci", JSON.stringify({ ...guncel, kanallar: [...guncel.kanallar, kimlik] }));
+      }
+      await this.zincir.yaz(`kanal:${kimlik}`, JSON.stringify({ ...kanal, client_id: istemci.client_id, refresh_token: jeton.refresh_token }));
+      if (!sinyal.aborted) this.erisim.set(kimlik, jeton.access_token);
+    });
   }
 
   private yenile(kimlik: string): Promise<string> {
@@ -259,18 +279,23 @@ export class YoutubeOAuth {
   }
 
   private async kanaliYenile(kimlik: string): Promise<string> {
-    const istemci = this.istemciGerekli();
-    const kanal = this.kanalOku(kimlik);
+    const istemci = await this.istemciGerekli();
+    const kanal = await this.kanalOku(kimlik);
     if (kanal === null || kanal.client_id !== istemci.client_id) throw new YoutubeHatasi("yetki_gerekli");
     const jeton = await this.jetonAl(istemci, { refresh_token: kanal.refresh_token, grant_type: "refresh_token" }, this.omur.signal);
     this.omur.signal.throwIfAborted();
-    const guncel = this.istemciGerekli();
-    if (this.kaldirilanlar.has(kimlik) || this.kanalOku(kimlik)?.refresh_token !== kanal.refresh_token ||
-        guncel.client_id !== istemci.client_id || guncel.client_secret !== istemci.client_secret) throw new YoutubeHatasi("yetki_gerekli");
-    if (jeton.refresh_token !== undefined) {
-      this.zincir.yaz(`kanal:${kimlik}`, JSON.stringify({ ...kanal, refresh_token: jeton.refresh_token }));
-    }
-    this.erisim.set(kimlik, jeton.access_token);
+    await this.depoDegistir(async () => {
+      const guncel = await this.istemciGerekli();
+      const guncelKanal = await this.kanalOku(kimlik);
+      this.omur.signal.throwIfAborted();
+      if (this.kaldirilanlar.has(kimlik) || guncelKanal?.refresh_token !== kanal.refresh_token ||
+          guncel.client_id !== istemci.client_id || guncel.client_secret !== istemci.client_secret) throw new YoutubeHatasi("yetki_gerekli");
+      if (jeton.refresh_token !== undefined) {
+        await this.zincir.yaz(`kanal:${kimlik}`, JSON.stringify({ ...kanal, refresh_token: jeton.refresh_token }));
+      }
+      this.omur.signal.throwIfAborted();
+      this.erisim.set(kimlik, jeton.access_token);
+    });
     return jeton.access_token;
   }
 

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { z } from "zod";
+import { CARTESIA_ONBELLEK_KACAGI, CARTESIA_ONBELLEK_ORTAMI, cartesiaAnahtariOku } from "../cartesia-anahtari.js";
 import { duzDosyaOku } from "../duz-dosya.js";
 import { Reddedildi } from "../hatalar.js";
 import { gercekYol } from "../yollar.js";
@@ -19,7 +20,7 @@ export type AracOrtami = {
   depo: string;
   calistirici: Calistirici;
   ortam: Record<string, string>;
-  cartesiaAnahtari?: string;
+  cartesiaAnahtariOku?: () => Promise<string>;
   ucretliAracTestteKapali?: boolean;
 };
 
@@ -47,11 +48,16 @@ export async function animasyonAraci(b: AracOrtami, betik: Betik, argv: string[]
   } catch {
     throw new AnimasyonAracHatasi(`animasyon Python çalıştırıcısı bulunamadı veya çalıştırılamıyor: ${PYTHON} (kurulum: ./install.sh)`);
   }
-  const ucretli = betik === "tts_cartesia.py" && argv[0] !== "tahmin";
-  if (ucretli && b.ucretliAracTestteKapali) throw new AnimasyonAracHatasi("test kipinde gerçek Cartesia kapalı");
-  const ekOrtam: Record<string, string> | undefined = ucretli && b.cartesiaAnahtari ? { CARTESIA_API_KEY: b.cartesiaAnahtari }
-    : undefined;
-  return kafesliArac({ ...b, ortam: { ...b.ortam, ...ekOrtam } }, komut, [dosya, ...argv], b.depo, sinyal);
+  const calis = (ekOrtam?: Record<string, string>) => kafesliArac(b, komut, [dosya, ...argv], b.depo, sinyal, betik, ekOrtam);
+  if (betik !== "tts_cartesia.py" || argv[0] === "tahmin") return calis();
+  if (argv[0] !== "voices" && argv[0] !== "say") {
+    const onbellek = await calis(CARTESIA_ONBELLEK_ORTAMI);
+    if (onbellek.kod !== CARTESIA_ONBELLEK_KACAGI) return onbellek;
+  }
+  if (b.ucretliAracTestteKapali) throw new AnimasyonAracHatasi("test kipinde gerçek Cartesia kapalı");
+  sinyal.throwIfAborted();
+  const anahtar = await (b.cartesiaAnahtariOku?.() ?? cartesiaAnahtariOku(undefined));
+  return calis({ CARTESIA_API_KEY: anahtar });
 }
 
 type BuildArgumanlari = [] | ["check" | "cover" | "proxy" | "stil" | "temizle" | "zamanlama"] | ["kare", string, ...string[]];
@@ -61,7 +67,7 @@ export function bolumBuild(b: AracOrtami, ep: string, argv: BuildArgumanlari, si
   return kafesliArac(b, "/bin/sh", [path.join(ep, "build.sh"), ...argv], ep, sinyal);
 }
 
-async function kafesliArac(b: AracOrtami, komut: string, argv: string[], cwd: string, sinyal: AbortSignal, betik = path.basename(argv[0]!)) {
+async function kafesliArac(b: AracOrtami, komut: string, argv: string[], cwd: string, sinyal: AbortSignal, betik = path.basename(argv[0]!), ekOrtam?: Record<string, string>) {
   sinyal.throwIfAborted();
   const ayar = AracAyari.safeParse(bolumJsonOku(b.depo, "ayar.json")).data?.animasyon;
   // Render'ın done satırı süreyi durdurmaz. Çalıştırıcı liderin ve stdio'nun kapanışını bekler.
@@ -69,15 +75,17 @@ async function kafesliArac(b: AracOrtami, komut: string, argv: string[], cwd: st
   const birlesik = AbortSignal.any([sinyal, sure]);
   try {
     const sonuc = await b.calistirici(komut, argv, {
-      cwd, env: { ...b.ortam, DENEME: "0", PYTHONDONTWRITEBYTECODE: "1", LEMO_KAFES: "1", LEMO_KAFES_SURE_SN: String(ayar?.kafes_sure_sn ?? 900) },
+      cwd, env: { ...b.ortam, ...ekOrtam, DENEME: "0", PYTHONDONTWRITEBYTECODE: "1", LEMO_KAFES: "1", LEMO_KAFES_SURE_SN: String(ayar?.kafes_sure_sn ?? 900) },
       sinyal: birlesik, iptaldeGrubuKapat: true,
     });
     birlesik.throwIfAborted();
-    return sonuc;
+    const anahtar = ekOrtam?.CARTESIA_API_KEY;
+    if (!anahtar) return sonuc;
+    return { kod: sonuc.kod, out: sonuc.out.split(anahtar).join("***"), err: sonuc.err.split(anahtar).join("***") };
   } catch (hata) {
     if (sure.aborted && birlesik.reason === sure.reason) throw new AnimasyonAracHatasi(`${betik} zaman aşımına uğradı`);
     sinyal.throwIfAborted();
-    throw new AnimasyonAracHatasi(`${betik} çalıştırılamadı`, { cause: hata });
+    throw new AnimasyonAracHatasi(`${betik} çalıştırılamadı`, ekOrtam?.CARTESIA_API_KEY ? undefined : { cause: hata });
   }
 }
 

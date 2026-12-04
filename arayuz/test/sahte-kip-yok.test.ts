@@ -48,10 +48,10 @@ describe("sahte ajan kipi kaldırıldı", () => {
     }
   });
 
-  it("main() ajan enjekte edemez: uygulamaKur yalnız env ile çağrılır", () => {
+  it("main() ajan enjekte edemez: uygulamaKur yalnız env ve aracı ile çağrılır", () => {
     const ana = fs.readFileSync(path.join(SRC, "ana.ts"), "utf8");
-    const main = ana.slice(ana.indexOf("function main()"));
-    expect(main).toContain("uygulamaKur({ env: process.env })");
+    const main = ana.slice(ana.indexOf("function main("));
+    expect(main).toContain("await uygulamaKur({ env, sirAraci })");
     expect(main.match(/uygulamaKur\(/g)).toHaveLength(1);
   });
 
@@ -59,7 +59,7 @@ describe("sahte ajan kipi kaldırıldı", () => {
     for (const deger of ["sahte", "x", "Gercek"]) {
       const { t, env } = kokKur();
       let jetonOkundu = false;
-      const onKosul = { platform: "darwin", varMi: () => true, jetonOku: () => ((jetonOkundu = true), "j") };
+      const onKosul = { platform: "darwin", varMi: () => true, jetonOku: async () => ((jetonOkundu = true), "j") };
       expect(() => uygulamaKur({ env: { ...env, ARAYUZ_AJAN: deger }, onKosul }), deger).toThrow(RET);
       expect(jetonOkundu, deger).toBe(false);
       expect(fs.existsSync(path.join(t, "isler", ".arayuz.kilit")), deger).toBe(false);
@@ -85,7 +85,7 @@ describe("sahte ajan kipi kaldırıldı", () => {
       varMi: (): boolean => {
         throw new Error("varMi çağrılmamalı");
       },
-      jetonOku: (): string | null => {
+      jetonOku: async (): Promise<string | null> => {
         throw new Error("jetonOku çağrılmamalı");
       },
     };
@@ -101,15 +101,15 @@ describe("sahte ajan kipi kaldırıldı", () => {
     expect(temizleCagrilari).toHaveLength(0);
   });
 
-  it("ajan enjekte edilmezse varsayılan yol gerçek ajandır; ARAYUZ_AJAN verilmese de ön koşullar kilitten önce denetlenir", () => {
+  it("ajan enjekte edilmezse varsayılan yol gerçek ajandır; ARAYUZ_AJAN verilmese de ön koşullar kilitten önce denetlenir", async () => {
     const { t, env } = kokKur();
-    const onKosul = { platform: "linux", varMi: () => true, jetonOku: () => "j" };
+    const onKosul = { platform: "linux", varMi: () => true, jetonOku: async () => "j" };
     const eski = process.env.ARAYUZ_TEST; // vitest bunu 1 yapar; gerçek ajan yolunu görmek için süreçte kaldırılır
     delete process.env.ARAYUZ_TEST;
     try {
-      expect(() => uygulamaKur({ env, onKosul })).toThrow("yalnız macOS'ta");
-      expect(() => uygulamaKur({ env: { ...env, ARAYUZ_AJAN: "gercek" }, onKosul })).toThrow("yalnız macOS'ta");
-      expect(() => uygulamaKur({ env: { ...env, ARAYUZ_TEST: "1" }, onKosul })).toThrow("test kipinde gerçek ajan başlatılamaz");
+      await expect(uygulamaKur({ env, onKosul })).rejects.toThrow("yalnız macOS'ta");
+      await expect(uygulamaKur({ env: { ...env, ARAYUZ_AJAN: "gercek" }, onKosul })).rejects.toThrow("yalnız macOS'ta");
+      await expect(uygulamaKur({ env: { ...env, ARAYUZ_TEST: "1" }, onKosul })).rejects.toThrow("test kipinde gerçek ajan başlatılamaz");
     } finally {
       if (eski !== undefined) process.env.ARAYUZ_TEST = eski;
     }

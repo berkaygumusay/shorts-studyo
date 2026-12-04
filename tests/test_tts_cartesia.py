@@ -86,9 +86,20 @@ def test_onbellek_isabeti(ortam):
 
 def test_anahtar_yoksa_temiz_hata_ve_anahtar_sizmaz(ortam):
     tmp, env = ortam
-    r = tts(env, "say", "merhaba", "--voice", "v", "-o", str(tmp / "o.mp3"))   # sahte security başarısız: ağa çıkılmaz
-    assert r.returncode != 0 and "Traceback" not in r.stderr and "anahtar" in r.stderr.lower()
+    r = tts(env, "say", "merhaba", "--voice", "v", "-o", str(tmp / "o.mp3"))
+    assert r.returncode != 0 and "Traceback" not in r.stderr
+    assert "Cartesia API anahtarı yok: CARTESIA_API_KEY ver (Stüdyo uygulaması anahtarı kendisi verir)" in r.stderr
+    assert not (tmp / "security_cagrildi").exists()
     assert not (tmp / "o.mp3").exists()
+
+
+def test_onbellek_denemesinin_sentezden_once_ayri_cikisi_var(ortam):
+    tmp, env = ortam
+    d = hazirla(tmp, mp3=False)
+    r = tts({**env, "STUDYO_CARTESIA_ONBELLEK": "1"}, "vamp", "--voice", "v")
+    assert r.returncode == 75
+    assert not (d / "ses/anlatim/ham.mp3").exists()
+    assert not (tmp / "security_cagrildi").exists()
 
 
 def test_ortam_anahtari_cikti_ve_hatada_basilmaz(ortam):
