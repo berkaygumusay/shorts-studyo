@@ -825,6 +825,10 @@ enum Onizleme {
         ],
         "acilis-eel-eski": ["EEL verisi eski konumda; önce python3 bin/eel_tasi.py --kuru, sonra --uygula"],
         "acilis-eel-iki": ["EEL verisi iki konumda; eski ve yeni kökü elle karşılaştır, sonra bin/eel_tasi.py --kuru"],
+        "acilis-eel-yarim": [
+            "EEL taşıması yarım kaldı; python3 bin/eel_tasi.py --geri",
+            "Denetlenen depo (MOTOR_DEPO): /depo/ornek-depo",
+        ],
     ]
 
     static let ekranlar: [String] = ["kilit", "uyari", "palet", "yeni-kesif", "yeni-kesif-oyun-resmi", "tur", "konu", "konu-secilemez-acik", "kesif-calisiyor", "kesif-hata", "kesif-canli", "kesif-canli-hata",

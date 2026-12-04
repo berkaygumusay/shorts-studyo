@@ -147,21 +147,56 @@ struct CocukOrtamiTestleri {
                 "EEL verisi hem eski hem yeni konumda. Eski ve yeni kökü elle karşılaştır, sonra denetle. Uygulama hiçbir şeyi silmez ya da taşımaz.",
                 ["python3 bin/eel_tasi.py --kuru"]
             ),
+            (
+                "EEL taşıması yarım kaldı; python3 bin/eel_tasi.py --geri",
+                .eelYarimTasima,
+                "EEL taşıması yarım kalmış. Terminalde depo kökünde taşımayı geri al. Uygulama bunu kendisi yapmaz.",
+                ["python3 bin/eel_tasi.py --geri"]
+            ),
         ]
+        let depoSatiri = "Denetlenen depo (MOTOR_DEPO): /depo/ornek-depo"
         for (satir, tur, ileti, komutlar) in ornekler {
-            let stderr = ["arayuz: \(satir)"]
-            #expect(acilisHatasiSiniflandir(kod: 1, stderr: [satir]).tur == tur)
-            let hata = acilisHatasiSiniflandir(kod: 0, stderr: stderr)
-            #expect(hata.tur == tur)
-            #expect(hata.satirlar == stderr)
+            let varsayilan = acilisHatasiSiniflandir(kod: 1, stderr: [satir])
+            #expect(varsayilan == AcilisHatasi(tur: tur, ileti: ileti, satirlar: [satir], komutlar: komutlar))
+            #expect(varsayilan.ekBilgi == nil)
+            let stderr = ["arayuz: \(satir)", depoSatiri]
+            let hata = acilisHatasiSiniflandir(kod: 1, stderr: stderr)
+            #expect(hata == AcilisHatasi(tur: tur, ileti: ileti, satirlar: stderr, komutlar: komutlar, ekBilgi: depoSatiri))
             #expect(hata.yenidenDenenebilir)
-            #expect(hata.ileti == ileti)
-            #expect(hata.komutlar == komutlar)
             #expect(acilisHatasiSiniflandir(kod: 1, stderr: stderr + ["arayuz zaten açık"]).tur == tur)
             #expect(acilisHatasiSiniflandir(kod: 1, stderr: stderr + ["kanallar/easter-egg-lab/isler/.arayuz.kilitli var"]).tur == .kilit)
-            #expect(acilisHatasiSiniflandir(kod: 1, stderr: stderr, hazirdiktanSonra: true).tur == .diger)
+            let durdu = acilisHatasiSiniflandir(kod: 1, stderr: stderr, hazirdiktanSonra: true)
+            #expect(durdu.tur == .diger && durdu.komutlar.isEmpty && durdu.ekBilgi == nil)
+        }
+    }
+
+    @Test func eel_kok_hatalari_yalniz_eslesen_satiri_gosterir() {
+        let ornekler = [
+            "EEL taşıma bildirimi okunamadı",
+            "EEL kökü sembolik bağ ya da dizin olmayan bir girdi içeriyor: /depo/kanallar/easter-egg-lab",
+            "EEL veri kökleri denetlenemedi: /depo/isler",
+        ]
+        let depoSatiri = "Denetlenen depo (MOTOR_DEPO): /depo/ornek-depo"
+        for satir in ornekler {
+            let varsayilan = acilisHatasiSiniflandir(kod: 1, stderr: [satir])
+            #expect(varsayilan == AcilisHatasi(tur: .eelKokHatasi, ileti: satir, satirlar: [satir]))
+            #expect(varsayilan.ekBilgi == nil)
+            let stderr = ["arayuz: \(satir)\u{07}", "sonraki ayrıntı", depoSatiri + "\t"]
+            let hata = acilisHatasiSiniflandir(kod: 1, stderr: stderr)
+            #expect(hata == AcilisHatasi(tur: .eelKokHatasi, ileti: "arayuz: \(satir)", satirlar: stderr, ekBilgi: depoSatiri))
+            #expect(acilisHatasiSiniflandir(kod: 1, stderr: stderr + ["port kullanımda"]).tur == .eelKokHatasi)
+            let durdu = acilisHatasiSiniflandir(kod: 1, stderr: stderr, hazirdiktanSonra: true)
+            #expect(durdu.tur == .diger && durdu.komutlar.isEmpty && durdu.ekBilgi == nil)
         }
         #expect(acilisHatasiSiniflandir(kod: 1, stderr: ["EEL verisi okunamadı; bkz. bin/eel_tasi.py --kuru"]).tur == .diger)
+    }
+
+    @Test func motor_kilit_mesaji_eel_hatasindan_once_gelir() {
+        let satir = "arayuz kilitli: /depo/x/kanallar/easter-egg-lab/isler/.arayuz.kilitli dosyasını incele, sil, sonra aç"
+        let stderr = [satir, "EEL veri kökleri denetlenemedi", "Denetlenen depo (MOTOR_DEPO): /depo/x"]
+        let kilit = acilisHatasiSiniflandir(kod: 1, stderr: stderr)
+        #expect(kilit == AcilisHatasi(tur: .kilit, ileti: KILIT_PERDESI_ILETISI, satirlar: stderr))
+        #expect(!kilit.yenidenDenenebilir)
     }
 
     @Test func acilis_siniflandirma() {
