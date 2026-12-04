@@ -21,7 +21,7 @@ public struct SunucuKomutu: Sendable {
              ortam: ortam, dizin: depo)
     }
 
-    /// `<depo>/motor.sh arayuz` (gerçek motor).
+    /// `motor.sh arayuz` fd 4'ü node'a geçirmeli.
     public static func motor(depo: URL, ortam: [String: String]) -> Self {
         bekciyle(depo: depo, komut: [depo.appendingPathComponent("motor.sh").path, "arayuz"], ortam: ortam)
     }
@@ -46,11 +46,15 @@ public final class SunucuSureci: @unchecked Sendable {
     static let satirSiniri = 8192
 
     private let komut: SunucuKomutu
-    private let acilisSiniri: Duration
+    private let sirAraci: SirAraci?
     private let kibarSinir: Duration
     private let terminSinir: Duration
+    private let acilisSaati = ContinuousClock()
 
     private let kilit = NSLock()
+    private var acilisButcesi: AcilisButcesi
+    private var acilisBaslangici: ContinuousClock.Instant?
+    private var acilisSayaci: Task<Void, Never>?
     private var baslatildi = false
     private var _pgid: pid_t?
     private var pgidAktif = false
@@ -67,9 +71,11 @@ public final class SunucuSureci: @unchecked Sendable {
     private let okuyucular = DispatchGroup()
 
     /// `kibarSinir` (SIGINT → SIGTERM) ve `terminSinir` (SIGTERM → SIGKILL) üretimde 12 ve 3 sn'dir; testler kısaltabilir.
-    public init(komut: SunucuKomutu, acilisSiniri: Duration = .seconds(60), kibarSinir: Duration = .seconds(12), terminSinir: Duration = .seconds(3)) {
+    public init(komut: SunucuKomutu, acilisSiniri: Duration = .seconds(60), kibarSinir: Duration = .seconds(12),
+                terminSinir: Duration = .seconds(3), sirAraci: SirAraci? = nil) {
         self.komut = komut
-        self.acilisSiniri = acilisSiniri
+        self.sirAraci = sirAraci
+        self.acilisButcesi = AcilisButcesi(normalSinir: acilisSiniri)
         self.kibarSinir = kibarSinir
         self.terminSinir = terminSinir
     }
@@ -108,12 +114,26 @@ public final class SunucuSureci: @unchecked Sendable {
         // Eşzamanlı başka spawn'lar bu uçları miras almasın (özellikle stdin'in yazma ucu: EOF bekçiyi tetikler).
         for fd in stdinBoru + stdoutBoru + stderrBoru { _ = fcntl(fd, F_SETFD, FD_CLOEXEC) }
 
+        let sirCifti = sirAraci == nil ? nil : SirSoketi.ciftAc()
+        guard sirAraci == nil || sirCifti != nil else {
+            hepsiniKapat()
+            baslatilamadi("sunucu başlatılamadı (sır soketi açılamadı)", kod: 127)
+            return
+        }
+        var sirCocukFd = sirCifti?.cocuk
+        defer { if let sirCocukFd { close(sirCocukFd) } }
+
         var eylemler: posix_spawn_file_actions_t?
         posix_spawn_file_actions_init(&eylemler)
         defer { posix_spawn_file_actions_destroy(&eylemler) }
         posix_spawn_file_actions_adddup2(&eylemler, stdinBoru[0], 0)
         posix_spawn_file_actions_adddup2(&eylemler, stdoutBoru[1], 1)
         posix_spawn_file_actions_adddup2(&eylemler, stderrBoru[1], 2)
+        if let sirCocukFd, posix_spawn_file_actions_adddup2(&eylemler, sirCocukFd, SirSoketi.cocukFd) != 0 {
+            hepsiniKapat()
+            baslatilamadi("sunucu başlatılamadı (sır soketi aktarılamadı)", kod: 127)
+            return
+        }
         let dizinSonucu = posix_spawn_file_actions_addchdir_np(&eylemler, komut.dizin.path)
 
         var nitelik: posix_spawnattr_t?
@@ -133,7 +153,10 @@ public final class SunucuSureci: @unchecked Sendable {
         let yol = komut.calistirilabilir.path
         var argv: [UnsafeMutablePointer<CChar>?] = ([yol] + komut.argumanlar).map { strdup($0) }
         argv.append(nil)
-        var envp: [UnsafeMutablePointer<CChar>?] = komut.ortam.sorted { $0.key < $1.key }.map { strdup("\($0.key)=\($0.value)") }
+        var ortam = komut.ortam
+        // Çocuk ortamı izin listesinde yoktur. Yalnız burada, soket gerçekten bağlanmışsa üretilir.
+        ortam[SirSoketi.ortamAnahtari] = sirCocukFd.map { _ in String(SirSoketi.cocukFd) }
+        var envp: [UnsafeMutablePointer<CChar>?] = ortam.sorted { $0.key < $1.key }.map { strdup("\($0.key)=\($0.value)") }
         envp.append(nil)
         defer { for p in argv + envp { free(p) } }
 
@@ -164,7 +187,20 @@ public final class SunucuSureci: @unchecked Sendable {
         }
         // Çocuğun uçlarını kapat; bizimkiler kalır.
         close(stdinBoru[0]); close(stdoutBoru[1]); close(stderrBoru[1])
+        if let fd = sirCocukFd {
+            close(fd)
+            sirCocukFd = nil
+        }
 
+        let sirSoketi = sirCifti?.uygulama
+        acilisSayaciniBaslat()
+        if let sirSoketi, let sirAraci {
+            Thread.detachNewThread { [weak self] in
+                sirSoketi.dongu(araci: sirAraci) { [weak self] isleniyor in
+                    self?.sirAraciIslemDurumu(isleniyor)
+                }
+            }
+        }
         okuyucular.enter(); okuyucular.enter()
         let stdoutFd = stdoutBoru[0], stderrFd = stderrBoru[0]
         Thread.detachNewThread { [self] in
@@ -179,10 +215,7 @@ public final class SunucuSureci: @unchecked Sendable {
             coz.bitir { satir in stderrSatiri(satir) }
             okuyucular.leave()
         }
-        Thread.detachNewThread { [self] in bekle(pid: pid) }
-
-        let sn = acilisSiniri.saniye
-        DispatchQueue.global().asyncAfter(deadline: .now() + sn) { [self] in acilisSiniriDoldu(sn: sn) }
+        Thread.detachNewThread { [self, pid] in bekle(pid: pid, sirSoketi: sirSoketi) }
     }
 
     private func baslatilamadi(_ satir: String, kod: Int32) {
@@ -213,7 +246,10 @@ public final class SunucuSureci: @unchecked Sendable {
         guard let b = belirtecSatiriCoz(satir) else { return }
         let c = kilit.withLock { () -> AsyncStream<SunucuOlayi>.Continuation? in
             if hazirVerildi || cikisGozlendi || durduruluyor { return nil }
+            if let baslangic = acilisBaslangici,
+               acilisButcesi.kalan(gecen: baslangic.duration(to: acilisSaati.now)) == .zero { return nil }
             hazirVerildi = true
+            acilisSayaciniKapat()
             return devam
         }
         c?.yield(.hazir(port: b.port, belirtec: b.belirtec))
@@ -231,7 +267,7 @@ public final class SunucuSureci: @unchecked Sendable {
 
     // MARK: bekleme / bitiş
 
-    private func bekle(pid: pid_t) {
+    private func bekle(pid: pid_t, sirSoketi: SirSoketi?) {
         // Önce toplamadan bekle (WNOWAIT): lider zombi iken pid yeniden kullanılamaz. Toplama ve "grup boş mu"
         // denetimi, sinyal gönderenlerle aynı kilit altında yapılır.
         var bilgi = siginfo_t()
@@ -245,9 +281,11 @@ public final class SunucuSureci: @unchecked Sendable {
                 break
             }
             cikisGozlendi = true
+            acilisSayaciniKapat()
             if kill(-pid, 0) == -1 && errno == ESRCH { pgidAktif = false }
             return pgidAktif
         }
+        sirSoketi?.kapat()
         let kod: Int32 = (durum & 0x7f) == 0 ? (durum >> 8) & 0xff : 128 + (durum & 0x7f)
         // Grupta artık varsa (sunucu zaten gitti) temizlenir; pgid canlı bırakılmaz.
         if artikVar { Task { await self.artiklariTemizle() } }
@@ -269,15 +307,56 @@ public final class SunucuSureci: @unchecked Sendable {
         c?.finish()
     }
 
-    private func acilisSiniriDoldu(sn: Double) {
-        let devamEt = kilit.withLock { () -> Bool in
-            if hazirVerildi || cikisGozlendi || bitti || durduruluyor { return false }
+    // MARK: açılış sayacı
+
+    private func acilisSayaciniBaslat() {
+        kilit.withLock {
+            guard !durduruluyor else { return }
+            let baslangic = acilisSaati.now
+            acilisBaslangici = baslangic
+            acilisSayaciniKur(son: baslangic.advanced(by: acilisButcesi.kalan(gecen: .zero)))
+        }
+    }
+
+    private func sirAraciIslemDurumu(_ isleniyor: Bool) {
+        kilit.withLock {
+            guard let baslangic = acilisBaslangici else { return }
+            let simdi = acilisSaati.now
+            let gecen = baslangic.duration(to: simdi)
+            guard acilisButcesi.kalan(gecen: gecen) > .zero else { return }
+            acilisButcesi.araciDurumuDegisti(isleniyor, gecen: gecen)
+            acilisSayaciniKur(son: simdi.advanced(by: acilisButcesi.kalan(gecen: gecen)))
+        }
+    }
+
+    /// Yalnız `kilit` tutulurken çağrılır.
+    private func acilisSayaciniKur(son: ContinuousClock.Instant) {
+        acilisSayaci?.cancel()
+        acilisSayaci = Task { [weak self] in
+            do { try await Task.sleep(until: son, clock: ContinuousClock()) } catch { return }
+            guard let self, self.acilisSiniriDoldu(son: son) else { return }
+            await self.durdur()
+        }
+    }
+
+    /// Yalnız `kilit` tutulurken çağrılır.
+    private func acilisSayaciniKapat() {
+        acilisBaslangici = nil
+        acilisSayaci?.cancel()
+        acilisSayaci = nil
+    }
+
+    private func acilisSiniriDoldu(son: ContinuousClock.Instant) -> Bool {
+        kilit.withLock {
+            // Süresi değişen ya da biten sayacın uyanması artık açılışı durdurmaz.
+            guard !Task.isCancelled, let baslangic = acilisBaslangici else { return false }
+            let sinir = baslangic.duration(to: son)
             durduruluyor = true   // bundan sonra gelen belirteç satırı düşer
-            zamanAsimiSatiri = "sunucu \(Int(sn.rounded())) sn \(zamanAsimiEki)"
+            zamanAsimiSatiri = "sunucu \(Int(sinir.saniye.rounded())) sn \(zamanAsimiEki)"
+            acilisBaslangici = nil
+            acilisSayaci = nil     // kapanış merdivenini yürütecek bu görevi iptal etme
             return true
         }
-        guard devamEt else { return }
-        Task { await self.durdur() }
     }
 
     // MARK: durdurma
@@ -329,7 +408,11 @@ public final class SunucuSureci: @unchecked Sendable {
 
     /// SIGINT → grup boşalana dek en çok `kibarSinir` → SIGTERM `terminSinir` → SIGKILL; sonra stdin borusu kapanır.
     public func durdur() async {
-        kilit.withLock { durduruluyor = true; aktifDurdur += 1 }
+        kilit.withLock {
+            durduruluyor = true
+            aktifDurdur += 1
+            acilisSayaciniKapat()
+        }
         defer { kilit.withLock { aktifDurdur -= 1 } }
         let sirasi: [(Int32, Duration)] = [(SIGINT, kibarSinir), (SIGTERM, terminSinir), (SIGKILL, .seconds(2))]
         for (sinyal, sinir) in sirasi {

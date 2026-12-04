@@ -268,6 +268,28 @@ struct KabukTestleri {
         #expect(acilisHatasiSiniflandir(kod: 1, stderr: ["bilinmeyen"]).tur == .diger)
     }
 
+    @Test func claude_sir_araci_hatalari_ve_ayar_dugmesi() {
+        let onEk = "Claude jetonu Anahtar Zinciri'nde yok"
+        let ornekler = [
+            ("\(onEk) (shorts-studyo.sir.claude); Shorts Stüdyo > Sırları taşı", true),
+            ("\(onEk): sır aracısı yok; Shorts Stüdyo uygulamasından aç", false),
+            ("\(onEk): erişilemedi (erisim_reddedildi)", false),
+            ("\(onEk): erişilemedi (araci_zaman_asimi)", false),
+        ]
+        for (mesaj, tasimaGerekli) in ornekler {
+            let satir = "arayuz: \(mesaj)"
+            let hata = acilisHatasiSiniflandir(kod: 1, stderr: [satir])
+            #expect(hata.tur == .ajanKosulu)
+            #expect(hata.ileti == satir)
+            #expect(hata.yenidenDenenebilir)
+            #expect(hata.sirAyariDugmesiGorunur(durdu: false, ayarAcilebilir: true) == tasimaGerekli)
+            #expect(!hata.sirAyariDugmesiGorunur(durdu: true, ayarAcilebilir: true))
+            #expect(!hata.sirAyariDugmesiGorunur(durdu: false, ayarAcilebilir: false))
+        }
+        let diger = AcilisHatasi(tur: .diger, ileti: "Sırları taşı")
+        #expect(!diger.sirAyariDugmesiGorunur(durdu: false, ayarAcilebilir: true))
+    }
+
     @Test func ajan_kosulu_satiri_sinirlanir_ve_denetim_karakterleri_atilir() {
         let uzun = "Claude jetonu Anahtar Zinciri'nde yok " + String(repeating: "x", count: 5000)
         let h = acilisHatasiSiniflandir(kod: 1, stderr: [uzun])

@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import OSLog
 import StudyoCekirdek
 
 /// Uygulama ömrü boyunca tek: açılış akışı (sunucu, modeller), ayarlar, palet ve çıkış durumu. Pencere kapansa da yaşar.
@@ -9,6 +10,7 @@ final class UygulamaModeli {
     let acilis: AcilisAkisi
     let ayarlar: AyarlarModeli
     let palet: PaletModeli
+    let sirGecisi: SirGecisiOturumu?
     var kenarSabit: Bool {
         get { ayarlar.kenarSabit }
         set { ayarlar.kenarSabit = newValue }
@@ -20,11 +22,13 @@ final class UygulamaModeli {
     var eylemHatasi: String?
     /// Ana pencere `@Environment(\.openSettings)` ile bağlar (macOS 14); bağlı değilse Ayarlar açılmaz.
     @ObservationIgnored var ayarAcici: (() -> Void)?
+    var sirlarIstendi = false
 
-    init(acilis: AcilisAkisi, ayarlar: AyarlarModeli) {
+    init(acilis: AcilisAkisi, ayarlar: AyarlarModeli, sirGecisi: SirGecisiOturumu? = nil) {
         self.acilis = acilis
         self.ayarlar = ayarlar
         self.palet = PaletModeli(acilis: acilis)
+        self.sirGecisi = sirGecisi
     }
 
     /// Üretim örneği: `Info.plist > StudyoDepo`, yoksa `STUDYO_DEPO`; ayarlar `UserDefaults.standard`'tan.
@@ -34,10 +38,21 @@ final class UygulamaModeli {
             ?? ortam["STUDYO_DEPO"].flatMap { $0.isEmpty ? nil : $0 }
         let depo = yol.map { URL(fileURLWithPath: $0) }
         let ayarlar = AyarlarModeli(ortam: ortam, defaults: .standard)
+        let gercek = sunucuKipiCoz(ortam) == .success(.motor) && ortam["ARAYUZ_TEST"] != "1"
+        let sirDeposu = gercek ? AnahtarZinciriDeposu() : nil
+        let sirAraci = sirDeposu.map { depo in
+            SirAraci(depo: depo) { olay in
+                Logger(subsystem: "local.shorts-studyo.ShortsStudyo", category: "sir-araci")
+                    .error("\(olay.description, privacy: .public)")
+            }
+        }
         let akis = AcilisAkisi(depo: depo, ortam: ortam, ayarlar: StudyoAyarlari.oku(.standard),
-                               surecUret: { SunucuSureci(komut: $0) }, istemciUret: { Istemci(taban: $0) },
+                               surecUret: { SunucuSureci(komut: $0, sirAraci: sirAraci) }, istemciUret: { Istemci(taban: $0) },
                                modelUret: { StudyoModeli(api: $0, taslaklar: $1, ayarlar: ayarlar) })
-        return UygulamaModeli(acilis: akis, ayarlar: ayarlar)
+        let gecis = sirDeposu.map { depo in
+            SirGecisiOturumu(gecis: SirGecisi(eski: depo, yeni: depo), ayarDosyasi: akis.motorAyarDosyasi)
+        }
+        return UygulamaModeli(acilis: akis, ayarlar: ayarlar, sirGecisi: gecis)
     }()
 
     var kilitli: Bool { acilis.model?.kilitli ?? false }
@@ -113,6 +128,11 @@ final class UygulamaModeli {
     func ayarlariAc() {
         NSApp.activate(ignoringOtherApps: true)
         ayarAcici?()
+    }
+
+    func sirAyarlariniAc() {
+        sirlarIstendi = true
+        ayarlariAc()
     }
 
     func calistir(_ eylem: PaletEylemi) {

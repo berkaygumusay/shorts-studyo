@@ -42,7 +42,13 @@ struct OnizlemeTestleri {
         #expect(Onizleme.ekranlar.contains("konu-secilemez-acik"))
     }
 
-    @Test(arguments: ["ayarlar", "ayarlar-gelismis", "ayarlar-ajan", "ayarlar-bakim", "ayarlar-temizle"])
+    @Test(arguments: ["acilis-eel-eski", "acilis-eel-iki", "acilis-eel-yarim", "acilis-sir-yok"])
+    func acilisHatasiOnizlemeleriKayitli(ad: String) {
+        #expect(Onizleme.ekranlar.contains(ad))
+        #expect(Onizleme.ayristir([ad, "a.png"])?.ad == ad)
+    }
+
+    @Test(arguments: ["ayarlar", "ayarlar-gelismis", "ayarlar-ajan", "ayarlar-bakim", "ayarlar-temizle", "ayarlar-sirlar"])
     func ayarlarOnizlemeleriKayitli(ad: String) throws {
         #expect(Onizleme.ekranlar.contains(ad))
         #expect(Onizleme.ayristir([ad, "a.png"])?.ad == ad)
@@ -50,6 +56,7 @@ struct OnizlemeTestleri {
         let sekme: AyarlarSekmesi = switch ad {
         case "ayarlar-ajan": .ajan
         case "ayarlar-bakim", "ayarlar-temizle": .bakim
+        case "ayarlar-sirlar": .sirlar
         default: .genel
         }
         #expect(ayarlar.sekme == sekme)

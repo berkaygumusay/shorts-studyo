@@ -3,7 +3,7 @@ import AppKit
 import StudyoCekirdek
 
 enum AyarlarSekmesi: CaseIterable, Hashable, Sendable {
-    case genel, ajan, bakim, youtube
+    case genel, ajan, bakim, youtube, sirlar
 
     var baslik: String {
         switch self {
@@ -11,6 +11,7 @@ enum AyarlarSekmesi: CaseIterable, Hashable, Sendable {
         case .ajan: return "Ajan"
         case .bakim: return "Bakım"
         case .youtube: return "YouTube"
+        case .sirlar: return "Sırlar"
         }
     }
 
@@ -20,6 +21,7 @@ enum AyarlarSekmesi: CaseIterable, Hashable, Sendable {
         case .ajan: return "sparkles"
         case .bakim: return "externaldrive"
         case .youtube: return "play.rectangle"
+        case .sirlar: return "key"
         }
     }
 }
@@ -39,6 +41,8 @@ struct AyarlarEkrani: View {
     var youtube: YoutubeAyarOturumu? = nil
     var youtubeIstegi: Binding<Bool> = .constant(false)
     var onizleme: AyarlarOnizlemeBaslangici? = nil
+    var sirGecisi: SirGecisiOturumu? = nil
+    var sirlarIstegi: Binding<Bool> = .constant(false)
     @State private var secim: AyarlarSekmesi = .genel
 
     private var gorunenAjan: AjanModelleriModeli? {
@@ -49,7 +53,7 @@ struct AyarlarEkrani: View {
     private var sekmeler: [AyarlarSekmesi] {
         AyarlarSekmesi.allCases.filter {
             switch $0 {
-            case .genel: return true
+            case .genel, .sirlar: return true
             case .ajan: return gorunenAjan != nil
             case .bakim: return bakim != nil
             case .youtube: return youtube != nil
@@ -67,6 +71,7 @@ struct AyarlarEkrani: View {
                     case .ajan: if let ajan = gorunenAjan { ajanSayfasi(ajan) }
                     case .bakim: if let bakim { bakimSayfasi(bakim) }
                     case .youtube: if let youtube { youtubeSayfasi(youtube) }
+                    case .sirlar: sirlar
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -93,11 +98,20 @@ struct AyarlarEkrani: View {
                         .tabItem { Label("YouTube", systemImage: "play.rectangle") }
                         .tag(AyarlarSekmesi.youtube)
                     }
+                    sirlar
+                        .tabItem { Label { Text(verbatim: "Sırlar") } icon: { Image(systemName: "key") } }
+                        .tag(AyarlarSekmesi.sirlar)
                 }
                 .onChange(of: youtubeIstegi.wrappedValue && youtube != nil, initial: true) { _, istendi in
                     if istendi {
                         secim = .youtube
                         youtubeIstegi.wrappedValue = false
+                    }
+                }
+                .onChange(of: sirlarIstegi.wrappedValue, initial: true) { _, istendi in
+                    if istendi {
+                        secim = .sirlar
+                        sirlarIstegi.wrappedValue = false
                     }
                 }
                 .onChange(of: sekmeler) { _, yeni in
@@ -115,6 +129,10 @@ struct AyarlarEkrani: View {
 
     private var genel: some View {
         AyarlarGenelSayfasi(ayarlar: ayarlar, oturum: uretim, gelismisAcik: onizleme?.gelismisAcik ?? false)
+    }
+
+    private var sirlar: some View {
+        SirlarAyari(oturum: sirGecisi, onizleme: onizleme != nil)
     }
 
     private func ajanSayfasi(_ model: AjanModelleriModeli) -> some View {
@@ -582,6 +600,7 @@ struct AyarlarSahnesi: View {
         let youtubeKimligi = model.flatMap { $0.yetenek("uygulamadan_yukle") ? ObjectIdentifier($0) : nil }
         let youtubeIstegi = Binding(get: { model?.youtubeAyarlariIstendi == true },
                                     set: { model?.youtubeAyarlariIstendi = $0 })
+        let sirlarIstegi = Binding(get: { uygulama.sirlarIstendi }, set: { uygulama.sirlarIstendi = $0 })
         let bakimKimligi = model.map {
             BakimOkumaKimligi(model: ObjectIdentifier($0), yetenekli: $0.kanalHazir && $0.yetenek("bakim"), kanalNesli: $0.kanalNesli)
         }
@@ -593,7 +612,7 @@ struct AyarlarSahnesi: View {
                       uretim: uretim?.model == uretimKimligi?.model ? uretim?.oturum : nil,
                       bakim: bakim?.kimlik == bakimKimligi ? bakim?.oturum : nil,
                       youtube: youtube?.model == youtubeKimligi ? youtube?.oturum : nil,
-                      youtubeIstegi: youtubeIstegi)
+                      youtubeIstegi: youtubeIstegi, sirGecisi: uygulama.sirGecisi, sirlarIstegi: sirlarIstegi)
             .task(id: uygulama.acilis.ajanModelleri.map { ObjectIdentifier($0) }) {
                 await uygulama.acilis.ajanModelleri?.yukle()
             }

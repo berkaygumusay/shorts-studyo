@@ -6,6 +6,7 @@ struct SunucuAcilamadi: View {
     let hata: AcilisHatasi
     let durdu: Bool
     let yenidenDene: Bool
+    var sirAyariniAc: (() -> Void)? = nil
     let eylem: () -> Void
 
     var body: some View {
@@ -65,10 +66,18 @@ struct SunucuAcilamadi: View {
                     .overlay { RoundedRectangle(cornerRadius: Tema.Kose.kontrol).strokeBorder(Tema.cizgiBelirgin, lineWidth: 1) }
                 }
             }
-            if yenidenDene {
-                Button(action: eylem) { Text(verbatim: "Yeniden dene") }
-                    .dugme(.birincil, .orta)
-                    .keyboardShortcut(.defaultAction)
+            if yenidenDene || sirAyariniAc != nil {
+                HStack(spacing: Tema.Bosluk.m) {
+                    if yenidenDene {
+                        Button(action: eylem) { Text(verbatim: "Yeniden dene") }
+                            .dugme(.birincil, .orta)
+                            .keyboardShortcut(.defaultAction)
+                    }
+                    if let sirAyariniAc {
+                        Button(action: sirAyariniAc) { Text(verbatim: "Sırlar ayarını aç") }
+                            .dugme(.ikincil, .orta)
+                    }
+                }
             }
         }
         .padding(Tema.Bosluk.xxl).frame(maxWidth: 620, alignment: .leading)

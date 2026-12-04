@@ -71,6 +71,66 @@ func gecici(_ ad: String) -> String {
 @Suite(.serialized) struct SunucuSureciTestleri {
     static let belirtec = String(repeating: "0123456789abcdef", count: 4)
 
+    @Test(arguments: [true, false]) func bekci_yalniz_bagli_sir_soketini_cocuga_gecirir(araciVar: Bool) async {
+        let betik = araciVar ? #"""
+        [ "$STUDYO_SIR_FD" = 4 ] || exit 40
+        printf '%s\n' '{"v":1,"kimlik":"bekci","islem":"oku","sir":"claude"}' >&4 || exit 41
+        IFS= read -r -t 3 yanit <&4 || exit 42
+        [[ "$yanit" == *'"yok"'* && "$yanit" == *'"bekci"'* ]] || exit 43
+        """# : #"""
+        [ -z "${STUDYO_SIR_FD+x}" ] || exit 44
+        if ( : <&4 ) 2>/dev/null; then exit 45; fi
+        """#
+        let komut = SunucuKomutu(calistirilabilir: URL(fileURLWithPath: "/bin/bash"),
+                                 argumanlar: [bekciYolu(), "/bin/bash", "-c", betik],
+                                 ortam: ["STUDYO_SIR_FD": "9"], dizin: URL(fileURLWithPath: NSTemporaryDirectory()))
+        let araci = araciVar ? SirAraci(depo: BellekSirDeposu()) : nil
+        let sunucu = SunucuSureci(komut: komut, kibarSinir: .seconds(1), terminSinir: .seconds(1), sirAraci: araci)
+        let kutu = OlayKutusu()
+        kutu.tuket(sunucu.baslat())
+        await temizlikliCalistir(sunucu) {
+            #expect(await kutu.bekle(6) { kutu.bitti })
+            #expect(kutu.cikti?.kod == 0)
+        }
+    }
+
+    @Test func bekci_izleyicisinin_uykusu_sir_kanalini_devralmaz() async throws {
+        let dizin = URL(fileURLWithPath: gecici("bekci-izleyici"), isDirectory: true)
+        try FileManager.default.createDirectory(at: dizin, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: dizin) }
+        let uyku = dizin.appendingPathComponent("sleep")
+        let sonuc = dizin.appendingPathComponent("sonuc")
+        try Data(#"""
+        #!/bin/bash
+        if ( : <&4 ) 2>/dev/null || [ -n "${STUDYO_SIR_FD+x}" ]; then
+          printf 'sizinti' > "$BEKCI_TEST_SONUC"
+        else
+          printf 'temiz' > "$BEKCI_TEST_SONUC"
+        fi
+        exec /bin/sleep "$@"
+        """#.utf8).write(to: uyku)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: uyku.path)
+        let betik = """
+        trap '' TERM
+        echo http://127.0.0.1:4317/?b=\(Self.belirtec)
+        while :; do /bin/sleep 0.2; done
+        """
+        let komut = SunucuKomutu(calistirilabilir: URL(fileURLWithPath: "/bin/bash"),
+                                 argumanlar: [bekciYolu(), "/bin/bash", "-c", betik],
+                                 ortam: ["PATH": "\(dizin.path):/usr/bin:/bin", "BEKCI_TEST_SONUC": sonuc.path,
+                                         "STUDYO_BEKCI_KILL_SN": "1"], dizin: dizin)
+        let sunucu = SunucuSureci(komut: komut, kibarSinir: .seconds(1), terminSinir: .seconds(1),
+                                  sirAraci: SirAraci(depo: BellekSirDeposu()))
+        let kutu = OlayKutusu()
+        kutu.tuket(sunucu.baslat())
+        try await temizlikliCalistir(sunucu) {
+            try #require(await kutu.bekle(6) { kutu.hazir != nil })
+            sunucu.stdinKapat()
+            try #require(await kutu.bekle(6) { kutu.bitti })
+            #expect(try String(contentsOf: sonuc, encoding: .utf8) == "temiz")
+        }
+    }
+
     @Test func hazir_olayi_ve_belirtec_tutulmaz() async throws {
         let s = SunucuSureci(komut: sahteKomut("sahte-sunucu.sh", ["hazir"]), kibarSinir: .seconds(1), terminSinir: .seconds(1))
         let kutu = OlayKutusu()

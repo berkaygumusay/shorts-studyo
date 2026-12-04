@@ -7,11 +7,12 @@ import Testing
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .appendingPathComponent("Sources")
 
-    static func dosyalar() throws -> [(ad: String, metin: String)] {
+    static func dosyalar() throws -> [(ad: String, metin: String, yol: String)] {
         let sayac = try #require(FileManager.default.enumerator(at: kaynaklar, includingPropertiesForKeys: nil))
-        var cikti: [(String, String)] = []
+        var cikti: [(String, String, String)] = []
         for case let url as URL in sayac where url.pathExtension == "swift" {
-            cikti.append((url.lastPathComponent, try String(contentsOf: url, encoding: .utf8)))
+            let yol = String(url.path.dropFirst(kaynaklar.path.count + 1))
+            cikti.append((url.lastPathComponent, try String(contentsOf: url, encoding: .utf8), yol))
         }
         return cikti
     }
@@ -33,12 +34,18 @@ import Testing
     /// Yazma (`set`/`setValue(forKey:)`/`removeObject`/`register(defaults:)`) yalnız burada, izinli anahtarlarla.
     static let yazanDosya = "StudyoAyarlari.swift"
     static let izinliAnahtarlar: Set<String> = ["port", "kenarSabit", "seciliKanal"]
+    static let anahtarZinciriDosyasi = "StudyoCekirdek/AnahtarZinciriDeposu.swift"
 
     /// Ayar hattı kuralının ihlalleri (boş = temiz).
-    static func depoIhlalleri(ad: String, metin: String) -> [String] {
+    static func depoIhlalleri(ad: String, metin: String, yol: String? = nil) -> [String] {
         let kod = Self.kod(metin)
         var ihlal: [String] = []
-        for yasak in ["@AppStorage", "@SceneStorage", "SecItem", "CFPreferences"] where kod.contains(yasak) { ihlal.append("yasak: \(yasak)") }
+        for yasak in ["@AppStorage", "@SceneStorage", "CFPreferences"] where kod.contains(yasak) { ihlal.append("yasak: \(yasak)") }
+        if yol != anahtarZinciriDosyasi {
+            for yasak in ["SecItem", "SecKeychain", "SecAccess", "SecACL", "SecTrustedApplication"] where kod.contains(yasak) {
+                ihlal.append("yasak: \(yasak)")
+            }
+        }
         if kod.contains("UserDefaults"), !Self.userDefaultsDosyalari.contains(ad) { ihlal.append("UserDefaults ayar hattı dışında") }
         if !Self.eslesmeler(#"(?<![A-Za-z0-9_])(\.standard)\b"#, kod).isEmpty, !Self.standardDosyalari.contains(ad) { ihlal.append(".standard ayar hattı dışında") }
         if ad != Self.yazanDosya {
@@ -52,14 +59,14 @@ import Testing
     @Test func kaynakta_markdown_yorumu_yok() throws {
         let d = try Self.dosyalar()
         #expect(d.count > 10)
-        for (ad, metin) in d {
+        for (ad, metin, _) in d {
             #expect(!metin.contains("AttributedString(markdown"), "\(ad): markdown yorumu")
             #expect(!metin.contains("LocalizedStringKey("), "\(ad): LocalizedStringKey")
         }
     }
 
     @Test func kanalKimligiVeDepoKurulumuKaynagaGomulmez() throws {
-        for (ad, metin) in try Self.dosyalar() {
+        for (ad, metin, _) in try Self.dosyalar() {
             for yasak in ["Easter Egg Lab", "Before It Drops", "Plak Arkası", "@eastereggLab", "@easteregg_lab", "@plak.arkasi"] {
                 #expect(metin.range(of: yasak, options: .caseInsensitive) == nil, "\(ad): \(yasak)")
             }
@@ -77,7 +84,10 @@ import Testing
 
     @Test func kalici_depo_yalniz_ayar_hattinda() throws {
         let d = try Self.dosyalar()
-        for (ad, metin) in d { #expect(Self.depoIhlalleri(ad: ad, metin: metin).isEmpty, "\(ad): \(Self.depoIhlalleri(ad: ad, metin: metin))") }
+        for (ad, metin, yol) in d {
+            let ihlaller = Self.depoIhlalleri(ad: ad, metin: metin, yol: yol)
+            #expect(ihlaller.isEmpty, "\(yol): \(ihlaller)")
+        }
         // Hat gerçekten var (tarayıcı boşa dönmüyor).
         #expect(d.contains { $0.ad == "StudyoAyarlari.swift" && Self.kod($0.metin).contains("UserDefaults") })
         // Bu dosya yalnız yorumunda UserDefaults'tan söz eder; kod taramasında görünmemelidir.
@@ -176,6 +186,21 @@ import Testing
             ("StudyoAyarlari.swift", "d.set(port, forKey: Anahtar.port)"),
         ]
         for (ad, metin) in temiz { #expect(Self.depoIhlalleri(ad: ad, metin: metin).isEmpty, "\(ad): \(metin)") }
+    }
+
+    @Test func anahtar_zinciri_istisnasi_tam_yol_ile_sinirli() throws {
+        let depo = try #require(try Self.dosyalar().first { $0.yol == Self.anahtarZinciriDosyasi })
+        #expect(Self.kod(depo.metin).contains("SecItemAdd"))
+        let ornek = "SecItemAdd(sorgu, nil)"
+        #expect(Self.depoIhlalleri(ad: depo.ad, metin: ornek, yol: depo.yol).isEmpty)
+        #expect(!Self.depoIhlalleri(ad: depo.ad, metin: ornek).isEmpty)
+        #expect(!Self.depoIhlalleri(ad: depo.ad, metin: ornek, yol: "ShortsStudyo/\(depo.ad)").isEmpty)
+        #expect(!Self.depoIhlalleri(ad: "Baska.swift", metin: ornek, yol: "StudyoCekirdek/Baska.swift").isEmpty)
+        for cagri in ["SecKeychainOpen(yol, &zincir)", "SecAccessCreate(ad, liste, &erisim)",
+                      "SecACLCopyContents(acl, &liste, &ad, &secici)",
+                      "SecTrustedApplicationCreateFromPath(nil, &uygulama)"] {
+            #expect(!Self.depoIhlalleri(ad: "Baska.swift", metin: cagri, yol: "StudyoCekirdek/Baska.swift").isEmpty)
+        }
     }
 
     static func eslesmeler(_ desen: String, _ metin: String) -> [String] {

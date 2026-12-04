@@ -28,15 +28,17 @@ struct CocukOrtamiTestleri {
     }
 
     @Test func sunucu_ortami_ve_sirlar() {
-        // Süreçte sır olsa bile çocuğa geçmez: jetonu sunucu kendisi Anahtar Zinciri'nden okur.
+        // Süreçte sır ya da sahte fd bildirim anahtarı olsa bile çocuğa geçmez.
         let surec = ["HOME": "/Users/ben", "USER": "ben", "LOGNAME": "ben", "ANTHROPIC_API_KEY": "gizli", "CLAUDE_CODE_OAUTH_TOKEN": "gizli",
-                     "CARTESIA_API_KEY": "gizli", "ANTHROPIC_AUTH_TOKEN": "gizli"]
+                     "CARTESIA_API_KEY": "gizli", "ANTHROPIC_AUTH_TOKEN": "gizli", "STUDYO_SIR_FD": "9"]
         let o = ortam(surec)
         #expect(o["HOME"] == "/Users/ben" && o["USER"] == "ben" && o["LOGNAME"] == "ben")
         #expect(o["PATH"]?.contains("/usr/bin") == true && o["PATH"]?.contains("/opt/homebrew/bin") == true)
         #expect(o["ARAYUZ_TEST"] == nil, "test kipi kendiliğinden açılmaz; gerçek ajan onu reddeder")
         for ad in ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "CARTESIA_API_KEY", "ANTHROPIC_AUTH_TOKEN"] { #expect(o[ad] == nil, "\(ad)") }
         #expect(!o.values.contains("gizli"))
+        #expect(o["STUDYO_SIR_FD"] == nil)
+        #expect(ortam(surec, kip: .duman)["STUDYO_SIR_FD"] == nil)
         // HOME eksikse ev dizini verilir
         #expect(ortam([:])["HOME"] == "/Users/ben")
     }
@@ -111,10 +113,10 @@ struct CocukOrtamiTestleri {
 
     @Test func komutlar() {
         let depo = URL(fileURLWithPath: "/depo/x")
-        let m = SunucuKomutu.motor(depo: depo, ortam: ["A": "b"])
+        let m = SunucuKomutu.motor(depo: depo, ortam: ["A": "b", "MOTOR_DEPO": "../veri", "MOTOR_ISLER": "/isler"])
         #expect(m.calistirilabilir.path == "/bin/bash")
         #expect(m.argumanlar == ["/depo/x/masaustu/sunucu-bekcisi.sh", "/depo/x/motor.sh", "arayuz"])
-        #expect(m.ortam == ["A": "b"])
+        #expect(m.ortam == ["A": "b", "MOTOR_DEPO": "../veri", "MOTOR_ISLER": "/isler"])
         #expect(m.dizin.path == "/depo/x")
         let d = SunucuKomutu.duman(depo: depo, ortam: [:])
         #expect(d.argumanlar == ["/depo/x/masaustu/sunucu-bekcisi.sh", "npm", "--prefix", "/depo/x/arayuz", "run", "duman:sunucu"])
