@@ -34,7 +34,7 @@ import { sunucuyuKur } from "./sunucu.js";
 import { kanallariOku } from "./kanallar.js";
 import { OyunSemasi } from "./tipler.js";
 import { Todolar } from "./todolar.js";
-import { diskBosGbOku, gercekYol, kokleriCoz, motorAraclariniCoz, motorOrtami, motorYolDizinleri, type Kokler } from "./yollar.js";
+import { diskBosGbOku, eelYerlesiminiDogrula, gercekYol, izinKoku, kokleriCoz, markaKoku, motorAraclariniCoz, motorOrtami, motorYolDizinleri, type Kokler } from "./yollar.js";
 import { isYuklemesi, yuklemeKaydiYolu, yuklemeleriOku, yuklemeTemizligiAcik } from "./yukleme.js";
 import { YoutubeYukleme } from "./youtube/yukle.js";
 
@@ -347,6 +347,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
   if (tur !== "" && tur !== "gercek") throw new Error("sahte ajan kipi kaldırıldı; ARAYUZ_AJAN ortam değişkenini kaldırın (yalnız gerçek ajan vardır ve Claude aboneliğinden harcar)");
   const port = portCoz(env);
   const k = kokleriCoz(env);
+  eelYerlesiminiDogrula(k, env);
   // Ajan enjekte edilmediyse (üretimin tek yolu) gerçek ajan ön koşulları kilitten ÖNCE denetlenir: reddedilen başlangıç kilit bırakmaz.
   const onKosul =
     o.ajan === undefined
@@ -358,6 +359,8 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
   // Yarıda işaretleme diske yazar: önce tek örnek olduğumuz kesinleşmeli.
   const birak = kilitAl(k);
   try {
+    // İlk denetim ile kilidin alınması arasında taşıma başlamış olabilir.
+    eelYerlesiminiDogrula(k, env);
     kaliciKilitDenetle(k);
     // Artık süreç temizliği (çöken önceki sunucunun ajan/motor grupları): tek örnek kilidi alındıktan sonra, yarıda
     // işaretlemeden ÖNCE; işaretleme sürerken eski bir grup iş dizinlerine yazmaya devam edemez. Enjekte ajan ya da
@@ -445,7 +448,7 @@ export function uygulamaKur(o: UygulamaOrtami): Uygulama {
         sinirlar: ayar.ajan.sinirlar,
         modeller,
         kilitle: (n) => butunluk.kilitle(n),
-        korunanKokler: [k.depo, k.isler, k.kuyruk, k.inceleme, k.kesif, k.islenen, hazirlik],
+        korunanKokler: [k.depo, ...kokKorunanlari(k), izinKoku(k), markaKoku(k), hazirlik],
       });
     }
     const yayin = new OlayYayini();

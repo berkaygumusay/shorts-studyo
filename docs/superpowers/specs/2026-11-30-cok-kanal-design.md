@@ -14,7 +14,7 @@ Shorts Stüdyo tek kanallı (Easter Egg Lab) bir sistemden, birden çok dikey vi
 
 ## Kanal yapısı
 - Her kanalın çalışma klasörü `kanallar/<kanal>/`. İçinde `kanal.json` (ad, @kullanıcı adı, platformlar, dil, üretim türü, marka, stil), işler, paketler ve marka dosyaları var. İşler ve paketler git'e girmez.
-- Easter Egg Lab'in bugünkü `ayar.json`, `marka/`, `isler/`, `inceleme/` vb. dosyaları `kanallar/easter-egg-lab/` altına taşınır.
+- Easter Egg Lab'in `marka/`, `isler/`, `inceleme/` ve diğer kanal verileri `kanallar/easter-egg-lab/` altına taşınır. `ayar.json` kökte kalır ve ayrı bir adımda bölünür. `arsiv/` kökte kalır.
 - Sunucu her istekte kanalı bilir. Uygulamanın üst çubuğunda hesap değiştirici olur; kanal adı ve logosu yalnız `kanal.json`'dan okunur.
 - İki üretim türü:
   - **Kesit:** bugünkü motor (`motor.sh`, `bin/`, `montaj/`).
@@ -99,6 +99,7 @@ Shorts Stüdyo tek kanallı (Easter Egg Lab) bir sistemden, birden çok dikey vi
 - Testler ağa çıkmaz, ücretli çağrı yapmaz ve pencere açmaz.
 
 ## Sıralama değişti (2 Ara, ana oturum kararı)
-- Easter Egg Lab dosyalarının `kanallar/easter-egg-lab/` altına fiziksel taşınması ilk adımda YAPILMAZ. `kanal.json > kesit.kokler` bugünkü kökleri gösterir; taşıma ayrı ve geri alınabilir bir adım olarak listede.
+- İlk dilimde Easter Egg Lab verisi eski köklerde kaldı. `kanal.json > kesit.kokler` önce bu kökleri gösterdi ve taşıma ayrı, geri alınabilir bir adım olarak planlandı.
+- 4 Ara, EEL-T: kod tamamlandı, veri taşıması bekliyor. Varsayılan kökler artık kanal klasöründedir. Gerçek veri taşıması `bin/eel_tasi.py` ile ayrı bir adımda yapılır.
 - Önce Before It Drops akışı; Plak Arkası'nın Stüdyo akışı sonraki adım.
 - "Öner" ve araştırma ajanlarına yalnız okuma web izni (kullanıcı kararı); öteki ajan adımları internetsiz.

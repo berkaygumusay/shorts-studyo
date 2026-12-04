@@ -7,6 +7,7 @@ description: GTA 6 easter egg Shorts motorunu çalıştırır - yeni keşfedilen
 
 <!-- MOTOR_KOKU -->Motor kökü: bu deponun kökü (`motor.sh`, `AGENTS.md`, `README.md` aynı dizinde). Komutları orada çalıştır.
 Bu skill yalnız yön verir; komutların ve kuralların doğrusu motorun içindedir. Başlamadan `README.md`'yi oku.
+EEL veri kökleri varsayılan olarak `kanallar/easter-egg-lab/` altındadır. Aşağıdaki `isler/`, `kuyruk/`, `inceleme/` ve `izin/` yolları bu köklere göre kısaltılmıştır. Etkin yolu `python3 bin/oyun.py yol <kök>` ile bul.
 İnsan için tek arayüz native macOS uygulamasıdır: `./motor.sh masaustu` (sunucuyu kendisi başlatır; ajan bunu açmaz, insan kapılarını tıklamaz).
 
 **Oyun:** işin oyunu `isler/<iş>/is.json > oyun`'dan gelir (`topla --aday` yazar); kurgu ajanı bunu `cekimler.json > ayar.oyun`'a {ad, kisa_ad, takma_adlar, yayinci} olarak kopyalar. İkisi farklıysa `is.json` kazanır (kontrol, render, paket, izin onu okur). İkisi de yoksa varsayılan GTA 6 (ad "GTA 6", takma ad "GTA VI", yayıncı Rockstar Games). `<OYUN>` = bu çözülmüş oyun. Metinlerdeki "GTA 6" geçen yerler örnek ya da varsayılandır.

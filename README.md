@@ -18,7 +18,7 @@ flowchart LR
   C --> W["Agent writes<br/>script + edit plan"]
   W --> R["Render 9:16<br/>captions · cards · music"]
   R --> K{"Rule check<br/>(kontrol.py)"}
-  K -- pass --> P["Review package<br/>inceleme/"]
+  K -- pass --> P["Review package<br/>kanallar/easter-egg-lab/inceleme/"]
   K -- fail --> W
 ```
 
@@ -51,6 +51,10 @@ git clone https://github.com/berkaygumusay/shorts-studyo && cd shorts-studyo
 
 Transcription is bundled (`bin/transkript.py`, faster-whisper). It uses an NVIDIA GPU when one is present and the CPU otherwise.
 
+## Existing Easter Egg Lab data
+
+The default data roots are under `kanallar/easter-egg-lab/`. Close Shorts Stüdyo and stop the scheduler before migrating an existing checkout. From the repository root, run `python3 bin/eel_tasi.py --kuru` and review its output before running `python3 bin/eel_tasi.py --uygula`. The migration manifest supports `python3 bin/eel_tasi.py --geri` as long as the migrated data is unchanged. Resolve active roots with `python3 bin/oyun.py yol <root>`.
+
 ## Use it with your agent
 
 Open the folder in your agent and say **"run the GTA 6 easter egg Shorts engine"** (or "find new GTA 6 easter eggs"). All three load the skill from the repo:
@@ -63,19 +67,19 @@ Open the folder in your agent and say **"run the GTA 6 easter egg Shorts engine"
 
 Want it from any folder? `./ajan-kur.sh all` copies the skill to `~/.claude/skills`, `~/.codex/skills` and `~/.gemini/config/skills`. `./ajan-kur.sh all --kaldir` removes only what it installed.
 
-Text-to-speech: `./motor.sh seslendir <job>` uses Cartesia (the key comes from the macOS Keychain or `CARTESIA_API_KEY`). Anything else that produces `isler/<job>/ses/anlatim/ham.mp3` works too; add your own TTS with `claude mcp add`, `codex mcp add` or `agy mcp add`.
+Text-to-speech: `./motor.sh seslendir <job>` uses Cartesia (the key comes from the macOS Keychain or `CARTESIA_API_KEY`). Anything else that produces `kanallar/easter-egg-lab/isler/<job>/ses/anlatim/ham.mp3` works too; add your own TTS with `claude mcp add`, `codex mcp add` or `agy mcp add`.
 
 ## Run it by hand
 
 ```sh
-./motor.sh tara                    # scan for new easter eggs       -> kuyruk/TARAMA-*.md
-./motor.sh dogrula                 # two-source rule                 -> kuyruk/ONAY.md
+./motor.sh tara                    # scan for new easter eggs       -> kanallar/easter-egg-lab/kuyruk/TARAMA-*.md
+./motor.sh dogrula                 # two-source rule                 -> kanallar/easter-egg-lab/kuyruk/ONAY.md
 ./motor.sh onayla <candidate_id>   # YOU approve
 ./motor.sh topla <job> <candidate_id>   # download, credits, transcript, frame sheets
 #   agent: istemler/yaz.md (script) -> TTS -> istemler/kurgu.md (cekimler.json)
 ./motor.sh sik <job>               # tighten narration to ~3.5 words/s
 ./motor.sh zaman <job>             # word timings
-./motor.sh bitir <job>             # render + rule check + package  -> inceleme/<date>-<job>/
+./motor.sh bitir <job>             # render + rule check + package  -> kanallar/easter-egg-lab/inceleme/<date>-<job>/
 ./motor.sh muzik-gecici <job>      # placeholder music bed, marked temporary (swap for licensed music before publishing)
 ```
 
@@ -85,7 +89,7 @@ GTA 6 is the default. For another game, scan with a game name and a content type
 
 ```sh
 ./motor.sh tara --oyun "<game>" [--kisa-ad X] [--takma X] [--yayinci X] --tur easter-egg
-./motor.sh dogrula --oyun "<game>"    # queue: kuyruk/<game-slug>/, ids: <game-slug>--<topic>
+./motor.sh dogrula --oyun "<game>"    # queue: kanallar/easter-egg-lab/kuyruk/<game-slug>/, ids: <game-slug>--<topic>
 ```
 
 Set `ayar.oyun` ({ad, kisa_ad, takma_adlar, yayinci}) in the job's `cekimler.json`: the hook must name the game in its first sentence, the top band reads `<TOPIC> IN <SHORT NAME>?` (`--kisa-ad` only affects the band; `<game-slug>` is the lowercase ASCII slug of the full `--oyun` name, e.g. `red-dead-redemption-2`), and the "Not affiliated with …" line follows the publisher. Without `ayar.oyun` everything behaves as GTA 6.
@@ -133,7 +137,7 @@ The [reference](docs/REFERANS.md#zamanlayıcı-varsayılan-kapalı) covers insta
 | [Reference: commands, rules, cekimler.json, style, host mode](docs/REFERANS.md) | Turkish |
 | [Agent skill](.agents/skills/gta6-easteregg-shorts/SKILL.md) | Turkish |
 | [Step prompts](istemler/) | Turkish |
-| [Permission request template](izin/SABLON.md) | English messages, Turkish notes |
+| [Permission request template](kanallar/easter-egg-lab/izin/SABLON.md) | English messages, Turkish notes |
 
 ## License and issues
 

@@ -172,10 +172,10 @@ it("iş önizlemesi yalnız mevcut dizinleri ölçer ve kilitliyken de hiçbir �
   expect(g).toEqual({
     ad: AD, baslik: "Eski başlık",
     ogeler: expect.arrayContaining([
-      { yol: "isler/film", tur: "dizin", boyut: isBoyutu },
-      { yol: "isler/film-v-1", tur: "dizin", boyut: 4 },
-      { yol: "inceleme/2026-11-30-film", tur: "dizin", boyut: 5 },
-      { yol: "inceleme/2026-11-29-film", tur: "dizin", boyut: 5 },
+      { yol: "kanallar/easter-egg-lab/isler/film", tur: "dizin", boyut: isBoyutu },
+      { yol: "kanallar/easter-egg-lab/isler/film-v-1", tur: "dizin", boyut: 4 },
+      { yol: "kanallar/easter-egg-lab/inceleme/2026-11-30-film", tur: "dizin", boyut: 5 },
+      { yol: "kanallar/easter-egg-lab/inceleme/2026-11-29-film", tur: "dizin", boyut: 5 },
     ]),
     toplam_bayt: isBoyutu + 14, paket_var: true,
     uyari: [YOUTUBE_UYARISI, "Keşif kaydı silinmez", "Bu konu taramada yeniden önerilmez (bitmiş iş)"],
@@ -351,7 +351,7 @@ it("bağımsız paketin önizlemesi ve silinmesi çalışır", async () => {
   const r = await iste(PAKET_UCU + "/silme-onizleme");
   expect(r.status).toBe(200);
   expect(await r.json()).toEqual({
-    kimlik: KIMLIK, ad: AD, ogeler: [{ yol: `inceleme/${KIMLIK}`, tur: "dizin", boyut: 5 }],
+    kimlik: KIMLIK, ad: AD, ogeler: [{ yol: `kanallar/easter-egg-lab/inceleme/${KIMLIK}`, tur: "dizin", boyut: 5 }],
     toplam_bayt: 5, uyari: [YOUTUBE_UYARISI],
   });
   await hata(await iste(PAKET_UCU + "/sil", { onay: KIMLIK + " " }), 400, "onay_tutmadi");

@@ -13,7 +13,10 @@ export const KESIT: KesitKanali = {
   platformlar: ["youtube-shorts"], dil: "en", diller: ["en"], uretim_turu: "kesit",
   marka: { logo: null, renkler: {} },
   yayin: { youtube_kanal_kimligi: null, sabit_hashtag: [], kategori: "20", cocuklara_ozel: false },
-  kesit: { kokler: { isler: "isler", inceleme: "inceleme", kuyruk: "kuyruk", kesif: "kesif", islenen: "islenen.jsonl" } },
+  kesit: { kokler: {
+    isler: "kanallar/easter-egg-lab/isler", inceleme: "kanallar/easter-egg-lab/inceleme",
+    kuyruk: "kanallar/easter-egg-lab/kuyruk", kesif: "kanallar/easter-egg-lab/kesif", islenen: "kanallar/easter-egg-lab/islenen.jsonl",
+  } },
 };
 
 export function kesitKanaliYaz(depo: string, ek: Partial<KesitKanali> = {}): void {

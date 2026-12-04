@@ -470,6 +470,7 @@ def test_motor_sik_esleme_yalniz_bayrak_aciksa(tmp_path, ortam, ayar, beklenen):
     shutil.copy2(DEPO / "motor.sh", motor)
     (tmp_path / "ayar.json").write_text(json.dumps({"seslendir": {"cartesia": {"kelime_zamani": ayar}}}))
     (tmp_path / "bin").mkdir()
+    shutil.copy2(BIN / "oyun.py", tmp_path / "bin/oyun.py")
     shutil.copy2(BIN / "sesi_sik.py", tmp_path / "bin/sesi_sik.py")
     uv = tmp_path / "uv"
     uv.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$SAHTE_UV_LOG"\n')

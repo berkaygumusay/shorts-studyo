@@ -61,7 +61,7 @@ Sözleşme: `docs/api-v3.md` §4.24 Plak Arkası (B12, `plak_arkasi`).
 - Bütünlük kapısı: ajan çalışırken korunan yollarda değişiklik → kalıcı kilit; kilitliyken hiçbir motor süreci başlamaz.
 - Kontrol kuralını erken uygulayan "ön kapılar" ücretli sesten önce; kontrol turu bütçesini yemez.
 - Render önbelleği + taslak önizleme (VideoToolbox yalnız taslak; teslim libx264).
-- Bakım temizliği yalnız seçilen bitmiş işlerin `kaynak/` ve `ara/` klasörleri; `inceleme/` paketleri asla.
+- Bakım temizliği yalnız seçilen bitmiş işlerin `kaynak/` ve `ara/` klasörleri; `kanallar/easter-egg-lab/inceleme/` paketleri asla.
 - Kanca varyantı: her biri ayrı ücretli tıklama, tek çağrı; ana video değişince "eski".
 
 ## Kod üretimi

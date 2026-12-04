@@ -7,7 +7,7 @@ import { AjanModelleri } from "../src/ajan-modelleri.js";
 import { Butunluk } from "../src/butunluk.js";
 import { Motor } from "../src/motor.js";
 import { Oturum } from "../src/oturum.js";
-import { yayinAyristir } from "../src/paketler.js";
+import { izinKayitlariOku, yayinAyristir } from "../src/paketler.js";
 import { OlayYayini, Sira } from "../src/sira.js";
 import { sunucuyuKur, type IsArayuzu, type KesifArayuzu } from "../src/sunucu.js";
 import type { IsKaydi } from "../src/tipler.js";
@@ -24,6 +24,33 @@ let kilitli: boolean;
 let butunluk: Butunluk | null;
 let uygulamaIsleri: Record<string, Partial<IsKaydi>>;
 let app: ReturnType<typeof sunucuyuKur>;
+
+describe("EEL izin defteri", () => {
+  const url = "https://example.test/klip";
+  function izinYaz(dizin: string, cevap: string): void {
+    fs.mkdirSync(dizin, { recursive: true });
+    fs.writeFileSync(path.join(dizin, "izinler.jsonl"), JSON.stringify({ url, cevap }) + "\n");
+  }
+
+  it("izin kaydını kanal dizininden ve açıkça verilen kökten okur", () => {
+    const eel = path.join(k.depo, "kanallar", "easter-egg-lab");
+    const dis = path.join(t, "harici-izin");
+    izinYaz(path.join(k.depo, "izin"), "hayır");
+    izinYaz(path.join(eel, "izin"), "evet");
+    izinYaz(dis, "bekliyor");
+    expect(izinKayitlariOku(k).get(url)?.cevap).toBe("evet");
+    expect(izinKayitlariOku({ ...k, izin: dis }).get(url)?.cevap).toBe("bekliyor");
+  });
+
+  it("EEL kanalına yerleştirilen sembolik bağı izlemez", () => {
+    const dis = path.join(t, "harici-kanal");
+    const eel = path.join(k.depo, "kanallar", "easter-egg-lab");
+    izinYaz(path.join(dis, "izin"), "evet");
+    fs.rmSync(eel, { recursive: true });
+    fs.symlinkSync(dis, eel);
+    expect(izinKayitlariOku(k).has(url)).toBe(false);
+  });
+});
 
 /** paket.py'nin yazdığı biçim (YAYIN.md). */
 const yayinMd = (ad: string, aciklama = "Açıklama satırı 1\n\nClips:\n- Kanal (etiket): https://example.test/v", ek = ""): string =>

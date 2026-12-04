@@ -63,8 +63,8 @@ Her gönderide Studio’dan kontrol saatini, görünürlük veya inceleme durumu
 
 ## Görseller (yayında)
 
-- **Profil fotoğrafı:** logo A1 "Specimen contour" — `marka/logo/son/easter_egg_lab_logo_800_avatar.png`.
-- **Kanal kapağı:** K3 (sade; ince yatay çizgi, köşe kesim işaretleri) — `marka/kapak/son/easter_egg_lab_kapak_K3_2560x1440.png`.
+- **Profil fotoğrafı:** logo A1 "Specimen contour" — `kanallar/easter-egg-lab/marka/logo/son/easter_egg_lab_logo_800_avatar.png`.
+- **Kanal kapağı:** K3 (sade; ince yatay çizgi, köşe kesim işaretleri) — `kanallar/easter-egg-lab/marka/kapak/son/easter_egg_lab_kapak_K3_2560x1440.png`.
 - Ekran görüntüsü: [gorseller/kanal-sayfasi-2026-11-27.jpg](gorseller/kanal-sayfasi-2026-11-27.jpg).
 
 ## Yayın ilkeleri (sistemin uyduğu)

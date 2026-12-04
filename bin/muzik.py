@@ -299,6 +299,7 @@ def main():
     sfx_ap.add_argument("is_adi", metavar="is")
     sfx_ap.add_argument("kimlik")
     a = ap.parse_args()
+    oyun.eel_verisini_denetle()
     if a.komut == "al" and not (a.lisans_tur.strip() and a.lisans_kaynak.strip()):
         print("muzik: lisans turu ve kaynagi bos olamaz", file=sys.stderr)
         sys.exit(2)

@@ -21,11 +21,11 @@ Kareleri ayrıca gözle kontrol et.
 ## Komutlar
 
 ```sh
-./motor.sh tara                 # yeni keşifler  -> kuyruk/TARAMA-*.md (varsayılan oyun GTA 6)
-./motor.sh tara --oyun "<ad>" [--kisa-ad X] [--takma X ...] [--yayinci X] --tur <anahtar>   # başka oyun: --tur zorunlu -> kuyruk/<oyun-slug>/ (--oyun adının küçük harfli ASCII sluğu, ör. red-dead-redemption-2; --kisa-ad yalnız bandı etkiler), kimlik <oyun-slug>--<konu>
+./motor.sh tara                 # yeni keşifler  -> kanallar/easter-egg-lab/kuyruk/TARAMA-*.md (varsayılan oyun GTA 6)
+./motor.sh tara --oyun "<ad>" [--kisa-ad X] [--takma X ...] [--yayinci X] --tur <anahtar>   # başka oyun: --tur zorunlu -> kanallar/easter-egg-lab/kuyruk/<oyun-slug>/ (--oyun adının küçük harfli ASCII sluğu, ör. red-dead-redemption-2; --kisa-ad yalnız bandı etkiler), kimlik <oyun-slug>--<konu>
 ./motor.sh dogrula [--oyun "<ad>"]   # kural kontrolü -> kuyruğun ONAY.md'si (kayıtta video_kaynak)
 ./motor.sh onayla <aday_id>     # İNSAN KAPISI (kuyruk kimlikten bulunur)
-./motor.sh topla <iş> <aday_id> # indir + künye + döküm + kareler -> isler/<iş>/ (bilinmeyen aday hatadır)
+./motor.sh topla <iş> <aday_id> # indir + künye + döküm + kareler -> kanallar/easter-egg-lab/isler/<iş>/ (bilinmeyen aday hatadır)
 ./motor.sh seslendir <iş>       # Cartesia TTS -> ses/anlatim/ham.mp3 (anahtar Anahtar Zinciri'nden; yazdırma)
 ./motor.sh sik <iş>             # TTS -> ses/anlatim.wav (3,5 kelime/sn)
 ./motor.sh zaman <iş>           # kelime zamanları (paketteki faster-whisper betiği)
@@ -34,7 +34,7 @@ Kareleri ayrıca gözle kontrol et.
 ./motor.sh kur <iş>             # render (ana video + kanca/ varyantları); en küçük boyda bile sığmayan bant (ayar.oyun varsa) render hatasıdır
 ./motor.sh kontrol <iş>         # kural kontrolü; düşen madde varsa 1 döner
 ./motor.sh muzik-gecici <iş>    # geçici müzik yatağı (ses/muzik.json gecici:true); geçici olmayanı --uzerine-yaz olmadan ezmez
-./motor.sh paket <iş>           # -> inceleme/<tarih>-<iş>/ (YÜKLEMEZ; paket-bilgi.json + ses/anlatim.wav)
+./motor.sh paket <iş>           # -> kanallar/easter-egg-lab/inceleme/<tarih>-<iş>/ (YÜKLEMEZ; paket-bilgi.json + ses/anlatim.wav)
 ./motor.sh bitir <iş>           # kur + kontrol + paket (kontrol düşerse paket çıkmaz)
 ./motor.sh izin <iş>            # klip sahiplerine izin metni; GÖNDERMEZ
 ./motor.sh durum                # onay kuyruğu + inceleme klasörleri
@@ -46,11 +46,11 @@ Kareleri ayrıca gözle kontrol et.
 ```
 `tara`, `topla` ve `oto` ağ kullanır (yt-dlp); `./motor.sh` argümansız yalnız kullanımı basar.
 
-`STUDYO_*` değişkenleri (masaüstü uygulaması): `STUDYO_CIKTI` derleme çıktı dizini (varsayılan `~/Library/Caches/shorts-studyo/<depo yolu özeti>`; içinde `build/` ve `Shorts Stüdyo.app`), `STUDYO_SUNUCU=duman` sahte duman sunucusu (yalnız `ARAYUZ_TEST=1 UV_OFFLINE=1` ile; yoksa uygulama açılamadı ekranı gösterir), `STUDYO_DEPO` depo yolu (yalnız paketsiz çalıştırmada; pakette `Info.plist > StudyoDepo`), `DUMAN_KILITLE_SN=N` duman sunucusunda N sn sonra bütünlük kilidini elle tetikler. `masaustu/paketle.sh [--guncel-mi | --derleme-yolu | --uygulama-yolu | --test]`; sunucu kilidi canlıyken derlemez.
+`STUDYO_*` değişkenleri (masaüstü uygulaması): `STUDYO_CIKTI` derleme çıktı dizini (varsayılan `~/Library/Caches/shorts-studyo/<depo yolu özeti>`; içinde `build/` ve `Shorts Stüdyo.app`), `STUDYO_SUNUCU=duman` sahte duman sunucusu (yalnız `ARAYUZ_TEST=1 UV_OFFLINE=1` ile; yoksa uygulama açılamadı ekranı gösterir), `STUDYO_DEPO` depo yolu (yalnız paketsiz çalıştırmada; pakette `Info.plist > StudyoDepo`), `DUMAN_KILITLE_SN=N` duman sunucusunda N sn sonra bütünlük kilidini elle tetikler. `masaustu/paketle.sh` doğrudan çağrılıyorsa EEL kilit kökünü `MOTOR_ISLER="$(python3 bin/oyun.py yol isler)"` ile ver. Canlı sunucu kilidi derlemeyi durdurur.
 
 ## İnsan kapıları
 1. Aday onayı (`motor.sh onayla`). 2. Son izleme + ses (müzik/ton/miks senin kulağınla). 3. İzin mesajlarını sen gönderirsin;
-cevap `bin/izin.py cevap ...` ile `izin/izinler.jsonl`'a kaydedilir. 4. Başlık seçimi ve yükleme elle. 5. Zamanlayıcıyı açmak.
+cevap `bin/izin.py cevap ...` ile `kanallar/easter-egg-lab/izin/izinler.jsonl`'a kaydedilir. 4. Başlık seçimi ve yükleme elle. 5. Zamanlayıcıyı açmak.
 
 ## Montaj stili (tek yer: `ayar.json > stil`)
 
@@ -77,7 +77,7 @@ Harici bir araçta (ör. Shorts Studio) üretilen konuşan sunucu (dede / AI inf
 - Ses: sunucunun kendi sesi anlatımdır (TTS yok); kelime zamanları o sesten whisper ile çıkar; müzik + SFX
   aynı kurallarla altında (konuşmada kısılır), kaynak klip sesi kapalı.
 - Kullanım:
-  1. Sunucu videosunu `isler/<iş>/sunucu/sunucu.mp4` olarak koy (9:16, kendi sesiyle, **ekrana gömülü yazı/altyazı olmadan**).
+  1. Sunucu videosunu `kanallar/easter-egg-lab/isler/<iş>/sunucu/sunucu.mp4` olarak koy (9:16, kendi sesiyle, **ekrana gömülü yazı/altyazı olmadan**).
   2. `metin.txt` = sunucunun söylediği metin (kanca kuralı buna bakar: ilk cümlede oyun adı).
   3. `cekimler.json`: `ayar.kip: "sunucu"`, `ayar.sunucu: {"dosya": "sunucu/sunucu.mp4", "x": 0.5, "y": 0.40, "z": 1.25}`,
      `ayar.anlatim: "sunucu/sunucu.mp4"`, `ayar.sure` = sunucu videosu süresi; çekimler sunucunun cümlelerine göre.
@@ -104,18 +104,18 @@ kart {x0, y0, x1, y1, genislik, orta_y, karart}, katman [{tur: panel|pin|ok, ...
 | `AGENTS.md`, `CLAUDE.md` | ajan yönergesi (Codex/Antigravity `AGENTS.md`, Claude Code `CLAUDE.md` üzerinden) |
 | `.agents/skills/gta6-easteregg-shorts/` | ortak skill (Codex, Antigravity); `.claude/skills/` buna bağlantı |
 | `ajan-kur.sh` | skill'i global klasörlere kurar/kaldırır (isteğe bağlı) |
-| `izin/SABLON.md` | izin metni şablonu (`izinler.jsonl` çalışırken oluşur) |
-| `kuyruk/` | tarama çıktıları, ONAY.md (şablon); GTA 6 dışındaki oyunlar `kuyruk/<oyun-slug>/` altında |
+| `kanallar/easter-egg-lab/izin/SABLON.md` | izin metni şablonu (`izinler.jsonl` çalışırken oluşur) |
+| `kanallar/easter-egg-lab/kuyruk/` | tarama çıktıları, ONAY.md (şablon); GTA 6 dışındaki oyunlar `kanallar/easter-egg-lab/kuyruk/<oyun-slug>/` altında |
 | `zamanlayici/` | systemd şablonları + `calistir.sh` (KAPALI) |
-| `isler/`, `inceleme/`, `islenen.jsonl` | çalışırken oluşur |
+| `kanallar/easter-egg-lab/isler/`, `kanallar/easter-egg-lab/inceleme/`, `kanallar/easter-egg-lab/islenen.jsonl` | çalışırken oluşur |
 
-Kök dizinleri ortam değişkenleriyle taşınabilir (boş değer = tanımsız): `MOTOR_KUYRUK`, `MOTOR_ISLER` (`motor.sh` de bu kökü kullanır), `MOTOR_INCELEME`, `MOTOR_ISLENEN` (`islenen.jsonl` dosya yolu). Çözücüler `bin/oyun.py` içinde.
+EEL veri kökleri varsayılan olarak `kanallar/easter-egg-lab/` altındadır. `MOTOR_KUYRUK`, `MOTOR_ISLER`, `MOTOR_INCELEME`, `MOTOR_KESIF`, `MOTOR_ISLENEN` (dosya yolu), `MOTOR_IZIN` ve `MOTOR_MARKA` ilgili kökü değiştirir. Boş değer tanımsız sayılır. Etkin yolu `python3 bin/oyun.py yol <kök>` ile göster.
 
 Tarama çıktıları saniyelidir (`tarama-YYYYMMDD-HHMMSS.jsonl`); her videoda `kanal_kimligi` (YouTube `channel_id`, yoksa `null`) bulunur. `video_kaynak` farklı kanal kimliklerini sayar (kimliksiz eski taramalarda kanal adlarını); `topla` da aynı kaynaktan ikinci videoyu kimlikle eler.
 
-`isler/<iş>/is.json` (`topla --aday` yazar; işin oyunu için tek yetkili kayıt, `ayar.oyun`'dan üstündür): `{"aday": <id>, "oyun": {ad, kisa_ad, takma_adlar, yayinci}, "tur": <anahtar|null>}`.
+`kanallar/easter-egg-lab/isler/<iş>/is.json` (`topla --aday` yazar; işin oyunu için tek yetkili kayıt, `ayar.oyun`'dan üstündür): `{"aday": <id>, "oyun": {ad, kisa_ad, takma_adlar, yayinci}, "tur": <anahtar|null>}`.
 
-`islenen.jsonl` satırı (JSON Lines; ajan üretim bitince ekler, `tara.py` eler): `{"video_idler": [<YouTube id>...], "anahtar": [<konu sözcükleri>...], "oyun": {"ad": ...} | "<oyun adı>" (yoksa GTA 6), "durum": "inceleme"|...}`. Oyunlar `oyun.ad`'ın kısa adına (`kisa()`) göre ayrılır: "GTA 6", "GTA VI", "Grand Theft Auto VI" aynı oyundur.
+`kanallar/easter-egg-lab/islenen.jsonl` satırı (JSON Lines; ajan üretim bitince ekler, `tara.py` eler): `{"video_idler": [<YouTube id>...], "anahtar": [<konu sözcükleri>...], "oyun": {"ad": ...} | "<oyun adı>" (yoksa GTA 6), "durum": "inceleme"|...}`. Oyunlar `oyun.ad`'ın kısa adına (`kisa()`) göre ayrılır: "GTA 6", "GTA VI", "Grand Theft Auto VI" aynı oyundur.
 
 ## Zamanlayıcı (varsayılan KAPALI)
 `zamanlayici/gta6-motor-tara.timer` günde 3 kez tara + dogrula çalıştırır. Üretim aşaması yalnız ajan seçiliyse çalışır.

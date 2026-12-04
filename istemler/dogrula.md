@@ -9,4 +9,4 @@ Bir aday "hazır" önerilmeden önce:
 - Başka oyunun, modun, fragmanın ya da yapay zekâ sahtesinin görüntüsünü ayıkla: HUD, karakterler, harita `<OYUN>`'a ait mi?
   (Örnek, GTA 6 için: GTA V/RDR2 görüntüsü, Jason/Lucia, Leonida haritası.)
 - Tetikleme/konum bilgisini en güvenilir kaynaktan al (kupa rehberi > haber > yorum videosu); çelişkiyi not et.
-- Tek kaynak ya da şüphe: "bekler" kalır. Sonuç `kuyruk/ONAY.md`'ye düşer; kullanıcı `motor.sh onayla <id>` der (komut kuyruğu kimlikten bulur; onayı yalnız insan verir).
+- Tek kaynak ya da şüphe: "bekler" kalır. Sonuç `kanallar/easter-egg-lab/kuyruk/ONAY.md`'ye düşer; kullanıcı `motor.sh onayla <id>` der (komut kuyruğu kimlikten bulur; onayı yalnız insan verir).

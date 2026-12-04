@@ -13,4 +13,4 @@
   → SON (baştaki soruyu kapatan somut vuruş). Kahraman: "you" (izleyici).
 - Yalnız doğrulanmış bilgi. `metin.md`'ye "iddia → dayanak" tablosu yaz (kaynak + zaman damgası). Dayanaksız
   genelleme ("only", "nobody knows", "Rockstar never…") yazma ya da yumuşat.
-- Çıktı: `isler/<ad>/metin.md` + düz metin `metin.txt` (TTS'e giden). Ayrıca 3 kanca varyantı (A/B/C) yaz.
+- Çıktı: `kanallar/easter-egg-lab/isler/<ad>/metin.md` + düz metin `metin.txt` (TTS'e giden). Ayrıca 3 kanca varyantı (A/B/C) yaz.

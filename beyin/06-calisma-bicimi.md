@@ -35,7 +35,7 @@ codex exec -m gpt-6.2-sol -c model_reasoning_effort=high -c 'service_tier="prior
 
 - Uzak: `origin` = `github.com/berkaygumusay/shorts-studyo` (kullanıcının özel deposu). Eski `fornhere` deposuna asla push yok.
 - `main`'e birleştirme ve push kullanıcı onayıyla; push sonrası GitHub Actions denetlenir.
-- `kuyruk/ONAY.md` yerel değişiklik içerir, commit'lenmez. `isler/ kesif/ inceleme/ arsiv/ .superpowers/` git dışı.
+- EEL çalışma verisi `kanallar/easter-egg-lab/` altındadır. `kuyruk/ONAY.md` ile `izin/SABLON.md` izli şablonlardır. `ONAY.md` üretimden sonra yerel değişiklik içerebilir, bu değişiklikler commit'lenmez. `arsiv/` ve `.superpowers/` kökte git dışıdır.
 - Yedek dal: `yedek/plan-3-oncesi-2026-11-25`.
 
 ## Yeni bir oturum başlarken

@@ -18,7 +18,7 @@ flowchart LR
   C --> W["Ajan yazar<br/>metin + kurgu planı"]
   W --> R["9:16 render<br/>altyazı · kartlar · müzik"]
   R --> K{"Kural kontrolü<br/>(kontrol.py)"}
-  K -- geçti --> P["İnceleme paketi<br/>inceleme/"]
+  K -- geçti --> P["İnceleme paketi<br/>kanallar/easter-egg-lab/inceleme/"]
   K -- düştü --> W
 ```
 
@@ -51,6 +51,10 @@ git clone https://github.com/berkaygumusay/shorts-studyo && cd shorts-studyo
 
 Transkript paketin içinde gelir (`bin/transkript.py`, faster-whisper). NVIDIA GPU varsa onu kullanır, yoksa CPU'da çalışır.
 
+## Mevcut Easter Egg Lab verisi
+
+Varsayılan veri kökleri `kanallar/easter-egg-lab/` altındadır. Mevcut veriyi taşımadan önce Shorts Stüdyo’yu kapat ve zamanlayıcıyı durdur. Depo kökünden `python3 bin/eel_tasi.py --kuru` çıktısını incele, ardından `python3 bin/eel_tasi.py --uygula` komutunu kullan. Taşınan veri değişmediyse bildirimle `python3 bin/eel_tasi.py --geri` çalışır. Etkin kökü `python3 bin/oyun.py yol <kök>` ile bul.
+
 ## Ajanınla kullan
 
 Klasörü ajanında aç ve **"GTA 6 easter egg Shorts motorunu çalıştır"** de (ya da "yeni GTA 6 easter egg bul"). Üçü de skill'i depodan yükler:
@@ -63,19 +67,19 @@ Klasörü ajanında aç ve **"GTA 6 easter egg Shorts motorunu çalıştır"** d
 
 Her klasörden çağırmak istersen `./ajan-kur.sh hepsi` skill'i `~/.claude/skills`, `~/.codex/skills` ve `~/.gemini/config/skills` altına kopyalar. `./ajan-kur.sh hepsi --kaldir` yalnız kendi kurduğunu siler.
 
-Seslendirme: `./motor.sh seslendir <iş>` Cartesia kullanır (anahtar macOS Anahtar Zinciri'nden ya da `CARTESIA_API_KEY`'den okunur). `isler/<iş>/ses/anlatim/ham.mp3` üreten başka her şey de olur. Kendi TTS'ini `claude mcp add`, `codex mcp add` ya da `agy mcp add` ile ekleyebilirsin.
+Seslendirme: `./motor.sh seslendir <iş>` Cartesia kullanır (anahtar macOS Anahtar Zinciri'nden ya da `CARTESIA_API_KEY`'den okunur). `kanallar/easter-egg-lab/isler/<iş>/ses/anlatim/ham.mp3` üreten başka her şey de olur. Kendi TTS'ini `claude mcp add`, `codex mcp add` ya da `agy mcp add` ile ekleyebilirsin.
 
 ## Elle çalıştır
 
 ```sh
-./motor.sh tara                    # yeni easter egg'ler           -> kuyruk/TARAMA-*.md
-./motor.sh dogrula                 # iki kaynak kuralı             -> kuyruk/ONAY.md
+./motor.sh tara                    # yeni easter egg'ler           -> kanallar/easter-egg-lab/kuyruk/TARAMA-*.md
+./motor.sh dogrula                 # iki kaynak kuralı             -> kanallar/easter-egg-lab/kuyruk/ONAY.md
 ./motor.sh onayla <aday_id>        # SEN onaylarsın
 ./motor.sh topla <iş> <aday_id>    # indir, künye, döküm, kare sayfaları
 #   ajan: istemler/yaz.md (metin) -> TTS -> istemler/kurgu.md (cekimler.json)
 ./motor.sh sik <iş>                # anlatımı ~3,5 kelime/sn'ye sıkıştır
 ./motor.sh zaman <iş>              # kelime zamanları
-./motor.sh bitir <iş>              # render + kural kontrolü + paket -> inceleme/<tarih>-<iş>/
+./motor.sh bitir <iş>              # render + kural kontrolü + paket -> kanallar/easter-egg-lab/inceleme/<tarih>-<iş>/
 ./motor.sh muzik-gecici <iş>       # geçici müzik yatağı, "geçici" işaretli (yayından önce lisanslı müzikle değiştir)
 ```
 
@@ -85,7 +89,7 @@ Varsayılan oyun GTA 6'dır. Başka bir oyun için oyun adı ve içerik türüyl
 
 ```sh
 ./motor.sh tara --oyun "<oyun>" [--kisa-ad X] [--takma X] [--yayinci X] --tur easter-egg
-./motor.sh dogrula --oyun "<oyun>"    # kuyruk: kuyruk/<oyun-slug>/, kimlik: <oyun-slug>--<konu>
+./motor.sh dogrula --oyun "<oyun>"    # kuyruk: kanallar/easter-egg-lab/kuyruk/<oyun-slug>/, kimlik: <oyun-slug>--<konu>
 ```
 
 İşin `cekimler.json` dosyasına `ayar.oyun` ({ad, kisa_ad, takma_adlar, yayinci}) yaz: kanca ilk cümlede oyunun adını geçirmeli, üst bant `<KONU> IN <KISA AD>?` olur (`--kisa-ad` yalnız bandı etkiler; `<oyun-slug>` = `--oyun` adının küçük harfli ASCII sluğu, ör. `red-dead-redemption-2`), "Not affiliated with …" satırı yayıncıya göre değişir. `ayar.oyun` yoksa her şey GTA 6 gibi çalışır.
@@ -133,7 +137,7 @@ Zamanlayıcının kurulumu [başvuru belgesinde](docs/REFERANS.md#zamanlayıcı-
 | [Başvuru: komutlar, kurallar, cekimler.json, stil, sunucu kipi](docs/REFERANS.md) | Türkçe |
 | [Ajan skill'i](.agents/skills/gta6-easteregg-shorts/SKILL.md) | Türkçe |
 | [Adım talimatları](istemler/) | Türkçe |
-| [İzin isteme şablonu](izin/SABLON.md) | İngilizce mesajlar, Türkçe notlar |
+| [İzin isteme şablonu](kanallar/easter-egg-lab/izin/SABLON.md) | İngilizce mesajlar, Türkçe notlar |
 
 ## Lisans ve sorunlar
 

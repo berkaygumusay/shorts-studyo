@@ -3,9 +3,13 @@
 
 `ayar.json` içinde `oyun` yoksa her şey bugünkü gibi GTA 6'dır. Yalnız stdlib.
 """
+import argparse
 import json
 import os
 import re
+import shlex
+import stat
+import sys
 import unicodedata
 from pathlib import Path
 
@@ -129,27 +133,111 @@ def aday_kimligi(oyun, konu_anahtari):
 
 
 _DEPO = Path(__file__).resolve().parent.parent
+_EEL = Path("kanallar/easter-egg-lab")
+_KOK_ORTAMI = {
+    "kuyruk": "MOTOR_KUYRUK",
+    "isler": "MOTOR_ISLER",
+    "inceleme": "MOTOR_INCELEME",
+    "kesif": "MOTOR_KESIF",
+    "islenen.jsonl": "MOTOR_ISLENEN",
+    "izin": "MOTOR_IZIN",
+    "marka": "MOTOR_MARKA",
+}
 
 
-def _kok(env_adi, varsayilan):
-    env = os.environ.get(env_adi)
-    return Path(env) if env else varsayilan   # boş değer tanımsız sayılır
+def _kok(ad, depo=None):
+    env = os.environ.get(_KOK_ORTAMI[ad])
+    return Path(env) if env else (depo or _DEPO) / _EEL / ad   # boş değer tanımsız sayılır
 
 
 def kuyruk_koku():
-    return _kok("MOTOR_KUYRUK", _DEPO / "kuyruk")
+    return _kok("kuyruk")
 
 
 def isler_koku():
-    return _kok("MOTOR_ISLER", _DEPO / "isler")
+    return _kok("isler")
 
 
 def inceleme_koku():
-    return _kok("MOTOR_INCELEME", _DEPO / "inceleme")
+    return _kok("inceleme")
+
+
+def kesif_koku():
+    return _kok("kesif")
 
 
 def islenen_yolu():
-    return _kok("MOTOR_ISLENEN", _DEPO / "islenen.jsonl")
+    return _kok("islenen.jsonl")
+
+
+def izin_koku():
+    return _kok("izin")
+
+
+def marka_koku():
+    return _kok("marka")
+
+
+def _eel_verisi_var(kok, ad):
+    yol = kok / ad
+    try:
+        st = yol.lstat()
+        tur = st.st_mode
+        if ad == "islenen.jsonl":
+            return not (stat.S_ISREG(tur) and st.st_size == 0)
+        if not stat.S_ISDIR(tur):
+            return True
+        if ad == "izin":
+            (yol / "izinler.jsonl").lstat()
+            return True
+        return any(
+            ad != "kuyruk" or oge.name != "ONAY.md" or not stat.S_ISREG(oge.lstat().st_mode)
+            for oge in yol.iterdir()
+        )
+    except FileNotFoundError:
+        return False
+
+
+def eel_verisini_denetle(depo=None):
+    """Eski veri varken varsayılan köklerde okuma veya yazma başlatma."""
+    adlar = [ad for ad, env in _KOK_ORTAMI.items() if ad != "marka" and not os.environ.get(env)]
+    depo = depo or _DEPO
+    if adlar or not os.environ.get(_KOK_ORTAMI["marka"]):
+        try:
+            for ust in (_EEL.parent, _EEL):
+                if not stat.S_ISDIR((depo / ust).lstat().st_mode):
+                    sys.exit(f"EEL kökü sembolik bağ ya da dizin olmayan bir girdi içeriyor: {ust}")
+        except FileNotFoundError:
+            pass
+        except OSError as hata:
+            sys.exit(f"EEL veri kökleri denetlenemedi: {hata}")
+    if not adlar:
+        return
+    hedef = f" --depo {shlex.quote(str(depo))}" if depo != _DEPO else ""
+    hedef_satiri = f"\nDenetlenen depo: {depo} (betiğe{hedef} ver)" if hedef else ""
+    bildirim = depo / _EEL / ".tasima.json"
+    try:
+        if not stat.S_ISREG(bildirim.lstat().st_mode):
+            sys.exit(f"EEL taşıma bildirimi düz dosya olmalı: {bildirim}")
+        kayit = json.loads(bildirim.read_text(encoding="utf-8"))
+        if not isinstance(kayit, dict) or kayit.get("durum") != "tamamlandı":
+            sys.exit(f"EEL taşıması yarım kaldı; python3 bin/eel_tasi.py --geri{hedef}")
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError) as hata:
+        sys.exit(f"EEL taşıma bildirimi okunamadı: {hata}")
+    try:
+        eski = [ad for ad in adlar if _eel_verisi_var(depo, ad)]
+        if not eski:
+            return
+        yeni = [ad for ad in adlar if _eel_verisi_var(depo / _EEL, ad)]
+    except OSError as hata:
+        sys.exit(f"EEL veri kökleri denetlenemedi: {hata}")
+    if yeni:
+        sys.exit("EEL verisi iki konumda; eski ve yeni kökü elle karşılaştır, sonra bin/eel_tasi.py --kuru\n"
+                 f"eski: {', '.join(eski)}; yeni: {', '.join(yeni)}{hedef_satiri}")
+    sys.exit("EEL verisi eski konumda; önce python3 bin/eel_tasi.py --kuru, sonra --uygula\n"
+             f"eski: {', '.join(eski)}{hedef_satiri}")
 
 
 def is_oyunu(is_klasoru, ayar):
@@ -184,12 +272,11 @@ def kuyruk_dizini(aday_ya_da_oyun, kok):
 
 def _kimlik_komutu(argv):
     """`oyun.py kimlik --oyun AD [--konu METIN]`: motorun slug/kimlik kuralları tek satır JSON (sunucu bunu çağırır)."""
-    import argparse
-    import sys
     ap = argparse.ArgumentParser(prog="oyun.py kimlik")
     ap.add_argument("--oyun", required=True)
     ap.add_argument("--konu")
     a = ap.parse_args(argv)
+    eel_verisini_denetle()
     try:
         o = oyun_bilgisi({"oyun": {"ad": a.oyun}})
         cikti = {"oyun_slug": kisa(o["ad"]) if not varsayilan_mi(o) else kisa(VARSAYILAN["ad"]),
@@ -202,9 +289,20 @@ def _kimlik_komutu(argv):
     print(json.dumps(cikti, ensure_ascii=False))
 
 
+def _yol_komutu(argv):
+    ap = argparse.ArgumentParser(prog="oyun.py yol")
+    ap.add_argument("kok", choices=_KOK_ORTAMI)
+    ap.add_argument("--depo", type=Path)
+    a = ap.parse_args(argv)
+    depo = Path(os.path.abspath(a.depo)) if a.depo is not None else _DEPO
+    eel_verisini_denetle(depo)
+    print(_kok(a.kok, depo))
+
+
 if __name__ == "__main__":
-    import sys
     if len(sys.argv) > 1 and sys.argv[1] == "kimlik":
         _kimlik_komutu(sys.argv[2:])
+    elif len(sys.argv) > 1 and sys.argv[1] == "yol":
+        _yol_komutu(sys.argv[2:])
     else:
-        sys.exit("kullanım: oyun.py kimlik --oyun AD [--konu METIN]")
+        sys.exit("kullanım: oyun.py kimlik --oyun AD [--konu METIN] | oyun.py yol KÖK")

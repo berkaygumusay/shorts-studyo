@@ -1,9 +1,9 @@
 # Ajan adımı: KURGULA (cekimler.json yaz → kur → kareye bak → düzelt)
 
-`<OYUN>` = işin oyunu: `isler/<ad>/is.json > oyun` (`motor.sh topla` yazar; sen düzenleme). Bunu `cekimler.json > ayar.oyun` içine olduğu gibi kopyala ({ad, kisa_ad, takma_adlar, yayinci}); ikisi farklıysa `is.json` kazanır (kontrol ve render onu okur). `is.json` yoksa `ayar.oyun`, o da yoksa varsayılan GTA 6.
+`<OYUN>` = işin oyunu: `kanallar/easter-egg-lab/isler/<ad>/is.json > oyun` (`motor.sh topla` yazar; sen düzenleme). Bunu `cekimler.json > ayar.oyun` içine olduğu gibi kopyala ({ad, kisa_ad, takma_adlar, yayinci}); ikisi farklıysa `is.json` kazanır (kontrol ve render onu okur). `is.json` yoksa `ayar.oyun`, o da yoksa varsayılan GTA 6.
 kanca kuralı ilk cümlede oyunun adını, `kisa_ad`'ını ya da takma adını arar (büyük/küçük harf duyarlı), üst bant "<KONU> IN <KISA AD>?" olur.
 
-1. Kilit anlar: `isler/<ad>/kare/*_NN.jpg` (4 sn sayfa; `bin/kare_sayfasi.py` üretir, ffmpeg metin süzgeci gerekmez) + `dokum/*.txt` (oyun diyaloğu) + `kare/*_sahne.txt`.
+1. Kilit anlar: `kanallar/easter-egg-lab/isler/<ad>/kare/*_NN.jpg` (4 sn sayfa; `bin/kare_sayfasi.py` üretir, ffmpeg metin süzgeci gerekmez) + `dokum/*.txt` (oyun diyaloğu) + `kare/*_sahne.txt`.
    Ayrıntı için 2 fps sayfa: `ffmpeg -ss <s> -t 16 -i kaynak/A.mp4 -vf "fps=2,scale=320:-1,tile=8x4" ...`.
    Kaynak kanalın kendi yazıları (örnek, GTA 6 için: PowerPyx'in "AFTER 2:00 AM" bindirmesi, filigran, bitiş ekranı) kadraj dışında kalsın.
 2. Her anlatım cümlesine görüntüyü birebir eşle (>= %85 birebir). Çekim <= 4 sn, kesim 2–3 sn'de bir.

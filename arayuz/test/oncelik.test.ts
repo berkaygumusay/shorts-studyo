@@ -40,10 +40,9 @@ async function durum(beklenen: typeof NORMAL): Promise<void> {
 beforeEach(() => {
   kok = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "oncelik-")));
   kesitKanaliYaz(kok);
-  for (const dizin of ["isler", "kuyruk", "inceleme", "kesif", "deneme"]) fs.mkdirSync(path.join(kok, dizin));
   fs.writeFileSync(path.join(kok, "ayar.json"), JSON.stringify({ turler: {}, kara_liste: { spoiler: [], ciplak: [], supheli: [] } }));
-  kayit = path.join(kok, "isler", ".arayuz-oncelik.json");
   kur();
+  kayit = path.join(sunucu.k.isler, ".arayuz-oncelik.json");
 });
 
 afterEach(async () => {

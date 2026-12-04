@@ -114,7 +114,7 @@ export function hazirlikAc(k: Kokler, ad: string, kok = hazirlikKoku()): Hazirli
     const dizin = hazirlikDizini(k, kok);
     if (dizin === null) return null;
     yol = fs.mkdtempSync(path.join(dizin, `${ad}-${Date.now()}-`));
-    const klon = { depo: k.depo, isler: path.join(yol, "isler"), kuyruk: path.join(yol, "kuyruk"),
+    const klon = { ...k, isler: path.join(yol, "isler"), kuyruk: path.join(yol, "kuyruk"),
       inceleme: path.join(yol, "inceleme"), kesif: path.join(yol, "kesif"), islenen: path.join(yol, "islenen.jsonl") };
     fs.mkdirSync(klon.isler);
     const is = path.join(k.isler, ad);
