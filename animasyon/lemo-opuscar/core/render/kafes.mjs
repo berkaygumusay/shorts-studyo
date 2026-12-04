@@ -280,20 +280,18 @@ export async function cagePage(browser, origin, viewport, { scene = false } = {}
     await route.abort('blockedbyclient');
     if (frame && frame === firstPage?.mainFrame()) process.exit(1);
   });
-  if (typeof context.routeWebSocket === 'function') {
-    await context.routeWebSocket('**', ws => {
-      logBlocked('websocket', new URL(ws.url()));
-      return ws.close();
-    });
-  }
   const slots = scene ? ['render', 'READY'] : ['TEXTS', 'render', 'DUR', 'READY', 'EV'];
   await context.addInitScript(protectPage, { origin, slots });
   const page = await context.newPage();
-  if (typeof context.routeWebSocket !== 'function') {
-    const cdp = await context.newCDPSession(page);
-    await cdp.send('Network.enable');
-    await cdp.send('Network.setBlockedURLs', { urls: ['ws://*', 'wss://*'] });
-  }
+  // WebSocket is blocked natively (CDP + the page CSP connect-src 'self'), not with context.routeWebSocket: Playwright's
+  // routeWebSocket swaps the page's WebSocket class for a JS mock whose close() sometimes never reaches the page, leaving the
+  // socket CONNECTING forever (the scene and the cage test hung until the outer timer). Native blocking always fires error + close.
+  const cdp = await context.newCDPSession(page);
+  cdp.on('Network.webSocketCreated', ({ url }) => {
+    try { logBlocked('websocket', new URL(url)); } catch { logBlocked('websocket', new URL('ws://geçersiz')); }
+  });
+  await cdp.send('Network.enable');
+  await cdp.send('Network.setBlockedURLs', { urls: ['ws://*', 'wss://*'] });
   page.on('popup', popup => void popup.close().catch(() => {}));
   page.on('download', download => void download.cancel().catch(() => {}));
   page.on('framenavigated', frame => {
