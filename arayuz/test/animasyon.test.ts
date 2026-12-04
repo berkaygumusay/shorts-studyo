@@ -828,8 +828,8 @@ describe("§4.24 bölüm teslimi", () => {
     };
     const { ep, onayla } = await kapidaBekle({ env });
     const anahtarlar = anahtarZinciri(uygulamaEnv);
-    anahtarlar.yaz("istemci", JSON.stringify({ client_id: "sahte-istemci", client_secret: "sahte-sir", kanallar: [YOUTUBE_KANAL] }));
-    anahtarlar.yaz(`kanal:${YOUTUBE_KANAL}`, JSON.stringify({
+    await anahtarlar.yaz("istemci", JSON.stringify({ client_id: "sahte-istemci", client_secret: "sahte-sir", kanallar: [YOUTUBE_KANAL] }));
+    await anahtarlar.yaz(`kanal:${YOUTUBE_KANAL}`, JSON.stringify({
       kanal_kimligi: YOUTUBE_KANAL, baslik: "Test Kanalı", etiket: "@test_kanali", client_id: "sahte-istemci", refresh_token: "sahte-jeton",
     }));
     const sahteGoogle = vi.fn(async (url: URL, istek: RequestInit) => {

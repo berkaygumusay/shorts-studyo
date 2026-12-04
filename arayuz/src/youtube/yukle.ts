@@ -9,6 +9,7 @@ import { kontrolDosyasiOku } from "../kontrol-raporu.js";
 import { Bulunamadi, Cakisma, GecersizGirdi } from "../hatalar.js";
 import { duzOkuSinirli, ekJsonOku } from "../is-ekleri.js";
 import type { Kanal } from "../kanallar.js";
+import type { SirDeposu } from "../sir-araci.js";
 import { paketMedyaYolu } from "../medya.js";
 import { kimlikCoz, seciliAciklama, yayinPaketiOku } from "../paketler.js";
 import { isKanali, NUMARASIZ_OLAY, type OlayYayini, type Sira } from "../sira.js";
@@ -61,6 +62,7 @@ type YoutubeBagimliliklari = {
   env: NodeJS.ProcessEnv;
   saat?: () => Date;
   baglamaMs?: number;
+  sirAraci?: SirDeposu;
 };
 
 export class YoutubeYukleme {
@@ -70,21 +72,21 @@ export class YoutubeYukleme {
   private readonly omur = new AbortController();
   private readonly durumlar = new Map<string, { paket: string; olusturma: string; durum: YuklemeDurumu }>();
   private readonly aktif = new Map<string, Promise<void>>();
+  private readonly hazirlanan = new Set<string>();
   private readonly saat: () => Date;
 
   constructor(private readonly o: YoutubeBagimliliklari) {
     const google = new Google(o.env);
     this.api = new YoutubeApi(google);
-    this.oauth = new YoutubeOAuth(o.env, google, this.api, o.baglamaMs);
+    this.oauth = new YoutubeOAuth(o.env, google, this.api, o.baglamaMs, o.sirAraci);
     this.saat = o.saat ?? (() => new Date());
     this.kota = new YoutubeKota(o.k.isler, o.sira, this.saat);
   }
 
-  durum() {
+  async durum() {
     const { kota } = this.ayarOku();
     return {
-      istemci_var: this.oauth.istemciVar(),
-      kanallar: this.oauth.kanallar(),
+      ...await this.oauth.bagliHesaplar(),
       kota: { ...kota, bugun_harcanan_tahmini: this.kota.bugun() },
     };
   }
@@ -97,11 +99,11 @@ export class YoutubeYukleme {
     return this.hedefDurumu(bolumHedefi(bolum));
   }
 
-  baslat(ad: string, kayit: IsKaydi, girdi: z.infer<typeof YukleGirdisi>, seciliKanal: Kanal, bekleyenSecim?: YayinSecimKaydi): YuklemeDurumu {
+  baslat(ad: string, kayit: IsKaydi, girdi: z.infer<typeof YukleGirdisi>, seciliKanal: Kanal, bekleyenSecim?: YayinSecimKaydi): Promise<YuklemeDurumu> {
     return this.hedefBaslat(isHedefi(ad, kayit), girdi, seciliKanal, () => videoBilgisi(this.o.k, ad, kayit, bekleyenSecim));
   }
 
-  bolumBaslat(bolum: BolumHedefi, girdi: z.infer<typeof YukleGirdisi>, seciliKanal: Kanal): YuklemeDurumu {
+  bolumBaslat(bolum: BolumHedefi, girdi: z.infer<typeof YukleGirdisi>, seciliKanal: Kanal): Promise<YuklemeDurumu> {
     return this.hedefBaslat(bolumHedefi(bolum), girdi, seciliKanal, () => bolumVideoBilgisi(bolum));
   }
 
@@ -113,20 +115,32 @@ export class YoutubeYukleme {
     return { durum: yukleme === null ? "yok" : "bitti", yuzde: yukleme === null ? null : 100, hata: null, yukleme };
   }
 
-  private hedefBaslat(
+  private async hedefBaslat(
     hedef: YuklemeHedefi, girdi: z.infer<typeof YukleGirdisi>, seciliKanal: Kanal, videoOku: () => VideoBilgisi,
-  ): YuklemeDurumu {
+  ): Promise<YuklemeDurumu> {
+    const { anahtar, tur } = hedef;
+    if (this.aktif.has(anahtar) || this.hazirlanan.has(anahtar)) throw new Cakisma(`bu ${tur === "iş" ? "işin" : "bölümün"} YouTube yüklemesi sürüyor`, "kullanimda");
+    this.hazirlanan.add(anahtar);
+    try {
+      return await this.yuklemeyiHazirla(hedef, girdi, seciliKanal, videoOku);
+    } finally {
+      this.hazirlanan.delete(anahtar);
+    }
+  }
+
+  private async yuklemeyiHazirla(
+    hedef: YuklemeHedefi, girdi: z.infer<typeof YukleGirdisi>, seciliKanal: Kanal, videoOku: () => VideoBilgisi,
+  ): Promise<YuklemeDurumu> {
     const { anahtar, paket, olusturma, tur } = hedef;
     if (this.omur.signal.aborted) throw new YoutubeHatasi("ag_hatasi");
-    if (this.aktif.has(anahtar)) throw new Cakisma(`bu ${tur === "iş" ? "işin" : "bölümün"} YouTube yüklemesi sürüyor`, "kullanimda");
     const video = videoOku();
     if (paket === null) throw new Cakisma("yükleme paketi gerekli", "is_bitmedi");
     const onceki = this.kayitliYukleme(hedef) ?? this.bellektenOku(hedef)?.yukleme ?? null;
     if (girdi.yeniden !== true && (onceki !== null || this.kota.yuklemeVar(paket, olusturma))) {
       throw new Cakisma(`${tur} daha önce YouTube'a yüklendi`, "zaten_yuklendi");
     }
-    if (!this.oauth.istemciVar()) throw new YoutubeHatasi("istemci_yok");
-    const kanallar = this.oauth.kanallar();
+    const { istemci_var, kanallar } = await this.oauth.bagliHesaplar();
+    if (!istemci_var) throw new YoutubeHatasi("istemci_yok");
     const { youtube_kanal_kimligi, kategori, cocuklara_ozel } = seciliKanal.yayin;
     if (youtube_kanal_kimligi !== null && girdi.kanal_kimligi !== undefined && girdi.kanal_kimligi !== youtube_kanal_kimligi) {
       throw new GecersizGirdi("YouTube hesabı seçili kanalın eşlemesiyle uyuşmuyor");
@@ -139,7 +153,8 @@ export class YoutubeYukleme {
     const ayar = { ...this.ayarOku(), kategori, cocuklara_ozel, dil: seciliKanal.dil };
     if (this.kota.bugun() + ayar.kota.yukleme_maliyeti > ayar.kota.gunluk) throw new YoutubeHatasi("kota_doldu");
     const yol = kayitYolunuDogrula(this.o.k, this.o.yuklemeYolu());
-    const istek = this.oauth.yetkiliIstek(kanal.kanal_kimligi, this.omur.signal);
+    const istek = await this.oauth.yetkiliIstek(kanal.kanal_kimligi, this.omur.signal);
+    if (this.omur.signal.aborted) throw new YoutubeHatasi("ag_hatasi");
     const durum: YuklemeDurumu = { durum: "sirada", yuzde: null, hata: null, yukleme: onceki };
     this.durumlar.set(anahtar, { paket, olusturma, durum });
     const yukleme = this.yukle(anahtar, paket, video, durum, ayar, kanal, yol, istek).finally(() => this.aktif.delete(anahtar));
@@ -171,7 +186,7 @@ export class YoutubeYukleme {
 
   private async yukle(
     anahtar: string, paket: string, video: VideoBilgisi, durum: YuklemeDurumu, ayar: YuklemeAyari,
-    kanal: YoutubeKanal, yol: string, istek: ReturnType<YoutubeOAuth["yetkiliIstek"]>,
+    kanal: YoutubeKanal, yol: string, istek: Awaited<ReturnType<YoutubeOAuth["yetkiliIstek"]>>,
   ): Promise<void> {
     try {
       const dosya = await fs.promises.open(video.dosya, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);

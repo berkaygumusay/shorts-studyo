@@ -478,7 +478,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono<KanalBaglami> {
     if (g.onay !== bolum) throw new GecersizGirdi("onay bölüm kimliğiyle eşleşmiyor", "onay_tutmadi");
     if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
     const kanal = animasyonKanali(c);
-    return yanit(202, youtube.bolumBaslat(animasyonAkisi().bolum.yuklemeHedefi(kanal, bolum), g, kanal));
+    return yanit(202, await youtube.bolumBaslat(animasyonAkisi().bolum.yuklemeHedefi(kanal, bolum), g, kanal));
   });
   app.get("/api/bolum/:bolum/yukleme", (c) => {
     const kanal = animasyonKanali(c);
@@ -740,12 +740,12 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono<KanalBaglami> {
   });
 
   // ---- Kullanıcının açık onayıyla Gizli YouTube yüklemesi (§4.21) ----
-  app.get("/api/youtube", () => yanit(200, youtube.durum()));
+  app.get("/api/youtube", async () => yanit(200, await youtube.durum()));
   app.post("/api/youtube/istemci", async (c) => {
     const g = await govdeOku(c, IstemciGirdisi);
     if (g instanceof Response) return g;
     if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
-    youtube.oauth.istemciYaz(g.istemci_json);
+    await youtube.oauth.istemciYaz(g.istemci_json);
     return yanit(200, { istemci_var: true });
   });
   app.post("/api/youtube/bagla", async (c) => {
@@ -780,7 +780,7 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono<KanalBaglami> {
     if (b.butunluk.kilitli) throw new Kilitli(KILIT_ILETISI);
     const kayit = b.is.oku(isAdi, false);
     if (kayit === null) throw new Bulunamadi("iş bulunamadı");
-    return yanit(202, youtube.baslat(isAdi, kayit, g, c.var.kanal, bekleyenYayinSecimleri.get(isAdi)));
+    return yanit(202, await youtube.baslat(isAdi, kayit, g, c.var.kanal, bekleyenYayinSecimleri.get(isAdi)));
   });
   app.get("/api/is/:ad/yukleme", (c) => {
     const isAdi = c.req.param("ad");

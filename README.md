@@ -67,7 +67,7 @@ Open the folder in your agent and say **"run the GTA 6 easter egg Shorts engine"
 
 Want it from any folder? `./ajan-kur.sh all` copies the skill to `~/.claude/skills`, `~/.codex/skills` and `~/.gemini/config/skills`. `./ajan-kur.sh all --kaldir` removes only what it installed.
 
-Text-to-speech: `./motor.sh seslendir <job>` uses Cartesia (the key comes from the macOS Keychain or `CARTESIA_API_KEY`). Anything else that produces `kanallar/easter-egg-lab/isler/<job>/ses/anlatim/ham.mp3` works too; add your own TTS with `claude mcp add`, `codex mcp add` or `agy mcp add`.
+Text-to-speech: `./motor.sh seslendir <job>` uses Cartesia and reads only `CARTESIA_API_KEY`. In Shorts Studio the app's secret broker supplies the key only when synthesis requires a paid call; cached audio needs no key. Anything else that produces `kanallar/easter-egg-lab/isler/<job>/ses/anlatim/ham.mp3` works too; add your own TTS with `claude mcp add`, `codex mcp add` or `agy mcp add`.
 
 ## Run it by hand
 

@@ -1,8 +1,9 @@
-import { spawn } from "node:child_process";
+import { cocukBaslat } from "./cocuk.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { KILIT_ILETISI } from "./butunluk.js";
+import { CARTESIA_ONBELLEK_KACAGI, CARTESIA_ONBELLEK_ORTAMI, cartesiaAnahtariOku } from "./cartesia-anahtari.js";
 import { GecersizGirdi, Kilitli, MotorHatasi } from "./hatalar.js";
 import { muzikKimligi, muzikKoku, muzikListesiCoz, type MuzikAlGirdisi, type MuzikListesi } from "./muzik.js";
 import type { OncelikKipi } from "./oncelik.js";
@@ -70,6 +71,7 @@ const gercekZamanci: Zamanci = (fn, ms) => {
 
 export type MotorSecenekleri = {
   kilitli?: () => boolean;
+  cartesiaAnahtariOku?: () => Promise<string>;
   /** Boşta kalma sınırları (komut → ms). */
   sureSinirlari?: Readonly<Record<string, number>>;
   /** Mutlak tavanlar (komut → ms). */
@@ -149,7 +151,7 @@ export const gercekCalistirici: Calistirici = (komut, arg, s) =>
     const [program, argv] = s.oncelik === undefined ? [komut, arg] : oncelikleSar(komut, arg, s.oncelik);
     const env = s.oncelik === undefined ? s.env : { ...s.env, SHORTS_ONCELIK: s.oncelik };
     const kafesTemizligi = s.iptaldeGrubuKapat && env.LEMO_KAFES === "1";
-    const cocuk = spawn(program, argv, { cwd: s.cwd, env, shell: false, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+    const cocuk = cocukBaslat(program, argv, { cwd: s.cwd, env, shell: false, detached: true }, ["ignore", "pipe", "pipe"]);
     if (cocuk.pid !== undefined) {
       try {
         s.basladi?.(cocuk.pid);
@@ -299,13 +301,12 @@ export class Motor {
     private readonly secenek: MotorSecenekleri = {},
   ) {}
 
-  private sirlar(): string[] {
-    const a = this.env.CARTESIA_API_KEY;
-    return a !== undefined && a.length >= 8 ? [a] : [];
+  private sirlar(ekEnv?: Record<string, string>): string[] {
+    return [ekEnv?.CARTESIA_API_KEY, this.env.CARTESIA_API_KEY].filter((anahtar): anahtar is string => !!anahtar);
   }
 
-  private maske(metin: string): string {
-    return maskele(metin, this.sirlar());
+  private maske(metin: string, ekEnv?: Record<string, string>): string {
+    return maskele(metin, this.sirlar(ekEnv));
   }
 
   private async calis(arg: string[], sec: Secenek = {}): Promise<{ out: string; err: string; kod: number }> {
@@ -333,10 +334,11 @@ export class Motor {
     };
     const sinyal = sec.sinyal !== undefined ? AbortSignal.any([sec.sinyal, sureIptali.signal]) : sureIptali.signal;
     const kayitsiz = KAYITSIZ_KOMUTLAR.has(komut) || (komut === "muzik" && arg[1] === "liste");
-    const kayit = komut === "seslendir" ? this.secenek.bekleKaydi : kayitsiz ? undefined : this.secenek.surecKaydi;
+    const kayit = komut === "seslendir" ? (sec.ekEnv?.CARTESIA_API_KEY ? this.secenek.bekleKaydi : undefined)
+      : kayitsiz ? undefined : this.secenek.surecKaydi;
     let pgid: number | undefined;
     try {
-      return await this.c(path.join(this.k.depo, "motor.sh"), arg, {
+      const sonuc = await this.c(path.join(this.k.depo, "motor.sh"), arg, {
         cwd: this.k.depo,
         env: { ...motorOrtami(this.k, this.env), ...sec.ekEnv },
         sinyal,
@@ -351,7 +353,7 @@ export class Motor {
             }
             if (komut === "kontrol" && satirMetni.startsWith("kareler: ")) sec.canli({ cesit: "ilerleme", yuzde: 100 });
           }
-          satir?.(ad, akis, this.maske(metin));
+          satir?.(ad, akis, this.maske(metin, sec.ekEnv));
         },
         ...(kayit !== undefined ? {
           basladi: (pid: number) => {
@@ -360,9 +362,14 @@ export class Motor {
           },
         } : {}),
       });
+      if (!sec.ekEnv?.CARTESIA_API_KEY) return sonuc;
+      return { kod: sonuc.kod, out: this.maske(sonuc.out, sec.ekEnv), err: this.maske(sonuc.err, sec.ekEnv) };
     } catch (h) {
       if (sureAsildi !== null && sec.sinyal?.aborted !== true) {
         throw new MotorHatasi(komut, null, [`süre sınırı: ${sureAsildi}`], `motor komutu süre sınırını aştı: ${komut}`);
+      }
+      if (sec.ekEnv?.CARTESIA_API_KEY && !sinyal.aborted) {
+        throw new MotorHatasi(komut, null, [], "seslendirme çalıştırılamadı");
       }
       throw h;
     } finally {
@@ -493,9 +500,21 @@ export class Motor {
   }
 
   async seslendir(is: string, sinyal?: AbortSignal): Promise<void> {
-    const anahtar = this.env.CARTESIA_API_KEY;
-    const ekEnv = anahtar ? { CARTESIA_API_KEY: anahtar } : undefined;
-    await this.basarili(["seslendir", this.isAdi(is)], { is, sinyal, ekEnv });
+    const arg = ["seslendir", this.isAdi(is)];
+    const onbellek = await this.calis(arg, { is, sinyal, ekEnv: CARTESIA_ONBELLEK_ORTAMI });
+    if (onbellek.kod === 0) return;
+    if (onbellek.kod !== CARTESIA_ONBELLEK_KACAGI) throw this.hata(arg, onbellek);
+    sinyal?.throwIfAborted();
+    let anahtar: string;
+    try {
+      anahtar = await (this.secenek.cartesiaAnahtariOku?.() ?? cartesiaAnahtariOku(undefined, this.env.CARTESIA_API_KEY));
+    } catch (hata) {
+      sinyal?.throwIfAborted();
+      const ileti = hata instanceof Error ? hata.message : "Cartesia API anahtarına erişilemedi";
+      throw new MotorHatasi("seslendir", null, [ileti], ileti);
+    }
+    sinyal?.throwIfAborted();
+    await this.basarili(arg, { is, sinyal, ekEnv: { CARTESIA_API_KEY: anahtar } });
   }
 
   async sik(is: string, sinyal?: AbortSignal): Promise<void> {

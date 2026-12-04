@@ -7,6 +7,7 @@ const HATALAR = {
   yukleme_siniri: { durum: 409, ileti: "Kanalın YouTube yükleme sınırı doldu." },
   youtube_reddetti: { durum: 400, ileti: "YouTube isteği reddetti." },
   ag_hatasi: { durum: 503, ileti: "YouTube isteği tamamlanamadı." },
+  sir_araci_yok: { durum: 503, ileti: "Sır aracısı yok; Shorts Stüdyo uygulamasından aç." },
   anahtar_zinciri: { durum: 500, ileti: "Anahtar Zinciri'ndeki YouTube bilgilerine erişilemedi." },
   kayit_yazilamadi: { durum: 500, ileti: "YouTube yükleme kaydı yazılamadı." },
 } as const;

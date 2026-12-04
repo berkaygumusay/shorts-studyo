@@ -1,20 +1,21 @@
 #!/usr/bin/env bash
 # GTA 6 easter egg Shorts motoru — tek giriş noktası. Ayrıntı: README.md
 set -euo pipefail
-M="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+sir_fdsiz() (unset STUDYO_SIR_FD CARTESIA_API_KEY; "$@") 4<&-
+M="$(cd "$(sir_fdsiz dirname "${BASH_SOURCE[0]}")" && pwd)"
 B="$M/bin"
-yol() { python3 -B "$B/oyun.py" yol "$@"; }
+yol() { sir_fdsiz python3 -B "$B/oyun.py" yol "$@"; }
 paketle() { MOTOR_ISLER="$ISLER" "$M/masaustu/paketle.sh" "$@"; }
 # Transkript betiği (kelime zamanları): GTA6_TRANSKRIPT ortam değişkeni ya da ayar.json > transkript.betik.
 # Arayüz: python <betik> <ses|video> --out <dizin> --dil <kod>  ->  <dizin>/<ad>.json (kelime zamanlı), .srt, .txt
-WHISPER="${GTA6_TRANSKRIPT:-$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("transkript",{}).get("betik",""))' "$M/ayar.json" 2>/dev/null || true)}"
+WHISPER="${GTA6_TRANSKRIPT:-$(sir_fdsiz python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("transkript",{}).get("betik",""))' "$M/ayar.json" 2>/dev/null || true)}"
 [ -z "$WHISPER" ] || case "$WHISPER" in /*) ;; *) WHISPER="$M/$WHISPER" ;; esac
 komut="${1:-yardim}"; shift || true
 case "$komut" in
   sik|zaman|kare|kur|taslak|ses-yeniden|kontrol|izin|muzik-gecici|paket|sunucu)
     ISLER="$(yol isler)" ;;
   arayuz|masaustu)
-    # npm ve open çalışma dizinini değiştirebilir; verilen kökleri çağıranın dizinine bağla.
+    # Node ve open çalışma dizinini değiştirebilir; verilen kökleri çağıranın dizinine bağla.
     for ad in MOTOR_DEPO MOTOR_ISLER MOTOR_KUYRUK MOTOR_INCELEME MOTOR_KESIF MOTOR_ISLENEN MOTOR_IZIN MOTOR_MARKA; do
       deger="${!ad-}"
       case "$deger" in ""|/*) ;; *) export "$ad=$PWD/$deger" ;; esac
@@ -111,10 +112,11 @@ case "$komut" in
              if [ -f "$J/paket.json" ]; then "$0" kontrol "$1" && "$0" paket "$1"; else "$0" kontrol "$1"; fi ;;
   arayuz)    [ -e "$ISLER/.arayuz.kilitli" ] && { echo "arayuz kilitli: $ISLER/.arayuz.kilitli dosyasını incele, sil, sonra aç" >&2; exit 1; }
              if [ -f "$ISLER/.arayuz.kilit" ]; then   # çalışan sunucunun bütünlük kapısı altında ikinci sunucu açma
-               kp=$(tr -dc '0-9' < "$ISLER/.arayuz.kilit" 2>/dev/null)
+               kp=$(sir_fdsiz tr -dc '0-9' < "$ISLER/.arayuz.kilit" 2>/dev/null)
                [ -n "$kp" ] && kill -0 "$kp" 2>/dev/null && { echo "arayuz zaten açık (pid $kp)" >&2; exit 1; }
              fi
-             exec npm --prefix "$M/arayuz" run basla -- "$@" ;;   # native uygulamanın başlattığı yerel sunucu (127.0.0.1)
+             cd "$M/arayuz"
+             exec node src/basla.mjs "$@" ;;   # fd 4, npm'in çocuk sürecinden geçmeden Node'a ulaşır
   masaustu)  [ -e "$ISLER/.arayuz.kilitli" ] && { echo "arayuz kilitli: $ISLER/.arayuz.kilitli dosyasını incele, sil, sonra aç" >&2; exit 1; }
              APP="$(paketle --uygulama-yolu)"
              kp=""; acik=0

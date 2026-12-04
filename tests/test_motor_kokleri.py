@@ -75,9 +75,9 @@ def test_arayuz_kilidi_studyonun_sectigi_depoda_denetime_girer(tmp_path):
 def test_arayuz_goreli_gecersiz_kilmalari_baslatilan_surece_mutlak_verir(tmp_path):
     sahte = tmp_path / "bin"
     sahte.mkdir()
-    npm = sahte / "npm"
-    npm.write_text('#!/bin/sh\nprintf "%s\\n" "$MOTOR_DEPO" "$MOTOR_ISLER"\n')
-    npm.chmod(0o755)
+    node = sahte / "node"
+    node.write_text('#!/bin/sh\nprintf "%s\\n" "$MOTOR_DEPO" "$MOTOR_ISLER"\n')
+    node.chmod(0o755)
     sonuc = subprocess.run(
         [str(DEPO / "motor.sh"), "arayuz"],
         cwd=tmp_path,
@@ -98,7 +98,7 @@ def test_arayuz_kilitliyken_acilmaz(tmp_path):
     assert r.returncode == 1
     assert ".arayuz.kilitli dosyasını incele, sil, sonra aç" in r.stderr
     assert str(kok / ".arayuz.kilitli") in r.stderr
-    assert r.stdout == ""  # npm çalışmadı
+    assert r.stdout == ""
 
 
 def test_arayuz_acikken_derlemez(tmp_path):
@@ -108,14 +108,13 @@ def test_arayuz_acikken_derlemez(tmp_path):
     sahte = tmp_path / "bin"
     sahte.mkdir()
     iz = tmp_path / "calisti"
-    # npm çalışırsa iz bırakır: başlatma denenirse görünür
-    (sahte / "npm").write_text(f"#!/bin/sh\necho npm >> {iz}\n")
-    (sahte / "npm").chmod(0o755)
+    (sahte / "node").write_text(f"#!/bin/sh\necho node >> {iz}\n")
+    (sahte / "node").chmod(0o755)
     r = motor("arayuz", isler=str(kok), yol_basi=str(sahte))
     assert r.returncode == 1
     assert f"arayuz zaten açık (pid {os.getpid()})" in r.stderr
     assert "derleme" not in r.stderr
-    assert not iz.exists()  # npm hiç çalışmadı
+    assert not iz.exists()
 
 
 def _masaustu_ortami(tmp_path):

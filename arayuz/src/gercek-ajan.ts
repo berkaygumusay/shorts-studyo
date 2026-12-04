@@ -1,6 +1,6 @@
 // Gerçek ajan: Claude Agent SDK + Seatbelt kum havuzu + süreç grubu kapanışı.
 // Ajan çıktısı, stderr ve SDK hata metni hiçbir iletiye girmez; jeton yalnız ajan sürecinin ortamındadır.
-import { execFileSync } from "node:child_process";
+import { cocukBekle } from "./cocuk.js";
 import { createHash } from "node:crypto";
 import { chmodSync, closeSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeSync } from "node:fs";
 import os from "node:os";
@@ -125,12 +125,11 @@ export function kayitYolu(ev: string, isler: string, tur: KayitTuru = "ajan"): s
 
 function psAlani(alan: "lstart" | "command", pid: number): string | null {
   try {
-    const c = execFileSync("/bin/ps", ["-o", `${alan}=`, "-p", String(pid)], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
+    const sonuc = cocukBekle("/bin/ps", ["-o", `${alan}=`, "-p", String(pid)], {
       timeout: 5000,
       env: { LC_ALL: "C", TZ: "UTC" }, // lstart yerel ayar ve saat dilimine bağlıdır; saklarken ve denetlerken aynı
-    }).trim();
+    }, ["ignore", "pipe", "ignore"]);
+    const c = sonuc.status === 0 ? sonuc.stdout.trim() : "";
     return c === "" ? null : c;
   } catch {
     return null;

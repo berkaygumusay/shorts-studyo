@@ -204,8 +204,12 @@ class EpisodeTest(unittest.TestCase):
         argv = ["tts_cartesia.py", str(self.ep), "--voice", "mock"]
         with patch.object(sys, "argv", argv), patch("urllib.request.urlopen", return_value=io.BytesIO(response)) as network, \
                 patch.object(tts, "api_key", return_value="mock-only"), contextlib.redirect_stdout(io.StringIO()):
+            with patch.dict(os.environ, {"STUDYO_CARTESIA_ONBELLEK": "1"}):
+                self.assertEqual(tts.main(), 75)
+                network.assert_not_called()
             self.assertEqual(tts.main(), 0)
-            self.assertEqual(tts.main(), 0)
+            with patch.dict(os.environ, {"STUDYO_CARTESIA_ONBELLEK": "1"}):
+                self.assertEqual(tts.main(), 0)
             network.assert_called_once()
             self.assertEqual(json.loads(network.call_args.args[0].data)["language"], "en")
         voice = self.ep / "audio/voice"
@@ -222,6 +226,17 @@ class EpisodeTest(unittest.TestCase):
         self.assertEqual(json.loads((voice / "words.json").read_text()), {
             "intro": [{"w": "Hello", "start": 0.01, "end": 0.08}],
         })
+
+    def test_tts_missing_key_does_not_start_security_or_network(self):
+        self.approve()
+        fake = self.temp / "security"
+        fake.write_text('#!/bin/sh\ntouch security_called\nexit 1\n')
+        fake.chmod(0o755)
+        env = {**os.environ, "CARTESIA_API_KEY": "", "PATH": f"{self.temp}:{os.environ.get('PATH', '')}"}
+        result = self.cli("tts_cartesia.py", self.ep, "--voice", "mock", env=env)
+        self.assert_exit(result, 1)
+        self.assertIn("Cartesia API anahtarı yok: CARTESIA_API_KEY ver (Stüdyo uygulaması anahtarı kendisi verir)", result.stderr)
+        self.assertFalse((self.temp / "security_called").exists())
 
     def test_grid_for_lines_and_events(self):
         self.lines["lines"][0]["t0"] = -0.05

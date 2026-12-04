@@ -1,7 +1,7 @@
 // Onaylı metni, çekim tablosunu ve yayın metnini sunucuda dondurur.
 // Ajan yalnız <iş>/taslak/ altına yazar; gerçek cekimler.json ve paket.json buradan, izin listesiyle kurulur.
 import { createHash, randomBytes } from "node:crypto";
-import { spawnSync } from "node:child_process";
+import { cocukBekle } from "./cocuk.js";
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
@@ -161,9 +161,8 @@ export function onayliMetniDogrula(k: Kokler, is: string, sha: string): void {
 // ---------------------------------------------------------------- çekimler
 
 export const ffprobeSure: SureOlcer = (wav) => {
-  const r = spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", wav], {
+  const r = cocukBekle("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", wav], {
     shell: false,
-    encoding: "utf8",
     timeout: OLCUM_ZAMAN_ASIMI_MS,
   });
   const d = Number.parseFloat(String(r.stdout ?? "").trim());
@@ -213,10 +212,10 @@ export const ffprobeBoyut: BoyutOlcer = (video, isDizini) => {
   } catch {
     anahtar = null;
   }
-  const r = spawnSync(
+  const r = cocukBekle(
     "ffprobe",
     ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,duration:stream_tags=rotate:stream_side_data=rotation:format=duration", "-of", "json", yol],
-    { shell: false, encoding: "utf8", timeout: OLCUM_ZAMAN_ASIMI_MS },
+    { shell: false, timeout: OLCUM_ZAMAN_ASIMI_MS },
   );
   let w = Number.NaN;
   let h = Number.NaN;

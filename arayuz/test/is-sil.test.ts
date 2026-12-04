@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { kesitKanaliYaz } from "./yardimci/kanal.js";
-import { uygulamaKur } from "../src/ana.js";
+import { uygulamaKur, type Uygulama } from "../src/ana.js";
 import { isYaz } from "../src/durum.js";
 import { YAZ_ONEKI } from "../src/sira.js";
 import { IsKaydiSemasi, type IsKaydi } from "../src/tipler.js";
@@ -16,7 +16,7 @@ const YOUTUBE_UYARISI = "YouTube'a yüklenmiş videolar silinmez; yalnız bu bil
 const ORNEK = IsKaydiSemasi.parse(JSON.parse(fs.readFileSync(new URL("../ornekler/v3/is.json", import.meta.url), "utf8")).kayit);
 
 let kok: string;
-let u: ReturnType<typeof uygulamaKur>;
+let u: Uygulama;
 let cerez: string;
 
 function yaz(yol: string, icerik: string) {

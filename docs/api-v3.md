@@ -249,8 +249,18 @@ Kullanıcı kararı (2 Ara): yükleme YouTube'un resmî Data API v3'üyle yapıl
 - Yükleme yalnız kullanıcının açık tıklamasıyla başlar (`onay: <iş adı>`); kuyruk, toplu işlem ya da kısayol bunu başlatamaz.
 - Yalnız bitmiş, kontrolden geçmiş (`dusen: 0`) ve paketli iş yüklenebilir. Video dosyası paketteki teslim videosudur; başlık, açıklama ve etiketler §4.20 `secim`'den alınır.
 - Başarıda §4.18 yükleme kaydı sunucu tarafından yazılır (`gorunurluk: "gizli"`, `kanal`: yüklenen kanalın @etiketi). Aynı iş ikinci kez yüklenmek istenirse 409 `zaten_yuklendi`; kullanıcı yeniden yüklemek isterse `yeniden: true` ile, yine açık onayla.
-- Kimlik bilgisi: OAuth 2.0 "Masaüstü uygulaması" istemcisi; yalnız `https://www.googleapis.com/auth/youtube.upload` kapsamı (ve kanal adını okumak için `youtube.readonly`). İstemci kimliği ve sırrı ile yenileme jetonu macOS Anahtar Zinciri'nde tutulur (hizmet adı `shorts-studyo.youtube`). Depoya, `ayar.json`'a, günlüklere ve yanıtlara hiçbir sır yazılmaz. Sır değeri `security` aracına argv ile değil stdin'den (`security -i`) verilir. **Kabul edilen sınır (2 Ara, kullanıcı kararı; "aynı kullanıcı tehdit modeli"):** kaydın erişim listesinde `security` aracı bulunduğundan aynı macOS kullanıcısıyla çalışan bir süreç sırrı soru penceresi olmadan okuyabilir. Tam çözüm ayrı iştir: sırlar imzalı uygulamanın erişim listesine sahip yerel Keychain kaydında tutulur (`beyin/07-kararlar.md`).
-- Her bağlı YouTube kanalı için ayrı jeton saklanır (Anahtar Zinciri hesap adı = kanal kimliği). Varsa seçili Stüdyo kanalının `yayin.youtube_kanal_kimligi` eşlemesi kullanılır. Eşleme boşsa istekteki hesap veya tek bağlı hesap kullanılır. Eşlemeyle çelişen hesap isteği 400 döner.
+- Kimlik bilgisi: OAuth 2.0 "Masaüstü uygulaması" istemcisi; yalnız `https://www.googleapis.com/auth/youtube.upload` kapsamı (ve kanal adını okumak için `youtube.readonly`). İstemci kimliği ve sırrı ile yenileme jetonu, erişim listesinde yalnız imzalı uygulama bulunan macOS Anahtar Zinciri kayıtlarında tutulur (`shorts-studyo.sir.youtube`). Sunucu bunları yalnız uygulamanın sır aracısından okur/yazar/siler. Depoya, `ayar.json`'a, günlüklere ve HTTP yanıtlarına hiçbir sır yazılmaz. Eski kayıtlar uygulamadaki **Sırları taşı** işlemiyle kopyalanır; sunucu eski kayda geri dönmez.
+- Her bağlı YouTube kanalı için ayrı jeton saklanır (Anahtar Zinciri hesabı `kanal:<id>`). Varsa seçili Stüdyo kanalının `yayin.youtube_kanal_kimligi` eşlemesi kullanılır. Eşleme boşsa istekteki hesap veya tek bağlı hesap kullanılır. Eşlemeyle çelişen hesap isteği 400 döner.
+
+**Sır aracısı (v1; yerel, HTTP değil).** `STUDYO_SIR_FD=4` ve fd 4 bir UNIX akış soketiyse sunucu onu açılışta bir kez alır. İstek ve yanıt birer UTF-8 JSON satırıdır (64 KiB/satır, 16 KiB/değer, ek kodlama yok). `v: 1` ve `kimlik` zorunludur; kapalı liste `youtube:istemci`, `youtube:kanal:<id>` (`[A-Za-z0-9_-]{1,64}`, oku/yaz/sil) ile `claude`, `cartesia` (yalnız oku). FIFO'da tek bekleyen istek vardır. 60 saniyede yalnız o istek düşer; geç yanıt atılır. Kopma veya bozuk çerçevede aracı kalıcı olarak kullanılamaz. Soket ve işaret çocuk süreçlere geçmez.
+
+Claude jetonu gerçek ajan açılışında bir kez okunur. Açılış hataları şu iletileri kullanır:
+
+- `Claude jetonu Anahtar Zinciri'nde yok (shorts-studyo.sir.claude); Shorts Stüdyo > Sırları taşı`
+- `Claude jetonu Anahtar Zinciri'nde yok: sır aracısı yok; Shorts Stüdyo uygulamasından aç`
+- `Claude jetonu Anahtar Zinciri'nde yok: erişilemedi (<kod>)` (yalnız sözleşme kodu).
+
+Cartesia için önbellek anahtar istemez. Ücretli adım anahtarı aracıdan hemen önce alır; aracı yoksa açıkça verilen `CARTESIA_API_KEY` kullanılır. Açılışta aracı varken bağlantı koparsa ortam anahtarına düşülmez. Anahtar yoksa ücretli süreç başlatılmaz.
 
 **Uçlar**
 - `GET /api/youtube` → `youtube.json` `{istemci_var: boolean, kanallar: [{kanal_kimligi, baslik, etiket}], kota: {gunluk: number, yukleme_maliyeti: number, bugun_harcanan_tahmini: number}}`. Kota değerleri `ayar.json > youtube.kota` içindeki ayarlanabilir değerlerdir (başlangıç: günlük 10.000 birim, `videos.insert` 1.600 birim). Bunlar Google'ın yayımladığı varsayılanlardır, **doğrulanmadı**; güncel olmayabilir. Gerçek değerler Google Cloud Console > API'ler ve Hizmetler > YouTube Data API v3 > Kotalar'dadır. `bugun_harcanan_tahmini` sunucunun kendi saydığı tahmindir.
@@ -272,6 +282,7 @@ Kullanıcı kararı (2 Ara): yükleme YouTube'un resmî Data API v3'üyle yapıl
 - `yukleme_siniri`: `uploadLimitExceeded`; kanalın günlük yükleme sınırı.
 - `youtube_reddetti`: 400 / `invalidTitle` / `invalidDescription` / `invalidTags` (ileti YouTube'un iletisidir).
 - `ag_hatasi`: yeniden denemeler tükendi.
+- `sir_araci_yok` (503): Sır aracısı yok; Shorts Stüdyo uygulamasından aç. Aracıda anahtar zinciri erişim hatası veya zaman aşımı `anahtar_zinciri` (500) olur.
 - `kayit_yazilamadi`: Video Gizli yüklendiğinde §4.18 kaydı yazılamazsa yükleme `bitti` durumunda kalır ve `hata` alanında video kimliğiyle birlikte uyarı döner. Aynı paket `yeniden: true` olmadan tekrar yüklenemez.
 - `zaten_yuklendi`: 409, yalnız `yeniden: true` ile geçilir.
 
@@ -496,7 +507,7 @@ Bölüm, olay ve medya yolları BID ile ortaktır. PA, stil seçimi, metin ve ba
 | `GET /api/durum` iş satırı | `adim: string \| null`, `paketli: boolean` | `galeri` |
 
 ## 6. `kod` değerleri (açık küme)
-`ucretli_onay_gerekli, kaynak_yok, tablo_yok, is_bitti, is_bitmedi, sinir, kuyruk_degisti, kullanimda, onay_tutmadi, calisiyor, sirada, sira_mesgul, is_paketi, kanal_yok, uretim_turu, kanal_desteklenmiyor, sarki_gecersiz, onayli, kunye_kullanimda, kunye_yok, vurus_gecici, olgu_dogrulanmadi, sigmiyor, ses_sigmiyor, platform_yok, eski_bolum, oneri_degisti`
+`ucretli_onay_gerekli, kaynak_yok, tablo_yok, is_bitti, is_bitmedi, sinir, kuyruk_degisti, kullanimda, onay_tutmadi, calisiyor, sirada, sira_mesgul, is_paketi, kanal_yok, uretim_turu, kanal_desteklenmiyor, sarki_gecersiz, onayli, kunye_kullanimda, kunye_yok, vurus_gecici, olgu_dogrulanmadi, sigmiyor, ses_sigmiyor, platform_yok, eski_bolum, oneri_degisti, sir_araci_yok`
 
 ## 7. B4 ayrıntıları (2026-11-27; uygulandıkça yetenek anahtarı eklenir)
 
@@ -535,6 +546,7 @@ Ek (B4 son): `adaylar[].karakter` ve `ucret.govde_karakter` (düzenlenmiş kanca
 - 2026-11-30: B7 kısmen uygulandı: ayni_konu_coklu.
 - 2026-12-02: B7 uygulandı: paralel_uretim (varsayılan kapalı).
 - 2026-12-02: §4.21 YouTube Data API ile yeniden yazıldı (B10; yalnız Gizli, OAuth masaüstü istemcisi, Anahtar Zinciri, kota ve hata kodları, bir kerelik Google Cloud kurulumu). §4.17 `/api/uretim` gövdesi `paralel` ile güncellendi.
+- 2026-12-04: §4.21 uygulamanın sır aracısı v1'e geçti (YouTube, Claude, Cartesia); §6 `sir_araci_yok` (503) eklendi.
 - 2026-12-02: B10 uygulandı: uygulamadan_yukle.
 - 2026-12-02: B9 kısmen uygulandı: canli_surec.
 - 2026-12-02: B9 kapsamında `yayin_varyasyonlari` uygulandı (§4.20). Eski paketler için varsayılan yayın seçimi türetilir. Yeni seçim `YAYIN.md` dosyasına yansır ve Gizli yüklemede kullanılır.

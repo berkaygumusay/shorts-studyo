@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { cocukBaslat } from "./cocuk.js";
 import { promises as dns, type LookupAddress, type LookupAllOptions } from "node:dns";
 import { addAbortListener } from "node:events";
 import fs from "node:fs";
@@ -144,18 +144,31 @@ async function indir(adres: string, getir: OyunResmiGetir, coz: OyunResmiCoz) {
 
 function jpegYap(baytlar: Buffer, bicimler: string, env: NodeJS.ProcessEnv): Promise<Buffer | null> {
   return new Promise((coz, reddet) => {
-    let girdiHatasi: Error | undefined;
-    const ffmpeg = execFile("ffmpeg", [
+    const genelHata = () => new Error("küçük resim dönüştürülemedi");
+    let girdiHatasi = false;
+    let boyut = 0;
+    const cikti: Buffer[] = [];
+    const ffmpeg = cocukBaslat("ffmpeg", [
       "-nostdin", "-v", "error", "-protocol_whitelist", "pipe", "-format_whitelist", bicimler, "-i", "pipe:0",
       "-vf", "scale=400:225:force_original_aspect_ratio=increase,crop=400:225:exact=1,setsar=1",
       "-frames:v", "1", "-c:v", "mjpeg", "-f", "image2pipe", "pipe:1",
-    ], { env, encoding: "buffer", timeout: ZAMAN_ASIMI_MS, killSignal: "SIGKILL" }, (hata, cikti) => {
-      // Kapanış sinyali doğrudan süreci sonlandırabilir veya FFmpeg 255 ile çıkabilir.
-      if (hata?.signal === "SIGTERM" || hata?.signal === "SIGINT" || hata?.code === 255) coz(null);
-      else if (hata || girdiHatasi || cikti.length === 0) reddet(hata ?? girdiHatasi ?? new Error("küçük resim dönüştürülemedi"));
-      else coz(cikti);
+    ], { env }, ["pipe", "pipe", "pipe"]);
+    const zaman = setTimeout(() => ffmpeg.kill("SIGKILL"), ZAMAN_ASIMI_MS);
+    ffmpeg.on("error", () => { clearTimeout(zaman); reddet(genelHata()); });
+    ffmpeg.stdout.on("data", (parca: Buffer) => {
+      boyut += parca.length;
+      if (boyut > 1024 * 1024) ffmpeg.kill("SIGKILL");
+      else cikti.push(parca);
     });
-    ffmpeg.stdin?.on("error", (hata) => { girdiHatasi = hata; });
+    ffmpeg.stderr.resume();
+    ffmpeg.on("close", (kod, sinyal) => {
+      clearTimeout(zaman);
+      // Kapanış sinyali doğrudan süreci sonlandırabilir veya FFmpeg 255 ile çıkabilir.
+      if (sinyal === "SIGTERM" || sinyal === "SIGINT" || kod === 255) coz(null);
+      else if (kod !== 0 || girdiHatasi || boyut === 0 || boyut > 1024 * 1024) reddet(genelHata());
+      else coz(Buffer.concat(cikti, boyut));
+    });
+    ffmpeg.stdin?.on("error", () => { girdiHatasi = true; });
     ffmpeg.stdin?.end(baytlar);
   });
 }
