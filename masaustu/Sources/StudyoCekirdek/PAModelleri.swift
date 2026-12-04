@@ -112,7 +112,7 @@ public struct PAOlgu: Decodable, Equatable, Sendable, Identifiable {
 
     enum CodingKeys: String, CodingKey { case id, metin, tur, kaynaklar, bagimsizKaynak = "bagimsiz_kaynak", dogrulama }
 
-    var anlatimdaKullanilabilir: Bool {
+    public var anlatimdaKullanilabilir: Bool {
         tur == "sarki_icerigi" || (bagimsizKaynak >= 2 && dogrulama.durum == "gecti")
     }
 }
@@ -121,6 +121,58 @@ public struct PAKontrol: Decodable, Equatable, Sendable {
     public let ad: String
     public let durum: String
     public let ileti: String
+}
+
+public struct PAStili: Decodable, Equatable, Sendable {
+    public let oneriler: [PAStilOnerisi]
+    public let secim: PAStilSecimi?
+}
+
+public struct PAStilOnerisi: Decodable, Equatable, Sendable, Identifiable {
+    public let id: String
+    public let ad: String
+    public let lemoStil: String
+    public let gerekce: String
+    public let palet: AnimasyonStilPaleti
+    public let yaziTipi: String?
+    public let ornek: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, ad, lemoStil = "lemo_stil", gerekce, palet, yaziTipi = "yazi_tipi", ornek
+    }
+}
+
+public struct PAStilSecimi: Decodable, Equatable, Sendable {
+    public let id: String
+    public let ad: String
+    public let lemoStil: String
+    public let palet: AnimasyonStilPaleti
+    public let yaziTipi: String?
+    public let secen: String
+    public let tarih: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, ad, lemoStil = "lemo_stil", palet, yaziTipi = "yazi_tipi", secen, tarih
+    }
+}
+
+public struct PAStilSecimYaniti: Decodable, Sendable {
+    public let secim: PAStilSecimi
+}
+
+public struct PAPaketi: Decodable, Equatable, Sendable {
+    public let caption: String
+    public let altText: String
+    public let yayinNo: Int
+    public let eski: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case caption, altText = "alt_text", yayinNo = "yayin_no", eski
+    }
+
+    public var eskiUyarisi: String? {
+        eski ? "Paket eski: yayın no değişti, yeniden yapım gerekir." : nil
+    }
 }
 
 public struct PAMetinEkrani: Decodable, Equatable, Sendable {
@@ -141,11 +193,14 @@ public struct PACumle: Decodable, Equatable, Sendable, Identifiable {
     public let kelime: Int
     public let sureSn: Double
     public let gerekenSn: Double
+    public let sesSn: Double?
     public let sigiyor: Bool
     public let olgular: [String]
     public let dogrulama: PADogrulama?
 
-    enum CodingKeys: String, CodingKey { case id, metin, kelime, sureSn = "sure_sn", gerekenSn = "gereken_sn", sigiyor, olgular, dogrulama }
+    enum CodingKeys: String, CodingKey {
+        case id, metin, kelime, sureSn = "sure_sn", gerekenSn = "gereken_sn", sesSn = "ses_sn", sigiyor, olgular, dogrulama
+    }
 
     public static func kimlikGecerli(_ id: String) -> Bool {
         id.range(of: #"^[a-z0-9][a-z0-9_-]{0,63}\z"#, options: .regularExpression) != nil
@@ -157,7 +212,7 @@ public struct PACumle: Decodable, Equatable, Sendable, Identifiable {
 }
 
 public enum PAAsamasi: String, CaseIterable, Sendable {
-    case sarki, vurus, arastirma, stil, sahne, metin, dogrulama, ucret, ses, zamanlama, kunye, yapim, kontroller, seslendir, paket
+    case sarki, vurus, arastirma, stil, metin, dogrulama, sahne, ucret, ses, zamanlama, kunye, yapim, kontroller, seslendir, paket
 
     public var ad: String {
         switch self {
@@ -180,7 +235,7 @@ public struct PABolumu: Decodable, Equatable, Sendable {
     public let asama: String
     public let durum: String
     public let adimlar: [AnimasyonAdimi]
-    public let stil: AnimasyonStili
+    public let stil: PAStili
     public let metin: AnimasyonMetni?
     public let medya: [String: String]
     public let sarki: PASarki?
@@ -188,11 +243,12 @@ public struct PABolumu: Decodable, Equatable, Sendable {
     public let vurus: PAVurusHaritasi?
     public let olgular: [PAOlgu]
     public let kontroller: [PAKontrol]
+    public let paket: PAPaketi?
     public let yerelMedya: [String]
 
     enum CodingKeys: String, CodingKey {
         case bolum, kanal, akis, eski, asama, durum, adimlar, stil, metin, medya, sarki, kunye, vurus, olgular, kontroller
-        case yerelMedya = "yerel_medya"
+        case paket, yerelMedya = "yerel_medya"
     }
 
     public init(from decoder: Decoder) throws {
@@ -204,7 +260,7 @@ public struct PABolumu: Decodable, Equatable, Sendable {
         asama = try alanlar.decode(String.self, forKey: .asama)
         durum = try alanlar.decode(String.self, forKey: .durum)
         adimlar = try AnimasyonAdimi.oku(alanlar.nestedUnkeyedContainer(forKey: .adimlar)) { PAAsamasi(rawValue: $0) != nil }
-        stil = try alanlar.decode(AnimasyonStili.self, forKey: .stil)
+        stil = try alanlar.decode(PAStili.self, forKey: .stil)
         metin = try alanlar.decodeIfPresent(AnimasyonMetni.self, forKey: .metin)
         medya = try alanlar.decode([String: String].self, forKey: .medya)
         sarki = try alanlar.decodeIfPresent(PASarki.self, forKey: .sarki)
@@ -212,22 +268,44 @@ public struct PABolumu: Decodable, Equatable, Sendable {
         vurus = try alanlar.decodeIfPresent(PAVurusHaritasi.self, forKey: .vurus)
         olgular = try alanlar.decode([PAOlgu].self, forKey: .olgular)
         kontroller = try alanlar.decode([PAKontrol].self, forKey: .kontroller)
+        paket = try alanlar.decodeIfPresent(PAPaketi.self, forKey: .paket)
         yerelMedya = try alanlar.decode([String].self, forKey: .yerelMedya)
     }
 
     public var baslik: String { sarki?.ad ?? bolum }
     public var altBaslik: String { sarki?.altBaslik ?? "bilinmiyor" }
     public var cumleler: [PACumle] { metin?.ekranlar?.flatMap(\.cumleler) ?? [] }
+    public var ekrandakiOlguKimlikleri: Set<String> { Set(cumleler.flatMap(\.olgular)) }
+
+    public func olguEkranda(_ olgu: PAOlgu) -> Bool {
+        ekrandakiOlguKimlikleri.contains(olgu.id)
+    }
+
+    public func olguAciklamayaGirer(_ olgu: PAOlgu) -> Bool {
+        olgu.dogrulama.durum == "gecti" && olgu.bagimsizKaynak >= 2
+    }
+
+    public var arastirmaOlguGruplari: (ekrandaki: [PAOlgu], ekranDisi: [PAOlgu]) {
+        let ekrandaki = ekrandakiOlguKimlikleri
+        return (olgular.filter { ekrandaki.contains($0.id) }, olgular.filter { !ekrandaki.contains($0.id) })
+    }
+
     public var metinOnayiBekliyor: Bool { asama == "ucret" && durum == "hazir" }
     public var stilOnayiBekliyor: Bool { asama == "stil" && durum == "bekliyor" && stil.secim == nil }
     public var paketHazir: Bool { asama == "paket" && durum == "bitti" && !kontroller.contains { $0.durum == "kaldi" } }
+    public var gorunenPaket: PAPaketi? { paketHazir && !eski ? paket : nil }
+    public var paketYayinNoUyarisi: String? {
+        guard let paket = gorunenPaket, let yayinNo = kunye.yayinNo, paket.yayinNo != yayinNo else { return nil }
+        return "Künye \(PAKunyesi.numara(yayinNo)) · Paket \(PAKunyesi.numara(paket.yayinNo))"
+    }
 
     public func adimDurumu(_ asama: String) -> String? { adimlar.last { $0.asama == asama }?.durum }
 
     private static let onayliAsamalar: Set<String> = ["ses", "zamanlama", "kunye", "yapim", "kontroller", "seslendir", "paket"]
     public var metinOnayli: Bool {
         switch PAAsamasi(rawValue: asama) {
-        case .metin, .dogrulama, .ucret: false
+        case .metin, .dogrulama: false
+        case .ucret: durum == "onayli"
         default: Self.onayliAsamalar.contains(asama) || adimDurumu("ses") == "bitti"
         }
     }
@@ -266,6 +344,12 @@ public struct PABolumu: Decodable, Equatable, Sendable {
             && medya[anahtar] == "/api/bolum/\(bolum)/medya/\(anahtar)"
     }
 
+    public func stilOrnekAnahtari(_ stil: PAStilOnerisi) -> String? {
+        let anahtar = "stil-\(stil.id)"
+        guard let ornek = stil.ornek, medyaVar(anahtar), ornek == medya[anahtar] else { return nil }
+        return anahtar
+    }
+
     static let teslimAnahtarlari: Set<String> = ["final", "kapak", "contact"]
 
     public func teslimMedyasiVar(_ anahtar: String) -> Bool {
@@ -288,6 +372,11 @@ func paMedyaAnahtariGecerli(_ anahtar: String) -> Bool {
 
 public struct PABolumAcmaYaniti: Decodable, Equatable, Sendable {
     public let bolum: String
+}
+
+public enum PASesIslemiSonucu: Sendable {
+    case sonuc(ApiSonuc<AnimasyonKabulYaniti>)
+    case sesSigmiyor(cumleler: [String])
 }
 
 /// Gerçek harita için başlangıç tercihi.

@@ -5,12 +5,13 @@ struct PAOnizlemesi: View {
     enum Sahne: String, CaseIterable {
         case ana = "pa-ana", dosyali = "pa-ana-dosyali", vurus = "pa-vurus", gecici = "pa-vurus-gecici"
         case arastirma = "pa-arastirma", stil = "pa-stil", metin = "pa-metin"
+        case onayli = "pa-onayli", sesSigmiyor = "pa-ses-sigmiyor"
         case kontroller = "pa-kontroller", paket = "pa-paket"
         case eski = "pa-eski", kunye = "pa-kunye", oneri = "pa-oneri", geciciVurus = "pa-gecici-vurus"
 
         var yukseklik: Int {
             switch self {
-            case .metin, .paket, .oneri: 1100
+            case .metin, .paket, .oneri, .arastirma, .sesSigmiyor: 1100
             default: 860
             }
         }
@@ -29,11 +30,26 @@ struct PAOnizlemesi: View {
             case .vurus, .gecici, .geciciVurus: .vurus
             case .arastirma: .arastirma
             case .stil: .stil
-            case .metin: .ucret
+            case .metin, .onayli: .ucret
+            case .sesSigmiyor: .metin
             case .oneri: .dogrulama
             case .kontroller: .kontroller
             case .kunye: .kunye
             case .paket, .eski: .paket
+            }
+        }
+
+        var sorunluCumleler: Set<String> {
+            self == .sesSigmiyor ? ["c1-1", "c1-2"] : []
+        }
+
+        var durum: String {
+            switch self {
+            case .paket, .eski: "bitti"
+            case .metin, .oneri: "hazir"
+            case .onayli: "onayli"
+            case .sesSigmiyor, .kontroller: "hata"
+            default: "bekliyor"
             }
         }
     }
@@ -52,6 +68,7 @@ struct PAOnizlemesi: View {
         Group {
             if let bolum {
                 PABolumEkrani(oturum: model.paBolumOturumu(bolum), model: model, onizleme: true,
+                              onizlemeSorunluCumleleri: sahne.sorunluCumleler,
                               geri: { self.bolum = nil }).id(bolum)
             } else if let kanal = model.seciliKanal {
                 PAAnaEkrani(kanalAdi: kanal.ad, oturum: model.paAnaOturumu(), bolumler: model.paBolumleri,
@@ -87,7 +104,7 @@ enum PAOnizlemeFiksturu {
     static func liste(sahne: PAOnizlemesi.Sahne) -> ApiSonuc<PABolumListesi> {
         func satir(_ bolum: String, eski: Bool, asama: PAAsamasi, yayinNo: Any) -> [String: Any] {
             ["bolum": bolum, "eski": eski, "asama": asama.rawValue,
-             "durum": asama == .paket ? "bitti" : "bekliyor", "guncelleme": "2026-12-04T12:00:00Z",
+             "durum": asama == .paket ? "bitti" : sahne.durum, "guncelleme": "2026-12-04T12:00:00Z",
              "sarki": sarki(ad: eski ? "Örnek Şarkı 2" : "Örnek Şarkı"), "yayin_no": yayinNo]
         }
         return coz(["bolumler": [
@@ -101,11 +118,13 @@ enum PAOnizlemeFiksturu {
     static func bolum(_ kimlik: String, sahne: PAOnizlemesi.Sahne) -> ApiSonuc<PABolumu> {
         let eski = kimlik == "s002"
         let yeni = kimlik == yeniBolum
-        let asama: PAAsamasi = yeni ? .sarki : (kimlik == sahne.ilkBolum ? sahne.asama : .paket)
+        let etkinSahne = kimlik == sahne.ilkBolum ? sahne : nil
+        let asama: PAAsamasi = yeni ? .sarki : etkinSahne?.asama ?? .paket
         let gecici = sahne == .gecici || sahne == .geciciVurus
         let tamam = asama == .paket
         let akistakiYeri = PAAsamasi.allCases.firstIndex(of: asama) ?? 0
-        let durum = tamam ? "bitti" : (asama == .ucret || asama == .dogrulama ? "hazir" : "bekliyor")
+        let gorunenAdimlar = PAAsamasi.allCases.prefix(akistakiYeri + 1)
+        let durum = tamam ? "bitti" : etkinSahne?.durum ?? "bekliyor"
         let adimlar = eski ? [] : PAAsamasi.allCases.enumerated().map { sira, adim in
             ["asama": adim.rawValue, "durum": sira < akistakiYeri || tamam ? "bitti" : sira == akistakiYeri ? durum : "bekliyor"]
         }
@@ -113,25 +132,50 @@ enum PAOnizlemeFiksturu {
                                      "ornekleme_hz": 48_000, "kanal_sayisi": 2]
         var sarki = sarki(ad: eski ? "Örnek Şarkı 2" : "Örnek Şarkı")
         sarki["dosya"] = gecici || eski || yeni ? NSNull() as Any : dosya
-        let stiller = eski || yeni ? [] : stilOnerileri()
-        let stilSecimi = asama != .stil && asama != .sarki && !eski ? stiller.first.map { stil -> [String: Any] in
+        let stiller = !eski && gorunenAdimlar.contains(.stil) ? stilOnerileri(bolum: kimlik) : []
+        let stilSecimi = asama != .stil ? stiller.first.map { stil -> [String: Any] in
             var secim = stil
             secim["secen"] = "kullanici"; secim["tarih"] = "2026-12-04T12:00:00Z"
+            secim.removeValue(forKey: "ornek")
+            secim.removeValue(forKey: "gerekce")
             return secim
         } : nil
         var anahtarlar = tamam ? ["final", "kapak", "contact"] : []
         let yerel = eski || yeni ? [] : (tamam ? ["onizleme", "vurus-tik"] : ["vurus-tik"])
-        anahtarlar += stiller.compactMap { ($0["id"] as? String).map { "stil-\($0)" } }
+        anahtarlar += stiller.filter { $0["ornek"] is String }.compactMap { ($0["id"] as? String).map { "stil-\($0)" } }
         anahtarlar += yerel
+        // Araştırma görünümü, mevcut metne sahip bir bölümde iki olgu grubunu da gösterir.
+        let metinVar = !eski && (gorunenAdimlar.contains(.metin) || etkinSahne == .arastirma)
+        let sorunluCumleler = etkinSahne?.sorunluCumleler ?? []
+        let yayinNo: Any = eski ? 2 : tamam ? (kimlik == "s004-ornek" ? 3 : 4) : NSNull() as Any
+        let paket: [String: Any] = [
+            "caption": """
+            Bir tema, iki farklı tını.
+
+            Biliyor muydunuz? Kayıt oturumu bir günde tamamlandı.
+
+            Kaynaklar
+            https://arsiv.example/ornek
+            https://kunye.example/ornek
+
+            #ÖrnekKayıt
+            """,
+            "alt_text": "Koyu zeminde iç içe plak çizgileri ve açık renkli şarkı başlığı.",
+            "yayin_no": yayinNo, "eski": false,
+        ]
         return coz([
             "bolum": kimlik, "kanal": kanal.kimlik, "akis": "pa", "eski": eski, "asama": asama.rawValue, "durum": durum,
-            "adimlar": adimlar, "sarki": sarki, "kunye": ["yayin_no": eski ? 2 : tamam ? 4 : NSNull() as Any, "onerilen": 5],
+            "adimlar": adimlar, "sarki": sarki, "kunye": ["yayin_no": yayinNo, "onerilen": 5],
             "vurus": eski || yeni ? NSNull() as Any : vurus(gecici: gecici),
-            "olgular": eski || yeni ? [] : olgular(), "kontroller": eski || !(tamam || asama == .kontroller) ? [] : kontroller(tamam: tamam),
+            "olgular": !eski && gorunenAdimlar.contains(.arastirma)
+                ? olgular(ekranDisiOrnekler: etkinSahne == .arastirma || tamam) : [],
+            "kontroller": eski || !(tamam || asama == .kontroller) ? [] : kontroller(tamam: tamam),
             "stil": ["oneriler": stiller, "secim": stilSecimi.map { $0 as Any } ?? NSNull()],
-            "metin": eski || akistakiYeri < 5 ? NSNull() as Any : metin(kisaButce: asama == .ucret, oneriVar: sahne == .oneri),
+            "metin": metinVar ? metin(kisaButce: etkinSahne == .metin, oneriVar: etkinSahne == .oneri,
+                                      sesli: gorunenAdimlar.contains(.ses) || !sorunluCumleler.isEmpty,
+                                      sorunluCumleler: sorunluCumleler) : NSNull() as Any,
             "medya": Dictionary(uniqueKeysWithValues: anahtarlar.map { ($0, "/api/bolum/\(kimlik)/medya/\($0)") }),
-            "yerel_medya": yerel,
+            "yerel_medya": yerel, "paket": tamam && !eski ? paket : NSNull() as Any,
         ])
     }
 
@@ -147,32 +191,43 @@ enum PAOnizlemeFiksturu {
                 "segment": ["bas_sn": 0, "son_sn": son, "ad": gecici ? "tahmini giriş" : "sözsüz giriş"], "vuruslar": vuruslar]
     }
 
-    private static func olgular() -> [[String: Any]] {
+    private static func olgular(ekranDisiOrnekler: Bool) -> [[String: Any]] {
         func olgu(_ id: String, _ metin: String, _ tur: String, _ alanlar: [String], _ dogrulama: [String: String]) -> [String: Any] {
             ["id": id, "metin": metin, "tur": tur, "kaynaklar": alanlar.map { ["alan": $0, "url": "https://\($0)/ornek"] },
              "bagimsiz_kaynak": alanlar.count, "dogrulama": dogrulama]
         }
-        return [
+        var olgular = [
             olgu("yil", "Örnek kayıt 1976’da yayımlandı.", "tarihce", ["arsiv.example", "kunye.example"], ["durum": "gecti"]),
             olgu("giris", "Sözsüz girişte ikinci bir çalgı ilk temaya katılır.", "sarki_icerigi", ["kayit.example"], ["durum": "gecti"]),
             olgu("yorum", "Girişin bekleyiş hissi uyandırdığı ileri sürülüyor.", "yorum", ["dergi.example"],
                  ["durum": "oneri", "oneri": "Girişte temanın yavaşça genişlediğini anlat."]),
         ]
+        if ekranDisiOrnekler {
+            olgular.insert(olgu("kulup", "İlk icranın bir müzik kulübünde yapıldığı ileri sürülüyor.", "tarihce",
+                                ["dergi.example"], ["durum": "ret"]), at: 0)
+            olgular.insert(olgu("oturum", "Kayıt oturumu bir günde tamamlandı.", "tarihce",
+                                ["arsiv.example", "kunye.example"], ["durum": "gecti"]), at: 3)
+        }
+        return olgular
     }
 
-    private static func stilOnerileri() -> [[String: Any]] {
-        func stil(_ id: String, _ ad: String, _ gerekce: String, _ zemin: String, _ murekkep: String, _ vurgu: String) -> [String: Any] {
+    private static func stilOnerileri(bolum: String) -> [[String: Any]] {
+        func stil(_ id: String, _ ad: String, _ gerekce: String, _ zemin: String, _ murekkep: String, _ vurgu: String,
+                  yaziTipi: String, ornekVar: Bool = true) -> [String: Any] {
             ["id": id, "ad": ad, "gerekce": gerekce, "palet": ["zemin": zemin, "murekkep": murekkep, "vurgu": vurgu],
-             "lemo_stil": id, "ornek_kare_t": 2]
+             "lemo_stil": id, "yazi_tipi": yaziTipi, "ornek": ornekVar ? "/api/bolum/\(bolum)/medya/stil-\(id)" : NSNull() as Any]
         }
         return [
-            stil("plak", "Plak olukları", "İç içe çizgiler ritmin katmanlarını gösterir.", "#111112", "#BFBFC4", "#646469"),
-            stil("baski", "Katmanlı baskı", "Baskı yüzeyleri yeni çalgının temaya katılışını gösterir.", "#181819", "#D4D4D8", "#77777C"),
-            stil("ses-izi", "Ses izi", "Aralıklı çizgiler, sakin girişten dolgun tınıya geçişi taşır.", "#0C0C0D", "#F0F0F2", "#929298"),
+            stil("plak", "Plak olukları", "İç içe çizgiler ritmin katmanlarını gösterir.", "#111112", "#BFBFC4", "#646469",
+                 yaziTipi: "Archivo"),
+            stil("baski", "Katmanlı baskı", "Baskı yüzeyleri yeni çalgının temaya katılışını gösterir.", "#181819", "#D4D4D8", "#77777C",
+                 yaziTipi: "Cinzel"),
+            stil("ses-izi", "Ses izi", "Aralıklı çizgiler, sakin girişten dolgun tınıya geçişi taşır.", "#0C0C0D", "#F0F0F2", "#929298",
+                 yaziTipi: "IM Fell English", ornekVar: false),
         ]
     }
 
-    private static func metin(kisaButce: Bool, oneriVar: Bool) -> [String: Any] {
+    private static func metin(kisaButce: Bool, oneriVar: Bool, sesli: Bool, sorunluCumleler: Set<String>) -> [String: Any] {
         let gruplar: [(String, [(String, String)])] = [
             ("baslik", [("Örnek Şarkı tek bir çalgıyla açılır.", "giris"), ("İkinci çalgıyla aynı tema yeni bir renk kazanır.", "giris")]),
             ("tarihce", [("Örnek Sanatçı bu kaydı 1976’da yayımladı.", "yil"), ("İlk basımın künyesinde 1976 yazıyor.", "yil")]),
@@ -186,13 +241,17 @@ enum PAOnizlemeFiksturu {
             var cumleler: [[String: Any]] = []
             for (indis, (metin, olgu)) in grup.1.enumerated() {
                 let id = "c\(sira + 1)-\(indis + 1)"
-                let gereken = Double(metin.count) / 12 + 1
                 let sure = kisaButce && sira == 2 && indis == 1 ? 4.2 : Double(7)
+                let ses = sorunluCumleler.contains(id) ? 7.2 + Double(indis) * 0.4 : 3.2
+                let okumaSuresi = Double(metin.count) / 12 + 1
+                let gereken = sesli ? max(okumaSuresi, ses + 0.3) : okumaSuresi
                 let dogrulama = olgu == "yorum" ? ["durum": "oneri", "oneri": "Çalgılar birbirine eklenince giriş yavaşça genişler.",
                                                     "oneri_sha256": sha] : ["durum": "gecti"]
                 satirlar.append(["id": id, "text": metin, "facts": [olgu]])
-                cumleler.append(["id": id, "metin": metin, "kelime": metin.split(separator: " ").count, "sure_sn": sure,
-                                 "gereken_sn": gereken, "sigiyor": sure >= gereken, "olgular": [olgu], "dogrulama": dogrulama])
+                var cumle: [String: Any] = ["id": id, "metin": metin, "kelime": metin.split(separator: " ").count, "sure_sn": sure,
+                                            "gereken_sn": gereken, "sigiyor": sure >= gereken, "olgular": [olgu], "dogrulama": dogrulama]
+                if sesli { cumle["ses_sn"] = ses }
+                cumleler.append(cumle)
                 karakter += metin.count
             }
             ekranlar.append(["bolum": grup.0, "ekran": 1, "olcu_bas": sira * 3 + 1, "olcu_sayisi": 3, "cumleler": cumleler])
@@ -203,12 +262,14 @@ enum PAOnizlemeFiksturu {
     }
 
     private static func kontroller(tamam: Bool) -> [[String: String]] {
-        [
+        let temel = [
             ["ad": "check", "durum": "gecti", "ileti": "Ekran metni ve güvenli alan uygun."],
             ["ad": "beatcheck", "durum": tamam ? "gecti" : "kaldi", "ileti": tamam ? "Vuruş hizası uygun." : "Anlatım ölçü başına denk gelmedi."],
             ["ad": "factlint", "durum": "gecti", "ileti": "Olgu kaynakları doğrulandı."],
-            ["ad": "motioncheck", "durum": "gecti", "ileti": "Sahne hareketi uygun."],
+            ["ad": "motioncheck", "durum": tamam ? "gecti" : "uyari", "ileti": tamam ? "Sahne hareketi uygun." : "Bir geçiş elle incelenebilir."],
             ["ad": "voicecheck", "durum": tamam ? "gecti" : "kosmadi", "ileti": tamam ? "Anlatım izi uygun." : "Ses denetimi bekliyor."],
+            ["ad": "teslimcheck", "durum": tamam ? "gecti" : "kosmadi", "ileti": tamam ? "Teslim dosyaları hazır." : "Teslim dosyaları bekleniyor."],
         ]
+        return tamam ? temel : temel + [["ad": "ek-denetim", "durum": "gecti", "ileti": "Ek denetim geçti."]]
     }
 }

@@ -113,34 +113,58 @@ struct PAVurusBolumu: View {
 }
 
 struct PAArastirmaBolumu: View {
-    let olgular: [PAOlgu]
+    let bolum: PABolumu
 
     var body: some View {
+        let gruplar = bolum.arastirmaOlguGruplari
         VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
             SayfaBolumu(metin: "Araştırma ve bağımsız doğrulama")
-            if olgular.isEmpty { BilgiKutusu(metin: "Henüz olgu yok") }
-            ForEach(olgular) { olgu in
-                AnimasyonPanel {
-                    Rozet(metin: turAdi(olgu.tur))
-                    Text(verbatim: olgu.metin).font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.acik)
-                    let alanlar = olgu.kaynaklar.map(\.alan)
-                    if !alanlar.isEmpty {
-                        AkisDuzeni(aralik: Tema.Bosluk.xs) {
-                            ForEach(Array(alanlar.enumerated()), id: \.offset) { alan in
-                                Rozet(metin: alan.element)
-                            }
-                        }.accessibilityLabel(Text(verbatim: "Kaynak alan adları"))
+            if bolum.olgular.isEmpty { BilgiKutusu(metin: "Henüz olgu yok") }
+            olguGrubu(gruplar.ekrandaki, ekranda: true)
+            olguGrubu(gruplar.ekranDisi, ekranda: false)
+        }
+    }
+
+    @ViewBuilder private func olguGrubu(_ olgular: [PAOlgu], ekranda: Bool) -> some View {
+        if !olgular.isEmpty {
+            Text(verbatim: ekranda ? "Ekrandaki olgular" : "Ekran dışı olgular")
+                .font(Tema.Yazi.kucukKalin).foregroundStyle(Tema.ortaGumus)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(olgular) { olgu in olguKarti(olgu, ekranda: ekranda) }
+        }
+    }
+
+    private func olguKarti(_ olgu: PAOlgu, ekranda: Bool) -> some View {
+        AnimasyonPanel {
+            Rozet(metin: turAdi(olgu.tur))
+            Text(verbatim: olgu.metin).font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.acik)
+            let alanlar = olgu.kaynaklar.map(\.alan)
+            if !alanlar.isEmpty {
+                AkisDuzeni(aralik: Tema.Bosluk.xs) {
+                    ForEach(Array(alanlar.enumerated()), id: \.offset) { alan in
+                        Rozet(metin: alan.element)
                     }
-                    Rozet(metin: "en az \(olgu.bagimsizKaynak) bağımsız kaynak")
-                    Divider()
-                    Text(verbatim: "Bağımsız doğrulama · \(PADurumMetni.dogrulama(olgu.dogrulama.durum))")
-                        .font(Tema.Yazi.ikincilKalin).foregroundStyle(Tema.acik)
-                    if let oneri = olgu.dogrulama.oneri {
-                        Text(verbatim: oneri).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
-                    }
+                }.accessibilityLabel(Text(verbatim: "Kaynak alan adları"))
+            }
+            Rozet(metin: "en az \(olgu.bagimsizKaynak) bağımsız kaynak")
+            Divider()
+            Text(verbatim: "Bağımsız doğrulama · \(PADurumMetni.dogrulama(olgu.dogrulama.durum))")
+                .font(Tema.Yazi.ikincilKalin).foregroundStyle(Tema.acik)
+            if let oneri = olgu.dogrulama.oneri {
+                Text(verbatim: oneri).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+            }
+            AkisDuzeni(aralik: Tema.Bosluk.xs) {
+                Rozet(metin: ekranda ? "Ekranda kullanılıyor" : "Ekranda değil")
+                if ekranda && !olgu.anlatimdaKullanilabilir {
+                    Rozet(metin: "Metin onayını engeller", tur: .hata)
                 }
+                if bolum.olguAciklamayaGirer(olgu) { Rozet(metin: "Açıklamaya girer") }
+            }
+            if !ekranda && ["ret", "bekliyor", "oneri"].contains(olgu.dogrulama.durum) {
+                Text(verbatim: "Metin onayını engellemez").font(Tema.Yazi.kucuk).foregroundStyle(Tema.ortaGumus)
             }
         }
+        .accessibilityElement(children: .combine)
     }
 
     private func turAdi(_ tur: String) -> String {
@@ -156,6 +180,7 @@ struct PAArastirmaBolumu: View {
 struct PAMetinBolumuGorunumu: View {
     let ekranlar: [PAMetinEkrani]
     let yazilabilir: Bool
+    let sorunluCumleler: Set<String>
     let uygula: (PACumle) -> Void
 
     private var gruplar: [(anahtar: String, ad: String)] {
@@ -190,15 +215,21 @@ struct PAMetinBolumuGorunumu: View {
     }
 
     private func cumleSatiri(_ cumle: PACumle) -> some View {
-        VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
+        let sesSigmiyor = sorunluCumleler.contains(cumle.id)
+        return VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
             Text(verbatim: cumle.metin).font(Tema.Yazi.govde).foregroundStyle(Tema.acik).textSelection(.enabled)
             Text(verbatim: "\(cumle.kelime) kelime · \(cumle.id)")
                 .font(Tema.Yazi.kucuk.monospacedDigit()).foregroundStyle(Tema.ortaGumus)
-            Text(verbatim: "Ayrılan süre \(PASureBicimi.saniye(cumle.sureSn)) · gereken \(PASureBicimi.saniye(cumle.gerekenSn))")
+            let sesSuresi = cumle.sesSn.map { " · Ses \(PASureBicimi.ondalikSaniye($0))" } ?? ""
+            Text(verbatim: "Ayrılan süre \(PASureBicimi.saniye(cumle.sureSn)) · gereken \(PASureBicimi.ondalikSaniye(cumle.gerekenSn))\(sesSuresi)")
                 .font(Tema.Yazi.kucuk.monospacedDigit()).foregroundStyle(Tema.ortaGumus)
             AkisDuzeni(aralik: Tema.Bosluk.xs) {
-                Rozet(metin: cumle.sigiyor ? "Sığıyor" : "Sığmıyor", tur: cumle.sigiyor ? .notr : .hata,
-                      simge: cumle.sigiyor ? "checkmark" : "xmark")
+                if sesSigmiyor {
+                    Rozet(metin: "Ses ekrana sığmıyor", tur: .hata, simge: "xmark")
+                } else {
+                    Rozet(metin: cumle.sigiyor ? "Sığıyor" : "Sığmıyor", tur: cumle.sigiyor ? .notr : .hata,
+                          simge: cumle.sigiyor ? "checkmark" : "xmark")
+                }
                 Rozet(metin: "Doğrulama · \(PADurumMetni.dogrulama(cumle.dogrulama?.durum))")
             }
             if let oneri = cumle.dogrulama?.oneri {
@@ -210,6 +241,9 @@ struct PAMetinBolumuGorunumu: View {
                 }
             }
         }
+        .padding(sesSigmiyor ? Tema.Bosluk.s : 0)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(sesSigmiyor ? Tema.hataZemin : Color.clear, in: RoundedRectangle(cornerRadius: Tema.Kose.kontrol))
     }
 }
 
@@ -225,7 +259,14 @@ struct PAKontrolBolumu: View {
                 Divider()
                 HStack {
                     VStack(alignment: .leading, spacing: Tema.Bosluk.xs) {
-                        Text(verbatim: kontrol.ad).font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.acik)
+                        if let ad = PADurumMetni.kontrolAdi(kontrol.ad) {
+                            AkisDuzeni(aralik: Tema.Bosluk.s) {
+                                Text(verbatim: ad).font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.acik)
+                                Text(verbatim: kontrol.ad).font(Tema.Yazi.kucuk).foregroundStyle(Tema.ortaGumus)
+                            }
+                        } else {
+                            Text(verbatim: kontrol.ad).font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.acik)
+                        }
                         Text(verbatim: kontrol.ileti).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
                     }
                     Spacer(minLength: Tema.Bosluk.s)
@@ -243,6 +284,7 @@ enum PADurumMetni {
         switch durum {
         case "bitti": "Bitti"
         case "hazir": "Hazır"
+        case "onayli": "Onaylandı"
         case "bekliyor": "Bekliyor"
         case "calisiyor": "Çalışıyor"
         case "sirada": "Sırada"
@@ -262,10 +304,22 @@ enum PADurumMetni {
         }
     }
 
+    static func kontrolAdi(_ ad: String) -> String? {
+        switch ad {
+        case "check": "Görüntü ve yazı denetimi"
+        case "beatcheck": "Vuruş uyumu"
+        case "factlint": "Olgu kaynakları"
+        case "motioncheck": "Hareket denetimi"
+        case "voicecheck": "Seslendirme"
+        case "teslimcheck": "Teslim dosyaları"
+        default: nil
+        }
+    }
+
     static func kontrol(_ durum: String) -> String {
         switch durum {
         case "gecti": "Geçti"
-        case "kaldi": "Kaldı"
+        case "kaldi": "Kaldı — paketi engeller"
         case "uyari": "Uyarı"
         case "kosmadi": "Koşmadı"
         default: "bilinmiyor"
@@ -285,4 +339,8 @@ enum PASureBicimi {
     }
 
     static func saniye(_ deger: Double) -> String { "\(sayi(deger)) sn" }
+
+    static func ondalikSaniye(_ deger: Double) -> String {
+        "\(deger.formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "tr_TR")))) sn"
+    }
 }

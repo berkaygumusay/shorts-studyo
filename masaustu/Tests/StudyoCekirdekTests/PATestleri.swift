@@ -5,7 +5,8 @@ import Testing
 struct PATestleri {
     static let sha = String(repeating: "a", count: 64)
     static let stilOnerileri = ##"""
-    [{"id":"plak","ad":"Örnek","lemo_stil":"plak","gerekce":"Örnek gerekçe","ornek_kare_t":0,
+    [{"id":"plak","ad":"Örnek","lemo_stil":"plak","gerekce":"Örnek gerekçe","yazi_tipi":"Yeni yazı tipi",
+      "ornek":"/api/bolum/s005-ornek/medya/stil-plak",
       "palet":{"zemin":"#111111","murekkep":"#eeeeee","vurgu":"#777777"}}]
     """##
     static let liste = """
@@ -22,7 +23,8 @@ struct PATestleri {
                      olgu: String = "f1", shaVar: Bool = true, okunusEksik: Bool = false,
                      metinVar: Bool = true, kontrol: String = "gecti", ses: String = "bekliyor",
                      sha: String = PATestleri.sha, cumleKimligi: String = "c_1", oneriShaVar: Bool = true,
-                     yerelMedyaVar: Bool = true, stilOnerileri: String = "[]") -> String {
+                     yerelMedyaVar: Bool = true, stilOnerileri: String = "[]", stilMedya: String? = nil,
+                     sesSn: String? = nil, paket: String? = nil) -> String {
         let vurus = gecici.map {
             """
             {"gecici":\($0),"tempo":"degisken","bpm":null,"olcu_sayisi":8,"vokal_giris_sn":null,
@@ -36,7 +38,7 @@ struct PATestleri {
          "ucret":{"ucretli_karakter":9,"onbellek_karakter":0,"tahmini_tutar":null},
          "ekranlar":[{"bolum":"baslik","ekran":1,"olcu_bas":1,"olcu_sayisi":3,"cumleler":[
            {"id":"\(cumleKimligi)","metin":"Bir cümle.","kelime":2,"sure_sn":3,"gereken_sn":1.75,"sigiyor":\(sigiyor),
-            "olgular":["\(olgu)"],"dogrulama":{"durum":"oneri","oneri":"Önerilen cümle."\(oneriShaVar ? ",\"oneri_sha256\":\"\(Self.sha)\"" : "")}}]}]}
+            "olgular":["\(olgu)"],"dogrulama":{"durum":"oneri","oneri":"Önerilen cümle."\(oneriShaVar ? ",\"oneri_sha256\":\"\(Self.sha)\"" : "")}\(sesSn.map { ",\"ses_sn\":\($0)" } ?? "")}]}]}
         """
         return """
         {"bolum":"s005-ornek","kanal":"ornek-pa","akis":"pa","eski":\(eski),"asama":"\(asama)","durum":"\(durum)",
@@ -50,8 +52,8 @@ struct PATestleri {
             "final":"/api/bolum/s005-ornek/medya/final","kapak":"/api/bolum/s005-ornek/medya/kapak",
             "contact":"/api/bolum/baska/medya/contact","onizleme":"/api/bolum/s005-ornek/medya/onizleme",
             "vurus-tik":"/api/bolum/s005-ornek/medya/vurus-tik",
-            "youtube":"/api/bolum/s005-ornek/medya/youtube","kare-1.5":"/api/bolum/s005-ornek/medya/kare-1.5"},
-         "ileride_eklenen":true}
+            "youtube":"/api/bolum/s005-ornek/medya/youtube","kare-1.5":"/api/bolum/s005-ornek/medya/kare-1.5"\(stilMedya.map { ",\"stil-plak\":\"\($0)\"" } ?? "")},
+         "ileride_eklenen":true\(paket.map { ",\"paket\":\($0)" } ?? "")}
         """
     }
 
@@ -115,6 +117,102 @@ struct PATestleri {
         #expect(try !Self.coz(Self.json(asama: "paket", durum: "hazir")).paketHazir)
     }
 
+    @Test(arguments: [false, true], ["gecti", "ret", "bekliyor", "oneri"])
+    func olguEkrandaVeAciklamayaUygun(ekranda: Bool, durum: String) throws {
+        for kaynak in [1, 2] {
+            for tur in ["sarki_icerigi", "tarihce", "yorum"] {
+                let bolum = try Self.coz(Self.json(kaynak: kaynak, dogrulama: durum, tur: tur,
+                                                   olgu: ekranda ? "f1" : "diger"))
+                let olgu = try #require(bolum.olgular.first)
+                #expect(bolum.olguEkranda(olgu) == ekranda)
+                #expect(bolum.olguAciklamayaGirer(olgu) == (durum == "gecti" && kaynak == 2))
+            }
+        }
+    }
+
+    @Test func ekranDisiRetMetinOnayiniEngellemez() throws {
+        let json = Self.json().replacingOccurrences(of: #""olgular":[{"id":"f1""#,
+            with: #""olgular":[{"id":"ret","metin":"Ekran dışı","tur":"tarihce","kaynaklar":[],"bagimsiz_kaynak":1,"dogrulama":{"durum":"ret"}},{"id":"f1""#)
+        let bolum = try Self.coz(json)
+        #expect(bolum.olgular.first?.dogrulama.durum == "ret")
+        #expect(bolum.dogrulanmamisCumleler.isEmpty)
+        #expect(bolum.metinOnayEngelleri.isEmpty)
+    }
+
+    @Test func paStilOrnegiTamAdresEslesmesiIster() throws {
+        let adres = "/api/bolum/s005-ornek/medya/stil-plak"
+        let bolum = try Self.coz(Self.json(stilOnerileri: Self.stilOnerileri, stilMedya: adres))
+        let stil = try #require(bolum.stil.oneriler.first)
+        #expect(stil.yaziTipi == "Yeni yazı tipi" && stil.ornek == adres)
+        #expect(bolum.stilOrnekAnahtari(stil) == "stil-plak")
+
+        let yanlisAdres = adres + "?v=1"
+        let yanlisOrnek = try Self.coz(Self.json(
+            stilOnerileri: Self.stilOnerileri.replacingOccurrences(of: adres, with: yanlisAdres), stilMedya: adres))
+        #expect(yanlisOrnek.medyaVar("stil-plak"))
+        #expect(yanlisOrnek.stilOrnekAnahtari(try #require(yanlisOrnek.stil.oneriler.first)) == nil)
+
+        let yanlisMedya = try Self.coz(Self.json(
+            stilOnerileri: Self.stilOnerileri.replacingOccurrences(of: adres, with: yanlisAdres), stilMedya: yanlisAdres))
+        #expect(yanlisMedya.stilOrnekAnahtari(try #require(yanlisMedya.stil.oneriler.first)) == nil)
+        #expect(try Self.coz(Self.json(stilOnerileri: Self.stilOnerileri)).stilOrnekAnahtari(stil) == nil)
+        #expect(try Self.coz(Self.json(eski: true, stilOnerileri: Self.stilOnerileri, stilMedya: adres)).stilOrnekAnahtari(stil) == nil)
+
+        let eksik = Self.stilOnerileri.replacingOccurrences(
+            of: #""yazi_tipi":"Yeni yazı tipi","#, with: "").replacingOccurrences(
+            of: #""ornek":"/api/bolum/s005-ornek/medya/stil-plak","#, with: "")
+        let bosAlanlar = ["", #""yazi_tipi":null,"ornek":null,"#, #""yazi_tipi":null,"ornek":null,"ornek_kare_t":"yok say","#]
+        for alanlar in bosAlanlar {
+            let oneriler = eksik.replacingOccurrences(of: #""palet":"#, with: alanlar + #""palet":"#)
+            let bolum = try Self.coz(Self.json(stilOnerileri: oneriler, stilMedya: adres))
+            let stil = try #require(bolum.stil.oneriler.first)
+            #expect(stil.yaziTipi == nil && stil.ornek == nil && bolum.stilOrnekAnahtari(stil) == nil)
+        }
+        #expect(throws: DecodingError.self) {
+            try StudyoJSON.coz([AnimasyonStilOnerisi].self, Data(Self.stilOnerileri.utf8))
+        }
+        let bid = eksik.replacingOccurrences(of: #""palet":"#, with: #""ornek_kare_t":2.5,"palet":"#)
+        #expect(try StudyoJSON.coz([AnimasyonStilOnerisi].self, Data(bid.utf8)).first?.ornekKareT == 2.5)
+    }
+
+    @Test(arguments: [nil, "null", "2.5"] as [String?])
+    func cumleSesSuresiIstegeBagli(sesSn: String?) throws {
+        let cumle = try #require(Self.coz(Self.json(sigiyor: false, sesSn: sesSn)).cumleler.first)
+        #expect(cumle.sesSn == sesSn.flatMap { Double($0) })
+        #expect(!cumle.sigiyor)
+    }
+
+    @Test func paketMetniVeUyarilari() throws {
+        let govde = #"{"caption":"Birinci satır\nİkinci satır","alt_text":"Kapak tarifi","yayin_no":5,"eski":false}"#
+        for alan in [nil, "null"] as [String?] {
+            let bolum = try Self.coz(Self.json(asama: "paket", durum: "bitti", paket: alan))
+            #expect(bolum.paket == nil && bolum.gorunenPaket == nil)
+        }
+        let hazir = Self.json(asama: "paket", durum: "bitti", paket: govde)
+            .replacingOccurrences(of: #""yayin_no":null"#, with: #""yayin_no":5"#)
+        let bolum = try Self.coz(hazir)
+        let paket = try #require(bolum.gorunenPaket)
+        #expect(paket.caption == "Birinci satır\nİkinci satır" && paket.altText == "Kapak tarifi")
+        #expect(paket.yayinNo == 5 && paket.eskiUyarisi == nil && bolum.paketYayinNoUyarisi == nil)
+        let bayat = try Self.coz(hazir.replacingOccurrences(of: #""yayin_no":5,"onerilen""#, with: #""yayin_no":6,"onerilen""#)
+            .replacingOccurrences(of: #""yayin_no":5,"eski":false"#, with: #""yayin_no":5,"eski":true"#))
+        #expect(bayat.gorunenPaket?.eskiUyarisi == "Paket eski: yayın no değişti, yeniden yapım gerekir.")
+        #expect(bayat.paketYayinNoUyarisi == "Künye No. 006 · Paket No. 005")
+        let eski = try Self.coz(Self.json(asama: "paket", durum: "bitti", eski: true, paket: govde))
+        #expect(eski.paket != nil && eski.gorunenPaket == nil && eski.paketYayinNoUyarisi == nil)
+        let kaldi = try Self.coz(Self.json(asama: "paket", durum: "bitti", kontrol: "kaldi", paket: govde))
+        #expect(kaldi.paket != nil && kaldi.gorunenPaket == nil)
+        #expect(try Self.coz(Self.json(asama: "paket", durum: "bitti", paket: govde)).paketYayinNoUyarisi == nil)
+        #expect(try Self.coz(Self.json(paket: govde)).gorunenPaket == nil)
+    }
+
+    @Test(arguments: ["metin", "dogrulama", "ucret", "ses"], ["hazir", "hata", "onayli", "calisiyor", "gelecek"])
+    func metinOnayiAsamaVeDurumdanBelirlenir(asama: String, durum: String) throws {
+        let bolum = try Self.coz(Self.json(asama: asama, durum: durum, ses: "bitti"))
+        #expect(bolum.metinOnayli == (asama == "ses" || (asama == "ucret" && durum == "onayli")))
+        #expect(bolum.metinOnayiBekliyor == (asama == "ucret" && durum == "hazir"))
+    }
+
     @MainActor @Test(arguments: ["metin", "dogrulama", "ucret"])
     func onayaDonenAsamaEskiSesKaydiniYokSayar(asama: String) async throws {
         let test = IstemciTestleri()
@@ -146,7 +244,7 @@ extension PATestleri {
             SahteProtokol.json(201, #"{"bolum":"s005-ornek"}"#),
             SahteProtokol.json(200, "{}"), SahteProtokol.json(200, "{}"),
             kabul, kabul, kabul, kabul, kabul, kabul,
-            SahteProtokol.json(200, ##"{"secim":{"id":"plak","ad":"Örnek","lemo_stil":"plak","palet":{"zemin":"#111111","murekkep":"#eeeeee","vurgu":"#777777"},"secen":"kullanici","tarih":"2026-12-04"}}"##),
+            SahteProtokol.json(200, ##"{"secim":{"id":"plak","ad":"Örnek","lemo_stil":"plak","palet":{"zemin":"#111111","murekkep":"#eeeeee","vurgu":"#777777"},"yazi_tipi":"Cinzel","secen":"kullanici","tarih":"2026-12-04"}}"##),
             kabul, kabul, SahteProtokol.json(200, #"{"kabul":true}"#), SahteProtokol.json(200, #"{"kabul":true}"#),
             .yanit(durum: 200, basliklar: ["Content-Type": "audio/wav"], govde: Data([1, 2])),
             .yanit(durum: 200, basliklar: ["Content-Type": "text/event-stream"], govde: Data("event: durum\ndata: {}\n\n".utf8)),
@@ -163,11 +261,17 @@ extension PATestleri {
         #expect(await api.paGeciciVurus(bolum: kimlik, bpm: 74, olcu: 16).veri != nil)
         #expect(await api.paArastir(bolum: kimlik).veri != nil)
         #expect(await api.paDogrula(bolum: kimlik).veri != nil)
-        #expect(await api.animasyonStilSec(bolum: kimlik, id: "plak").veri?.secim.id == "plak")
+        let stil = await api.paStilSec(bolum: kimlik, id: "plak").veri?.secim
+        #expect(stil?.id == "plak" && stil?.yaziTipi == "Cinzel")
         #expect(await api.paOneriUygula(bolum: kimlik, cumle: "c_1", sha: Self.sha).veri != nil)
         #expect(await api.animasyonMetinDuzelt(bolum: kimlik, not: "Düzelt").veri?.kabul == true)
-        #expect(await api.animasyonSurdur(bolum: kimlik, sha: nil).veri?.kabul == true)
-        #expect(await api.animasyonSurdur(bolum: kimlik, sha: Self.sha).veri?.kabul == true)
+        for sha in [nil, Self.sha] as [String?] {
+            guard case .sonuc(let sonuc) = await api.paSurdur(bolum: kimlik, sha: sha) else {
+                Issue.record("Sürdürme kabul yanıtı okunamadı.")
+                return
+            }
+            #expect(sonuc.veri?.kabul == true)
+        }
         #expect(await api.paMedya(bolum: kimlik, anahtar: "vurus-tik").veri == Data([1, 2]))
         let kaynak = try #require(api.olayKaynagi(yol: .bolum(kimlik)))
         let akis = try await kaynak.ac(sonra: 3)
@@ -187,7 +291,7 @@ extension PATestleri {
             ("POST", kok + "/stil", #"{"id":"plak"}"#),
             ("POST", kok + "/oneri/c_1/uygula", #"{"oneri_sha256":"\#(Self.sha)"}"#),
             ("POST", kok + "/metin-duzelt", #"{"not":"Düzelt"}"#),
-            ("POST", kok + "/surdur", "{}"),
+            ("POST", kok + "/surdur", ""),
             ("POST", kok + "/surdur", #"{"metin_sha256":"\#(Self.sha)","ucretli_onay":true}"#),
             ("GET", kok + "/medya/vurus-tik", ""),
             ("GET", kok + "/olaylar", ""),
@@ -236,6 +340,93 @@ extension PATestleri {
         for (kod, durum, ileti) in ornekler {
             try await onayHatasiVeYenidenOkuma(kod: kod, durum: durum, ileti: ileti)
         }
+    }
+
+    @MainActor @Test func onayliUcretDurumuUcretliVeyaUcretsizIstekAcmaz() async {
+        let test = IstemciTestleri()
+        let api = test.kur([SahteProtokol.json(200, Self.json(durum: "onayli", ses: "bitti"))])
+        api.seciliKanal = "ornek-pa"
+        let oturum = PABolumOturumu(api: api, kimlik: "s005-ornek", akisAcik: false, etkin: { true })
+        defer { oturum.durdur() }
+        await oturum.baslat()
+        #expect(oturum.bolum?.metinOnayli == true)
+        #expect(!oturum.sesDosyasiDegisebilir && !oturum.metinSecilebilir)
+        #expect(!oturum.sesTekrarOnayiAcilabilir && !oturum.ucretsizSurdurulebilir)
+        oturum.metinOnayiniAc()
+        oturum.sesTekrarOnayiniAc()
+        await oturum.metinOnayiniGonder()
+        await oturum.sesTekrarOnayiniGonder()
+        await oturum.ucretsizSurdur()
+        #expect(test.istekler.map(\.metot) == ["GET"])
+    }
+
+    @MainActor @Test(arguments: ["sirada", "calisiyor"])
+    func metinOnayindanSonraIstemciSurdurmez(durum: String) async {
+        let test = IstemciTestleri()
+        let api = test.kur([SahteProtokol.json(200, Self.json()), SahteProtokol.json(202, #"{"kabul":true}"#),
+                            SahteProtokol.json(200, Self.json(asama: "ses", durum: durum))])
+        api.seciliKanal = "ornek-pa"
+        let oturum = PABolumOturumu(api: api, kimlik: "s005-ornek", akisAcik: false, etkin: { true })
+        defer { oturum.durdur() }
+        await oturum.baslat()
+        oturum.metinOnayiniAc()
+        await oturum.metinOnayiniGonder()
+        #expect(oturum.bolum?.metinOnayli == true && oturum.bolum?.durum == durum)
+        #expect(test.istekler.map(\.metot) == ["GET", "POST", "GET"])
+        #expect(test.istekler.filter { $0.metot == "POST" }.map { $0.url.lastPathComponent } == ["metin-onayla"])
+    }
+
+    @MainActor @Test(arguments: ["bitti", "hazir", "onayli"])
+    func paketHataDisindaSurdurulemez(durum: String) async {
+        let test = IstemciTestleri()
+        let api = test.kur([SahteProtokol.json(200, Self.json(asama: "paket", durum: durum, kontrol: "kaldi", ses: "bitti"))])
+        api.seciliKanal = "ornek-pa"
+        let oturum = PABolumOturumu(api: api, kimlik: "s005-ornek", akisAcik: false, etkin: { true })
+        defer { oturum.durdur() }
+        await oturum.baslat()
+        #expect(!oturum.ucretsizSurdurulebilir && !oturum.sesTekrarOnayiAcilabilir)
+        await oturum.ucretsizSurdur()
+        #expect(test.istekler.map(\.metot) == ["GET"])
+    }
+
+    @MainActor @Test(arguments: [false, true], [false, true])
+    func sesSigmiyorsaGecerliCumleleriVurgularVeYenidenOkur(tekrar: Bool, metinDegissin: Bool) async {
+        let test = IstemciTestleri()
+        let guncel = Self.json(asama: "metin", sigiyor: false, sesSn: "3.5")
+        let sonraki = metinDegissin ? Self.json(asama: "dogrulama", cumleKimligi: "c_3") : guncel
+        let hata = #"{"kod":"ses_sigmiyor","hata":"Sunucu iletisi","cumleler":["c_1","../yanlis",42,"c-2","c_1","c\n"]}"#
+        var yanitlar = [
+            SahteProtokol.json(200, tekrar ? Self.json(asama: "ses", durum: "hata", ses: "hata") : Self.json()),
+            SahteProtokol.json(409, hata),
+            SahteProtokol.json(200, guncel),
+        ]
+        if metinDegissin { yanitlar.append(SahteProtokol.json(202, #"{"kabul":true}"#)) }
+        yanitlar.append(SahteProtokol.json(200, sonraki))
+        let api = test.kur(yanitlar)
+        api.seciliKanal = "ornek-pa"
+        let oturum = PABolumOturumu(api: api, kimlik: "s005-ornek", akisAcik: false, etkin: { true })
+        defer { oturum.durdur() }
+        await oturum.baslat()
+        if tekrar {
+            oturum.sesTekrarOnayiniAc()
+            await oturum.sesTekrarOnayiniGonder()
+        } else {
+            oturum.metinOnayiniAc()
+            await oturum.metinOnayiniGonder()
+        }
+        #expect(test.istekler.map(\.metot) == ["GET", "POST", "GET"])
+        #expect(oturum.hata == "Seslendirme bu cümlelerde ekrana sığmıyor: c_1, c-2. Metni kısaltıp yeniden onaylaman gerekir.")
+        #expect(oturum.sorunluCumleler == ["c_1", "c-2"])
+        #expect(oturum.bolum?.asama == "metin" && oturum.bolum?.cumleler.first?.sesSn == 3.5)
+        if metinDegissin {
+            await oturum.metinDuzelt(not: "Cümleyi kısalt.")
+            #expect(oturum.bolum?.cumleler.first?.id == "c_3")
+            #expect(test.istekler.map(\.metot) == ["GET", "POST", "GET", "POST", "GET"])
+        } else {
+            await oturum.yenile()
+            #expect(test.istekler.map(\.metot) == ["GET", "POST", "GET", "GET"])
+        }
+        #expect(oturum.sorunluCumleler.isEmpty && oturum.hata == nil)
     }
 
     @MainActor private func onayHatasiVeYenidenOkuma(kod: String, durum: Int, ileti: String) async throws {
@@ -349,7 +540,7 @@ extension PATestleri {
         }
         let istek = try #require(test.istekler.first { $0.metot == "POST" })
         #expect(istek.url.path == "/api/bolum/s005-ornek/surdur")
-        #expect(test.metin(istek.govde) == (sesHazir ? "{}" : #"{"metin_sha256":"\#(Self.sha)","ucretli_onay":true}"#))
+        #expect(test.metin(istek.govde) == (sesHazir ? "" : #"{"metin_sha256":"\#(Self.sha)","ucretli_onay":true}"#))
     }
 
     @MainActor @Test func bolumAcmaVeSeciliDosyaAyniKanalaGider() async throws {
@@ -513,6 +704,7 @@ extension PATestleri {
         defer { oturum.durdur() }
         await oturum.baslat()
         let stil = try #require(oturum.bolum?.stil.oneriler.first)
+        #expect(oturum.bolum?.stilOrnekAnahtari(stil) == nil)
         try #require(oturum.stilSecilebilir)
         await oturum.stilOnayiniGonder()
         #expect(test.istekler.map(\.metot) == ["GET"])

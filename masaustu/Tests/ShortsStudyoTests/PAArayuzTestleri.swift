@@ -11,11 +11,31 @@ struct PAArayuzTestleri {
         #expect(PAKunyesi.numara(nil) == "No. —")
     }
 
-    @Test func asamaSeridiSozlesmeSirasinda() {
-        #expect(PAAsamasi.allCases.map(\.rawValue) == [
-            "sarki", "vurus", "arastirma", "stil", "sahne", "metin", "dogrulama", "ucret",
-            "ses", "zamanlama", "kunye", "yapim", "kontroller", "seslendir", "paket",
-        ])
+    @Test(arguments: [
+        "sarki", "vurus", "arastirma", "stil", "metin", "dogrulama", "sahne", "ucret",
+        "ses", "zamanlama", "kunye", "yapim", "kontroller", "seslendir", "paket",
+    ].enumerated().map { ($0.offset, $0.element) })
+    func asamaSeridiSozlesmeSirasinda(sira: Int, ad: String) {
+        let asamalar = PAAsamasi.allCases
+        #expect(asamalar.count == 15)
+        #expect(asamalar.firstIndex { $0.rawValue == ad } == sira)
+    }
+
+    @Test(arguments: [
+        ("check", "Görüntü ve yazı denetimi"), ("beatcheck", "Vuruş uyumu"), ("factlint", "Olgu kaynakları"),
+        ("motioncheck", "Hareket denetimi"), ("voicecheck", "Seslendirme"), ("teslimcheck", "Teslim dosyaları"),
+        ("yeni-check", nil),
+    ] as [(String, String?)])
+    func kontrolAdiEtiketleri(ad: String, beklenen: String?) {
+        #expect(PADurumMetni.kontrolAdi(ad) == beklenen)
+    }
+
+    @Test(arguments: [
+        ("gecti", "Geçti"), ("kaldi", "Kaldı — paketi engeller"), ("uyari", "Uyarı"),
+        ("kosmadi", "Koşmadı"), ("yeni", "bilinmiyor"),
+    ])
+    func kontrolDurumuEtiketleri(durum: String, beklenen: String) {
+        #expect(PADurumMetni.kontrol(durum) == beklenen)
     }
 
     @Test(arguments: [11, 15])
@@ -27,7 +47,8 @@ struct PAArayuzTestleri {
     }
 
     @Test(arguments: ["pa-ana", "pa-ana-dosyali", "pa-vurus", "pa-vurus-gecici", "pa-arastirma", "pa-stil",
-                      "pa-metin", "pa-kontroller", "pa-paket", "pa-eski", "pa-kunye", "pa-oneri", "pa-gecici-vurus"])
+                      "pa-metin", "pa-kontroller", "pa-paket", "pa-eski", "pa-kunye", "pa-oneri", "pa-gecici-vurus",
+                      "pa-onayli", "pa-ses-sigmiyor"])
     func senaryolarKayitliVeGercekModellerleCozulur(ad: String) throws {
         #expect(Onizleme.ekranlar.contains(ad))
         #expect(Onizleme.ayristir([ad, "a.png"])?.ad == ad)
@@ -38,8 +59,30 @@ struct PAArayuzTestleri {
         let bolum = try #require(PAOnizlemeFiksturu.bolum(kimlik, sahne: sahne).veri)
         #expect(bolum.asama == sahne.asama.rawValue)
         switch sahne {
-        case .eski: #expect(bolum.eski && !bolum.medyaVar("onizleme"))
-        case .paket: #expect(bolum.paketHazir && bolum.teslimMedyasiVar("final"))
+        case .arastirma:
+            let gruplar = bolum.arastirmaOlguGruplari
+            #expect(bolum.olgular.map(\.id) == ["kulup", "yil", "giris", "oturum", "yorum"])
+            #expect(bolum.ekrandakiOlguKimlikleri == ["yil", "giris"])
+            #expect(gruplar.ekrandaki.map(\.id) == ["yil", "giris"])
+            #expect(gruplar.ekranDisi.map(\.id) == ["kulup", "oturum", "yorum"])
+            #expect(gruplar.ekranDisi.first?.dogrulama.durum == "ret")
+            #expect(gruplar.ekranDisi.filter { bolum.olguAciklamayaGirer($0) }.map(\.id) == ["oturum"])
+        case .eski: #expect(bolum.eski && !bolum.medyaVar("onizleme") && bolum.paket == nil)
+        case .paket:
+            #expect(bolum.paketHazir && bolum.teslimMedyasiVar("final"))
+            let paket = try #require(bolum.gorunenPaket)
+            #expect(!paket.caption.isEmpty && !paket.altText.isEmpty)
+        case .stil:
+            #expect(bolum.stil.oneriler.compactMap { bolum.stilOrnekAnahtari($0) }.count == 2)
+            #expect(bolum.stil.oneriler.allSatisfy { $0.yaziTipi != nil })
+        case .onayli:
+            #expect(bolum.durum == "onayli" && bolum.metinOnayli && !bolum.metinOnayiBekliyor)
+        case .sesSigmiyor:
+            let vurgulanan = bolum.cumleler.filter { sahne.sorunluCumleler.contains($0.id) }
+            #expect(vurgulanan.count == 2 && vurgulanan.allSatisfy { $0.sesSn != nil && !$0.sigiyor })
+        case .kontroller:
+            #expect(bolum.kontroller.map(\.ad) == ["check", "beatcheck", "factlint", "motioncheck", "voicecheck", "teslimcheck", "ek-denetim"])
+            #expect(Set(bolum.kontroller.map(\.durum)) == ["gecti", "kaldi", "uyari", "kosmadi"])
         case .kunye: #expect(bolum.kunye.yayinNo == nil && (1...999).contains(bolum.kunye.onerilen))
         case .oneri: #expect(bolum.cumleler.contains { $0.oneriUygulanabilir })
         case .gecici, .geciciVurus: #expect(bolum.vurus?.gecici == true && bolum.sarki?.dosya == nil)

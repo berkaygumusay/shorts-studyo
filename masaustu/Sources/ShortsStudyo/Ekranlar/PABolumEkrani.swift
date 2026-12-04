@@ -14,14 +14,17 @@ struct PABolumEkrani: View {
     let model: StudyoModeli?
     let depo: URL?
     let onizleme: Bool
+    let onizlemeSorunluCumleleri: Set<String>
     let geri: () -> Void
 
     init(oturum: PABolumOturumu, model: StudyoModeli? = nil, depo: URL? = nil, onizleme: Bool = false,
+         onizlemeSorunluCumleleri: Set<String> = [],
          geri: @escaping () -> Void) {
         _oturum = State(initialValue: oturum)
         self.model = model
         self.depo = depo
         self.onizleme = onizleme
+        self.onizlemeSorunluCumleleri = onizlemeSorunluCumleleri
         self.geri = geri
     }
 
@@ -43,12 +46,12 @@ struct PABolumEkrani: View {
                         sarkiPaneli(bolum)
                         paket(bolum)
                     } else {
-                        let asama = gorunen ?? PAAsamasi(rawValue: bolum.asama)
+                        let asama = gorunen ?? (oturum.sorunluCumleler.isEmpty ? PAAsamasi(rawValue: bolum.asama) : .metin)
                         asamaSeridi(bolum, gorunen: asama)
                         durumSatiri(bolum)
                         icerik(bolum, asama: asama)
                         surdurme
-                        gunluk
+                        if asama != .sahne { gunluk }
                     }
                 } else if oturum.hata == nil || oturum.okuyor {
                     IlerlemeCizgisi(deger: nil, etiket: "Bölüm okunuyor")
@@ -78,6 +81,7 @@ struct PABolumEkrani: View {
             Task { await oturum.listeDegisti() }
         }
         .onChange(of: oturum.bolum?.asama) { gorunen = nil }
+        .onChange(of: oturum.sorunluCumleler) { if !oturum.sorunluCumleler.isEmpty { gorunen = .metin } }
         .onChange(of: oturum.bolum?.metin) { duzeltmeAcik = false; duzeltme = "" }
         .onChange(of: oturum.kilitli) { if oturum.kilitli { oturum.onaylariKapat() } }
     }
@@ -141,6 +145,9 @@ struct PABolumEkrani: View {
             if bolum.durum == "calisiyor" {
                 IlerlemeCizgisi(deger: oturum.ilerlemeYuzdesi.map { $0 / 100 }, etiket: "Bölüm ilerlemesi")
             }
+            if bolum.asama == PAAsamasi.ucret.rawValue && bolum.metinOnayli {
+                BilgiKutusu(metin: "Metin onaylandı. Sesli yapım sunucuda başlar.")
+            }
         }
         .accessibilityElement(children: .combine)
     }
@@ -150,14 +157,21 @@ struct PABolumEkrani: View {
         case .sarki: sarkiPaneli(bolum)
         case .vurus: vurusPaneli(bolum)
         case .arastirma:
-            PAArastirmaBolumu(olgular: bolum.olgular)
+            PAArastirmaBolumu(bolum: bolum)
             Button { Task { await oturum.arastir() } } label: { Text(verbatim: "Araştırmayı yeniden koş") }
                 .dugme(.ikincil, .orta).disabled(!oturum.yazilabilir)
         case .stil: stiller(bolum)
-        case .sahne: sahne(bolum)
-        case .metin, .dogrulama, .ucret:
-            if asama == .dogrulama { PAArastirmaBolumu(olgular: bolum.olgular) }
+        case .metin, .dogrulama:
+            if asama == .dogrulama { PAArastirmaBolumu(bolum: bolum) }
             metinPaneli(bolum)
+        case .ucret:
+            if !bolum.metinOnayli { metinPaneli(bolum) }
+        case .sahne:
+            sahne(bolum)
+            AnimasyonPanel {
+                SayfaBolumu(metin: "Günlük")
+                gunlukIcerigi
+            }
         case .ses:
             BilgiKutusu(metin: bolum.metinOnayli ? "Ses adımı · \(PADurumMetni.bolum(bolum.adimDurumu("ses") ?? bolum.durum))"
                        : "Cartesia seslendirmesi metin ve ücret onayından sonra başlar.")
@@ -217,7 +231,10 @@ struct PABolumEkrani: View {
     private func stiller(_ bolum: PABolumu) -> some View {
         VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
             SayfaBolumu(metin: "Stil önerileri")
-            if let secim = bolum.stil.secim { Rozet(metin: "Seçilen stil · \(secim.ad)", simge: "checkmark") }
+            if let secim = bolum.stil.secim {
+                let etiket = "Seçilen stil · \(secim.ad)" + (secim.yaziTipi.map { " · Yazı tipi · \($0)" } ?? "")
+                Rozet(metin: etiket, simge: "checkmark")
+            }
             if bolum.stil.oneriler.isEmpty { BilgiKutusu(metin: "Stil önerileri henüz hazır değil.") }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 184, maximum: 250), spacing: Tema.Bosluk.m, alignment: .top)],
                       alignment: .leading, spacing: Tema.Bosluk.m) {
@@ -226,14 +243,19 @@ struct PABolumEkrani: View {
                     let anahtar = "stil-\(stil.id)"
                     AnimasyonStilKarti(ad: stil.ad, gerekce: stil.gerekce,
                                       palet: [stil.palet.zemin, stil.palet.murekkep, stil.palet.vurgu],
+                                      yaziTipi: stil.yaziTipi,
                                       secilebilir: oturum.stilSecilebilir && bolumMedyaAnahtariGecerli(anahtar),
                                       sec: { oturum.stilOnayiniAc(stil) }) {
-                        if onizleme, bolum.medyaVar(anahtar) {
-                            let cizimler: [PAOrnekKare.Cizim] = [.plak, .baski, .iz]
-                            PAOrnekKare(cizim: cizimler[oge.offset % cizimler.count],
-                                        palet: [stil.palet.zemin, stil.palet.murekkep, stil.palet.vurgu])
+                        if let ornekAnahtari = bolum.stilOrnekAnahtari(stil) {
+                            if onizleme {
+                                let cizimler: [PAOrnekKare.Cizim] = [.plak, .baski, .iz]
+                                PAOrnekKare(cizim: cizimler[oge.offset % cizimler.count],
+                                            palet: [stil.palet.zemin, stil.palet.murekkep, stil.palet.vurgu])
+                            } else {
+                                AnimasyonMedyaGorseli(anahtar: ornekAnahtari, onizleme: false, medya: oturum.medya)
+                            }
                         } else {
-                            AnimasyonMedyaGorseli(anahtar: anahtar, onizleme: false, medya: oturum.medya)
+                            Text(verbatim: "Örnek kare yok").font(Tema.Yazi.kucuk).foregroundStyle(Tema.ortaGumus)
                         }
                     }
                 }
@@ -242,26 +264,19 @@ struct PABolumEkrani: View {
     }
 
     private func sahne(_ bolum: PABolumu) -> some View {
-        let kareler = bolum.medya.keys.filter { $0.hasPrefix("kare-") && bolum.medyaVar($0) }.sorted()
+        let asama = PAAsamasi.sahne.rawValue
+        let durum = bolum.adimDurumu(asama) ?? (bolum.asama == asama ? bolum.durum : "bilinmiyor")
         return AnimasyonPanel {
-            SayfaBolumu(metin: "Sahne kareleri")
-            if kareler.isEmpty { BilgiKutusu(metin: "Henüz sahne karesi yok.") }
-            else {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 220), spacing: Tema.Bosluk.m)]) {
-                    ForEach(kareler, id: \.self) { anahtar in
-                        AnimasyonPaketMedyaKarti(ad: String(anahtar.dropFirst("kare-".count)) + " sn") {
-                            AnimasyonMedyaGorseli(anahtar: anahtar, onizleme: onizleme, medya: oturum.medya)
-                        }
-                    }
-                }
-            }
+            SayfaBolumu(metin: "Sahne")
+            Rozet(metin: PADurumMetni.bolum(durum), tur: durum == "hata" ? .hata : .notr)
         }
     }
 
     private func metinPaneli(_ bolum: PABolumu) -> some View {
         VStack(alignment: .leading, spacing: Tema.Bosluk.m) {
             if let ekranlar = bolum.metin?.ekranlar, !ekranlar.isEmpty {
-                PAMetinBolumuGorunumu(ekranlar: ekranlar, yazilabilir: oturum.metinDuzeltilebilir) { cumle in
+                PAMetinBolumuGorunumu(ekranlar: ekranlar, yazilabilir: oturum.metinDuzeltilebilir,
+                                       sorunluCumleler: onizleme ? onizlemeSorunluCumleleri : oturum.sorunluCumleler) { cumle in
                     Task { await oturum.oneriUygula(cumle) }
                 }
                 HStack {
@@ -318,22 +333,26 @@ struct PABolumEkrani: View {
     private var gunluk: some View {
         AnimasyonPanel {
             DisclosureGroup(isExpanded: $gunlukAcik) {
-                if oturum.olaylar.isEmpty { Text(verbatim: "Henüz olay yok.").foregroundStyle(Tema.ortaGumus) }
-                else {
-                    KaydirmaAlani {
-                        LazyVStack(alignment: .leading, spacing: Tema.Bosluk.s) {
-                            ForEach(oturum.olaylar.reversed(), id: \.sira) { olay in
-                                HStack(alignment: .firstTextBaseline, spacing: Tema.Bosluk.m) {
-                                    Text(verbatim: olay.zaman).font(Tema.gunlukKucuk).foregroundStyle(Tema.ortaGumus)
-                                    Text(verbatim: olay.ileti).font(Tema.Yazi.ikincil)
-                                        .foregroundStyle(olay.tur == .hata ? Tema.hataMetin : Tema.acik)
-                                }
-                            }
-                        }.frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
-                    }.frame(height: min(240, CGFloat(oturum.olaylar.count) * 33))
-                }
+                gunlukIcerigi
             } label: { SayfaBolumu(metin: "Günlük") }
                 .hareket(Tema.Hareket.kesifGecisi, deger: gunlukAcik)
+        }
+    }
+
+    @ViewBuilder private var gunlukIcerigi: some View {
+        if oturum.olaylar.isEmpty { Text(verbatim: "Henüz olay yok.").foregroundStyle(Tema.ortaGumus) }
+        else {
+            KaydirmaAlani {
+                LazyVStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+                    ForEach(oturum.olaylar.reversed(), id: \.sira) { olay in
+                        HStack(alignment: .firstTextBaseline, spacing: Tema.Bosluk.m) {
+                            Text(verbatim: olay.zaman).font(Tema.gunlukKucuk).foregroundStyle(Tema.ortaGumus)
+                            Text(verbatim: olay.ileti).font(Tema.Yazi.ikincil)
+                                .foregroundStyle(olay.tur == .hata ? Tema.hataMetin : Tema.acik)
+                        }
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
+            }.frame(height: min(240, CGFloat(oturum.olaylar.count) * 33))
         }
     }
 }
@@ -455,9 +474,9 @@ private extension PAAsamasi {
         case .vurus: "metronome"
         case .arastirma: "magnifyingglass"
         case .stil: "paintpalette"
-        case .sahne: "square.on.square"
         case .metin: "text.alignleft"
         case .dogrulama: "checkmark.seal"
+        case .sahne: "square.on.square"
         case .ucret: "number"
         case .ses: "waveform"
         case .zamanlama: "timer"

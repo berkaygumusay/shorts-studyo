@@ -489,7 +489,8 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
         let kanalNesli: Int?
     }
 
-    private func istek(_ metot: String, _ url: URL, govde: Data? = nil, sure: TimeInterval = Istemci.istekSuresi, cerezle: Bool = true) -> HazirIstek {
+    private func istek(_ metot: String, _ url: URL, govde: Data? = nil, sure: TimeInterval = Istemci.istekSuresi,
+                       cerezle: Bool = true, bosPostGovdesi: Bool = true) -> HazirIstek {
         var r = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: sure)
         r.httpMethod = metot
         let bagimsiz = kanaldanBagimsizMi(yol: url.path)
@@ -498,8 +499,10 @@ public final class Istemci: StudyoAPI, @unchecked Sendable {
         r.httpShouldHandleCookies = false
         if metot == "POST" {
             r.setValue("1", forHTTPHeaderField: "X-Arayuz")
-            r.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            r.httpBody = govde ?? Data("{}".utf8)
+            if govde != nil || bosPostGovdesi {
+                r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                r.httpBody = govde ?? Data("{}".utf8)
+            }
         }
         if cerezle, let d = cerezDegeri { r.setValue("\(Self.cerezAdi)=\(d)", forHTTPHeaderField: "Cookie") }
         return HazirIstek(istek: r, kanalNesli: bagimsiz ? nil : (AnimasyonKanalBaglami.kanalNesli ?? secim?.nesil))
@@ -1384,6 +1387,9 @@ public protocol PAAPI: AnimasyonAPI {
     func paBolumleri() async -> ApiSonuc<PABolumListesi>
     func paBolumOku(bolum: String) async -> ApiSonuc<PABolumu>
     func paBolumAc(sarkiAdi: String, sanatci: String, yil: Int) async -> ApiSonuc<PABolumAcmaYaniti>
+    func paStilSec(bolum: String, id: String) async -> ApiSonuc<PAStilSecimYaniti>
+    func paMetinOnayla(bolum: String, sha: String) async -> PASesIslemiSonucu
+    func paSurdur(bolum: String, sha: String?) async -> PASesIslemiSonucu
     func paKunye(bolum: String, yayinNo: Int) async -> ApiSonuc<Bos>
     func paSarki(bolum: String, yol: String) async -> ApiSonuc<Bos>
     func paVurus(bolum: String, olcu: Int?, baslangic: PAVurusBaslangici?) async -> ApiSonuc<Bos>
@@ -1401,6 +1407,9 @@ public extension PAAPI {
     func paBolumleri() async -> ApiSonuc<PABolumListesi> { paYok() }
     func paBolumOku(bolum: String) async -> ApiSonuc<PABolumu> { paYok() }
     func paBolumAc(sarkiAdi: String, sanatci: String, yil: Int) async -> ApiSonuc<PABolumAcmaYaniti> { paYok() }
+    func paStilSec(bolum: String, id: String) async -> ApiSonuc<PAStilSecimYaniti> { paYok() }
+    func paMetinOnayla(bolum: String, sha: String) async -> PASesIslemiSonucu { .sonuc(paYok()) }
+    func paSurdur(bolum: String, sha: String?) async -> PASesIslemiSonucu { .sonuc(paYok()) }
     func paKunye(bolum: String, yayinNo: Int) async -> ApiSonuc<Bos> { paYok() }
     func paSarki(bolum: String, yol: String) async -> ApiSonuc<Bos> { paYok() }
     func paVurus(bolum: String, olcu: Int?, baslangic: PAVurusBaslangici?) async -> ApiSonuc<Bos> { paYok() }
@@ -1422,6 +1431,7 @@ public extension Istemci {
             "vurus_gecici": "Kapı 3 ve yapım için şarkı dosyasından gerçek harita gerekir.",
             "olgu_dogrulanmadi": "Doğrulanmamış olguya bağlı cümleler var.",
             "sigmiyor": "Bazı cümleler ayrılan okuma süresine veya kelime sınırına sığmıyor.",
+            "ses_sigmiyor": "Seslendirme ekrana sığmıyor. Metni kısaltıp yeniden onaylaman gerekir.",
             "oneri_degisti": "Öneri değişti. Uygulamadan önce güncel öneriyi incele.",
             "eski_bolum": "Eski bölüm · salt okunur",
         ]
@@ -1446,6 +1456,52 @@ public extension Istemci {
 
     func paBolumOku(bolum: String) async -> ApiSonuc<PABolumu> {
         await adli(bolum) { await get(PABolumu.self, "/api/bolum/\(bolum)") }
+    }
+
+    func paStilSec(bolum: String, id: String) async -> ApiSonuc<PAStilSecimYaniti> {
+        guard animasyonStilKimligiGecerli(id) else { return .hata(durum: 400, ileti: Self.GECERSIZ_AD) }
+        return await adli(bolum) {
+            await post(PAStilSecimYaniti.self, "/api/bolum/\(bolum)/stil", ["id": id], cakismalar: Self.animasyonHatalari)
+        }
+    }
+
+    func paMetinOnayla(bolum: String, sha: String) async -> PASesIslemiSonucu {
+        await paSesIstegi(bolum: bolum, islem: "metin-onayla", sha: sha, kabulDurumu: 202)
+    }
+
+    func paSurdur(bolum: String, sha: String?) async -> PASesIslemiSonucu {
+        await paSesIstegi(bolum: bolum, islem: "surdur", sha: sha)
+    }
+
+    private func paSesIstegi(bolum: String, islem: String, sha: String?, kabulDurumu: Int? = nil) async -> PASesIslemiSonucu {
+        guard Self.adGecerli(bolum), sha.map(animasyonShaGecerli) != false else {
+            return .sonuc(.hata(durum: 400, ileti: Self.GECERSIZ_AD))
+        }
+        let govde: Data?
+        do { govde = try sha.map { try StudyoJSON.kodla(MetinUcretOnayGovdesi(metinSha: $0)) } }
+        catch { return .sonuc(.hata(durum: 0, ileti: Self.COZULEMEDI)) }
+
+        let hazirIstek = istek("POST", adres("/api/bolum/\(bolum)/\(islem)"), govde: govde, bosPostGovdesi: false)
+        guard let yanit = await gonder(hazirIstek) else {
+            return .sonuc(.hata(durum: 0, ileti: Self.ULASILAMIYOR))
+        }
+        if yanit.durum == 409, (try? StudyoJSON.coz(HataKodu.self, yanit.veri).kod) == "ses_sigmiyor" {
+            let govde = (try? JSONSerialization.jsonObject(with: yanit.veri)) as? [String: Any]
+            let hamKimlikler = govde?["cumleler"] as? [Any] ?? []
+            var gorulen: Set<String> = []
+            let kimlikler = hamKimlikler.compactMap { $0 as? String }
+                .filter { PACumle.kimlikGecerli($0) && gorulen.insert($0).inserted }
+            return .sesSigmiyor(cumleler: kimlikler)
+        }
+        if (200..<300).contains(yanit.durum), kabulDurumu == nil || kabulDurumu == yanit.durum {
+            guard let kabul = try? StudyoJSON.coz(AnimasyonKabulYaniti.self, yanit.veri) else {
+                return .sonuc(.hata(durum: yanit.durum, ileti: Self.COZULEMEDI))
+            }
+            return .sonuc(.tamam(durum: yanit.durum, veri: kabul))
+        }
+        let cakismalar = Self.animasyonHatalari +
+            [(409, "metin_degisti", "Metin değişti. Güncel metni yeniden incele ve onayla.")]
+        return .sonuc(.hata(durum: yanit.durum, ileti: hataIletisi(yanit, cakismalar: cakismalar)))
     }
 
     private struct PABolumGovdesi: Encodable {

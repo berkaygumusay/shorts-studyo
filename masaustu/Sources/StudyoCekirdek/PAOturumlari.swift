@@ -59,9 +59,10 @@ public final class PABolumOturumu {
     public private(set) var hata: String?
     public private(set) var okuyor = false
     public private(set) var bekliyor = false
-    public private(set) var stilOnayi: AnimasyonStilOnerisi?
+    public private(set) var stilOnayi: PAStilOnerisi?
     public private(set) var metinOnayi: AnimasyonMetni?
     public private(set) var sesTekrarOnayi: AnimasyonMetni?
+    public private(set) var sorunluCumleler: Set<String> = []
     public var kilitli: Bool { kilit() }
     public var olaylar: [Olay] { akis?.olaylar ?? [] }
     public var bagli: Bool { akis?.bagli == true }
@@ -84,8 +85,8 @@ public final class PABolumOturumu {
     }
     public var sesTekrarOnaylanabilir: Bool { sesTekrarOnayiAcilabilir && bolum?.metin?.guncelUcretVar == true }
     public var ucretsizSurdurulebilir: Bool {
-        yazilabilir && bolum?.adimDurumu("ses") == "bitti" && bolum?.vurus?.gecici == false
-            && (bolum?.yapimDurdu == true || (bolum?.asama == "paket" && bolum?.paketHazir == false))
+        yazilabilir && bolum?.yapimDurdu == true && bolum?.adimDurumu("ses") == "bitti"
+            && bolum?.vurus?.gecici == false
     }
 
     private var acik = false
@@ -138,6 +139,7 @@ public final class PABolumOturumu {
         acik = false; bekliyor = false; okuyor = false; kayitGuncel = false; yenidenOkunacak = false
         okumaGorevi?.cancel(); okumaGorevi = nil
         akis?.durdur()
+        sorunluCumleler = []
         onaylariKapat()
     }
 
@@ -164,7 +166,7 @@ public final class PABolumOturumu {
         await bolumuOku()
     }
 
-    private func bolumuOku() async {
+    private func bolumuOku(sorunluCumleler yeniSorunlar: Set<String> = []) async {
         guard acik, etkin(), !okuyor, !Task.isCancelled else { return }
         let benim = nesil
         okuyor = true; yenidenOkunacak = false
@@ -173,6 +175,8 @@ public final class PABolumOturumu {
         }
         let sonuc = await baglanti.iste { [kimlik] in await $0.paBolumOku(bolum: kimlik) }
         guard acik, etkin(), nesil == benim, !Task.isCancelled else { return }
+        // Çakışma sonrası okuma, önceki vurguların yerine bu yanıtın kimliklerini koyar.
+        sorunluCumleler = yeniSorunlar
         guard let veri = sonuc.veri, veri.bolum == kimlik, veri.akis == "pa", kanal == nil || veri.kanal == kanal else {
             kayitGuncel = false
             onaylariTemizle()
@@ -203,7 +207,7 @@ public final class PABolumOturumu {
         stilOnayi = nil; metinOnayi = nil; sesTekrarOnayi = nil
     }
 
-    public func stilOnayiniAc(_ stil: AnimasyonStilOnerisi) {
+    public func stilOnayiniAc(_ stil: PAStilOnerisi) {
         guard stilSecilebilir, bolum?.stil.oneriler.contains(stil) == true, animasyonStilKimligiGecerli(stil.id) else { return }
         onaylariTemizle()
         stilOnayi = stil; hata = nil
@@ -211,7 +215,7 @@ public final class PABolumOturumu {
 
     public func stilOnayiniGonder() async {
         guard stilSecilebilir, let stilOnayi, bolum?.stil.oneriler.contains(stilOnayi) == true else { return }
-        await yaz({ await $0.animasyonStilSec(bolum: $1, id: stilOnayi.id) }) { secim in
+        await yaz({ await $0.paStilSec(bolum: $1, id: stilOnayi.id) }) { secim in
             stilGonderildi = secim.secim.id == stilOnayi.id
         }
     }
@@ -224,12 +228,7 @@ public final class PABolumOturumu {
 
     public func metinOnayiniGonder() async {
         guard metinSecilebilir, let metinOnayi, let sha = metinOnayi.onaySha(guncel: bolum?.metin) else { return }
-        await yaz({ api, kimlik -> ApiSonuc<AnimasyonKabulYaniti> in
-            switch await api.animasyonMetinOnayla(bolum: kimlik, sha: sha) {
-            case .metinDegisti: return .hata(durum: 409, ileti: "Metin değişti. Güncel metni yeniden incele ve onayla.")
-            case .sonuc(let sonuc): return sonuc
-            }
-        }) { kabul in
+        await sesIsteginiYaz({ await $0.paMetinOnayla(bolum: $1, sha: sha) }) { kabul in
             if kabul.kabul { gonderilenMetinSha = sha }
         }
     }
@@ -242,12 +241,12 @@ public final class PABolumOturumu {
 
     public func sesTekrarOnayiniGonder() async {
         guard sesTekrarOnaylanabilir, let sesTekrarOnayi, let sha = sesTekrarOnayi.onaySha(guncel: bolum?.metin) else { return }
-        await yaz({ await $0.animasyonSurdur(bolum: $1, sha: sha) })
+        await sesIsteginiYaz({ await $0.paSurdur(bolum: $1, sha: sha) })
     }
 
     public func ucretsizSurdur() async {
         guard ucretsizSurdurulebilir else { return }
-        await yaz({ await $0.animasyonSurdur(bolum: $1, sha: nil) })
+        await sesIsteginiYaz({ await $0.paSurdur(bolum: $1, sha: nil) })
     }
 
     public func kunyeKaydet(_ yayinNo: Int) async {
@@ -290,6 +289,32 @@ public final class PABolumOturumu {
 
     private func yaz<Veri: Sendable>(_ istek: @escaping @Sendable (PAAPI, String) async -> ApiSonuc<Veri>,
                                      tamam: (Veri) -> Void = { _ in }) async {
+        await yaz(istek, sonucuIsle: { sonuc in
+            hata = sonuc.hataIletisi
+            if let veri = sonuc.veri { tamam(veri) }
+            return []
+        })
+    }
+
+    private func sesIsteginiYaz(_ istek: @escaping @Sendable (PAAPI, String) async -> PASesIslemiSonucu,
+                               tamam: (AnimasyonKabulYaniti) -> Void = { _ in }) async {
+        await yaz(istek, sonucuIsle: { yanit in
+            switch yanit {
+            case .sonuc(let sonuc):
+                hata = sonuc.hataIletisi
+                if let veri = sonuc.veri { tamam(veri) }
+                return []
+            case .sesSigmiyor(let cumleler):
+                let neden = cumleler.isEmpty ? "Seslendirme ekrana sığmıyor"
+                    : "Seslendirme bu cümlelerde ekrana sığmıyor: \(cumleler.joined(separator: ", "))"
+                hata = "\(neden). Metni kısaltıp yeniden onaylaman gerekir."
+                return Set(cumleler)
+            }
+        })
+    }
+
+    private func yaz<Yanit: Sendable>(_ istek: @escaping @Sendable (PAAPI, String) async -> Yanit,
+                                     sonucuIsle: (Yanit) -> Set<String>) async {
         guard yazilabilir, !Task.isCancelled else { return }
         let benim = nesil
         bekliyor = true; kayitGuncel = false; hata = nil
@@ -299,9 +324,8 @@ public final class PABolumOturumu {
         }
         let sonuc = await baglanti.iste { [kimlik] in await istek($0, kimlik) }
         guard acik, etkin(), nesil == benim, !Task.isCancelled else { return }
-        hata = sonuc.hataIletisi
-        if let veri = sonuc.veri { tamam(veri) }
-        await bolumuOku()
+        let yeniSorunlar = sonucuIsle(sonuc)
+        await bolumuOku(sorunluCumleler: yeniSorunlar)
         if acik, etkin(), nesil == benim, !Task.isCancelled { listeyiYenile() }
     }
 

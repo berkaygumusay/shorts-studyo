@@ -18,6 +18,8 @@ struct PAPaketEkrani: View {
             SayfaBolumu(metin: "Instagram paketi")
             Text(verbatim: PAKunyesi.numara(bolum.kunye.yayinNo))
                 .font(Tema.Yazi.govdeKalin.monospacedDigit()).foregroundStyle(Tema.acik)
+            if let uyari = bolum.paketYayinNoUyarisi { HataKutusu(ileti: uyari) }
+            if let uyari = bolum.gorunenPaket?.eskiUyarisi { HataKutusu(ileti: uyari) }
             if bolum.paketHazir || bolum.eski {
                 teslim
                 if let depo, let klasor = bolum.paketKlasoru(depo: depo), !onizleme {
@@ -35,12 +37,34 @@ struct PAPaketEkrani: View {
             } else {
                 BilgiKutusu(metin: "Instagram paketi henüz hazır değil.")
             }
+            if let paket = bolum.gorunenPaket {
+                metinKarti(ad: "Instagram açıklaması", metin: paket.caption, kaydirilabilir: true)
+                metinKarti(ad: "Alternatif metin", metin: paket.altText)
+            }
             if !bolum.eski, bolum.medyaVar("onizleme"), bolum.yerelMi("onizleme") {
                 AnimasyonPaketMedyaKarti(ad: "Şarkılı önizleme · yalnız bu bilgisayarda") {
                     video("onizleme")
                 }.frame(maxWidth: 250, alignment: .leading)
             }
             if !bolum.eski { BilgiKutusu(metin: "Instagram paylaşımını sen yaparsın.") }
+        }
+    }
+
+    private func metinKarti(ad: String, metin: String, kaydirilabilir: Bool = false) -> some View {
+        let icerik = Text(verbatim: metin)
+            .font(Tema.Yazi.govde).foregroundStyle(Tema.acik).textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        return AnimasyonPanel {
+            HStack {
+                SayfaBolumu(metin: ad)
+                Spacer(minLength: Tema.Bosluk.s)
+                BittiKopyalamaDugmesi(metin: metin, baslik: "Kopyala", tur: .ikincil, geribildirimHareketli: true)
+                    .accessibilityHint(Text(verbatim: ad))
+            }
+            if kaydirilabilir {
+                KaydirmaAlani { icerik }.frame(maxHeight: Tema.Boy.paketAciklamaYuksekligi)
+            } else { icerik }
         }
     }
 

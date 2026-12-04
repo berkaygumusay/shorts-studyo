@@ -216,6 +216,9 @@ struct PABolumOnaylari: View {
                                  bekliyor: oturum.bekliyor, hata: oturum.hata, kapat: oturum.onaylariKapat,
                                  onayla: { Task { await oturum.stilOnayiniGonder() } }, baslikYazisi: Tema.Yazi.goruntu) {
                 Text(verbatim: stil.ad).font(Tema.Yazi.govdeKalin).foregroundStyle(Tema.parlak)
+                if let yaziTipi = stil.yaziTipi {
+                    Text(verbatim: "Yazı tipi · \(yaziTipi)").font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
+                }
                 BilgiKutusu(metin: "Metin seçtiğin stile göre hazırlanır.")
             }
         } else if let metin = oturum.metinOnayi {

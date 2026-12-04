@@ -380,6 +380,7 @@ struct AnimasyonStilKarti<Gorsel: View>: View {
     let ad: String
     let gerekce: String
     var palet: [String] = []
+    var yaziTipi: String? = nil
     let secilebilir: Bool
     let sec: () -> Void
     @ViewBuilder let gorsel: Gorsel
@@ -399,6 +400,9 @@ struct AnimasyonStilKarti<Gorsel: View>: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text(verbatim: "Palet"))
                 .accessibilityValue(Text(verbatim: palet.joined(separator: ", ")))
+            }
+            if let yaziTipi {
+                Text(verbatim: "Yazı tipi · \(yaziTipi)").font(Tema.Yazi.kucuk).foregroundStyle(Tema.ortaGumus)
             }
             Text(verbatim: gerekce).font(Tema.Yazi.ikincil).foregroundStyle(Tema.ortaGumus)
             Button(action: sec) { Text(verbatim: "Bu stili seç") }.dugme(.ikincil, .orta).disabled(!secilebilir)
