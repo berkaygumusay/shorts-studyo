@@ -80,11 +80,51 @@ struct SunucuOrnekSozlesmeTestleri {
     @Test(.enabled(if: paOrnekleriVar)) func paSunucuOrnekleriCozulur() throws {
         let bolum = try coz(PABolumu.self, "pa-bolum.json")
         #expect(bolum.akis == "pa")
+        #expect(bolum.asama == "ucret" && bolum.durum == "hazir")
+        #expect(bolum.metinOnayiBekliyor && !bolum.metinOnayli)
+        #expect(bolum.stil.oneriler.count == 3)
+        for stil in bolum.stil.oneriler {
+            let anahtar = "stil-\(stil.id)"
+            let adres = try #require(stil.ornek)
+            #expect(adres == bolum.medya[anahtar])
+            #expect(bolum.stilOrnekAnahtari(stil) == anahtar)
+        }
+        #expect(bolum.cumleler.count == 9)
+        let ilkCumle = try #require(bolum.cumleler.first)
+        #expect(ilkCumle.sesSn == nil)
+        #expect(bolum.kontroller.map(\.ad) == ["check", "beatcheck", "factlint", "motioncheck", "voicecheck", "teslimcheck"])
+        #expect(bolum.paket == nil)
+        #expect(bolum.medyaVar("vurus-tik") && bolum.yerelMi("vurus-tik"))
+        // Tek bağımsız kaynaklı f3 ekranda kullanılmaz; onay kapısını engellemez.
+        #expect(bolum.metinOnayEngelleri.isEmpty)
+
         let bitti = try coz(PABolumu.self, "pa-bolum-bitti.json")
-        #expect(bitti.paketHazir)
+        #expect(bitti.paketHazir && bitti.metinOnayli)
+        let paket = try #require(bitti.paket)
+        #expect(!paket.caption.isEmpty && paket.yayinNo == bitti.kunye.yayinNo && !paket.eski)
+        for anahtar in ["final", "kapak", "contact"] {
+            #expect(bitti.teslimMedyasiVar(anahtar))
+        }
+        #expect(bitti.medyaVar("onizleme") && bitti.yerelMi("onizleme"))
+        #expect(!bitti.teslimMedyasiVar("onizleme"))
+        #expect(bitti.cumleler.first?.sesSn == 1)
+
+        let uretimAsamalari = ["ses", "zamanlama", "kunye", "yapim", "kontroller", "seslendir", "paket"]
+        let sunucuSirasi = ["arastirma", "stil", "sarki", "vurus", "metin", "dogrulama", "sahne", "ucret"] + uretimAsamalari
+        let seritSirasi = ["sarki", "vurus", "arastirma", "stil", "metin", "dogrulama", "sahne", "ucret"] + uretimAsamalari
+        #expect(bitti.adimlar.map(\.asama) == sunucuSirasi)
+        #expect(bitti.adimlar.allSatisfy { $0.durum == "bitti" })
+        for ornek in [bolum, bitti] {
+            let serit = ornek.seritAdimlari
+            #expect(serit.map { $0.asama.rawValue } == seritSirasi)
+            let tamamlananlar = serit.filter { $0.durum == "bitti" }.map { $0.asama.rawValue }
+            #expect(Set(tamamlananlar) == Set(ornek.adimlar.map(\.asama)))
+        }
+
         let kanallar = try coz(KanalListesi.self, "kanallar.json")
         let kanal = try #require(kanallar.kanallar.first { $0.kimlik == bolum.kanal })
         #expect(kanal.akis == "pa" && kanal.uretimTuru == "animasyon")
+        #expect(kanal.logo == "/api/kanal/plak-arkasi/logo")
     }
 
     @Test(.enabled(if: animasyonOrnekleriVar)) func animasyonHattiYetenegiBildirilir() throws {
