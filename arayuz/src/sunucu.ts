@@ -1207,7 +1207,11 @@ export function sunucuyuKur(b: SunucuBagimliliklari): Hono<KanalBaglami> {
     return g instanceof Response ? g : yanit(200, b.is.surdur(isAdi, g));
   });
 
-  app.get("/api/yetenekler", () => yanit(200, { surum: API_SURUMU, ozellikler: [...OZELLIKLER] }));
+  // `plak_arkasi` durağan listede değildir: PA uçlarını açan bayrakla (ayar.json > animasyon.plak_arkasi_acik) aynı kaynak.
+  app.get("/api/yetenekler", () => yanit(200, {
+    surum: API_SURUMU,
+    ozellikler: [...OZELLIKLER, ...(b.animasyon?.pa.acik === true ? ["plak_arkasi"] : [])],
+  }));
 
   app.get("/api/ajan/modeller", () => yanit(200, b.modeller.durum()));
   app.post("/api/ajan/modeller", async (c) => {

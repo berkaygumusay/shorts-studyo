@@ -196,6 +196,11 @@ it.each([undefined, false])("PA uçları kapalıdır (%s)", async (bayrak) => {
   expect(ajan).not.toHaveBeenCalled();
 });
 
+it("bayrak açıkken /api/yetenekler plak_arkasi bildirir", async () => {
+  baslat(true);
+  expect((await durum("/api/yetenekler", 200)).ozellikler).toContain("plak_arkasi");
+});
+
 it("eski kimliklerden sonra atomik ve sınıfsız bölüm açar", async () => {
   baslat(true);
   const [ilk, ikinci] = await Promise.all([ac(), ac()]);

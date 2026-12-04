@@ -356,7 +356,7 @@ Hat: `beyin/hatlar/animasyon.md` (bölüm klasörü, araçlar, çıkış kodlar�
 
 Bölüm, olay ve medya yolları BID ile ortaktır. PA, stil seçimi, metin ve bağımsız doğrulama uçlarını kullanır.
 - İki katmanlı render geçerlidir. OCR yoktur. Kapı 2 (stil) ve kapı 3 (metin + Cartesia ücreti) yalnız insan uçlarından geçer. Seri planı, Öner akışı ve kapı 1 yoktur. Müzik yoktur.
-- PA uçları, varsayılanı kapalı olan `ayar.json > animasyon.plak_arkasi_acik` ile açılır. Bayrak kapalıyken PA bölüm uçları 404 döner. Sözleşmedeki yetenek anahtarı `plak_arkasi` henüz `GET /api/yetenekler` listesinde yayımlanmıyor.
+- PA uçları `ayar.json > animasyon.plak_arkasi_acik` ile açılır (4 Ara 2026 kullanıcı kararıyla `true`). Bayrak kapalıyken PA bölüm uçları 404 döner. Yetenek anahtarı `plak_arkasi`, `GET /api/yetenekler` listesinde yalnız bayrak `true` iken yer alır; uçlarla aynı kaynaktır. Bayrak sunucu açılışında okunur; değiştirmek için sunucu kapalıyken düzenle (çalışan sunucuda `ayar.json` değişikliği bütünlük kilidi doğurur).
 - **Akış ayrımı:** `kanal.json > animasyon.akis: "bid" | "pa"`. PA bölümleri sınıfsızdır, yani `bolum.json`'da `sinif` alanı yoktur.
 - `GET /api/bolum/:bolum` yeni ve eski PA bölümlerinde `{bolum, kanal, akis: "pa", eski: boolean, sinif: null, asama, durum, adimlar, stil, sarki, kunye, vurus, olgular, kontroller, metin, medya, yerel_medya, paket}` döner. `kunye` madde 1'deki `{yayin_no: number|null, onerilen: number}` biçimindedir. PA-4 paket ve kontrol alanları madde 6–7'de tanımlıdır.
 
