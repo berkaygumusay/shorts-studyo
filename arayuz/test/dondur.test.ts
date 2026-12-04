@@ -19,6 +19,7 @@ import {
 import { AltyapiHatasi, KapiIhlali, Reddedildi } from "../src/hatalar.js";
 import { IsKaydiSemasi, type IsKaydi, type Oyun } from "../src/tipler.js";
 import { isYaz } from "../src/durum.js";
+import { EEL_KANAL_GORELI } from "../src/yollar.js";
 import { sentetikIs, type SentetikIs } from "./yardimci/sentetik.js";
 
 const DEPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -854,7 +855,7 @@ describe("kadraj, katman, isaret şemaları", () => {
 
   it("gerçek bigfoot çekimleri ve kayıtlı taslak kabul edilir", () => {
     expect(() => kur(TASLAK)).not.toThrow();
-    const yol = join(DEPO, "isler", "bigfoot", "cekimler.json");
+    const yol = join(DEPO, EEL_KANAL_GORELI, "isler", "bigfoot", "cekimler.json");
     if (!existsSync(yol)) return;
     const gercek = JSON.parse(readFileSync(yol, "utf8")) as { cekimler: any[]; ayar: any };
     writeFileSync(join(s.is, "kaynaklar.json"), JSON.stringify(Object.fromEntries(["A", "B", "C", "D", "E"].map((h) => [h, { dosya: `kaynak/${h}.mp4`, kanal: h, etiket: "@x", url: "https://x.test", baslik: "b" }]))));

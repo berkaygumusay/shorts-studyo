@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { adaylariKur, kartlariKur, ytDlpKaynagi, type VideoKaynagi } from "../src/adaylar.js";
 import { gercekCalistirici, Motor, type Calistirici } from "../src/motor.js";
-import { type Kokler } from "../src/yollar.js";
+import { EEL_KANAL_GORELI, type Kokler } from "../src/yollar.js";
 import type { KonuCiktisi } from "../src/semalar.js";
 import type { Oyun, TaramaSatiri, Video } from "../src/tipler.js";
 
@@ -369,7 +369,7 @@ describe("bütünleşik: gerçek motor.sh kimlik + bin/dogrula.py", { timeout: 3
     const depo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
     const t = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "adaylar-")));
     temizlenecek.push(t);
-    const gercekKuyruk = path.join(depo, "kuyruk");
+    const gercekKuyruk = path.join(depo, EEL_KANAL_GORELI, "kuyruk");
     const once = fs.readdirSync(gercekKuyruk).sort();
     const k: Kokler = {
       depo,
