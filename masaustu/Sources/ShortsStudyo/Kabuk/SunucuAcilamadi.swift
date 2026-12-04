@@ -20,7 +20,13 @@ struct SunucuAcilamadi: View {
                     .font(Tema.Yazi.baslik1).foregroundStyle(Tema.parlak)
                     .accessibilityAddTraits(.isHeader)
             }
-            Text(verbatim: hata.ileti).font(Tema.Yazi.govde).foregroundStyle(Tema.acik).textSelection(.enabled)
+            VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+                Text(verbatim: hata.ileti).font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
+                if let ekBilgi = hata.ekBilgi {
+                    Text(verbatim: ekBilgi).font(Tema.Yazi.kucuk).foregroundStyle(Tema.ikincil)
+                }
+            }
+            .textSelection(.enabled)
             if !hata.komutlar.isEmpty {
                 ScrollView(.horizontal) {
                     VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
