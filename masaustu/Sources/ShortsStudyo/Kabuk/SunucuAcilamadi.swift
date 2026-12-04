@@ -21,6 +21,26 @@ struct SunucuAcilamadi: View {
                     .accessibilityAddTraits(.isHeader)
             }
             Text(verbatim: hata.ileti).font(Tema.Yazi.govde).foregroundStyle(Tema.acik).textSelection(.enabled)
+            if !hata.komutlar.isEmpty {
+                ScrollView(.horizontal) {
+                    VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+                        ForEach(Array(hata.komutlar.enumerated()), id: \.offset) { i, komut in
+                            let sira = i + 1
+                            HStack(alignment: .firstTextBaseline, spacing: Tema.Bosluk.s) {
+                                Text(verbatim: "\(sira).")
+                                Text(verbatim: komut).textSelection(.enabled)
+                            }
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(Text(verbatim: "Komut \(sira): \(komut)"))
+                        }
+                    }
+                    .font(Tema.gunluk)
+                    .foregroundStyle(Tema.acik)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
             if !hata.satirlar.isEmpty {
                 VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
                     BolumBasligi(metin: "Sunucu çıktısı (son satırlar)")

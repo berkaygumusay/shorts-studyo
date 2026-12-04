@@ -142,7 +142,7 @@ struct AcilisAkisiTestleri {
         let a = k.akis()
         let t = Task { @MainActor in await a.baslat() }
         #expect(await bekle { k.komutlar.count == 1 })
-        k.surecler[0].ciktiVer(kod: 1, ["isler/.arayuz.kilitli var"])
+        k.surecler[0].ciktiVer(kod: 1, ["kanallar/easter-egg-lab/isler/.arayuz.kilitli var"])
         await t.value
         guard case .acilamadi(let h) = a.asama else { Issue.record("beklenen .acilamadi"); return }
         #expect(h.tur == .kilit && !h.yenidenDenenebilir)
@@ -427,7 +427,7 @@ struct AcilisAkisiTestleri {
         kapi.ac()                                       // HTTP hatası önce
         #expect(await bekle { k.saat.bekleyen(k.bekleme) == 1 })
         #expect(k.surecler[0].durdurSayisi == 0)        // süre dolmadan durdurulmaz
-        k.surecler[0].ciktiVer(kod: 1, ["isler/.arayuz.kilitli var"])   // süreç kendiliğinden ölmüştü
+        k.surecler[0].ciktiVer(kod: 1, ["kanallar/easter-egg-lab/isler/.arayuz.kilitli var"])   // süreç kendiliğinden ölmüştü
         await t.value
         guard case .acilamadi(let h) = a.asama else { Issue.record("beklenen .acilamadi: \(a.asama)"); return }
         #expect(h.tur == .kilit)
@@ -557,7 +557,7 @@ struct AcilisAkisiTestleri {
         #expect(await bekle { k.komutlar.count == 1 })
         k.surecler[0].hazirVer()
         #expect(await bekle { k.saat.bekleyen(k.bekleme) == 1 })
-        k.surecler[0].ciktiVer(kod: 1, ["isler/.arayuz.kilitli var"])
+        k.surecler[0].ciktiVer(kod: 1, ["kanallar/easter-egg-lab/isler/.arayuz.kilitli var"])
         // durdurma kapıda asılı olsa da sınıflandırılmış hata görünür
         #expect(await bekle { if case .acilamadi(let h) = a.asama { return h.tur == .kilit } else { return false } })
         kapi.ac()

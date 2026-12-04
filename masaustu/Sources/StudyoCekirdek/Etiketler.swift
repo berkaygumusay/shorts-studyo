@@ -35,7 +35,8 @@ public func boyutBicimi(_ bayt: Int64) -> String {
     return "\(max(0, bayt)) B"
 }
 
-public let KILIT_PERDESI_ILETISI = "isler/.arayuz.kilitli dosyasını incele, sil, sonra aç"
+public let EEL_IS_KOKU = "kanallar/easter-egg-lab/isler"
+public let KILIT_PERDESI_ILETISI = "\(EEL_IS_KOKU)/.arayuz.kilitli dosyasını incele, sil, sonra aç"
 
 public let CIKIS_SORUSU = "Üretim sürüyor; çıkarsan iş yarıda kalır. Yine de çık?"
 

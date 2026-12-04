@@ -133,6 +133,37 @@ struct CocukOrtamiTestleri {
         #expect(acilisHatasiSiniflandir(kod: 1, stderr: ["x/.arayuz.kilitli"], hazirdiktanSonra: true).tur == .kilit)
     }
 
+    @Test func eel_tasima_uyarilari_yalniz_acilista_siniflandirilir() {
+        let ornekler: [(satir: String, tur: AcilisHatasi.Tur, ileti: String, komutlar: [String])] = [
+            (
+                "EEL verisi eski konumda; önce python3 bin/eel_tasi.py --kuru, sonra --uygula",
+                .eelEskiKonum,
+                "EEL verisi eski konumda. Terminalde depo kökünde önce denetle, sonra taşı. Uygulama taşımayı kendisi yapmaz.",
+                ["python3 bin/eel_tasi.py --kuru", "python3 bin/eel_tasi.py --uygula"]
+            ),
+            (
+                "EEL verisi iki konumda; eski ve yeni kökü elle karşılaştır, sonra bin/eel_tasi.py --kuru",
+                .eelIkiKonum,
+                "EEL verisi hem eski hem yeni konumda. Eski ve yeni kökü elle karşılaştır, sonra denetle. Uygulama hiçbir şeyi silmez ya da taşımaz.",
+                ["python3 bin/eel_tasi.py --kuru"]
+            ),
+        ]
+        for (satir, tur, ileti, komutlar) in ornekler {
+            let stderr = ["arayuz: \(satir)"]
+            #expect(acilisHatasiSiniflandir(kod: 1, stderr: [satir]).tur == tur)
+            let hata = acilisHatasiSiniflandir(kod: 0, stderr: stderr)
+            #expect(hata.tur == tur)
+            #expect(hata.satirlar == stderr)
+            #expect(hata.yenidenDenenebilir)
+            #expect(hata.ileti == ileti)
+            #expect(hata.komutlar == komutlar)
+            #expect(acilisHatasiSiniflandir(kod: 1, stderr: stderr + ["arayuz zaten açık"]).tur == tur)
+            #expect(acilisHatasiSiniflandir(kod: 1, stderr: stderr + ["kanallar/easter-egg-lab/isler/.arayuz.kilitli var"]).tur == .kilit)
+            #expect(acilisHatasiSiniflandir(kod: 1, stderr: stderr, hazirdiktanSonra: true).tur == .diger)
+        }
+        #expect(acilisHatasiSiniflandir(kod: 1, stderr: ["EEL verisi okunamadı; bkz. bin/eel_tasi.py --kuru"]).tur == .diger)
+    }
+
     @Test func acilis_siniflandirma() {
         let kilit = acilisHatasiSiniflandir(kod: 1, stderr: ["arayuz kilitli: /x/.arayuz.kilitli dosyasını incele, sil, sonra aç"])
         #expect(kilit.tur == .kilit)
@@ -150,6 +181,7 @@ struct CocukOrtamiTestleri {
         for h in [kilit, zaten, zaten2, port, diger] {
             #expect(!h.ileti.lowercased().contains("yeniden başlat"))
             #expect(!h.ileti.isEmpty)
+            #expect(h.komutlar.isEmpty)
         }
         #expect(kilit.ileti.contains(".arayuz.kilitli dosyasını incele, sil, sonra aç"))
     }

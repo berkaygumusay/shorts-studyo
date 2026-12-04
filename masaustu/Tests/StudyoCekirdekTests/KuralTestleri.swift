@@ -189,14 +189,14 @@ struct KuralTestleri {
         let d = durumOrnegi(
             kesifler: [KesifOzeti(kimlik: "k1", girdi: "rdr2", durum: .konuBekliyor, oyun: ornekOyun, olusturma: "x")],
             isler: [isOzetiOrnegi(ad: "is-a", durum: .bekliyor, asama: .metinOnayi), isOzetiOrnegi(ad: "is-b", durum: .bitti, asama: .bitti)])
-        let k = paletKomutlari(durum: d, isPaketi: (ad: "is-b", paket: "kuyruk/is-b"))
+        let k = paletKomutlari(durum: d, isPaketi: (ad: "is-b", paket: "/p/kanallar/easter-egg-lab/inceleme/is-b"))
         #expect(k.map(\.baslik) == ["Ana sayfa", "Yeni video", "RDR2", "B is-a", "B is-b", "Finder'da göster", "Galeri", "Ayarlar"])
         #expect(k[0].eylem == .git(.ana))
         #expect(k[1].eylem == .yeniKesif)
         #expect(k[2].eylem == .git(.kesif("k1")))
         #expect(k[3].eylem == .git(.isKaydi("is-a")))
         #expect(k[4].eylem == .git(.isKaydi("is-b")))
-        #expect(k[5].eylem == .finderdaGoster("kuyruk/is-b"))
+        #expect(k[5].eylem == .finderdaGoster("/p/kanallar/easter-egg-lab/inceleme/is-b"))
         #expect(k[6].eylem == .git(.galeri))
         #expect(k[7].eylem == .ayarlar)
         // Onay ya da üretim eylemi yok: eylemler yalnız gezinme, yeni video, Ayarlar ve Finder.
@@ -212,9 +212,9 @@ struct KuralTestleri {
     @Test func palet_finder_yalniz_biten_isde() {
         let d = durumOrnegi(isler: [isOzetiOrnegi(ad: "is-a", durum: .bekliyor, asama: .metinOnayi), isOzetiOrnegi(ad: "is-c", durum: .calisiyor, asama: .uretim)])
         for ad in ["is-a", "is-c", "yok"] {
-            #expect(!paletKomutlari(durum: d, isPaketi: (ad: ad, paket: "kuyruk/\(ad)")).contains { $0.baslik == "Finder'da göster" }, "\(ad)")
+            #expect(!paletKomutlari(durum: d, isPaketi: (ad: ad, paket: "/p/kanallar/easter-egg-lab/inceleme/\(ad)")).contains { $0.baslik == "Finder'da göster" }, "\(ad)")
         }
-        #expect(!paletKomutlari(durum: nil, isPaketi: (ad: "is-a", paket: "kuyruk/is-a")).contains { $0.baslik == "Finder'da göster" })
+        #expect(!paletKomutlari(durum: nil, isPaketi: (ad: "is-a", paket: "/p/kanallar/easter-egg-lab/inceleme/is-a")).contains { $0.baslik == "Finder'da göster" })
     }
 
     @Test func ara_etkin_js_kirpma_ve_oyun_adi() {

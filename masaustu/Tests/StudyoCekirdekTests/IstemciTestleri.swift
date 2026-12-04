@@ -168,7 +168,7 @@ struct IstemciTestleri {
         let s = await i.durum()
         guard case .hata(let d, let m) = s else { Issue.record("hata bekleniyordu"); return }
         #expect(d == 423)
-        #expect(m == "sunucu kilitli: korunan dosyalar değişti; isler/.arayuz.kilitli dosyasını incele, sil, sonra aç")
+        #expect(m == "sunucu kilitli: korunan dosyalar değişti; kanallar/easter-egg-lab/isler/.arayuz.kilitli dosyasını incele, sil, sonra aç")
     }
 
     @Test func json_olmayan_hata() async {

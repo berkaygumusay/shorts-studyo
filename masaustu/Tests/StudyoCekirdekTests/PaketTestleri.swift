@@ -25,7 +25,7 @@ struct PaketTestleri {
         #expect(l.paketler[0] == PaketOzeti(kimlik: "2026-11-21-bigfoot", ad: "bigfoot", tarih: "2026-11-21"))
         let p = try StudyoJSON.coz(PaketAyrintisi.self, ornek("paket.json"))
         #expect(p.kimlik == "2026-11-21-bigfoot" && p.ad == "bigfoot" && p.tarih == "2026-11-21")
-        #expect(p.dizin.hasSuffix("/inceleme/2026-11-21-bigfoot"))
+        #expect(p.dizin.hasSuffix("/kanallar/easter-egg-lab/inceleme/2026-11-21-bigfoot"))
         #expect(p.yayin?.basliklar.count == 3)
         #expect(p.yayin?.sabitYorum == "Sence bu bir gönderme mi, yoksa tesadüf mü?")
         #expect(p.kontrolRaporu?.hasPrefix("Kontrol turu") == true)
@@ -172,7 +172,7 @@ struct PaketTestleri {
     }
 
     @Test func palet_finder_paket_ekraninda_calisir_is_dali_degismedi() {
-        let d = "/Users/ornek/depo/inceleme/2026-11-21-bigfoot"
+        let d = "/Users/ornek/depo/kanallar/easter-egg-lab/inceleme/2026-11-21-bigfoot"
         let k = paletKomutlari(durum: durumOrnegi(), isPaketi: nil, paketler: [], paketDizini: d)
         #expect(k.contains { $0.baslik == "Finder'da göster" && $0.eylem == .finderdaGoster(d) })
         // Boş dizin Finder komutu vermez.

@@ -237,7 +237,7 @@ private final class OnizlemeAPI: StudyoAPI, @unchecked Sendable {
         if senaryo == "sirada" { d.sira = Sira(calisan: "is:is-rdr2-gizem", bekleyenler: ["kesif:\(OnizlemeVerileri.kimlik)"]) }
         d.diskBosGb = diskGb
         d.kilitli = kilitli
-        d.kilitNedeni = kilitli ? "korunan dosyalar değişti: isler/is-rdr2-gizem/metin.json" : nil
+        d.kilitNedeni = kilitli ? "korunan dosyalar değişti: \(EEL_IS_KOKU)/is-rdr2-gizem/metin.json" : nil
         return .tamam(durum: 200, veri: d)
     }
 
@@ -816,11 +816,22 @@ enum Onizleme {
     ]
     static let ayarlarYetenekleri: Set<String> = ["oncelik", "ayni_konu_coklu", "paralel_uretim", "bakim", "bakim_temizle"]
 
-    static let ekranlar: [String] = ["kilit", "acilamadi", "uyari", "palet", "yeni-kesif", "yeni-kesif-oyun-resmi", "tur", "konu", "konu-secilemez-acik", "kesif-calisiyor", "kesif-hata", "kesif-canli", "kesif-canli-hata",
+    private static let acilisHatasiSatirlari: [String: [String]] = [
+        "acilamadi": [
+            "> shorts-arayuz@0.1.0 duman:sunucu",
+            "Error: listen EADDRINUSE: address already in use 127.0.0.1:4317",
+            "    at Server.setupListenHandle [as _listen2] (node:net:1908:16)",
+            "arayuz: 4317 portu kullanımda",
+        ],
+        "acilis-eel-eski": ["EEL verisi eski konumda; önce python3 bin/eel_tasi.py --kuru, sonra --uygula"],
+        "acilis-eel-iki": ["EEL verisi iki konumda; eski ve yeni kökü elle karşılaştır, sonra bin/eel_tasi.py --kuru"],
+    ]
+
+    static let ekranlar: [String] = ["kilit", "uyari", "palet", "yeni-kesif", "yeni-kesif-oyun-resmi", "tur", "konu", "konu-secilemez-acik", "kesif-calisiyor", "kesif-hata", "kesif-canli", "kesif-canli-hata",
                             "metin", "metin-muzik-onay", "metin-cakisma", "metin-uyari", "metin-dar", "metin-kanit-bagi", "metin-not",
                             "uretim", "uretim-canli", "uretim-hata", "uretim-kontrol-hata", "uretim-surdur-ucretli", "rapor", "bitti", "bitti-dar", "bitti-yukle-onay", "ek-video-onay", "konu-karsilastir", "paket", "paket-eksik", "todo-panel",
                             "tur-uzun", "konu-cok", "konu-bos", "oyun-secimi", "sirada", "ulasilamiyor", "aciliyor", "konum-uzun", "gorsel-galeri", "bilesenler", "kenar-dip"] +
-        ["kanal-menu"] + OnizlemeKanallari.sahneler + AnimasyonOnizlemesi.sahneler + ayarlarBaslangiclari.keys.sorted() + OnizlemeVerileri.anaSenaryolari +
+        acilisHatasiSatirlari.keys.sorted() + ["kanal-menu"] + OnizlemeKanallari.sahneler + AnimasyonOnizlemesi.sahneler + ayarlarBaslangiclari.keys.sorted() + OnizlemeVerileri.anaSenaryolari +
         OnizlemeVerileri.galeriSenaryolari + OnizlemeVerileri.kitaplikSenaryolari +
         OnizlemeVerileri.planlamaRotalari.keys.sorted() + OnizlemeVerileri.bittiBaslangiclari.keys.sorted() +
         PAOnizlemesi.Sahne.allCases.map(\.rawValue)
@@ -965,12 +976,8 @@ enum Onizleme {
             ?? (anaSayfaSenaryosu || oyunResmiSenaryosu || galeriSenaryosu || metinKitaplikSenaryosu
                 || kitaplikBaslangici != nil || planlamaRotasi != nil || bittiBaslangici != nil || ayarlarBaslangici != nil ? ad : nil)
         let api = OnizlemeAPI(klasor: klasor, kilitli: ad == "kilit", diskGb: ad == "uyari" ? 1.2 : 42.5, senaryo: senaryo)
-        let surec = OnizlemeSureci(stderr: ad == "acilamadi" ? [
-            "> shorts-arayuz@0.1.0 duman:sunucu",
-            "Error: listen EADDRINUSE: address already in use 127.0.0.1:4317",
-            "    at Server.setupListenHandle [as _listen2] (node:net:1908:16)",
-            "arayuz: 4317 portu kullanımda",
-        ] : nil)
+        let acilisSatirlari = acilisHatasiSatirlari[ad]
+        let surec = OnizlemeSureci(stderr: acilisSatirlari)
         let ortam = ayarlarBaslangici?.gelismisAcik == true ? ["ARAYUZ_PORT": "4317"] : [:]
         let ayarlar = AyarlarModeli(ortam: ortam)
         if ad == "ana-animasyon" { ayarlar.seciliKanal = OnizlemeKanallari.animasyon }
@@ -1049,7 +1056,7 @@ enum Onizleme {
             boyut = CGSize(width: s.genislik ?? Int(Tema.Boy.ayarlarEn), height: s.yukseklik ?? Int(yukseklik))
             govde = AnyView(AyarlarEkrani(ayarlar: uyg.ayarlar, ajanModelleri: akis.ajanModelleri,
                                          uretim: uretim, bakim: bakim, youtube: youtube, onizleme: baslangic))
-        case "acilamadi", "aciliyor":
+        case _ where acilisSatirlari != nil || ad == "aciliyor":
             boyut = CGSize(width: s.genislik ?? 1200, height: s.yukseklik ?? 800)
             govde = AnyView(AnaPencere(uygulama: uyg))
         default:

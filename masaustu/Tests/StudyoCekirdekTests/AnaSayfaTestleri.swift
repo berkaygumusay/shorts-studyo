@@ -277,7 +277,7 @@ struct PaletKayitTestleri {
 
     @Test func gruplar_sabit_sirada_ve_bos_grup_yok() {
         let (d, p) = ornek()
-        let k = paletKayitlari(durum: d, isPaketi: (ad: "is-b", paket: "kuyruk/is-b"), paketler: p)
+        let k = paletKayitlari(durum: d, isPaketi: (ad: "is-b", paket: "/p/kanallar/easter-egg-lab/inceleme/is-b"), paketler: p)
         let g = paletGruplari(k)
         #expect(g.map(\.grup) == [.git, .bekleyen, .isler, .videolar, .komutlar])
         #expect(g.map { $0.grup.baslik } == ["Git", "Senden bekleyen", "İşler", "Videolar", "Komutlar"])

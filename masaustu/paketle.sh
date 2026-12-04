@@ -12,7 +12,19 @@ else
   CIKTI="$HOME/Library/Caches/shorts-studyo/$OZET"
 fi
 UYGULAMA="$CIKTI/Shorts Stüdyo.app"
-ISLER="${MOTOR_ISLER:-$DEPO/isler}"
+ISLER="${MOTOR_ISLER:-$DEPO/kanallar/easter-egg-lab/isler}"
+
+# Çalışan sunucunun bütünlük kapısı altında derleme yapma.
+canli_sunucu_kilidini_denetle() {
+  local kilit="$1" kp
+  if [ -f "$kilit" ]; then
+    kp="$(tr -dc '0-9' < "$kilit" 2>/dev/null || true)"
+    if [ -n "$kp" ] && kill -0 "$kp" 2>/dev/null; then
+      echo "arayuz açık (pid $kp); derleme yapılmadı (kilit: $kilit)" >&2
+      exit 1
+    fi
+  fi
+}
 
 # masaustu/ altındaki kaynakların (Package.swift, Sources/**, *.sh, Ornekler/**) sıralı sha256 özeti.
 kaynak_ozeti() {
@@ -41,12 +53,9 @@ case "${1:-}" in
     [ -n "$guncel_ozet" ] && [ "$(cat "$UYGULAMA/Contents/Resources/kaynak-ozeti")" = "$guncel_ozet" ] || exit 1
     ;;
   "")
-    if [ -f "$ISLER/.arayuz.kilit" ]; then   # çalışan sunucunun bütünlük kapısı altında derleme yapma
-      kp="$(tr -dc '0-9' < "$ISLER/.arayuz.kilit" 2>/dev/null || true)"
-      if [ -n "$kp" ] && kill -0 "$kp" 2>/dev/null; then
-        echo "arayuz açık (pid $kp); derleme yapılmadı" >&2
-        exit 1
-      fi
+    canli_sunucu_kilidini_denetle "$ISLER/.arayuz.kilit"
+    if [ -z "${MOTOR_ISLER:-}" ]; then
+      canli_sunucu_kilidini_denetle "$DEPO/isler/.arayuz.kilit"  # geçiş sırasında eski kökü kullanan sunucu
     fi
     mkdir -p "$CIKTI"
     # Aynı çıktı dizinini iki paketle.sh birlikte kullanmaz: mkdir kilidi; ölü pid'li kilit devralınmaz (yarışsız tek yol: elle silmek).

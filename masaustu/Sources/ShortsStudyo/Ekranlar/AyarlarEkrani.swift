@@ -508,7 +508,7 @@ private struct BakimBolumu: View {
                 .accessibilityAddTraits(.isHeader)
             ForEach(bitmisIsler, id: \.ad) { isKaydi in
                 HStack(spacing: Tema.Bosluk.s) {
-                    Text(verbatim: "isler/\(isKaydi.ad)/\(dizin)/").font(Tema.gunlukKucuk)
+                    Text(verbatim: "\(EEL_IS_KOKU)/\(isKaydi.ad)/\(dizin)/").font(Tema.gunlukKucuk)
                     if kaynaklar {
                         Text(verbatim: boyutBicimi(isKaydi.kaynakBoyut)).font(Tema.Yazi.kucuk).monospacedDigit()
                     }

@@ -175,7 +175,7 @@ struct PaketOturumuTestleri {
 
     func ayrinti(yayin: Yayin? = Yayin(basliklar: ["B1", "B2"], aciklama: "Açıklama", sabitYorum: "Yorum"), rapor: String? = "rapor metni",
                  medya: PaketMedya = PaketMedya(video: true, paylas: true, kareler: true, kanca: true)) -> PaketAyrintisi {
-        PaketAyrintisi(kimlik: "2026-11-21-bigfoot", ad: "bigfoot", tarih: "2026-11-21", dizin: "/p/inceleme/2026-11-21-bigfoot",
+        PaketAyrintisi(kimlik: "2026-11-21-bigfoot", ad: "bigfoot", tarih: "2026-11-21", dizin: "/p/kanallar/easter-egg-lab/inceleme/2026-11-21-bigfoot",
                        yayin: yayin, kontrolRaporu: rapor, medya: medya)
     }
 
@@ -192,7 +192,7 @@ struct PaketOturumuTestleri {
         let (_, po, o) = await oturum()
         #expect(o.baslik == "bigfoot · 21.11.2026")
         #expect(o.baslikNotu == "uygulama kaydı yok")
-        #expect(o.paket == "/p/inceleme/2026-11-21-bigfoot" && o.paketVar)
+        #expect(o.paket == "/p/kanallar/easter-egg-lab/inceleme/2026-11-21-bigfoot" && o.paketVar)
         #expect(o.yayinMetinleri == YayinMetinleri(basliklar: ["B1", "B2"], aciklama: "Açıklama", sabitYorum: "Yorum", ekranYazilari: [], bilinmiyor: false))
         #expect(po.rapor.metin == "rapor metni")
         #expect(api.cagri("paketOku") == 1)
@@ -231,17 +231,17 @@ struct PaketOturumuTestleri {
         let k = Kayit()
         let (_, po, o) = await oturum(nil, k)
         o.finderdaGoster()
-        #expect(k.gosterilen == [URL(fileURLWithPath: "/p/inceleme/2026-11-21-bigfoot")] && o.eylemSonucu == nil)
+        #expect(k.gosterilen == [URL(fileURLWithPath: "/p/kanallar/easter-egg-lab/inceleme/2026-11-21-bigfoot")] && o.eylemSonucu == nil)
         o.yoluKopyala()
-        #expect(k.kopyalanan == ["/p/inceleme/2026-11-21-bigfoot"] && o.eylemSonucu == EylemSonucu(tamam: true, ileti: "Kopyalandı"))
+        #expect(k.kopyalanan == ["/p/kanallar/easter-egg-lab/inceleme/2026-11-21-bigfoot"] && o.eylemSonucu == EylemSonucu(tamam: true, ileti: "Kopyalandı"))
         po.durdur()
         let k2 = Kayit()
         let (_, po2, o2) = await oturum(nil, k2, var_: false)
         o2.finderdaGoster()
-        #expect(o2.eylemSonucu == EylemSonucu(tamam: false, ileti: "Finder'da gösterilemedi: paket klasörü yok: /p/inceleme/2026-11-21-bigfoot"))
+        #expect(o2.eylemSonucu == EylemSonucu(tamam: false, ileti: "Finder'da gösterilemedi: paket klasörü yok: /p/kanallar/easter-egg-lab/inceleme/2026-11-21-bigfoot"))
         #expect(k2.gosterilen.isEmpty)
         o2.yoluKopyala()
-        #expect(o2.eylemSonucu?.ileti == "Kopyalanamadı: paket klasörü yok: /p/inceleme/2026-11-21-bigfoot")
+        #expect(o2.eylemSonucu?.ileti == "Kopyalanamadı: paket klasörü yok: /p/kanallar/easter-egg-lab/inceleme/2026-11-21-bigfoot")
         po2.durdur()
     }
 
@@ -310,7 +310,7 @@ struct PaketOturumuTestleri {
         let (m, po, _) = await oturum()
         #expect(m.seciliPaketDizini == nil)                 // rota başka
         m.rota = .paket("2026-11-21-bigfoot")
-        #expect(m.seciliPaketDizini == "/p/inceleme/2026-11-21-bigfoot")
+        #expect(m.seciliPaketDizini == "/p/kanallar/easter-egg-lab/inceleme/2026-11-21-bigfoot")
         #expect(m.seciliRapor === po.rapor)
         #expect(!m.seritGorunur)
         #expect(m.seritKonumu == 5)
