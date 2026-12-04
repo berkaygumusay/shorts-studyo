@@ -2,6 +2,12 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-12-04 — [ortak][EEL] EEL verisi kanal klasöründe; sırlar yalnız imzalı uygulamada
+
+- EEL verisi (`isler`, `inceleme`, `kesif`, `kuyruk`, `islenen.jsonl`) `kanallar/easter-egg-lab/` altına taşındı (`bin/eel_tasi.py --uygula`, bildirim `kanallar/easter-egg-lab/.tasima.json`; geri alma `--geri`). `ayar.json` ve `arsiv/` kökte.
+- Sırlar: sunucu yalnız uygulamanın aracısından alır (fd 4); `security` çağrıları kalktı. Uygulama Apple Development kimliğiyle imzalanıyor. "Sırları taşı" gerçek Anahtar Zinciri'nde koşuldu: Claude ve Cartesia `shorts-studyo.sir.*` kayıtlarına taşındı, erişim listesinde yalnız imzalı uygulama var. YouTube kaydı yok (Google Cloud kurulumu bekliyor). Eski kayıtlar silinmedi; bir hafta sorunsuzsa kullanıcı onayıyla silinecek.
+- Sunucunun aracıdan gerçek okuması ilk gerçek ajan/Cartesia işinde doğrulanacak.
+
 ## 2026-12-04 — [SIR-S] Sunucu sır aracısı v1
 
 - YouTube, Claude ve Cartesia sunucu tarafında uygulamanın fd 4 aracısına geçti. Çocuk süreçler soketi devralmaz; iki TTS yolu önbellek için anahtar okumaz.
