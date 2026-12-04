@@ -38,7 +38,7 @@ Seri hazırlığı (etkinlik başına bir kez):
 1. **Öneri:** `istemler/sunucu/bid_oner.md` → `kanallar/before-it-drops/bolumler/.oner.json` (hazır: 10 öneri, 4 Ara). **Kullanıcı etkinliği seçer.**
 2. **Kapsam ve seri planı:** `istemler/sunucu/bid_seri.md` (`adim: sorular`, sonra `plan`). **Kullanıcı 1–2 soruyu yanıtlar ve plandaki sırayı/karakterleri onaylar.** Plan `.seri-<kimlik>.json` olarak bölüm köküne yazılır.
 
-Bölüm başına:
+Bölüm başına (anlatım ve çizim kuralları: [siniflar.md](kanallar/before-it-drops/siniflar.md#film-ve-dizi-anlatım-kalıbı); 55–60 sn, 14–17 cümle, geçmiş ağırlıklı, ayrıntılı figürler):
 
 | # | Adım | Komut / istem | Kim |
 |---|---|---|---|
@@ -49,7 +49,7 @@ Bölüm başına:
 | 5 | Metin | `istemler/sunucu/bid_metin.md` → `script/narration.json`; `"$PY" "$A/factlint.py" "$EP"` | ajan |
 | 6 | Ücret tahmini | `"$PY" "$A/tts_cartesia.py" tahmin "$EP" --voice <ses> --lang en` | ajan |
 | 7 | **Metin + ücret onayı** | `script/onay.json` (`metin_sha256` = narration + NUL + say) | **kullanıcı onaylar** |
-| 8 | Ses | `"$PY" "$A/tts_cartesia.py" "$EP" --voice <ses> --lang en` (ücretli) | ajan, onaydan sonra |
+| 8 | Ses | `"$PY" "$A/tts_cartesia.py" "$EP" --voice <ses> --lang en --speed 1.2` (ücretli), ardından `python3 "$A/sessizlik_kirp.py" "$EP"` ve `node "$EP/tools/gen_lines.mjs"` | ajan, onaydan sonra |
 | 9 | Sahne kodu | `istemler/sunucu/bid_sahne.md` → `src/sahne.js`, `src/kapak.js`; `.ajan-kodu` işareti kafesi zorunlu kılar | ajan |
 | 10 | Ön izleme | `sh "$EP/build.sh" check`, `kare <t…>`, `cover`, `proxy` | ajan |
 | 11 | Müzik | `"$PY" "$A/muzik_sec.py" "$EP" <kimlik>` (yerel lisanslı katalog) | ajan; tekrar izni **kullanıcıdan** |

@@ -140,7 +140,7 @@ Tam yapım, kilidi aldıktan sonra `publish/` içindeki platform MP4’lerini ve
 | Before It Drops | `shorts-reels.json` / İngilizce | x 60–940, y 250–1480 | y 250–1480 | YouTube anlatım + lisanslı müzik, Instagram yalnız anlatım |
 | Plak Arkası | `reels-tr.json` / Türkçe | x 60–940, y 180–1700 | y 180–1390 | Instagram yalnız anlatım |
 
-İki profil de 1080×1920, 30 fps ve −14 ± 1 LUFS, ≤ −1 dBTP kullanır. Süre sınırı BID’de 59 sn, PA’da 90 sn. Instagram müziğini kullanıcı Instagram'da ekler. Şarkıya göre vuruş zamanlaması bölümün kendi `tools/gen_lines.mjs` dosyasında kalır ve ortak `lines.json` sözleşmesini üretir.
+İki profil de 1080×1920, 30 fps ve −14 ± 1 LUFS, ≤ −1 dBTP kullanır. Süre sınırı BID’de 60 sn (5 Ara 2026 kullanıcı kararı; önce 59), PA’da 90 sn. Instagram müziğini kullanıcı Instagram'da ekler. Şarkıya göre vuruş zamanlaması bölümün kendi `tools/gen_lines.mjs` dosyasında kalır ve ortak `lines.json` sözleşmesini üretir.
 
 Renderler başsızdır. `nice -n 15`, iki render worker'ı, `ffmpeg -threads 2` ve `LEMO_FF_THREADS=2` kullanılır. `out/.kilit` bölümün eşzamanlı build ve karışım çağrılarını engeller ve çıkışta kalkar. Backend farklı bölümlerdeki yapımları da sıraya alır. Müzik seçimi kanal içinde kilitlenir.
 
@@ -197,7 +197,7 @@ Bölümlerin `out/`, `preview/`, `review/` ve `.cache/` dizinleri ile `*.mp4`, `
 | Konu | Before It Drops (BID) | Plak Arkası (PA) |
 |---|---|---|
 | Profil ve dil | `shorts-reels.json`, İngilizce | `reels-tr.json`, Türkçe |
-| Görüntü ve azami süre | 1080×1920, 30 fps, profilde 59 sn | 1080×1920, 30 fps, profilde 90 sn |
+| Görüntü ve azami süre | 1080×1920, 30 fps, profilde 60 sn | 1080×1920, 30 fps, profilde 90 sn |
 | Zaman kaynağı | Profilin kare ızgarası ve anlatım/klip süreleri | Şarkının gerçek vuruş haritası `timeline.json` |
 | Metin ve nesne bandı | Metin x 60–940, y 250–1480, nesne y 250–1480 | Metin x 60–940, y 180–1700, nesne y 180–1390 |
 | Denetimler ve ses birleştirme | Ortak `animasyon/araclar/`, `izgaracheck.py`, `karistir.sh`, `sescheck.py` | `animasyon/araclar/pa/`, `beatcheck.py`, `voice_mux.sh`, `voicecheck.py` |

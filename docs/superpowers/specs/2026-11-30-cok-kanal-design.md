@@ -50,7 +50,7 @@ Shorts Stüdyo tek kanallı (Easter Egg Lab) bir sistemden, birden çok dikey vi
 - **Yayın:**
   - YouTube'a yalnız açık istek üzerine, **Gizli** olarak yüklenir (mevcut beceri).
   - Instagram için paket hazırlanır: video, kapak, açıklama, hashtag. Paylaşma tuşuna kullanıcı basar.
-- **Süre:** ≤ 59 sn, 1080×1920 (ana oturum kararı).
+- **Süre:** ≤ 60 sn, 1080×1920 (5 Ara 2026 kullanıcı kararı; önce 59 sn).
 - **Marka:** logo ve kapak Easter Egg Lab'deki gibi Codex görsel üretimiyle yapılır, kullanıcı seçer (ana oturum kararı).
 
 ## Plak Arkası

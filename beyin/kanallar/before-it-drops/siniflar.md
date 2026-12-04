@@ -11,13 +11,28 @@
 
 ## Film ve Dizi anlatım kalıbı
 
-Her video bir karaktere odaklanır. İngilizce anlatım 110–140 kelime ve en fazla 55 saniyedir.
+5 Aralık 2026 kullanıcı kararı (Doomsday #1 düzeltmelerinden). Her BID bölümü için geçerlidir, karaktere özel değildir.
 
-1. **0–3 sn, kanca.** Karakterin filmdeki durumuna dair merak sorusu ya da çarpıcı bir gerçek.
-2. **Kim olduğu.** Karakterin kökenini 1–2 cümlede kur.
-3. **Önceki filmler.** Başına gelenleri kronolojik 3–5 durakta anlat. Her durakta film adını ve yılını ver.
-4. **Şu an nerede kaldı.** Son görünüşündeki durumu belirt.
-5. **Yaklaşan filme bağlantı.** Yalnız resmî açıklamalar. Sızıntı, söylenti ve spoiler kullanma.
-6. **Kapanış sorusu.** Karakterin yolculuğundan doğan tek bir soru sor.
+**Biçim**
+- Her video bir karaktere odaklanır. Süre hedefi **55–60 sn** (profil sınırı 60 sn; YouTube Shorts'ta 60 sn üstü telifli içerik riski taşır).
+- İngilizce anlatım **14–17 cümle, yaklaşık 150–175 kelime**. Cartesia hızı **1.2** (`--speed 1.2`).
+- Cümleler arası boşluk en az: TTS sonrası her klibin baş sessizliği ilk kelimeden 0,03 sn öncesine, son sessizliği son kelimeden 0,08 sn sonrasına kırpılır; kelime zamanları aynı miktar kaydırılır.
+- Seslendirilen metinde (`say`) özel adlardan sonra iki nokta kullanılmaz ("Avengers Doomsday"); ekranda iki nokta kalabilir. Sayılar ve kısaltmalar yazıyla okunur.
 
-Her bilgi iki bağımsız kaynakla doğrulanır. Resmî görseller yalnız çizim referansıdır. Kareye görsel dosyası konmaz. Karakteri filmdeki görünümüne kostüm, renk, sembol ve eşyalarla olabildiğince yaklaştır. Oyuncunun adı geçebilir. Çizimi oyuncunun yüzünün portresi olarak sunma. İngilizce `official` sözcüğünü yalnız Disney veya Marvel kaynağı destekliyorsa kullan.
+**Anlatım sırası (geçmiş ağırlıklı)**
+1. **Kanca (1 cümle):** yaklaşan filmdeki durumuna dair çarpıcı, doğrulanmış bir gerçek.
+2. **Kim (1 cümle):** yaratıcılar ve ilk çıkış.
+3. **Köken ve geçmiş (6–8 cümle, anlatımın en az yarısı):** doğduğu yer ve o yerin kendisi (ör. ülke, şehir, krallık), ailesi, onu biçimlendiren olay, ilişkiler ve düşmanlıklar, dönüşümü. Önemli kişi ve yerler ayrı cümle alır.
+4. **Ekrandaki geçmişi (2–3 cümle):** önceki film ve dizilerde kim oynadı, ne oldu; film adı ve yılıyla.
+5. **Yaklaşan filme bağlantı (1–2 cümle):** yalnız resmî açıklamalar; söylenti ve spoiler yok.
+6. **Kapanış sorusu (1 cümle):** vizyon tarihiyle bağlı.
+
+**Çizim**
+- Her cümlenin kendi sahnesi olur; aynı kompozisyon iki cümlede tekrar etmez.
+- Adı geçen **her kişi** tanınır çizilir: kostüm, renk, simge, saç, aksesuar ve yüz çizgileri (ör. Reed Richards: mavi takım, kır şakaklar, uzayan kol; Mephisto: kırmızı ten, boynuzlar, pelerin, alevler, parlayan gözler). Silüet ya da düz dikdörtgen yeterli değildir.
+- Adı geçen yerler (ülke, şehir, kale) kendi sahnesinde mimari ayrıntıyla çizilir.
+- Figürler ve önemli nesneler anlatım kutusunun (y ≈ 1120+) üstünde tutulur. Nesne ile figür üst üste binmez.
+- Her panelde kamera itme/kaydırma hareketi vardır (hareket denetimi için).
+
+**Kaynak ve dil**
+Her bilgi iki bağımsız kaynakla doğrulanır. Resmî görseller yalnız çizim referansıdır; kareye görsel dosyası konmaz. Oyuncunun adı geçebilir; çizim oyuncunun yüzünün portresi olarak sunulmaz. İngilizce `official` sözcüğü yalnız Disney veya Marvel kaynağı destekliyorsa kullanılır.

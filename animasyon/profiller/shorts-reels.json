@@ -1,7 +1,7 @@
 {
   "_": "YouTube Shorts ∩ Instagram Reels ortak güvenli alanı. Resmî piksel tanımı YOK; üçüncü taraf kılavuzlarından (kaynaklar) en dar kesişim. İlk yayından önce telefon önizlemesiyle doğrulanacak.",
   "kaynaklar": ["https://reap.video/blog/short-form-video-safe-zones", "https://adaptlypost.com/blog/social-media-safe-zones-2026-complete-guide", "https://www.kapwing.com/video-editor/instagram-reels/safe-zone", "SliverStudio Instagram önizlemesi 2026-11-17 (x ≤ 940)"],
-  "kare": {"w": 1080, "h": 1920, "fps": 30, "azami_sure_sn": 59.0},
+  "kare": {"w": 1080, "h": 1920, "fps": 30, "azami_sure_sn": 60.0},
   "metin": {"x0": 60, "x1": 940, "y0": 250, "y1": 1480},
   "rozet": {"x0": 60, "x1": 940, "y0": 240, "y1": 332},
   "kunye": {"x0": 60, "x1": 940, "y0": 955, "y1": 1150},

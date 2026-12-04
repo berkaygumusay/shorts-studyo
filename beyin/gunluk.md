@@ -4,6 +4,8 @@ En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı
 
 ## 2026-12-04 — [BID] İlk bölüm: Doomsday #1 Doctor Doom
 
+- 2026-12-05 [BID] doomsday-01-doctor-doom v3 — 15 cümle, 59,6 sn, hız 1.2; Latveria, Empire State, Reed ve Mephisto ayrıntılı çizildi; denetimler geçti, yayın kararı bekliyor. Genel BID kuralları siniflar.md'ye yazıldı, süre sınırı 60 sn, `sessizlik_kirp.py` eklendi.
+- 2026-12-05 [BID] doomsday-01-doctor-doom v2 — kullanıcı düzeltmeleri: köken hikâyesi (8 yeni olgu), hız 1.12, "Avengers Doomsday" esi kaldırıldı, klip sessizlikleri kırpıldı, 12 ayrıntılı sahne; 50,1 sn, denetimler geçti, yayın kararı bekliyor
 - 2026-12-04 [BID] doomsday-01-doctor-doom — paket hazır, yayın kararı bekliyor (`kanallar/before-it-drops/bolumler/doomsday-01-doctor-doom/publish/`)
 - Sohbetten üretildi: seri planı (14 bölüm), araştırma (10 olgu, ≥2 kaynak), stil Throne Stained Glass, ses Ronald (729 karakter), müzik DivKid. 46,2 sn. Bütün denetimler geçti.
 - Öğrenilen: kanca klibinin baş sessizliği `HOOK` 0,1 sn'den uzunsa `gen_lines` "klip zamanları çakışıyor" der; sessizlik kırpılıp kelime zamanları kaydırılarak çözüldü. Sahne figürleri anlatım kutusunun (y ~1120+) üstünde tutulmalı; hareket denetimi için panel başına kamera hareketi gerekiyor.
