@@ -12,7 +12,7 @@
   "format": {"genislik": 1080, "yukseklik": 1920, "fps": 30, "azami_sure_sn": 59},
   "animasyon_profili": "animasyon/profiller/shorts-reels.json",
   "animasyon": {"akis": "bid"},
-  "ses": {"anlatim": "cartesia", "muzik": "yerel-kitaplik-lisansli"},
+  "ses": {"anlatim": "cartesia", "cartesia_ses": "5ee9feff-1265-424a-9d7f-8e4d431a12c7", "_cartesia_ses_notu": "Ronald (masculine, en): kullanıcı seçimi 2026-12-04, Cartesia ücretsiz ses listesinden.", "muzik": "yerel-kitaplik-lisansli"},
   "siniflar": {
     "film-dizi": {"program_adi": "Before the Premiere", "acik": true},
     "spor": {"program_adi": "Before Kickoff", "acik": false},

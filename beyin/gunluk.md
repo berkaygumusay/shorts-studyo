@@ -2,6 +2,12 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-12-04 — [BID] İlk bölüm: Doomsday #1 Doctor Doom
+
+- 2026-12-04 [BID] doomsday-01-doctor-doom — paket hazır, yayın kararı bekliyor (`kanallar/before-it-drops/bolumler/doomsday-01-doctor-doom/publish/`)
+- Sohbetten üretildi: seri planı (14 bölüm), araştırma (10 olgu, ≥2 kaynak), stil Throne Stained Glass, ses Ronald (729 karakter), müzik DivKid. 46,2 sn. Bütün denetimler geçti.
+- Öğrenilen: kanca klibinin baş sessizliği `HOOK` 0,1 sn'den uzunsa `gen_lines` "klip zamanları çakışıyor" der; sessizlik kırpılıp kelime zamanları kaydırılarak çözüldü. Sahne figürleri anlatım kutusunun (y ~1120+) üstünde tutulmalı; hareket denetimi için panel başına kamera hareketi gerekiyor.
+
 ## 2026-12-04 — [ortak] Uygulama donuk; üretim sohbetten
 
 - Kullanıcı kararı: `masaustu/` ve `arayuz/` bir süre donuk. Akış: [sohbetten-uretim.md](sohbetten-uretim.md), bekleyen işler: [donuk-isler.md](donuk-isler.md).
