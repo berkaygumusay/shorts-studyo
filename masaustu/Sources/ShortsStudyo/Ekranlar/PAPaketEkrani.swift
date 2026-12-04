@@ -19,7 +19,6 @@ struct PAPaketEkrani: View {
             Text(verbatim: PAKunyesi.numara(bolum.kunye.yayinNo))
                 .font(Tema.Yazi.govdeKalin.monospacedDigit()).foregroundStyle(Tema.acik)
             if let uyari = bolum.paketYayinNoUyarisi { HataKutusu(ileti: uyari) }
-            if let uyari = bolum.gorunenPaket?.eskiUyarisi { HataKutusu(ileti: uyari) }
             if bolum.paketHazir || bolum.eski {
                 teslim
                 if let depo, let klasor = bolum.paketKlasoru(depo: depo), !onizleme {
@@ -34,7 +33,7 @@ struct PAPaketEkrani: View {
                     .dugme(.ikincil, .orta)
                     if let finderHatasi { HataKutusu(ileti: finderHatasi) }
                 }
-            } else {
+            } else if bolum.paket?.eski != true {
                 BilgiKutusu(metin: "Instagram paketi henüz hazır değil.")
             }
             if let paket = bolum.gorunenPaket {
@@ -51,8 +50,12 @@ struct PAPaketEkrani: View {
     }
 
     private func metinKarti(ad: String, metin: String, kaydirilabilir: Bool = false) -> some View {
-        let icerik = Text(verbatim: metin)
-            .font(Tema.Yazi.govde).foregroundStyle(Tema.acik).textSelection(.enabled)
+        let metinGorunumu = Text(verbatim: metin)
+            .font(Tema.Yazi.govde).foregroundStyle(Tema.acik)
+        let icerik = Group {
+            if bolum.paketMetniKopyalanabilir { metinGorunumu.textSelection(.enabled) }
+            else { metinGorunumu.textSelection(.disabled) }
+        }
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
         return AnimasyonPanel {
@@ -61,6 +64,7 @@ struct PAPaketEkrani: View {
                 Spacer(minLength: Tema.Bosluk.s)
                 BittiKopyalamaDugmesi(metin: metin, baslik: "Kopyala", tur: .ikincil, geribildirimHareketli: true)
                     .accessibilityHint(Text(verbatim: ad))
+                    .disabled(!bolum.paketMetniKopyalanabilir)
             }
             if kaydirilabilir {
                 KaydirmaAlani { icerik }.frame(maxHeight: Tema.Boy.paketAciklamaYuksekligi)

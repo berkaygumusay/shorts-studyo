@@ -49,8 +49,9 @@ struct PABolumEkrani: View {
                         let asama = gorunen ?? (oturum.sorunluCumleler.isEmpty ? PAAsamasi(rawValue: bolum.asama) : .metin)
                         asamaSeridi(bolum, gorunen: asama)
                         durumSatiri(bolum)
+                        if let uyari = bolum.gorunenPaket?.eskiUyarisi { HataKutusu(ileti: uyari) }
                         icerik(bolum, asama: asama)
-                        surdurme
+                        surdurme(bolum)
                         if asama != .sahne { gunluk }
                     }
                 } else if oturum.hata == nil || oturum.okuyor {
@@ -87,15 +88,16 @@ struct PABolumEkrani: View {
     }
 
     private func asamaSeridi(_ bolum: PABolumu, gorunen: PAAsamasi?) -> some View {
-        let asamalar = PAAsamasi.allCases
-        let isaretler = asamalar.map { asama in
-            let adim = bolum.adimDurumu(asama.rawValue)
+        let adimlar = bolum.seritAdimlari
+        let asamalar = adimlar.map { $0.asama }
+        let isaretler = adimlar.map { adim in
+            let asama = adim.asama
             let etkin = asama.rawValue == bolum.asama
             let durum: AsamaSeridi.Durum
-            if adim == "hata" || (etkin && bolum.durum == "hata") { durum = .hata }
+            if adim.durum == "hata" || (etkin && bolum.durum == "hata") { durum = .hata }
             else if etkin && bolum.durum != "bitti" { durum = .etkin }
-            else if adim == "bitti" || (asama == .paket && bolum.paketHazir) { durum = .tamam }
-            else if adim == "calisiyor" { durum = .etkin }
+            else if adim.durum == "bitti" || (asama == .paket && bolum.paketHazir) { durum = .tamam }
+            else if adim.durum == "calisiyor" { durum = .etkin }
             else { durum = .bekliyor }
             return AsamaSeridi.Asama(ad: asama.ad, simge: asama.simge, durum: durum)
         }
@@ -320,13 +322,25 @@ struct PABolumEkrani: View {
                       okuyucu: model?.kanalMedyaOkuyucu(), onizleme: onizleme)
     }
 
-    @ViewBuilder private var surdurme: some View {
-        if oturum.ucretsizSurdurulebilir {
+    @ViewBuilder private func surdurme(_ bolum: PABolumu) -> some View {
+        switch oturum.surdurmeDugmesi {
+        case .surdur:
             Button { Task { await oturum.ucretsizSurdur() } } label: { Text(verbatim: "Sürdür") }
                 .dugme(.birincil, .orta)
-        } else if oturum.sesTekrarOnayiAcilabilir {
+        case .paketiYenidenYap:
+            VStack(alignment: .leading, spacing: Tema.Bosluk.s) {
+                Button { Task { await oturum.ucretsizSurdur() } } label: { Text(verbatim: "Paketi yeniden yap") }
+                    .dugme(.birincil, .orta)
+                if bolum.asama == "kunye" {
+                    BilgiKutusu(metin: "Yayın no değişti; ses önbellekten gelir, yeniden ücret alınmaz.")
+                } else if bolum.asama == "paket", bolum.paket?.eski == true {
+                    BilgiKutusu(metin: "Doğrulama sonucu değişti; açıklama ve paket yeniden kurulur, ücret alınmaz.")
+                }
+            }
+        case .ucretli:
             Button { oturum.sesTekrarOnayiniAc() } label: { Text(verbatim: "Ücret tahminini incele ve sürdür") }
                 .dugme(.ikincil, .orta).disabled(!oturum.sesTekrarOnaylanabilir)
+        case nil: EmptyView()
         }
     }
 

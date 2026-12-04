@@ -7,11 +7,12 @@ struct PAOnizlemesi: View {
         case arastirma = "pa-arastirma", stil = "pa-stil", metin = "pa-metin"
         case onayli = "pa-onayli", sesSigmiyor = "pa-ses-sigmiyor"
         case kontroller = "pa-kontroller", paket = "pa-paket"
+        case paketEski = "pa-paket-eski", kunyeDegisti = "pa-kunye-degisti"
         case eski = "pa-eski", kunye = "pa-kunye", oneri = "pa-oneri", geciciVurus = "pa-gecici-vurus"
 
         var yukseklik: Int {
             switch self {
-            case .metin, .paket, .oneri, .arastirma, .sesSigmiyor: 1100
+            case .metin, .paket, .paketEski, .oneri, .arastirma, .sesSigmiyor: 1100
             default: 860
             }
         }
@@ -34,8 +35,8 @@ struct PAOnizlemesi: View {
             case .sesSigmiyor: .metin
             case .oneri: .dogrulama
             case .kontroller: .kontroller
-            case .kunye: .kunye
-            case .paket, .eski: .paket
+            case .kunye, .kunyeDegisti: .kunye
+            case .paket, .eski, .paketEski: .paket
             }
         }
 
@@ -48,7 +49,7 @@ struct PAOnizlemesi: View {
             case .paket, .eski: "bitti"
             case .metin, .oneri: "hazir"
             case .onayli: "onayli"
-            case .sesSigmiyor, .kontroller: "hata"
+            case .sesSigmiyor, .kontroller, .paketEski, .kunyeDegisti: "hata"
             default: "bekliyor"
             }
         }
@@ -102,14 +103,15 @@ enum PAOnizlemeFiksturu {
     static func acildi() -> ApiSonuc<PABolumAcmaYaniti> { coz(["bolum": yeniBolum], durum: 201) }
 
     static func liste(sahne: PAOnizlemesi.Sahne) -> ApiSonuc<PABolumListesi> {
-        func satir(_ bolum: String, eski: Bool, asama: PAAsamasi, yayinNo: Any) -> [String: Any] {
+        func satir(_ bolum: String, eski: Bool, asama: PAAsamasi, durum: String = "bitti", yayinNo: Any) -> [String: Any] {
             ["bolum": bolum, "eski": eski, "asama": asama.rawValue,
-             "durum": asama == .paket ? "bitti" : sahne.durum, "guncelleme": "2026-12-04T12:00:00Z",
+             "durum": durum, "guncelleme": "2026-12-04T12:00:00Z",
              "sarki": sarki(ad: eski ? "Örnek Şarkı 2" : "Örnek Şarkı"), "yayin_no": yayinNo]
         }
+        let ilkSahne = sahne.ilkBolum == "s005-ornek" ? sahne : nil
         return coz(["bolumler": [
-            satir("s005-ornek", eski: false, asama: sahne.ilkBolum == "s005-ornek" ? sahne.asama : .paket,
-                  yayinNo: sahne == .kunye ? NSNull() as Any : 4),
+            satir("s005-ornek", eski: false, asama: ilkSahne?.asama ?? .paket, durum: ilkSahne?.durum ?? "bitti",
+                  yayinNo: sahne == .kunye ? NSNull() as Any : (sahne == .kunyeDegisti ? 5 : 4)),
             satir("s004-ornek", eski: false, asama: .paket, yayinNo: 3),
             satir("s002", eski: true, asama: .paket, yayinNo: 2),
         ]])
@@ -121,10 +123,11 @@ enum PAOnizlemeFiksturu {
         let etkinSahne = kimlik == sahne.ilkBolum ? sahne : nil
         let asama: PAAsamasi = yeni ? .sarki : etkinSahne?.asama ?? .paket
         let gecici = sahne == .gecici || sahne == .geciciVurus
-        let tamam = asama == .paket
+        let durum = etkinSahne?.durum ?? (asama == .paket ? "bitti" : "bekliyor")
+        let tamam = asama == .paket && durum == "bitti"
+        let paketEski = etkinSahne == .paketEski || etkinSahne == .kunyeDegisti
         let akistakiYeri = PAAsamasi.allCases.firstIndex(of: asama) ?? 0
         let gorunenAdimlar = PAAsamasi.allCases.prefix(akistakiYeri + 1)
-        let durum = tamam ? "bitti" : etkinSahne?.durum ?? "bekliyor"
         let adimlar = eski ? [] : PAAsamasi.allCases.enumerated().map { sira, adim in
             ["asama": adim.rawValue, "durum": sira < akistakiYeri || tamam ? "bitti" : sira == akistakiYeri ? durum : "bekliyor"]
         }
@@ -147,7 +150,8 @@ enum PAOnizlemeFiksturu {
         // Araştırma görünümü, mevcut metne sahip bir bölümde iki olgu grubunu da gösterir.
         let metinVar = !eski && (gorunenAdimlar.contains(.metin) || etkinSahne == .arastirma)
         let sorunluCumleler = etkinSahne?.sorunluCumleler ?? []
-        let yayinNo: Any = eski ? 2 : tamam ? (kimlik == "s004-ornek" ? 3 : 4) : NSNull() as Any
+        let paketYayinNo = kimlik == "s004-ornek" ? 3 : 4
+        let yayinNo: Int? = eski ? 2 : etkinSahne == .kunyeDegisti ? 5 : (tamam || paketEski ? paketYayinNo : nil)
         let paket: [String: Any] = [
             "caption": """
             Bir tema, iki farklı tını.
@@ -161,21 +165,22 @@ enum PAOnizlemeFiksturu {
             #ÖrnekKayıt
             """,
             "alt_text": "Koyu zeminde iç içe plak çizgileri ve açık renkli şarkı başlığı.",
-            "yayin_no": yayinNo, "eski": false,
+            "yayin_no": paketYayinNo, "eski": paketEski,
         ]
         return coz([
             "bolum": kimlik, "kanal": kanal.kimlik, "akis": "pa", "eski": eski, "asama": asama.rawValue, "durum": durum,
-            "adimlar": adimlar, "sarki": sarki, "kunye": ["yayin_no": yayinNo, "onerilen": 5],
+            "adimlar": adimlar, "sarki": sarki,
+            "kunye": ["yayin_no": yayinNo.map { $0 as Any } ?? NSNull(), "onerilen": etkinSahne == .kunyeDegisti ? 6 : 5],
             "vurus": eski || yeni ? NSNull() as Any : vurus(gecici: gecici),
             "olgular": !eski && gorunenAdimlar.contains(.arastirma)
-                ? olgular(ekranDisiOrnekler: etkinSahne == .arastirma || tamam) : [],
-            "kontroller": eski || !(tamam || asama == .kontroller) ? [] : kontroller(tamam: tamam),
+                ? olgular(ekranDisiOrnekler: etkinSahne == .arastirma || tamam || paketEski) : [],
+            "kontroller": eski || !(tamam || paketEski || asama == .kontroller) ? [] : kontroller(tamam: tamam || paketEski),
             "stil": ["oneriler": stiller, "secim": stilSecimi.map { $0 as Any } ?? NSNull()],
             "metin": metinVar ? metin(kisaButce: etkinSahne == .metin, oneriVar: etkinSahne == .oneri,
                                       sesli: gorunenAdimlar.contains(.ses) || !sorunluCumleler.isEmpty,
                                       sorunluCumleler: sorunluCumleler) : NSNull() as Any,
             "medya": Dictionary(uniqueKeysWithValues: anahtarlar.map { ($0, "/api/bolum/\(kimlik)/medya/\($0)") }),
-            "yerel_medya": yerel, "paket": tamam && !eski ? paket : NSNull() as Any,
+            "yerel_medya": yerel, "paket": (tamam || paketEski) && !eski ? paket : NSNull() as Any,
         ])
     }
 

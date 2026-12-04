@@ -194,16 +194,27 @@ struct PATestleri {
         let paket = try #require(bolum.gorunenPaket)
         #expect(paket.caption == "Birinci satır\nİkinci satır" && paket.altText == "Kapak tarifi")
         #expect(paket.yayinNo == 5 && paket.eskiUyarisi == nil && bolum.paketYayinNoUyarisi == nil)
+        #expect(bolum.paketMetniKopyalanabilir)
         let bayat = try Self.coz(hazir.replacingOccurrences(of: #""yayin_no":5,"onerilen""#, with: #""yayin_no":6,"onerilen""#)
             .replacingOccurrences(of: #""yayin_no":5,"eski":false"#, with: #""yayin_no":5,"eski":true"#))
-        #expect(bayat.gorunenPaket?.eskiUyarisi == "Paket eski: yayın no değişti, yeniden yapım gerekir.")
+        #expect(bayat.gorunenPaket?.eskiUyarisi?.contains("Paketi yeniden yap") == true)
+        #expect(!bayat.paketHazir && !bayat.paketMetniKopyalanabilir)
         #expect(bayat.paketYayinNoUyarisi == "Künye No. 006 · Paket No. 005")
         let eski = try Self.coz(Self.json(asama: "paket", durum: "bitti", eski: true, paket: govde))
-        #expect(eski.paket != nil && eski.gorunenPaket == nil && eski.paketYayinNoUyarisi == nil)
+        #expect(eski.paket != nil && eski.gorunenPaket == nil && eski.paketYayinNoUyarisi == nil && !eski.paketMetniKopyalanabilir)
         let kaldi = try Self.coz(Self.json(asama: "paket", durum: "bitti", kontrol: "kaldi", paket: govde))
         #expect(kaldi.paket != nil && kaldi.gorunenPaket == nil)
         #expect(try Self.coz(Self.json(asama: "paket", durum: "bitti", paket: govde)).paketYayinNoUyarisi == nil)
         #expect(try Self.coz(Self.json(paket: govde)).gorunenPaket == nil)
+    }
+
+    @Test(arguments: ["paket", "kunye"])
+    func eskiPaketMetniGorunurVeKopyalanamaz(asama: String) throws {
+        let paket = #"{"caption":"Eski açıklama","alt_text":"Eski alternatif metin","yayin_no":5,"eski":true}"#
+        let bolum = try Self.coz(Self.json(asama: asama, durum: "hata", ses: "bitti", paket: paket))
+        #expect(bolum.gorunenPaket?.caption == "Eski açıklama" && bolum.gorunenPaket?.altText == "Eski alternatif metin")
+        #expect(bolum.gorunenPaket?.eskiUyarisi != nil)
+        #expect(!bolum.paketHazir && !bolum.paketMetniKopyalanabilir)
     }
 
     @Test(arguments: ["metin", "dogrulama", "ucret", "ses"], ["hazir", "hata", "onayli", "calisiyor", "gelecek"])
@@ -517,30 +528,68 @@ extension PATestleri {
         #expect(test.istekler.map(\.metot) == ["GET"])
     }
 
-    @MainActor @Test(arguments: [false, true])
-    func surdurSesiYenidenUretirkenAcikOnayIster(sesHazir: Bool) async throws {
+    @MainActor @Test(arguments: [
+        ("paket", "hata", true, true, .paketiYenidenYap, nil),
+        ("kunye", "hata", true, true, .paketiYenidenYap, nil),
+        ("kunye", "hata", true, false, .paketiYenidenYap, nil),
+        ("paket", "hata", true, false, .surdur, nil),
+        ("yapim", "hata", true, false, .surdur, nil),
+        ("yapim", "hata", true, true, .surdur, nil),
+        ("kontroller", "hata", true, false, .surdur, nil),
+        ("kontroller", "hata", true, true, .surdur, nil),
+        ("seslendir", "hata", true, false, .surdur, nil),
+        ("ses", "hata", false, false, .ucretli, PATestleri.sha),
+        ("paket", "hata", false, true, .ucretli, PATestleri.sha),
+        ("kunye", "hata", false, true, .ucretli, PATestleri.sha),
+        ("metin", "hata", true, true, nil, nil),
+        ("paket", "bitti", true, true, nil, nil),
+        ("kunye", "calisiyor", true, true, nil, nil),
+        ("ses", "sirada", false, false, nil, nil),
+    ] as [(String, String, Bool, Bool, PASurdurmeDugmesi?, String?)])
+    func surdurmeDugmesiVeGovdesi(asama: String, durum: String, sesHazir: Bool, paketEski: Bool,
+                                 dugme: PASurdurmeDugmesi?, gonderilenSha: String?) async throws {
         let test = IstemciTestleri()
-        let api = test.kur([SahteProtokol.json(200, Self.json(asama: sesHazir ? "yapim" : "ses", durum: "hata",
-                                                            ses: sesHazir ? "bitti" : "hata")),
+        let paket = #"{"caption":"Açıklama","alt_text":"Alternatif metin","yayin_no":5,"eski":\#(paketEski)}"#
+        let api = test.kur([SahteProtokol.json(200, Self.json(asama: asama, durum: durum,
+                                                            ses: sesHazir ? "bitti" : "hata", paket: paket)),
                             SahteProtokol.json(200, #"{"kabul":true}"#),
                             SahteProtokol.json(200, Self.json(asama: "ses", durum: "calisiyor"))])
         api.seciliKanal = "ornek-pa"
         let oturum = PABolumOturumu(api: api, kimlik: "s005-ornek", akisAcik: false, etkin: { true })
         defer { oturum.durdur() }
         await oturum.baslat()
-        if sesHazir {
-            #expect(!oturum.sesTekrarOnayiAcilabilir)
+        #expect(oturum.surdurmeDugmesi == dugme)
+        #expect(test.istekler.map(\.metot) == ["GET"])
+
+        await oturum.sesTekrarOnayiniGonder()
+        #expect(test.istekler.map(\.metot) == ["GET"])
+        switch dugme {
+        case nil:
             await oturum.ucretsizSurdur()
-        } else {
-            await oturum.ucretsizSurdur()
-            await oturum.sesTekrarOnayiniGonder()
             oturum.sesTekrarOnayiniAc()
+            await oturum.sesTekrarOnayiniGonder()
+            #expect(oturum.sesTekrarOnayi == nil)
+            #expect(test.istekler.map(\.metot) == ["GET"])
+            return
+        case .surdur, .paketiYenidenYap:
+            oturum.sesTekrarOnayiniAc()
+            #expect(oturum.sesTekrarOnayi == nil)
+            await oturum.ucretsizSurdur()
+        case .ucretli:
+            await oturum.ucretsizSurdur()
+            oturum.sesTekrarOnayiniAc()
+            #expect(oturum.sesTekrarOnayi?.sha == gonderilenSha)
             #expect(test.istekler.map(\.metot) == ["GET"])
             await oturum.sesTekrarOnayiniGonder()
         }
+        #expect(test.istekler.map(\.metot) == ["GET", "POST", "GET"])
         let istek = try #require(test.istekler.first { $0.metot == "POST" })
         #expect(istek.url.path == "/api/bolum/s005-ornek/surdur")
-        #expect(test.metin(istek.govde) == (sesHazir ? "" : #"{"metin_sha256":"\#(Self.sha)","ucretli_onay":true}"#))
+        if let gonderilenSha {
+            #expect(test.metin(istek.govde) == #"{"metin_sha256":"\#(gonderilenSha)","ucretli_onay":true}"#)
+        } else {
+            #expect(istek.govde.isEmpty)
+        }
     }
 
     @MainActor @Test func bolumAcmaVeSeciliDosyaAyniKanalaGider() async throws {

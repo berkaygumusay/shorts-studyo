@@ -48,7 +48,7 @@ struct PAArayuzTestleri {
 
     @Test(arguments: ["pa-ana", "pa-ana-dosyali", "pa-vurus", "pa-vurus-gecici", "pa-arastirma", "pa-stil",
                       "pa-metin", "pa-kontroller", "pa-paket", "pa-eski", "pa-kunye", "pa-oneri", "pa-gecici-vurus",
-                      "pa-onayli", "pa-ses-sigmiyor"])
+                      "pa-onayli", "pa-ses-sigmiyor", "pa-paket-eski", "pa-kunye-degisti"])
     func senaryolarKayitliVeGercekModellerleCozulur(ad: String) throws {
         #expect(Onizleme.ekranlar.contains(ad))
         #expect(Onizleme.ayristir([ad, "a.png"])?.ad == ad)
@@ -72,6 +72,14 @@ struct PAArayuzTestleri {
             #expect(bolum.paketHazir && bolum.teslimMedyasiVar("final"))
             let paket = try #require(bolum.gorunenPaket)
             #expect(!paket.caption.isEmpty && !paket.altText.isEmpty)
+        case .paketEski, .kunyeDegisti:
+            let satir = try #require(liste.bolumler.first { $0.bolum == kimlik })
+            let paket = try #require(bolum.gorunenPaket)
+            #expect(bolum.asama == (sahne == .paketEski ? "paket" : "kunye") && bolum.durum == "hata")
+            #expect(bolum.adimDurumu("ses") == "bitti" && bolum.metinOnayli && bolum.vurus?.gecici == false)
+            #expect(satir.asama == bolum.asama && satir.durum == "hata" && satir.yayinNo == bolum.kunye.yayinNo)
+            #expect(paket.eski && !bolum.eski && !bolum.paketHazir && !bolum.paketMetniKopyalanabilir)
+            #expect(paket.yayinNo == 4 && bolum.kunye.yayinNo == (sahne == .paketEski ? 4 : 5))
         case .stil:
             #expect(bolum.stil.oneriler.compactMap { bolum.stilOrnekAnahtari($0) }.count == 2)
             #expect(bolum.stil.oneriler.allSatisfy { $0.yaziTipi != nil })

@@ -52,6 +52,10 @@ private func paDosyaEkle(_ dosya: URL, bolum: String, api: PAAPI) async -> ApiSo
     return await api.paSarki(bolum: bolum, yol: dosya.path)
 }
 
+public enum PASurdurmeDugmesi: Equatable, Sendable {
+    case surdur, paketiYenidenYap, ucretli
+}
+
 @MainActor @Observable
 public final class PABolumOturumu {
     public let kimlik: String
@@ -87,6 +91,13 @@ public final class PABolumOturumu {
     public var ucretsizSurdurulebilir: Bool {
         yazilabilir && bolum?.yapimDurdu == true && bolum?.adimDurumu("ses") == "bitti"
             && bolum?.vurus?.gecici == false
+    }
+    public var surdurmeDugmesi: PASurdurmeDugmesi? {
+        if ucretsizSurdurulebilir, let bolum {
+            return (bolum.asama == "paket" && bolum.paket?.eski == true) || bolum.asama == "kunye"
+                ? .paketiYenidenYap : .surdur
+        }
+        return sesTekrarOnayiAcilabilir ? .ucretli : nil
     }
 
     private var acik = false

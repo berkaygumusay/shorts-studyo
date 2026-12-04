@@ -171,7 +171,7 @@ public struct PAPaketi: Decodable, Equatable, Sendable {
     }
 
     public var eskiUyarisi: String? {
-        eski ? "Paket eski: yayın no değişti, yeniden yapım gerekir." : nil
+        eski ? "Paket eski. Güncel metinleri kopyalamak için “Paketi yeniden yap”ı kullan." : nil
     }
 }
 
@@ -292,14 +292,21 @@ public struct PABolumu: Decodable, Equatable, Sendable {
 
     public var metinOnayiBekliyor: Bool { asama == "ucret" && durum == "hazir" }
     public var stilOnayiBekliyor: Bool { asama == "stil" && durum == "bekliyor" && stil.secim == nil }
-    public var paketHazir: Bool { asama == "paket" && durum == "bitti" && !kontroller.contains { $0.durum == "kaldi" } }
-    public var gorunenPaket: PAPaketi? { paketHazir && !eski ? paket : nil }
+    public var paketHazir: Bool {
+        asama == "paket" && durum == "bitti" && paket?.eski != true && !kontroller.contains { $0.durum == "kaldi" }
+    }
+    public var gorunenPaket: PAPaketi? { !eski && (paketHazir || paket?.eski == true) ? paket : nil }
+    public var paketMetniKopyalanabilir: Bool { gorunenPaket?.eski == false }
     public var paketYayinNoUyarisi: String? {
         guard let paket = gorunenPaket, let yayinNo = kunye.yayinNo, paket.yayinNo != yayinNo else { return nil }
         return "Künye \(PAKunyesi.numara(yayinNo)) · Paket \(PAKunyesi.numara(paket.yayinNo))"
     }
 
     public func adimDurumu(_ asama: String) -> String? { adimlar.last { $0.asama == asama }?.durum }
+
+    public var seritAdimlari: [(asama: PAAsamasi, durum: String?)] {
+        PAAsamasi.allCases.map { asama in (asama, adimDurumu(asama.rawValue)) }
+    }
 
     private static let onayliAsamalar: Set<String> = ["ses", "zamanlama", "kunye", "yapim", "kontroller", "seslendir", "paket"]
     public var metinOnayli: Bool {
