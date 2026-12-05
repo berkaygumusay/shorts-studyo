@@ -24,8 +24,13 @@
 2. **Kim (1 cümle):** yaratıcılar ve ilk çıkış.
 3. **Köken ve geçmiş (6–8 cümle, anlatımın en az yarısı):** doğduğu yer ve o yerin kendisi (ör. ülke, şehir, krallık), ailesi, onu biçimlendiren olay, ilişkiler ve düşmanlıklar, dönüşümü. Önemli kişi ve yerler ayrı cümle alır.
 4. **Ekrandaki geçmişi (2–3 cümle):** önceki film ve dizilerde kim oynadı, ne oldu; film adı ve yılıyla.
-5. **Yaklaşan filme bağlantı (1–2 cümle):** yalnız resmî açıklamalar; söylenti ve spoiler yok.
+5. **Bu filmde ondan beklenenler (2–3 cümle, kapanıştan hemen önce):** 5 Ara 2026 kullanıcı kararı, her karakter için.
+   - Önce **doğrulanmış** olanlar: resmî fragman/teaser'da görülenler, oyuncunun ve yapımcıların kayıtlı sözleri.
+   - Sonra **söylentiler ve duyumlar**: ekranda "Rumor:" ya da "Reportedly" ile açıkça işaretlenir, kaynağın türü söylenir ("one report says…") ve doğrulanmadığı belirtilir ("Marvel hasn't confirmed it"). Doğrulanan şey söylentinin içeriği değil, **en az iki bağımsız yayında bildirilmiş olmasıdır**; olgu kaydının `claim` alanı "RUMOR (reported, not confirmed…)" diye başlar.
+   - Söylenti hiçbir zaman kesin bilgi gibi yazılmaz. Sızdırılmış görüntü ya da senaryodan olay örgüsü ayrıntısı (spoiler) kullanılmaz (ana oturum kararı; kullanıcı değiştirebilir).
 6. **Kapanış sorusu (1 cümle):** vizyon tarihiyle bağlı.
+
+Yer açmak için zayıf cümleler birleştirilir ya da çıkarılır (ör. yalnız tanıtan cümleler, oyuncunun kaç yıldır oynadığı).
 
 **Çizim**
 - Her cümlenin kendi sahnesi olur; aynı kompozisyon iki cümlede tekrar etmez.

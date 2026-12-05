@@ -2,6 +2,15 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-12-05 — [EEL] Karkinos videosu özel olarak yüklendi
+
+- [YouTube Short](https://studio.youtube.com/video/JdODgelhZYU/edit) Studio’daki Shorts listesinde **Gizli** olarak doğrulandı. HD işleme tamamlandı. Bildirim görünmedi. Ana pakette geçici müzik kullanılıyor.
+- [TikTok gönderisi](https://www.tiktok.com/@easter_egg_lab/video/7715632996417621256) yalnız anlatım içeren kopyayla yüklendi. Studio **Sadece ben** ve **İçerik inceleniyor** durumlarını gösterdi.
+
+## 2026-12-05 — [EEL] Dev mutant yengeç (Karkinos)
+
+- 2026-12-05 [EEL] gta-6-dev-mutant-yengec — paket hazır, kontrol geçti, yayın kararı bekliyor (`kanallar/easter-egg-lab/inceleme/2026-12-05-gta-6-dev-mutant-yengec/`). 44,0 sn, 3 kaynak (ZoneX, Generalkidd, Gator Keys), ses Tanner 878 karakter, müzik geçici.
+
 ## 2026-12-05 — [BID] Doctor Doom Short herkese açıldı
 
 - Doctor Doom Short’un görünürlüğü Studio’da **Herkese Açık** olarak kaydedildi. [Video](https://www.youtube.com/shorts/cIFDJr67nUk) oturum açmadan oynatılarak doğrulandı.
@@ -14,7 +23,7 @@ En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı
 
 ## 2026-12-04 — [BID] İlk bölüm: Doomsday #1 Doctor Doom
 
-- 2026-12-05 [BID] doomsday-02-thor — paket hazır (54,3 sn, 15 cümle, Series Stained Glass, 853 karakter; müzik Doom'la aynı, kullanıcı tekrar izni); denetimler geçti, yayın kararı bekliyor (`kanallar/before-it-drops/bolumler/doomsday-02-thor/publish/`)
+- 2026-12-05 [BID] doomsday-02-thor v2 — 14 cümle, 56,8 sn; sona teaser (doğrulanmış) ve "Rumor:" etiketli söylenti eklendi (yeni genel kural, siniflar.md). Önceki: paket hazır (54,3 sn, 15 cümle, Series Stained Glass, 853 karakter; müzik Doom'la aynı, kullanıcı tekrar izni); denetimler geçti, yayın kararı bekliyor (`kanallar/before-it-drops/bolumler/doomsday-02-thor/publish/`)
 - 2026-12-05 [BID] doomsday-01-doctor-doom — YAYINDA: YouTube Before It Drops kanalında Herkese Açık (kullanıcı açtı; video kimliği bilinmiyor). Hafta sayacı: 1 video.
 - 2026-12-05 [BID] doomsday-01-doctor-doom v3 — 15 cümle, 59,6 sn, hız 1.2; Latveria, Empire State, Reed ve Mephisto ayrıntılı çizildi; denetimler geçti, yayın kararı bekliyor. Genel BID kuralları siniflar.md'ye yazıldı, süre sınırı 60 sn, `sessizlik_kirp.py` eklendi.
 - 2026-12-05 [BID] doomsday-01-doctor-doom v2 — kullanıcı düzeltmeleri: köken hikâyesi (8 yeni olgu), hız 1.12, "Avengers Doomsday" esi kaldırıldı, klip sessizlikleri kırpıldı, 12 ayrıntılı sahne; 50,1 sn, denetimler geçti, yayın kararı bekliyor
