@@ -23,6 +23,7 @@ En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı
 
 ## 2026-12-04 — [BID] İlk bölüm: Doomsday #1 Doctor Doom
 
+- 2026-12-05 [BID] doomsday-03-mister-fantastic — paket hazır (58,6 sn, 14 cümle, Series Stained Glass, 969 karakter; söylenti: Nightcrawler/Cumming); denetimler geçti, yayın kararı bekliyor
 - 2026-12-05 [BID] doomsday-02-thor v2 — 14 cümle, 56,8 sn; sona teaser (doğrulanmış) ve "Rumor:" etiketli söylenti eklendi (yeni genel kural, siniflar.md). Önceki: paket hazır (54,3 sn, 15 cümle, Series Stained Glass, 853 karakter; müzik Doom'la aynı, kullanıcı tekrar izni); denetimler geçti, yayın kararı bekliyor (`kanallar/before-it-drops/bolumler/doomsday-02-thor/publish/`)
 - 2026-12-05 [BID] doomsday-01-doctor-doom — YAYINDA: YouTube Before It Drops kanalında Herkese Açık (kullanıcı açtı; video kimliği bilinmiyor). Hafta sayacı: 1 video.
 - 2026-12-05 [BID] doomsday-01-doctor-doom v3 — 15 cümle, 59,6 sn, hız 1.2; Latveria, Empire State, Reed ve Mephisto ayrıntılı çizildi; denetimler geçti, yayın kararı bekliyor. Genel BID kuralları siniflar.md'ye yazıldı, süre sınırı 60 sn, `sessizlik_kirp.py` eklendi.
