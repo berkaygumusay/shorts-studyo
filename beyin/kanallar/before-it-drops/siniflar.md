@@ -32,6 +32,11 @@
 
 Yer açmak için zayıf cümleler birleştirilir ya da çıkarılır (ör. yalnız tanıtan cümleler, oyuncunun kaç yıldır oynadığı).
 
+**Seri düzeni (Doomsday, 5 Ara 2026 kullanıcı kararı)**
+- Günde 2 bölüm. Seri boyunca stil **Series Stained Glass**; stil seçimi adımı atlanır, kullanıcının tek kapısı metin + ücret onayıdır (iki bölümün metni birlikte onaya sunulabilir).
+- Plan ve tarihler `kanallar/before-it-drops/bolumler/.seri-doomsday.json`'da (25 karakter, 18 Ara'ya kadar).
+- Müzik: katalog genişleyene kadar tek parça, kullanıcının seri boyu tekrar izniyle.
+
 **Çizim**
 - Her cümlenin kendi sahnesi olur; aynı kompozisyon iki cümlede tekrar etmez.
 - Adı geçen **her kişi** tanınır çizilir: kostüm, renk, simge, saç, aksesuar ve yüz çizgileri (ör. Reed Richards: mavi takım, kır şakaklar, uzayan kol; Mephisto: kırmızı ten, boynuzlar, pelerin, alevler, parlayan gözler). Silüet ya da düz dikdörtgen yeterli değildir.
