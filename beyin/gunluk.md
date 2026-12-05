@@ -2,8 +2,20 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-12-05 — [BID] Doctor Doom Short herkese açıldı
+
+- Doctor Doom Short’un görünürlüğü Studio’da **Herkese Açık** olarak kaydedildi. [Video](https://www.youtube.com/shorts/cIFDJr67nUk) oturum açmadan oynatılarak doğrulandı.
+
+## 2026-12-05 — [BID] YouTube kanal özelleştirmesi yayınlandı
+
+- YouTube Studio’da Before It Drops adı, `@beforeitdrops` etiketi ve İngilizce açıklama kaydedildi. Kanal kimliği `UCchMxF2ORudnXH7yboWWIlQ`.
+- Profil logosu ve banner, [herkese açık kanal sayfasında](https://www.youtube.com/@beforeitdrops) oturum açmadan doğrulandı. Filigranın “Videonun sonu” ayarı Studio yeniden yüklendikten sonra doğrulandı.
+- Kanalın marka kurulumu tamamlandı. Ziyaretçi görünümünde video içeriği bulunmuyor.
+
 ## 2026-12-04 — [BID] İlk bölüm: Doomsday #1 Doctor Doom
 
+- 2026-12-05 [BID] doomsday-02-thor — paket hazır (54,3 sn, 15 cümle, Series Stained Glass, 853 karakter; müzik Doom'la aynı, kullanıcı tekrar izni); denetimler geçti, yayın kararı bekliyor (`kanallar/before-it-drops/bolumler/doomsday-02-thor/publish/`)
+- 2026-12-05 [BID] doomsday-01-doctor-doom — YAYINDA: YouTube Before It Drops kanalında Herkese Açık (kullanıcı açtı; video kimliği bilinmiyor). Hafta sayacı: 1 video.
 - 2026-12-05 [BID] doomsday-01-doctor-doom v3 — 15 cümle, 59,6 sn, hız 1.2; Latveria, Empire State, Reed ve Mephisto ayrıntılı çizildi; denetimler geçti, yayın kararı bekliyor. Genel BID kuralları siniflar.md'ye yazıldı, süre sınırı 60 sn, `sessizlik_kirp.py` eklendi.
 - 2026-12-05 [BID] doomsday-01-doctor-doom v2 — kullanıcı düzeltmeleri: köken hikâyesi (8 yeni olgu), hız 1.12, "Avengers Doomsday" esi kaldırıldı, klip sessizlikleri kırpıldı, 12 ayrıntılı sahne; 50,1 sn, denetimler geçti, yayın kararı bekliyor
 - 2026-12-04 [BID] doomsday-01-doctor-doom — paket hazır, yayın kararı bekliyor (`kanallar/before-it-drops/bolumler/doomsday-01-doctor-doom/publish/`)
