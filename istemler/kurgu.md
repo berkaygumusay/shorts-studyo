@@ -20,6 +20,8 @@ kanca kuralı ilk cümlede oyunun adını, `kisa_ad`'ını ya da takma adını a
    altyazısı (alt %10), harita/HUD (köşeler), kaynak filigranı dışarıda kalsın. Kesimde kısa vuruş otomatik.
    Kanca çekiminde `isaret` (kırmızı daire, kaynak piksel koordinatı). Kanıt anı için `kart` (kaynak karenin bir
    bölgesini — ör. kupa bildirimi — büyütüp ortaya bindirir; o çekimde `altyazi: false`). Karanlık sahne: `parlaklik`, `gama`.
+   Yorum kartı: son çekime, yorum sorusu seslendirilirken (son ~2 sn) `panel` ikon=`yorum` ekle; tek satır, sorunun kısa hâli
+   (ör. [["YOUR THEORY?", 80, "vurgu"]]), `orta_y` altyazıyla çakışmasın. Kart sorudan önce çıkmaz, video bitene dek kalır.
 4. `motor.sh kare <ad> 0.1,5,12,...` ile PNG'lere bak; düzelt; `motor.sh kur <ad>` + `motor.sh kontrol <ad>` çalıştır. `kur` render'dır. Paketleme (`paket`/`bitir`) sunucunun ya da insanın işidir; etkileşimli akışta ajan `paket` ya da `bitir` çalıştırmaz. `kontrol/kareler.jpg` ve
    `kontrol/kanca-3sn.jpg`'yi görsel açabilen araçla incele (Claude Code: Read; Codex/Antigravity: görüntüyü aç) (kırpma özneyi kesiyor mu, altyazı okunuyor mu, künye görünüyor mu).
 5. Kancalar: `kanca/A|B|C/cekimler.json` (aynı ayar, kendi anlatım/kelime dosyası) → her biri ayrı mp4.

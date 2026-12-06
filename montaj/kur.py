@@ -427,6 +427,12 @@ def _ikon_ciz(dr, ikon, x, y, r, renk_):
             xx = x - r + 8 + i * (2 * r - 16) / 3
             dr.rectangle((xx - 5, y - r * 0.55, xx + 5, y - r * 0.35), fill=zemin + (255,))
             dr.rectangle((xx - 5, y + r * 0.45, xx + 5, y + r * 0.65), fill=zemin + (255,))
+    elif ikon == "yorum":
+        dr.rounded_rectangle((x - r, y - r * 0.95, x + r, y + r * 0.45), radius=int(r * 0.35), fill=renk_ + (255,))
+        dr.polygon([(x - r * 0.45, y + r * 0.4), (x - r * 0.05, y + r * 0.4), (x - r * 0.6, y + r * 1.0)], fill=renk_ + (255,))
+        for i in (-1, 0, 1):
+            xx = x + i * r * 0.45
+            dr.ellipse((xx - r * 0.13, y - r * 0.38, xx + r * 0.13, y - r * 0.12), fill=zemin + (255,))
     elif ikon == "kupa":
         dr.pieslice((x - r * 0.8, y - r * 1.2, x + r * 0.8, y + r * 0.4), 0, 180, fill=renk_ + (255,))
         dr.rectangle((x - r * 0.8, y - r * 1.2, x + r * 0.8, y - r * 0.4), fill=renk_ + (255,))
