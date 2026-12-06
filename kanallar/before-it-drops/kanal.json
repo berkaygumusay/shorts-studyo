@@ -15,8 +15,8 @@
   "ses": {"anlatim": "cartesia", "cartesia_ses": "5ee9feff-1265-424a-9d7f-8e4d431a12c7", "_cartesia_ses_notu": "Ronald (masculine, en): kullanıcı seçimi 2026-12-04, Cartesia ücretsiz ses listesinden.", "muzik": "yerel-kitaplik-lisansli"},
   "siniflar": {
     "film-dizi": {"program_adi": "Before the Premiere", "acik": true},
-    "spor": {"program_adi": "Before Kickoff", "acik": false},
-    "oyun": {"program_adi": "Before Launch", "acik": false},
+    "spor": {"program_adi": "Before Kickoff", "acik": true},
+    "oyun": {"program_adi": "Before Launch", "acik": true},
     "muzik-konser": {"program_adi": "Before Showtime", "acik": false},
     "siyaset": {"program_adi": "Before the Vote", "acik": false},
     "teknoloji": {"program_adi": "Before the Keynote", "acik": false}
