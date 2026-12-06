@@ -3,6 +3,7 @@ import { drawNarration, layoutNarration, sigdir } from './metin.js';
 import { drawCredit, drawProgram, layoutCredit, loadLogo } from './marka.js';
 import { okunurPanel } from './kontrast.js';
 import { drawText } from './yazi.js';
+import { drawYorum, layoutYorum, yorumMetni, yorumOpaklik } from './yorum.js';
 
 const OVERLAY_PALETTE = { murekkep: '#f5ecdd', vurgu: '#ffbd59' };
 
@@ -46,6 +47,8 @@ export async function kurBindirme({ cover = false } = {}) {
   const title = cover ? coverTitle(g, narration.baslik, profile) : null;
   const blocks = cover ? null : layoutNarration(g, schedule.lines, bounds);
   const credit = cover ? null : layoutCredit(g, channel, schedule.fade);
+  const yorum = cover || channel.yorum_karti === false ? null
+    : layoutYorum(g, yorumMetni(profile.dil, channel.yorum_karti_metni), bounds);
   const program = channel.program_adi.toLocaleUpperCase(profile.dil);
   const wordmark = channel.kapanis_kunyesi.toLocaleUpperCase(profile.dil);
   const logoText = channel.marka?.logo_yazisi ?? (logo ? '' : 'BID');
@@ -65,6 +68,11 @@ export async function kurBindirme({ cover = false } = {}) {
     if (frame.line) {
       const { id, text } = frame.line;
       boxes.push({ ...drawNarration(g, id, blocks.get(id), bounds, palette, panel), text });
+      const opacity = yorum ? yorumOpaklik(schedule.lines, frame.t) : 0;
+      if (opacity > 0) {
+        const captionTop = bounds.y1 - 26 - blocks.get(id).height;
+        boxes.push({ ...drawYorum(g, yorum, bounds, captionTop, palette, opacity, frame.t), text: yorum.text });
+      }
     }
     if (frame.program) boxes.push({ ...drawProgram(g, program, frame, bounds, w), text: program });
     if (frame.creditOpacity > 0) {

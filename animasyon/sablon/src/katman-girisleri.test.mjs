@@ -40,6 +40,13 @@ class Context {
   restore() { Object.assign(this, this.stack.pop()); }
   fillRect(...args) { this.paint.push(['rect', this.state(), ...args]); }
   fillText(...args) { this.paint.push(['text', this.state(), ...args]); }
+  beginPath() {}
+  moveTo() {}
+  lineTo() {}
+  arc() {}
+  roundRect() {}
+  fill() { this.paint.push(['path', this.state()]); }
+  stroke() { this.paint.push(['stroke', this.state()]); }
   drawImage(image, ...args) { this.paint.push([image instanceof Canvas ? 'scene' : 'logo', this.state(), ...args]); }
   measureText(text) {
     const size = Number(this.font.match(/([\d.]+)px/)[1]);
@@ -156,12 +163,13 @@ test('video bindirmesi ajan modülleri olmadan rozet, anlatım, sönme ve künye
   const opening = window.TEXTS(0);
   assert.strictEqual(window.TEXTS(0), opening);
   assert.deepEqual(opening.map(({ id }) => id), ['prog']);
-  for (const [time, ids] of [[0.5, ['narration-hook', 'prog']], [2.5, []],
+  for (const [time, ids] of [[0.5, ['narration-hook', 'yorum', 'prog']], [2.5, []],
     [3.5, ['kunye-isaret', 'kunye', 'kunye-program']]]) {
     assert.deepEqual(window.TEXTS(time).map(({ id }) => id), ids);
     const paint = canvas.context.paint;
     assert.ok(paint.every(([kind]) => kind !== 'scene'));
     if (time === 0.5) assert.equal(paint.find(([, , text]) => text === 'Test narration')[1].fillStyle, '#f5ecdd');
+    if (time === 0.5) assert.equal(window.TEXTS(time).find(({ id }) => id === 'yorum').text, 'Comment your answer');
     if (time > 3) assert.deepEqual(paint[0].slice(2), [0, 0, 1080, 1920]);
     if (time > 3) assert.equal(paint[0][1].globalAlpha, 1);
   }

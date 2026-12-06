@@ -12,7 +12,7 @@ SABLON = ROOT / "animasyon/sablon"
 BINDIRME_DOSYALARI = (
     "bindirme.html", "bindirme-kapak.html", "src/bindirme.js", "src/bindirme-video.js",
     "src/bindirme-kapak.js", "src/kontrast.js", "src/metin.js", "src/marka.js", "src/yazi.js",
-    "src/zaman.js", "src/package.json",
+    "src/yorum.js", "src/zaman.js", "src/package.json",
 )
 
 
