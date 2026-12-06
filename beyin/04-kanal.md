@@ -1,6 +1,6 @@
 # 04 — Kanal ve sosyal platformlar
 
-Kanal bilgileri 2026-11-27'de kanal sayfasından ve YouTube Studio'dan doğrulandı. Video görünürlüğü ve abone sayısı 2026-12-01'de Studio'da doğrulandı.
+Kanal kimliği 27 Kasım’da, video görünürlüğü 6 Aralık’ta, toplam abone sayısı 5 Aralık 2026’da YouTube Studio’da doğrulandı.
 
 | Alan | Değer |
 |---|---|
@@ -8,8 +8,8 @@ Kanal bilgileri 2026-11-27'de kanal sayfasından ve YouTube Studio'dan doğrulan
 | Kullanıcı adı | `@easteregg_lab` |
 | Adres | https://www.youtube.com/@easteregg_lab |
 | Kanal kimliği | `UCosHxddbFF6ubTdq7Wsq8Ew` |
-| Video | 3 Herkese Açık Short (1 Aralık) |
-| Abone | 0 (1 Aralık, Studio) |
+| Video | 5 Herkese Açık Short (6 Aralık) |
+| Abone | 2 (5 Aralık, Studio) |
 
 ## Açıklama (kanalda yayında olan metin)
 
@@ -30,6 +30,8 @@ Not affiliated with any studio, publisher or brand featured.
 - [This GTA 6 Portal Takes You Back to the 2002 Malibu Club](https://youtube.com/shorts/bVzoNQMsoYc), **Herkese Açık** (30 Kasım 2026).
 - [GTA 6 Has a Saw-Style Death Trap on Hyde Island](https://youtube.com/shorts/r4V-ZUpcfKY), **Herkese Açık** (30 Kasım 2026).
 - [GTA 6's Hidden Satanic Sacrifice Ritual in Capri](https://youtube.com/shorts/lw1VsgfmHY8), **Herkese Açık** (30 Kasım 2026).
+- [GTA 6 Has a Giant Mutant Crab Bred for Food](https://www.youtube.com/shorts/JdODgelhZYU), **Herkese Açık** (5 Aralık 2026).
+- [GTA 6's Four Horses Statue Hides the Code to a Ritual Room](https://www.youtube.com/shorts/cYh1fnEvHdU), **Herkese Açık** (6 Aralık 2026).
 
 ## Sosyal platformlar
 
@@ -60,6 +62,8 @@ Codex denetimleri 1 Aralık 2026 16.02 (İstanbul) referans alınarak birer kez 
 Her gönderide Studio’dan kontrol saatini, görünürlük veya inceleme durumunu, görüntüleme, beğeni, yorum, paylaşım, ortalama izlenme süresi, tamamlanma oranı ve varsa gönderiden gelen takipçileri kaydet. İlk kontrol karşılaştırma başlangıcıdır. Sonraki kontrollerde önceki ölçümden farkı ve varsa ses, görünürlük veya dağıtım anomalisini belirt. Studio’nun henüz göstermediği verileri **bilinmiyor** olarak kaydet.
 
 2 Aralık 16.02’de başlayan [son denetim](gunluk.md#2026-12-02--eel-son-youtube-shorts-ve-tiktok-denetimi) YouTube Shorts’u da kapsadı. YouTube’da aktif izlenme, izlemeye devam, Shorts akışı, arama ve abone kazanımı kaydedildi. Platformların metrik tanımları ve yayın yaşları karşılaştırmada dikkate alındı.
+
+5 Aralık’ta Karkinos dahil dört herkese açık video iki platformda ölçüldü. [Güncel performans analizi](gunluk.md#2026-12-05--eel-youtube-shorts-ve-tiktok-performans-analizi)
 
 ## Görseller (yayında)
 

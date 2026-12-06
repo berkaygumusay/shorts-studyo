@@ -2,10 +2,86 @@
 
 En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı, nerede (commit), ne kaldı.
 
+## 2026-12-06 — [BID] Sam Wilson YouTube’da yayımlandı
+
+- Sam Wilson, Before It Drops’un Shorts listesinde **Herkese açık** olarak doğrulandı ve oturum açmadan oynatıldı. Studio telif kontrolü **Sorun bulunmadı** sonucunu verdi. [YouTube Shorts](https://www.youtube.com/shorts/G7IWQTP_1Fw) · [Studio](https://studio.youtube.com/video/G7IWQTP_1Fw/edit)
+- TikTok profil, giriş ve Studio sayfaları Chrome’da `Access Denied` döndürdü. Sam Wilson’ın yalnızca anlatım içeren `publish/instagram.mp4` kopyası TikTok yayını için hazır. Yükleme başlamadı.
+
+## 2026-12-06 — [EEL] Dört Atlı (7304) YouTube ve TikTok’ta yayımlandı
+
+- Dört Atlı, Easter Egg Lab’ın YouTube Shorts listesinde **Herkese açık** olarak doğrulandı. Studio telif kontrolünde **Sorun bulunmadı**. YouTube kopyasında YouTube Ses Kitaplığı’ndan DivKid’in “The Empty Moons of Jupiter” parçası kullanıldı. [YouTube Short](https://www.youtube.com/shorts/cYh1fnEvHdU) · [Studio](https://studio.youtube.com/video/cYh1fnEvHdU/edit)
+- TikTok kopyası yalnızca anlatımla yüklendi. İnceleme sonrası Studio’da **Herkes** olarak doğrulandı. İki platformda da video oturum açmadan oynatıldı. Kopyalar `arsiv/dort-atli-yayin/` altında ve ikisinin görüntü akışı ana MP4 ile aynı. [TikTok](https://www.tiktok.com/@easter_egg_lab/video/7715961604470279432)
+
+## 2026-12-06 — [EEL] Batık gemideki Kraken (çelik heykel)
+
+- Paket: `kanallar/easter-egg-lab/inceleme/2026-12-06-gta-6-kraken/`. Süre 31,6 sn, -14,2 LUFS. Kontrolde HAYIR yok. Kaynak payları: xGarbett %43, Robbin Rams %32, Gator Keys %24.
+- Araştırma aday başlığını düzeltti. Kraken ölü bir yaratık değil; Gloriana Key'in güneydoğusunda batık gemiyi saran çelik bir heykel. Dayanaklar: NoobFeed, Tech4Gamers, Leonida Hub ve Robbin Rams. Metnin ters köşesi bu. Gator Keys'teki "üç heykel" tek kaynak olduğu için metne alınmadı.
+- Yorum sorusu kuralının ilk uygulaması: "What's your theory?" ve son 2,3 sn'de yorum kartı. Sabit yorum aynı soruyu soruyor. Yorum sayısı Dört Atlı ve yengeç videolarıyla karşılaştırılacak.
+- Kalan iş: müzik geçici. Özgün analiz katmanı %42 (uyarı). Yayın kararı kullanıcıda. Commit yok.
+
+## 2026-12-06 — [EEL] Videoların sonunda yorum sorusu
+
+- Kullanıcının kararıyla EEL metinleri artık konuya özel tek bir yorum sorusuyla bitiyor. Soru en fazla ~8 kelime ve ~2 sn sürüyor. "Comment below" gibi genel çağrılar kullanılmıyor. Aynı soru `sabit_yorum`'a da giriyor. Kural `istemler/yaz.md` içinde.
+- Kurguda soru seslendirilirken son ~2 sn'de bir `panel` kartı çıkıyor (`ikon: "yorum"`, ör. "YOUR THEORY?"). Kural `istemler/kurgu.md` içinde. Konuşma balonu ikonu `montaj/kur.py` dosyasına eklendi ve test panelinde çizildiği doğrulandı. `kontrol.py` değişmedi.
+- Kalan iş: kural ilk kez bir sonraki videoda uygulanacak. Yorum sayısı önceki videolarla karşılaştırılacak. Dört Atlı videosu "Nobody knows yet." ile bitiyor, ona yeniden render yapılmadı.
+
+## 2026-12-06 — [BID] Mister Fantastic yayını ve TikTok görüntüleme incelemesi
+
+- Mister Fantastic, Before It Drops YouTube kanalında paketin `youtube.mp4` kopyasıyla yayımlandı. Studio Shorts listesinde **Herkese açık**, telif kontrollerinde **Sorun bulunmadı** olarak doğrulandı. [YouTube Shorts](https://www.youtube.com/shorts/x_UxRzCZhFE) · [Studio](https://studio.youtube.com/video/x_UxRzCZhFE/edit)
+- TikTok’ta anlatım içeren `instagram.mp4` kopyası paket açıklamasıyla 01.33’te paylaşıldı. İlk inceleme sonrasında Studio **Herkes** gösterdi. Mister Fantastic her iki platformda oturum açmadan oynatıldı. [TikTok gönderisi](https://www.tiktok.com/@before_it_drops_/video/7715951535871593735)
+- 6 Aralık yaklaşık 01.34 İstanbul saatiyle Doctor Doom ve Thor, TikTok’ta yayımlanmalarından yaklaşık 10,5 saat sonra hâlâ 0 görüntülemedeydi. YouTube Shorts listesi sırasıyla 242 ve 1.283 gösterdi. İki TikTok gönderisi Studio’da **Herkes** olarak göründü, oturum açmadan oynadı ve orijinal ses künyeleri erişilebilirdi. Web profilinde, etkinlik bildirimlerinde ve iki gönderinin Analytics sayfasında öneri uygunsuzluğu, ihlal veya ses kaldırma bildirimi görünmedi. [Doctor Doom TikTok Analytics](https://www.tiktok.com/tiktokstudio/analytics/7715790529295863048/overview) · [Thor TikTok Analytics](https://www.tiktok.com/tiktokstudio/analytics/7715790673420504338/overview)
+- TikTok Analytics her iki gönderide verilerin işlendiğini ve trafik kaynaklarının 100 görüntülemede gösterileceğini belirtti. Böylece Sizin İçin trafiği ve sıfır sayacının gecikmeden mi, henüz kayda geçen dağıtım olmamasından mı kaynaklandığı doğrulanamadı. TikTok, Sizin İçin uygunsuzluğu kararlarının video analizinde incelenebildiğini belirtiyor. Hesap Kontrolü’nün sonucu web Studio’da görülemedi. [TikTok öneri sistemi](https://support.tiktok.com/en/using-tiktok/exploring-videos/how-tiktok-recommends-content) · [İçerik incelemesi ve öneri uygunluğu](https://support.tiktok.com/en/safety-hc/account-and-user-safety/content-violations-and-bans?invalid_lang=de) · [Hesap Kontrolü](https://newsroom.tiktok.com/cgupdates?lang=tr-TR)
+
+## 2026-12-05 — [BID] TikTok profili ve ilk video performansı
+
+- TikTok profiline mevcut 800 × 800 BID logosu ve İngilizce bio eklendi. Bio metni “Animated countdowns to the biggest premieres, launches and events.” Logo ve metin profil yeniden yüklendikten sonra birlikte doğrulandı. [Before It Drops TikTok profili](https://www.tiktok.com/@before_it_drops_)
+
+Ölçüm 5 Aralık’ta İstanbul saatiyle yaklaşık 15.28–15.29’da tamamlandı. Her iki video da iki platformda herkese açık. YouTube görüntüleme sayıları Shorts içerik listesinden, süreler ve oranlar video analizlerinden alındı.
+
+| Video | YouTube görüntüleme | YouTube aktif izlenme | YouTube ort. süre | YouTube izlemeye devam | TikTok görüntüleme |
+|---|---:|---:|---:|---:|---:|
+| Doctor Doom | 238 | 29 | 10 sn | %10,9 | 0 |
+| Thor | 16 | 5 | 11 sn | %27,8 | 0 |
+| Toplam | 254 | 34 | | | 0 |
+
+- **YouTube.** Doctor Doom ölçüm sırasında yaklaşık 11 saattir, Thor yaklaşık 23 dakikadır yayındaydı. Doctor Doom daha çok görüntüleme aldı. Thor’un izlemeye devam oranı 16,9 yüzde puan daha yüksek, ancak yalnızca 5 aktif izlenme var. Erişim raporunda Shorts akışının payı Doctor Doom için %95,5, Thor için %83,3. Ayrıntılı izleyici tutma grafikleri iki videoda da henüz hazır değildi. Beğeni, yorum ve paylaşım her iki videoda da 0. Kanalın toplam abone sayısı 0. Ayrı güncellenen 48 saatlik kanal kartı 261 görüntüleme gösterdi (Doctor Doom 244, Thor 17). [YouTube kanal analizi](https://studio.youtube.com/channel/UCchMxF2ORudnXH7yboWWIlQ/analytics/hub_overview) · [Doctor Doom etkileşim raporu](https://studio.youtube.com/video/cIFDJr67nUk/analytics/hub_engagement) · [Thor etkileşim raporu](https://studio.youtube.com/video/yqrjEK7IhZQ/analytics/hub_engagement)
+- **TikTok.** Studio iki gönderiyi de 15.08’de oluşturulmuş ve **Herkes** olarak gösterdi. Ölçümde iki videoda da görüntüleme, beğeni, yorum ve kazanılan takipçi 0. Görüntüleme örneği olmadığı için ortalama süre ve tamamlanma oranı değerlendirilemiyor. Profilde 0 takipçi vardı. [Doctor Doom TikTok analizi](https://www.tiktok.com/tiktokstudio/analytics/7715790529295863048/overview) · [Thor TikTok analizi](https://www.tiktok.com/tiktokstudio/analytics/7715790673420504338/overview)
+- **Yorum.** Doctor Doom’un erişim üstünlüğü, Thor’un ise erken YouTube tutma sinyali var. Yayın yaşları farklı ve Thor’un örneklemi küçük olduğu için konu veya açılış performansı hakkında karar vermek erken. İki videonun yayından itibaren ilk 24 saati bir sonraki karşılaştırma için daha uygun.
+
+## 2026-12-05 — [EEL] YouTube Shorts ve TikTok performans analizi
+
+Ölçüm 5 Aralık’ta İstanbul saatiyle 15.15–15.19 arasında yapıldı. Dört video iki platformda da herkese açık. Görüntüleme sayaçları Studio’nun içerik listelerinden, izlenme süreleri ve oranlar video analizlerinden alındı. Parantez içindeki farkların tabanı [3 Aralık ölçümü](#2026-12-03--eel-youtube-shorts-ve-tiktok-istatistik-karşılaştırması). Karkinos bugün yayımlandığı için ilk kez ölçüldü.
+
+| Video | YouTube görüntüleme | YouTube aktif izlenme · ort. süre · izlemeye devam | TikTok görüntüleme | TikTok ort. süre · tamamlanma |
+|---|---:|---:|---:|---:|
+| Vice City Portal | 275 (+8) | 113 · 19 sn · %44,8 | 80 (+4) | 7,18 sn · %6,9 |
+| Saw / Hyde Island | 44 (+1) | 20 · 23 sn · %51,3 | 73 (+5) | 7,20 sn · %5,1 |
+| Capri / Pentagram | 852 (+38) | 271 · 25 sn · %31,0 | 140 (+11) | 7,30 sn · %7,7 |
+| Karkinos | 1.098 (ilk ölçüm) | 586 · 37 sn · %59,9 | 95 (ilk ölçüm) | 6,53 sn · %5,0 |
+| İlk üç video | 1.171 (+47) | | 293 (+20) | |
+| Dört video | 2.269 | | 388 | |
+
+- **YouTube.** Karkinos yaklaşık 10 saatte 1.098 görüntülemeye ulaştı. Dört video içinde en yüksek izlemeye devam oranına (%59,9) ve ortalama görüntüleme süresine (37 sn) sahip. Erişim raporunda trafiğin %96,0’ı Shorts akışından, %2,4’ü YouTube aramadan geliyor. Video 22 beğeni, 2 paylaşım ve +1 abone gösterdi. Ayrıntılı izleyici tutma grafiği henüz hazır değildi. Kanalın son 48 saat kartı 1.181 görüntüleme, toplam abone kartı 2 gösterdi. [Kanal analizi](https://studio.youtube.com/channel/UCosHxddbFF6ubTdq7Wsq8Ew/analytics/hub_overview) · [Karkinos erişim raporu](https://studio.youtube.com/video/JdODgelhZYU/analytics/hub_reach)
+- **TikTok.** Capri 140 görüntülemeyle ve %7,7 tamamlanmayla önde. Aramanın Capri trafiğindeki payı %42,8’den %46,8’e çıktı. Karkinos ilk günde 95 görüntüleme ve 2 beğeni aldı. 6,53 sn ortalama izlenme süresi ve %5,0 tamamlanma oranı dört video içindeki en düşük değerler. Studio’nun çıkış uyarısı Portal ve Capri’de 1. saniyeyi, Saw ve Karkinos’ta 2. saniyeyi gösterdi. Dört gönderide yorum ve kazanılan takipçi 0. Profilde 0 takipçi ve toplam 10 beğeni vardı. Son 7 gün kanal kartı 343 görüntüleme gösterdi. [TikTok Studio](https://www.tiktok.com/tiktokstudio/analytics) · [Capri analizi](https://www.tiktok.com/tiktokstudio/analytics/7714319172469099784/overview)
+- **Yorum.** Eşleşen ilk üç videoda iki platformda da en çok yeni görüntülemeyi Capri aldı. Saw’un YouTube’da %51,3 izlemeye devam oranı yalnızca 20 aktif izlenmeye dayanıyor. Karkinos’ta YouTube dağıtımı ve TikTok’un ilk iki saniyesindeki çıkış, aynı konunun iki platformda farklı performans verdiğini gösteriyor. Açılışın etkisi henüz ayrıştırılamıyor. Video yaşları ve metrik tanımları farklı. Karkinos için ilk 24 saat tamamlandığında iki platformun aynı yayın yaşındaki performansı daha sağlıklı karşılaştırılabilir.
+
+## 2026-12-05 — [BID] Thor YouTube’da, Doctor Doom ve Thor TikTok’ta yayımlandı
+
+- [Thor](https://www.youtube.com/shorts/yqrjEK7IhZQ) YouTube Studio’ya Gizli yüklendi, telif kontrolünde sorun bulunmadı ve Shorts listesinde **Herkese açık** olarak doğrulandı. Thor ve [Doctor Doom](https://www.youtube.com/shorts/cIFDJr67nUk) açıklamalarındaki `Sources:` listeleri kaldırıldı.
+- [Doctor Doom](https://www.tiktok.com/@before_it_drops_/video/7715790529295863048) ve [Thor](https://www.tiktok.com/@before_it_drops_/video/7715790673420504338) `@before_it_drops_` TikTok hesabında yalnız anlatım içeren kopyalarla yayımlandı. İnceleme sonrası iki gönderi de Studio’da **Herkes** olarak göründü. Thor YouTube’da, iki TikTok gönderisi de TikTok’ta oturum açmadan oynatılarak doğrulandı.
+
+## 2026-12-05 — [EEL] Karkinos videosu herkese açıldı
+
+- Karkinos [YouTube Shorts](https://www.youtube.com/shorts/JdODgelhZYU) ve [TikTok](https://www.tiktok.com/@easter_egg_lab/video/7715632996417621256) üzerinde herkese açıldı. İki gönderinin oynatıldığı oturum açmadan doğrulandı.
+
 ## 2026-12-05 — [EEL] Karkinos videosu özel olarak yüklendi
 
 - [YouTube Short](https://studio.youtube.com/video/JdODgelhZYU/edit) Studio’daki Shorts listesinde **Gizli** olarak doğrulandı. HD işleme tamamlandı. Bildirim görünmedi. Ana pakette geçici müzik kullanılıyor.
 - [TikTok gönderisi](https://www.tiktok.com/@easter_egg_lab/video/7715632996417621256) yalnız anlatım içeren kopyayla yüklendi. Studio **Sadece ben** ve **İçerik inceleniyor** durumlarını gösterdi.
+
+## 2026-12-05 — [EEL] Dört Atlı gizemi (kod 7304)
+
+- [EEL] Paket `kanallar/easter-egg-lab/inceleme/2026-12-05-gta-6-dort-atli/`: 49,9 sn, 2 kaynak (MrDalekJD %51, Marvelous Gamers %49), Tanner sesi 924 karakter, kontrol 0 HAYIR, müzik geçici. Yengeç videosu 9 saatte 1.000 görüntülenme / 22 beğeni ile kanal rekoru oldu.
 
 ## 2026-12-05 — [EEL] Dev mutant yengeç (Karkinos)
 
@@ -23,6 +99,16 @@ En yeni en üstte. Her önemli işten sonra bir giriş ekle: tarih, ne yapıldı
 
 ## 2026-12-04 — [BID] İlk bölüm: Doomsday #1 Doctor Doom
 
+- 2026-12-05 Disk temizliği (kullanıcı onayı): `masaustu/.build`, BID `out/` + `review/` + eski ses kopyaları ve yayınlanmış 4 EEL işinin `isler/` klasörleri (Vice City, Saw, Capri, Karkinos) silindi; bitmiş videolar `inceleme/` altında duruyor. Proje 5,0 → 3,0 GB.
+- 2026-12-05 [BID] Doomsday sonrası içerik önerileri: `beyin/kanallar/before-it-drops/icerik-fikirleri.md` (alt oturum). İlk 3: Harry Potter (HBO), Ahsoka S2, Narnia; kalıcı formatlar. Tarihler üretimden önce yeniden doğrulanacak; karar bekliyor.
+- 2026-12-05 [BID] Seri planı: Steve Rogers 7 Ara'da Magneto'nun yerine (Professor X ile çift); Magneto 17 Ara'nın boş ikinci yerine. Plan 26 bölüm, 13 gün dolu.
+- 2026-12-05 [BID] Kural: yayın açıklamalarında `Sources:` listesi yok (siniflar.md). Mister Fantastic ve Sam Wilson paketlerinden çıkarıldı; Doom ve Thor paketleri yayındaki hâle eşitlendi.
+- 2026-12-06 [BID] Yorum kartı: son satırın son 2 sn'sinde anlatım kutusunun üstünde "Comment your answer" kartı (şablon `yorum.js`, `bindirme.js`, `bindirme_kur.py` izin listesi; testler: şablon 19/19, araçlar 46/46). Kural siniflar.md'de. 05–08 yeniden kuruldu; commit edilmedi.
+- 2026-12-06 [BID] doomsday-07-loki — paket hazır (58,1 sn, 12 satır, 990 karakter; teaser: TVA üniformalı Loki, 20 Tem 2026 fragmanı; söylenti: Steve ve Peggy'nin evinde sahne, Richtman → SuperHeroHype + CinemaBlend); denetimler geçti, yayın kararı bekliyor (8 Aralık, Thing ile çift).
+- 2026-12-06 [BID] doomsday-08-the-thing — paket hazır (59,9 sn, 14 satır, 1010 karakter; teaser: Wakanda, 13 Oca 2026; söylenti yok, tek bulunan Thing–Hulk iddiası spoiler ve çelişkili); denetimler geçti, yayın kararı bekliyor (8 Aralık). İlk kurguda tepe -0,9 dBTP çıktı; bölüm ses kliplerine hafif sınırlayıcı (−2 dBFS) uygulandı, -1,2 dBTP ile geçti. Tekrarlarsa sessizlik_kirp sonrasına eklenmesi değerlendirilebilir.
+- 2026-12-05 [BID] doomsday-05-steve-rogers — paket hazır (58,9 sn, 12 satır, Series Stained Glass, 1012 karakter; teaser: motosiklet ve bebek; söylenti: Nomad, Sneider + Richtman); denetimler geçti, yayın kararı bekliyor (7 Aralık, Professor X ile çift). Not: iki bölüm aynı anda kurulurken Steve kurgusu bitmedi (kafes Chrome belleğini ölçemedi); tek başına kurulunca söylenti sahnesi hareket denetimine takıldı, sahneye hareket eklenerek geçti.
+- 2026-12-05 [BID] doomsday-06-professor-x — paket hazır (58,5 sn, 13 satır, anma tonu, 982 karakter; söylenti bölümü yok, yalnız sızıntı vardı); denetimler geçti, yayın kararı bekliyor (7 Aralık).
+- 2026-12-05 [BID] doomsday-04-sam-wilson — paket hazır (58,6 sn, 14 cümle, Series Stained Glass, 994 karakter; teaser: Scott Lang'in "Cap" şakası; söylenti: Sam'in kendi takımını yönetmesi, eski tek haberci kaynaklı); denetimler geçti, yayın kararı bekliyor (6 Aralık, MF ile çift)
 - 2026-12-05 [BID] doomsday-03-mister-fantastic — paket hazır (58,6 sn, 14 cümle, Series Stained Glass, 969 karakter; söylenti: Nightcrawler/Cumming); denetimler geçti, yayın kararı bekliyor
 - 2026-12-05 [BID] doomsday-02-thor v2 — 14 cümle, 56,8 sn; sona teaser (doğrulanmış) ve "Rumor:" etiketli söylenti eklendi (yeni genel kural, siniflar.md). Önceki: paket hazır (54,3 sn, 15 cümle, Series Stained Glass, 853 karakter; müzik Doom'la aynı, kullanıcı tekrar izni); denetimler geçti, yayın kararı bekliyor (`kanallar/before-it-drops/bolumler/doomsday-02-thor/publish/`)
 - 2026-12-05 [BID] doomsday-01-doctor-doom — YAYINDA: YouTube Before It Drops kanalında Herkese Açık (kullanıcı açtı; video kimliği bilinmiyor). Hafta sayacı: 1 video.

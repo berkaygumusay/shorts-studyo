@@ -1,12 +1,20 @@
 # 03 — Güncel durum
 
-Son güncelleme: **2026-12-04**. `main` = GitHub `berkaygumusay/shorts-studyo` (özel). Plan 3 birleştirmesi `6ae3753`.
+Son güncelleme: **2026-12-06**. `main` = GitHub `berkaygumusay/shorts-studyo` (özel). Plan 3 birleştirmesi `6ae3753`.
 
 ## Kanal ve yayın durumu
 
+- Easter Egg Lab’ın Karkinos videosu 5 Aralık’ta [YouTube Shorts](https://www.youtube.com/shorts/JdODgelhZYU) ve [TikTok](https://www.tiktok.com/@easter_egg_lab/video/7715632996417621256) üzerinde herkese açıldı. Her iki video oturum açmadan oynatıldı.
+- Easter Egg Lab’ın beşinci videosu Dört Atlı (7304) 6 Aralık’ta iki platformda herkese açık yayımlandı. Oynatma oturum açmadan doğrulandı. [YouTube Shorts](https://www.youtube.com/shorts/cYh1fnEvHdU) · [TikTok](https://www.tiktok.com/@easter_egg_lab/video/7715961604470279432)
+- [Before It Drops](https://www.youtube.com/@beforeitdrops) kanalının marka kurulumu 5 Aralık’ta yayınlandı ve ziyaretçi görünümünde doğrulandı. Kanal kimliği `UCchMxF2ORudnXH7yboWWIlQ`. [Doctor Doom Short](https://www.youtube.com/shorts/cIFDJr67nUk) 5 Aralık’ta **Herkese Açık** oldu ve oturum açmadan oynatılarak doğrulandı.
+- [Thor Short](https://www.youtube.com/shorts/yqrjEK7IhZQ) 5 Aralık’ta **Herkese açık** olarak YouTube Studio’da doğrulandı. Doctor Doom ve Thor açıklamalarından `Sources:` listeleri çıkarıldı.
+- Before It Drops TikTok hesabında [Doctor Doom](https://www.tiktok.com/@before_it_drops_/video/7715790529295863048) ve [Thor](https://www.tiktok.com/@before_it_drops_/video/7715790673420504338) 5 Aralık’ta **Herkes** görünürlüğünde yayımlandı. İki gönderi oturum açmadan oynatılarak doğrulandı.
+- Before It Drops’un TikTok logosu ve İngilizce bio’su 5 Aralık’ta kaydedildi. İlk ölçümde YouTube Shorts listesi Doctor Doom için 238, Thor için 16 görüntüleme gösterdi. TikTok Studio’da iki gönderi de 0 görüntülemedeydi. [TikTok profili](https://www.tiktok.com/@before_it_drops_) · [İlk performans karşılaştırması](gunluk.md#2026-12-05--bid-tiktok-profili-ve-ilk-video-performansı)
+- Mister Fantastic 6 Aralık’ta YouTube ve TikTok’ta herkese açık yayımlandı. Doctor Doom ile Thor’un TikTok sayaçları yaklaşık 10,5 saat sonra 0 gösteriyordu. Her iki gönderi de ziyaretçilere oynuyordu ve web Studio kesin neden göstermedi. [YouTube](https://www.youtube.com/shorts/x_UxRzCZhFE) · [TikTok](https://www.tiktok.com/@before_it_drops_/video/7715951535871593735) · [İnceleme](gunluk.md#2026-12-06--bid-mister-fantastic-yayını-ve-tiktok-görüntüleme-incelemesi)
+- Sam Wilson 6 Aralık’ta Before It Drops’ta herkese açık yayımlandı. TikTok yayını, giriş ve Studio sayfalarındaki `Access Denied` hatası nedeniyle bekliyor. [YouTube Shorts](https://www.youtube.com/shorts/G7IWQTP_1Fw)
 - [Vice City Portal](https://youtube.com/shorts/bVzoNQMsoYc), [Saw / Hyde Island](https://youtube.com/shorts/r4V-ZUpcfKY) ve [Capri / Pentagram](https://youtube.com/shorts/lw1VsgfmHY8) 30 Kasım’dan beri YouTube’da **Herkese Açık**. Üçünün görünürlüğü 1 Aralık’ta Studio’da doğrulandı.
 - Aynı üç video 1 Aralık’ta TikTok’ta **Herkes** görünürlüğüyle yayımlandı. [Kanal notunda](04-kanal.md#tiktok-studio) gönderi bağlantıları, müzikler ve doğrulanan web yayın akışı yer alıyor.
-- Beş tek seferlik Codex denetimi tamamlandı. [3 Aralık ölçümünde](gunluk.md#2026-12-03--eel-youtube-shorts-ve-tiktok-istatistik-karşılaştırması) YouTube Shorts içerik listesinde 1.124 (+154), TikTok Studio’da 273 (+23) görüntüleme vardı. Capri iki platformda da erişimde önde. Üç videodan kazanılan YouTube abonesi ve TikTok takipçisi 0.
+- 5 Aralık ölçümünde Easter Egg Lab’ın dört herkese açık videosu YouTube Shorts listesinde 2.269, TikTok Studio’da 388 görüntülemeye ulaştı. Karkinos YouTube’da 1.098 görüntüleme ve +1 aboneyle, Capri TikTok’ta 140 görüntüleme ve %7,7 tamamlanmayla öne çıktı. Toplam YouTube abonesi 2, TikTok takipçisi 0. [Performans analizi](gunluk.md#2026-12-05--eel-youtube-shorts-ve-tiktok-performans-analizi)
 
 ## Çalışıyor (testlerle doğrulandı)
 
